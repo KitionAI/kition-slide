@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-new-slide-holds-layout-membership
+feature: slide.agent.premises
+intent: >-
+  Creating a slide holds layout membership and placeholder inputs, without holding an ordinary
+  layout decoration's text through the master's layouts list.
+layer: gate
+source:
+  kind: probe
+  from: 'a review of the premise guard: layout regression'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide
+      test: independent
+      filter: new_slide_allows_ordinary_layout_shape_text_to_change
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+timeout_s: 120
+since: "2026-11-17"

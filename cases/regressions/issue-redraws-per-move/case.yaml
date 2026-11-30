@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-redraws-per-move
+feature: slide.editor.gesture-cost
+intent: "Dragging a shape redraws the canvas once per pointer move and asks the engine only for the move and the area it changed: no queries, no thumbnails, no whole-slide render (it drew 4 or 5 times per move and asked 7 more things)."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/roundtrips.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/roundtrips.mjs, chromium, drag-redraws]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 120
+since: "2026-11-28"

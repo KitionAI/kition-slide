@@ -1,0 +1,20 @@
+format: 1
+id: slide.text.edit/by-hand
+feature: slide.text.edit
+intent: "In the editor, by hand (a person's mouse and keys in the browser): a click in a title placeholder or on a shape's words puts the caret there and typing fills it, Enter on a selected shape selects all its text, typing on a selected shape goes on at its caret, Escape leaves the text and then the shape, and a run of typing is one undo step (Cmd+Shift+Z and Cmd+Y redo)."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/first-ten-minutes.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/first-ten-minutes.mjs, chromium, s04-title-placeholder, s05-shape-text, s06-leave-text, s27-undo]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-11-28"

@@ -1,0 +1,20 @@
+format: 1
+id: slide.shapes.edit/by-hand
+feature: slide.shapes.edit
+intent: "In the editor, by hand (a person's mouse and keys in the browser): a rectangle from the Shapes gallery is dragged out (Shift a square), a shape is dragged away, a corner handle resizes it (Shift keeping its proportions), the rotation handle turns it (Shift in 15 degree steps, whole degrees otherwise), and Shape Fill and Shape Outline format it, each an undo step."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/first-ten-minutes.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/first-ten-minutes.mjs, chromium, s08-draw-rectangle, s10-drag-object, s12-resize-keep-ratio, s13-rotate, s20-fill-outline]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-11-28"

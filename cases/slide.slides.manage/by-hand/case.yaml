@@ -1,0 +1,20 @@
+format: 1
+id: slide.slides.manage/by-hand
+feature: slide.slides.manage
+intent: "In the editor, by hand (a person's mouse and keys in the browser): the thumbnails and the status bar say where one is, a thumbnail click, a wheel notch, Page Down and the arrows change slides, and in the slide panel Return adds a slide after the current one, Cmd+D duplicates it, Delete deletes it and a drag moves it, one undo step each."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/first-ten-minutes.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/first-ten-minutes.mjs, chromium, s02-where-am-i, s03-change-slides, s26-slides]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-11-28"

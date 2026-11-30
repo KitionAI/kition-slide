@@ -1,0 +1,13 @@
+[package]
+name = "kition-slide-matroska"
+description = "Matroska (MKV) and WebM demuxer and muxer, written from the public specifications (RFC 8794, RFC 9559)"
+version.workspace = true
+publish = false
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

@@ -1,0 +1,1057 @@
+//! The command bridge to each slide's KDM replica: every
+//! mutating command (or pointer gesture) replicates as one transaction that reproduces the slide in
+//! a peer, undo after a later edit from elsewhere keeps that edit, a drag is one undo step,
+//! selection-only changes write nothing, the history limit never loses an edit, a deletion from
+//! elsewhere of the selected slide moves the selection on, and two sessions taking turns at random
+//! commands on one line of changes keep the engine's slide equal to its own replica after every
+//! step.
+
+use kition_slide_engine::model::{ShapeKind, SlideFile};
+use kition_slide_engine::{MemoryBlobs, Mods, Origin, PointerEvent, PointerKind, Session, Version};
+use serde_json::{Value, json};
+
+/// A session with a three-slide slide file: a title slide, a slide with two shapes, a slide with a table.
+/// The tests' drags press on the rectangle at y 110, above its word "A" (a press on the word edits
+/// the text).
+fn new_session() -> Session {
+    let mut s = Session::with_new();
+    s.prefs.snap_to_grid = false;
+    s.prefs.smart_guides = false;
+    s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+    s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 100, 80], "text": "A"})).unwrap();
+    s.execute("shape.insert", &json!({"preset": "ellipse", "rect": [300, 100, 100, 80], "text": "B"})).unwrap();
+    s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+    s.execute("table.insert", &json!({"rows": 2, "cols": 2, "rect": [100.0, 100.0, 300.0, 80.0]})).unwrap();
+    s.execute("slide.go", &json!({"index": 1})).unwrap();
+    s
+}
+
+/// A second session holding a replica of `a`'s active slide.
+fn peer(a: &mut Session) -> Session {
+    let mut b = Session::new();
+    b.prefs.snap_to_grid = false;
+    b.prefs.smart_guides = false;
+    let blobs = a.blobs_since(&Version::empty()).unwrap();
+    b.open_snapshot(&a.snapshot().unwrap(), blobs).unwrap();
+    b
+}
+
+/// Sends `from`'s changes (and the blobs they need) that `to` lacks.
+fn send(from: &mut Session, to: &mut Session) {
+    let since = to.version().unwrap();
+    let blobs = from.blobs_since(&since).unwrap();
+    to.add_blobs(&blobs).unwrap();
+    let bytes = from.export_changes(&since).unwrap();
+    to.import_changes(&bytes).unwrap();
+}
+
+fn sync(a: &mut Session, b: &mut Session) {
+    for _ in 0..8 {
+        send(a, b);
+        send(b, a);
+        if a.version().unwrap() == b.version().unwrap() {
+            return;
+        }
+    }
+    panic!("the replicas did not converge");
+}
+
+fn doc(s: &Session) -> &SlideFile {
+    &s.active().unwrap().doc
+}
+
+fn canonical(p: &SlideFile) -> Value {
+    serde_json::to_value(kdm_model::normalize(p)).unwrap()
+}
+
+/// `a` and `b` hold the same replicated state and the same slide (ids aside).
+fn assert_same(a: &mut Session, b: &mut Session, what: &str) {
+    assert_eq!(a.state_hash().unwrap(), b.state_hash().unwrap(), "{what}: replicas differ");
+    assert!(canonical(doc(a)) == canonical(doc(b)), "{what}: slides differ:\n{:#?}", differences(&canonical(doc(a)), &canonical(doc(b))));
+}
+
+/// The slide as read back fresh from the session's replica, without flushing anything.
+fn replica_doc(s: &Session) -> SlideFile {
+    let kdm = s.kdm().expect("an edit made the replica");
+    kdm_model::read_document(kdm.replica(), kdm.blobs()).unwrap().0
+}
+
+/// The engine's slide is exactly what its replica holds.
+fn assert_holds(s: &Session, what: &str) {
+    let (mine, held) = (canonical(doc(s)), canonical(&replica_doc(s)));
+    assert!(mine == held, "{what}: the slide is not what its replica holds:\n{:#?}", differences(&mine, &held));
+}
+
+/// The replica's own undo steps (one per undoable transaction).
+fn replica_steps(s: &Session) -> usize {
+    s.kdm().map_or(0, |k| k.steps().0)
+}
+
+fn last_steps(s: &Session) -> u32 {
+    s.active().unwrap().history.undo.last().unwrap().steps
+}
+
+fn ev(kind: PointerKind, x: f64, y: f64) -> PointerEvent {
+    PointerEvent { kind, x, y, mods: Mods::default(), tol: 3.0 }
+}
+
+fn shape_ids(s: &Session) -> Vec<u64> {
+    s.active().unwrap().shapes().iter().map(|x| x.id.0 as u64).collect()
+}
+
+fn png() -> String {
+    let mut bytes = Vec::new();
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 30, 30, 255]))
+        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+        .unwrap();
+    kition_slide_engine::cmd::base64_encode(&bytes)
+}
+
+fn first_table(s: &Session) -> u64 {
+    doc(s).slides[2].shapes.iter().find(|x| matches!(x.kind, ShapeKind::Table(_))).unwrap().id.0 as u64
+}
+
+#[test]
+fn one_command_one_transaction_reproduces_in_a_peer() {
+    let cases: Vec<(&str, fn(&mut Session))> = vec![
+        ("text typing", |s| {
+            let id = shape_ids(s)[0];
+            s.execute("text.edit", &json!({"id": id})).unwrap();
+            s.type_text("x").unwrap();
+        }),
+        ("shape move (drag)", |s| {
+            s.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
+            s.pointer(ev(PointerKind::Drag, 160.0, 120.0)).unwrap();
+            s.pointer(ev(PointerKind::Drag, 170.0, 130.0)).unwrap();
+            s.pointer(ev(PointerKind::Up, 170.0, 130.0)).unwrap();
+        }),
+        ("table row insert", |s| {
+            let id = first_table(s);
+            s.execute("slide.go", &json!({"index": 2})).unwrap();
+            s.execute("table.insertRowBelow", &json!({"id": id, "row": 0})).unwrap();
+        }),
+        ("slide reorder", |s| {
+            s.execute("slide.move", &json!({"from": 2, "to": 0})).unwrap();
+        }),
+        ("layout apply", |s| {
+            s.execute("slide.layout", &json!({"layout": "twoContent"})).unwrap();
+        }),
+        ("theme change", |s| {
+            s.execute("theme.set", &json!({"name": "Ember"})).unwrap();
+        }),
+        ("paste with an image", |s| {
+            s.execute("image.insert", &json!({"data": png(), "name": "red.png", "rect": [10, 10, 40, 40]})).unwrap();
+            s.execute("edit.copy", &json!({})).unwrap();
+            s.execute("slide.go", &json!({"index": 0})).unwrap();
+            s.execute("edit.paste", &json!({})).unwrap();
+        }),
+        ("group", |s| {
+            s.execute("edit.select", &json!({"ids": shape_ids(s)})).unwrap();
+            s.execute("arrange.group", &json!({})).unwrap();
+        }),
+        ("ungroup", |s| {
+            s.execute("edit.select", &json!({"ids": shape_ids(s)})).unwrap();
+            s.execute("arrange.group", &json!({})).unwrap();
+            s.execute("arrange.ungroup", &json!({})).unwrap();
+        }),
+        ("fit_text_box", |s| {
+            s.execute("textBox.insert", &json!({"rect": [50, 300, 120, 20], "text": "short"})).unwrap();
+            s.type_text(" and then a much longer line of text that wraps over several lines").unwrap();
+        }),
+    ];
+    for (name, run) in cases {
+        let mut a = new_session();
+        let mut b = peer(&mut a);
+        let steps = replica_steps(&a);
+        let entries = a.active().unwrap().history.undo.len();
+        run(&mut a);
+        let commands = a.active().unwrap().history.undo.len() - entries;
+        assert!(commands >= 1, "{name}: an undo step");
+        assert_eq!(last_steps(&a), 1, "{name}: exactly one transaction for the last step");
+        assert_eq!(replica_steps(&a) - steps, commands, "{name}: one transaction per step, nothing else");
+        assert_holds(&a, name);
+        send(&mut a, &mut b);
+        assert_same(&mut a, &mut b, name);
+    }
+}
+
+#[test]
+fn a_drag_is_one_undo_step() {
+    let mut s = new_session();
+    let before = canonical(doc(&s));
+    let entries = s.active().unwrap().history.undo.len();
+    s.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
+    for i in 1..6 {
+        s.pointer(ev(PointerKind::Drag, 150.0 + 10.0 * i as f64, 110.0)).unwrap();
+    }
+    s.pointer(ev(PointerKind::Up, 200.0, 110.0)).unwrap();
+    assert_eq!(s.active().unwrap().history.undo.len(), entries + 1, "one history step");
+    assert_eq!(last_steps(&s), 1, "one replica step");
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert!(canonical(doc(&s)) == before, "one undo takes the whole drag back");
+    assert_holds(&s, "after the undo");
+    s.execute("edit.redo", &json!({})).unwrap();
+    assert_eq!(s.active().unwrap().shapes()[0].xfrm.unwrap().x, 150.0);
+}
+
+/// The replica steps the history holds per scope agree with the replica's own (person, agent).
+fn assert_histories_agree(s: &Session, what: &str) {
+    use kdm_model::kition_kit::kdm::UndoScope;
+    let history = &s.active().unwrap().history;
+    let sum =
+        |steps: &[kition_slide_engine::HistoryEntry], agent: bool| steps.iter().filter(|e| e.agent == agent).map(|e| e.steps as usize).sum::<usize>();
+    let kdm = s.kdm().unwrap();
+    for (agent, scope) in [(false, UndoScope::Person), (true, UndoScope::Agent)] {
+        assert_eq!((sum(&history.undo, agent), sum(&history.redo, agent)), kdm.steps_in(scope), "{what}: {scope:?}");
+    }
+}
+
+fn first_x(s: &Session) -> f64 {
+    s.active().unwrap().shapes()[0].xfrm.unwrap().x
+}
+
+/// Changes made on this line while the person drags (an agent's object-model batch, read before
+/// the drag was written): they come in as an import, both are kept, and the whole drag is still
+/// one undo step that leaves them.
+#[test]
+fn a_remote_edit_in_the_middle_of_a_drag_keeps_both() {
+    let mut a = new_session();
+    let mut b = peer(&mut a);
+    a.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
+    a.pointer(ev(PointerKind::Drag, 170.0, 110.0)).unwrap();
+    b.execute("slide.rename", &json!({"name": "Remote", "index": 1})).unwrap();
+    send(&mut b, &mut a);
+    assert_eq!(doc(&a).slides[1].name, "Remote");
+    a.pointer(ev(PointerKind::Drag, 190.0, 110.0)).unwrap();
+    a.pointer(ev(PointerKind::Up, 190.0, 110.0)).unwrap();
+    assert_holds(&a, "after the drag");
+    assert_eq!(first_x(&a), 140.0);
+    assert_eq!(doc(&a).slides[1].name, "Remote");
+    assert_histories_agree(&a, "after the drag");
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(first_x(&a), 100.0, "the whole drag undoes");
+    assert_eq!(doc(&a).slides[1].name, "Remote", "the remote edit stays");
+    assert_holds(&a, "after the undo");
+    assert_histories_agree(&a, "after the undo");
+    a.execute("edit.redo", &json!({})).unwrap();
+    assert_eq!(first_x(&a), 140.0);
+    assert_holds(&a, "after the redo");
+}
+
+/// An agent's command while the person drags (one person, an agent running beside them): it is
+/// the agent's own undo step, the whole drag stays the person's one step, and each undo takes back
+/// only its own.
+#[test]
+fn an_agents_edit_in_the_middle_of_a_drag_is_its_own_step() {
+    let mut a = new_session();
+    let agent = Origin::agent("test");
+    let name = doc(&a).slides[1].name.clone();
+    let entries = a.active().unwrap().history.undo.len();
+    a.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
+    a.pointer(ev(PointerKind::Drag, 170.0, 110.0)).unwrap();
+    a.execute_as("slide.rename", &json!({"name": "Agent", "index": 1}), &agent).unwrap();
+    assert_eq!(doc(&a).slides[1].name, "Agent");
+    a.pointer(ev(PointerKind::Drag, 190.0, 110.0)).unwrap();
+    a.pointer(ev(PointerKind::Up, 190.0, 110.0)).unwrap();
+    assert_holds(&a, "after the drag");
+    assert_eq!(first_x(&a), 140.0);
+    let history = &a.active().unwrap().history;
+    assert_eq!(history.undo.len(), entries + 2, "the agent's step and the drag's");
+    assert_eq!(history.undo.iter().rev().take(2).map(|e| e.agent).collect::<Vec<_>>(), [false, true], "the drag on top, the agent's below");
+    assert_histories_agree(&a, "after the drag");
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(first_x(&a), 100.0, "the person's undo takes the whole drag back");
+    assert_eq!(doc(&a).slides[1].name, "Agent", "and leaves the agent's edit");
+    assert_holds(&a, "after the person's undo");
+    assert_histories_agree(&a, "after the person's undo");
+    a.execute_as("edit.undo", &json!({}), &agent).unwrap();
+    assert_eq!(doc(&a).slides[1].name, name, "the agent's undo takes its edit back");
+    assert_eq!(first_x(&a), 100.0);
+    assert_holds(&a, "after the agent's undo");
+    a.execute("edit.redo", &json!({})).unwrap();
+    assert_eq!(first_x(&a), 140.0);
+    assert_eq!(doc(&a).slides[1].name, name, "the person's redo leaves the agent's undone edit");
+    a.execute_as("edit.redo", &json!({}), &agent).unwrap();
+    assert_eq!(doc(&a).slides[1].name, "Agent");
+    assert_holds(&a, "after both redos");
+    assert_histories_agree(&a, "after both redos");
+}
+
+/// A draft merged while the person drags: the drag ends where it is, as its own step below the
+/// merge's, and its later pointer events move nothing.
+#[test]
+fn a_draft_merged_in_the_middle_of_a_drag_ends_the_drag_as_its_own_step() {
+    let mut a = new_session();
+    let name = doc(&a).slides[1].name.clone();
+    let base = a.version().unwrap();
+    let mut draft = peer(&mut a);
+    draft.execute("slide.rename", &json!({"name": "Draft", "index": 1})).unwrap();
+    let changes = draft.export_changes(&base).unwrap();
+    let entries = a.active().unwrap().history.undo.len();
+    a.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
+    a.pointer(ev(PointerKind::Drag, 170.0, 110.0)).unwrap();
+    let moved = first_x(&a);
+    assert_ne!(moved, 100.0, "the drag moved the shape");
+    a.merge_changes(&changes, &Origin::agent("agent:drafter")).unwrap();
+    assert_eq!(doc(&a).slides[1].name, "Draft");
+    a.pointer(ev(PointerKind::Drag, 190.0, 110.0)).unwrap();
+    a.pointer(ev(PointerKind::Up, 190.0, 110.0)).unwrap();
+    assert_eq!(first_x(&a), moved, "the drag ended at the merge");
+    assert_holds(&a, "after the merge");
+    let history = &a.active().unwrap().history;
+    assert_eq!(history.undo.len(), entries + 2, "the drag's step and the merge's");
+    assert_eq!(history.undo.last().map(|e| (e.label.as_str(), e.agent)), Some(("Merge Draft", false)));
+    assert_histories_agree(&a, "after the merge");
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(doc(&a).slides[1].name, name, "the first undo takes the merge back");
+    assert_eq!(first_x(&a), moved);
+    assert_holds(&a, "after the first undo");
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(first_x(&a), 100.0, "the second the drag");
+    assert_holds(&a, "after the second undo");
+    assert_histories_agree(&a, "after both undos");
+    a.execute("edit.redo", &json!({})).unwrap();
+    a.execute("edit.redo", &json!({})).unwrap();
+    assert_eq!((first_x(&a), doc(&a).slides[1].name.as_str()), (moved, "Draft"));
+    assert_holds(&a, "after both redos");
+}
+
+/// Types `text` one key at a time, as the editor's text sink sends it.
+fn type_keys(s: &mut Session, text: &str) {
+    for c in text.chars() {
+        s.type_text(&c.to_string()).unwrap();
+    }
+}
+
+/// A run of typing is one undo step and one replica step, and an agent's
+/// command in the middle of it is the agent's own step: the person's undo takes back only their
+/// typing, the agent's undo only its command, and the histories agree with the replica's.
+#[test]
+fn an_agents_edit_in_the_middle_of_typing_is_its_own_step() {
+    let mut a = new_session();
+    let agent = Origin::agent("test");
+    let name = doc(&a).slides[1].name.clone();
+    let id = shape_ids(&a)[0];
+    a.execute("text.edit", &json!({"id": id})).unwrap();
+    let (entries, replica) = (a.active().unwrap().history.undo.len(), replica_steps(&a));
+    type_keys(&mut a, "bcd");
+    assert_eq!(first_text(&a), "Abcd");
+    assert_eq!(a.active().unwrap().history.undo.len(), entries + 1, "one history step");
+    assert_eq!(replica_steps(&a), replica + 1, "one replica step");
+    assert_histories_agree(&a, "after typing");
+    a.execute_as("slide.rename", &json!({"name": "Agent", "index": 1}), &agent).unwrap();
+    type_keys(&mut a, "ef");
+    assert_eq!(first_text(&a), "Abcdef");
+    assert_holds(&a, "after the second run");
+    assert_histories_agree(&a, "after the second run");
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(
+        (first_text(&a).as_str(), doc(&a).slides[1].name.as_str()),
+        ("Abcd", "Agent"),
+        "the person's undo: their typing after the agent's edit"
+    );
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!((first_text(&a).as_str(), doc(&a).slides[1].name.as_str()), ("A", "Agent"), "then their typing before it, never the agent's edit");
+    assert_holds(&a, "after the person's undos");
+    assert_histories_agree(&a, "after the person's undos");
+    a.execute_as("edit.undo", &json!({}), &agent).unwrap();
+    assert_eq!(doc(&a).slides[1].name, name, "the agent's undo takes its edit back");
+    a.execute("edit.redo", &json!({})).unwrap();
+    a.execute("edit.redo", &json!({})).unwrap();
+    assert_eq!(first_text(&a), "Abcdef");
+    assert_holds(&a, "after the redos");
+    assert_histories_agree(&a, "after the redos");
+}
+
+/// A draft merged in the middle of a run of typing ends the run where it is: the typing before
+/// the merge, the merge and the typing after it are three steps of the person's undo.
+#[test]
+fn a_draft_merged_in_the_middle_of_typing_ends_the_run() {
+    let mut a = new_session();
+    let name = doc(&a).slides[1].name.clone();
+    let base = a.version().unwrap();
+    let mut draft = peer(&mut a);
+    draft.execute("slide.rename", &json!({"name": "Draft", "index": 1})).unwrap();
+    let changes = draft.export_changes(&base).unwrap();
+    let id = shape_ids(&a)[0];
+    a.execute("text.edit", &json!({"id": id})).unwrap();
+    let entries = a.active().unwrap().history.undo.len();
+    type_keys(&mut a, "bc");
+    a.merge_changes(&changes, &Origin::agent("agent:drafter")).unwrap();
+    type_keys(&mut a, "de");
+    assert_eq!((first_text(&a).as_str(), doc(&a).slides[1].name.as_str()), ("Abcde", "Draft"));
+    assert_eq!(a.active().unwrap().history.undo.len(), entries + 3, "the typing, the merge, the typing");
+    assert_holds(&a, "after the merge");
+    assert_histories_agree(&a, "after the merge");
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!((first_text(&a).as_str(), doc(&a).slides[1].name.as_str()), ("Abc", "Draft"));
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!((first_text(&a).as_str(), doc(&a).slides[1].name.as_str()), ("Abc", name.as_str()));
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(first_text(&a), "A");
+    assert_holds(&a, "after the undos");
+    assert_histories_agree(&a, "after the undos");
+}
+
+/// A collaborator's change that comes in while the person types: both are kept, the person's typing
+/// before and after it are their own steps, and undo leaves the collaborator's change.
+#[test]
+fn a_remote_edit_in_the_middle_of_typing_keeps_both() {
+    let mut a = new_session();
+    let mut b = peer(&mut a);
+    let id = shape_ids(&a)[0];
+    a.execute("text.edit", &json!({"id": id})).unwrap();
+    type_keys(&mut a, "bc");
+    // The typing so far reaches the collaborator (sending it changes nothing here), whose rename
+    // comes in while the run is open.
+    send(&mut a, &mut b);
+    b.execute("slide.rename", &json!({"name": "Remote", "index": 1})).unwrap();
+    send(&mut b, &mut a);
+    type_keys(&mut a, "de");
+    assert_eq!((first_text(&a).as_str(), doc(&a).slides[1].name.as_str()), ("Abcde", "Remote"));
+    assert_holds(&a, "after the typing");
+    assert_histories_agree(&a, "after the typing");
+    a.execute("edit.undo", &json!({})).unwrap();
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!((first_text(&a).as_str(), doc(&a).slides[1].name.as_str()), ("A", "Remote"), "two undos take the typing back, not the remote edit");
+    assert_holds(&a, "after the undos");
+    assert_histories_agree(&a, "after the undos");
+    sync(&mut a, &mut b);
+    assert_same(&mut a, &mut b, "after the undos");
+}
+
+#[test]
+fn undo_back_to_the_saved_slide_file_is_clean() {
+    let mut s = new_session();
+    let st = s.active_mut().unwrap();
+    st.saved_doc = st.doc.clone();
+    s.execute("slide.rename", &json!({"name": "Dirty"})).unwrap();
+    assert!(s.active().unwrap().is_dirty());
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert!(!s.active().unwrap().is_dirty(), "the replica's undo result is the saved slide");
+}
+
+#[test]
+fn undo_after_a_remote_edit_keeps_it() {
+    let mut a = new_session();
+    let mut b = peer(&mut a);
+    a.execute("shape.move", &json!({"ids": [shape_ids(&a)[0]], "dx": 20, "dy": 0})).unwrap();
+    sync(&mut a, &mut b);
+    b.execute("slide.go", &json!({"index": 2})).unwrap();
+    b.execute("table.insertRowBelow", &json!({"id": first_table(&b), "row": 0})).unwrap();
+    sync(&mut a, &mut b);
+    assert_same(&mut a, &mut b, "exchanged");
+    assert!(a.execute("edit.undo", &json!({})).is_ok());
+    assert_eq!(a.active().unwrap().shapes()[0].xfrm.unwrap().x, 100.0, "the local move is undone");
+    let rows = |s: &Session| doc(s).slides[2].shapes.iter().find_map(|x| if let ShapeKind::Table(t) = &x.kind { Some(t.rows.len()) } else { None });
+    assert_eq!(rows(&a), Some(3), "the remote row insert survives the local undo");
+    assert_holds(&a, "after the undo");
+    sync(&mut a, &mut b);
+    assert_same(&mut a, &mut b, "after the undo");
+}
+
+#[test]
+fn selection_only_changes_write_nothing() {
+    let mut a = new_session();
+    let mut b = peer(&mut a);
+    let version = a.version().unwrap();
+    a.execute("edit.select", &json!({"ids": shape_ids(&a)})).unwrap();
+    a.execute("slide.go", &json!({"index": 0})).unwrap();
+    a.execute("edit.selectAll", &json!({})).unwrap();
+    a.pointer(ev(PointerKind::Down, 700.0, 500.0)).unwrap();
+    a.pointer(ev(PointerKind::Up, 700.0, 500.0)).unwrap();
+    assert_eq!(a.version().unwrap(), version, "no transaction");
+    assert_eq!(b.active().unwrap().selection.slide, 0, "the peer's own selection is untouched");
+    send(&mut a, &mut b);
+    assert_same(&mut a, &mut b, "nothing to send");
+}
+
+#[test]
+fn every_edit_replicates_at_the_history_limit() {
+    let mut s = new_session();
+    s.active_mut().unwrap().history.limit = 3;
+    for i in 0..8 {
+        s.execute("slide.rename", &json!({"name": format!("N{i}")})).unwrap();
+        assert_eq!(replica_doc(&s).slides[1].name, format!("N{i}"), "edit {i} replicated");
+        assert_eq!(last_steps(&s), 1, "edit {i}: one replica step");
+    }
+    assert_eq!(s.kdm().unwrap().steps().0, 3, "the replica keeps only the steps the history can take");
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(doc(&s).slides[1].name, "N6", "undo reverts the last edit only");
+    assert_holds(&s, "after the undo");
+    for _ in 0..5 {
+        let _ = s.execute("edit.undo", &json!({}));
+    }
+    assert_eq!(doc(&s).slides[1].name, "N4", "undo stops where the history does");
+    assert_holds(&s, "at the bottom of the history");
+}
+
+#[test]
+fn a_remote_deletion_of_the_selected_slide_fixes_the_selection() {
+    let mut a = new_session();
+    let mut b = peer(&mut a);
+    a.execute("slide.go", &json!({"index": 2})).unwrap();
+    a.execute("edit.select", &json!({"ids": [first_table(&a)]})).unwrap();
+    b.execute("slide.delete", &json!({"index": 2})).unwrap();
+    b.execute("slide.delete", &json!({"index": 1})).unwrap();
+    send(&mut b, &mut a);
+    let st = a.active().unwrap();
+    assert_eq!(doc(&a).slides.len(), 1);
+    assert_eq!(st.selection.slide, 0, "the selection moved to a slide that exists");
+    assert!(st.selection.shapes.is_empty(), "the deleted table is no longer selected");
+    // A slide before the current one deleted remotely: the selection follows the same slide.
+    let mut a = new_session();
+    let mut b = peer(&mut a);
+    a.execute("slide.go", &json!({"index": 2})).unwrap();
+    let current = doc(&a).slides[2].id;
+    b.execute("slide.delete", &json!({"index": 0})).unwrap();
+    send(&mut b, &mut a);
+    assert_eq!(doc(&a).slides[a.active().unwrap().selection.slide].id, current, "still on the same slide");
+    a.execute("shape.insert", &json!({"preset": "rect", "rect": [10, 10, 20, 20]})).unwrap();
+    assert_holds(&a, "an edit after the import");
+}
+
+/// KitModel 1.1 M12a and engine contract 2 E14a: an agent's edits are the agent's undo steps. The
+/// person's undo leaves them; the agent's (or `scope: agent`) takes them back.
+#[test]
+fn agent_edits_record_their_origin_and_undo_on_this_replica() {
+    let mut s = new_session();
+    let agent = Origin::agent("test");
+    s.execute_as("slide.rename", &json!({"name": "Agent"}), &agent).unwrap();
+    assert_eq!(s.origin(), kition_slide_engine::kdm_bridge::local_person(), "the origin is restored after the call");
+    assert_eq!(doc(&s).slides[1].name, "Agent");
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(doc(&s).slides[1].name, "Agent", "the person's undo keeps the agent's step");
+    s.execute_as("edit.undo", &json!({}), &agent).unwrap();
+    assert_ne!(doc(&s).slides[1].name, "Agent", "the agent's undo takes it back");
+    s.execute_as("edit.redo", &json!({}), &agent).unwrap();
+    assert_eq!(doc(&s).slides[1].name, "Agent", "and the agent's redo brings it back");
+    s.execute("edit.undo", &json!({"scope": "agent"})).unwrap();
+    assert_ne!(doc(&s).slides[1].name, "Agent", "`scope: agent` names the agent's steps");
+    assert!(s.execute("edit.undo", &json!({"scope": "robot"})).is_err());
+}
+
+/// An agent's undo takes back its own last step though the person edited after it: the person's
+/// later edit stays (the replica keeps it, as it keeps another replica's).
+#[test]
+fn an_agents_undo_keeps_the_persons_later_edit() {
+    let mut s = new_session();
+    let agent = Origin::agent("test");
+    s.execute_as("slide.rename", &json!({"name": "By the agent"}), &agent).unwrap();
+    s.execute("slide.go", &json!({"index": 0})).unwrap();
+    s.execute("slide.rename", &json!({"name": "By the person"})).unwrap();
+    s.execute_as("edit.undo", &json!({}), &agent).unwrap();
+    let names: Vec<String> = doc(&s).slides.iter().map(|slide| slide.name.clone()).collect();
+    assert!(!names.iter().any(|name| name == "By the agent"), "{names:?}");
+    assert!(names.iter().any(|name| name == "By the person"), "the person's later edit stays: {names:?}");
+    s.execute("edit.undo", &json!({})).unwrap();
+    let names: Vec<String> = doc(&s).slides.iter().map(|slide| slide.name.clone()).collect();
+    assert!(!names.iter().any(|name| name == "By the person"), "the person's own undo takes theirs: {names:?}");
+    assert_holds(&s, "the replica and the document agree after both undos");
+}
+
+/// A person's redo whose slide an agent deleted since: the replica has nothing of it left to redo,
+/// and the document keeps its replica and shows what the replica holds.
+#[test]
+fn a_redo_whose_slide_is_gone_keeps_the_replica() {
+    let mut s = new_session();
+    let doc_id = s.doc_id();
+    assert!(doc_id.is_some(), "the edits made the replica");
+    s.execute("slide.rename", &json!({"name": "Renamed"})).unwrap();
+    s.execute("edit.undo", &json!({})).unwrap();
+    s.execute_as("slide.delete", &json!({"index": 1}), &Origin::agent("test")).unwrap();
+    let _ = s.execute("edit.redo", &json!({}));
+    assert_eq!(s.kdm_resets(), 0, "the replica stays");
+    assert_eq!(s.doc_id(), doc_id, "the same document");
+    assert_holds(&s, "after the redo");
+    assert!(doc(&s).slides.iter().all(|slide| slide.name != "Renamed"), "the deleted slide does not come back");
+    s.execute("shape.insert", &json!({"preset": "rect", "rect": [10, 10, 20, 20]})).unwrap();
+    assert_holds(&s, "an edit after the redo");
+}
+
+/// A person's undo whose last step's slide an agent deleted since: the replica passes that step
+/// over and takes back the one below in the same call, so the history takes both steps back
+/// together, the replica's undo steps and the history's stay in line, and the redo brings the
+/// step below back. The blob index follows the replica's stacks.
+#[test]
+fn an_undo_that_passes_over_a_step_takes_the_one_below_with_it() {
+    let mut s = new_session();
+    let original = doc(&s).slides[0].name.clone();
+    s.execute("slide.rename", &json!({"name": "D", "index": 0})).unwrap();
+    s.execute("slide.rename", &json!({"name": "E"})).unwrap();
+    s.execute_as("slide.delete", &json!({"index": 1}), &Origin::agent("test")).unwrap();
+    let person = |s: &Session| s.active().unwrap().history.undo.iter().filter(|e| !e.agent).count();
+    let (entries, (undo, redo)) = (person(&s), s.kdm().unwrap().steps());
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(doc(&s).slides[0].name, original, "the step below is taken back");
+    assert_eq!(person(&s), entries - 2, "both history steps are taken back together");
+    assert_eq!(s.kdm().unwrap().steps(), (undo - 2, redo + 1), "the replica's steps, as the index counts them");
+    assert_eq!(s.kdm_resets(), 0);
+    assert_holds(&s, "after the undo");
+    // The next undo takes back the step below those, exactly.
+    let shapes = |s: &Session| doc(s).slides.iter().map(|slide| slide.shapes.len()).sum::<usize>();
+    let below = shapes(&s);
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_ne!(shapes(&s), below, "the table inserted last is taken back");
+    assert_holds(&s, "after the second undo");
+    s.execute("edit.redo", &json!({})).unwrap();
+    assert_eq!(shapes(&s), below, "the redo brings the table back");
+    s.execute("edit.redo", &json!({})).unwrap();
+    assert_eq!(doc(&s).slides[0].name, "D", "the redo brings the step below back");
+    assert!(s.active().unwrap().history.redo.iter().all(|e| e.agent), "nothing of the person's is left to redo");
+    assert_holds(&s, "after the redos");
+}
+
+/// A new step clears only its own scope's redo steps, as the replica does.
+#[test]
+fn a_new_agent_step_keeps_the_persons_redo() {
+    let mut s = new_session();
+    let agent = Origin::agent("test");
+    s.execute("slide.rename", &json!({"name": "Person"})).unwrap();
+    s.execute("edit.undo", &json!({})).unwrap();
+    s.execute_as("slide.go", &json!({"index": 0}), &agent).unwrap();
+    s.execute_as("slide.rename", &json!({"name": "Agent"}), &agent).unwrap();
+    s.execute("edit.redo", &json!({})).unwrap();
+    let names: Vec<String> = doc(&s).slides.iter().map(|slide| slide.name.clone()).collect();
+    assert!(names.iter().any(|name| name == "Person") && names.iter().any(|name| name == "Agent"), "{names:?}");
+}
+
+/// The `.kslide` bytes `s` saves now.
+fn saved(s: &mut Session) -> Vec<u8> {
+    let file = s.execute("file.saveBytes", &json!({})).unwrap();
+    kition_slide_engine::cmd::base64_decode(file["data"].as_str().unwrap()).unwrap()
+}
+
+/// Two sessions that open the same `.kslide` and save without editing write byte-identical files,
+/// and the very file they opened; so does a session that opens it with its stored replica.
+#[test]
+fn two_sessions_that_open_the_same_kslide_save_it_unchanged_byte_for_byte() {
+    let mut a = new_session();
+    a.execute("slide.rename", &json!({"name": "Named"})).unwrap();
+    let original = saved(&mut a);
+    let open = |bytes: &[u8]| {
+        let mut s = Session::new();
+        s.execute("file.openBytes", &json!({"name": "Deck.kslide", "data": kition_slide_engine::cmd::base64_encode(bytes)})).unwrap();
+        s
+    };
+    let (mut one, mut two) = (open(&original), open(&original));
+    let (first, second) = (saved(&mut one), saved(&mut two));
+    assert!(first == second, "two sessions' unchanged saves differ");
+    assert!(first == original, "an unchanged save differs from the file it opened");
+
+    // Opened with the replica stored with that file (every reopen in Kition Desktop): the same
+    // file again, with the file's slide, shape, layout, master and media ids.
+    let snapshot = a.snapshot().unwrap();
+    let blobs = a.blobs_since(&Version::empty()).unwrap();
+    let mut kept = Session::new();
+    kept.open_with_replica(&original, &snapshot, blobs).unwrap();
+    let again = saved(&mut kept);
+    let (file, replica) = (serde_json::to_value(doc(&one)).unwrap(), serde_json::to_value(doc(&kept)).unwrap());
+    assert!(again == original, "opened with its stored replica, an unchanged save differs from the file: {:#?}", differences(&file, &replica));
+    assert_eq!(kept.doc_id(), a.doc_id(), "the stored replica opened");
+    // Reopened, the document keeps every object id: opening the unchanged file wrote nothing.
+    assert_eq!(kept.version().unwrap(), a.version().unwrap(), "opening the unchanged file wrote a change");
+    assert_eq!(kept.state_hash().unwrap(), a.state_hash().unwrap(), "the reopened replica holds the same objects");
+    assert_holds(&kept, "the file's ids map onto the replica's objects");
+
+    // Its edits still reach a peer of that replica.
+    let mut peer = Session::new();
+    peer.open_snapshot(&snapshot, a.blobs_since(&Version::empty()).unwrap()).unwrap();
+    kept.execute("slide.rename", &json!({"name": "Renamed"})).unwrap();
+    kept.execute("shape.insert", &json!({"preset": "rect", "rect": [500, 300, 80, 60], "text": "C"})).unwrap();
+    send(&mut kept, &mut peer);
+    assert_same(&mut kept, &mut peer, "an edit after opening with the stored replica");
+}
+
+#[test]
+fn a_file_newer_than_its_stored_replica_wins_on_open() {
+    let mut a = new_session();
+    let snapshot = a.snapshot().unwrap();
+    let blobs = a.blobs_since(&Version::empty()).unwrap();
+    let doc_id = a.doc_id().unwrap();
+    a.execute("slide.rename", &json!({"name": "Newer"})).unwrap();
+    let file = a.execute("file.saveBytes", &json!({})).unwrap();
+    let file = kition_slide_engine::cmd::base64_decode(file["data"].as_str().unwrap()).unwrap();
+
+    let mut b = Session::new();
+    b.open_with_replica(&file, &snapshot, blobs.clone()).unwrap();
+    assert_eq!(doc(&b).slides[1].name, "Newer", "the file's content");
+    assert!(canonical(doc(&b)) == canonical(doc(&a)), "the whole file");
+    assert_holds(&b, "recorded onto the replica");
+    assert_eq!(b.doc_id().unwrap(), doc_id, "the replica's own identity");
+    assert!(!b.active().unwrap().is_dirty(), "opening is clean");
+    assert!(b.active().unwrap().history.undo.is_empty(), "opening is not an undo step");
+
+    let mut c = Session::new();
+    c.open_with_replica(&[], &snapshot, blobs).unwrap();
+    send(&mut b, &mut c);
+    assert_same(&mut b, &mut c, "a peer of the older replica gets the file's content");
+}
+
+#[test]
+fn passthroughs_answer_before_any_edit() {
+    let mut s = Session::with_new();
+    assert!(s.doc_id().is_none(), "no replica before anything asks for one");
+    let version = s.version().unwrap();
+    assert!(s.doc_id().is_some());
+    assert_eq!(s.kdm_resets(), 0);
+    assert!(s.export_changes(&Version::empty()).unwrap().len() > 1);
+    assert_eq!(s.version().unwrap(), version, "asking writes nothing");
+    let blobs: MemoryBlobs = s.blobs().unwrap();
+    assert!(blobs.0.is_empty(), "a new slide has no media");
+}
+
+/// The text of slide 1's first shape.
+fn first_text(s: &Session) -> String {
+    doc(s).slides[1].shapes[0].text.as_ref().map(|t| t.text()).unwrap_or_default()
+}
+
+/// Two people typing into the same text box in turn: one at its end, then the other at its start;
+/// both texts stay, and the first one's undo takes back only their own.
+#[test]
+fn two_people_typing_into_one_text_box_keep_both_texts() {
+    let mut a = new_session();
+    let mut b = peer(&mut a);
+    b.execute("slide.go", &json!({"index": 1})).unwrap();
+    let (ia, ib) = (shape_ids(&a)[0], shape_ids(&b)[0]);
+    a.execute("text.edit", &json!({"id": ia})).unwrap();
+    a.type_text(" from a").unwrap();
+    sync(&mut a, &mut b);
+    b.execute("text.edit", &json!({"id": ib})).unwrap();
+    b.execute("text.move", &json!({"to": "start"})).unwrap();
+    b.type_text("b: ").unwrap();
+    sync(&mut a, &mut b);
+    assert_same(&mut a, &mut b, "typed");
+    assert_eq!(first_text(&a), "b: A from a");
+    assert_holds(&a, "a after the exchange");
+    assert_holds(&b, "b after the exchange");
+    a.execute("text.exit", &json!({})).unwrap();
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(first_text(&a), "b: A", "a's undo keeps b's typing");
+    sync(&mut a, &mut b);
+    assert_same(&mut a, &mut b, "after the undo");
+}
+
+/// A tiny deterministic generator (no extra dependency).
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n.max(1)
+    }
+}
+
+/// One random command: typing, drags, table rows, slide moves, layouts, themes, paste with an
+/// image, group/ungroup, text boxes that fit their text, deletions, undo and redo.
+fn random_command(s: &mut Session, rng: &mut Rng, picture: &str) -> String {
+    let slides = doc(s).slides.len() as u64;
+    let ids = shape_ids(s);
+    let pick = |rng: &mut Rng| ids.get(rng.below(ids.len() as u64) as usize).copied();
+    let themes = kition_slide_engine::model::theme::builtin_themes();
+    let (id, params): (&str, Value) = match rng.below(20) {
+        0 => ("slide.go", json!({"index": rng.below(slides)})),
+        1 => match pick(rng) {
+            Some(id) => {
+                let _ = s.execute("text.edit", &json!({"id": id}));
+                // In-text edits (K7): at the end, at the start, a new paragraph, or bold over the
+                // first characters.
+                let r = match rng.below(4) {
+                    0 => {
+                        let _ = s.execute("text.move", &json!({"to": "start"}));
+                        s.type_text("<")
+                    }
+                    1 => {
+                        let _ = s.execute("text.move", &json!({"to": "left"}));
+                        s.type_text("\n")
+                    }
+                    2 => {
+                        let _ = s.execute("text.select", &json!({"anchor": [0, 0], "caret": [0, 1]}));
+                        s.execute("format.bold", &json!({"on": true}))
+                    }
+                    _ => s.type_text(["a", "bc ", "Hello world. "][rng.below(3) as usize]),
+                };
+                return format!("type into {id} -> {}", r.is_ok());
+            }
+            None => ("slide.new", json!({"layout": "blank"})),
+        },
+        2 => {
+            let Some(x) = s.active().unwrap().shapes().first().and_then(|x| x.xfrm) else { return "no shape to drag".into() };
+            let (cx, cy) = (x.x + x.w / 2.0, x.y + x.h / 2.0);
+            let (dx, dy) = (rng.below(60) as f64 - 30.0, rng.below(60) as f64 - 30.0);
+            s.pointer(ev(PointerKind::Down, cx, cy)).unwrap();
+            s.pointer(ev(PointerKind::Drag, cx + dx / 2.0, cy + dy / 2.0)).unwrap();
+            s.pointer(ev(PointerKind::Drag, cx + dx, cy + dy)).unwrap();
+            s.pointer(ev(PointerKind::Up, cx + dx, cy + dy)).unwrap();
+            return format!("drag by {dx},{dy}");
+        }
+        3 => {
+            let table = s.active().unwrap().shapes().iter().find(|x| matches!(x.kind, ShapeKind::Table(_))).map(|x| x.id.0);
+            match table {
+                Some(id) => ("table.insertRowBelow", json!({"id": id, "row": 0})),
+                None => ("table.insert", json!({"rows": 2, "cols": 2, "rect": [50.0, 300.0, 200.0, 60.0]})),
+            }
+        }
+        4 => ("slide.move", json!({"from": rng.below(slides), "to": rng.below(slides)})),
+        5 => {
+            let layout = ["twoContent", "blank", "titleAndContent"][rng.below(3) as usize];
+            ("slide.layout", json!({ "layout": layout }))
+        }
+        6 => {
+            let name = themes[rng.below(themes.len() as u64) as usize].name.clone();
+            ("theme.set", json!({ "name": name }))
+        }
+        7 => {
+            let _ = s.execute("image.insert", &json!({"data": picture, "name": "p.png", "rect": [rng.below(400), 20, 30, 30]}));
+            let _ = s.execute("edit.copy", &json!({}));
+            let _ = s.execute("slide.go", &json!({"index": rng.below(slides)}));
+            ("edit.paste", json!({}))
+        }
+        8 => {
+            let _ = s.execute("edit.select", &json!({"ids": ids}));
+            ("arrange.group", json!({}))
+        }
+        9 => match pick(rng) {
+            Some(id) => {
+                let _ = s.execute("edit.select", &json!({"ids": [id]}));
+                ("arrange.ungroup", json!({}))
+            }
+            None => ("edit.undo", json!({})),
+        },
+        10 => ("textBox.insert", json!({"rect": [rng.below(500), rng.below(300), 80, 20], "text": "Fit me to a few more words"})),
+        11 => ("shape.insert", json!({"preset": "rect", "rect": [rng.below(500), rng.below(300), 60, 40], "text": "S"})),
+        12 => match pick(rng) {
+            Some(id) => ("edit.delete", json!({"ids": [id]})),
+            None => ("slide.new", json!({})),
+        },
+        13 if slides > 1 => ("slide.delete", json!({"index": rng.below(slides)})),
+        13 => ("slide.new", json!({})),
+        14 => ("slide.rename", json!({"name": format!("S{}", rng.below(100))})),
+        15 | 16 => ("edit.redo", json!({})),
+        _ => ("edit.undo", json!({})),
+    };
+    let r = s.execute(id, &params);
+    format!("{id} {params} -> {}", if r.is_ok() { "ok" } else { "refused" })
+}
+
+/// Two sessions take turns at ~250 random commands with a history limit small enough to wrap,
+/// each taking the other's changes before its own command (one line of changes). After every
+/// command the slide is exactly what its own replica holds; after every exchange both hold the same
+/// replicated state and the same slide.
+#[test]
+fn random_commands_keep_slide_file_and_replica_equal() {
+    let picture = png();
+    for seed in [3u64, 11, 2026] {
+        let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        let mut a = new_session();
+        a.active_mut().unwrap().history.limit = 4;
+        let mut b = peer(&mut a);
+        b.active_mut().unwrap().history.limit = 4;
+        let mut log: Vec<String> = Vec::new();
+        for step in 0..63 {
+            for turn in 0..2 {
+                let (name, s, other) = if turn == 0 { ("a", &mut a, &mut b) } else { ("b", &mut b, &mut a) };
+                let what = random_command(s, &mut rng, &picture);
+                log.push(format!("{name}: {what}"));
+                let context = || format!("seed {seed}, step {step}, {name}; last commands:\n{}", log[log.len().saturating_sub(6)..].join("\n"));
+                assert_eq!(s.kdm_resets(), 0, "{}", context());
+                let (mine, held) = (canonical(doc(s)), canonical(&replica_doc(s)));
+                assert!(mine == held, "the slide is not what its replica holds: {}\n{:#?}", context(), differences(&mine, &held));
+                let st = s.active().unwrap();
+                assert!(st.selection.slide < st.doc.slides.len().max(1), "selection out of range: {}", context());
+                sync(s, other);
+                assert_same(s, other, &context());
+            }
+        }
+        let mut c = peer(&mut a);
+        assert_same(&mut a, &mut c, &format!("seed {seed}: a fresh peer matches"));
+    }
+}
+
+/// The first few paths at which two JSON values differ (for a readable failure).
+fn differences(a: &Value, b: &Value) -> Vec<String> {
+    fn walk(a: &Value, b: &Value, path: String, out: &mut Vec<String>) {
+        if out.len() >= 5 || a == b {
+            return;
+        }
+        match (a, b) {
+            (Value::Object(x), Value::Object(y)) => {
+                for key in x.keys().chain(y.keys().filter(|k| !x.contains_key(*k))) {
+                    walk(x.get(key).unwrap_or(&Value::Null), y.get(key).unwrap_or(&Value::Null), format!("{path}.{key}"), out);
+                }
+            }
+            (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
+                for (i, (p, q)) in x.iter().zip(y).enumerate() {
+                    walk(p, q, format!("{path}[{i}]"), out);
+                }
+            }
+            _ => out.push(format!("{path}: {} vs {}", short(a), short(b))),
+        }
+    }
+    fn short(v: &Value) -> String {
+        let s = v.to_string();
+        if s.len() > 300 { format!("{}…", s.chars().take(300).collect::<String>()) } else { s }
+    }
+    let mut out = Vec::new();
+    walk(a, b, String::new(), &mut out);
+    out
+}
+
+// --- Comment threads (Kition Kit Standard 2.0 rule M23) ------------------------------------------
+
+/// The objects (with their types) that importing `bytes` into a replica of `base` changes: the
+/// containers the change's operations write.
+fn touched_by(base: &[u8], bytes: &[u8]) -> Vec<(String, String)> {
+    use kdm_model::kition_kit::kdm::{ActorId, Replica};
+    use kdm_model::kition_kit::session::KitModel;
+    let schema = <kdm_model::SlideModel as KitModel>::schema();
+    let mut replica = Replica::load(schema.clone(), base, ActorId::from_u64(99).unwrap()).unwrap();
+    let before = Replica::load(schema, base, ActorId::from_u64(98).unwrap()).unwrap();
+    let min = replica.min_schema_version();
+    let changed = replica.import_changes(bytes).unwrap();
+    assert_eq!(replica.min_schema_version(), min, "the change raises no schema version");
+    changed
+        .into_iter()
+        .map(|object| {
+            (replica.object_type(&object).or_else(|_| before.object_type(&object)).unwrap_or_else(|_| "?".into()), object.as_str().to_owned())
+        })
+        .collect()
+}
+
+fn threads(s: &mut Session) -> Vec<Value> {
+    s.execute("comment.threads", &json!({})).unwrap().as_array().cloned().unwrap()
+}
+
+#[test]
+fn comment_threads_open_reply_resolve_delete_and_replicate() {
+    let mut a = new_session();
+    let shape = shape_ids(&a)[0];
+    a.execute("edit.select", &json!({"ids": [shape]})).unwrap();
+    let opened =
+        a.execute("comment.add", &json!({"text": "Is this right?", "author": "user:ann", "name": "Ann", "created": "2026-10-19T10:00:00Z"})).unwrap();
+    let thread = opened["thread"].as_str().unwrap().to_owned();
+    assert_holds(&a, "after comment.add");
+    let mut b = peer(&mut a);
+    let replied = b.execute("comment.reply", &json!({"thread": thread, "text": "Yes.", "author": "user:bob", "name": "Bob"})).unwrap();
+    let reply = replied["comment"].as_str().unwrap().to_owned();
+    sync(&mut a, &mut b);
+    a.execute("comment.resolve", &json!({"thread": thread, "resolved": true})).unwrap();
+    sync(&mut a, &mut b);
+    assert_same(&mut a, &mut b, "after a reply and a resolve");
+    let listed = threads(&mut a);
+    assert_eq!(listed.len(), 1);
+    let t = &listed[0];
+    assert_eq!(t["id"], json!(thread));
+    assert_eq!(t["resolved"], json!(true));
+    assert_eq!(t["slide"], json!(1));
+    assert_eq!(t["anchor"]["shape"], json!(shape));
+    assert!(t["anchor"]["box"]["width"].as_f64().unwrap() > 0.0);
+    let people: Vec<(Value, Value, Value)> =
+        t["comments"].as_array().unwrap().iter().map(|c| (c["author"].clone(), c["name"].clone(), c["body"].clone())).collect();
+    assert_eq!(people, vec![(json!("user:ann"), json!("Ann"), json!("Is this right?")), (json!("user:bob"), json!("Bob"), json!("Yes."))]);
+    assert!(t["comments"][1]["created"].as_str().unwrap().ends_with('Z'), "a reply without `created` is stamped now");
+
+    // Deleting the thread's first comment leaves its reply opening it.
+    let head = t["comments"][0]["id"].as_str().unwrap().to_owned();
+    b.execute("comment.delete", &json!({"thread": thread, "comment": head})).unwrap();
+    sync(&mut a, &mut b);
+    let t = threads(&mut a).remove(0);
+    assert_eq!((t["comments"].as_array().unwrap().len(), t["comments"][0]["id"].clone()), (1, json!(reply)));
+    assert_holds(&a, "after deleting the first comment");
+    b.execute("comment.delete", &json!({"thread": thread, "comment": reply})).unwrap();
+    sync(&mut a, &mut b);
+    assert!(threads(&mut a).is_empty());
+    assert_same(&mut a, &mut b, "after deleting the thread");
+    // Undo is per person: B's deletes come back on B.
+    b.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(threads(&mut b).len(), 1);
+    assert_holds(&b, "after undo");
+}
+
+#[test]
+fn a_commenter_comments_but_cannot_edit_and_writes_only_comment_objects() {
+    let mut a = new_session();
+    a.execute("comment.add", &json!({"text": "Ann's thread", "author": "user:ann", "name": "Ann"})).unwrap();
+    let mut b = peer(&mut a);
+    b.set_comment_only(Some("user:bob".into()));
+    let before = doc(&b).clone();
+    for (command, params) in [
+        ("shape.insert", json!({"preset": "rect", "rect": [10, 10, 50, 50]})),
+        ("slide.new", json!({})),
+        ("slide.delete", json!({"index": 0})),
+        ("comment.delete", json!({"all": true})),
+    ] {
+        let refused = b.execute(command, &params).unwrap_err().to_string();
+        assert!(refused.contains("only comment") || refused.contains("name the comment"), "{command}: {refused}");
+    }
+    assert!(canonical(doc(&b)) == canonical(&before), "nothing changed");
+    let base = b.snapshot().unwrap();
+    let since = b.version().unwrap();
+    let thread = threads(&mut b)[0]["id"].as_str().unwrap().to_owned();
+    // Whatever author the call names, a commenter writes as themselves.
+    b.execute("comment.reply", &json!({"thread": thread, "text": "From Bob", "author": "user:mallory", "name": "Bob"})).unwrap();
+    b.execute("comment.add", &json!({"text": "Bob's own thread", "name": "Bob"})).unwrap();
+    b.execute("comment.resolve", &json!({"thread": thread})).unwrap();
+    let ann = threads(&mut b)[0]["comments"][0]["id"].as_str().unwrap().to_owned();
+    assert!(b.execute("comment.delete", &json!({"thread": thread, "comment": ann})).is_err(), "only its author deletes a comment");
+    let touched = touched_by(&base, &b.export_changes(&since).unwrap());
+    assert!(!touched.is_empty());
+    for (ty, object) in &touched {
+        assert!(ty == "CommentThread" || ty == "Comment", "a commenter's change touched {ty} {object}");
+    }
+    let listed = threads(&mut b);
+    let mut authors: Vec<String> =
+        listed.iter().flat_map(|t| t["comments"].as_array().unwrap().iter().map(|c| c["author"].as_str().unwrap().to_owned())).collect();
+    authors.sort();
+    assert_eq!(authors, vec!["user:ann", "user:bob", "user:bob"]);
+    // Their own steps undo.
+    b.execute("edit.undo", &json!({})).unwrap();
+    assert!(threads(&mut b)[0]["resolved"] == json!(false));
+    sync(&mut a, &mut b);
+    assert_same(&mut a, &mut b, "the commenter's comments reach the editor");
+}
+
+#[test]
+fn comments_copied_with_a_slide_are_their_own_threads() {
+    let mut a = new_session();
+    a.execute("comment.add", &json!({"text": "Copy me", "author": "user:ann", "name": "Ann"})).unwrap();
+    a.execute("slide.duplicate", &json!({})).unwrap();
+    let listed = threads(&mut a);
+    let ids: std::collections::HashSet<&str> = listed.iter().map(|t| t["id"].as_str().unwrap()).collect();
+    assert_eq!(listed.len(), 2, "the copy carries the comment");
+    assert_eq!(ids.len(), 2, "each copy has its own id");
+    assert_eq!(a.kdm().unwrap().replica().objects_of_type("CommentThread").len(), 2);
+    assert_holds(&a, "after duplicating a slide with a comment");
+    let mut b = peer(&mut a);
+    assert_same(&mut a, &mut b, "a peer of it");
+}
+
+#[test]
+fn table_format_undo_keeps_later_cell_text_from_elsewhere_and_a_merge_from_elsewhere_retargets_caret() {
+    let mut a = new_session();
+    a.execute("slide.go", &json!({"index": 2})).unwrap();
+    a.execute("text.edit", &json!({"id": first_table(&a), "cell": [0, 1]})).unwrap();
+    let mut b = peer(&mut a);
+    b.execute("slide.go", &json!({"index": 2})).unwrap();
+    b.execute("edit.select", &json!({"ids": [first_table(&b)]})).unwrap();
+    a.execute("table.cellFormat", &json!({"anchor": "bottom"})).unwrap();
+    sync(&mut a, &mut b);
+    b.execute("text.edit", &json!({"cell": [1, 1]})).unwrap();
+    b.execute("text.insert", &json!({"text": "Remote content"})).unwrap();
+    sync(&mut a, &mut b);
+    a.execute("edit.undo", &json!({})).unwrap();
+    sync(&mut a, &mut b);
+    assert_same(&mut a, &mut b, "undo table formatting keeps remote content");
+    let ShapeKind::Table(table) = &doc(&a).slides[2].shapes[0].kind else { panic!("table") };
+    assert_eq!(table.cell(1, 1).unwrap().text.text(), "Remote content");
+    assert_eq!(table.cell(0, 1).unwrap().anchor, None);
+    b.execute("table.merge", &json!({"from": [0, 0], "to": [0, 1]})).unwrap();
+    sync(&mut a, &mut b);
+    assert_eq!(a.active().unwrap().selection.text.as_ref().unwrap().cell, Some((0, 0)));
+    assert_same(&mut a, &mut b, "remote merge keeps both replicas aligned");
+}

@@ -1,0 +1,20 @@
+[package]
+name = "kition-slide-hevc"
+description = "Pure-Rust H.265/HEVC decoder, written from the public specification (ITU-T H.265)"
+version.workspace = true
+publish = false
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["threads"]
+threads = ["dep:rayon"]
+
+[dependencies]
+kition-slide-bitstream = { workspace = true }
+thiserror = { workspace = true }
+rayon = { workspace = true, optional = true }

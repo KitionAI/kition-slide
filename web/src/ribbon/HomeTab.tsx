@@ -1,0 +1,256 @@
+import { AArrowDownIcon as AArrowDown, AArrowUpIcon as AArrowUp, TextAlignCenterIcon as AlignCenter, TextAlignJustifyIcon as AlignJustify, TextAlignStartIcon as AlignLeft, TextAlignEndIcon as AlignRight, BaselineIcon as Baseline, BoldIcon as Bold, ClipboardPasteIcon as ClipboardPaste, CopyIcon as Copy, CaseSensitiveIcon as CaseSensitive, Columns2Icon as Columns2, SparklesIcon as Sparkles, HighlighterIcon as Highlighter, ImageIcon as Image, ListIndentDecreaseIcon as IndentDecrease, ListIndentIncreaseIcon as IndentIncrease, ItalicIcon as Italic, LayoutTemplateIcon as LayoutTemplate, ListIcon as List, ListOrderedIcon as ListOrdered, PaintBucketIcon as PaintBucket, PaintbrushIcon as Paintbrush, PenLineIcon as PenLine, RemoveFormattingIcon as RemoveFormatting, RotateCcwIcon as RotateCcw, Rows3Icon as Rows3, ScissorsIcon as Scissors, SquarePlusIcon as SquarePlus, StrikethroughIcon as Strikethrough, SubscriptIcon as Subscript, SuperscriptIcon as Superscript, TextCursorInputIcon as TextCursorInput, UnderlineIcon as Underline, MoveHorizontalIcon, MoveVerticalIcon, AlignVerticalJustifyCenterIcon, ShapesIcon as Shapes } from '@kition/tessera/icons/react'
+import { MenuItem, RibbonButton, RibbonGroup, RibbonItem, RibbonRow, RibbonStack, toast } from '@kition/sdk/editor'
+import { ComboInput } from '@kition/tessera/ui'
+import { useSlides, type DocumentFacts, type FormatState } from '../slides'
+import { useTools } from '../tools'
+import { focusEditor } from '../focus'
+import { ColorGrid, ColorPicker, CommandButton, RibbonMenu } from './common'
+import { ShapesMenu } from './ShapeGallery'
+import { selectEmptyPlaceholder } from '../pictureTarget'
+import { ArrangeMenu } from './ArrangeMenu'
+
+/** The font sizes the size lists offer, in points. */
+export const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88, 96]
+const SPACINGS = [1, 1.15, 1.5, 2, 2.5, 3]
+const PICTURES = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp']
+
+function base64(bytes: ArrayBuffer) {
+  let text = ''
+  const view = new Uint8Array(bytes)
+  for (let index = 0; index < view.length; index += 0x8000) text += String.fromCharCode(...view.subarray(index, index + 0x8000))
+  return btoa(text)
+}
+
+/** Picks a workspace picture through the host: its bytes as base64 and its name, or null when none was picked. */
+export function usePicturePick() {
+  const { host, t } = useSlides()
+  const can = host.init.capabilities.includes('pick-file')
+  const pick = async (): Promise<{ data: string; name: string | undefined } | null> => {
+    try {
+      const path = await host.pick('picture', PICTURES)
+      if (!path) return null
+      const { bytes } = await host.files.read(path)
+      return { data: base64(bytes), name: path.split('/').pop() }
+    } catch (error) {
+      toast('error', t('commandFailed'), error instanceof Error ? error.message : String(error))
+      return null
+    }
+  }
+  return { can, pick }
+}
+
+/** Picks a workspace picture through the host and inserts it on the current slide. */
+export function usePictureInsert() {
+  const { run, query } = useSlides()
+  const { can, pick } = usePicturePick()
+  const insert = async () => {
+    const picked = await pick()
+    if (!picked) return
+    // Into the slide's empty content or picture placeholder, if it has one.
+    await selectEmptyPlaceholder(query, run)
+    await run('image.insert', picked)
+  }
+  return { can, insert }
+}
+
+/**
+ * Format Painter: a click loads it for one object, a double click keeps
+ * it loaded for object after object until Escape.
+ */
+export function FormatPainterButton({ primary }: { primary?: boolean }) {
+  const { run, enabled, format, t } = useSlides()
+  return (
+    <RibbonButton
+      icon={Paintbrush}
+      label={t('formatPainter')}
+      size="small"
+      primary={primary}
+      pressed={format.painter === true}
+      disabled={!enabled('format.painter')}
+      onClick={(event) => void run('format.painter', event.detail >= 2 ? { sticky: true } : {})}
+      data-testid="slides-cmd-format.painter"
+    />
+  )
+}
+
+/** The fonts the font lists offer: the theme's two, the one at the selection, then common ones. */
+export function fontChoices(facts: DocumentFacts, format: FormatState) {
+  return Array.from(new Set([facts.fonts?.major, facts.fonts?.minor, format.font, 'Inter', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Courier New'].filter((font): font is string => Boolean(font))))
+}
+
+/** A font size typed into a size box: a number of points (comma or dot decimal), else null. */
+export function typedSize(text: string) {
+  const value = Number(text.trim().replace(',', '.'))
+  return Number.isFinite(value) && value > 0 ? value : null
+}
+
+/**
+ * The font box (Tessera's `ComboInput`), the ribbon's and the text bar's: the selection's font, a
+ * font typed in, or one picked from the list, each row in its own face. The arrow and the list leave
+ * the keyboard in the text (`keepFocus`), and while the list is open Up, Down,
+ * PageUp and PageDown move through it from there and Enter picks the row moved to (`listKeys`);
+ * Enter or Escape in the box gives the keyboard back.
+ */
+export function FontBox({ width, testId }: { width: number; testId: string }) {
+  const { run, enabled, format, facts, t, session } = useSlides()
+  const editingText = session.state?.editingText === true
+  return (
+    <ComboInput
+      value={format.font ?? ''}
+      options={fontChoices(facts, format).map((font) => ({ value: font, style: { fontFamily: font } }))}
+      label={t('font')}
+      width={width}
+      keepFocus
+      listKeys
+      primary
+      disabled={!enabled('format.bold')}
+      onCommit={(family) => {
+        if (family.trim()) void run('format.fontName', { family: family.trim() })
+      }}
+      onDone={() => focusEditor(editingText)}
+      testId={testId}
+    />
+  )
+}
+
+/** The font size box (Tessera's `ComboInput`), the ribbon's and the text bar's: a size typed in or one of `SIZES`, its list keyboard-driven as the font box's. */
+export function SizeBox({ width, testId }: { width: number; testId: string }) {
+  const { run, enabled, format, t, session } = useSlides()
+  const editingText = session.state?.editingText === true
+  return (
+    <ComboInput
+      value={format.size == null ? '' : String(format.size)}
+      options={SIZES.map((size) => ({ value: String(size), testId: `${testId}-${size}` }))}
+      label={t('fontSize')}
+      width={width}
+      keepFocus
+      listKeys
+      primary
+      disabled={!enabled('format.bold')}
+      onCommit={(text) => {
+        const size = typedSize(text)
+        if (size != null) void run('format.fontSize', { size })
+      }}
+      onDone={() => focusEditor(editingText)}
+      testId={testId}
+    />
+  )
+}
+
+export function HomeTab() {
+  const { run, enabled, format, facts, t, view } = useSlides()
+  const tools = useTools()
+  const picture = usePictureInsert()
+  const textOn = enabled('format.bold')
+  const align = format.align ?? ''
+  return (
+    <>
+      <RibbonGroup label={t('group.clipboard')} icon={ClipboardPaste}>
+        <CommandButton command="edit.paste" primary icon={ClipboardPaste} label={t('paste')} size="large" params={{}} />
+        <RibbonStack>
+          <CommandButton command="edit.cut" icon={Scissors} label={t('cut')} />
+          <CommandButton command="edit.copy" icon={Copy} label={t('copy')} />
+          <FormatPainterButton primary />
+        </RibbonStack>
+      </RibbonGroup>
+
+      <RibbonGroup label={t('group.slides')} icon={SquarePlus}>
+        <CommandButton command="slide.new" primary icon={SquarePlus} label={t('newSlide')} size="large" params={{}} />
+        <RibbonStack>
+          <RibbonMenu icon={LayoutTemplate} label={t('layout')} disabled={!enabled('slide.layout')} testId="slides-layout">
+            {facts.layouts.map((layout) => (
+              <MenuItem key={layout.id} label={layout.name} onSelect={() => void run('slide.layout', { layout: layout.name })} testId={`slides-layout-${layout.id}`} />
+            ))}
+          </RibbonMenu>
+          <CommandButton command="slide.reset" icon={RotateCcw} label={t('reset')} params={{}} />
+          <RibbonMenu icon={Rows3} label={t('section')}>
+            <MenuItem label={t('addSection')} onSelect={() => void run('section.add', {})} />
+            <MenuItem label={t('removeSections')} disabled={!facts.sections.length} onSelect={() => void run('section.removeAll', {})} />
+          </RibbonMenu>
+        </RibbonStack>
+      </RibbonGroup>
+
+      <RibbonGroup label={t('group.font')} icon={Baseline}>
+        <RibbonStack>
+          <RibbonRow>
+            <RibbonItem primary>
+              <FontBox width={132} testId="slides-font" />
+            </RibbonItem>
+            <RibbonItem primary>
+              <SizeBox width={62} testId="slides-font-size" />
+            </RibbonItem>
+            <CommandButton command="format.increaseFontSize" icon={AArrowUp} label={t('grow')} size="icon" params={{}} />
+            <CommandButton command="format.decreaseFontSize" icon={AArrowDown} label={t('shrink')} size="icon" params={{}} />
+            <RibbonMenu icon={CaseSensitive} label={t('changeCase')} size="icon" disabled={!textOn}>{['sentence', 'lower', 'upper', 'title', 'toggle'].map((mode) => <MenuItem key={mode} label={mode} onSelect={() => void run('format.case', { mode })} />)}</RibbonMenu>
+            <RibbonMenu icon={MoveHorizontalIcon} label={t('characterSpacing')} size="icon" disabled={!textOn}>{[-3, -1.5, 0, 3, 6].map((pt) => <MenuItem key={pt} label={`${pt} pt`} onSelect={() => void run('format.spacing', { pt })} />)}</RibbonMenu>
+            <CommandButton command="format.clear" icon={RemoveFormatting} label={t('clearFormatting')} size="icon" params={{}} />
+          </RibbonRow>
+          <RibbonRow>
+            <CommandButton command="format.bold" primary icon={Bold} label={t('bold')} size="icon" pressed={format.bold} params={{}} />
+            <CommandButton command="format.italic" primary icon={Italic} label={t('italic')} size="icon" pressed={format.italic} params={{}} />
+            <CommandButton command="format.underline" primary icon={Underline} label={t('underline')} size="icon" pressed={format.underline} params={{}} />
+            <CommandButton command="format.strikethrough" icon={Strikethrough} label={t('strikethrough')} size="icon" pressed={format.strike} params={{}} />
+            <CommandButton command="format.superscript" icon={Superscript} label={t('superscript')} size="icon" pressed={format.superscript} params={{}} />
+            <CommandButton command="format.subscript" icon={Subscript} label={t('subscript')} size="icon" pressed={format.subscript} params={{}} />
+            <CommandButton command="format.textShadow" icon={Baseline} label={t('textShadow')} size="icon" params={{}} />
+            <RibbonMenu icon={Baseline} label={t('fontColor')} size="icon" disabled={!textOn} swatch="#C00000" testId="slides-font-color" primary>
+              <ColorPicker onPick={(color) => void run('format.color', { color })} testId="slides-font-colors" />
+            </RibbonMenu>
+            <RibbonMenu icon={Highlighter} label={t('highlight')} size="icon" disabled={!textOn} swatch="#FFFF00">
+              <MenuItem label={t('noHighlight')} onSelect={() => void run('format.highlight', {})} />
+              <ColorGrid onPick={(color) => void run('format.highlight', { color })} testId="slides-highlights" />
+            </RibbonMenu>
+          </RibbonRow>
+        </RibbonStack>
+      </RibbonGroup>
+
+      <RibbonGroup label={t('group.paragraph')} icon={AlignLeft}>
+        <RibbonStack>
+          <RibbonRow>
+            <CommandButton command="format.bullets" primary icon={List} label={t('bullets')} size="icon" pressed={format.bullets} params={{}} />
+            <CommandButton command="format.numbering" primary icon={ListOrdered} label={t('numbering')} size="icon" pressed={format.numbering} params={{}} />
+            <CommandButton command="format.outdent" icon={IndentDecrease} label={t('outdent')} size="icon" params={{}} />
+            <CommandButton command="format.indent" icon={IndentIncrease} label={t('indent')} size="icon" params={{}} />
+            <RibbonMenu icon={MoveVerticalIcon} label={t('lineSpacing')} size="icon" disabled={!enabled('format.lineSpacing')}>
+              {SPACINGS.map((lines) => (
+                <MenuItem key={lines} label={lines.toFixed(lines % 1 ? 2 : 1)} onSelect={() => void run('format.lineSpacing', { lines })} />
+              ))}
+            </RibbonMenu>
+          </RibbonRow>
+          <RibbonRow>
+            <CommandButton command="format.alignLeft" primary icon={AlignLeft} label={t('alignLeft')} size="icon" pressed={align === 'l'} params={{}} />
+            <CommandButton command="format.alignCenter" primary icon={AlignCenter} label={t('alignCenter')} size="icon" pressed={align === 'ctr'} params={{}} />
+            <CommandButton command="format.alignRight" icon={AlignRight} label={t('alignRight')} size="icon" pressed={align === 'r'} params={{}} />
+            <CommandButton command="format.justify" icon={AlignJustify} label={t('justify')} size="icon" pressed={align === 'just'} params={{}} />
+          </RibbonRow>
+          <RibbonRow>
+            <RibbonMenu icon={Columns2} label={t('columns')} size="icon" disabled={!textOn}>{[1, 2, 3].map((count) => <MenuItem key={count} label={String(count)} onSelect={() => void run('format.columns', { count })} />)}</RibbonMenu>
+            <RibbonMenu icon={TextCursorInput} label={t('textDirection')} size="icon" disabled={!textOn}>{['horizontal', 'rotate90', 'rotate270', 'stacked'].map((dir) => <MenuItem key={dir} label={dir} onSelect={() => void run('format.direction', { dir })} />)}</RibbonMenu>
+            <RibbonMenu icon={AlignVerticalJustifyCenterIcon} label={t('alignText')} size="icon" disabled={!textOn}>{['top', 'middle', 'bottom'].map((anchor) => <MenuItem key={anchor} label={anchor} onSelect={() => void run('format.anchor', { anchor })} />)}</RibbonMenu>
+          </RibbonRow>
+        </RibbonStack>
+      </RibbonGroup>
+
+      <RibbonGroup label={t('group.drawing')} icon={Shapes}>
+        <ShapesMenu label={t('shapes')} primary />
+        <RibbonButton icon={TextCursorInput} label={t('textBox')} size="large" pressed={tools.active === 'textBox'} onClick={() => tools.select('textBox')} data-testid="slides-tool-textBox" primary />
+        <ArrangeMenu primary />
+        <RibbonStack>
+          <RibbonMenu icon={PaintBucket} label={t('shapeFill')} disabled={!enabled('shape.fill')} testId="slides-shape-fill">
+            <ColorPicker none={{ label: t('noFill'), onPick: () => void run('shape.fill', { none: true }) }} onPick={(color) => void run('shape.fill', { color })} testId="slides-fills" />
+          </RibbonMenu>
+          <RibbonMenu icon={PenLine} label={t('shapeOutline')} disabled={!enabled('shape.line')} testId="slides-shape-outline">
+            <ColorPicker none={{ label: t('noOutline'), onPick: () => void run('shape.line', { none: true }) }} onPick={(color) => void run('shape.line', { color })} testId="slides-outlines" />
+          </RibbonMenu>
+        </RibbonStack>
+      </RibbonGroup>
+
+      {picture.can ? (
+        <RibbonGroup label={t('group.images')} icon={Image}>
+          <RibbonButton icon={Image} label={t('picture')} size="large" disabled={!enabled('image.insert')} onClick={() => void picture.insert()} primary />
+        </RibbonGroup>
+      ) : null}
+      <RibbonGroup label={t('designIdeas')} icon={Sparkles}><RibbonButton icon={Sparkles} label={t('designIdeas')} size="large" onClick={() => view.setPane('designer')} primary /></RibbonGroup>
+    </>
+  )
+}

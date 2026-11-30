@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-slide-creation-replay
+feature: slide.agent.env
+intent: >-
+  The SDK can replay a slide creation receipt, including its owned notes body. The SDK does not yet
+  reconstruct flattened held fields and references.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/headless/tests/env_receipts.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide
+      test: env_receipts
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-11-17"
+timeout_s: 120

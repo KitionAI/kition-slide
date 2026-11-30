@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-text-writes-hold-inherited-style
+feature: slide.agent.ids
+intent: >-
+  Writes to text refuse after an independent file writer changed inherited placeholder
+  text, master text styles, theme fonts, default text styles or an ancestor group frame.
+  Unrelated edits, including the target shape's fill, still apply and keep both edits.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/headless/tests/independent_text.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide
+      test: independent_text
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-11-17"
+timeout_s: 60

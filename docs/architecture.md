@@ -1,0 +1,116 @@
+# Kition Slide architecture
+
+How Kition Slide is built today: the layering, the commands and the thin editor, and the rule
+that it never crashes (below). Building and testing are in [development.md](development.md). It
+holds 23 crates, 1 app (`kition-slide`) and `xtask` (`cargo xtask stats` counts the lines and
+`#[test]` functions of each crate).
+
+The repository holds the engine (reachable from `bindings/wasm`), the headless kit executable
+(`bindings/headless`), `xtask`, and the kit's own web editor at `web/`. It has no desktop app, CLI
+or MCP server of its own.
+
+## Layers
+
+`cargo xtask layers` enforces that a crate depends only on lower layers (the table in
+`tools/xtask/src/layers.rs`, which is authoritative).
+
+| Layer | Crates | What they do |
+|---|---|---|
+| L0 | `geom`, `color`; standalone `bitstream`, `matroska`, `ogg`, `opus` | EMU/pt units, transforms, ~150 preset shape generators re-derived from ECMA-376, adjust handles, hit testing; RGB/HSL and DrawingML colour transforms; MKV/WebM and Ogg demuxers, the Opus decoder |
+| L1 | `model`, `fonts`; `h264`, `hevc`, `vp9`, `av1`, `isobmff` | Presentation, masters, layouts, slides, shapes, text, themes, tables, charts, transitions, animations, placeholder inheritance (`resolve`); font database (kition-fonts + system) with metric-compatible substitutes for Office fonts (Carlito for Calibri, Caladea for Cambria, Liberation for Arial/Times); video decoders and the MP4/MOV demuxer |
+| L2 | `text`, `format`, `media` | Shaping (HarfRust), UAX #9 bidi, UAX #14 line breaking, autofit, caret hit testing; `.kslide` (zip + JSON + media) and outline text; media probing, decoding, mixer and clock |
+| L3 | `render`, `pptx` | `vello_cpu` raster of slides, masters and layouts (fills, outlines, effects, pictures, tables, charts); PPTX import/export from ECMA-376 |
+| L4 | `pdf`, `kdm-model` | PDF export through krilla; the `kit.slide` KDM bridge (Kition's own: the slide file as a kition-sdk replica) |
+| L5 | `engine` | Sessions, documents, selection, undo history on shared slide snapshots, the command registry (in `cmd/*`), pointer tools, keys, AutoRecover, the panic guard (`guard.rs`) |
+| L6 | `kition-slide-kit` (TABLE key `kit`) | Kition's in-page editor engine (Apache-2.0): the slides as a `KitDocument`, the pointer tools as `KitTools`. The kit's web editor sits above it, outside this Cargo workspace (`web/`) |
+| test tooling | `visual` | Renders slides clean and compares them with reference images (SSIM and pixel metrics); its `reference` test runs only with `KITION_SLIDE_REFERENCE_ROOT` set |
+| apps | `kition-slide` (the headless kit executable for Kition's agent), `xtask` | Exempt from layering |
+
+The media codecs and containers are pure Rust, about 60k lines, written from their public specifications
+and copied from Kition Film.
+
+## Data model
+
+A `Presentation` holds a theme set, slide masters with their layouts, slides, sections, custom
+shows, comments, media and document properties. Shapes are a tree (`ShapeKind`: preset or custom
+geometry, picture, table, chart, group, connector, ink, media, smart-graphic-as-group, and `Opaque` for
+anything read from PPTX that Kition Slide doesn't model: its XML is kept and written back). Text
+bodies hold paragraphs of runs with DrawingML properties; formatting resolves slide → layout →
+master → theme at render time. Transitions live on slides; animations are the flat ordered list the
+Animation Pane shows, rebuilt into the PPTX timing tree on save.
+
+## Commands and frontends
+
+Every user-visible action is a `CommandSpec` (id, label, ribbon/menu place, shortcut, params doc,
+`enabled`, `run`) in `crates/engine/engine/src/cmd/*`. Both of this engine's frontends — the headless
+`kition-slide` executable Kition's agent drives, and `kition-slide-kit`'s `KitDocument::execute` the
+web editor's WASM build calls — dispatch through the same `Session::execute`, so they behave
+identically. Programmatic calls never open dialogs. Pointer gestures go through `Session::pointer`,
+keys through `Session::key`. Ids follow Kition's command naming standard: the namespace is the
+object, not the ribbon tab (`slide.new`, `image.insert`, `format.bold`, `arrange.group`,
+`theme.set`, `transition.set`, ...); the tab and group a command sits in are its ribbon or menu
+place. The web editor is thin: its panels read engine state over the WebAssembly boundary and act
+through commands; colours come from the host's theme tokens, and files go only through the host.
+The engine always builds to WebAssembly (`cargo xtask wasm`).
+
+## Rendering and the show
+
+The renderer draws a slide to an RGBA pixmap on the CPU. The web editor shows the slide being
+edited in `@kition/sdk/editor`'s document canvas (`web/src/SlideCanvas.tsx`) and runs the slide show itself
+in `web/src/SlideShow.tsx`, drawing `kition-slide-kit`'s `renderSlide` images into canvases; the
+show plays no transitions or animations yet (`pnpm --dir web test:flow` covers starting and ending
+it). The engine holds no runtime show or transition-playback state. PDF export renders each slide at print
+resolution and overlays an invisible real-text layer with embedded font subsets.
+
+## File I/O
+
+- **PPTX** (`crates/formats/pptx`): lenient reader (unknown parts skipped, malformed parts logged and
+  ignored, sizes and depths bounded, zip bombs capped), writer whose packages open without a
+  repair prompt. Unknown elements round-trip through `Opaque` and `raw_ext` fields.
+- **Native** (`crates/formats/format`, `.kslide` format version 1): zip with `mimetype`, `slide.json`
+  and `media/<id>`. `slide.json` leaves out every member equal to its default (the reader fills it
+  back); the built-in master and layouts are written out like any other, as they are made by code
+  from the slide size and theme, not kept as a fixed set under a versioned name. `slide.json`
+  holds `format`, `version` and `slide` only: no writer name, no save time, no view of the
+  presentation (a PPTX's view properties, its last view and zoom, are left out and not read), and
+  every zip entry carries the fixed 1980 date, so an unchanged presentation saves to the same
+  bytes. Version 1 is the only version read: a file of another version is refused, with no
+  upgrade. Within it, readers ignore unknown fields.
+- Formats and their gaps: [file-format-parity.md](parity/file-format-parity.md).
+
+## Never crash
+
+People trust Kition Slide with their talks, and a crash loses their work, so a crash is fixed
+before feature work.
+
+- No `unwrap()`, `expect()`, `panic!`, `unreachable!`, `todo!` or `unimplemented!` outside tests,
+  and no `unsafe` (`unsafe_code = "forbid"`). 21 crate roots carry
+  `#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]`;
+  `kition-slide-pdf`, the test tool `visual`, the headless executable `kition-slide` and `xtask`
+  do not. Tests may unwrap (`.clippy.toml`).
+- Errors are `Result<T, E>` and `?`. Numbers that come from input (files, commands, protocol
+  parameters) are hostile: `get()` instead of `[i]`, checked arithmetic, no NaN casts, capped
+  allocations, bounded recursion.
+- `Session::execute` runs every command inside a panic guard (`crates/engine/engine/src/guard.rs`)
+  that keeps the slides as they were. It is a safety net, not a licence.
+- Every crash fix lands with a regression test.
+
+## Shared with the other Office kits
+
+Doc, Sheet and Slide share their drawing objects (shapes and text boxes) through kition-sdk's
+`kition-office-core` crate, which each of them depends on from kition-sdk's git repository, pinned
+by revision in `Cargo.toml`: the preset shape outlines, the `KitDrawing 1.0` commands
+(`drawing.*`) and the gestures, with kit-editor's drawing controls in the ribbon. A kit depends on
+them and never copies them. Whatever else all three kits hold (equations, smart graphics, charts,
+ink, and later the PDF and picture export) belongs in `kition-office-core` too: it moves there
+rather than staying a copy in one kit.
+
+## Quality gates
+
+`cargo xtask ci`: rustfmt check, clippy `-D warnings`, tests, layering, asset attribution
+(`cargo xtask assets`), wasm32 check. It runs in the kit's CI run on GitHub: the CI workflow
+(`.github/workflows/ci.yml`) calls Kition's reusable `kit-ci.yml`, which also runs clippy,
+`cargo test --workspace` and every `test:*` script of `web/`. The repository's other workflow is
+the Package workflow (`.github/workflows/package.yml`), which builds the kit's npm packages
+([development.md](development.md), Publish) on GitHub and publishes them with Kition's reusable
+`kit-package.yml`; only a maintainer starts it.

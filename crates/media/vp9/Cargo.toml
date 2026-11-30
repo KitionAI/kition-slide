@@ -1,0 +1,20 @@
+[package]
+name = "kition-slide-vp9"
+description = "Pure-Rust VP9 decoder, written from the public specification (VP9 Bitstream & Decoding Process Specification)"
+version.workspace = true
+publish = false
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["threads"]
+threads = ["dep:rayon"]
+
+[dependencies]
+kition-slide-bitstream = { workspace = true }
+thiserror = { workspace = true }
+rayon = { workspace = true, optional = true }

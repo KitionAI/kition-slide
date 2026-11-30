@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-home-end-slides
+feature: slide.editor.keyboard-and-view
+intent: "With nothing selected, Home and End go to the first and last slide and the arrow keys to the previous and next one, on the slide and in the slide list (they did nothing)."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/keys.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/keys.mjs, chromium, home-end]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 120
+since: "2026-11-27"

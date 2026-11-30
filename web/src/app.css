@@ -1,0 +1,371 @@
+/* The Slide editor's own layout; colors and shapes come from @kition/sdk/editor's tokens. */
+
+.slides-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.slides-editor { height: 100%; position: relative; }
+/*
+ * View › Dark Mode (a dark chrome) whatever the host's theme: a host may give the dark
+ * values (`--kit-dark-*`); the fallbacks stay because the theme tokens have no dark set of their own.
+ */
+.slides-editor[data-dark='true'] {
+  --kit-surface: var(--kit-dark-surface, #0f1117);
+  --kit-surface-muted: var(--kit-dark-surface-muted, #191c24);
+  --kit-text: var(--kit-dark-text, #e5e3df);
+  --kit-text-muted: var(--kit-dark-text-muted, #a4a097);
+  --kit-border: var(--kit-dark-border, #37352f);
+}
+.slides-canvas-view { position: relative; flex: 1; min-height: 0; min-width: 0; display: flex; }
+.slides-canvas-view[data-ruler='true'] { padding: 24px 0 0 24px; }
+.slides-canvas-view[data-grayscale='true'] .kui-canvas-surface { filter: grayscale(1); }
+/* Picture files dragged over the slide: the canvas says it takes them. */
+.slides-canvas-view[data-dropping='true']::after { content: ''; position: absolute; inset: 4px; border: 2px dashed var(--kit-primary); border-radius: var(--kit-radius-control); pointer-events: none; }
+.slides-ruler { position: absolute; background: var(--kit-surface-muted); color: var(--kit-text-muted); font-size: var(--kui-font-size-2xs); overflow: hidden; }
+.slides-ruler-x { top: 0; left: 24px; right: 0; height: 23px; border-bottom: 1px solid var(--kit-border); }
+.slides-ruler-y { top: 24px; left: 0; bottom: 0; width: 23px; border-right: 1px solid var(--kit-border); }
+.slides-ruler span { position: absolute; border-color: var(--kit-border); border-style: solid; padding: 3px; }
+.slides-ruler-x span { height: 20px; border-width: 0 0 0 1px; }
+.slides-ruler-y span { width: 20px; border-width: 1px 0 0; }
+.slides-menu-heading { padding: 6px 10px; font-weight: 600; color: var(--kit-text-muted); }
+.slides-editor .kui-popover { max-height: 70vh; overflow-y: auto; }
+.slides-layout-item { display: block; width: 100%; text-align: left; margin: 4px 0; height: auto; min-height: 30px; white-space: normal; }
+.slides-layout-item[aria-pressed='true'] { background: var(--kit-primary-soft); color: var(--kit-primary); }
+.slides-slides[data-mode='sorter'] { width: auto; flex: 1; }
+.slides-slides[data-mode='sorter'] .slides-slides-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); align-content: start; gap: 20px; padding: 24px; }
+.slides-outline-text { min-width: 0; overflow-wrap: anywhere; padding: 8px; border: 1px solid var(--kit-border); border-radius: var(--kit-radius-control); user-select: text; }
+.slides-outline-text p { margin: 0 0 6px; white-space: pre-wrap; font-size: var(--kui-font-size-sm); }
+.slides-outline-text p:first-child { font-weight: 600; }
+.slides-slide[data-current='true'] .slides-outline-text { border-color: var(--kit-primary); background: var(--kit-primary-soft); }
+.slides-notes-page-stage { flex: 1; min-height: 0; overflow-y: auto; background: var(--kit-canvas); padding: 24px; }
+.slides-notes-page { max-width: 640px; margin: auto; padding: 32px; background: var(--kit-surface); border: 1px solid var(--kit-border); border-radius: var(--kit-radius-card); }
+.slides-notes-page .slides-thumb { width: 100%; }
+.slides-notes-page .slides-notes { height: 240px; }
+.slides-task-pane { width: 300px; min-width: 230px; }
+.slides-pane-body { padding: 12px; }
+.slides-pane-item { padding: 12px 0; border-bottom: 1px solid var(--kit-border); }
+.slides-pane-item p { white-space: pre-wrap; user-select: text; }
+.slides-pane-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+/*
+ * Tessera's Gallery as Tessera draws it. kit-editor's styles.css (@kition/sdk 0.5.2-stage.41,
+ * loaded after Tessera's) still has an old ribbon gallery on the same class names (`.kui-gallery`
+ * a 60 px flex row, `.kui-gallery-item` 68–92 px wide with a border, a primary border on hover)
+ * that no SDK component draws; these rules put Tessera's values back. They go when kit-editor
+ * drops its `.kui-gallery` rules.
+ */
+.kui-gallery { display: grid; height: auto; overflow: visible; align-items: normal; }
+.kui-gallery-item { flex-direction: row; min-width: 0; max-width: none; padding: 2px; border-color: transparent; border-radius: var(--kui-radius-sm); background: transparent; white-space: normal; text-align: center; }
+.kui-gallery-item:hover:not([data-selected]):not(:focus-visible) { border-color: transparent; }
+/* A Design Ideas cell (a Tessera Gallery's): the theme's picture over its name. */
+.slides-design-idea { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; padding: 4px; }
+.slides-design-idea .slides-thumb { box-sizing: border-box; width: 100%; }
+.slides-design-idea > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 18px; text-align: left; }
+.slides-pane-body .kui-ribbon-group { display: block; border: 0; height: auto; padding: 8px 0; }
+.slides-pane-body .kui-ribbon-group-body { height: auto; }
+.slides-show[data-reading='true'] { position: absolute; background: var(--kit-canvas); cursor: pointer; }
+.slides-show[data-presenter='true'] { display: grid; grid-template-columns: minmax(0, 2fr) minmax(250px, 1fr); gap: 20px; padding: 30px; cursor: pointer; }
+.slides-show[data-presenter='true'] > .slides-show-slide { width: 100%; }
+.slides-presenter { padding: 20px; background: var(--kit-surface); color: var(--kit-text); border-radius: var(--kit-radius-card); }
+.slides-presenter canvas { width: 100%; }
+.slides-presenter p { white-space: pre-wrap; }
+/* The show's control bar: at the bottom left, shown while the pointer moves. */
+.slides-show-controls { position: absolute; bottom: 24px; left: 16px; z-index: 2; display: flex; gap: 4px; align-items: center; padding: 4px 6px 4px 12px; border-radius: var(--kit-radius-control); background: var(--kit-surface); color: var(--kit-text); box-shadow: var(--kit-shadow-card); opacity: 0.92; transition: opacity 0.2s; }
+.slides-show-controls[data-shown='false'] { opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0s 0.2s; }
+.slides-show-controls > span { margin-right: 6px; font-size: var(--kui-font-size-sm); white-space: nowrap; }
+.slides-show[data-pointer='shown'] { cursor: default; }
+.slides-show .kui-popover { cursor: default; }
+/* The end screen, and the black or white screen (B, W): the show's content, so black and white. */
+.slides-show-ended { position: absolute; inset: 0; padding: 24px 32px; background: #000; color: #fff; font-size: var(--kui-font-size-2xl); }
+.slides-show-screen { position: absolute; inset: 0; z-index: 1; background: #000; }
+.slides-show[data-screen='white'] > .slides-show-screen { background: #fff; }
+/* A slide number being typed (then Return). */
+.slides-show-typed { position: absolute; bottom: 72px; left: 16px; z-index: 2; padding: 6px 12px; border-radius: var(--kit-radius-control); background: var(--kit-surface); color: var(--kit-text); }
+
+.slides-slides {
+  width: 212px;
+}
+
+.slides-slides-list {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 8px 10px;
+  outline: none;
+}
+
+.slides-section {
+  overflow-wrap: anywhere;
+  margin: 8px 2px 4px;
+  font-size: var(--kui-font-size-sm);
+  font-weight: 600;
+  color: var(--kit-text-muted);
+}
+
+.slides-slide {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 6px;
+  align-items: flex-start;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.slides-slide-number {
+  padding-top: 2px;
+  font-size: var(--kui-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--kit-text-muted);
+}
+
+.slides-thumb {
+  width: 168px;
+  height: auto;
+  border: 1px solid var(--kit-border);
+  border-radius: var(--kit-radius-control);
+  background: var(--kit-surface);
+}
+
+.slides-slide .slides-thumb {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+}
+
+.slides-slide[data-selected='true'] .slides-thumb,
+.slides-slide[data-current='true'] .slides-thumb {
+  border-color: var(--kit-primary);
+  box-shadow: 0 0 0 2px var(--kit-primary-soft);
+}
+
+/* The slide list takes the pointer itself (a drag moves thumbnails): no text selection, no browser drag. */
+.slides-slides-list {
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+/* While dragging: the others make room smoothly, the dragged ones follow the pointer above them. */
+.slides-slides-list .slides-slide { transition: transform 140ms ease-out; }
+.slides-slides-list[data-settling='true'] .slides-slide { transition: none; }
+.slides-slide[data-dragged] { position: relative; z-index: 3; transition: none !important; cursor: grabbing; }
+.slides-slide[data-dragged='stacked'] { z-index: 2; }
+.slides-slide[data-dragged] .slides-thumb { box-shadow: var(--kit-shadow-card); }
+.slides-slide[data-drag-count]::after {
+  content: attr(data-drag-count);
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--kit-primary);
+  color: var(--kit-primary-text);
+  font: 600 var(--kui-font-size-xs)/18px var(--kit-font-sans);
+  text-align: center;
+}
+
+/* The box around a section's RenameField: the field fills the row in the section heading's type. */
+.slides-section-name {
+  display: flex;
+  margin: 6px 0 4px;
+  font-size: var(--kui-font-size-sm);
+  font-weight: 600;
+}
+
+.slides-slide[data-hidden='true'] .slides-thumb {
+  opacity: 0.45;
+}
+
+.slides-notes {
+  flex: none;
+  height: 84px;
+  border-top: 1px solid var(--kit-border);
+  background: var(--kit-surface);
+}
+
+.slides-notes textarea {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 8px 14px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  user-select: text;
+}
+
+
+
+.slides-gallery {
+  display: flex;
+  gap: 2px;
+  max-width: 360px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.slides-field-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  font-size: var(--kui-font-size-sm);
+}
+
+
+/* A theme color's swatch (Tessera's ColorGrid, `data-color="accent2"`): a hatch only until the theme's colors are read. */
+.kui-swatch[data-color]:not([style]),
+.kui-swatch[data-color][style=""] {
+  background: repeating-linear-gradient(45deg, var(--kit-surface-muted) 0 3px, var(--kit-border) 3px 6px);
+}
+
+.slides-show {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  cursor: none;
+}
+
+.slides-show-slide {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+/* Who else has shapes selected on this slide (Kit UI protocol presence): a mark in their color. */
+.slides-peer-selection {
+  border-left: 3px solid;
+  padding-left: 6px;
+}
+
+.slides-export-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 320px;
+}
+
+.slides-export-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--kui-font-size-sm);
+}
+
+/* Markers of the comment threads a host keeps (Kit UI protocol 2.6 section 7k). */
+.slides-comment-markers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.slides-comment-marker {
+  position: absolute;
+  pointer-events: auto;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  transform: translate(-4px, -100%);
+  border: 0;
+  border-radius: 9px 9px 9px var(--kui-radius-xs);
+  background: var(--kit-primary);
+  color: var(--kit-primary-text);
+  font: 600 var(--kui-font-size-xs)/18px var(--kit-font-sans);
+  box-shadow: var(--kit-shadow-card);
+  cursor: pointer;
+}
+.slides-comment-marker[data-resolved='true'] { opacity: 0.45; }
+.slides-comment-marker[aria-pressed='true'] { outline: 2px solid var(--kit-primary-soft); outline-offset: 1px; }
+.slides-comment-marker:focus-visible { outline: 2px solid var(--kit-text); outline-offset: 1px; }
+.slides-comment-marker[data-small='true'] { min-width: 10px; height: 10px; padding: 0; transform: translate(-50%, -50%); font-size: 0; border-radius: 5px 5px 5px 1px; }
+.slides-thumb-frame { position: relative; min-width: 0; }
+
+/* The canvas's scrollbars, over its right and bottom edges; there only while the content is longer than the view. */
+.slides-scrollbars {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.slides-scrollbars > .kui-scrollbar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: transparent;
+  pointer-events: auto;
+}
+
+.slides-scrollbars > .kui-scrollbar[aria-orientation='horizontal'] {
+  top: auto;
+  left: 0;
+}
+
+/* Both: each stops short of the corner they share. */
+.slides-scrollbars[data-both] > .kui-scrollbar[aria-orientation='vertical'] {
+  bottom: 14px;
+}
+
+.slides-scrollbars[data-both] > .kui-scrollbar[aria-orientation='horizontal'] {
+  right: 14px;
+}
+
+/*
+ * Single line's row hides each control of a group not marked primary (Tessera's
+ * `.kui-line-inline :is(button, select, input, label):not([data-primary], …)`), and the rule reaches
+ * into the menus a row button opens, which render inside the row: Shapes, Table, Chart, Zoom, font
+ * colour and theme colours opened as an empty box. A menu shows whole.
+ */
+.slides-editor .kui-line-inline .kui-popover :is(button, select, input, label) { display: revert; }
+.slides-editor .kui-line-inline .kui-popover .kui-menu-item { display: flex; }
+.slides-editor .kui-line-inline .kui-popover .kui-gallery-item { display: flex; }
+.slides-editor .kui-line-inline .kui-popover .kui-ribbon-button { display: inline-flex; }
+.slides-editor .kui-line-inline .kui-popover .slides-field-row { display: flex; }
+.slides-editor .kui-line-inline .kui-popover :is(.kui-checkbox, .kui-choice) { display: inline-flex; }
+/* A ribbon group's check boxes and drop-downs (Tessera's Checkbox and Choice) in the ribbon's small type. */
+.slides-editor .kui-ribbon-group :is(.kui-checkbox, .kui-choice) { font-size: var(--kui-font-size-sm); }
+.slides-editor .kui-line-inline .kui-popover .slides-layout-item { display: block; }
+
+/* The status bar's zoom percentage (a ghost Button) opens a field (a TextInput) to type one in: both status-bar sized. */
+.slides-zoom-value { height: 22px; padding: 0 4px; }
+.slides-zoom-field { width: 48px; height: 22px; padding: 0 4px; }
+
+/* The link dialog (and the grid and table dialogs' forms). */
+.slides-link-form { display: grid; gap: 6px; min-width: 320px; }
+/* Its two targets (Tessera's RadioGroup) each over a field that fills the row. */
+.slides-link-targets { align-items: stretch; }
+/* A short number field (TextInput) inline in a dialog's row, after its label. */
+.slides-number-field { width: 88px; }
+
+/* The shape gallery: nine groups of icons, a tooltip naming each. */
+.slides-shapes-gallery { position: relative; width: 300px; padding-bottom: 6px; }
+/* Each group is a Tessera Gallery (10 columns of 26 px cells). */
+.slides-shapes-gallery-grid { padding: 0 10px 4px; }
+.slides-shapes-gallery-lock { position: absolute; z-index: 2; min-width: 180px; padding: 4px; border: 1px solid var(--kit-border); border-radius: var(--kit-radius-control); background: var(--kit-surface); box-shadow: var(--kit-shadow-card); }
+
+/* The floating toolbars: over selected words (two rows) and over several
+   objects (one row). They never take the keyboard. */
+.slides-editor .slides-mini { position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 2px; padding: 3px; background: var(--kit-surface); color: var(--kit-text); border: 1px solid var(--kit-border); border-radius: var(--kit-radius-card); box-shadow: var(--kit-shadow-card); user-select: none; }
+.slides-editor .slides-mini-row { display: flex; align-items: center; gap: 2px; }
+/* The bars' buttons are Tessera's IconButton (and a ghost Button for font colour), a little smaller here. */
+.slides-editor .slides-mini-button { gap: 1px; width: auto; min-width: 26px; height: 26px; padding: 0 4px; }
+.slides-editor .slides-mini-button > svg + svg { width: 10px; height: 10px; }
+.slides-editor .slides-mini-separator { width: 1px; height: 18px; margin: 0 2px; background: var(--kit-border); }
+.slides-editor .slides-mini-field { position: relative; }
+.slides-editor .slides-mini-combos { display: contents; }
+/* The bar takes no text selection, but its fields (the font and size boxes, the hex field) do. */
+.slides-editor .slides-mini input { user-select: text; -webkit-user-select: text; }
+.slides-editor .slides-mini-list { position: absolute; left: 0; top: calc(100% + 2px); z-index: 31; display: flex; flex-direction: column; min-width: 100%; max-height: 240px; overflow-y: auto; padding: 3px; background: var(--kit-surface); border: 1px solid var(--kit-border); border-radius: var(--kit-radius-card); box-shadow: var(--kit-shadow-card); }
+.slides-editor .slides-mini-list.slides-mini-colors { max-height: none; }

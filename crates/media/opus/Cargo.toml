@@ -1,0 +1,13 @@
+[package]
+name = "kition-slide-opus"
+description = "Pure-Rust Opus decoder (OpusHead, multistream surround), written from the public specification (RFC 6716 / RFC 8251)"
+version.workspace = true
+publish = false
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

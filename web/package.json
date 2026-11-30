@@ -1,0 +1,46 @@
+{
+  "name": "kition-slide-ui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Slide kit's own editor (Kit Harness Protocol (KHP) 1.0): Kition Slide's engine with a ribbon, slide thumbnails, notes, and status bar, embedded by hosts over the Kit UI protocol.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "engine": "sh scripts/build-engine.sh",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "node --test src/exporting.test.mjs",
+    "test:flow": "node tests/flow.mjs chromium && node tests/flow.mjs webkit",
+    "test:scroll": "node tests/scroll.mjs chromium && node tests/scroll.mjs webkit",
+    "test:ribbon": "node tests/ribbon.mjs chromium && node tests/ribbon.mjs webkit",
+    "test:table": "node tests/table.mjs chromium && node tests/table.mjs webkit",
+    "test:chart": "node tests/chart.mjs chromium && node tests/chart.mjs webkit",
+    "test:ink": "node tests/ink.mjs chromium && node tests/ink.mjs webkit",
+    "test:comments": "node tests/comments.mjs chromium && node tests/comments.mjs webkit",
+    "test:modes": "node tests/modes.mjs chromium && node tests/modes.mjs webkit",
+    "test:focus-escape": "node tests/focus-escape.mjs chromium && node tests/focus-escape.mjs webkit",
+    "test:replica": "node tests/replica.mjs chromium && node tests/replica.mjs webkit",
+    "test:drafts": "node tests/drafts.mjs chromium && node tests/drafts.mjs webkit",
+    "test:hand-input": "node tests/hand/keys.mjs chromium && node tests/hand/zoom.mjs chromium && node tests/hand/undo.mjs chromium && node tests/hand/text.mjs chromium && node tests/hand/ime.mjs chromium && node tests/hand/clipboard.mjs chromium && node tests/hand/keys.mjs webkit && node tests/hand/zoom.mjs webkit && node tests/hand/undo.mjs webkit && node tests/hand/text.mjs webkit && node tests/hand/ime.mjs webkit && node tests/hand/clipboard.mjs webkit",
+    "test:hand-canvas": "node tests/hand/handles.mjs chromium && node tests/hand/pointer.mjs chromium && node tests/hand/context-menu.mjs chromium && node tests/hand/snap.mjs chromium && node tests/hand/insert.mjs chromium && node tests/hand/groups.mjs chromium && node tests/hand/handles.mjs webkit && node tests/hand/pointer.mjs webkit && node tests/hand/context-menu.mjs webkit && node tests/hand/snap.mjs webkit && node tests/hand/insert.mjs webkit && node tests/hand/groups.mjs webkit",
+    "test:hand-panel": "node tests/hand/menus.mjs chromium && node tests/hand/format.mjs chromium && node tests/hand/thumbnails.mjs chromium && node tests/hand/slideshow.mjs chromium && node tests/hand/menus.mjs webkit && node tests/hand/format.mjs webkit && node tests/hand/thumbnails.mjs webkit && node tests/hand/slideshow.mjs webkit",
+    "test:hand-accept": "node tests/hand/roundtrips.mjs chromium && node tests/hand/first-ten-minutes.mjs chromium && node tests/hand/counted-task.mjs chromium && node tests/hand/roundtrips.mjs webkit && node tests/hand/first-ten-minutes.mjs webkit && node tests/hand/counted-task.mjs webkit",
+    "test:contract": "node ../../kition-sdk/tools/check-manifest.mjs ../kit.json --module public/engine"
+  },
+  "dependencies": {
+    "@kition/sdk": "npm:@kitionstage/sdk@0.5.2-stage.41",
+    "@kition/tessera": "npm:@kitionstage/tessera@0.1.1-stage.18",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "typescript": "6.0.3",
+    "vite": "^8.3.5",
+    "playwright": "1.59.1"
+  }
+}

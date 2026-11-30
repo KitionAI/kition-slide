@@ -1,0 +1,15 @@
+[package]
+name = "kition-slide-isobmff"
+description = "ISO BMFF (MP4) and QuickTime (MOV) demuxer and muxer, written from the public specifications (ISO/IEC 14496-12/14/15, QuickTime File Format)"
+version.workspace = true
+publish = false
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kition-slide-bitstream = { workspace = true }
+thiserror = { workspace = true }

@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-shortcuts-reach
+feature: slide.editor.keyboard-and-view
+intent: "Every command's shortcut is a key a person can press for it: the editor's frame keeps Cmd+=, Cmd+Shift+=, Cmd+- and Cmd+0 for zooming and macOS keeps Cmd+Space, so no command claims them: not Superscript, Subscript or Clear All Formatting either."
+layer: gate
+source:
+  kind: probe
+  from: 'a hand walkthrough of the editor (pressing every documented shortcut once)'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      filter: no_command_claims_a_key_the_frame_or_the_system_keeps
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-11-28"
