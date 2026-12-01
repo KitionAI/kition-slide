@@ -563,60 +563,88 @@ pub(super) const ROWS: &[Row] = &[
         paths: &["read CURRENT slide transition including absence; overwrite all slide transitions with clone; does not use selected slides"],
     },
     Row {
-        // RIGHT: cmd/review.rs:155-175 resolves an anchor object and slide place/current slide/selection.
+        // RIGHT: cmd/review.rs (add, read_anchor) resolves the anchor's shape and slide, else the current slide and selection.
         id: "comment.add",
         targets: None,
-        objects: &["id"],
-        places: &["slide"],
+        objects: &["anchor.ids"],
+        places: &["anchor"],
         reads: &["selection", "part"],
         position_independent: true,
         blind: false,
         paths: &[
             "Editor-state metadata pinned from the declaration after review: Part includes the edited view; helper selection reads and unsnapshotted session inputs are not separate Mode claims",
-            "Metadata pinned from the declaration after review: id is an anchor object, not the comment target; the following resolution/facts path was written blind",
-            "slide explicit zero-based else current; id numeric/tool id else first selection only when slide absent; shape kept only if found on target slide; read prefs.author and comment-only principal; append thread/new ids with supplied x/y values or 10 and supplied date or clock; write comments",
+            "Metadata pinned from the declaration after review: anchor.ids names the anchor shape, not the comment target; anchor.page names the slide by its index from 0",
+            "anchor.page zero-based string else the slide the shapes' tool ids name else current; anchor.ids numeric/number string/tool id, all on that slide or refused; without anchor the first selected shape of the current slide; read the call's author/name and comment-only principal; append thread/new ids with anchor.point or 10,10 and supplied date or clock; write comments",
         ],
     },
     Row {
-        // RIGHT: cmd/review.rs:181-199 and :118-136 resolve thread or current-part index.
+        // RIGHT: cmd/review.rs (reply, find_thread) resolves thread `id` by id or @slide:index.
         id: "comment.reply",
         targets: None,
-        objects: &["thread"],
-        places: &["index"],
-        reads: &["part"],
+        objects: &["id"],
+        places: &[],
+        reads: &[],
         position_independent: false,
         blind: false,
         paths: &[
-            "Editor-state metadata pinned from the declaration after review: Part includes the edited view; helper selection reads and unsnapshotted session inputs are not separate Mode claims",
-            "thread id searched globally, else @slide:index positional fallback, else index zero-based comment in current slide; comment-only requires thread replica existence; read prefs/principal; append reply to resolved thread",
+            "Metadata pinned from the declaration after review: `id` names a comment thread, never a shape or slide",
+            "thread id searched globally, else @slide:index positional fallback; comment-only requires thread replica existence; read the call's author/name and principal; append reply to resolved thread",
+        ],
+    },
+    Row {
+        // RIGHT: cmd/review.rs (edit_comment) resolves thread `id` and comment `comment` of it.
+        id: "comment.edit",
+        targets: None,
+        objects: &["id", "comment"],
+        places: &[],
+        reads: &[],
+        position_independent: false,
+        blind: false,
+        paths: &[
+            "Metadata pinned from the declaration after review: `id` names a comment thread and `comment` one of its comments",
+            "thread globally by id or @slide:index; comment head/thread id or reply id; comment-only principal must have written it; replace that comment's text",
         ],
     },
     Row {
         id: "comment.delete",
         targets: None,
-        objects: &["thread", "comment"],
-        places: &["index"],
-        reads: &["part"],
+        objects: &["id", "comment"],
+        places: &[],
+        reads: &[],
         position_independent: false,
         blind: false,
         paths: &[
-            "Editor-state metadata pinned from the declaration after review: Part includes the edited view; helper selection reads and unsnapshotted session inputs are not separate Mode claims",
+            "Metadata pinned from the declaration after review: `id` names a comment thread and `comment` one of its comments",
             "thread globally by id or @slide:index; comment optional reply/head id; check comment-only principal against author ids; delete reply, promote first reply when deleting head, or delete entire thread when no replies/no comment; reads thread/reply ids/order/content/authors",
-            "without thread: reject comment-only; all true clears every slide's threads; otherwise current slide index removes one thread or absent index clears all current threads",
+            "without id: all true clears every slide's threads (refused for comment-only); otherwise refused",
         ],
     },
     Row {
-        // RIGHT: cmd/review.rs:277-283 and :118-136 resolve thread or current-part index.
+        // RIGHT: cmd/review.rs (resolve, find_thread) resolves thread `id`.
         id: "comment.resolve",
         targets: None,
-        objects: &["thread"],
-        places: &["index"],
-        reads: &["part"],
+        objects: &["id"],
+        places: &[],
+        reads: &[],
         position_independent: false,
         blind: false,
         paths: &[
-            "Editor-state metadata pinned from the declaration after review: Part includes the edited view; helper selection reads and unsnapshotted session inputs are not separate Mode claims",
-            "thread globally by id/@slide:index else index current slide; check comment-only replica existence; set resolved flag to supplied value/default true",
+            "Metadata pinned from the declaration after review: `id` names a comment thread",
+            "thread globally by id or @slide:index; check comment-only replica existence; set resolved flag to supplied value/default true",
+        ],
+    },
+    Row {
+        // RIGHT: cmd/review.rs (move_thread) resolves thread `id` and the anchor's slide and shape.
+        id: "comment.move",
+        targets: None,
+        objects: &["id", "anchor.ids"],
+        places: &[],
+        reads: &[],
+        position_independent: false,
+        blind: false,
+        paths: &[
+            "Metadata pinned from the declaration after review: `id` names a comment thread; anchor.ids its new shape",
+            "thread globally by id or @slide:index; anchor.page else the shapes' slide else the thread's own; shapes all on that slide or refused; thread removed from its slide and appended to the new one (kept in place on its own slide) with shape and point replaced",
         ],
     },
     Row {

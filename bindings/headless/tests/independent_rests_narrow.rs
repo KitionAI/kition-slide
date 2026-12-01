@@ -96,7 +96,7 @@ async fn anchor_content_is_unrelated_but_anchor_existence_and_slide_place_are_ne
             _ => deck.slides.swap(0, 1),
         });
         let necessary = matches!(change, "deleted" | "slide moved");
-        f.run(&basis, json!([{"command":"comment.add","params":{"id":id,"slide":0,"text":"Mine"}}]), necessary).await;
+        f.run(&basis, json!([{"command":"comment.add","params":{"anchor":{"ids":[id],"page":"0"},"body":"Mine"}}]), necessary).await;
         if !necessary {
             let deck = f.deck();
             assert!(deck.slides[0].comments.iter().any(|comment| comment.text == "Mine" && comment.shape == Some(number)));

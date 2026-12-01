@@ -198,16 +198,25 @@ features:
     paths: [bindings/headless/src/main.rs, bindings/headless/tests/identity.rs, kit.json]
     cases: [slide.platform.document-identity/no-replica]
     since: "2026-11-20"
+  - id: slide.platform.common
+    title: "The commands every kit answers the same way (KitCommon 1.0): one file.export for every format, Save a Copy, Print, Properties, and the comment commands with one anchor structure"
+    dimension: [platform, function]
+    priority: P1
+    status: has
+    commands: [file.export, file.saveCopy, file.print, file.properties, comment.add, comment.reply, comment.edit, comment.resolve, comment.delete, comment.move, comment.list, comment.goto, comment.next, comment.previous, view.comments]
+    paths: [crates/engine/engine/src/cmd/file.rs, crates/engine/engine/src/cmd/review.rs, crates/kdm/kdm-model/src/comments.rs, bindings/wasm/src/described.rs, bindings/wasm/src/files.rs, kit.json, web/src/App.tsx, web/src/CommentMarkers.tsx, web/src/slides.tsx, web/tests/common.mjs]
+    cases: [slide.platform.common/commands, slide.platform.common/editor]
+    since: "2026-12-01"
   - id: slide.file.export
     title: "Export, render a slide and save as a template"
     dimension: [conversion]
     priority: P1
     status: partial
-    commands: [file.saveTemplate, file.export, file.exportBytes, file.render]
-    paths: [bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/review.rs, web/src/ExportDialog.tsx, web/src/exporting.ts]
+    commands: [file.saveTemplate, file.export, file.saveCopy, file.print, file.render]
+    paths: [bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/review.rs]
     target: "PowerPoint"
     cases: [slide.file.export/export-bytes]
-    gap: File › Export writes PDF, PNG and JPEG through the host (web/tests/flow.mjs); Save as Template has no case, and no case exports a template or a pptx copy from the editor.
+    gap: File › Export… (the shared export dialog) writes PDF, PNG, JPEG and an outline through the host (web/tests/flow.mjs); Save as Template has no case, and no case exports a template or a pptx copy from the editor.
     since: "2026-11-17"
   - id: slide.edit.clipboard
     title: "Undo, redo, cut, copy, paste, duplicate, delete and select objects"
@@ -419,7 +428,7 @@ features:
     dimension: [function, collab]
     priority: P1
     status: partial
-    commands: [comment.add, comment.reply, comment.delete, comment.resolve, comment.list, comment.threads]
+    commands: [comment.add, comment.reply, comment.edit, comment.delete, comment.resolve, comment.move, comment.list, comment.goto, comment.next, comment.previous, view.comments]
     paths: [crates/engine/engine/src/cmd/review.rs, web/src/ribbon/ReviewTab.tsx]
     target: "PowerPoint"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
@@ -430,7 +439,7 @@ features:
     priority: P1
     status: has
     commands: [comment.anchor, comment.place]
-    paths: [crates/engine/engine/src/cmd/anchor.rs, web/src/HostComments.tsx, web/tests/comments.mjs]
+    paths: [crates/engine/engine/src/cmd/anchor.rs, web/src/CommentMarkers.tsx, web/tests/comments.mjs]
     target: "Kit UI protocol 2.6 section 7k (comment-anchors)"
     cases: [slide.review.anchored-comments/reorder-move-delete]
     since: "2026-11-17"
@@ -475,7 +484,7 @@ features:
     dimension: [function]
     priority: P1
     status: has
-    paths: [web/src/focus.ts, web/src/editorKeys.ts, web/src/zoom.ts, web/src/ZoomBox.tsx, web/src/useSlideWheel.ts, web/src/handles.ts, web/src/LinkDialog.tsx, web/src/SlidesPanel.tsx, web/src/App.tsx, web/src/app.css, web/tests/hand/harness.mjs, web/tests/hand/keys.mjs, web/tests/hand/zoom.mjs, web/tests/hand/menus.mjs, web/tests/hand/handles.mjs]
+    paths: [web/src/focus.ts, web/src/editorKeys.ts, web/src/zoom.ts, web/src/useSlideWheel.ts, web/src/handles.ts, web/src/LinkDialog.tsx, web/src/SlidesPanel.tsx, web/src/App.tsx, web/src/app.css, web/tests/hand/harness.mjs, web/tests/hand/keys.mjs, web/tests/hand/zoom.mjs, web/tests/hand/menus.mjs, web/tests/hand/handles.mjs]
     gap: "Checked in the development host only: whether Kition Desktop gives the editor the keyboard as a file opens is the host's part. A trackpad swipe turning one page and a real mouse notch's delta are checked with synthetic wheel events only. Superscript, Subscript and Clear All Formatting have no shortcut: Cmd+Shift+= and Cmd+= zoom (the frame's keys) and macOS keeps Cmd+Space. Cmd+N, Cmd+O, Cmd+W and Cmd+` are the host's (a browser keeps them); the development host does nothing on them."
     cases: [regressions/issue-single-line-menus, regressions/issue-handles-visible, regressions/issue-first-key, regressions/issue-focus-after-show, regressions/issue-wheel-zoom-step, regressions/issue-home-end-slides, regressions/issue-redo-key, regressions/issue-link-url, regressions/issue-thumbnail-menu-close, regressions/issue-delete-nothing, regressions/issue-shortcuts-reach]
     since: "2026-11-27"

@@ -29,7 +29,7 @@ impl Fixture {
             for index in 0..3 {
                 doc.execute(
                     "comment.add",
-                    json!({"slide": slide, "text": format!("Thread {slide}:{index}"), "author": "reader", "name": "Reader",
+                    json!({"anchor": {"page": slide.to_string()}, "body": format!("Thread {slide}:{index}"), "author": "reader", "name": "Reader",
                         "created": format!("2026-11-13T10:00:0{index}Z")}),
                 )
                 .unwrap();
@@ -71,7 +71,7 @@ impl Fixture {
 #[tokio::test(flavor = "multi_thread")]
 async fn comment_ordinals_hold_thread_identity_but_allow_unrelated_slide_names() {
     for command in ["comment.reply", "comment.delete", "comment.resolve"] {
-        for positional in [json!({"index": 1}), json!({"thread": "@2:1"})] {
+        for positional in [json!({"id": "@2:1"})] {
             for related in [true, false] {
                 let f = Fixture::new();
                 let seen = f.call("inspect", json!({"target": {"slide": 3}})).await.unwrap();
@@ -87,7 +87,7 @@ async fn comment_ordinals_hold_thread_identity_but_allow_unrelated_slide_names()
                 let before = std::fs::read(f.file()).unwrap();
                 let mut params = positional.clone();
                 if command == "comment.reply" {
-                    params["text"] = json!("My reply");
+                    params["body"] = json!("My reply");
                     params["name"] = json!("Reader");
                     params["created"] = json!("2026-11-13T11:00:00Z");
                 }

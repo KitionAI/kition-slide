@@ -136,8 +136,8 @@ fn threads_are_objects_beside_the_slides_and_read_back() {
         .clone();
     assert_eq!(view.slides[1].shapes[0].name, p.slides[1].shapes[0].name);
     let _ = shape;
-    let point = |key: &str| anchor.get(key).and_then(Value::as_f64);
-    assert_eq!((anchor.get("object"), anchor.get("slide")), (Some(&json!(shape_object.as_str())), Some(&json!(slide.as_str()))));
+    let point = |key: &str| anchor.get("point").and_then(|point| point.get(key)).and_then(Value::as_f64);
+    assert_eq!((anchor.get("ids"), anchor.get("page")), (Some(&json!([shape_object.as_str()])), Some(&json!(slide.as_str()))));
     assert_eq!((point("x"), point("y")), (Some(120.0), Some(64.0)));
     // The convention's own reader sees the same threads.
     let threads = kition_kit::kdm::comment::threads(replica).unwrap_or_else(|error| panic!("{error}"));

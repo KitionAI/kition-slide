@@ -32,7 +32,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Comment Anchor",
             [],
             None,
-            "{x?, y?: slide points} → {ids, range?, quote?, page} | null (the selected text or shapes as a comment anchor, else the point, else the current slide; makes the replica if there is none; null outside the slides)",
+            "{x?, y?: slide points} → {ids, range?, quote?, page: slide index from 0 as a string} | null (the selected text or shapes as a comment anchor, else the point, else the current slide; makes the replica if there is none; null outside the slides)",
             has_slide,
             anchor
         ),
@@ -83,7 +83,7 @@ fn anchor(s: &mut Session, p: &Value) -> Result<Value> {
         let (a, b) = (offset(body, text.anchor), offset(body, text.caret));
         let (start, end) = (a.min(b), a.max(b));
         let quote: String = kition_slide_model::edit::text_range(body, text.anchor, text.caret).chars().take(QUOTE_LIMIT).collect();
-        let mut out = json!({ "ids": [object, slide_object.as_str()], "page": index });
+        let mut out = json!({ "ids": [object, slide_object.as_str()], "page": index.to_string() });
         // A table cell's text is not the shape's: the anchor is the table.
         if text.cell.is_none() {
             out["range"] = json!({ "start": start, "end": end });
@@ -94,13 +94,13 @@ fn anchor(s: &mut Session, p: &Value) -> Result<Value> {
     let mut objects: Vec<String> = st.selection.shapes.iter().filter_map(|id| shape_object(*id)).take(IDS_LIMIT - 1).collect();
     if !objects.is_empty() {
         objects.push(slide_object.as_str().to_owned());
-        return Ok(json!({ "ids": objects, "page": index }));
+        return Ok(json!({ "ids": objects, "page": index.to_string() }));
     }
     let point = (f64_param(p, "x"), f64_param(p, "y"));
     if let (Some(x), Some(y)) = point {
-        return Ok(json!({ "ids": [slide_object.as_str(), format!("{POINT_PREFIX}{},{}", x.round(), y.round())], "page": index }));
+        return Ok(json!({ "ids": [slide_object.as_str(), format!("{POINT_PREFIX}{},{}", x.round(), y.round())], "page": index.to_string() }));
     }
-    Ok(json!({ "ids": [slide_object.as_str()], "page": index }))
+    Ok(json!({ "ids": [slide_object.as_str()], "page": index.to_string() }))
 }
 
 fn place(s: &mut Session, p: &Value) -> Result<Value> {

@@ -2,9 +2,10 @@ format: 1
 id: slide.file.export/export-bytes
 feature: slide.file.export
 intent: >-
-  file.exportBytes answers the slides as a PDF, one slide as a PNG, or every slide as JPEG
-  pictures in base64, without writing a file or changing the presentation, so the editor and an
-  agent's export hand the file to the host to write; an unknown slide or format is refused.
+  file.export without a path answers the slides as a PDF or one slide as a PNG in base64 data,
+  and a range of slides as JPEG pictures the host takes as outputs, without writing a file or
+  changing the presentation, so the editor and an agent's export hand the file to the host to
+  write; a slide outside the deck or an unknown format is refused.
 layer: gate
 source:
   kind: synthetic

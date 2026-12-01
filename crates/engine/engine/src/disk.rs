@@ -146,9 +146,9 @@ mod tests {
             ("file.save", json!({ "path": dir.at("saved.kslide") })),
             ("file.saveAs", json!({ "path": dir.at("saved-as.pptx") })),
             ("file.saveTemplate", json!({ "path": dir.at("template.potx") })),
-            ("file.export", json!({ "path": dir.at("export.pdf") })),
-            ("file.export", json!({ "path": dir.at("export.png"), "all": true })),
-            ("file.export", json!({ "path": dir.at("export.kslide"), "format": "kslide" })),
+            ("file.export", json!({ "path": dir.at("export.pdf"), "format": "pdf" })),
+            ("file.export", json!({ "path": dir.at("export.png"), "format": "png", "pages": "1" })),
+            ("file.saveCopy", json!({ "path": dir.at("export.kslide") })),
             ("image.insert", json!({ "path": dir.at("planted.png") })),
             ("image.change", json!({ "path": dir.at("planted.png") })),
             ("audio.insert", json!({ "path": dir.at("planted.png") })),
@@ -167,7 +167,7 @@ mod tests {
 
         // Bytes still work.
         s.execute("image.insert", &json!({ "name": "red.png", "data": RED })).unwrap();
-        s.execute("file.exportBytes", &json!({ "format": "pdf" })).unwrap();
+        s.execute("file.export", &json!({ "format": "pdf" })).unwrap();
         // With the host's reader a picture named by path is what the host lends, and nothing else.
         s.set_host_reader(Some(lend));
         s.execute("image.insert", &json!({ "path": "inside.png" })).unwrap();

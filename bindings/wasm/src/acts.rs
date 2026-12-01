@@ -168,7 +168,8 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "media.gifPlay"
         | "comment.anchor" => SELECTION_AND_PART,
         "file.export"
-        | "file.exportBytes"
+        | "comment.next"
+        | "comment.previous"
         | "slide.new"
         | "slide.move"
         | "slide.go"
@@ -224,11 +225,6 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "animation.move"
         | "animation.clear"
         | "animation.get"
-        | "comment.reply"
-        | "comment.delete"
-        | "comment.resolve"
-        | "comment.list"
-        | "comment.threads"
         | "show.fromCurrent"
         | "slide.inspect"
         | "presence.selection"
@@ -240,7 +236,16 @@ pub fn reads(id: &str) -> &'static [EditorState] {
 }
 
 /// Commands whose parameter `id` is not what they act on, with what is.
-pub const NOT_TARGETS: &[(&str, &str)] = &[("comment.add", "`id` anchors the comment; the comment is on slide `slide`")];
+pub const NOT_TARGETS: &[(&str, &str)] = &[
+    ("comment.reply", "`id` names a comment thread, not a shape or a slide"),
+    ("comment.edit", "`id` names a comment thread, not a shape or a slide"),
+    ("comment.resolve", "`id` names a comment thread, not a shape or a slide"),
+    ("comment.delete", "`id` names a comment thread, not a shape or a slide"),
+    ("comment.move", "`id` names a comment thread, not a shape or a slide"),
+    ("comment.goto", "`id` names a comment thread, not a shape or a slide"),
+    ("comment.next", "`id` names a comment thread, not a shape or a slide"),
+    ("comment.previous", "`id` names a comment thread, not a shape or a slide"),
+];
 
 /// The parameter that names what command `id` acts on (shapes or slides, by the ids slide_inspect
 /// lists): `ids`, else `id`. `None` for a command without one.
@@ -273,9 +278,10 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
         "drawing.connect" => &["from", "to"],
         "drawing.reconnect" => &["to"],
         "animation.timing" => &["trigger"],
-        "comment.add" => &["id"],
-        "comment.reply" | "comment.resolve" => &["thread"],
-        "comment.delete" => &["thread", "comment"],
+        "comment.add" => &["anchor.ids"],
+        "comment.move" => &["id", "anchor.ids"],
+        "comment.reply" | "comment.resolve" | "comment.goto" | "comment.next" | "comment.previous" => &["id"],
+        "comment.delete" | "comment.edit" => &["id", "comment"],
         "file.render" => &["target.slideId"],
         _ if has("id") && command.targets != Some("id") => &["id"],
         _ => &[],
@@ -288,9 +294,10 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
         "drawing.connect" => &[("from", SHAPE), ("to", SHAPE)],
         "drawing.reconnect" => &[("id", SHAPE), ("to", SHAPE)],
         "animation.timing" => &[("trigger", SHAPE)],
-        "comment.add" => &[("id", SHAPE)],
-        "comment.reply" | "comment.resolve" => &[("thread", &["CommentThread"])],
-        "comment.delete" => &[("thread", &["CommentThread"]), ("comment", &["Comment", "CommentThread"])],
+        "comment.add" => &[("anchor.ids", SHAPE)],
+        "comment.move" => &[("id", &["CommentThread"]), ("anchor.ids", SHAPE)],
+        "comment.reply" | "comment.resolve" | "comment.goto" | "comment.next" | "comment.previous" => &[("id", &["CommentThread"])],
+        "comment.delete" | "comment.edit" => &[("id", &["CommentThread"]), ("comment", &["Comment", "CommentThread"])],
         "file.render" => &[("target.slideId", SLIDE)],
         id if id.starts_with("slide.") => match command.targets {
             Some("id") => &[("id", SLIDE)],
@@ -314,7 +321,6 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
     if has(crate::ON_SLIDE) {
         command.part_params = &[crate::ON_SLIDE];
         command.places = match command.id.as_str() {
-            "comment.add" => &["slide", "onSlide"],
             "link.insert" => &["slide", "onSlide"],
             "animation.remove" => &["index", "onSlide"],
             "arrange.reorder" => &["index", "onSlide"],
@@ -353,6 +359,9 @@ pub fn moves_the_editor(id: &str) -> bool {
             | "table.selectCells"
             | "view.slideMaster"
             | "view.closeMaster"
+            | "comment.goto"
+            | "comment.next"
+            | "comment.previous"
     )
 }
 
@@ -372,10 +381,10 @@ pub fn places(id: &str) -> &'static [&'static str] {
         "slide.move" => &["from", "to"],
         "slide.new" => &["at"],
         "section.add" => &["at"],
+        // The slide `anchor.page` names by its index (and the shape numbers `anchor.ids` give on it).
+        "comment.add" => &["anchor"],
         "section.move" => &["index", "to"],
         "section.rename" | "section.remove" => &["index"],
-        "comment.add" => &["slide"],
-        "comment.reply" | "comment.delete" | "comment.resolve" => &["index"],
         "slide.background" => &["index"],
         "master.renameLayout" | "master.deleteLayout" => &["master", "layout"],
         "show.customShow" => &["slides"],

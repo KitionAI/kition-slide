@@ -298,7 +298,6 @@ pub struct Prefs {
     pub duplicate_offset: f64,
     pub autocorrect: bool,
     pub smart_quotes: bool,
-    pub author: String,
     pub undo_limit: usize,
     /// Minutes between AutoRecover saves of unsaved slides.
     pub recovery_minutes: f64,
@@ -313,7 +312,6 @@ impl Default for Prefs {
             duplicate_offset: 10.0,
             autocorrect: true,
             smart_quotes: true,
-            author: "Presenter".into(),
             undo_limit: 500,
             recovery_minutes: 1.0,
         }
@@ -422,6 +420,11 @@ pub struct Session {
     host_files_only: bool,
     /// What reads a picture or media file named by path then ([`Session::set_host_reader`]).
     host_read: Option<disk::HostRead>,
+    /// The files an export made that the host has not taken yet (engine contract E16):
+    /// `file.export` without `path` of several pictures keeps them here ([`Session::take_output`]).
+    pub outputs: kdm_model::kition_kit::outputs::Outputs,
+    /// Whether the comments are shown (`view.comments`): a view of the session, never written.
+    pub comments_shown: bool,
 }
 
 impl Default for Session {
@@ -454,6 +457,8 @@ impl Session {
             comment_only: None,
             host_files_only: false,
             host_read: None,
+            outputs: Default::default(),
+            comments_shown: false,
         }
     }
     /// A session with one new slide open.
@@ -500,6 +505,11 @@ impl Session {
             self.active = if self.docs.is_empty() { None } else { Some(i.min(self.docs.len() - 1)) };
         }
     }
+    /// The next chunk of output `id` an export made, at most `max` bytes (all that is left when
+    /// `None`); the call that takes its last byte forgets it (engine contract E16).
+    pub fn take_output(&mut self, id: &str, max: Option<usize>) -> std::result::Result<Vec<u8>, String> {
+        self.outputs.take(id, max)
+    }
     pub fn next_untitled(&mut self) -> String {
         self.untitled += 1;
         format!("SlideFile{}", self.untitled)
@@ -526,7 +536,7 @@ impl Session {
 
     fn execute_unguarded(&mut self, id: &str, params: &Value) -> Result<Value> {
         let spec = find_command(id).ok_or_else(|| EngineError::UnknownCommand(id.into()))?;
-        if self.comment_only.is_some() && self.depth == 0 && !cmd::review::comment_only_allows(spec) {
+        if self.comment_only.is_some() && self.depth == 0 && !cmd::review::comment_only_allows(spec, params) {
             return Err(EngineError::Other(format!("`{id}` is not allowed: this person may only comment (read-only)")));
         }
         // Formatting acts on the selection; named shapes (`ids`/`id`) are selected for the command

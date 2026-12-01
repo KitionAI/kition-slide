@@ -328,16 +328,15 @@ fn carry_references(tx: &mut Tx<'_>, moved: &BTreeMap<ObjectId, u64>) -> KdmResu
     }
     for thread in tx.objects_of_type("CommentThread") {
         let mut anchor = tx.get(&thread, "anchor")?;
-        let object = anchor.get("object").and_then(Value::as_str).map(ObjectId::from_string);
+        let (object, was) = crate::comments::anchor_objects(&anchor);
         let Some(object) = object else { continue };
-        let was = anchor.get("slide").and_then(Value::as_str).map(ObjectId::from_string);
         if left.get(&object) != was.as_ref() {
             continue;
         }
         if let (Some(owner), Some(map)) = (shape_slides.get(&object), anchor.as_object_mut())
-            && map.get("slide").and_then(Value::as_str) != Some(owner.as_str())
+            && map.get("page").and_then(Value::as_str) != Some(owner.as_str())
         {
-            map.insert("slide".to_owned(), json!(owner.as_str()));
+            map.insert("page".to_owned(), json!(owner.as_str()));
             tx.set(&thread, "anchor", anchor)?;
         }
     }
@@ -381,8 +380,7 @@ fn validate_placement(tx: &Tx<'_>, blobs: &BTreeMap<String, u64>, missing: &BTre
     }
     for thread in tx.objects_of_type("CommentThread") {
         let anchor = tx.get(&thread, "anchor")?;
-        let object = anchor.get("object").and_then(Value::as_str).map(ObjectId::from_string);
-        let slide = anchor.get("slide").and_then(Value::as_str).map(ObjectId::from_string);
+        let (object, slide) = crate::comments::anchor_objects(&anchor);
         let owner = object.as_ref().and_then(|object| if slides.contains(object) { Some(object) } else { shape_slides.get(object) });
         if owner.is_none() || owner != slide.as_ref() || tx.list_items(&thread, "comments")?.is_empty() {
             return Err(kdm_err("invalid placement: comment thread needs a slide anchor and a comment"));

@@ -68,7 +68,7 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
     let Some(deck) = doc.pres() else { return Ok(()) };
     match command {
         "slide.new" => new_slide(doc, params, found)?,
-        "comment.reply" | "comment.delete" | "comment.resolve" => comment_place(doc, command, params, found)?,
+        "comment.reply" | "comment.edit" | "comment.delete" | "comment.resolve" | "comment.move" => comment_place(doc, params, found)?,
         "show.customShow" if params.get("delete") != Some(&json!(true)) => {
             for at in
                 params.get("slides").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64).filter_map(|n| usize::try_from(n).ok())
@@ -91,36 +91,32 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
     Ok(())
 }
 
-fn comment_place(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition_kit::Under) -> Result<(), String> {
+/// A thread named by its place (`id` `@<slide>:<index>`, for a thread without an id of its own):
+/// the thread there at `basis` and the window of its slide. A thread named by its id needs none.
+fn comment_place(doc: &SlideDocument, params: &Value, found: &mut kition_kit::Under) -> Result<(), String> {
     let state = doc.state()?;
     // A stable id wins over the positional spelling, just as find_thread does.
-    let thread = params.get("thread").and_then(Value::as_str);
-    if thread.is_some_and(|id| state.doc.slides.iter().any(|slide| slide.comments.iter().any(|comment| comment.id == id))) {
+    let Some(thread) = params.get("id").and_then(Value::as_str) else { return Ok(()) };
+    if state.doc.slides.iter().any(|slide| slide.comments.iter().any(|comment| comment.id == thread)) {
         return Ok(());
     }
-    let place = match thread {
-        Some(id) => id
-            .strip_prefix('@')
-            .and_then(|rest| rest.split_once(':'))
-            .and_then(|(slide, at)| Some((slide.parse::<usize>().ok()?, at.parse::<usize>().ok()?))),
-        None if command == "comment.delete" && params.get("all") == Some(&json!(true)) => None,
-        None => index(params, "index").map(|at| (state.selection.slide, at)),
-    };
+    let place = thread
+        .strip_prefix('@')
+        .and_then(|rest| rest.split_once(':'))
+        .and_then(|(slide, at)| Some((slide.parse::<usize>().ok()?, at.parse::<usize>().ok()?)));
     let Some((si, at)) = place else { return Ok(()) };
     let Some(slide) = state.doc.slides.get(si) else { return Ok(()) };
     // The slot (`~commentOrder`, held by settle) and the thread there at `basis`.
     if let Some(comment) = slide.comments.get(at) {
         found.objects.push(json!(comment.id));
     }
-    if thread.is_some() {
-        found.within.push(kition_kit::Within {
-            parent: json!("slide-file"),
-            field: "slides".into(),
-            from: si,
-            to: si.saturating_add(1),
-            ..Default::default()
-        });
-    }
+    found.within.push(kition_kit::Within {
+        parent: json!("slide-file"),
+        field: "slides".into(),
+        from: si,
+        to: si.saturating_add(1),
+        ..Default::default()
+    });
     Ok(())
 }
 

@@ -416,7 +416,7 @@ fn creations_in_notes_and_table_cells_survive_and_missing_anchors_are_refused() 
     for ops in [
         json!([{"op": "create", "type": "Animation", "in": format!("{slide}.animations"), "fields": {"props": {"shape": "missing"}}}]),
         json!([{"op": "create", "type": "Media", "in": "slide-file.media", "fields": {"props": {"name": "missing"}}}]),
-        json!([{"op": "create", "type": "CommentThread", "fields": {"anchor": {"object": "missing", "slide": slide}}}]),
+        json!([{"op": "create", "type": "CommentThread", "fields": {"anchor": {"ids": ["missing"], "page": slide}}}]),
         json!([{"op": "map.set", "target": table, "field": "cells", "key": "missing:missing", "value": {"body": "missing"}}]),
         json!([{"op": "create", "type": "TextBody"}]),
         json!([{"op": "create", "type": "Paragraph"}]),
@@ -525,7 +525,7 @@ fn comment_creations_require_an_anchor_on_the_named_slide() {
             &mut doc,
             &json!({"ops": [
                 {"op": "create", "type": "CommentThread", "ref": "$thread", "fields": {
-                    "anchor": {"object": object, "slide": on, "x": 0, "y": 0}, "resolved": false
+                    "anchor": {"ids": [object], "page": on, "point": {"x": 0, "y": 0}}, "resolved": false
                 }},
                 {"op": "create", "type": "Comment", "ref": "$comment", "in": "$thread.comments", "fields": {
                     "author": "Agent", "name": "Agent", "created": "2026-11-12T00:00:00Z"

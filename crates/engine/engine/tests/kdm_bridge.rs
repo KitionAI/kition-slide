@@ -924,7 +924,7 @@ fn touched_by(base: &[u8], bytes: &[u8]) -> Vec<(String, String)> {
 }
 
 fn threads(s: &mut Session) -> Vec<Value> {
-    s.execute("comment.threads", &json!({})).unwrap().as_array().cloned().unwrap()
+    s.execute("comment.list", &json!({})).unwrap().as_array().cloned().unwrap()
 }
 
 #[test]
@@ -933,14 +933,14 @@ fn comment_threads_open_reply_resolve_delete_and_replicate() {
     let shape = shape_ids(&a)[0];
     a.execute("edit.select", &json!({"ids": [shape]})).unwrap();
     let opened =
-        a.execute("comment.add", &json!({"text": "Is this right?", "author": "user:ann", "name": "Ann", "created": "2026-10-19T10:00:00Z"})).unwrap();
-    let thread = opened["thread"].as_str().unwrap().to_owned();
+        a.execute("comment.add", &json!({"body": "Is this right?", "author": "user:ann", "name": "Ann", "created": "2026-10-19T10:00:00Z"})).unwrap();
+    let thread = opened["id"].as_str().unwrap().to_owned();
     assert_holds(&a, "after comment.add");
     let mut b = peer(&mut a);
-    let replied = b.execute("comment.reply", &json!({"thread": thread, "text": "Yes.", "author": "user:bob", "name": "Bob"})).unwrap();
+    let replied = b.execute("comment.reply", &json!({"id": thread, "body": "Yes.", "author": "user:bob", "name": "Bob"})).unwrap();
     let reply = replied["comment"].as_str().unwrap().to_owned();
     sync(&mut a, &mut b);
-    a.execute("comment.resolve", &json!({"thread": thread, "resolved": true})).unwrap();
+    a.execute("comment.resolve", &json!({"id": thread, "resolved": true})).unwrap();
     sync(&mut a, &mut b);
     assert_same(&mut a, &mut b, "after a reply and a resolve");
     let listed = threads(&mut a);
@@ -948,8 +948,10 @@ fn comment_threads_open_reply_resolve_delete_and_replicate() {
     let t = &listed[0];
     assert_eq!(t["id"], json!(thread));
     assert_eq!(t["resolved"], json!(true));
-    assert_eq!(t["slide"], json!(1));
-    assert_eq!(t["anchor"]["shape"], json!(shape));
+    assert_eq!(t["anchor"]["page"], json!("1"));
+    let on =
+        a.active().unwrap().shape(kition_slide_engine::model::ShapeId(shape as u32)).map(kition_slide_engine::cmd::inspect::shape_tool_id).unwrap();
+    assert_eq!(t["anchor"]["ids"], json!([on]));
     assert!(t["anchor"]["box"]["width"].as_f64().unwrap() > 0.0);
     let people: Vec<(Value, Value, Value)> =
         t["comments"].as_array().unwrap().iter().map(|c| (c["author"].clone(), c["name"].clone(), c["body"].clone())).collect();
@@ -958,12 +960,12 @@ fn comment_threads_open_reply_resolve_delete_and_replicate() {
 
     // Deleting the thread's first comment leaves its reply opening it.
     let head = t["comments"][0]["id"].as_str().unwrap().to_owned();
-    b.execute("comment.delete", &json!({"thread": thread, "comment": head})).unwrap();
+    b.execute("comment.delete", &json!({"id": thread, "comment": head})).unwrap();
     sync(&mut a, &mut b);
     let t = threads(&mut a).remove(0);
     assert_eq!((t["comments"].as_array().unwrap().len(), t["comments"][0]["id"].clone()), (1, json!(reply)));
     assert_holds(&a, "after deleting the first comment");
-    b.execute("comment.delete", &json!({"thread": thread, "comment": reply})).unwrap();
+    b.execute("comment.delete", &json!({"id": thread, "comment": reply})).unwrap();
     sync(&mut a, &mut b);
     assert!(threads(&mut a).is_empty());
     assert_same(&mut a, &mut b, "after deleting the thread");
@@ -976,7 +978,7 @@ fn comment_threads_open_reply_resolve_delete_and_replicate() {
 #[test]
 fn a_commenter_comments_but_cannot_edit_and_writes_only_comment_objects() {
     let mut a = new_session();
-    a.execute("comment.add", &json!({"text": "Ann's thread", "author": "user:ann", "name": "Ann"})).unwrap();
+    a.execute("comment.add", &json!({"body": "Ann's thread", "author": "user:ann", "name": "Ann"})).unwrap();
     let mut b = peer(&mut a);
     b.set_comment_only(Some("user:bob".into()));
     let before = doc(&b).clone();
@@ -994,11 +996,11 @@ fn a_commenter_comments_but_cannot_edit_and_writes_only_comment_objects() {
     let since = b.version().unwrap();
     let thread = threads(&mut b)[0]["id"].as_str().unwrap().to_owned();
     // Whatever author the call names, a commenter writes as themselves.
-    b.execute("comment.reply", &json!({"thread": thread, "text": "From Bob", "author": "user:mallory", "name": "Bob"})).unwrap();
-    b.execute("comment.add", &json!({"text": "Bob's own thread", "name": "Bob"})).unwrap();
-    b.execute("comment.resolve", &json!({"thread": thread})).unwrap();
+    b.execute("comment.reply", &json!({"id": thread, "body": "From Bob", "author": "user:mallory", "name": "Bob"})).unwrap();
+    b.execute("comment.add", &json!({"body": "Bob's own thread", "name": "Bob"})).unwrap();
+    b.execute("comment.resolve", &json!({"id": thread})).unwrap();
     let ann = threads(&mut b)[0]["comments"][0]["id"].as_str().unwrap().to_owned();
-    assert!(b.execute("comment.delete", &json!({"thread": thread, "comment": ann})).is_err(), "only its author deletes a comment");
+    assert!(b.execute("comment.delete", &json!({"id": thread, "comment": ann})).is_err(), "only its author deletes a comment");
     let touched = touched_by(&base, &b.export_changes(&since).unwrap());
     assert!(!touched.is_empty());
     for (ty, object) in &touched {
@@ -1019,7 +1021,7 @@ fn a_commenter_comments_but_cannot_edit_and_writes_only_comment_objects() {
 #[test]
 fn comments_copied_with_a_slide_are_their_own_threads() {
     let mut a = new_session();
-    a.execute("comment.add", &json!({"text": "Copy me", "author": "user:ann", "name": "Ann"})).unwrap();
+    a.execute("comment.add", &json!({"body": "Copy me", "author": "user:ann", "name": "Ann"})).unwrap();
     a.execute("slide.duplicate", &json!({})).unwrap();
     let listed = threads(&mut a);
     let ids: std::collections::HashSet<&str> = listed.iter().map(|t| t["id"].as_str().unwrap()).collect();

@@ -43,7 +43,7 @@ fn a_shape_anchor_follows_its_shape_through_reorder_and_move() {
     let anchor = s.execute("comment.anchor", &json!({})).unwrap();
     let list = ids(&anchor);
     assert_eq!(list.len(), 2, "the shape, then its slide: {anchor}");
-    assert_eq!(anchor["page"], 1);
+    assert_eq!(anchor["page"], "1");
     assert!(anchor.get("range").is_none());
     assert!(list.iter().all(|id| id.parse::<u64>().is_err()), "object ids, not engine numbers: {list:?}");
 

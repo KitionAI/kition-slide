@@ -1,4 +1,4 @@
-//! Blind positional projections of review.rs::find_thread (lines 118-136).
+//! Blind positional projections of review.rs::find_thread (a thread by its id or `@slide:index`).
 //! These compare resolution only, not the complete field/editor-state read set.
 use kition_kit::KitDocument;
 use kition_slide_kit::SlideDocument;
@@ -21,8 +21,10 @@ fn projections() -> (SlideDocument, Vec<Projection>) {
             doc.execute("slide.new", json!({"layout": "blank"})).unwrap();
         }
         for index in 0..2 {
-            let added = doc.execute("comment.add", json!({"slide": slide, "text": format!("{slide}:{index}"), "name": "Reader"})).unwrap();
-            threads.push(added["thread"].clone());
+            let added = doc
+                .execute("comment.add", json!({"anchor": {"page": slide.to_string()}, "body": format!("{slide}:{index}"), "name": "Reader"}))
+                .unwrap();
+            threads.push(added["id"].clone());
         }
     }
     doc.execute("slide.go", json!({"index": 2})).unwrap();
@@ -38,13 +40,11 @@ fn projections() -> (SlideDocument, Vec<Projection>) {
     assert_eq!(derived[0].values.get("commentOrder"), Some(&expected_order));
     let ordinal = |slide: usize, index: usize| format!("~commentOrder.slide:{}.{}", slides[slide]["id"].as_u64().unwrap(), index);
     let mut rows = Vec::new();
-    for command in ["comment.reply", "comment.delete", "comment.resolve"] {
-        // review.rs:122-125 searches the whole deck for a stable thread id.
-        rows.push(Projection { command, params: json!({"thread": threads[1]}), thread: threads[1].clone(), ordinal: None });
-        // review.rs:126-130 interprets BOTH numbers in @slide:index positionally.
-        rows.push(Projection { command, params: json!({"thread": "@1:0"}), thread: threads[2].clone(), ordinal: Some(ordinal(1, 0)) });
-        // review.rs:134-136 uses selection.slide, never slides[index].
-        rows.push(Projection { command, params: json!({"index": 1}), thread: threads[5].clone(), ordinal: Some(ordinal(2, 1)) });
+    for command in ["comment.reply", "comment.edit", "comment.delete", "comment.resolve", "comment.move"] {
+        // review.rs (thread_at) searches the whole deck for a stable thread id.
+        rows.push(Projection { command, params: json!({"id": threads[1]}), thread: threads[1].clone(), ordinal: None });
+        // review.rs (thread_at) interprets BOTH numbers in @slide:index positionally.
+        rows.push(Projection { command, params: json!({"id": "@1:0"}), thread: threads[2].clone(), ordinal: Some(ordinal(1, 0)) });
     }
     (doc, rows)
 }
@@ -67,17 +67,13 @@ fn comment_resolution_matches_blind_handler_projections() {
         });
         let actual = &under.objects;
         // @1:0 reads slide 1's position; index uses the current part instead.
-        let expected_windows = if row.params["thread"] == json!("@1:0") {
+        let expected_windows = if row.params["id"] == json!("@1:0") {
             vec![kition_kit::Within { parent: json!("slide-file"), field: "slides".into(), from: 1, to: 2, ..Default::default() }]
         } else {
             Vec::new()
         };
         let holds_window = under.within == expected_windows;
-        let expected = if row.params.get("index").is_some() || row.params["thread"].as_str().is_some_and(|id| id.starts_with('@')) {
-            vec![row.thread.clone()]
-        } else {
-            Vec::new()
-        };
+        let expected = if row.params["id"].as_str().is_some_and(|id| id.starts_with('@')) { vec![row.thread.clone()] } else { Vec::new() };
         if *actual != expected || !holds_ordinal || !holds_window {
             differing.insert(row.command);
             if expected.iter().any(|id| !actual.contains(id))
@@ -97,18 +93,18 @@ fn comment_resolution_matches_blind_handler_projections() {
     }
     let both = less.intersection(&more).count();
     eprintln!(
-        "comment resolution: {} projections / 3 measured commands (193 writes overall); {} differing; less {}, more {}, both {both}",
+        "comment resolution: {} projections / 5 measured commands (195 writes overall); {} differing; less {}, more {}, both {both}",
         rows.len(),
         differing.len(),
         less.len(),
         more.len()
     );
     // Baseline. These ceilings may only decrease. The 190 other
-    // writes and the fields/editor-state of these three are NOT measured here.
+    // writes and the fields/editor-state of these five are NOT measured here.
     const CEILINGS: [usize; 4] = [0, 0, 0, 0];
     for (actual, ceiling) in [differing.len(), less.len(), more.len(), both].into_iter().zip(CEILINGS) {
         assert!(actual <= ceiling, "comment resolution regressed: {differing:?}; less {less:?}; more {more:?}");
     }
-    assert_eq!(rows.len(), 9);
-    assert_eq!(doc.commands().iter().filter(|command| command.mutates).count(), 193);
+    assert_eq!(rows.len(), 10);
+    assert_eq!(doc.commands().iter().filter(|command| command.mutates).count(), 195);
 }
