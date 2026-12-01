@@ -25,7 +25,13 @@ Every tool takes `path`, the presentation's path in the workspace. With `draft: 
 to your draft of the presentation and leave the file as it is; only the person merges or discards a
 draft.
 
+## Export and handoff
+
+For a request to convert `Review.pptx` to PDF in DeepSeek Harness, call the unified `mcp__kition__kit_export` with `{"path":"Review.pptx","to":"Review.pdf","format":"pdf"}`. After it succeeds, hand the exported file to the person with `present {"files":[{"path":"Review.pdf","description":"Review PDF"}]}`. To export a PNG, use `"format":"png"`, a `.png` destination and that destination in `present`.
+
 ## New presentations
+
+If the subject or audience is genuinely ambiguous (for example, a product and a place share a name), ask one structured question covering the subject, audience and desired length before drafting. Otherwise start drafting directly.
 
 A presentation the person asks for (a deck, slides, a PPT, a PowerPoint) is a `.pptx` file: make it
 with `slide_create {"path": "Deck.pptx"}` and edit it with the other tools, which save it as
