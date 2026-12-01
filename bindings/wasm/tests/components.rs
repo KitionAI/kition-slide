@@ -28,7 +28,10 @@ fn editable_component_pages() {
             "table" => page["rows"] = json!([["Site", "Window"], ["North inlet", "Morning"], ["East pier", "Afternoon"]]),
             "kpi" => page["value"] = json!("42%"),
             "quote" => page["attribution"] = json!("Field team"),
-            "closing" => page["action"] = json!("Record the next reading"),
+            "closing" => {
+                page["action"] = json!("Record the next reading");
+                page["items"] = json!([{"title":"North inlet","body":"Meet at the tide gauge."}]);
+            }
             _ => (),
         }
         let (cmd, key) = if i == 0 { ("slide.layout", "index") } else { ("slide.new", "at") };

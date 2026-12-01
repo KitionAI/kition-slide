@@ -44,11 +44,11 @@ Build each page in **one** `slide_run` with the latest `basis`. The kit measures
 | `section` | A short section headline and optional supporting sentence. |
 | `cards` | Two to four parallel `items`. Four form a two-by-two grid. |
 | `flow` | Two to four ordered `items` linked by editable connectors. |
-| `comparison` | Two `items` on opposite sides of a divider. |
+| `comparison` | Two editable cards in `items` on opposite sides of a divider. |
 | `table` | `rows` is a rectangular array of strings, with a header then one to six data rows and two to five columns. |
 | `kpi` | A sourced number in `value`, its meaning in `title` and context in `body`. |
 | `quote` | The quotation in `title` and its source in `attribution`. |
-| `closing` | The closing message in `title` and a concrete next step in `action`. |
+| `closing` | The closing message in `title` and a concrete next step in `action`. Supply one optional entry in `items` for an action card on the right. |
 
 An item is `{"title":"…","body":"…","label":"…"}`. Body and label are optional. Without a label the kit numbers the items. Choose the component that expresses the message. Use tables for comparable facts and flows for sequences.
 

@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-component-spacing
+feature: slide.agent.components
+intent: >-
+  Content starts under its heading, comparison items have surfaces and closing actions share the page grid.
+layer: gate
+source:
+  kind: probe
+  from: a DeepSeek Harness real-model run (2026-12-01)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      filter: component_spacing
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-01"
+timeout_s: 60
