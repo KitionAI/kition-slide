@@ -33,7 +33,7 @@ const pixels = async () => {
 }
 // The canvas's scrollbars: one along an axis only while the slide and its margin are longer than the view there.
 const scrollbars = kit.getByTestId('slides-scrollbars').locator('[role="scrollbar"]')
-const zoom = async () => Number((await kit.getByTestId('kit-zoom').textContent()).replace('%', ''))
+const zoom = async () => Number((await kit.getByTestId('kit-zoom').inputValue()).replace('%', ''))
 
 try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/dev.html?modes=classic&locale=en-US`)

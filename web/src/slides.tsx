@@ -44,9 +44,6 @@ export function slidesManifest(commentOnlyAs: string | null = null): KitModuleMa
   }
 }
 
-/** Where a comment goes: a slide (its index), and the shape on it when there is one. */
-export type CommentAnchor = { object: string; slide: number; x: number; y: number; shape?: number; [key: string]: unknown }
-
 /** Who comments here and how (Kit UI protocol `document.comments`, Kit Standard 2.0 rule M23). */
 export type CommentAccess = { me: string | null; name?: string; canComment: boolean; othersReadOnly: boolean }
 
@@ -155,15 +152,6 @@ export type DocumentFacts = {
   selection?: { shapes: number[] }
 }
 
-/** `comment.threads`: the slide file's comment threads (M23 shape), each with its slide and point. */
-export type SlideThread = {
-  id: string
-  slide: number
-  anchor: CommentAnchor & { box?: { x: number; y: number; width: number; height: number } }
-  resolved: boolean
-  comments: Array<{ id: string; author: string; name?: string; body: string; created: string }>
-}
-
 /**
  * A host's comment thread as this editor marks it (Kit UI protocol 2.6 section 7k): where its
  * anchor is now (`comment.place`), in slide points. `rect` is its shape's box, `point` the point it
@@ -205,10 +193,6 @@ function useSlidesState(host: HostConnection, t: Strings) {
   const session = useKitSession(host, manifest, described)
   const editor = useKitEditorState(session, host, t, 'slides')
   const view = useSlideView()
-  const [threads, setThreads] = useState<SlideThread[]>([])
-  const [activeThread, setActiveThread] = useState<string | null>(null)
-  /** Where a new comment goes, while its composer is open. */
-  const [pendingComment, setPendingComment] = useState<CommentAnchor | null>(null)
   const { doc, change } = session
   const { query } = editor
   const [format, setFormat] = useState<FormatState>({})
@@ -227,14 +211,12 @@ function useSlidesState(host: HostConnection, t: Strings) {
     if (!doc || gesture) return
     let stale = false
     void (async () => {
-      const [state, inspected, slide, listed] = await Promise.all([
+      const [state, inspected, slide] = await Promise.all([
         query<FormatState>('format.state'),
         query<DocumentFacts>('file.inspect'),
         query<{ notes?: string }>('slide.inspect', { index: current, select: false }),
-        query<SlideThread[]>('comment.threads'),
       ])
       if (stale) return
-      keep(setThreads, Array.isArray(listed) ? listed : [])
       keep(setFormat, state ?? {})
       if (inspected) keep(setFacts, { layouts: inspected.layouts ?? [], slides: inspected.slides ?? [], sections: inspected.sections ?? [], fonts: inspected.fonts, selection: inspected.selection })
       setNotes(slide?.notes ?? '')
@@ -251,7 +233,6 @@ function useSlidesState(host: HostConnection, t: Strings) {
   const canHostComment = hostComments && host.hasService('comment.create')
   const [hostThreads, setHostThreads] = useState<KitShownThread[]>([])
   const [hostMarks, setHostMarks] = useState<HostMark[]>([])
-  const [activeHostThread, setActiveHostThread] = useState<string | null>(null)
   const latestQuery = useRef(query)
   latestQuery.current = query
   useEffect(() => (hostComments ? host.onComments(setHostThreads) : undefined), [host, hostComments])
@@ -285,11 +266,6 @@ function useSlidesState(host: HostConnection, t: Strings) {
       stale = true
     }
   }, [hostThreads, change.revision, doc, placeAnchors, gesture])
-  /** The person clicked a thread's marker: the host opens that thread (`comments/activated`). */
-  const openHostThread = (id: string) => {
-    setActiveHostThread(id)
-    host.activateComment(id)
-  }
   /** Where the person last pressed on the current slide with nothing under the pointer, in slide points. */
   const commentPoint = useRef<{ slide: number; x: number; y: number } | null>(null)
 
@@ -328,11 +304,15 @@ function useSlidesState(host: HostConnection, t: Strings) {
   const remoteSelections = useRemoteSelections(peers, locate)
 
   const run: typeof editor.run = async (id, params) => {
-    // New Comment from a menu asks for the text: the host when it keeps the threads, else the comments pane.
-    if (id === 'comment.add' && params === undefined) {
-      await newComment()
+    // New Comment from a menu or a key: the host asks for the text when it keeps the threads, else
+    // the frame's comments panel opens a new thread on the selection.
+    if (id === 'comment.add' && params === undefined && canHostComment) {
+      await hostComment()
       return null
     }
+    // A command the frame opens a dialog or a panel for (Export…, Print…, Properties…, New Comment,
+    // Comments) opens it, never the parameter form.
+    if (params === undefined && editor.opensFor(id)) return editor.run(id)
     // Link takes an address or a slide in its own dialog, not the parameter form.
     if (id === 'link.insert' && params === undefined) {
       setLinking(true)
@@ -364,39 +344,30 @@ function useSlidesState(host: HostConnection, t: Strings) {
     return editor.run(id, params)
   }
   /**
-   * Comment commands go to the session itself, so a refusal reaches the caller: they are the edits
-   * a commenter may make (the manifest's `commentCommands`), and the engine checks who may do what.
+   * The anchor of a new comment a host keeps (`comment.anchor`): the selected text or shapes, else
+   * the point last pressed on the slide, else the slide, with the slide's title as its label. Null
+   * in a read-only session without a replica yet (making one would be an edit).
    */
-  const comment = async (id: 'comment.add' | 'comment.reply' | 'comment.resolve' | 'comment.delete', params: Record<string, unknown>) => {
-    const who = { ...(access.me ? { author: access.me } : {}), ...(access.name ? { name: access.name } : {}), created: new Date().toISOString() }
-    const written = id === 'comment.add' || id === 'comment.reply'
-    return (await session.run(id, written ? { ...params, ...who } : params)) as { thread?: string } | null
+  const hostAnchor = async (): Promise<KitCommentAnchor | null> => {
+    const point = commentPoint.current?.slide === current && !facts.selection?.shapes?.length ? commentPoint.current : null
+    const anchor = await query<KitCommentAnchor | null>('comment.anchor', point ? { x: point.x, y: point.y } : {}).catch(() => null)
+    if (!anchor) return null
+    const title = facts.slides[Number(anchor.page)]?.title
+    const label = title ? labelText(title) : ''
+    return { ...anchor, ...(label ? { label } : {}) }
   }
-  /**
-   * A new comment on the selected text or shapes, else the point last pressed on the slide, else the
-   * slide. A host that keeps comment threads gets it (`comment.create` with the anchor; the host
-   * asks for the text and keeps the thread); otherwise the comments pane opens a thread in the file.
-   */
-  const newComment = async () => {
-    if (canHostComment) {
-      const point = commentPoint.current?.slide === current && !facts.selection?.shapes?.length ? commentPoint.current : null
-      // A read-only session without a replica yet has no anchor (making one would be an edit).
-      const anchor = await query<(Omit<KitCommentAnchor, 'page'> & { page: number }) | null>('comment.anchor', point ? { x: point.x, y: point.y } : {}).catch(() => null)
-      if (!anchor) return
-      const title = facts.slides[anchor.page]?.title
-      const label = title ? labelText(title) : ''
-      try {
-        const { thread } = await host.service('comment.create', { anchor: { ...anchor, page: String(anchor.page), ...(label ? { label } : {}) } })
-        if (thread) setActiveHostThread(thread)
-      } catch {
-        // Cancelled or refused: the host said so itself.
-      }
-      return
+  /** A new comment a host keeps: `comment.create` with the anchor; the host asks for the text and keeps the thread. */
+  const hostComment = async () => {
+    const anchor = await hostAnchor()
+    if (!anchor) return
+    try {
+      await host.service('comment.create', { anchor })
+    } catch {
+      // Cancelled or refused: the host said so itself.
     }
-    const shape = facts.selection?.shapes?.[0]
-    setPendingComment({ object: shape != null ? `shape:${shape}` : `slide:${current}`, slide: current, x: 10, y: 10, ...(shape != null ? { shape } : {}) })
-    view.setPane('comments')
   }
+  /** New Comment (Insert, Review, the context menu, Cmd+Alt+M): through the host when it keeps threads, else the frame's panel. */
+  const newComment = () => run('comment.add')
   return {
     ...editor,
     run,
@@ -410,21 +381,14 @@ function useSlidesState(host: HostConnection, t: Strings) {
     linking,
     setLinking,
     contextMenu,
-    threads,
-    comment,
     access,
     commenter,
-    activeThread,
-    setActiveThread,
-    pendingComment,
-    setPendingComment,
     newComment,
+    hostAnchor,
     /** Whether the person may start a comment: through the host when it keeps threads, else in the file. */
     canNewComment: hostComments ? canHostComment : access.canComment,
     hostComments,
     hostMarks,
-    activeHostThread,
-    openHostThread,
     commentPoint,
     remoteSelections,
   }

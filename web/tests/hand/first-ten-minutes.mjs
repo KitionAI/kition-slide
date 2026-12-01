@@ -129,7 +129,7 @@ const list = [
     await e.wait(800)
     assert.deepEqual(await e.state(), { slide: 0, slides: 2, selected: 0, editing: false }, 'on the first of its two slides')
     const opened = await e.zoom()
-    await e.kit.getByTestId('slides-zoom-fit').click()
+    await e.fitButton()
     await e.wait(300)
     assert.equal(await e.zoom(), opened, 'it opens fitted (the Fit button changes nothing)')
     await press(e, 'PageDown')
@@ -588,7 +588,7 @@ const list = [
   // 28. Zoom in and back: Cmd+= in 10% steps, Ctrl+wheel (a pinch) about the pointer, Fit.
   ['s28-zoom', async (e) => {
     await e.goto(0)
-    await e.kit.getByTestId('slides-zoom-fit').click()
+    await e.fitButton()
     await e.wait(300)
     const fit = await e.zoom()
     await press(e, 'ControlOrMeta+=')
@@ -601,7 +601,7 @@ const list = [
     await e.page.keyboard.up('Control')
     await e.wait(300)
     assert((await e.zoom()) > up, 'a pinch zooms in')
-    await e.kit.getByTestId('slides-zoom-fit').click()
+    await e.fitButton()
     await e.wait(300)
     assert.equal(await e.zoom(), fit, 'Fit fits it again')
   }],
@@ -632,10 +632,9 @@ const list = [
     await e.click(930, 20)
     await press(e, 'ControlOrMeta+s', 800)
     assert(await e.until(async () => (await version()) > before), `Cmd+S saved ${DECK}`)
-    await e.kit.getByTestId('ribbon-tab-file').click()
     await e.kit.getByTestId('slides-export').click()
-    await e.kit.getByTestId('slides-export-format').selectOption('pdf')
-    await e.kit.getByTestId('slides-export-run').click()
+    await e.kit.getByTestId('slides-export-dialog-format-pdf').click()
+    await e.kit.getByTestId('slides-export-dialog-export').click()
     const pdf = DECK.replace(/\.pptx$/, '.pdf')
     assert(await e.until(async () => (await e.page.evaluate((name) => window.devHost.files.get(name)?.bytes?.byteLength ?? 0, pdf)) > 0, 200), `File › Export wrote ${pdf}`)
   }],

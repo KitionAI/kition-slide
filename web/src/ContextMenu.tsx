@@ -9,7 +9,7 @@
  * runs.
  *
  * Built from Tessera's `ContextMenu`, `MenuItem`, `MenuRow`, `SubMenu` and `MenuSeparator`: the top
- * row of Copy, Cut, Paste and Paste Text Only is a `MenuRow` of icon-only items, and so is a
+ * row of Cut, Copy, Paste and Paste Text Only is a `MenuRow` of icon-only items, and so is a
  * row with a smaller second choice beside it (Ungroup beside Group). While a text shape is
  * selected the editor's text field takes the keyboard back after each pointer release; the menu
  * holds it while open (`holdFocus`), so its keys are not typed on the slide.

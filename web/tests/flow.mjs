@@ -29,7 +29,7 @@ try {
   await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 60000 })
   const kit = page.frameLocator('#kit')
   await page.waitForTimeout(1500)
-  const zoom = Number((await kit.getByTestId('kit-zoom').textContent())?.replace('%', ''))
+  const zoom = Number((await kit.getByTestId('kit-zoom').inputValue())?.replace('%', ''))
   step('fits the slide in view', zoom > 40, `${zoom}%`)
   step('Chinese strings', (await kit.getByTestId('ribbon-tab-home').textContent()) === '开始')
 
@@ -39,7 +39,7 @@ try {
 
   // Slide 2 is fitted with its 40 pt margin; the first box is at slide (60..250, 220..340).
   const canvas = await kit.getByTestId('kit-canvas-surface').boundingBox()
-  const zoomValue = Number((await kit.getByTestId('kit-zoom').textContent())?.replace('%', '')) / 100
+  const zoomValue = Number((await kit.getByTestId('kit-zoom').inputValue())?.replace('%', '')) / 100
   const slideToScreen = (x, y) => ({
     x: canvas.x + canvas.width / 2 - (1040 / 2) * zoomValue + (40 + x) * zoomValue,
     y: canvas.y + canvas.height / 2 - (620 / 2) * zoomValue + (40 + y) * zoomValue,
@@ -90,26 +90,27 @@ try {
   await until(async () => (await page.evaluate(() => window.devHost.files.get('Sample.kslide').version)) > 1)
   step('saves through the host', (await page.evaluate(() => window.devHost.files.get('Sample.kslide').version)) > 1)
 
-  // File › Export: the engine draws the file, the host writes it next to the slides as a new file.
+  // File › Export…: the shared export dialog (the top bar's Export button), the engine draws the
+  // file, the host writes it next to the slides as a new file.
   const exported = (name) => page.evaluate((file) => window.devHost.files.get(file)?.bytes?.byteLength ?? 0, name)
   const head = (name, count) => page.evaluate(([file, n]) => [...new Uint8Array(window.devHost.files.get(file).bytes).slice(0, n)], [name, count])
   const toast = () => kit.locator('.kui-toast').last().textContent().catch(() => '')
-  await kit.getByTestId('ribbon-tab-file').click()
+  const dialog = (part) => kit.getByTestId(`slides-export-dialog-${part}`)
   await kit.getByTestId('slides-export').click()
-  await kit.getByTestId('slides-export-format').selectOption('pdf')
-  await kit.getByTestId('slides-export-run').click()
+  await dialog('format-pdf').click()
+  await dialog('export').click()
   await until(async () => (await exported('Sample.pdf')) > 0, 200)
   step('exports the slides as PDF through the host', String.fromCharCode(...(await head('Sample.pdf', 5))) === '%PDF-')
   step('says it exported once the host wrote the file', (await toast()).includes('Sample.pdf'), await toast())
   const slides = await page.evaluate(async () => (await window.devHost.connection().ai.run([{ command: 'file.inspect', params: {} }], false)).completed[0].result.slides.length)
   await kit.getByTestId('slides-export').click()
-  await kit.getByTestId('slides-export-format').selectOption('png')
-  await kit.getByTestId('slides-export-scope').selectOption('all')
-  await kit.getByTestId('slides-export-scale').selectOption('1')
-  await kit.getByTestId('slides-export-run').click()
+  await dialog('format-png').click()
+  await dialog('scope-all').click()
+  await dialog('field-scale-1').click()
+  await dialog('export').click()
   await until(async () => (await exported(`Sample ${slides}.png`)) > 0, 200)
   step('exports every slide as a PNG', JSON.stringify(await head('Sample 1.png', 4)) === '[137,80,78,71]' && (await exported(`Sample ${slides}.png`)) > 0, `${slides} slides`)
-  // The host refuses the write: its error is shown, and no success.
+  // The host refuses the write: its error is shown in the dialog, and no success.
   await page.evaluate(() => {
     const files = window.devHost.files
     const set = files.set.bind(files)
@@ -119,13 +120,14 @@ try {
     }
   })
   await kit.getByTestId('slides-export').click()
-  await kit.getByTestId('slides-export-format').selectOption('jpg')
-  await kit.getByTestId('slides-export-scope').selectOption('current')
-  await kit.getByTestId('slides-export-run').click()
-  await until(async () => (await toast()).includes('read-only'), 100)
-  step('shows the host\'s error when it does not write the file', (await toast()).includes('read-only') && !(await toast()).includes('已导出'), await toast())
+  await dialog('format-jpg').click()
+  await dialog('scope-current').click()
+  await dialog('export').click()
+  const refusal = () => dialog('error').textContent().catch(() => '')
+  await until(async () => (await refusal()).includes('read-only'), 100)
+  step('shows the host\'s error when it does not write the file', (await refusal()).includes('read-only') && !(await toast()).includes('.jpg'), `${await refusal()} | ${await toast()}`)
   step('the dialog stays open after a refusal', await kit.getByTestId('slides-export-dialog').isVisible())
-  await kit.getByTestId('slides-export-dialog').getByRole('button', { name: '取消' }).click()
+  await dialog('cancel').click()
 
   await kit.getByTestId('ribbon-tab-slideShow').click()
   await kit.getByTestId('slides-show-start').click()

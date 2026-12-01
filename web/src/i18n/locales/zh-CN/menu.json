@@ -1,10 +1,6 @@
 {
   "cm.label": "右键菜单",
-  "cm.copy": "复制",
-  "cm.cut": "剪切",
-  "cm.paste": "粘贴",
   "cm.pasteText": "只粘贴文本",
-  "cm.delete": "删除",
   "cm.group": "组合",
   "cm.ungroup": "取消组合",
   "cm.bringToFront": "置于顶层",

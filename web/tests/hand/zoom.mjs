@@ -1,7 +1,8 @@
 // Zooming: a mouse
 // wheel notch with Ctrl or Cmd goes to the next multiple of 10% at least 10 points away (132% →
-// 150%), the buttons and Cmd+− / Cmd+= 10% at a time, every Fit fits the slide as it opens, Cmd+1
-// is 100%, the percentage takes a typed value, and zoom stays within 10%–400%. A trackpad swipe
+// 150%), the buttons and Cmd+− / Cmd+= 10% at a time, every Fit fits the slide as it opens (the
+// status bar's is in the percentage's menu), Cmd+1 is 100%, the percentage is a field that takes a
+// typed value, and zoom stays within 10%–400%. A trackpad swipe
 // turns one page however long it is.
 // node tests/hand/zoom.mjs [chromium|webkit] [segment…]
 import assert from 'node:assert/strict'
@@ -25,14 +26,14 @@ async function wheelAtCentre(e, modifier, deltaY) {
 }
 
 async function fit(e) {
-  await e.kit.getByTestId('slides-zoom-fit').click()
+  await e.fitButton()
   await settled(e, fitted)
 }
 
 /** Types a zoom into the status bar's percentage: an exact start, whatever the fitted zoom is here. */
 async function typeZoom(e, percent) {
   await e.kit.getByTestId('kit-zoom').click()
-  await e.kit.getByTestId('slides-zoom-field').fill(String(percent))
+  await e.kit.getByTestId('kit-zoom').fill(String(percent))
   await e.page.keyboard.press('Enter')
   await settled(e, percent)
 }
@@ -42,7 +43,7 @@ const list = [
     fitted = await e.zoom()
     assert(fitted > 100 && fitted < 160, `the slide opens fitted (${fitted}%)`)
     await e.kit.getByTestId('slides-zoom-in').click()
-    await e.kit.getByTestId('slides-zoom-fit').click()
+    await e.fitButton()
     assert.equal(await settled(e, fitted), fitted, 'the status bar\'s Fit gives the zoom the slide opened at')
     await e.kit.getByTestId('slides-zoom-in').click()
     await e.page.keyboard.press('ControlOrMeta+0')
@@ -82,13 +83,13 @@ const list = [
   }],
   ['type-percent', async (e) => {
     await e.kit.getByTestId('kit-zoom').click()
-    const field = e.kit.getByTestId('slides-zoom-field')
+    const field = e.kit.getByTestId('kit-zoom')
     await field.fill('250')
     await e.page.keyboard.press('Enter')
     assert.equal(await settled(e, 250), 250, 'typing 250 and Enter: 250%')
     assert.equal(await e.active(), 'div.kui-app', 'the editor has the keyboard again')
     await e.kit.getByTestId('kit-zoom').click()
-    await e.kit.getByTestId('slides-zoom-field').fill('80')
+    await e.kit.getByTestId('kit-zoom').fill('80')
     await e.page.keyboard.press('Escape')
     await e.wait(250)
     assert.equal(await e.zoom(), 250, 'Escape keeps the zoom')
@@ -99,7 +100,7 @@ const list = [
     for (let index = 0; index < 40; index += 1) await wheelAtCentre(e, 'Control', -100)
     assert.equal(await settled(e, 400), 400, 'zooming in stops at 400%')
     await e.kit.getByTestId('kit-zoom').click()
-    await e.kit.getByTestId('slides-zoom-field').fill('5')
+    await e.kit.getByTestId('kit-zoom').fill('5')
     await e.page.keyboard.press('Enter')
     assert.equal(await settled(e, 10), 10, 'a typed 5% is 10%')
     await e.page.keyboard.press('ControlOrMeta+Minus')

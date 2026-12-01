@@ -121,7 +121,12 @@ export async function open({ which = process.argv[2] ?? 'chromium', query = 'mod
     const info = await inspected()
     return { slide: info.slide, slides: info.slides?.length, selected: info.selection, editing: info.editingText === true }
   }
-  const zoom = async () => Number((await kit.getByTestId('kit-zoom').textContent()).replace('%', ''))
+  const zoom = async () => Number((await kit.getByTestId('kit-zoom').inputValue()).replace('%', ''))
+  /** The status bar's Fit: the zoom percentage's menu, then Fit (KitCommon CM-S2). */
+  const fitButton = async () => {
+    await kit.getByTestId('kit-zoom-menu').click()
+    await kit.getByTestId('kit-zoom-menu-fit').click()
+  }
   const surface = () => kit.getByTestId('kit-canvas-surface').boundingBox()
   /**
    * Slide point (`x`, `y`) on the page, while the slide is fitted (centred in the canvas) or zoomed
@@ -167,7 +172,7 @@ export async function open({ which = process.argv[2] ?? 'chromium', query = 'mod
     await browser.close().catch(() => undefined)
     await server.close().catch(() => undefined)
   }
-  return { which, page, kit, frame, wait, until, agent, ask, inspected, state, zoom, surface, toScreen, click, goto, active, drawn, slideDraws, work, errors, close }
+  return { which, page, kit, frame, wait, until, agent, ask, inspected, state, zoom, fitButton, surface, toScreen, click, goto, active, drawn, slideDraws, work, errors, close }
 }
 
 /**

@@ -2,7 +2,7 @@
  * What the slide's context menus hold: the rows for
  * a shape, a picture, text being edited, a table's cell and the empty slide, each one of the engine's commands or one of the editor's own views.
  * A row this editor has no command for is left out, not shown greyed. Every menu
- * starts with a row of icons: Copy, Cut, Paste and Paste Text Only. The engine decides what
+ * starts with a row of icons: Cut, Copy, Paste and Paste Text Only. The engine decides what
  * the menu is for (`contextMenu`, the right-click's own selection); this file only lists the rows.
  */
 import {
@@ -120,10 +120,11 @@ export function menuModel(target: ContextTarget, from: MenuSources): MenuModel {
 
   // On the empty slide there is nothing to copy or cut.
   const nothing = target.menu === 'slide'
+  // Cut, Copy, Paste first, in this order, with the shared labels (KitCommon CM-S4); Delete heads an object's rows.
   const bar: MenuAction[] = [
-    action('copy', 'cm.copy', CopyIcon, 'edit.copy', {}, nothing),
-    action('cut', 'cm.cut', ScissorsIcon, 'edit.cut', {}, nothing),
-    action('paste', 'cm.paste', ClipboardPasteIcon, 'edit.paste'),
+    action('cut', 'commonCut', ScissorsIcon, 'edit.cut', {}, nothing),
+    action('copy', 'commonCopy', CopyIcon, 'edit.copy', {}, nothing),
+    action('paste', 'commonPaste', ClipboardPasteIcon, 'edit.paste'),
     action('pasteText', 'cm.pasteText', TypeIcon, 'edit.pasteText'),
   ]
 
@@ -190,7 +191,7 @@ export function menuModel(target: ContextTarget, from: MenuSources): MenuModel {
     const forward = action('bringForward', 'cm.bringForward', ArrowUpIcon, 'arrange.bringForward')
     const back = action('sendToBack', 'cm.sendToBack', SendToBackIcon, 'arrange.sendToBack')
     const backward = action('sendBackward', 'cm.sendBackward', ArrowDownIcon, 'arrange.sendBackward')
-    const entries: MenuEntry[] = [item(action('delete', 'cm.delete', TrashIcon, 'edit.delete'))]
+    const entries: MenuEntry[] = [item(action('delete', 'commonDelete', TrashIcon, 'edit.delete'))]
     // A picture's menu has the one-step rows alone; a shape's has the other beside each.
     if (pictures) entries.push(item(group), item(front), item(back))
     else entries.push(item(group, ungroup), item(front, forward), item(back, backward))

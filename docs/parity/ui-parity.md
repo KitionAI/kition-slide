@@ -47,7 +47,7 @@ table editing has not been compared with PowerPoint at 99.9% visual parity.
 | Animation Pane | list + advanced timeline | partial: the list, each item's timing and delete; no reordering in the pane (the Animations tab's commands move an item), no timeline |
 | Comments pane (threads) | yes | yes |
 | Design Ideas (Designer) | yes (cloud) | partial: the pane shows the current slide in each of the deck's themes and applies one; no layout ideas |
-| Dialogs | ~60 (Font, Paragraph, Bullets and Numbering, Find, Replace, Replace Fonts, Hyperlink, Action Settings, Header and Footer, Slide Size, Set Up Show, Custom Shows, Print, Page Setup, Insert Object, Symbol, Equation, Chart data sheet, Smart graphic chooser, Preferences…) | The Export dialog (`web/src/ExportDialog.tsx`), the Link dialog (address or slide, Cmd+K; `web/src/LinkDialog.tsx`), the Spelling and Accessibility panes, and one generic parameters form (`editor.ask`, `web/src/slides.tsx`) for any command that needs values |
+| Dialogs | ~60 (Font, Paragraph, Bullets and Numbering, Find, Replace, Replace Fonts, Hyperlink, Action Settings, Header and Footer, Slide Size, Set Up Show, Custom Shows, Print, Page Setup, Insert Object, Symbol, Equation, Chart data sheet, Smart graphic chooser, Preferences…) | The shared Export, Print and Properties dialogs (File, from `@kition/sdk/editor`), the Link dialog (address or slide, Cmd+K; `web/src/LinkDialog.tsx`), the Spelling and Accessibility panes, and one generic parameters form (`editor.ask`, `web/src/slides.tsx`) for any command that needs values |
 
 ## Direct manipulation
 

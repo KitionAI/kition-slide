@@ -15,7 +15,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { Panel, RenameField, isMac, useReadOnly } from '@kition/sdk/editor'
 import { useSlides } from './slides'
-import { ThumbMarkers } from './HostComments'
+import { ThumbMarkers } from './CommentMarkers'
 import { CanvasMenu } from './ContextMenu'
 import { slideMenuModel } from './slideMenu'
 import { useSlideDrag, orderAfter } from './slideDrag'
