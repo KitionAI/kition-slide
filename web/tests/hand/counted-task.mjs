@@ -1,5 +1,5 @@
 // The counted task: a four-part talk made from a
-// new presentation in the default display mode (Menus) with this editor: a title slide, a slide of two-level bullets, a slide with a picture and two
+// new presentation in the default display mode (Classic) with this editor: a title slide, a slide of two-level bullets, a slide with a picture and two
 // rectangles aligned at the top, the third slide dragged before the second, a theme, two undos and a
 // save. Every key press, click, drag and typed value is one action; a step that does not do what the
 // person meant is a "stuck". The test prints the count and asserts no stuck and the final document.

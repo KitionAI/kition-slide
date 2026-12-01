@@ -463,7 +463,7 @@ features:
     cases: [regressions/issue-enlarged-slide-scrollbars]
     since: "2026-11-22"
   - id: slide.editor.keyboard-and-view
-    title: "The editor by hand: the keyboard works from the first key and comes back after a show, a menu or a dialog; with nothing selected Home, End and the arrows change slides, Tab selects the first object and Delete deletes nothing; Cmd+Shift+Z redoes; Cmd+K opens a link dialog; F5 and Cmd+Enter start the show with or without a selection; the ribbon's menus show in Menus; handles show on any slide; zoom goes in 10% steps within 10%-400% and every Fit fits the slide alike"
+    title: "The editor by hand: the keyboard works from the first key and comes back after a show, a menu or a dialog; with nothing selected Home, End and the arrows change slides, Tab selects the first object and Delete deletes nothing; Cmd+Shift+Z redoes; Cmd+K opens a link dialog; F5 and Cmd+Enter start the show with or without a selection; the ribbon's menus show their items; handles show on any slide; zoom goes in 10% steps within 10%-400% and every Fit fits the slide alike"
     dimension: [function]
     priority: P1
     status: has

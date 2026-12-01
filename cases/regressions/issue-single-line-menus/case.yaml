@@ -1,7 +1,7 @@
 format: 1
 id: regressions/issue-single-line-menus
 feature: slide.editor.keyboard-and-view
-intent: "Slide opens in Menus. Home (Shapes and Font Color), Insert (Table, Shapes and Chart), Chart Design (Change Chart Type), View (Zoom) and Design (Colors) show their menu items, and choosing an item runs its action."
+intent: "Slide opens in Classic. Home (Shapes and Font Color), Insert (Table, Shapes and Chart), Chart Design (Change Chart Type), View (Zoom) and Design (Colors) show their menu items, and choosing an item runs its action."
 layer: gate
 source:
   kind: probe
