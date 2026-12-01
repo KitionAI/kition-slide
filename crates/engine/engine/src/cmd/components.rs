@@ -148,7 +148,11 @@ impl Canvas<'_> {
                     {
                         let previous = &layout.lines[first + count - 2];
                         let difference = (previous.extent.1 - previous.extent.0) - (last.extent.1 - last.extent.0);
-                        para.props.margin_right = Some((difference / count as f64).max(0.));
+                        // Allow one em per missing letter of a four-letter tail. A larger saved
+                        // margin can force an extra line when export uses a wider fallback face.
+                        let em = run.props.size.unwrap_or_default();
+                        let max_margin = (4 - letters) as f64 * em;
+                        para.props.margin_right = Some((difference / count as f64).clamp(0., max_margin));
                     }
                 }
             }
@@ -524,6 +528,33 @@ mod tests {
         let last = &measured.lines[first + count - 1];
         let letters = text.paragraphs[2].runs[0].text.chars().skip(last.start).take(last.end - last.start).filter(|c| c.is_alphanumeric()).count();
         assert!(letters >= 3, "{letters} CJK characters on the final line");
+    }
+
+    #[test]
+    fn card_fallback_fit() {
+        let mut doc = defaults::new_slide_file(None);
+        let layout_id = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
+        let page = json!({"component":"cards","title":"交付","items":[
+            {"label":"开始前","title":"说清交付要求","body":"明确用途、受众、篇幅与风格"},{"title":"检查"},{"title":"发布"}
+        ]});
+        let gothic = "BIZ UDPGothic";
+        let droid = kition_slide_fonts::CJK_FALLBACK_FAMILY;
+        for (family, fallback) in [(gothic, droid), (droid, gothic)] {
+            std::sync::Arc::make_mut(&mut doc.masters[0]).theme.fonts.minor.ea = family.into();
+            let shapes = compose(&mut doc, layout_id, &page, 0).unwrap();
+            let card = shapes.iter().find(|s| s.name == "Item").unwrap();
+            let frame = card.xfrm.unwrap();
+            let rect = kition_slide_render::shape_geometry(card, frame.w, frame.h).text_rect;
+            let text = card.text.as_ref().unwrap();
+            // Reflow the saved paragraph margins and spacing using the exporter's face.
+            std::sync::Arc::make_mut(&mut doc.masters[0]).theme.fonts.minor.ea = fallback.into();
+            let (master, layout) = doc.layout(layout_id).unwrap();
+            let opts =
+                kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
+            let measured = kition_slide_text::layout(&Ctx::for_layout(&doc, master, layout), card, text, &opts);
+            let clearance = frame.h - measured.lines.last().unwrap().bottom;
+            assert!(clearance >= text.body.inset_b.unwrap(), "{family} to {fallback} leaves {clearance} pt");
+        }
     }
 
     #[test]
