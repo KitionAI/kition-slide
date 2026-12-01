@@ -16,10 +16,10 @@ const ROWS = 8
 const MOST = 75
 
 /** Insert › Table: Tessera's `TableSizePicker` (arrow keys between cells, a focused cell lights the cells up to it as the pointer does), then Insert Table…. */
-export function TableMenu({ primary }: { primary?: boolean }) {
+export function TableMenu() {
   const { run, enabled, t, view } = useSlides()
   return (
-    <RibbonMenu icon={Table} label={t('table')} size="large" disabled={!enabled('table.insert')} testId="slides-table" primary={primary}>
+    <RibbonMenu icon={Table} label={t('table')} size="large" disabled={!enabled('table.insert')} testId="slides-table">
       <TableSizePicker
         rows={ROWS}
         columns={COLS}

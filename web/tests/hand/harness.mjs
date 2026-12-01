@@ -84,7 +84,7 @@ const RECORD_OVERLAYS = () => {
 }
 
 /** Opens dev.html (the sample slides) in `which` browser at `width` × `height`. */
-export async function open({ which = process.argv[2] ?? 'chromium', query = 'locale=en-US', width = 1600, height = 1000, dpr = 1 } = {}) {
+export async function open({ which = process.argv[2] ?? 'chromium', query = 'modes=classic,menus&locale=en-US', width = 1600, height = 1000, dpr = 1 } = {}) {
   const server = await createServer({ configFile: new URL('../../vite.config.ts', import.meta.url).pathname, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
   await server.listen()
   const browser = await (which === 'webkit' ? webkit : chromium).launch()
@@ -107,8 +107,8 @@ export async function open({ which = process.argv[2] ?? 'chromium', query = 'loc
     return false
   }
   await until(() => kit.getByTestId('kit-canvas-surface').isVisible())
-  // The commands are known (their shortcuts work) once the ribbon's command buttons are enabled.
-  await until(() => kit.getByTestId('slides-cmd-slide.new').isEnabled(), 100)
+  // Wait for the engine even when the Home ribbon is closed.
+  await page.waitForFunction(async () => (await window.devHost.connection().ai.inspect()).ok !== false)
   /** Runs commands as the agent: setup, never a person's action. */
   const agent = (commands) => page.evaluate(async (list) => (await window.devHost.connection().ai.run(list, false)).completed?.map((item) => item.result) ?? [], commands)
   const ask = async (command, params = {}) => (await agent([{ command, params }]))[0]
@@ -129,7 +129,7 @@ export async function open({ which = process.argv[2] ?? 'chromium', query = 'loc
    */
   const toScreen = async (x, y) => {
     const box = await surface()
-    const scale = (await zoom()) / 100
+    const scale = Number(await kit.locator('.slides-canvas-view').getAttribute('data-zoom'))
     return { x: box.x + box.width / 2 + (x - 480) * scale, y: box.y + box.height / 2 + (y - 270) * scale }
   }
   /** Goes to slide `index` (from 0) by its thumbnail, as a person does. */

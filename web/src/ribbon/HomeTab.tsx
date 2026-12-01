@@ -57,14 +57,13 @@ export function usePictureInsert() {
  * Format Painter: a click loads it for one object, a double click keeps
  * it loaded for object after object until Escape.
  */
-export function FormatPainterButton({ primary }: { primary?: boolean }) {
+export function FormatPainterButton() {
   const { run, enabled, format, t } = useSlides()
   return (
     <RibbonButton
       icon={Paintbrush}
       label={t('formatPainter')}
       size="small"
-      primary={primary}
       pressed={format.painter === true}
       disabled={!enabled('format.painter')}
       onClick={(event) => void run('format.painter', event.detail >= 2 ? { sticky: true } : {})}
@@ -102,7 +101,7 @@ export function FontBox({ width, testId }: { width: number; testId: string }) {
       width={width}
       keepFocus
       listKeys
-      primary
+
       disabled={!enabled('format.bold')}
       onCommit={(family) => {
         if (family.trim()) void run('format.fontName', { family: family.trim() })
@@ -125,7 +124,7 @@ export function SizeBox({ width, testId }: { width: number; testId: string }) {
       width={width}
       keepFocus
       listKeys
-      primary
+
       disabled={!enabled('format.bold')}
       onCommit={(text) => {
         const size = typedSize(text)
@@ -146,16 +145,16 @@ export function HomeTab() {
   return (
     <>
       <RibbonGroup label={t('group.clipboard')} icon={ClipboardPaste}>
-        <CommandButton command="edit.paste" primary icon={ClipboardPaste} label={t('paste')} size="large" params={{}} />
+        <CommandButton command="edit.paste" icon={ClipboardPaste} label={t('paste')} size="large" params={{}} />
         <RibbonStack>
           <CommandButton command="edit.cut" icon={Scissors} label={t('cut')} />
           <CommandButton command="edit.copy" icon={Copy} label={t('copy')} />
-          <FormatPainterButton primary />
+          <FormatPainterButton />
         </RibbonStack>
       </RibbonGroup>
 
       <RibbonGroup label={t('group.slides')} icon={SquarePlus}>
-        <CommandButton command="slide.new" primary icon={SquarePlus} label={t('newSlide')} size="large" params={{}} />
+        <CommandButton command="slide.new" icon={SquarePlus} label={t('newSlide')} size="large" params={{}} />
         <RibbonStack>
           <RibbonMenu icon={LayoutTemplate} label={t('layout')} disabled={!enabled('slide.layout')} testId="slides-layout">
             {facts.layouts.map((layout) => (
@@ -173,10 +172,10 @@ export function HomeTab() {
       <RibbonGroup label={t('group.font')} icon={Baseline}>
         <RibbonStack>
           <RibbonRow>
-            <RibbonItem primary>
+            <RibbonItem>
               <FontBox width={132} testId="slides-font" />
             </RibbonItem>
-            <RibbonItem primary>
+            <RibbonItem>
               <SizeBox width={62} testId="slides-font-size" />
             </RibbonItem>
             <CommandButton command="format.increaseFontSize" icon={AArrowUp} label={t('grow')} size="icon" params={{}} />
@@ -186,14 +185,14 @@ export function HomeTab() {
             <CommandButton command="format.clear" icon={RemoveFormatting} label={t('clearFormatting')} size="icon" params={{}} />
           </RibbonRow>
           <RibbonRow>
-            <CommandButton command="format.bold" primary icon={Bold} label={t('bold')} size="icon" pressed={format.bold} params={{}} />
-            <CommandButton command="format.italic" primary icon={Italic} label={t('italic')} size="icon" pressed={format.italic} params={{}} />
-            <CommandButton command="format.underline" primary icon={Underline} label={t('underline')} size="icon" pressed={format.underline} params={{}} />
+            <CommandButton command="format.bold" icon={Bold} label={t('bold')} size="icon" pressed={format.bold} params={{}} />
+            <CommandButton command="format.italic" icon={Italic} label={t('italic')} size="icon" pressed={format.italic} params={{}} />
+            <CommandButton command="format.underline" icon={Underline} label={t('underline')} size="icon" pressed={format.underline} params={{}} />
             <CommandButton command="format.strikethrough" icon={Strikethrough} label={t('strikethrough')} size="icon" pressed={format.strike} params={{}} />
             <CommandButton command="format.superscript" icon={Superscript} label={t('superscript')} size="icon" pressed={format.superscript} params={{}} />
             <CommandButton command="format.subscript" icon={Subscript} label={t('subscript')} size="icon" pressed={format.subscript} params={{}} />
             <CommandButton command="format.textShadow" icon={Baseline} label={t('textShadow')} size="icon" params={{}} />
-            <RibbonMenu icon={Baseline} label={t('fontColor')} size="icon" disabled={!textOn} swatch="#C00000" testId="slides-font-color" primary>
+            <RibbonMenu icon={Baseline} label={t('fontColor')} size="icon" disabled={!textOn} swatch="#C00000" testId="slides-font-color">
               <ColorPicker onPick={(color) => void run('format.color', { color })} testId="slides-font-colors" />
             </RibbonMenu>
             <RibbonMenu icon={Highlighter} label={t('highlight')} size="icon" disabled={!textOn} swatch="#FFFF00">
@@ -207,8 +206,8 @@ export function HomeTab() {
       <RibbonGroup label={t('group.paragraph')} icon={AlignLeft}>
         <RibbonStack>
           <RibbonRow>
-            <CommandButton command="format.bullets" primary icon={List} label={t('bullets')} size="icon" pressed={format.bullets} params={{}} />
-            <CommandButton command="format.numbering" primary icon={ListOrdered} label={t('numbering')} size="icon" pressed={format.numbering} params={{}} />
+            <CommandButton command="format.bullets" icon={List} label={t('bullets')} size="icon" pressed={format.bullets} params={{}} />
+            <CommandButton command="format.numbering" icon={ListOrdered} label={t('numbering')} size="icon" pressed={format.numbering} params={{}} />
             <CommandButton command="format.outdent" icon={IndentDecrease} label={t('outdent')} size="icon" params={{}} />
             <CommandButton command="format.indent" icon={IndentIncrease} label={t('indent')} size="icon" params={{}} />
             <RibbonMenu icon={MoveVerticalIcon} label={t('lineSpacing')} size="icon" disabled={!enabled('format.lineSpacing')}>
@@ -218,8 +217,8 @@ export function HomeTab() {
             </RibbonMenu>
           </RibbonRow>
           <RibbonRow>
-            <CommandButton command="format.alignLeft" primary icon={AlignLeft} label={t('alignLeft')} size="icon" pressed={align === 'l'} params={{}} />
-            <CommandButton command="format.alignCenter" primary icon={AlignCenter} label={t('alignCenter')} size="icon" pressed={align === 'ctr'} params={{}} />
+            <CommandButton command="format.alignLeft" icon={AlignLeft} label={t('alignLeft')} size="icon" pressed={align === 'l'} params={{}} />
+            <CommandButton command="format.alignCenter" icon={AlignCenter} label={t('alignCenter')} size="icon" pressed={align === 'ctr'} params={{}} />
             <CommandButton command="format.alignRight" icon={AlignRight} label={t('alignRight')} size="icon" pressed={align === 'r'} params={{}} />
             <CommandButton command="format.justify" icon={AlignJustify} label={t('justify')} size="icon" pressed={align === 'just'} params={{}} />
           </RibbonRow>
@@ -232,9 +231,9 @@ export function HomeTab() {
       </RibbonGroup>
 
       <RibbonGroup label={t('group.drawing')} icon={Shapes}>
-        <ShapesMenu label={t('shapes')} primary />
-        <RibbonButton icon={TextCursorInput} label={t('textBox')} size="large" pressed={tools.active === 'textBox'} onClick={() => tools.select('textBox')} data-testid="slides-tool-textBox" primary />
-        <ArrangeMenu primary />
+        <ShapesMenu label={t('shapes')} />
+        <RibbonButton icon={TextCursorInput} label={t('textBox')} size="large" pressed={tools.active === 'textBox'} onClick={() => tools.select('textBox')} data-testid="slides-tool-textBox" />
+        <ArrangeMenu />
         <RibbonStack>
           <RibbonMenu icon={PaintBucket} label={t('shapeFill')} disabled={!enabled('shape.fill')} testId="slides-shape-fill">
             <ColorPicker none={{ label: t('noFill'), onPick: () => void run('shape.fill', { none: true }) }} onPick={(color) => void run('shape.fill', { color })} testId="slides-fills" />
@@ -247,10 +246,10 @@ export function HomeTab() {
 
       {picture.can ? (
         <RibbonGroup label={t('group.images')} icon={Image}>
-          <RibbonButton icon={Image} label={t('picture')} size="large" disabled={!enabled('image.insert')} onClick={() => void picture.insert()} primary />
+          <RibbonButton icon={Image} label={t('picture')} size="large" disabled={!enabled('image.insert')} onClick={() => void picture.insert()} />
         </RibbonGroup>
       ) : null}
-      <RibbonGroup label={t('designIdeas')} icon={Sparkles}><RibbonButton icon={Sparkles} label={t('designIdeas')} size="large" onClick={() => view.setPane('designer')} primary /></RibbonGroup>
+      <RibbonGroup label={t('designIdeas')} icon={Sparkles}><RibbonButton icon={Sparkles} label={t('designIdeas')} size="large" onClick={() => view.setPane('designer')} /></RibbonGroup>
     </>
   )
 }

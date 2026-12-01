@@ -113,36 +113,35 @@ function AlignRows({ prefix }: { prefix: string }) {
 }
 
 /** Shape Format's and Picture Format's Align button. */
-export function AlignMenu({ primary }: { primary?: boolean }) {
+export function AlignMenu() {
   const { t } = useSlides()
   const arrange = useArrange()
   return (
-    <RibbonMenu icon={AlignStartVerticalIcon} label={t('align')} size="small" disabled={!arrange.can} testId="slides-align" primary={primary}>
+    <RibbonMenu icon={AlignStartVerticalIcon} label={t('align')} size="small" disabled={!arrange.can} testId="slides-align">
       <AlignRows prefix="slides" />
     </RibbonMenu>
   )
 }
 
 /** Bring Forward and Send Backward as buttons, Bring to Front and Send to Back beside them. */
-export function OrderButtons({ primary }: { primary?: boolean }) {
+export function OrderButtons() {
   const { t, enabled } = useSlides()
   const arrange = useArrange()
   return (
     <>
       {ORDER.map(({ command, key, icon }) => {
-        const main = command === 'arrange.bringForward' || command === 'arrange.sendBackward'
-        return <RibbonButton key={command} icon={icon} label={t(key)} size="small" primary={primary && main} disabled={!enabled(command)} onClick={() => arrange.order(command)} data-testid={`slides-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`} />
+        return <RibbonButton key={command} icon={icon} label={t(key)} size="small" disabled={!enabled(command)} onClick={() => arrange.order(command)} data-testid={`slides-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`} />
       })}
     </>
   )
 }
 
 /** Group, Ungroup. */
-export function GroupMenu({ primary }: { primary?: boolean }) {
+export function GroupMenu() {
   const { t } = useSlides()
   const arrange = useArrange()
   return (
-    <RibbonMenu icon={GroupIcon} label={t('group')} size="small" disabled={!arrange.canGroup && !arrange.canUngroup} testId="slides-group-menu" primary={primary}>
+    <RibbonMenu icon={GroupIcon} label={t('group')} size="small" disabled={!arrange.canGroup && !arrange.canUngroup} testId="slides-group-menu">
       <MenuItem icon={GroupIcon} label={t('group')} shortcut="⌘G" disabled={!arrange.canGroup} onSelect={arrange.group} testId="slides-group" />
       <MenuItem icon={UngroupIcon} label={t('ungroup')} shortcut="⇧⌘G" disabled={!arrange.canUngroup} onSelect={arrange.ungroup} testId="slides-ungroup" />
     </RibbonMenu>
@@ -150,11 +149,11 @@ export function GroupMenu({ primary }: { primary?: boolean }) {
 }
 
 /** Rotate Right 90°, Rotate Left 90°, Flip Vertical, Flip Horizontal. */
-export function RotateMenu({ primary }: { primary?: boolean }) {
+export function RotateMenu() {
   const { t, enabled } = useSlides()
   const arrange = useArrange()
   return (
-    <RibbonMenu icon={RotateCwIcon} label={t('rotate')} size="small" disabled={!enabled('arrange.rotateRight')} testId="slides-rotate" primary={primary}>
+    <RibbonMenu icon={RotateCwIcon} label={t('rotate')} size="small" disabled={!enabled('arrange.rotateRight')} testId="slides-rotate">
       {TURNS.map(({ command, key, icon }) => (
         <MenuItem key={command} icon={icon} label={t(key)} disabled={!enabled(command)} onSelect={() => arrange.turn(command)} testId={`slides-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`} />
       ))}
@@ -163,11 +162,11 @@ export function RotateMenu({ primary }: { primary?: boolean }) {
 }
 
 /** Home › Arrange: every arrange action in one menu. */
-export function ArrangeMenu({ primary }: { primary?: boolean }) {
+export function ArrangeMenu() {
   const { t, enabled, view } = useSlides()
   const arrange = useArrange()
   return (
-    <RibbonMenu icon={LayersIcon} label={t('arrange')} size="large" disabled={!arrange.can} testId="slides-arrange" primary={primary}>
+    <RibbonMenu icon={LayersIcon} label={t('arrange')} size="large" disabled={!arrange.can} testId="slides-arrange">
       <div className="slides-menu-heading">{t('arrange.order')}</div>
       {ORDER.map(({ command, key, icon }) => (
         <MenuItem key={command} icon={icon} label={t(key)} disabled={!enabled(command)} onSelect={() => arrange.order(command)} testId={`slides-arrange-${key}`} />

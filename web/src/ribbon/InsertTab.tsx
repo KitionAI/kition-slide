@@ -17,25 +17,25 @@ export function InsertTab() {
   return (
     <>
       <RibbonGroup label={t('group.slides')} icon={SquarePlus}>
-        <CommandButton command="slide.new" primary icon={SquarePlus} label={t('newSlide')} size="large" params={{}} />
+        <CommandButton command="slide.new" icon={SquarePlus} label={t('newSlide')} size="large" params={{}} />
       </RibbonGroup>
       <RibbonGroup label={t('group.tables')} icon={Table}>
-        <TableMenu primary />
+        <TableMenu />
       </RibbonGroup>
       <RibbonGroup label={t('group.images')} icon={Image}>
-        <RibbonButton icon={Image} label={t('picture')} size="large" disabled={!picture.can || !enabled('image.insert')} onClick={() => void picture.insert()} primary />
+        <RibbonButton icon={Image} label={t('picture')} size="large" disabled={!picture.can || !enabled('image.insert')} onClick={() => void picture.insert()} />
         <RibbonButton icon={Camera} label={t('screenshot')} size="large" disabled />
       </RibbonGroup>
       <RibbonGroup label={t('group.illustrations')} icon={Shapes}>
-        <ShapesMenu label={t('shapes')} primary />
+        <ShapesMenu label={t('shapes')} />
         <IconsMenu label={t('icons')} />
         <CommandButton command="smartGraphic.insert" icon={Workflow} label={t('smartGraphic')} size="large" ask />
-        <ChartInsertMenu testId="slides-chart" primary />
+        <ChartInsertMenu testId="slides-chart" />
       </RibbonGroup>
-      <RibbonGroup label={t('group.links')} icon={Link}><CommandButton command="link.insert" primary icon={Link} label={t('link')} size="large" /><CommandButton command="actionButton.insert" icon={Link} label={t('action')} size="large" ask /></RibbonGroup>
-      <RibbonGroup label={t('group.comments')} icon={MessageSquarePlus}><RibbonButton icon={MessageSquarePlus} label={t('comment')} size="large" disabled={!canNewComment} onClick={() => void newComment()} data-testid="slides-new-comment" primary /></RibbonGroup>
+      <RibbonGroup label={t('group.links')} icon={Link}><CommandButton command="link.insert" icon={Link} label={t('link')} size="large" /><CommandButton command="actionButton.insert" icon={Link} label={t('action')} size="large" ask /></RibbonGroup>
+      <RibbonGroup label={t('group.comments')} icon={MessageSquarePlus}><RibbonButton icon={MessageSquarePlus} label={t('comment')} size="large" disabled={!canNewComment} onClick={() => void newComment()} data-testid="slides-new-comment" /></RibbonGroup>
       <RibbonGroup label={t('group.text')} icon={TextCursorInput}>
-        <RibbonButton icon={TextCursorInput} label={t('textBox')} size="large" pressed={tools.active === 'textBox'} onClick={() => tools.select('textBox')} data-testid="slides-insert-textBox" primary />
+        <RibbonButton icon={TextCursorInput} label={t('textBox')} size="large" pressed={tools.active === 'textBox'} onClick={() => tools.select('textBox')} data-testid="slides-insert-textBox" />
         <CommandButton command="slide.headerFooter" icon={PanelTop} label={t('headerFooter')} size="large" ask />
         <CommandButton command="artText.insert" icon={CaseSensitive} label={t('artText')} size="large" params={{}} />
         <CommandButton command="field.insertSlideNumber" icon={Hash} label={t('slideNumber')} size="large" params={{}} />

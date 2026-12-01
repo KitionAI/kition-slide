@@ -19,15 +19,15 @@ export function AnimationsTab() {
   const choose = (effect: Effect, add = false) => void run(add ? 'animation.add' : 'animation.set', { effect: effect.id, class: effect.class })
   const gallery = (add: boolean) => effects.map((effect) => <MenuItem key={effect.id} icon={animationIcon(effect.id)} label={`${effect.label} (${effect.class})`} disabled={!enabled('animation.set')} onSelect={() => choose(effect, add)} />)
   return <>
-    <RibbonGroup label={t('group.preview')} icon={Play}><RibbonButton primary icon={Play} label={t('preview')} size="large" onClick={() => view.present(session.state?.current ?? 0, { reading: true })} /></RibbonGroup>
+    <RibbonGroup label={t('group.preview')} icon={Play}><RibbonButton icon={Play} label={t('preview')} size="large" onClick={() => view.present(session.state?.current ?? 0, { reading: true })} /></RibbonGroup>
     <RibbonGroup label={t('group.animation')} icon={Sparkles}>
       <div className="slides-gallery" data-testid="slides-animations">{effects.filter((effect) => ['appear', 'fade', 'fly', 'float', 'split', 'wipe', 'zoom', 'pulse', 'spin', 'growShrink', 'fadeOut', 'flyOut', 'lines'].includes(effect.id)).map((effect) => <RibbonButton key={effect.id} icon={animationIcon(effect.id)} label={effect.label} size="large" pressed={current?.effect === effect.id} disabled={!enabled('animation.set')} onClick={() => choose(effect)} data-testid={`slides-animation-${effect.id}`} />)}</div>
-      <RibbonMenu primary icon={Sparkles} label={t('allEffects')} size="large">{gallery(false)}</RibbonMenu>
-      <CommandButton primary command="animation.options" icon={Zap} label={t('effectOptions')} size="large" ask />
+      <RibbonMenu icon={Sparkles} label={t('allEffects')} size="large">{gallery(false)}</RibbonMenu>
+      <CommandButton command="animation.options" icon={Zap} label={t('effectOptions')} size="large" ask />
     </RibbonGroup>
     <RibbonGroup label={t('group.advancedAnimation')} icon={Zap}>
-      <RibbonMenu primary icon={Sparkles} label={t('addAnimation')} size="large">{gallery(true)}</RibbonMenu>
-      <RibbonButton primary icon={ListVideo} label={t('animationPane')} size="large" onClick={() => view.setPane('animation')} />
+      <RibbonMenu icon={Sparkles} label={t('addAnimation')} size="large">{gallery(true)}</RibbonMenu>
+      <RibbonButton icon={ListVideo} label={t('animationPane')} size="large" onClick={() => view.setPane('animation')} />
       <CommandButton command="animation.timing" icon={Zap} label={t('trigger')} size="large" ask />
       <CommandButton command="animation.painter" icon={Paintbrush} label={t('animationPainter')} size="large" params={{}} />
     </RibbonGroup>

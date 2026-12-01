@@ -322,21 +322,8 @@
   right: 14px;
 }
 
-/*
- * Single line's row hides each control of a group not marked primary (Tessera's
- * `.kui-line-inline :is(button, select, input, label):not([data-primary], …)`), and the rule reaches
- * into the menus a row button opens, which render inside the row: Shapes, Table, Chart, Zoom, font
- * colour and theme colours opened as an empty box. A menu shows whole.
- */
-.slides-editor .kui-line-inline .kui-popover :is(button, select, input, label) { display: revert; }
-.slides-editor .kui-line-inline .kui-popover .kui-menu-item { display: flex; }
-.slides-editor .kui-line-inline .kui-popover .kui-gallery-item { display: flex; }
-.slides-editor .kui-line-inline .kui-popover .kui-ribbon-button { display: inline-flex; }
-.slides-editor .kui-line-inline .kui-popover .slides-field-row { display: flex; }
-.slides-editor .kui-line-inline .kui-popover :is(.kui-checkbox, .kui-choice) { display: inline-flex; }
 /* A ribbon group's check boxes and drop-downs (Tessera's Checkbox and Choice) in the ribbon's small type. */
 .slides-editor .kui-ribbon-group :is(.kui-checkbox, .kui-choice) { font-size: var(--kui-font-size-sm); }
-.slides-editor .kui-line-inline .kui-popover .slides-layout-item { display: block; }
 
 /* The status bar's zoom percentage (a ghost Button) opens a field (a TextInput) to type one in: both status-bar sized. */
 .slides-zoom-value { height: 22px; padding: 0 4px; }

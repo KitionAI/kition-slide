@@ -16,9 +16,3 @@ export const RIBBON_MENUS: Record<string, string[]> = {
   playback: ['Playback', 'Video Format'],
   slideMaster: ['Slide Master', 'Design', 'Format Background'],
 }
-
-/** The engine commands each contextual tab shows in Single line's row. */
-export const CONTEXT_PRIMARY: Record<string, readonly string[]> = {
-  playback: ['media.play', 'media.pause', 'media.stop', 'media.options'],
-  slideMaster: ['master.insertLayout', 'master.renameLayout', 'master.deleteLayout', 'master.insertPlaceholder', 'view.closeMaster'],
-}

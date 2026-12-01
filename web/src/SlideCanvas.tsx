@@ -229,7 +229,7 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
     if (event.detail !== 3 || !onSurface(event.target)) return
     void runWhenEnabled('text.selectParagraph')
   }
-  return <div ref={region} className="slides-canvas-view" data-dropping={dropping || undefined} data-ruler={view.ruler} data-grayscale={view.grayscale} onPointerDownCapture={pressed} onClick={clicked} onContextMenu={menuAt}>
+  return <div ref={region} className="slides-canvas-view" data-zoom={position.zoom} data-dropping={dropping || undefined} data-ruler={view.ruler} data-grayscale={view.grayscale} onPointerDownCapture={pressed} onClick={clicked} onContextMenu={menuAt}>
     {view.ruler ? <>{ruler('x')}{ruler('y')}</> : null}
     <KitDocumentCanvas canvas={canvas} viewMemory={viewMemory} initialArea={area ?? null} panBounds={panBounds} framed={false} decorate={decorate} onView={(raster) => { setPosition(raster); views.set(raster); onZoom(raster.zoom) }} testId="slides-canvas-region">
       {hostComments ? <CanvasMarkers view={position} /> : null}

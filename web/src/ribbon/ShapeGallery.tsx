@@ -180,14 +180,14 @@ function GalleryGroups({ groups, prefix, label }: { groups: Array<{ key: string 
 }
 
 /** Insert › Shapes (also on Home and Shape Format): every shape the engine draws, in nine groups. */
-export function ShapesMenu({ label, size = 'large', primary }: { label: string; size?: 'large' | 'small'; primary?: boolean }) {
+export function ShapesMenu({ label, size = 'large' }: { label: string; size?: 'large' | 'small' }) {
   const presets = usePresets()
   const groups = GROUPS.map(([category, key]) => ({
     key,
     names: [...presets.filter((preset) => preset.category === category).map((preset) => preset.name), ...(key === 'lines' ? FREEFORM.map((tool) => tool.name) : [])],
   })).filter((group) => group.names.length > 0)
   return (
-    <RibbonMenu icon={Shapes} label={label} size={size} testId="slides-shapes" primary={primary}>
+    <RibbonMenu icon={Shapes} label={label} size={size} testId="slides-shapes">
       <GalleryGroups groups={groups} prefix="slides-shape" label={label} />
     </RibbonMenu>
   )

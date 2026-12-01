@@ -1,5 +1,5 @@
 // The counted task: a four-part talk made from a
-// new presentation in the default display mode (Single line) with this editor: a title slide, a slide of two-level bullets, a slide with a picture and two
+// new presentation in the default display mode (Menus) with this editor: a title slide, a slide of two-level bullets, a slide with a picture and two
 // rectangles aligned at the top, the third slide dragged before the second, a theme, two undos and a
 // save. Every key press, click, drag and typed value is one action; a step that does not do what the
 // person meant is a "stuck". The test prints the count and asserts no stuck and the final document.
@@ -102,8 +102,9 @@ const list = [
     check(picture, 'Insert › Picture inserts the picture')
     check(!(await shapes()).some((shape) => shape.kind === 'placeholder' && placeholder('body')(shape)), 'the picture went into the empty content placeholder')
     // The picture brought Picture Format forward; the Shapes gallery is on Insert (and on Shape Format).
-    await act('Insert tab', () => kit.getByTestId('ribbon-tab-insert').click())
     for (const [index, [from, to]] of [[[560, 330], [700, 420]], [[740, 360], [880, 450]]].entries()) {
+      const insert = kit.getByTestId('ribbon-tab-insert')
+      if ((await insert.getAttribute('aria-expanded')) !== 'true') await act('Insert tab', () => insert.click())
       await act('Shapes', () => kit.locator('[data-testid="slides-shapes"]:visible').first().click())
       check(await kit.getByTestId('slides-shape-gallery').isVisible(), 'the Shapes gallery opens')
       await act('Rectangle', () => kit.getByTestId('slides-shape-rect').click())
@@ -136,7 +137,6 @@ const list = [
 
     console.log('5 theme')
     await act('Design tab', () => kit.getByTestId('ribbon-tab-design').click())
-    await act('Themes', () => kit.getByTestId('kui-line-group-Themes').click())
     await act('the theme Harbor', () => kit.getByTestId('slides-themes').getByText('Harbor').first().click(), 800)
     check(JSON.stringify((await e.ask('file.inspect'))?.theme) !== startTheme, 'the theme changed')
 
@@ -174,4 +174,4 @@ const list = [
   }],
 ]
 
-await segments('counted-task', list, (which) => open({ which }))
+await segments('counted-task', list, (which) => open({ which, query: 'locale=en-US' }))

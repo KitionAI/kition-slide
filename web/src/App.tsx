@@ -4,7 +4,6 @@ import {
   HAND_TOOL,
   KitEditorProvider,
   EditorFrame,
-  FrameChrome,
   createKitStrings,
   useEngineTools,
   type FrameTab,
@@ -36,7 +35,7 @@ import { ContextTab as PlainContextTab } from './ribbon/ContextTab'
 import { PictureFormatTab as PlainPictureFormatTab, ShapeFormatTab as PlainShapeFormatTab } from './ribbon/ShapeFormatTab'
 import { ChartTab as PlainChartTab } from './ribbon/ChartTab'
 import { MoreCommands as PlainMoreCommands } from './ribbon/MoreCommands'
-import { CONTEXT_PRIMARY, RIBBON_MENUS } from './ribbon/menus'
+import { RIBBON_MENUS } from './ribbon/menus'
 import { FileTab } from './ribbon/FileTab'
 import { ExportDialog } from './ExportDialog'
 import { useEngineBackdrop } from './backdrop'
@@ -175,7 +174,7 @@ function Editor({ slides }: { slides: Slides }) {
   // Escape cancels first (KitPointer 4.4): the engine's tool has it while text is edited, shapes
   // are selected or a gesture is under way; else a tool other than Select gives way to Select
   // (a shape tool is put down). Only an Escape with nothing to cancel is left untaken,
-  // so in Focus it leaves Focus. An open menu or panel takes Escape before all of them (usePopupEscape).
+  // and an open menu or panel takes Escape before all of them (usePopupEscape).
   // The engine's overlays are drawn by the slide's own canvas decoration (SlideCanvas): handed to
   // kit-editor's canvas, each tool answer would draw the canvas once more before the slide's pixels
   // it changed came back.
@@ -198,7 +197,7 @@ function Editor({ slides }: { slides: Slides }) {
       <MoreCommands menus={RIBBON_MENUS[id] ?? []} />
     </>
   )
-  const contextual = (id: string) => more(id, <ContextTab menu={RIBBON_MENUS[id][0]} extra={RIBBON_MENUS[id].slice(1)} primary={CONTEXT_PRIMARY[id]} />)
+  const contextual = (id: string) => more(id, <ContextTab menu={RIBBON_MENUS[id][0]} extra={RIBBON_MENUS[id].slice(1)} />)
   const kinds = state?.selectedKinds ?? []
   const tabs: FrameTab[] = [
     // File: Export (the host keeps Save, Open, and Close).
@@ -262,7 +261,7 @@ function Editor({ slides }: { slides: Slides }) {
           <div className="slides-main" ref={canvasRegion}>
             {view.mode === 'sorter' ? <SlidesPanel /> : view.mode === 'notesPage' ? <NotesPage /> : <>
               <SlideCanvas canvas={canvas} viewMemory={viewMemory} onZoom={setZoom} onMenu={setMenu} overlays={engineTools.decorate} />
-              {view.notesOpen ? <FrameChrome><NotesPane /></FrameChrome> : null}
+              {view.notesOpen ? <NotesPane /> : null}
             </>}
           </div>
         </div>

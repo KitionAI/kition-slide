@@ -113,17 +113,17 @@ function SizeGroup({ lockByDefault }: { lockByDefault: boolean }) {
   return (
     <RibbonGroup label={t('group.size')} icon={RulerIcon}>
       <RibbonStack>
-        <RibbonItem primary>
+        <RibbonItem>
           <RibbonNumber icon={MoveVerticalIcon} label={t('size.height')} {...shared(boxes, (box) => box.h)} min={0.01} max={15840} step={0.1 * CM} precision={4} format={cm} parse={parseLength} width={SIZE_WIDTH} disabled={!resizable} onCommit={(h) => void run('shape.resize', { h, lockAspect: lock })} testId="slides-size-height" />
         </RibbonItem>
-        <RibbonItem primary>
+        <RibbonItem>
           <RibbonNumber icon={MoveHorizontalIcon} label={t('size.width')} {...shared(boxes, (box) => box.w)} min={0.01} max={15840} step={0.1 * CM} precision={4} format={cm} parse={parseLength} width={SIZE_WIDTH} disabled={!resizable} onCommit={(w) => void run('shape.resize', { w, lockAspect: lock })} testId="slides-size-width" />
         </RibbonItem>
         <RibbonItem>
           <RibbonNumber icon={RotateCwIcon} label={t('size.rotation')} {...shared(boxes, (box) => box.rot ?? 0)} min={-360} max={720} step={1} precision={4} format={(deg) => `${Math.round(deg * 10) / 10}°`} parse={parseAngle} width={SIZE_WIDTH} disabled={!resizable} onCommit={(deg) => void run('shape.rotate', { deg: ((deg % 360) + 360) % 360 })} testId="slides-size-rotation" />
         </RibbonItem>
       </RibbonStack>
-      <RibbonButton icon={lock ? LockIcon : LockOpenIcon} label={t('size.lockAspect')} size="small" primary pressed={lock} onClick={() => setLock((on) => !on)} data-testid="slides-size-lock" />
+      <RibbonButton icon={lock ? LockIcon : LockOpenIcon} label={t('size.lockAspect')} size="small" pressed={lock} onClick={() => setLock((on) => !on)} data-testid="slides-size-lock" />
     </RibbonGroup>
   )
 }
@@ -134,12 +134,12 @@ function ArrangeGroup() {
   return (
     <RibbonGroup label={t('group.arrange')} icon={LayersIcon}>
       <RibbonStack>
-        <OrderButtons primary />
+        <OrderButtons />
       </RibbonStack>
       <RibbonStack>
-        <AlignMenu primary />
-        <GroupMenu primary />
-        <RotateMenu primary />
+        <AlignMenu />
+        <GroupMenu />
+        <RotateMenu />
       </RibbonStack>
       <RibbonButton icon={PanelRightIcon} label={t('selectionPane')} size="small" onClick={() => view.setPane('selection')} data-testid="slides-selection-pane" />
     </RibbonGroup>
@@ -150,10 +150,10 @@ const WEIGHTS = [0.75, 1, 1.5, 2.25, 3, 4.5, 6]
 const DASHES = ['solid', 'sysDot', 'sysDash', 'dash', 'lgDash', 'dashDot']
 
 /** An outline's color, weight and dashes (Shape Outline, Picture Border). */
-function OutlineMenu({ label, icon, testId, primary }: { label: string; icon: IconComponent; testId: string; primary?: boolean }) {
+function OutlineMenu({ label, icon, testId }: { label: string; icon: IconComponent; testId: string }) {
   const { run, enabled, t } = useSlides()
   return (
-    <RibbonMenu icon={icon} label={label} size="small" disabled={!enabled('shape.line')} testId={testId} primary={primary}>
+    <RibbonMenu icon={icon} label={label} size="small" disabled={!enabled('shape.line')} testId={testId}>
       <ColorPicker none={{ label: t('noOutline'), onPick: () => void run('shape.line', { none: true }), testId: `${testId}-none` }} onPick={(color) => void run('shape.line', { color })} testId={`${testId}-colors`} />
       <MenuSeparator />
       <div className="slides-menu-heading">{t('outline.weight')}</div>
@@ -180,7 +180,7 @@ function MoreMenu({ items }: { items: Array<[string, string]> }) {
   if (!shown.length) return null
   return (
     <RibbonGroup label={t('group.commands')} icon={EllipsisIcon}>
-      <RibbonMenu icon={EllipsisIcon} label={t('more')} size="large" testId="slides-more-commands" primary>
+      <RibbonMenu icon={EllipsisIcon} label={t('more')} size="large" testId="slides-more-commands">
         {shown.map(([command, key]) => <CommandItem key={command} command={command} label={t(key)} />)}
       </RibbonMenu>
     </RibbonGroup>
@@ -195,7 +195,7 @@ export function ShapeFormatTab() {
   return (
     <>
       <RibbonGroup label={t('group.insertShapes')} icon={ShapesIcon}>
-        <ShapesMenu label={t('shapes')} primary />
+        <ShapesMenu label={t('shapes')} />
         <RibbonStack>
           <RibbonButton icon={TextCursorInputIcon} label={t('textBox')} size="small" pressed={tools.active === 'textBox'} onClick={() => tools.select('textBox')} data-testid="slides-tool-textBox" />
           <RibbonMenu icon={ShapesIcon} label={t('changeShape')} size="small" disabled={!enabled('shape.change')} testId="slides-change-shape">
@@ -209,10 +209,10 @@ export function ShapeFormatTab() {
 
       <RibbonGroup label={t('group.shapeStyles')} icon={PaintBucketIcon}>
         <RibbonStack>
-          <RibbonMenu icon={PaintBucketIcon} label={t('shapeFill')} size="small" disabled={!enabled('shape.fill')} testId="slides-shape-fill" primary>
+          <RibbonMenu icon={PaintBucketIcon} label={t('shapeFill')} size="small" disabled={!enabled('shape.fill')} testId="slides-shape-fill">
             <ColorPicker none={{ label: t('noFill'), onPick: () => void run('shape.fill', { none: true }), testId: 'slides-shape-fill-none' }} onPick={(color) => void run('shape.fill', { color })} testId="slides-fills" />
           </RibbonMenu>
-          <OutlineMenu label={t('shapeOutline')} icon={PenLineIcon} testId="slides-shape-outline" primary />
+          <OutlineMenu label={t('shapeOutline')} icon={PenLineIcon} testId="slides-shape-outline" />
           <RibbonMenu icon={SparklesIcon} label={t('shapeEffects')} size="small" disabled={!enabled('shape.effects')} testId="slides-shape-effects">
             <div className="slides-menu-heading">{t('effects.shadow')}</div>
             {['none', 'outer', 'inner', 'perspective'].map((shadow) => <MenuItem key={shadow} label={t(`shadow.${shadow}`)} onSelect={() => void run('shape.effects', { shadow })} />)}
@@ -270,13 +270,13 @@ export function PictureFormatTab() {
     <>
       <RibbonGroup label={t('group.adjust')} icon={SunIcon}>
         <RibbonStack>
-          <RibbonMenu icon={SunIcon} label={t('picture.corrections')} size="small" disabled={!enabled('image.adjust')} testId="slides-picture-corrections" primary>
+          <RibbonMenu icon={SunIcon} label={t('picture.corrections')} size="small" disabled={!enabled('image.adjust')} testId="slides-picture-corrections">
             <div className="slides-menu-heading">{t('picture.brightness')}</div>
             {LEVELS.map((brightness) => <MenuItem key={`b${brightness}`} label={percent(brightness)} onSelect={() => void run('image.adjust', { brightness })} testId={`slides-picture-brightness-${brightness}`} />)}
             <div className="slides-menu-heading">{t('picture.contrast')}</div>
             {LEVELS.map((contrast) => <MenuItem key={`c${contrast}`} label={percent(contrast)} onSelect={() => void run('image.adjust', { contrast })} />)}
           </RibbonMenu>
-          <RibbonMenu icon={PaletteIcon} label={t('picture.color')} size="small" disabled={!enabled('image.adjust')} testId="slides-picture-color" primary>
+          <RibbonMenu icon={PaletteIcon} label={t('picture.color')} size="small" disabled={!enabled('image.adjust')} testId="slides-picture-color">
             <MenuItem label={t('picture.grayscale')} onSelect={() => void run('image.adjust', { grayscale: true })} />
             <MenuItem label={t('picture.fullColor')} onSelect={() => void run('image.adjust', { grayscale: false, saturation: 1 })} />
             <div className="slides-menu-heading">{t('picture.saturation')}</div>
@@ -293,7 +293,7 @@ export function PictureFormatTab() {
       </RibbonGroup>
 
       <RibbonGroup label={t('group.pictureStyles')} icon={PenLineIcon}>
-        <OutlineMenu label={t('picture.border')} icon={PenLineIcon} testId="slides-picture-border" primary />
+        <OutlineMenu label={t('picture.border')} icon={PenLineIcon} testId="slides-picture-border" />
         <RibbonMenu icon={ContrastIcon} label={t('shapeEffects')} size="small" disabled={!enabled('shape.effects')} testId="slides-picture-effects">
           {['none', 'outer', 'inner', 'perspective'].map((shadow) => <MenuItem key={shadow} label={t(`shadow.${shadow}`)} onSelect={() => void run('shape.effects', { shadow })} />)}
           <MenuSeparator />
@@ -304,7 +304,7 @@ export function PictureFormatTab() {
       <ArrangeGroup />
 
       <RibbonGroup label={t('group.crop')} icon={CropIcon}>
-        <RibbonMenu icon={CropIcon} label={t('picture.crop')} size="small" disabled={!enabled('image.crop')} testId="slides-picture-crop" primary>
+        <RibbonMenu icon={CropIcon} label={t('picture.crop')} size="small" disabled={!enabled('image.crop')} testId="slides-picture-crop">
           {[0.1, 0.2].map((side) => <MenuItem key={side} label={t('crop.each', { pct: side * 100 })} onSelect={() => void run('image.crop', { left: side, top: side, right: side, bottom: side })} />)}
           <MenuItem label={t('crop.reset')} onSelect={() => void run('image.crop', { left: 0, top: 0, right: 0, bottom: 0 })} />
         </RibbonMenu>

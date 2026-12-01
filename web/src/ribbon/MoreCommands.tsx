@@ -13,7 +13,7 @@ export function MoreCommands({ menus }: { menus: readonly string[] }) {
   }
   if (!groups.size) return null
   return <RibbonGroup label={t('group.commands')} icon={Ellipsis}>
-    <RibbonMenu icon={Ellipsis} label={t('more')} size="large" testId="slides-more-commands" primary>
+    <RibbonMenu icon={Ellipsis} label={t('more')} size="large" testId="slides-more-commands">
       {[...groups].map(([group, items], index) => <div key={group}>
         {index > 0 ? <MenuSeparator /> : null}
         <div className="slides-menu-heading">{group}</div>

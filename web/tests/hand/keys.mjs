@@ -178,12 +178,12 @@ const list = [
     await e.goto(1)
     await clickBeside(e)
     await press(e, 'Tab')
-    const more = e.kit.locator('.kui-line-more').first()
-    await more.click()
+    const panel = e.kit.getByTestId('slides-fills')
+    await e.kit.getByTestId('slides-shape-fill').click()
     await e.wait(300)
-    assert.equal(await more.getAttribute('aria-expanded'), 'true', 'a group\'s panel is open')
+    assert(await panel.isVisible(), 'the fill panel is open')
     await press(e, 'Escape')
-    assert.notEqual(await more.getAttribute('aria-expanded'), 'true', 'Escape closes the panel')
+    assert(!(await panel.isVisible()), 'Escape closes the panel')
     assert.equal((await e.state()).selected, 1, 'and leaves the selection alone')
   }],
   ['thumb-menu-close', async (e) => {

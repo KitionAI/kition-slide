@@ -22,15 +22,15 @@ export function TransitionsTab() {
   }, [index, query, session.change.revision])
   return (
     <>
-      <RibbonGroup label={t('group.preview')} icon={Play}><RibbonButton primary icon={Play} label={t('preview')} size="large" onClick={() => view.present(index, { reading: true })} /></RibbonGroup>
+      <RibbonGroup label={t('group.preview')} icon={Play}><RibbonButton icon={Play} label={t('preview')} size="large" onClick={() => view.present(index, { reading: true })} /></RibbonGroup>
       <RibbonGroup label={t('group.transition')} icon={Sparkle}>
         <div className="slides-gallery" data-testid="slides-transitions">
           {list.slice(0, 18).map((item) => (
             <RibbonButton key={item.id} icon={transitionIcon(item.id)} label={item.label} size="large" pressed={(current?.kind ?? 'none') === item.id} disabled={!enabled('transition.set')} onClick={() => void run('transition.set', { kind: item.id })} data-testid={`slides-transition-${item.id}`} />
           ))}
         </div>
-        <RibbonMenu primary icon={Sparkle} label={t('allEffects')} size="large">{list.map((item) => <MenuItem key={item.id} icon={transitionIcon(item.id)} label={`${item.label} (${item.category})`} onSelect={() => void run('transition.set', { kind: item.id })} />)}</RibbonMenu>
-        <RibbonMenu primary icon={Zap} label={t('effectOptions')} size="large" disabled={!list.find((item) => item.id === current?.kind)?.options.length}>
+        <RibbonMenu icon={Sparkle} label={t('allEffects')} size="large">{list.map((item) => <MenuItem key={item.id} icon={transitionIcon(item.id)} label={`${item.label} (${item.category})`} onSelect={() => void run('transition.set', { kind: item.id })} />)}</RibbonMenu>
+        <RibbonMenu icon={Zap} label={t('effectOptions')} size="large" disabled={!list.find((item) => item.id === current?.kind)?.options.length}>
           {list.find((item) => item.id === current?.kind)?.options.map((option) => <MenuItem key={option} label={option} onSelect={() => void run('transition.options', { option })} />)}
         </RibbonMenu>
       </RibbonGroup>
@@ -41,7 +41,7 @@ export function TransitionsTab() {
           <Checkbox label={t('onClick')} checked={current?.advanceOnClick ?? true} onChange={(checked) => void run('transition.timing', { onClick: checked })} />
           <RibbonNumber label={t('after')} value={(current?.advanceAfterMs ?? 0) / 1000} min={0} max={86400} step={0.25} precision={2} width={120} onCommit={(seconds) => void run('transition.timing', { after: Math.round(seconds * 1000) || null })} />
         </RibbonStack>
-        <CommandButton primary command="transition.applyAll" icon={CopyCheck} label={t('applyAll')} size="large" params={{}} />
+        <CommandButton command="transition.applyAll" icon={CopyCheck} label={t('applyAll')} size="large" params={{}} />
       </RibbonGroup>
     </>
   )

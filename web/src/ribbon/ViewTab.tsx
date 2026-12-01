@@ -11,11 +11,11 @@ export function ViewTab({ canvas }: { canvas: RefObject<KitCanvasHandle | null> 
   const switchMode = async (mode: ViewMode) => { if (master) await run('view.closeMaster', {}); view.setMode(mode) }
   return <>
     <RibbonGroup label={t('group.views')} icon={PanelsTopLeft}>
-      {([['normal', PanelsTopLeft], ['outline', Columns2], ['sorter', Grid2X2], ['notesPage', FileText]] as const).map(([mode, icon]) => <RibbonButton key={mode} primary={mode === 'normal' || mode === 'sorter'} icon={icon} label={t(mode)} size="large" pressed={!master && view.mode === mode} onClick={() => void switchMode(mode)} data-testid={`slides-view-${mode}`} />)}
-      <RibbonButton primary icon={BookOpen} label={t('reading')} size="large" onClick={() => view.present(session.state?.current ?? 0, { reading: true })} data-testid="slides-view-reading" />
+      {([['normal', PanelsTopLeft], ['outline', Columns2], ['sorter', Grid2X2], ['notesPage', FileText]] as const).map(([mode, icon]) => <RibbonButton key={mode} icon={icon} label={t(mode)} size="large" pressed={!master && view.mode === mode} onClick={() => void switchMode(mode)} data-testid={`slides-view-${mode}`} />)}
+      <RibbonButton icon={BookOpen} label={t('reading')} size="large" onClick={() => view.present(session.state?.current ?? 0, { reading: true })} data-testid="slides-view-reading" />
     </RibbonGroup>
     <RibbonGroup label={t('group.masters')} icon={Layers}>
-      <RibbonButton primary icon={Layers} label={t('slideMaster')} size="large" pressed={master} onClick={() => { view.setMode('normal'); void run(master ? 'view.closeMaster' : 'view.slideMaster', {}) }} data-testid="slides-view-master" />
+      <RibbonButton icon={Layers} label={t('slideMaster')} size="large" pressed={master} onClick={() => { view.setMode('normal'); void run(master ? 'view.closeMaster' : 'view.slideMaster', {}) }} data-testid="slides-view-master" />
       <RibbonButton icon={Presentation} label={t('handoutMaster')} size="large" disabled />
       <RibbonButton icon={StickyNote} label={t('notesMaster')} size="large" disabled />
     </RibbonGroup>
@@ -23,12 +23,12 @@ export function ViewTab({ canvas }: { canvas: RefObject<KitCanvasHandle | null> 
       <RibbonStack>{(['ruler', 'gridlines', 'guides'] as const).map((key) => (
         <Checkbox key={key} label={t(key)} checked={view[key]} onChange={(checked) => ({ ruler: view.setRuler, gridlines: view.setGridlines, guides: view.setGuides }[key])(checked)} testId={`slides-view-${key}`} />
       ))}</RibbonStack>
-      <RibbonButton primary icon={Grid2X2} label={t('gridSettings')} size="large" onClick={() => view.setGridDialog(true)} data-testid="slides-view-gridSettings" />
-      <RibbonButton primary icon={StickyNote} label={t('notes')} size="large" pressed={view.notesOpen} onClick={() => view.setNotesOpen(!view.notesOpen)} />
+      <RibbonButton icon={Grid2X2} label={t('gridSettings')} size="large" onClick={() => view.setGridDialog(true)} data-testid="slides-view-gridSettings" />
+      <RibbonButton icon={StickyNote} label={t('notes')} size="large" pressed={view.notesOpen} onClick={() => view.setNotesOpen(!view.notesOpen)} />
     </RibbonGroup>
     <RibbonGroup label={t('group.zoom')} icon={Search}>
-      <RibbonMenu primary icon={Search} label={t('zoom')} size="large" testId="slides-view-zoom">{[400, 200, 150, 100, 75, 66, 50, 33].map((percent) => <MenuItem key={percent} label={`${percent}%`} onSelect={() => canvas.current?.zoomTo(percent / 100)} />)}</RibbonMenu>
-      <RibbonButton primary icon={Maximize2} label={t('fit')} size="large" onClick={() => canvas.current?.fit()} data-testid="slides-view-fit" />
+      <RibbonMenu icon={Search} label={t('zoom')} size="large" testId="slides-view-zoom">{[400, 200, 150, 100, 75, 66, 50, 33].map((percent) => <MenuItem key={percent} label={`${percent}%`} onSelect={() => canvas.current?.zoomTo(percent / 100)} />)}</RibbonMenu>
+      <RibbonButton icon={Maximize2} label={t('fit')} size="large" onClick={() => canvas.current?.fit()} data-testid="slides-view-fit" />
     </RibbonGroup>
     <RibbonGroup label={t('group.color')} icon={Palette}>
       <RibbonButton icon={Palette} label={t('grayscale')} size="large" pressed={view.grayscale} onClick={() => view.setGrayscale(!view.grayscale)} data-testid="slides-view-grayscale" />

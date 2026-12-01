@@ -7,7 +7,7 @@ export function FileTab({ onExport }: { onExport: () => void }) {
   const { t, session } = useSlides()
   return (
     <RibbonGroup label={t('group.export')} icon={Download}>
-      <RibbonButton primary icon={Download} label={t('export')} size="large" disabled={!session.doc} onClick={onExport} data-testid="slides-export" />
+      <RibbonButton icon={Download} label={t('export')} size="large" disabled={!session.doc} onClick={onExport} data-testid="slides-export" />
     </RibbonGroup>
   )
 }

@@ -1,4 +1,4 @@
-// The ribbon's menus in the default Single line mode: each of the
+// The ribbon's menus in the default Menus mode: each of the
 // eight menus a row button opens shows its items, and choosing one does what it says.
 // node tests/hand/menus.mjs [chromium|webkit] [segment…]
 import assert from 'node:assert/strict'
@@ -7,13 +7,14 @@ import { open, segments } from './harness.mjs'
 /** Opens the menu of the row button `testId` on tab `tab`; answers its rows' sizes. */
 async function openMenu(e, tab, testId) {
   const { kit, wait } = e
-  await kit.getByTestId(`ribbon-tab-${tab}`).click()
+  const button = kit.getByTestId(`ribbon-tab-${tab}`)
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
   await wait(250)
-  assert.equal(await kit.locator('.kui-app').getAttribute('data-mode'), 'line', 'the editor is in Single line')
-  const trigger = kit.locator('.kui-line-inline').getByTestId(testId)
+  assert.equal(await kit.locator('.kui-app').getAttribute('data-mode'), 'menus', 'the editor opens in Menus')
+  const trigger = kit.getByTestId(`ribbon-drop-${tab}`).getByTestId(testId)
   assert.equal(await trigger.count(), 1, `${testId} is in the row itself`)
   await trigger.click()
-  const menu = kit.locator('.kui-line-inline .kui-popover')
+  const menu = kit.locator('.kui-drop-ribbon .kui-popover')
   await e.until(() => menu.isVisible())
   const box = await menu.boundingBox()
   assert(box && box.height > 20, `${testId}: the menu has a height (${box?.height})`)
@@ -39,13 +40,13 @@ const list = [
     let menu = await openMenu(e, 'home', 'slides-font-color')
     await menu.getByRole('button', { name: '#FF0000', exact: true }).click()
     await wait(300)
-    assert.equal(await kit.locator('.kui-line-inline .kui-popover').count(), 0, 'Font Color closes on a choice')
+    assert.equal(await kit.locator('.kui-drop-ribbon .kui-popover').count(), 0, 'Font Color closes on a choice')
 
     // Home › Shapes: picks the oval tool.
     menu = await openMenu(e, 'home', 'slides-shapes')
     await menu.getByTestId('slides-shape-ellipse').click()
     await wait(200)
-    assert.equal(await kit.locator('.kui-line-inline .kui-popover').count(), 0, 'Shapes closes on a choice')
+    assert.equal(await kit.locator('.kui-drop-ribbon .kui-popover').count(), 0, 'Shapes closes on a choice')
     await e.page.keyboard.press('Escape')
     await wait(200)
 
@@ -80,4 +81,4 @@ const list = [
   }],
 ]
 
-await segments('menus', list, (which) => open({ which }))
+await segments('menus', list, (which) => open({ which, query: 'locale=en-US' }))

@@ -129,7 +129,7 @@ const list = [
     const corner = await at(48, 388)
     assert.equal(await cursorAt(e, corner.x, corner.y), 'move', 'beside it: move')
     // Format Painter loaded: the copy pointer, until it paints.
-    // Cmd+Shift+C picks the format up (the button sits in the row's overflow in Single Line).
+    // Cmd+Shift+C picks the format up.
     await e.page.keyboard.press('ControlOrMeta+Shift+c')
     await e.wait(300)
     assert.equal(await cursorAt(e, middle.x, middle.y), 'copy', 'Format Painter loaded: the copy pointer')

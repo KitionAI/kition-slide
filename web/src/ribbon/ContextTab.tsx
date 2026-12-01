@@ -8,7 +8,7 @@ const ICONS: Array<[string, IconComponent]> = [['bringforward', BringToFront], [
 const commandIconOf = (id: string) => ICONS.find(([key]) => id.toLowerCase().includes(key))?.[1]
 
 /** Contextual ribbons retain every command the engine publishes for the selected object. */
-export function ContextTab({ menu, extra = [], skip = [], primary = [] }: { menu: string; extra?: string[]; skip?: string[]; primary?: readonly string[] }) {
+export function ContextTab({ menu, extra = [], skip = [] }: { menu: string; extra?: string[]; skip?: string[] }) {
   const { commands, phrase } = useSlides()
   const editor = useKitEditor()
   const groups = new Map<string, typeof commands>()
@@ -26,8 +26,7 @@ export function ContextTab({ menu, extra = [], skip = [], primary = [] }: { menu
         return <DrawingWarpMenu key={command.id} testId="slide-drawing" disabled={!editor.enabled(command.id)} onPick={(preset) => void editor.run(command.id, { preset: preset ?? 'none' })} />
       }
       const icon = commandIconOf(command.id)
-      // In Single line's row a command without an icon of its own keeps its label beside the generic one.
-      return <CommandButton key={command.id} command={command.id} icon={icon ?? SlidersHorizontal} primary={primary.includes(command.id)} lineLabel={!icon} />
+      return <CommandButton key={command.id} command={command.id} icon={icon ?? SlidersHorizontal} />
     })}</div>
   </RibbonGroup>)}</>
 }

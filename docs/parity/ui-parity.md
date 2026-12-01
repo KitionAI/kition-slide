@@ -88,7 +88,7 @@ cut, copy, paste, paste text only, select all, group/ungroup (Cmd+G, Cmd+Shift+G
 order (Cmd+] and Cmd+[, with Shift to the front and back), bold/italic/underline/strikethrough,
 change case (Shift+F3), alignment, font size (Cmd+Shift+. and Cmd+Shift+,), list levels, Format
 Painter (Cmd+Shift+C / Cmd+Shift+V) and Animation Painter (Alt+Shift+C / Alt+Shift+V), link (Cmd+K),
-comment (Cmd+Alt+M), spelling (F7), show from start/current, Focus mode (Cmd+\\). Superscript,
+comment (Cmd+Alt+M), spelling (F7), show from start/current. Superscript,
 Subscript and Clear All Formatting have no shortcut: Cmd+Shift+= and Cmd+= zoom (the frame's keys)
 and macOS keeps Cmd+Space; there is no key to switch views. Cmd+N, Cmd+O, Cmd+W and Cmd+` are the
 host's: a browser keeps them, and the development host does nothing on them. Not yet: Cmd+F Find opening a find bar on the slide, Option+drag

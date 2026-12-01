@@ -437,7 +437,7 @@ features:
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
     since: "2026-11-17"
   - id: slide.editor.display-modes
-    title: The editor in Menus, Single line, Classic and Focus; Escape in Focus puts a tool down or lets go of a selection first
+    title: The editor in Menus and Classic; Escape puts a tool down or lets go of a selection first
     dimension: [function]
     priority: P1
     status: has
@@ -463,7 +463,7 @@ features:
     cases: [regressions/issue-enlarged-slide-scrollbars]
     since: "2026-11-22"
   - id: slide.editor.keyboard-and-view
-    title: "The editor by hand: the keyboard works from the first key and comes back after a show, a menu or a dialog; with nothing selected Home, End and the arrows change slides, Tab selects the first object and Delete deletes nothing; Cmd+Shift+Z redoes; Cmd+K opens a link dialog; F5 and Cmd+Enter start the show with or without a selection; the ribbon's menus show in Single line; handles show on any slide; zoom goes in 10% steps within 10%-400% and every Fit fits the slide alike"
+    title: "The editor by hand: the keyboard works from the first key and comes back after a show, a menu or a dialog; with nothing selected Home, End and the arrows change slides, Tab selects the first object and Delete deletes nothing; Cmd+Shift+Z redoes; Cmd+K opens a link dialog; F5 and Cmd+Enter start the show with or without a selection; the ribbon's menus show in Menus; handles show on any slide; zoom goes in 10% steps within 10%-400% and every Fit fits the slide alike"
     dimension: [function]
     priority: P1
     status: has
@@ -490,7 +490,7 @@ features:
     cases: [regressions/issue-redraws-per-move]
     since: "2026-11-28"
   - id: slide.editor.arrange-and-size
-    title: "Align, order and size by hand: Home › Arrange and the editor's own Shape Format and Picture Format tabs run align (one object to the slide, several to their selection, either chosen for this selection), distribute, order, group, rotate and flip straight on the selection with no parameter form; fill, outline and font color menus show the theme's colors with their tints, the standard colors and a typed #RRGGBB; height, width and rotation are typed (centimetres or any unit), with the aspect ratio locked on demand; selecting a shape, picture, table, chart or media brings its tab forward and clearing the selection goes back to the person's tab; Cmd+G groups and Cmd+Shift+G ungroups; a double-clicked Format Painter paints until Escape; both tabs fit a 1600 px window in Single line and speak Chinese"
+    title: "Align, order and size by hand: Home › Arrange and the editor's own Shape Format and Picture Format tabs run align (one object to the slide, several to their selection, either chosen for this selection), distribute, order, group, rotate and flip straight on the selection with no parameter form; fill, outline and font color menus show the theme's colors with their tints, the standard colors and a typed #RRGGBB; height, width and rotation are typed (centimetres or any unit), with the aspect ratio locked on demand; selecting a shape, picture, table, chart or media brings its tab forward and clearing the selection goes back to the person's tab; Cmd+G groups and Cmd+Shift+G ungroups; a double-clicked Format Painter paints until Escape; both tabs fit a 1600 px window in Classic and speak Chinese"
     dimension: [function]
     priority: P1
     status: has

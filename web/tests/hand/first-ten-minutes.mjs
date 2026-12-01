@@ -172,8 +172,7 @@ const list = [
   // typing on the selected shape goes on where its caret last was, the words kept.
   ['s05-shape-text', async (e) => {
     const [id] = await fresh(e, [{ preset: 'rect', rect: [200, 150, 400, 160], text: 'Back' }])
-    const words = await e.toScreen(400, 230)
-    await e.page.mouse.click(words.x + 30, words.y)
+    await e.click(400, 230)
     await e.wait(300)
     assert((await e.state()).editing, 'one click on the words edits them')
     await press(e, 'End')

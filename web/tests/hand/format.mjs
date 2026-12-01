@@ -1,4 +1,4 @@
-// Align, arrange and size without parameter forms: a person's mouse and keys only, in the default Single line mode;
+// Align, arrange and size without parameter forms: a person's mouse and keys only, in the Classic mode;
 // the shapes are read back from the engine.
 // node tests/hand/format.mjs [chromium|webkit] [segment…]
 import assert from 'node:assert/strict'
@@ -85,7 +85,7 @@ const list = [
     const [ba, bb] = [await boxOf(e, a), await boxOf(e, b)]
     assert(near(ba.y + ba.h, bb.y + bb.h) && near(ba.y + ba.h, 200), `Home › Arrange › Align Bottom (${ba.y + ba.h}, ${bb.y + bb.h})`)
     assert.equal(await forms(e), 0, 'no form from Home either')
-    assert.equal(await mode(e), 'line', 'the ribbon stays in Single line')
+    assert.equal(await mode(e), 'classic', 'the ribbon stays in Classic')
   }],
   ['align-one-to-slide', async (e) => {
     const [a] = await fresh(e, [{ preset: 'rect', rect: [300, 200, 160, 100] }])
@@ -138,7 +138,7 @@ const list = [
     await e.click(930, 520)
     await tabIs(e, 'design', 'Design was the person\'s own choice')
     await e.kit.getByTestId('ribbon-tab-home').click()
-    assert.equal(await mode(e), 'line')
+    assert.equal(await mode(e), 'classic')
   }],
   ['group-keys', async (e) => {
     await fresh(e, [{ preset: 'rect', rect: [100, 100, 160, 100] }, { preset: 'ellipse', rect: [400, 100, 160, 100] }])
@@ -240,12 +240,7 @@ const list = [
     await press(e, 'Enter', 400)
     const locked = await boxOf(e, a)
     assert(near(locked.w, 10 * CM, 0.01) && near(locked.h, 150 * 2, 0.01), `with the ratio locked the height follows (${locked.w} × ${locked.h})`)
-    // Rotation is in the group's panel in Single line.
     const rotation = e.kit.getByTestId('slides-size-rotation').locator('input')
-    if (!(await rotation.isVisible())) {
-      await e.kit.getByTestId('kui-line-more-Size').click()
-      await e.wait(200)
-    }
     await rotation.click()
     await e.page.keyboard.type('30')
     await press(e, 'Enter', 400)
@@ -301,19 +296,19 @@ const list = [
       await e.click(x, y)
       await tabIs(e, id)
       const fits = await e.frame().evaluate(() => {
-        const row = document.querySelector('.kui-line-panel') ?? document.querySelector('[role="tabpanel"]')
+        const row = document.querySelector('[role="tabpanel"]')
         return row ? row.scrollWidth <= row.clientWidth + 1 : false
       })
-      assert(fits, `${id} fits a 1600 px window in Single line`)
+      assert(fits, `${id} fits a 1600 px window in Classic`)
       await e.kit.getByTestId('slides-bring-forward').first().click()
       await e.wait(500)
-      assert.equal(await mode(e), 'line', `a command on ${id} keeps Single line`)
+      assert.equal(await mode(e), 'classic', `a command on ${id} keeps Classic`)
     }
     await e.click(930, 520)
   }],
   ['zh-format-tab', async (e) => {
     void e
-    const zh = await open({ which: e.which, query: 'locale=zh-CN' })
+    const zh = await open({ which: e.which, query: 'locale=zh-CN&modes=classic,menus' })
     try {
       await fresh(zh, [{ preset: 'rect', rect: [100, 100, 200, 100] }, { picture: true, rect: [500, 100, 160, 120] }])
       const english = async () => {
@@ -351,7 +346,7 @@ const list = [
   // Tessera's components' own keys included (NumberField's Mixed, a ColorMenu's rows, a ComboInput's
   // list): a development build notes each key it lacks (`window.slidesStrings`, strings.ts).
   ['zh-catalog', async (e) => {
-    const zh = await open({ which: e.which, query: 'locale=zh-CN' })
+    const zh = await open({ which: e.which, query: 'locale=zh-CN&modes=classic,menus' })
     try {
       const missing = () => zh.frame().evaluate(() => window.slidesStrings?.missing() ?? null)
       const shown = (id) => zh.kit.getByTestId(id).filter({ visible: true }).first()

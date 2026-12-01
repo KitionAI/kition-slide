@@ -7,14 +7,14 @@ import { useTools } from '../tools'
 export function DrawTab() {
   const { t } = useSlides()
   const tools = useTools()
-  const tool = (id: string, icon: typeof Pen, label: string, primary = false) => (
-    <RibbonButton key={id} primary={primary} icon={icon} label={label} size="large" pressed={tools.active === id} onClick={() => tools.select(id)} data-testid={`slides-tool-${id}`} />
+  const tool = (id: string, icon: typeof Pen, label: string) => (
+    <RibbonButton key={id} icon={icon} label={label} size="large" pressed={tools.active === id} onClick={() => tools.select(id)} data-testid={`slides-tool-${id}`} />
   )
   return (
     <>
       <InkGroup testId="slides-ink" />
       <RibbonGroup label={t('group.pens')} icon={Pen}>
-        {tool('freeform', Spline, t('freeform'), true)}
+        {tool('freeform', Spline, t('freeform'))}
         {tool('scribble', Pencil, t('scribble'))}
       </RibbonGroup>
       <RibbonGroup label={t('group.convert')} icon={Shapes}>

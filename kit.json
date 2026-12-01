@@ -111,7 +111,7 @@
   },
   "ui": {
     "mode": "embedded",
-    "display": "line",
+    "display": "menus",
     "entry": "ui/index.html",
     "menus": [
       "File",
