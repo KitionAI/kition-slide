@@ -129,6 +129,26 @@ fn fixture(code: &str) -> SlideDocument {
                 }
             }
         }
+        "slide.repeated-layout" => {
+            for _ in 0..3 {
+                run(&mut slides, "slide.new", json!({"layout":"titleAndContent","title":"Findings","body":"Key result"}));
+            }
+        }
+        "slide.empty-space" => {
+            run(&mut slides, "slide.new", json!({"layout":"blank"}));
+            for y in [40, 100] {
+                run(&mut slides, "textBox.insert", json!({"rect":[50,y,600,50],"text":"Key result"}));
+            }
+        }
+        "slide.small-text" | "slide.low-contrast" | "slide.overcrowded" => {
+            run(
+                &mut slides,
+                "drawing.insert",
+                json!({"kind":"textBox","frame":{"x":60,"y":340,"w":840,"h":120},
+                "paragraphs":[{"runs":[{"text":if code == "slide.overcrowded" {"Detailed findings ".repeat(35)} else {"Source".into()},
+                "size":if code == "slide.small-text" {10} else {18},"color":if code == "slide.low-contrast" {"#FFFFFF"} else {"#112233"}}]}]}),
+            );
+        }
         other => panic!("no fixture for {other}"),
     }
     slides

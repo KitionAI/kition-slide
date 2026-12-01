@@ -46,5 +46,35 @@
     "fixture": "check-missing-alt-text.kslide",
     "severity": "info",
     "summary": "A picture has no alt text for screen readers."
+  },
+  {
+    "code": "slide.small-text",
+    "fixture": "check-small-text.kslide",
+    "severity": "info",
+    "summary": "Text is too small for the slide size."
+  },
+  {
+    "code": "slide.low-contrast",
+    "fixture": "check-low-contrast.kslide",
+    "severity": "info",
+    "summary": "Text has too little contrast against its backing."
+  },
+  {
+    "code": "slide.empty-space",
+    "fixture": "check-empty-space.kslide",
+    "severity": "info",
+    "summary": "The content occupies a small part of the slide."
+  },
+  {
+    "code": "slide.overcrowded",
+    "fixture": "check-overcrowded.kslide",
+    "severity": "info",
+    "summary": "The amount of text is difficult to read during a presentation."
+  },
+  {
+    "code": "slide.repeated-layout",
+    "fixture": "check-repeated-layout.kslide",
+    "severity": "info",
+    "summary": "All surveyed content slides use the same arrangement."
   }
 ]

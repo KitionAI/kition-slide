@@ -50,6 +50,11 @@ pub const CATALOGUE: &[Entry] = &[
     entry("slide.off-slide", Severity::Warning, "A shape lies entirely outside the slide, so the show never displays it."),
     entry("slide.empty-placeholder", Severity::Info, "A placeholder holds no text: the editor shows its prompt and the show shows nothing."),
     entry("slide.missing-alt-text", Severity::Info, "A picture has no alt text for screen readers."),
+    entry("slide.small-text", Severity::Info, "Text is too small for the slide size."),
+    entry("slide.low-contrast", Severity::Info, "Text has too little contrast against its backing."),
+    entry("slide.empty-space", Severity::Info, "The content occupies a small part of the slide."),
+    entry("slide.overcrowded", Severity::Info, "The amount of text is difficult to read during a presentation."),
+    entry("slide.repeated-layout", Severity::Info, "All surveyed content slides use the same arrangement."),
 ];
 
 /// Codes [`check`] reports that no file is known to produce: a renderer panic.
@@ -154,8 +159,10 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
                 );
             }
         });
+        composition(pres, index, number, &mut found);
         rendered(pres, index, number, &object, &mut found);
     }
+    repeated_layout(pres, &mut found);
     let db = kition_slide_fonts::FontDb::global();
     for family in requested_fonts(pres).into_iter().filter(|family| !db.has_family(family)) {
         let used = db.face(&family, "Regular").family.clone();
@@ -179,6 +186,90 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
     }
     found.sort_by_key(|diagnostic| diagnostic.severity);
     found
+}
+
+/// Rank composition suggestions below correctness findings. A lone focal object can
+/// intentionally leave whitespace, for instance on a cover or divider.
+fn composition(pres: &SlideFile, index: usize, number: u32, found: &mut Vec<Diagnostic>) {
+    let Some(slide) = pres.slides.get(index) else { return };
+    let mut text_boxes = 0;
+    let mut words = 0;
+    let mut cjk = 0;
+    for body in slide.shapes.iter().filter(|s| !s.hidden).filter_map(|s| s.text.as_ref()) {
+        let copy = body.text();
+        if !copy.trim().is_empty() {
+            text_boxes += 1;
+        }
+        // Spaces rarely separate Chinese and Japanese words. Count their characters
+        // separately so short labels and paragraphs get comparable reading budgets.
+        let ideograph = |c: char| matches!(c as u32, 0x3040..=0x30ff | 0x3400..=0x9fff | 0xf900..=0xfaff | 0x20000..=0x323af);
+        cjk += copy.chars().filter(|&c| ideograph(c)).count();
+        words += copy.split(|c: char| c.is_whitespace() || ideograph(c)).filter(|part| part.chars().any(char::is_alphanumeric)).count();
+    }
+    let page = Target { slide: Some(number), ..Target::default() };
+    if words + cjk / 2 > 60 {
+        found.push(Diagnostic::new("slide.overcrowded", Severity::Info,
+            format!("Slide {number} contains about {words} spaced words and {cjk} CJK characters. Move detail into notes or split the argument across two pages.")).on(page.clone()));
+    }
+    for item in kition_slide_engine::design::slide_advice(pres, index) {
+        let code = match item["code"].as_str() {
+            Some("design.small-text") => "slide.small-text",
+            Some("design.low-contrast") => "slide.low-contrast",
+            Some("design.empty-space") if text_boxes >= 2 => "slide.empty-space",
+            _ => continue,
+        };
+        let message = item["message"].as_str().unwrap_or_default();
+        let shape = item["shapes"].get(0).and_then(|v| v.as_u64()).and_then(|id| u32::try_from(id).ok()).and_then(|id| slide.shape(ShapeId(id)));
+        let target = shape.map_or_else(
+            || page.clone(),
+            |s| Target {
+                path: Some(format!("shape:{}", s.id.0)),
+                object_id: Some(kition_slide_engine::cmd::inspect::shape_tool_id(s)),
+                ..page.clone()
+            },
+        );
+        found.push(Diagnostic::new(code, Severity::Info, format!("Slide {number}. {message}")).on(target));
+    }
+}
+
+/// Compare coarse frames and object kinds so changing words or z-order does not make a
+/// new layout. A blank master can carry entirely different authored compositions.
+fn repeated_layout(pres: &SlideFile, found: &mut Vec<Diagnostic>) {
+    use kition_slide_model::LayoutType;
+    let mut first = None;
+    let mut pages = Vec::new();
+    for (index, slide) in pres.slides.iter().enumerate().skip(1) {
+        let Some(ctx) = Ctx::for_slide(pres, slide) else { continue };
+        if ctx.layout.is_some_and(|l| matches!(l.kind, LayoutType::Title | LayoutType::SectionHeader)) {
+            continue;
+        }
+        let mut footprint = Vec::new();
+        for shape in slide.shapes.iter().filter(|s| !s.hidden && !s.ph_type().is_some_and(|ph| ph.is_footer_kind())) {
+            let x = resolve::xfrm(&ctx, shape);
+            let (w, h) = (pres.slide_size.width.max(1.), pres.slide_size.height.max(1.));
+            if x.w <= 0. || x.h <= 0. || x.y > h * 0.88 || (x.w >= w * 0.95 && x.h >= h * 0.95) {
+                continue;
+            }
+            let grid = [x.x / w, x.y / h, x.w / w, x.h / h].map(|r| (r * 12.).round() as i32);
+            footprint.push((shape.kind_name(), grid));
+        }
+        if footprint.is_empty() {
+            continue;
+        }
+        footprint.sort_unstable();
+        if first.as_ref().is_some_and(|layout| layout != &footprint) {
+            return;
+        }
+        first.get_or_insert(footprint);
+        pages.push(u32::try_from(index + 1).unwrap_or(u32::MAX));
+    }
+    if pages.len() >= 3
+        && let Some(&number) = pages.first()
+    {
+        found.push(Diagnostic::new("slide.repeated-layout", Severity::Info,
+            format!("Content slides {pages:?} share one arrangement. Choose a comparison, card grid or a single focal figure where it fits the message."))
+            .on(Target { slide: Some(number), ..Target::default() }));
+    }
 }
 
 /// What drawing slide `index` as the show does met: a renderer failure, or shapes drawn without

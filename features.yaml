@@ -73,7 +73,7 @@ features:
     priority: P1
     status: has
     requirements: [AX13]
-    cases: [slide.agent.design/plain-slide]
+    cases: [slide.agent.design/plain-slide, slide.agent.design/check-composition]
     since: "2026-11-17"
   - id: slide.agent.recover
     title: An agent fixes what the check reports

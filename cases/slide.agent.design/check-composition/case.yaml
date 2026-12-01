@@ -1,0 +1,22 @@
+format: 1
+id: slide.agent.design/check-composition
+feature: slide.agent.design
+intent: >-
+  A check of an editable deck identifies unreadable text, sparse or dense composition
+  and repeated content layouts with slide targets and practical corrections.
+layer: gate
+source:
+  kind: probe
+  from: a DeepSeek Harness real-model run (2026-12-01)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      filter: check_composition
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-01"
+timeout_s: 60

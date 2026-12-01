@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Slide checks report readability, content density and repeated layouts. The agent guide includes a complete editable comparison slide.
+
 - The open editor accepts guarded multi-step writes, preserves the inspected revision on handoff, and exposes command targeting annotations.
 - Slide opens in Classic. Menus remains available from the display mode menu.
 

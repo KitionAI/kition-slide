@@ -32,6 +32,27 @@ with `slide_create {"path": "Deck.pptx"}` and edit it with the other tools, whic
 `.pptx`. Make a `.kslide` (Kition's own format) only when the person asks for one by name. Never
 write a presentation with another program or library: the tools make, edit, check and save it.
 
+## Designing a new deck
+
+Before the first write, outline the deck in your working plan. Choose background, ink, surface and accent as four `#RRGGBB` values. Choose a font family available to the kit, with roles in points. On a 960 × 540 page try 48–64 pt for the cover or a key number, 36–44 for headlines, 24–28 for card labels, 18–24 for body and 15–16 for a footer. Reserve 48 pt margins, a 24 pt gutter and one baseline for footer and page number.
+
+For each page specify its takeaway, final copy, pattern and number of elements. Open with a title and promise. Use a section page at a change of subject, two columns for a comparison, a 2–4 card grid for parallel ideas, a big number for a supported metric, a table for exact comparisons, a quote for attributed words, and a closing page for the next action. Choose the patterns the material earns. Change the composition across content slides while keeping type, margins and footer consistent. Aim for 20–45 words or about 50–100 Chinese characters per content slide. Move detail into notes or split the page before reducing body type. Keep normal text at 4.5:1 contrast or better against its actual surface, large text (24 pt+) at 3:1 or better.
+
+Build each page in one `slide_run`. Use `drawing.insert` with a frame, fill and rich paragraphs to create editable objects already styled. The first slide exists after creation. Use its title placeholders or switch its layout to blank and inspect for leftover objects. For later pages supply the insertion position explicitly. For example, this run adds a comparison as page 2 after a one-slide cover. Supply the file's latest revision as `basis`.
+
+```json
+{"path":"Service review.pptx","basis":"qx7","steps":[
+  {"command":"slide.new","params":{"layout":"blank","at":1}},
+  {"command":"slide.background","params":{"index":1,"color":"#102738"}},
+  {"command":"drawing.insert","params":{"kind":"textBox","frame":{"x":48,"y":46,"w":864,"h":74},"paragraphs":[{"runs":[{"text":"Two paths to a faster review","font":"Inter","size":40,"bold":true,"color":"#FFFFFF"}]}]}},
+  {"command":"drawing.insert","params":{"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":48,"y":158,"w":420,"h":238},"fill":"#C5EFDF","stroke":{"none":true},"paragraphs":[{"runs":[{"text":"Before the meeting","font":"Inter","size":26,"bold":true,"color":"#102738"}]},{"runs":[{"text":"Send the evidence with one decision to make.","font":"Inter","size":20,"color":"#102738"}]}]}},
+  {"command":"drawing.insert","params":{"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":492,"y":158,"w":420,"h":238},"fill":"#FFFFFF","stroke":{"none":true},"paragraphs":[{"runs":[{"text":"During the meeting","font":"Inter","size":26,"bold":true,"color":"#102738"}]},{"runs":[{"text":"Resolve the open question and name an owner.","font":"Inter","size":20,"color":"#102738"}]}]}},
+  {"command":"drawing.insert","params":{"kind":"textBox","frame":{"x":48,"y":464,"w":864,"h":36},"paragraphs":[{"align":"right","runs":[{"text":"Service review   /   02","font":"Inter","size":16,"color":"#C5EFDF"}]}]}}
+]}
+```
+
+Read each page back with `slide_inspect {path, target:{slide:N}}`. Compare the text, frames, object count and design advice with the plan. Run `slide_check {path}` and use the slide and shape targets in its text findings. Enlarge or shorten overflowing text before shrinking it. Correct a recurring contrast, size or spacing issue wherever it appears. Reinspect changed pages and check the completed deck for layout repetition. Treat intentional whitespace on a cover or quote as a design choice.
+
 ## Addressing and coordinates
 
 Most failed calls come from addressing a shape on the wrong slide. The rules:
@@ -263,7 +284,7 @@ narrow scenario set does not close these gaps.
    before the call and nothing is saved: read `error.index` for the failing step, fix it, and send
    the whole run again. A successful call saves the file. Pass the last `revision` you were given
    as `basis`, and read the answer's `changes` (what it changed) and `others` (what others changed).
-4. `slide_check {path}`: fix what it reports, then check again until it is clean.
+4. Run `slide_check {path}`, resolve defects and review design suggestions in context. Check again after changes.
 5. `slide_inspect {path, target: {slide: N}}` again to confirm the text and boxes.
 
 ## Common tasks
@@ -422,6 +443,11 @@ only when it is what the person asked for. Every code the kit reports is on the
 | `slide.font-substituted` | warning or info | Choose an installed family with [`format.fontName`](/kits/slide/commands/format.fontName/) `{ids, family}` (info: a stand-in with the same metrics) |
 | `slide.off-slide` | warning | `fix`: [`shape.move`](/kits/slide/commands/shape.move/) `{ids, onSlide, x, y}` puts it back on the slide; or delete it |
 | `slide.empty-placeholder` | info | Fill it with [`text.set`](/kits/slide/commands/text.set/), or `fix`: [`edit.delete`](/kits/slide/commands/edit.delete/) `{ids, onSlide}` |
+| `slide.small-text` | info | Enlarge the named text and its box |
+| `slide.low-contrast` | info | Change the text colour or its backing |
+| `slide.empty-space` | info | Enlarge the main visual or spread the composition across the available area |
+| `slide.overcrowded` | info | Shorten the visible copy or divide the content across two slides |
+| `slide.repeated-layout` | info | Recompose one of the listed pages around its takeaway |
 | `slide.missing-alt-text` | info | Describe the picture: [`shape.altText`](/kits/slide/commands/shape.altText/) `{ids, onSlide, text}` (or `decorative: true`) |
 
 `slide.render-failed` (error) means the renderer could not draw a slide: simplify what was last

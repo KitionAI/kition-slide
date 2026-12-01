@@ -83,3 +83,30 @@ fn every_fix_clears_its_code() {
         assert!(left.is_empty(), "{name}: after its fixes: {left:?}");
     }
 }
+
+#[test]
+fn check_composition() {
+    use serde_json::json;
+    let mut doc = SlideDocument::create("Check.pptx", 960, 540).unwrap();
+    for _ in 0..3 {
+        doc.execute("slide.new", json!({"layout":"blank"})).unwrap();
+        for (y, text) in [(40, "Findings".into()), (100, "阅读".repeat(150))] {
+            doc.execute(
+                "drawing.insert",
+                json!({"kind":"textBox","frame":{"x":50,"y":y,"w":800,"h":60},
+                "paragraphs":[{"runs":[{"text":text,"size":12,"color":"#EEEEEE"}]}]}),
+            )
+            .unwrap();
+        }
+    }
+    let findings = doc.check();
+    for code in ["small-text", "low-contrast", "empty-space", "overcrowded", "repeated-layout"] {
+        let d = findings.iter().find(|d| d.code == format!("slide.{code}") && d.target.slide == Some(2)).expect(code);
+        assert!(!d.message.is_empty());
+        if matches!(code, "small-text" | "low-contrast") {
+            assert!(d.target.path.is_some());
+        }
+    }
+    doc.execute("drawing.insert", json!({"kind":"chart","frame":{"x":300,"y":220,"w":500,"h":250}})).unwrap();
+    assert!(doc.check().iter().all(|d| d.code != "slide.repeated-layout"));
+}

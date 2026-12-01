@@ -38,6 +38,8 @@ struct Text {
     id: ShapeId,
     name: String,
     left: f64,
+    /// Laid-out lines in slide coordinates, for the occupied area of transparent text boxes.
+    bounds: [f64; 4],
     largest: f64,
     smallest: f64,
     /// The weight its largest text is set in (700 for faux bold).
@@ -113,7 +115,11 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
         }
         let laid = laid_text(&ctx, shape, &x);
         let has_text = laid.is_some();
+        let mut bounds = [x.x, x.y, x.x + x.w, x.y + x.h];
         if let Some(mut t) = laid {
+            if solid.is_none() && x.rot == 0.0 {
+                bounds = t.bounds;
+            }
             let (cx, cy) = (x.x + x.w / 2.0, x.y + x.h / 2.0);
             t.behind =
                 solid.or_else(|| panels.iter().rev().find(|(p, _)| cx >= p.x && cx <= p.x + p.w && cy >= p.y && cy <= p.y + p.h).map(|(_, c)| *c));
@@ -125,10 +131,10 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
         if !has_text || !matches!(shape.fill, None | Some(Fill::None)) || !matches!(shape.kind, ShapeKind::Shape) {
             accents += 1;
         }
-        top = top.min(x.y);
-        bottom = bottom.max(x.y + x.h);
-        left = left.min(x.x);
-        right = right.max(x.x + x.w);
+        top = top.min(bounds[1]);
+        bottom = bottom.max(bounds[3]);
+        left = left.min(bounds[0]);
+        right = right.max(bounds[2]);
     }
     let mut out = vec![];
     if texts.is_empty() {
@@ -315,7 +321,13 @@ fn laid_text(ctx: &Ctx, shape: &Shape, x: &kition_slide_geom::Xfrm) -> Option<Te
             None => chars.push((r.size, n)),
         }
     }
-    Some(Text { id: shape.id, name: shape.name.clone(), left, largest, smallest, weight, color, chars, behind: None })
+    let bounds = [
+        x.x + laid.lines.iter().map(|l| l.extent.0).fold(f64::INFINITY, f64::min),
+        x.y + laid.lines.iter().map(|l| l.top).fold(f64::INFINITY, f64::min),
+        x.x + laid.lines.iter().map(|l| l.extent.1).fold(f64::NEG_INFINITY, f64::max),
+        x.y + laid.lines.iter().map(|l| l.bottom).fold(f64::NEG_INFINITY, f64::max),
+    ];
+    Some(Text { bounds, id: shape.id, name: shape.name.clone(), left, largest, smallest, weight, color, chars, behind: None })
 }
 
 #[cfg(test)]
