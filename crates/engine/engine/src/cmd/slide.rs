@@ -16,7 +16,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "New Slide",
             ["Home", "Slides"],
             Some("Cmd+Shift+N"),
-            "{layout?: layout name or kind (title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption), at?: index, title?: text, body?: text}",
+            "{layout?: layout name or kind (title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption), at?: index, title?: text, body?: text, page?: object}",
             has_doc,
             new
         ),
@@ -46,7 +46,7 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(noundo "slide.last", "Last Slide", [], Some("End"), "{}", has_slide, last),
         cmd!(noundo "slide.selectSlides", "Select Slides", [], None, "{ids?: [slide id], indices?: [index], add?: bool}", has_slide, select_slides),
         cmd!("slide.hide", "Hide Slide", ["Slide Show", "Set Up"], None, "{index?, hidden?: bool}", has_slide, hide),
-        cmd!("slide.layout", "Layout", ["Home", "Slides"], None, "{layout: name or kind, index?}", has_slide, set_layout),
+        cmd!("slide.layout", "Layout", ["Home", "Slides"], None, "{layout: name or kind, index?, page?: object}", has_slide, set_layout),
         cmd!("slide.reset", "Reset", ["Home", "Slides"], None, "{index?}", has_slide, reset),
         cmd!("slide.notes", "Notes", ["View"], None, "{text, index?}", has_slide, notes),
         cmd!("slide.rename", "Rename Slide", [], None, "{name, index?}", has_slide, rename),
@@ -130,6 +130,9 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
             sh.text = Some(TextBody::from_text(b));
         }
         let at = usize_param(p, "at").unwrap_or(if doc.slides.is_empty() { 0 } else { sel.slide + 1 }).min(doc.slides.len());
+        if let Some(page) = p.get("page") {
+            slide.shapes = super::components::compose(doc, layout, page, at)?;
+        }
         let id = slide.id;
         // Inherit the section of the slide before.
         let section = at.checked_sub(1).and_then(|i| doc.slides.get(i)).and_then(|prev| doc.section_of(prev.id));
@@ -529,6 +532,13 @@ fn set_layout(s: &mut Session, p: &Value) -> Result<Value> {
         let layout = find_layout(doc, &key, master).ok_or_else(|| bad("slide.layout", format!("no layout {key}")))?;
         for i in &targets {
             apply_layout(doc, *i, layout)?;
+            if let Some(page) = p.get("page") {
+                if !doc.slides[*i].shapes.is_empty() {
+                    return Err(bad("slide.layout", "compose on an empty slide; edit existing content by shape id"));
+                }
+                let shapes = super::components::compose(doc, layout, page, *i)?;
+                Arc::make_mut(&mut doc.slides[*i]).shapes = shapes;
+            }
         }
         sel.shapes.clear();
         sel.text = None;

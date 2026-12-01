@@ -5,6 +5,7 @@ pub mod anchor;
 pub mod animation;
 pub mod arrange;
 pub mod chart_spec;
+mod components;
 pub mod design;
 pub mod drawing;
 pub mod edit;

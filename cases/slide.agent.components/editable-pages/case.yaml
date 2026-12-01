@@ -1,0 +1,21 @@
+format: 1
+id: slide.agent.components/editable-pages
+feature: slide.agent.components
+intent: >-
+  Page content becomes fitted editable geometry and survives PPTX save and PNG export.
+layer: gate
+source:
+  kind: probe
+  from: a DeepSeek Harness real-model run (2026-12-01)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      filter: editable_component_pages
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-01"
+timeout_s: 60

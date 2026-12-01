@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-card-composition
+feature: slide.agent.components
+intent: >-
+  The checker locates excessive card fill, centred body copy, misplaced numbering and changing backgrounds.
+layer: gate
+source:
+  kind: probe
+  from: a DeepSeek Harness real-model run (2026-12-01)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      filter: detect_card_defects
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-01"
+timeout_s: 60

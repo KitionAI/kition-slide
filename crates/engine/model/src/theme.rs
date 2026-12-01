@@ -201,6 +201,21 @@ pub fn builtin_themes() -> Vec<Theme> {
             "Inter",
         ),
         t(
+            "Soundings",
+            scheme(
+                "Soundings",
+                ["14262E", "F6F4EC", "203841", "B6CBD0", "73DEB3", "40606A", "BCD0D0", "F1BA7A", "77AADA", "C397C2", "73DEB3", "C397C2"],
+            ),
+            "Inter",
+            "Inter",
+        ),
+        t(
+            "Linen",
+            scheme("Linen", ["262F2C", "FAF7EE", "465951", "F0ECE0", "176B50", "C8C7B8", "495D53", "894B32", "405A79", "843F58", "176B50", "843F58"]),
+            "Merriweather",
+            "Inter",
+        ),
+        t(
             "Harbor",
             scheme(
                 "Harbor",
@@ -263,7 +278,7 @@ pub fn builtin_themes() -> Vec<Theme> {
 /// `dk1` and `lt1` directly (table styles, charts) stays as it is. Empty: the
 /// default map (`bg1`→`lt1`, `tx1`→`dk1`).
 pub fn builtin_color_map(name: &str) -> Vec<(String, String)> {
-    if name.eq_ignore_ascii_case("Nocturne") {
+    if name.eq_ignore_ascii_case("Nocturne") || name.eq_ignore_ascii_case("Soundings") {
         [("bg1", "dk1"), ("tx1", "lt1"), ("bg2", "dk2"), ("tx2", "lt2")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
     } else {
         vec![]

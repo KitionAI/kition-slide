@@ -564,6 +564,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("edit.paste", "scope") => r#"{"type":"string","description":"slides: paste as slides","enum":["slides"]}"#,
         ("edit.delete", "scope") => r#"{"type":"string","description":"slides: delete the selected slides","enum":["slides"]}"#,
         ("edit.paste", "text") => r#"{"type":"string","description":"plain text to paste instead of the clipboard"}"#,
+        ("slide.new" | "slide.layout", "page") => include_str!("page-schema.json"),
         ("slide.new", "layout") => {
             r#"{"type":"string","description":"a layout name or kind: title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, …"}"#
         }
@@ -744,8 +745,14 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
 }
 
 /// Objects whose members the command notation leaves untyped, typed whole by `key_type`.
-const TYPED_OBJECTS: &[(&str, &str)] =
-    &[("file.render", "target"), ("shape.effects", "shadow"), ("shape.effects", "glow"), ("shape.effects", "softEdges")];
+const TYPED_OBJECTS: &[(&str, &str)] = &[
+    ("slide.new", "page"),
+    ("slide.layout", "page"),
+    ("file.render", "target"),
+    ("shape.effects", "shadow"),
+    ("shape.effects", "glow"),
+    ("shape.effects", "softEdges"),
+];
 
 /// Gives the untyped keys of a command's schema their types from `key_type`, keeping `required`.
 pub fn type_keys(id: &str, schema: &mut Value) {

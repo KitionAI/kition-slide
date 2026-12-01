@@ -34,24 +34,40 @@ write a presentation with another program or library: the tools make, edit, chec
 
 ## Designing a new deck
 
-Before the first write, outline the deck in your working plan. Choose background, ink, surface and accent as four `#RRGGBB` values. Choose a font family available to the kit, with roles in points. On a 960 × 540 page try 48–64 pt for the cover or a key number, 36–44 for headlines, 24–28 for card labels, 18–24 for body and 15–16 for a footer. Reserve 48 pt margins, a 24 pt gutter and one baseline for footer and page number.
+Choose one deck style with `theme.set`: **Soundings** has a deep blue-green background, pale ink and mint accents. **Linen** uses warm paper, forest ink and serif headlines. Keep that theme throughout. Before writing, sketch a short page plan with one message per page, its component and its final copy. Give adjacent pages different components.
 
-For each page specify its takeaway, final copy, pattern and number of elements. Open with a title and promise. Use a section page at a change of subject, two columns for a comparison, a 2–4 card grid for parallel ideas, a big number for a supported metric, a table for exact comparisons, a quote for attributed words, and a closing page for the next action. Choose the patterns the material earns. Change the composition across content slides while keeping type, margins and footer consistent. Aim for 20–45 words or about 50–100 Chinese characters per content slide. Move detail into notes or split the page before reducing body type. Keep normal text at 4.5:1 contrast or better against its actual surface, large text (24 pt+) at 3:1 or better.
+Build each page in **one** `slide_run` with the latest `basis`. The kit measures text, sizes and pads the cards, aligns columns and adds a footer and a live page-number field. Use concise copy. Choose an optional short `brand` for the left footer and repeat it on each page. Each `page` needs a `component` and a `title`, with optional `eyebrow`, `body` and `brand`.
 
-Build each page in one `slide_run`. Use `drawing.insert` with a frame, fill and rich paragraphs to create editable objects already styled. The first slide exists after creation. Use its title placeholders or switch its layout to blank and inspect for leftover objects. For later pages supply the insertion position explicitly. For example, this run adds a comparison as page 2 after a one-slide cover. Supply the file's latest revision as `basis`.
+| Component | What goes on the page |
+|---|---|
+| `hero` | Title and promise on the left. Two `items` on the right show an input and its result, joined by an arrow. |
+| `section` | A short section headline and optional supporting sentence. |
+| `cards` | Two to four parallel `items`. Four form a two-by-two grid. |
+| `flow` | Two to four ordered `items` linked by editable connectors. |
+| `comparison` | Two `items` on opposite sides of a divider. |
+| `table` | `rows` is a rectangular array of strings, with a header then one to six data rows and two to five columns. |
+| `kpi` | A sourced number in `value`, its meaning in `title` and context in `body`. |
+| `quote` | The quotation in `title` and its source in `attribution`. |
+| `closing` | The closing message in `title` and a concrete next step in `action`. |
+
+An item is `{"title":"…","body":"…","label":"…"}`. Body and label are optional. Without a label the kit numbers the items. Choose the component that expresses the message. Use tables for comparable facts and flows for sequences.
+
+After creation the first slide already exists. Set the theme once. Compose the cover with `slide.layout` on the empty first slide. For example:
 
 ```json
-{"path":"Service review.pptx","basis":"qx7","steps":[
-  {"command":"slide.new","params":{"layout":"blank","at":1}},
-  {"command":"slide.background","params":{"index":1,"color":"#102738"}},
-  {"command":"drawing.insert","params":{"kind":"textBox","frame":{"x":48,"y":46,"w":864,"h":74},"paragraphs":[{"runs":[{"text":"Two paths to a faster review","font":"Inter","size":40,"bold":true,"color":"#FFFFFF"}]}]}},
-  {"command":"drawing.insert","params":{"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":48,"y":158,"w":420,"h":238},"fill":"#C5EFDF","stroke":{"none":true},"paragraphs":[{"runs":[{"text":"Before the meeting","font":"Inter","size":26,"bold":true,"color":"#102738"}]},{"runs":[{"text":"Send the evidence with one decision to make.","font":"Inter","size":20,"color":"#102738"}]}]}},
-  {"command":"drawing.insert","params":{"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":492,"y":158,"w":420,"h":238},"fill":"#FFFFFF","stroke":{"none":true},"paragraphs":[{"runs":[{"text":"During the meeting","font":"Inter","size":26,"bold":true,"color":"#102738"}]},{"runs":[{"text":"Resolve the open question and name an owner.","font":"Inter","size":20,"color":"#102738"}]}]}},
-  {"command":"drawing.insert","params":{"kind":"textBox","frame":{"x":48,"y":464,"w":864,"h":36},"paragraphs":[{"align":"right","runs":[{"text":"Service review   /   02","font":"Inter","size":16,"color":"#C5EFDF"}]}]}}
+{"path":"Tide review.pptx","basis":"qx7","steps":[
+  {"command":"theme.set","params":{"name":"Soundings"}},
+  {"command":"slide.layout","params":{"index":0,"layout":"blank","page":{"component":"hero","brand":"Estuary Lab","title":"Choose a crossing window","body":"A field briefing for the morning crew.","items":[{"label":"INPUT","title":"Dock observations"},{"label":"RESULT","title":"A tide forecast"}]}}}
 ]}
 ```
 
-Read each page back with `slide_inspect {path, target:{slide:N}}`. Compare the text, frames, object count and design advice with the plan. Run `slide_check {path}` and use the slide and shape targets in its text findings. Enlarge or shorten overflowing text before shrinking it. Correct a recurring contrast, size or spacing issue wherever it appears. Reinspect changed pages and check the completed deck for layout repetition. Treat intentional whitespace on a cover or quote as a design choice.
+For each later page, send one step such as:
+
+```json
+{"command":"slide.new","params":{"at":1,"layout":"blank","page":{"component":"table","brand":"Estuary Lab","title":"Two routes open at different times","rows":[["Route","Window"],["East inlet","Morning"],["North pier","Afternoon"]]}}}
+```
+
+Read back the page with `slide_inspect {path,target:{slide:N}}`. Edit the resulting text, shapes or table by their tool ids for follow-up requests. Run `slide_check` and correct reported text fit, alignment and consistency issues before delivery.
 
 ## Addressing and coordinates
 

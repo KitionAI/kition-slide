@@ -129,6 +129,21 @@ fn fixture(code: &str) -> SlideDocument {
                 }
             }
         }
+        "slide.card-empty-fill" | "slide.card-centered-body" => {
+            run(
+                &mut slides,
+                "drawing.insert",
+                json!({"kind":"shape","fill":"#EEEEEE","frame":{"x":48,"y":125,"w":360,"h":260},
+                "paragraphs":[{"align":"center","runs":[{"text":"Review question","size":22}]},{"align":"center","runs":[{"text":"Read the evidence.","size":18}]}]}),
+            );
+        }
+        "slide.footer-position" => {
+            run(&mut slides, "textBox.insert", json!({"rect":[400,490,60,26],"text":"01"}));
+        }
+        "slide.background-change" => {
+            run(&mut slides, "slide.new", json!({"layout":"blank"}));
+            run(&mut slides, "slide.background", json!({"color":"#14262E"}));
+        }
         "slide.repeated-layout" => {
             for _ in 0..3 {
                 run(&mut slides, "slide.new", json!({"layout":"titleAndContent","title":"Findings","body":"Key result"}));

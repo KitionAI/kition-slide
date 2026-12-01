@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compose editable pages with Soundings and Linen themes, measured cards, native tables and connected flows. Slide checks report card fit, body alignment, footer placement and background consistency.
+
 - Slide checks report readability, content density and repeated layouts. The agent guide includes a complete editable comparison slide.
 
 - The open editor accepts guarded multi-step writes, preserves the inspected revision on handoff, and exposes command targeting annotations.

@@ -1,0 +1,52 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+use kition_kit::KitDocument;
+use kition_slide_kit::SlideDocument;
+use serde_json::json;
+
+#[test]
+fn detect_card_defects() {
+    let mut doc = SlideDocument::create("Review.pptx", 960, 540).unwrap();
+    doc.execute("slide.new", json!({"layout":"blank"})).unwrap();
+    doc.execute("slide.background", json!({"color":"#222222"})).unwrap();
+    doc.execute("drawing.insert",json!({"kind":"shape","fill":"#FFFFFF","frame":{"x":50,"y":130,"w":350,"h":260},"paragraphs":[{"align":"center","runs":[{"text":"One short line","size":18}]},{"align":"center","runs":[{"text":"Another line","size":18}]}]})).unwrap();
+    doc.execute("textBox.insert", json!({"rect":[48,490,864,26],"text":"Estuary Lab                  /  02"})).unwrap();
+    let findings = doc.check();
+    for code in ["card-empty-fill", "card-centered-body", "footer-position", "background-change"] {
+        assert!(findings.iter().any(|d| d.code == format!("slide.{code}") && d.target.slide == Some(2)), "{code}: {findings:?}");
+    }
+}
+
+#[test]
+fn editable_component_pages() {
+    let mut doc = SlideDocument::create("Review.pptx", 960, 540).unwrap();
+    doc.execute("theme.set", json!({"name":"Soundings"})).unwrap();
+    let pair = json!([{"label":"IN","title":"Field notes","body":"Gather observations at the dock."},{"label":"OUT","title":"Tide report","body":"Share the next safe crossing."}]);
+    for (i, kind) in ["hero", "section", "cards", "flow", "comparison", "table", "kpi", "quote", "closing"].iter().enumerate() {
+        let mut page = json!({"component":kind,"title":"Reading the tide","brand":"Estuary Lab","eyebrow":"FIELD STUDY","body":"A clearer window for the next crossing."});
+        match *kind {
+            "cards" | "flow" | "comparison" | "hero" => page["items"] = pair.clone(),
+            "table" => page["rows"] = json!([["Site", "Window"], ["North inlet", "Morning"], ["East pier", "Afternoon"]]),
+            "kpi" => page["value"] = json!("42%"),
+            "quote" => page["attribution"] = json!("Field team"),
+            "closing" => page["action"] = json!("Record the next reading"),
+            _ => (),
+        }
+        let (cmd, key) = if i == 0 { ("slide.layout", "index") } else { ("slide.new", "at") };
+        doc.execute(cmd, json!({"layout":"blank",key:i,"page":page})).unwrap();
+        doc = SlideDocument::open("Review.pptx", &doc.save(None).unwrap()).unwrap();
+        let png = doc.execute("file.exportBytes", json!({"format":"png","slide":i,"scale":1})).unwrap();
+        let bytes = kition_slide_engine::cmd::base64_decode(png["data"].as_str().unwrap()).unwrap();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cases/slide.agent.components/editable-pages/expected");
+        let path = dir.join(format!("{kind}.png"));
+        if std::env::var_os("KITION_WRITE_COMPONENTS").is_some() {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(&path, &bytes).unwrap();
+        }
+        let actual = image::load_from_memory(&bytes).unwrap().to_rgba8();
+        let expected = image::open(path).unwrap().to_rgba8();
+        assert_eq!(actual.dimensions(), expected.dimensions());
+        let different = actual.pixels().zip(expected.pixels()).filter(|(a, b)| a.0.iter().zip(b.0).any(|(x, y)| x.abs_diff(y) > 2)).count();
+        assert!(different < 2600, "{kind}: {different} changed pixels");
+    }
+    assert!(doc.check().iter().all(|d| !["slide.text-overflow","slide.card-empty-fill","slide.footer-position","slide.background-change"].contains(&d.code.as_str())),"{:?}",doc.check());
+}

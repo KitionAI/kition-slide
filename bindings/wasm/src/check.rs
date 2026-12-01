@@ -54,6 +54,10 @@ pub const CATALOGUE: &[Entry] = &[
     entry("slide.low-contrast", Severity::Info, "Text has too little contrast against its backing."),
     entry("slide.empty-space", Severity::Info, "The content occupies a small part of the slide."),
     entry("slide.overcrowded", Severity::Info, "The amount of text is difficult to read during a presentation."),
+    entry("slide.card-empty-fill", Severity::Info, "A filled card has substantial unused space below its text."),
+    entry("slide.card-centered-body", Severity::Info, "Multiple lines of card text are centered."),
+    entry("slide.footer-position", Severity::Info, "The page number is away from the right margin."),
+    entry("slide.background-change", Severity::Info, "The slide background differs from the preceding page."),
     entry("slide.repeated-layout", Severity::Info, "All surveyed content slides use the same arrangement."),
 ];
 
@@ -151,6 +155,7 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
                     .fix("edit.delete", Some(json!({ "ids": [shape.id.0], "onSlide": number }))),
                 );
             }
+            region_checks(ctx, shape, x, number, on(shape), &mut found);
             if overflows(ctx, shape, x) {
                 found.push(
                     Diagnostic::new("slide.text-overflow", Severity::Warning, format!("The text of \"{}\" does not fit its box.", shape.name))
@@ -159,6 +164,16 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
                 );
             }
         });
+        if index > 0 && background_appearance(pres, index) != background_appearance(pres, index - 1) {
+            found.push(
+                Diagnostic::new(
+                    "slide.background-change",
+                    Severity::Info,
+                    format!("Slide {number} changes the deck background. Check the theme and background override."),
+                )
+                .on(Target { slide: Some(number), ..Target::default() }),
+            );
+        }
         composition(pres, index, number, &mut found);
         rendered(pres, index, number, &object, &mut found);
     }
@@ -186,6 +201,52 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
     }
     found.sort_by_key(|diagnostic| diagnostic.severity);
     found
+}
+
+fn background_appearance(pres: &SlideFile, index: usize) -> Option<(Fill, Option<kition_slide_color::Rgba>)> {
+    let slide = pres.slides.get(index)?;
+    let ctx = Ctx::for_slide(pres, slide)?;
+    let (fill, ph) = resolve::background(&ctx, Some(slide));
+    match fill {
+        Fill::Solid { color } => Some((Fill::solid(kition_slide_model::ColorRef::rgb(ctx.color(&color, ph))), None)),
+        other => Some((other, ph)),
+    }
+}
+
+fn region_checks(ctx: &Ctx, shape: &Shape, x: kition_slide_geom::Xfrm, number: u32, target: Target, found: &mut Vec<Diagnostic>) {
+    use kition_slide_model::text::{Align, RunKind};
+    let Some(body) = shape.text.as_ref().filter(|b| !b.is_empty()) else { return };
+    let size = ctx.pres.slide_size;
+    let card = matches!(shape.kind, ShapeKind::Shape)
+        && matches!(resolve::fill(ctx, shape).0, Some(Fill::Solid { .. }))
+        && x.w >= size.width * 0.12
+        && x.h >= size.height * 0.12;
+    let footer = x.y > size.height * 0.78 && x.h < size.height * 0.16;
+    if !card && !footer {
+        return;
+    }
+    let rect = kition_slide_render::shape_geometry(shape, x.w, x.h).text_rect;
+    let layout = kition_slide_text::layout(
+        ctx,
+        shape,
+        body,
+        &kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: false, empty_bullets: false },
+    );
+    let Some(last) = layout.lines.last() else { return };
+    let mut report =
+        |code, msg: &str| found.push(Diagnostic::new(code, Severity::Info, format!("Slide {number}, {}. {msg}", shape.name)).on(target.clone()));
+    if card && x.h - last.bottom > 0.43 * x.h && x.h - last.bottom > size.height * 0.08 {
+        report("slide.card-empty-fill", "Fit this card to its text or reduce the row height.");
+    }
+    if card && layout.lines.iter().filter(|l| l.alignment == Some(Align::Center)).count() >= 2 {
+        report("slide.card-centered-body", "Left-align the multi-line card copy.");
+    }
+    let copy = body.text();
+    let field = body.paragraphs.iter().flat_map(|p| &p.runs).any(|r| matches!(&r.kind,RunKind::Field{field} if field=="slidenum"));
+    let numeric = copy.rsplit(['/', '·', '|']).next().is_some_and(|last| last.trim().parse::<u32>().is_ok());
+    if footer && (field || numeric || shape.ph_type() == Some(kition_slide_model::PhType::SlideNum)) && x.x + last.extent.1 < size.width * 0.88 {
+        report("slide.footer-position", "Align the number to the right content margin.");
+    }
 }
 
 /// Rank composition suggestions below correctness findings. A lone focal object can
@@ -243,6 +304,10 @@ fn repeated_layout(pres: &SlideFile, found: &mut Vec<Diagnostic>) {
         if ctx.layout.is_some_and(|l| matches!(l.kind, LayoutType::Title | LayoutType::SectionHeader)) {
             continue;
         }
+        let component = slide.shapes.iter().find_map(|s| s.name.strip_prefix("Page · "));
+        if matches!(component, Some("hero" | "section" | "closing")) {
+            continue;
+        }
         let mut footprint = Vec::new();
         for shape in slide.shapes.iter().filter(|s| !s.hidden && !s.ph_type().is_some_and(|ph| ph.is_footer_kind())) {
             let x = resolve::xfrm(&ctx, shape);
@@ -255,6 +320,9 @@ fn repeated_layout(pres: &SlideFile, found: &mut Vec<Diagnostic>) {
         }
         if footprint.is_empty() {
             continue;
+        }
+        if let Some(kind) = component {
+            footprint = vec![(kind, [0; 4])];
         }
         footprint.sort_unstable();
         if first.as_ref().is_some_and(|layout| layout != &footprint) {

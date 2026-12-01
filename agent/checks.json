@@ -72,6 +72,30 @@
     "summary": "The amount of text is difficult to read during a presentation."
   },
   {
+    "code": "slide.card-empty-fill",
+    "fixture": "check-card-empty-fill.kslide",
+    "severity": "info",
+    "summary": "A filled card has substantial unused space below its text."
+  },
+  {
+    "code": "slide.card-centered-body",
+    "fixture": "check-card-centered-body.kslide",
+    "severity": "info",
+    "summary": "Multiple lines of card text are centered."
+  },
+  {
+    "code": "slide.footer-position",
+    "fixture": "check-footer-position.kslide",
+    "severity": "info",
+    "summary": "The page number is away from the right margin."
+  },
+  {
+    "code": "slide.background-change",
+    "fixture": "check-background-change.kslide",
+    "severity": "info",
+    "summary": "The slide background differs from the preceding page."
+  },
+  {
     "code": "slide.repeated-layout",
     "fixture": "check-repeated-layout.kslide",
     "severity": "info",

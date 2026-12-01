@@ -1,0 +1,75 @@
+{
+  "type": "object",
+  "description": "Complete editable page on a blank layout. See the component recipes in the Slide guide.",
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "eyebrow": {
+      "type": "string"
+    },
+    "body": {
+      "type": "string"
+    },
+    "brand": {
+      "type": "string"
+    },
+    "value": {
+      "type": "string"
+    },
+    "action": {
+      "type": "string"
+    },
+    "attribution": {
+      "type": "string"
+    },
+    "component": {
+      "type": "string",
+      "enum": [
+        "hero",
+        "section",
+        "cards",
+        "flow",
+        "comparison",
+        "table",
+        "kpi",
+        "quote",
+        "closing"
+      ]
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ]
+      }
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "required": [
+    "component",
+    "title"
+  ],
+  "additionalProperties": false
+}

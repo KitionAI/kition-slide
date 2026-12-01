@@ -1,0 +1,391 @@
+//! Measured page compositions. Only ordinary DrawingML objects leave this module.
+use kition_slide_color::SchemeSlot::{self, Accent1, Accent2, Accent3, Bg1, Bg2, Tx1};
+use kition_slide_geom::Xfrm;
+use kition_slide_model::resolve::Ctx;
+use kition_slide_model::text::{Align, Anchor, AutoFit, BodyProps, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, TextBody};
+use kition_slide_model::{ColorRef, Fill, Geom, LayoutId, LayoutType, Line, Shape, ShapeId, ShapeKind, SlideFile, Table};
+use serde::Deserialize;
+use serde_json::Value;
+
+use super::bad;
+use crate::{EngineError, Result};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Component {
+    Hero,
+    Section,
+    Cards,
+    Flow,
+    Comparison,
+    Table,
+    Kpi,
+    Quote,
+    Closing,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Item {
+    title: String,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    label: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Page {
+    component: Component,
+    title: String,
+    #[serde(default)]
+    eyebrow: String,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    brand: String,
+    #[serde(default)]
+    items: Vec<Item>,
+    #[serde(default)]
+    rows: Vec<Vec<String>>,
+    #[serde(default)]
+    value: String,
+    #[serde(default)]
+    attribution: String,
+    #[serde(default)]
+    action: String,
+}
+
+fn invalid(message: impl Into<String>) -> EngineError {
+    bad("page", message.into())
+}
+
+struct Canvas<'a> {
+    ctx: Ctx<'a>,
+    shapes: Vec<Shape>,
+    unit: f64,
+    width: f64,
+    height: f64,
+    margin: f64,
+    padding: f64,
+    radius: f64,
+    headline: f64,
+}
+
+impl Canvas<'_> {
+    fn paragraph(&self, text: &str, size: f64, slot: SchemeSlot, bold: bool, gap: f64) -> Paragraph {
+        let fonts = &self.ctx.master.theme.fonts;
+        let props = RunProps {
+            size: Some(size * self.unit),
+            bold: Some(bold),
+            font: Some(if size >= 32. { fonts.major.latin.clone() } else { fonts.minor.latin.clone() }),
+            fill: Some(Fill::solid(ColorRef::scheme(slot))),
+            ..Default::default()
+        };
+        Paragraph {
+            props: ParaProps { align: Some(Align::Left), space_after: Some(Spacing::Pts(gap * self.unit)), ..Default::default() },
+            runs: vec![Run::with(text, props)],
+            ..Default::default()
+        }
+    }
+
+    // Work in proportional page units. Run the renderer's own wrap and line measurement at
+    // the final width, including the rounded preset's inset text rectangle.
+    fn block(&self, name: &str, width: f64, paras: Vec<Paragraph>, panel: bool) -> Shape {
+        let pad = if panel { self.padding * self.unit } else { 0. };
+        let body = TextBody {
+            body: BodyProps {
+                inset_l: Some(pad),
+                inset_t: Some(pad),
+                inset_r: Some(pad),
+                inset_b: Some(pad),
+                anchor: Some(Anchor::Top),
+                wrap: Some(true),
+                autofit: Some(AutoFit::None),
+                ..Default::default()
+            },
+            paragraphs: paras,
+            ..Default::default()
+        };
+        let mut sh = Shape {
+            name: name.into(),
+            text: Some(body),
+            text_box: !panel,
+            fill: Some(if panel { Fill::solid(ColorRef::scheme(Bg2)) } else { Fill::None }),
+            line: Some(if panel { Line::solid(ColorRef::scheme(Accent2), self.unit) } else { Line::none() }),
+            ..Default::default()
+        };
+        let w = width * self.unit;
+        let mut h = 50. * self.unit;
+        for _ in 0..4 {
+            if panel {
+                sh.geom = Geom::Preset { name: "roundRect".into(), adj: vec![100000. * self.radius * self.unit / h.min(w)] };
+            }
+            let rect = kition_slide_render::shape_geometry(&sh, w, h).text_rect;
+            let opts =
+                kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
+            let Some(text) = &sh.text else { break };
+            let layout = kition_slide_text::layout(&self.ctx, &sh, text, &opts);
+            h = (layout.content_height + 2. * pad + (h - (rect.y1 - rect.y0)) + 2. * self.unit).ceil();
+        }
+        sh.xfrm = Some(Xfrm::new(0., 0., w, h));
+        sh
+    }
+
+    fn place(&mut self, mut shape: Shape, x: f64, y: f64) -> usize {
+        let i = self.shapes.len();
+        shape.id = ShapeId(i as u32 + 1);
+        if let Some(frame) = shape.xfrm.as_mut() {
+            frame.x = x * self.unit;
+            frame.y = y * self.unit;
+        }
+        self.shapes.push(shape);
+        i
+    }
+    fn rule(&mut self, x: f64, y: f64, w: f64, h: f64, slot: SchemeSlot) {
+        self.place(
+            Shape {
+                name: "Rule".into(),
+                decorative: true,
+                fill: Some(Fill::solid(ColorRef::scheme(slot))),
+                line: Some(Line::none()),
+                xfrm: Some(Xfrm::new(0., 0., w * self.unit, h * self.unit)),
+                ..Default::default()
+            },
+            x,
+            y,
+        );
+    }
+    fn connect(&mut self, a: usize, b: usize, vertical: bool) {
+        let f = self.shapes[a].xfrm.unwrap_or_default();
+        let g = self.shapes[b].xfrm.unwrap_or_default();
+        let (x, y, w, h, start, end) =
+            if vertical { (f.x + f.w / 2., f.y + f.h, 0., g.y - f.y - f.h, 2, 0) } else { (f.x + f.w, f.y + f.h / 2., g.x - f.x - f.w, 0., 3, 1) };
+        let mut line = Line::solid(ColorRef::scheme(Accent1), 1.8 * self.unit);
+        line.tail = Some(kition_slide_model::style::LineEnd { kind: "triangle".into(), w: "med".into(), len: "med".into() });
+        self.place(
+            Shape {
+                name: "Sequence".into(),
+                kind: ShapeKind::Connector { start: Some((self.shapes[a].id, start)), end: Some((self.shapes[b].id, end)) },
+                geom: Geom::preset("straightConnector1"),
+                line: Some(line),
+                xfrm: Some(Xfrm::new(0., 0., w, h)),
+                ..Default::default()
+            },
+            x / self.unit,
+            y / self.unit,
+        );
+    }
+    fn height_of(&self, sh: &Shape) -> f64 {
+        sh.xfrm.unwrap_or_default().h / self.unit
+    }
+    fn center_y(&self, top: f64, h: f64) -> Result<f64> {
+        let remaining = self.height - 66. - top - h;
+        if remaining < 0. {
+            return Err(invalid("page text exceeds the available height; shorten copy or split the page"));
+        }
+        Ok(top + remaining * 0.5)
+    }
+    fn item(&self, item: &Item, n: usize, width: f64, panel: bool) -> Shape {
+        let number = format!("{:02}", n + 1);
+        let label = if item.label.trim().is_empty() { &number } else { &item.label };
+        let mut paras = vec![
+            self.paragraph(label, 15., Accent1, true, 6.),
+            self.paragraph(&item.title, 25., Tx1, true, if item.body.is_empty() { 0. } else { 6. }),
+        ];
+        if !item.body.is_empty() {
+            paras.push(self.paragraph(&item.body, 18., Accent3, false, 0.));
+        }
+        self.block("Item", width, paras, panel)
+    }
+    fn header(&self, p: &Page, width: f64, size: f64) -> Shape {
+        let mut paras = vec![];
+        if !p.eyebrow.is_empty() {
+            paras.push(self.paragraph(&p.eyebrow, 15., Accent1, true, 10.));
+        }
+        paras.push(self.paragraph(&p.title, size, Tx1, true, if p.body.is_empty() { 0. } else { 8. }));
+        if !p.body.is_empty() {
+            paras.push(self.paragraph(&p.body, 20., Accent3, false, 0.));
+        }
+        self.block("Headline", width, paras, false)
+    }
+    fn hero(&mut self, p: &Page, width: f64) -> Result<()> {
+        let w = width * 0.42;
+        let title = self.header(p, width - w - 42., 52.);
+        let left = self.center_y(38., self.height_of(&title))?;
+        self.place(title, self.margin, left);
+        let first = self.item(&p.items[0], 0, w, true);
+        let second = self.item(&p.items[1], 1, w, true);
+        let first_h = self.height_of(&first);
+        let y = self.center_y(38., first_h + 32. + self.height_of(&second))?;
+        let x = self.margin + width - w;
+        let a = self.place(first, x, y);
+        let b = self.place(second, x, y + first_h + 32.);
+        self.connect(a, b, true);
+        Ok(())
+    }
+    fn columns(&mut self, p: &Page, width: f64, top: f64) -> Result<()> {
+        let compare = matches!(p.component, Component::Comparison);
+        let flow = matches!(p.component, Component::Flow);
+        let cols = if !flow && p.items.len() == 4 { 2 } else { p.items.len() };
+        let gap = if flow || compare { 42. } else { 18. };
+        let w = (width - gap * (cols - 1) as f64) / cols as f64;
+        let cards: Vec<_> = p.items.iter().enumerate().map(|(i, item)| self.item(item, i, w, !compare)).collect();
+        let heights: Vec<_> = cards.chunks(cols).map(|row| row.iter().map(|s| self.height_of(s)).fold(0., f64::max)).collect();
+        let total = heights.iter().sum::<f64>() + 16. * (heights.len() - 1) as f64;
+        let mut y = self.center_y(top, total)?;
+        if compare {
+            self.rule(self.width / 2., y, 1.5, total, Accent2);
+        }
+        let mut previous = None;
+        for (i, mut card) in cards.into_iter().enumerate() {
+            let col = i % cols;
+            let h = heights[i / cols];
+            if let Some(f) = card.xfrm.as_mut() {
+                f.h = h * self.unit;
+            }
+            let id = self.place(card, self.margin + col as f64 * (w + gap), y);
+            if flow && let Some(last) = previous {
+                self.connect(last, id, false);
+            }
+            previous = Some(id);
+            if col + 1 == cols {
+                y += h + 16.;
+            }
+        }
+        Ok(())
+    }
+    fn table(&mut self, p: &Page, width: f64, top: f64) -> Result<()> {
+        let cols = p.rows.first().map_or(0, Vec::len);
+        if !(2..=5).contains(&cols) || !(2..=7).contains(&p.rows.len()) || p.rows.iter().any(|row| row.len() != cols) {
+            return Err(invalid("rows needs a header and 1–6 data rows, each with the same 2–5 cells"));
+        }
+        let mut table = Table::new(p.rows.len(), cols, width * self.unit, 1.);
+        for (r, values) in p.rows.iter().enumerate() {
+            for (c, value) in values.iter().enumerate() {
+                let (ink, surface) = if r == 0 { (Bg1, Accent1) } else { (Tx1, Bg2) };
+                let cell_text = self.block("Cell", width / cols as f64 - 24., vec![self.paragraph(value, 18., ink, r == 0, 0.)], false);
+                let row = &mut table.rows[r];
+                row.height = row.height.max((self.height_of(&cell_text) + 20.) * self.unit);
+                let cell = &mut row.cells[c];
+                cell.text = cell_text.text.unwrap_or_default();
+                cell.margins = Some([12. * self.unit, 12. * self.unit, 10. * self.unit, 10. * self.unit]);
+                cell.fill = Some(Fill::solid(ColorRef::scheme(surface)));
+                cell.borders = std::array::from_fn(|_| Some(Line::solid(ColorRef::scheme(Accent2), 0.7 * self.unit)));
+            }
+        }
+        let h = table.height();
+        let y = self.center_y(top, h / self.unit)?;
+        self.place(
+            Shape { name: "Table".into(), kind: ShapeKind::Table(table), xfrm: Some(Xfrm::new(0., 0., width * self.unit, h)), ..Default::default() },
+            self.margin,
+            y,
+        );
+        Ok(())
+    }
+
+    fn build(&mut self, p: &Page, number: usize) -> Result<()> {
+        let width = self.width - 2. * self.margin;
+        let count = match p.component {
+            Component::Hero | Component::Comparison => 2..=2,
+            Component::Cards | Component::Flow => 2..=4,
+            _ => 0..=0,
+        };
+        if p.title.trim().is_empty() || !count.contains(&p.items.len()) || p.items.iter().any(|item| item.title.trim().is_empty()) {
+            return Err(invalid(format!("supply a title and {count:?} titled items for this component")));
+        }
+        match p.component {
+            Component::Hero => self.hero(p, width)?,
+            Component::Cards | Component::Comparison | Component::Flow | Component::Table => {
+                let head = self.header(p, width, self.headline);
+                let top = 32. + self.height_of(&head) + 14.;
+                self.place(head, self.margin, 32.);
+                if matches!(p.component, Component::Table) {
+                    self.table(p, width, top)?;
+                } else {
+                    self.columns(p, width, top)?;
+                }
+            }
+            Component::Kpi | Component::Quote | Component::Closing | Component::Section => {
+                let mut paras = vec![];
+                if !p.eyebrow.is_empty() {
+                    paras.push(self.paragraph(&p.eyebrow, 16., Accent1, true, 16.));
+                }
+                if matches!(p.component, Component::Kpi) {
+                    if p.value.trim().is_empty() {
+                        return Err(invalid("kpi needs a value"));
+                    }
+                    paras.push(self.paragraph(&p.value, 82., Accent1, true, 10.));
+                }
+                paras.push(self.paragraph(&p.title, if matches!(p.component, Component::Kpi) { 36. } else { 48. }, Tx1, true, 10.));
+                if !p.body.is_empty() {
+                    paras.push(self.paragraph(&p.body, 22., Accent3, false, 12.));
+                }
+                let credit = match p.component {
+                    Component::Closing => Some(&p.action),
+                    Component::Quote => Some(&p.attribution),
+                    _ => None,
+                };
+                if let Some(copy) = credit {
+                    if copy.trim().is_empty() {
+                        return Err(invalid("closing needs an action and quote needs attribution"));
+                    }
+                    paras.push(self.paragraph(copy, 22., Accent1, true, 0.));
+                }
+                let block = self.block("Statement", width - 44., paras, false);
+                let h = self.height_of(&block);
+                let y = self.center_y(34., h)?;
+                if matches!(p.component, Component::Quote) {
+                    self.rule(self.margin, y, 4., h, Accent1);
+                } else {
+                    self.rule(self.margin + 22., y - 14., 56., 3., Accent1);
+                }
+                self.place(block, self.margin + 22., y);
+            }
+        }
+        // A native field follows slide moves and insertions when the deck is presented.
+        self.rule(self.margin, self.height - 49., width, 1., Accent2);
+        let mut page = self.paragraph(&number.to_string(), 15., Accent1, true, 0.);
+        page.props.align = Some(Align::Right);
+        page.runs[0].kind = RunKind::Field { field: "slidenum".into() };
+        let footer = self.block("Page number", 72., vec![page], false);
+        self.place(footer, self.width - self.margin - 72., self.height - 38.);
+        if !p.brand.is_empty() {
+            let brand = self.block("Brand", width - 90., vec![self.paragraph(&p.brand, 15., Accent3, false, 0.)], false);
+            if self.height_of(&brand) > 34. {
+                return Err(invalid("shorten the footer brand to one line"));
+            }
+            self.place(brand, self.margin, self.height - 38.);
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn compose(doc: &mut SlideFile, layout: LayoutId, value: &Value, index: usize) -> Result<Vec<Shape>> {
+    let page: Page = serde_json::from_value(value.clone()).map_err(|e| invalid(e.to_string()))?;
+    let (master, layout) = doc.layout(layout).ok_or_else(|| invalid("missing layout"))?;
+    if layout.kind != LayoutType::Blank {
+        return Err(invalid("use layout blank with a page"));
+    }
+    let unit = (doc.slide_size.width / 960.).min(doc.slide_size.height / 540.);
+    let linen = master.theme.name == "Linen";
+    let mut canvas = Canvas {
+        ctx: Ctx::for_layout(doc, master, layout),
+        shapes: vec![],
+        unit,
+        width: doc.slide_size.width / unit,
+        height: doc.slide_size.height / unit,
+        margin: if linen { 56. } else { 48. },
+        padding: if linen { 16. } else { 14. },
+        radius: if linen { 6. } else { 10. },
+        headline: if linen { 36. } else { 38. },
+    };
+    canvas.build(&page, index + doc.first_slide_number as usize)?;
+    // Mark the headline in the selection pane. Its shape name persists in PPTX.
+    let kind = value["component"].as_str().unwrap_or_default();
+    if let Some(head) = canvas.shapes.iter_mut().find(|s| matches!(s.name.as_str(), "Headline" | "Statement")) {
+        head.name = format!("Page · {kind}");
+    }
+    let mut shapes = canvas.shapes;
+    super::edit::reid(doc, &mut shapes);
+    Ok(shapes)
+}

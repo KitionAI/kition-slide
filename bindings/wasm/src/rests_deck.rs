@@ -254,6 +254,15 @@ fn master_parents(state: &DocState, master: &Master, layout: &Layout, holds: &mu
 
 /// A layout a slide is made from or put on: its shape list, its placeholders (copied: name, kind,
 /// and what they are fitted with), their master placeholders and the master's text styles.
+fn page_style(state: &DocState, params: &Value, master: &Master, holds: &mut Holds) {
+    if given(params, "page") {
+        holds.read(ROOT, &["props.slideSize", "props.firstSlideNumber"]);
+        if let Some(object) = master_object(state, master) {
+            holds.read(object.as_str(), &["theme", "colorMap"]);
+        }
+    }
+}
+
 fn made_from(state: &DocState, master: &Master, layout: &Layout, holds: &mut Holds) {
     let Some(object) = layout_object(state, layout) else { return };
     holds.read(object.as_str(), &["~shapeCount"]);
@@ -473,6 +482,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                         m.layouts.iter().filter_map(|layout| layout_object(state, layout).map(|id| json!(id.as_str()))).collect(),
                     );
                 }
+                page_style(state, params, m, &mut holds);
                 made_from(state, m, layout, &mut holds);
             }
             // The slide before an insertion place: its section is the new slide's.
@@ -647,6 +657,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                     {
                         holds.read(object.as_str(), &["layouts"]);
                     }
+                    page_style(state, params, m, &mut holds);
                     made_from(state, m, chosen, &mut holds);
                 }
             }
