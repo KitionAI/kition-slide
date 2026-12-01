@@ -55,7 +55,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry("slide.empty-space", Severity::Info, "The content occupies a small part of the slide."),
     entry("slide.body-underuse", Severity::Info, "The content spans too little of the available body height."),
     entry("slide.overcrowded", Severity::Info, "The amount of text is difficult to read during a presentation."),
-    entry("slide.card-empty-fill", Severity::Info, "A filled card has substantial unused space below its text."),
+    entry("slide.card-empty-fill", Severity::Info, "A filled card has little text for its height or substantial unused space below its text."),
     entry("slide.card-centered-body", Severity::Info, "Multiple lines of card text are centered."),
     entry("slide.footer-position", Severity::Info, "The page number is away from the right margin."),
     entry("slide.background-change", Severity::Info, "The slide background differs from the preceding page."),
@@ -241,7 +241,10 @@ fn region_checks(ctx: &Ctx, shape: &Shape, x: kition_slide_geom::Xfrm, number: u
     let Some(last) = layout.lines.last() else { return };
     let mut report =
         |code, msg: &str| found.push(Diagnostic::new(code, Severity::Info, format!("Slide {number}, {}. {msg}", shape.name)).on(target.clone()));
-    if card && x.h - last.bottom > 0.43 * x.h && x.h - last.bottom > size.height * 0.08 {
+    let occupied: f64 = layout.lines.iter().filter(|line| line.end > line.start).map(|line| line.bottom - line.top).sum();
+    if card && occupied < 0.4 * x.h {
+        report("slide.card-empty-fill", "This card is mostly empty: add a detail line or use fewer, larger items.");
+    } else if card && x.h - last.bottom > 0.43 * x.h && x.h - last.bottom > size.height * 0.08 {
         report("slide.card-empty-fill", "Fit this card to its text or reduce the row height.");
     }
     if card && layout.lines.iter().filter(|l| l.alignment == Some(Align::Center)).count() >= 2 {

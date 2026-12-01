@@ -11,6 +11,7 @@ fn detect_card_defects() {
     doc.execute("drawing.insert",json!({"kind":"shape","fill":"#FFFFFF","frame":{"x":50,"y":130,"w":350,"h":260},"paragraphs":[{"align":"center","runs":[{"text":"One short line","size":18}]},{"align":"center","runs":[{"text":"Another line","size":18}]}]})).unwrap();
     doc.execute("textBox.insert", json!({"rect":[48,490,864,26],"text":"Estuary Lab                  /  02"})).unwrap();
     let findings = doc.check();
+    assert!(findings.iter().any(|d| d.code == "slide.card-empty-fill" && d.message.contains("card is mostly empty")));
     for code in ["card-empty-fill", "card-centered-body", "footer-position", "background-change"] {
         assert!(findings.iter().any(|d| d.code == format!("slide.{code}") && d.target.slide == Some(2)), "{code}: {findings:?}");
     }
@@ -51,7 +52,18 @@ fn editable_component_pages() {
         let different = actual.pixels().zip(expected.pixels()).filter(|(a, b)| a.0.iter().zip(b.0).any(|(x, y)| x.abs_diff(y) > 2)).count();
         assert!(different < 2600, "{kind}: {different} changed pixels");
     }
-    assert!(doc.check().iter().all(|d| !["slide.text-overflow","slide.card-empty-fill","slide.footer-position","slide.background-change"].contains(&d.code.as_str())),"{:?}",doc.check());
+    assert!(
+        doc.check().iter().all(|d| ![
+            "slide.text-overflow",
+            "slide.body-underuse",
+            "slide.card-empty-fill",
+            "slide.footer-position",
+            "slide.background-change"
+        ]
+        .contains(&d.code.as_str())),
+        "{:?}",
+        doc.check()
+    );
 }
 
 #[test]

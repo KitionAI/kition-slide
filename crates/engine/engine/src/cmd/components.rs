@@ -71,6 +71,19 @@ struct Canvas<'a> {
     headline: f64,
 }
 
+#[derive(Clone, Copy)]
+struct CardStyle {
+    label: f64,
+    title: f64,
+    body: f64,
+    extra_padding: f64,
+    gap: f64,
+}
+
+const COMPACT: CardStyle = CardStyle { label: 15., title: 25., body: 18., extra_padding: 0., gap: 6. };
+const LARGE: CardStyle = CardStyle { label: 16., title: 28., body: 20., ..COMPACT };
+const DISPLAY: CardStyle = CardStyle { title: 30., body: 22., ..LARGE };
+
 impl Canvas<'_> {
     fn panel_geometry(&self, width: f64, height: f64) -> Geom {
         Geom::Preset { name: "roundRect".into(), adj: vec![100000. * self.radius * self.unit / height.min(width)] }
@@ -94,8 +107,13 @@ impl Canvas<'_> {
 
     // Work in proportional page units. Run the renderer's own wrap and line measurement at
     // the final width, including the rounded preset's inset text rectangle.
-    fn block(&self, name: &str, width: f64, paras: Vec<Paragraph>, panel: bool) -> Shape {
-        let pad = if panel { self.padding * self.unit } else { 0. };
+    fn block(&self, name: &str, width: f64, paras: Vec<Paragraph>, padding: f64) -> Shape {
+        self.measured_block(name, width, paras, padding, None)
+    }
+
+    fn measured_block(&self, name: &str, width: f64, paras: Vec<Paragraph>, padding: f64, title: Option<usize>) -> Shape {
+        let panel = padding > 0.;
+        let pad = padding * self.unit;
         let body = TextBody {
             body: BodyProps {
                 inset_l: Some(pad),
@@ -132,21 +150,24 @@ impl Canvas<'_> {
             // On the first measurement, pull a few glyphs onto a very short CJK
             // final line. The editable paragraph margin survives a PPTX round trip.
             if pass == 0
-                && panel
                 && let Some(body) = sh.text.as_mut()
             {
-                for (para, &(first, count)) in body.paragraphs.iter_mut().zip(&layout.para_lines) {
-                    if count < 2 {
+                for (index, (para, &(first, count))) in body.paragraphs.iter_mut().zip(&layout.para_lines).enumerate() {
+                    if count < 2 || (!panel && title != Some(index)) {
                         continue;
                     }
                     let last = &layout.lines[first + count - 1];
                     let Some(run) = para.runs.first() else { continue };
+                    let previous = &layout.lines[first + count - 2];
+                    // Preserve a deliberate short line after an explicit break.
+                    if previous.end < last.start && run.text.chars().skip(previous.end).take(last.start - previous.end).any(|c| c == '\n') {
+                        continue;
+                    }
                     let tail: Vec<_> = run.text.chars().skip(last.start).take(last.end - last.start).collect();
                     let letters = tail.iter().filter(|&&c| c.is_alphanumeric()).count();
                     if (1..=2).contains(&letters)
                         && tail.iter().any(|&c| matches!(c, '\u{3400}'..='\u{9fff}' | '\u{3040}'..='\u{30ff}' | '\u{ac00}'..='\u{d7af}'))
                     {
-                        let previous = &layout.lines[first + count - 2];
                         let difference = (previous.extent.1 - previous.extent.0) - (last.extent.1 - last.extent.0);
                         // Allow one em per missing letter of a four-letter tail. A larger saved
                         // margin can force an extra line when export uses a wider fallback face.
@@ -219,37 +240,36 @@ impl Canvas<'_> {
     fn center_y(&self, top: f64, height: f64) -> Result<f64> {
         Ok(top + self.remaining(top, height)? * 0.5)
     }
-    fn item(&self, item: &Item, n: usize, width: f64, large: bool) -> Shape {
+    fn item(&self, item: &Item, n: usize, width: f64, style: CardStyle) -> Shape {
         let number = format!("{:02}", n + 1);
         let label = if item.label.trim().is_empty() { &number } else { &item.label };
-        let (label_size, title_size, body_size) = if large { (16., 28., 20.) } else { (15., 25., 18.) };
         let mut paras = vec![
-            self.paragraph(label, label_size, Accent1, true, 6.),
-            self.paragraph(&item.title, title_size, Tx1, true, if item.body.is_empty() { 0. } else { 6. }),
+            self.paragraph(label, style.label, Accent1, true, style.gap),
+            self.paragraph(&item.title, style.title, Tx1, true, if item.body.is_empty() { 0. } else { style.gap }),
         ];
         if !item.body.is_empty() {
-            paras.push(self.paragraph(&item.body, body_size, Accent3, false, 0.));
+            paras.push(self.paragraph(&item.body, style.body, Accent3, false, 0.));
         }
-        self.block("Item", width, paras, true)
+        self.block("Item", width, paras, self.padding + style.extra_padding)
     }
-    fn header(&self, p: &Page, width: f64, size: f64) -> Shape {
+    fn header(&self, p: &Page, width: f64, size: f64, subtitle: &str) -> Shape {
         let mut paras = vec![];
         if !p.eyebrow.is_empty() {
             paras.push(self.paragraph(&p.eyebrow, 15., Accent1, true, 10.));
         }
-        paras.push(self.paragraph(&p.title, size, Tx1, true, if p.body.is_empty() { 0. } else { 8. }));
-        if !p.body.is_empty() {
-            paras.push(self.paragraph(&p.body, 20., Accent3, false, 0.));
+        paras.push(self.paragraph(&p.title, size, Tx1, true, if subtitle.trim().is_empty() { 0. } else { 8. }));
+        if !subtitle.trim().is_empty() {
+            paras.push(self.paragraph(subtitle, 20., Accent3, false, 0.));
         }
-        self.block("Headline", width, paras, false)
+        self.measured_block("Headline", width, paras, 0., matches!(p.component, Component::Hero).then_some(usize::from(!p.eyebrow.is_empty())))
     }
     fn hero(&mut self, p: &Page, width: f64) -> Result<()> {
         let w = width * 0.42;
-        let title = self.header(p, width - w - 42., 52.);
+        let title = self.header(p, width - w - 42., 52., &p.body);
         let left = self.center_y(38., self.height_of(&title))?;
         self.place(title, self.margin, left);
-        let first = self.item(&p.items[0], 0, w, false);
-        let second = self.item(&p.items[1], 1, w, false);
+        let first = self.item(&p.items[0], 0, w, COMPACT);
+        let second = self.item(&p.items[1], 1, w, COMPACT);
         let first_h = self.height_of(&first);
         let y = self.center_y(38., first_h + 32. + self.height_of(&second))?;
         let x = self.margin + width - w;
@@ -264,43 +284,41 @@ impl Canvas<'_> {
         let cols = if !flow && p.items.len() == 4 { 2 } else { p.items.len() };
         let gap = if flow || compare { 42. } else { 18. };
         let w = (width - gap * (cols - 1) as f64) / cols as f64;
-        let measure = |large| {
-            let cards: Vec<_> = p.items.iter().enumerate().map(|(i, item)| self.item(item, i, w, large)).collect();
+        let measure = |style| {
+            let cards: Vec<_> = p.items.iter().enumerate().map(|(i, item)| self.item(item, i, w, style)).collect();
             let heights: Vec<_> = cards.chunks(cols).map(|row| row.iter().map(|s| self.height_of(s)).fold(0., f64::max)).collect();
             let total = heights.iter().sum::<f64>() + 16. * (heights.len() - 1) as f64;
             (cards, heights, total)
         };
         let available = self.remaining(top, 0.)?;
-        let (mut cards, mut heights, mut total) = measure(true);
-        if total > available {
-            (cards, heights, total) = measure(false);
-        }
-        let extra_per_row = self.remaining(top, total)? / heights.len() as f64;
-        let mut y = top;
+        // Try the larger type with comfortable insets first, then give back the
+        // extra padding before stepping down the type. Each trial rewraps at its final width.
+        let (cards, heights, total) = [DISPLAY, LARGE, COMPACT]
+            .into_iter()
+            .flat_map(|style| [CardStyle { extra_padding: 4., gap: 8., ..style }, style])
+            .map(measure)
+            .find(|(_, _, height)| *height <= available)
+            .ok_or_else(|| invalid("page text exceeds the available height; shorten copy or split the page"))?;
+        let mut y = self.center_y(top, total)?;
         if compare {
-            self.rule(self.width / 2., y, 1.5, available, Accent2);
+            self.rule(self.width / 2., y, 1.5, total, Accent2);
         }
         let mut previous = None;
         for (i, mut card) in cards.into_iter().enumerate() {
             let col = i % cols;
-            let h = heights[i / cols] + extra_per_row;
-            // Keep the label at its measured top inset. Use editable paragraph spacing
-            // to bring the last paragraph down to the matching bottom inset.
-            let extra = (h - self.height_of(&card)) * self.unit;
-            if let Some(last) = card.text.as_mut().and_then(|text| text.paragraphs.last_mut()) {
-                last.props.space_before = Some(Spacing::Pts(extra));
-            }
+            let row_height = heights[i / cols];
+            let h = row_height.min(1.35 * self.height_of(&card));
             if let Some(f) = card.xfrm.as_mut() {
                 f.h = h * self.unit;
                 card.geom = self.panel_geometry(f.w, f.h);
             }
-            let id = self.place(card, self.margin + col as f64 * (w + gap), y);
+            let id = self.place(card, self.margin + col as f64 * (w + gap), y + (row_height - h) * 0.5);
             if flow && let Some(last) = previous {
                 self.connect(last, id, false);
             }
             previous = Some(id);
             if col + 1 == cols {
-                y += h + 16.;
+                y += row_height + 16.;
             }
         }
         Ok(())
@@ -314,7 +332,7 @@ impl Canvas<'_> {
         for (r, values) in p.rows.iter().enumerate() {
             for (c, value) in values.iter().enumerate() {
                 let (ink, surface) = if r == 0 { (Bg1, Accent1) } else { (Tx1, Bg2) };
-                let cell_text = self.block("Cell", width / cols as f64 - 24., vec![self.paragraph(value, 18., ink, r == 0, 0.)], false);
+                let cell_text = self.block("Cell", width / cols as f64 - 24., vec![self.paragraph(value, 18., ink, r == 0, 0.)], 0.);
                 let row = &mut table.rows[r];
                 row.height = row.height.max((self.height_of(&cell_text) + 20.) * self.unit);
                 let cell = &mut row.cells[c];
@@ -348,7 +366,22 @@ impl Canvas<'_> {
         match p.component {
             Component::Hero => self.hero(p, width)?,
             Component::Cards | Component::Comparison | Component::Flow | Component::Table => {
-                let head = self.header(p, width, self.headline);
+                // A short grid subtitle can share the eyebrow band. Clearing its text
+                // later in an editable deck then leaves the grid directly below the title.
+                let mut subtitle = p.body.as_str();
+                if matches!(p.component, Component::Cards) && p.items.len() == 4 && !p.eyebrow.trim().is_empty() && !subtitle.trim().is_empty() {
+                    let eyebrow_width = width / 3.;
+                    let subtitle_width = width - eyebrow_width - 18.;
+                    let eyebrow = self.block("Eyebrow", eyebrow_width, vec![self.paragraph(&p.eyebrow, 15., Accent1, true, 0.)], 0.);
+                    let mut context = self.paragraph(subtitle, 15., Accent3, false, 0.);
+                    context.props.align = Some(Align::Right);
+                    let context = self.block("Subtitle", subtitle_width, vec![context], 0.);
+                    if self.height_of(&eyebrow) <= 24. && self.height_of(&context) <= 24. {
+                        self.place(context, self.margin + width - subtitle_width, 32.);
+                        subtitle = "";
+                    }
+                }
+                let head = self.header(p, width, self.headline, subtitle);
                 let top = 32. + self.height_of(&head) + 14.;
                 self.place(head, self.margin, 32.);
                 if matches!(p.component, Component::Table) {
@@ -369,7 +402,7 @@ impl Canvas<'_> {
                     paras.push(self.paragraph(&p.value, 82., Accent1, true, 10.));
                 }
                 paras.push(self.paragraph(&p.title, if matches!(p.component, Component::Kpi) { 36. } else { 48. }, Tx1, true, 10.));
-                if !p.body.is_empty() {
+                if !p.body.trim().is_empty() {
                     paras.push(self.paragraph(&p.body, 22., Accent3, false, 12.));
                 }
                 let credit = match p.component {
@@ -388,12 +421,13 @@ impl Canvas<'_> {
                 let mut text_width = if closing { width } else { width - 44. };
                 if let Some(item) = p.items.first() {
                     let card_width = width * 0.42;
-                    let card = self.item(item, 0, card_width, false);
+                    let card = self.item(item, 0, card_width, COMPACT);
                     let y = self.center_y(34., self.height_of(&card))?;
                     self.place(card, self.margin + width - card_width, y);
                     text_width -= card_width + 42.;
                 }
-                let block = self.block("Statement", text_width, paras, false);
+                let title = matches!(p.component, Component::Closing | Component::Section).then_some(usize::from(!p.eyebrow.is_empty()));
+                let block = self.measured_block("Statement", text_width, paras, 0., title);
                 let h = self.height_of(&block);
                 let y = self.center_y(34., h)?;
                 if matches!(p.component, Component::Quote) {
@@ -409,10 +443,10 @@ impl Canvas<'_> {
         let mut page = self.paragraph(&number.to_string(), 15., Accent1, true, 0.);
         page.props.align = Some(Align::Right);
         page.runs[0].kind = RunKind::Field { field: "slidenum".into() };
-        let footer = self.block("Page number", 72., vec![page], false);
+        let footer = self.block("Page number", 72., vec![page], 0.);
         self.place(footer, self.width - self.margin - 72., self.height - 38.);
         if !p.brand.is_empty() {
-            let brand = self.block("Brand", width - 90., vec![self.paragraph(&p.brand, 15., Accent3, false, 0.)], false);
+            let brand = self.block("Brand", width - 90., vec![self.paragraph(&p.brand, 15., Accent3, false, 0.)], 0.);
             if self.height_of(&brand) > 34. {
                 return Err(invalid("shorten the footer brand to one line"));
             }
@@ -460,6 +494,79 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn card_balance_centers_mixed_height_items_and_caps_each_frame() {
+        let mut doc = defaults::new_slide_file(None);
+        let layout = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
+        let page = json!({"component":"comparison","title":"Study","items":[
+            {"title":"Brief"},{"title":"Methods","body":"Observe the inlet\nMeasure the tide\nRecord the depth\nCompare the readings"}
+        ]});
+        let shapes = compose(&mut doc, layout, &page, 0).unwrap();
+        let cards: Vec<_> = shapes.iter().filter(|s| s.name == "Item").collect();
+        let first = cards[0].xfrm.unwrap();
+        let second = cards[1].xfrm.unwrap();
+        let heading = shapes[0].xfrm.unwrap();
+        let footer = shapes.iter().rfind(|s| s.name == "Rule").unwrap().xfrm.unwrap();
+        assert!(first.h < second.h);
+        assert!(((second.y - heading.y - heading.h) - (footer.y - second.y - second.h)).abs() < 4.);
+        for card in cards {
+            let frame = card.xfrm.unwrap();
+            let body = card.text.as_ref().unwrap();
+            assert!(body.paragraphs.iter().all(|p| p.props.space_before.is_none()));
+            let rect = kition_slide_render::shape_geometry(card, frame.w, frame.h).text_rect;
+            let (master, layout) = doc.layout(layout).unwrap();
+            let opts =
+                kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
+            let measured = kition_slide_text::layout(&Ctx::for_layout(&doc, master, layout), card, body, &opts);
+            let natural = measured.content_height + body.body.inset_t.unwrap() + body.body.inset_b.unwrap() + frame.h - (rect.y1 - rect.y0) + 3.;
+            assert!(frame.h <= 1.35 * natural);
+        }
+    }
+
+    #[test]
+    fn card_balance_grid_subtitle_shares_the_eyebrow_band_when_it_fits() {
+        let mut doc = defaults::new_slide_file(None);
+        let layout = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
+        let mut page = json!({"component":"cards","title":"Tide study","eyebrow":"FIELD NOTES","items":vec![json!({"title":"Pier"});4]});
+        let bare = compose(&mut doc, layout, &page, 0).unwrap();
+        page["body"] = json!("Across four stations");
+        let captioned = compose(&mut doc, layout, &page, 0).unwrap();
+        assert!(captioned.iter().any(|s| s.name == "Subtitle"));
+        for card in bare.iter().filter(|s| s.name == "Item") {
+            assert!(captioned.iter().any(|s| s.name == "Item" && s.xfrm == card.xfrm));
+        }
+    }
+
+    #[test]
+    fn card_balance_display_titles_keep_the_last_line_readable() {
+        let mut doc = defaults::new_slide_file(None);
+        let layout_id = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
+        for (kind, repeat) in [("hero", 10), ("section", 19), ("closing", 11)] {
+            let mut page = json!({"component":kind,"eyebrow":"FIELD STUDY","title":format!("Kition\n{}", "山".repeat(repeat))});
+            let item = json!({"title":"Pier"});
+            match kind {
+                "hero" => page["items"] = json!([item, item]),
+                "closing" => {
+                    page["action"] = json!("Visit");
+                    page["items"] = json!([item]);
+                }
+                _ => (),
+            }
+            let shapes = compose(&mut doc, layout_id, &page, 0).unwrap();
+            let head = shapes.iter().find(|s| s.name.starts_with("Page · ")).unwrap();
+            let body = head.text.as_ref().unwrap();
+            let frame = head.xfrm.unwrap();
+            let rect = kition_slide_render::shape_geometry(head, frame.w, frame.h).text_rect;
+            let (master, layout) = doc.layout(layout_id).unwrap();
+            let opts =
+                kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
+            let measured = kition_slide_text::layout(&Ctx::for_layout(&doc, master, layout), head, body, &opts);
+            let (first, count) = measured.para_lines[1];
+            let last = &measured.lines[first + count - 1];
+            assert!(count >= 3 && last.end - last.start >= 3, "{kind}: {count} lines, tail {}", last.end - last.start);
+        }
+    }
+
+    #[test]
     fn component_body_fill() {
         let mut doc = defaults::new_slide_file(None);
         let layout_id = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
@@ -472,8 +579,9 @@ mod tests {
             let first = cards[0].xfrm.unwrap();
             let last = cards[count - 1].xfrm.unwrap();
             let footer = shapes.iter().rfind(|s| s.name == "Rule").unwrap().xfrm.unwrap();
+            let head = shapes[0].xfrm.unwrap();
             let gap = footer.y - (last.y + last.h);
-            assert!(gap > 0. && gap <= 0.10 * (footer.y - first.y), "{component}({count}) footer gap {gap}");
+            assert!(gap > 0. && (gap - (first.y - head.y - head.h)).abs() <= 3.1, "{component}({count}) footer gap {gap}");
             for card in cards {
                 let text = card.text.as_ref().unwrap();
                 let frame = card.xfrm.unwrap();
@@ -566,7 +674,9 @@ mod tests {
         let head = shapes[0].xfrm.unwrap();
         for card in shapes.iter().filter(|s| s.name == "Item") {
             assert!(matches!(card.fill, Some(Fill::Solid { .. })));
-            assert!((card.xfrm.unwrap().y - head.y - head.h - 14.).abs() < 0.01);
+            let frame = card.xfrm.unwrap();
+            let footer = shapes.iter().rfind(|s| s.name == "Rule").unwrap().xfrm.unwrap();
+            assert!(((frame.y - head.y - head.h) - (footer.y - frame.y - frame.h)).abs() <= 3.1);
         }
         let page = json!({"component":"closing","title":"Next","action":"Visit the pier","items":[{"title":"Field visit","body":"Meet at noon"}]});
         let shapes = compose(&mut doc, layout, &page, 1).unwrap();

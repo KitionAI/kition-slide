@@ -81,7 +81,7 @@
     "code": "slide.card-empty-fill",
     "fixture": "check-card-empty-fill.kslide",
     "severity": "info",
-    "summary": "A filled card has substantial unused space below its text."
+    "summary": "A filled card has little text for its height or substantial unused space below its text."
   },
   {
     "code": "slide.card-centered-body",

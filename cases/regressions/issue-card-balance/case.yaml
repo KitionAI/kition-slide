@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-card-balance
+feature: slide.agent.components
+intent: >-
+  Short cards stay content-sized in a centered row. Title, label and body remain adjacent.
+  Wrapped display titles avoid a short final CJK line.
+layer: gate
+source:
+  kind: probe
+  from: a DeepSeek Harness real-model run (2026-12-01)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      filter: card_balance
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-01"
+timeout_s: 60

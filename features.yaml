@@ -73,7 +73,7 @@ features:
     priority: P1
     status: has
     commands: [theme.set, slide.layout, slide.new]
-    cases: [slide.agent.components/editable-pages, regressions/issue-card-composition, regressions/issue-component-spacing, regressions/issue-component-body-fill, regressions/issue-card-fallback-fit]
+    cases: [slide.agent.components/editable-pages, regressions/issue-card-composition, regressions/issue-component-spacing, regressions/issue-component-body-fill, regressions/issue-card-fallback-fit, regressions/issue-card-balance]
     since: "2026-12-01"
   - id: slide.agent.design
     title: An agent is told what a designer would change on a slide, with the commands that change it

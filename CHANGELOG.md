@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Inserting text at the start of a title paragraph keeps its run formatting. Cards, flows and comparisons fill the space above the footer, and Slide checks flag underfilled handmade layouts.
+- Inserting text at the start of a title paragraph keeps its run formatting. Cards, flows and comparisons center measured rows between the heading and footer. Slide checks flag sparse cards and underfilled handmade layouts.
 
 - Compose editable pages with Soundings and Linen themes, measured cards, native tables and connected flows. Slide checks report card fit, body alignment, footer placement and background consistency.
 
