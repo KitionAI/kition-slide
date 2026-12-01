@@ -1,4 +1,5 @@
 import { KIT_UI_CATALOGS, type Catalog, type Strings } from '@kition/sdk/editor'
+import { TESSERA_CATALOGS } from '@kition/tessera/ui'
 import ribbonEN from './i18n/locales/en-US/ribbon.json'
 import ribbonZH from './i18n/locales/zh-CN/ribbon.json'
 import formatEN from './i18n/locales/en-US/format.json'
@@ -404,18 +405,19 @@ function catalogFor(catalogs: Record<string, Catalog>, locale: string): Catalog 
 
 /**
  * Development builds on a page in another language than English: `t` that notes every key it is
- * asked for that neither Slide's catalog nor kit-editor's has in that language. Tessera's
- * components ask through it too (kit-editor's string provider wraps it), so a key they draw in
- * English shows up as well. The hand tests read the list as `window.slidesStrings.missing()`.
+ * asked for that neither Slide's catalog nor kit-editor's nor Tessera's own has in that language.
+ * Tessera's components ask through it too (kit-editor's string provider wraps it, and draws
+ * Tessera's own text for a key it lacks), so a key they draw in English shows up as well. The hand tests read the list as `window.slidesStrings.missing()`.
  */
 export function noteMissingStrings(t: Strings, locale: string): Strings {
   if (locale.toLowerCase().startsWith('en')) return t
   const own = catalogFor(CATALOGS, locale)
   const shell = catalogFor(KIT_UI_CATALOGS, locale)
+  const tessera = catalogFor(TESSERA_CATALOGS, locale)
   const missing = new Set<string>()
   ;(window as unknown as { slidesStrings?: { missing: () => string[] } }).slidesStrings = { missing: () => [...missing].sort() }
   return (key, values) => {
-    if (!(key in own) && !(key in shell)) missing.add(key)
+    if (!(key in own) && !(key in shell) && !(key in tessera)) missing.add(key)
     return t(key, values)
   }
 }

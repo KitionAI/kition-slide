@@ -126,7 +126,9 @@ try {
     await page.keyboard.press('Home')
     await until(async () => Number(await bar.getAttribute('aria-valuenow')) === 0)
   }
-  await kit.getByRole('button', { name: 'Fit', exact: true }).click()
+  // Fit is in the zoom percentage's menu (KitCommon CM-S2).
+  await kit.getByTestId('kit-zoom-menu').click()
+  await kit.getByTestId('kit-zoom-menu-fit').click()
   await until(async () => (await scrollbars.count()) === 0)
   await wheel(100)
   await until(async () => (await current()) === 1)

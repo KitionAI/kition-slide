@@ -167,7 +167,7 @@ await segments('context-menu', [
     assert.ok(Math.abs(box.x - at.x) < 4 && Math.abs(box.y - at.y) < 4, `it opens at the middle of the shape (${box.x},${box.y} for ${at.x},${at.y})`)
     // Down to Delete and Enter: the keys are the menu's.
     const focused = () => e.frame().evaluate(() => document.activeElement?.getAttribute('data-testid'))
-    assert.equal(await focused(), 'slides-cm-copy', 'the first row has the keyboard')
+    assert.equal(await focused(), 'slides-cm-cut', 'the first row has the keyboard')
     for (let index = 0; index < 6 && (await focused()) !== 'slides-cm-delete'; index += 1) await e.page.keyboard.press('ArrowDown')
     assert.equal(await focused(), 'slides-cm-delete')
     await e.page.keyboard.press('Enter')
