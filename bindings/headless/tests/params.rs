@@ -68,3 +68,37 @@ fn a_command_that_cannot_run_says_why_by_a_typed_reason() {
     assert!(!error.message.contains(kition_kit::failure::FAILURE_SEPARATOR), "{:?}", error.message);
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// Case `regressions/issue-part-named-by-params`: `onSlide` and the shape and slide tool ids name
+/// the slide a step acts on, and the kit says so (`"x-khp-part"`), so in the file's open editor a
+/// step that names its slide either way is not refused for a change of the person's editor state.
+#[test]
+fn on_slide_and_tool_ids_are_declared_to_name_the_slide() {
+    let root = std::env::temp_dir().join(format!("kition-slide-part-params-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let root = std::fs::canonicalize(root).unwrap();
+    std::fs::write(root.join("Deck.kslide"), SlideDocument::create("Deck.kslide", 960, 540).unwrap().save(None).unwrap()).unwrap();
+    let mut kit = Headless::<SlideDocument>::with_replica_port(
+        KitInfo::from_manifest(include_str!("../../../kit.json"), &[], kition_slide_kit::EDITOR_STATE).unwrap(),
+    );
+    let folder = HostFolder::new(&root).unwrap();
+    kit.set_host(folder.host());
+    let id = kit.open(OpenRequest { file: &folder.file("Deck.kslide").unwrap(), read_only: false, create: None }).unwrap().id;
+    let commands = kit.commands(Some(&id)).unwrap();
+    let schema = |command: &str| commands.iter().find(|listed| listed.id == command).unwrap_or_else(|| panic!("{command}")).params.clone();
+    for command in ["format.color", "format.fontSize", "format.bold", "shape.fill", "text.set", "shape.delete"] {
+        let params = schema(command);
+        assert_eq!(params["properties"]["onSlide"]["x-khp-part"], "value", "{command}: {params}");
+        assert_eq!(params["properties"]["onSlide"]["x-khp-role"], "place", "{command}: onSlide stays a place");
+        let target = params.get("properties").and_then(|properties| properties.get("ids").or_else(|| properties.get("id"))).unwrap();
+        assert_eq!(target["x-khp-part"], "ids", "{command}: {params}");
+    }
+    assert_eq!(schema("slide.delete")["properties"]["ids"]["x-khp-part"], "ids", "slide tool ids name their slide");
+    let comment = schema("comment.reply");
+    assert!(
+        comment["properties"].as_object().unwrap().values().all(|property| property.get("x-khp-part").is_none()),
+        "a thread id names no slide: {comment}"
+    );
+    let _ = std::fs::remove_dir_all(root);
+}

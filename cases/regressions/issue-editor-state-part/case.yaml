@@ -1,0 +1,29 @@
+format: 1
+id: regressions/issue-editor-state-part
+feature: slide.agent.context
+intent: >-
+  The editor state (`KitDocument::editor_state`) has Kition's canonical `part` member, the
+  current slide by its place from 1 (`{slide}`, or `{master}` / `{master, layout}` in Slide Master view), so a
+  host comparing it for a command that reads the current part sees a change of the person's
+  selection alone as no change of the part. Before, the state had no `part`, and in the file's
+  open editor any change of the editor state refused an agent's write with `basis` of such a
+  command as "Editor state unavailable" (twice in one DeepSeek Harness real-model run,
+  2026-11-30). Restoring takes the state with its `part`, which is derived from the selection; a reorder of
+  slides by an agent's run leaves it as the restored selection has it (real_decks).
+layer: gate
+source:
+  kind: issue
+  from: DeepSeek Harness real-model run of Kition Slide 0.1.0, 2026-11-30
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: context
+      filter: the_editor_state_names_the_current_part
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-01"
+timeout_s: 60

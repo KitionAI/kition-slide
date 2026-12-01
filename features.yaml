@@ -100,7 +100,7 @@ features:
     commands: [file.render, slide.inspect, slide.go, edit.select]
     paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/acts.rs, bindings/wasm/src/collab.rs, bindings/wasm/tests/context.rs, bindings/wasm/tests/acts.rs, bindings/wasm/tests/recovery_reads.rs, bindings/headless/src/main.rs, bindings/headless/tests/context.rs, bindings/headless/tests/params.rs, crates/engine/engine/src/context.rs, crates/engine/engine/src/lib.rs, crates/engine/engine/src/cmd/inspect.rs, crates/engine/engine/src/cmd/file.rs]
     requirements: [AX13]
-    cases: [regressions/issue-inspect-editor-state, regressions/issue-recovery-list-reads, slide.agent.context/explicit-targets, slide.agent.context/headless-run, slide.agent.context/reads-declared, slide.agent.context/render-explicit-view, slide.agent.context/same-id-two-slides, slide.agent.context/two-slides-one-run, slide.agent.context/typed-failure]
+    cases: [regressions/issue-editor-state-part, regressions/issue-inspect-editor-state, regressions/issue-part-named-by-params, regressions/issue-recovery-list-reads, slide.agent.context/explicit-targets, slide.agent.context/headless-run, slide.agent.context/reads-declared, slide.agent.context/render-explicit-view, slide.agent.context/same-id-two-slides, slide.agent.context/two-slides-one-run, slide.agent.context/typed-failure]
     since: "2026-11-17"
   - id: slide.agent.ids
     title: One id space for the agent's tools, so receipts, others and the premise guard name what slide_inspect listed

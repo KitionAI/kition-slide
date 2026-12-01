@@ -17,6 +17,14 @@ use crate::{EngineError, Result, Selection, Session, Target, ToolKind};
 pub struct EditorState {
     pub selection: Selection,
     pub tool: ToolKind,
+    /// The current part, Kition's canonical `part` member of the editor state: `{slide}`, the
+    /// current slide counted from 1 (what a command reading the current part acts on: the slide
+    /// at that place), or `{master}` / `{master, layout}` in Slide Master view. A host compares it
+    /// for a command that reads the current part (`x-khp-reads: part`), so a change of the
+    /// person's selection alone is no change of the part. Derived from `selection`, which
+    /// restoring puts back, so restoring gives it back too.
+    #[serde(default)]
+    pub part: Value,
 }
 
 /// The slide a call acts in, as a run's `target` or a step's `at.part` names it.
@@ -62,7 +70,14 @@ const ID_KEYS: [&str; 5] = ["ids", "id", "from", "to", "trigger"];
 impl Session {
     /// The editor's state now; `None` without an open slide file.
     pub fn editor_state(&self) -> Option<EditorState> {
-        self.active().map(|st| EditorState { selection: st.selection.clone(), tool: self.tool.kind.clone() })
+        self.active().map(|st| {
+            let part = match st.selection.target {
+                Target::Slides => serde_json::json!({ "slide": st.selection.slide + 1 }),
+                Target::Master { master } => serde_json::json!({ "master": master }),
+                Target::Layout { master, layout } => serde_json::json!({ "master": master, "layout": layout }),
+            };
+            EditorState { selection: st.selection.clone(), tool: self.tool.kind.clone(), part }
+        })
     }
 
     /// Puts back a state [`Session::editor_state`] answered. It is no edit; ids the slide file no

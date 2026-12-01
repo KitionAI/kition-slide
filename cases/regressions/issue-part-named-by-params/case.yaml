@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-part-named-by-params
+feature: slide.agent.context
+intent: >-
+  `onSlide` and the shape and slide tool ids name the slide a step acts on, and the kit declares
+  it (kition-sdk `KitCommand::part_params`, `"x-khp-part": "value"` on `onSlide`, which stays a
+  place; `KitCommand::targets_name_part`, `"x-khp-part": "ids"` on a shape or slide target): in
+  the file's open editor, where `at` and `target` are refused, a step that names its slide either
+  way has no premise on the person's current slide. Before, such writes with `basis` were refused
+  "Editor state unavailable" after any change of the editor state (twice in one DeepSeek Harness
+  real-model run, 2026-11-30). Ids of other things (a comment thread) name no slide.
+layer: gate
+source:
+  kind: issue
+  from: DeepSeek Harness real-model run of Kition Slide 0.1.0, 2026-11-30
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide
+      test: params
+      filter: on_slide_and_tool_ids_are_declared_to_name_the_slide
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-01"
+timeout_s: 120

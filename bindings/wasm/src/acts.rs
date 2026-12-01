@@ -306,7 +306,13 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
         "slide.new" | "slide.layout" => &[("layout", "props.name")],
         _ => &[],
     };
+    // `onSlide` and the shape and slide tool ids name the slide a step acts on, so such a step
+    // does not read the current slide (kition-sdk `KitCommand::part_params`, `targets_name_part`;
+    // case regressions/issue-part-named-by-params).
+    let target_types = command.targets.and_then(|name| command.object_types.iter().find(|(param, _)| *param == name)).map(|(_, types)| *types);
+    command.targets_name_part = target_types.is_some_and(|types| types.iter().any(|kind| matches!(*kind, "Shape" | "Slide")));
     if has(crate::ON_SLIDE) {
+        command.part_params = &[crate::ON_SLIDE];
         command.places = match command.id.as_str() {
             "comment.add" => &["slide", "onSlide"],
             "link.insert" => &["slide", "onSlide"],

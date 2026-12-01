@@ -311,3 +311,24 @@ fn scoped_shape_coverage_excludes_private_text_objects_but_keeps_unknown_shape_a
     assert_eq!(answer.covered[0].covered, Some(false));
     assert_eq!(answer.covered[1].covered, None);
 }
+
+/// Case `regressions/issue-editor-state-part`: the editor state has Kition's canonical `part`
+/// member, the current slide by its place (from 1), so a host comparing it for a command that reads the current
+/// part sees a change of the person's selection alone as no change of the part. Before, the state
+/// had no `part`, and any change of it refused such a command's write with `basis` as "Editor
+/// state unavailable" (DeepSeek Harness real-model run, 2026-11-30).
+#[test]
+fn the_editor_state_names_the_current_part() {
+    let (mut doc, a, b) = deck();
+    assert_eq!(doc.editor_state()["part"], json!({ "slide": 1 }));
+    doc.set_context(&context(json!({ "part": { "slide": 1 }, "on": [a] }))).unwrap();
+    let one = doc.editor_state();
+    doc.set_context(&context(json!({ "part": { "slide": 1 }, "on": [a, b] }))).unwrap();
+    let both = doc.editor_state();
+    assert_ne!(one["selection"], both["selection"], "the selection changed");
+    assert_eq!((&one["part"], &both["part"]), (&json!({ "slide": 1 }), &json!({ "slide": 1 })), "the part did not");
+    doc.set_context(&context(json!({ "part": { "slide": 2 } }))).unwrap();
+    assert_eq!(doc.editor_state()["part"], json!({ "slide": 2 }));
+    doc.restore_editor_state(&one).unwrap();
+    assert_eq!(doc.editor_state(), one, "restoring takes the state with its part");
+}

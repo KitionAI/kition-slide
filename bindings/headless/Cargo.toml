@@ -20,7 +20,7 @@ serde_json = { workspace = true }
 kition-kits = { workspace = true }
 # file.identity and file.fork through the real process (tests/identity.rs).
 kition-kit-host = { workspace = true }
-kition-env = { git = "https://github.com/KitionAI/kition-sdk", rev = "e9413ec84aa7672942d9da2cbad1b76dda3d31ce" }
+kition-env = { git = "https://github.com/KitionAI/kition-sdk", rev = "5603f933373c52b62155438bd84f163e41b8a17f" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tempfile = "3"
 zip = { workspace = true }
