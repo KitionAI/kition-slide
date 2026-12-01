@@ -59,7 +59,7 @@ try {
   await button.click()
   await until(async () => (await hostState()).created.length === 1)
   const first = (await hostState()).created[0]
-  step('sends comment.create with the shape and its slide', first?.ids?.length === 2 && first.page === 1 && !first.ids.some((id) => id.startsWith('pt:')), JSON.stringify(first))
+  step('sends comment.create with the shape and its slide', first?.ids?.length === 2 && first.page === '1' && !first.ids.some((id) => id.startsWith('pt:')), JSON.stringify(first))
   step('writes no thread into the file', ((await command('comment.threads')) ?? []).length === 0)
 
   // Marker: at the shape's top-right corner on the canvas, and on its thumbnail.

@@ -112,6 +112,13 @@ export function App({ host }: { host: HostConnection }) {
 }
 
 function Editor({ slides }: { slides: Slides }) {
+  // Slide's comment.list lists raw comments on one slide. The shared frame expects
+  // KitCommon threads, which Slide displays through its own comment.threads pane.
+  const frameCommands = useMemo(() => {
+    const commands = new Map(slides.byId)
+    commands.delete('comment.list')
+    return commands
+  }, [slides.byId])
   const { session, t, view } = slides
   const { doc, change, state } = session
   const canvas = useRef<KitCanvasHandle>(null)
@@ -228,7 +235,7 @@ function Editor({ slides }: { slides: Slides }) {
 
   return (
     <div className="slides-editor" data-dark={view.dark}>
-    <KitEditorProvider editor={slides} tools={tools}>
+    <KitEditorProvider editor={{ ...slides, byId: frameCommands }} tools={tools}>
       <EditorFrame
         tabs={tabs}
         tab={activeTab}

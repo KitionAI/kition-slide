@@ -381,12 +381,12 @@ function useSlidesState(host: HostConnection, t: Strings) {
     if (canHostComment) {
       const point = commentPoint.current?.slide === current && !facts.selection?.shapes?.length ? commentPoint.current : null
       // A read-only session without a replica yet has no anchor (making one would be an edit).
-      const anchor = await query<KitCommentAnchor | null>('comment.anchor', point ? { x: point.x, y: point.y } : {}).catch(() => null)
+      const anchor = await query<(Omit<KitCommentAnchor, 'page'> & { page: number }) | null>('comment.anchor', point ? { x: point.x, y: point.y } : {}).catch(() => null)
       if (!anchor) return
-      const title = typeof anchor.page === 'number' ? facts.slides[anchor.page]?.title : undefined
+      const title = facts.slides[anchor.page]?.title
       const label = title ? labelText(title) : ''
       try {
-        const { thread } = await host.service('comment.create', { anchor: label ? { ...anchor, label } : anchor })
+        const { thread } = await host.service('comment.create', { anchor: { ...anchor, page: String(anchor.page), ...(label ? { label } : {}) } })
         if (thread) setActiveHostThread(thread)
       } catch {
         // Cancelled or refused: the host said so itself.
