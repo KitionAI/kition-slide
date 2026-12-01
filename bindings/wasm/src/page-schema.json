@@ -3,7 +3,8 @@
   "description": "Complete editable page on a blank layout. See the component recipes in the Slide guide.",
   "properties": {
     "title": {
-      "type": "string"
+      "type": "string",
+      "required": true
     },
     "eyebrow": {
       "type": "string"
@@ -35,7 +36,8 @@
         "kpi",
         "quote",
         "closing"
-      ]
+      ],
+      "required": true
     },
     "items": {
       "type": "array",
@@ -43,7 +45,8 @@
         "type": "object",
         "properties": {
           "title": {
-            "type": "string"
+            "type": "string",
+            "required": true
           },
           "label": {
             "type": "string"
@@ -52,9 +55,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "title"
-        ]
+        "additionalProperties": false
       }
     },
     "rows": {
@@ -67,9 +68,5 @@
       }
     }
   },
-  "required": [
-    "component",
-    "title"
-  ],
   "additionalProperties": false
 }
