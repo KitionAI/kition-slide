@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { CommentsPanel, type CommentsPanelProps } from '@kition/sdk/editor'
+import { CommentsPanel } from '@kition/sdk/editor'
 import { useSlides, type CommentAnchor } from './slides'
 
 /**
@@ -17,48 +17,58 @@ export function CommentsPane() {
       newComment: t('comments.new'),
       placeholder: t('comments.placeholder'),
       replyPlaceholder: t('comments.replyPlaceholder'),
-      comment: t('comment'),
+      send: t('comment'),
       reply: t('reply'),
       cancel: t('cancel'),
       resolve: t('resolve'),
       reopen: t('comments.reopen'),
       delete: t('delete'),
       resolved: t('comments.resolved'),
-      readOnlyHistory: t('comments.history'),
-      you: t('comments.you'),
     }),
     [t],
   )
-  const anchorLabel = (anchor: Record<string, unknown>) =>
-    typeof anchor.slide === 'number' ? t(anchor.shape != null ? 'comments.onShape' : 'comments.onSlide', { slide: anchor.slide + 1 }) : null
+  const panelAnchor = (anchor: CommentAnchor) => ({
+    ids: [anchor.object],
+    point: { x: anchor.x, y: anchor.y },
+    label: t(anchor.shape != null ? 'comments.onShape' : 'comments.onSlide', { slide: anchor.slide + 1 }),
+  })
   // A failed write (refused, or the document closed) leaves the threads as the engine has them.
   const write = (id: Parameters<typeof comment>[0], params: Record<string, unknown>) => comment(id, params).catch(() => null)
+  const panelThreads = threads.map((thread) => ({ ...thread, anchor: panelAnchor(thread.anchor) }))
+  const history = access.othersReadOnly ? panelThreads.filter((thread) => !access.me || thread.comments[0]?.author !== access.me) : []
+  const selectThread = (id: string) => {
+    setActiveThread(id)
+    const thread = threads.find((item) => item.id === id)
+    if (thread && thread.slide !== slides.session.state?.current) void run('slide.go', { index: thread.slide })
+  }
   return (
-    <CommentsPanel
-      threads={threads as unknown as CommentsPanelProps['threads']}
-      me={access.me}
-      canComment={access.canComment}
-      othersReadOnly={access.othersReadOnly}
-      pendingAnchor={pendingComment as CommentsPanelProps['pendingAnchor']}
-      activeThread={activeThread}
-      labels={labels}
-      anchorLabel={anchorLabel as unknown as CommentsPanelProps['anchorLabel']}
-      testId="slides-comments"
-      onActivate={(id) => {
-        setActiveThread(id)
-        const thread = threads.find((item) => item.id === id)
-        if (thread && thread.slide !== slides.session.state?.current) void run('slide.go', { index: thread.slide })
-      }}
-      onCancelNew={() => setPendingComment(null)}
-      onAdd={async (anchor, body) => {
-        const at = anchor as CommentAnchor
-        const added = await write('comment.add', { text: body, slide: at.slide, x: at.x, y: at.y, ...(at.shape != null ? { id: at.shape } : {}) })
-        setPendingComment(null)
-        if (added?.thread) setActiveThread(added.thread)
-      }}
-      onReply={(thread, body) => void write('comment.reply', { thread, text: body })}
-      onResolve={(thread, resolved) => void write('comment.resolve', { thread, resolved })}
-      onDelete={(thread, id) => void write('comment.delete', { thread, comment: id })}
-    />
+    <>
+      <CommentsPanel
+        threads={panelThreads.filter((thread) => !history.includes(thread))}
+        me={access.me}
+        canComment={access.canComment}
+        newThread={pendingComment && panelAnchor(pendingComment)}
+        onNew={slides.canNewComment ? slides.newComment : undefined}
+        selected={activeThread}
+        labels={labels}
+        testId="slides-comments"
+        onSelect={selectThread}
+        onCancelNew={() => setPendingComment(null)}
+        onAdd={async (_, body) => {
+          const at = pendingComment
+          if (!at) return
+          const added = await write('comment.add', { text: body, slide: at.slide, x: at.x, y: at.y, ...(at.shape != null ? { id: at.shape } : {}) })
+          setPendingComment(null)
+          if (added?.thread) setActiveThread(added.thread)
+        }}
+        onReply={(thread, body) => void write('comment.reply', { thread, text: body })}
+        onResolve={(thread, resolved) => void write('comment.resolve', { thread, resolved })}
+        onDelete={(thread, id) => void write('comment.delete', { thread, comment: id })}
+      />
+      {history.length > 0 && (
+        <CommentsPanel threads={history} me={access.me} canComment={false} selected={activeThread} onSelect={selectThread}
+          labels={{ ...labels, title: t('comments.history') }} testId="slides-comments-history" />
+      )}
+    </>
   )
 }
