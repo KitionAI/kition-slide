@@ -309,6 +309,22 @@ narrow scenario set does not close these gaps.
 4. Run `slide_check {path}`, resolve defects and review design suggestions in context. Check again after changes.
 5. `slide_inspect {path, target: {slide: N}}` again to confirm the text and boxes.
 
+## Replace a title and keep its style
+
+For a title in its own shape, run the `text.set` **command** with the inspected shape id and new text.
+Component headers can hold an eyebrow, title and subtitle in separate paragraphs of one shape.
+Query that shape's `body.paragraphs` and use the id of the paragraph containing the old title.
+For example, replace “June” with “July results” in one batch. Insert first so the new text takes
+the title run's formatting, then delete the four old characters at their new index. Count Unicode
+code points for both offsets.
+
+```json
+slide_batch {"path":"Review.pptx","basis":"<revision>","ops":[
+  {"op":"text.insert","target":"<title paragraph id>","field":"text","index":0,"text":"July results"},
+  {"op":"text.delete","target":"<title paragraph id>","field":"text","index":12,"count":4}
+]}
+```
+
 ## Common tasks
 
 | Need | Command and parameters |
@@ -468,6 +484,7 @@ only when it is what the person asked for. Every code the kit reports is on the
 | `slide.small-text` | info | Enlarge the named text and its box |
 | `slide.low-contrast` | info | Change the text colour or its backing |
 | `slide.empty-space` | info | Enlarge the main visual or spread the composition across the available area |
+| `slide.body-underuse` | info | The reported body content spans under 60% of the available height. Enlarge the main visual or spread the body items vertically |
 | `slide.overcrowded` | info | Shorten the visible copy or divide the content across two slides |
 | `slide.repeated-layout` | info | Recompose one of the listed pages around its takeaway |
 | `slide.missing-alt-text` | info | Describe the picture: [`shape.altText`](/kits/slide/commands/shape.altText/) `{ids, onSlide, text}` (or `decorative: true`) |

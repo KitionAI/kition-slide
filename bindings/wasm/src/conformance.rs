@@ -149,6 +149,14 @@ fn fixture(code: &str) -> SlideDocument {
                 run(&mut slides, "slide.new", json!({"layout":"titleAndContent","title":"Findings","body":"Key result"}));
             }
         }
+        "slide.body-underuse" => {
+            run(&mut slides, "slide.new", json!({"layout":"blank"}));
+            run(&mut slides, "textBox.insert", json!({"rect":[48,30,840,50],"text":"Comparison"}));
+            for x in [48, 490] {
+                run(&mut slides, "shape.insert", json!({"preset":"rect","rect":[x,120,400,160]}));
+            }
+            run(&mut slides, "shape.insert", json!({"preset":"rect","rect":[48,480,864,2]}));
+        }
         "slide.empty-space" => {
             run(&mut slides, "slide.new", json!({"layout":"blank"}));
             for y in [40, 100] {

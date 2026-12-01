@@ -645,3 +645,48 @@ fn the_model_in_memory_is_the_saved_files_on_the_corpus_decks() {
     }
     report(&found);
 }
+
+#[test]
+fn slide_insert_inherits_run() {
+    let old = "原来的标题";
+    let new = "为什么是 Kition";
+    let mut doc = SlideDocument::create(NAME, 960, 540).unwrap();
+    doc.execute("theme.set", json!({"name":"Soundings"})).unwrap();
+    doc.execute(
+        "slide.new",
+        json!({"layout":"blank","page":{
+            "component":"comparison","eyebrow":"CONTEXT","title":old,
+            "items":[{"title":"North"},{"title":"South"}]
+        }}),
+    )
+    .unwrap();
+    let paragraph = |objects: &Value, title: &str| {
+        objects["objects"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .find(|(_, object)| object["text"][0]["insert"] == title)
+            .map(|(id, object)| (id.clone(), object["text"].clone()))
+            .unwrap()
+    };
+    let (id, before) = paragraph(&state(&mut doc).unwrap(), old);
+    let style = &before[0]["attributes"];
+    assert_eq!(style["size"], 38);
+    assert_eq!(style["bold"], true);
+    assert_eq!(style["font"], "Inter");
+    assert_eq!(style["fill"]["color"]["base"]["slot"], "tx1");
+    Exchange::new()
+        .batch(
+            &mut doc,
+            &json!({"ops":[
+                {"op":"text.insert","target":id,"field":"text","index":0,"text":new},
+                {"op":"text.delete","target":id,"field":"text","index":new.chars().count(),"count":old.chars().count()}
+            ]}),
+            false,
+        )
+        .unwrap();
+    let expected = json!([{"insert":new,"attributes":style}]);
+    assert_eq!(paragraph(&state(&mut doc).unwrap(), new).1, expected);
+    let mut reopened = SlideDocument::open(NAME, &doc.save(Some(NAME)).unwrap()).unwrap();
+    assert_eq!(paragraph(&state(&mut reopened).unwrap(), new).1, expected);
+}

@@ -53,6 +53,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry("slide.small-text", Severity::Info, "Text is too small for the slide size."),
     entry("slide.low-contrast", Severity::Info, "Text has too little contrast against its backing."),
     entry("slide.empty-space", Severity::Info, "The content occupies a small part of the slide."),
+    entry("slide.body-underuse", Severity::Info, "The content spans too little of the available body height."),
     entry("slide.overcrowded", Severity::Info, "The amount of text is difficult to read during a presentation."),
     entry("slide.card-empty-fill", Severity::Info, "A filled card has substantial unused space below its text."),
     entry("slide.card-centered-body", Severity::Info, "Multiple lines of card text are centered."),
@@ -174,6 +175,11 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
                 .on(Target { slide: Some(number), ..Target::default() }),
             );
         }
+        if let Some(ctx) = &ctx
+            && let Some(diagnostic) = body_use(ctx, &slide.shapes, number)
+        {
+            found.push(diagnostic);
+        }
         composition(pres, index, number, &mut found);
         rendered(pres, index, number, &object, &mut found);
     }
@@ -247,6 +253,70 @@ fn region_checks(ctx: &Ctx, shape: &Shape, x: kition_slide_geom::Xfrm, number: u
     if footer && (field || numeric || shape.ph_type() == Some(kition_slide_model::PhType::SlideNum)) && x.x + last.extent.1 < size.width * 0.88 {
         report("slide.footer-position", "Align the number to the right content margin.");
     }
+}
+
+/// Measure the vertical span of a handmade composition. A page-wide row can be
+/// too shallow even when the bounding box of all slide objects fills the canvas.
+fn body_use(ctx: &Ctx, shapes: &[Shape], number: u32) -> Option<Diagnostic> {
+    use kition_slide_model::PhType;
+
+    const MIN_PERCENT: f64 = 60.;
+    let size = ctx.pres.slide_size;
+    let (w, h) = (size.width, size.height);
+    if w <= 0. || h <= 0. || shapes.iter().any(|s| s.name.starts_with("Page · ")) {
+        return None;
+    }
+    let (mut body_top, mut body_bottom) = (0.0_f64, h);
+    let mut frames = Vec::new();
+    for shape in shapes.iter().filter(|s| !s.hidden) {
+        let x = resolve::xfrm(ctx, shape);
+        let top = x.y.max(0.);
+        let bottom = (x.y + x.h).min(h);
+        let width = (x.x + x.w).min(w) - x.x.max(0.);
+        if width <= 0. || x.y >= h || x.y + x.h <= 0. || (width >= 0.95 * w && bottom - top >= 0.95 * h) {
+            continue;
+        }
+        let ph = shape.ph_type();
+        let has_text = shape.text.as_ref().is_some_and(|b| !b.is_empty());
+        if matches!(shape.kind, ShapeKind::Shape) && (ph.is_some() || shape.text_box) && !has_text {
+            continue;
+        }
+        let header = ph.is_some_and(|p| p.is_title() || matches!(p, PhType::Header | PhType::SubTitle));
+        let footer = ph.is_some_and(PhType::is_footer_kind) && !header;
+        // Ordinary text boxes, bands and horizontal rules often carry no role.
+        let marginal = ph.is_none()
+            && matches!(shape.kind, ShapeKind::Shape | ShapeKind::Connector { .. })
+            && (has_text || bottom - top <= h * 0.02 || width >= w * 0.65);
+        if header || (marginal && top <= h * 0.12 && bottom <= h * 0.24) {
+            body_top = body_top.max(bottom);
+        } else if footer || (marginal && top >= h * 0.82 && bottom - top <= h * 0.12) {
+            body_bottom = body_bottom.min(top);
+        } else if bottom > top && !matches!(shape.kind, ShapeKind::Connector { .. }) {
+            frames.push((top, bottom));
+        }
+    }
+    // Clip to the inferred body after seeing all shapes, independent of z-order.
+    // A lone focal object on a cover or divider can intentionally be small.
+    let (mut first, mut last, mut count) = (body_bottom, body_top, 0);
+    for (top, bottom) in frames {
+        let start = top.max(body_top);
+        let end = bottom.min(body_bottom);
+        if end > start {
+            first = first.min(start);
+            last = last.max(end);
+            count += 1;
+        }
+    }
+    if count < 2 {
+        return None;
+    }
+    let percent = 100. * (last - first) / (body_bottom - body_top);
+    (percent < MIN_PERCENT).then(|| {
+        Diagnostic::new("slide.body-underuse", Severity::Info, format!(
+            "Slide {number} content uses under {MIN_PERCENT}% of the body area ({}% of its height). Enlarge or spread the body content vertically.",
+            percent.floor()
+        )).on(Target { slide: Some(number), ..Target::default() })
+    })
 }
 
 /// Rank composition suggestions below correctness findings. A lone focal object can

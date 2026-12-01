@@ -72,6 +72,10 @@ struct Canvas<'a> {
 }
 
 impl Canvas<'_> {
+    fn panel_geometry(&self, width: f64, height: f64) -> Geom {
+        Geom::Preset { name: "roundRect".into(), adj: vec![100000. * self.radius * self.unit / height.min(width)] }
+    }
+
     fn paragraph(&self, text: &str, size: f64, slot: SchemeSlot, bold: bool, gap: f64) -> Paragraph {
         let fonts = &self.ctx.master.theme.fonts;
         let props = RunProps {
@@ -118,7 +122,7 @@ impl Canvas<'_> {
         let mut h = 50. * self.unit;
         for pass in 0..4 {
             if panel {
-                sh.geom = Geom::Preset { name: "roundRect".into(), adj: vec![100000. * self.radius * self.unit / h.min(w)] };
+                sh.geom = self.panel_geometry(w, h);
             }
             let rect = kition_slide_render::shape_geometry(&sh, w, h).text_rect;
             let opts =
@@ -211,15 +215,16 @@ impl Canvas<'_> {
     fn center_y(&self, top: f64, height: f64) -> Result<f64> {
         Ok(top + self.remaining(top, height)? * 0.5)
     }
-    fn item(&self, item: &Item, n: usize, width: f64) -> Shape {
+    fn item(&self, item: &Item, n: usize, width: f64, large: bool) -> Shape {
         let number = format!("{:02}", n + 1);
         let label = if item.label.trim().is_empty() { &number } else { &item.label };
+        let (label_size, title_size, body_size) = if large { (16., 28., 20.) } else { (15., 25., 18.) };
         let mut paras = vec![
-            self.paragraph(label, 15., Accent1, true, 6.),
-            self.paragraph(&item.title, 25., Tx1, true, if item.body.is_empty() { 0. } else { 6. }),
+            self.paragraph(label, label_size, Accent1, true, 6.),
+            self.paragraph(&item.title, title_size, Tx1, true, if item.body.is_empty() { 0. } else { 6. }),
         ];
         if !item.body.is_empty() {
-            paras.push(self.paragraph(&item.body, 18., Accent3, false, 0.));
+            paras.push(self.paragraph(&item.body, body_size, Accent3, false, 0.));
         }
         self.block("Item", width, paras, true)
     }
@@ -239,8 +244,8 @@ impl Canvas<'_> {
         let title = self.header(p, width - w - 42., 52.);
         let left = self.center_y(38., self.height_of(&title))?;
         self.place(title, self.margin, left);
-        let first = self.item(&p.items[0], 0, w);
-        let second = self.item(&p.items[1], 1, w);
+        let first = self.item(&p.items[0], 0, w, false);
+        let second = self.item(&p.items[1], 1, w, false);
         let first_h = self.height_of(&first);
         let y = self.center_y(38., first_h + 32. + self.height_of(&second))?;
         let x = self.margin + width - w;
@@ -255,20 +260,35 @@ impl Canvas<'_> {
         let cols = if !flow && p.items.len() == 4 { 2 } else { p.items.len() };
         let gap = if flow || compare { 42. } else { 18. };
         let w = (width - gap * (cols - 1) as f64) / cols as f64;
-        let cards: Vec<_> = p.items.iter().enumerate().map(|(i, item)| self.item(item, i, w)).collect();
-        let heights: Vec<_> = cards.chunks(cols).map(|row| row.iter().map(|s| self.height_of(s)).fold(0., f64::max)).collect();
-        let total = heights.iter().sum::<f64>() + 16. * (heights.len() - 1) as f64;
-        self.remaining(top, total)?;
+        let measure = |large| {
+            let cards: Vec<_> = p.items.iter().enumerate().map(|(i, item)| self.item(item, i, w, large)).collect();
+            let heights: Vec<_> = cards.chunks(cols).map(|row| row.iter().map(|s| self.height_of(s)).fold(0., f64::max)).collect();
+            let total = heights.iter().sum::<f64>() + 16. * (heights.len() - 1) as f64;
+            (cards, heights, total)
+        };
+        let available = self.remaining(top, 0.)?;
+        let (mut cards, mut heights, mut total) = measure(true);
+        if total > available {
+            (cards, heights, total) = measure(false);
+        }
+        let extra_per_row = self.remaining(top, total)? / heights.len() as f64;
         let mut y = top;
         if compare {
-            self.rule(self.width / 2., y, 1.5, total, Accent2);
+            self.rule(self.width / 2., y, 1.5, available, Accent2);
         }
         let mut previous = None;
         for (i, mut card) in cards.into_iter().enumerate() {
             let col = i % cols;
-            let h = heights[i / cols];
+            let h = heights[i / cols] + extra_per_row;
+            // Keep the label at its measured top inset. Use editable paragraph spacing
+            // to bring the last paragraph down to the matching bottom inset.
+            let extra = (h - self.height_of(&card)) * self.unit;
+            if let Some(last) = card.text.as_mut().and_then(|text| text.paragraphs.last_mut()) {
+                last.props.space_before = Some(Spacing::Pts(extra));
+            }
             if let Some(f) = card.xfrm.as_mut() {
                 f.h = h * self.unit;
+                card.geom = self.panel_geometry(f.w, f.h);
             }
             let id = self.place(card, self.margin + col as f64 * (w + gap), y);
             if flow && let Some(last) = previous {
@@ -364,7 +384,7 @@ impl Canvas<'_> {
                 let mut text_width = if closing { width } else { width - 44. };
                 if let Some(item) = p.items.first() {
                     let card_width = width * 0.42;
-                    let card = self.item(item, 0, card_width);
+                    let card = self.item(item, 0, card_width, false);
                     let y = self.center_y(34., self.height_of(&card))?;
                     self.place(card, self.margin + width - card_width, y);
                     text_width -= card_width + 42.;
@@ -434,6 +454,55 @@ mod tests {
     use super::*;
     use kition_slide_model::defaults;
     use serde_json::json;
+
+    #[test]
+    fn component_body_fill() {
+        let mut doc = defaults::new_slide_file(None);
+        let layout_id = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
+        for (component, count) in [("flow", 4), ("flow", 3), ("cards", 3), ("cards", 4), ("comparison", 2)] {
+            let items = vec![json!({"title":"Observe","body":"Read the tide."}); count];
+            let page = json!({"component":component,"title":"Field study","items":items});
+            let shapes = compose(&mut doc, layout_id, &page, 0).unwrap();
+            let cards: Vec<_> = shapes.iter().filter(|s| s.name == "Item").collect();
+            assert_eq!(cards.len(), count);
+            let first = cards[0].xfrm.unwrap();
+            let last = cards[count - 1].xfrm.unwrap();
+            let footer = shapes.iter().rfind(|s| s.name == "Rule").unwrap().xfrm.unwrap();
+            let gap = footer.y - (last.y + last.h);
+            assert!(gap > 0. && gap <= 0.10 * (footer.y - first.y), "{component}({count}) footer gap {gap}");
+            for card in cards {
+                let text = card.text.as_ref().unwrap();
+                let frame = card.xfrm.unwrap();
+                let rect = kition_slide_render::shape_geometry(card, frame.w, frame.h).text_rect;
+                let (master, layout) = doc.layout(layout_id).unwrap();
+                let opts =
+                    kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
+                let measured = kition_slide_text::layout(&Ctx::for_layout(&doc, master, layout), card, text, &opts);
+                let label_top = measured.lines.first().unwrap().top;
+                let body_bottom = measured.lines.last().unwrap().bottom;
+                assert!(label_top >= 12. && label_top < frame.h * 0.2);
+                assert!(body_bottom > frame.h * 0.75 && body_bottom <= frame.h - 12.);
+                assert!(text.paragraphs[1].runs[0].props.size.unwrap() > 25.);
+                assert!(text.paragraphs[2].runs[0].props.size.unwrap() > 18.);
+            }
+        }
+    }
+
+    #[test]
+    fn component_body_fill_keeps_dense_copy_at_the_fitted_size() {
+        let mut doc = defaults::new_slide_file(None);
+        let layout = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
+        let mut items = vec![json!({"title":"Observe","body":"Read the tide."}); 4];
+        items[0]["body"] = json!("Pier ".repeat(50));
+        let mut page = json!({"component":"flow","title":"Field study","items":items});
+        let shapes = compose(&mut doc, layout, &page, 0).unwrap();
+        for card in shapes.iter().filter(|s| s.name == "Item") {
+            let body = &card.text.as_ref().unwrap().paragraphs[2];
+            assert_eq!(body.runs[0].props.size, Some(18.));
+        }
+        page["items"][0]["body"] = json!("Pier ".repeat(200));
+        assert!(compose(&mut doc, layout, &page, 0).is_err());
+    }
 
     #[test]
     fn component_spacing_keeps_a_wrapped_cjk_card_readable() {

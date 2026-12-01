@@ -66,6 +66,12 @@
     "summary": "The content occupies a small part of the slide."
   },
   {
+    "code": "slide.body-underuse",
+    "fixture": "check-body-underuse.kslide",
+    "severity": "info",
+    "summary": "The content spans too little of the available body height."
+  },
+  {
     "code": "slide.overcrowded",
     "fixture": "check-overcrowded.kslide",
     "severity": "info",

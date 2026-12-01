@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-handmade-body-use
+feature: slide.agent.design
+intent: >-
+  Report measured body use on a handmade slide whose comparison ends halfway down
+  the page, even with a full background, heading, footer rule and page number.
+layer: gate
+source:
+  kind: probe
+  from: a DeepSeek Harness real-model run (2026-12-01)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      filter: handmade_body_use
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-01"
+timeout_s: 60

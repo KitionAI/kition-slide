@@ -73,7 +73,7 @@ features:
     priority: P1
     status: has
     commands: [theme.set, slide.layout, slide.new]
-    cases: [slide.agent.components/editable-pages, regressions/issue-card-composition, regressions/issue-component-spacing]
+    cases: [slide.agent.components/editable-pages, regressions/issue-card-composition, regressions/issue-component-spacing, regressions/issue-component-body-fill]
     since: "2026-12-01"
   - id: slide.agent.design
     title: An agent is told what a designer would change on a slide, with the commands that change it
@@ -81,7 +81,7 @@ features:
     priority: P1
     status: has
     requirements: [AX13]
-    cases: [slide.agent.design/plain-slide, slide.agent.design/check-composition]
+    cases: [slide.agent.design/plain-slide, slide.agent.design/check-composition, regressions/issue-handmade-body-use]
     since: "2026-11-17"
   - id: slide.agent.recover
     title: An agent fixes what the check reports
@@ -335,7 +335,7 @@ features:
     paths: [crates/engine/engine/src/cmd/text.rs, crates/engine/engine/src/keys.rs, crates/engine/engine/src/tools.rs, crates/engine/engine/src/tools/table.rs, web/tests/hand/first-ten-minutes.mjs, web/tests/hand/text.mjs]
     target: "PowerPoint"
     gap: "Save and reopen as .kslide and .pptx is proven by command for setting a shape's text; the feature's other commands are covered by engine tests only. In the editor, clicking into text, typing, selecting, deleting and leaving it are done by hand in the browser tests (web/tests/hand/first-ten-minutes.mjs, text.mjs, undo.mjs); the gaps of text by hand are those of slide.editor.text-keys (no Ctrl+Enter to the next placeholder)."
-    cases: [slide.text.edit/save-reopen, slide.text.edit/by-hand]
+    cases: [slide.text.edit/save-reopen, slide.text.edit/by-hand, regressions/issue-slide-insert-inherits-run]
     since: "2026-11-17"
   - id: slide.format.character
     title: "Character formatting: font, size, colour, highlight, case, spacing and text effects"

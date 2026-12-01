@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-component-body-fill
+feature: slide.agent.components
+intent: >-
+  Cards, flows and comparisons use the space between heading and footer, with larger
+  type and balanced text placement when the copy fits.
+layer: gate
+source:
+  kind: probe
+  from: a DeepSeek Harness real-model run (2026-12-01)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      filter: component_body_fill
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-01"
+timeout_s: 60

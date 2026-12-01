@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-slide-insert-inherits-run
+feature: slide.text.edit
+intent: Replacing a formatted title paragraph through an object-model batch preserves the adjacent run's style through PPTX save and reopen.
+layer: gate
+source:
+  kind: probe
+  from: a DeepSeek Harness real-model run (2026-12-01)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: saved
+      filter: slide_insert_inherits_run
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-01"
+timeout_s: 120
