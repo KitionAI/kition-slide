@@ -438,8 +438,9 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             holds.placed(ROOT);
         }
         "file.properties" => {
-            for key in ["title", "subject", "author", "keywords", "comments", "category", "company"] {
-                if params.get(key).is_some_and(Value::is_string) {
+            // Without `set` it only reads; with it, the metadata fields it names are replaced.
+            for (key, value) in params.get("set").and_then(Value::as_object).into_iter().flatten() {
+                if value.is_string() && cmd::file::METADATA.contains(&key.as_str()) {
                     holds.read_owned(ROOT, [format!("props.doc.{key}")]);
                 }
             }
@@ -814,24 +815,50 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
         | "animation.painterApply"
         | "animation.move" => animations(doc, state, command, params, &mut holds)?,
         "comment.add" => {
-            let slide_at = index(params, "slide");
-            let (on, addressed, shapes, named) = named_shapes(doc, state, params, &["id"])?;
-            let at = slide_at.unwrap_or(on);
+            // The anchor: the slide `anchor.page` (else the one its shapes' tool ids name, else
+            // the current one) and its shape `anchor.ids`; without an anchor, the first selected shape.
+            let given = params.get("anchor").is_some_and(Value::is_object);
+            let (page, ids) = crate::comment_anchor(params);
+            let (on, _, shapes, named) = named_shapes(doc, state, &json!({ "ids": ids }), &["ids"])?;
+            // A shape named by its number on the slide `page` names is addressed there.
+            let addressed =
+                page.is_some() && ids.as_array().into_iter().flatten().any(|id| id.is_u64() || id.as_str().is_some_and(|t| t.parse::<u64>().is_ok()));
+            let at = page.unwrap_or(on);
             if let Some(slide) = deck.slides.get(at) {
                 holds.read(&slide_id(slide), &[]);
-                if slide_at.is_some() || addressed {
+                if page.is_some() {
                     holds.placed(&slide_id(slide));
                 }
-                // The anchor: `id`, else (no `slide`) the first selected shape.
-                let anchor = if named || slide_at.is_none() { shapes.first().copied() } else { None };
-                // cmd/review.rs:155-175 stores only the anchor identity. Its content and stack
+                let anchor = if named || !given { shapes.first().copied() } else { None };
+                // cmd/review.rs (`add`) stores only the anchor identity. Its content and stack
                 // position do not determine the comment; an addressed slide/shape still holds place.
                 if let Some(shape) = anchor.and_then(|id| kition_slide_model::find_shape(&slide.shapes, id)) {
                     acted_on(shape, addressed, &mut holds);
                 }
             }
         }
-        "comment.reply" | "comment.delete" | "comment.resolve" => comments(state, command, params, &mut holds),
+        "comment.move" => {
+            comments(state, command, params, &mut holds);
+            // The new place, as comment.add reads it; without `page` the thread's own slide.
+            let (page, ids) = crate::comment_anchor(params);
+            let (on, _, shapes, _) = named_shapes(doc, state, &json!({ "ids": ids }), &["ids"])?;
+            let own = params
+                .get("id")
+                .and_then(Value::as_str)
+                .and_then(|id| deck.slides.iter().position(|slide| slide.comments.iter().any(|comment| comment.id == id)));
+            let named = !ids.is_null();
+            let at = page.or(named.then_some(on)).or(own);
+            if let Some(slide) = at.and_then(|at| deck.slides.get(at)) {
+                holds.read(&slide_id(slide), &[]);
+                if page.is_some() {
+                    holds.placed(&slide_id(slide));
+                }
+                if let Some(shape) = shapes.first().filter(|_| named).and_then(|id| kition_slide_model::find_shape(&slide.shapes, *id)) {
+                    acted_on(shape, false, &mut holds);
+                }
+            }
+        }
+        "comment.reply" | "comment.edit" | "comment.delete" | "comment.resolve" => comments(state, command, params, &mut holds),
         "show.setup" => {
             // cmd/review.rs:425-450 replaces these members separately. The returned show
             // object is receipt data; unrelated settings do not determine the stored result.
@@ -1107,49 +1134,37 @@ fn animations(doc: &SlideDocument, state: &DocState, command: &str, params: &Val
 fn comments(state: &DocState, command: &str, params: &Value, holds: &mut Holds) {
     let deck = &state.doc;
     let field: &[&str] = match command {
-        "comment.delete" => &["comments"],
+        "comment.delete" | "comment.edit" => &["comments"],
         "comment.resolve" => &["resolved"],
+        "comment.move" => &["anchor"],
         _ => &[],
     };
-    let thread = params.get("thread").and_then(Value::as_str);
+    let thread = params.get("id").and_then(Value::as_str);
     if let Some(thread) = thread.filter(|id| deck.slides.iter().any(|slide| slide.comments.iter().any(|comment| comment.id == *id))) {
         holds.read(thread, field);
         return;
     }
-    let place = match thread {
-        Some(id) => id
-            .strip_prefix('@')
-            .and_then(|rest| rest.split_once(':'))
-            .and_then(|(slide, at)| Some((slide.parse::<usize>().ok()?, at.parse::<usize>().ok()?))),
-        None => index(params, "index").map(|at| (state.selection.slide, at)),
-    };
+    let place = thread
+        .and_then(|id| id.strip_prefix('@'))
+        .and_then(|rest| rest.split_once(':'))
+        .and_then(|(slide, at)| Some((slide.parse::<usize>().ok()?, at.parse::<usize>().ok()?)));
     if let Some((si, at)) = place {
         let Some(slide) = deck.slides.get(si) else { return };
         // The ordinal names whichever thread is there: hold the slot, then the thread it names.
         holds.read_owned(ROOT, [format!("~commentOrder.slide:{}.{at}", slide.id.0)]);
-        if thread.is_some() {
-            holds.read(&slide_id(slide), &[]);
-            holds.placed(&slide_id(slide));
-        }
+        holds.read(&slide_id(slide), &[]);
+        holds.placed(&slide_id(slide));
         if let Some(comment) = slide.comments.get(at) {
             holds.read(&comment.id, field);
         }
         return;
     }
-    if command != "comment.delete" {
-        return;
-    }
-    if params.get("all") == Some(&json!(true)) {
+    if command == "comment.delete" && thread.is_none() && params.get("all") == Some(&json!(true)) {
         holds.read(ROOT, &["~commentOrder", "~slideOrder"]);
         for slide in deck.slides.iter() {
             for comment in &slide.comments {
                 holds.read(&comment.id, field);
             }
-        }
-    } else if let Some(slide) = deck.slides.get(state.selection.slide) {
-        holds.read_owned(ROOT, [format!("~commentOrder.slide:{}", slide.id.0)]);
-        for comment in &slide.comments {
-            holds.read(&comment.id, field);
         }
     }
 }

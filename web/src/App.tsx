@@ -5,7 +5,11 @@ import {
   KitEditorProvider,
   EditorFrame,
   createKitStrings,
+  fileTab,
   useEngineTools,
+  type CommentAnchor,
+  type CommentsOptions,
+  type ExportOptions,
   type FrameTab,
   type HostConnection,
   type KitCanvasHandle,
@@ -36,8 +40,6 @@ import { PictureFormatTab as PlainPictureFormatTab, ShapeFormatTab as PlainShape
 import { ChartTab as PlainChartTab } from './ribbon/ChartTab'
 import { MoreCommands as PlainMoreCommands } from './ribbon/MoreCommands'
 import { RIBBON_MENUS } from './ribbon/menus'
-import { FileTab } from './ribbon/FileTab'
-import { ExportDialog } from './ExportDialog'
 import { useEngineBackdrop } from './backdrop'
 import { focusEditor, returnKeyboardLater, takeKeyboardOnOpen, useKeyboardFallback } from './focus'
 import { slideKeys, usePopupEscape } from './editorKeys'
@@ -46,8 +48,7 @@ import { LinkDialog } from './LinkDialog'
 import { GridDialog } from './GridDialog'
 import { TableDialog } from './ribbon/TableGrid'
 import { useEngineSnapping } from './gridSettings'
-import { ZoomBox } from './ZoomBox'
-import { steppedCanvas } from './zoom'
+import { MAX_ZOOM, MIN_ZOOM, fitSlide, steppedCanvas } from './zoom'
 import { useSystemClipboard } from './clipboard'
 import { SlideContextMenu, type OpenMenu } from './ContextMenu'
 import type { ContextTarget } from './contextMenus'
@@ -78,6 +79,18 @@ const ChartTab = memo(PlainChartTab)
 const MoreCommands = memo(PlainMoreCommands)
 
 const HOST_TOOLS = { hand: HAND_TOOL }
+
+/** The kit's names of `file.export`'s fields (their parameters' own names otherwise). */
+const EXPORT_FIELD_LABELS: Record<string, string> = {
+  layout: 'exportLayout',
+  perPage: 'exportPerPage',
+  includeHidden: 'exportIncludeHidden',
+  textLayer: 'exportTextLayer',
+  frame: 'exportFrame',
+  dpi: 'exportDpi',
+  quality: 'exportQuality',
+  scale: 'exportScale',
+}
 
 /** Escape alone, the key that cancels. */
 const plainEscape = (event: { key: string; shiftKey: boolean; altKey: boolean; metaKey: boolean; ctrlKey: boolean }) =>
@@ -111,14 +124,10 @@ export function App({ host }: { host: HostConnection }) {
   return <SlidesProvider host={host} t={t}>{(slides) => <Editor slides={slides} />}</SlidesProvider>
 }
 
+/** The status bar's zoom (CM-S2): 10%–400%, − and + to the next multiple of 10% (zoom.ts). */
+const ZOOM_CONTROL = { min: MIN_ZOOM, max: MAX_ZOOM, step: 'tens', testIds: { out: 'slides-zoom-out', in: 'slides-zoom-in' } } as const
+
 function Editor({ slides }: { slides: Slides }) {
-  // Slide's comment.list lists raw comments on one slide. The shared frame expects
-  // KitCommon threads, which Slide displays through its own comment.threads pane.
-  const frameCommands = useMemo(() => {
-    const commands = new Map(slides.byId)
-    commands.delete('comment.list')
-    return commands
-  }, [slides.byId])
   const { session, t, view } = slides
   const { doc, change, state } = session
   const canvas = useRef<KitCanvasHandle>(null)
@@ -159,7 +168,6 @@ function Editor({ slides }: { slides: Slides }) {
     lastWanted.current = wanted
     setTab(wanted ?? ownTab.current)
   }, [wanted])
-  const [exporting, setExporting] = useState(false)
   // The slide's context menu: open while set. Closing it gives the slide the
   // keyboard again, the text being edited first.
   const [menu, setMenu] = useState<OpenMenu | null>(null)
@@ -206,9 +214,51 @@ function Editor({ slides }: { slides: Slides }) {
   )
   const contextual = (id: string) => more(id, <ContextTab menu={RIBBON_MENUS[id][0]} extra={RIBBON_MENUS[id].slice(1)} />)
   const kinds = state?.selectedKinds ?? []
+  const slideCount = state?.slides ?? 1
+  const currentSlide = state?.current ?? 0
+  // File › Export… (CM-F8): the whole deck, the current slide, or a range of slides, for the
+  // formats that hold slides; a .pptx and an outline are the whole deck.
+  const exportOptions = useMemo<ExportOptions>(() => {
+    const slideFormats = ['pdf', 'png', 'jpg']
+    return {
+      scopes: [
+        // PDF holds every slide by itself; pictures are one file per slide.
+        { id: 'all', label: t('exportAll'), formats: slideFormats, params: (): Record<string, unknown> => (slideCount > 1 ? { pages: `1-${slideCount}` } : { pages: '1' }) },
+        { id: 'current', label: t('exportCurrent', { slide: currentSlide + 1 }), formats: slideFormats, params: () => ({ pages: String(currentSlide + 1) }) },
+        { id: 'range', label: t('exportRange'), formats: slideFormats, range: true },
+      ],
+      formatLabels: { jpg: 'JPEG', txt: t('exportOutline') },
+      fields: (value, _scope, made) =>
+        made
+          // Slides per page is a handout's.
+          .filter((field) => field.name !== 'perPage' || value.layout === 'handouts')
+          .map((field) => (EXPORT_FIELD_LABELS[field.name] ? { ...field, label: t(EXPORT_FIELD_LABELS[field.name]) } : field))
+          .map((field) => (field.name === 'layout' && field.kind === 'choice' ? { ...field, options: field.options?.map((option) => ({ ...option, label: t(`exportLayout.${option.value}`) })) } : field)),
+    }
+  }, [t, slideCount, currentSlide])
+  // Comments (CM-C): a new thread goes on the selected shapes, else the point last pressed on the
+  // slide, else the slide; a host that keeps threads gets the anchor `comment.anchor` makes.
+  const { facts, commentPoint, hostComments, hostAnchor } = slides
+  const commentOptions = useMemo<CommentsOptions>(
+    () => ({
+      selectionAnchor: (): CommentAnchor | null | Promise<CommentAnchor | null> => {
+        if (hostComments) return hostAnchor()
+        const shapes = facts.selection?.shapes ?? []
+        const point = !shapes.length && commentPoint.current?.slide === currentSlide ? commentPoint.current : null
+        return {
+          ...(shapes.length ? { ids: shapes.map(String) } : {}),
+          page: String(currentSlide),
+          ...(point ? { point: { x: Math.round(point.x), y: Math.round(point.y) } } : {}),
+          label: t(shapes.length ? 'comments.onShape' : 'comments.onSlide', { slide: currentSlide + 1 }),
+        }
+      },
+      markerVariant: () => 'pin',
+    }),
+    [commentPoint, currentSlide, facts.selection, hostAnchor, hostComments, t],
+  )
   const tabs: FrameTab[] = [
-    // File: Export (the host keeps Save, Open, and Close).
-    { id: 'file', label: t('tab.file'), view: true, ribbon: <FileTab onExport={() => setExporting(true)} /> },
+    // File: Save a Copy…, Export…, Print…, Properties… (the host keeps Save, Open, and Close).
+    fileTab(slides),
     { id: 'home', label: t('tab.home'), ribbon: more('home', <HomeTab />) },
     { id: 'insert', label: t('tab.insert'), ribbon: more('insert', <InsertTab />) },
     { id: 'draw', label: t('tab.draw'), ribbon: more('draw', <DrawTab />) },
@@ -235,12 +285,17 @@ function Editor({ slides }: { slides: Slides }) {
 
   return (
     <div className="slides-editor" data-dark={view.dark}>
-    <KitEditorProvider editor={{ ...slides, byId: frameCommands }} tools={tools}>
+    <KitEditorProvider editor={slides} tools={tools}>
       <EditorFrame
         tabs={tabs}
         tab={activeTab}
         onTab={chooseTab}
         canvas={zoomCanvas}
+        zoom={doc ? zoom : null}
+        onFit={() => canvas.current && fitSlide(canvas.current, state?.area)}
+        zoomControl={ZOOM_CONTROL}
+        exportOptions={exportOptions}
+        commentOptions={commentOptions}
         onKeyDown={keys.afterTool}
         status={
           <>
@@ -258,7 +313,6 @@ function Editor({ slides }: { slides: Slides }) {
             <Button variant="ghost" aria-pressed={view.notesOpen} onClick={() => view.setNotesOpen((open) => !open)}>
               {t('notes')}
             </Button>
-            {doc ? <ZoomBox canvas={zoomCanvas} zoom={zoom} /> : null}
           </>
         }
         sidebar={view.mode !== 'sorter' ? ((state?.target.kind ?? 'slides') !== 'slides' ? <MasterPanel /> : <SlidesPanel />) : null}
@@ -272,7 +326,6 @@ function Editor({ slides }: { slides: Slides }) {
             </>}
           </div>
         </div>
-        {exporting ? <ExportDialog onClose={() => setExporting(false)} /> : null}
         {slides.linking ? <LinkDialog onClose={() => slides.setLinking(false)} /> : null}
         {view.gridDialog ? <GridDialog onClose={() => view.setGridDialog(false)} /> : null}
         {view.tableDialog ? <TableDialog onClose={() => view.setTableDialog(false)} /> : null}

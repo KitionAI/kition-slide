@@ -224,8 +224,17 @@ fn the_catalog_flags_as_mutating_exactly_what_changes_the_slide_file() {
     for id in ["slide.new", "shape.insert", "edit.undo", "edit.redo", "file.new", "file.open", "file.revert", "file.save"] {
         assert!(mutates(id), "{id} changes the slide");
     }
-    for id in ["slide.next", "edit.selectAll", "edit.copy", "view.slideMaster", "file.export", "file.exportBytes", "file.saveBytes", "show.fromStart"]
-    {
+    for id in [
+        "slide.next",
+        "edit.selectAll",
+        "edit.copy",
+        "view.slideMaster",
+        "file.export",
+        "file.saveCopy",
+        "file.print",
+        "file.saveBytes",
+        "show.fromStart",
+    ] {
         assert!(!mutates(id), "{id} does not change the slide");
     }
 }
@@ -313,7 +322,7 @@ fn on_slide_names_the_slide_the_ids_are_on() {
     };
     assert!(has("text.set"), "a single shape `id` too");
     assert!(!has("slide.delete"), "slide ids are not on a slide");
-    let comment = commands.iter().find(|command| command.id == "comment.add").and_then(|command| command.params.clone()).unwrap();
+    let comment = commands.iter().find(|command| command.id == "shape.inspect").and_then(|command| command.params.clone()).unwrap();
     let arrow = comment.find('→').unwrap_or(comment.len());
     assert!(comment[..arrow].contains("onSlide"), "onSlide is a parameter, not part of the result: {comment}");
 }

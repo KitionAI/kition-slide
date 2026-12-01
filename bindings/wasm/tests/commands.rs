@@ -22,6 +22,7 @@ fn sample_params(id: &str) -> Value {
         "shape.sites" | "text.get" | "shape.inspect" => json!({ "id": 260 }),
         "text.edit" => json!({ "id": 260 }),
         "media.seek" => json!({ "ms": 0 }),
+        "file.export" => json!({ "format": "pdf" }),
         _ => json!({}),
     }
 }
@@ -50,7 +51,13 @@ fn read_commands_answer_what_they_declare() {
         let mut doc = sample();
         // Commands that act on the selection find the sample's text box selected.
         doc.execute("edit.select", json!({ "ids": [260] })).unwrap();
-        let answer = doc.execute(&command.id, sample_params(&command.id)).unwrap_or_else(|error| panic!("{}: {error}", command.id));
+        let mut params = sample_params(&command.id);
+        // comment.goto shows a thread: the sample gets one.
+        if command.id == "comment.goto" {
+            let added = doc.execute("comment.add", json!({ "body": "Look here" })).unwrap();
+            params = json!({ "id": added["id"] });
+        }
+        let answer = doc.execute(&command.id, params).unwrap_or_else(|error| panic!("{}: {error}", command.id));
         let schema = json!({ "answer": output });
         let answer = serde_json::Map::from_iter([("answer".to_owned(), answer)]);
         if let Err(error) = kition_kit::schema::check_params(&schema, &answer) {

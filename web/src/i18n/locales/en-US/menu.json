@@ -1,10 +1,6 @@
 {
   "cm.label": "Context menu",
-  "cm.copy": "Copy",
-  "cm.cut": "Cut",
-  "cm.paste": "Paste",
   "cm.pasteText": "Paste Text Only",
-  "cm.delete": "Delete",
   "cm.group": "Group",
   "cm.ungroup": "Ungroup",
   "cm.bringToFront": "Bring to Front",

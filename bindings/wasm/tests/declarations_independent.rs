@@ -75,7 +75,8 @@ fn declarations_match_independent_handler_readings() {
         let schema = command.schema.as_ref().unwrap();
         // Project handler aliases onto the published interface. `onSlide` belongs to the
         // call wrapper, whose resolution is recorded once in the shape family's preamble.
-        let has = |name: &str| schema.get(name).is_some();
+        // A nested member (`anchor.ids`) is there when its top-level parameter is.
+        let has = |name: &str| schema.get(name.split('.').next().unwrap_or(name)).is_some();
         let names: Vec<_> = row.targets.into_iter().chain(row.objects.iter().copied()).filter(|name| has(name)).collect();
         let target = if row.targets.is_some() { ["ids", "id"].into_iter().find(|name| names.contains(name)) } else { None };
         let objects = sorted(names.into_iter().filter(|name| Some(*name) != target));
@@ -124,7 +125,7 @@ fn every_write_rests_on_what_its_handler_reads() {
         );
         std::fs::write(path, report).unwrap();
     }
-    assert_eq!(writes, 193, "the write commands read");
+    assert_eq!(writes, 195, "the write commands read");
     assert!(lines.iter().all(|line| !line.ends_with("a write command with no reading")), "{}", lines.join("\n"));
     assert_eq!(differing.len(), DIFFERING_FLOOR, "{} of {writes} commands differ (floor {DIFFERING_FLOOR}):\n{}", differing.len(), lines.join("\n"));
 }

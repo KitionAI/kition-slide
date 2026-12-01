@@ -276,7 +276,7 @@ pub const EDITOR_STATE: &[&str] = &["/slide", "/selection", "/selectedKinds", "/
 
 /// `file` commands that only produce bytes or files from the slide, leaving it as it is.
 const FILE_OUTPUTS: &[&str] =
-    &["file.saveBytes", "file.render", "file.export", "file.exportBytes", "file.saveTemplate", "file.recovery.list", "file.inspect"];
+    &["file.saveBytes", "file.render", "file.export", "file.saveCopy", "file.print", "file.saveTemplate", "file.recovery.list", "file.inspect"];
 
 /// Whether running a command changes the slide (the catalog's `mutates`): its edits (the
 /// engine's undoable commands), undo and redo, and the `file` commands that replace, reload, close,
@@ -669,12 +669,22 @@ impl SlideDocument {
         let mut local = params.clone();
         let implied = self.session.take_tool_ids(&mut local).ok().flatten();
         let index = |key: &str| params.get(key).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
-        let on = (command == "comment.add")
-            .then(|| index("slide"))
-            .flatten()
+        // comment.add names its shapes in `anchor.ids`, on the slide `anchor.page`.
+        let anchor = (command == "comment.add").then(|| comment_anchor(params));
+        let implied = match &anchor {
+            Some((_, ids)) => self.session.take_tool_ids(&mut json!({ "ids": ids })).ok().flatten(),
+            None => implied,
+        };
+        let on = anchor
+            .as_ref()
+            .and_then(|(page, _)| *page)
             .or(implied)
             .or_else(|| index(ON_SLIDE).and_then(|n| n.checked_sub(1)))
             .unwrap_or_else(|| self.current_slide());
+        let params = &match anchor {
+            Some((_, ids)) => json!({ "ids": ids }),
+            None => params.clone(),
+        };
         let mut addresses = Vec::new();
         for key in ["id", "ids", "from", "to", "trigger"] {
             let shape = (!command.starts_with("slide.") && matches!(key, "id" | "ids"))
@@ -1750,7 +1760,7 @@ impl KitDocument for SlideDocument {
         }
         // Shape numbers are local to a slide, whereas the guard's ids are composite.
         // State that mapping even for a deleted shape: its old id is in the journal.
-        let comment_slide = (command == "comment.add").then(|| index("slide")).flatten();
+        let comment_slide = (command == "comment.add").then(|| comment_anchor(params).0).flatten();
         let mut local = params.clone();
         let implied = self.session.take_tool_ids(&mut local).map_err(command_failure)?;
         let on = comment_slide.or(implied).or_else(|| index(ON_SLIDE).and_then(|n| n.checked_sub(1))).unwrap_or_else(|| self.current_slide());
@@ -1828,13 +1838,7 @@ impl KitDocument for SlideDocument {
             return Ok(Some(found));
         }
         match command {
-            "comment.reply"
-            | "comment.delete"
-            | "comment.resolve"
-            | "master.renameLayout"
-            | "master.deleteLayout"
-            | "show.customShow"
-            | "drawing.erase" => {}
+            "master.renameLayout" | "master.deleteLayout" | "show.customShow" | "drawing.erase" => {}
             "section.add" => {
                 let at = index("at").unwrap_or_else(|| self.current_slide()).min(count.saturating_sub(1));
                 // A section starts at the boundary before this slide. A source-item window
@@ -2110,6 +2114,9 @@ impl KitDocument for SlideDocument {
             .iter()
             .map(|spec| {
                 let mut command = KitCommand {
+                    // KitCommon's commands have hand-written schemas (KHP A6a); the others' come
+                    // from their notation (`with_kit_schema`).
+                    schema: described::schema(spec.id),
                     id: spec.id.to_owned(),
                     title: spec.label.trim_end_matches('…').to_owned(),
                     menu: (!spec.menu.is_empty()).then(|| spec.menu.iter().map(|part| (*part).to_owned()).collect()),
@@ -2173,6 +2180,12 @@ impl KitDocument for SlideDocument {
         if let Ok(state) = self.session.doc_mut() {
             state.saved_doc = state.doc.clone();
         }
+    }
+
+    /// The files `file.export` made without `path` (several pictures), as its `outputs` named
+    /// them (engine contract E16).
+    fn take_output(&mut self, id: &str, max: Option<usize>) -> Result<Vec<u8>, String> {
+        self.session.take_output(id, max)
     }
 }
 
@@ -2632,11 +2645,21 @@ fn call_slide(part: &Value) -> Result<CallSlide, String> {
 /// The parameter naming the slide a command's `ids` are on ([`SlideDocument::run_named`]).
 pub(crate) const ON_SLIDE: &str = "onSlide";
 
+/// `comment.add`'s anchor as the guard reads it: the slide `anchor.page` names (its index from 0)
+/// and the shape ids `anchor.ids` lists (`null` without them).
+pub(crate) fn comment_anchor(params: &Value) -> (Option<usize>, Value) {
+    let anchor = params.get("anchor").filter(|anchor| anchor.is_object());
+    let page = anchor.and_then(|anchor| anchor.get("page")).and_then(Value::as_str).and_then(|text| text.trim().parse::<usize>().ok());
+    let ids = anchor.and_then(|anchor| anchor.get("ids")).filter(|ids| !ids.is_null()).cloned().unwrap_or(Value::Null);
+    (page, ids)
+}
+
 /// A command's parameter notation with `onSlide` added when it names shapes by `ids` or `id`
-/// (slide, master and file commands address slides, layouts and files, not shapes).
+/// (slide, master, file, comment and view commands address slides, layouts, files and comment
+/// threads, not shapes).
 fn on_slide_param(command: &str, params: &str) -> String {
     let names_shapes = params.contains("ids") || ["{id", ", id"].iter().any(|start| params.contains(start));
-    let other_kind = ["slide.", "master.", "file."].iter().any(|group| command.starts_with(group));
+    let other_kind = ["slide.", "master.", "file.", "comment.", "view."].iter().any(|group| command.starts_with(group));
     if !names_shapes || other_kind || params.contains(ON_SLIDE) {
         return params.to_owned();
     }

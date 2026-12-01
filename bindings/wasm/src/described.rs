@@ -20,7 +20,6 @@ pub const NO_OUTPUT: &[(&str, &str)] = &[
     ("media.toggle", "changes the editor's selection, mode or view and answers nothing to read"),
     ("media.stop", "changes the editor's selection, mode or view and answers nothing to read"),
     ("media.seek", "changes the editor's selection, mode or view and answers nothing to read"),
-    ("file.export", "writes the file it names and answers nothing to read"),
 ];
 
 pub fn describe(id: &str) -> &'static str {
@@ -33,16 +32,21 @@ pub fn describe(id: &str) -> &'static str {
         "file.saveTemplate" => "Saves the presentation's theme, masters and layouts as a template file at `path`.",
         "file.saveBytes" => "Answers the presentation encoded as kslide or pptx (base64) without writing a file.",
         "file.export" => {
-            "Writes the slides as PNG/JPEG pictures, a PDF, an outline, or a pptx/kslide copy to `path`, without changing the presentation."
+            "Exports the slides in `format` (pdf, png, jpg, or txt: the slides' text as an outline) without changing the presentation: to `path`, or without it answers the file as base64 `data` (several pictures as outputs). `pages` (\"1-3,5\", from 1) picks slides; a picture without it is the current slide. A parameter that does not apply to the format is refused."
         }
-        "file.exportBytes" => {
-            "Answers the slides as a PDF, or one slide (or with `all` every slide) as a PNG/JPEG picture, in base64 `data`, without writing a file or changing the presentation."
+        "file.saveCopy" => {
+            "Writes a copy of the presentation in the kit's own format (.kslide) to `path`, or answers it as base64 `data`; the open presentation keeps its file and its unsaved state."
+        }
+        "file.print" => {
+            "Answers the slides to print as one PDF in base64 `data` for the host's print: `pages` (\"1-3,5\", from 1; else every slide shown), `copies` times over, as slides, notes pages or handouts."
         }
         "file.render" => {
             "Answers one slide as a PNG (base64) with its size, the agent's preview: `target.slide` (from 1) or `target.slideId`, or `slide` (an index from 0), else the first slide, never the current one; `scale` pixels per point (default 1, at most 16), brought down so the longest side is at most `maxSize` pixels; date fields show 2000-01-01, so the same call answers the same bytes. `edit: true` draws placeholder prompts as the editor does."
         }
         "file.close" => "Closes the presentation in this session.",
-        "file.properties" => "Sets the presentation's document properties (title, author, keywords, …) when given, and answers them.",
+        "file.properties" => {
+            "Answers the presentation's facts (slides, hidden slides, slide size, sections, comments, layouts, masters) and its metadata (title, subject, author, keywords, comments, category, company); with `set` it changes those metadata fields in one undoable edit."
+        }
         "file.recovery.save" => "Writes an AutoRecover copy of the presentation to the host's recovery folder now.",
         "file.recovery.list" => "Lists the AutoRecover copies in the host's recovery folder (uid, path, title, saved time).",
         "file.recovery.open" => "Opens every AutoRecover copy as a recovered presentation.",
@@ -382,13 +386,26 @@ pub fn describe(id: &str) -> &'static str {
         "table.rowHeight" => "Sets the height in points of row `row` (from 0) of the table.",
         "table.selectCells" => "Selects table cells from [row, col] `from` to `to` (from 0) for cell commands.",
         "comment.add" => {
-            "Adds a comment with `text` on slide `slide` (from 0, else the current one), anchored to shape `id` or a point, and answers the thread."
+            "Starts a comment thread with `body` at `anchor` (a shape in `ids`, the slide `page` from 0 as a string, a `point` in points), else on the selected shape or the current slide; answers the thread's id and its first comment's."
         }
-        "comment.reply" => "Adds a reply to comment thread `thread` (or the `index`-th thread) and answers the comment.",
-        "comment.delete" => "Deletes a comment, a whole thread, or all comments with `all: true`.",
-        "comment.resolve" => "Marks comment thread `thread` resolved, or open again with `resolved: false`.",
-        "comment.list" => "Lists the comments on slide `slide` (from 0) or on every slide.",
-        "comment.threads" => "Lists the comment threads with their slide, anchor object, comments and resolved state.",
+        "comment.reply" => "Adds a reply with `body` to comment thread `id` and answers the new comment's id.",
+        "comment.edit" => {
+            "Changes the text of comment `comment` (the thread's first comment or a reply) of thread `id` to `body`; a person who may only comment edits only their own."
+        }
+        "comment.delete" => "Deletes comment `comment` of thread `id`, the whole thread without `comment`, or every thread with `all: true`.",
+        "comment.resolve" => "Marks comment thread `id` resolved, or open again with `resolved: false`.",
+        "comment.move" => "Gives comment thread `id` another anchor: another slide (`page`), a shape on it (`ids`) or a point.",
+        "comment.list" => {
+            "Lists every comment thread in deck order with its anchor (shape tool id, slide index from 0 as `page`, point, label, shape box), its resolved state and its comments; `resolved` and `author` filter."
+        }
+        "comment.goto" => "Shows comment thread `id`: goes to its slide and selects its shape, and answers its slide (`page`, from 0).",
+        "comment.next" => {
+            "Shows the next comment thread in deck order after thread `id` (else after the current slide), wrapping; null without threads."
+        }
+        "comment.previous" => {
+            "Shows the previous comment thread in deck order before thread `id` (else before the current slide), wrapping; null without threads."
+        }
+        "view.comments" => "Shows or hides the comments (`value`, else the other way) in this session and answers whether they are shown.",
         "comment.anchor" => {
             "Answers the selected text, shapes, or point (`x`, `y`), else the current slide, as a comment anchor of object ids for a host that keeps comment threads."
         }
@@ -427,8 +444,17 @@ pub fn output(id: &str) -> Option<Value> {
     let schema = match id {
         "file.saveTemplate" => r#"{"type":"object","additionalProperties":true,"properties":{"needsPath":{"type":"boolean"}}}"#,
         "file.saveBytes" => r#"{"type":"object","additionalProperties":true,"properties":{"bytes":{"type":"integer"},"data":{"type":"string"}}}"#,
-        "file.exportBytes" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"bytes":{"type":"integer"},"data":{"type":"string"},"files":{"type":"array"},"format":{"type":"string"}}}"#
+        "file.export" => {
+            r#"{"type":"object","additionalProperties":true,"properties":{"data":{"type":"string","description":"the file as base64, without path"},"extension":{"type":"string"},"bytes":{"type":"integer"},"outputs":{"type":"array","description":"several pictures without path: {id, suggestedName, mime, size}, taken with takeOutput"},"path":{"type":"string"},"files":{"type":"array","items":{"type":"string"}}}}"#
+        }
+        "file.saveCopy" => {
+            r#"{"type":"object","additionalProperties":true,"properties":{"data":{"type":"string","description":"the copy as base64, without path"},"extension":{"type":"string"},"bytes":{"type":"integer"},"path":{"type":"string"}}}"#
+        }
+        "file.print" => {
+            r#"{"type":"object","additionalProperties":true,"properties":{"data":{"type":"string","description":"the pages as a PDF, base64"},"extension":{"type":"string"},"bytes":{"type":"integer"}}}"#
+        }
+        "file.properties" => {
+            r#"{"type":"object","additionalProperties":true,"properties":{"facts":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"label":{"type":"string"},"value":{"type":"string"}}}},"metadata":{"type":"object","additionalProperties":true,"properties":{"title":{"type":"string"},"subject":{"type":"string"},"author":{"type":"string"},"keywords":{"type":"string"},"comments":{"type":"string"},"category":{"type":"string"},"company":{"type":"string"}}}}}"#
         }
         "file.render" => {
             r#"{"type":"object","additionalProperties":true,"properties":{"height":{"type":"integer"},"png":{"type":"string"},"scale":{"type":"number"},"slide":{"type":"integer"},"slideId":{"type":"integer"},"width":{"type":"integer"}}}"#
@@ -490,8 +516,14 @@ pub fn output(id: &str) -> Option<Value> {
             r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"class":{"type":"string"},"id":{"type":"string"},"label":{"type":"string"},"options":{"type":"array","items":{"type":"string"}}}}}"#
         }
         "animation.get" => r#"{"type":"array"}"#,
-        "comment.list" => r#"{"type":"array"}"#,
-        "comment.threads" => r#"{"type":"array"}"#,
+        "comment.list" => {
+            r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"anchor":{"type":"object","additionalProperties":true,"properties":{"ids":{"type":"array","items":{"type":"string"}},"page":{"type":"string"},"point":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"}}},"label":{"type":"string"},"box":{"type":"json"}}},"resolved":{"type":"boolean"},"comments":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"author":{"type":"string"},"name":{"type":"string"},"body":{"type":"string"},"created":{"type":"string"}}}}}}}"#
+        }
+        "comment.goto" => r#"{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"page":{"type":"string"}}}"#,
+        "comment.next" | "comment.previous" => {
+            r#"{"type":"json","description":"{id, page} of the thread shown, or null when the deck has no thread"}"#
+        }
+        "view.comments" => r#"{"type":"object","additionalProperties":true,"properties":{"shown":{"type":"boolean"}}}"#,
         "comment.anchor" => r#"{"type":"json"}"#,
         "comment.place" => r#"{"type":"array"}"#,
         "accessibility.check" => {
@@ -539,12 +571,6 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("file.new", "size") => r#"{"type":"array","items":{"type":"number"},"description":"[w, h] in points"}"#,
         ("file.openBytes", "data") => r#"{"type":"string","description":"the file as base64"}"#,
         ("file.saveAs", "format") => r#"{"type":"string","description":"kslide or pptx (else from the extension)","enum":["kslide","pptx"]}"#,
-        ("file.export", "dpi") => r#"{"type":"number","description":"dots per inch for PDF pictures"}"#,
-        ("file.export", "scale") => r#"{"type":"number","description":"pixels per point for PNG/JPEG"}"#,
-        ("file.exportBytes", "dpi") => r#"{"type":"number","description":"dots per inch for PDF pictures"}"#,
-        ("file.exportBytes", "scale") => r#"{"type":"number","description":"pixels per point for PNG/JPEG"}"#,
-        ("file.exportBytes", "textLayer") => r#"{"type":"boolean","description":"PDF: keep the text selectable"}"#,
-        ("file.export", "textLayer") => r#"{"type":"boolean","description":"PDF: keep the text selectable"}"#,
         ("file.render", "target") => {
             r#"{"type":"object","description":"the slide to draw: `slide` counted from 1, or `slideId` as slide_inspect lists it","properties":{"slide":{"type":"integer","description":"the slide, counted from 1"},"slideId":{"type":"integer","description":"the slide's id"}},"additionalProperties":false}"#
         }
@@ -553,12 +579,6 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("file.render", "maxSize") => {
             r#"{"type":"integer","description":"the longest side in pixels, 16 to 8192; a larger render is brought down to it"}"#
         }
-        ("file.properties", "author") => r#"{"type":"string"}"#,
-        ("file.properties", "category") => r#"{"type":"string"}"#,
-        ("file.properties", "comments") => r#"{"type":"string"}"#,
-        ("file.properties", "company") => r#"{"type":"string"}"#,
-        ("file.properties", "keywords") => r#"{"type":"string"}"#,
-        ("file.properties", "subject") => r#"{"type":"string"}"#,
         ("edit.cut", "scope") => r#"{"type":"string","description":"slides: act on the selected slides","enum":["slides"]}"#,
         ("edit.copy", "scope") => r#"{"type":"string","description":"slides: act on the selected slides","enum":["slides"]}"#,
         ("edit.paste", "scope") => r#"{"type":"string","description":"slides: paste as slides","enum":["slides"]}"#,
@@ -719,16 +739,6 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("table.options", "headerRow") => r#"{"type":"boolean"}"#,
         ("table.options", "lastColumn") => r#"{"type":"boolean"}"#,
         ("table.options", "totalRow") => r#"{"type":"boolean"}"#,
-        ("comment.add", "author") => r#"{"type":"string","description":"the author's principal id"}"#,
-        ("comment.add", "created") => r#"{"type":"string","description":"ISO 8601 time"}"#,
-        ("comment.add", "id") => {
-            r#"{"oneOf":[{"type":"integer"},{"type":"string"}],"description":"a shape id (number, number string or KitDrawing id)"}"#
-        }
-        ("comment.reply", "author") => r#"{"type":"string","description":"the author's principal id"}"#,
-        ("comment.reply", "created") => r#"{"type":"string","description":"ISO 8601 time"}"#,
-        ("comment.delete", "comment") => r#"{"type":"string","description":"one comment's id; without it the whole thread"}"#,
-        ("comment.delete", "thread") => r#"{"type":"string","description":"the thread id"}"#,
-        ("comment.list", "slide") => r#"{"type":"integer","description":"the slide (from 0)"}"#,
         ("comment.anchor", "x") => r#"{"type":"number","description":"a point on the slide, in points from its left"}"#,
         ("comment.anchor", "y") => r#"{"type":"number","description":"a point on the slide, in points from its top"}"#,
         ("comment.place", "anchors") => r#"{"type":"array","description":"comment anchors: {ids, range?}"}"#,
@@ -784,7 +794,6 @@ pub fn type_keys(id: &str, schema: &mut Value) {
         "format.paragraph" => &[("lineSpacing", 0.0, 9.99)],
         "ink.pen" | "ink.pencil" | "ink.highlighter" => &[("width", 0.25, 72.0)],
         "slide.background" => &[("style", 1.0, 12.0)],
-        "file.export" | "file.exportBytes" => &[("dpi", 36.0, 600.0), ("scale", 0.01, 16.0)],
         "table.columnWidth" => &[("width", 4.0, 4000.0)],
         "table.rowHeight" => &[("height", 4.0, 4000.0)],
         "table.insert" => &[("rows", 1.0, 75.0), ("cols", 1.0, 75.0)],
@@ -806,4 +815,148 @@ pub fn type_keys(id: &str, schema: &mut Value) {
             node.insert("maximum".into(), serde_json::json!(maximum));
         }
     }
+}
+
+/// The hand-written parameter schemas (KHP A6a) of the commands KitCommon names (`file.export`,
+/// `file.saveCopy`, `file.print`, `file.properties`, the comment commands and `view.comments`):
+/// their parameters are the common ones, with the formats each `file.export` parameter applies to
+/// (`Formats: …`, CM-F3). `None` for a command whose schema comes from its notation.
+pub fn schema(id: &str) -> Option<Value> {
+    use serde_json::json;
+    let text = |description: &str| json!({ "type": "string", "description": description });
+    let flag = |description: &str| json!({ "type": "boolean", "description": description });
+    let required = |mut node: Value| {
+        node["required"] = json!(true);
+        node
+    };
+    let pages = "The slides, counted from 1: numbers and ranges separated by commas, such as \"1-3,5\".";
+    let layout = json!({ "type": "string", "enum": ["slides", "notes", "handouts"], "default": "slides", "description": "The PDF's pages: the slides, notes pages, or handouts." });
+    let per_page =
+        json!({ "type": "integer", "enum": [1, 2, 3, 4, 6, 9], "default": 6, "description": "Slides per handout page (layout handouts)." });
+    let author = text("Who writes: the person's principal (the host's identity). A person who may only comment always writes as themselves.");
+    let name = text("The writer's display name; without it the principal is shown.");
+    let thread = |what: &str| required(text(&format!("The comment thread {what}, by the id comment.list answers.")));
+    let anchor = |description: &str| {
+        json!({
+            "type": "object",
+            "additionalProperties": true,
+            "description": description,
+            "properties": {
+                "ids": { "type": "array", "items": { "oneOf": [{ "type": "integer" }, { "type": "string" }] }, "description": "The shape the thread is on: its number, number string or tool id (shape:<slideId>/<n> or shape:<identity>, as slide_inspect lists it)." },
+                "page": { "type": "string", "description": "The slide, its index from 0 as a string (\"0\" is the first slide)." },
+                "point": { "type": "object", "additionalProperties": false, "description": "The point the thread marks, in points from the slide's top left.", "properties": { "x": { "type": "number", "required": true }, "y": { "type": "number", "required": true } } },
+                "label": { "type": "string", "description": "A short name of the place; not kept." },
+                "quote": { "type": "string", "description": "The anchored text; not kept." }
+            }
+        })
+    };
+    let schema = match id {
+        "file.export" => {
+            let mut properties = serde_json::Map::new();
+            properties.insert(
+                "format".into(),
+                json!({ "type": "string", "required": true, "enum": kition_slide_engine::cmd::file::EXPORT_FORMATS, "description": "The file's format: pdf (the slides, notes pages or handouts), png or jpg (one picture per slide), or txt (the slides' text as an outline)." }),
+            );
+            properties.insert(
+                "path".into(),
+                text("Where to write the file. Without it the file is answered as base64 `data` (several pictures as outputs)."),
+            );
+            let mut add = |key: &str, mut node: Value| {
+                let formats =
+                    kition_slide_engine::cmd::file::EXPORT_FORMAT_PARAMS.iter().find(|(name, _)| *name == key).map(|(_, formats)| formats.join(", "));
+                if let (Some(formats), Some(description)) = (formats, node.get("description").and_then(Value::as_str).map(str::to_owned)) {
+                    node["description"] = json!(format!("{description} Formats: {formats}."));
+                }
+                properties.insert(key.into(), node);
+            };
+            add(
+                "pages",
+                json!({ "type": "string", "description": format!("{pages} Without it a PDF holds every slide and a picture is the current slide.") }),
+            );
+            add("scale", json!({ "type": "number", "default": 2, "minimum": 0.01, "maximum": 16, "description": "Pixels per point." }));
+            add("quality", json!({ "type": "integer", "default": 92, "minimum": 0, "maximum": 100, "description": "The JPEG quality, 0 to 100." }));
+            add(
+                "dpi",
+                json!({ "type": "number", "default": 200, "minimum": 36, "maximum": 600, "description": "The resolution of the PDF's pictures, in dots per inch." }),
+            );
+            add("layout", layout.clone());
+            add("perPage", per_page.clone());
+            add(
+                "includeHidden",
+                json!({ "type": "boolean", "default": false, "description": "Hidden slides too: without it a PDF of every slide leaves them out." }),
+            );
+            add("textLayer", json!({ "type": "boolean", "default": true, "description": "Keep the slides' text selectable and searchable." }));
+            add("frame", json!({ "type": "boolean", "default": true, "description": "A thin frame around each slide on notes pages and handouts." }));
+            Value::Object(properties)
+        }
+        "file.saveCopy" => json!({ "path": text("Where to write the copy (.kslide). Without it the copy is answered as base64 `data`.") }),
+        "file.print" => json!({
+            "pages": { "type": "string", "description": format!("{pages} Without it every slide but the hidden ones.") },
+            "copies": { "type": "integer", "default": 1, "minimum": 1, "maximum": kition_slide_engine::cmd::file::MAX_COPIES, "description": "How many times the pages are printed." },
+            "layout": layout,
+            "perPage": per_page,
+        }),
+        "file.properties" => {
+            let field = |what: &str| json!({ "type": "string", "description": what });
+            json!({
+                "set": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "The metadata to change; without it the call only reads.",
+                    "properties": {
+                        "title": field("The presentation's title."),
+                        "subject": field("Its subject."),
+                        "author": field("Its author."),
+                        "keywords": field("Its keywords."),
+                        "comments": field("A comment on the file (not a comment thread)."),
+                        "category": field("Its category."),
+                        "company": field("Its company."),
+                    }
+                }
+            })
+        }
+        "comment.add" => json!({
+            "body": required(text("The comment's text.")),
+            "anchor": anchor("Where the thread goes. Without it: the first selected shape on the current slide, else the current slide; the point defaults to 10, 10."),
+            "author": author,
+            "name": name,
+            "created": text("When it was written, ISO 8601; without it now."),
+        }),
+        "comment.reply" => json!({
+            "id": thread("to reply in"),
+            "body": required(text("The reply's text.")),
+            "author": author,
+            "name": name,
+            "created": text("When it was written, ISO 8601; without it now."),
+        }),
+        "comment.edit" => json!({
+            "id": thread("the comment is in"),
+            "comment": required(text("The comment to change: the thread's first comment or a reply, by the id comment.list answers.")),
+            "body": required(text("The comment's new text.")),
+            "author": author,
+            "name": name,
+        }),
+        "comment.resolve" => json!({
+            "id": thread("to resolve or reopen"),
+            "resolved": { "type": "boolean", "default": true, "description": "false opens the thread again." },
+        }),
+        "comment.delete" => json!({
+            "id": text("The comment thread, by the id comment.list answers; without `comment` the whole thread goes."),
+            "comment": text("One comment of the thread to delete: its first comment or a reply."),
+            "all": flag("Every thread of the presentation, in one edit (not for a person who may only comment)."),
+        }),
+        "comment.move" => json!({
+            "id": thread("to move"),
+            "anchor": required(anchor("The thread's new place. Without `page` it stays on its slide; without `ids` it is on the slide; without `point` it keeps its point.")),
+        }),
+        "comment.list" => json!({
+            "resolved": flag("Only the threads in this state."),
+            "author": text("Only the threads this principal wrote in."),
+        }),
+        "comment.goto" => json!({ "id": thread("to show") }),
+        "comment.next" | "comment.previous" => json!({ "id": text("The thread to go on from; without it, the current slide.") }),
+        "view.comments" => json!({ "value": flag("Shown (true) or hidden (false); without it, the other way.") }),
+        _ => return None,
+    };
+    Some(schema)
 }

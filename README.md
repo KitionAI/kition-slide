@@ -76,7 +76,7 @@ Every sample is built with Slide's own commands. [See all of them](https://githu
 
 | Opens | Creates | Exports |
 | --- | --- | --- |
-| `.kslide`, `.pptx` (edits and saves both) | `.pptx`, `.kslide` | `.pdf`, `.png`, `.jpg` |
+| `.kslide`, `.pptx` (edits and saves both) | `.pptx`, `.kslide` | `.pdf`, `.png`, `.jpg`, `.txt` (an outline) |
 
 ## Quick start
 
@@ -181,7 +181,7 @@ Version 0.1.0 · KHP 1.0, conformance level `basic`.
 
 | Works today | Partly there | Not yet |
 | --- | --- | --- |
-| Slides, layouts and speaker notes<br />Text and its formatting: fonts, bullets, numbering, columns, autofit<br />Shapes: size, rotate, flip, fill, outline, effects<br />Tables: rows, columns, merging, borders, shading, styles<br />Setting transitions and animations; agent tools with drafts | Themes and slide masters<br />Charts, pictures, audio and video<br />Comments<br />The slide show and the presenter view<br />Export to PDF, PNG and JPEG | Playing transitions, animations and media in the slide show<br />Pasting pictures from the system clipboard<br />Printing<br />Legacy `.ppt` files and OpenDocument `.odp`<br />Exporting video or animated GIFs |
+| Slides, layouts and speaker notes<br />Text and its formatting: fonts, bullets, numbering, columns, autofit<br />Shapes: size, rotate, flip, fill, outline, effects<br />Tables: rows, columns, merging, borders, shading, styles<br />Setting transitions and animations; agent tools with drafts | Themes and slide masters<br />Charts, pictures, audio and video<br />Comments<br />The slide show and the presenter view<br />Export to PDF, PNG, JPEG and an outline<br />Printing, through a host that prints | Playing transitions, animations and media in the slide show<br />Pasting pictures from the system clipboard<br />Legacy `.ppt` files and OpenDocument `.odp`<br />Exporting video or animated GIFs |
 
 Known gaps: [docs/gaps.md](docs/gaps.md). What's next: [docs/roadmap.md](docs/roadmap.md).
 

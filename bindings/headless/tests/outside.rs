@@ -907,7 +907,7 @@ async fn comment_anchor_uses_its_explicit_slide_index() {
             .call(
                 "run",
                 json!({"basis":basis,"steps":[{
-                    "command":"comment.add","params":{"slide":1,"id":title["id"],"text":"Review this title"}
+                    "command":"comment.add","params":{"anchor":{"page":"1","ids":[title["id"]]},"body":"Review this title"}
                 }]}),
             )
             .await;
@@ -936,7 +936,7 @@ async fn comment_anchor_uses_its_explicit_slide_index() {
                 let mut saved = SlideDocument::open("Deck.pptx", &before).unwrap();
                 let now = saved.execute("slide.inspect", json!({"index":1})).unwrap();
                 let conflict = assert_conflict(&refused, now["toolId"].as_str().unwrap(), "relocated");
-                assert_eq!(conflict["place"], json!({"slide":1,"under":[now["toolId"]]}));
+                assert_eq!(conflict["place"], json!({"anchor":{"page":"1","ids":[title["id"]]},"under":[now["toolId"]]}));
             }
             assert_eq!(std::fs::read(f.file()).unwrap(), before, "nothing written");
         }

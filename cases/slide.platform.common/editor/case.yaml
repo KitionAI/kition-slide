@@ -1,0 +1,28 @@
+format: 1
+id: slide.platform.common/editor
+feature: slide.platform.common
+intent: >-
+  kition-sdk's shared editor test of KitCommon 1.0 on the slides' sample, through the development
+  host: the frame's status bar; the export button in the top bar, and Mod+Shift+E opening the
+  shared export dialog with the formats of `exports` and Cancel before Export; the File menu's rows
+  in the order of CM-S1; the comments button, and Mod+Alt+M opening the comments panel with a new
+  thread's field; Mod+Shift+P opening the command palette; the zoom control in the status bar.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: web/tests/common.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/common.mjs, chromium]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/common.mjs, webkit]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+timeout_s: 300
+since: "2026-12-01"

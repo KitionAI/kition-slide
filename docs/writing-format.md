@@ -4,7 +4,7 @@ How a model writes Kition Slide documents: the steps it sends, how it names what
 what a new document starts with, the named values commands accept, and worked examples.
 The package ships the short version for models as [agent/guide.md](../agent/guide.md); this file is
 the complete reference it is drawn from. Everything below comes from the engine itself
-(its 255 commands and their parameter schemas, and what `inspect` reports) and from the guide.
+(its 264 commands and their parameter schemas, and what `inspect` reports) and from the guide.
 
 ## What a model writes
 
@@ -37,11 +37,11 @@ Commands by namespace (the part of the id before the first dot):
 | `audio` | 1 | 1 | 1 | `audio.insert` |
 | `chart` | 4 | 4 | 4 | `chart.insert`, `chart.type`, `chart.data` |
 | `command` | 1 | 0 | 1 | `command.list` |
-| `comment` | 8 | 4 | 8 | `comment.add`, `comment.reply`, `comment.delete` |
+| `comment` | 12 | 6 | 12 | `comment.add`, `comment.reply`, `comment.list` |
 | `drawing` | 14 | 13 | 14 | `drawing.describe`, `drawing.insert`, `drawing.delete` |
 | `edit` | 11 | 7 | 11 | `edit.undo`, `edit.redo`, `edit.cut` |
 | `field` | 2 | 2 | 2 | `field.insertSlideNumber`, `field.insertDateTime` |
-| `file` | 18 | 11 | 18 | `file.new`, `file.open`, `file.openBytes` |
+| `file` | 19 | 11 | 19 | `file.new`, `file.open`, `file.export` |
 | `format` | 40 | 38 | 40 | `format.bold`, `format.italic`, `format.underline` |
 | `image` | 5 | 5 | 5 | `image.insert`, `image.crop`, `image.adjust` |
 | `ink` | 6 | 0 | 6 | `ink.pen`, `ink.pencil`, `ink.highlighter` |
@@ -62,7 +62,7 @@ Commands by namespace (the part of the id before the first dot):
 | `theme` | 4 | 3 | 4 | `theme.set`, `theme.list`, `theme.colors` |
 | `transition` | 5 | 4 | 5 | `transition.set`, `transition.options`, `transition.timing` |
 | `video` | 1 | 1 | 1 | `video.insert` |
-| `view` | 2 | 0 | 2 | `view.slideMaster`, `view.closeMaster` |
+| `view` | 3 | 0 | 3 | `view.slideMaster`, `view.closeMaster`, `view.comments` |
 | `window` | 1 | 0 | 1 | `window.next` |
 
 ### The document
@@ -209,13 +209,14 @@ schema says which.
 | `cap` | `flat`, `round`, `square` | `shape.line` |
 | `caps` | `none`, `small`, `all` | `format.caps` |
 | `format` | `kslide`, `pptx` | `file.save`, `file.saveAs`, `file.saveBytes` |
-| `format` | `png`, `jpeg`, `pptx`, `kslide`, `outline`, `pdf` | `file.export` |
+| `format` | `pdf`, `png`, `jpg`, `txt` | `file.export` |
 | `join` | `round`, `bevel`, `miter` | `shape.line` |
 | `kind` | `list`, `process`, `cycle`, `hierarchy`, `pyramid`, `matrix` | `smartGraphic.insert` |
 | `kind` | `back`, `forward`, `beginning`, `end`, `home`, `information`, `return`, `movie`, `document`, `sound`, `help`, `custom` | `actionButton.insert` |
 | `kind` | `shape`, `textBox`, `chart` | `drawing.insert` |
 | `kind` | `content`, `text`, `picture`, `chart`, `table`, `media` | `master.insertPlaceholder` |
 | `mode` | `sentence`, `lower`, `upper`, `title`, `toggle` | `format.case` |
+| `layout` | `slides`, `notes`, `handouts` | `file.export`, `file.print` |
 | `mode` | `none`, `shrink`, `resize` | `format.autofit` |
 | `preset` | `straightConnector1`, `bentConnector3`, `curvedConnector3` | `drawing.connect`, `shape.connect` |
 | `style` | `sng`, `dbl`, `heavy`, `dotted`, `dash`, `wavy` | `format.underline` |

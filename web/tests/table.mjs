@@ -24,7 +24,7 @@ const cellText = async (r, c) => (await tables())[0].table.cells[r][c]
 const clickCell = async (r, c, shift = false) => {
   const table = (await tables())[0]
   const bounds = await kit.getByTestId('kit-canvas-surface').boundingBox()
-  const zoom = Number((await kit.getByTestId('kit-zoom').textContent()).replace('%', '')) / 100
+  const zoom = Number((await kit.getByTestId('kit-zoom').inputValue()).replace('%', '')) / 100
   const [x, y, w, h] = table.box
   const point = {
     x: bounds.x + bounds.width / 2 + (x + (c + 0.4) * w / table.table.cols - 480) * zoom,
@@ -124,7 +124,7 @@ try {
   // Grid lines drag with feedback; one drag is one undo step.
   const before = (await tables())[0]
   const surface = await kit.getByTestId('kit-canvas-surface').boundingBox()
-  const scale = Number((await kit.getByTestId('kit-zoom').textContent()).replace('%', '')) / 100
+  const scale = Number((await kit.getByTestId('kit-zoom').inputValue()).replace('%', '')) / 100
   const toScreen = (x, y) => ({ x: surface.x + surface.width / 2 + (x - 480) * scale, y: surface.y + surface.height / 2 + (y - 270) * scale })
   const line = toScreen(before.box[0] + before.table.widths[0], before.box[1] + before.box[3] - 6)
   await page.mouse.move(line.x, line.y)

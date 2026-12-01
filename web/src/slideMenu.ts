@@ -1,5 +1,5 @@
 /**
- * The slide panel's context menu: Copy, Cut and Paste on
+ * The slide panel's context menu: Cut, Copy and Paste on
  * top, then New Slide, Duplicate Slide, Delete Slide, Hide Slide,
  * Add Section and Rename Section, Layout ▸ and Reset Slide. Every row acts on the slides selected
  * in the panel (the slide right-clicked, unless it is one of several selected), each one command
@@ -41,9 +41,9 @@ export function slideMenuModel(from: SlideMenuSources): MenuModel {
   })
   const item = (a: MenuAction): MenuEntry => ({ kind: 'item', ...a })
   const bar: MenuAction[] = [
-    action('copy', 'cm.copy', CopyIcon, 'edit.copy', undefined, false),
-    action('cut', 'cm.cut', ScissorsIcon, 'edit.cut', undefined),
-    action('paste', 'cm.paste', ClipboardPasteIcon, 'edit.paste', undefined),
+    action('cut', 'commonCut', ScissorsIcon, 'edit.cut', undefined),
+    action('copy', 'commonCopy', CopyIcon, 'edit.copy', undefined, false),
+    action('paste', 'commonPaste', ClipboardPasteIcon, 'edit.paste', undefined),
   ]
   const entries: MenuEntry[] = [
     item(action('new', 'sp.newSlide', PlusIcon, 'slide.new', { at: from.index + 1 })),

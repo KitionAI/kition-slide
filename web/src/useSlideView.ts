@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { loadGridSettings, saveGridSettings, type GridSettings } from './gridSettings'
 
 export type ViewMode = 'normal' | 'outline' | 'sorter' | 'notesPage'
-export type TaskPane = 'selection' | 'animation' | 'comments' | 'spelling' | 'accessibility' | 'format' | 'background' | 'designer' | 'media' | null
+export type TaskPane = 'selection' | 'animation' | 'spelling' | 'accessibility' | 'format' | 'background' | 'designer' | 'media' | null
 export type SlideShowOptions = { from: number; reading: boolean; presenter: boolean; rehearse: boolean }
 
 /** Editor-only state, as in the native UI; document changes still run in the Rust engine. */

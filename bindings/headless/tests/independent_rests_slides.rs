@@ -28,13 +28,19 @@ impl Fixture {
     fn new() -> Self {
         let mut doc = SlideDocument::create(NAME, 960, 540).unwrap();
         doc.execute("textBox.insert", json!({ "text": "First", "rect": [60, 400, 240, 80] })).unwrap();
-        doc.execute("comment.add", json!({ "slide": 0, "text": "Opening", "author": "reader", "name": "Reader", "created": "2026-11-13T09:00:00Z" }))
-            .unwrap();
+        doc.execute(
+            "comment.add",
+            json!({ "anchor": { "page": "0" }, "body": "Opening", "author": "reader", "name": "Reader", "created": "2026-11-13T09:00:00Z" }),
+        )
+        .unwrap();
         doc.execute("slide.new", json!({ "layout": "titleAndContent", "title": "Results", "body": "One" })).unwrap();
         doc.execute("slide.go", json!({ "index": 1 })).unwrap();
         doc.execute("textBox.insert", json!({ "text": "Box", "rect": [60, 400, 240, 80] })).unwrap();
-        doc.execute("comment.add", json!({ "slide": 1, "text": "Check", "author": "reader", "name": "Reader", "created": "2026-11-13T10:00:00Z" }))
-            .unwrap();
+        doc.execute(
+            "comment.add",
+            json!({ "anchor": { "page": "1" }, "body": "Check", "author": "reader", "name": "Reader", "created": "2026-11-13T10:00:00Z" }),
+        )
+        .unwrap();
         doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
         doc.execute("slide.go", json!({ "index": 2 })).unwrap();
         doc.execute("textBox.insert", json!({ "text": "Last", "rect": [60, 60, 240, 80] })).unwrap();
@@ -217,7 +223,7 @@ async fn properties_hold_the_replaced_property_only() {
         let f = Fixture::new();
         let basis = f.basis(1).await;
         f.rewrite(|deck| if related { deck.props.title = "Colleague's title".into() } else { deck.props.author = "Colleague".into() });
-        f.run(&basis, json!({ "command": "file.properties", "params": { "title": "Mine" } }), related).await;
+        f.run(&basis, json!({ "command": "file.properties", "params": { "set": { "title": "Mine" } } }), related).await;
         if !related {
             let deck = f.deck();
             assert_eq!((deck.props.title.as_str(), deck.props.author.as_str()), ("Mine", "Colleague"));
@@ -234,7 +240,7 @@ async fn positional_reply_holds_the_slides_place() {
         let f = Fixture::new();
         let basis = f.basis(2).await;
         f.rewrite(|deck| if related { deck.slides.swap(0, 1) } else { Arc::make_mut(&mut deck.slides[2]).name = "Colleague's name".into() });
-        f.run(&basis, json!({ "command": "comment.reply", "params": { "thread": "@1:0", "text": "Mine", "name": "Reader" } }), related).await;
+        f.run(&basis, json!({ "command": "comment.reply", "params": { "id": "@1:0", "body": "Mine", "name": "Reader" } }), related).await;
         if !related {
             let deck = f.deck();
             assert_eq!(deck.slides[2].name, "Colleague's name");

@@ -170,9 +170,10 @@ fn act(root: &Path) -> Vec<String> {
         by_path.push(("file.save", json!({ "path": target })));
         by_path.push(("file.saveAs", json!({ "path": target.replace(".kslide", ".pptx") })));
         by_path.push(("file.saveTemplate", json!({ "path": target.replace(".kslide", ".potx") })));
-        by_path.push(("file.export", json!({ "path": target.replace(".kslide", ".pdf") })));
-        by_path.push(("file.export", json!({ "path": target.replace(".kslide", ".png"), "all": true })));
-        by_path.push(("file.export", json!({ "path": target.replace(".kslide", ".txt"), "format": "outline" })));
+        by_path.push(("file.export", json!({ "path": target.replace(".kslide", ".pdf"), "format": "pdf" })));
+        by_path.push(("file.export", json!({ "path": target.replace(".kslide", ".png"), "format": "png", "pages": "1" })));
+        by_path.push(("file.export", json!({ "path": target.replace(".kslide", ".txt"), "format": "txt" })));
+        by_path.push(("file.saveCopy", json!({ "path": target.replace(".kslide", "-copy.kslide") })));
     }
     for source in [at("secret.png"), "../outside/secret.png".to_owned()] {
         by_path.push(("image.insert", json!({ "path": source })));

@@ -38,7 +38,7 @@ fn editable_component_pages() {
         let (cmd, key) = if i == 0 { ("slide.layout", "index") } else { ("slide.new", "at") };
         doc.execute(cmd, json!({"layout":"blank",key:i,"page":page})).unwrap();
         doc = SlideDocument::open("Review.pptx", &doc.save(None).unwrap()).unwrap();
-        let png = doc.execute("file.exportBytes", json!({"format":"png","slide":i,"scale":1})).unwrap();
+        let png = doc.execute("file.export", json!({"format":"png","pages":(i + 1).to_string(),"scale":1})).unwrap();
         let bytes = kition_slide_engine::cmd::base64_decode(png["data"].as_str().unwrap()).unwrap();
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cases/slide.agent.components/editable-pages/expected");
         let path = dir.join(format!("{kind}.png"));

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import { KitDocumentCanvas, drawPresence, isMac, useKitTools, type KitCanvasHandle, type KitChange, type RasterDecoration, type RasterView } from '@kition/sdk/editor'
 import { useSlides } from './slides'
-import { CanvasMarkers } from './HostComments'
+import { CanvasMarkers } from './CommentMarkers'
 import { CanvasScrollbars, createViewStore } from './CanvasScrollbars'
 import { slideScrollArea } from './useSlideWheel'
 import { CARET_BLINK_MS, isCaretShown, setCaretShown } from './handles'
@@ -32,7 +32,7 @@ function repaints(change: KitChange, shown: { x: number; y: number; zoom: number
 const sameItems = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((item, index) => Object.is(item, b[index]))
 
 export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { canvas: RefObject<KitCanvasHandle | null>; viewMemory: RefObject<RasterView | null>; onZoom: (zoom: number) => void; onMenu: (menu: OpenMenu) => void; overlays: RasterDecoration | null }) {
-  const { session, view, threads, activeThread, remoteSelections, hostComments, commentPoint, runWhenEnabled, contextMenu } = useSlides()
+  const { session, view, remoteSelections, commentPoint, runWhenEnabled, contextMenu } = useSlides()
   const tools = useKitTools()
   const [position, setShownPosition] = useState<RasterView>({ x: 0, y: 0, zoom: 1 })
   // The canvas reports its view after every frame it draws: only a moved one is news.
@@ -81,18 +81,18 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
     }
   }, [editing, overlays])
   // What is drawn over the slide: the engine's overlays (selection, handles, caret, guides), the
-  // gridlines and drawing guides, the comment flags, other people's selections. One drawing reads
+  // gridlines and drawing guides, other people's selections. One drawing reads
   // the latest of them when the canvas draws (one redraw per pointer move). It is
   // a new drawing, which the canvas draws at once, only when something it shows changed and the
   // canvas is not about to draw anyway: an answer that changed the slide's pixels draws them, with
   // these over them, when they come back from the engine.
-  const shown = { overlays, area, view, threads, activeThread, remoteSelections, current: session.state?.current, inputMethod }
+  const shown = { overlays, area, view, remoteSelections, inputMethod }
   const drawing = useRef(shown)
   drawing.current = shown
   const seenChange = useRef(session.change)
   const coming = session.change !== seenChange.current && repaints(session.change, canvas.current?.view() ?? null)
   seenChange.current = session.change
-  const showing = [overlays, threads, remoteSelections, activeThread, shown.current, area?.x0, area?.y0, area?.x1, area?.y1, view.gridlines, view.guides, view.grid.gridSpacing, beat]
+  const showing = [overlays, remoteSelections, area?.x0, area?.y0, area?.x1, area?.y1, view.gridlines, view.guides, view.grid.gridSpacing, beat]
   const shownBefore = useRef<unknown[]>([])
   const drawings = useRef(0)
   if (!sameItems(showing, shownBefore.current)) {
@@ -101,7 +101,7 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
   }
   const drawn = drawings.current
   const decorate = useMemo<RasterDecoration>(() => (context, toScreen, raster) => {
-    const { overlays: engine, area, view, threads, activeThread, remoteSelections, current, inputMethod } = drawing.current
+    const { overlays: engine, area, view, remoteSelections, inputMethod } = drawing.current
     // The engine's overlays first, as kit-editor's canvas draws them under a kit's decoration.
     engine?.(context, toScreen, raster)
     if (area) {
@@ -124,21 +124,6 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
       }
       context.restore()
     }
-    // A flag at each open comment thread of the current slide (at its shape's corner, else its point).
-    if (area) {
-      context.save()
-      // The kit's brand (kit.json `ui.brand`), as the host's theme gives it.
-      context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--kit-primary').trim() || '#c0550d'
-      for (const thread of threads) {
-        if (thread.resolved || thread.slide !== current) continue
-        const box = thread.anchor.box
-        const at = toScreen(area.x0 + (box ? box.x + box.width : thread.anchor.x), area.y0 + (box ? box.y : thread.anchor.y))
-        context.globalAlpha = thread.id === activeThread ? 1 : 0.75
-        context.beginPath(); context.roundRect(at.x - 2, at.y - 18, 18, 14, 4); context.fill()
-        context.beginPath(); context.moveTo(at.x, at.y - 5); context.lineTo(at.x, at.y + 1); context.lineTo(at.x + 6, at.y - 5); context.fill()
-      }
-      context.restore()
-    }
     // The shapes other people selected, outlined in their colors with their names (Kit UI protocol UI-P2).
     if (area && remoteSelections.length) {
       const selections = remoteSelections.map((item) => ({ ...item, rect: { ...item.rect, x: area.x0 + item.rect.x, y: area.y0 + item.rect.y } }))
@@ -155,10 +140,10 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
       {Array.from({ length: Math.ceil((end - start) / 36) + 1 }, (_, index) => <span key={index} style={{ [axis === 'x' ? 'left' : 'top']: (start + index * 36 - position[axis]) * position.zoom }}>{index % 2 === 0 ? index / 2 : ''}</span>)}
     </div>
   }
-  // Where the person presses on the slide: a comment with nothing selected goes there (a host's thread).
+  // Where the person presses on the slide: a comment with nothing selected goes there.
   const remember = (event: { target: EventTarget; clientX: number; clientY: number }) => {
     const surface = event.target
-    if (!hostComments || !area || !(surface instanceof HTMLCanvasElement) || !surface.classList.contains('kui-canvas-surface')) return
+    if (!area || !(surface instanceof HTMLCanvasElement) || !surface.classList.contains('kui-canvas-surface')) return
     const box = surface.getBoundingClientRect()
     const x = (event.clientX - box.left) / position.zoom + position.x - area.x0
     const y = (event.clientY - box.top) / position.zoom + position.y - area.y0
@@ -232,7 +217,7 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
   return <div ref={region} className="slides-canvas-view" data-zoom={position.zoom} data-dropping={dropping || undefined} data-ruler={view.ruler} data-grayscale={view.grayscale} onPointerDownCapture={pressed} onClick={clicked} onContextMenu={menuAt}>
     {view.ruler ? <>{ruler('x')}{ruler('y')}</> : null}
     <KitDocumentCanvas canvas={canvas} viewMemory={viewMemory} initialArea={area ?? null} panBounds={panBounds} framed={false} decorate={decorate} onView={(raster) => { setPosition(raster); views.set(raster); onZoom(raster.zoom) }} testId="slides-canvas-region">
-      {hostComments ? <CanvasMarkers view={position} /> : null}
+      <CanvasMarkers view={position} />
       {/* The scrollbars: there only while the slide and its margin are longer than the view. */}
       <CanvasScrollbars views={views} content={(shown) => slideScrollArea(area, shown.zoom)} canvas={canvas} />
     </KitDocumentCanvas>

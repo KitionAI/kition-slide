@@ -50,14 +50,14 @@ fn state_hash(doc: &mut SlideDocument) -> String {
 }
 
 fn threads(doc: &mut SlideDocument) -> Vec<Value> {
-    run(doc, "comment.threads", json!({})).as_array().cloned().unwrap_or_default()
+    run(doc, "comment.list", json!({})).as_array().cloned().unwrap_or_default()
 }
 
 #[test]
 fn a_commenter_changes_only_comment_objects() {
     let (mut a, mut b) = two_replicas();
-    let opened = run(&mut a, "comment.add", json!({ "text": "Please check", "author": "user:ann", "name": "Ann" }));
-    let thread = opened["thread"].as_str().unwrap_or_default().to_owned();
+    let opened = run(&mut a, "comment.add", json!({ "body": "Please check", "author": "user:ann", "name": "Ann" }));
+    let thread = opened["id"].as_str().unwrap_or_default().to_owned();
     sync(&mut a, &mut b);
     b.set_comment_only("user:bob");
     let base = b.snapshot().unwrap_or_else(|error| panic!("{error}"));
@@ -79,9 +79,9 @@ fn a_commenter_changes_only_comment_objects() {
     assert!(b.pointer(&press).is_err());
     assert!(KitTools::text(&mut b, "typed", 1.0).is_err());
     // Comments are not.
-    run(&mut b, "comment.reply", json!({ "thread": thread, "text": "Checked", "name": "Bob" }));
-    run(&mut b, "comment.add", json!({ "text": "One more thing", "name": "Bob" }));
-    run(&mut b, "comment.resolve", json!({ "thread": thread }));
+    run(&mut b, "comment.reply", json!({ "id": thread, "body": "Checked", "name": "Bob" }));
+    run(&mut b, "comment.add", json!({ "body": "One more thing", "name": "Bob" }));
+    run(&mut b, "comment.resolve", json!({ "id": thread }));
     assert!(!b.dirty(), "a commenter has nothing to save");
 
     // What B sends touches only CommentThread and Comment objects, and every comment B wrote

@@ -332,22 +332,171 @@ fn export_bytes_answers_the_file_without_writing_one() {
     let n = s.doc().unwrap().doc.slides.len();
     let revision = s.doc().unwrap().revision;
     let decode = |v: &serde_json::Value| cmd::base64_decode(v.as_str().unwrap()).unwrap();
-    let pdf = s.execute("file.exportBytes", &json!({})).unwrap();
-    assert_eq!(pdf["format"], "pdf");
-    assert!(decode(&pdf["data"]).starts_with(b"%PDF-"), "a PDF by default");
-    let png = s.execute("file.exportBytes", &json!({"format": "png", "slide": 1, "scale": 0.25})).unwrap();
+    let pdf = s.execute("file.export", &json!({"format": "pdf"})).unwrap();
+    assert_eq!(pdf["extension"], "pdf");
+    assert!(decode(&pdf["data"]).starts_with(b"%PDF-"), "a PDF");
+    assert_eq!(pdf["bytes"].as_u64().unwrap() as usize, decode(&pdf["data"]).len());
+    let png = s.execute("file.export", &json!({"format": "png", "pages": "2", "scale": 0.25})).unwrap();
     assert!(decode(&png["data"]).starts_with(b"\x89PNG"));
-    assert!(png.get("files").is_none(), "one slide, one file");
-    let jpg = s.execute("file.exportBytes", &json!({"format": "jpg", "all": true, "scale": 0.1})).unwrap();
-    let files = jpg["files"].as_array().unwrap();
+    assert!(png.get("outputs").is_none(), "one slide, one file");
+    let jpg = s.execute("file.export", &json!({"format": "jpg", "pages": format!("1-{n}"), "scale": 0.1})).unwrap();
+    assert!(jpg.get("data").is_none(), "several pictures are outputs");
+    let files = jpg["outputs"].as_array().unwrap();
     assert_eq!(files.len(), n, "every slide");
-    assert!(files.iter().all(|file| decode(&file["data"]).starts_with(&[0xff, 0xd8])));
-    assert_eq!(files[1]["slide"], 1);
-    assert!(s.execute("file.exportBytes", &json!({"format": "png", "slide": 999})).is_err());
-    assert!(s.execute("file.exportBytes", &json!({"format": "gif"})).is_err());
+    for file in files {
+        let id = file["id"].as_str().unwrap();
+        let bytes = s.take_output(id, None).unwrap();
+        assert!(bytes.starts_with(&[0xff, 0xd8]));
+        assert_eq!(file["size"].as_u64().unwrap() as usize, bytes.len());
+        assert_eq!(file["mime"], "image/jpeg");
+    }
+    let title = s.doc().unwrap().title();
+    assert_eq!(files[1]["suggestedName"], format!("{title} 2.jpg"));
+    assert!(s.execute("file.export", &json!({"format": "png", "pages": "999"})).is_err());
+    assert!(s.execute("file.export", &json!({"format": "gif"})).is_err());
     let st = s.doc().unwrap();
     assert_eq!(st.revision, revision, "an export changes nothing");
     assert!(!st.is_dirty());
+}
+
+// slide.platform.common/commands: `file.export` answers every format of the manifest's `exports`
+// without a path: one file as `data`, several pictures as outputs named "<title> <slide>.<ext>".
+#[test]
+fn export_answers_every_format_and_names_several_pictures() {
+    let mut s = Session::new();
+    let bytes = {
+        let mut maker = Session::new();
+        sample::open_sample(&mut maker).unwrap();
+        cmd::file::save_bytes(&maker.doc().unwrap().doc, "kslide").unwrap()
+    };
+    s.execute("file.openBytes", &json!({"name": "Sample.kslide", "data": cmd::base64_encode(&bytes)})).unwrap();
+    let decode = |v: &serde_json::Value| cmd::base64_decode(v.as_str().unwrap()).unwrap();
+    let magic: &[(&str, &[u8])] = &[("pdf", b"%PDF-"), ("png", b"\x89PNG"), ("jpg", &[0xff, 0xd8]), ("txt", b"")];
+    for (format, start) in magic {
+        let answer = s.execute("file.export", &json!({"format": format})).unwrap();
+        assert_eq!(answer["extension"], *format, "{answer}");
+        let data = decode(&answer["data"]);
+        assert!(!data.is_empty() && data.starts_with(start), "{format}");
+        assert_eq!(answer["bytes"].as_u64().unwrap() as usize, data.len());
+    }
+    let outline = decode(&s.execute("file.export", &json!({"format": "txt"})).unwrap()["data"]);
+    assert!(String::from_utf8(outline).unwrap().contains("Northern Lights"), "txt is the slides' text as an outline");
+    // Without `pages` a picture is the current slide.
+    s.execute("slide.go", &json!({"index": 1})).unwrap();
+    let current = s.execute("file.export", &json!({"format": "png", "scale": 0.2})).unwrap();
+    let second = s.execute("file.export", &json!({"format": "png", "pages": "2", "scale": 0.2})).unwrap();
+    assert_eq!(current["data"], second["data"]);
+    let many = s.execute("file.export", &json!({"format": "png", "pages": "1-2", "scale": 0.1})).unwrap();
+    let names: Vec<&str> = many["outputs"].as_array().unwrap().iter().map(|o| o["suggestedName"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Sample 1.png", "Sample 2.png"]);
+    let first = many["outputs"][0]["id"].as_str().unwrap().to_owned();
+    assert!(s.take_output(&first, None).unwrap().starts_with(b"\x89PNG"));
+    assert!(s.take_output(&first, None).is_err(), "an output is taken once");
+    // JPEG quality is a parameter.
+    let low = decode(&s.execute("file.export", &json!({"format": "jpg", "quality": 5, "scale": 0.5})).unwrap()["data"]);
+    let high = decode(&s.execute("file.export", &json!({"format": "jpg", "quality": 100, "scale": 0.5})).unwrap()["data"]);
+    assert!(low.len() < high.len());
+}
+
+// slide.platform.common/commands: a parameter that does not apply to the chosen format, an old
+// spelling, a format the manifest does not list or a malformed range is refused, not ignored.
+#[test]
+fn export_refuses_what_does_not_apply() {
+    let mut s = Session::new();
+    sample::open_sample(&mut s).unwrap();
+    let n = s.doc().unwrap().doc.slides.len();
+    for params in [
+        json!({"format": "pdf", "scale": 2}),
+        json!({"format": "txt", "pages": "1"}),
+        json!({"format": "pptx"}),
+        json!({"format": "png", "dpi": 300}),
+        json!({"format": "png", "quality": 80}),
+        json!({"format": "txt", "layout": "notes"}),
+        json!({"format": "png", "slide": 0}),
+        json!({"format": "png", "all": true}),
+        json!({"format": "pdf", "slides": [0]}),
+        json!({"format": "jpeg"}),
+        json!({"format": "kslide"}),
+        json!({"format": "outline"}),
+        json!({}),
+        json!({"format": "png", "pages": "0"}),
+        json!({"format": "png", "pages": format!("{}", n + 1)}),
+        json!({"format": "png", "pages": "3-1"}),
+        json!({"format": "png", "pages": "1,,2"}),
+        json!({"format": "png", "pages": "a"}),
+        json!({"format": "png", "scale": 17}),
+        json!({"format": "jpg", "quality": 101}),
+        json!({"format": "pdf", "perPage": 5}),
+    ] {
+        assert!(s.execute("file.export", &params).is_err(), "{params} was not refused");
+    }
+    let refused = s.execute("file.export", &json!({"format": "png", "pages": format!("{}", n + 1)})).unwrap_err().to_string();
+    assert!(refused.contains(&format!("{n} slides")), "{refused}");
+    // A range with spaces and a list.
+    let pdf = s.execute("file.export", &json!({"format": "pdf", "pages": " 1 - 2 , 3", "layout": "handouts", "perPage": 3})).unwrap();
+    assert!(cmd::base64_decode(pdf["data"].as_str().unwrap()).unwrap().starts_with(b"%PDF-"));
+}
+
+// slide.platform.common/commands: Save a Copy writes the kit's own format and leaves the open
+// document where it is; Print answers the pages as one PDF.
+#[test]
+fn save_copy_and_print_leave_the_document_as_it_is() {
+    let mut s = Session::new();
+    sample::open_sample(&mut s).unwrap();
+    s.execute("slide.new", &json!({})).unwrap();
+    let (revision, path) = (s.doc().unwrap().revision, s.doc().unwrap().path.clone());
+    let copy = s.execute("file.saveCopy", &json!({})).unwrap();
+    assert_eq!(copy["extension"], "kslide");
+    let bytes = cmd::base64_decode(copy["data"].as_str().unwrap()).unwrap();
+    assert!(kition_slide_format::sniff(&bytes), "the kit's own format");
+    let st = s.doc().unwrap();
+    assert!(st.is_dirty(), "a copy does not save the document");
+    assert_eq!((st.revision, st.path.clone()), (revision, path));
+    assert!(s.execute("file.saveCopy", &json!({"format": "pptx"})).is_err());
+
+    let one = s.execute("file.print", &json!({})).unwrap();
+    assert_eq!(one["extension"], "pdf");
+    let twice = s.execute("file.print", &json!({"pages": "1-2", "copies": 2})).unwrap();
+    assert!(cmd::base64_decode(twice["data"].as_str().unwrap()).unwrap().starts_with(b"%PDF-"));
+    let once = s.execute("file.print", &json!({"pages": "1-2"})).unwrap();
+    assert!(twice["bytes"].as_u64() > once["bytes"].as_u64(), "copies repeat the pages");
+    for params in [json!({"copies": 0}), json!({"pages": "99"}), json!({"scale": 2}), json!({"layout": "poster"})] {
+        assert!(s.execute("file.print", &params).is_err(), "{params}");
+    }
+    assert_eq!(s.doc().unwrap().revision, revision);
+}
+
+// slide.platform.common/commands: Properties reads the facts and the metadata without `set`, and
+// sets the metadata with it, in one undoable edit.
+#[test]
+fn properties_read_and_set() {
+    let mut s = Session::new();
+    sample::open_sample(&mut s).unwrap();
+    let revision = s.doc().unwrap().revision;
+    let read = s.execute("file.properties", &json!({})).unwrap();
+    assert_eq!(s.doc().unwrap().revision, revision, "a read changes nothing");
+    let facts = read["facts"].as_array().unwrap();
+    let fact = |answer: &serde_json::Value, label: &str| {
+        answer["facts"].as_array().unwrap().iter().find(|f| f["label"] == label).map(|f| f["value"].as_str().unwrap().to_owned())
+    };
+    assert_eq!(fact(&read, "Slides"), Some(s.doc().unwrap().doc.slides.len().to_string()));
+    assert_eq!(fact(&read, "Slide size").as_deref(), Some("960 × 540 pt"));
+    assert!(facts.len() >= 5);
+    assert_eq!(read["metadata"]["title"], s.doc().unwrap().doc.props.title.as_str());
+    let undo = s.doc().unwrap().history.undo.len();
+    let set = s.execute("file.properties", &json!({"set": {"title": "Aurora", "company": "Kition"}})).unwrap();
+    assert_eq!(set["metadata"]["title"], "Aurora");
+    assert_eq!(set["metadata"]["company"], "Kition");
+    assert_eq!(s.doc().unwrap().history.undo.len(), undo + 1, "one undoable edit");
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_ne!(s.doc().unwrap().doc.props.title, "Aurora");
+    for params in [json!({"title": "Old"}), json!({"set": {"revision": "2"}}), json!({"set": {"title": 3}}), json!({"set": "x"})] {
+        assert!(s.execute("file.properties", &params).is_err(), "{params}");
+    }
+    // A person who may only comment reads the properties, and sets none.
+    s.set_comment_only(Some("user:ann".into()));
+    s.execute("file.properties", &json!({})).unwrap();
+    assert!(s.execute("file.properties", &json!({"set": {"title": "Mine"}})).is_err());
 }
 
 #[test]
@@ -2790,4 +2939,138 @@ fn an_alt_drag_on_a_member_copies_it_into_its_group() {
     assert_eq!(s.doc().unwrap().history.undo.len(), steps, "one undo step");
     assert!(s.doc().unwrap().shape(model::ShapeId(copy[0] as u32)).is_none(), "undone, the copy goes");
     let _ = b;
+}
+
+/// The threads `comment.list` answers.
+fn comment_threads(s: &mut Session, params: serde_json::Value) -> Vec<serde_json::Value> {
+    s.execute("comment.list", &params).unwrap().as_array().cloned().unwrap()
+}
+
+// slide.platform.common/commands: the comment commands of KitCommon take the common parameters:
+// a thread is started at an anchor (`ids`, `page` from 0 as a string, `point`), listed over the
+// whole deck with its anchor, edited, moved, shown, stepped through, and filtered.
+#[test]
+fn comment_threads_follow_the_common_commands() {
+    let mut s = Session::new();
+    sample::open_sample(&mut s).unwrap();
+    s.execute("slide.go", &json!({"index": 1})).unwrap();
+    let shape = s.doc().unwrap().current_slide().unwrap().shapes[0].clone();
+    let tool = cmd::inspect::shape_tool_id(&shape);
+    let undo = s.doc().unwrap().history.undo.len();
+    let added = s
+        .execute(
+            "comment.add",
+            &json!({"body": "On the shape", "anchor": {"ids": [tool], "point": {"x": 40, "y": 30}}, "author": "user:ann", "name": "Ann"}),
+        )
+        .unwrap();
+    let thread = added["id"].as_str().unwrap().to_owned();
+    let head = added["comment"].as_str().unwrap().to_owned();
+    assert_eq!(s.doc().unwrap().history.undo.len(), undo + 1, "one undoable edit");
+    // Without `name` the display name is the principal; without either, it is empty: no default author.
+    s.execute("comment.add", &json!({"body": "On slide 1", "anchor": {"page": "0"}, "author": "user:bob"})).unwrap();
+    s.execute("comment.add", &json!({"body": "Nobody", "anchor": {"page": "2"}})).unwrap();
+
+    let all = comment_threads(&mut s, json!({}));
+    assert_eq!(all.len(), 3);
+    assert_eq!(all.iter().map(|t| t["anchor"]["page"].as_str().unwrap()).collect::<Vec<_>>(), ["0", "1", "2"], "deck order");
+    let on_shape = all.iter().find(|t| t["id"] == thread.as_str()).unwrap();
+    assert_eq!(on_shape["anchor"]["ids"], json!([tool]));
+    assert_eq!(on_shape["anchor"]["point"], json!({"x": 40.0, "y": 30.0}));
+    assert_eq!(on_shape["anchor"]["label"], "Slide 2");
+    assert!(on_shape["anchor"]["box"]["width"].as_f64().unwrap() > 0.0);
+    assert_eq!(
+        on_shape["comments"][0],
+        json!({"id": head, "author": "user:ann", "name": "Ann", "body": "On the shape", "created": on_shape["comments"][0]["created"]})
+    );
+    let bob = all.iter().find(|t| t["anchor"]["page"] == "0").unwrap();
+    assert!(bob["anchor"].get("ids").is_none(), "a thread on the slide names no shape");
+    assert_eq!((bob["comments"][0]["author"].as_str(), bob["comments"][0]["name"].as_str()), (Some("user:bob"), Some("user:bob")));
+    let nobody = all.iter().find(|t| t["anchor"]["page"] == "2").unwrap();
+    assert_eq!(nobody["comments"][0]["name"], "", "the kit has no author name of its own");
+
+    // Edit, reply, resolve, filter.
+    s.execute("comment.edit", &json!({"id": thread, "comment": head, "body": "Edited"})).unwrap();
+    let reply =
+        s.execute("comment.reply", &json!({"id": thread, "body": "A reply", "author": "user:bob"})).unwrap()["comment"].as_str().unwrap().to_owned();
+    s.execute("comment.edit", &json!({"id": thread, "comment": reply, "body": "A changed reply"})).unwrap();
+    let t = comment_threads(&mut s, json!({})).into_iter().find(|t| t["id"] == thread.as_str()).unwrap();
+    assert_eq!((t["comments"][0]["body"].as_str(), t["comments"][1]["body"].as_str()), (Some("Edited"), Some("A changed reply")));
+    assert!(s.execute("comment.edit", &json!({"id": thread, "comment": "none", "body": "x"})).is_err());
+    s.execute("comment.resolve", &json!({"id": thread})).unwrap();
+    assert_eq!(comment_threads(&mut s, json!({"resolved": true})).len(), 1);
+    assert_eq!(comment_threads(&mut s, json!({"resolved": false})).len(), 2);
+    assert_eq!(comment_threads(&mut s, json!({"author": "user:bob"})).len(), 2, "Bob's thread and the one he replied in");
+    assert_eq!(comment_threads(&mut s, json!({"author": "user:ann"})).len(), 1);
+
+    // Move to another slide at a point, then back onto the shape.
+    s.execute("comment.move", &json!({"id": thread, "anchor": {"page": "3", "point": {"x": 5, "y": 6}}})).unwrap();
+    let t = comment_threads(&mut s, json!({})).into_iter().find(|t| t["id"] == thread.as_str()).unwrap();
+    assert_eq!((t["anchor"]["page"].as_str(), t["anchor"]["point"].clone()), (Some("3"), json!({"x": 5.0, "y": 6.0})));
+    assert!(t["anchor"].get("ids").is_none());
+    assert_eq!(t["comments"].as_array().unwrap().len(), 2, "its comments go with it");
+    s.execute("comment.move", &json!({"id": thread, "anchor": {"ids": [tool]}})).unwrap();
+    let t = comment_threads(&mut s, json!({})).into_iter().find(|t| t["id"] == thread.as_str()).unwrap();
+    assert_eq!((t["anchor"]["page"].as_str(), t["anchor"]["ids"].clone()), (Some("1"), json!([tool])));
+    assert!(s.execute("comment.move", &json!({"id": thread, "anchor": {"page": "0", "ids": [tool]}})).is_err(), "a shape of another slide");
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(comment_threads(&mut s, json!({})).into_iter().find(|t| t["id"] == thread.as_str()).unwrap()["anchor"]["page"], "3");
+
+    // Go to, next and previous change the view only.
+    let revision_doc = s.doc().unwrap().doc.clone();
+    s.execute("comment.move", &json!({"id": thread, "anchor": {"ids": [tool]}})).unwrap();
+    let went = s.execute("comment.goto", &json!({"id": thread})).unwrap();
+    assert_eq!(went, json!({"id": thread, "page": "1"}));
+    assert_eq!(s.doc().unwrap().selection.slide, 1);
+    assert_eq!(s.doc().unwrap().selection.shapes, vec![shape.id], "its shape is selected");
+    let order: Vec<String> = comment_threads(&mut s, json!({})).iter().map(|t| t["id"].as_str().unwrap().to_owned()).collect();
+    let next = s.execute("comment.next", &json!({"id": thread})).unwrap();
+    assert_eq!(next["id"], order[2].as_str());
+    assert_eq!(s.doc().unwrap().selection.slide, 2);
+    let wrapped = s.execute("comment.next", &json!({})).unwrap();
+    assert_eq!(wrapped["id"], order[2].as_str(), "from the current slide");
+    let previous = s.execute("comment.previous", &json!({"id": order[0]})).unwrap();
+    assert_eq!(previous["id"], order[2].as_str(), "previous wraps to the last thread");
+    let _ = revision_doc;
+
+    // The comments view is a flag of the session.
+    assert_eq!(s.execute("view.comments", &json!({})).unwrap(), json!({"shown": true}));
+    assert_eq!(s.execute("view.comments", &json!({})).unwrap(), json!({"shown": false}));
+    assert_eq!(s.execute("view.comments", &json!({"value": true})).unwrap(), json!({"shown": true}));
+
+    // Old parameters are gone.
+    for (command, params) in [
+        ("comment.add", json!({"text": "Old"})),
+        ("comment.reply", json!({"thread": thread, "text": "Old"})),
+        ("comment.resolve", json!({"index": 0})),
+        ("comment.delete", json!({})),
+        ("comment.add", json!({"body": "x", "anchor": {"page": 1}})),
+        ("comment.add", json!({"body": "x", "anchor": {"page": "99"}})),
+    ] {
+        assert!(s.execute(command, &params).is_err(), "{command} {params}");
+    }
+
+    // Delete one comment, a thread, then every thread in one edit.
+    s.execute("comment.delete", &json!({"id": thread, "comment": reply})).unwrap();
+    s.execute("comment.delete", &json!({"id": thread})).unwrap();
+    assert_eq!(comment_threads(&mut s, json!({})).len(), 2);
+    s.execute("comment.delete", &json!({"all": true})).unwrap();
+    assert!(comment_threads(&mut s, json!({})).is_empty());
+    assert_eq!(s.execute("comment.next", &json!({})).unwrap(), serde_json::Value::Null);
+}
+
+// slide.platform.common/commands: a person who may only comment edits only their own comments.
+#[test]
+fn a_commenter_edits_only_their_own_comments() {
+    let mut s = Session::new();
+    sample::open_sample(&mut s).unwrap();
+    let ann = s.execute("comment.add", &json!({"body": "Ann's", "author": "user:ann", "name": "Ann"})).unwrap();
+    s.set_comment_only(Some("user:bob".into()));
+    let (thread, head) = (ann["id"].as_str().unwrap().to_owned(), ann["comment"].as_str().unwrap().to_owned());
+    assert!(s.execute("comment.edit", &json!({"id": thread, "comment": head, "body": "Bob's now"})).is_err());
+    let reply = s.execute("comment.reply", &json!({"id": thread, "body": "Bob's"})).unwrap()["comment"].as_str().unwrap().to_owned();
+    s.execute("comment.edit", &json!({"id": thread, "comment": reply, "body": "Bob's, edited"})).unwrap();
+    s.execute("comment.goto", &json!({"id": thread})).unwrap();
+    s.execute("view.comments", &json!({})).unwrap();
+    let t = comment_threads(&mut s, json!({})).remove(0);
+    assert_eq!((t["comments"][0]["body"].as_str(), t["comments"][1]["body"].as_str()), (Some("Ann's"), Some("Bob's, edited")));
 }

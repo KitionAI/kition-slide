@@ -64,9 +64,12 @@ fn a_comment_anchored_on_a_shape_its_slide_lacks_is_refused() {
     let rect = session.execute("shape.insert", &json!({"preset": "rect", "rect": [10, 10, 100, 50]})).unwrap()["id"].as_u64().unwrap();
     let before: usize = session.active().unwrap().doc.slides.iter().map(|slide| slide.comments.len()).sum();
     // The rectangle is on slide index 1; slide index 0 has no shape with its number.
-    assert!(session.execute("comment.add", &json!({"text": "x", "slide": 0, "id": rect})).is_err(), "the anchor was silently dropped");
+    assert!(
+        session.execute("comment.add", &json!({"body": "x", "anchor": {"page": "0", "ids": [rect]}})).is_err(),
+        "the anchor was silently dropped"
+    );
     let after: usize = session.active().unwrap().doc.slides.iter().map(|slide| slide.comments.len()).sum();
     assert_eq!(after, before, "a refused comment was added");
-    session.execute("comment.add", &json!({"text": "y", "slide": 1, "id": rect})).unwrap();
+    session.execute("comment.add", &json!({"body": "y", "anchor": {"page": "1", "ids": [rect]}})).unwrap();
     assert_eq!(session.active().unwrap().doc.slides[1].comments.last().unwrap().shape.map(|id| u64::from(id.0)), Some(rect));
 }

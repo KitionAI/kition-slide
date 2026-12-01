@@ -69,7 +69,7 @@ impl Fixture {
         );
         named(&mut doc, a, "Video");
         run(&mut doc, "animation.add", json!({"effect": "fade", "ids": [rect]}));
-        run(&mut doc, "comment.add", json!({"slide": 1, "id": rect, "text": "Check", "author": "colleague"}));
+        run(&mut doc, "comment.add", json!({"anchor": {"page": "1", "ids": [rect]}, "body": "Check", "author": "colleague"}));
         run(&mut doc, "slide.new", json!({"layout": "blank", "at": 2}));
         run(&mut doc, "slide.go", json!({"index": 2}));
         let a = run(&mut doc, "shape.insert", json!({"preset": "star5", "rect": [300, 200, 100, 100]}));

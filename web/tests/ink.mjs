@@ -30,7 +30,7 @@ const open = async (query = '') => {
 // The page point of slide point (x, y): the slide (960 × 540) is centred in the canvas at its zoom.
 const at = async (x, y) => {
   const bounds = await kit.getByTestId('kit-canvas-surface').boundingBox()
-  const zoom = Number((await kit.getByTestId('kit-zoom').textContent()).replace('%', '')) / 100
+  const zoom = Number((await kit.getByTestId('kit-zoom').inputValue()).replace('%', '')) / 100
   return { x: bounds.x + bounds.width / 2 + (x - 480) * zoom, y: bounds.y + bounds.height / 2 + (y - 270) * zoom }
 }
 const drag = async (from, to) => {

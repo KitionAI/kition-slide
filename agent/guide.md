@@ -3,7 +3,8 @@
 The Slide kit opens, edits and checks presentations (`.pptx` and `.kslide`, both ways). An agent can
 add and delete slides, choose layouts and themes, write and format text, insert shapes, pictures,
 tables and charts, move and size shapes, check the slides for missing media, overflowing text and
-shapes off the slide, and export the presentation to PDF, PNG or JPEG.
+shapes off the slide, comment on slides and shapes, and export the presentation to PDF, PNG, JPEG
+or a text outline.
 
 ## Tools
 
@@ -18,7 +19,7 @@ The kit's prefix is `slide`. Its tools are:
 | `slide_batch` | Runs one batch of object-model operations |
 | `slide_check` | What is wrong with the presentation, as diagnostics |
 | `slide_create` | Makes a new presentation: `.pptx` by default, `.kslide` when asked for by name |
-| `slide_export` | Writes the presentation to a new PDF, PNG or JPEG file |
+| `slide_export` | Writes the presentation to a new PDF, PNG, JPEG or `.txt` (outline) file |
 | `slide_draft_ready`, `slide_draft_reopen` | Asks the person to review your draft, or takes it back to edit |
 
 Every tool takes `path`, the presentation's path in the workspace. With `draft: true` your edits go
@@ -86,8 +87,9 @@ Most failed calls come from addressing a shape on the wrong slide. The rules:
   step's `at.part.slide`, `onSlide`, `slide_inspect`'s `target.slide`, `file.render`'s
   `target.slide`, and diagnostics' `target.slide`. Command parameters that are positions count
   from **0** (the schema says "a position counted from 0"): `index`, `slide` (as in
-  [`comment.add`](/kits/slide/commands/comment.add/) and [`file.render`](/kits/slide/commands/file.render/)),
-  `from` and `to` of `slide.move`, and `section.add`'s `at`. Slide 2 is `index: 1`. The one
+  [`file.render`](/kits/slide/commands/file.render/)), a comment anchor's `page` (a string: `"1"`
+  is slide 2, as in [`comment.add`](/kits/slide/commands/comment.add/)), `from` and `to` of
+  `slide.move`, and `section.add`'s `at`. Slide 2 is `index: 1`. The one
   exception, [`show.setup`](/kits/slide/commands/show.setup/)'s `from` and `to`, counts from 1, as
   the slide show's dialog does.
 - **One id space: use the `toolId`s slide_inspect lists.** `slide_inspect {path, target: {slide:
@@ -202,8 +204,8 @@ Most failed calls come from addressing a shape on the wrong slide. The rules:
   premise that the slide there is still the one that was: after others inserted, deleted or moved
   slides before it, it is refused as `relocated`, the conflict giving `place` (the place as you
   named it, with `under`, the slide it names now). When `slide.delete` gives `ids`, an unused
-  `index` is not a premise. `comment.add` scopes its numeric anchor to its own `slide` index
-  (counted from 0), which is also a place premise. Animation timing, options and removal by
+  `index` is not a premise. `comment.add` scopes a numeric shape id in `anchor.ids` to the slide
+  its `anchor.page` names (counted from 0, as a string), whose place is also a premise. Animation timing, options and removal by
   `index` hold that animation; reordering holds the animation list. Another animation's timing
   can change independently, but moving an animation into the addressed index is refused.
   Animation operations selecting shapes by id hold the whole animation list, including newly
@@ -346,6 +348,16 @@ slide_batch {"path":"Review.pptx","basis":"<revision>","ops":[
 | Theme | [`theme.set`](/kits/slide/commands/theme.set/) `{name}` (names from [`theme.list`](/kits/slide/commands/theme.list/)) |
 
 Formatting commands with `ids` format the whole text of those shapes; no text selection is needed.
+
+## Comments
+
+A comment thread is on a slide, or on a shape of it, at a point. `comment.add {body, anchor}`
+starts one: `anchor` is `{ids: [shape toolId], page: "<slide index from 0>", point: {x, y}}`, each
+part optional (without `anchor`, the selected shape or the current slide). `comment.list` lists
+every thread with its `id`, its anchor and its comments; `comment.reply`, `comment.edit`,
+`comment.resolve`, `comment.delete` and `comment.move` name a thread by that `id`, and
+`comment.edit` and `comment.delete` one of its comments by `comment`. `file.properties` reads the
+presentation's facts and metadata; it changes metadata only with `set`.
 
 The kit reads and writes files only in the workspace, through the host: `image.insert`,
 `image.change`, `audio.insert` and `video.insert` take a `path` in the workspace (relative to the

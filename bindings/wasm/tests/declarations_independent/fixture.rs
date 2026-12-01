@@ -92,7 +92,7 @@ pub fn fixture() -> (SlideDocument, Vec<(&'static str, String)>) {
     run(&mut doc, "animation.add", json!({ "effect": "fly", "ids": [oval] }));
     run(&mut doc, "transition.set", json!({ "index": 1, "kind": "fade", "duration": 600 }));
     run(&mut doc, "slide.notes", json!({ "index": 1, "text": "Speak" }));
-    let thread = run(&mut doc, "comment.add", json!({ "slide": 1, "id": rect, "text": "Check", "author": "colleague" }));
+    let thread = run(&mut doc, "comment.add", json!({ "anchor": { "page": "1", "ids": [rect] }, "body": "Check", "author": "colleague" }));
     for (role, id) in [
         ("$Rect", &rect),
         ("$Oval", &oval),
@@ -108,7 +108,7 @@ pub fn fixture() -> (SlideDocument, Vec<(&'static str, String)>) {
     ] {
         roles.push((role, id.clone()));
     }
-    roles.push(("$Thread", thread["thread"].as_str().unwrap_or_else(|| panic!("no thread in {thread}")).to_owned()));
+    roles.push(("$Thread", thread["id"].as_str().unwrap_or_else(|| panic!("no thread in {thread}")).to_owned()));
     // Slide 3.
     run(&mut doc, "slide.new", json!({ "layout": "blank", "at": 2 }));
     run(&mut doc, "slide.go", json!({ "index": 2 }));

@@ -70,8 +70,8 @@ pub(super) const ROWS: &[Row] = &[
         position_independent: true,
         blind: true,
         paths: &[
-            "Any property supplied: replace those document props; preserve all other props; return props. No object/place/editor state is resolved.",
-            "No property supplied: return document props without a write.",
+            "`set` supplied: replace the document props it names; preserve all other props; return facts and metadata. No object/place/editor state is resolved.",
+            "No `set`: return the facts and metadata without a write.",
         ],
     },
     Row {

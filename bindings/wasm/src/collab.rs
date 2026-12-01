@@ -439,7 +439,7 @@ mod tests {
             ("format.state", json!({})),
             ("file.inspect", json!({})),
             ("slide.inspect", json!({ "index": 1, "select": false })),
-            ("comment.threads", json!({})),
+            ("comment.list", json!({})),
             ("presence.selection", json!({})),
         ] {
             KitDocument::execute(&mut doc, command, params).unwrap();

@@ -1,4 +1,5 @@
 import { KIT_UI_CATALOGS, type Catalog, type Strings } from '@kition/sdk/editor'
+import { TESSERA_CATALOGS } from '@kition/tessera/ui'
 import ribbonEN from './i18n/locales/en-US/ribbon.json'
 import ribbonZH from './i18n/locales/zh-CN/ribbon.json'
 import formatEN from './i18n/locales/en-US/format.json'
@@ -12,18 +13,22 @@ import shapesZH from './i18n/locales/zh-CN/shapes.json'
 const enUS: Catalog = {
   'verticalScroll': 'Vertical scroll',
   'horizontalScroll': 'Horizontal scroll',
-  'tab.file': 'File',
-  'group.export': 'Export',
-  'export': 'Export',
-  'exportRun': 'Export',
-  'exportFormat': 'Format',
-  'exportSlides': 'Slides',
+  'exportRange': 'Slides',
+  'exportOutline': 'Outline (TXT)',
+  'exportLayout': 'Print what',
+  'exportLayout.slides': 'Slides',
+  'exportLayout.notes': 'Notes pages',
+  'exportLayout.handouts': 'Handouts',
+  'exportPerPage': 'Slides per page',
+  'exportIncludeHidden': 'Include hidden slides',
+  'exportTextLayer': 'Selectable text',
+  'exportFrame': 'Frame slides',
+  'exportDpi': 'Picture resolution',
+  'exportQuality': 'Quality',
+  'deleteAllComments': 'Delete All',
   'exportCurrent': 'Current slide ({slide})',
   'exportAll': 'All slides',
   'exportScale': 'Size',
-  'exported': 'Exported',
-  'exportFailed': 'The slides were not exported',
-  'exportNoFile': 'The slides could not be drawn as a file',
   'tab.home': 'Home',
   'tab.insert': 'Insert',
   'tab.draw': 'Draw',
@@ -129,8 +134,6 @@ const enUS: Catalog = {
   'notes': 'Notes',
   'notesPlaceholder': 'Click to add notes',
   'fit': 'Fit',
-  'zoomIn': 'Zoom In',
-  'zoomOut': 'Zoom Out',
   'slideOf': 'Slide {slide} of {slides}',
   'selected': '{count} selected',
   'peerSelected': '{name} has {count} selected',
@@ -143,19 +146,8 @@ const enUS: Catalog = {
   'more': 'More',
   'run': 'Run',
   'cancel': 'Cancel',
-  'comments.title': 'Comments',
-  'comments.empty': 'No comments yet.',
-  'comments.new': 'New comment',
-  'comments.placeholder': 'Add a comment…',
-  'comments.replyPlaceholder': 'Reply…',
-  'comments.reopen': 'Reopen',
-  'comments.resolved': 'Resolved',
-  'comments.history': 'Shared comment: read-only without co-editing',
-  'comments.you': 'You',
   'comments.onSlide': 'Slide {slide}',
   'comments.onShape': 'Shape on slide {slide}',
-  'comments.marker': 'Comment',
-  'comments.markerCount': 'Comment thread ({count}): open it',
   'required': 'Required',
   'opening': 'Opening…',
   'openFailed': 'Could not open these slides',
@@ -179,7 +171,6 @@ const enUS: Catalog = {
   'show.ended': 'End of slide show, click to exit.',
   'show.endedShort': 'End of slide show',
   'show.typed': 'Go to slide {slide}',
-  'zoomType': 'Type a zoom percentage',
   'grid.title': 'Grid and Guides',
   'grid.apply': 'OK',
   'grid.defaults': 'Set as Default',
@@ -205,18 +196,22 @@ const enUS: Catalog = {
 const zhCN: Catalog = {
   'verticalScroll': '纵向滚动',
   'horizontalScroll': '横向滚动',
-  'tab.file': '文件',
-  'group.export': '导出',
-  'export': '导出',
-  'exportRun': '导出',
-  'exportFormat': '格式',
-  'exportSlides': '幻灯片',
+  'exportRange': '幻灯片',
+  'exportOutline': '大纲（TXT）',
+  'exportLayout': '打印内容',
+  'exportLayout.slides': '幻灯片',
+  'exportLayout.notes': '备注页',
+  'exportLayout.handouts': '讲义',
+  'exportPerPage': '每页幻灯片数',
+  'exportIncludeHidden': '包括隐藏的幻灯片',
+  'exportTextLayer': '文字可选',
+  'exportFrame': '幻灯片加框',
+  'exportDpi': '图片分辨率',
+  'exportQuality': '质量',
+  'deleteAllComments': '全部删除',
   'exportCurrent': '当前幻灯片（{slide}）',
   'exportAll': '全部幻灯片',
   'exportScale': '尺寸',
-  'exported': '已导出',
-  'exportFailed': '幻灯片没有导出',
-  'exportNoFile': '无法将幻灯片生成为文件',
   'tab.home': '开始',
   'tab.insert': '插入',
   'tab.draw': '绘图',
@@ -322,8 +317,6 @@ const zhCN: Catalog = {
   'notes': '备注',
   'notesPlaceholder': '单击此处添加备注',
   'fit': '适应窗口',
-  'zoomIn': '放大',
-  'zoomOut': '缩小',
   'slideOf': '第 {slide} 张，共 {slides} 张',
   'selected': '已选 {count} 个',
   'peerSelected': '{name} 已选 {count} 个',
@@ -336,19 +329,8 @@ const zhCN: Catalog = {
   'more': '更多',
   'run': '运行',
   'cancel': '取消',
-  'comments.title': '批注',
-  'comments.empty': '尚无批注。',
-  'comments.new': '新建批注',
-  'comments.placeholder': '添加批注…',
-  'comments.replyPlaceholder': '回复…',
-  'comments.reopen': '重新打开',
-  'comments.resolved': '已解决',
-  'comments.history': '共享批注：未协同编辑时只读',
-  'comments.you': '你',
   'comments.onSlide': '第 {slide} 张幻灯片',
   'comments.onShape': '第 {slide} 张幻灯片上的形状',
-  'comments.marker': '批注',
-  'comments.markerCount': '批注线程（{count} 条）：打开',
   'required': '必填',
   'opening': '正在打开…',
   'openFailed': '无法打开此幻灯片',
@@ -372,7 +354,6 @@ const zhCN: Catalog = {
   'show.ended': '放映结束，单击鼠标退出。',
   'show.endedShort': '放映结束',
   'show.typed': '转到第 {slide} 页',
-  'zoomType': '输入缩放百分比',
   'grid.title': '网格和参考线',
   'grid.apply': '确定',
   'grid.defaults': '恢复默认',
@@ -424,18 +405,19 @@ function catalogFor(catalogs: Record<string, Catalog>, locale: string): Catalog 
 
 /**
  * Development builds on a page in another language than English: `t` that notes every key it is
- * asked for that neither Slide's catalog nor kit-editor's has in that language. Tessera's
- * components ask through it too (kit-editor's string provider wraps it), so a key they draw in
- * English shows up as well. The hand tests read the list as `window.slidesStrings.missing()`.
+ * asked for that neither Slide's catalog nor kit-editor's nor Tessera's own has in that language.
+ * Tessera's components ask through it too (kit-editor's string provider wraps it, and draws
+ * Tessera's own text for a key it lacks), so a key they draw in English shows up as well. The hand tests read the list as `window.slidesStrings.missing()`.
  */
 export function noteMissingStrings(t: Strings, locale: string): Strings {
   if (locale.toLowerCase().startsWith('en')) return t
   const own = catalogFor(CATALOGS, locale)
   const shell = catalogFor(KIT_UI_CATALOGS, locale)
+  const tessera = catalogFor(TESSERA_CATALOGS, locale)
   const missing = new Set<string>()
   ;(window as unknown as { slidesStrings?: { missing: () => string[] } }).slidesStrings = { missing: () => [...missing].sort() }
   return (key, values) => {
-    if (!(key in own) && !(key in shell)) missing.add(key)
+    if (!(key in own) && !(key in shell) && !(key in tessera)) missing.add(key)
     return t(key, values)
   }
 }

@@ -15,8 +15,25 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(noundo "file.saveAs", "Save As…", ["File"], Some("Cmd+Shift+S"), "{path, format?}", has_doc, save_as),
         cmd!(noundo "file.saveTemplate", "Save as Template…", ["File"], None, "{path, format?}", has_doc, save_as),
         cmd!(query "file.saveBytes", "Save to Data", [], None, "{format?: kslide|pptx} → {data: base64}", has_doc, save_bytes_cmd),
-        cmd!(noundo "file.export", "Export…", ["File"], None, "{path, format: png|jpeg|pptx|kslide|outline|pdf, slide?: index, all?: bool, scale?: px per pt; pdf: layout?: slides|notes|handouts, perPage?: 1|2|3|4|6|9, dpi?, slides?: [index], includeHidden?, textLayer?, frame?}", has_doc, export),
-        cmd!(query "file.exportBytes", "Export to Data", [], None, "{format?: pdf|png|jpeg|jpg (default pdf), slide?: index (png/jpeg; default the current one), all?: bool (png/jpeg: every slide), scale?: px per pt (png/jpeg, default 2); pdf: layout?: slides|notes|handouts, perPage?: 1|2|3|4|6|9, dpi?, slides?: [index], includeHidden?, textLayer?, frame?} → {data: base64 (the first file), format, bytes, files?: [{slide, data}] (png/jpeg with all)}", has_doc, export_bytes),
+        cmd!(
+            noundo "file.export",
+            "Export…",
+            ["File"],
+            None,
+            "{format: pdf|png|jpg|txt, path?, pages?: \"1-3,5\", scale?, quality?, dpi?, layout?: slides|notes|handouts, perPage?: 1|2|3|4|6|9, includeHidden?, textLayer?, frame?} → {data, extension, bytes} | {outputs} | {path, bytes} | {files}",
+            has_doc,
+            export
+        ),
+        cmd!(noundo "file.saveCopy", "Save a Copy…", ["File"], None, "{path?} → {path, bytes} | {data, extension, bytes}", has_doc, save_copy),
+        cmd!(
+            query "file.print",
+            "Print…",
+            ["File"],
+            None,
+            "{pages?: \"1-3,5\", copies?: int, layout?: slides|notes|handouts, perPage?: 1|2|3|4|6|9} → {data, extension, bytes}",
+            has_doc,
+            print
+        ),
         cmd!(query "file.render", "Render Slide", [], None, "{target?: {slide?, slideId?}, slide?: index, scale?, maxSize?, edit?: bool} → {png: base64, width, height, slide, slideId, scale}", has_doc, render),
         cmd!(noundo "file.close", "Close", ["File"], Some("Cmd+W"), "{}", has_doc, close),
         cmd!(
@@ -24,7 +41,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Properties",
             ["File"],
             None,
-            "{title?, subject?, author?, keywords?, comments?, category?, company?} → properties",
+            "{set?: {title?, subject?, author?, keywords?, comments?, category?, company?}} → {facts: [{label, value}], metadata}",
             has_doc,
             properties
         ),
@@ -135,9 +152,10 @@ pub fn save_bytes(doc: &SlideFile, format: &str) -> Result<Vec<u8>> {
     }
 }
 
-/// PDF options from command params: `{layout: slides|notes|handouts, perPage, dpi, slides: [i],
-/// includeHidden, textLayer, frame}`.
-pub fn pdf_options(p: &Value) -> kition_slide_pdf::PdfOptions {
+/// PDF options from command params: `{layout: slides|notes|handouts, perPage, dpi, includeHidden,
+/// textLayer, frame}`, for the slides `slides` (indexes from 0; `None`: every slide but the hidden
+/// ones, or every slide with `includeHidden`).
+pub fn pdf_options(p: &Value, slides: Option<Vec<usize>>) -> kition_slide_pdf::PdfOptions {
     let mut o = kition_slide_pdf::PdfOptions { layout: kition_slide_pdf::PageLayout::Slides, ..Default::default() };
     o.layout = match str_param(p, "layout").unwrap_or("slides") {
         "notes" => kition_slide_pdf::PageLayout::Notes,
@@ -145,7 +163,7 @@ pub fn pdf_options(p: &Value) -> kition_slide_pdf::PdfOptions {
         _ => kition_slide_pdf::PageLayout::Slides,
     };
     o.dpi = f64_or(p, "dpi", o.dpi).clamp(36.0, 600.0);
-    o.slides = p.get("slides").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_u64().map(|x| x as usize)).collect());
+    o.slides = slides;
     o.include_hidden = bool_or(p, "includeHidden", false);
     o.text_layer = bool_or(p, "textLayer", true);
     o.frame_slides = bool_or(p, "frame", true);
@@ -153,8 +171,130 @@ pub fn pdf_options(p: &Value) -> kition_slide_pdf::PdfOptions {
 }
 
 /// PDF bytes for `doc` with [`pdf_options`] from `p`.
-pub fn pdf_bytes(doc: &SlideFile, p: &Value) -> Result<Vec<u8>> {
-    kition_slide_pdf::export(doc, &pdf_options(p)).map_err(|e| EngineError::Other(e.to_string()))
+pub fn pdf_bytes(doc: &SlideFile, p: &Value, slides: Option<Vec<usize>>) -> Result<Vec<u8>> {
+    kition_slide_pdf::export(doc, &pdf_options(p, slides)).map_err(|e| EngineError::Other(e.to_string()))
+}
+
+/// The formats `file.export` writes, as `kit.json`'s `exports` lists them. A `.pptx` (or `.kslide`)
+/// copy is not an export: the kit edits those files in place, and the host's Save As writes them.
+pub const EXPORT_FORMATS: &[&str] = &["pdf", "png", "jpg", "txt"];
+
+/// `file.export`'s parameters that apply to some formats only, with those formats (KitCommon
+/// CM-F3): given with another format, the call is refused.
+pub const EXPORT_FORMAT_PARAMS: &[(&str, &[&str])] = &[
+    ("pages", &["pdf", "png", "jpg"]),
+    ("scale", &["png", "jpg"]),
+    ("quality", &["jpg"]),
+    ("dpi", &["pdf"]),
+    ("layout", &["pdf"]),
+    ("perPage", &["pdf"]),
+    ("includeHidden", &["pdf"]),
+    ("textLayer", &["pdf"]),
+    ("frame", &["pdf"]),
+];
+
+/// The handout layouts' slides per page.
+pub const PER_PAGE: &[u64] = &[1, 2, 3, 4, 6, 9];
+/// The JPEG quality `file.export` writes without `quality`.
+pub const JPEG_QUALITY: u8 = 92;
+/// The most copies `file.print` makes.
+pub const MAX_COPIES: u64 = 999;
+
+/// The value of `key` in `p`, absent when it is not there or `null`.
+fn given<'a>(p: &'a Value, key: &str) -> Option<&'a Value> {
+    p.get(key).filter(|v| !v.is_null())
+}
+
+/// Refuses a call of `command` that gives a parameter outside `known`: no other spelling of a
+/// parameter is read.
+fn only_known(command: &str, p: &Value, known: &[&str]) -> Result<()> {
+    match p {
+        Value::Null => Ok(()),
+        Value::Object(map) => match map.keys().find(|key| !known.contains(&key.as_str())) {
+            Some(other) => Err(bad(command, format!("`{other}` is not a parameter of {command}: it takes {}", known.join(", ")))),
+            None => Ok(()),
+        },
+        other => Err(bad(command, format!("the parameters are {other}: an object"))),
+    }
+}
+
+/// The slides a range such as `1-3,5` names (counted from 1, whitespace allowed): their indexes
+/// from 0, in the order given, each once. A malformed range, or one past the deck's `count`
+/// slides, is refused.
+pub fn parse_pages(command: &str, text: &str, count: usize) -> Result<Vec<usize>> {
+    let plural = if count == 1 { "" } else { "s" };
+    let malformed = || bad(command, format!("`pages` is \"{text}\": slides counted from 1, as numbers and ranges separated by commas (\"1-3,5\")"));
+    let slide = |part: &str| -> Result<usize> {
+        let n = part.trim().parse::<usize>().map_err(|_| malformed())?;
+        if n == 0 || n > count {
+            return Err(bad(command, format!("`pages` names slide {n}: the deck has {count} slide{plural}, counted from 1")));
+        }
+        Ok(n - 1)
+    };
+    let mut out: Vec<usize> = Vec::new();
+    for part in text.split(',') {
+        if part.trim().is_empty() {
+            return Err(malformed());
+        }
+        let (from, to) = match part.split_once('-') {
+            Some((a, b)) => (slide(a)?, slide(b)?),
+            None => {
+                let n = slide(part)?;
+                (n, n)
+            }
+        };
+        if from > to {
+            return Err(bad(command, format!("`pages` has the range \"{}\", which runs backwards: write the lower slide first", part.trim())));
+        }
+        for i in from..=to {
+            if !out.contains(&i) {
+                out.push(i);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The slides `pages` names in `p`, or `None` without it.
+fn pages_param(command: &str, p: &Value, count: usize) -> Result<Option<Vec<usize>>> {
+    match given(p, "pages") {
+        None => Ok(None),
+        Some(Value::String(text)) => parse_pages(command, text, count).map(Some),
+        Some(other) => Err(bad(command, format!("`pages` is {other}: a range of slides counted from 1, as a string (\"1-3,5\")"))),
+    }
+}
+
+/// Checks the PDF layout parameters (`layout`, `perPage`) of `command`.
+fn check_layout(command: &str, p: &Value) -> Result<()> {
+    if let Some(v) = given(p, "layout")
+        && !matches!(v.as_str(), Some("slides" | "notes" | "handouts"))
+    {
+        return Err(bad(command, format!("`layout` is {v}: slides, notes or handouts")));
+    }
+    if let Some(v) = given(p, "perPage")
+        && !v.as_u64().is_some_and(|n| PER_PAGE.contains(&n))
+    {
+        return Err(bad(command, format!("`perPage` is {v}: the slides on a handout page, 1, 2, 3, 4, 6 or 9")));
+    }
+    Ok(())
+}
+
+/// Checks a number parameter of `command` against its limits.
+fn check_number(command: &str, p: &Value, key: &str, min: f64, max: f64, what: &str) -> Result<()> {
+    if let Some(v) = given(p, key)
+        && !v.as_f64().is_some_and(|x| x.is_finite() && (min..=max).contains(&x))
+    {
+        return Err(bad(command, format!("`{key}` is {v}: {what}, {min} to {max}")));
+    }
+    Ok(())
+}
+
+/// Checks a boolean parameter of `command`.
+fn check_bool(command: &str, p: &Value, key: &str) -> Result<()> {
+    match given(p, key) {
+        Some(v) if !v.is_boolean() => Err(bad(command, format!("`{key}` is {v}: true or false"))),
+        _ => Ok(()),
+    }
 }
 
 pub fn format_for_path(path: &str) -> &'static str {
@@ -326,90 +466,166 @@ fn render(s: &mut Session, p: &Value) -> Result<Value> {
     )
 }
 
-/// The slides `p` picks as pictures in `format` (png, jpeg or jpg): slide `slide`, every slide with
-/// `all`, else the current one, at `scale` pixels per point (default 2). Answers each slide's index
-/// and bytes.
-fn slide_pictures(st: &DocState, p: &Value, format: &str, command: &str) -> Result<Vec<(usize, Vec<u8>)>> {
-    let scale = f64_or(p, "scale", 2.0);
-    let slides: Vec<usize> = match usize_param(p, "slide") {
-        Some(i) => vec![i],
-        None if bool_or(p, "all", false) => (0..st.doc.slides.len()).collect(),
-        None => vec![st.selection.slide],
-    };
+/// The slides `slides` (indexes from 0) as pictures in `format` (png or jpg), at `scale` pixels
+/// per point and, for jpg, `quality`.
+fn slide_pictures(doc: &SlideFile, slides: &[usize], format: &str, scale: f64, quality: u8) -> Vec<Vec<u8>> {
     slides
-        .into_iter()
+        .iter()
         .map(|i| {
-            if i >= st.doc.slides.len() {
-                return Err(bad(command, format!("no slide {i}")));
-            }
-            let img = kition_slide_render::render_slide(
-                &st.doc,
-                i,
-                &kition_slide_render::RenderOpts { scale: scale.clamp(0.01, 16.0), ..Default::default() },
-            );
-            Ok((i, if format == "png" { img.to_png() } else { img.to_jpeg(92) }))
+            let img = kition_slide_render::render_slide(doc, *i, &kition_slide_render::RenderOpts { scale, ..Default::default() });
+            if format == "png" { img.to_png() } else { img.to_jpeg(quality) }
         })
         .collect()
 }
 
+/// The MIME type of an export format.
+fn mime_of(format: &str) -> &'static str {
+    match format {
+        "pdf" => "application/pdf",
+        "png" => "image/png",
+        "jpg" => "image/jpeg",
+        _ => "text/plain",
+    }
+}
+
+/// One file's bytes as a call without `path` answers them.
+fn file_answer(bytes: &[u8], extension: &str) -> Value {
+    json!({"data": base64_encode(bytes), "extension": extension, "bytes": bytes.len()})
+}
+
+/// `file.export`: the slides in `format` (pdf, png, jpg, or txt, the slides' text as an outline), never changing the presentation. With `path` the file is written (several pictures as
+/// `<stem>1.png`, `<stem>2.png`, …); without it one file is answered as base64 `data`, and several
+/// pictures as outputs the host takes (`take_output`), named `<title> <slide>.<ext>`. A parameter
+/// that does not apply to the format is refused ([`EXPORT_FORMAT_PARAMS`]).
 fn export(s: &mut Session, p: &Value) -> Result<Value> {
-    let path = str_param(p, "path").ok_or_else(|| bad("file.export", "missing `path`"))?.to_string();
-    let format = str_param(p, "format").unwrap_or(format_for_path(&path)).to_string();
+    const C: &str = "file.export";
+    let mut known = vec!["format", "path"];
+    known.extend(EXPORT_FORMAT_PARAMS.iter().map(|(key, _)| *key));
+    only_known(C, p, &known)?;
+    let format = match given(p, "format") {
+        None => return Err(bad(C, format!("missing `format`: one of {}", EXPORT_FORMATS.join(", ")))),
+        Some(Value::String(f)) if EXPORT_FORMATS.contains(&f.as_str()) => f.clone(),
+        Some(other) => return Err(bad(C, format!("`format` is {other}: one of {}", EXPORT_FORMATS.join(", ")))),
+    };
+    for (key, formats) in EXPORT_FORMAT_PARAMS {
+        if given(p, key).is_some() && !formats.contains(&format.as_str()) {
+            return Err(bad(C, format!("`{key}` does not apply to {format}: it is for {}", formats.join(", "))));
+        }
+    }
+    check_number(C, p, "scale", 0.01, 16.0, "pixels per point")?;
+    check_number(C, p, "dpi", 36.0, 600.0, "the resolution of the PDF's pictures in dots per inch")?;
+    if let Some(v) = given(p, "quality")
+        && !v.as_u64().is_some_and(|q| q <= 100)
+    {
+        return Err(bad(C, format!("`quality` is {v}: the JPEG quality, a whole number from 0 to 100")));
+    }
+    check_layout(C, p)?;
+    for key in ["includeHidden", "textLayer", "frame"] {
+        check_bool(C, p, key)?;
+    }
+    let path = match given(p, "path") {
+        None => None,
+        Some(Value::String(path)) => Some(path.clone()),
+        Some(other) => return Err(bad(C, format!("`path` is {other}: a file path"))),
+    };
     let st = s.doc()?;
-    match format.as_str() {
-        "png" | "jpeg" | "jpg" => {
-            let pictures = slide_pictures(st, p, &format, "file.export")?;
+    let count = st.doc.slides.len();
+    let pages = pages_param(C, p, count)?;
+    // The files: (suggested name's slide number, bytes).
+    let files: Vec<(Option<usize>, Vec<u8>)> = match format.as_str() {
+        "png" | "jpg" => {
+            if count == 0 {
+                return Err(bad(C, "the deck has no slides to export"));
+            }
+            // A single-picture format writes the current slide without `pages`.
+            let slides = pages.unwrap_or_else(|| vec![st.selection.slide.min(count - 1)]);
+            let scale = f64_or(p, "scale", 2.0);
+            let quality = p.get("quality").and_then(Value::as_u64).map_or(JPEG_QUALITY, |q| q.min(100) as u8);
+            let pictures = slide_pictures(&st.doc, &slides, &format, scale, quality);
+            slides.into_iter().map(Some).zip(pictures).collect()
+        }
+        "pdf" => vec![(None, pdf_bytes(&st.doc, p, pages)?)],
+        _ => vec![(None, save_bytes(&st.doc, "outline")?)],
+    };
+    let title = st.title();
+    match path {
+        Some(path) => {
+            if files.len() == 1 {
+                let bytes = &files[0].1;
+                write_file(s, C, &path, bytes)?;
+                return Ok(json!({"path": path, "bytes": bytes.len()}));
+            }
             let mut written = vec![];
-            for (k, (_, bytes)) in pictures.iter().enumerate() {
-                let out = if pictures.len() == 1 {
-                    path.clone()
-                } else {
-                    let pth = std::path::Path::new(&path);
-                    let stem = pth.file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or_else(|| "Slide".into());
-                    let ext = pth.extension().map(|x| x.to_string_lossy().to_string()).unwrap_or_else(|| format.clone());
-                    pth.with_file_name(format!("{stem}{}.{ext}", k + 1)).to_string_lossy().to_string()
-                };
-                write_file(s, "file.export", &out, bytes)?;
+            for (k, (_, bytes)) in files.iter().enumerate() {
+                let pth = std::path::Path::new(&path);
+                let stem = pth.file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or_else(|| "Slide".into());
+                let ext = pth.extension().map(|x| x.to_string_lossy().to_string()).unwrap_or_else(|| format.clone());
+                let out = pth.with_file_name(format!("{stem}{}.{ext}", k + 1)).to_string_lossy().to_string();
+                write_file(s, C, &out, bytes)?;
                 written.push(out);
             }
             Ok(json!({"files": written}))
         }
-        "pdf" => {
-            let bytes = pdf_bytes(&st.doc, p)?;
-            write_file(s, "file.export", &path, &bytes)?;
-            Ok(json!({"path": path, "bytes": bytes.len()}))
-        }
-        other => {
-            let bytes = save_bytes(&st.doc, other)?;
-            write_file(s, "file.export", &path, &bytes)?;
-            Ok(json!({"path": path, "bytes": bytes.len()}))
+        None if files.len() == 1 => Ok(file_answer(&files[0].1, &format)),
+        None => {
+            s.outputs.clear();
+            let outputs: Vec<_> = files
+                .into_iter()
+                .map(|(slide, bytes)| {
+                    let name = format!("{title} {}.{format}", slide.map_or(0, |i| i + 1));
+                    s.outputs.keep(bytes, &name, mime_of(&format))
+                })
+                .collect();
+            Ok(kdm_model::kition_kit::outputs::answer(&outputs))
         }
     }
 }
 
-/// `file.export` without a file: the PDF or the slides' pictures as base64, for a host to write
-/// (an editor in a browser, an agent's export). `data` is the first file; with `all`, `files` lists
-/// every slide's.
-fn export_bytes(s: &mut Session, p: &Value) -> Result<Value> {
-    const C: &str = "file.exportBytes";
-    let format = str_param(p, "format").unwrap_or("pdf").to_ascii_lowercase();
-    let st = s.doc()?;
-    match format.as_str() {
-        "png" | "jpeg" | "jpg" => {
-            let pictures = slide_pictures(st, p, &format, C)?;
-            let Some((_, first)) = pictures.first() else { return Err(bad(C, "no slide to export")) };
-            let mut out = json!({"data": base64_encode(first), "format": format, "bytes": first.len()});
-            if bool_or(p, "all", false) && usize_param(p, "slide").is_none() {
-                out["files"] = pictures.iter().map(|(slide, bytes)| json!({"slide": slide, "data": base64_encode(bytes)})).collect();
-            }
-            Ok(out)
+/// `file.saveCopy`: the presentation in the kit's own format (.kslide), written to `path` or
+/// answered as base64 `data`; the open document stays where it is (its path and saved state).
+fn save_copy(s: &mut Session, p: &Value) -> Result<Value> {
+    const C: &str = "file.saveCopy";
+    only_known(C, p, &["path"])?;
+    let bytes = save_bytes(&s.doc()?.doc, "kslide")?;
+    match given(p, "path") {
+        None => Ok(file_answer(&bytes, "kslide")),
+        Some(Value::String(path)) => {
+            write_file(s, C, path, &bytes)?;
+            Ok(json!({"path": path, "bytes": bytes.len()}))
         }
-        "pdf" => {
-            let bytes = pdf_bytes(&st.doc, p)?;
-            Ok(json!({"data": base64_encode(&bytes), "format": "pdf", "bytes": bytes.len()}))
-        }
-        other => Err(bad(C, format!("cannot export `{other}`: the formats are pdf, png, and jpeg"))),
+        Some(other) => Err(bad(C, format!("`path` is {other}: a file path"))),
     }
+}
+
+/// `file.print`: the pages to print as one PDF (base64 `data`), for the host's print: the slides
+/// `pages` names (else every slide but the hidden ones), `copies` times over, laid out as
+/// `layout` (slides, notes pages or handouts of `perPage`).
+fn print(s: &mut Session, p: &Value) -> Result<Value> {
+    const C: &str = "file.print";
+    only_known(C, p, &["pages", "copies", "layout", "perPage"])?;
+    check_layout(C, p)?;
+    let copies = match given(p, "copies") {
+        None => 1,
+        Some(v) => v
+            .as_u64()
+            .filter(|n| (1..=MAX_COPIES).contains(n))
+            .ok_or_else(|| bad(C, format!("`copies` is {v}: a whole number from 1 to {MAX_COPIES}")))?,
+    };
+    let st = s.doc()?;
+    let count = st.doc.slides.len();
+    let slides = match pages_param(C, p, count)? {
+        Some(slides) => slides,
+        None => (0..count).filter(|i| !st.doc.slides[*i].hidden).collect(),
+    };
+    if slides.is_empty() {
+        return Err(bad(C, "there is no slide to print"));
+    }
+    let mut repeated = Vec::with_capacity(slides.len() * copies as usize);
+    for _ in 0..copies {
+        repeated.extend_from_slice(&slides);
+    }
+    let bytes = pdf_bytes(&st.doc, p, Some(repeated))?;
+    Ok(file_answer(&bytes, "pdf"))
 }
 
 fn close(s: &mut Session, _p: &Value) -> Result<Value> {
@@ -418,14 +634,38 @@ fn close(s: &mut Session, _p: &Value) -> Result<Value> {
     Ok(json!({"closed": true}))
 }
 
+/// The metadata fields `file.properties` reads and sets.
+pub const METADATA: &[&str] = &["title", "subject", "author", "keywords", "comments", "category", "company"];
+
+/// A length in points as the facts show it: whole, else to one decimal.
+fn points(v: f64) -> String {
+    if (v - v.round()).abs() < 0.05 { format!("{}", v.round()) } else { format!("{v:.1}") }
+}
+
+/// `file.properties`: the presentation's facts (`facts`: slides, hidden slides, slide size,
+/// sections, comments, layouts and masters) and its metadata (`metadata`). Without `set` it reads;
+/// with `set` (an object of metadata strings) it changes those fields in one undoable edit, and
+/// answers the same.
 fn properties(s: &mut Session, p: &Value) -> Result<Value> {
-    let fields = ["title", "subject", "author", "keywords", "comments", "category", "company"];
-    if fields.iter().any(|f| p.get(*f).is_some()) {
-        s.edit(|doc, _| {
-            let pr = &mut doc.props;
-            for f in fields {
-                if let Some(v) = str_param(p, f) {
-                    let slot = match f {
+    const C: &str = "file.properties";
+    only_known(C, p, &["set"])?;
+    if let Some(set) = given(p, "set") {
+        let Some(set) = set.as_object() else {
+            return Err(bad(C, format!("`set` is {set}: an object of metadata fields ({})", METADATA.join(", "))));
+        };
+        for (key, value) in set {
+            if !METADATA.contains(&key.as_str()) {
+                return Err(bad(C, format!("`set.{key}` is not a metadata field: {}", METADATA.join(", "))));
+            }
+            if !value.is_string() {
+                return Err(bad(C, format!("`set.{key}` is {value}: a string")));
+            }
+        }
+        if !set.is_empty() {
+            s.edit(|doc, _| {
+                let pr = &mut doc.props;
+                for (key, value) in set {
+                    let slot = match key.as_str() {
                         "title" => &mut pr.title,
                         "subject" => &mut pr.subject,
                         "author" => &mut pr.author,
@@ -434,13 +674,36 @@ fn properties(s: &mut Session, p: &Value) -> Result<Value> {
                         "category" => &mut pr.category,
                         _ => &mut pr.company,
                     };
-                    *slot = v.to_string();
+                    *slot = value.as_str().unwrap_or_default().to_string();
                 }
-            }
-            Ok(())
-        })?;
+                Ok(())
+            })?;
+        }
     }
-    Ok(serde_json::to_value(&s.doc()?.doc.props).unwrap_or_default())
+    let doc = &s.doc()?.doc;
+    let pr = &doc.props;
+    let fact = |label: &str, value: String| json!({"label": label, "value": value});
+    let facts = vec![
+        fact("Slides", doc.slides.len().to_string()),
+        fact("Hidden slides", doc.slides.iter().filter(|slide| slide.hidden).count().to_string()),
+        fact("Slide size", format!("{} × {} pt", points(doc.slide_size.width), points(doc.slide_size.height))),
+        fact("Sections", doc.sections.len().to_string()),
+        fact("Comments", doc.slides.iter().map(|slide| slide.comments.len()).sum::<usize>().to_string()),
+        fact("Layouts", doc.masters.iter().map(|master| master.layouts.len()).sum::<usize>().to_string()),
+        fact("Masters", doc.masters.len().to_string()),
+    ];
+    Ok(json!({
+        "facts": facts,
+        "metadata": {
+            "title": pr.title,
+            "subject": pr.subject,
+            "author": pr.author,
+            "keywords": pr.keywords,
+            "comments": pr.comments,
+            "category": pr.category,
+            "company": pr.company,
+        }
+    }))
 }
 
 fn revert(s: &mut Session, _p: &Value) -> Result<Value> {

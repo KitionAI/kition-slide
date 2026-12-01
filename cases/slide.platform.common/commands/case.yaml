@@ -1,0 +1,43 @@
+format: 1
+id: slide.platform.common/commands
+feature: slide.platform.common
+intent: >-
+  The commands KitCommon 1.0 names take its parameters and answer its results: file.export writes
+  every format the manifest exports (pdf, png, jpg, txt), answering one file as base64 data
+  and several pictures as outputs named "<title> <slide>.<ext>", and refuses a parameter that does
+  not apply to the format; file.saveCopy writes the kit's own format and leaves the document where
+  it is; file.print answers the pages as one PDF; file.properties reads facts and metadata and sets
+  metadata only with set; the comment commands start, list, edit, move, show and step through
+  threads with one anchor structure (ids, page from 0 as a string, point), and a person who may
+  only comment edits only their own comments.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/src/tests.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      filter: export_answers_every_format_and_names_several_pictures
+  - cargo-test:
+      package: kition-slide-engine
+      filter: export_refuses_what_does_not_apply
+  - cargo-test:
+      package: kition-slide-engine
+      filter: save_copy_and_print_leave_the_document_as_it_is
+  - cargo-test:
+      package: kition-slide-engine
+      filter: properties_read_and_set
+  - cargo-test:
+      package: kition-slide-engine
+      filter: comment_threads_follow_the_common_commands
+  - cargo-test:
+      package: kition-slide-engine
+      filter: a_commenter_edits_only_their_own_comments
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-01"
+timeout_s: 120

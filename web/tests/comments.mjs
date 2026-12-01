@@ -42,7 +42,7 @@ try {
   await until(async () => (await kit.getByTestId('slides-status').textContent())?.includes('2'))
 
   // Slide 2 is fitted with its 40 pt margin; the first box is at slide (60..250, 220..340).
-  const zoomOf = async () => Number((await kit.getByTestId('kit-zoom').textContent())?.replace('%', '')) / 100
+  const zoomOf = async () => Number((await kit.getByTestId('kit-zoom').inputValue())?.replace('%', '')) / 100
   const slideToScreen = async (x, y) => {
     const canvas = await kit.getByTestId('kit-canvas-surface').boundingBox()
     const zoom = await zoomOf()
@@ -60,7 +60,7 @@ try {
   await until(async () => (await hostState()).created.length === 1)
   const first = (await hostState()).created[0]
   step('sends comment.create with the shape and its slide', first?.ids?.length === 2 && first.page === '1' && !first.ids.some((id) => id.startsWith('pt:')), JSON.stringify(first))
-  step('writes no thread into the file', ((await command('comment.threads')) ?? []).length === 0)
+  step('writes no thread into the file', ((await command('comment.list')) ?? []).length === 0)
 
   // Marker: at the shape's top-right corner on the canvas, and on its thumbnail.
   const marker = kit.getByTestId('slides-comment-marker-thread-1')
@@ -114,7 +114,7 @@ try {
   step('its marker stays on the slide', await marker.isVisible())
 
   // File comments keep working beside the host's: the pane shows none, nothing was written.
-  step('the editor kept no thread of its own', ((await command('comment.threads')) ?? []).length === 0)
+  step('the editor kept no thread of its own', ((await command('comment.list')) ?? []).length === 0)
 
   // Saved, then opened again by a viewer: the host keeps the replica with the file (as a
   // co-editing host keeps its room), so the threads' anchors are found again. No Comment for a

@@ -33,7 +33,7 @@ const pixels = async () => {
 }
 // The canvas's scrollbars: one along an axis only while the slide and its margin are longer than the view there.
 const scrollbars = kit.getByTestId('slides-scrollbars').locator('[role="scrollbar"]')
-const zoom = async () => Number((await kit.getByTestId('kit-zoom').textContent()).replace('%', ''))
+const zoom = async () => Number((await kit.getByTestId('kit-zoom').inputValue()).replace('%', ''))
 
 try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/dev.html?modes=classic&locale=en-US`)
@@ -126,7 +126,9 @@ try {
     await page.keyboard.press('Home')
     await until(async () => Number(await bar.getAttribute('aria-valuenow')) === 0)
   }
-  await kit.getByRole('button', { name: 'Fit', exact: true }).click()
+  // Fit is in the zoom percentage's menu (KitCommon CM-S2).
+  await kit.getByTestId('kit-zoom-menu').click()
+  await kit.getByTestId('kit-zoom-menu-fit').click()
   await until(async () => (await scrollbars.count()) === 0)
   await wheel(100)
   await until(async () => (await current()) === 1)

@@ -3,9 +3,10 @@
 //! only comments touches only these two types (all a principal with the sync protocol's
 //! `commenter` role may write), and a reply is an object of its own in its thread's list.
 //!
-//! - A thread's `anchor` is `{object, slide, x, y}`: the shape's object when the comment is on a
-//!   shape (else the slide's), the slide's object, and the point on the slide in points. Nothing
-//!   in a slide points back at its threads.
+//! - A thread's `anchor` is KitCommon's anchor (CM-C3) `{ids, page, point}`: `ids` the shape's
+//!   object when the comment is on a shape (else the slide's), `page` the slide's object, and
+//!   `point` `{x, y}` the point on the slide in points. Nothing in a slide points back at its
+//!   threads.
 //! - A `Comment` is `author` (the principal; a file's author name for a comment read from a file),
 //!   `name` (the display name), `body`, `created`, and, as this kit's own optional fields, its
 //!   `initials` and `props` (what the .pptx kept of it, [`kition_slide_model::CommentKept`], and a
@@ -133,10 +134,18 @@ fn comment_fields(c: &Comment, reply: bool) -> KdmResult<Map<String, Value>> {
     Ok(fields)
 }
 
-/// A thread's anchor: its shape's object (else its slide's), its slide's object, and its point.
+/// A thread's anchor (KitCommon CM-C3): its shape's object (else its slide's) in `ids`, its slide's
+/// object as `page`, and its point.
 fn anchor_of(c: &Comment, slide: &ObjectId, ids: &Ids) -> Value {
     let object = c.shape.and_then(|shape| ids.shape(slide, shape)).unwrap_or(slide);
-    json!({ "object": object.as_str(), "slide": slide.as_str(), "x": c.x, "y": c.y })
+    json!({ "ids": [object.as_str()], "page": slide.as_str(), "point": { "x": c.x, "y": c.y } })
+}
+
+/// The object an anchor is on (the first of its `ids`) and its slide's object (`page`).
+pub(crate) fn anchor_objects(anchor: &Value) -> (Option<ObjectId>, Option<ObjectId>) {
+    let object = anchor.get("ids").and_then(Value::as_array).and_then(|ids| ids.first()).and_then(Value::as_str).map(ObjectId::from_string);
+    let page = anchor.get("page").and_then(Value::as_str).map(ObjectId::from_string);
+    (object, page)
 }
 
 /// Creates an object of `ty` under `key` when it can name one, else under a fresh id.
@@ -354,7 +363,7 @@ pub(crate) fn read(replica: &Replica, slides: &mut [(ObjectId, &mut Vec<Comment>
     }
     let mut found: Vec<(usize, Comment)> = Vec::new();
     for thread in threads {
-        let text = |key: &str| thread.anchor.get(key).and_then(Value::as_str).map(ObjectId::from_string);
+        let (object, page) = anchor_objects(&thread.anchor);
         let on = |object: &ObjectId| {
             index
                 .get(object)
@@ -362,8 +371,8 @@ pub(crate) fn read(replica: &Replica, slides: &mut [(ObjectId, &mut Vec<Comment>
                 .map(|i| (i, None))
                 .or_else(|| shapes.get(object).and_then(|(slide, shape)| index.get(slide).map(|i| (*i, Some(*shape)))))
         };
-        let at = text("object").and_then(|o| on(&o));
-        let Some((slide, shape)) = at.or_else(|| text("slide").and_then(|s| index.get(&s).map(|i| (*i, None)))) else { continue };
+        let at = object.and_then(|o| on(&o));
+        let Some((slide, shape)) = at.or_else(|| page.and_then(|s| index.get(&s).map(|i| (*i, None)))) else { continue };
         let mut comments = thread.comments.into_iter();
         let Some((head, mut first)) = comments.next() else { continue };
         let replies: Vec<Comment> = comments
@@ -376,8 +385,9 @@ pub(crate) fn read(replica: &Replica, slides: &mut [(ObjectId, &mut Vec<Comment>
         first.id = thread.id.as_str().to_owned();
         first.head = head.as_str().to_owned();
         first.shape = shape;
-        first.x = thread.anchor.get("x").and_then(Value::as_f64).unwrap_or(0.0);
-        first.y = thread.anchor.get("y").and_then(Value::as_f64).unwrap_or(0.0);
+        let point = |key: &str| thread.anchor.get("point").and_then(|point| point.get(key)).and_then(Value::as_f64).unwrap_or(0.0);
+        first.x = point("x");
+        first.y = point("y");
         first.resolved = thread.resolved;
         first.replies = replies;
         ids.comments.insert(first.id.clone(), thread.id);
