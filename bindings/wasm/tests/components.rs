@@ -50,3 +50,17 @@ fn editable_component_pages() {
     }
     assert!(doc.check().iter().all(|d| !["slide.text-overflow","slide.card-empty-fill","slide.footer-position","slide.background-change"].contains(&d.code.as_str())),"{:?}",doc.check());
 }
+
+#[test]
+fn editable_component_pages_in_linen_keep_their_font_and_layout_identity() {
+    let mut doc = SlideDocument::create("Estuary.pptx", 960, 540).unwrap();
+    doc.execute("theme.set", json!({"name":"Linen"})).unwrap();
+    for (i, count) in [2, 3, 4].into_iter().enumerate() {
+        let items = vec![json!({"title":"Tide gauge","body":"Read the level at noon."}); count];
+        doc.execute("slide.new", json!({"at":i+1,"layout":"blank","page":{"component":"cards","title":"Field log","items":items}})).unwrap();
+    }
+    let reopened = SlideDocument::open("Estuary.pptx", &doc.save(None).unwrap()).unwrap();
+    let found = reopened.check();
+    assert!(found.iter().any(|d| d.code == "slide.repeated-layout"));
+    assert!(found.iter().all(|d| d.code != "slide.font-substituted" && d.code != "slide.background-change"), "{found:?}");
+}

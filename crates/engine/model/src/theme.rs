@@ -212,7 +212,7 @@ pub fn builtin_themes() -> Vec<Theme> {
         t(
             "Linen",
             scheme("Linen", ["262F2C", "FAF7EE", "465951", "F0ECE0", "176B50", "C8C7B8", "495D53", "894B32", "405A79", "843F58", "176B50", "843F58"]),
-            "Merriweather",
+            "Lora",
             "Inter",
         ),
         t(
