@@ -8,8 +8,7 @@
 
 use kition_headless::{FileIdentity, Headless, KitInfo};
 
-/// The commands with file parameters the agent is offered: they read the picture or media they
-/// name through the host, in the workspace (`kition_slide_kit::SANDBOXED`).
+/// Commands that use host-lent media or return export bytes in memory.
 const SANDBOXED: &[&str] = kition_slide_kit::SANDBOXED;
 /// `inspect()` keys about the editing session rather than the file.
 const VOLATILE: &[&str] = kition_slide_kit::EDITOR_STATE;

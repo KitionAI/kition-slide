@@ -525,7 +525,10 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let path = match given(p, "path") {
         None => None,
-        Some(Value::String(path)) => Some(path.clone()),
+        Some(Value::String(path)) => {
+            crate::disk::need(s, C)?;
+            Some(path.clone())
+        }
         Some(other) => return Err(bad(C, format!("`path` is {other}: a file path"))),
     };
     let st = s.doc()?;

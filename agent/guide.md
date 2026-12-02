@@ -362,7 +362,8 @@ presentation's facts and metadata; it changes metadata only with `set`.
 The kit reads and writes files only in the workspace, through the host: `image.insert`,
 `image.change`, `audio.insert` and `video.insert` take a `path` in the workspace (relative to the
 deck's folder) or base64 `data`; a path outside the workspace is refused. The host opens, saves and
-exports decks; `file.save`, `file.export` and the other commands that name a file are not offered.
+exports decks. Use `kit_export` with `path` and `to` for a PDF or PNG. For a picture of one
+slide, pass its number from 1 in `options`, for example `{"pages":"2"}`.
 A picture a deck links (rather than holds) is never read.
 
 The kit draws text only with its own fonts, whatever this machine has installed: a family it lacks
