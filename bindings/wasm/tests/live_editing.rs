@@ -131,13 +131,14 @@ fn live_editing_two_writers_keep_their_edits_of_different_shapes() {
     let (mut docs, [first, second, _]) = pair();
     let mut seq = 0;
     run(&mut docs[0], "shape.fill", json!({ "ids": [first], "color": "#ff0000" }));
-    run(&mut docs[1], "shape.fill", json!({ "ids": [second], "color": "#0000ff" }));
-    run(&mut docs[1], "shape.move", json!({ "ids": [second], "dx": 15, "dy": 5 }));
-    // The host can ask which objects a batch touched, before it is applied, on a replica at its base.
+    // The host can ask which objects a batch touched, on a replica at the batch's base.
     let batch = read(&mut docs[0], LiveRequest::Export);
     let touched: Vec<Vec<String>> = serde_json::from_slice(&read(&mut docs[1], LiveRequest::TouchedObjects(vec![batch]))).unwrap();
-    let object = shape(&mut docs[0], 0, &first)["ref"].as_str().map(str::to_owned).expect("the shape's object id");
+    run(&mut docs[0], "edit.select", json!({ "ids": [first] }));
+    let object = run(&mut docs[0], "presence.selection", json!({}))["objects"][0].as_str().map(str::to_owned).expect("the shape's object id");
     assert!(touched[0].contains(&object), "the fill touched its shape: {touched:?}");
+    run(&mut docs[1], "shape.fill", json!({ "ids": [second], "color": "#0000ff" }));
+    run(&mut docs[1], "shape.move", json!({ "ids": [second], "dx": 15, "dy": 5 }));
     // The second writer's edits are pending when the first's arrive: they are carried over them.
     submit(&mut docs, 0, &mut seq);
     submit(&mut docs, 1, &mut seq);

@@ -107,8 +107,9 @@ try {
   const gone = await run('shape.insert', { preset: 'rect', rect: [420, 120, 240, 120], text: 'Going away' })
   const other = await run('shape.insert', { preset: 'rect', rect: [120, 330, 160, 100], text: 'Other' })
   const fourth = await run('shape.insert', { preset: 'rect', rect: [320, 330, 160, 100], text: 'Fourth' })
+  await run('edit.select', { ids: [made.id] })
+  const id = (await run('presence.selection')).objects[0]
   await run('edit.deselectAll')
-  const id = (await shapeOf(slide, made.id)).ref
   assert(id, 'the shape has a durable object id')
   const toScreen = async (x, y) => {
     const box = await kit.getByTestId('kit-canvas-surface').boundingBox()

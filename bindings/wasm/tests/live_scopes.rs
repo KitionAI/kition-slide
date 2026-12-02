@@ -63,16 +63,13 @@ fn deck() -> (SlideDocument, [Value; 4]) {
 }
 
 fn object_of(doc: &mut SlideDocument, id: &Value) -> String {
-    let shapes = run(doc, "slide.inspect", json!({ "index": 0, "select": false }))["shapes"].clone();
-    fn find(list: &Value, id: &Value) -> Option<String> {
-        list.as_array()?.iter().find_map(|shape| {
-            if &shape["id"] == id {
-                return shape["ref"].as_str().map(str::to_owned);
-            }
-            find(&shape["children"], id)
-        })
-    }
-    find(&shapes, id).unwrap_or_else(|| panic!("shape {id} has no object: {shapes}"))
+    let selected = run(doc, "presence.selection", json!({}))["objects"].clone();
+    run(doc, "edit.select", json!({ "ids": [id] }));
+    let object = run(doc, "presence.selection", json!({}))["objects"][0].as_str().map(str::to_owned);
+    let ids: Vec<Value> = selected.as_array().cloned().unwrap_or_default();
+    run(doc, "edit.deselectAll", json!({}));
+    assert!(ids.is_empty(), "object_of is called with nothing selected");
+    object.unwrap_or_else(|| panic!("shape {id} has no object"))
 }
 
 #[test]
@@ -163,7 +160,8 @@ fn live_scopes_presence_and_places_name_durable_objects() {
     // A lease scope places its object; a page scope of the slide shown places the whole slide.
     let scope = plan(&mut doc, "shape.fill", json!({ "ids": [a], "color": "#ff0000" })).into_iter().find(|s| s.contains(&object)).unwrap();
     assert_eq!(doc.collaboration_places(&json!(scope)), boxed);
-    let page = plan(&mut doc, "slide.delete", json!({ "index": 0 })).into_iter().find(|s| s.contains("\"page\"") && !s.contains("\"object\"")).unwrap();
+    let page =
+        plan(&mut doc, "slide.delete", json!({ "index": 0 })).into_iter().find(|s| s.contains("\"page\"") && !s.contains("\"object\"")).unwrap();
     let whole = doc.collaboration_places(&json!(page));
     assert_eq!([&whole[0]["width"], &whole[0]["height"]], [&json!(960.0), &json!(540.0)], "{whole:?}");
     // Typing: the caret is a position in the paragraph's text, counted in Unicode scalars.
