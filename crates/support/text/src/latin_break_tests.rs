@@ -146,3 +146,11 @@ fn cjk_wrap_keeps_audience_tailoring_out_of_longer_dictionary_words() {
     let text = "\u{63a5}\u{53d7}\u{4f17}\u{591a}";
     assert_eq!(word_boundaries(text).collect::<Vec<_>>(), [0, 6, 12]);
 }
+
+#[test]
+fn cjk_dictionary_coverage() {
+    let japanese = "\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}\u{4e16}\u{754c}";
+    assert_eq!(word_boundaries(japanese).collect::<Vec<_>>(), [0, 15, 21]);
+    let thai = "\u{e17}\u{e38}\u{e01}\u{e2a}\u{e2d}\u{e07}\u{e2a}\u{e31}\u{e1b}\u{e14}\u{e32}\u{e2b}\u{e4c}";
+    assert_eq!(word_boundaries(thai).collect::<Vec<_>>(), [0, thai.len()]);
+}

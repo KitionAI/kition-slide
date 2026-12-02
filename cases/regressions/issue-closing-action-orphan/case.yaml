@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-closing-action-orphan
+feature: slide.format.paragraph
+intent: The closing action retains readable line endings after export.
+layer: gate
+source:
+  kind: probe
+  from: a DeepSeek Harness real-model run (2026-12-02)
+  license: owned
+input: [input/pages.json]
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      filter: closing_action_orphan
+  - cargo-test:
+      package: kition-slide-kit
+      test: wrap_export
+      filter: closing_action_orphan_export
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-02"
+timeout_s: 60

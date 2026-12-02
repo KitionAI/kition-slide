@@ -597,6 +597,35 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn closing_action_orphan() {
+        let mut doc = defaults::new_slide_file(None);
+        let layout = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
+        let pages: Vec<Value> =
+            serde_json::from_str(include_str!("../../../../../cases/regressions/issue-closing-action-orphan/input/pages.json")).unwrap();
+        let shapes = compose(&mut doc, layout, &pages[0], 4).unwrap();
+        let head = shapes.iter().find(|s| s.name == "Page · closing").unwrap();
+        let action = head.text.as_ref().unwrap().paragraphs.last().unwrap();
+        // Save a width or line breaks that survive reflow in a greedy PPTX renderer.
+        assert!(action.props.margin_right.unwrap_or_default() > 0. || action.runs[0].text.contains('\n'));
+    }
+
+    #[test]
+    fn statement_margin() {
+        let mut doc = defaults::new_slide_file(None);
+        let layout = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
+        let pages: Vec<Value> = serde_json::from_str(include_str!("../../../../../cases/regressions/issue-kpi-margin/input/pages.json")).unwrap();
+        for kind in ["kpi", "section", "quote"] {
+            let mut page = pages[0].clone();
+            page["component"] = json!(kind);
+            page["attribution"] = json!("Field team");
+            let shapes = compose(&mut doc, layout, &page, 3).unwrap();
+            let head = shapes.iter().find(|s| s.name.starts_with("Page · ")).unwrap().xfrm.unwrap();
+            let footer = shapes.iter().find(|s| s.name == "Brand").unwrap().xfrm.unwrap();
+            assert_eq!(head.x, footer.x, "{kind}");
+        }
+    }
+
+    #[test]
     fn body_stepup_preserves_the_authored_flow_lines() {
         let mut doc = defaults::new_slide_file(None);
         let layout_id = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();

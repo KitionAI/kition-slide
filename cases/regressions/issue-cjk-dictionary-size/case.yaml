@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-cjk-dictionary-size
+feature: slide.format.paragraph
+intent: The shared Chinese and Japanese dictionary is the only complex-script dictionary.
+layer: gate
+source:
+  kind: probe
+  from: a DeepSeek Harness real-model run (2026-12-02)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-text
+      filter: cjk_dictionary_coverage
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-02"
+timeout_s: 60

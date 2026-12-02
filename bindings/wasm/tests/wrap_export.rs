@@ -19,6 +19,16 @@ fn body_stepup_export() {
     check_pages("issue-body-stepup", &["flow"]);
 }
 
+#[test]
+fn closing_action_orphan_export() {
+    check_pages("issue-closing-action-orphan", &["closing"]);
+}
+
+#[test]
+fn statement_margin_export() {
+    check_pages("issue-kpi-margin", &["kpi"]);
+}
+
 fn check_pages(case_name: &str, names: &[&str]) {
     kition_slide_fonts::no_system_fonts();
     let case = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cases/regressions").join(case_name);
