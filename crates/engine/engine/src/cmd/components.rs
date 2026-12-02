@@ -121,6 +121,39 @@ fn short_cjk_line(text: &[char]) -> Option<usize> {
     (cjk && letters <= 2).then_some(letters)
 }
 
+#[derive(Default)]
+struct CardWrap {
+    title_lines: usize,
+    wrapped_body_lines: std::collections::BTreeSet<usize>,
+    splits_word: bool,
+    orphan: bool,
+}
+
+impl CardWrap {
+    fn record_breaks(&mut self, text: &str, lines: &[kition_slide_text::LineInfo], body: bool) {
+        let mut starts = lines.iter().skip(1).map(|line| line.start).peekable();
+        if starts.peek().is_none() {
+            return;
+        }
+        let mut words = kition_slide_text::word_boundaries(text).peekable();
+        let mut authored = 0;
+        let mut first = 0;
+        for (i, (byte, ch)) in text.char_indices().enumerate() {
+            let word = words.next_if_eq(&byte).is_some();
+            if starts.next_if_eq(&i).is_some() && i > first {
+                self.splits_word |= !word;
+                if body {
+                    self.wrapped_body_lines.insert(authored);
+                }
+            }
+            if matches!(ch, '\n' | '\u{b}') {
+                authored += 1;
+                first = i + 1;
+            }
+        }
+    }
+}
+
 impl Canvas<'_> {
     fn panel_geometry(&self, width: f64, height: f64) -> Geom {
         Geom::Preset { name: "roundRect".into(), adj: vec![100000. * self.radius * self.unit / height.min(width)] }
@@ -318,18 +351,19 @@ impl Canvas<'_> {
         self.connect(a, b, true);
         Ok(())
     }
-    fn card_wrap(&self, card: &Shape) -> (usize, bool) {
+    fn card_wrap(&self, card: &Shape) -> CardWrap {
         let frame = card.xfrm.unwrap_or_default();
         let rect = kition_slide_render::shape_geometry(card, frame.w, frame.h).text_rect;
         let opts = kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
-        let Some(body) = &card.text else { return (0, false) };
+        let Some(body) = &card.text else { return CardWrap::default() };
         let layout = kition_slide_text::layout(&self.ctx, card, body, &opts);
-        let orphan = body
-            .paragraphs
-            .iter()
-            .zip(&layout.para_lines)
-            .any(|(p, &(first, count))| orphan_margin(p, &layout.lines[first..first + count]).is_some());
-        (layout.para_lines[1].1, orphan)
+        let mut wrap = CardWrap { title_lines: layout.para_lines[1].1, ..Default::default() };
+        for (i, (para, &(first, count))) in body.paragraphs.iter().zip(&layout.para_lines).enumerate() {
+            let lines = &layout.lines[first..first + count];
+            wrap.orphan |= orphan_margin(para, lines).is_some();
+            wrap.record_breaks(&para.runs[0].text, lines, i == 2);
+        }
+        wrap
     }
 
     fn columns(&mut self, p: &Page, width: f64, top: f64) -> Result<()> {
@@ -339,25 +373,36 @@ impl Canvas<'_> {
         let gap = if flow || compare { 42. } else { 18. };
         let w = (width - gap * (cols - 1) as f64) / cols as f64;
         let measure = |style| {
-            let cards: Vec<_> = p.items.iter().enumerate().map(|(i, item)| self.item(item, i, w, style)).collect();
+            let mut cards: Vec<_> = p.items.iter().enumerate().map(|(i, item)| self.item(item, i, w, style)).collect();
             let heights: Vec<_> = cards.chunks(cols).map(|row| row.iter().map(|s| self.height_of(s)).fold(0., f64::max)).collect();
             let total = heights.iter().sum::<f64>() + 16. * (heights.len() - 1) as f64;
+            for (index, card) in cards.iter_mut().enumerate() {
+                let h = heights[index / cols].min(1.35 * self.height_of(card));
+                if let Some(frame) = card.xfrm.as_mut() {
+                    frame.h = h * self.unit;
+                    card.geom = self.panel_geometry(frame.w, frame.h);
+                }
+            }
             (cards, heights, total)
         };
         let available = self.remaining(top, 0.)?;
-        let base_titles: Vec<_> = measure(COMPACT).0.iter().map(|card| self.card_wrap(card).0).collect();
+        let base_wraps: Vec<_> = measure(COMPACT).0.iter().map(|card| self.card_wrap(card)).collect();
         // Try the larger type with comfortable insets first, then give back the
         // extra padding before stepping down the type. Each trial rewraps at its final width.
         let (cards, heights, total) = [DISPLAY, LARGE, COMPACT]
             .into_iter()
             .flat_map(|style| [CardStyle { extra_padding: 4., gap: 8., ..style }, style])
-            .map(measure)
-            .find(|(cards, _, height)| {
-                *height <= available
-                    && cards.iter().zip(&base_titles).all(|(card, &base)| {
-                        let (lines, orphan) = self.card_wrap(card);
-                        lines <= base && !orphan
-                    })
+            .find_map(|style| {
+                let (cards, heights, height) = measure(style);
+                let compact = style.title == COMPACT.title && style.extra_padding == COMPACT.extra_padding;
+                (height <= available
+                    && cards.iter().zip(&base_wraps).all(|(card, base)| {
+                        let wrap = self.card_wrap(card);
+                        wrap.title_lines <= base.title_lines
+                            && !wrap.orphan
+                            && (compact || (!wrap.splits_word && wrap.wrapped_body_lines.is_subset(&base.wrapped_body_lines)))
+                    }))
+                .then_some((cards, heights, height))
             })
             .ok_or_else(|| invalid("page text exceeds the available height; shorten copy or split the page"))?;
         let mut y = self.center_y(top, total)?;
@@ -365,14 +410,10 @@ impl Canvas<'_> {
             self.rule(self.width / 2., y, 1.5, total, Accent2);
         }
         let mut previous = None;
-        for (i, mut card) in cards.into_iter().enumerate() {
+        for (i, card) in cards.into_iter().enumerate() {
             let col = i % cols;
             let row_height = heights[i / cols];
-            let h = row_height.min(1.35 * self.height_of(&card));
-            if let Some(f) = card.xfrm.as_mut() {
-                f.h = h * self.unit;
-                card.geom = self.panel_geometry(f.w, f.h);
-            }
+            let h = self.height_of(&card);
             let id = self.place(card, self.margin + col as f64 * (w + gap), y + (row_height - h) * 0.5);
             if flow && let Some(last) = previous {
                 self.connect(last, id, false);

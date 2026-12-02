@@ -15,13 +15,20 @@ fn cjk_letter(c: char) -> bool {
     c.is_alphanumeric() && script::slot_of(c) == Some(FontSlot::EastAsian)
 }
 
+/// UTF-8 offsets for word boundaries used by wrapping and component sizing.
+pub fn word_boundaries(text: &str) -> impl Iterator<Item = usize> + '_ {
+    WordSegmenter::new_dictionary(Default::default()).segment_str(text).filter(|&byte| {
+        // The ICU dictionary splits the Chinese compound for "audience".
+        !(text[..byte].ends_with('\u{53d7}') && text[byte..].starts_with(['\u{4f17}', '\u{773e}']))
+    })
+}
+
 pub(super) fn boundaries(text: &str, cells: &[Cell]) -> Option<Vec<Boundary>> {
     if !cells.iter().any(|c| cjk_letter(c.ch)) {
         return None;
     }
     let mut out = vec![Boundary::default(); cells.len() + 1];
-    let segmenter = WordSegmenter::new_dictionary(Default::default());
-    let mut words = segmenter.segment_str(text).peekable();
+    let mut words = word_boundaries(text).peekable();
     for (i, (byte, _)) in text.char_indices().enumerate() {
         out[i].word = words.next_if_eq(&byte).is_some();
         if i > 0 {

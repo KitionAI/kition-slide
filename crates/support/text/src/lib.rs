@@ -21,6 +21,7 @@
 
 mod bidi;
 mod cjk;
+pub use cjk::word_boundaries;
 mod fit_input;
 mod math;
 pub use fit_input::{autofit_input, autofit_input_with_transform};
