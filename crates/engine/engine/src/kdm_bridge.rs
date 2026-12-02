@@ -509,6 +509,127 @@ fn retained_media_numbers(live: &SlideFile, fresh: SlideFile) -> SlideFile {
     kdm_model::renumber_media(&fresh, &map).unwrap_or(fresh)
 }
 
+/// What the person has selected, by object: engine numbers are this view's, and a live repair
+/// can give the person's own new slide or shape another number when another writer's took it.
+struct SelectedObjects {
+    slide: Option<kdm_model::kition_kit::kdm::ObjectId>,
+    shapes: Vec<Option<kdm_model::kition_kit::kdm::ObjectId>>,
+    text: Option<kdm_model::kition_kit::kdm::ObjectId>,
+    cells: Option<kdm_model::kition_kit::kdm::ObjectId>,
+}
+
+/// The object of the slide, layout or master whose shapes the person edits.
+fn owner_of(st: &DocState) -> Option<kdm_model::kition_kit::kdm::ObjectId> {
+    let ids = st.kdm()?.model().ids();
+    match st.selection.target {
+        Target::Slides => ids.slides.object(st.doc.slides.get(st.selection.slide)?.id).cloned(),
+        Target::Master { master } => ids.masters.object(st.doc.masters.get(master)?.id).cloned(),
+        Target::Layout { master, layout } => ids.layouts.object(st.doc.masters.get(master)?.layouts.get(layout)?.id).cloned(),
+    }
+}
+
+fn selected_objects(st: &DocState) -> SelectedObjects {
+    let owner = owner_of(st);
+    let ids = st.kdm().map(|kdm| kdm.model().ids());
+    let object = |id: kition_slide_model::ShapeId| Some(ids?.shape(owner.as_ref()?, id)?.clone());
+    let slide = match st.selection.target {
+        Target::Slides => owner.clone(),
+        _ => None,
+    };
+    SelectedObjects {
+        slide,
+        shapes: st.selection.shapes.iter().map(|id| object(*id)).collect(),
+        text: st.selection.text.as_ref().filter(|t| !t.notes).and_then(|t| object(t.shape)),
+        cells: st.selection.cells.and_then(|(table, _, _)| object(table)),
+    }
+}
+
+/// Puts the selection back on the objects it named before an ordered batch: the current slide,
+/// the selected shapes, the shape whose text is edited and the table whose cells are selected, each
+/// by its object under this view's numbers now. What another writer deleted is left out.
+fn reselect(st: &mut DocState, before: &SelectedObjects) {
+    let Some(ids) = st.kdm().map(|kdm| kdm.model().ids().clone()) else { return };
+    if let Some(slide) = &before.slide
+        && let Some(local) = ids.slides.local(slide)
+        && let Some(index) = st.doc.slides.iter().position(|s| s.id == local)
+    {
+        st.selection.slide = index;
+    }
+    let Some(owner) = owner_of(st) else { return };
+    let local = |object: &Option<kdm_model::kition_kit::kdm::ObjectId>, was: kition_slide_model::ShapeId| match object {
+        Some(object) => ids.shape_named(&owner, object),
+        None => Some(was),
+    };
+    let shapes = st.selection.shapes.clone();
+    st.selection.shapes = shapes.iter().zip(&before.shapes).filter_map(|(was, object)| local(object, *was)).collect();
+    if let Some(text) = st.selection.text.as_mut()
+        && !text.notes
+    {
+        match local(&before.text, text.shape) {
+            Some(id) => text.shape = id,
+            None => st.selection.text = None,
+        }
+    }
+    if let Some((table, a, b)) = st.selection.cells {
+        st.selection.cells = local(&before.cells, table).map(|id| (id, a, b));
+    }
+    crate::clamp_selection(st);
+}
+
+/// The text a selection's caret is in, as characters with a newline between paragraphs.
+fn edited_text(doc: &SlideFile, selection: &Selection, t: &crate::TextSel) -> Option<Vec<Vec<char>>> {
+    let body = if t.notes {
+        doc.slides.get(selection.slide).map(|slide| slide.notes.clone())?
+    } else {
+        let shape = kition_slide_model::find_shape(crate::shapes_of(doc, selection), t.shape)?;
+        match (&shape.kind, t.cell) {
+            (ShapeKind::Table(table), Some((r, c))) => table.cell(r, c)?.text.clone(),
+            _ => shape.text.clone()?,
+        }
+    };
+    Some(body.paragraphs.iter().map(|p| p.text().chars().collect()).collect())
+}
+
+/// Carries the caret and the selected text across another writer's typing in the same text: each
+/// end keeps its place among the characters around it (data model L4: positions count Unicode
+/// scalars), so the person types on where they were.
+fn follow_text(st: &mut DocState, before: &SlideFile, before_selection: &Selection) {
+    let (Some(was), Some(now)) = (before_selection.text.as_ref(), st.selection.text.clone()) else { return };
+    let (Some(old), Some(new)) = (edited_text(before, before_selection, was), edited_text(&st.doc, &st.selection, &now)) else { return };
+    if old == new {
+        return;
+    }
+    let flat = |paragraphs: &[Vec<char>]| paragraphs.iter().map(|p| p.iter().collect::<String>()).collect::<Vec<_>>().join("\n");
+    let offset = |paragraphs: &[Vec<char>], (p, c): (usize, usize)| {
+        paragraphs.iter().take(p).map(|para| para.len() + 1).sum::<usize>() + c.min(paragraphs.get(p).map_or(0, Vec::len))
+    };
+    let place = |paragraphs: &[Vec<char>], mut at: usize| {
+        for (index, para) in paragraphs.iter().enumerate() {
+            if at <= para.len() {
+                return (index, at);
+            }
+            at -= para.len() + 1;
+        }
+        let last = paragraphs.len().saturating_sub(1);
+        (last, paragraphs.get(last).map_or(0, Vec::len))
+    };
+    let edits = kdm_model::kition_kit::session::diff_text(&flat(&old), &flat(&new));
+    let shift = |end: (usize, usize)| {
+        let mut at = offset(&old, end);
+        for edit in edits.iter().rev() {
+            if at < edit.index {
+                continue;
+            }
+            at = at.saturating_sub(edit.delete).max(edit.index) + edit.insert.chars().count();
+        }
+        place(&new, at)
+    };
+    if let Some(text) = st.selection.text.as_mut() {
+        text.anchor = shift(was.anchor);
+        text.caret = shift(was.caret);
+    }
+}
+
 /// The replica's view as the document, with an id counter never below `floor`.
 fn view_of(kdm: &SlideSession, floor: u32) -> Arc<SlideFile> {
     let mut p = kdm.slide_file().clone();
@@ -617,7 +738,7 @@ impl Session {
 
     /// After a top-level call: replicates every document's changes.
     pub(crate) fn sync_all_kdm(&mut self) {
-        if self.depth != 0 {
+        if self.depth != 0 || self.planning {
             return;
         }
         let origin = self.origin();
@@ -714,6 +835,9 @@ impl Session {
     /// the replica; one whose view could not be loaded from it leaves it (a reset) rather than
     /// diff against it later.
     pub fn import_changes(&mut self, bytes: &[u8]) -> Result<Damage> {
+        if let Some(request) = kdm_model::kition_kit::kdm::live_port::LiveRequest::from_import(bytes) {
+            return self.import_live(request);
+        }
         let base = self.active_kdm(false)?.version();
         let kdm = self.active_kdm(true)?;
         let gesture = kdm.version() != base;
@@ -736,6 +860,58 @@ impl Session {
             st.detach_kdm();
         }
         st.trim_kdm();
+        result.map_err(kdm_error)
+    }
+
+    /// An ordered live operation (Kit UI protocol `live-editing`, data model L1 to L9) the SDK
+    /// routed through [`Session::import_changes`]. Local edits not written yet are written first, a
+    /// pointer gesture under way included (it goes on). Starting makes the current document the
+    /// save point: the personal history starts there, as the replica's does. Receiving another
+    /// writer's batch keeps what the person is doing: the selection by object, the caret and the
+    /// selected text by character across the other writer's typing, a gesture and a composition;
+    /// a run of typing ends there. When the batch removed the text being edited, its editing and
+    /// composition end and [`Session::removed_edits`] counts it for the editor to say so.
+    fn import_live(&mut self, request: kdm_model::kition_kit::kdm::live_port::LiveRequest) -> Result<Damage> {
+        use kdm_model::kition_kit::kdm::live_port::LiveRequest;
+        let receive = matches!(request, LiveRequest::Receive(..));
+        let start = matches!(request, LiveRequest::Start(..));
+        if receive {
+            self.end_run();
+        }
+        let kdm = self.active_kdm(true)?;
+        let before_version = kdm.version();
+        let objects = self.active().map(selected_objects);
+        let kdm = self.active_kdm(true)?;
+        let result = kdm.import_live(request);
+        let changed = kdm.version() != before_version;
+        let st = self.doc_mut()?;
+        if start && result.is_ok() {
+            st.history.undo.clear();
+            st.history.redo.clear();
+            st.link.mark = st.history.pushed;
+        }
+        if !changed {
+            return result.map_err(kdm_error);
+        }
+        if result.is_err() && !st.kdm().is_some_and(SlideSession::view_loaded) {
+            st.detach_kdm();
+            return result.map_err(kdm_error);
+        }
+        let (before, before_selection) = (st.doc.clone(), st.selection.clone());
+        let editing = st.selection.text.clone();
+        st.follow_kdm();
+        if let Some(objects) = objects {
+            reselect(st, &objects);
+        }
+        follow_text(st, &before, &before_selection);
+        clamp_text_and_cells(st);
+        if editing.is_some() && st.selection.text.is_none() {
+            st.preedit = None;
+            self.removed_edits = self.removed_edits.saturating_add(1);
+        }
+        if let Ok(st) = self.doc_mut() {
+            st.trim_kdm();
+        }
         result.map_err(kdm_error)
     }
 

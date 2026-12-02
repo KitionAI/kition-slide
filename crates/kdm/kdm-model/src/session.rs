@@ -310,6 +310,47 @@ impl SlideSession {
         damage
     }
 
+    /// An ordered live operation the SDK routed through the import port (Kit UI protocol
+    /// `live-editing`, data model L1 to L9): start, acknowledge, or receive the next agreed batch
+    /// underneath this writer's pending transactions. On receive the repair of each rebased
+    /// transaction (this writer's numbers that an agreed creation took, the deck's repair, the
+    /// kit's batch check) is written in that transaction, so it travels with it when submitted, and
+    /// a follower that only applies agreed batches writes nothing of its own. The view follows.
+    pub fn import_live(&mut self, request: kition_kit::kdm::live_port::LiveRequest) -> Result<Damage> {
+        use kition_kit::kdm::live_port::LiveRequest;
+        let mut renumbered = crate::stored::Renumbered::default();
+        let mut settled = false;
+        match request {
+            LiveRequest::Receive(seq, bytes, check) => {
+                let (ids, local) = (self.model.ids(), &self.local);
+                self.replica
+                    .receive_live_repaired(seq, &bytes, |tx, changed| {
+                        crate::stored::live_numbers(tx, changed, &mut renumbered)?;
+                        settled |=
+                            crate::validate::validate_with_view(tx, changed, ids, local).map_err(|error| KdmError::Engine(error.to_string()))?.1;
+                        if let Some(check) = &check {
+                            check(tx)?;
+                        }
+                        Ok(())
+                    })
+                    .map_err(kit_err)?;
+            }
+            other => {
+                other.apply(&mut self.replica, |_, _| Ok(())).map_err(kit_err)?;
+            }
+        }
+        if settled {
+            self.local = LocalRepair::settled();
+        }
+        let blobs: &dyn BlobSource = &self.blobs;
+        self.model.renumber(&renumbered, &self.replica, blobs)?;
+        let (damage, moved) = self.settle_with(false, &mut None);
+        self.log_added(moved.added.iter().cloned());
+        self.index.imported();
+        self.index.collect_garbage(&mut self.blobs);
+        damage
+    }
+
     /// Takes a draft's changes (made on a fork of this replica) in as one transaction of `origin`
     /// (`Replica::merge_changes_repaired`), the repair of the merged state ([`crate::validate`])
     /// in the same change and undo step, so one undo gives back the exact state before. The step

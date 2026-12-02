@@ -188,6 +188,16 @@ impl SlideModel {
         Ok(())
     }
 
+    /// Takes the numbers a live repair gave this writer's own slides and shapes, reading the view
+    /// again under them.
+    pub(crate) fn renumber(&mut self, renumbered: &stored::Renumbered, replica: &Replica, blobs: &dyn BlobSource) -> Result<()> {
+        if renumbered.slides.is_empty() && renumbered.shapes.is_empty() {
+            return Ok(());
+        }
+        self.known.renumber(renumbered);
+        self.reload(replica, blobs)
+    }
+
     /// Whether `blobs` now holds a media blob the view read as empty: the view needs a reload.
     pub fn awaits_any_of(&self, blobs: &dyn BlobSource) -> bool {
         self.missing.iter().any(|hash| blobs.get(hash).is_some())

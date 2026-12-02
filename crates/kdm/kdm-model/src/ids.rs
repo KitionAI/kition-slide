@@ -74,6 +74,17 @@ impl Ids {
         self.shapes.get(&(owner.clone(), id))
     }
 
+    /// The number of the shape whose object is `object` on the slide, layout or master whose object
+    /// is `owner` (the reverse of [`Ids::shape`]).
+    pub fn shape_named(&self, owner: &ObjectId, object: &ObjectId) -> Option<ShapeId> {
+        self.shapes.iter().find(|((holder, _), shape)| holder == owner && *shape == object).map(|((_, id), _)| *id)
+    }
+
+    /// Every table the view holds, by its shape's object.
+    pub fn tables(&self) -> impl Iterator<Item = (&ObjectId, &TableIds)> {
+        self.tables.iter()
+    }
+
     /// The table objects of the shape whose object is `shape`.
     pub fn table(&self, shape: &ObjectId) -> Option<&TableIds> {
         self.tables.get(shape)
@@ -87,6 +98,11 @@ impl Ids {
     /// The text body objects of `owner`, if the view holds its text in the paragraph form.
     pub fn body(&self, owner: &BodyOwner) -> Option<&BodyIds> {
         self.bodies.get(owner)
+    }
+
+    /// The text body holding paragraph `paragraph`, and where in it the paragraph is.
+    pub fn paragraph(&self, paragraph: &ObjectId) -> Option<(&BodyOwner, usize)> {
+        self.bodies.iter().find_map(|(owner, body)| Some((owner, body.paragraphs.iter().position(|p| p == paragraph)?)))
     }
 
     /// How many text bodies the view holds.
@@ -286,6 +302,19 @@ impl Known {
 }
 
 impl Known {
+    /// Gives a slide or shape the number a live repair stored for it (`crate::stored::live_numbers`),
+    /// so the next read names it as every other replica does.
+    pub(crate) fn renumber(&mut self, renumbered: &crate::stored::Renumbered) {
+        for (object, id) in &renumbered.slides {
+            self.slides.insert(object.clone(), SlideId(*id));
+            self.max = self.max.max(*id);
+        }
+        for (object, id) in &renumbered.shapes {
+            self.shapes.insert(object.clone(), ShapeId(*id));
+            self.max = self.max.max(*id);
+        }
+    }
+
     /// What each object of `view` (read with `ids`) is called in `file`, when the two hold the
     /// same content in the same order (a file opened with the replica stored with it): position
     /// by position, masters, layouts, slides and the shapes of each (groups included), and media

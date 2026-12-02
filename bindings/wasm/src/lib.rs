@@ -19,6 +19,7 @@ mod damage;
 pub mod described;
 mod files;
 pub mod gallery;
+mod live;
 mod rests_deck;
 mod rests_drawing;
 mod rests_media;
@@ -2436,6 +2437,29 @@ pub mod web {
 
         /// The caret line of the text being edited (the composition's start while composing),
         /// `[x0, y0, x1, y1]` in canvas points, or nothing: where the editor's text field goes.
+        /// The leases an edit needs before it starts (`SlideDocument::collaboration_scopes`):
+        /// `request` is `{command, params}`, `{pointer}`, `{key, mods}` or `{}`; answers a JSON array.
+        #[wasm_bindgen(js_name = collaborationScopes)]
+        pub fn collaboration_scopes(&self, request: &str) -> Result<String, JsError> {
+            let request: serde_json::Value = serde_json::from_str(request).map_err(|e| error(e.to_string()))?;
+            self.0.collaboration_scopes(&request).map(|scopes| json!(scopes).to_string()).map_err(error)
+        }
+
+        /// What the person shares, whether a composition is under way, and more of the engine's
+        /// live-editing state, as JSON (`SlideDocument::collaboration_state`).
+        #[wasm_bindgen(js_name = collaborationState)]
+        pub fn collaboration_state(&self) -> String {
+            self.0.collaboration_state().to_string()
+        }
+
+        /// Where each of `targets` (a JSON array of object ids, lease scopes, carets and text
+        /// ranges) is on the slide shown, in slide points: a JSON array of rectangle lists.
+        #[wasm_bindgen(js_name = collaborationPlaces)]
+        pub fn collaboration_places(&self, targets: &str) -> Result<String, JsError> {
+            let targets: Vec<serde_json::Value> = serde_json::from_str(targets).map_err(|e| error(e.to_string()))?;
+            Ok(json!(targets.iter().map(|target| self.0.collaboration_places(target)).collect::<Vec<_>>()).to_string())
+        }
+
         #[wasm_bindgen(js_name = textCaret)]
         pub fn text_caret(&mut self) -> Option<Vec<f64>> {
             self.0.text_caret().map(|line| line.to_vec())

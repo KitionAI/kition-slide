@@ -236,6 +236,11 @@ impl DocState {
     pub fn shapes(&self) -> &[Shape] {
         shapes_of(&self.doc, &self.selection)
     }
+    /// Whether an input method is composing in the text being edited.
+    pub fn composing(&self) -> bool {
+        self.preedit.is_some()
+    }
+
     pub fn shape(&self, id: ShapeId) -> Option<&Shape> {
         kition_slide_model::find_shape(self.shapes(), id)
     }
@@ -421,6 +426,12 @@ pub struct Session {
     pub outputs: kdm_model::kition_kit::outputs::Outputs,
     /// Whether the comments are shown (`view.comments`): a view of the session, never written.
     pub comments_shown: bool,
+    /// How many times another writer's ordered batch removed the text being edited here
+    /// ([`Session::import_changes`] in live editing): the editor tells the person each time.
+    pub removed_edits: u64,
+    /// A copy that only plans which objects an edit would change ([`Session::planning_copy`]):
+    /// it never writes a replica.
+    pub(crate) planning: bool,
 }
 
 impl Default for Session {
@@ -455,8 +466,51 @@ impl Session {
             host_read: None,
             outputs: Default::default(),
             comments_shown: false,
+            removed_edits: 0,
+            planning: false,
         }
     }
+    /// A copy of the active document and the person's state around it (selection, gesture under
+    /// way, typing run, clipboard, tool, painters), for running an edit only to see which objects
+    /// it would change (the leases an edit needs in live editing): it shares the slides with this
+    /// session until it changes them, has no history and never writes a replica.
+    pub fn planning_copy(&self) -> Result<Session> {
+        let st = self.doc()?;
+        let mut copy = Session::new();
+        copy.prefs = self.prefs.clone();
+        copy.clipboard = self.clipboard.clone();
+        copy.duplicated = self.duplicated.clone();
+        copy.tool = self.tool.clone();
+        copy.painter = self.painter.clone();
+        copy.anim_painter = self.anim_painter.clone();
+        copy.default_look = self.default_look.clone();
+        copy.media_status = self.media_status.clone();
+        copy.gif_paused = self.gif_paused.clone();
+        copy.origin = self.origin.clone();
+        copy.comment_only = self.comment_only.clone();
+        copy.host_files_only = true;
+        copy.host_read = self.host_read;
+        copy.comments_shown = self.comments_shown;
+        copy.planning = true;
+        copy.docs.push(DocState {
+            doc: st.doc.clone(),
+            selection: st.selection.clone(),
+            history: History { limit: st.history.limit, ..History::default() },
+            path: st.path.clone(),
+            revision: st.revision,
+            saved_doc: st.saved_doc.clone(),
+            interaction: st.interaction.clone(),
+            uid: st.uid,
+            title: st.title.clone(),
+            link: kdm_bridge::Link::new(&st.doc),
+            run: st.run.clone(),
+            carets: st.carets.clone(),
+            preedit: st.preedit.clone(),
+        });
+        copy.active = Some(0);
+        Ok(copy)
+    }
+
     /// A session with one new slide open.
     pub fn with_new() -> Self {
         let mut s = Self::new();

@@ -484,3 +484,122 @@ fn fresh(next: &mut u32) -> KdmResult<u32> {
     *next = next.checked_add(1).filter(|n| *n < 1 << 30).ok_or_else(|| kdm_err("no file id remains"))?;
     Ok(*next)
 }
+
+/// What [`live_numbers`] gave a new number: slides by their object, shapes by theirs.
+#[derive(Debug, Default)]
+pub(crate) struct Renumbered {
+    pub(crate) slides: Vec<(ObjectId, u32)>,
+    pub(crate) shapes: Vec<(ObjectId, u32)>,
+}
+
+/// The numbers of a writer's own rebased live transaction (data model L7: the author repairs each
+/// rebased transaction, and the repair travels with it). A slide or shape this transaction
+/// `changed` keeps its number unless an agreed one holds it: two writers who each added a slide
+/// (or a shape) from the same version gave both the same next number. A view numbers slides and
+/// the shapes on them in one series (a shape's number repeats only on other slides), so a slide's
+/// number must be no other slide's and no shape's, and a shape's no other shape's on its slide and
+/// no slide's. The agreed object keeps its number, this writer's takes the next number above every
+/// stored one, and a slide's file id and its shapes' addresses follow its new number. Untouched
+/// objects are never renumbered, so a follower that only applies the agreed batches writes nothing.
+pub(crate) fn live_numbers(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, renumbered: &mut Renumbered) -> KdmResult<()> {
+    let number = |value: Option<&Value>| value.and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok());
+    let slides = tx.list_items(&root_id(), "slides")?;
+    let mut ids = Vec::with_capacity(slides.len());
+    // Each slide's shapes with the number they hold on it.
+    let mut shapes_of: Vec<Vec<(ObjectId, Option<u32>)>> = Vec::with_capacity(slides.len());
+    let mut next = 255u32;
+    // What the objects this transaction did not touch hold: slide ids, shape numbers on any slide,
+    // and shape numbers by slide.
+    let (mut slide_ids, mut shape_numbers) = (BTreeSet::new(), BTreeSet::new());
+    let mut on_slide: Vec<BTreeSet<u32>> = Vec::with_capacity(slides.len());
+    for slide in &slides {
+        let id = number(Some(&tx.get(slide, "slideId")?));
+        next = next.max(id.unwrap_or(0));
+        if !changed.contains(slide)
+            && let Some(id) = id
+        {
+            slide_ids.insert(id);
+        }
+        let mut found = Vec::new();
+        live_shapes(tx, slide, "shapes", &mut found, &mut BTreeSet::new(), 0)?;
+        let mut held = BTreeSet::new();
+        let mut shapes = Vec::with_capacity(found.len());
+        for shape in found {
+            let address = tx.get(&shape, "address")?;
+            next = next.max(number(address.get("number")).unwrap_or(0));
+            let n = number(address.get("number")).filter(|_| id.is_some() && number(address.get("slide")) == id);
+            if !changed.contains(&shape)
+                && let Some(n) = n
+            {
+                held.insert(n);
+                shape_numbers.insert(n);
+            }
+            shapes.push((shape, n));
+        }
+        ids.push(id);
+        on_slide.push(held);
+        shapes_of.push(shapes);
+    }
+    let mut new_ids: Vec<Option<u32>> = vec![None; slides.len()];
+    for ((slide, id), renamed) in slides.iter().zip(&ids).zip(new_ids.iter_mut()) {
+        let Some(old) = *id else { continue };
+        if !changed.contains(slide) {
+            continue;
+        }
+        if !slide_ids.contains(&old) && !shape_numbers.contains(&old) {
+            slide_ids.insert(old);
+            continue;
+        }
+        let new = fresh(&mut next)?;
+        slide_ids.insert(new);
+        tx.set(slide, "slideId", json!(new))?;
+        let mut props = tx.get(slide, "props")?.as_object().cloned().unwrap_or_default();
+        if number(props.get("fileId")) == Some(old) {
+            props.insert("fileId".to_owned(), json!(new));
+            tx.set(slide, "props", Value::Object(props))?;
+        }
+        renumbered.slides.push((slide.clone(), new));
+        *renamed = Some(new);
+    }
+    for (((id, renamed), shapes), held) in ids.iter().zip(&new_ids).zip(&shapes_of).zip(on_slide.iter_mut()) {
+        let Some(id) = renamed.or(*id) else { continue };
+        for (shape, n) in shapes {
+            let keep = match n {
+                Some(n) if !changed.contains(shape) || (!held.contains(n) && !slide_ids.contains(n)) => Some(*n),
+                _ => None,
+            };
+            if keep.is_none() && n.is_none() {
+                continue;
+            }
+            let number = match keep {
+                Some(n) => n,
+                None => {
+                    let new = fresh(&mut next)?;
+                    renumbered.shapes.push((shape.clone(), new));
+                    new
+                }
+            };
+            held.insert(number);
+            if keep.is_none() || renamed.is_some() {
+                tx.set(shape, "address", json!({ "slide": id, "number": number }))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A slide's shapes, group members included, each once: a rebased state may list one twice
+/// until the read repair, which must not stop the batch.
+fn live_shapes(tx: &Tx<'_>, owner: &ObjectId, field: &str, found: &mut Vec<ObjectId>, seen: &mut BTreeSet<ObjectId>, depth: usize) -> KdmResult<()> {
+    if depth > 32 {
+        return Ok(());
+    }
+    for shape in tx.list_items(owner, field)? {
+        if !seen.insert(shape.clone()) {
+            continue;
+        }
+        found.push(shape.clone());
+        live_shapes(tx, &shape, "children", found, seen, depth + 1)?;
+    }
+    Ok(())
+}
