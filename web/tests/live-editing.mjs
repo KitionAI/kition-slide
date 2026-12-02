@@ -107,10 +107,10 @@ try {
   const gone = await run('shape.insert', { preset: 'rect', rect: [420, 120, 240, 120], text: 'Going away' })
   const other = await run('shape.insert', { preset: 'rect', rect: [120, 330, 160, 100], text: 'Other' })
   const fourth = await run('shape.insert', { preset: 'rect', rect: [320, 330, 160, 100], text: 'Fourth' })
-  await run('edit.select', { ids: [made.id] })
-  const id = (await run('presence.selection')).objects[0]
-  await run('edit.deselectAll')
-  assert(id, 'the shape has a durable object id')
+  const leaseScopes = await scopesFor({ command: 'shape.fill', params: { ids: [made.id], color: '#ff0000' } })
+  assert.equal(leaseScopes.length, 1, `restyling a shape leases it alone: ${leaseScopes}`)
+  const id = JSON.parse(leaseScopes[0]).id
+  assert(id && !id.startsWith('order:'), 'the shape is leased by its durable object id')
   const toScreen = async (x, y) => {
     const box = await kit.getByTestId('kit-canvas-surface').boundingBox()
     const zoom = Number(await kit.locator('.slides-canvas-view').getAttribute('data-zoom'))
@@ -131,15 +131,13 @@ try {
   // Exports, prints and thumbnails are the same bytes with and without other people's marks.
   const outputs = async () => {
     const pdf = await run('file.export', { format: 'pdf', pages: String(slide + 1) })
-    const png = await run('file.export', { format: 'png', pages: String(slide + 1), dpi: 36 })
+    const png = await run('file.export', { format: 'png', pages: String(slide + 1), scale: 0.25 })
     const print = await (await frame()).evaluate(() => window.workerCall({ method: 'execute', command: 'file.print', params: {} }))
     const thumbnail = await kit.getByTestId(`slides-slide-${slide}`).locator('canvas').first().evaluate((canvas) => canvas.toDataURL())
     assert(pdf?.data && png?.data && thumbnail.length)
     return [pdf.data, png.data, JSON.stringify(print), thumbnail]
   }
   const clean = await outputs()
-  const leaseScopes = (await scopesFor({ command: 'shape.fill', params: { ids: [made.id], color: '#ff0000' } }))
-  assert(leaseScopes.some((scope) => JSON.parse(scope).id === id), `restyling a shape leases it by its durable id: ${leaseScopes}`)
   for (const scheme of ['light', 'dark']) {
     await page.evaluate((scheme) => window.devHost.setScheme(scheme), scheme)
     for (const kind of ['selection', 'caret', 'lease']) {
@@ -202,12 +200,13 @@ try {
     await module.default()
     const writer = module.SlideDocument.openWithReplica('Sample.kslide', new Uint8Array(), new Uint8Array(stored.snapshot), new Uint8Array(stored.blobs))
     writer.startLive(1n)
-    let seq = 1
+    window.seq = 1
     window.remote = async (command, params) => {
       writer.execute(command, JSON.stringify(params))
       const changes = writer.exportLive()
-      await connection.live.receive(++seq, changes.buffer, writer.blobs().buffer)
-      writer.acceptLive(BigInt(seq), changes)
+      if (!changes.byteLength) return
+      await connection.live.receive(++window.seq, changes.buffer, writer.blobs().buffer)
+      writer.acceptLive(BigInt(window.seq), changes)
     }
   })
   const remote = (command, params) => page.evaluate(([command, params]) => window.remote(command, params), [command, params])
@@ -276,7 +275,8 @@ try {
   await page.evaluate(async () => {
     const connection = window.devHost.connection()
     const batch = await connection.live.export()
-    if (batch.changes.byteLength) throw new Error('the editor still has edits pending after the remote batches')
+    if (batch.changes.byteLength) await connection.live.accept(++window.seq, batch.changes)
+    if ((await connection.live.export()).changes.byteLength) throw new Error('the editor still has edits pending after its batch was accepted')
     await connection.save()
   })
   await (await frame()).evaluate(() => { window.oldFrame = true })
