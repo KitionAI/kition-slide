@@ -4,7 +4,10 @@ import { useSlides } from './slides'
 
 const SAVE_MS = 600
 
-/** The current slide's speaker notes, written to the slide a moment after typing stops. */
+/**
+ * The current slide's speaker notes, written to the slide a moment after typing stops. A viewer
+ * reads them as text, and a slide without notes shows no notes area at all: nothing invites typing.
+ */
 export function NotesPane() {
   const { notes, run, session, t } = useSlides()
   const index = session.state?.current ?? 0
@@ -21,7 +24,16 @@ export function NotesPane() {
 
   const commit = (value: string, slide: number) => {
     window.clearTimeout(timer.current)
-    if (!readOnly && value !== notes) void run('slide.notes', { text: value, index: slide })
+    if (value !== notes) void run('slide.notes', { text: value, index: slide })
+  }
+
+  if (readOnly) {
+    if (!notes.trim()) return null
+    return (
+      <div className="slides-notes" data-testid="slides-notes" data-read-only="true">
+        <div className="slides-notes-read" role="region" aria-label={t('notes')} data-testid="slides-notes-text">{notes}</div>
+      </div>
+    )
   }
 
   return (
@@ -31,7 +43,6 @@ export function NotesPane() {
         placeholder={t('notesPlaceholder')}
         aria-label={t('notes')}
         spellCheck={false}
-        readOnly={readOnly}
         onFocus={() => {
           editing.current = true
         }}

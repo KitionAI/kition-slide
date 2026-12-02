@@ -614,6 +614,15 @@ features:
     gap: "Transitions and animations are not played: a step goes to the next slide at once, with no animation steps. Hidden slides are shown like the others, and custom shows, Set Up Show's options and rehearsed timings are not applied. No pen, highlighter, laser pointer, magnifier, all-slides grid or speaker notes in the menu (no Pointer Options, Use Magnifier, Speaker Notes or Help rows). Presenter view is the panel beside the slide on the same screen, with no timer or clock. The browser leaves full screen on Escape whatever the page does: an Escape that closed the menu or took back a typed number keeps the show going in the window. The real wheel and trackpad are checked with Playwright's wheel only."
     cases: [regressions/issue-show-exit-slide]
     since: "2026-11-28"
+  - id: slide.editor.viewer
+    title: "A read-only document (a viewer's or a commenter's, as an attachment preview opens it with the ribbon hidden) invites no editing: the notes area shows a slide's notes as text that cannot be typed in, and on a slide without notes there is no notes area and no prompt to add notes (the notes page likewise); the slide's context menus hold only Copy (when something is selected), Select All, Select Table, Exit Text and, for a commenter, New Comment, with none of the rows that edit (Cut, Paste, Delete, arrange, Link, Format Object, Background, Layout, Reset Slide, Grid and Guides, Ruler); the floating text and align bars do not come up; and a Slide Show button in the status bar starts the show from the current slide, which works without the ribbon"
+    dimension: [function]
+    priority: P1
+    status: has
+    paths: [web/src/NotesPane.tsx, web/src/NotesPage.tsx, web/src/contextMenus.ts, web/src/ContextMenu.tsx, web/src/SlideCanvas.tsx, web/src/App.tsx, web/src/app.css, web/tests/hand/viewer.mjs]
+    gap: "The slide panel's own menu shows its editing rows disabled rather than leaving them out. The read-only notice, the ribbon and the comments panel are the shared editor's. Selection handles are the engine tool's overlays, which the SDK refuses to a viewer today, so a viewer's selection shows none; once the SDK lets a viewer's pointer through, resize handles must be checked again."
+    cases: [regressions/issue-viewer-notes, regressions/issue-viewer-menus, regressions/issue-viewer-show]
+    since: "2026-12-01"
   - id: slide.show.slideshow
     title: "Slide show from start or current slide, setup and custom shows"
     dimension: [function]

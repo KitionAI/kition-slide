@@ -137,8 +137,10 @@ function Editor({ slides }: { slides: Slides }) {
   useEngineBackdrop(doc, canvas)
   // Grid and guides: the person's settings steer the engine's snapping and arrow keys.
   useEngineSnapping(doc, view.grid)
+  // A viewer's or a commenter's document: fixed for the session (UI-K7).
+  const readOnly = slides.host.readOnly === true
   // The system clipboard: its key listener goes before the keyboard's safety net.
-  useSystemClipboard({ run: slides.plainRun, query: slides.query, inOrder: session.inOrder, doc, readOnly: slides.host.readOnly === true, editingText: state?.editingText === true, textSelected: state?.textSelected === true, area: state?.area ?? null, canvas, t })
+  useSystemClipboard({ run: slides.plainRun, query: slides.query, inOrder: session.inOrder, doc, readOnly, editingText: state?.editingText === true, textSelected: state?.textSelected === true, area: state?.area ?? null, canvas, t })
   useKeyboardFallback()
   usePopupEscape()
   // The slides just opened have the keyboard.
@@ -161,7 +163,7 @@ function Editor({ slides }: { slides: Slides }) {
   // Selecting an object brings its tab forward, and clearing the selection goes back to the tab
   // the person had; only when what the selection asks for changes, so a tab the person
   // picks meanwhile stays. A read-only document keeps its tab.
-  const wanted = slides.host.readOnly === true ? null : contextTab(state?.selectedKinds ?? [], state?.editingText === true)
+  const wanted = readOnly ? null : contextTab(state?.selectedKinds ?? [], state?.editingText === true)
   const lastWanted = useRef<string | null>(null)
   useEffect(() => {
     if (wanted === lastWanted.current) return
@@ -310,6 +312,12 @@ function Editor({ slides }: { slides: Slides }) {
         }
         statusEnd={
           <>
+            {/* A reader presents from the status bar: a viewer's ribbon may be hidden (toolbar 'none'). */}
+            {readOnly ? (
+              <Button variant="ghost" onClick={() => view.present(currentSlide)} disabled={!doc} data-testid="slides-status-show">
+                {t('tab.slideShow')}
+              </Button>
+            ) : null}
             <Button variant="ghost" aria-pressed={view.notesOpen} onClick={() => view.setNotesOpen((open) => !open)}>
               {t('notes')}
             </Button>

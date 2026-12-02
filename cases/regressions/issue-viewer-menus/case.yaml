@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-viewer-menus
+feature: slide.editor.viewer
+intent: "A read-only document's context menus on the slide hold only what reads (Copy, Select All), with no row that edits (Format Object, Delete, arrange, Link, Background, Layout, Reset Slide), and no floating toolbar comes up: a viewer used to be offered Format Object and greyed-out editing rows."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/viewer.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/viewer.mjs, chromium, context-menu]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-12-01"

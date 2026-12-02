@@ -27,6 +27,7 @@
   "cm.mergeCells": "合并单元格",
   "cm.splitCells": "拆分单元格",
   "cm.selectTable": "选择表格",
+  "cm.selectAll": "全选",
   "cm.background": "背景",
   "cm.resetBackground": "重置背景",
   "cm.layout": "版式",

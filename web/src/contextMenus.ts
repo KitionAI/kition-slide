@@ -4,6 +4,8 @@
  * A row this editor has no command for is left out, not shown greyed. Every menu
  * starts with a row of icons: Cut, Copy, Paste and Paste Text Only. The engine decides what
  * the menu is for (`contextMenu`, the right-click's own selection); this file only lists the rows.
+ * A read-only document's menus (a viewer's, a commenter's) hold only what reads: Copy, Select All,
+ * Select Table, Exit Text and, for a commenter, New Comment; the rows that edit are left out.
  */
 import {
   ArrowDownIcon,
@@ -98,6 +100,20 @@ export type MenuSources = {
   table: { id: number; canMerge: boolean; canSplit: boolean } | null
   /** The slide's backgrounds (a color grid), for Background's submenu. */
   backgrounds: (pick: (color: string) => void) => unknown
+  /** The document is read-only: the rows that edit are left out. */
+  readOnly?: boolean
+}
+
+/** The rows a read-only document's menus keep: what reads, selects or comments. */
+const READER_BAR = new Set(['copy'])
+const READER_ROWS = new Set(['exitText', 'selectTable', 'selectAll', 'newComment'])
+
+/** `model` without the rows that edit, and without separators left at an end or doubled. */
+function forReader(model: MenuModel, selectAll: MenuEntry | null): MenuModel {
+  const kept = model.entries.filter((entry) => entry.kind === 'separator' || (entry.kind !== 'panel' && READER_ROWS.has(entry.id)))
+  if (selectAll) kept.unshift(selectAll)
+  const entries = kept.filter((entry, index) => entry.kind !== 'separator' || (index > 0 && index < kept.length - 1 && kept[index - 1].kind !== 'separator'))
+  return { bar: model.bar.filter((action) => READER_BAR.has(action.id) && !action.disabled), entries }
 }
 
 /** The kinds a shape's own rows (Edit Text, Change Shape, Set as Default Shape) are for. */
@@ -105,6 +121,17 @@ const TEXT_SHAPES = ['shape', 'textBox', 'placeholder']
 
 /** The rows of the menu for `target`. */
 export function menuModel(target: ContextTarget, from: MenuSources): MenuModel {
+  const model = editorModel(target, from)
+  if (!from.readOnly) return model
+  // Select All heads a reader's menu on the slide and on its objects.
+  const selectAll: MenuEntry | null = target.menu === 'slide' || target.menu === 'objects'
+    ? { kind: 'item', id: 'selectAll', label: from.t('cm.selectAll'), icon: SquareDashedMousePointerIcon, disabled: !from.enabled('edit.selectAll'), run: () => from.run('edit.selectAll', {}) }
+    : null
+  return forReader(model, selectAll)
+}
+
+/** The rows of the menu for `target` in a document that can be edited. */
+function editorModel(target: ContextTarget, from: MenuSources): MenuModel {
   const { t, enabled, run } = from
   const action = (id: string, key: string, icon: IconComponent | undefined, command: string, params: Record<string, unknown> = {}, disabled = false): MenuAction => ({
     id,

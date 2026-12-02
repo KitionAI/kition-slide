@@ -27,6 +27,7 @@
   "cm.mergeCells": "Merge Cells",
   "cm.splitCells": "Split Cells",
   "cm.selectTable": "Select Table",
+  "cm.selectAll": "Select All",
   "cm.background": "Background",
   "cm.resetBackground": "Reset Background",
   "cm.layout": "Layout",

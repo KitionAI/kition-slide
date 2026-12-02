@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react'
-import { KitDocumentCanvas, drawPresence, isMac, useKitTools, type KitCanvasHandle, type KitChange, type RasterDecoration, type RasterView } from '@kition/sdk/editor'
+import { KitDocumentCanvas, drawPresence, isMac, useKitTools, useReadOnly, type KitCanvasHandle, type KitChange, type RasterDecoration, type RasterView } from '@kition/sdk/editor'
 import { useSlides } from './slides'
 import { CanvasMarkers } from './CommentMarkers'
 import { CanvasScrollbars, createViewStore } from './CanvasScrollbars'
@@ -60,8 +60,10 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
   const dropping = useFileDrop(region)
   // A modifier pressed or let go during a drag counts at once.
   useGestureModifiers(region)
-  // The floating toolbars over selected words and over several objects.
+  // The floating toolbars over selected words and over several objects; they only edit, so a
+  // read-only document has none.
   const floating = useFloatingBar(region, position)
+  const readOnly = useReadOnly()
   /** A canvas point on the page, as the view shows it now. */
   const toClient = (x: number, y: number) => {
     const box = region.current?.querySelector('.kui-canvas-surface')?.getBoundingClientRect()
@@ -221,7 +223,7 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
       {/* The scrollbars: there only while the slide and its margin are longer than the view. */}
       <CanvasScrollbars views={views} content={(shown) => slideScrollArea(area, shown.zoom)} canvas={canvas} />
     </KitDocumentCanvas>
-    {floating.bar ? <MiniToolbar bar={floating.bar} element={floating.element} toClient={toClient} region={region} /> : null}
+    {floating.bar && !readOnly ? <MiniToolbar bar={floating.bar} element={floating.element} toClient={toClient} region={region} /> : null}
   </div>
 }
 

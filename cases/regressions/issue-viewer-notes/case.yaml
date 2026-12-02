@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-viewer-notes
+feature: slide.editor.viewer
+intent: "A read-only document shows a slide's speaker notes as text that cannot be typed in, and a slide without notes shows no notes area and no \"Click to add notes\": a viewer of an attachment preview used to see the editor's notes prompt."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/viewer.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/viewer.mjs, chromium, notes]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-12-01"

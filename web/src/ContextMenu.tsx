@@ -137,6 +137,7 @@ export function SlideContextMenu({ menu, onClose, onFormat }: { menu: OpenMenu; 
     view,
     table,
     backgrounds: (pick) => <ColorGrid onPick={pick} testId="slides-cm-backgrounds" />,
+    readOnly: slides.host.readOnly === true,
   })
   return <CanvasMenu at={menu.client} model={model} label={t('cm.label')} onClose={onClose} />
 }
