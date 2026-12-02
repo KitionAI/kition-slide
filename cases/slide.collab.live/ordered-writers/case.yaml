@@ -1,0 +1,28 @@
+format: 1
+id: slide.collab.live/ordered-writers
+feature: slide.collab.live
+intent: >-
+  Two and three engines on one ordered log: edits of different shapes, typing in one shape, a slide
+  moved while a shape on it is restyled, a shape deleted while being edited, slides added at once,
+  personal undo of a step on several shapes, a late writer from a checkpoint and a random soak all
+  end with the same snapshot bytes on every writer, and each writer's saved checkpoint reopens with
+  the same version, snapshot and file bytes and nothing to submit. The leases an edit asks for
+  exclude what another edit of the same objects, slide or group asks for, and nothing else.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/live_editing.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: live_editing
+  - cargo-test:
+      package: kition-slide-kit
+      test: live_scopes
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-02"

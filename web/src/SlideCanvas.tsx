@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react'
-import { KitDocumentCanvas, drawPresence, isMac, useKitTools, useReadOnly, type KitCanvasHandle, type KitChange, type RasterDecoration, type RasterView } from '@kition/sdk/editor'
+import { SlideCollaboration } from './Collaboration'
+import { KitDocumentCanvas, isMac, useKitTools, useReadOnly, type KitCanvasHandle, type KitChange, type RasterDecoration, type RasterView } from '@kition/sdk/editor'
 import { useSlides } from './slides'
 import { CanvasMarkers } from './CommentMarkers'
 import { CanvasScrollbars, createViewStore } from './CanvasScrollbars'
@@ -32,7 +33,7 @@ function repaints(change: KitChange, shown: { x: number; y: number; zoom: number
 const sameItems = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((item, index) => Object.is(item, b[index]))
 
 export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { canvas: RefObject<KitCanvasHandle | null>; viewMemory: RefObject<RasterView | null>; onZoom: (zoom: number) => void; onMenu: (menu: OpenMenu) => void; overlays: RasterDecoration | null }) {
-  const { session, view, remoteSelections, commentPoint, runWhenEnabled, contextMenu } = useSlides()
+  const { host, session, view, peers, commentPoint, runWhenEnabled, contextMenu } = useSlides()
   const tools = useKitTools()
   const [position, setShownPosition] = useState<RasterView>({ x: 0, y: 0, zoom: 1 })
   // The canvas reports its view after every frame it draws: only a moved one is news.
@@ -88,13 +89,13 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
   // a new drawing, which the canvas draws at once, only when something it shows changed and the
   // canvas is not about to draw anyway: an answer that changed the slide's pixels draws them, with
   // these over them, when they come back from the engine.
-  const shown = { overlays, area, view, remoteSelections, inputMethod }
+  const shown = { overlays, area, view, inputMethod }
   const drawing = useRef(shown)
   drawing.current = shown
   const seenChange = useRef(session.change)
   const coming = session.change !== seenChange.current && repaints(session.change, canvas.current?.view() ?? null)
   seenChange.current = session.change
-  const showing = [overlays, remoteSelections, area?.x0, area?.y0, area?.x1, area?.y1, view.gridlines, view.guides, view.grid.gridSpacing, beat]
+  const showing = [overlays, area?.x0, area?.y0, area?.x1, area?.y1, view.gridlines, view.guides, view.grid.gridSpacing, beat]
   const shownBefore = useRef<unknown[]>([])
   const drawings = useRef(0)
   if (!sameItems(showing, shownBefore.current)) {
@@ -103,7 +104,7 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
   }
   const drawn = drawings.current
   const decorate = useMemo<RasterDecoration>(() => (context, toScreen, raster) => {
-    const { overlays: engine, area, view, remoteSelections, inputMethod } = drawing.current
+    const { overlays: engine, area, view, inputMethod } = drawing.current
     // The engine's overlays first, as kit-editor's canvas draws them under a kit's decoration.
     engine?.(context, toScreen, raster)
     if (area) {
@@ -127,10 +128,6 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
       context.restore()
     }
     // The shapes other people selected, outlined in their colors with their names (Kit UI protocol UI-P2).
-    if (area && remoteSelections.length) {
-      const selections = remoteSelections.map((item) => ({ ...item, rect: { ...item.rect, x: area.x0 + item.rect.x, y: area.y0 + item.rect.y } }))
-      drawPresence(context, { selections }, toScreen)
-    }
     // The text sink follows the caret as this frame draws it (the view may have moved).
     inputMethod.place(toScreen)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new drawing only when `drawn` moves
@@ -222,6 +219,10 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
       <CanvasMarkers view={position} />
       {/* The scrollbars: there only while the slide and its margin are longer than the view. */}
       <CanvasScrollbars views={views} content={(shown) => slideScrollArea(area, shown.zoom)} canvas={canvas} />
+      {/* Other people's selections, carets and held shapes, and authors on a version: over the slide, never in it. */}
+      {host.init.capabilities.some((capability) => ['presence', 'lease', 'history-authors'].includes(capability)) ? (
+        <SlideCollaboration host={host} peers={peers} doc={session.doc} revision={session.change.revision} area={area ?? null} view={position} />
+      ) : null}
     </KitDocumentCanvas>
     {floating.bar && !readOnly ? <MiniToolbar bar={floating.bar} element={floating.element} toClient={toClient} region={region} /> : null}
   </div>

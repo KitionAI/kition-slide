@@ -53,6 +53,48 @@ place. The web editor is thin: its panels read engine state over the WebAssembly
 through commands; colours come from the host's theme tokens, and files go only through the host.
 The engine always builds to WebAssembly (`cargo xtask wasm`).
 
+## Live editing
+
+Several people edit one slide file at once on a host's ordered log (Kit UI protocol `live-editing`,
+data model rules L1 to L9). The editor announces `live-editing` once the engine is open against a
+host that offers it; the engine's `startLive`, `exportLive`, `receiveLive`, `acceptLive` and
+`touchedObjects` come from the SDK's document export and reach the replica through the kit's own
+`exportChanges` and `importChanges` (`kdm_bridge::Session::import_live`,
+`kdm_model::SlideSession::import_live`). Each screen is the agreed deck plus the person's pending
+edits. On receive, each of the writer's rebased transactions is repaired in itself
+(`stored::live_numbers`): a slide id or shape number that an agreed creation took is given the
+next free one, with the slide's file id and its shapes' addresses, and the writer's view follows,
+so every replica and every saved file names the slides alike. The person's selection follows by
+object, the caret and selected text follow the other writer's typing, and a gesture and a
+composition go on; when the shape being typed in is deleted, its editing ends and the editor says
+so. Undo takes back only the person's own steps.
+
+Before an edit, the editor takes a lease on what it changes (`web/src/leases.ts`), as the engine
+plans it by running the edit on a planning copy (`collaborationScopes`, `bindings/wasm/src/live.rs`).
+Scopes are a page-class host's JSON strings of durable object ids: a page and the objects on it
+collide, objects collide by id.
+
+| Edit | Lease | Held |
+| --- | --- | --- |
+| Move, resize, restyle, crop, rotate a shape | `{type: object, page: <slide>, id: <shape>}`, and `{type: object, page: tree:<group>, id: <shape>}` for each group around it | From the press to the release, or for the command |
+| Edit a group | The group's object and `{type: page, page: tree:<group>}`: excludes its members, while two members exclude only each other's group when a move refits it | As above |
+| Type, format text, set a shape's whole text, a table cell's text, the speaker notes | None: characters merge | |
+| Add a shape, a picture, a table, ink | None: a new object | |
+| Stacking order, group, ungroup, move between groups | `{type: object, page: <slide>, id: order:<container>}` and the shapes moved | For the command |
+| Delete a shape | The shape (and its group page) and its container's order | For the command |
+| Add, duplicate, move or delete slides | `{type: object, page: deck, id: order:slides}`; deleting also `{type: page, page: <slide>}` | For the command |
+| A slide's background, transition, layout, animations, name or visibility | `{type: object, page: <slide>, id: <slide>#background}` (`#transition`, `#layout`, `#timing`, `#props`) | For the command |
+| A master's or layout's own settings (theme, styles, background) | `{type: object, page: <master>, id: <master>#props}`; its shapes as a slide's | For the command |
+| An existing comment thread | `{type: object, page: <slide>, id: <thread>}` with comment permission | For the command |
+| Deck settings, sections | `{type: object, page: deck, id: deck#settings}` (`deck#sections`) | For the command |
+
+A refused edit does nothing: the press still selects, a drag ends where it began, nothing is
+written and the undo history stays; the host shows who holds it, in their colour. Other people's
+selections, carets, selected text and held shapes, and on a version from the history what each
+author changed, are drawn by the SDK's `CollaborationOverlay` from the engine's
+`collaborationPlaces` (`web/src/Collaboration.tsx`), over the canvas and never into the slides,
+an export, a print or a thumbnail.
+
 ## Rendering and the show
 
 The renderer draws a slide to an RGBA pixmap on the CPU. The web editor shows the slide being

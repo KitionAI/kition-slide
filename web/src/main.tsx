@@ -15,7 +15,9 @@ const alone = window.setTimeout(() => {
   root.render(<div className="kui-alone">{t('noHost')}</div>)
 }, 3000)
 
-void connectHost({ id: 'kit.slide', version: '0.1.0', capabilities: ['ai', 'replica', 'presence', 'comment-anchors'], brand: manifest.ui.brand, display: manifest.ui.display, exports: manifest.exports, exportData: manifest.agent.export.data }).then((host) => {
+// `lease` and `history-authors` for live editing; the editor announces `live-editing` itself once
+// the engine is open against a host that offers it.
+void connectHost({ id: 'kit.slide', version: '0.1.0', capabilities: ['ai', 'replica', 'presence', 'lease', 'history-authors', 'comment-anchors'], brand: manifest.ui.brand, display: manifest.ui.display, exports: manifest.exports, exportData: manifest.agent.export.data }).then((host) => {
   window.clearTimeout(alone)
   // No StrictMode: its doubled effects would open the document twice, in two engine workers.
   root.render(<App host={host} />)

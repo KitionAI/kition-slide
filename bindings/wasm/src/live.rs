@@ -358,7 +358,9 @@ impl SlideDocument {
             if matches!(event.action, PointerAction::Down) && next.selection.text.is_none() && copy.session.tool.dragging() {
                 self.hold_selected(&mut plan, next);
             }
-            plan.between(&st.doc, &next.doc);
+            // A gesture's release is compared with the document before the gesture began.
+            let base = st.interaction.as_ref().map_or(&st.doc, |gesture| &gesture.doc);
+            plan.between(base, &next.doc);
         } else {
             self.hold_selected(&mut plan, st);
         }

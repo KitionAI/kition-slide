@@ -1,0 +1,29 @@
+format: 1
+id: slide.collab.live/peer-colours
+feature: slide.collab.live
+intent: >-
+  In the editor on the development host with live editing: another person's selection, caret and
+  held shape show in their colour in light and dark; exports, prints and thumbnails are the same
+  bytes with and without them; editing a held shape (or its group, or its slide) is refused naming
+  the holder in their colour and changes nothing; a remote change does not interrupt a drag, a
+  composition, the focus or the view; a shape deleted while typed in ends its editing and says so;
+  a reopened checkpoint has nothing to submit; a version from the history outlines an author's shapes.
+layer: gate
+source:
+  kind: synthetic
+  from: web/tests/live-editing.mjs
+  license: Apache-2.0
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/live-editing.mjs, chromium]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/live-editing.mjs, webkit]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+tags: [browser]
+timeout_s: 180
+since: "2026-12-02"

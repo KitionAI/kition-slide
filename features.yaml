@@ -170,6 +170,16 @@ features:
     gap: A draft is merged, undone and restored in the editor only through the dev host; Kition's own draft and version panels are not driven by a case. A draft's preview (compareChanges, through SlideSession::merged_state on Replica::merged_state_repaired) runs the replica's repair of the merged state but not what the engine writes from its view after the merge, in the merge's undo step (the text reflow and shrink-on-overflow fit (autofit::repair), the stored values settled and a repeated slide file id renumbered (stored::settle_merged), and the read repair of a paragraph or comment listed twice (siblings, comments::repair)); a draft that needs one previews without it, so its preview can differ from the merge in those fields.
     cases: [regressions/issue-merged-draft-person-undo, regressions/issue-merged-reflow-undo, regressions/issue-draft-preview-repaired, regressions/issue-merge-changing-nothing, regressions/issue-merge-follow-up-in-step, slide.collab.drafts/editor]
     since: "2026-11-25"
+  - id: slide.collab.live
+    title: "Several people edit one slide file at once: ordered batches, leases on what is being edited, others' selections, carets and held shapes in their colours"
+    dimension: [collab, data-safety]
+    priority: P1
+    status: has
+    paths: [bindings/wasm/src/live.rs, crates/engine/engine/src/kdm_bridge.rs, crates/kdm/kdm-model/src/session.rs, crates/kdm/kdm-model/src/stored.rs, web/src/leases.ts, web/src/Collaboration.tsx, bindings/wasm/tests/live_editing.rs, bindings/wasm/tests/live_scopes.rs, web/tests/live-editing.mjs]
+    target: "Kit UI protocol sections 7 (live-editing), 7b and 7e; data model rules L1 to L9"
+    gap: The development host has no ordering transport, so several writers are tested on engines driven directly and the editor with simulated peers and a second engine. A text box that resizes to fit its text rewrites its whole frame as one value when typing grows it, so a move another person makes at the same moment can be lost.
+    cases: [slide.collab.live/ordered-writers, slide.collab.live/peer-colours]
+    since: "2026-12-02"
   - id: slide.collab.replica-merges-file
     title: "A presentation changed outside Kition keeps its history: the stored replica opens and the newer .kslide or .pptx is recorded onto it as one import change"
     dimension: [collab, data-safety]

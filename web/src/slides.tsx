@@ -4,6 +4,7 @@ import { useKitEditorState, useKitSession, usePresence, useRemoteSelections, typ
 import { useSlideView } from './useSlideView'
 import { canvasColor } from './backdrop'
 import { clipboardCommand } from './clipboard'
+import { agentLeaseScope, useRemovedEdits, useSlideLeases } from './leases'
 import kit from '../../kit.json'
 
 /**
@@ -192,7 +193,9 @@ function useSlidesState(host: HostConnection, t: Strings) {
   // The host hands over the stored replica whatever the file's stamp (UI-R1); the engine records a
   // file changed outside Kition onto it as one `import` change (`open_with_replica`).
   const described = useMemo(steadyDescribe, [])
-  const session = useKitSession(host, manifest, described)
+  // Live editing (Kit UI protocol `live-editing`): the SDK offers it once the engine is open; an
+  // edit of what someone else may be editing takes its leases first (`./leases`).
+  const session = useSlideLeases(host, useKitSession(host, manifest, described, { agentLeaseScope }))
   const editor = useKitEditorState(session, host, t, 'slides')
   const view = useSlideView()
   const { doc, change } = session
@@ -270,20 +273,25 @@ function useSlidesState(host: HostConnection, t: Strings) {
   /** Where the person last pressed on the current slide with nothing under the pointer, in slide points. */
   const commentPoint = useRef<{ slide: number; x: number; y: number } | null>(null)
 
-  // Presence (Kit UI protocol section 7e): the selected shapes as KDM object ids, shared with the
-  // other people in the slide file, and where the shapes they selected are on the current slide.
+  // Presence (Kit UI protocol section 7e): the selected shapes as KDM object ids, the caret and
+  // selected text by paragraph and character, and the slide shown, shared with the other people in
+  // the slide file; and how often another writer deleted the shape being typed in.
   const [local, setLocal] = useState<KitPresence | null>(null)
+  const [removed, setRemoved] = useState(0)
   useEffect(() => {
     if (!doc || gesture) return
     let stale = false
-    void query<{ slide?: string | null; objects?: string[] }>('presence.selection').then((shared) => {
-      if (stale || !shared) return
-      keep(setLocal, { selection: shared.objects ?? [], ...(shared.slide ? { viewport: { slide: shared.slide } } : {}) })
-    })
+    void doc.invoke<string>('collaborationState').then((raw) => {
+      if (stale) return
+      const shared = JSON.parse(raw) as { presence?: KitPresence; removed?: number }
+      if (shared.presence) keep(setLocal, shared.presence)
+      setRemoved(shared.removed ?? 0)
+    }, () => undefined)
     return () => {
       stale = true
     }
-  }, [change.revision, session.state, doc, query, gesture])
+  }, [change.revision, session.state, doc, gesture])
+  useRemovedEdits(host, removed, t('peerRemovedEdit'))
   const { peers } = usePresence(host, local)
   const wanted = useMemo(() => [...new Set(peers.flatMap((peer) => peer.selection))], [peers])
   const [boxes, setBoxes] = useState<Map<string, PresenceRect>>(() => new Map())
@@ -376,6 +384,7 @@ function useSlidesState(host: HostConnection, t: Strings) {
     hostMarks,
     commentPoint,
     remoteSelections,
+    peers,
   }
 }
 
