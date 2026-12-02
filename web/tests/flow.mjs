@@ -172,6 +172,14 @@ try {
   await dialog('export').click()
   await successes.filter({ hasText: 'Slides 2.jpg' }).waitFor()
   step('reports the name the host actually wrote', (await exported('Slides 2.jpg')) > 0 && (await toast()).includes('Slides 2.jpg'))
+  await kit.getByTestId('slides-export').click()
+  await dialog('scope-range').click()
+  await dialog('pages').fill('1-2')
+  await dialog('file-name').fill('Review')
+  const beforeRange = (await requested()).length
+  await dialog('export').click()
+  await dialog('export').waitFor({ state: 'hidden' })
+  step('renames numbered pictures from an extension-only source', JSON.stringify((await requested()).slice(beforeRange)) === JSON.stringify(['Review 1.jpg', 'Review 2.jpg']))
 } catch (error) {
   failures += 1
   console.log(`FAIL ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`)

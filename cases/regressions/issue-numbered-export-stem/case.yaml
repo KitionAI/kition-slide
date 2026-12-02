@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-numbered-export-stem
+feature: slide.file.export
+intent: >-
+  The numbered pictures of a new or reopened deck use its file stem. A name consisting
+  only of the extension uses Slides, so the export dialog can replace the stem and keep
+  each slide number when a person types a name.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/export_names.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: export_names
+      filter: numbered_pictures_use_the_document_stem
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-02"
+timeout_s: 60

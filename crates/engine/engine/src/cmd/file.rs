@@ -106,9 +106,19 @@ pub(crate) fn as_stored(p: &mut SlideFile) {
     crate::autofit::receipts(p);
 }
 
+/// The document stem used by the editor and by numbered picture exports.
+/// A source named just `.kslide` gets the same fallback as the export dialog.
+pub fn document_stem(name: &str) -> &str {
+    let leaf = std::path::Path::new(name).file_name().and_then(|part| part.to_str()).unwrap_or(name);
+    let stem = match leaf.rsplit_once('.') {
+        Some((stem, extension)) if !extension.is_empty() => stem,
+        _ => leaf,
+    };
+    if stem.trim().is_empty() { "Slides" } else { stem }
+}
+
 pub fn add_opened(s: &mut Session, name: &str, path: Option<String>, p: SlideFile) -> usize {
-    let title = std::path::Path::new(name).file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| name.to_string());
-    s.add_document(DocState::new(p, path, title))
+    s.add_document(DocState::new(p, path, document_stem(name).to_owned()))
 }
 
 #[cfg(not(target_arch = "wasm32"))]

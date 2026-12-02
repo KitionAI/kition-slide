@@ -227,11 +227,7 @@ impl DocState {
         !Arc::ptr_eq(&self.doc, &self.saved_doc)
     }
     pub fn title(&self) -> String {
-        self.path
-            .as_deref()
-            .and_then(|p| std::path::Path::new(p).file_stem())
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_else(|| self.title.clone())
+        self.path.as_deref().map(cmd::file::document_stem).unwrap_or(&self.title).to_owned()
     }
     pub fn current_slide(&self) -> Option<&Slide> {
         self.doc.slides.get(self.selection.slide).map(|s| s.as_ref())

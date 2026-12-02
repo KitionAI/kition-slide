@@ -1614,6 +1614,7 @@ impl KitDocument for SlideDocument {
         served_by_host();
         let mut session = Session::with_new();
         let state = session.doc_mut().map_err(engine_error)?;
+        state.title = cmd::file::document_stem(name).to_owned();
         // The new deck as its file will store it: what a format writes of a blank
         // deck (a master's colour map, saved fit results, view properties) is there before the
         // first save, so the first save changes nothing an agent was told.
