@@ -140,3 +140,9 @@ fn cjk_wrap_keeps_audience_together_before_a_list_separator() {
     let (wrapped, _) = sample(text, None, wide.lines[0].caret_x[3] + 0.1);
     assert_eq!(wrapped.lines[0].end, 2);
 }
+
+#[test]
+fn cjk_wrap_keeps_audience_tailoring_out_of_longer_dictionary_words() {
+    let text = "\u{63a5}\u{53d7}\u{4f17}\u{591a}";
+    assert_eq!(word_boundaries(text).collect::<Vec<_>>(), [0, 6, 12]);
+}

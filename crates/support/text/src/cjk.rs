@@ -17,9 +17,19 @@ fn cjk_letter(c: char) -> bool {
 
 /// UTF-8 offsets for word boundaries used by wrapping and component sizing.
 pub fn word_boundaries(text: &str) -> impl Iterator<Item = usize> + '_ {
-    WordSegmenter::new_dictionary(Default::default()).segment_str(text).filter(|&byte| {
-        // The ICU dictionary splits the Chinese compound for "audience".
-        !(text[..byte].ends_with('\u{53d7}') && text[byte..].starts_with(['\u{4f17}', '\u{773e}']))
+    let mut words = WordSegmenter::new_dictionary(Default::default()).segment_str(text).peekable();
+    let mut previous = 0;
+    std::iter::from_fn(move || {
+        while let Some(byte) = words.next() {
+            // Join the two singleton tokens for "audience", preserving longer dictionary matches.
+            let left = &text[previous..byte];
+            previous = byte;
+            if left == "\u{53d7}" && words.peek().is_some_and(|&end| matches!(&text[byte..end], "\u{4f17}" | "\u{773e}")) {
+                continue;
+            }
+            return Some(byte);
+        }
+        None
     })
 }
 
