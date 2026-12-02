@@ -41,10 +41,29 @@ use crate::SlideDocument;
 /// The page of what belongs to the deck as a whole (slide order, settings, sections).
 const DECK: &str = "deck";
 
-/// Commands that only enter, edit or leave text (whose characters merge without a lease), or take
-/// back the person's own steps.
-const TEXT_INPUT: &[&str] =
-    &["text.edit", "text.exit", "text.insert", "text.delete", "text.set", "edit.pasteText", "slide.notes", "edit.undo", "edit.redo"];
+/// Commands that need no lease: they only enter, edit or leave text (whose characters merge), take
+/// back the person's own steps, or save, open or close a file rather than edit the slides.
+const NO_LEASE: &[&str] = &[
+    "text.edit",
+    "text.exit",
+    "text.insert",
+    "text.delete",
+    "text.set",
+    "edit.pasteText",
+    "slide.notes",
+    "edit.undo",
+    "edit.redo",
+    "file.save",
+    "file.saveAs",
+    "file.close",
+    "file.new",
+    "file.open",
+    "file.openBytes",
+    "file.recovery",
+    "file.recovery.open",
+    "file.recovery.save",
+    "file.recovery.discard",
+];
 
 fn object(page: &str, id: &str) -> String {
     json!({ "type": "object", "page": page, "id": id }).to_string()
@@ -325,7 +344,7 @@ impl SlideDocument {
         let editing_text = st.selection.text.is_some();
         if let Some(command) = request.get("command").and_then(Value::as_str) {
             let mutates = kition_slide_engine::cmd::command_specs().iter().find(|spec| spec.id == command).is_none_or(crate::changes_document);
-            if TEXT_INPUT.contains(&command) || !mutates {
+            if NO_LEASE.contains(&command) || !mutates {
                 return Ok(Vec::new());
             }
             let mut copy = self.planning()?;
