@@ -366,7 +366,7 @@ features:
     paths: [crates/engine/engine/src/cmd/format.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/keys.rs, bindings/wasm/src/check.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for centring, bullets and list level; the feature's other commands are covered by engine tests only.
-    cases: [slide.format.paragraph/save-reopen, regressions/issue-6, regressions/issue-latin-token-wrap]
+    cases: [slide.format.paragraph/save-reopen, regressions/issue-6, regressions/issue-latin-token-wrap, regressions/issue-cjk-typesetting]
     since: "2026-11-17"
   - id: slide.design.themes
     title: "Themes, colours, fonts, background, slide size, header and footer"

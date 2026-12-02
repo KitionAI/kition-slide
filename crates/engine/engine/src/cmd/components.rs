@@ -95,20 +95,30 @@ fn orphan_margin(para: &Paragraph, lines: &[kition_slide_text::LineInfo]) -> Opt
     let hard_break = |c: &char| matches!(c, '\n' | '\u{b}');
     for (i, pair) in lines.windows(2).enumerate() {
         let (prev, tail) = (&pair[0], &pair[1]);
-        if chars[prev.end..tail.start].iter().any(hard_break)
-            || lines.get(i + 2).is_some_and(|next| !chars[tail.end..next.start].iter().any(hard_break))
-        {
+        if chars[prev.end..tail.start].iter().any(hard_break) {
+            continue;
+        }
+        // A dictionary break can leave a short leading word on its own. In a
+        // card, give the type selector a chance to fit another word beside it.
+        if short_cjk_line(&chars[prev.start..prev.end]).is_some() {
+            return Some(0.);
+        }
+        if lines.get(i + 2).is_some_and(|next| !chars[tail.end..next.start].iter().any(hard_break)) {
             continue;
         }
         let text = &chars[tail.start..tail.end];
-        let letters = text.iter().filter(|c| c.is_alphanumeric()).count();
-        if (1..=2).contains(&letters) && text.iter().any(|c| matches!(c, '\u{3400}'..='\u{9fff}' | '\u{3040}'..='\u{30ff}' | '\u{ac00}'..='\u{d7af}'))
-        {
+        if let Some(letters) = short_cjk_line(text) {
             let difference = (prev.extent.1 - prev.extent.0) - (tail.extent.1 - tail.extent.0);
             return Some((difference / lines.len() as f64).clamp(0., (4 - letters) as f64 * run.props.size.unwrap_or_default()));
         }
     }
     None
+}
+
+fn short_cjk_line(text: &[char]) -> Option<usize> {
+    let letters = text.iter().filter(|c| c.is_alphanumeric()).count();
+    let cjk = text.iter().any(|&c| c.is_alphanumeric() && kition_slide_fonts::script::slot_of(c) == Some(kition_slide_fonts::FontSlot::EastAsian));
+    (cjk && letters <= 2).then_some(letters)
 }
 
 impl Canvas<'_> {
@@ -126,7 +136,12 @@ impl Canvas<'_> {
             ..Default::default()
         };
         Paragraph {
-            props: ParaProps { align: Some(Align::Left), space_after: Some(Spacing::Pts(gap * self.unit)), ..Default::default() },
+            props: ParaProps {
+                align: Some(Align::Left),
+                hanging_punct: Some(false),
+                space_after: Some(Spacing::Pts(gap * self.unit)),
+                ..Default::default()
+            },
             runs: vec![Run::with(text, props)],
             ..Default::default()
         }

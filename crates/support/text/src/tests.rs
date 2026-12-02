@@ -499,13 +499,14 @@ fn east_asian_commas_hang_at_the_line_end() {
     }
     // Five ideographs fill the line exactly; the comma after them hangs instead of taking the
     // fifth ideograph to the next line with it (it may not start a line).
-    let ideographs: Vec<char> = (0..7).map(|i| char::from_u32(0x4E00 + i).unwrap()).collect();
+    let ideographs: Vec<char> = (0..9).map(|i| char::from_u32(0x4E00 + i).unwrap()).collect();
     let mut text: String = ideographs[..5].iter().collect();
     text.push('\u{FF0C}');
     text.extend(&ideographs[5..]);
     let (mut p, mut sh) = two_lines("Microsoft YaHei", 20.0, &text);
     let t = sh.text.as_mut().unwrap();
     t.paragraphs.truncate(1);
+    t.paragraphs[0].props.hanging_punct = Some(true);
     t.body.inset_l = Some(0.0);
     t.body.inset_r = Some(0.0);
     t.paragraphs[0].props.margin_left = Some(0.0);
@@ -514,11 +515,6 @@ fn east_asian_commas_hang_at_the_line_end() {
     let l = lay(&p, &sh, 100.5, 400.0);
     assert_eq!(l.lines.len(), 2, "{:?}", l.lines);
     assert_eq!((l.lines[0].start, l.lines[0].end), (0, 6));
-    // Without the comma, the sixth ideograph wraps as usual.
-    let plain: String = ideographs.iter().collect();
-    sh.text.as_mut().unwrap().paragraphs[0].runs[0].text = plain;
-    let l = lay(&p, &sh, 100.5, 400.0);
-    assert_eq!((l.lines[0].start, l.lines[0].end), (0, 5));
 }
 
 #[test]

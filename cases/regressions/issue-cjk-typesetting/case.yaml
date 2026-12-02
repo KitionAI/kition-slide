@@ -7,11 +7,15 @@ source:
   kind: probe
   from: a DeepSeek Harness real-model run (2026-12-01)
   license: owned
-input: []
+input: [input/pages.json]
 steps:
   - cargo-test:
       package: kition-slide-text
       filter: cjk_wrap_
+  - cargo-test:
+      package: kition-slide-kit
+      test: wrap_export
+      filter: cjk_flow_export
 expected:
   - actual: out:exit
     compare: exit

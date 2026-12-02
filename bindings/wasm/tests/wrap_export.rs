@@ -6,13 +6,22 @@ use std::{fs, path::Path};
 
 #[test]
 fn narrow_flow_and_extension_table_export() {
+    check_pages("issue-narrow-card-wrap", &["flow", "table"]);
+}
+
+#[test]
+fn cjk_flow_export() {
+    check_pages("issue-cjk-typesetting", &["flow"]);
+}
+
+fn check_pages(case_name: &str, names: &[&str]) {
     kition_slide_fonts::no_system_fonts();
-    let case = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cases/regressions/issue-narrow-card-wrap");
+    let case = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cases/regressions").join(case_name);
     let pages: Vec<Value> = serde_json::from_slice(&fs::read(case.join("input/pages.json")).unwrap()).unwrap();
     let mut doc = SlideDocument::create("Wrap.pptx", 960, 540).unwrap();
     doc.execute("theme.set", json!({"name":"Soundings"})).unwrap();
     doc.execute("slide.new", json!({"layout":"blank"})).unwrap();
-    for (index, (page, name)) in pages.iter().zip(["flow", "table"]).enumerate() {
+    for (index, (page, name)) in pages.iter().zip(names).enumerate() {
         let at = index + 2;
         doc.execute("slide.new", json!({"layout":"blank","at":at,"page":page})).unwrap();
         doc = SlideDocument::open("Wrap.pptx", &doc.save(None).unwrap()).unwrap();

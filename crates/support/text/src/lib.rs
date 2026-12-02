@@ -20,6 +20,7 @@
 #![forbid(unsafe_code)]
 
 mod bidi;
+mod cjk;
 mod fit_input;
 mod math;
 pub use fit_input::{autofit_input, autofit_input_with_transform};
@@ -933,6 +934,7 @@ fn break_lines(
     default_tab: f64,
     x0_first: f64,
     x0_rest: f64,
+    balance: bool,
 ) -> Vec<RawLine> {
     let text: String = p.cells.iter().map(|c| c.ch).collect();
     let (mut allowed, _) = break_opportunities(&text);
@@ -943,6 +945,7 @@ fn break_lines(
             allowed[i + 1] = true;
         }
     }
+    let cjk = if wrap { cjk::boundaries(&text, &p.cells) } else { None };
     let n = p.cells.len();
     // Measure each token once, including when an oversized token spans many lines.
     if wrap && p.props.latin_line_break == Some(true) {
@@ -977,6 +980,7 @@ fn break_lines(
         let x0 = if lines.is_empty() { x0_first } else { x0_rest };
         let mut x = 0.0;
         let mut last_break: Option<usize> = None;
+        let mut best_score = None;
         let mut i = start;
         let mut end = n;
         let mut next = n;
@@ -990,9 +994,13 @@ fn break_lines(
             let adv = if c == '\t' { tab_advance(x0 + x, tab_stops, default_tab) } else { p.cells.get(i).map(|c| c.adv).unwrap_or(0.0) };
             let breakable = |j: usize| p.cells.get(j).is_none_or(|c| c.breakable(j));
             if i > start && allowed[i] && breakable(i) {
-                last_break = Some(i);
+                let score = cjk.as_ref().map(|points| points[i].score(x, rest_w, balance));
+                if best_score.is_none() || score <= best_score {
+                    last_break = Some(i);
+                    best_score = score;
+                }
             }
-            if wrap && x + adv > avail + 0.01 && !c.is_whitespace() && !hangs(c) && i > start {
+            if wrap && x + adv > avail + 0.01 && !c.is_whitespace() && !(p.props.hanging_punct == Some(true) && hangs(c)) && i > start {
                 // Break at the last opportunity, or force mid-word (between clusters).
                 let b = last_break
                     .filter(|b| *b > start)
@@ -1191,7 +1199,9 @@ fn layout_scaled(ctx: &Ctx, shape: &Shape, body: &TextBody, bp: &BodyProps, opts
         let tabs: Vec<f64> = props.tabs.as_ref().map(|t| t.iter().map(|s| s.pos).collect()).unwrap_or_default();
         let first_w = (col_w - first_x - mr).max(1.0);
         let rest_w = (col_w - rest_x - mr).max(1.0);
-        let raw = break_lines(p, first_w, rest_w, wrap, &tabs, props.default_tab.unwrap_or(72.0), first_x, rest_x);
+        // Composed headlines and card titles are ordinary, bold DrawingML paragraphs.
+        let balance = shape.ph.as_ref().is_some_and(|ph| ph.kind.is_title()) || p.styles.iter().all(|s| s.bold);
+        let raw = break_lines(p, first_w, rest_w, wrap, &tabs, props.default_tab.unwrap_or(72.0), first_x, rest_x, balance);
         let before = if pi == 0 { 0.0 } else { spacing_pts(props.space_before, p.lead_size, reduce) };
         y += before.max(0.0) + prev_after;
         let first_line_idx = all_lines.len();

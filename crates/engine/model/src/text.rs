@@ -261,7 +261,7 @@ pub struct ParaProps {
     pub east_asian_line_break: Option<bool>,
     /// `latinLnBrk`: Latin words may break across lines anywhere. Kept for round trip.
     pub latin_line_break: Option<bool>,
-    /// `hangingPunct`: punctuation may hang past the line end. Kept for round trip.
+    /// `hangingPunct`: allow punctuation to extend past the line end.
     pub hanging_punct: Option<bool>,
 }
 
