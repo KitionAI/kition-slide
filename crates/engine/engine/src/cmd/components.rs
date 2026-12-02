@@ -556,6 +556,24 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn body_stepup_preserves_the_authored_flow_lines() {
+        let mut doc = defaults::new_slide_file(None);
+        let layout_id = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
+        let pages: Vec<Value> = serde_json::from_str(include_str!("../../../../../cases/regressions/issue-body-stepup/input/pages.json")).unwrap();
+        let shapes = compose(&mut doc, layout_id, &pages[0], 0).unwrap();
+        let (master, layout) = doc.layout(layout_id).unwrap();
+        for card in shapes.iter().filter(|s| s.name == "Item") {
+            let frame = card.xfrm.unwrap();
+            let rect = kition_slide_render::shape_geometry(card, frame.w, frame.h).text_rect;
+            let opts =
+                kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
+            let body = card.text.as_ref().unwrap();
+            let measured = kition_slide_text::layout(&Ctx::for_layout(&doc, master, layout), card, body, &opts);
+            assert_eq!(measured.para_lines[2].1, 2, "{}", body.paragraphs[2].runs[0].text);
+        }
+    }
+
+    #[test]
     fn narrow_flow_keeps_titles_and_cjk_body_endings_readable() {
         let mut doc = defaults::new_slide_file(None);
         let layout_id = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();

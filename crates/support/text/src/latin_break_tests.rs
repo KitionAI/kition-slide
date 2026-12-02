@@ -132,3 +132,11 @@ fn cjk_wrap_keeps_dictionary_words_together() {
         assert_eq!(wrapped.lines[0].end, 2, "{word}");
     }
 }
+
+#[test]
+fn cjk_wrap_keeps_audience_together_before_a_list_separator() {
+    let text = "\u{8bf4}\u{660e}\u{53d7}\u{4f17}\u{3001}\u{7d20}\u{6750}";
+    let (wide, _) = sample(text, None, 1000.);
+    let (wrapped, _) = sample(text, None, wide.lines[0].caret_x[3] + 0.1);
+    assert_eq!(wrapped.lines[0].end, 2);
+}

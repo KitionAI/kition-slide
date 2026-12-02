@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-body-stepup
+feature: slide.format.paragraph
+intent: A larger card style preserves authored body lines and word boundaries.
+layer: gate
+source:
+  kind: probe
+  from: a DeepSeek Harness real-model run (2026-12-02)
+  license: owned
+input: [input/pages.json]
+steps:
+  - cargo-test:
+      package: kition-slide-text
+      filter: cjk_wrap_keeps_audience
+  - cargo-test:
+      package: kition-slide-engine
+      filter: body_stepup
+  - cargo-test:
+      package: kition-slide-kit
+      test: wrap_export
+      filter: body_stepup_export
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-02"
+timeout_s: 60

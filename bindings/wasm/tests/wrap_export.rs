@@ -14,6 +14,11 @@ fn cjk_flow_export() {
     check_pages("issue-cjk-typesetting", &["flow"]);
 }
 
+#[test]
+fn body_stepup_export() {
+    check_pages("issue-body-stepup", &["flow"]);
+}
+
 fn check_pages(case_name: &str, names: &[&str]) {
     kition_slide_fonts::no_system_fonts();
     let case = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cases/regressions").join(case_name);
