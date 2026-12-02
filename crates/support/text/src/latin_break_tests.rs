@@ -78,3 +78,16 @@ fn latin_wrapping_does_not_add_breaks_inside_other_scripts_or_at_word_joiners() 
         assert_eq!(ranges(&enabled), ranges(&disabled));
     }
 }
+
+#[test]
+fn dotted_latin_tokens_stay_whole_when_they_fit() {
+    for text in [".kfilm / .kmotion / .kscene / .dxf", "north/pier/.dxf"] {
+        let (wide, _) = sample(text, None, 1000.);
+        let start = text.find(".dxf").unwrap();
+        let width = wide.lines[0].caret_x[start + 3] + 0.1;
+        for setting in [None, Some(false), Some(true)] {
+            let (wrapped, _) = sample(text, setting, width);
+            assert_eq!(wrapped.lines[1].start, start, "{text} {setting:?}");
+        }
+    }
+}

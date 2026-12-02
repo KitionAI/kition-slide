@@ -73,7 +73,7 @@ features:
     priority: P1
     status: has
     commands: [theme.set, slide.layout, slide.new]
-    cases: [slide.agent.components/editable-pages, regressions/issue-card-composition, regressions/issue-component-spacing, regressions/issue-component-body-fill, regressions/issue-card-fallback-fit, regressions/issue-card-balance]
+    cases: [slide.agent.components/editable-pages, regressions/issue-card-composition, regressions/issue-component-spacing, regressions/issue-component-body-fill, regressions/issue-card-fallback-fit, regressions/issue-card-balance, regressions/issue-narrow-card-wrap]
     since: "2026-12-01"
   - id: slide.agent.design
     title: An agent is told what a designer would change on a slide, with the commands that change it
@@ -366,7 +366,7 @@ features:
     paths: [crates/engine/engine/src/cmd/format.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/keys.rs, bindings/wasm/src/check.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for centring, bullets and list level; the feature's other commands are covered by engine tests only.
-    cases: [slide.format.paragraph/save-reopen, regressions/issue-6]
+    cases: [slide.format.paragraph/save-reopen, regressions/issue-6, regressions/issue-latin-token-wrap]
     since: "2026-11-17"
   - id: slide.design.themes
     title: "Themes, colours, fonts, background, slide size, header and footer"

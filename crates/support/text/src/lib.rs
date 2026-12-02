@@ -935,8 +935,38 @@ fn break_lines(
     x0_rest: f64,
 ) -> Vec<RawLine> {
     let text: String = p.cells.iter().map(|c| c.ch).collect();
-    let (allowed, _) = break_opportunities(&text);
+    let (mut allowed, _) = break_opportunities(&text);
+    // UAX #14 treats a leading dot as punctuation even after a space. In a
+    // filename list it starts the next token and must travel with the extension.
+    for (i, cells) in p.cells.windows(3).enumerate() {
+        if matches!(cells[0].ch, ' ' | '/' | '\t') && cells[1].ch == '.' && cells[2].ch.is_alphanumeric() {
+            allowed[i + 1] = true;
+        }
+    }
     let n = p.cells.len();
+    // Measure each token once, including when an oversized token spans many lines.
+    if wrap && p.props.latin_line_break == Some(true) {
+        let mut start = 0;
+        for end in 1..=n {
+            if !allowed[end] && end != n {
+                continue;
+            }
+            let token = &p.cells[start..end];
+            let width: f64 = token.iter().rev().skip_while(|cell| cell.ch.is_whitespace()).map(|cell| cell.adv).sum();
+            if width > rest_w + 0.01 {
+                for i in start + 1..end {
+                    let previous = &p.cells[i - 1];
+                    if script::script_of(p.cells[i].ch) == Some(script::LATIN)
+                        && (script::script_of(previous.ch) == Some(script::LATIN)
+                            || (!previous.boundary && script::script_of(p.cells[previous.head].ch) == Some(script::LATIN)))
+                    {
+                        allowed[i] = true;
+                    }
+                }
+            }
+            start = end;
+        }
+    }
     let mut lines = vec![];
     let mut start = 0;
     if n == 0 {
@@ -959,15 +989,7 @@ fn break_lines(
             }
             let adv = if c == '\t' { tab_advance(x0 + x, tab_stops, default_tab) } else { p.cells.get(i).map(|c| c.adv).unwrap_or(0.0) };
             let breakable = |j: usize| p.cells.get(j).is_none_or(|c| c.breakable(j));
-            // Explicit Latin wrapping adds opportunities inside words. Keep graphemes and
-            // shaping clusters intact, and do not relax punctuation or other scripts' rules.
-            let latin_boundary = p.props.latin_line_break == Some(true)
-                && script::script_of(c) == Some(script::LATIN)
-                && i.checked_sub(1).and_then(|j| p.cells.get(j)).is_some_and(|previous| {
-                    script::script_of(previous.ch) == Some(script::LATIN)
-                        || (!previous.boundary && p.cells.get(previous.head).is_some_and(|head| script::script_of(head.ch) == Some(script::LATIN)))
-                });
-            if i > start && (allowed.get(i).copied().unwrap_or(false) || latin_boundary) && breakable(i) {
+            if i > start && allowed[i] && breakable(i) {
                 last_break = Some(i);
             }
             if wrap && x + adv > avail + 0.01 && !c.is_whitespace() && !hangs(c) && i > start {

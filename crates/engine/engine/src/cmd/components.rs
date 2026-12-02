@@ -84,6 +84,33 @@ const COMPACT: CardStyle = CardStyle { label: 15., title: 25., body: 18., extra_
 const LARGE: CardStyle = CardStyle { label: 16., title: 28., body: 20., ..COMPACT };
 const DISPLAY: CardStyle = CardStyle { title: 30., body: 22., ..LARGE };
 
+// Component paragraphs contain a single editable run. Check each soft-wrapped
+// segment independently, including the line immediately before a hard break.
+fn orphan_margin(para: &Paragraph, lines: &[kition_slide_text::LineInfo]) -> Option<f64> {
+    if lines.len() < 2 {
+        return None;
+    }
+    let run = para.runs.first()?;
+    let chars: Vec<_> = run.text.chars().collect();
+    let hard_break = |c: &char| matches!(c, '\n' | '\u{b}');
+    for (i, pair) in lines.windows(2).enumerate() {
+        let (prev, tail) = (&pair[0], &pair[1]);
+        if chars[prev.end..tail.start].iter().any(hard_break)
+            || lines.get(i + 2).is_some_and(|next| !chars[tail.end..next.start].iter().any(hard_break))
+        {
+            continue;
+        }
+        let text = &chars[tail.start..tail.end];
+        let letters = text.iter().filter(|c| c.is_alphanumeric()).count();
+        if (1..=2).contains(&letters) && text.iter().any(|c| matches!(c, '\u{3400}'..='\u{9fff}' | '\u{3040}'..='\u{30ff}' | '\u{ac00}'..='\u{d7af}'))
+        {
+            let difference = (prev.extent.1 - prev.extent.0) - (tail.extent.1 - tail.extent.0);
+            return Some((difference / lines.len() as f64).clamp(0., (4 - letters) as f64 * run.props.size.unwrap_or_default()));
+        }
+    }
+    None
+}
+
 impl Canvas<'_> {
     fn panel_geometry(&self, width: f64, height: f64) -> Geom {
         Geom::Preset { name: "roundRect".into(), adj: vec![100000. * self.radius * self.unit / height.min(width)] }
@@ -108,10 +135,10 @@ impl Canvas<'_> {
     // Work in proportional page units. Run the renderer's own wrap and line measurement at
     // the final width, including the rounded preset's inset text rectangle.
     fn block(&self, name: &str, width: f64, paras: Vec<Paragraph>, padding: f64) -> Shape {
-        self.measured_block(name, width, paras, padding, None)
+        self.measured_block(name, width, paras, padding, 0..0)
     }
 
-    fn measured_block(&self, name: &str, width: f64, paras: Vec<Paragraph>, padding: f64, title: Option<usize>) -> Shape {
+    fn measured_block(&self, name: &str, width: f64, paras: Vec<Paragraph>, padding: f64, balance: std::ops::Range<usize>) -> Shape {
         let panel = padding > 0.;
         let pad = padding * self.unit;
         let body = TextBody {
@@ -138,7 +165,8 @@ impl Canvas<'_> {
         };
         let w = width * self.unit;
         let mut h = 50. * self.unit;
-        for pass in 0..4 {
+        let mut pass = 0;
+        loop {
             if panel {
                 sh.geom = self.panel_geometry(w, h);
             }
@@ -147,37 +175,32 @@ impl Canvas<'_> {
                 kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
             let Some(text) = &sh.text else { break };
             let layout = kition_slide_text::layout(&self.ctx, &sh, text, &opts);
-            // On the first measurement, pull a few glyphs onto a very short CJK
-            // final line. The editable paragraph margin survives a PPTX round trip.
-            if pass == 0
-                && let Some(body) = sh.text.as_mut()
-            {
-                for (index, (para, &(first, count))) in body.paragraphs.iter_mut().zip(&layout.para_lines).enumerate() {
-                    if count < 2 || (!panel && title != Some(index)) {
-                        continue;
-                    }
-                    let last = &layout.lines[first + count - 1];
-                    let Some(run) = para.runs.first() else { continue };
-                    let previous = &layout.lines[first + count - 2];
-                    // Preserve a deliberate short line after an explicit break.
-                    if previous.end < last.start && run.text.chars().skip(previous.end).take(last.start - previous.end).any(|c| c == '\n') {
-                        continue;
-                    }
-                    let tail: Vec<_> = run.text.chars().skip(last.start).take(last.end - last.start).collect();
-                    let letters = tail.iter().filter(|&&c| c.is_alphanumeric()).count();
-                    if (1..=2).contains(&letters)
-                        && tail.iter().any(|&c| matches!(c, '\u{3400}'..='\u{9fff}' | '\u{3040}'..='\u{30ff}' | '\u{ac00}'..='\u{d7af}'))
-                    {
-                        let difference = (previous.extent.1 - previous.extent.0) - (last.extent.1 - last.extent.0);
-                        // Allow one em per missing letter of a four-letter tail. A larger saved
-                        // margin can force an extra line when export uses a wider fallback face.
-                        let em = run.props.size.unwrap_or_default();
-                        let max_margin = (4 - letters) as f64 * em;
-                        para.props.margin_right = Some((difference / count as f64).clamp(0., max_margin));
+            let mut changed = false;
+            if let Some(body) = sh.text.as_mut() {
+                for index in balance.clone() {
+                    let para = &mut body.paragraphs[index];
+                    let (first, count) = layout.para_lines[index];
+                    if let Some(margin) = orphan_margin(para, &layout.lines[first..first + count]) {
+                        if pass == 0 {
+                            para.props.margin_right = Some(margin);
+                            changed = true;
+                        } else if panel
+                            && let Some(size) = &mut para.runs[0].props.size
+                            && *size > 12. * self.unit
+                        {
+                            // A single margin may not balance multiple explicit lines.
+                            para.props.margin_right = None;
+                            *size = (*size - self.unit).max(12. * self.unit);
+                            changed = true;
+                        }
                     }
                 }
             }
             h = (layout.content_height + 2. * pad + (h - (rect.y1 - rect.y0)) + 2. * self.unit).ceil();
+            pass += 1;
+            if pass >= 4 && !changed {
+                break;
+            }
         }
         sh.xfrm = Some(Xfrm::new(0., 0., w, h));
         sh
@@ -250,7 +273,8 @@ impl Canvas<'_> {
         if !item.body.is_empty() {
             paras.push(self.paragraph(&item.body, style.body, Accent3, false, 0.));
         }
-        self.block("Item", width, paras, self.padding + style.extra_padding)
+        let end = if style.title == COMPACT.title { paras.len() } else { 0 };
+        self.measured_block("Item", width, paras, self.padding + style.extra_padding, 0..end)
     }
     fn header(&self, p: &Page, width: f64, size: f64, subtitle: &str) -> Shape {
         let mut paras = vec![];
@@ -261,7 +285,8 @@ impl Canvas<'_> {
         if !subtitle.trim().is_empty() {
             paras.push(self.paragraph(subtitle, 20., Accent3, false, 0.));
         }
-        self.measured_block("Headline", width, paras, 0., matches!(p.component, Component::Hero).then_some(usize::from(!p.eyebrow.is_empty())))
+        let index = usize::from(!p.eyebrow.is_empty());
+        self.measured_block("Headline", width, paras, 0., if matches!(p.component, Component::Hero) { index..index + 1 } else { 0..0 })
     }
     fn hero(&mut self, p: &Page, width: f64) -> Result<()> {
         let w = width * 0.42;
@@ -278,6 +303,20 @@ impl Canvas<'_> {
         self.connect(a, b, true);
         Ok(())
     }
+    fn card_wrap(&self, card: &Shape) -> (usize, bool) {
+        let frame = card.xfrm.unwrap_or_default();
+        let rect = kition_slide_render::shape_geometry(card, frame.w, frame.h).text_rect;
+        let opts = kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
+        let Some(body) = &card.text else { return (0, false) };
+        let layout = kition_slide_text::layout(&self.ctx, card, body, &opts);
+        let orphan = body
+            .paragraphs
+            .iter()
+            .zip(&layout.para_lines)
+            .any(|(p, &(first, count))| orphan_margin(p, &layout.lines[first..first + count]).is_some());
+        (layout.para_lines[1].1, orphan)
+    }
+
     fn columns(&mut self, p: &Page, width: f64, top: f64) -> Result<()> {
         let compare = matches!(p.component, Component::Comparison);
         let flow = matches!(p.component, Component::Flow);
@@ -291,13 +330,20 @@ impl Canvas<'_> {
             (cards, heights, total)
         };
         let available = self.remaining(top, 0.)?;
+        let base_titles: Vec<_> = measure(COMPACT).0.iter().map(|card| self.card_wrap(card).0).collect();
         // Try the larger type with comfortable insets first, then give back the
         // extra padding before stepping down the type. Each trial rewraps at its final width.
         let (cards, heights, total) = [DISPLAY, LARGE, COMPACT]
             .into_iter()
             .flat_map(|style| [CardStyle { extra_padding: 4., gap: 8., ..style }, style])
             .map(measure)
-            .find(|(_, _, height)| *height <= available)
+            .find(|(cards, _, height)| {
+                *height <= available
+                    && cards.iter().zip(&base_titles).all(|(card, &base)| {
+                        let (lines, orphan) = self.card_wrap(card);
+                        lines <= base && !orphan
+                    })
+            })
             .ok_or_else(|| invalid("page text exceeds the available height; shorten copy or split the page"))?;
         let mut y = self.center_y(top, total)?;
         if compare {
@@ -426,7 +472,8 @@ impl Canvas<'_> {
                     self.place(card, self.margin + width - card_width, y);
                     text_width -= card_width + 42.;
                 }
-                let title = matches!(p.component, Component::Closing | Component::Section).then_some(usize::from(!p.eyebrow.is_empty()));
+                let index = usize::from(!p.eyebrow.is_empty());
+                let title = if matches!(p.component, Component::Closing | Component::Section) { index..index + 1 } else { 0..0 };
                 let block = self.measured_block("Statement", text_width, paras, 0., title);
                 let h = self.height_of(&block);
                 let y = self.center_y(34., h)?;
@@ -492,6 +539,32 @@ mod tests {
     use super::*;
     use kition_slide_model::defaults;
     use serde_json::json;
+
+    #[test]
+    fn narrow_flow_keeps_titles_and_cjk_body_endings_readable() {
+        let mut doc = defaults::new_slide_file(None);
+        let layout_id = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
+        let page = json!({"component":"flow","title":"工作流程","items":[
+            {"title":"描述目标","body":"给出主题、受众\n与交付格式"},
+            {"title":"创建与修改","body":"组织内容\n编辑文字和图形"},
+            {"title":"预览与检查","body":"查看版面\n发现溢出和缺失"},
+            {"title":"确认与交付","body":"继续迭代\n保存或导出文件"}
+        ]});
+        let shapes = compose(&mut doc, layout_id, &page, 0).unwrap();
+        let (master, layout) = doc.layout(layout_id).unwrap();
+        for card in shapes.iter().filter(|s| s.name == "Item") {
+            let frame = card.xfrm.unwrap();
+            let rect = kition_slide_render::shape_geometry(card, frame.w, frame.h).text_rect;
+            let opts =
+                kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
+            let body = card.text.as_ref().unwrap();
+            let measured = kition_slide_text::layout(&Ctx::for_layout(&doc, master, layout), card, body, &opts);
+            assert_eq!(measured.para_lines[1].1, 1, "{}", body.paragraphs[1].runs[0].text);
+            for line in &measured.lines[measured.para_lines[2].0..] {
+                assert!(line.end - line.start >= 3, "short body line {}..{}", line.start, line.end);
+            }
+        }
+    }
 
     #[test]
     fn card_balance_centers_mixed_height_items_and_caps_each_frame() {

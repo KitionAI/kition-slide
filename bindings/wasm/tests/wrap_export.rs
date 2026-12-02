@@ -1,0 +1,30 @@
+#![allow(clippy::unwrap_used)]
+use kition_kit::KitDocument;
+use kition_slide_kit::SlideDocument;
+use serde_json::{Value, json};
+use std::{fs, path::Path};
+
+#[test]
+fn narrow_flow_and_extension_table_export() {
+    kition_slide_fonts::no_system_fonts();
+    let case = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cases/regressions/issue-narrow-card-wrap");
+    let pages: Vec<Value> = serde_json::from_slice(&fs::read(case.join("input/pages.json")).unwrap()).unwrap();
+    let mut doc = SlideDocument::create("Wrap.pptx", 960, 540).unwrap();
+    doc.execute("theme.set", json!({"name":"Soundings"})).unwrap();
+    doc.execute("slide.new", json!({"layout":"blank"})).unwrap();
+    for (page, name) in pages.iter().zip(["flow", "table"]) {
+        doc.execute("slide.new", json!({"layout":"blank","page":page})).unwrap();
+        doc = SlideDocument::open("Wrap.pptx", &doc.save(None).unwrap()).unwrap();
+        let result = doc.execute("file.export", json!({"format":"png","pages":if name=="flow" {"3"} else {"4"},"scale":1})).unwrap();
+        let bytes = kition_slide_engine::cmd::base64_decode(result["data"].as_str().unwrap()).unwrap();
+        let path = case.join(format!("expected/{name}.png"));
+        if std::env::var_os("KITION_WRITE_COMPONENTS").is_some() {
+            fs::write(&path, &bytes).unwrap();
+        }
+        let actual = image::load_from_memory(&bytes).unwrap().to_rgba8();
+        let expected = image::open(path).unwrap().to_rgba8();
+        assert_eq!(actual.dimensions(), expected.dimensions());
+        let different = actual.pixels().zip(expected.pixels()).filter(|(a, b)| a.0.iter().zip(b.0).any(|(x, y)| x.abs_diff(y) > 2)).count();
+        assert!(different < 100, "{name} differs at {different} pixels");
+    }
+}
