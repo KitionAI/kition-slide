@@ -16,6 +16,7 @@ import {
   type RasterView,
 } from '@kition/sdk/editor'
 import { SlidesProvider, type Slides } from './slides'
+import manifest from '../../kit.json'
 import { CATALOGS, noteMissingStrings } from './strings'
 import { SlidesPanel as PlainSlidesPanel } from './SlidesPanel'
 import { NotesPane as PlainNotesPane } from './NotesPane'
@@ -217,16 +218,20 @@ function Editor({ slides }: { slides: Slides }) {
   const contextual = (id: string) => more(id, <ContextTab menu={RIBBON_MENUS[id][0]} extra={RIBBON_MENUS[id].slice(1)} />)
   const kinds = state?.selectedKinds ?? []
   const slideCount = state?.slides ?? 1
+  const documentName = slides.host.init.document.name
   const currentSlide = state?.current ?? 0
   // File › Export… (CM-F8): the whole deck, the current slide, or a range of slides, for the
-  // formats that hold slides; a .pptx and an outline are the whole deck.
+  // formats that hold slides. An outline is always the whole deck.
   const exportOptions = useMemo<ExportOptions>(() => {
     const slideFormats = ['pdf', 'png', 'jpg']
     return {
+      baseName: () => documentName.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]/g, '_').trim() || 'Slides',
+      defaultScope: 'deck',
       scopes: [
-        // PDF holds every slide by itself; pictures are one file per slide.
-        { id: 'all', label: t('exportAll'), formats: slideFormats, params: (): Record<string, unknown> => (slideCount > 1 ? { pages: `1-${slideCount}` } : { pages: '1' }) },
+        // A PDF starts with the whole deck. A picture starts with the current slide.
+        { id: 'deck', label: t('exportAll'), formats: ['pdf'] },
         { id: 'current', label: t('exportCurrent', { slide: currentSlide + 1 }), formats: slideFormats, params: () => ({ pages: String(currentSlide + 1) }) },
+        { id: 'all', label: t('exportAll'), formats: ['png', 'jpg'], params: () => ({ pages: `1-${slideCount}` }) },
         { id: 'range', label: t('exportRange'), formats: slideFormats, range: true },
       ],
       formatLabels: { jpg: 'JPEG', txt: t('exportOutline') },
@@ -237,12 +242,13 @@ function Editor({ slides }: { slides: Slides }) {
           .map((field) => (EXPORT_FIELD_LABELS[field.name] ? { ...field, label: t(EXPORT_FIELD_LABELS[field.name]) } : field))
           .map((field) => (field.name === 'layout' && field.kind === 'choice' ? { ...field, options: field.options?.map((option) => ({ ...option, label: t(`exportLayout.${option.value}`) })) } : field)),
     }
-  }, [t, slideCount, currentSlide])
+  }, [t, documentName, slideCount, currentSlide])
   // Comments (CM-C): a new thread goes on the selected shapes, else the point last pressed on the
   // slide, else the slide; a host that keeps threads gets the anchor `comment.anchor` makes.
   const { facts, commentPoint, hostComments, hostAnchor } = slides
   const commentOptions = useMemo<CommentsOptions>(
     () => ({
+      markers: 'kit',
       selectionAnchor: (): CommentAnchor | null | Promise<CommentAnchor | null> => {
         if (hostComments) return hostAnchor()
         const shapes = facts.selection?.shapes ?? []
@@ -298,6 +304,8 @@ function Editor({ slides }: { slides: Slides }) {
         zoomControl={ZOOM_CONTROL}
         exportOptions={exportOptions}
         commentOptions={commentOptions}
+        ownKeys={manifest.ui.keys}
+        frameKeys={hostComments && slides.canNewComment ? [{ key: 'Cmd+Alt+M', run: slides.newComment }] : undefined}
         onKeyDown={keys.afterTool}
         status={
           <>

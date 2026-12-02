@@ -515,9 +515,9 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
     check_number(C, p, "scale", 0.01, 16.0, "pixels per point")?;
     check_number(C, p, "dpi", 36.0, 600.0, "the resolution of the PDF's pictures in dots per inch")?;
     if let Some(v) = given(p, "quality")
-        && !v.as_u64().is_some_and(|q| q <= 100)
+        && !v.as_u64().is_some_and(|q| (1..=100).contains(&q))
     {
-        return Err(bad(C, format!("`quality` is {v}: the JPEG quality, a whole number from 0 to 100")));
+        return Err(bad(C, format!("`quality` is {v}: the JPEG quality, a whole number from 1 to 100")));
     }
     check_layout(C, p)?;
     for key in ["includeHidden", "textLayer", "frame"] {

@@ -114,6 +114,7 @@
   "ui": {
     "mode": "embedded",
     "display": "classic",
+    "keys": ["Cmd+1", "Cmd+Shift+Z", "F2", "F5", "Shift+F5", "Shift+F10", "ContextMenu", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"],
     "entry": "ui/index.html",
     "menus": [
       "File",

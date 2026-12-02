@@ -874,7 +874,7 @@ pub fn schema(id: &str) -> Option<Value> {
                 json!({ "type": "string", "description": format!("{pages} Without it a PDF holds every slide and a picture is the current slide.") }),
             );
             add("scale", json!({ "type": "number", "default": 2, "minimum": 0.01, "maximum": 16, "description": "Pixels per point." }));
-            add("quality", json!({ "type": "integer", "default": 92, "minimum": 0, "maximum": 100, "description": "The JPEG quality, 0 to 100." }));
+            add("quality", json!({ "type": "integer", "default": 92, "minimum": 1, "maximum": 100, "description": "The JPEG quality, 1 to 100." }));
             add(
                 "dpi",
                 json!({ "type": "number", "default": 200, "minimum": 36, "maximum": 600, "description": "The resolution of the PDF's pictures, in dots per inch." }),

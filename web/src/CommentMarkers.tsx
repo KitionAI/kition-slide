@@ -7,13 +7,12 @@ import { useSlides } from './slides'
  * thread's shape's top-right corner, at the point it was left at, or at the slide's corner. The
  * threads are the slide file's (`comment.list`, through the editor frame) and those a host keeps
  * (Kit UI protocol 2.6 section 7k), whose anchors `comment.place` finds on their slide now. A press
- * opens the thread: the frame's panel for the file's, the host's for its own
- * (`comments/activated`, the editor's panel stays as it is).
+ * opens a file thread beside its pin or asks the host to show a thread it owns.
  */
 
 type Box = { x: number; y: number; width: number; height: number }
 /** A thread to mark: its id, its slide (an index from 0), and its shape's box or its point, in slide points. */
-type Mark = { id: string; slide: number | null; rect: Box | null; point: { x: number; y: number } | null; resolved: boolean; host: boolean }
+type Mark = { id: string; slide: number | null; rect: Box | null; point: { x: number; y: number } | null }
 
 /** The threads to mark: the file's open ones, then the host's. */
 function useMarks(): Mark[] {
@@ -24,9 +23,9 @@ function useMarks(): Mark[] {
     .map((thread): Mark => {
       const anchor = thread.anchor as { page?: string; point?: { x: number; y: number }; box?: Box }
       const slide = anchor.page !== undefined && anchor.page !== '' && Number.isInteger(Number(anchor.page)) ? Number(anchor.page) : null
-      return { id: thread.id, slide, rect: anchor.box ?? null, point: anchor.point ?? null, resolved: false, host: false }
+      return { id: thread.id, slide, rect: anchor.box ?? null, point: anchor.point ?? null }
     })
-  return [...own, ...hostMarks.map((mark) => ({ id: mark.id, slide: mark.slide, rect: mark.rect, point: mark.point, resolved: mark.resolved, host: true }))]
+  return [...own, ...hostMarks]
 }
 
 /** Where a thread's marker goes on its slide, in slide points. */
@@ -62,9 +61,7 @@ function Marker({ mark, style, small = false }: { mark: Mark; style: CSSProperti
         {...props}
         onPress={(event) => {
           if (mark.slide != null && mark.slide !== session.state?.current) void run('slide.go', { index: mark.slide })
-          // A host's thread opens in the host (`comments/activated`), not in the editor's panel.
-          if (mark.host) comments?.select(mark.id)
-          else props.onPress?.(event)
+          props.onPress?.(event)
         }}
         testId={small ? `slides-comment-marker-thumb-${mark.id}` : props.testId}
       />

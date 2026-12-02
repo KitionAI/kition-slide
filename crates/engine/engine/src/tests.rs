@@ -426,6 +426,7 @@ fn export_refuses_what_does_not_apply() {
         json!({"format": "png", "pages": "a"}),
         json!({"format": "png", "scale": 17}),
         json!({"format": "jpg", "quality": 101}),
+        json!({"format": "jpg", "quality": 0}),
         json!({"format": "pdf", "perPage": 5}),
     ] {
         assert!(s.execute("file.export", &params).is_err(), "{params} was not refused");

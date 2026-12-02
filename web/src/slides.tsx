@@ -207,22 +207,6 @@ function useSlidesState(host: HostConnection, t: Strings) {
   // each step of a pointer gesture (`change.gesture`: a drag's moves): its release asks once.
   const current = session.state?.current ?? 0
   const gesture = change.gesture === true
-  // The editor frame reads the comment threads (`comment.list`) after every change; for each step
-  // of a pointer gesture (a drag's moves) it gets the threads it read last, and asks once the
-  // gesture is let go, as the editor's own reads do.
-  const held = useRef(gesture)
-  held.current = gesture
-  const lastThreads = useRef<unknown>(null)
-  const frameQuery = useCallback(
-    async (id: string, params?: Record<string, unknown>) => {
-      if (id !== 'comment.list') return query(id, params)
-      if (held.current) return lastThreads.current
-      const answer = await query(id, params)
-      lastThreads.current = answer
-      return answer
-    },
-    [query],
-  ) as typeof query
   useEffect(() => {
     if (!doc || gesture) return
     let stale = false
@@ -386,7 +370,6 @@ function useSlidesState(host: HostConnection, t: Strings) {
   const newComment = () => run('comment.add')
   return {
     ...editor,
-    query: frameQuery,
     run,
     /** The frame's run without the editor's own routes (the clipboard's commands go through it). */
     plainRun: editor.run,
