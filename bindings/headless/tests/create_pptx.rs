@@ -92,3 +92,17 @@ async fn a_kslide_is_still_made_when_its_path_names_one() {
     assert!(bytes.starts_with(b"PK\x03\x04") && !is_pptx(&bytes), "Kition's own format");
     kits.shutdown().await;
 }
+
+#[tokio::test]
+async fn kit_export_writes_the_deck() {
+    let workspace = tempfile::tempdir().unwrap();
+    let kits = kits(workspace.path());
+    call(&kits, "kit_create", json!({ "path": "Deck.pptx" })).await;
+    for (name, signature) in [("Deck.pdf", &b"%PDF-"[..]), ("Slide.png", &b"\x89PNG\r\n\x1a\n"[..]), ("Copy.pptx", &b"PK\x03\x04"[..])] {
+        let result = call(&kits, "kit_export", json!({ "path": "Deck.pptx", "to": name })).await;
+        assert_eq!(result["files"][0]["path"], name);
+        assert!(std::fs::read(workspace.path().join(name)).unwrap().starts_with(signature));
+    }
+    assert_eq!(std::fs::read(workspace.path().join("Copy.pptx")).unwrap(), std::fs::read(workspace.path().join("Deck.pptx")).unwrap());
+    kits.shutdown().await;
+}

@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-agent-file-export
+feature: slide.file.export
+intent: >-
+  The agent can export a saved deck as PDF and PNG and copy the PPTX through kit_export.
+  A filesystem parameter on the hosted export command made the host refuse both conversions.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/headless/tests/create_pptx.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide
+      test: create_pptx
+      filter: kit_export_writes_the_deck
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-01"
+timeout_s: 120
