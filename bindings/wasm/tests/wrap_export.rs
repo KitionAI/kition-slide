@@ -12,10 +12,11 @@ fn narrow_flow_and_extension_table_export() {
     let mut doc = SlideDocument::create("Wrap.pptx", 960, 540).unwrap();
     doc.execute("theme.set", json!({"name":"Soundings"})).unwrap();
     doc.execute("slide.new", json!({"layout":"blank"})).unwrap();
-    for (page, name) in pages.iter().zip(["flow", "table"]) {
-        doc.execute("slide.new", json!({"layout":"blank","page":page})).unwrap();
+    for (index, (page, name)) in pages.iter().zip(["flow", "table"]).enumerate() {
+        let at = index + 2;
+        doc.execute("slide.new", json!({"layout":"blank","at":at,"page":page})).unwrap();
         doc = SlideDocument::open("Wrap.pptx", &doc.save(None).unwrap()).unwrap();
-        let result = doc.execute("file.export", json!({"format":"png","pages":if name=="flow" {"3"} else {"4"},"scale":1})).unwrap();
+        let result = doc.execute("file.export", json!({"format":"png","pages":(at+1).to_string(),"scale":1})).unwrap();
         let bytes = kition_slide_engine::cmd::base64_decode(result["data"].as_str().unwrap()).unwrap();
         let path = case.join(format!("expected/{name}.png"));
         if std::env::var_os("KITION_WRITE_COMPONENTS").is_some() {
