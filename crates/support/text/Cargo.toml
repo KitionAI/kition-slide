@@ -18,6 +18,7 @@ kition-slide-fonts = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 ttf-parser = "0.25.1"
+icu_provider = { version = "~2.3", features = ["sync"] }
 icu_segmenter = { version = "~2.3.0", default-features = false, features = ["compiled_data"] }
 unicode-linebreak = { workspace = true }
 unicode-segmentation = { workspace = true }

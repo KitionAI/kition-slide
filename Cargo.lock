@@ -1306,6 +1306,7 @@ name = "kition-slide-text"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "icu_provider",
  "icu_segmenter",
  "kition-office-core",
  "kition-slide-color",

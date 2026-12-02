@@ -935,7 +935,7 @@ fn break_lines(
     default_tab: f64,
     x0_first: f64,
     x0_rest: f64,
-    balance: bool,
+    balance: Option<bool>,
 ) -> Vec<RawLine> {
     let text: String = p.cells.iter().map(|c| c.ch).collect();
     let (mut allowed, _) = break_opportunities(&text);
@@ -946,7 +946,7 @@ fn break_lines(
             allowed[i + 1] = true;
         }
     }
-    let cjk = if wrap { cjk::boundaries(&text, &p.cells) } else { None };
+    let cjk = if wrap && balance.is_some() { cjk::boundaries(&text, &p.cells) } else { None };
     let n = p.cells.len();
     // Measure each token once, including when an oversized token spans many lines.
     if wrap && p.props.latin_line_break == Some(true) {
@@ -995,7 +995,7 @@ fn break_lines(
             let adv = if c == '\t' { tab_advance(x0 + x, tab_stops, default_tab) } else { p.cells.get(i).map(|c| c.adv).unwrap_or(0.0) };
             let breakable = |j: usize| p.cells.get(j).is_none_or(|c| c.breakable(j));
             if i > start && allowed[i] && breakable(i) {
-                let score = cjk.as_ref().map(|points| points[i].score(x, rest_w, balance));
+                let score = cjk.as_ref().map(|points| points[i].score(x, rest_w, balance.unwrap_or(false)));
                 if best_score.is_none() || score <= best_score {
                     last_break = Some(i);
                     best_score = score;
@@ -1100,7 +1100,7 @@ pub fn layout_with_transform(ctx: &Ctx, shape: &Shape, body: &TextBody, opts: &O
         _ => None,
     };
     let (scale0, reduce0) = stored.unwrap_or((1.0, 0.0));
-    let mut l = layout_scaled(ctx, shape, body, &bp, opts, scale0, reduce0, ea_vertical);
+    let mut l = layout_scaled(ctx, shape, body, &bp, opts, scale0, reduce0, ea_vertical, true);
     let far_over = |t: &TextLayout| t.content_height > t.inner.height() * STORED_FIT_SLACK + 0.5;
     if let (AutoFit::Shrink { .. }, false) = (autofit, opts.no_shrink)
         && l.overflow
@@ -1115,7 +1115,7 @@ pub fn layout_with_transform(ctx: &Ctx, shape: &Shape, body: &TextBody, opts: &O
         for _ in 0..12 {
             let mid = kition_slide_geom::stored::fraction((lo + hi) / 2.0);
             let red: f64 = kition_slide_geom::stored::fraction(((1.0 - mid) * 0.8_f64).min(0.2).max(reduce0));
-            let t = layout_scaled(ctx, shape, body, &bp, opts, mid, red, ea_vertical);
+            let t = layout_scaled(ctx, shape, body, &bp, opts, mid, red, ea_vertical, true);
             if t.overflow {
                 hi = mid;
             } else {
@@ -1123,13 +1123,29 @@ pub fn layout_with_transform(ctx: &Ctx, shape: &Shape, body: &TextBody, opts: &O
                 best = Some(t);
             }
         }
-        l = best.unwrap_or_else(|| layout_scaled(ctx, shape, body, &bp, opts, 0.1, 0.2, ea_vertical));
+        l = best.unwrap_or_else(|| layout_scaled(ctx, shape, body, &bp, opts, 0.1, 0.2, ea_vertical, true));
     }
     l
 }
 
+/// Measure a fixed-size horizontal component as a reader that takes the last
+/// legal break on each line. Used to preserve readable endings in saved PPTX.
+pub fn greedy_component_layout(ctx: &Ctx, shape: &Shape, body: &TextBody, opts: &Opts) -> TextLayout {
+    layout_scaled(ctx, shape, body, &resolve::body(ctx, shape), opts, 1., 0., false, false)
+}
+
 #[allow(clippy::too_many_arguments)]
-fn layout_scaled(ctx: &Ctx, shape: &Shape, body: &TextBody, bp: &BodyProps, opts: &Opts, scale: f64, reduce: f64, ea_vertical: bool) -> TextLayout {
+fn layout_scaled(
+    ctx: &Ctx,
+    shape: &Shape,
+    body: &TextBody,
+    bp: &BodyProps,
+    opts: &Opts,
+    scale: f64,
+    reduce: f64,
+    ea_vertical: bool,
+    prefer_words: bool,
+) -> TextLayout {
     let r = opts.rect;
     let vert = bp.vert.unwrap_or(TextDir::Horizontal);
     let rotation = match vert {
@@ -1202,7 +1218,7 @@ fn layout_scaled(ctx: &Ctx, shape: &Shape, body: &TextBody, bp: &BodyProps, opts
         let rest_w = (col_w - rest_x - mr).max(1.0);
         // Composed headlines and card titles are ordinary, bold DrawingML paragraphs.
         let balance = shape.ph.as_ref().is_some_and(|ph| ph.kind.is_title()) || p.styles.iter().all(|s| s.bold);
-        let raw = break_lines(p, first_w, rest_w, wrap, &tabs, props.default_tab.unwrap_or(72.0), first_x, rest_x, balance);
+        let raw = break_lines(p, first_w, rest_w, wrap, &tabs, props.default_tab.unwrap_or(72.0), first_x, rest_x, prefer_words.then_some(balance));
         let before = if pi == 0 { 0.0 } else { spacing_pts(props.space_before, p.lead_size, reduce) };
         y += before.max(0.0) + prev_after;
         let first_line_idx = all_lines.len();

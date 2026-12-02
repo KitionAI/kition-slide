@@ -183,10 +183,10 @@ impl Canvas<'_> {
     // Work in proportional page units. Run the renderer's own wrap and line measurement at
     // the final width, including the rounded preset's inset text rectangle.
     fn block(&self, name: &str, width: f64, paras: Vec<Paragraph>, padding: f64) -> Shape {
-        self.measured_block(name, width, paras, padding, 0..0)
+        self.measured_block(name, width, paras, padding, true)
     }
 
-    fn measured_block(&self, name: &str, width: f64, paras: Vec<Paragraph>, padding: f64, balance: std::ops::Range<usize>) -> Shape {
+    fn measured_block(&self, name: &str, width: f64, paras: Vec<Paragraph>, padding: f64, fit_orphans: bool) -> Shape {
         let panel = padding > 0.;
         let pad = padding * self.unit;
         let body = TextBody {
@@ -224,9 +224,8 @@ impl Canvas<'_> {
             let Some(text) = &sh.text else { break };
             let layout = kition_slide_text::layout(&self.ctx, &sh, text, &opts);
             let mut changed = false;
-            if let Some(body) = sh.text.as_mut() {
-                for index in balance.clone() {
-                    let para = &mut body.paragraphs[index];
+            if fit_orphans && let Some(body) = sh.text.as_mut() {
+                for (index, para) in body.paragraphs.iter_mut().enumerate() {
                     let (first, count) = layout.para_lines[index];
                     if let Some(margin) = orphan_margin(para, &layout.lines[first..first + count]) {
                         if pass == 0 {
@@ -254,7 +253,44 @@ impl Canvas<'_> {
         sh
     }
 
+    // A reader that takes the last legal break can strand a word even when our
+    // own renderer balances it. Store the measured breaks in that paragraph
+    // after the card style and frame have been selected.
+    fn preserve_line_endings(&self, shape: &mut Shape) {
+        let Some(body) = &shape.text else { return };
+        let frame = shape.xfrm.unwrap_or_default();
+        let rect = kition_slide_render::shape_geometry(shape, frame.w, frame.h).text_rect;
+        let opts = kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
+        let greedy = kition_slide_text::greedy_component_layout(&self.ctx, shape, body, &opts);
+        let affected: Vec<_> = body
+            .paragraphs
+            .iter()
+            .zip(&greedy.para_lines)
+            .enumerate()
+            .filter_map(|(i, (p, &(first, count)))| orphan_margin(p, &greedy.lines[first..first + count]).map(|_| i))
+            .collect();
+        if affected.is_empty() {
+            return;
+        }
+        let measured = kition_slide_text::layout(&self.ctx, shape, body, &opts);
+        let Some(body) = &mut shape.text else { return };
+        for i in affected {
+            let text = &mut body.paragraphs[i].runs[0].text;
+            let (first, count) = measured.para_lines[i];
+            let mut starts = measured.lines[first..first + count].iter().skip(1).map(|line| line.start).peekable();
+            let mut result = String::with_capacity(text.len());
+            for (n, c) in text.chars().enumerate() {
+                if starts.next_if_eq(&n).is_some() && !result.ends_with(['\n', '\u{b}']) {
+                    result.push('\n');
+                }
+                result.push(c);
+            }
+            *text = result;
+        }
+    }
+
     fn place(&mut self, mut shape: Shape, x: f64, y: f64) -> usize {
+        self.preserve_line_endings(&mut shape);
         let i = self.shapes.len();
         shape.id = ShapeId(i as u32 + 1);
         if let Some(frame) = shape.xfrm.as_mut() {
@@ -321,8 +357,9 @@ impl Canvas<'_> {
         if !item.body.is_empty() {
             paras.push(self.paragraph(&item.body, style.body, Accent3, false, 0.));
         }
-        let end = if style.title == COMPACT.title { paras.len() } else { 0 };
-        self.measured_block("Item", width, paras, self.padding + style.extra_padding, 0..end)
+        // Larger candidates must fit as a row at the proposed type size.
+        // Only the compact fallback can adjust individual paragraphs.
+        self.measured_block("Item", width, paras, self.padding + style.extra_padding, style.title == COMPACT.title)
     }
     fn header(&self, p: &Page, width: f64, size: f64, subtitle: &str) -> Shape {
         let mut paras = vec![];
@@ -333,8 +370,7 @@ impl Canvas<'_> {
         if !subtitle.trim().is_empty() {
             paras.push(self.paragraph(subtitle, 20., Accent3, false, 0.));
         }
-        let index = usize::from(!p.eyebrow.is_empty());
-        self.measured_block("Headline", width, paras, 0., if matches!(p.component, Component::Hero) { index..index + 1 } else { 0..0 })
+        self.block("Headline", width, paras, 0.)
     }
     fn hero(&mut self, p: &Page, width: f64) -> Result<()> {
         let w = width * 0.42;
@@ -434,7 +470,8 @@ impl Canvas<'_> {
         for (r, values) in p.rows.iter().enumerate() {
             for (c, value) in values.iter().enumerate() {
                 let (ink, surface) = if r == 0 { (Bg1, Accent1) } else { (Tx1, Bg2) };
-                let cell_text = self.block("Cell", width / cols as f64 - 24., vec![self.paragraph(value, 18., ink, r == 0, 0.)], 0.);
+                let mut cell_text = self.block("Cell", width / cols as f64 - 24., vec![self.paragraph(value, 18., ink, r == 0, 0.)], 0.);
+                self.preserve_line_endings(&mut cell_text);
                 let row = &mut table.rows[r];
                 row.height = row.height.max((self.height_of(&cell_text) + 20.) * self.unit);
                 let cell = &mut row.cells[c];
@@ -518,9 +555,7 @@ impl Canvas<'_> {
                     }
                     paras.push(self.paragraph(copy, 22., Accent1, true, 0.));
                 }
-                let closing = matches!(p.component, Component::Closing);
-                let x = self.margin + if closing { 0. } else { 22. };
-                let mut text_width = if closing { width } else { width - 44. };
+                let mut text_width = width;
                 if let Some(item) = p.items.first() {
                     let card_width = width * 0.42;
                     let card = self.item(item, 0, card_width, COMPACT);
@@ -528,17 +563,15 @@ impl Canvas<'_> {
                     self.place(card, self.margin + width - card_width, y);
                     text_width -= card_width + 42.;
                 }
-                let index = usize::from(!p.eyebrow.is_empty());
-                let title = if matches!(p.component, Component::Closing | Component::Section) { index..index + 1 } else { 0..0 };
-                let block = self.measured_block("Statement", text_width, paras, 0., title);
+                let block = self.block("Statement", text_width, paras, 0.);
                 let h = self.height_of(&block);
                 let y = self.center_y(34., h)?;
                 if matches!(p.component, Component::Quote) {
-                    self.rule(self.margin, y, 4., h, Accent1);
+                    self.rule(self.margin - 16., y, 4., h, Accent1);
                 } else {
-                    self.rule(x, y - 14., 56., 3., Accent1);
+                    self.rule(self.margin, y - 14., 56., 3., Accent1);
                 }
-                self.place(block, x, y);
+                self.place(block, self.margin, y);
             }
         }
         // A native field follows slide moves and insertions when the deck is presented.
@@ -605,8 +638,15 @@ mod tests {
         let shapes = compose(&mut doc, layout, &pages[0], 4).unwrap();
         let head = shapes.iter().find(|s| s.name == "Page · closing").unwrap();
         let action = head.text.as_ref().unwrap().paragraphs.last().unwrap();
-        // Save a width or line breaks that survive reflow in a greedy PPTX renderer.
-        assert!(action.props.margin_right.unwrap_or_default() > 0. || action.runs[0].text.contains('\n'));
+        let copy = &action.runs[0].text;
+        assert_eq!(copy.replace('\n', ""), pages[0]["action"].as_str().unwrap());
+        assert!(copy.lines().count() > 1);
+        let mut byte = 0;
+        for line in copy.lines() {
+            assert!(line.chars().filter(|c| c.is_alphanumeric()).count() >= 3);
+            assert!(kition_slide_text::word_boundaries(pages[0]["action"].as_str().unwrap()).any(|b| b == byte));
+            byte += line.len();
+        }
     }
 
     #[test]
