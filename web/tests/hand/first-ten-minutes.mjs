@@ -632,11 +632,21 @@ const list = [
     await e.click(930, 20)
     await press(e, 'ControlOrMeta+s', 800)
     assert(await e.until(async () => (await version()) > before), `Cmd+S saved ${DECK}`)
-    await e.kit.getByTestId('slides-export').click()
+    const fileMenu = e.kit.locator('.kui-frame-top [data-kit-ui-id="menu:File"]')
+    await fileMenu.click()
+    await e.kit.locator('.kui-ribbon-panel [data-kit-ui-id="command:file.export"]').click()
     await e.kit.getByTestId('slides-export-dialog-format-pdf').click()
     await e.kit.getByTestId('slides-export-dialog-export').click()
     const pdf = DECK.replace(/\.pptx$/, '.pdf')
     assert(await e.until(async () => (await e.page.evaluate((name) => window.devHost.files.get(name)?.bytes?.byteLength ?? 0, pdf)) > 0, 200), `File › Export wrote ${pdf}`)
+    await e.kit.getByTestId('slides-export-dialog').waitFor({ state: 'hidden' })
+    const saved = await version()
+    const saveCopy = e.kit.locator('.kui-ribbon-panel [data-kit-ui-id="command:file.saveCopy"]')
+    if (!(await saveCopy.isVisible())) await fileMenu.click()
+    await saveCopy.click()
+    const copy = DECK.replace(/\.pptx$/, '.kslide')
+    assert(await e.until(async () => (await e.page.evaluate((name) => window.devHost.files.get(name)?.bytes?.byteLength ?? 0, copy)) > 0, 200), `File › Save a Copy wrote ${copy}`)
+    assert.equal(await version(), saved, 'Save a Copy leaves the original version alone')
   }],
 ]
 

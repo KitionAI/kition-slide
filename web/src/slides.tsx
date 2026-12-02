@@ -71,6 +71,7 @@ export type SlideArea = { x0: number; y0: number; x1: number; y1: number }
 /** What the editor reads from the engine's `inspect()`. */
 export type SlidesInfo = {
   slides: number
+  contentRevision: number
   current: number
   /** The current slide on the canvas. */
   area: SlideArea | null
@@ -108,12 +109,13 @@ function keep<T>(set: (update: (was: T) => T) => void, next: T) {
 }
 
 function describe(info: KitEngineInfo): SlidesInfo {
-  const inspected = info.inspected as { slides?: Array<{ area?: { x: number; y: number; width: number; height: number } | null }>; slide?: number; selection?: number; editingText?: boolean; textSelected?: boolean; selectedKinds?: string[]; selectedSlides?: number[]; target?: SlidesInfo['target']; masters?: SlidesInfo['masters'] }
+  const inspected = info.inspected as { contentRevision?: number; slides?: Array<{ area?: { x: number; y: number; width: number; height: number } | null }>; slide?: number; selection?: number; editingText?: boolean; textSelected?: boolean; selectedKinds?: string[]; selectedSlides?: number[]; target?: SlidesInfo['target']; masters?: SlidesInfo['masters'] }
   const slides = inspected.slides ?? []
   const current = inspected.slide ?? 0
   const area = slides[current]?.area
   return {
     slides: slides.length,
+    contentRevision: inspected.contentRevision ?? 0,
     current,
     area: area ? { x0: area.x, y0: area.y, x1: area.x + area.width, y1: area.y + area.height } : null,
     selected: inspected.selection ?? 0,
@@ -230,7 +232,6 @@ function useSlidesState(host: HostConnection, t: Strings) {
   // the host sends them all each time, the editor places each anchor on its slide now, and the
   // host asks whether anchors are still found.
   const hostComments = host.commentAnchors
-  const canHostComment = hostComments && host.hasService('comment.create')
   const [hostThreads, setHostThreads] = useState<KitShownThread[]>([])
   const [hostMarks, setHostMarks] = useState<HostMark[]>([])
   const latestQuery = useRef(query)
@@ -265,7 +266,7 @@ function useSlidesState(host: HostConnection, t: Strings) {
     return () => {
       stale = true
     }
-  }, [hostThreads, change.revision, doc, placeAnchors, gesture])
+  }, [hostThreads, session.state?.contentRevision, doc, placeAnchors, gesture])
   /** Where the person last pressed on the current slide with nothing under the pointer, in slide points. */
   const commentPoint = useRef<{ slide: number; x: number; y: number } | null>(null)
 
@@ -304,12 +305,6 @@ function useSlidesState(host: HostConnection, t: Strings) {
   const remoteSelections = useRemoteSelections(peers, locate)
 
   const run: typeof editor.run = async (id, params) => {
-    // New Comment from a menu or a key: the host asks for the text when it keeps the threads, else
-    // the frame's comments panel opens a new thread on the selection.
-    if (id === 'comment.add' && params === undefined && canHostComment) {
-      await hostComment()
-      return null
-    }
     // A command the frame opens a dialog or a panel for (Export…, Print…, Properties…, New Comment,
     // Comments) opens it, never the parameter form.
     if (params === undefined && editor.opensFor(id)) return editor.run(id)
@@ -350,21 +345,11 @@ function useSlidesState(host: HostConnection, t: Strings) {
    */
   const hostAnchor = async (): Promise<KitCommentAnchor | null> => {
     const point = commentPoint.current?.slide === current && !facts.selection?.shapes?.length ? commentPoint.current : null
-    const anchor = await query<KitCommentAnchor | null>('comment.anchor', point ? { x: point.x, y: point.y } : {}).catch(() => null)
+    const anchor = await query<KitCommentAnchor | null>('comment.anchor', point ? { x: point.x, y: point.y } : {})
     if (!anchor) return null
     const title = facts.slides[Number(anchor.page)]?.title
     const label = title ? labelText(title) : ''
     return { ...anchor, ...(label ? { label } : {}) }
-  }
-  /** A new comment a host keeps: `comment.create` with the anchor; the host asks for the text and keeps the thread. */
-  const hostComment = async () => {
-    const anchor = await hostAnchor()
-    if (!anchor) return
-    try {
-      await host.service('comment.create', { anchor })
-    } catch {
-      // Cancelled or refused: the host said so itself.
-    }
   }
   /** New Comment (Insert, Review, the context menu, Cmd+Alt+M): through the host when it keeps threads, else the frame's panel. */
   const newComment = () => run('comment.add')
@@ -386,7 +371,7 @@ function useSlidesState(host: HostConnection, t: Strings) {
     newComment,
     hostAnchor,
     /** Whether the person may start a comment: through the host when it keeps threads, else in the file. */
-    canNewComment: hostComments ? canHostComment : access.canComment,
+    canNewComment: access.canComment && (!hostComments || host.hasService('comment.create')),
     hostComments,
     hostMarks,
     commentPoint,

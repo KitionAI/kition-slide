@@ -245,10 +245,13 @@ function Editor({ slides }: { slides: Slides }) {
   }, [t, documentName, slideCount, currentSlide])
   // Comments (CM-C): a new thread goes on the selected shapes, else the point last pressed on the
   // slide, else the slide; a host that keeps threads gets the anchor `comment.anchor` makes.
-  const { facts, commentPoint, hostComments, hostAnchor } = slides
+  const { facts, commentPoint, hostComments, hostAnchor, host, canNewComment } = slides
   const commentOptions = useMemo<CommentsOptions>(
     () => ({
       markers: 'kit',
+      revisionKey: state?.contentRevision,
+      panel: !hostComments,
+      onNew: hostComments && canNewComment ? (anchor) => host.service('comment.create', { anchor }) : undefined,
       selectionAnchor: (): CommentAnchor | null | Promise<CommentAnchor | null> => {
         if (hostComments) return hostAnchor()
         const shapes = facts.selection?.shapes ?? []
@@ -262,7 +265,7 @@ function Editor({ slides }: { slides: Slides }) {
       },
       markerVariant: () => 'pin',
     }),
-    [commentPoint, currentSlide, facts.selection, hostAnchor, hostComments, t],
+    [commentPoint, currentSlide, facts.selection, hostAnchor, hostComments, host, canNewComment, state?.contentRevision, t],
   )
   const tabs: FrameTab[] = [
     // File: Save a Copy…, Export…, Print…, Properties… (the host keeps Save, Open, and Close).
@@ -305,7 +308,6 @@ function Editor({ slides }: { slides: Slides }) {
         exportOptions={exportOptions}
         commentOptions={commentOptions}
         ownKeys={manifest.ui.keys}
-        frameKeys={hostComments && slides.canNewComment ? [{ key: 'Cmd+Alt+M', run: slides.newComment }] : undefined}
         onKeyDown={keys.afterTool}
         status={
           <>

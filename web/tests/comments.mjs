@@ -55,11 +55,13 @@ try {
   // Create: the selection goes to the host as an anchor.
   await kit.getByTestId('ribbon-tab-review').click()
   const button = kit.getByTestId('slides-new-comment')
+  step('the host owns the comments panel', (await kit.getByTestId('slides-comments').count()) === 0)
   step('offers Comment to a person who may comment', await button.isEnabled())
   await button.click()
   await until(async () => (await hostState()).created.length === 1)
   const first = (await hostState()).created[0]
   step('sends comment.create with the shape and its slide', first?.ids?.length === 2 && first.page === '1' && !first.ids.some((id) => id.startsWith('pt:')), JSON.stringify(first))
+  step('the ribbon opens only the host composer', (await kit.getByTestId('slides-comments-panel').count()) === 0)
   step('writes no thread into the file', ((await command('comment.list')) ?? []).length === 0)
 
   // Marker: at the shape's top-right corner on the canvas, and on its thumbnail.
@@ -102,6 +104,13 @@ try {
   step('a comment on an empty spot anchors the point on the slide', second?.ids?.length === 2 && point && near(Number(point[1]), 800, 6) && near(Number(point[2]), 480, 6), JSON.stringify(second))
   const pinned = await kit.getByTestId('slides-comment-marker-thread-2').boundingBox()
   step('marks it at that point', pinned && near(pinned.x, empty.x) && near(pinned.y + pinned.height, empty.y), JSON.stringify({ pinned, empty }))
+
+  await kit.locator('.kui-app').press('ControlOrMeta+Alt+m')
+  step('the frame shortcut opens the host composer at the same point', await until(async () => {
+    const { created } = await hostState()
+    return created.length === 3 && JSON.stringify(created[2].ids) === JSON.stringify(second.ids)
+  }))
+  step('the shortcut keeps the frame panel closed', (await kit.getByTestId('slides-comments-panel').count()) === 0)
 
   // The shape is deleted: the thread stays on its slide, and the host hears it is not found.
   // A click on the shape away from its words selects it (on its words it would edit them).

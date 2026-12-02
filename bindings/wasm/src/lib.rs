@@ -213,6 +213,8 @@ fn evict(cache: &mut HashMap<usize, Cached>, frame: u64, budget: usize) {
 /// One open slides document.
 pub struct SlideDocument {
     session: Session,
+    /// The last inspected deck and its session-local revision for comment threads and anchors.
+    content_revision: RefCell<(Weak<SlideFile>, u64)>,
     /// An isolated command/model prefix may contain a creation not inserted into its owner yet.
     /// Such a copy is never saved or returned as a live document.
     premise_plan: bool,
@@ -269,10 +271,11 @@ struct BatchMedia {
 
 /// The editor's state in [`KitDocument::inspect`], as JSON Pointers: the current slide, the
 /// selection, what is selected, Slide Master view, text being edited, whether characters of it
-/// are selected, and the slides selected in the slide panel. It describes the editing session, not
-/// the deck, so a headless host leaves it out of what an agent reads
+/// are selected, the slides selected in the slide panel, and the session's content revision.
+/// A headless host leaves these session values out of what an agent reads
 /// (`kition_headless::KitInfo::volatile`).
-pub const EDITOR_STATE: &[&str] = &["/slide", "/selection", "/selectedKinds", "/target", "/editingText", "/textSelected", "/selectedSlides"];
+pub const EDITOR_STATE: &[&str] =
+    &["/slide", "/selection", "/selectedKinds", "/target", "/editingText", "/textSelected", "/selectedSlides", "/contentRevision"];
 
 /// `file` commands that only produce bytes or files from the slide, leaving it as it is.
 const FILE_OUTPUTS: &[&str] =
@@ -427,6 +430,7 @@ impl SlideDocument {
         session.set_host_reader(Some(lent_file));
         Self {
             session,
+            content_revision: RefCell::default(),
             premise_plan: false,
             batch_media: RefCell::new(Weak::new()),
             gesture_slide: None,
@@ -2074,6 +2078,13 @@ impl KitDocument for SlideDocument {
 
     fn inspect(&self) -> Result<Value, String> {
         let st = self.state()?;
+        // Selection and caret moves advance the engine revision while sharing the same deck.
+        // The weak reference distinguishes successive copy-on-write decks even across undo.
+        let deck = Arc::downgrade(&st.doc);
+        let mut content = self.content_revision.borrow_mut();
+        if !content.0.ptr_eq(&deck) {
+            *content = (deck, content.1 + 1);
+        }
         let (w, h) = self.slide_size();
         let shown = self.shown();
         let slides: Vec<Value> = (0..st.doc.slides.len())
@@ -2086,6 +2097,7 @@ impl KitDocument for SlideDocument {
             .collect();
         Ok(json!({
             "title": st.title(),
+            "contentRevision": content.1,
             "slideSize": { "width": w, "height": h },
             "slides": slides,
             "slide": st.selection.slide,

@@ -110,10 +110,23 @@ try {
   step('pictures initially use the current slide', (await dialog('scope-current').getAttribute('aria-pressed')) === 'true')
   await dialog('scope-all').click()
   await dialog('field-scale-1').click()
+  const requested = () => page.evaluate(() => window.devHost.exportNames.slice())
+  const beforePictures = (await requested()).length
   await dialog('export').click()
   await until(async () => (await exported(`Sample ${slides}.png`)) > 0, 200)
   step('exports every slide as a PNG', JSON.stringify(await head('Sample 1.png', 4)) === '[137,80,78,71]' && (await exported(`Sample ${slides}.png`)) > 0, `${slides} slides`)
   await dialog('export').waitFor({ state: 'hidden' })
+  const pictureNames = (stem) => Array.from({ length: slides }, (_, i) => `${stem} ${i + 1}.png`)
+  step('requests each numbered picture beside the deck', JSON.stringify((await requested()).slice(beforePictures)) === JSON.stringify(pictureNames('Sample')))
+  await kit.getByTestId('slides-export').click()
+  step('suggests the deck name for the pictures', (await dialog('file-name').inputValue()) === 'Sample')
+  await dialog('file-name').fill('Review')
+  const beforeRenamed = (await requested()).length
+  await dialog('export').click()
+  await dialog('export').waitFor({ state: 'hidden' })
+  const renamed = pictureNames('Review')
+  step('the host receives the typed stem with every slide number', JSON.stringify((await requested()).slice(beforeRenamed)) === JSON.stringify(renamed))
+  step('writes every renamed picture', (await Promise.all(renamed.map(exported))).every((bytes) => bytes > 0))
   await successes.last().waitFor({ state: 'hidden' })
   // The host refuses the write: its error is shown in the dialog, and no success.
   await page.evaluate(() => {

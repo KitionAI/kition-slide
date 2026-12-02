@@ -54,6 +54,27 @@ fn threads(doc: &mut SlideDocument) -> Vec<Value> {
 }
 
 #[test]
+fn comment_revision_follows_edits_and_anchors_across_replicas() {
+    let (mut a, mut b) = two_replicas();
+    let revision = |doc: &SlideDocument| doc.inspect().unwrap()["contentRevision"].as_u64().unwrap();
+    let before = revision(&a);
+    let peer_before = revision(&b);
+    let shape = run(&mut a, "slide.inspect", json!({}))["shapes"].as_array().unwrap().last().unwrap()["id"].clone();
+    run(&mut a, "edit.select", json!({ "ids": [shape] }));
+    assert_eq!(revision(&a), before, "selection keeps the same threads and anchors");
+    run(&mut a, "comment.add", json!({ "body": "Check here" }));
+    let added = revision(&a);
+    assert_ne!(added, before);
+    run(&mut a, "shape.move", json!({ "ids": [shape], "dx": 20, "dy": 0 }));
+    let moved = revision(&a);
+    assert_ne!(moved, added, "the anchor moved");
+    send(&mut a, &mut b);
+    assert_ne!(revision(&b), peer_before, "a peer refreshes after an import");
+    run(&mut a, "edit.undo", json!({}));
+    assert_ne!(revision(&a), moved, "undo moved the anchor back");
+}
+
+#[test]
 fn a_commenter_changes_only_comment_objects() {
     let (mut a, mut b) = two_replicas();
     let opened = run(&mut a, "comment.add", json!({ "body": "Please check", "author": "user:ann", "name": "Ann" }));
