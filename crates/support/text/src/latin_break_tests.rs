@@ -91,3 +91,44 @@ fn dotted_latin_tokens_stay_whole_when_they_fit() {
         }
     }
 }
+
+#[test]
+fn cjk_wrap_measures_the_full_stop_inside_the_line() {
+    let text = "\u{6267}\u{884c}\u{5177}\u{4f53}\u{4fee}\u{6539}\u{3002}\u{518d}\u{4fdd}\u{5b58}\u{4e0e}\u{5bfc}\u{51fa}\u{3002}";
+    let (wide, _) = sample(text, None, 1000.);
+    let width = wide.lines[0].caret_x[6] + 0.1;
+    let (wrapped, _) = sample(text, None, width);
+    for line in wrapped.lines {
+        assert!(line.extent.1 <= width + 0.01);
+        assert_ne!(text.chars().nth(line.start), Some('\u{3002}'));
+    }
+}
+
+#[test]
+fn cjk_wrap_prefers_the_clause_to_a_partial_word() {
+    let text =
+        "\u{4ece}\u{4e00}\u{4e2a}\u{76ee}\u{6807}\u{ff0c}\u{5230}\u{4e00}\u{4efd}\u{53ef}\u{7ee7}\u{7eed}\u{6253}\u{78e8}\u{7684}\u{4f5c}\u{54c1}";
+    let (wide, _) = sample(text, None, 1000.);
+    let (wrapped, _) = sample(text, None, wide.lines[0].caret_x[13] + 0.1);
+    assert_eq!(ranges(&wrapped), [(0, 6), (6, 17)]);
+}
+
+#[test]
+fn cjk_wrap_leaves_content_with_final_punctuation() {
+    let text = "\u{68c0}\u{67e5}\u{5bf9}\u{8c61}\u{548c}\u{5df2}\u{6709}\u{5185}\u{5bb9}\u{ff0c}\u{8c03}\u{6574}\u{98ce}\u{683c}\u{3002}";
+    let (wide, _) = sample(text, None, 1000.);
+    let width = wide.lines[0].caret_x[13] + 0.1;
+    let (wrapped, _) = sample(text, None, width);
+    let tail = wrapped.lines.last().unwrap();
+    assert!(text.chars().skip(tail.start).filter(|c| c.is_alphanumeric()).count() >= 3);
+}
+
+#[test]
+fn cjk_wrap_keeps_dictionary_words_together() {
+    for word in ["\u{6253}\u{78e8}", "\u{98ce}\u{683c}", "\u{8bca}\u{65ad}", "\u{4ea4}\u{4ed8}"] {
+        let text = format!("\u{68c0}\u{67e5}{word}\u{662f}\u{5426}\u{6b63}\u{786e}");
+        let (wide, _) = sample(&text, None, 1000.);
+        let (wrapped, _) = sample(&text, None, wide.lines[0].caret_x[3] + 0.1);
+        assert_eq!(wrapped.lines[0].end, 2, "{word}");
+    }
+}

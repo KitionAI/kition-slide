@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-cjk-typesetting
+feature: slide.format.paragraph
+intent: Chinese text respects the inset, keeps words together and avoids punctuation-only or short final lines.
+layer: gate
+source:
+  kind: probe
+  from: a DeepSeek Harness real-model run (2026-12-01)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-text
+      filter: cjk_wrap_
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-02"
+timeout_s: 60
