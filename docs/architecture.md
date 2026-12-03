@@ -116,9 +116,13 @@ resolution and overlays an invisible real-text layer with embedded font subsets.
 
 ## File I/O
 
-- **PPTX** (`crates/formats/pptx`): lenient reader (unknown parts skipped, malformed parts logged and
-  ignored, sizes and depths bounded, zip bombs capped), writer whose packages open without a
-  repair prompt. Unknown elements round-trip through `Opaque` and `raw_ext` fields.
+- **PPTX** (`crates/formats/pptx`): lenient reader (malformed parts logged and ignored, sizes and
+  depths bounded, zip bombs capped), writer whose packages open without a repair prompt. Unknown
+  elements round-trip through `Opaque` and `raw_ext` fields; parts it does not model that the
+  package or the presentation names (custom XML, a revision log, a macro project, an add-in's
+  part) are kept (`SlideFile::kept_parts`, `kept_parts.rs`) and written back byte for byte under
+  their own names with their own relationships, and a smart graphic's diagram parts likewise while
+  its group is unedited. A thumbnail and digital signatures are not kept.
 - **Native** (`crates/formats/format`, `.kslide` format version 1): zip with `mimetype`, `slide.json`
   and `media/<id>`. `slide.json` leaves out every member equal to its default (the reader fills it
   back); the built-in master and layouts are written out like any other, as they are made by code

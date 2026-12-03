@@ -12,6 +12,7 @@ mod comments_ext;
 mod custgeom;
 mod diagram_ids;
 mod font_faces_ext;
+mod kept_parts;
 mod layout_id;
 mod maps;
 mod member_ids;

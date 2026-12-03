@@ -192,6 +192,7 @@ fn root_fields(p: &SlideFile, ids: &Ids) -> KdmResult<Fields> {
         ("embeddedFonts", Value::Array(fonts)),
         ("embeddedFontList", value(&p.embedded_font_list)?),
         ("embeddedFontRels", refs_out(value(&p.embedded_font_rels)?, ids, None)),
+        ("keptParts", refs_out(value(&p.kept_parts)?, ids, None)),
         ("notesMaster", refs_out(value(&p.notes_master)?, ids, None)),
         ("handoutMaster", refs_out(value(&p.handout_master)?, ids, None)),
         ("rawExt", value(&p.raw_ext)?),
@@ -213,6 +214,7 @@ fn root_unchanged(b: &SlideFile, a: &SlideFile) -> bool {
         && b.embedded_fonts == a.embedded_fonts
         && b.embedded_font_list == a.embedded_font_list
         && b.embedded_font_rels == a.embedded_font_rels
+        && b.kept_parts == a.kept_parts
         && b.notes_master == a.notes_master
         && b.handout_master == a.handout_master
         && b.raw_ext == a.raw_ext

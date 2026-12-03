@@ -17,6 +17,7 @@
         "embeddedFonts": { "kind": "json", "optional": true },
         "embeddedFontList": { "kind": "json", "optional": true, "readOnly": true },
         "embeddedFontRels": { "kind": "json", "optional": true, "readOnly": true },
+        "keptParts": { "kind": "json", "optional": true, "readOnly": true },
         "notesMaster": { "kind": "json", "optional": true },
         "handoutMaster": { "kind": "json", "optional": true },
         "rawExt": { "kind": "json", "optional": true, "readOnly": true },

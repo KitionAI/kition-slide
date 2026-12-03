@@ -786,7 +786,11 @@ fn diagram(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, d: &kit
         Some(r) => match x.kept_rel(o, r) {
             Some(id) => {
                 let Some(media) = x.p.media(r.media) else { return false };
-                let stable = crate::stored::drawing_ref(&media.name);
+                // The id the data part names it by as read, so the data part is written back byte
+                // for byte (S6); another id when this slide's relationships have that one already.
+                let read = d.drawing_ref.as_str();
+                let free = !read.is_empty() && !o.rels.items.iter().any(|(found, ..)| found == read && *found != id);
+                let stable = if free { read.to_string() } else { crate::stored::drawing_ref(&media.name) };
                 if let Some((id, ..)) = o.rels.items.iter_mut().find(|(found, ..)| *found == id) {
                     *id = stable.clone();
                 }

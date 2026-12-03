@@ -1,0 +1,25 @@
+format: 1
+id: slide.file.presentations/pptx-keeps-unknown-parts
+feature: slide.file.presentations
+intent: >-
+  A .pptx with parts Slide does not model (custom XML data with its properties part and own
+  relationships, a revision log the presentation names, an add-in's binary part the package names)
+  is opened and saved: each part is written back under its name byte for byte, with its content
+  type, its own relationships and the relationship that named it, and a second save writes the
+  same package. A thumbnail and digital signatures are not kept. A smart graphic's data, layout,
+  quick style, colours and drawing parts are written back byte for byte while its group is unedited.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/formats/pptx/tests/kept_parts.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: kept_parts
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-03"

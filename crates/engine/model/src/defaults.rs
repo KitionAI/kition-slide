@@ -524,6 +524,7 @@ pub fn blank_slide_file(size: Size, theme: Theme, title_slide: bool) -> SlideFil
         raw_ext: None,
         pres_props: None,
         view_props: None,
+        kept_parts: vec![],
     };
     if title_slide {
         let s = new_slide(&mut p, first_layout);

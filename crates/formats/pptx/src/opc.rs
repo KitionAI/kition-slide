@@ -255,14 +255,25 @@ impl RelsOut {
         if let Some((id, ..)) = self.items.iter().find(|(_, t, tg, e)| *t == ty && tg == target && *e == external) {
             return id.clone();
         }
-        let id = format!("rId{}", self.items.len() + 1);
+        let id = self.free_id();
         self.items.push((id.clone(), ty, target.to_string(), external));
         id
+    }
+    /// The next `rId<n>` no relationship has (a kept one may have taken one out of turn).
+    fn free_id(&self) -> String {
+        let mut n = self.items.len() + 1;
+        loop {
+            let id = format!("rId{n}");
+            if !self.items.iter().any(|(taken, ..)| *taken == id) {
+                return id;
+            }
+            n += 1;
+        }
     }
     /// Always add a new relationship even if an identical one exists.
     pub fn add_new(&mut self, kind: &str, target: &str, external: bool) -> String {
         let ty = if kind.starts_with("http") { kind.to_string() } else { format!("{RT_BASE}{kind}") };
-        let id = format!("rId{}", self.items.len() + 1);
+        let id = self.free_id();
         self.items.push((id.clone(), ty, target.to_string(), external));
         id
     }
@@ -316,6 +327,10 @@ impl PackageOut {
             return;
         }
         self.files.push((rels_path(part), rels.to_xml(), true));
+    }
+    /// Add a part whose content type the package's defaults give (a relationships part kept as read).
+    pub fn raw(&mut self, name: &str, data: Vec<u8>) {
+        self.files.push((name.to_string(), data, true));
     }
     /// Add a binary part; its extension gets a Default content type.
     pub fn binary(&mut self, name: &str, content_type: &str, data: Vec<u8>) {

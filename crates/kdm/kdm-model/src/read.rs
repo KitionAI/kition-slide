@@ -462,6 +462,7 @@ impl Reader<'_> {
         }
         p.embedded_font_list = serde_json::from_value(self.replica.get(root, "embeddedFontList")?).map_err(kdm_err)?;
         p.embedded_font_rels = serde_json::from_value(self.translated(root, "embeddedFontRels", false)?).unwrap_or_default();
+        p.kept_parts = serde_json::from_value(self.translated(root, "keptParts", false)?).unwrap_or_default();
         p.notes_master = serde_json::from_value(self.translated(root, "notesMaster", false)?).map_err(kdm_err)?;
         p.handout_master = serde_json::from_value(self.translated(root, "handoutMaster", false)?).map_err(kdm_err)?;
         p.raw_ext = serde_json::from_value(self.replica.get(root, "rawExt")?).map_err(kdm_err)?;

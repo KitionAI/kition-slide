@@ -856,6 +856,7 @@ pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
     x.pkg.xml_part("ppt/tableStyles.xml", CT_TABLE_STYLES, ts);
     let pxml = presentation_xml(&mut x, &mut pres, &master_rids, notes_master_rid.as_deref(), handout_master_rid.as_deref(), &slide_rids);
     x.pkg.xml_part("ppt/presentation.xml", CT_PRES, pxml);
+    crate::kept_parts::write(p, &mut x.pkg, "presentation", &mut pres.rels);
     x.pkg.rels("ppt/presentation.xml", &pres.rels);
 
     // Document properties and package relationships.
@@ -869,6 +870,7 @@ pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
         x.pkg.xml_part("docProps/custom.xml", CT_CUSTOM, custom.as_bytes().to_vec());
         root.add("custom-properties", "docProps/custom.xml", false);
     }
+    crate::kept_parts::write(p, &mut x.pkg, "package", &mut root);
     x.pkg.rels("", &root);
     x.pkg.finish()
 }

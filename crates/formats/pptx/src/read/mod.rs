@@ -510,6 +510,7 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
     }
 
     p.header_footer = header_footer(&p);
+    p.kept_parts = crate::kept_parts::read(&pkg, &pres_path, &mut imp, &|_| false);
     p.media = std::mem::take(&mut imp.media);
     p.font_faces = font_faces(&imp.faces);
     crate::font_faces_ext::read(pres_el, &mut p.font_faces);

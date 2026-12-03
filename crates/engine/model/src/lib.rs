@@ -226,6 +226,28 @@ impl Default for CustomPath {
     }
 }
 
+/// A package part Kition does not model (custom XML data and its properties, a revision log, a
+/// macro project, an add-in's part, ...), kept as read and written back under its own name with its
+/// own relationships, byte for byte.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct KeptPart {
+    /// The part's name in the package (`customXml/item1.xml`).
+    pub name: String,
+    pub content_type: String,
+    /// Its bytes.
+    pub media: MediaId,
+    /// What names it: `package` (the package's own relationships), `presentation`, or empty when
+    /// only another kept part's relationships name it.
+    pub from: String,
+    /// The type of the relationship `from` names it by.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub rel_type: String,
+    /// The part's own relationships part (`_rels/<name>.rels`), as read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rels: Option<String>,
+}
+
 /// A relationship named by kept XML, and the part it targets.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -1040,6 +1062,9 @@ pub struct SlideFile {
     /// without the parts that name slides.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub view_props: Option<String>,
+    /// The package parts Kition does not model, written back as read (see [`KeptPart`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kept_parts: Vec<KeptPart>,
 }
 
 impl Default for SlideFile {
