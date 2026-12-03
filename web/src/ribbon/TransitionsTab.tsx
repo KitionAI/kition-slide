@@ -4,6 +4,7 @@ import { Checkbox, RibbonButton, RibbonGroup, RibbonStack, MenuItem } from '@kit
 import { useSlides } from '../slides'
 import { CommandButton, RibbonMenu, RibbonNumber } from './common'
 import { transitionIcon } from './motionIcons'
+import { RibbonGallery } from './RibbonGallery'
 
 type Transition = { id: string; label: string; category: string; duration: number; options: string[] }
 type Current = { kind?: string; durationMs?: number; advanceOnClick?: boolean; advanceAfterMs?: number | null }
@@ -24,12 +25,15 @@ export function TransitionsTab() {
     <>
       <RibbonGroup label={t('group.preview')} icon={Play}><RibbonButton icon={Play} label={t('preview')} size="large" onClick={() => view.present(index, { reading: true })} /></RibbonGroup>
       <RibbonGroup label={t('group.transition')} icon={Sparkle}>
-        <div className="slides-gallery" data-testid="slides-transitions">
-          {list.slice(0, 18).map((item) => (
-            <RibbonButton key={item.id} icon={transitionIcon(item.id)} label={item.label} size="large" pressed={(current?.kind ?? 'none') === item.id} disabled={!enabled('transition.set')} onClick={() => void run('transition.set', { kind: item.id })} data-testid={`slides-transition-${item.id}`} />
-          ))}
-        </div>
-        <RibbonMenu icon={Sparkle} label={t('allEffects')} size="large">{list.map((item) => <MenuItem key={item.id} icon={transitionIcon(item.id)} label={`${item.label} (${item.category})`} onSelect={() => void run('transition.set', { kind: item.id })} />)}</RibbonMenu>
+        <RibbonGallery
+          items={list.slice(0, 18)}
+          keyOf={(item) => item.id}
+          pressed={current?.kind ?? 'none'}
+          shown={6}
+          testId="slides-transitions"
+          cell={(item) => <RibbonButton key={item.id} icon={transitionIcon(item.id)} label={t(`transition.${item.id}`)} size="large" pressed={(current?.kind ?? 'none') === item.id} disabled={!enabled('transition.set')} onClick={() => void run('transition.set', { kind: item.id })} data-testid={`slides-transition-${item.id}`} />}
+        />
+        <RibbonMenu icon={Sparkle} label={t('allEffects')} size="large">{list.map((item) => <MenuItem key={item.id} icon={transitionIcon(item.id)} label={`${t(`transition.${item.id}`)} (${t(`transitionCategory.${item.category}`)})`} onSelect={() => void run('transition.set', { kind: item.id })} />)}</RibbonMenu>
         <RibbonMenu icon={Zap} label={t('effectOptions')} size="large" disabled={!list.find((item) => item.id === current?.kind)?.options.length}>
           {list.find((item) => item.id === current?.kind)?.options.map((option) => <MenuItem key={option} label={option} onSelect={() => void run('transition.options', { option })} />)}
         </RibbonMenu>

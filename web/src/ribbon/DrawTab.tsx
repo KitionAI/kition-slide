@@ -1,4 +1,4 @@
-import { PenIcon as Pen, PencilIcon as Pencil, SplineIcon as Spline, ShapesIcon as Shapes, TypeIcon as Type, SigmaIcon as Sigma } from '@kition/tessera/icons/react'
+import { PenIcon as Pen, PencilIcon as Pencil, SplineIcon as Spline } from '@kition/tessera/icons/react'
 import { InkGroup, RibbonButton, RibbonGroup } from '@kition/sdk/editor'
 import { useSlides } from '../slides'
 import { useTools } from '../tools'
@@ -16,11 +16,6 @@ export function DrawTab() {
       <RibbonGroup label={t('group.pens')} icon={Pen}>
         {tool('freeform', Spline, t('freeform'))}
         {tool('scribble', Pencil, t('scribble'))}
-      </RibbonGroup>
-      <RibbonGroup label={t('group.convert')} icon={Shapes}>
-        <RibbonButton icon={Shapes} label={t('inkToShape')} size="large" disabled />
-        <RibbonButton icon={Type} label={t('inkToText')} size="large" disabled />
-        <RibbonButton icon={Sigma} label={t('inkToMath')} size="large" disabled />
       </RibbonGroup>
     </>
   )

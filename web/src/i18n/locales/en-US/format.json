@@ -100,13 +100,12 @@
   "wrapText": "Wrap Text",
   "wrap.on": "Wrap Text in Shape",
   "wrap.off": "Do Not Wrap",
-  "more.altText": "Alt Text…",
-  "more.margins": "Text Box Margins…",
-  "more.paragraph": "Paragraph…",
-  "more.textOutline": "Text Outline…",
-  "more.quickStyle": "Quick Style…",
-  "more.regroup": "Regroup",
-  "more.setDefault": "Set as Default Shape",
+  "altText": "Alt Text…",
+  "textMargins": "Text Box Margins…",
+  "paragraphDialog": "Paragraph…",
+  "textOutline": "Text Outline…",
+  "quickStyles": "Quick Styles…",
+  "regroup": "Regroup",
   "group.adjust": "Adjust",
   "picture.corrections": "Corrections",
   "picture.brightness": "Brightness",
@@ -124,6 +123,6 @@
   "picture.crop": "Crop",
   "crop.each": "Crop {pct}% Each Side",
   "crop.reset": "Reset Crop",
-  "more.crop": "Crop…",
-  "more.adjust": "Picture Corrections Options…"
+  "crop.custom": "Crop…",
+  "picture.correctionsOptions": "Picture Corrections Options…"
 }

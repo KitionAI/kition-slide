@@ -1,5 +1,5 @@
-import { AArrowDownIcon as AArrowDown, AArrowUpIcon as AArrowUp, TextAlignCenterIcon as AlignCenter, TextAlignJustifyIcon as AlignJustify, TextAlignStartIcon as AlignLeft, TextAlignEndIcon as AlignRight, BaselineIcon as Baseline, BoldIcon as Bold, ClipboardPasteIcon as ClipboardPaste, CopyIcon as Copy, CaseSensitiveIcon as CaseSensitive, Columns2Icon as Columns2, SparklesIcon as Sparkles, HighlighterIcon as Highlighter, ImageIcon as Image, ListIndentDecreaseIcon as IndentDecrease, ListIndentIncreaseIcon as IndentIncrease, ItalicIcon as Italic, LayoutTemplateIcon as LayoutTemplate, ListIcon as List, ListOrderedIcon as ListOrdered, PaintBucketIcon as PaintBucket, PaintbrushIcon as Paintbrush, PenLineIcon as PenLine, RemoveFormattingIcon as RemoveFormatting, RotateCcwIcon as RotateCcw, Rows3Icon as Rows3, ScissorsIcon as Scissors, SquarePlusIcon as SquarePlus, StrikethroughIcon as Strikethrough, SubscriptIcon as Subscript, SuperscriptIcon as Superscript, TextCursorInputIcon as TextCursorInput, UnderlineIcon as Underline, MoveHorizontalIcon, MoveVerticalIcon, AlignVerticalJustifyCenterIcon, ShapesIcon as Shapes } from '@kition/tessera/icons/react'
-import { MenuItem, RibbonButton, RibbonGroup, RibbonItem, RibbonRow, RibbonStack, toast } from '@kition/sdk/editor'
+import { AArrowDownIcon as AArrowDown, AArrowUpIcon as AArrowUp, TextAlignCenterIcon as AlignCenter, TextAlignJustifyIcon as AlignJustify, TextAlignStartIcon as AlignLeft, TextAlignEndIcon as AlignRight, BaselineIcon as Baseline, BoldIcon as Bold, ClipboardPasteIcon as ClipboardPaste, CopyIcon as Copy, CaseSensitiveIcon as CaseSensitive, Columns2Icon as Columns2, SparklesIcon as Sparkles, HighlighterIcon as Highlighter, ImageIcon as Image, ListIndentDecreaseIcon as IndentDecrease, ListIndentIncreaseIcon as IndentIncrease, ItalicIcon as Italic, LayoutTemplateIcon as LayoutTemplate, ListIcon as List, ListOrderedIcon as ListOrdered, PaintBucketIcon as PaintBucket, PaintbrushIcon as Paintbrush, PenLineIcon as PenLine, RemoveFormattingIcon as RemoveFormatting, RotateCcwIcon as RotateCcw, Rows3Icon as Rows3, ScissorsIcon as Scissors, SquarePlusIcon as SquarePlus, StrikethroughIcon as Strikethrough, SubscriptIcon as Subscript, SuperscriptIcon as Superscript, TextCursorInputIcon as TextCursorInput, UnderlineIcon as Underline, MoveHorizontalIcon, MoveVerticalIcon, AlignVerticalJustifyCenterIcon, ShapesIcon as Shapes, ArrowRightLeftIcon as ArrowRightLeft, PilcrowIcon as Pilcrow, SwatchBookIcon as SwatchBook } from '@kition/tessera/icons/react'
+import { MenuItem, MenuSeparator, RibbonButton, RibbonGroup, RibbonItem, RibbonRow, RibbonStack, toast } from '@kition/sdk/editor'
 import { ComboInput } from '@kition/tessera/ui'
 import { useSlides, type DocumentFacts, type FormatState } from '../slides'
 import { useTools } from '../tools'
@@ -136,8 +136,19 @@ export function SizeBox({ width, testId }: { width: number; testId: string }) {
   )
 }
 
+/** The section the current slide is in (sections are in deck order, each with its number of slides); -1 without sections. */
+export function sectionAt(sections: ReadonlyArray<{ slides?: number }>, slide: number) {
+  let end = 0
+  for (let index = 0; index < sections.length; index += 1) {
+    end += typeof sections[index].slides === 'number' ? (sections[index].slides as number) : 0
+    if (slide < end) return index
+  }
+  return sections.length ? sections.length - 1 : -1
+}
+
 export function HomeTab() {
-  const { run, enabled, format, facts, t, view } = useSlides()
+  const { run, enabled, format, facts, t, view, byId, setDialog, session } = useSlides()
+  const section = sectionAt(facts.sections, session.state?.current ?? 0)
   const tools = useTools()
   const picture = usePictureInsert()
   const textOn = enabled('format.bold')
@@ -164,6 +175,9 @@ export function HomeTab() {
           <CommandButton command="slide.reset" icon={RotateCcw} label={t('reset')} params={{}} />
           <RibbonMenu icon={Rows3} label={t('section')}>
             <MenuItem label={t('addSection')} onSelect={() => void run('section.add', {})} />
+            <MenuItem label={t('sp.renameSection')} disabled={section < 0 || !enabled('section.rename')} onSelect={() => { const command = byId.get('section.rename'); if (command) setDialog(command, { index: section, name: facts.sections[section]?.name ?? '' }) }} testId="slides-section-rename" />
+            <MenuSeparator />
+            <MenuItem label={t('removeSection')} disabled={section < 0 || !enabled('section.remove')} onSelect={() => void run('section.remove', { index: section })} testId="slides-section-remove" />
             <MenuItem label={t('removeSections')} disabled={!facts.sections.length} onSelect={() => void run('section.removeAll', {})} />
           </RibbonMenu>
         </RibbonStack>
@@ -226,6 +240,8 @@ export function HomeTab() {
             <RibbonMenu icon={Columns2} label={t('columns')} size="icon" disabled={!textOn}>{[1, 2, 3].map((count) => <MenuItem key={count} label={String(count)} onSelect={() => void run('format.columns', { count })} />)}</RibbonMenu>
             <RibbonMenu icon={TextCursorInput} label={t('textDirection')} size="icon" disabled={!textOn}>{['horizontal', 'rotate90', 'rotate270', 'stacked'].map((dir) => <MenuItem key={dir} label={dir} onSelect={() => void run('format.direction', { dir })} />)}</RibbonMenu>
             <RibbonMenu icon={AlignVerticalJustifyCenterIcon} label={t('alignText')} size="icon" disabled={!textOn}>{['top', 'middle', 'bottom'].map((anchor) => <MenuItem key={anchor} label={anchor} onSelect={() => void run('format.anchor', { anchor })} />)}</RibbonMenu>
+            <CommandButton command="format.rtl" icon={ArrowRightLeft} label={t('rtl')} size="icon" params={{}} />
+            <CommandButton command="format.paragraph" icon={Pilcrow} label={t('paragraphDialog')} size="icon" ask />
           </RibbonRow>
         </RibbonStack>
       </RibbonGroup>
@@ -241,6 +257,7 @@ export function HomeTab() {
           <RibbonMenu icon={PenLine} label={t('shapeOutline')} disabled={!enabled('shape.line')} testId="slides-shape-outline">
             <ColorPicker none={{ label: t('noOutline'), onPick: () => void run('shape.line', { none: true }) }} onPick={(color) => void run('shape.line', { color })} testId="slides-outlines" />
           </RibbonMenu>
+          <CommandButton command="shape.quickStyle" icon={SwatchBook} label={t('quickStyles')} ask />
         </RibbonStack>
       </RibbonGroup>
 

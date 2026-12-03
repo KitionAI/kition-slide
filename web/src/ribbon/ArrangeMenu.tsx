@@ -26,7 +26,7 @@ import {
   UngroupIcon,
   type IconComponent,
 } from '@kition/tessera/icons/react'
-import { MenuItem, MenuSeparator, RibbonButton, RibbonMenu } from '@kition/sdk/editor'
+import { CommandItem, MenuItem, MenuSeparator, RibbonButton, RibbonMenu } from '@kition/sdk/editor'
 import { useState } from 'react'
 import { useSlides } from '../slides'
 
@@ -144,6 +144,7 @@ export function GroupMenu() {
     <RibbonMenu icon={GroupIcon} label={t('group')} size="small" disabled={!arrange.canGroup && !arrange.canUngroup} testId="slides-group-menu">
       <MenuItem icon={GroupIcon} label={t('group')} shortcut="⌘G" disabled={!arrange.canGroup} onSelect={arrange.group} testId="slides-group" />
       <MenuItem icon={UngroupIcon} label={t('ungroup')} shortcut="⇧⌘G" disabled={!arrange.canUngroup} onSelect={arrange.ungroup} testId="slides-ungroup" />
+      <CommandItem command="arrange.regroup" icon={GroupIcon} label={t('regroup')} params={{}} />
     </RibbonMenu>
   )
 }

@@ -218,13 +218,53 @@
 
 
 
+/* A ribbon gallery (RibbonGallery): a page of whole cells of one width, each name on up to two
+   lines (the tooltip has it whole), and the pager beside them. */
 .slides-gallery {
   display: flex;
+  align-items: stretch;
   gap: 2px;
-  max-width: 360px;
-  overflow-x: auto;
-  scrollbar-width: thin;
 }
+.slides-gallery-cells {
+  display: flex;
+  gap: 2px;
+}
+.slides-gallery-cells > .kui-ribbon-button[data-size='large'] {
+  width: 72px;
+  min-width: 72px;
+  flex: none;
+}
+.slides-gallery-cells > .kui-ribbon-button[data-size='large'] > span:last-child {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: break-word;
+  /* Two lines fit under the icon in the button's 64 px. */
+  line-height: 13px;
+}
+.slides-gallery-pager {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+.slides-gallery-page {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--kit-border);
+  border-radius: var(--kit-radius-control);
+  background: var(--kit-surface);
+  color: var(--kit-text);
+  cursor: pointer;
+}
+.slides-gallery-page:hover:not(:disabled) { background: var(--kui-hover); }
+.slides-gallery-page:disabled { opacity: 0.4; cursor: default; }
 
 .slides-field-row {
   display: flex;

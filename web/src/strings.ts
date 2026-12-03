@@ -8,6 +8,8 @@ import menuEN from './i18n/locales/en-US/menu.json'
 import menuZH from './i18n/locales/zh-CN/menu.json'
 import shapesEN from './i18n/locales/en-US/shapes.json'
 import shapesZH from './i18n/locales/zh-CN/shapes.json'
+import motionEN from './i18n/locales/en-US/motion.json'
+import motionZH from './i18n/locales/zh-CN/motion.json'
 
 /** The editor's strings. `en-US` is required (UI protocol section 4); the others fall back to it. */
 const enUS: Catalog = {
@@ -141,7 +143,6 @@ const enUS: Catalog = {
   'save': 'Save',
   'saved': 'Saved',
   'unsaved': 'Unsaved',
-  'askAgent': 'Ask Agent',
   'undo': 'Undo',
   'redo': 'Redo',
   'more': 'More',
@@ -325,7 +326,6 @@ const zhCN: Catalog = {
   'save': '保存',
   'saved': '已保存',
   'unsaved': '未保存',
-  'askAgent': '问 Agent',
   'undo': '撤销',
   'redo': '重做',
   'more': '更多',
@@ -395,7 +395,7 @@ const zhCN: Catalog = {
   'galleryRemove': '删除 {label}',
 }
 
-export const CATALOGS = { 'en-US': { ...enUS, ...ribbonEN, ...formatEN, ...menuEN, ...shapesEN }, 'zh-CN': { ...zhCN, ...ribbonZH, ...formatZH, ...menuZH, ...shapesZH } }
+export const CATALOGS = { 'en-US': { ...enUS, ...ribbonEN, ...formatEN, ...menuEN, ...shapesEN, ...motionEN }, 'zh-CN': { ...zhCN, ...ribbonZH, ...formatZH, ...menuZH, ...shapesZH, ...motionZH } }
 
 export type { Strings as T } from '@kition/sdk/editor'
 

@@ -1,8 +1,8 @@
 /**
  * Shape Format and Picture Format, the editor's own:
  * fill and outline from color menus, arrange from the selection, size typed in. Every control runs
- * one engine command on the selection with its parameters; none opens a parameter form. The few
- * rare commands left (alt text, margins…) stay in More with their forms.
+ * one engine command on the selection with its parameters. The rarer ones that need values (alt
+ * text, margins, a paragraph's spacing, a crop of its own) open their parameter forms from their group.
  */
 import {
   BlendIcon,
@@ -37,7 +37,11 @@ import {
   UnderlineIcon,
   BaselineIcon,
   ScalingIcon,
-  EllipsisIcon,
+  FrameIcon,
+  PilcrowIcon,
+  ScanTextIcon,
+  SwatchBookIcon,
+  TypeOutlineIcon,
   type IconComponent,
 } from '@kition/tessera/icons/react'
 import { CommandButton, CommandItem, DrawingWarpMenu, MenuItem, MenuSeparator, RibbonButton, RibbonGroup, RibbonItem, RibbonMenu, RibbonRow, RibbonStack, useKitEditor } from '@kition/sdk/editor'
@@ -173,16 +177,12 @@ const MERGE: Array<{ op: string; icon: IconComponent }> = [
   { op: 'subtract', icon: SquaresSubtractIcon },
 ]
 
-/** A More menu of the rare commands left to their parameter forms, each by its own name. */
-function MoreMenu({ items }: { items: Array<[string, string]> }) {
-  const { t, byId } = useSlides()
-  const shown = items.filter(([command]) => byId.has(command))
-  if (!shown.length) return null
+/** Accessibility: the selection's alt text, through its form. */
+function AccessibilityGroup() {
+  const { t } = useSlides()
   return (
-    <RibbonGroup label={t('group.commands')} icon={EllipsisIcon}>
-      <RibbonMenu icon={EllipsisIcon} label={t('more')} size="large" testId="slides-more-commands">
-        {shown.map(([command, key]) => <CommandItem key={command} command={command} label={t(key)} />)}
-      </RibbonMenu>
+    <RibbonGroup label={t('group.accessibility')} icon={ScanTextIcon}>
+      <CommandButton command="shape.altText" icon={ScanTextIcon} label={t('altText')} size="large" ask />
     </RibbonGroup>
   )
 }
@@ -208,6 +208,7 @@ export function ShapeFormatTab() {
       </RibbonGroup>
 
       <RibbonGroup label={t('group.shapeStyles')} icon={PaintBucketIcon}>
+        <CommandButton command="shape.quickStyle" icon={SwatchBookIcon} label={t('quickStyles')} size="large" ask />
         <RibbonStack>
           <RibbonMenu icon={PaintBucketIcon} label={t('shapeFill')} size="small" disabled={!enabled('shape.fill')} testId="slides-shape-fill">
             <ColorPicker none={{ label: t('noFill'), onPick: () => void run('shape.fill', { none: true }), testId: 'slides-shape-fill-none' }} onPick={(color) => void run('shape.fill', { color })} testId="slides-fills" />
@@ -235,6 +236,7 @@ export function ShapeFormatTab() {
             <RibbonMenu icon={BaselineIcon} label={t('fontColor')} size="icon" disabled={!enabled('format.color')} swatch="#C00000" testId="slides-shape-font-color">
               <ColorPicker onPick={(color) => void run('format.color', { color })} testId="slides-shape-font-colors" />
             </RibbonMenu>
+            <CommandButton command="format.textOutline" icon={TypeOutlineIcon} label={t('textOutline')} size="icon" ask />
           </RibbonRow>
           <RibbonRow>
             <DrawingWarpMenu testId="slide-drawing" disabled={!editor.enabled('format.transform')} onPick={(preset) => void editor.run('format.transform', { preset: preset ?? 'none' })} />
@@ -245,13 +247,15 @@ export function ShapeFormatTab() {
               <MenuItem label={t('wrap.on')} onSelect={() => void run('format.wrap', { on: true })} />
               <MenuItem label={t('wrap.off')} onSelect={() => void run('format.wrap', { on: false })} />
             </RibbonMenu>
+            <CommandButton command="format.margins" icon={FrameIcon} label={t('textMargins')} size="icon" ask />
+            <CommandButton command="format.paragraph" icon={PilcrowIcon} label={t('paragraphDialog')} size="icon" ask />
           </RibbonRow>
         </RibbonStack>
       </RibbonGroup>
 
+      <AccessibilityGroup />
       <ArrangeGroup />
       <SizeGroup lockByDefault={false} />
-      <MoreMenu items={[['shape.altText', 'more.altText'], ['format.margins', 'more.margins'], ['format.paragraph', 'more.paragraph'], ['format.textOutline', 'more.textOutline'], ['shape.style', 'more.quickStyle'], ['arrange.regroup', 'more.regroup'], ['shape.setDefault', 'more.setDefault']]} />
     </>
   )
 }
@@ -275,6 +279,8 @@ export function PictureFormatTab() {
             {LEVELS.map((brightness) => <MenuItem key={`b${brightness}`} label={percent(brightness)} onSelect={() => void run('image.adjust', { brightness })} testId={`slides-picture-brightness-${brightness}`} />)}
             <div className="slides-menu-heading">{t('picture.contrast')}</div>
             {LEVELS.map((contrast) => <MenuItem key={`c${contrast}`} label={percent(contrast)} onSelect={() => void run('image.adjust', { contrast })} />)}
+            <MenuSeparator />
+            <CommandItem command="image.adjust" label={t('picture.correctionsOptions')} ask />
           </RibbonMenu>
           <RibbonMenu icon={PaletteIcon} label={t('picture.color')} size="small" disabled={!enabled('image.adjust')} testId="slides-picture-color">
             <MenuItem label={t('picture.grayscale')} onSelect={() => void run('image.adjust', { grayscale: true })} />
@@ -307,10 +313,12 @@ export function PictureFormatTab() {
         <RibbonMenu icon={CropIcon} label={t('picture.crop')} size="small" disabled={!enabled('image.crop')} testId="slides-picture-crop">
           {[0.1, 0.2].map((side) => <MenuItem key={side} label={t('crop.each', { pct: side * 100 })} onSelect={() => void run('image.crop', { left: side, top: side, right: side, bottom: side })} />)}
           <MenuItem label={t('crop.reset')} onSelect={() => void run('image.crop', { left: 0, top: 0, right: 0, bottom: 0 })} />
+          <MenuSeparator />
+          <CommandItem command="image.crop" label={t('crop.custom')} ask />
         </RibbonMenu>
       </RibbonGroup>
       <SizeGroup lockByDefault />
-      <MoreMenu items={[['shape.altText', 'more.altText'], ['image.crop', 'more.crop'], ['image.adjust', 'more.adjust']]} />
+      <AccessibilityGroup />
     </>
   )
 }

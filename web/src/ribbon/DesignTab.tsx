@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { ALargeSmallIcon as ALargeSmall, PaintbrushIcon as Paintbrush, PaletteIcon as Palette, RectangleHorizontalIcon as RectangleHorizontal } from '@kition/tessera/icons/react'
-import { MenuItem, RibbonGroup, RibbonButton, CommandItem } from '@kition/sdk/editor'
+import { MenuItem, MenuSeparator, RibbonGroup, RibbonButton, CommandItem } from '@kition/sdk/editor'
 import { useSlides } from '../slides'
 import { ColorGrid, RibbonMenu } from './common'
 import { themeIcon } from './themeIcon'
+import { RibbonGallery } from './RibbonGallery'
 
 type Themes = { themes: Array<{ name: string; colors: string[] }>; colorSchemes: string[]; fontSchemes: Array<{ name: string; major: string; minor: string }> }
 
 export function DesignTab() {
-  const { run, enabled, query, t } = useSlides()
+  const { run, enabled, query, t, facts } = useSlides()
   const [themes, setThemes] = useState<Themes>({ themes: [], colorSchemes: [], fontSchemes: [] })
   useEffect(() => {
     void query<Themes>('theme.list').then((value) => value && setThemes(value))
@@ -16,7 +17,14 @@ export function DesignTab() {
   return (
     <>
       <RibbonGroup label={t('group.themes')} icon={Palette}>
-        <div className="slides-gallery" data-testid="slides-themes">{themes.themes.map((theme) => <RibbonButton key={theme.name} icon={themeIcon(theme.name, theme.colors)} label={theme.name} size="large" disabled={!enabled('theme.set')} onClick={() => void run('theme.set', { name: theme.name })} />)}</div>
+        <RibbonGallery
+          items={themes.themes}
+          keyOf={(theme) => theme.name}
+          pressed={facts.theme ?? null}
+          shown={6}
+          testId="slides-themes"
+          cell={(theme) => <RibbonButton key={theme.name} icon={themeIcon(theme.name, theme.colors)} label={theme.name} size="large" pressed={facts.theme === theme.name} disabled={!enabled('theme.set')} onClick={() => void run('theme.set', { name: theme.name })} data-testid={`slides-theme-${theme.name}`} />}
+        />
       </RibbonGroup>
       <RibbonGroup label={t('group.variants')} icon={Paintbrush}>
         <RibbonMenu icon={Palette} label={t('themeColors')} size="large" disabled={!enabled('theme.colors')} testId="slides-theme-colors">
@@ -39,6 +47,8 @@ export function DesignTab() {
         <RibbonMenu icon={Paintbrush} label={t('background')} size="large" disabled={!enabled('slide.background')}>
           <MenuItem label={t('resetBackground')} onSelect={() => void run('slide.background', { reset: true })} />
           <ColorGrid onPick={(color) => void run('slide.background', { color })} testId="slides-backgrounds" />
+          <MenuSeparator />
+          <CommandItem command="slide.hideBackgroundGraphics" label={t('hideBackgroundGraphics')} params={{}} />
         </RibbonMenu>
       </RibbonGroup>
     </>

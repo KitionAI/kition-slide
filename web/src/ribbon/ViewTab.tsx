@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import { BookOpenIcon as BookOpen, Columns2Icon as Columns2, FileTextIcon as FileText, Grid2x2Icon as Grid2X2, LayersIcon as Layers, Maximize2Icon as Maximize2, MoonIcon as Moon, PanelsTopLeftIcon as PanelsTopLeft, PaletteIcon as Palette, PresentationIcon as Presentation, SearchIcon as Search, StickyNoteIcon as StickyNote } from '@kition/tessera/icons/react'
+import { BookOpenIcon as BookOpen, Columns2Icon as Columns2, FileTextIcon as FileText, Grid2x2Icon as Grid2X2, LayersIcon as Layers, Maximize2Icon as Maximize2, MoonIcon as Moon, PanelsTopLeftIcon as PanelsTopLeft, PaletteIcon as Palette, SearchIcon as Search, StickyNoteIcon as StickyNote } from '@kition/tessera/icons/react'
 import { Checkbox, MenuItem, RibbonButton, RibbonGroup, RibbonStack, type KitCanvasHandle } from '@kition/sdk/editor'
 import { useSlides } from '../slides'
 import { RibbonMenu } from './common'
@@ -16,8 +16,6 @@ export function ViewTab({ canvas }: { canvas: RefObject<KitCanvasHandle | null> 
     </RibbonGroup>
     <RibbonGroup label={t('group.masters')} icon={Layers}>
       <RibbonButton icon={Layers} label={t('slideMaster')} size="large" pressed={master} onClick={() => { view.setMode('normal'); void run(master ? 'view.closeMaster' : 'view.slideMaster', {}) }} data-testid="slides-view-master" />
-      <RibbonButton icon={Presentation} label={t('handoutMaster')} size="large" disabled />
-      <RibbonButton icon={StickyNote} label={t('notesMaster')} size="large" disabled />
     </RibbonGroup>
     <RibbonGroup label={t('group.show')} icon={Grid2X2}>
       <RibbonStack>{(['ruler', 'gridlines', 'guides'] as const).map((key) => (

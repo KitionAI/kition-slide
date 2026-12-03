@@ -83,13 +83,20 @@ const RECORD_OVERLAYS = () => {
   wrap('strokeRect', (ctx, a) => state.current.push({ op: 'strokeRect', at: at(ctx, a[0], a[1]), w: a[2], h: a[3], style: String(ctx.strokeStyle) }))
 }
 
-/** Opens dev.html (the sample slides) in `which` browser at `width` × `height`. */
-export async function open({ which = process.argv[2] ?? 'chromium', query = 'modes=classic,menus&locale=en-US', width = 1600, height = 1000, dpr = 1 } = {}) {
+/** The page's switch that turns the editor's autosave off (kit-editor's `autosaveSwitch('kit.slide')`), read as it loads. */
+export const AUTOSAVE_OFF = () => window.localStorage.setItem('kit.slide.autosave', 'off')
+
+/**
+ * Opens dev.html (the sample slides) in `which` browser at `width` × `height`. The editor's autosave
+ * is off unless `autosave`: the tests keep their edits unsaved until they save.
+ */
+export async function open({ which = process.argv[2] ?? 'chromium', query = 'modes=classic,menus&locale=en-US', width = 1600, height = 1000, dpr = 1, autosave = false } = {}) {
   const server = await createServer({ configFile: new URL('../../vite.config.ts', import.meta.url).pathname, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
   await server.listen()
   const browser = await (which === 'webkit' ? webkit : chromium).launch()
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr })
   await context.addInitScript(RECORD_OVERLAYS)
+  if (!autosave) await context.addInitScript(AUTOSAVE_OFF)
   const page = await context.newPage()
   page.setDefaultTimeout(10_000)
   const errors = []

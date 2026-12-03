@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
   HAND_TOOL,
@@ -39,7 +39,6 @@ import { TableTab as PlainTableTab } from './ribbon/TableTab'
 import { ContextTab as PlainContextTab } from './ribbon/ContextTab'
 import { PictureFormatTab as PlainPictureFormatTab, ShapeFormatTab as PlainShapeFormatTab } from './ribbon/ShapeFormatTab'
 import { ChartTab as PlainChartTab } from './ribbon/ChartTab'
-import { MoreCommands as PlainMoreCommands } from './ribbon/MoreCommands'
 import { RIBBON_MENUS } from './ribbon/menus'
 import { useEngineBackdrop } from './backdrop'
 import { focusEditor, returnKeyboardLater, takeKeyboardOnOpen, useKeyboardFallback } from './focus'
@@ -78,7 +77,6 @@ const ContextTab = memo(PlainContextTab)
 const PictureFormatTab = memo(PlainPictureFormatTab)
 const ShapeFormatTab = memo(PlainShapeFormatTab)
 const ChartTab = memo(PlainChartTab)
-const MoreCommands = memo(PlainMoreCommands)
 
 const HOST_TOOLS = { hand: HAND_TOOL }
 
@@ -209,14 +207,8 @@ function Editor({ slides }: { slides: Slides }) {
     },
   }
 
-  /** A tab's own groups, then the engine's commands under its menus that no group shows. */
-  const more = (id: string, content: ReactNode = null) => (
-    <>
-      {content}
-      <MoreCommands menus={RIBBON_MENUS[id] ?? []} />
-    </>
-  )
-  const contextual = (id: string) => more(id, <ContextTab menu={RIBBON_MENUS[id][0]} extra={RIBBON_MENUS[id].slice(1)} />)
+  /** A contextual tab built from the engine's commands under its menus (Playback, Slide Master). */
+  const contextual = (id: string) => <ContextTab menu={RIBBON_MENUS[id][0]} extra={RIBBON_MENUS[id].slice(1)} />
   const kinds = state?.selectedKinds ?? []
   const slideCount = state?.slides ?? 1
   const documentName = slides.host.init.document.name
@@ -273,25 +265,27 @@ function Editor({ slides }: { slides: Slides }) {
   const tabs: FrameTab[] = [
     // File: Save a Copy…, Export…, Print…, Properties… (the host keeps Save, Open, and Close).
     fileTab(slides),
-    { id: 'home', label: t('tab.home'), ribbon: more('home', <HomeTab />) },
-    { id: 'insert', label: t('tab.insert'), ribbon: more('insert', <InsertTab />) },
-    { id: 'draw', label: t('tab.draw'), ribbon: more('draw', <DrawTab />) },
-    { id: 'design', label: t('tab.design'), ribbon: more('design', <DesignTab />) },
-    { id: 'transitions', label: t('tab.transitions'), ribbon: more('transitions', <TransitionsTab />) },
-    { id: 'animations', label: t('tab.animations'), ribbon: more('animations', <AnimationsTab />) },
-    { id: 'slideShow', label: t('tab.slideShow'), view: true, ribbon: more('slideShow', <SlideShowTab />) },
-    { id: 'record', label: t('tab.record'), ribbon: more('record', <SlideShowTab record />) },
-    { id: 'review', label: t('tab.review'), view: true, ribbon: more('review', <ReviewTab />) },
-    { id: 'view', label: t('tab.view'), view: true, ribbon: more('view', <ViewTab canvas={zoomCanvas} />) },
+    // Each tab's groups hold its commands; there is no catch-all group. A command no group shows is
+    // in the Menus mode's menus, the context menus or a key (Edit's Duplicate, Select All).
+    { id: 'home', label: t('tab.home'), ribbon: <HomeTab /> },
+    { id: 'insert', label: t('tab.insert'), ribbon: <InsertTab /> },
+    { id: 'draw', label: t('tab.draw'), ribbon: <DrawTab /> },
+    { id: 'design', label: t('tab.design'), ribbon: <DesignTab /> },
+    { id: 'transitions', label: t('tab.transitions'), ribbon: <TransitionsTab /> },
+    { id: 'animations', label: t('tab.animations'), ribbon: <AnimationsTab /> },
+    // Slide Show holds rehearsing too: there is no Record tab.
+    { id: 'slideShow', label: t('tab.slideShow'), view: true, ribbon: <SlideShowTab /> },
+    { id: 'review', label: t('tab.review'), view: true, ribbon: <ReviewTab /> },
+    { id: 'view', label: t('tab.view'), view: true, ribbon: <ViewTab canvas={zoomCanvas} /> },
     ...(kinds.some((kind) => SHAPE_KINDS.includes(kind)) || state?.editingText ? [{ id: 'shapeFormat', label: t('tab.shapeFormat'), ribbon: <ShapeFormatTab /> }] : []),
     ...(kinds.includes('picture') ? [{ id: 'pictureFormat', label: t('tab.pictureFormat'), ribbon: <PictureFormatTab /> }] : []),
     ...(kinds.includes('table')
       ? [
-          { id: 'tableDesign', label: t('tab.tableDesign'), ribbon: more('tableDesign', <TableTab design />) },
-          { id: 'tableLayout', label: t('tab.tableLayout'), ribbon: more('tableLayout', <TableTab />) },
+          { id: 'tableDesign', label: t('tab.tableDesign'), ribbon: <TableTab design /> },
+          { id: 'tableLayout', label: t('tab.tableLayout'), ribbon: <TableTab /> },
         ]
       : []),
-    ...(kinds.includes('chart') ? [{ id: 'chartDesign', label: t('tab.chartDesign'), ribbon: more('chartDesign', <ChartTab />) }] : []),
+    ...(kinds.includes('chart') ? [{ id: 'chartDesign', label: t('tab.chartDesign'), ribbon: <ChartTab /> }] : []),
     ...(kinds.some((kind) => ['media', 'audio', 'video'].includes(kind)) ? [{ id: 'playback', label: t('tab.playback'), ribbon: contextual('playback') }] : []),
     ...((state?.target.kind ?? 'slides') !== 'slides' ? [{ id: 'slideMaster', label: t('tab.slideMaster'), ribbon: contextual('slideMaster') }] : []),
   ]
@@ -308,6 +302,7 @@ function Editor({ slides }: { slides: Slides }) {
         zoom={doc ? zoom : null}
         onFit={() => canvas.current && fitSlide(canvas.current, state?.area)}
         zoomControl={ZOOM_CONTROL}
+        autosave
         exportOptions={exportOptions}
         commentOptions={commentOptions}
         ownKeys={manifest.ui.keys}

@@ -26,13 +26,14 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/dev.html?modes=classic&locale=en-US`)
   await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 60000 })
   await visible('kit-canvas-surface')
-  for (const id of ['home', 'insert', 'draw', 'design', 'transitions', 'animations', 'slideShow', 'record', 'review', 'view']) {
+  for (const id of ['home', 'insert', 'draw', 'design', 'transitions', 'animations', 'slideShow', 'review', 'view']) {
     await tab(id)
     assert.ok(await kit.locator('[role="tabpanel"] button').count() > 1, `${id} must contain its native controls`)
     await capture(id)
   }
-  for (const label of ['Normal', 'Outline View', 'Slide Sorter', 'Notes Page', 'Reading View', 'Slide Master', 'Handout Master', 'Notes Master', 'Notes', 'Zoom', 'Fit', 'Grayscale', 'Dark Mode']) assert.equal(await kit.getByRole('tabpanel').getByRole('button', { name: label, exact: true }).count(), 1, label)
-  assert.equal(await kit.getByRole('button', { name: 'Handout Master', exact: true }).isDisabled(), true)
+  for (const label of ['Normal', 'Outline View', 'Slide Sorter', 'Notes Page', 'Reading View', 'Slide Master', 'Notes', 'Zoom', 'Fit', 'Grayscale', 'Dark Mode']) assert.equal(await kit.getByRole('tabpanel').getByRole('button', { name: label, exact: true }).count(), 1, label)
+  // Handout Master and Notes Master are not offered: Kition Slide has neither (owner, S-UI5).
+  for (const label of ['Handout Master', 'Notes Master']) assert.equal(await kit.getByRole('button', { name: label, exact: true }).count(), 0, label)
   await kit.getByTestId('slides-view-sorter').click()
   await visible('slides-sorter')
   await kit.getByTestId('slides-slide-1').click()

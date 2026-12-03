@@ -4,7 +4,7 @@ import { ContextTab } from './ContextTab'
 
 /**
  * Chart Design for the selected chart: the shared chart controls (type, elements, data, through
- * `drawing.chart`), then any other Chart Design command the engine adds (the rest are under More).
+ * `drawing.chart`), then any other Chart Design command the engine adds.
  */
 export function ChartTab() {
   const editor = useKitEditor()

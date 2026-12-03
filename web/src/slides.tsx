@@ -152,6 +152,8 @@ export type DocumentFacts = {
   /** The sections in deck order, each with how many slides it has. */
   sections: Array<{ name: string; slides?: number }>
   fonts?: { major: string; minor: string }
+  /** The theme's name (the current master's). */
+  theme?: string | null
   selection?: { shapes: number[] }
 }
 
@@ -223,7 +225,7 @@ function useSlidesState(host: HostConnection, t: Strings) {
       ])
       if (stale) return
       keep(setFormat, state ?? {})
-      if (inspected) keep(setFacts, { layouts: inspected.layouts ?? [], slides: inspected.slides ?? [], sections: inspected.sections ?? [], fonts: inspected.fonts, selection: inspected.selection })
+      if (inspected) keep(setFacts, { layouts: inspected.layouts ?? [], slides: inspected.slides ?? [], sections: inspected.sections ?? [], fonts: inspected.fonts, theme: inspected.theme, selection: inspected.selection })
       setNotes(slide?.notes ?? '')
     })()
     return () => {

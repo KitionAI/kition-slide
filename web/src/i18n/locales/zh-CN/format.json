@@ -100,13 +100,12 @@
   "wrapText": "文字换行",
   "wrap.on": "形状中的文字自动换行",
   "wrap.off": "不换行",
-  "more.altText": "替代文字…",
-  "more.margins": "文本框边距…",
-  "more.paragraph": "段落…",
-  "more.textOutline": "文本轮廓…",
-  "more.quickStyle": "快速样式…",
-  "more.regroup": "重新组合",
-  "more.setDefault": "设为默认形状",
+  "altText": "替代文字…",
+  "textMargins": "文本框边距…",
+  "paragraphDialog": "段落…",
+  "textOutline": "文本轮廓…",
+  "quickStyles": "快速样式…",
+  "regroup": "重新组合",
   "group.adjust": "调整",
   "picture.corrections": "更正",
   "picture.brightness": "亮度",
@@ -124,6 +123,6 @@
   "picture.crop": "裁剪",
   "crop.each": "每边裁剪 {pct}%",
   "crop.reset": "重设裁剪",
-  "more.crop": "裁剪…",
-  "more.adjust": "图片更正选项…"
+  "crop.custom": "裁剪…",
+  "picture.correctionsOptions": "图片更正选项…"
 }
