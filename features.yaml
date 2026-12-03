@@ -208,6 +208,15 @@ features:
     paths: [bindings/headless/src/main.rs, bindings/headless/tests/identity.rs, kit.json, crates/formats/pptx/src/doc_id.rs, bindings/wasm/src/collab.rs, bindings/wasm/tests/doc_id.rs]
     cases: [slide.platform.document-identity/no-replica, slide.platform.document-identity/pptx-doc-id]
     since: "2026-11-20"
+  - id: slide.assets
+    title: "Pictures, sound, video, embedded fonts and kept package parts are references to the host's assets (kition-asset:<sha256>): changes carry no bytes, the editor keeps the bytes in the host's store and hands the engine those it shows"
+    dimension: [collab, data-safety]
+    priority: P0
+    status: partial
+    paths: [crates/kdm/kdm-model/src/asset.rs, crates/kdm/kdm-model/src/write.rs, crates/kdm/kdm-model/src/read.rs, bindings/wasm/src/collab.rs, web/src/assets.ts, web/src/hostAssets.ts, web/src/App.tsx]
+    gap: The headless kit cannot read assets from the host yet (kition-headless has no asset.get), so a deck opened headless from its replica alone shows only the media some session of its process holds; a pasted or dropped picture is kept in the host after it is inserted, and is not refused where the host keeps no assets; media playback reads the bytes from the engine (mediaData), not from the host (assetUrl).
+    cases: [slide.assets/no-bytes-in-batches]
+    since: "2026-12-03"
   - id: slide.platform.common
     title: "The commands every kit answers the same way (KitCommon 1.0): one file.export for every format, Save a Copy, Print, Properties, and the comment commands with one anchor structure"
     dimension: [platform, function]

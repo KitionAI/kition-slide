@@ -295,9 +295,11 @@ fn animation_props(a: &Animation, scope: &ObjectId, ids: &Ids) -> KdmResult<Valu
     Ok(v)
 }
 
+/// A media item's fields: its bytes kept in the session's store (the bytes the engine has, by
+/// hash), the replica holding the reference instead (`kition-asset:<sha256>`, [`crate::asset`]).
 fn media_fields(m: &MediaItem, blobs: &mut dyn BlobSink) -> KdmResult<Fields> {
-    let blob = if m.data.is_empty() { Value::Null } else { value(&blobs.put(&m.data, &m.content_type))? };
-    Ok(vec![("blob", blob), ("props", value(&MediaProps { name: &m.name, content_type: &m.content_type, link: &m.link })?)])
+    let asset = if m.data.is_empty() { Value::Null } else { Value::String(crate::asset::asset_ref(&blobs.put(&m.data, &m.content_type).hash)) };
+    Ok(vec![("blob", asset), ("props", value(&MediaProps { name: &m.name, content_type: &m.content_type, link: &m.link })?)])
 }
 
 pub(crate) fn kind_name(kind: &ShapeKind) -> &'static str {

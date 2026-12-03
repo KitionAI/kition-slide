@@ -4,8 +4,8 @@
 //! It is `kition_kit::session::KitSession<SlideModel>`'s flow (transactions, per-actor undo, the
 //! change exchange, the post-merge repair through [`KitModel::validate`], the view patched through
 //! [`KitModel::apply`]) on concrete parts, as Kition Photo's `PhotoSession` does: the engine
-//! must enumerate, ship and garbage-collect the media blobs, which `KitSession`'s boxed blob store
-//! does not allow. Edits are diff-bridged: the engine changes its own [`SlideFile`], and
+//! must enumerate and garbage-collect the media bytes it holds by hash, which `KitSession`'s boxed
+//! blob store does not allow. A change carries references to the host's assets, never bytes. Edits are diff-bridged: the engine changes its own [`SlideFile`], and
 //! [`SlideSession::record`] writes what changed as one transaction ([`write_changes`]), then
 //! adopts it as the view. Everything here is `Send`.
 
@@ -27,10 +27,6 @@ pub struct SlideSession {
     blobs: MemoryBlobs,
     /// Which blobs are still needed ([`crate::blob_gc`]); the rest are dropped after each change.
     index: BlobIndex,
-    /// The hashes each record, import, undo and redo started referencing, with the version right
-    /// after it, for [`SlideSession::blobs_since`] (Kition Photo's blob log: chronological, so
-    /// `since` cleanly splits it into "already has" and "needs"; trimmed with the store).
-    blob_log: Vec<(Version, Vec<String>)>,
     /// The person may only comment: a record writes only comment threads (M23) (see
     /// [`SlideSession::set_comment_only`]).
     comment_only: bool,
@@ -57,8 +53,9 @@ impl SlideSession {
             .map_err(kit_err)?;
         replica.take_changed();
         let index = BlobIndex::build(&replica);
+        crate::asset::remember(&blobs);
         let model = SlideModel::from_parts(slide_file.clone(), ids);
-        Ok(Self { replica, model, blobs, index, blob_log: Vec::new(), comment_only: false, local: LocalRepair::unknown() })
+        Ok(Self { replica, model, blobs, index, comment_only: false, local: LocalRepair::unknown() })
     }
 
     /// Opens a snapshot (or a full change export) of another replica as a new replica of a fresh
@@ -66,9 +63,19 @@ impl SlideSession {
     pub fn open_snapshot(bytes: &[u8], blobs: MemoryBlobs) -> Result<Self> {
         let mut replica = Replica::load(SlideModel::schema(), bytes, ActorId::random()).map_err(kit_err)?;
         replica.take_changed();
-        let model = SlideModel::load(&replica, &blobs)?;
         let index = BlobIndex::build(&replica);
-        let mut session = Self { replica, model, blobs, index, blob_log: Vec::new(), comment_only: false, local: LocalRepair::unknown() };
+        // Bytes another session of this process holds are as good as the host's (`crate::asset`).
+        let mut blobs = blobs;
+        for hash in index.referenced() {
+            if !blobs.0.contains_key(&hash)
+                && let Some(bytes) = crate::asset::recall(&hash)
+            {
+                blobs.0.insert(hash, bytes);
+            }
+        }
+        crate::asset::remember(&blobs);
+        let model = SlideModel::load(&replica, &blobs)?;
+        let mut session = Self { replica, model, blobs, index, comment_only: false, local: LocalRepair::unknown() };
         // Best effort: a replica merged elsewhere may need the read repair; a failure leaves it.
         let _ = session.repair_read(&mut None);
         session.index.collect_garbage(&mut session.blobs);
@@ -111,11 +118,11 @@ impl SlideSession {
         self.model.adopt(after.clone(), ids);
         let wrote = self.replica.version() != before;
         let undoable = wrote && !matches!(origin.kind, OriginKind::System | OriginKind::Import);
-        self.log_added(moved.added.iter().cloned());
         if undoable {
             self.index.push_step(UndoScope::of(origin.kind).unwrap_or(UndoScope::Person), moved);
         }
         self.index.collect_garbage(&mut self.blobs);
+        crate::asset::remember(&self.blobs);
         Ok(u32::from(undoable))
     }
 
@@ -151,7 +158,6 @@ impl SlideSession {
         let replica = &self.replica;
         self.local.wrote(&changed, |object| replica.exists(object), self.model.ids());
         self.model.adopt(after.clone(), ids);
-        self.log_added(moved.added.iter().cloned());
         match kept {
             Some(scope) => self.index.join_step(scope, moved),
             None => self.index.drop_step(scope),
@@ -241,9 +247,6 @@ impl SlideSession {
         }
         let outcome = if undo { self.replica.undo_in(scope) } else { self.replica.redo_in(scope) }.map_err(kit_err)?;
         let (damage, moved) = self.settle();
-        if outcome.is_done() {
-            self.log_added(moved.added.iter().cloned());
-        }
         // The steps the call took off the replica's stack leave the index's too; with one taken
         // back they become the one step on the other stack.
         self.index.stepped(scope, undo, outcome.steps(), outcome.is_done(), moved);
@@ -275,8 +278,6 @@ impl SlideSession {
     pub fn retain_steps(&mut self, undo: usize, redo: usize) {
         self.index.retain(undo, redo);
         self.index.collect_garbage(&mut self.blobs);
-        let blobs = &self.blobs;
-        self.blob_log.retain(|(_, hashes)| hashes.iter().any(|hash| blobs.0.contains_key(hash)));
     }
 
     /// [`SlideSession::retain_steps`] for one undo scope's steps (the engine keeps one history
@@ -284,8 +285,6 @@ impl SlideSession {
     pub fn retain_steps_in(&mut self, scope: UndoScope, undo: usize, redo: usize) {
         self.index.retain_in(scope, undo, redo);
         self.index.collect_garbage(&mut self.blobs);
-        let blobs = &self.blobs;
-        self.blob_log.retain(|(_, hashes)| hashes.iter().any(|hash| blobs.0.contains_key(hash)));
     }
 
     /// Undo and redo steps reachable, as [`SlideSession::retain_steps`] left them.
@@ -304,8 +303,7 @@ impl SlideSession {
     /// followed.
     pub fn import_changes(&mut self, bytes: &[u8]) -> Result<Damage> {
         self.replica.import_changes(bytes).map_err(kit_err)?;
-        let (damage, moved) = self.settle();
-        self.log_added(moved.added.iter().cloned());
+        let (damage, _) = self.settle();
         self.index.imported();
         self.index.collect_garbage(&mut self.blobs);
         damage
@@ -345,8 +343,7 @@ impl SlideSession {
         }
         let blobs: &dyn BlobSource = &self.blobs;
         self.model.renumber(&renumbered, &self.replica, blobs)?;
-        let (damage, moved) = self.settle_with(false, &mut None);
-        self.log_added(moved.added.iter().cloned());
+        let (damage, _) = self.settle_with(false, &mut None);
         self.index.imported();
         self.index.collect_garbage(&mut self.blobs);
         damage
@@ -442,7 +439,6 @@ impl SlideSession {
         let wrote = self.replica.version() != before;
         let mut step = scope.filter(|_| wrote);
         let (damage, moved) = self.settle_with(false, &mut step);
-        self.log_added(moved.added.iter().cloned());
         if let Some(scope) = step {
             self.index.push_step(scope, moved);
         }
@@ -454,38 +450,6 @@ impl SlideSession {
     /// Whether the view matches the replica as it is now (its own read succeeds).
     pub fn view_loaded(&self) -> bool {
         read_document(&self.replica, &self.blobs).is_ok()
-    }
-
-    /// The blobs a peer at `since` needs to reach this session's current state (Kition Photo's
-    /// `blobs_since`): the hashes logged for a version `since` does not include, still in the
-    /// store. An empty `since` answers every blob the current state references (a creating
-    /// transaction or a snapshot is never logged).
-    pub fn blobs_since(&self, since: &Version) -> Vec<(String, Arc<[u8]>)> {
-        if *since == Version::empty() {
-            return self.index.referenced().into_iter().filter_map(|hash| self.blobs.0.get(&hash).cloned().map(|bytes| (hash, bytes))).collect();
-        }
-        let mut seen = BTreeSet::new();
-        let mut out = Vec::new();
-        for (version, hashes) in &self.blob_log {
-            if since.includes(version) {
-                continue;
-            }
-            for hash in hashes {
-                if seen.insert(hash.clone())
-                    && let Some(bytes) = self.blobs.0.get(hash)
-                {
-                    out.push((hash.clone(), bytes.clone()));
-                }
-            }
-        }
-        out
-    }
-
-    fn log_added(&mut self, added: impl IntoIterator<Item = String>) {
-        let added: Vec<String> = added.into_iter().collect();
-        if !added.is_empty() {
-            self.blob_log.push((self.replica.version(), added));
-        }
     }
 
     pub fn export_changes(&self, since: &Version) -> Result<Vec<u8>> {
@@ -534,13 +498,30 @@ impl SlideSession {
         &self.blobs
     }
 
-    /// Adds blobs (from a peer, before importing its changes): kept until the next import. Blobs
-    /// that arrive after the changes naming them (the view showed that media empty) reload the
-    /// view; answers whether it did, so the engine takes the new view.
+    /// The hashes of the assets the replica's current state references (a `Media` object's
+    /// `kition-asset:` reference), sorted.
+    pub fn assets(&self) -> Vec<String> {
+        let mut out = self.index.referenced();
+        out.sort();
+        out
+    }
+
+    /// The hashes of the assets the view read as empty bytes because the engine was not given
+    /// them yet (the editor reads them from the host, [`SlideSession::add_blobs`]).
+    pub fn missing_assets(&self) -> Vec<String> {
+        self.model.missing_assets()
+    }
+
+    /// Adds asset bytes by hash (the editor read them from the host's asset store, or a file
+    /// brought them): kept while referenced, or until the next import. Bytes that arrive after the
+    /// changes naming them (the view showed that media empty) reload the view; answers whether it
+    /// did, so the engine takes the new view. A change never carries bytes, only the references
+    /// ([`crate::asset`]).
     pub fn add_blobs(&mut self, blobs: &MemoryBlobs) -> Result<bool> {
         for (hash, bytes) in &blobs.0 {
             self.blobs.0.entry(hash.clone()).or_insert_with(|| bytes.clone());
         }
+        crate::asset::remember(&self.blobs);
         self.index.protect(blobs.0.keys().cloned());
         if !self.model.awaits_any_of(blobs) {
             return Ok(false);
@@ -627,8 +608,7 @@ impl SlideSession {
         };
         let changed = self.replica.take_changed();
         let wrote = result.map_err(kit_err)?;
-        let moved = self.index.update(&self.replica, &changed);
-        self.log_added(moved.added.iter().cloned());
+        self.index.update(&self.replica, &changed);
         self.refresh(&changed)?;
         Ok(wrote)
     }

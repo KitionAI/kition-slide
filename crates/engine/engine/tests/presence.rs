@@ -1,7 +1,7 @@
 //! Presence (Kit UI protocol section 7e): the selection travels as KDM object ids, and a peer
 //! places the shapes another person selected on its own view of the same slide.
 
-use kition_slide_engine::{Session, Version};
+use kition_slide_engine::Session;
 use serde_json::{Value, json};
 
 /// A session with a blank slide holding two shapes, the second slide current.
@@ -18,7 +18,7 @@ fn new_session() -> Session {
 /// A second session holding a replica of `a`'s active slide.
 fn peer(a: &mut Session) -> Session {
     let mut b = Session::new();
-    let blobs = a.blobs_since(&Version::empty()).unwrap();
+    let blobs = a.blobs().unwrap();
     b.open_snapshot(&a.snapshot().unwrap(), blobs).unwrap();
     b
 }

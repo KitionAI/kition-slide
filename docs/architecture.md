@@ -105,6 +105,20 @@ author changed, are drawn by the SDK's `CollaborationOverlay` from the engine's
 `collaborationPlaces` (`web/src/Collaboration.tsx`), over the canvas and never into the slides,
 an export, a print or a thumbnail.
 
+### Media is the host's assets
+
+The replica never holds bytes. A picture, sound, video, embedded font or package part kept verbatim
+is a `Media { blob, props }` object whose `blob` is `kition-asset:<sha256>` (the kit asset standard,
+`crates/kdm/kdm-model/src/asset.rs`), so a change carries references only and the SDK's blob
+bundles (`blobs`, `blobsSince`, `addBlobs`) are always empty. The engine still needs the bytes to
+draw, play and write a `.pptx`: the session keeps them by hash, and a replica opened in the same
+process finds those another session there holds. The editor (`web/src/assets.ts`) keeps every
+asset the slides name in the host's store once (`assets`, `assetBytes`, then `asset.put`; media
+inserted from the ribbon is kept before it is inserted, and refused where the host keeps no
+assets), and hands the engine the bytes of those it shows and lacks (`wantedAssets`, `asset.get`,
+then `addAsset`). A file brings the bytes of its own media, and a `.pptx` is saved with them in
+`ppt/media/`.
+
 ## Rendering and the show
 
 The renderer draws a slide to an RGBA pixmap on the CPU. The web editor shows the slide being

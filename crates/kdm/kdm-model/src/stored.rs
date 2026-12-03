@@ -401,18 +401,18 @@ fn validate_placement(tx: &Tx<'_>, blobs: &BTreeMap<String, u64>, missing: &BTre
         }
     }
     for media in tx.list_items(&root_id(), "media")? {
-        let blob = tx.get(&media, "blob")?;
+        let asset = tx.get(&media, "blob")?;
         let props = tx.get(&media, "props")?;
-        if !blob.is_null() {
-            let size = blob.get("hash").and_then(Value::as_str).and_then(|hash| blobs.get(hash)).copied();
-            if size.is_none_or(|size| size == 0 || blob.get("size").and_then(Value::as_u64) != Some(size))
-                || blob.get("mime").and_then(Value::as_str) != props.get("contentType").and_then(Value::as_str)
-            {
-                return Err(kdm_err("invalid placement: media blob bytes or metadata are unavailable"));
+        if !asset.is_null() {
+            // A reference to an asset whose bytes the engine holds (the host's store handed them
+            // over): a file can be written from it.
+            let size = asset.as_str().and_then(crate::asset::asset_hash_of).and_then(|hash| blobs.get(hash)).copied();
+            if size.is_none_or(|size| size == 0) || props.get("contentType").and_then(Value::as_str).is_none_or(str::is_empty) {
+                return Err(kdm_err("invalid placement: media asset bytes or metadata are unavailable"));
             }
         } else if props.get("link").and_then(Value::as_str).is_none_or(str::is_empty) && missing.get(&media) != Some(&props) {
             // Imported missing images already have a saved representation; unrelated edits keep it.
-            return Err(kdm_err("invalid placement: media needs a blob or external link"));
+            return Err(kdm_err("invalid placement: media needs an asset or external link"));
         }
     }
     let held = held(tx)?;

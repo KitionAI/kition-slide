@@ -50,9 +50,11 @@ fn a_deck_opens_from_its_exported_replica_with_its_media() {
     assert!(before.as_array().is_some_and(|shapes| shapes.len() >= 2), "{before}");
 
     let exported = kit.model("model.export", json!({ "documentId": file })).unwrap();
-    assert!(exported["blobs"].is_string(), "the picture travels with the changes: {exported}");
+    // The changes name the picture by its asset reference and carry none of its bytes (S4): the
+    // replica opened beside it reads them from the session that holds them.
+    assert!(exported.get("blobs").is_none(), "the changes carry no media bytes: {exported}");
     let opened = kit
-        .model("model.open", json!({ "name": "Deck.kslide", "snapshot": exported["changes"], "blobs": exported["blobs"] }))
+        .model("model.open", json!({ "name": "Deck.kslide", "snapshot": exported["changes"] }))
         .unwrap_or_else(|error| panic!("model.open: {}", error.message));
     let replica = opened["documentId"].as_str().unwrap().to_owned();
     assert_ne!(replica, file);

@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use kition_kit::kdm::{KdmError, ObjectId, Replica, TextRun};
-use kition_kit::session::{BlobRef, BlobSource};
+use kition_kit::session::BlobSource;
 use kition_slide_model::table::{Cell, Row};
 use kition_slide_model::text::{ListStyle, Paragraph, TextBody};
 use kition_slide_model::{
@@ -291,8 +291,9 @@ pub(crate) fn read_with(
     Ok((p, r.ids, media_cache, missing))
 }
 
-/// One media item, its bytes from `cache` or `blobs` (kept in `out`); a blob `blobs` does not hold
-/// yet reads as empty and is listed in `missing`, so the next read takes it.
+/// One media item, its bytes from `cache` or `blobs` (kept in `out`) by the hash its asset
+/// reference names; bytes `blobs` does not hold yet read as empty and are listed in `missing`, so
+/// the next read takes them.
 pub(crate) fn read_media(
     replica: &Replica,
     object: &ObjectId,
@@ -303,21 +304,21 @@ pub(crate) fn read_media(
     missing: &mut BTreeSet<String>,
 ) -> KdmResult<MediaItem> {
     let props: MediaProps = from(replica.get(object, "props")?)?;
-    let data = match replica.get(object, "blob")? {
-        Value::Null => Arc::new(Vec::new()),
-        blob => {
-            let blob: BlobRef = serde_json::from_value(blob).map_err(kdm_err)?;
-            match cache.get(&blob.hash).cloned().or_else(|| blobs.get(&blob.hash).map(|bytes| Arc::new(bytes.to_vec()))) {
-                Some(data) => {
-                    out.insert(blob.hash, data.clone());
-                    data
-                }
-                None => {
-                    missing.insert(blob.hash);
-                    Arc::new(Vec::new())
-                }
+    // The bytes the asset reference names, from the session's store; an asset the editor has not
+    // handed over yet (it reads it from the host) reads as empty and is listed in `missing`.
+    let reference = replica.get(object, "blob")?;
+    let data = match reference.as_str().and_then(crate::asset::asset_hash_of).map(str::to_owned) {
+        None => Arc::new(Vec::new()),
+        Some(hash) => match cache.get(&hash).cloned().or_else(|| blobs.get(&hash).map(|bytes| Arc::new(bytes.to_vec()))) {
+            Some(data) => {
+                out.insert(hash, data.clone());
+                data
             }
-        }
+            None => {
+                missing.insert(hash);
+                Arc::new(Vec::new())
+            }
+        },
     };
     Ok(MediaItem { id, name: props.name, content_type: props.content_type, data, link: props.link })
 }

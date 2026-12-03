@@ -7,6 +7,7 @@ import { focusEditor } from '../focus'
 import { ColorGrid, ColorPicker, CommandButton, RibbonMenu } from './common'
 import { ShapesMenu } from './ShapeGallery'
 import { selectEmptyPlaceholder } from '../pictureTarget'
+import { keptForInsert } from '../hostAssets'
 import { ArrangeMenu } from './ArrangeMenu'
 
 /** The font sizes the size lists offer, in points. */
@@ -30,7 +31,10 @@ export function usePicturePick() {
       const path = await host.pick('picture', PICTURES)
       if (!path) return null
       const { bytes } = await host.files.read(path)
-      return { data: base64(bytes), name: path.split('/').pop() }
+      const name = path.split('/').pop()
+      // Kept in the host's asset store first; a host that keeps none takes no picture (assets.ts).
+      if (!(await keptForInsert(host, bytes, name, t))) return null
+      return { data: base64(bytes), name }
     } catch (error) {
       toast('error', t('commandFailed'), error instanceof Error ? error.message : String(error))
       return null

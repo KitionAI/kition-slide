@@ -2,7 +2,7 @@
 //! comment threads (`comment.create`) and where it marks them again (`comment.place`), through
 //! slide reorders, shape moves, deletions, undo, and another person's replica.
 
-use kition_slide_engine::{Session, Version};
+use kition_slide_engine::Session;
 use serde_json::{Value, json};
 
 /// Three blank slides; the second holds a rectangle with text and an ellipse, and is current.
@@ -142,7 +142,7 @@ fn another_persons_replica_places_the_same_anchor() {
     let anchor = a.execute("comment.anchor", &json!({})).unwrap();
 
     let mut b = Session::new();
-    let blobs = a.blobs_since(&Version::empty()).unwrap();
+    let blobs = a.blobs().unwrap();
     b.open_snapshot(&a.snapshot().unwrap(), blobs).unwrap();
     b.execute("slide.move", &json!({"from": 1, "to": 0})).unwrap();
     let at = place(&mut b, &anchor);

@@ -21,8 +21,10 @@
 //!   (`children` list), a table's grid (a `Table` object: `cols`/`rows` lists, and a `cells` map
 //!   keyed `"<rowObjectId>:<colObjectId>"`, so a row or column insert adds one object and never
 //!   shifts other cells), a chart (a `Chart` object: one `parts` map entry per member,
-//!   `src/charts.rs`) and media bytes (a `Media` object's `blob`, content-addressed through
-//!   [`BlobSink`]/[`BlobSource`]);
+//!   `src/charts.rs`) and media (a `Media` object: pictures, sound, video, embedded fonts and
+//!   package parts kept verbatim, its `asset` a reference to the host's asset,
+//!   `kition-asset:<sha256>` ([`asset`]), the bytes kept by hash in the session only
+//!   ([`BlobSink`]/[`BlobSource`]));
 //! - sections and custom shows are `Section` and `CustomShow` objects listed by the slide file,
 //!   each a `name` and a `slides` map with one entry per member slide (`src/members.rs`), so a
 //!   draft's membership change merges per slide;
@@ -66,6 +68,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+pub mod asset;
 mod blob_gc;
 mod charts;
 mod comments;
@@ -124,6 +127,18 @@ pub(crate) fn kdm_err(error: impl std::fmt::Display) -> KdmError {
 
 /// Media bytes the view already holds, by blob hash, so a reload does not copy them again.
 pub(crate) type MediaCache = HashMap<String, Arc<Vec<u8>>>;
+
+/// The media bytes a slide file holds, by hash: what a file brings of the assets its replica
+/// names.
+pub fn document_blobs(slide_file: &SlideFile) -> kition_kit::session::MemoryBlobs {
+    let mut out = kition_kit::session::MemoryBlobs::default();
+    for media in &slide_file.media {
+        if !media.data.is_empty() {
+            out.0.entry(kition_kit::session::sha256_hex(&media.data)).or_insert_with(|| Arc::from(media.data.as_slice()));
+        }
+    }
+    out
+}
 
 /// A file's slide, as [`KitModel::import`] reads it: `.kslide` or `.pptx`
 /// (by content, else by `name`'s extension), with duplicate ids renumbered (a replica needs every
@@ -205,6 +220,11 @@ impl SlideModel {
         }
         self.known.renumber(renumbered);
         self.reload(replica, blobs)
+    }
+
+    /// The hashes of the media the view read as empty because the store lacked their bytes.
+    pub fn missing_assets(&self) -> Vec<String> {
+        self.missing.iter().cloned().collect()
     }
 
     /// Whether `blobs` now holds a media blob the view read as empty: the view needs a reload.

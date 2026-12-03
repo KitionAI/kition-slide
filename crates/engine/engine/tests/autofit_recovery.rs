@@ -1,7 +1,7 @@
 //! A shrink-on-overflow fit stays current through duplication, so a recovered replica has nothing
 //! to repair.
 
-use kition_slide_engine::{Session, Version};
+use kition_slide_engine::Session;
 use serde_json::json;
 
 #[test]
@@ -19,7 +19,7 @@ fn duplicated_placeholder_has_a_current_fit_before_crash_recovery() {
     let before = original.state_hash().unwrap();
     let version = original.version().unwrap();
     let mut recovered = Session::new();
-    recovered.open_snapshot(&original.snapshot().unwrap(), original.blobs_since(&Version::empty()).unwrap()).unwrap();
+    recovered.open_snapshot(&original.snapshot().unwrap(), original.blobs().unwrap()).unwrap();
     assert_eq!(recovered.state_hash().unwrap(), before, "recovery must not discover an invalid fit left by duplication");
     assert_eq!(recovered.version().unwrap(), version);
 }

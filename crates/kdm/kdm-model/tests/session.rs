@@ -1,6 +1,7 @@
 //! `SlideSession`: the engine bridge's replica: `Send`, record/undo/redo and
-//! the exchange with a peer, media blobs shipped through `blobs_since`, and garbage-collected once
-//! no reachable undo step needs them.
+//! the exchange with a peer, media as references to the host's assets (a change carries no bytes;
+//! the bytes come from the host's store), kept in the session until no reachable undo step needs
+//! them.
 
 mod common;
 
@@ -8,13 +9,12 @@ use std::sync::Arc;
 
 use common::{canonical, person, slide_file};
 use kdm_model::SlideSession;
-use kition_kit::kdm::Version;
-use kition_kit::session::MemoryBlobs;
 use kition_slide_model::SlideFile;
 
 fn send(from: &SlideSession, to: &mut SlideSession) {
     let since = to.version();
-    to.add_blobs(&MemoryBlobs(from.blobs_since(&since).into_iter().collect())).unwrap();
+    // The host's asset store: the bytes `from` holds.
+    to.add_blobs(from.blobs()).unwrap();
     to.import_changes(&from.export_changes(&since).unwrap()).unwrap();
 }
 
@@ -38,7 +38,7 @@ fn a_session_is_send() {
 fn record_undo_redo_and_a_peer_agree() {
     let mut a = SlideSession::create(&slide_file()).unwrap();
     let snapshot = a.snapshot().unwrap();
-    let mut b = SlideSession::open_snapshot(&snapshot, MemoryBlobs(a.blobs_since(&Version::empty()).into_iter().collect())).unwrap();
+    let mut b = SlideSession::open_snapshot(&snapshot, a.blobs().clone()).unwrap();
     assert_eq!(canonical(a.slide_file()), canonical(b.slide_file()));
 
     let after = edited(&a, |p| Arc::make_mut(&mut p.slides[0]).name = "Renamed".into());
@@ -56,25 +56,32 @@ fn record_undo_redo_and_a_peer_agree() {
 }
 
 #[test]
-fn a_new_picture_ships_its_blob_and_only_that() {
+fn a_new_picture_is_a_reference_and_its_change_carries_no_bytes() {
     let mut a = SlideSession::create(&slide_file()).unwrap();
-    let mut b = SlideSession::open_snapshot(&a.snapshot().unwrap(), MemoryBlobs(a.blobs_since(&Version::empty()).into_iter().collect())).unwrap();
+    let mut b = SlideSession::open_snapshot(&a.snapshot().unwrap(), a.blobs().clone()).unwrap();
     let since = b.version();
     let after = edited(&a, |p| {
         p.add_media("image2.png", "image/png", vec![0x89, b'P', b'N', b'G', 9, 9, 9]);
     });
     a.record(&person("a"), &after).unwrap();
-    let blobs = a.blobs_since(&since);
-    assert_eq!(blobs.len(), 1, "only the new picture's bytes");
+    let changes = a.export_changes(&since).unwrap();
+    let hash = kition_kit::session::sha256_hex(&[0x89, b'P', b'N', b'G', 9, 9, 9]);
+    assert!(!changes.windows(7).any(|window| window == [0x89, b'P', b'N', b'G', 9, 9, 9]), "the change carries no bytes");
+    assert_eq!(a.assets().len(), 2, "the replica names both pictures");
+    assert!(a.assets().contains(&hash));
+    // Without the bytes the picture reads as empty and is wanted from the host.
+    b.import_changes(&changes).unwrap();
+    assert_eq!(b.missing_assets(), vec![hash.clone()]);
+    assert_eq!(picture_count(b.slide_file()), 1);
     send(&a, &mut b);
     assert_eq!(picture_count(b.slide_file()), 2);
-    assert!(a.blobs_since(&a.version()).is_empty(), "an up-to-date peer needs nothing");
+    assert!(b.missing_assets().is_empty());
 }
 
 #[test]
 fn a_picture_whose_blob_arrives_after_its_changes_shows_once_it_does() {
     let mut a = SlideSession::create(&slide_file()).unwrap();
-    let mut b = SlideSession::open_snapshot(&a.snapshot().unwrap(), MemoryBlobs(a.blobs_since(&Version::empty()).into_iter().collect())).unwrap();
+    let mut b = SlideSession::open_snapshot(&a.snapshot().unwrap(), a.blobs().clone()).unwrap();
     let since = b.version();
     let after = edited(&a, |p| {
         p.add_media("image2.png", "image/png", vec![0x89, b'P', b'N', b'G', 7, 7, 7]);
@@ -85,8 +92,8 @@ fn a_picture_whose_blob_arrives_after_its_changes_shows_once_it_does() {
     assert_eq!(a.state_hash().unwrap(), b.state_hash().unwrap());
     assert!(b.view_loaded());
     assert_eq!(picture_count(b.slide_file()), 1);
-    // Then the blob: the view reloads with it.
-    assert!(b.add_blobs(&MemoryBlobs(a.blobs_since(&since).into_iter().collect())).unwrap());
+    // Then the bytes from the host's store: the view reloads with them.
+    assert!(b.add_blobs(a.blobs()).unwrap());
     assert_eq!(picture_count(b.slide_file()), 2);
     assert_eq!(canonical(a.slide_file()), canonical(b.slide_file()));
 }

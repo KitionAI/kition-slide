@@ -204,7 +204,7 @@
     "Media": {
       "batchOps": { "*": { "direct": true } },
       "fields": {
-        "blob": { "kind": "blob", "optional": true },
+        "blob": { "kind": "string", "optional": true },
         "props": { "kind": "json", "optional": true }
       }
     },

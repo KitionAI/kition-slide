@@ -8,11 +8,13 @@
 //! (`crates/kition-kit/src/session/web.rs`), so Kition's host code is the same for every kit. The
 //! wasm bindings live in [`crate::web`].
 //!
-//! Slides embed media (pictures, audio, video) in the replica, so [`SlideDocument::blobs`],
-//! [`SlideDocument::add_blobs`] and [`SlideDocument::blobs_since`] move real content, encoded the
-//! same way Kition Photo's do: `(64-char ASCII-hex sha256, u64 LE length, bytes) * N`.
+//! A slide's changes carry no bytes: a picture, sound, video, embedded font or kept package part
+//! is a reference to an asset the host keeps (`kition-asset:<sha256>`, the kit asset standard), so
+//! the blob bundles of the SDK's contract (`blobs`, `blobsSince`, `addBlobs`) are always empty. The
+//! editor keeps the slide's assets in the host's store ([`SlideDocument::assets`],
+//! [`SlideDocument::asset_bytes`]) and hands the engine the bytes it lacks
+//! ([`SlideDocument::wanted_assets`], [`SlideDocument::add_asset`]).
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use kdm_model::SlideModel;
@@ -160,27 +162,92 @@ impl SlideDocument {
         result
     }
 
-    /// Every blob the slide's replica references or can still bring back, as one buffer a
-    /// peer feeds straight into [`SlideDocument::add_blobs`].
+    /// The blobs a change needs: none, an empty bundle. Media is a reference to an asset the host
+    /// keeps (`kition-asset:<sha256>`), and every replica reads the bytes by hash from the host
+    /// ([`SlideDocument::add_asset`]).
     pub fn blobs(&mut self) -> Result<Vec<u8>, String> {
-        let blobs = self.session.blobs().map_err(engine_error)?;
-        Ok(encode_blobs(&blobs))
+        Ok(Vec::new())
     }
 
-    /// Adds a peer's blobs (from their [`SlideDocument::blobs`]): kept until the next
-    /// [`SlideDocument::import_changes`], which a host calls right after.
+    /// Takes a peer's blobs: changes carry none, so only an empty bundle is accepted.
     pub fn add_blobs(&mut self, bytes: &[u8]) -> Result<(), String> {
-        let blobs = decode_blobs(bytes)?;
-        self.session.add_blobs(&blobs).map_err(engine_error)
+        check_no_blobs(bytes)
     }
 
-    /// The blobs the slide's replica has newly needed since `since` (empty bytes: every
-    /// blob the current state references), encoded the same way as [`SlideDocument::blobs`]: for
-    /// live sync, so one change ships only the blobs it needs rather than the whole store.
-    pub fn blobs_since(&mut self, since: &[u8]) -> Result<Vec<u8>, String> {
-        let since = if since.is_empty() { Version::empty() } else { Version::decode(since).map_err(engine_error)? };
-        let blobs = self.session.blobs_since(&since).map_err(engine_error)?;
-        Ok(encode_blobs(&blobs))
+    /// The blobs newly needed since `since`: none, an empty bundle (see [`SlideDocument::blobs`]).
+    pub fn blobs_since(&mut self, _since: &[u8]) -> Result<Vec<u8>, String> {
+        Ok(Vec::new())
+    }
+
+    /// Every asset the slide names, `[{"ref", "mime"}]` sorted by reference: its media (pictures,
+    /// sound, video, embedded fonts, kept package parts) as the replica names them
+    /// (`kition-asset:<sha256>`). The editor keeps each in the host's store (`asset.put`, with
+    /// [`SlideDocument::asset_bytes`]) so other replicas and later sessions read them from there.
+    pub fn assets(&self) -> Value {
+        let Some(state) = self.session.active() else { return Value::Array(Vec::new()) };
+        let mut cache = self.asset_hashes.borrow_mut();
+        let mut out = std::collections::BTreeMap::new();
+        let mut kept = Vec::new();
+        for media in state.doc.media.iter().filter(|media| !media.data.is_empty()) {
+            let hash = match cache.iter().find(|(held, _)| Arc::ptr_eq(held, &media.data)) {
+                Some((_, hash)) => hash.clone(),
+                None => kition_kit::session::sha256_hex(&media.data),
+            };
+            kept.push((media.data.clone(), hash.clone()));
+            let mime = if media.content_type.is_empty() { "application/octet-stream" } else { media.content_type.as_str() };
+            out.entry(kdm_model::asset::asset_ref(&hash)).or_insert_with(|| mime.to_owned());
+        }
+        *cache = kept;
+        Value::Array(out.into_iter().map(|(reference, mime)| json!({ "ref": reference, "mime": mime })).collect())
+    }
+
+    /// The bytes of the asset `reference` names, when the slide holds them (empty otherwise).
+    pub fn asset_bytes(&self, reference: &str) -> Vec<u8> {
+        let Some(hash) = kdm_model::asset::asset_hash_of(reference) else { return Vec::new() };
+        let Some(state) = self.session.active() else { return Vec::new() };
+        if let Some(bytes) = state.kdm().and_then(|kdm| kdm.blobs().0.get(hash)) {
+            return bytes.to_vec();
+        }
+        let cache = self.asset_hashes.borrow();
+        state
+            .doc
+            .media
+            .iter()
+            .filter(|media| !media.data.is_empty())
+            .find(|media| {
+                cache
+                    .iter()
+                    .find(|(held, _)| Arc::ptr_eq(held, &media.data))
+                    .map_or_else(|| kition_kit::session::sha256_hex(&media.data) == hash, |(_, known)| known == hash)
+            })
+            .map(|media| media.data.to_vec())
+            .unwrap_or_default()
+    }
+
+    /// The references of the assets the replica names whose bytes the engine was not given (media
+    /// a collaborator inserted, a slide opened from its replica alone): the editor reads them from
+    /// the host's store and hands them over ([`SlideDocument::add_asset`]).
+    pub fn wanted_assets(&self) -> Vec<String> {
+        self.session.wanted_assets().iter().map(|hash| kdm_model::asset::asset_ref(hash)).collect()
+    }
+
+    /// Gives the engine the bytes of the asset `reference` names, read from the host's store; not
+    /// an edit. Answers whether the slide now shows them (it was waiting for them). Bytes that do
+    /// not hash to the reference are refused.
+    pub fn add_asset(&mut self, reference: &str, bytes: &[u8]) -> Result<bool, String> {
+        let hash = kdm_model::asset::asset_hash_of(reference)
+            .ok_or_else(|| format!("invalid-params: {reference:?} is not a kition-asset:<sha256> reference"))?
+            .to_owned();
+        if kition_kit::session::sha256_hex(bytes) != hash {
+            return Err(format!("invalid-params: the bytes do not hash to {hash}"));
+        }
+        if !self.session.wanted_assets().contains(&hash) {
+            return Ok(false);
+        }
+        let mut blobs = MemoryBlobs::default();
+        blobs.0.insert(hash, Arc::from(bytes));
+        self.session.add_blobs(&blobs).map_err(engine_error)?;
+        Ok(true)
     }
 
     /// The replicated state, the replica made first if there is none yet.
@@ -325,7 +392,8 @@ impl ReplicaPort for SlideDocument {
 /// A session with the deck `snapshot` holds (and `bytes` on top, when given), saved to `name`.
 fn restore(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<Session, String> {
     crate::served_by_host();
-    let blobs = decode_blobs(blobs)?;
+    check_no_blobs(blobs)?;
+    let blobs = MemoryBlobs::default();
     let mut session = Session::new();
     session.open_with_replica(bytes, snapshot, blobs).map_err(engine_error)?;
     // The new slide is the active one, as after `open`, and is saved to `name`.
@@ -333,38 +401,9 @@ fn restore(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<Se
     Ok(session)
 }
 
-/// Encodes blobs for one wasm call's worth of blob transfer
-/// ([`SlideDocument::blobs`]/[`SlideDocument::add_blobs`]): `(64-byte ASCII-hex hash, u64 LE
-/// length, bytes) * N`. Every hash the KDM model produces is a 64-char hex SHA-256, so the hash
-/// field needs no length prefix of its own.
-fn encode_blobs(blobs: &MemoryBlobs) -> Vec<u8> {
-    let mut out = Vec::new();
-    for (hash, data) in &blobs.0 {
-        out.extend_from_slice(hash.as_bytes());
-        out.extend_from_slice(&(data.len() as u64).to_le_bytes());
-        out.extend_from_slice(data);
-    }
-    out
-}
-
-/// Reverses [`encode_blobs`]; truncated or malformed input is an error, never a panic.
-fn decode_blobs(bytes: &[u8]) -> Result<MemoryBlobs, String> {
-    let mut map = HashMap::new();
-    let mut i = 0usize;
-    while i < bytes.len() {
-        let hash_end = i.checked_add(64).ok_or("blob bundle: overflow")?;
-        let hash = bytes.get(i..hash_end).ok_or("truncated blob bundle: hash")?;
-        let hash = std::str::from_utf8(hash).map_err(|_| "blob bundle: hash is not ASCII".to_owned())?.to_owned();
-        let len_end = hash_end.checked_add(8).ok_or("blob bundle: overflow")?;
-        let len_bytes: [u8; 8] =
-            bytes.get(hash_end..len_end).ok_or("truncated blob bundle: length")?.try_into().map_err(|_| "blob bundle: length".to_owned())?;
-        let len = usize::try_from(u64::from_le_bytes(len_bytes)).map_err(|_| "blob bundle: length too large".to_owned())?;
-        let data_end = len_end.checked_add(len).ok_or("blob bundle: overflow")?;
-        let data = bytes.get(len_end..data_end).ok_or("truncated blob bundle: data")?;
-        map.insert(hash, Arc::from(data));
-        i = data_end;
-    }
-    Ok(MemoryBlobs(map))
+/// A slide's changes carry no blobs: an empty bundle is fine, anything else is refused.
+fn check_no_blobs(blobs: &[u8]) -> Result<(), String> {
+    if blobs.is_empty() { Ok(()) } else { Err("a slide's changes carry no blobs (media are the host's assets); the bundle must be empty".into()) }
 }
 
 #[cfg(test)]
@@ -887,25 +926,15 @@ mod tests {
         assert!(doc.model_reply("not json").is_err());
     }
 
+    /// Changes carry no blobs: the bundles are empty, and a bundle with bytes is refused.
     #[test]
-    fn blobs_round_trip_through_encode_and_decode() {
-        let mut a = MemoryBlobs::default();
-        a.0.insert("a".repeat(64), Arc::from(b"hello".as_slice()));
-        a.0.insert("b".repeat(64), Arc::from(b"".as_slice()));
-        let bytes = encode_blobs(&a);
-        let b = decode_blobs(&bytes).unwrap();
-        assert_eq!(b.0.len(), 2);
-        assert_eq!(b.0.get(&"a".repeat(64)).map(|v| v.as_ref()), Some(b"hello".as_ref()));
-        assert_eq!(b.0.get(&"b".repeat(64)).map(|v| v.as_ref()), Some(b"".as_ref()));
-    }
-
-    #[test]
-    fn decode_blobs_rejects_truncated_input_without_panicking() {
-        assert!(decode_blobs(&[1, 2, 3]).is_err());
-        assert!(decode_blobs(&"a".repeat(64).into_bytes()).is_err(), "hash with no length");
-        let mut malformed = "a".repeat(64).into_bytes();
-        malformed.extend_from_slice(&u64::MAX.to_le_bytes());
-        assert!(decode_blobs(&malformed).is_err(), "a length claiming more data than exists");
+    fn the_blob_bundles_are_empty_and_bytes_are_refused() {
+        let mut a = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
+        extra_edit(&mut a);
+        assert!(a.blobs().unwrap().is_empty());
+        assert!(a.blobs_since(&[]).unwrap().is_empty());
+        assert!(a.add_blobs(&[]).is_ok());
+        assert!(a.add_blobs(&[1, 2, 3]).is_err());
     }
 
     /// A `.kslide` saved with its replica reopens as that replica: same version, same

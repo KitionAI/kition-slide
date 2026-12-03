@@ -31,15 +31,15 @@ fn peer(a: &mut Session) -> Session {
     let mut b = Session::new();
     b.prefs.snap_to_grid = false;
     b.prefs.smart_guides = false;
-    let blobs = a.blobs_since(&Version::empty()).unwrap();
+    let blobs = a.blobs().unwrap();
     b.open_snapshot(&a.snapshot().unwrap(), blobs).unwrap();
     b
 }
 
-/// Sends `from`'s changes (and the blobs they need) that `to` lacks.
+/// Sends `from`'s changes that `to` lacks, with the bytes `from` holds (the host's asset store).
 fn send(from: &mut Session, to: &mut Session) {
     let since = to.version().unwrap();
-    let blobs = from.blobs_since(&since).unwrap();
+    let blobs = from.blobs().unwrap();
     to.add_blobs(&blobs).unwrap();
     let bytes = from.export_changes(&since).unwrap();
     to.import_changes(&bytes).unwrap();
@@ -642,7 +642,7 @@ fn two_sessions_that_open_the_same_kslide_save_it_unchanged_byte_for_byte() {
     // Opened with the replica stored with that file (every reopen in Kition Desktop): the same
     // file again, with the file's slide, shape, layout, master and media ids.
     let snapshot = a.snapshot().unwrap();
-    let blobs = a.blobs_since(&Version::empty()).unwrap();
+    let blobs = a.blobs().unwrap();
     let mut kept = Session::new();
     kept.open_with_replica(&original, &snapshot, blobs).unwrap();
     let again = saved(&mut kept);
@@ -656,7 +656,7 @@ fn two_sessions_that_open_the_same_kslide_save_it_unchanged_byte_for_byte() {
 
     // Its edits still reach a peer of that replica.
     let mut peer = Session::new();
-    peer.open_snapshot(&snapshot, a.blobs_since(&Version::empty()).unwrap()).unwrap();
+    peer.open_snapshot(&snapshot, a.blobs().unwrap()).unwrap();
     kept.execute("slide.rename", &json!({"name": "Renamed"})).unwrap();
     kept.execute("shape.insert", &json!({"preset": "rect", "rect": [500, 300, 80, 60], "text": "C"})).unwrap();
     send(&mut kept, &mut peer);
@@ -667,7 +667,7 @@ fn two_sessions_that_open_the_same_kslide_save_it_unchanged_byte_for_byte() {
 fn a_file_newer_than_its_stored_replica_wins_on_open() {
     let mut a = new_session();
     let snapshot = a.snapshot().unwrap();
-    let blobs = a.blobs_since(&Version::empty()).unwrap();
+    let blobs = a.blobs().unwrap();
     let doc_id = a.doc_id().unwrap();
     a.execute("slide.rename", &json!({"name": "Newer"})).unwrap();
     let file = a.execute("file.saveBytes", &json!({})).unwrap();

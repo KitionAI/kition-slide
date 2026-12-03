@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use kdm_model::kition_kit::kdm::UndoScope;
-use kition_slide_engine::{Origin, Session, Version};
+use kition_slide_engine::{Origin, Session};
 use kition_slide_model::{
     Shape,
     resolve::{self, Ctx},
@@ -73,7 +73,7 @@ fn a_merged_draft_turning_shrink_on_for_text_resized_meanwhile_is_reflowed_in_it
     // The draft (an agent's, at this version) turns shrink on: it fits there at full size.
     let base = a.version().unwrap();
     let mut draft = Session::new();
-    draft.open_snapshot(&a.snapshot().unwrap(), a.blobs_since(&Version::empty()).unwrap()).unwrap();
+    draft.open_snapshot(&a.snapshot().unwrap(), a.blobs().unwrap()).unwrap();
     let draft_id = last_shape(&draft).id.0;
     draft.execute("format.autofit", &json!({"mode": "shrink", "ids": [draft_id]})).unwrap();
     assert_eq!(scale(&last_shape(&draft)), Some(1.0), "the draft's fit, for the box it saw");
@@ -102,7 +102,7 @@ fn a_merged_draft_turning_shrink_on_for_text_resized_meanwhile_is_reflowed_in_it
     // Settled: reopening the replica writes nothing.
     let version = a.version().unwrap();
     let mut reopened = Session::new();
-    reopened.open_snapshot(&a.snapshot().unwrap(), a.blobs_since(&Version::empty()).unwrap()).unwrap();
+    reopened.open_snapshot(&a.snapshot().unwrap(), a.blobs().unwrap()).unwrap();
     assert_eq!(reopened.version().unwrap(), version, "reopening wrote a repair");
     assert_eq!(reopened.state_hash().unwrap(), merged_hash);
     // The fit is the one the file stores.

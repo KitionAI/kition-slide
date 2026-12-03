@@ -550,8 +550,8 @@ fn comment_creations_require_an_anchor_on_the_named_slide() {
 fn media_creations_require_available_part_bytes() {
     let mut doc = SlideDocument::open(NAME, &mixed()).unwrap();
     let before = state(&mut doc).unwrap();
-    let mut blob = before["objects"].as_object().unwrap().values().find(|v| v["$type"] == "Media" && !v["blob"].is_null()).unwrap()["blob"].clone();
-    blob["hash"] = json!("sha256:0000000000000000000000000000000000000000000000000000000000000000");
+    // A reference to an asset whose bytes the engine was never given.
+    let blob = json!("kition-asset:0000000000000000000000000000000000000000000000000000000000000000");
     let result = Exchange::new().batch(
         &mut doc,
         &json!({"ops": [{"op": "create", "type": "Media", "in": "slide-file.media", "fields": {

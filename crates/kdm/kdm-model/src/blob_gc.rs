@@ -46,13 +46,15 @@ pub(crate) struct BlobIndex {
     pending: HashSet<String>,
 }
 
-/// Every `{"hash": …, "mime": …}` (a blob reference) inside `value`.
+/// The hash of every asset reference (`kition-asset:<sha256>`) inside `value`.
 fn collect(value: &Value, out: &mut Vec<String>) {
     match value {
-        Value::Object(map) => {
-            if let (Some(Value::String(hash)), Some(Value::String(_))) = (map.get("hash"), map.get("mime")) {
-                out.push(hash.clone());
+        Value::String(reference) => {
+            if let Some(hash) = crate::asset::asset_hash_of(reference) {
+                out.push(hash.to_owned());
             }
+        }
+        Value::Object(map) => {
             for item in map.values() {
                 collect(item, out);
             }
@@ -62,8 +64,8 @@ fn collect(value: &Value, out: &mut Vec<String>) {
     }
 }
 
-/// The blobs object `id` references (none if it no longer exists): a `Media` object's `blob`,
-/// the only blob field of `kit.slide`'s schema.
+/// The assets object `id` references (none if it no longer exists): a `Media` object's `blob` (a
+/// `kition-asset:` reference), the only asset field of `kit.slide`'s schema.
 fn object_blobs(replica: &Replica, id: &ObjectId) -> Vec<String> {
     let mut out = Vec::new();
     if replica.exists(id)

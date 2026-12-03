@@ -806,12 +806,15 @@ impl Session {
         self.active_kdm(false)?.export_changes(since).map_err(kdm_error)
     }
 
-    /// Every blob the active document's replica references or can still bring back.
+    /// The media bytes the active document's session holds by hash (the host's assets, handed
+    /// over by the editor or read from a file), for the assets its replica references or an undo,
+    /// redo or pending import can still need.
     pub fn blobs(&mut self) -> Result<MemoryBlobs> {
         Ok(self.active_kdm(false)?.blobs().clone())
     }
 
-    /// Adds a peer's blobs (before importing its changes): kept until the next import.
+    /// Adds asset bytes by hash, read from the host's asset store: media a collaborator inserted
+    /// (its change carried only the reference) is shown once its bytes arrive.
     pub fn add_blobs(&mut self, blobs: &MemoryBlobs) -> Result<()> {
         if self.active_kdm(false)?.add_blobs(blobs).map_err(kdm_error)? {
             // Media that arrived after its changes: the document takes the reloaded view.
@@ -820,10 +823,17 @@ impl Session {
         Ok(())
     }
 
-    /// The blobs a peer at `since` needs (`Version::empty()`: every blob the current state
-    /// references), so a live change ships only its own media.
-    pub fn blobs_since(&mut self, since: &Version) -> Result<MemoryBlobs> {
-        Ok(MemoryBlobs(self.active_kdm(false)?.blobs_since(since).into_iter().collect()))
+    /// The hashes of the assets the active document's replica references whose bytes the engine
+    /// was not given (the editor reads them from the host); empty without a replica (a file's
+    /// bytes are the document's own).
+    pub fn wanted_assets(&self) -> Vec<String> {
+        self.kdm().map(SlideSession::missing_assets).unwrap_or_default()
+    }
+
+    /// The hashes of the assets the active document's replica references; empty without a
+    /// replica.
+    pub fn replica_assets(&self) -> Vec<String> {
+        self.kdm().map(SlideSession::assets).unwrap_or_default()
     }
 
     /// Imports changes made on this document's line (an agent's object-model batch, stored
@@ -1064,6 +1074,13 @@ impl Session {
     /// clean either way.
     pub fn open_with_replica(&mut self, file: &[u8], snapshot: &[u8], blobs: MemoryBlobs) -> Result<usize> {
         let loaded = if file.is_empty() { None } else { Some(kdm_model::decode("", file).map_err(kdm_error)?) };
+        // The file brings the bytes of the assets its replica names (its media).
+        let mut blobs = blobs;
+        if let Some(slide_file) = &loaded {
+            for (hash, bytes) in kdm_model::document_blobs(slide_file).0 {
+                blobs.0.entry(hash).or_insert(bytes);
+            }
+        }
         let index = self.open_snapshot(snapshot, blobs)?;
         let st = self.doc_mut()?;
         if let Some(mut slide_file) = loaded {

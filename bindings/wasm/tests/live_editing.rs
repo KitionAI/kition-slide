@@ -43,22 +43,42 @@ fn start(docs: &mut [SlideDocument], seq: u64) {
     }
 }
 
+/// The assets `doc` names with their bytes, as its editor keeps them in the host's store.
+fn host_store(doc: &SlideDocument) -> std::collections::BTreeMap<String, Vec<u8>> {
+    doc.assets()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|asset| asset["ref"].as_str().unwrap().to_owned())
+        .map(|reference| {
+            let bytes = doc.asset_bytes(&reference);
+            (reference, bytes)
+        })
+        .collect()
+}
+
 /// `who` submits what it has pending; the host accepts it at the next sequence, acknowledges it to
-/// its author and sends the same bytes to everyone else, in order.
+/// its author and sends the same bytes to everyone else, in order. A batch carries no media bytes:
+/// each receiver's editor reads the assets its engine wants from the host's store.
 fn submit(docs: &mut [SlideDocument], who: usize, seq: &mut u64) {
     let changes = read(&mut docs[who], LiveRequest::Export);
     if changes.is_empty() {
         return;
     }
-    let blobs = docs[who].blobs().unwrap();
+    assert!(docs[who].blobs().unwrap().is_empty(), "a batch carries no media bytes");
+    let store = host_store(&docs[who]);
     *seq += 1;
     for (index, doc) in docs.iter_mut().enumerate() {
         if index == who {
             write(doc, LiveRequest::Accept(*seq, changes.clone()));
         } else {
-            doc.add_blobs(&blobs).unwrap();
             let receive = kition_kit::session::__live_receive(&*doc, *seq, &changes);
             write(doc, receive);
+            for reference in doc.wanted_assets() {
+                if let Some(bytes) = store.get(&reference) {
+                    doc.add_asset(&reference, bytes).unwrap();
+                }
+            }
         }
     }
 }

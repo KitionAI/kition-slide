@@ -42,24 +42,15 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, under: &mu
     Ok(())
 }
 
-/// Compare retained bytes in bounded chunks. Missing bytes cannot establish a negative match.
-fn matched(blob: &Value, desired: &[u8], history: &dyn kition_kit::HistoricalBlobs) -> Option<bool> {
-    let size = usize::try_from(blob.get("size")?.as_u64()?).ok()?;
-    let hash = blob.get("hash")?.as_str()?;
-    if size != desired.len() {
-        return Some(false);
-    }
-    for (chunk, want) in desired.chunks(1 << 20).enumerate() {
-        let offset = chunk.checked_mul(1 << 20)?;
-        let read = history.read(hash, offset, want.len()).ok()?;
-        if read.len() != want.len() {
-            return None;
-        }
-        if read != want {
-            return Some(false);
-        }
-    }
-    Some(true)
+/// Whether `desired` are the bytes a media item's `blob` named: its hash decides (an asset
+/// reference, `kition-asset:<sha256>`, or a basis value's `{hash}`). No hash cannot establish a
+/// match either way.
+fn matched(blob: &Value, desired: &[u8]) -> Option<bool> {
+    let hash = match blob {
+        Value::String(reference) => kdm_model::asset::asset_hash_of(reference)?,
+        _ => blob.get("hash")?.as_str()?,
+    };
+    Some(kition_kit::session::sha256_hex(desired) == hash)
 }
 
 pub(super) fn covered(
@@ -67,7 +58,7 @@ pub(super) fn covered(
     command: &str,
     params: &Value,
     objects: &[kition_kit::CoveredAsk],
-    history: &dyn kition_kit::HistoricalBlobs,
+    _history: &dyn kition_kit::HistoricalBlobs,
 ) -> Result<Option<kition_kit::CoveredAt>, String> {
     let Some(desired) = bytes(command, params)? else { return doc.covered(command, params, objects) };
     let Some(state) = doc.session.active() else { return Ok(None) };
@@ -99,7 +90,7 @@ pub(super) fn covered(
         } else if object.unknown.iter().any(|field| field == "blob" || field.starts_with("blob.")) {
             None
         } else if let Some(blob) = object.before.get("blob") {
-            matched(blob, &desired, history)
+            matched(blob, &desired)
         } else {
             present.map(|bytes| *bytes == desired)
         };

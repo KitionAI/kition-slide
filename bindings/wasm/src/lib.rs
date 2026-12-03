@@ -222,6 +222,9 @@ pub struct SlideDocument {
     premise_plan: bool,
     /// A live batch's available parts, refreshed between its command and model operations.
     batch_media: RefCell<Weak<Mutex<BatchMedia>>>,
+    /// The hashes of the media bytes the slide held when [`SlideDocument::assets`] last looked,
+    /// so unchanged media is not hashed again.
+    asset_hashes: RefCell<Vec<(Arc<Vec<u8>>, String)>>,
     /// The slide a gesture started on; it stays the target until the gesture ends.
     gesture_slide: Option<usize>,
     /// Pointer position (canvas points) for the overlays' hover state.
@@ -435,6 +438,7 @@ impl SlideDocument {
             content_revision: RefCell::default(),
             premise_plan: false,
             batch_media: RefCell::new(Weak::new()),
+            asset_hashes: RefCell::new(Vec::new()),
             gesture_slide: None,
             zoom: 1.0,
             cache: RefCell::new(HashMap::new()),
@@ -830,7 +834,7 @@ impl SlideDocument {
             let replica = session.replica();
             media.existing = kdm_model::stored_objects(replica);
             for id in replica.objects_of_type("Media") {
-                if replica.get(&id, "blob").is_ok_and(|blob| blob.is_null())
+                if replica.get(&id, "blob").is_ok_and(|asset| asset.is_null())
                     && let Ok(props) = replica.get(&id, "props")
                     && props.get("link").and_then(Value::as_str).is_none_or(str::is_empty)
                 {
@@ -2564,23 +2568,47 @@ pub mod web {
             self.0.execute_as(command, params, &origin).map(|value| value.to_string()).map_err(error)
         }
 
-        /// Every blob the replica references or can still bring back, for a peer's `addBlobs`.
+        /// The blobs a change needs: none (an empty bundle); media are the host's assets.
         pub fn blobs(&mut self) -> Result<Vec<u8>, JsError> {
             self.0.blobs().map_err(error)
         }
 
-        /// Adds a peer's blobs (from their `blobs()`): kept until the next `importChanges`.
+        /// Takes a peer's blobs: only an empty bundle (changes carry none).
         #[wasm_bindgen(js_name = addBlobs)]
         pub fn add_blobs(&mut self, bytes: &[u8]) -> Result<(), JsError> {
             self.0.add_blobs(bytes).map_err(error)
         }
 
-        /// The blobs newly needed since `since` (empty bytes: everything the current state
-        /// references), encoded like `blobs()`: for live sync, so a change ships only the blobs
-        /// it needs.
+        /// The blobs newly needed since `since`: none, an empty bundle.
         #[wasm_bindgen(js_name = blobsSince)]
         pub fn blobs_since(&mut self, since: &[u8]) -> Result<Vec<u8>, JsError> {
             self.0.blobs_since(since).map_err(error)
+        }
+
+        /// Every asset the slide names, as JSON `[{"ref", "mime"}]`: the editor keeps each in the
+        /// host's store.
+        pub fn assets(&self) -> String {
+            self.0.assets().to_string()
+        }
+
+        /// The bytes of the asset `reference` names, when the slide holds them (else empty).
+        #[wasm_bindgen(js_name = assetBytes)]
+        pub fn asset_bytes(&self, reference: &str) -> Vec<u8> {
+            self.0.asset_bytes(reference)
+        }
+
+        /// The references of the assets the slide shows whose bytes the engine was not given, as
+        /// JSON: the editor reads them from the host's store.
+        #[wasm_bindgen(js_name = wantedAssets)]
+        pub fn wanted_assets(&self) -> String {
+            serde_json::to_string(&self.0.wanted_assets()).unwrap_or_else(|_| "[]".into())
+        }
+
+        /// Gives the engine an asset's bytes read from the host's store; not an edit. Answers
+        /// whether what the slide shows changed.
+        #[wasm_bindgen(js_name = addAsset)]
+        pub fn add_asset(&mut self, reference: &str, bytes: &[u8]) -> Result<bool, JsError> {
+            self.0.add_asset(reference, bytes).map_err(error)
         }
 
         #[wasm_bindgen(js_name = kdmResets)]

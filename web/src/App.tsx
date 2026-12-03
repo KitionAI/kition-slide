@@ -53,6 +53,8 @@ import { useSystemClipboard } from './clipboard'
 import { SlideContextMenu, type OpenMenu } from './ContextMenu'
 import type { ContextTarget } from './contextMenus'
 import { PICTURE_FORMATS, exportsSeveralFiles } from './exportFiles'
+import { SlideAssets } from './assets'
+import { hostAssetStore } from './hostAssets'
 
 /**
  * The editor's panels and ribbon tabs, drawn again only when what they read changes: an engine
@@ -130,6 +132,26 @@ const ZOOM_CONTROL = { min: MIN_ZOOM, max: MAX_ZOOM, step: 'tens', testIds: { ou
 function Editor({ slides }: { slides: Slides }) {
   const { session, t, view } = slides
   const { doc, change, state } = session
+  // The slides' media in the host's asset store (assets.ts): kept there once, and the engine
+  // handed the bytes of what it shows and lacks, at open and after every change.
+  const assetStore = useMemo(() => hostAssetStore(slides.host), [slides.host])
+  const slideAssets = useMemo(
+    () =>
+      doc
+        ? new SlideAssets(assetStore, {
+            assets: async () => JSON.parse(await doc.invoke<string>('assets')) as Array<{ ref: string; mime: string }>,
+            bytes: (ref) => doc.invoke<Uint8Array>('assetBytes', ref),
+            wanted: async () => JSON.parse(await doc.invoke<string>('wantedAssets')) as string[],
+            give: (ref, bytes) => doc.invoke<boolean>('addAsset', ref, bytes),
+          })
+        : null,
+    [assetStore, doc],
+  )
+  const settleTool = session.tool
+  useEffect(() => {
+    // Bytes handed over change what the slides show: the editor takes the engine's new state.
+    if (slideAssets) void slideAssets.sync().then((took) => took && settleTool('tool', [], true))
+  }, [change.revision, slideAssets, settleTool])
   const canvas = useRef<KitCanvasHandle>(null)
   const canvasRegion = useRef<HTMLDivElement>(null)
   const viewMemory = useRef<RasterView | null>(null)

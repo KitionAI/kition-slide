@@ -198,14 +198,17 @@ try {
     const stored = window.devHost.history.replica('Sample.kslide')
     const module = await import('/engine/kition_slide_kit.js')
     await module.default()
-    const writer = module.SlideDocument.openWithReplica('Sample.kslide', new Uint8Array(), new Uint8Array(stored.snapshot), new Uint8Array(stored.blobs))
+    // A replica carries no media bytes (they are the host's assets): no blob bundle.
+    const writer = module.SlideDocument.openWithReplica('Sample.kslide', new Uint8Array(), new Uint8Array(stored.snapshot), new Uint8Array())
     writer.startLive(1n)
     window.seq = 1
     window.remote = async (command, params) => {
       writer.execute(command, JSON.stringify(params))
       const changes = writer.exportLive()
       if (!changes.byteLength) return
-      await connection.live.receive(++window.seq, changes.buffer, writer.blobs().buffer)
+      // A batch carries no media bytes, only references to the host's assets.
+      if (writer.blobs().byteLength) throw new Error('a batch carries media bytes')
+      await connection.live.receive(++window.seq, changes.buffer, new ArrayBuffer(0))
       writer.acceptLive(BigInt(window.seq), changes)
     }
   })

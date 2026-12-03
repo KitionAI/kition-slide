@@ -1,6 +1,7 @@
 //! Kition Slide's adapter for the kit suite's performance mode (`kition-convergence`'s `perf`): the
 //! slide driven as a host drives it, through `SlideDocument`'s commands and its contract 2
-//! members (`open_with_replica`, `export_changes`, `import_changes`, `snapshot`, blobs).
+//! members (`open_with_replica`, `export_changes`, `import_changes`, `snapshot`) and its assets
+//! (`assets`, `asset_bytes`, `wanted_assets`, `add_asset`).
 
 #![allow(dead_code)]
 
@@ -20,10 +21,10 @@ const EMOJI_GRIN: char = '\u{1F600}';
 
 pub struct SlideKit;
 
-/// One replica as a host holds it: the engine, and the host's blob store for the document. The
-/// engine keeps only the blobs its state references (and those handed to it until its next
-/// import), so a host hands its store to the engine before every import, as a replay of a local
-/// change log or a change that arrives before what it depends on needs blobs the engine dropped.
+/// One replica as a host holds it: the engine, and the host's asset store for the document. A
+/// change carries only references to assets (`kition-asset:<sha256>`), so a host keeps every
+/// asset the engine names in its store and hands the engine the ones it wants after every import
+/// or join, as an editor does with the host's `asset.put` and `asset.get`.
 pub struct Host {
     pub doc: SlideDocument,
     store: Blobs,
@@ -181,29 +182,29 @@ pub fn base64(bytes: &[u8]) -> String {
     out
 }
 
-/// `(64-char hex sha256, u64 LE length, bytes) * N`, as `blobs` and `add_blobs` move them.
-fn encode_blobs(blobs: &Blobs) -> Vec<u8> {
-    let mut out = Vec::new();
-    for (hash, data) in blobs {
-        out.extend_from_slice(hash.as_bytes());
-        out.extend_from_slice(&(data.len() as u64).to_le_bytes());
-        out.extend_from_slice(data);
+/// The assets the engine names, by hash, with their bytes: what an editor keeps in the host's store.
+fn own_assets(doc: &SlideDocument) -> Blobs {
+    let mut out = Blobs::new();
+    for asset in doc.assets().as_array().cloned().unwrap_or_default() {
+        let Some(reference) = asset["ref"].as_str() else { continue };
+        let Some(hash) = reference.strip_prefix("kition-asset:") else { continue };
+        let bytes = doc.asset_bytes(reference);
+        if !bytes.is_empty() {
+            out.insert(hash.to_owned(), bytes);
+        }
     }
     out
 }
 
-/// Reverses [`encode_blobs`].
-fn decode_blobs(bytes: &[u8]) -> Result<Blobs, String> {
-    let mut out = Blobs::new();
-    let mut at = 0;
-    while at < bytes.len() {
-        let hash = std::str::from_utf8(bytes.get(at..at + 64).ok_or("truncated blob hash")?).map_err(|e| e.to_string())?.to_owned();
-        let len = u64::from_le_bytes(bytes.get(at + 64..at + 72).ok_or("truncated blob length")?.try_into().map_err(|_| "length")?) as usize;
-        let data = bytes.get(at + 72..at + 72 + len).ok_or("truncated blob data")?.to_vec();
-        out.insert(hash, data);
-        at += 72 + len;
+/// Hands the engine the assets it wants from the host's store.
+fn hand_wanted(host: &mut Host) -> Result<(), String> {
+    for reference in host.doc.wanted_assets() {
+        let Some(hash) = reference.strip_prefix("kition-asset:") else { continue };
+        if let Some(bytes) = host.store.get(hash).cloned() {
+            host.doc.add_asset(&reference, &bytes)?;
+        }
     }
-    Ok(out)
+    Ok(())
 }
 
 impl KitAdapter for SlideKit {
@@ -230,14 +231,15 @@ impl KitAdapter for SlideKit {
     }
 
     fn join(&self, snapshot: &[u8], blobs: &Blobs) -> Result<Host, String> {
-        let encoded = encode_blobs(blobs);
-        let mut doc = SlideDocument::open_with_replica(NAME, &[], snapshot, &encoded)?;
+        let doc = SlideDocument::open_with_replica(NAME, &[], snapshot, &[])?;
         // `open_with_replica` falls back to a plain open; make sure the replica is the one given.
         if !doc.has_replica() {
             return Err("the snapshot did not open as a replica".into());
         }
-        doc.version()?;
-        Ok(Host { doc, store: blobs.clone() })
+        let mut host = Host { doc, store: blobs.clone() };
+        hand_wanted(&mut host)?;
+        host.doc.version()?;
+        Ok(host)
     }
 
     fn version(&self, doc: &mut Host) -> Result<Vec<u8>, String> {
@@ -249,11 +251,10 @@ impl KitAdapter for SlideKit {
     }
 
     fn import_changes(&self, doc: &mut Host, bytes: &[u8]) -> Result<(), String> {
-        let own = decode_blobs(&doc.doc.blobs()?)?;
+        let own = own_assets(&doc.doc);
         doc.store.extend(own);
-        let store = encode_blobs(&doc.store);
-        doc.doc.add_blobs(&store)?;
-        doc.doc.import_changes(bytes).map(|_| ())
+        doc.doc.import_changes(bytes)?;
+        hand_wanted(doc)
     }
 
     fn snapshot(&self, doc: &mut Host) -> Result<Vec<u8>, String> {
@@ -383,7 +384,7 @@ impl KitAdapter for SlideKit {
         let bytes = kition_convergence_b64_decode(saved["data"].as_str().ok_or("file.saveBytes gave no data")?)?;
         let slide_file = kdm_model::decode(NAME, &bytes).map_err(|e| e.to_string())?;
         let snapshot = doc.snapshot()?;
-        let blobs = decode_blobs(&doc.blobs()?)?;
+        let blobs = own_assets(&doc.doc);
         let mut memory = MemoryBlobs::default();
         for (hash, bytes) in blobs {
             memory.0.insert(hash, std::sync::Arc::from(bytes.as_slice()));
@@ -392,13 +393,17 @@ impl KitAdapter for SlideKit {
         if session.holds(&slide_file).map_err(|e| e.to_string())? { Ok(()) } else { Err("the engine's slide differs from its replica".into()) }
     }
 
+    /// The assets the replica names, as the host's store holds them.
     fn blobs(&self, doc: &mut Host) -> Result<Blobs, String> {
-        decode_blobs(&doc.blobs()?)
+        let mut out = doc.store.clone();
+        out.extend(own_assets(&doc.doc));
+        Ok(out)
     }
 
+    /// Assets read from another host's store: kept, and handed over where the engine wants them.
     fn add_blobs(&self, doc: &mut Host, blobs: &Blobs) -> Result<(), String> {
         doc.store.extend(blobs.clone());
-        doc.doc.add_blobs(&encode_blobs(blobs))
+        hand_wanted(doc)
     }
 
     fn export_file(&self, doc: &mut Host) -> Result<Option<Vec<u8>>, String> {

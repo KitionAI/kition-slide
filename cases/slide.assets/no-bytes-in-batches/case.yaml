@@ -1,0 +1,36 @@
+format: 1
+id: slide.assets/no-bytes-in-batches
+feature: slide.assets
+intent: >-
+  A picture inserted is a kition-asset:<sha256> reference in the replica; the changes carry the
+  reference and none of the picture's bytes, and the blob bundles are empty. A peer that takes the
+  changes lists the reference as wanted until the bytes are handed over from the host's store
+  (bytes that do not hash to the reference are refused), then shows the picture; saved as a .pptx,
+  the bytes go into ppt/media/. The editor keeps the slides' media in the host's store and hands the
+  engine the ones it lacks.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/assets.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: assets
+      filter: a_picture_is_a_reference_and_changes_carry_no_bytes
+  - cargo-test:
+      package: kdm-model
+      test: session
+      filter: a_new_picture_is_a_reference_and_its_change_carries_no_bytes
+  - exec:
+      cmd: [node, --test, web/src/assets.test.mjs]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+timeout_s: 120
+since: "2026-12-03"
