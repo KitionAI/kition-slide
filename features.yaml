@@ -217,6 +217,14 @@ features:
     gap: The headless kit cannot read assets from the host yet (kition-headless has no asset.get), so a deck opened headless from its replica alone shows only the media some session of its process holds; a pasted or dropped picture is kept in the host after it is inserted, and is not refused where the host keeps no assets; media playback reads the bytes from the engine (mediaData), not from the host (assetUrl).
     cases: [slide.assets/no-bytes-in-batches]
     since: "2026-12-03"
+  - id: slide.editor.view-state
+    title: "The slide shown and the zoom kept per person and device by the host (never in the file), put back when the slides open: a slide that is gone leaves the slide the file opens on"
+    dimension: [function]
+    priority: P1
+    status: has
+    paths: [web/src/slideView.ts, web/src/viewState.ts, web/src/App.tsx, web/src/slides.tsx, web/tests/view-state.mjs]
+    cases: [slide.editor.view-state/reopen]
+    since: "2026-12-03"
   - id: slide.platform.common
     title: "The commands every kit answers the same way (KitCommon 1.0): one file.export for every format, Save a Copy, Print, Properties, and the comment commands with one anchor structure"
     dimension: [platform, function]

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { KitCommentAnchor, KitShownThread } from '@kition/sdk/protocol'
-import { useKitEditorState, useKitSession, usePresence, useRemoteSelections, type HostConnection, type KitEngineInfo, type KitPresence, type KitModuleManifest, type PresenceRect, type Strings } from '@kition/sdk/editor'
+import { useKitEditorState, useKitSession, usePresence, useRemoteSelections, type HostConnection, type KitEngineInfo, type KitPresence, type KitViewState, type KitModuleManifest, type PresenceRect, type Strings } from '@kition/sdk/editor'
 import { useSlideView } from './useSlideView'
 import { canvasColor } from './backdrop'
 import { clipboardCommand } from './clipboard'
@@ -197,7 +197,9 @@ function useSlidesState(host: HostConnection, t: Strings) {
   const described = useMemo(steadyDescribe, [])
   // Live editing (Kit UI protocol `live-editing`): the SDK offers it once the engine is open; an
   // edit of what someone else may be editing takes its leases first (`./leases`).
-  const session = useSlideLeases(host, useKitSession(host, manifest, described, { agentLeaseScope }), t)
+  // The person's view (slide and zoom) as the host keeps it after each save (`./viewState`).
+  const keptView = useRef<(() => KitViewState | undefined) | null>(null)
+  const session = useSlideLeases(host, useKitSession(host, manifest, described, { agentLeaseScope, viewState: () => keptView.current?.() }), t)
   const editor = useKitEditorState(session, host, t, 'slides')
   const view = useSlideView()
   const { doc, change } = session
@@ -387,6 +389,7 @@ function useSlidesState(host: HostConnection, t: Strings) {
     commentPoint,
     remoteSelections,
     peers,
+    keptView,
   }
 }
 

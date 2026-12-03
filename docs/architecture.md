@@ -119,6 +119,16 @@ assets), and hands the engine the bytes of those it shows and lacks (`wantedAsse
 then `addAsset`). A file brings the bytes of its own media, and a `.pptx` is saved with them in
 `ppt/media/`.
 
+### The person's view
+
+With a host that keeps view states (capability `view-state`), the slide shown and the zoom
+(`{ v: 1, slide, index, zoom }`, `web/src/slideView.ts`) are read once the slides open and put
+back: the slide by its id (by its place when the state names no id), the zoom within the canvas's
+limits. A remembered slide that is gone leaves the slide the file opens on. The view is written
+when the slide changes, a second after the zoom rests, when the page goes away and after each save
+(`web/src/viewState.ts`); never into the file, and for a read-only person too. The engine's own
+`editorState` (selection, text being edited) is not a view state.
+
 ## Rendering and the show
 
 The renderer draws a slide to an RGBA pixmap on the CPU. The web editor shows the slide being

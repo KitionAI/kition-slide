@@ -1,0 +1,30 @@
+format: 1
+id: slide.editor.view-state/reopen
+feature: slide.editor.view-state
+intent: >-
+  Through the development host with view states kept (`?view-state=1`): the person shows the second
+  slide and zooms in; once the zoom rests the host keeps the slide (its id and place) and the zoom,
+  and the file is not changed by the view. Opened again, the editor shows that slide at that zoom;
+  a file without the remembered slide opens on its first slide. A person who may only read keeps a
+  view too.
+layer: gate
+source:
+  kind: synthetic
+  from: web/tests/view-state.mjs
+  license: Apache-2.0
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/slideView.test.mjs]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/view-state.mjs, chromium]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/view-state.mjs, webkit]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+tags: [browser]
+timeout_s: 300
+since: "2026-12-03"

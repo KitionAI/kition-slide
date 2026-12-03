@@ -55,6 +55,7 @@ import type { ContextTarget } from './contextMenus'
 import { PICTURE_FORMATS, exportsSeveralFiles } from './exportFiles'
 import { SlideAssets } from './assets'
 import { hostAssetStore } from './hostAssets'
+import { useSlideViewState } from './viewState'
 
 /**
  * The editor's panels and ribbon tabs, drawn again only when what they read changes: an engine
@@ -175,6 +176,10 @@ function Editor({ slides }: { slides: Slides }) {
   const zoomCanvas = useMemo(() => steppedCanvas(canvas, () => area.current), [])
   const keys = slideKeys(slides, zoomCanvas)
   const [zoom, setZoom] = useState(1)
+  // The person's view (the slide shown and the zoom), kept by the host and put back on open.
+  const go = useCallback((index: number) => slides.run('slide.go', { index }), [slides])
+  const keptView = useSlideViewState({ host: slides.host, doc, slides: slides.facts.slides, current: state?.current ?? 0, zoom, go, canvas })
+  slides.keptView.current = keptView.current
   const [tab, setTab] = useState('home')
   /** The last tab the person chose that is not a contextual one: where a contextual tab goes back to. */
   const ownTab = useRef('home')
