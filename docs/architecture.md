@@ -89,7 +89,13 @@ collide, objects collide by id.
 | Deck settings, sections | `{type: object, page: deck, id: deck#settings}` (`deck#sections`) | For the command |
 
 A refused edit does nothing: the press still selects, a drag ends where it began, nothing is
-written and the undo history stays; the host shows who holds it, in their colour. Other people's
+written and the undo history stays; the host shows who holds it, in their colour. A drag holds its
+leases from the press, and its release reconfirms each of them before it writes
+(`kitLeases().reconfirm`, through the same queue as the grants but never answered from them): a
+lease that expired while the connection was down and is held by someone else now, or a host that
+cannot be reached, drops the drag as Escape does and says so. An edit whose leases cannot be planned
+(the planning copy or the engine fails) is refused with a notice; it never runs unleased. The
+dispatch is `web/src/leaseDispatch.ts`, tested against a fake host (`leaseDispatch.test.mjs`). Other people's
 selections, carets, selected text and held shapes, and on a version from the history what each
 author changed, are drawn by the SDK's `CollaborationOverlay` from the engine's
 `collaborationPlaces` (`web/src/Collaboration.tsx`), over the canvas and never into the slides,

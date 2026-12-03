@@ -175,10 +175,10 @@ features:
     dimension: [collab, data-safety]
     priority: P1
     status: has
-    paths: [bindings/wasm/src/live.rs, crates/engine/engine/src/kdm_bridge.rs, crates/kdm/kdm-model/src/session.rs, crates/kdm/kdm-model/src/stored.rs, web/src/leases.ts, web/src/Collaboration.tsx, bindings/wasm/tests/live_editing.rs, bindings/wasm/tests/live_scopes.rs, web/tests/live-editing.mjs]
+    paths: [bindings/wasm/src/live.rs, crates/engine/engine/src/kdm_bridge.rs, crates/kdm/kdm-model/src/session.rs, crates/kdm/kdm-model/src/stored.rs, web/src/leases.ts, web/src/leaseDispatch.ts, web/src/leaseDispatch.test.mjs, web/src/Collaboration.tsx, bindings/wasm/tests/live_editing.rs, bindings/wasm/tests/live_scopes.rs, web/tests/live-editing.mjs]
     target: "Kit UI protocol sections 7 (live-editing), 7b and 7e; data model rules L1 to L9"
     gap: The development host has no ordering transport, so several writers are tested on engines driven directly and the editor with simulated peers and a second engine. A text box that resizes to fit its text rewrites its whole frame as one value when typing grows it, so a move another person makes at the same moment can be lost.
-    cases: [slide.collab.live/ordered-writers, slide.collab.live/peer-colours]
+    cases: [slide.collab.live/ordered-writers, slide.collab.live/peer-colours, slide.collab.live/lease-commit]
     since: "2026-12-02"
   - id: slide.collab.replica-merges-file
     title: "A presentation changed outside Kition keeps its history: the stored replica opens and the newer .kslide or .pptx is recorded onto it as one import change"

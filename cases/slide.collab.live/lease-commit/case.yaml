@@ -1,0 +1,25 @@
+format: 1
+id: slide.collab.live/lease-commit
+feature: slide.collab.live
+intent: >-
+  With a host that coordinates leases: a drag whose leases are still this session's commits at the
+  release; a drag whose lease expired and another person holds now, or whose host cannot be reached
+  at the release, is dropped as Escape drops it, writes nothing and tells the person (who holds it,
+  in their colour, or that nobody can be reached), and is never answered from the grant the press
+  took; an expired lease nobody took is asked for again and the drag commits; a command inside a
+  held gesture does not wait on itself. An edit whose leases the engine cannot plan (a command, a
+  press or a key) is refused with a notice and never runs unleased.
+layer: gate
+source:
+  kind: synthetic
+  from: web/src/leaseDispatch.test.mjs
+  license: Apache-2.0
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/leaseDispatch.test.mjs]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+since: "2026-12-03"

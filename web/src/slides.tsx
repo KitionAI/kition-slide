@@ -197,7 +197,7 @@ function useSlidesState(host: HostConnection, t: Strings) {
   const described = useMemo(steadyDescribe, [])
   // Live editing (Kit UI protocol `live-editing`): the SDK offers it once the engine is open; an
   // edit of what someone else may be editing takes its leases first (`./leases`).
-  const session = useSlideLeases(host, useKitSession(host, manifest, described, { agentLeaseScope }))
+  const session = useSlideLeases(host, useKitSession(host, manifest, described, { agentLeaseScope }), t)
   const editor = useKitEditorState(session, host, t, 'slides')
   const view = useSlideView()
   const { doc, change } = session
