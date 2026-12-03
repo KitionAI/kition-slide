@@ -120,7 +120,7 @@ fn moving_a_slide_is_one_list_move() {
 /// makes the second half a new paragraph; a merge keeps both objects, the second merged into the
 /// first behind a merge anchor (S10, owner 2026-12-03: as Doc does).
 #[test]
-fn a_paragraph_split_and_merge_store_only_the_paragraphs_text() {
+fn a_split_keeps_the_first_halfs_object_and_a_merge_keeps_both_behind_anchors() {
     let blobs = SharedBlobs::default();
     let mut before = slide_file();
     let index = before.slides[0].shapes.iter().position(|s| s.name == "A").unwrap_or_else(|| panic!("shape A"));

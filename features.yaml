@@ -485,7 +485,7 @@ features:
     dimension: [function]
     priority: P1
     status: has
-    paths: [web/src/App.tsx, web/src/ribbon/MoreCommands.tsx, web/src/ribbon/ContextTab.tsx, web/src/ribbon/HomeTab.tsx, web/tests/modes.mjs, web/tests/focus-escape.mjs]
+    paths: [web/src/App.tsx, web/src/ribbon/ContextTab.tsx, web/src/ribbon/HomeTab.tsx, web/tests/modes.mjs, web/tests/focus-escape.mjs]
     cases: [slide.editor.display-modes/mode-smoke, regressions/issue-focus-escape]
     since: "2026-11-17"
   - id: slide.editor.host-theme

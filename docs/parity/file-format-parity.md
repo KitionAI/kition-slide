@@ -47,7 +47,7 @@ PowerPoint opens and saves; Viewer = opens only).
 | Online video (YouTube embeds) | yes | no | Cloud feature |
 | Embedded OLE objects | yes | kept on round trip (opaque), not insertable or editable | `ShapeKind::Opaque` |
 | 3-D models (`.glb`) | yes | no | |
-| Embedded fonts | yes | no | `p:embeddedFontLst` ignored |
+| Embedded fonts | yes | kept on round trip (the font list and its font parts), not drawn with | `roundtrip.rs` `blip_extensions_and_embedded_fonts_survive` |
 
 ## PPTX coverage (PresentationML / DrawingML)
 
@@ -80,10 +80,10 @@ the round trip even though Kition Slide doesn't model it.
 | Transitions incl. p14/p15 (Vortex, Morph…) | all 48 | all 48 | `every_transition_kind_round_trips` |
 | Animations: timing tree, build paragraphs, triggers, motion paths | yes (flattened to the Animation Pane list) | yes (rebuilt) | `every_animation_effect_survives`; rewind lost |
 | Comments: legacy | yes | yes | |
-| Comments: modern threaded (`p188`) | yes | no (written as legacy) | Replies and resolved state lost |
+| Comments: modern threaded (`p188`) | yes | yes (modern when a thread has replies or a status, else legacy) | `comments.rs` `a_resolved_thread_is_written_as_modern_comments_and_round_trips`, `a_modern_comment_keeps_its_anchor_body_status_and_people` |
 | Unknown slide-level elements (`graphicFrame` OLE, extensions, `mc:AlternateContent`) | kept | kept | Rendered as a labelled placeholder with the preview picture when present |
-| Tags, custom XML, VBA and other parts Kition does not model | tags read; every other part the package or the presentation names, kept | written back byte for byte, with their own relationships | Not executed; a thumbnail and digital signatures are dropped (`kept_parts` tests) |
-| Embedded fonts | no | no | |
+| Tags, custom XML, VBA and other parts Kition does not model | tag lists read on every owner; every other part the package or the presentation names, kept | tag lists written (`ppt/tags/`); the other parts written back byte for byte, with their own relationships | Not executed; a thumbnail and digital signatures are dropped (`roundtrip.rs` `tag_lists_round_trip_on_every_owner`, `kept_parts` tests) |
+| Embedded fonts | yes (kept) | yes (kept) | Not drawn with (`blip_extensions_and_embedded_fonts_survive`) |
 | Encryption (password to open) | no | no | |
 
 ### What would move the PPTX number
@@ -91,5 +91,5 @@ the round trip even though Kition Slide doesn't model it.
 1. An owned corpus of real-world-shaped slides (corporate templates, smart graphics, chartex charts, EMF,
    embedded fonts, every transition and animation) in a corpus repo, with import → render → export
    → re-import checks in CI and a PowerPoint reference render for each (a maintainer runs PowerPoint).
-2. The round-trip losses above: threaded comments, media playback options, animation rewind.
+2. The round-trip losses above: media playback options, animation rewind.
 3. Remaining EMF/WMF record coverage and SVG rendering.

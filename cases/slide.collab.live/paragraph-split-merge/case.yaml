@@ -28,7 +28,7 @@ steps:
   - cargo-test:
       package: kdm-model
       test: write_changes
-      filter: a_paragraph_split_and_merge_store_only_the_paragraphs_text
+      filter: a_split_keeps_the_first_halfs_object_and_a_merge_keeps_both_behind_anchors
 expected:
   - actual: out:cargo-test
     compare: exit
