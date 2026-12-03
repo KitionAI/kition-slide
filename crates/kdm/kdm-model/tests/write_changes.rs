@@ -116,9 +116,9 @@ fn moving_a_slide_is_one_list_move() {
     // That it took exactly one `list_move` is `list::tests` (the list sync counts its operations).
 }
 
-/// A split keeps the larger half's object and makes the other half a new paragraph; a merge keeps
-/// one object and deletes the other. Every `text` field holds only its paragraph's own text (no
-/// anchor characters), and the body lists only the paragraphs the view shows.
+/// A split keeps the first half's object, with a split anchor where the second half began, and
+/// makes the second half a new paragraph; a merge keeps both objects, the second merged into the
+/// first behind a merge anchor (S10, owner 2026-12-03: as Doc does).
 #[test]
 fn a_paragraph_split_and_merge_store_only_the_paragraphs_text() {
     let blobs = SharedBlobs::default();
@@ -149,7 +149,7 @@ fn a_paragraph_split_and_merge_store_only_the_paragraphs_text() {
     replica.transact(&person("t"), |tx| write_changes(tx, &before, &split, &mut ids, &mut sink)).unwrap_or_else(|error| panic!("write: {error}"));
     let after_split = texts(&replica);
     assert_eq!(after_split.len(), 2, "the body lists the two paragraphs only");
-    assert_eq!(after_split[0], (original.clone(), "Hello big".to_owned()), "the larger half keeps the object");
+    assert_eq!(after_split[0], (original.clone(), "Hello big\u{fffc}".to_owned()), "the first half keeps the object and a split anchor");
     assert_eq!(after_split[1].1, " world");
     let second = after_split[1].0.clone();
     assert_eq!(ids.body(&owner).map(|b| b.paragraphs.clone()), Some(vec![original.clone(), second.clone()]));
@@ -157,6 +157,10 @@ fn a_paragraph_split_and_merge_store_only_the_paragraphs_text() {
     let mut merged = split.clone();
     Arc::make_mut(&mut merged.slides[0]).shapes[index].text = Some(TextBody::from_text("Hello big world"));
     replica.transact(&person("t"), |tx| write_changes(tx, &split, &merged, &mut ids, &mut sink)).unwrap_or_else(|error| panic!("write: {error}"));
-    assert_eq!(texts(&replica), [(original.clone(), "Hello big world".to_owned())], "one paragraph, its own text only");
-    assert!(!replica.objects_of_type("Paragraph").contains(&second), "the merged-away paragraph is deleted");
+    assert_eq!(
+        texts(&replica),
+        [(original.clone(), "Hello big\u{fffc}".to_owned()), (second.clone(), "\u{fffc} world".to_owned())],
+        "both paragraphs are kept, the second behind a merge anchor"
+    );
+    assert_eq!(ids.body(&owner).map(|b| b.paragraphs.clone()), Some(vec![original.clone()]), "the view shows one paragraph");
 }

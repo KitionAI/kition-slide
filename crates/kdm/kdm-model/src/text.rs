@@ -15,9 +15,9 @@
 //!   second one, so a round trip keeps a file's runs as they were.
 //!
 //! [`align_paragraphs`] pairs the paragraphs of two versions of a body (unchanged ones first, then
-//! by shared content), so typing keeps a paragraph's object, a split keeps it for the half with more
-//! of its text (the other half is a new paragraph) and a merge for the paragraph with more of the
-//! merged text (the other is deleted).
+//! by shared content), so typing keeps a paragraph's object; the writer then keeps a split's object
+//! for its first half and both objects of a merge, with split and merge anchors in their `text`
+//! fields (`crate::pieces`).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -61,6 +61,8 @@ pub(crate) const RUN_MARKS: &[&str] = &[
 pub(crate) const EXTRA: &str = "extra";
 pub(crate) const INLINE_MARK: &str = "inline";
 pub(crate) const SEG: &str = "seg";
+/// The mark of a paragraph split or merge anchor (`crate::pieces`).
+pub(crate) const ANCHOR_MARK: &str = "anchor";
 
 type Marks = BTreeMap<String, Value>;
 

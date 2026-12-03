@@ -320,3 +320,75 @@ fn live_editing_concurrent_new_slides_keep_distinct_file_ids_on_every_writer() {
         assert!(!saved.dirty());
     }
 }
+
+/// Three writers on a deck whose first shape holds `words` (`\n` between paragraphs).
+fn three(words: &str) -> (Vec<SlideDocument>, Value) {
+    let mut a = SlideDocument::create(FILE, 960, 540).unwrap();
+    run(&mut a, "slide.new", json!({ "layout": "blank" }));
+    run(&mut a, "slide.delete", json!({ "index": 0 }));
+    let id = rect(&mut a, 40, 40, words);
+    let b = checkpoint(&mut a);
+    let c = checkpoint(&mut a);
+    let mut docs = vec![a, b, c];
+    start(&mut docs, 0);
+    (docs, id)
+}
+
+#[test]
+fn live_editing_typing_in_a_paragraph_another_writer_splits_follows_its_half() {
+    for order in [[0, 1, 2], [1, 2, 0], [2, 0, 1]] {
+        let (mut docs, id) = three("hello world");
+        let mut seq = 0;
+        // Enter after "hello"; meanwhile one writer types at the end, another at the start and in
+        // the first half.
+        type_at(&mut docs[0], &id, [0, 5], "\n");
+        type_at(&mut docs[1], &id, [0, 11], "!");
+        type_at(&mut docs[2], &id, [0, 0], ">");
+        run(&mut docs[2], "text.select", json!({ "anchor": [0, 3], "caret": [0, 3] }));
+        run(&mut docs[2], "text.insert", json!({ "text": "l" }));
+        for who in order {
+            submit(&mut docs, who, &mut seq);
+        }
+        settle(&mut docs, &mut seq);
+        for doc in &mut docs {
+            assert_eq!(text(doc, 0, &id), ">helllo\n world!", "order {order:?}: the end's typing follows the second half");
+        }
+        for doc in &mut docs {
+            let mut cold = checkpoint(doc);
+            assert_eq!(text(&mut cold, 0, &id), ">helllo\n world!");
+        }
+    }
+}
+
+#[test]
+fn live_editing_typing_in_paragraphs_another_writer_merges_keeps_every_character() {
+    for order in [[0, 1, 2], [1, 2, 0], [2, 0, 1]] {
+        let (mut docs, id) = three("hello\nworld");
+        let mut seq = 0;
+        // Backspace at the second paragraph's start; meanwhile one writer types at its end and in
+        // it, another at the end of the first.
+        run(&mut docs[0], "text.edit", json!({ "id": id, "at": [1, 0] }));
+        run(&mut docs[0], "text.delete", json!({ "dir": "backward" }));
+        type_at(&mut docs[1], &id, [1, 5], "!");
+        run(&mut docs[1], "text.select", json!({ "anchor": [1, 2], "caret": [1, 2] }));
+        run(&mut docs[1], "text.insert", json!({ "text": "-" }));
+        type_at(&mut docs[2], &id, [0, 5], ",");
+        for who in order {
+            submit(&mut docs, who, &mut seq);
+        }
+        settle(&mut docs, &mut seq);
+        for doc in &mut docs {
+            assert_eq!(text(doc, 0, &id), "hello,wo-rld!", "order {order:?}: both paragraphs' typing stays, in place");
+        }
+        // The merge is undone: the two paragraphs are back, with everyone's characters.
+        assert!(docs[0].undo().unwrap().0);
+        settle(&mut docs, &mut seq);
+        for doc in &mut docs {
+            assert_eq!(text(doc, 0, &id), "hello,\nwo-rld!", "order {order:?}: undoing the merge");
+        }
+        for doc in &mut docs {
+            let mut cold = checkpoint(doc);
+            assert_eq!(text(&mut cold, 0, &id), "hello,\nwo-rld!");
+        }
+    }
+}

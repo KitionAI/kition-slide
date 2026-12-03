@@ -1,0 +1,36 @@
+format: 1
+id: slide.collab.live/paragraph-split-merge
+feature: slide.collab.live
+intent: >-
+  Three writers on one shape's text: while one presses Enter inside a paragraph, the others type at
+  its end, at its start and in its first half; while one joins two paragraphs with Backspace, the
+  others type at the end of the first and in and at the end of the second. In every order the
+  batches arrive, every writer ends with the same text: the typing at the end follows the second
+  half of a split, every character typed into merged paragraphs stays in place, undoing the merge
+  brings both paragraphs back with everyone's characters, and a cold reopen of each writer's
+  checkpoint shows the same. A split keeps the first half's paragraph object with a split anchor
+  where the second half began; a merge keeps both objects, the second behind a merge anchor.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/live_editing.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: live_editing
+      filter: live_editing_typing_in_a_paragraph
+  - cargo-test:
+      package: kition-slide-kit
+      test: live_editing
+      filter: live_editing_typing_in_paragraphs_another_writer_merges
+  - cargo-test:
+      package: kdm-model
+      test: write_changes
+      filter: a_paragraph_split_and_merge_store_only_the_paragraphs_text
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-03"

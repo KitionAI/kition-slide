@@ -36,7 +36,27 @@ pub enum BodyOwner {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BodyIds {
     pub body: ObjectId,
+    /// The paragraphs the view shows, in its order.
     pub paragraphs: Vec<ObjectId>,
+    /// What each shown paragraph shows (`crate::pieces`): its own visible runs, then the tails of
+    /// anchors naming it and the paragraphs merged into it.
+    pub(crate) pieces: Vec<Vec<crate::pieces::Piece>>,
+    /// The paragraphs merged into each shown one (listed right after it, not shown on their own).
+    pub(crate) merged: Vec<Vec<ObjectId>>,
+}
+
+impl BodyIds {
+    /// A body whose paragraphs show just their own text.
+    pub(crate) fn plain(body: ObjectId, paragraphs: Vec<ObjectId>) -> Self {
+        let pieces = paragraphs.iter().map(|p| vec![crate::pieces::Piece::own(p)]).collect();
+        let merged = vec![Vec::new(); paragraphs.len()];
+        Self { body, paragraphs, pieces, merged }
+    }
+
+    /// Every paragraph object the body lists: the shown ones and those merged into them.
+    pub fn objects(&self) -> impl Iterator<Item = &ObjectId> {
+        self.paragraphs.iter().chain(self.merged.iter().flatten())
+    }
 }
 
 /// The objects behind a view's masters, layouts, slides, media, shapes, tables and animations.
@@ -162,7 +182,7 @@ impl Ids {
             };
             if let Some(slide) = slide {
                 owners.insert(slide.clone(), slide.clone());
-                for object in std::iter::once(&body.body).chain(&body.paragraphs) {
+                for object in std::iter::once(&body.body).chain(body.objects()) {
                     owners.insert(object.clone(), slide.clone());
                 }
             }
@@ -221,7 +241,7 @@ impl Ids {
                 BodyOwner::Cell { table, .. } => tables.contains(table),
             };
             if held {
-                paragraphs.extend(body.paragraphs.iter().cloned());
+                paragraphs.extend(body.objects().cloned());
             }
             !held
         });

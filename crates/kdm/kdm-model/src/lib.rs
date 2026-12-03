@@ -75,6 +75,7 @@ mod list;
 mod look;
 mod members;
 mod patch;
+mod pieces;
 mod read;
 mod refs;
 mod session;

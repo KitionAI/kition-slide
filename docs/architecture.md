@@ -64,7 +64,11 @@ host that offers it; the engine's `startLive`, `exportLive`, `receiveLive`, `acc
 edits. On receive, each of the writer's rebased transactions is repaired in itself
 (`stored::live_numbers`): a slide id or shape number that an agreed creation took is given the
 next free one, with the slide's file id and its shapes' addresses, and the writer's view follows,
-so every replica and every saved file names the slides alike. The person's selection follows by
+so every replica and every saved file names the slides alike. Enter inside a paragraph keeps the
+first half's paragraph object and puts a split anchor where the second half began; Backspace
+between two paragraphs keeps both objects, the second behind a merge anchor naming the first
+(`crates/kdm/kdm-model/src/pieces.rs`). So text another person types at the end of a paragraph
+being split follows its second half, and nothing typed into paragraphs being merged is lost. The person's selection follows by
 object, the caret and selected text follow the other writer's typing, and a gesture and a
 composition go on; when the shape being typed in is deleted, its editing ends and the editor says
 so. Undo takes back only the person's own steps.

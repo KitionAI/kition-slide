@@ -23,6 +23,7 @@ use serde_json::{Map, Value, json};
 
 use crate::ids::{BodyIds, BodyOwner, Ids, TableIds, check_unique};
 use crate::list::{align, sync_list};
+use crate::pieces::{Composition, Mark, Piece, anchor, assign, char_len, compose, layout, slice, text_of};
 use crate::refs::{shape_out, to_objects};
 use crate::text::{align_paragraphs, body_props, canon, paragraph_props, to_runs};
 use crate::{KdmResult, kdm_err, root_id};
@@ -1238,7 +1239,7 @@ impl Writer<'_, '_> {
                 self.tx.list_insert(&body, "paragraphs", j, &object)?;
                 paragraphs.push(object);
             }
-            self.ids.bodies.insert(owner, BodyIds { body: body.clone(), paragraphs });
+            self.ids.bodies.insert(owner, BodyIds::plain(body.clone(), paragraphs));
             return Ok((true, body));
         };
         let body = known.body.clone();
@@ -1252,56 +1253,215 @@ impl Writer<'_, '_> {
             self.tx.set(&body, "props", new_props)?;
             wrote = true;
         }
-        // Every paragraph's field as last read or written: what its write diffs from.
-        let mut truths: Vec<Vec<TextRun>> = Vec::with_capacity(known.paragraphs.len());
+        // Every listed paragraph's field as last read or written (what its write diffs from), split
+        // at its anchors (`crate::pieces`).
+        let mut was: HashMap<ObjectId, Composition> = HashMap::new();
         for (i, object) in known.paragraphs.iter().enumerate() {
+            let plain = known.pieces.get(i).is_none_or(|p| p.len() == 1 && p.first().is_some_and(|p| p.object == *object && p.tail.is_none()));
             let truth = match (self.ids.texts.get(object), old.paragraphs.get(i)) {
                 (Some(truth), _) => canon(truth.as_ref().clone()),
-                (None, Some(q)) => {
+                (None, Some(q)) if plain => {
                     let ids = &*self.ids;
                     canon(to_runs(q, &|v: &mut Value| to_objects(v, ids, None))?)
                 }
-                (None, None) => Vec::new(),
+                _ => Vec::new(),
             };
-            truths.push(truth);
+            was.insert(object.clone(), compose(&truth));
         }
-        // Paragraphs paired by content (`align_paragraphs`): a split keeps the object for the half
-        // with more of the text and makes the other half a new paragraph; a merge keeps the object
-        // of the paragraph with more of the merged text and deletes the other.
-        let partner = align_paragraphs(&old.paragraphs, &after.paragraphs);
-        let kept: HashSet<usize> = partner.iter().flatten().copied().collect();
-        let mut objects = Vec::with_capacity(after.paragraphs.len());
-        for (j, p) in after.paragraphs.iter().enumerate() {
-            let Some(i) = partner.get(j).copied().flatten() else {
-                objects.push(self.new_paragraph(p)?);
-                wrote = true;
-                continue;
+        for object in known.merged.iter().flatten() {
+            let truth = self.ids.texts.get(object).map(|t| canon(t.as_ref().clone())).unwrap_or_default();
+            was.insert(object.clone(), compose(&truth));
+        }
+        let pieces_of =
+            |i: usize| known.pieces.get(i).cloned().unwrap_or_else(|| known.paragraphs.get(i).map(|o| vec![Piece::own(o)]).unwrap_or_default());
+        let view_of = |parts: &[Piece], was: &HashMap<ObjectId, Composition>| -> Vec<Vec<TextRun>> {
+            parts.iter().map(|p| was.get(&p.object).map(|c| c.piece(p.tail).to_vec()).unwrap_or_default()).collect()
+        };
+        let runs_of = |p: &Paragraph, ids: &Ids| -> KdmResult<Vec<TextRun>> { Ok(canon(to_runs(p, &|v: &mut Value| to_objects(v, ids, None))?)) };
+        let old_texts: Vec<String> = (0..old.paragraphs.len()).map(|i| text_of(&view_of(&pieces_of(i), &was).concat())).collect();
+        let new_runs: Vec<Vec<TextRun>> = after.paragraphs.iter().map(|p| runs_of(p, self.ids)).collect::<KdmResult<_>>()?;
+        let new_texts: Vec<String> = new_runs.iter().map(|r| text_of(r)).collect();
+
+        // Paragraphs paired by content (`align_paragraphs`). A split keeps the object for the first
+        // half and makes the second a new paragraph; a merge keeps both objects, the second merged
+        // into the first behind a merge anchor (`crate::pieces`); a paragraph whose view went is
+        // deleted.
+        let mut partner = align_paragraphs(&old.paragraphs, &after.paragraphs);
+        for j in 0..after.paragraphs.len().saturating_sub(1) {
+            let (Some(None), Some(Some(i))) = (partner.get(j).copied(), partner.get(j + 1).copied()) else { continue };
+            if !new_texts[j].is_empty() && !new_texts[j + 1].is_empty() && old_texts.get(i) == Some(&format!("{}{}", new_texts[j], new_texts[j + 1]))
+            {
+                partner[j] = Some(i);
+                partner[j + 1] = None;
+            }
+        }
+        let mut merges: HashMap<usize, usize> = HashMap::new();
+        for i in 1..old.paragraphs.len() {
+            let paired = |k: usize| partner.iter().position(|p| *p == Some(k));
+            let (first, second) = (paired(i - 1), paired(i));
+            let j = match (first, second) {
+                (Some(j), None) | (None, Some(j)) => j,
+                _ => continue,
             };
+            if !old_texts[i].is_empty() && new_texts[j] == format!("{}{}", old_texts[i - 1], old_texts[i]) {
+                partner[j] = Some(i - 1);
+                merges.insert(i - 1, i);
+            }
+        }
+        let merging: HashSet<usize> = merges.values().copied().collect();
+        let kept: HashSet<usize> = partner.iter().flatten().copied().chain(merging.iter().copied()).collect();
+        // A deleted paragraph's fields go, with the paragraphs merged into it; the tails it showed
+        // of other fields go with its view.
+        let mut gone: HashSet<ObjectId> = HashSet::new();
+        for (i, object) in known.paragraphs.iter().enumerate() {
+            if !kept.contains(&i) {
+                gone.insert(object.clone());
+                gone.extend(known.merged.get(i).into_iter().flatten().cloned());
+            }
+        }
+        let mut now = was.clone();
+        for i in 0..known.paragraphs.len() {
+            if kept.contains(&i) {
+                continue;
+            }
+            for piece in pieces_of(i) {
+                if let (false, Some(t)) = (gone.contains(&piece.object), piece.tail)
+                    && let Some(slot) = now.get_mut(&piece.object).and_then(|c| c.tails.get_mut(t))
+                {
+                    slot.1.clear();
+                }
+            }
+        }
+
+        // New paragraphs first, so a split anchor can name the one split off.
+        let mut objects: Vec<Option<ObjectId>> = vec![None; after.paragraphs.len()];
+        for (j, p) in after.paragraphs.iter().enumerate() {
+            if partner.get(j).copied().flatten().is_none() {
+                objects[j] = Some(self.new_paragraph(p)?);
+                wrote = true;
+            }
+        }
+        let mut merged_into: Vec<Vec<ObjectId>> = vec![Vec::new(); after.paragraphs.len()];
+        let mut splits: HashMap<ObjectId, (usize, ObjectId)> = HashMap::new();
+        let mut merge_marks: HashMap<ObjectId, ObjectId> = HashMap::new();
+        for (j, p) in after.paragraphs.iter().enumerate() {
+            let Some(i) = partner.get(j).copied().flatten() else { continue };
             let (Some(object), Some(q)) = (known.paragraphs.get(i).cloned(), old.paragraphs.get(i)) else {
                 return Err(kdm_err("a paragraph has no object"));
             };
-            objects.push(object.clone());
-            if q == p {
+            objects[j] = Some(object.clone());
+            merged_into[j] = known.merged.get(i).cloned().unwrap_or_default();
+            let mut parts = pieces_of(i);
+            if let Some(&second) = merges.get(&i) {
+                parts.extend(pieces_of(second));
+                if let Some(second_object) = known.paragraphs.get(second) {
+                    merged_into[j].push(second_object.clone());
+                    merge_marks.insert(second_object.clone(), object.clone());
+                }
+                merged_into[j].extend(known.merged.get(second).into_iter().flatten().cloned());
+            }
+            let losing: Vec<bool> = parts.iter().map(|piece| gone.contains(&piece.object)).collect();
+            let lost = losing.contains(&true);
+            if q == p && !lost && !merges.contains_key(&i) {
                 continue;
             }
-            let (old_props, new_props, new_runs) = {
+            let (old_props, new_props) = {
                 let ids = &*self.ids;
                 let fix = |v: &mut Value| to_objects(v, ids, None);
-                (paragraph_props(q, &fix)?, paragraph_props(p, &fix)?, canon(to_runs(p, &fix)?))
+                (paragraph_props(q, &fix)?, paragraph_props(p, &fix)?)
             };
             if old_props != new_props {
                 self.tx.set(&object, "props", new_props)?;
                 wrote = true;
             }
-            let old_runs = truths.get(i).map_or(&[][..], Vec::as_slice);
-            if new_runs != old_runs {
-                write_rich_text(self.tx, &object, "text", old_runs, &new_runs).map_err(kdm_err)?;
-                wrote = true;
+            let olds = view_of(&parts, &was);
+            let old_view = canon(olds.concat());
+            let new_view = new_runs.get(j).cloned().unwrap_or_default();
+            if new_view == old_view && !lost {
+                continue;
             }
-            self.ids.texts.insert(object, Arc::new(new_runs));
+            let old_text = text_of(&old_view);
+            let lens: Vec<usize> = olds.iter().map(|runs| char_len(runs)).collect();
+            for (piece, runs) in parts.iter().zip(assign(&old_text, &lens, &losing, &new_view)) {
+                if gone.contains(&piece.object) {
+                    continue;
+                }
+                let Some(c) = now.get_mut(&piece.object) else { continue };
+                match piece.tail {
+                    None => c.visible = runs,
+                    Some(t) => {
+                        if let Some(slot) = c.tails.get_mut(t) {
+                            slot.1 = runs;
+                        }
+                    }
+                }
+            }
+            // Enter inside this paragraph's own text: a split anchor at the split point, so text
+            // typed concurrently after it follows the second half.
+            if let (Some(None), Some(next)) = (partner.get(j + 1).copied(), new_texts.get(j + 1)) {
+                let at = char_len(&new_view);
+                let own = was.get(&object).map_or(0, |c| char_len(&c.visible));
+                if at > 0
+                    && !next.is_empty()
+                    && at < own
+                    && old_text == format!("{}{next}", new_texts[j])
+                    && let Some(Some(target)) = objects.get(j + 1)
+                {
+                    splits.insert(object.clone(), (at, target.clone()));
+                }
+            }
         }
-        for (i, object) in known.paragraphs.iter().enumerate() {
-            if kept.contains(&i) {
+
+        // Each changed field, written where it differs from what it held.
+        let mut listed: Vec<ObjectId> = Vec::new();
+        for (j, object) in objects.iter().enumerate() {
+            let Some(object) = object else { continue };
+            listed.push(object.clone());
+            listed.extend(merged_into[j].iter().cloned());
+        }
+        for object in &listed {
+            let (Some(c), Some(before)) = (now.get_mut(object), was.get(object)) else { continue };
+            let mark = match (splits.get(object), merge_marks.get(object)) {
+                (Some((at, target)), _) => Some((*at, Mark::split(target))),
+                (None, Some(target)) => Some((0, Mark::merge(target))),
+                (None, None) => None,
+            };
+            if mark.is_none() && c == before {
+                continue;
+            }
+            let tx = &*self.tx;
+            c.tails.retain(|(mark, tail)| !tail.is_empty() || !gone.contains(&mark.target) && tx.exists(&mark.target));
+            let truth = before.runs();
+            let new_truth = match mark {
+                Some((at, mark)) => {
+                    // The anchor first, between two characters still there (a merge anchor at the
+                    // start), then the rest.
+                    let mut with = slice(&truth, 0, at);
+                    with.push(anchor(&mark));
+                    with.extend(slice(&truth, at, char_len(&truth)));
+                    let with = canon(with);
+                    write_rich_text(self.tx, object, "text", &truth, &with).map_err(kdm_err)?;
+                    // A split's tail starts empty (the moved text goes); a merge's is everything
+                    // the merged paragraph showed of its own.
+                    let tail = if mark.merge { std::mem::take(&mut c.visible) } else { Vec::new() };
+                    c.tails.insert(0, (mark, tail));
+                    let new_truth = c.runs();
+                    write_rich_text(self.tx, object, "text", &with, &new_truth).map_err(kdm_err)?;
+                    new_truth
+                }
+                None => {
+                    let new_truth = c.runs();
+                    if new_truth != truth {
+                        write_rich_text(self.tx, object, "text", &truth, &new_truth).map_err(kdm_err)?;
+                    }
+                    new_truth
+                }
+            };
+            wrote = true;
+            self.ids.texts.insert(object.clone(), Arc::new(new_truth));
+        }
+        for object in known.objects() {
+            if listed.contains(object) {
                 continue;
             }
             if self.tx.exists(object) {
@@ -1310,8 +1470,15 @@ impl Writer<'_, '_> {
             }
             self.ids.texts.remove(object);
         }
-        wrote |= sync_list(self.tx, &body, "paragraphs", &objects)? > 0;
-        self.ids.bodies.insert(owner, BodyIds { body: body.clone(), paragraphs: objects });
+        wrote |= sync_list(self.tx, &body, "paragraphs", &listed)? > 0;
+        // What each shown paragraph shows now.
+        let fields: HashMap<ObjectId, Composition> =
+            listed.iter().filter_map(|o| self.ids.texts.get(o).map(|t| (o.clone(), compose(t)))).filter(|(_, c)| !c.tails.is_empty()).collect();
+        let list: Vec<(ObjectId, bool)> = listed.iter().map(|o| (o.clone(), true)).collect();
+        let shown = layout(&list, &fields);
+        let paragraphs: Vec<ObjectId> = objects.into_iter().flatten().collect();
+        let pieces = paragraphs.iter().map(|o| shown.pieces.get(o).cloned().unwrap_or_else(|| vec![Piece::own(o)])).collect();
+        self.ids.bodies.insert(owner, BodyIds { body: body.clone(), paragraphs, pieces, merged: merged_into });
         Ok((wrote, body))
     }
 

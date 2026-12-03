@@ -159,7 +159,8 @@
             "noProof": { "expand": "after" },
             "extra": { "expand": "after" },
             "inline": { "expand": "none" },
-            "seg": { "expand": "after" }
+            "seg": { "expand": "after" },
+            "anchor": { "expand": "none" }
           }
         }
       }

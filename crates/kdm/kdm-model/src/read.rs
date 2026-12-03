@@ -6,7 +6,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use kition_kit::kdm::{KdmError, ObjectId, Replica};
+use kition_kit::kdm::{KdmError, ObjectId, Replica, TextRun};
 use kition_kit::session::{BlobRef, BlobSource};
 use kition_slide_model::table::{Cell, Row};
 use kition_slide_model::text::{ListStyle, Paragraph, TextBody};
@@ -19,6 +19,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::ids::{BodyIds, BodyOwner, Ids, Known, TableIds};
+use crate::pieces::{Composition, Piece, compose, layout};
 use crate::refs::{Locals, shape_in, to_locals};
 use crate::{KdmResult, MediaCache, kdm_err, root_id};
 
@@ -688,15 +689,38 @@ impl Reader<'_> {
         let mut body: TextBody = from(self.translated(object, "props", false)?)?;
         body.paragraphs.clear();
         let listed = self.live(object, "paragraphs")?;
+        let mut deltas = Vec::with_capacity(listed.len());
         for item in &listed {
-            let delta = self.replica.text_delta(item, "text")?;
+            deltas.push(self.replica.text_delta(item, "text")?);
+        }
+        // Split and merge anchors (`crate::pieces`): what each shown paragraph shows.
+        let fields: HashMap<ObjectId, Composition> = listed.iter().zip(&deltas).map(|(item, delta)| (item.clone(), compose(delta))).collect();
+        let anchored: HashMap<ObjectId, Composition> =
+            fields.iter().filter(|(_, c)| !c.tails.is_empty()).map(|(o, c)| (o.clone(), c.clone())).collect();
+        let list: Vec<(ObjectId, bool)> = listed.iter().map(|item| (item.clone(), true)).collect();
+        let shown = layout(&list, &anchored);
+        let mut ids = BodyIds { body: object.clone(), ..BodyIds::default() };
+        for (item, delta) in listed.iter().zip(deltas) {
+            self.ids.texts.insert(item.clone(), Arc::new(delta));
+            if let Some(holder) = shown.holder.get(item) {
+                if let Some(at) = ids.paragraphs.iter().position(|p| p == holder)
+                    && let Some(merged) = ids.merged.get_mut(at)
+                {
+                    merged.push(item.clone());
+                }
+                continue;
+            }
+            let pieces = shown.pieces.get(item).cloned().unwrap_or_else(|| vec![Piece::own(item)]);
+            let runs: Vec<TextRun> = pieces.iter().filter_map(|p| fields.get(&p.object).map(|c| c.piece(p.tail).to_vec())).flatten().collect();
             let mut paragraph: Paragraph = from(self.translated(item, "props", false)?)?;
             let locals = &self.locals;
-            paragraph.runs = crate::text::from_runs(&delta, &|v: &mut Value| to_locals(v, locals, false))?;
+            paragraph.runs = crate::text::from_runs(&runs, &|v: &mut Value| to_locals(v, locals, false))?;
             body.paragraphs.push(paragraph);
-            self.ids.texts.insert(item.clone(), Arc::new(delta));
+            ids.paragraphs.push(item.clone());
+            ids.pieces.push(pieces);
+            ids.merged.push(Vec::new());
         }
-        self.ids.bodies.insert(owner, BodyIds { body: object.clone(), paragraphs: listed });
+        self.ids.bodies.insert(owner, ids);
         Ok(Some(body))
     }
 
