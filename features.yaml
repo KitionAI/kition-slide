@@ -225,7 +225,7 @@ features:
     commands: [file.saveTemplate, file.export, file.saveCopy, file.print, file.render]
     paths: [bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/review.rs]
     target: "PowerPoint"
-    cases: [slide.file.export/export-bytes, regressions/issue-agent-file-export, regressions/issue-numbered-export-stem]
+    cases: [slide.file.export/export-bytes, regressions/issue-agent-file-export, regressions/issue-numbered-export-stem, slide.file.export/choose-folder-for-pictures]
     gap: File › Export… (the shared export dialog) writes PDF, PNG, JPEG and an outline through the host (web/tests/flow.mjs); Save as Template has no case, and no case exports a template or a pptx copy from the editor.
     since: "2026-11-17"
   - id: slide.edit.clipboard

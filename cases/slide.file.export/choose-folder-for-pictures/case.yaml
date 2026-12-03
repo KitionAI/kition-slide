@@ -1,0 +1,23 @@
+format: 1
+id: slide.file.export/choose-folder-for-pictures
+feature: slide.file.export
+intent: >-
+  A picture export (PNG or JPEG) of All slides, or of a range naming more than one slide, writes
+  one numbered file per slide, so the export dialog's Choose… asks the host for a folder. The
+  current slide, a range of one slide, an empty range (the current slide), a deck of one slide and
+  the single-file formats (PDF, outline) keep the file picker.
+layer: gate
+source:
+  kind: synthetic
+  from: web/tests/export-files.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/export-files.mjs]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+since: "2026-12-02"
+timeout_s: 60

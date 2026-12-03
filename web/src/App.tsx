@@ -53,6 +53,7 @@ import { MAX_ZOOM, MIN_ZOOM, fitSlide, steppedCanvas } from './zoom'
 import { useSystemClipboard } from './clipboard'
 import { SlideContextMenu, type OpenMenu } from './ContextMenu'
 import type { ContextTarget } from './contextMenus'
+import { PICTURE_FORMATS, exportsSeveralFiles } from './exportFiles'
 
 /**
  * The editor's panels and ribbon tabs, drawn again only when what they read changes: an engine
@@ -223,7 +224,7 @@ function Editor({ slides }: { slides: Slides }) {
   // File › Export… (CM-F8): the whole deck, the current slide, or a range of slides, for the
   // formats that hold slides. An outline is always the whole deck.
   const exportOptions = useMemo<ExportOptions>(() => {
-    const slideFormats = ['pdf', 'png', 'jpg']
+    const slideFormats = ['pdf', ...PICTURE_FORMATS]
     return {
       baseName: () => documentName.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]/g, '_').trim() || 'Slides',
       defaultScope: 'deck',
@@ -231,9 +232,11 @@ function Editor({ slides }: { slides: Slides }) {
         // A PDF starts with the whole deck. A picture starts with the current slide.
         { id: 'deck', label: t('exportAll'), formats: ['pdf'] },
         { id: 'current', label: t('exportCurrent', { slide: currentSlide + 1 }), formats: slideFormats, params: () => ({ pages: String(currentSlide + 1) }) },
-        { id: 'all', label: t('exportAll'), formats: ['png', 'jpg'], params: () => ({ pages: `1-${slideCount}` }) },
+        { id: 'all', label: t('exportAll'), formats: PICTURE_FORMATS, params: () => ({ pages: `1-${slideCount}` }) },
         { id: 'range', label: t('exportRange'), formats: slideFormats, range: true },
       ],
+      // A picture of each slide: Choose… asks for a folder when All or the range holds more than one.
+      multipleFiles: (value, scope) => exportsSeveralFiles(value.format, scope, value.pages, slideCount),
       formatLabels: { jpg: 'JPEG', txt: t('exportOutline') },
       fields: (value, _scope, made) =>
         made
