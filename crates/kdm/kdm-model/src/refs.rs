@@ -208,6 +208,8 @@ pub fn renumber_media(doc: &kition_slide_model::SlideFile, map: &HashMap<MediaId
             _ => Fix::Keep,
         });
         let mut out: kition_slide_model::SlideFile = serde_json::from_value(value).ok()?;
+        // Not serialized: the document id the file carried (not content).
+        out.doc_id.clone_from(&doc.doc_id);
         let number = |id: MediaId| map.get(&id).copied().unwrap_or(id);
         // The media list and the fonts hold ids outside `walk`'s keys; their bytes are not serialized.
         out.media = doc.media.iter().map(|item| kition_slide_model::MediaItem { id: number(item.id), ..item.clone() }).collect();
