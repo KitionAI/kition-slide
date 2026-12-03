@@ -29,3 +29,5 @@ serde_json = { workspace = true }
 kition-convergence = { workspace = true }
 # The showcase sample builder (examples/showcase.rs) saves its thumbnails.
 image = { workspace = true }
+# Reads the parts of saved packages (tests/doc_id.rs).
+zip = { workspace = true }

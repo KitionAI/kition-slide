@@ -14,7 +14,8 @@
 
 pub mod acts;
 pub mod check;
-mod collab;
+pub mod collab;
+pub use kdm_model;
 mod damage;
 pub mod described;
 mod files;
@@ -2186,6 +2187,13 @@ impl KitDocument for SlideDocument {
             .unwrap_or_default();
         // `kslide` is the engine's id for its native format, which `.kslide` files hold.
         let format = if extension == "pptx" { "pptx" } else { "kslide" };
+        if format == "pptx" {
+            // A PowerPoint package carries the document's id (S7): the replica's, else the one the
+            // file was opened with.
+            let mut doc = (*st.doc).clone();
+            doc.doc_id = self.session.doc_id().or(doc.doc_id);
+            return cmd::file::save_bytes(&doc, format).map_err(engine_error);
+        }
         cmd::file::save_bytes(&st.doc, format).map_err(engine_error)
     }
 

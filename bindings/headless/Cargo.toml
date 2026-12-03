@@ -12,10 +12,10 @@ workspace = true
 [dependencies]
 kition-slide-kit = { path = "../wasm" }
 kition-headless = { workspace = true }
-
-[dev-dependencies]
 kition-kit-server = { workspace = true }
 kition-kit = { workspace = true, features = ["session"] }
+
+[dev-dependencies]
 serde_json = { workspace = true }
 kition-kits = { workspace = true }
 # file.identity and file.fork through the real process (tests/identity.rs).

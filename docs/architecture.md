@@ -123,6 +123,10 @@ resolution and overlays an invisible real-text layer with embedded font subsets.
   part) are kept (`SlideFile::kept_parts`, `kept_parts.rs`) and written back byte for byte under
   their own names with their own relationships, and a smart graphic's diagram parts likewise while
   its group is unedited. A thumbnail and digital signatures are not kept.
+  A `.pptx` carries the document's id in Kition's own custom XML part (`customXml/item<N>.xml`,
+  `<kition xmlns="urn:kition:slide:1"><docId>`, `crates/formats/pptx/src/doc_id.rs`): read on open
+  (`SlideFile::doc_id`, the id of the replica made for it) and written on save; `file.identity`
+  answers it (`FileIdentity::Embedded`).
 - **Native** (`crates/formats/format`, `.kslide` format version 1): zip with `mimetype`, `slide.json`
   and `media/<id>`. `slide.json` leaves out every member equal to its default (the reader fills it
   back); the built-in master and layouts are written out like any other, as they are made by code

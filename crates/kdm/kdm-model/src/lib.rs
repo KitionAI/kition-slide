@@ -142,6 +142,14 @@ pub fn decode(name: &str, bytes: &[u8]) -> Result<SlideFile> {
     Ok(p)
 }
 
+pub use kition_slide_pptx::{doc_id_of as pptx_doc_id, with_doc_id as pptx_with_doc_id};
+
+/// The document id `slide_file` carried (a `.pptx`'s Kition part, S7), or a new one: a replica
+/// made for it is that document.
+pub fn doc_id_of(slide_file: &SlideFile) -> DocId {
+    slide_file.doc_id.as_deref().and_then(|id| DocId::parse(id).ok()).unwrap_or_else(DocId::new)
+}
+
 /// The engine's view of a `kit.slide` replica: the same [`SlideFile`] the rest of the engine
 /// knows, plus the id maps [`write_changes`] needs to find each object again.
 pub struct SlideModel {
@@ -242,7 +250,7 @@ impl KitModel for SlideModel {
     fn import(name: &str, bytes: &[u8], blobs: &mut dyn BlobSink, actor: ActorId) -> Result<Replica> {
         let slide_file = decode(name, bytes)?;
         let mut ids = Ids::default();
-        let (replica, ()) = Replica::create_with(Self::schema(), DocId::new(), actor, &Origin::system("import"), |tx| {
+        let (replica, ()) = Replica::create_with(Self::schema(), doc_id_of(&slide_file), actor, &Origin::system("import"), |tx| {
             write_document(tx, &slide_file, &mut ids, blobs)?;
             Ok(())
         })
@@ -251,10 +259,12 @@ impl KitModel for SlideModel {
     }
 
     /// `.pptx` when `name` says so, otherwise `.kslide`.
-    fn export(&self, _replica: &Replica, name: &str, _blobs: &dyn BlobSource) -> Result<Vec<u8>> {
+    fn export(&self, replica: &Replica, name: &str, _blobs: &dyn BlobSource) -> Result<Vec<u8>> {
         if name.to_ascii_lowercase().ends_with(".pptx") {
             let mut exported = self.slide_file.clone();
             exported.keep_own_slide_ids();
+            // A PowerPoint package carries the document's id (S7).
+            exported.doc_id = Some(replica.doc_id().to_string());
             kition_slide_pptx::export(&exported).map_err(kit_err)
         } else {
             kition_slide_format::save(&self.slide_file).map_err(kit_err)

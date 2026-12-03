@@ -262,6 +262,25 @@ impl SlideDocument {
     }
 }
 
+/// The replica a `.pptx` carries (`file.identity`, S7): a package naming a Kition document id is
+/// that document, its content as the file holds it (KDM content); one naming none (another
+/// program's) carries none.
+pub fn embedded_replica(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    if file.is_empty() || kdm_model::pptx_doc_id(file).is_none() {
+        return Ok(None);
+    }
+    let slide_file = kdm_model::decode("deck.pptx", file).map_err(engine_error)?;
+    let session = kdm_model::SlideSession::create(&slide_file).map_err(engine_error)?;
+    session.replica().content_snapshot().map(Some).map_err(engine_error)
+}
+
+/// `file` carrying the document `snapshot` (KDM content) is instead (`file.fork`): a `.pptx`'s
+/// Kition part names the snapshot's document id, every other part as it was.
+pub fn replace_replica(file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, String> {
+    let replica = kition_kit::kdm::Replica::load(SlideModel::schema(), snapshot, kition_kit::kdm::ActorId::random()).map_err(engine_error)?;
+    kdm_model::pptx_with_doc_id(file, &replica.doc_id().to_string()).map_err(engine_error)
+}
+
 /// The object model (`KitObjectModel 1.0`) over the slide file's change exchange: `kition-slide`
 /// serves `model.describe` and `model.batch` headless through `kition_kit::session::model::Exchange`,
 /// and `model.open`, `model.import` and `model.export` with the media the changes reference.

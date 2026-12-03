@@ -2,9 +2,9 @@
 //! editor runs (`kition-slide-kit`), served headless over the Kit Protocol by
 //! `kition-headless`, as the kit's `kit.json` declares it, with the object model
 //! (`model.describe`, `model.batch`) over the document's change exchange, and the identity a file
-//! carries (`file.identity`, `file.fork`): a `.kslide` (its `slide.json` and media) or a
-//! `.pptx` embeds no replica, which the kit makes anew each time it opens a file, so a file carries
-//! no identity and its fork is the same bytes.
+//! carries (`file.identity`, `file.fork`): a `.pptx` Kition saved names its document id in
+//! Kition's custom XML part (S7), and opened it is that document; one that names none (another
+//! program's) is a new document each time it opens, and its fork is the same bytes.
 
 use kition_headless::{FileIdentity, Headless, KitInfo};
 
@@ -21,6 +21,28 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::from(2);
         }
     };
-    let backend = Headless::<kition_slide_kit::SlideDocument>::with_replica_port(kit.clone()).with_file_identity(FileIdentity::NotEmbedded);
+    let backend = Headless::<kition_slide_kit::SlideDocument>::with_replica_port(kit.clone())
+        .with_file_identity(FileIdentity::Embedded(std::sync::Arc::new(SlideFiles)));
     kition_headless::serve_backend(&kit, backend)
+}
+
+/// Where a slide file keeps its document's identity (`file.identity`, `file.fork`).
+struct SlideFiles;
+
+fn unsupported(error: impl std::fmt::Display) -> kition_kit_server::RpcError {
+    kition_kit_server::RpcError::kit_detail(kition_kit_server::ErrorReason::UnsupportedFormat, error.to_string())
+}
+
+impl kition_kit_server::EmbeddedReplica for SlideFiles {
+    fn schema(&self) -> std::sync::Arc<kition_kit::kdm::Schema> {
+        <kition_slide_kit::kdm_model::SlideModel as kition_kit::session::KitModel>::schema()
+    }
+
+    fn replica(&self, file: &[u8]) -> Result<Option<Vec<u8>>, kition_kit_server::RpcError> {
+        kition_slide_kit::collab::embedded_replica(file).map_err(unsupported)
+    }
+
+    fn replace(&self, file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, kition_kit_server::RpcError> {
+        kition_slide_kit::collab::replace_replica(file, snapshot).map_err(unsupported)
+    }
 }

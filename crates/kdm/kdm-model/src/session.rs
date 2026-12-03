@@ -50,10 +50,11 @@ impl SlideSession {
     pub fn create(slide_file: &SlideFile) -> Result<Self> {
         let mut blobs = MemoryBlobs::default();
         let mut ids = Ids::default();
-        let (mut replica, ()) = Replica::create_with(SlideModel::schema(), DocId::new(), ActorId::random(), &Origin::system("create"), |tx| {
-            write_document(tx, slide_file, &mut ids, &mut blobs).map(|_| ())
-        })
-        .map_err(kit_err)?;
+        let (mut replica, ()) =
+            Replica::create_with(SlideModel::schema(), crate::doc_id_of(slide_file), ActorId::random(), &Origin::system("create"), |tx| {
+                write_document(tx, slide_file, &mut ids, &mut blobs).map(|_| ())
+            })
+            .map_err(kit_err)?;
         replica.take_changed();
         let index = BlobIndex::build(&replica);
         let model = SlideModel::from_parts(slide_file.clone(), ids);

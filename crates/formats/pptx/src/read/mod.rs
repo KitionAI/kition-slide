@@ -510,7 +510,15 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
     }
 
     p.header_footer = header_footer(&p);
-    p.kept_parts = crate::kept_parts::read(&pkg, &pres_path, &mut imp, &|_| false);
+    // Kition's own part names the document (S7); it is read, not kept.
+    let own = crate::doc_id::find(&pkg, &pres_path);
+    let mut own_parts: Vec<String> = Vec::new();
+    if let Some((item, id)) = &own {
+        p.doc_id = Some(id.clone());
+        own_parts.push(item.clone());
+        own_parts.extend(pkg.rels(item).items.iter().filter(|r| !r.external).map(|r| opc::norm(&r.target)));
+    }
+    p.kept_parts = crate::kept_parts::read(&pkg, &pres_path, &mut imp, &|part| own_parts.contains(&opc::norm(part)));
     p.media = std::mem::take(&mut imp.media);
     p.font_faces = font_faces(&imp.faces);
     crate::font_faces_ext::read(pres_el, &mut p.font_faces);
