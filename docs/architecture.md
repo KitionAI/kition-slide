@@ -16,9 +16,9 @@ or MCP server of its own.
 
 | Layer | Crates | What they do |
 |---|---|---|
-| L0 | `geom`, `color`; standalone `bitstream`, `matroska`, `ogg`, `opus` | EMU/pt units, transforms, ~150 preset shape generators re-derived from ECMA-376, adjust handles, hit testing; RGB/HSL and DrawingML colour transforms; MKV/WebM and Ogg demuxers, the Opus decoder |
+| L0 | `geom`, `color`, `kslide`; standalone `bitstream`, `matroska`, `ogg`, `opus` | EMU/pt units, transforms, ~150 preset shape generators re-derived from ECMA-376, adjust handles, hit testing; RGB/HSL and DrawingML colour transforms; the `.kslide` container (bytes only); MKV/WebM and Ogg demuxers, the Opus decoder |
 | L1 | `model`, `fonts`; `h264`, `hevc`, `vp9`, `av1`, `isobmff` | Presentation, masters, layouts, slides, shapes, text, themes, tables, charts, transitions, animations, placeholder inheritance (`resolve`); font database (kition-fonts + system) with metric-compatible substitutes for Office fonts (Carlito for Calibri, Caladea for Cambria, Liberation for Arial/Times); video decoders and the MP4/MOV demuxer |
-| L2 | `text`, `format`, `media` | Shaping (HarfRust), UAX #9 bidi, UAX #14 line breaking, autofit, caret hit testing; `.kslide` (zip + JSON + media) and outline text; media probing, decoding, mixer and clock |
+| L2 | `text`, `format`, `media` | Shaping (HarfRust), UAX #9 bidi, UAX #14 line breaking, autofit, caret hit testing; outline text; media probing, decoding, mixer and clock |
 | L3 | `render`, `pptx` | `vello_cpu` raster of slides, masters and layouts (fills, outlines, effects, pictures, tables, charts); PPTX import/export from ECMA-376 |
 | L4 | `pdf`, `kdm-model` | PDF export through krilla; the `kit.slide` KDM bridge (Kition's own: the slide file as a kition-sdk replica) |
 | L5 | `engine` | Sessions, documents, selection, undo history on shared slide snapshots, the command registry (in `cmd/*`), pointer tools, keys, AutoRecover, the panic guard (`guard.rs`) |
@@ -151,15 +151,18 @@ resolution and overlays an invisible real-text layer with embedded font subsets.
   `<kition xmlns="urn:kition:slide:1"><docId>`, `crates/formats/pptx/src/doc_id.rs`): read on open
   (`SlideFile::doc_id`, the id of the replica made for it) and written on save; `file.identity`
   answers it (`FileIdentity::Embedded`).
-- **Native** (`crates/formats/format`, `.kslide` format version 1): zip with `mimetype`, `slide.json`
-  and `media/<id>`. `slide.json` leaves out every member equal to its default (the reader fills it
-  back); the built-in master and layouts are written out like any other, as they are made by code
-  from the slide size and theme, not kept as a fixed set under a versioned name. `slide.json`
-  holds `format`, `version` and `slide` only: no writer name, no save time, no view of the
-  presentation (a PPTX's view properties, its last view and zoom, are left out and not read), and
-  every zip entry carries the fixed 1980 date, so an unchanged presentation saves to the same
-  bytes. Version 1 is the only version read: a file of another version is refused, with no
-  upgrade. Within it, readers ignore unknown fields.
+- **Native** (`.kslide`, owner decision S2 of 2026-12-03): Kition's shared container
+  (`crates/formats/kslide`, the same layout as `.kboard` and `.kdoc`): a ZIP of `mimetype` (stored,
+  first), `meta.json` (`format`, `formatVersion`, `kit`, `kdm`, `schemaVersion`, `docId`) and
+  `content.json`, the slides' KDM content (the replica's state, no history), every entry at the
+  fixed 1980 date. Media is a `kition-asset:` reference, never bytes (the host keeps them; above).
+  `crates/kdm/kdm-model/src/kslide.rs` opens a file as its replica (the same document id and object
+  ids) and writes a replica's content, so an unchanged document saves to the same bytes; entries
+  this build does not know are written back as they were, and media bytes a file packs beside its
+  content (`assets/<sha256>`, an AutoRecover entry) are read. A view of the presentation (a PPTX's
+  view properties) is not in the file. The earlier layout (`slide.json` and `media/`) is not read,
+  and a newer format or schema is refused (`too-new`). `file.identity` answers a `.kslide`'s
+  `docId`, and `file.fork` writes its content under a new one.
 - Formats and their gaps: [file-format-parity.md](parity/file-format-parity.md).
 
 ## Never crash

@@ -58,7 +58,8 @@ pub fn save(s: &Session, dir: &Path) -> Result<usize> {
             continue;
         }
         let (doc, meta) = files(dir, d.uid);
-        let bytes = kition_slide_format::save(&d.doc).map_err(|e| EngineError::Other(e.to_string()))?;
+        // The slides' content with their media bytes beside it: no host keeps them for a crash.
+        let bytes = kdm_model::kslide::encode_with_media(&d.doc).map_err(|e| EngineError::Other(e.to_string()))?;
         // Write then rename, so a crash mid-write never leaves a torn file.
         let tmp = doc.with_extension("tmp");
         std::fs::write(&tmp, &bytes).and_then(|_| std::fs::rename(&tmp, &doc)).map_err(|e| EngineError::Other(format!("{}: {e}", doc.display())))?;
@@ -98,7 +99,7 @@ pub fn open(s: &mut Session, dir: &Path) -> Result<Vec<usize>> {
     for (uid, meta) in list(dir) {
         let (doc, _) = files(dir, uid);
         let Ok(bytes) = std::fs::read(&doc) else { continue };
-        let Ok(mut d) = kition_slide_format::load(&bytes) else { continue };
+        let Ok(mut d) = kdm_model::kslide::decode(&bytes) else { continue };
         kition_slide_format::repair(&mut d);
         let path = meta.get("path").and_then(Value::as_str).map(str::to_string);
         let title = meta.get("title").and_then(Value::as_str).filter(|t| !t.is_empty()).unwrap_or("Untitled slide");

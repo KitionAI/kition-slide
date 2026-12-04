@@ -1,0 +1,28 @@
+format: 1
+id: slide.platform.document-identity/kslide-doc-id
+feature: slide.platform.document-identity
+intent: >-
+  Through the real kition-slide process: a saved .kslide holds its slides' content and document id,
+  so file.identity answers that docId for it and for a byte copy of it; a .pptx with no Kition part
+  and an empty file answer none. file.fork of a .kslide writes a copy under a new document id that
+  opens as a deck, the source unchanged, and a fork of the fork is another document again; a .pptx
+  without an id forks into the same bytes with no docId; a fork never replaces an existing file; and
+  kit.json lists exactly the features kit.initialize answers. Replaces
+  slide.platform.document-identity/no-replica (owner 2026-12-03, S2: a .kslide carries its docId).
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/headless/tests/identity.rs (a_kslide_is_its_document_and_a_pptx_without_an_id_forks_unchanged)
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide
+      test: identity
+      filter: a_kslide_is_its_document_and_a_pptx_without_an_id_forks_unchanged
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-03"
+timeout_s: 120

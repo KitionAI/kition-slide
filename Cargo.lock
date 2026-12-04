@@ -925,10 +925,12 @@ version = "0.1.0"
 dependencies = [
  "kition-kit",
  "kition-slide-format",
+ "kition-slide-kslide",
  "kition-slide-model",
  "kition-slide-pptx",
  "serde",
  "serde_json",
+ "zip",
 ]
 
 [[package]]
@@ -1149,10 +1151,6 @@ name = "kition-slide-format"
 version = "0.1.0"
 dependencies = [
  "kition-slide-model",
- "serde",
- "serde_json",
- "thiserror",
- "zip",
 ]
 
 [[package]]
@@ -1205,6 +1203,16 @@ dependencies = [
  "kition-slide-render",
  "kition-slide-text",
  "serde_json",
+ "zip",
+]
+
+[[package]]
+name = "kition-slide-kslide"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
  "zip",
 ]
 

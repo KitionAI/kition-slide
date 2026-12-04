@@ -51,10 +51,12 @@ pub const TABLE: &[(&str, Class)] = &[
     ("fonts", Class::Layer(1)),
     ("text", Class::Layer(2)),
     ("format", Class::Layer(2)),
+    // The `.kslide` container: bytes only (its content is the KDM's).
+    ("kslide", Class::Layer(0)),
     ("render", Class::Layer(3)),
     ("pptx", Class::Layer(3)),
     ("pdf", Class::Layer(4)),
-    // The `kit.slide` KDM bridge (Kition's own): over `model`, `format` and `pptx`, below `engine`.
+    // The `kit.slide` KDM bridge (Kition's own): over `model`, `format`, `kslide` and `pptx`, below `engine`.
     ("kdm-model", Class::Layer(4)),
     ("engine", Class::Layer(5)),
     ("testkit", Class::Testkit),

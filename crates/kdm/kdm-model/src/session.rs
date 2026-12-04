@@ -44,6 +44,7 @@ impl SlideSession {
     /// A new replica holding `slide_file`, written in its creating transaction (not an undo
     /// step). The view is `slide_file` itself, with its own local ids.
     pub fn create(slide_file: &SlideFile) -> Result<Self> {
+        crate::asset::remember_media(slide_file);
         let mut blobs = MemoryBlobs::default();
         let mut ids = Ids::default();
         let (mut replica, ()) =

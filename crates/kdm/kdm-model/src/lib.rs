@@ -76,6 +76,7 @@ mod charts;
 mod comments;
 mod compare;
 mod ids;
+pub mod kslide;
 mod list;
 mod look;
 mod members;
@@ -113,6 +114,10 @@ pub(crate) type KdmResult<T> = std::result::Result<T, KdmError>;
 
 const SCHEMA: &str = include_str!("../model/schema.json");
 
+/// `model/schema.json`'s schema version. There is no migration from the shapes earlier builds
+/// wrote: their replicas are rebuilt from their files.
+pub const SCHEMA_VERSION: u32 = 1;
+
 /// The `SlideFile` object's id: one per replica, minted by [`write_document`] with
 /// [`Tx::create_with_id`], so every reader finds it without an index.
 pub(crate) fn root_id() -> ObjectId {
@@ -148,12 +153,12 @@ pub fn document_blobs(slide_file: &SlideFile) -> kition_kit::session::MemoryBlob
 /// layout or master).
 pub fn decode(name: &str, bytes: &[u8]) -> Result<SlideFile> {
     let lower = name.to_ascii_lowercase();
-    let mut p = if kition_slide_format::sniff(bytes) {
-        kition_slide_format::load(bytes).map_err(kit_err)?
-    } else if kition_slide_pptx::sniff(bytes) || lower.ends_with(".pptx") {
-        kition_slide_pptx::import(bytes).map_err(kit_err)?
+    // Kition Slide's own file: the slides its content holds (media read as empty until the editor
+    // hands their bytes over, `kslide::decode`).
+    let mut p = if kslide::is_kslide(bytes) || !(kition_slide_pptx::sniff(bytes) || lower.ends_with(".pptx")) {
+        kslide::decode(bytes)?
     } else {
-        kition_slide_format::load(bytes).map_err(kit_err)?
+        kition_slide_pptx::import(bytes).map_err(kit_err)?
     };
     ids::dedupe(&mut p);
     Ok(p)
@@ -270,6 +275,10 @@ impl KitModel for SlideModel {
     }
 
     fn import(name: &str, bytes: &[u8], blobs: &mut dyn BlobSink, actor: ActorId) -> Result<Replica> {
+        // A `.kslide` is the slides' content: the same document, same ids.
+        if kslide::is_kslide(bytes) {
+            return kslide::open(bytes, actor);
+        }
         let slide_file = decode(name, bytes)?;
         let mut ids = Ids::default();
         let (replica, ()) = Replica::create_with(Self::schema(), doc_id_of(&slide_file), actor, &Origin::system("import"), |tx| {
@@ -289,7 +298,7 @@ impl KitModel for SlideModel {
             exported.doc_id = Some(replica.doc_id().to_string());
             kition_slide_pptx::export(&exported).map_err(kit_err)
         } else {
-            kition_slide_format::save(&self.slide_file).map_err(kit_err)
+            kslide::write(replica, &[])
         }
     }
 }

@@ -781,6 +781,66 @@ impl Session {
         Some(self.kdm()?.doc_id().to_string())
     }
 
+    /// The active document as a file in `format` (`cmd::file::format_for_path`'s ids). A `.kslide`
+    /// is the document's replica's content (made now if there is none yet), with the entries the
+    /// file it was opened from had and this build does not know; a `.pptx` carries the replica's
+    /// document id, else the one the file was opened with (S7).
+    pub fn document_bytes(&mut self, format: &str) -> Result<Vec<u8>> {
+        match format {
+            "kslide" => {
+                let extra = self.doc()?.kslide_extra.clone();
+                let kdm = self.active_kdm(true)?;
+                kdm_model::kslide::write(kdm.replica(), &extra).map_err(kdm_error)
+            }
+            "pptx" | "potx" | "ppsx" => {
+                let mut doc = (*self.doc()?.doc).clone();
+                doc.doc_id = self.doc_id().or(doc.doc_id);
+                crate::cmd::file::save_bytes(&doc, format)
+            }
+            _ => crate::cmd::file::save_bytes(&self.doc()?.doc, format),
+        }
+    }
+
+    /// [`Session::document_bytes`] without making a replica: a `.kslide` is the replica's content
+    /// when the document has one, else that of one made for it now (its object ids are new each
+    /// time, so only a document with a replica saves the same bytes twice).
+    pub fn document_bytes_now(&self, format: &str) -> Result<Vec<u8>> {
+        let st = self.doc()?;
+        match format {
+            "kslide" => match st.kdm() {
+                // The replica holds the document as it is (every call writes what it changed).
+                Some(kdm) if Arc::ptr_eq(&st.link.synced, &st.doc) => kdm_model::kslide::write(kdm.replica(), &st.kslide_extra).map_err(kdm_error),
+                // A change the replica has not taken yet (a gesture under way, a change made
+                // outside a call): the document as it is, under the replica's id.
+                Some(kdm) => {
+                    let mut doc = (*st.doc).clone();
+                    doc.doc_id = Some(kdm.doc_id().to_string());
+                    crate::cmd::file::save_bytes(&doc, format)
+                }
+                None => crate::cmd::file::save_bytes(&st.doc, format),
+            },
+            "pptx" | "potx" | "ppsx" => {
+                let mut doc = (*st.doc).clone();
+                doc.doc_id = self.doc_id().or(doc.doc_id);
+                crate::cmd::file::save_bytes(&doc, format)
+            }
+            _ => crate::cmd::file::save_bytes(&st.doc, format),
+        }
+    }
+
+    /// Opens a `.kslide` file as the document its content holds (same document id, same object
+    /// ids), clean, and makes it active. Its media shows once the editor hands the bytes over (or
+    /// some session of this process holds them).
+    pub fn open_kslide(&mut self, name: &str, bytes: &[u8], path: Option<String>) -> Result<usize> {
+        let file = kdm_model::kslide::read(bytes).map_err(kdm_error)?;
+        let index = self.open_snapshot(&file.content, kdm_model::kslide::packed_media(&file.extra))?;
+        let st = self.doc_mut()?;
+        st.kslide_extra = file.extra;
+        st.title = crate::cmd::file::document_stem(name).to_owned();
+        st.path = path;
+        Ok(index)
+    }
+
     pub(crate) fn active_kdm(&mut self, force: bool) -> Result<&mut SlideSession> {
         let origin = self.origin();
         self.doc_mut()?.ensure_kdm(&origin, force).ok_or_else(no_replica)
@@ -1073,6 +1133,27 @@ impl Session {
     /// read would number them anew): an unchanged save writes the very file. The document opens
     /// clean either way.
     pub fn open_with_replica(&mut self, file: &[u8], snapshot: &[u8], blobs: MemoryBlobs) -> Result<usize> {
+        // A `.kslide` is replica content: the file holding the replica's very state is that replica,
+        // nothing to record (its media bytes are the ones it packs, if any).
+        if kdm_model::kslide::is_kslide(file) {
+            let kept = kdm_model::kslide::read(file).map_err(kdm_error)?;
+            let same = match (
+                kdm_model::kslide::open(file, kdm_model::kition_kit::kdm::ActorId::random()),
+                SlideSession::open_snapshot(snapshot, MemoryBlobs::default()),
+            ) {
+                (Ok(theirs), Ok(mine)) => mine.doc_id() == theirs.doc_id() && theirs.state_hash().ok() == mine.state_hash().ok(),
+                _ => false,
+            };
+            if same {
+                let mut blobs = blobs;
+                for (hash, bytes) in kdm_model::kslide::packed_media(&kept.extra).0 {
+                    blobs.0.entry(hash).or_insert(bytes);
+                }
+                let index = self.open_snapshot(snapshot, blobs)?;
+                self.doc_mut()?.kslide_extra = kept.extra;
+                return Ok(index);
+            }
+        }
         let loaded = if file.is_empty() { None } else { Some(kdm_model::decode("", file).map_err(kdm_error)?) };
         // The file brings the bytes of the assets its replica names (its media).
         let mut blobs = blobs;

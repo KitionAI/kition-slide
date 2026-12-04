@@ -1609,6 +1609,12 @@ impl KitDocument for SlideDocument {
     /// Opens slides (`.kslide`) or a `.pptx` file.
     fn open(name: &str, bytes: &[u8]) -> Result<Self, String> {
         served_by_host();
+        // Kition Slide's own file: the document its content holds, same id, same objects (S2).
+        if kdm_model::kslide::is_kslide(bytes) {
+            let mut session = Session::new();
+            session.open_kslide(name, bytes, None).map_err(engine_error)?;
+            return Ok(Self::from_session(session));
+        }
         let pres = cmd::file::open_slide_file(name, bytes).map_err(engine_error)?;
         let mut session = Session::new();
         cmd::file::add_opened(&mut session, name, None, pres);
@@ -1625,7 +1631,15 @@ impl KitDocument for SlideDocument {
         // deck (a master's colour map, saved fit results, view properties) is there before the
         // first save, so the first save changes nothing an agent was told.
         let format = kition_slide_engine::cmd::file::format_for_path(name);
-        if matches!(format, "pptx" | "kslide") {
+        if format == "kslide" {
+            // Kition Slide's own file holds the replica's content: the new slides open as that
+            // replica, so the first save writes what the first read gave (S2).
+            let bytes = kition_slide_engine::cmd::file::save_bytes(&state.doc, format).map_err(engine_error)?;
+            let mut session = Session::new();
+            session.open_kslide(name, &bytes, None).map_err(engine_error)?;
+            return Ok(Self::from_session(session));
+        }
+        if format == "pptx" {
             let bytes = kition_slide_engine::cmd::file::save_bytes(&state.doc, format).map_err(engine_error)?;
             state.doc = kition_slide_engine::cmd::file::open_slide_file(name, &bytes).map_err(engine_error)?.into();
         }
@@ -2191,14 +2205,10 @@ impl KitDocument for SlideDocument {
             .unwrap_or_default();
         // `kslide` is the engine's id for its native format, which `.kslide` files hold.
         let format = if extension == "pptx" { "pptx" } else { "kslide" };
-        if format == "pptx" {
-            // A PowerPoint package carries the document's id (S7): the replica's, else the one the
-            // file was opened with.
-            let mut doc = (*st.doc).clone();
-            doc.doc_id = self.session.doc_id().or(doc.doc_id);
-            return cmd::file::save_bytes(&doc, format).map_err(engine_error);
-        }
-        cmd::file::save_bytes(&st.doc, format).map_err(engine_error)
+        let _ = st;
+        // A PowerPoint package carries the document's id (S7): the replica's, else the one the
+        // file was opened with. Kition Slide's own file is the replica's content (S2).
+        self.session.document_bytes_now(format).map_err(engine_error)
     }
 
     fn mark_saved(&mut self) {
@@ -2566,6 +2576,14 @@ pub mod web {
             let origin =
                 kition_slide_engine::Origin::decode(origin).ok_or_else(|| error(format!("origin is not [kind, principal, label]: {origin}")))?;
             self.0.execute_as(command, params, &origin).map(|value| value.to_string()).map_err(error)
+        }
+
+        /// The slides as a file named `name`, in that name's format (`.kslide`, `.pptx`), for a
+        /// copy the editor writes beside them (File › Save as Kition Presentation, Export ›
+        /// PowerPoint Presentation). The slides stay as they are.
+        #[wasm_bindgen(js_name = bytesAs)]
+        pub fn bytes_as(&self, name: &str) -> Result<Vec<u8>, JsError> {
+            kition_kit::KitDocument::save(&self.0, Some(name)).map_err(error)
         }
 
         /// The blobs a change needs: none (an empty bundle); media are the host's assets.

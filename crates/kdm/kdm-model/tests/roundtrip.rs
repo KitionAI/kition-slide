@@ -80,7 +80,7 @@ fn slide_file_with_every_reference_round_trips() {
 #[test]
 fn import_and_export_through_a_session() {
     let p = slide_file();
-    let bytes = kition_slide_format::save(&p).unwrap_or_else(|error| panic!("save: {error}"));
+    let bytes = kdm_model::kslide::encode(&p).unwrap_or_else(|error| panic!("save: {error}"));
     let session: KitSession<SlideModel> =
         KitSession::import("Slide.kslide", &bytes, Box::new(SharedBlobs::default()), ActorId::from_u64(7).unwrap_or_else(|_| panic!("actor")))
             .unwrap_or_else(|error| panic!("import: {error}"));

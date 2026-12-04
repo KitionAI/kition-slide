@@ -329,11 +329,18 @@ impl SlideDocument {
     }
 }
 
-/// The replica a `.pptx` carries (`file.identity`, S7): a package naming a Kition document id is
-/// that document, its content as the file holds it (KDM content); one naming none (another
-/// program's) carries none.
+/// The replica a file of this kit embeds (`file.identity`, Kit Process Protocol section 5.6): a
+/// `.kslide` holds it (its content, S2); a `.pptx` naming a Kition document id is that document,
+/// its content as the file holds it (S7); one naming none (another program's) carries none. The
+/// replica is the KDM content (`Replica::content_snapshot`).
 pub fn embedded_replica(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
-    if file.is_empty() || kdm_model::pptx_doc_id(file).is_none() {
+    if file.is_empty() {
+        return Ok(None);
+    }
+    if kdm_model::kslide::is_kslide(file) {
+        return kdm_model::kslide::read(file).map(|read| Some(read.content)).map_err(engine_error);
+    }
+    if kdm_model::pptx_doc_id(file).is_none() {
         return Ok(None);
     }
     let slide_file = kdm_model::decode("deck.pptx", file).map_err(engine_error)?;
@@ -341,9 +348,13 @@ pub fn embedded_replica(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
     session.replica().content_snapshot().map(Some).map_err(engine_error)
 }
 
-/// `file` carrying the document `snapshot` (KDM content) is instead (`file.fork`): a `.pptx`'s
-/// Kition part names the snapshot's document id, every other part as it was.
+/// `file` carrying the document `snapshot` (KDM content) is instead (`file.fork`): a `.kslide`
+/// holds the snapshot's content and docId, its unknown entries kept; a `.pptx`'s Kition part
+/// names the snapshot's document id, every other part as it was.
 pub fn replace_replica(file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, String> {
+    if kdm_model::kslide::is_kslide(file) {
+        return kdm_model::kslide::replace_replica(file, snapshot).map_err(engine_error);
+    }
     let replica = kition_kit::kdm::Replica::load(SlideModel::schema(), snapshot, kition_kit::kdm::ActorId::random()).map_err(engine_error)?;
     kdm_model::pptx_with_doc_id(file, &replica.doc_id().to_string()).map_err(engine_error)
 }
@@ -419,6 +430,16 @@ mod tests {
         doc.save(None).unwrap()
     }
 
+    /// The same slides as a `.pptx` that never had a replica: a file that embeds none (a `.kslide`
+    /// is its replica since S2, owner 2026-12-03).
+    fn plain_fixture() -> Vec<u8> {
+        let mut doc = SlideDocument::create("Slide.pptx", 960, 540).unwrap();
+        doc.execute("shape.insert", json!({ "preset": "rect", "rect": [100, 100, 80, 80] })).unwrap();
+        let mut file = kition_slide_engine::cmd::file::open_slide_file("Slide.pptx", &doc.save(Some("Slide.pptx")).unwrap()).unwrap();
+        file.doc_id = None;
+        kition_slide_engine::cmd::file::save_bytes(&file, "pptx").unwrap()
+    }
+
     fn extra_edit(doc: &mut SlideDocument) {
         doc.execute("shape.insert", json!({ "preset": "ellipse", "rect": [200, 200, 60, 60] })).unwrap();
         doc.execute("shape.fill", json!({ "color": "#0000ff" })).unwrap();
@@ -443,8 +464,8 @@ mod tests {
 
     #[test]
     fn version_and_snapshot_force_a_replica_lazily() {
-        let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
-        assert!(!doc.has_replica(), "opening a .kslide plainly makes no replica");
+        let mut doc = SlideDocument::open("Slide.pptx", &plain_fixture()).unwrap();
+        assert!(!doc.has_replica(), "opening a .pptx plainly makes no replica");
         let version = doc.version().unwrap();
         assert!(doc.has_replica());
         assert_eq!(doc.version().unwrap(), version, "asking twice makes no further replica");
@@ -526,7 +547,7 @@ mod tests {
     /// `name`, and stable across a save/reopen with that same replica) once one does.
     #[test]
     fn doc_id_is_none_until_a_replica_exists_then_the_replicas_own_id() {
-        let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
+        let mut doc = SlideDocument::open("Slide.pptx", &plain_fixture()).unwrap();
         assert_eq!(doc.doc_id(), None, "no replica yet");
         doc.version().unwrap(); // makes the replica lazily
         let id = doc.doc_id().unwrap_or_else(|| panic!("doc_id should be set once a replica exists"));
@@ -559,7 +580,7 @@ mod tests {
     /// cannot (no replica yet, a version of another line).
     #[test]
     fn changes_since_answers_a_receipt_or_why_not() {
-        let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
+        let mut doc = SlideDocument::open("Slide.pptx", &plain_fixture()).unwrap();
         assert!(doc.changes_since(&[])["changes"].is_null(), "no replica yet");
         let since = doc.version().unwrap();
         extra_edit(&mut doc);
@@ -964,14 +985,14 @@ mod tests {
     /// never as a blank slide.
     #[test]
     fn a_damaged_stored_replica_opens_the_file_plainly() {
-        let bytes = fixture();
-        let a = SlideDocument::open("Slide.kslide", &bytes).unwrap();
+        let bytes = plain_fixture();
+        let a = SlideDocument::open("Slide.pptx", &bytes).unwrap();
         for (snapshot, blobs) in [(&b"not a snapshot"[..], &[][..]), (&[][..], &[1u8, 2, 3][..])] {
-            let doc = SlideDocument::open_with_replica("Slide.kslide", &bytes, snapshot, blobs).unwrap();
+            let doc = SlideDocument::open_with_replica("Slide.pptx", &bytes, snapshot, blobs).unwrap();
             assert_eq!((doc.width(), doc.height()), (a.width(), a.height()));
             assert!(!doc.has_replica(), "the file opened plainly");
         }
-        assert!(SlideDocument::open_with_replica("Slide.kslide", b"not a slide", b"not a snapshot", &[]).is_err());
+        assert!(SlideDocument::open_with_replica("Slide.pptx", b"not a slide", b"not a snapshot", &[]).is_err());
     }
 
     /// `a` saves with its replica; `b` opens with it, so both start from the same replica

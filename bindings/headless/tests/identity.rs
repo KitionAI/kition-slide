@@ -1,8 +1,9 @@
 //! `file.identity` and `file.fork` (Kit Process Protocol section 5.6, KitModel M7a)
-//! through the real `kition-slide` process. A `.kslide` holds `slide.json` and the media, and a
-//! `.pptx` is the Office Open XML package (`kition_slide_engine::cmd::file::save_bytes`): neither
-//! embeds a replica, and the kit makes a new one, under a new id, each time it opens a file. So a
-//! file carries no identity (`docId` is `null`) and its fork is the same bytes.
+//! through the real `kition-slide` process. A `.kslide` holds its slides' content and document id
+//! (S2, owner 2026-12-03): it, and a byte copy, are that document, and its fork is a copy under a
+//! new id. A `.pptx` with no Kition part (a deck that never had a replica, another program's)
+//! carries no identity (`docId` is `null`) and forks into the same bytes; one with Kition's part is
+//! `doc_id.rs`'s.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -34,40 +35,51 @@ fn deck(name: &str) -> Vec<u8> {
 }
 
 #[tokio::test]
-async fn a_slide_file_carries_no_identity_and_forks_into_the_same_bytes() {
+async fn a_kslide_is_its_document_and_a_pptx_without_an_id_forks_unchanged() {
     let dir = workspace("plain");
     let (kslide, pptx) = (deck("Plan.kslide"), deck("Plan.pptx"));
+    let id = kition_slide_kit::kdm_model::kslide::open(&kslide, kition_kit::kdm::ActorId::random()).unwrap().doc_id().to_string();
     std::fs::write(dir.join("Plan.kslide"), &kslide).unwrap();
+    std::fs::copy(dir.join("Plan.kslide"), dir.join("Copy.kslide")).unwrap();
     std::fs::write(dir.join("Plan.pptx"), &pptx).unwrap();
     let kit = launch(&dir).await;
     assert!(kit.serves("file.identity"), "{}", kit.capabilities());
     let manifest: serde_json::Value = serde_json::from_str(include_str!("../../../kit.json")).unwrap();
     assert_eq!(kit.capabilities()["features"], manifest["headless"]["features"], "kit.json lists exactly the features kit.initialize answers");
 
-    // A saved deck holds no replica: no identity, for either format, and for an empty file.
-    assert_eq!(kit.identity("Plan.kslide", LIMIT).await.unwrap().doc_id, None);
+    // A .kslide, and a byte copy of it, are its document; a .pptx without Kition's part and an
+    // empty file carry none.
+    for path in ["Plan.kslide", "Copy.kslide"] {
+        assert_eq!(kit.identity(path, LIMIT).await.unwrap().doc_id.map(|id| id.to_string()), Some(id.clone()), "{path}");
+    }
     assert_eq!(kit.identity("Plan.pptx", LIMIT).await.unwrap().doc_id, None);
     std::fs::write(dir.join("Empty.kslide"), b"").unwrap();
     assert_eq!(kit.identity("Empty.kslide", LIMIT).await.unwrap().doc_id, None);
 
-    // Its fork is the same bytes under the new name, with no docId; the source is unchanged.
-    for (source, target, bytes) in [("Plan.kslide", "Fork.kslide", &kslide), ("Plan.pptx", "Fork.pptx", &pptx)] {
-        let fork = kit.fork(source, target, LIMIT).await.unwrap();
-        assert_eq!(fork.doc_id, None, "{target}");
-        assert_eq!(fork.name, target);
-        assert!(!fork.version.is_empty(), "{target}");
-        assert_eq!(&std::fs::read(dir.join(target)).unwrap(), bytes, "a file without a replica forks unchanged: {target}");
-        assert_eq!(&std::fs::read(dir.join(source)).unwrap(), bytes, "the source is unchanged: {source}");
-        // The fork opens as a deck.
+    // A .kslide forks into a copy under a new id; the source is unchanged; the fork opens as a deck.
+    let fork = kit.fork("Plan.kslide", "Fork.kslide", LIMIT).await.unwrap();
+    let fork_id = fork.doc_id.map(|id| id.to_string()).expect("the fork has an id");
+    assert_ne!(fork_id, id);
+    assert_eq!(fork.name, "Fork.kslide");
+    assert!(!fork.version.is_empty());
+    let forked = std::fs::read(dir.join("Fork.kslide")).unwrap();
+    assert_eq!(kition_slide_kit::kdm_model::kslide::open(&forked, kition_kit::kdm::ActorId::random()).unwrap().doc_id().to_string(), fork_id);
+    assert_eq!(std::fs::read(dir.join("Plan.kslide")).unwrap(), kslide, "the source is unchanged");
+    // A fork of the fork is another document again.
+    let again = kit.fork("Fork.kslide", "Again.kslide", LIMIT).await.unwrap();
+    let again_id = again.doc_id.map(|id| id.to_string()).expect("the fork has an id");
+    assert!(again_id != fork_id && again_id != id);
+
+    // A .pptx without an id forks into the same bytes, with no docId.
+    let fork = kit.fork("Plan.pptx", "Fork.pptx", LIMIT).await.unwrap();
+    assert_eq!(fork.doc_id, None);
+    assert_eq!(std::fs::read(dir.join("Fork.pptx")).unwrap(), pptx, "a file without a replica forks unchanged");
+    assert_eq!(std::fs::read(dir.join("Plan.pptx")).unwrap(), pptx, "the source is unchanged");
+    for target in ["Fork.kslide", "Fork.pptx"] {
         let state = kit.open(target, true, LIMIT).await.unwrap();
         assert!(state["documentId"].is_string(), "the fork opens as a deck: {state}");
         kit.request("file.close", serde_json::json!({ "documentId": state["documentId"] }), LIMIT).await.unwrap();
     }
-
-    // A fork of the fork is the same bytes again.
-    let again = kit.fork("Fork.kslide", "Again.kslide", LIMIT).await.unwrap();
-    assert_eq!(again.doc_id, None);
-    assert_eq!(std::fs::read(dir.join("Again.kslide")).unwrap(), kslide);
 
     // A fork never replaces a file.
     std::fs::write(dir.join("Taken.kslide"), b"mine").unwrap();

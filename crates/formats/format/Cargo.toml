@@ -4,14 +4,10 @@ version.workspace = true
 publish = false
 edition.workspace = true
 license.workspace = true
-description = "Kition Slide native file format (.kslide: zip of a JSON manifest plus media) and outline text import/export"
+description = "Kition Slide outline text import/export and the repair of a read slide file"
 
 [lints]
 workspace = true
 
 [dependencies]
 kition-slide-model = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-zip = { workspace = true }
-thiserror = { workspace = true }

@@ -30,6 +30,7 @@ kition-slide-render = { path = "crates/render/render" }
 kition-slide-pdf = { path = "crates/formats/pdf" }
 kition-slide-pptx = { path = "crates/formats/pptx" }
 kition-slide-format = { path = "crates/formats/format" }
+kition-slide-kslide = { path = "crates/formats/kslide" }
 kition-slide-engine = { path = "crates/engine/engine" }
 kdm-model = { path = "crates/kdm/kdm-model" }
 kition-slide-media = { path = "crates/media/media" }

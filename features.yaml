@@ -198,15 +198,15 @@ features:
     paths: [crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/recovery.rs, bindings/wasm/src/lib.rs, kit.json, agent/guide.md, bindings/headless/tests/create_pptx.rs, crates/formats/pptx/src/kept_parts.rs, crates/formats/pptx/tests/kept_parts.rs]
     target: "PowerPoint"
     gap: Save and open are tested at the PPTX format level (crates/formats/pptx/tests/roundtrip.rs) and for the slide count through the engine; no case reopens a whole presentation through the commands.
-    cases: [regressions/issue-recovery-discard-uid, regressions/issue-schema-freeze-kslide, regressions/issue-kslide-unchanged-save, slide.file.presentations/create-pptx, slide.file.presentations/pptx-keeps-unknown-parts]
+    cases: [regressions/issue-recovery-discard-uid, regressions/issue-schema-freeze-kslide, regressions/issue-kslide-unchanged-save, slide.file.presentations/create-pptx, slide.file.presentations/pptx-keeps-unknown-parts, slide.file.kslide/content]
     since: "2026-11-17"
   - id: slide.platform.document-identity
-    title: "A host reads the document id a slide file carries (a .pptx Kition saved names it in Kition's custom XML part; another program's names none) and forks it (file.identity, file.fork; Kit Process Protocol 5.6)"
+    title: "A host reads the document id a slide file carries (a .kslide holds it with its content; a .pptx Kition saved names it in Kition's custom XML part; another program's names none) and forks it (file.identity, file.fork; Kit Process Protocol 5.6)"
     dimension: [platform, data-safety]
     priority: P1
     status: has
-    paths: [bindings/headless/src/main.rs, bindings/headless/tests/identity.rs, kit.json, crates/formats/pptx/src/doc_id.rs, bindings/wasm/src/collab.rs, bindings/wasm/tests/doc_id.rs]
-    cases: [slide.platform.document-identity/no-replica, slide.platform.document-identity/pptx-doc-id]
+    paths: [bindings/headless/src/main.rs, bindings/headless/tests/identity.rs, kit.json, crates/formats/pptx/src/doc_id.rs, crates/formats/kslide/src/lib.rs, crates/kdm/kdm-model/src/kslide.rs, bindings/wasm/src/collab.rs, bindings/wasm/tests/doc_id.rs]
+    cases: [slide.platform.document-identity/kslide-doc-id, slide.platform.document-identity/pptx-doc-id]
     since: "2026-11-20"
   - id: slide.assets
     title: "Pictures, sound, video, embedded fonts and kept package parts are references to the host's assets (kition-asset:<sha256>): changes carry no bytes, the editor keeps the bytes in the host's store and hands the engine those it shows"

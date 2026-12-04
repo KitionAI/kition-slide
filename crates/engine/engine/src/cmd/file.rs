@@ -75,8 +75,9 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
 
 /// Recognise and read slide bytes (native, PPTX).
 pub fn open_slide_file(name: &str, bytes: &[u8]) -> Result<SlideFile> {
-    if kition_slide_format::sniff(bytes) {
-        let mut p = kition_slide_format::load(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
+    if kdm_model::kslide::is_kslide(bytes) {
+        // Kition Slide's own file: the slides its content holds (S2).
+        let mut p = kdm_model::kslide::decode(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
         as_stored(&mut p);
         return Ok(p);
     }
@@ -126,8 +127,12 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
     let path = str_param(p, "path").ok_or_else(|| bad("file.open", "missing `path`"))?;
     crate::disk::need(s, "file.open")?;
     let bytes = std::fs::read(path).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
+    if kdm_model::kslide::is_kslide(&bytes) {
+        let i = s.open_kslide(path, &bytes, Some(path.to_string()))?;
+        return Ok(json!({"document": i, "slides": s.doc()?.doc.slides.len()}));
+    }
     let doc = open_slide_file(path, &bytes)?;
-    let native = kition_slide_format::sniff(&bytes) || kition_slide_pptx::sniff(&bytes);
+    let native = kdm_model::kslide::is_kslide(&bytes) || kition_slide_pptx::sniff(&bytes);
     let i = add_opened(s, path, native.then(|| path.to_string()), doc);
     Ok(json!({"document": i, "slides": s.doc()?.doc.slides.len()}))
 }
@@ -139,6 +144,9 @@ fn open(_s: &mut Session, _p: &Value) -> Result<Value> {
 fn open_bytes(s: &mut Session, p: &Value) -> Result<Value> {
     let name = str_param(p, "name").unwrap_or("Untitled slide");
     let data = str_param(p, "data").and_then(base64_decode).ok_or_else(|| bad("file.openBytes", "missing or invalid base64 `data`"))?;
+    if kdm_model::kslide::is_kslide(&data) {
+        return Ok(json!({"document": s.open_kslide(name, &data, None)?}));
+    }
     let doc = open_slide_file(name, &data)?;
     let i = add_opened(s, name, None, doc);
     Ok(json!({"document": i}))
@@ -158,7 +166,15 @@ pub fn save_bytes(doc: &SlideFile, format: &str) -> Result<Vec<u8>> {
         }
         "outline" | "txt" => Ok(kition_slide_format::slides_to_outline(doc).into_bytes()),
         "pdf" => kition_slide_pdf::export(doc, &Default::default()).map_err(|e| EngineError::Other(e.to_string())),
-        _ => kition_slide_format::save(doc).map_err(|e| EngineError::Other(e.to_string())),
+        // Slides with no replica of their own: one made for them now (`Session::document_bytes`
+        // writes an open document's own replica).
+        _ => {
+            // As the file stores the slides (identities, fit receipts settled), as a file read
+            // gives them: what it holds reads back the same.
+            let mut stored = doc.clone();
+            as_stored(&mut stored);
+            kdm_model::kslide::encode(&stored).map_err(|e| EngineError::Other(e.to_string()))
+        }
     }
 }
 
@@ -359,7 +375,7 @@ fn save(s: &mut Session, p: &Value) -> Result<Value> {
         return Ok(json!({"needsPath": true}));
     };
     let format = str_param(p, "format").unwrap_or(format_for_path(&path));
-    let bytes = save_bytes(&s.doc()?.doc, format)?;
+    let bytes = s.document_bytes(format)?;
     write_file(s, "file.save", &path, &bytes)?;
     mark_saved(s, Some(path.clone()))?;
     Ok(json!({"path": path, "bytes": bytes.len()}))
@@ -375,7 +391,7 @@ fn save_as(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn save_bytes_cmd(s: &mut Session, p: &Value) -> Result<Value> {
     let format = str_param(p, "format").unwrap_or("kslide");
-    let bytes = save_bytes(&s.doc()?.doc, format)?;
+    let bytes = s.document_bytes(format)?;
     Ok(json!({"data": base64_encode(&bytes), "bytes": bytes.len()}))
 }
 

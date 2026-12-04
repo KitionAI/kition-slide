@@ -1,0 +1,30 @@
+format: 1
+id: slide.file.kslide/content
+feature: slide.file.presentations
+intent: >-
+  A .kslide is Kition's shared container (owner decision S2, 2026-12-03): mimetype stored first,
+  meta.json naming the document id, content.json the slides' KDM content, every entry at the fixed
+  1980 date, unknown entries written back byte for byte. It holds no media bytes (media are
+  kition-asset references) and no view of the presentation; it opens as the same document with the
+  same object ids, saved unchanged it is the same bytes, members unlike their default and kept 3-D
+  text properties come back, and the earlier slide.json layout, a newer format, another program's
+  ZIP and damaged or truncated files are refused without a panic.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/kdm/kdm-model/tests/kslide.rs, crates/formats/kslide/src/tests.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kdm-model
+      test: kslide
+  - cargo-test:
+      package: kition-slide-kslide
+      filter: "tests::"
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-03"
+timeout_s: 120

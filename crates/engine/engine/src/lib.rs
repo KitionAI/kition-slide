@@ -199,6 +199,9 @@ pub struct DocState {
     /// What an input method is composing in the text being edited ([`ime`]). Session state, never
     /// written.
     pub(crate) preedit: Option<ime::Preedit>,
+    /// The entries the `.kslide` file the slides were opened from had that this build does not
+    /// know, written back with them.
+    pub kslide_extra: Vec<(String, Vec<u8>)>,
 }
 
 static NEXT_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -219,6 +222,7 @@ impl DocState {
             run: None,
             carets: std::collections::HashMap::new(),
             preedit: None,
+            kslide_extra: Vec::new(),
             uid: NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             title,
         }
@@ -506,6 +510,7 @@ impl Session {
             run: st.run.clone(),
             carets: st.carets.clone(),
             preedit: st.preedit.clone(),
+            kslide_extra: st.kslide_extra.clone(),
         });
         copy.active = Some(0);
         Ok(copy)

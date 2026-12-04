@@ -449,7 +449,7 @@ fn save_copy_and_print_leave_the_document_as_it_is() {
     let copy = s.execute("file.saveCopy", &json!({})).unwrap();
     assert_eq!(copy["extension"], "kslide");
     let bytes = cmd::base64_decode(copy["data"].as_str().unwrap()).unwrap();
-    assert!(kition_slide_format::sniff(&bytes), "the kit's own format");
+    assert!(kdm_model::kslide::is_kslide(&bytes), "the kit's own format");
     let st = s.doc().unwrap();
     assert!(st.is_dirty(), "a copy does not save the document");
     assert_eq!((st.revision, st.path.clone()), (revision, path));
