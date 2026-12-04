@@ -109,7 +109,7 @@ into document operations. The engine has none yet, so a model writes through the
 
 What a new, empty document starts with:
 
-- File name `Untitled slide.kslide`, size 960 × 540 (`kit.json` `creates`).
+- File name `Untitled slide.pptx`, size 960 × 540 (`kit.json`'s first `creates` entry; `.kslide` when asked for).
 
 What `slide_inspect` reports for a new document made at that size (generated from the engine; lists shortened to 20 entries):
 

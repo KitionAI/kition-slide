@@ -64,3 +64,33 @@ fn a_saved_pptx_carries_the_document_id_and_opens_as_the_same_document() {
 fn kition_slide_pptx_free() -> Vec<u8> {
     SlideDocument::create("Free.pptx", 960, 540).unwrap().save(Some("Free.pptx")).unwrap()
 }
+
+/// `slide.file.presentations/new-pptx`: New makes a `.pptx` (the first of `kit.json`'s `creates`,
+/// the one a host's New uses). Edited, it saves as a PowerPoint package carrying its document id;
+/// opened again it is the same document, and saved again, edited or not, it keeps that id.
+#[test]
+fn a_new_presentation_is_a_pptx_that_keeps_its_document_id() {
+    let manifest: serde_json::Value = serde_json::from_str(include_str!("../../../kit.json")).unwrap();
+    let new = &manifest["creates"][0];
+    assert_eq!(new["extension"], "pptx", "New makes a .pptx: {new}");
+    let name = format!("{}.pptx", new["baseName"].as_str().unwrap());
+    let (width, height) = (new["size"]["width"].as_u64().unwrap() as u32, new["size"]["height"].as_u64().unwrap() as u32);
+
+    let mut doc = SlideDocument::create(&name, width, height).unwrap();
+    doc.execute("slide.new", json!({ "layout": "titleAndContent", "title": "First" })).unwrap();
+    let saved = doc.save(Some(&name)).unwrap();
+    assert!(part(&saved, "ppt/presentation.xml").is_some(), "a PowerPoint package");
+    let id = kition_slide_kit::kdm_model::pptx_doc_id(&saved).expect("the new file carries its document id");
+    assert_eq!(doc.doc_id().as_deref(), Some(id.as_str()));
+    // Autosaved again with no edit, it is still that document.
+    assert_eq!(kition_slide_kit::kdm_model::pptx_doc_id(&doc.save(Some(&name)).unwrap()).as_deref(), Some(id.as_str()));
+
+    let mut reopened = SlideDocument::open(&name, &saved).unwrap();
+    reopened.execute("slide.new", json!({ "layout": "blank" })).unwrap();
+    reopened.version().unwrap();
+    assert_eq!(reopened.doc_id().as_deref(), Some(id.as_str()), "reopened, it is the same document");
+    let again = reopened.save(Some(&name)).unwrap();
+    assert_eq!(kition_slide_kit::kdm_model::pptx_doc_id(&again).as_deref(), Some(id.as_str()));
+    let untouched = SlideDocument::open(&name, &again).unwrap().save(Some(&name)).unwrap();
+    assert_eq!(kition_slide_kit::kdm_model::pptx_doc_id(&untouched).as_deref(), Some(id.as_str()));
+}

@@ -37,7 +37,7 @@
   "creates": [
     {
       "id": "slide",
-      "extension": "kslide",
+      "extension": "pptx",
       "baseName": "Untitled slide",
       "size": {
         "width": 960,
@@ -46,7 +46,7 @@
     },
     {
       "id": "slide",
-      "extension": "pptx",
+      "extension": "kslide",
       "baseName": "Untitled slide",
       "size": {
         "width": 960,
@@ -155,7 +155,7 @@
     },
     "describe": {
       "noun": "slide file",
-      "fileTypes": ".kslide and .pptx",
+      "fileTypes": ".pptx and .kslide",
       "reports": "its slides, layouts, slide size, and theme",
       "covers": "slides, layouts, text, shapes, pictures, tables, charts, transitions, animations, and more",
       "queries": "`new slide`, `text box`, or `transition`",

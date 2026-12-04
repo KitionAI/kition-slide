@@ -2,9 +2,9 @@ format: 1
 id: slide.file.presentations/create-pptx
 feature: slide.file.presentations
 intent: >-
-  A new presentation is Kition's own .kslide unless the person asks for a .pptx by name (owner
-  decision S3, 2026-12-03). The manifest's first creates entry is kslide, so slide_create's
-  description and its example path, and a host's guidance, name .kslide first; slide_create of a
+  A new presentation is a PowerPoint file unless the person asks for a .kslide by name (owner,
+  2026-12-04). The manifest's first creates entry is pptx, so Desktop's New, slide_create's
+  description and its example path, and a host's guidance, name .pptx first; slide_create of a
   .pptx path makes a real PowerPoint package that the kit then edits (Chinese titles included) and
   saves as PowerPoint, and a new kit process reads it back with its slides; slide_create of a
   .kslide path makes Kition's own format.

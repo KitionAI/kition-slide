@@ -1,0 +1,23 @@
+format: 1
+id: slide.file.presentations/new-pptx
+feature: slide.file.presentations
+intent: >-
+  New makes a .pptx (the first entry of kit.json's creates). Edited, the new presentation saves as a
+  PowerPoint package carrying its document id; saved again with no edit it carries the same id;
+  opened again it is the same document, and saved again, edited or not, it keeps that id.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/doc_id.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: doc_id
+      filter: a_new_presentation_is_a_pptx_that_keeps_its_document_id
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-04"

@@ -173,8 +173,10 @@ resolution and overlays an invisible real-text layer with embedded font subsets.
   view properties) is not in the file. The earlier layout (`slide.json` and `media/`) is not read,
   and a newer format or schema is refused (`too-new`). `file.identity` answers a `.kslide`'s
   `docId`, and `file.fork` writes its content under a new one.
-- **New slides** are a `.kslide` (`kit.json` `creates`, owner decision S3 of 2026-12-03); a
-  `.pptx` opened is edited and saved as a `.pptx`. The File menu has the other format as rows of
+- **New slides** are a `.pptx` (`kit.json`'s first `creates` entry, owner 2026-12-04), edited,
+  autosaved and saved as a `.pptx` carrying the document id; a `.kslide` is for an explicit choice
+  (its own `creates` entry, Save as Kition Presentation) and for Kition One. Opening a `.pptx` asks
+  nothing about converting it. The File menu has the other format as rows of
   the kit's own (`web/src/copyRows.ts`): with a `.pptx` open, Save as Kition Presentation writes a
   `.kslide` beside it and asks the host to open it in the same tab (`host/open`); with a `.kslide`
   open, Export › PowerPoint Presentation writes a `.pptx` (media in `ppt/media/`, comments as

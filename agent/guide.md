@@ -18,7 +18,7 @@ The kit's prefix is `slide`. Its tools are:
 | `slide_run` | Runs a list of command steps |
 | `slide_batch` | Runs one batch of object-model operations |
 | `slide_check` | What is wrong with the presentation, as diagnostics |
-| `slide_create` | Makes a new presentation: `.kslide` (Kition's own format) by default, `.pptx` when PowerPoint is asked for |
+| `slide_create` | Makes a new presentation: `.pptx` by default, `.kslide` (Kition's own format) only when asked for by name |
 | `slide_export` | Writes the presentation to a new PDF, PNG, JPEG or `.txt` (outline) file |
 | `slide_draft_ready`, `slide_draft_reopen` | Asks the person to review your draft, or takes it back to edit |
 
@@ -34,9 +34,9 @@ For a request to convert `Review.pptx` to PDF in DeepSeek Harness, call the unif
 
 If the subject or audience is genuinely ambiguous (for example, a product and a place share a name), ask one structured question covering the subject, audience and desired length before drafting. Otherwise start drafting directly.
 
-A presentation the person asks for (a deck, slides) is a `.kslide` file, Kition's own format: make
-it with `slide_create {"path": "Deck.kslide"}` and edit it with the other tools, which save it as
-`.kslide`. Make a `.pptx` when the person asks for PowerPoint, a PPT or a `.pptx` by name. Never
+A presentation the person asks for (a deck, slides, a PPT, a PowerPoint) is a `.pptx` file: make it
+with `slide_create {"path": "Deck.pptx"}` and edit it with the other tools, which save it as
+`.pptx`. Make a `.kslide` (Kition's own format) only when the person asks for one by name. Never
 write a presentation with another program or library: the tools make, edit, check and save it.
 
 ## Designing a new deck

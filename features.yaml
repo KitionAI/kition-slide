@@ -198,7 +198,7 @@ features:
     paths: [crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/recovery.rs, bindings/wasm/src/lib.rs, kit.json, agent/guide.md, bindings/headless/tests/create_pptx.rs, web/src/copyRows.ts, crates/formats/pptx/src/kept_parts.rs, crates/formats/pptx/tests/kept_parts.rs]
     target: "PowerPoint"
     gap: Save and open are tested at the PPTX format level (crates/formats/pptx/tests/roundtrip.rs) and for the slide count through the engine; no case reopens a whole presentation through the commands.
-    cases: [regressions/issue-recovery-discard-uid, regressions/issue-schema-freeze-kslide, regressions/issue-kslide-unchanged-save, slide.file.presentations/create-pptx, slide.file.presentations/pptx-keeps-unknown-parts, slide.file.kslide/content]
+    cases: [regressions/issue-recovery-discard-uid, regressions/issue-schema-freeze-kslide, regressions/issue-kslide-unchanged-save, slide.file.presentations/create-pptx, slide.file.presentations/new-pptx, slide.file.presentations/pptx-keeps-unknown-parts, slide.file.kslide/content]
     since: "2026-11-17"
   - id: slide.platform.document-identity
     title: "A host reads the document id a slide file carries (a .kslide holds it with its content; a .pptx Kition saved names it in Kition's custom XML part; another program's names none) and forks it (file.identity, file.fork; Kit Process Protocol 5.6)"
