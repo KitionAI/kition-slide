@@ -150,9 +150,34 @@ function Editor({ slides }: { slides: Slides }) {
     [assetStore, doc],
   )
   const settleTool = session.tool
+  // Whether a pointer button is held in the editor: asset hand-over waits for its release.
+  const pointerHeld = useRef(false)
+  useEffect(() => {
+    const down = () => { pointerHeld.current = true }
+    const up = () => { pointerHeld.current = false }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+    }
+  }, [])
   useEffect(() => {
     // Bytes handed over change what the slides show: the editor takes the engine's new state.
-    if (slideAssets) void slideAssets.sync().then((took) => took && settleTool('tool', [], true))
+    // Once the document rests (a drag's previews move the revision on every frame and must ask
+    // the engine nothing else), not on every revision.
+    if (!slideAssets) return undefined
+    const sync = () => void slideAssets.sync().then((took) => took && settleTool('tool', [], true))
+    // While a button is held (a drag, a resize), wait for its release.
+    if (!pointerHeld.current) {
+      const rest = setTimeout(sync, 250)
+      return () => clearTimeout(rest)
+    }
+    const release = () => setTimeout(sync, 250)
+    window.addEventListener('pointerup', release, { once: true, capture: true })
+    return () => window.removeEventListener('pointerup', release, { capture: true })
   }, [change.revision, slideAssets, settleTool])
   const canvas = useRef<KitCanvasHandle>(null)
   const canvasRegion = useRef<HTMLDivElement>(null)

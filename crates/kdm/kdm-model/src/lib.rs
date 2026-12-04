@@ -169,7 +169,7 @@ pub use kition_slide_pptx::{doc_id_of as pptx_doc_id, with_doc_id as pptx_with_d
 /// The document id `slide_file` carried (a `.pptx`'s Kition part, S7), or a new one: a replica
 /// made for it is that document.
 pub fn doc_id_of(slide_file: &SlideFile) -> DocId {
-    slide_file.doc_id.as_deref().and_then(|id| DocId::parse(id).ok()).unwrap_or_else(DocId::new)
+    slide_file.doc_id.as_deref().and_then(|id| DocId::parse(id).ok()).unwrap_or_default()
 }
 
 /// The engine's view of a `kit.slide` replica: the same [`SlideFile`] the rest of the engine
