@@ -60,9 +60,15 @@ fn a_saved_pptx_carries_the_document_id_and_opens_as_the_same_document() {
     assert_eq!(kition_slide_kit::collab::embedded_replica(&plain).unwrap(), None);
 }
 
-/// A `.pptx` with no Kition part: a deck saved before it had a replica.
+/// A `.pptx` with no Kition part, as another program writes one: a new deck's package with its
+/// document id taken out (a new deck names its document from the start).
 fn kition_slide_pptx_free() -> Vec<u8> {
-    SlideDocument::create("Free.pptx", 960, 540).unwrap().save(Some("Free.pptx")).unwrap()
+    let saved = SlideDocument::create("Free.pptx", 960, 540).unwrap().save(Some("Free.pptx")).unwrap();
+    let mut file = kition_slide_engine::cmd::file::open_slide_file("Free.pptx", &saved).unwrap();
+    file.doc_id = None;
+    let free = kition_slide_engine::cmd::file::save_bytes(&file, "pptx").unwrap();
+    assert_eq!(kition_slide_kit::kdm_model::pptx_doc_id(&free), None, "no Kition part");
+    free
 }
 
 /// `slide.file.presentations/new-pptx`: New makes a `.pptx` (the first of `kit.json`'s `creates`,
@@ -93,4 +99,32 @@ fn a_new_presentation_is_a_pptx_that_keeps_its_document_id() {
     assert_eq!(kition_slide_kit::kdm_model::pptx_doc_id(&again).as_deref(), Some(id.as_str()));
     let untouched = SlideDocument::open(&name, &again).unwrap().save(Some(&name)).unwrap();
     assert_eq!(kition_slide_kit::kdm_model::pptx_doc_id(&untouched).as_deref(), Some(id.as_str()));
+}
+
+/// `slide.file.presentations/new-pptx`: a new presentation is named at creation, so a `.pptx` saved
+/// before its first edit (Kition Desktop's New, then an autosave) already carries its document id,
+/// opens again as that document, and the replica made on the first edit takes the same id.
+#[test]
+fn an_unedited_new_pptx_carries_its_document_id_and_reopens_as_the_same_document() {
+    let name = "Untitled presentation.pptx";
+    let new = SlideDocument::create(name, 960, 540).unwrap();
+    let saved = new.save(Some(name)).unwrap();
+    assert!(part(&saved, "ppt/presentation.xml").is_some(), "a PowerPoint package");
+    let id = kition_slide_kit::kdm_model::pptx_doc_id(&saved).expect("an unedited new .pptx names its document");
+    assert_eq!(kition_slide_kit::kdm_model::pptx_doc_id(&new.save(Some(name)).unwrap()).as_deref(), Some(id.as_str()), "saved again, the same id");
+
+    let mut reopened = SlideDocument::open(name, &saved).unwrap();
+    reopened.version().unwrap();
+    assert_eq!(reopened.doc_id().as_deref(), Some(id.as_str()), "reopened, its replica is the same document");
+    reopened.execute("slide.new", json!({ "layout": "blank" })).unwrap();
+    let again = reopened.save(Some(name)).unwrap();
+    assert_eq!(kition_slide_kit::kdm_model::pptx_doc_id(&again).as_deref(), Some(id.as_str()), "an edit and a save keep it");
+
+    // The deck that made the file, edited later, makes its replica under the same id.
+    let mut first = SlideDocument::create(name, 960, 540).unwrap();
+    let first_id = kition_slide_kit::kdm_model::pptx_doc_id(&first.save(Some(name)).unwrap()).unwrap();
+    first.execute("slide.new", json!({ "layout": "blank" })).unwrap();
+    first.version().unwrap();
+    assert_eq!(first.doc_id().as_deref(), Some(first_id.as_str()), "the replica takes the id the first save wrote");
+    assert_ne!(first_id, id, "each new presentation is its own document");
 }
