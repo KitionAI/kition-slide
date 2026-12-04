@@ -461,14 +461,14 @@ features:
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
     since: "2026-11-17"
   - id: slide.review.anchored-comments
-    title: "Comments a host keeps, anchored to shapes, text and points"
+    title: "Comments anchored to shapes, text and points, kept in the slides (the shared CommentThread and Comment; written to a .pptx as PowerPoint comments), never as the host's own threads (S5)"
     dimension: [collab]
     priority: P1
     status: has
     commands: [comment.anchor, comment.place]
-    paths: [crates/engine/engine/src/cmd/anchor.rs, web/src/CommentMarkers.tsx, web/tests/comments.mjs]
+    paths: [crates/engine/engine/src/cmd/anchor.rs, crates/engine/engine/src/cmd/review.rs, web/src/CommentMarkers.tsx, web/src/App.tsx, web/src/main.tsx, web/tests/comments.mjs]
     target: "Kit UI protocol 2.6 section 7k (comment-anchors)"
-    cases: [slide.review.anchored-comments/reorder-move-delete]
+    cases: [slide.review.anchored-comments/reorder-move-delete, slide.review.anchored-comments/in-the-slides]
     since: "2026-11-17"
   - id: slide.review.proofing
     title: "Accessibility check and spelling"

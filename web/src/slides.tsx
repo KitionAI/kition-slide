@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import type { KitCommentAnchor, KitShownThread } from '@kition/sdk/protocol'
 import { toast, useKitEditorState, useKitSession, usePresence, useRemoteSelections, type HostConnection, type KitEngineInfo, type KitPresence, type KitViewState, type KitModuleManifest, type PresenceRect, type Strings } from '@kition/sdk/editor'
 import { useSlideView } from './useSlideView'
 import { canvasColor } from './backdrop'
@@ -159,15 +158,6 @@ export type DocumentFacts = {
 }
 
 /**
- * A host's comment thread as this editor marks it (Kit UI protocol 2.6 section 7k): where its
- * anchor is now (`comment.place`), in slide points. `rect` is its shape's box, `point` the point it
- * was left at; neither, the slide itself. `slide` null: nothing of it is left to mark.
- */
-export type HostMark = KitShownThread & { slide: number | null; rect: { x: number; y: number; width: number; height: number } | null; point: { x: number; y: number } | null }
-
-type Placed = { found?: boolean; slide?: number | null; rect?: HostMark['rect']; point?: HostMark['point'] }
-
-/**
  * Commands that act on the selection and need nothing else (their `ids` default to it): from a
  * menu or a shortcut they run at once, never through a parameter form.
  */
@@ -184,10 +174,6 @@ const ON_SELECTION = new Set([
   'arrange.flipVertical',
   'image.reset',
 ])
-
-/** The protocol's plain-text rule (UI-V6) for a label: one line, no control or bidirectional formatting characters. */
-// eslint-disable-next-line no-control-regex
-const labelText = (text: string) => text.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]+/g, ' ').trim().slice(0, 500)
 
 function useSlidesState(host: HostConnection, t: Strings) {
   const access = useMemo(() => commentAccess(host), [host])
@@ -236,45 +222,6 @@ function useSlidesState(host: HostConnection, t: Strings) {
     }
   }, [change.revision, current, doc, query, gesture])
 
-  // Comment threads the host keeps (Kit UI protocol 2.6 section 7k, capability `comment-anchors`):
-  // the host sends them all each time, the editor places each anchor on its slide now, and the
-  // host asks whether anchors are still found.
-  const hostComments = host.commentAnchors
-  const [hostThreads, setHostThreads] = useState<KitShownThread[]>([])
-  const [hostMarks, setHostMarks] = useState<HostMark[]>([])
-  const latestQuery = useRef(query)
-  latestQuery.current = query
-  useEffect(() => (hostComments ? host.onComments(setHostThreads) : undefined), [host, hostComments])
-  const placeAnchors = useCallback(async (anchors: KitCommentAnchor[]) => {
-    if (!anchors.length) return [] as Placed[]
-    const placed = await latestQuery.current<Placed[]>('comment.place', { anchors })
-    return Array.isArray(placed) ? placed : []
-  }, [])
-  useEffect(() => {
-    if (!hostComments || !doc) return
-    host.locateComments(async (anchors) => {
-      const placed = await placeAnchors(anchors)
-      return anchors.map((_, index) => placed[index]?.found === true)
-    })
-  }, [host, hostComments, doc, placeAnchors])
-  useEffect(() => {
-    if (!doc || !hostThreads.length) {
-      setHostMarks((was) => (was.length ? [] : was))
-      return
-    }
-    if (gesture) return
-    let stale = false
-    void placeAnchors(hostThreads.map((thread) => thread.anchor)).then((placed) => {
-      if (stale) return
-      setHostMarks(hostThreads.map((thread, index) => {
-        const at = placed[index]
-        return { ...thread, slide: typeof at?.slide === 'number' ? at.slide : null, rect: at?.rect ?? null, point: at?.point ?? null }
-      }))
-    })
-    return () => {
-      stale = true
-    }
-  }, [hostThreads, session.state?.contentRevision, doc, placeAnchors, gesture])
   /** Where the person last pressed on the current slide with nothing under the pointer, in slide points. */
   const commentPoint = useRef<{ slide: number; x: number; y: number } | null>(null)
 
@@ -371,20 +318,7 @@ function useSlidesState(host: HostConnection, t: Strings) {
     }
     return editor.run(id, params)
   }
-  /**
-   * The anchor of a new comment a host keeps (`comment.anchor`): the selected text or shapes, else
-   * the point last pressed on the slide, else the slide, with the slide's title as its label. Null
-   * in a read-only session without a replica yet (making one would be an edit).
-   */
-  const hostAnchor = async (): Promise<KitCommentAnchor | null> => {
-    const point = commentPoint.current?.slide === current && !facts.selection?.shapes?.length ? commentPoint.current : null
-    const anchor = await query<KitCommentAnchor | null>('comment.anchor', point ? { x: point.x, y: point.y } : {})
-    if (!anchor) return null
-    const title = facts.slides[Number(anchor.page)]?.title
-    const label = title ? labelText(title) : ''
-    return { ...anchor, ...(label ? { label } : {}) }
-  }
-  /** New Comment (Insert, Review, the context menu, Cmd+Alt+M): through the host when it keeps threads, else the frame's panel. */
+  /** New Comment (Insert, Review, the context menu, Cmd+Alt+M): the frame's panel, a thread in the slides (S5). */
   const newComment = () => run('comment.add')
   return {
     ...editor,
@@ -404,11 +338,8 @@ function useSlidesState(host: HostConnection, t: Strings) {
     access,
     commenter,
     newComment,
-    hostAnchor,
-    /** Whether the person may start a comment: through the host when it keeps threads, else in the file. */
-    canNewComment: access.canComment && (!hostComments || host.hasService('comment.create')),
-    hostComments,
-    hostMarks,
+    /** Whether the person may start a comment (a thread in the slides). */
+    canNewComment: access.canComment,
     commentPoint,
     remoteSelections,
     peers,

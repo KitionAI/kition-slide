@@ -119,6 +119,16 @@ assets), and hands the engine the bytes of those it shows and lacks (`wantedAsse
 then `addAsset`). A file brings the bytes of its own media, and a `.pptx` is saved with them in
 `ppt/media/`.
 
+### Comments
+
+Comments are threads in the slides (owner decision S5, 2026-12-03): the shared `CommentThread`
+and `Comment` objects of the replica (`crates/kdm/kdm-model/src/comments.rs`), in a `.kslide`'s
+content and written to a `.pptx` as PowerPoint comments (modern threaded ones when a thread has
+replies or a status). The editor shows them in the frame's comments panel and marks them on the
+canvas and the thumbnails (`web/src/CommentMarkers.tsx`). It does not declare `comment-anchors`
+(`web/src/main.tsx`), so a host that keeps comment threads of its own is never sent an anchor and
+none of its threads are shown; `comment.anchor` and `comment.place` stay for agents.
+
 ### The person's view
 
 With a host that keeps view states (capability `view-state`), the slide shown and the zoom

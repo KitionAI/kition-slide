@@ -1,7 +1,8 @@
 /**
  * A host that keeps comment threads itself (Kit UI protocol 2.6 section 7k), for
- * tests/comments.mjs: it serves `comment.create` (a new thread per anchor, shown back to the kit
- * with `comments/show` as a host does once the person posts), hears `comments/activated`, and asks
+ * tests/comments.mjs, which checks the Slide editor does not use them (it keeps comments in the
+ * slides, S5): it serves `comment.create` (a new thread per anchor, shown back to the kit with
+ * `comments/show` as a host does once the person posts), hears `comments/activated`, and asks
  * `comments/locate`. It keeps the document's replica next to the file (capability `replica`), as a
  * co-editing host keeps its room, so anchors made in one session are found in the next; `reopen`
  * opens the document again, as `viewer` or `commenter` too.

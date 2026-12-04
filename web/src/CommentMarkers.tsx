@@ -5,18 +5,16 @@ import { useSlides } from './slides'
 /**
  * The markers of comment threads (KitCommon CM-C8): Tessera's `CommentMarker`, a pin, at the
  * thread's shape's top-right corner, at the point it was left at, or at the slide's corner. The
- * threads are the slide file's (`comment.list`, through the editor frame) and those a host keeps
- * (Kit UI protocol 2.6 section 7k), whose anchors `comment.place` finds on their slide now. A press
- * opens a file thread beside its pin or asks the host to show a thread it owns.
+ * threads are the slides' own (`comment.list`, through the editor frame). A press opens a thread
+ * beside its pin.
  */
 
 type Box = { x: number; y: number; width: number; height: number }
 /** A thread to mark: its id, its slide (an index from 0), and its shape's box or its point, in slide points. */
 type Mark = { id: string; slide: number | null; rect: Box | null; point: { x: number; y: number } | null }
 
-/** The threads to mark: the file's open ones, then the host's. */
+/** The threads to mark: the slides' open ones. */
 function useMarks(): Mark[] {
-  const { hostMarks } = useSlides()
   const comments = useFrameComments()
   const own = (comments?.threads ?? [])
     .filter((thread) => !thread.resolved)
@@ -25,7 +23,7 @@ function useMarks(): Mark[] {
       const slide = anchor.page !== undefined && anchor.page !== '' && Number.isInteger(Number(anchor.page)) ? Number(anchor.page) : null
       return { id: thread.id, slide, rect: anchor.box ?? null, point: anchor.point ?? null }
     })
-  return [...own, ...hostMarks]
+  return own
 }
 
 /** Where a thread's marker goes on its slide, in slide points. */

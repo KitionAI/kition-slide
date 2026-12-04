@@ -1,0 +1,30 @@
+format: 1
+id: slide.review.anchored-comments/in-the-slides
+feature: slide.review.anchored-comments
+intent: >-
+  Comments are threads in the slides (owner decision S5, 2026-12-03), also where the host keeps
+  comment threads of its own: with a host that offers comment-anchors and comment.create, New
+  Comment opens the frame's panel and sends the host no anchor; a thread on the selected shape is
+  written into the slides, marked at the shape's corner on the canvas and on its slide's thumbnail,
+  follows the shape when it moves, is written to a .pptx as a PowerPoint comment and is in the saved
+  file, so a viewer who reopens it sees it (and is not offered Comment); the host's own threads are
+  not marked.
+layer: gate
+source:
+  kind: synthetic
+  from: web/tests/comments.mjs
+  license: Apache-2.0
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comments.mjs, chromium]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comments.mjs, webkit]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+tags: [browser]
+timeout_s: 300
+since: "2026-12-03"

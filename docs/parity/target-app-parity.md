@@ -58,7 +58,7 @@ has one, the target it is compared with (PowerPoint; Kit UI protocol sections 7d
 | `slide.media.playback` Audio, video and GIF playback, options and poster frames | P1 | partial | PowerPoint | Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen. |
 | `slide.pictures.edit` Crop, correct, reset and change pictures | P1 | partial | PowerPoint | Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen. |
 | `slide.platform.document-identity` A host reads the document id a slide file carries (none: a .kslide or .pptx embeds no replica) and forks it into the same bytes (file.identity, file.fork; Kit Process Protocol 5.6) | P1 | has | — | — |
-| `slide.review.anchored-comments` Comments a host keeps, anchored to shapes, text and points | P1 | has | Kit UI protocol 2.6 section 7k (comment-anchors) | — |
+| `slide.review.anchored-comments` Comments anchored to shapes, text and points, kept in the slides (written to a .pptx as PowerPoint comments), never as the host's own threads | P1 | has | Kit UI protocol 2.6 section 7k (comment-anchors) | — |
 | `slide.review.comments` Comments and threads | P1 | partial | PowerPoint | Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen. |
 | `slide.show.slideshow` Slide show from start or current slide, setup and custom shows | P1 | partial | PowerPoint | Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen. |
 | `slide.slides.sections` Sections | P1 | partial | PowerPoint | Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen. |

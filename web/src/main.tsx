@@ -17,7 +17,7 @@ const alone = window.setTimeout(() => {
 
 // `lease` and `history-authors` for live editing; the editor announces `live-editing` itself once
 // the engine is open against a host that offers it.
-void connectHost({ id: 'kit.slide', version: '0.1.0', capabilities: ['ai', 'replica', 'presence', 'lease', 'history-authors', 'comment-anchors'], brand: manifest.ui.brand, display: manifest.ui.display, exports: manifest.exports, exportData: manifest.agent.export.data }).then((host) => {
+void connectHost({ id: 'kit.slide', version: '0.1.0', capabilities: ['ai', 'replica', 'presence', 'lease', 'history-authors'], brand: manifest.ui.brand, display: manifest.ui.display, exports: manifest.exports, exportData: manifest.agent.export.data }).then((host) => {
   window.clearTimeout(alone)
   // No StrictMode: its doubled effects would open the document twice, in two engine workers.
   root.render(<App host={host} />)
