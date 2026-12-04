@@ -92,14 +92,18 @@ try {
   await until(async () => (await page.evaluate(() => window.devHost.files.get('Sample.kslide').version)) > 1)
   step('saves through the host', (await page.evaluate(() => window.devHost.files.get('Sample.kslide').version)) > 1)
 
-  // File › Export… and the top bar open the same dialog. The host writes beside the deck.
+  // File › Export › More Export Options… opens the export dialog (the top bar has no export button). The host writes beside the deck.
   const exported = (name) => page.evaluate((file) => window.devHost.files.get(file)?.bytes?.byteLength ?? 0, name)
   const head = (name, count) => page.evaluate(([file, n]) => [...new Uint8Array(window.devHost.files.get(file).bytes).slice(0, n)], [name, count])
   const toast = async () => (await kit.locator('.kui-toast').allTextContents()).at(-1) ?? ''
   const successes = kit.locator('.kui-toast[data-level="success"]')
   const dialog = (part) => kit.getByTestId(`slides-export-dialog-${part}`)
-  await kit.locator('.kui-frame-top [data-kit-ui-id="menu:File"]').click()
-  await kit.locator('.kui-ribbon-panel [data-kit-ui-id="command:file.export"]').click()
+  const openExport = async () => {
+    await kit.locator('.kui-frame-top [data-kit-ui-id="menu:File"]').click()
+    await kit.getByTestId('slides-file-export-menu').hover()
+    await kit.getByTestId('slides-file-export-more').click()
+  }
+  await openExport()
   await dialog('format-pdf').click()
   await dialog('export').click()
   await until(async () => (await exported('Sample.pdf')) > 0, 200)
@@ -107,7 +111,7 @@ try {
   await successes.filter({ hasText: 'Sample.pdf' }).waitFor()
   step('says it exported once the host wrote the file', (await toast()).includes('Sample.pdf'), await toast())
   const slides = await page.evaluate(async () => (await window.devHost.connection().ai.run([{ command: 'file.inspect', params: {} }], false)).completed[0].result.slides.length)
-  await kit.getByTestId('slides-export').click()
+  await openExport()
   await dialog('format-png').click()
   step('pictures initially use the current slide', (await dialog('scope-current').getAttribute('aria-pressed')) === 'true')
   await dialog('scope-all').click()
@@ -120,7 +124,7 @@ try {
   await dialog('export').waitFor({ state: 'hidden' })
   const pictureNames = (stem) => Array.from({ length: slides }, (_, i) => `${stem} ${i + 1}.png`)
   step('requests each numbered picture beside the deck', JSON.stringify((await requested()).slice(beforePictures)) === JSON.stringify(pictureNames('Sample')))
-  await kit.getByTestId('slides-export').click()
+  await openExport()
   step('suggests the deck name for the pictures', (await dialog('file-name').inputValue()) === 'Sample')
   await dialog('file-name').fill('Review')
   const beforeRenamed = (await requested()).length
@@ -139,7 +143,7 @@ try {
       return set(name, file)
     }
   })
-  await kit.getByTestId('slides-export').click()
+  await openExport()
   await dialog('format-jpg').click()
   await dialog('scope-current').click()
   await dialog('export').click()
@@ -163,18 +167,18 @@ try {
   for (const [source, path] of [['talks/2026/a:b?.kslide', 'talks/2026/a_b_.jpg'], ['.kslide', 'Slides.jpg']]) {
     await page.evaluate(async (source) => window.devHost.open(source, window.devHost.files.get('Sample.kslide').bytes), source)
     await kit.locator('.kui-app[data-ready]').waitFor()
-    await kit.getByTestId('slides-export').click()
+    await openExport()
     await dialog('format-jpg').click()
     await dialog('scope-current').click()
     await dialog('export').click()
     await until(async () => (await exported(path)) > 0)
     step(`writes the unnumbered picture at ${path}`, (await exported(path)) > 0)
   }
-  await kit.getByTestId('slides-export').click()
+  await openExport()
   await dialog('export').click()
   await successes.filter({ hasText: 'Slides 2.jpg' }).waitFor()
   step('reports the name the host actually wrote', (await exported('Slides 2.jpg')) > 0 && (await toast()).includes('Slides 2.jpg'))
-  await kit.getByTestId('slides-export').click()
+  await openExport()
   await dialog('scope-range').click()
   await dialog('pages').fill('1-2')
   await dialog('file-name').fill('Review')

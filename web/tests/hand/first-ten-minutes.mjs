@@ -625,7 +625,7 @@ const list = [
     await press(e, 'PageUp')
     assert(await e.until(async () => (await e.state()).slide === 1), 'and the keyboard is on the slide again')
   }],
-  // 30. Save and export: Cmd+S writes the .pptx back through the host; File › Export makes a PDF.
+  // 30. Save and export: Cmd+S writes the .pptx back through the host; File › Export › PDF makes a PDF.
   ['s30-save-export', async (e) => {
     const version = () => e.page.evaluate((name) => window.devHost.files.get(name)?.version ?? 0, DECK)
     const before = await version()
@@ -634,14 +634,15 @@ const list = [
     assert(await e.until(async () => (await version()) > before), `Cmd+S saved ${DECK}`)
     const fileMenu = e.kit.locator('.kui-frame-top [data-kit-ui-id="menu:File"]')
     await fileMenu.click()
-    await e.kit.locator('.kui-ribbon-panel [data-kit-ui-id="command:file.export"]').click()
+    await e.kit.getByTestId('slides-file-export-menu').hover()
+    await e.kit.getByTestId('slides-file-export-pdf').click()
     await e.kit.getByTestId('slides-export-dialog-format-pdf').click()
     await e.kit.getByTestId('slides-export-dialog-export').click()
     const pdf = DECK.replace(/\.pptx$/, '.pdf')
     assert(await e.until(async () => (await e.page.evaluate((name) => window.devHost.files.get(name)?.bytes?.byteLength ?? 0, pdf)) > 0, 200), `File › Export wrote ${pdf}`)
     await e.kit.getByTestId('slides-export-dialog').waitFor({ state: 'hidden' })
     const saved = await version()
-    const saveCopy = e.kit.locator('.kui-ribbon-panel [data-kit-ui-id="command:file.saveCopy"]')
+    const saveCopy = e.kit.locator('.kui-popover [data-kit-ui-id="command:file.saveCopy"]')
     if (!(await saveCopy.isVisible())) await fileMenu.click()
     await saveCopy.click()
     const copy = DECK.replace(/\.pptx$/, '.kslide')
