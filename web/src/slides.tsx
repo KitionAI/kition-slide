@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { KitCommentAnchor, KitShownThread } from '@kition/sdk/protocol'
-import { useKitEditorState, useKitSession, usePresence, useRemoteSelections, type HostConnection, type KitEngineInfo, type KitPresence, type KitViewState, type KitModuleManifest, type PresenceRect, type Strings } from '@kition/sdk/editor'
+import { toast, useKitEditorState, useKitSession, usePresence, useRemoteSelections, type HostConnection, type KitEngineInfo, type KitPresence, type KitViewState, type KitModuleManifest, type PresenceRect, type Strings } from '@kition/sdk/editor'
 import { useSlideView } from './useSlideView'
 import { canvasColor } from './backdrop'
 import { clipboardCommand } from './clipboard'
+import { COPY_ROWS, copyPath } from './copyRows'
 import { agentLeaseScope, useRemovedEdits, useSlideLeases } from './leases'
 import kit from '../../kit.json'
 
@@ -316,7 +317,27 @@ function useSlidesState(host: HostConnection, t: Strings) {
   const locate = useCallback((id: string) => boxes.get(id) ?? null, [boxes])
   const remoteSelections = useRemoteSelections(peers, locate)
 
+  /** Writes the slides in `extension`'s format beside them, through the host, and says where (`./copyRows`). */
+  const writeCopy = async (extension: string): Promise<string | null> => {
+    if (!doc) return null
+    try {
+      const { path, name } = host.init.document
+      const bytes = await doc.invoke<Uint8Array>('bytesAs', `slides.${extension}`)
+      const written = await host.exportFile(copyPath(path, name, extension), bytes)
+      toast('success', t('copyWritten', { name: written.slice(written.lastIndexOf('/') + 1) }))
+      // Saved as the kit's own format: the person goes on in the new file, in this tab (the host
+      // replaces the tab only for a file this frame just wrote; the .pptx stays as last saved).
+      if (extension === 'kslide') void host.peer.request('host/open', { link: { path: `/${written}` }, placement: 'tab' }).catch(() => undefined)
+      return JSON.stringify({ path: written })
+    } catch (error) {
+      toast('error', t('copyFailed'), error instanceof Error ? error.message : String(error))
+      return null
+    }
+  }
   const run: typeof editor.run = async (id, params) => {
+    // The File menu's rows for the other format (Save as Kition Presentation, Export › PowerPoint).
+    const extension = COPY_ROWS.get(id)
+    if (extension) return writeCopy(extension)
     // A command the frame opens a dialog or a panel for (Export…, Print…, Properties…, New Comment,
     // Comments) opens it, never the parameter form.
     if (params === undefined && editor.opensFor(id)) return editor.run(id)
@@ -368,6 +389,8 @@ function useSlidesState(host: HostConnection, t: Strings) {
   return {
     ...editor,
     run,
+    /** The copy rows are the kit's own, not engine commands: they are there while slides are open. */
+    enabled: (id: string) => (COPY_ROWS.has(id) ? doc != null : editor.enabled(id)),
     /** The frame's run without the editor's own routes (the clipboard's commands go through it). */
     plainRun: editor.run,
     session,

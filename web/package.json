@@ -11,7 +11,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test:unit": "node --test src/leaseDispatch.test.mjs src/assets.test.mjs src/slideView.test.mjs",
+    "test:unit": "node --test src/leaseDispatch.test.mjs src/assets.test.mjs src/slideView.test.mjs src/copyRows.test.mjs",
     "test:flow": "node tests/flow.mjs chromium && node tests/flow.mjs webkit",
     "test:common": "node tests/common.mjs chromium && node tests/common.mjs webkit",
     "test:export-files": "node tests/export-files.mjs",

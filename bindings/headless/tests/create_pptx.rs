@@ -1,8 +1,8 @@
-//! A new presentation is a `.pptx` file unless the person asks for a `.kslide` by name: the
-//! manifest's first `creates` entry is `pptx` (what `slide_create`'s description, the agent
-//! tools' example path and a host's "use a .pptx file" guidance name), and `slide_create` of a
-//! `.pptx` path makes a real `.pptx` that the kit then edits and saves as `.pptx`, through the
-//! real `kition-slide` process. A `.kslide` is still made when its path names one.
+//! A new presentation is a `.kslide` file (owner decision S3, 2026-12-03) unless the person asks
+//! for a `.pptx` by name: the manifest's first `creates` entry is `kslide` (what `slide_create`'s
+//! description, the agent tools' example path and a host's "use a .kslide file" guidance name), and
+//! `slide_create` of a `.pptx` path makes a real `.pptx` that the kit then edits and saves as
+//! `.pptx`, through the real `kition-slide` process. A `.kslide` is made when its path names one.
 //!
 //! Case: `slide.file.presentations/create-pptx`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -32,19 +32,19 @@ fn is_pptx(bytes: &[u8]) -> bool {
 }
 
 #[tokio::test]
-async fn the_first_new_presentation_format_is_pptx() {
+async fn the_first_new_presentation_format_is_kslide() {
     let manifest: Value = serde_json::from_str(include_str!("../../../kit.json")).unwrap();
     let extensions: Vec<&str> = manifest["creates"].as_array().unwrap().iter().filter_map(|entry| entry["extension"].as_str()).collect();
-    assert_eq!(extensions, ["pptx", "kslide"], ".pptx first, Kition's own format when asked for");
+    assert_eq!(extensions, ["kslide", "pptx"], "Kition's own format first, .pptx when asked for");
     let workspace = tempfile::tempdir().unwrap();
     let kits = kits(workspace.path());
     let definition = KitDefinition::from_manifest_text(include_str!("../../../kit.json")).unwrap();
-    assert_eq!(definition.guidance().map(|text| text.starts_with("Use a `.pptx` file")), definition.agent.use_for.map(|_| true));
+    assert_eq!(definition.guidance().map(|text| text.starts_with("Use a `.kslide` file")), definition.agent.use_for.map(|_| true));
     let create = tools::specs().into_iter().find(|spec| spec.name == "slide_create").expect("slide_create is a tool");
-    assert!(create.description.contains("(.pptx, .kslide)"), "{}", create.description);
+    assert!(create.description.contains("(.kslide, .pptx)"), "{}", create.description);
     assert_eq!(
         create.input_schema["properties"]["path"]["description"],
-        "Workspace-relative path of the new file, for example `Untitled slide.pptx`."
+        "Workspace-relative path of the new file, for example `Untitled slide.kslide`."
     );
     kits.shutdown().await;
 }
@@ -83,7 +83,7 @@ async fn kits_again(workspace: &Path) -> Value {
 }
 
 #[tokio::test]
-async fn a_kslide_is_still_made_when_its_path_names_one() {
+async fn a_kslide_is_made_when_its_path_names_one() {
     let workspace = tempfile::tempdir().unwrap();
     let kits = kits(workspace.path());
     let created = call(&kits, "slide_create", json!({ "path": "Deck.kslide" })).await;

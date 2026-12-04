@@ -56,6 +56,7 @@ import { PICTURE_FORMATS, exportsSeveralFiles } from './exportFiles'
 import { SlideAssets } from './assets'
 import { hostAssetStore } from './hostAssets'
 import { useSlideViewState } from './viewState'
+import { copyRows } from './copyRows'
 
 /**
  * The editor's panels and ribbon tabs, drawn again only when what they read changes: an engine
@@ -291,7 +292,8 @@ function Editor({ slides }: { slides: Slides }) {
   )
   const tabs: FrameTab[] = [
     // File: Save a Copy…, Export…, Print…, Properties… (the host keeps Save, Open, and Close).
-    fileTab(slides),
+    // The kit's own rows: the slides' other format (`./copyRows`).
+    fileTab(slides, { own: copyRows(slides.host.init.document.path, t) }),
     // Each tab's groups hold its commands; there is no catch-all group. A command no group shows is
     // in the Menus mode's menus, the context menus or a key (Edit's Duplicate, Select All).
     { id: 'home', label: t('tab.home'), ribbon: <HomeTab /> },

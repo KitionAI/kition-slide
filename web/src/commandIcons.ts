@@ -4,9 +4,12 @@
  * editor loads (`main.tsx`); ribbons and menus built from engine commands draw them.
  */
 import { registerCommandIcons } from '@kition/sdk/editor'
-import { ArrowUpDownIcon, CaseUpperIcon, EraserIcon, ListIcon, PaintBucketIcon, ScalingIcon, TextAlignJustifyIcon, TimerIcon, TransitionFadeIcon, TypeIcon } from '@kition/tessera/icons/react'
+import { ArrowUpDownIcon, CaseUpperIcon, FileOutputIcon, PresentationIcon, EraserIcon, ListIcon, PaintBucketIcon, ScalingIcon, TextAlignJustifyIcon, TimerIcon, TransitionFadeIcon, TypeIcon } from '@kition/tessera/icons/react'
 
 registerCommandIcons({
+  // The File menu's rows for the other format (copyRows.ts).
+  "file.saveAsKslide": PresentationIcon,
+  "file.exportPptx": FileOutputIcon,
   "animation.timing": TimerIcon,
   "arrange.reorder": ArrowUpDownIcon,
   "slide.background": PaintBucketIcon,

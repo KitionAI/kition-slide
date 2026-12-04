@@ -37,7 +37,7 @@
   "creates": [
     {
       "id": "slide",
-      "extension": "pptx",
+      "extension": "kslide",
       "baseName": "Untitled slide",
       "size": {
         "width": 960,
@@ -46,7 +46,7 @@
     },
     {
       "id": "slide",
-      "extension": "kslide",
+      "extension": "pptx",
       "baseName": "Untitled slide",
       "size": {
         "width": 960,
