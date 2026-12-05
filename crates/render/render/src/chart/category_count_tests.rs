@@ -2,7 +2,7 @@ use super::category_count;
 use crate::{Image, RenderOpts, render_slide};
 use kition_slide_color::Rgba;
 use kition_slide_model::chart::{Axis, AxisKind, Chart, ChartType, DataTable, ManualLayout, Series};
-use kition_slide_model::style::{ColorRef, Fill, Line};
+use kition_slide_model::style::{Color, Fill, Line};
 use kition_slide_model::{Shape, ShapeId, ShapeKind, SlideFile, Xfrm};
 
 fn chart() -> Chart {
@@ -14,7 +14,7 @@ fn chart() -> Chart {
     chart.categories = (1..=6).map(|i| format!("Category {i}")).collect();
     chart.series.truncate(1);
     chart.series[0].values = vec![Some(2.0); 5];
-    chart.series[0].fill = Some(Fill::solid(ColorRef::rgb(Rgba::rgb(255, 0, 0))));
+    chart.series[0].fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0))));
     chart.series[0].line = Some(Line::none());
     chart.series[0].fmt.axes = vec![1, 2];
     chart.fmt.axes = vec![
@@ -73,7 +73,7 @@ fn sparse_and_trailing_blank_values_keep_the_longest_series_extent() {
     chart.series[0].values = vec![Some(2.0), None, Some(2.0)];
     let mut longer = chart.series[0].clone();
     longer.values = vec![None, None, None, None, Some(2.0), None];
-    longer.fill = Some(Fill::solid(ColorRef::rgb(Rgba::rgb(0, 0, 255))));
+    longer.fill = Some(Fill::solid(Color::from(Rgba::rgb(0, 0, 255))));
     chart.series.push(longer);
     let actual = render(chart.clone());
     chart.categories.truncate(6);

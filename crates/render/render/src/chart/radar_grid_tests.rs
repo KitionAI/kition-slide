@@ -51,8 +51,12 @@ fn render_grid(kind: ChartType, category_line: Option<Line>, category_grid: Opti
 }
 
 fn decorated_axis_line() -> Line {
-    let end = LineEnd { kind: "diamond".into(), w: "lg".into(), len: "lg".into() };
-    Line { head: Some(end.clone()), tail: Some(end), ..Line::solid(ColorRef::rgb(Rgba::rgb(255, 0, 0)), 0.25) }
+    let end = LineEnd {
+        kind: kition_slide_model::style::LineEndKind::Diamond,
+        w: kition_slide_model::style::LineEndSize::Lg,
+        len: kition_slide_model::style::LineEndSize::Lg,
+    };
+    Line { head: Some(end), tail: Some(end), ..Line::solid(Color::from(Rgba::rgb(255, 0, 0)), 0.25) }
 }
 
 #[test]
@@ -74,14 +78,21 @@ fn category_strokes_and_grids_do_not_create_radial_value_axes() {
 #[test]
 fn radial_value_axes_own_the_spoke_stroke_and_endpoint_decorations() {
     for kind in [ChartType::Radar, ChartType::FilledRadar] {
-        let line = Line::solid(ColorRef::rgb(Rgba::rgb(0, 160, 0)), 1.0);
+        let line = Line::solid(Color::from(Rgba::rgb(0, 160, 0)), 1.0);
         let axis = Axis { line: Some(line.clone()), ..Default::default() };
         let plain = render_grid(kind, None, None, axis.clone());
         for (x, y) in [(32, 16), (48, 32), (32, 48), (16, 32)] {
             assert!(plain[(y * 64 + x) * 4 + 1] > 0, "value-axis spoke at {x},{y}");
         }
         assert_eq!(render_grid(kind, Some(decorated_axis_line()), Some(decorated_axis_line()), axis), plain);
-        let decorated = Line { tail: Some(LineEnd { kind: "triangle".into(), w: "lg".into(), len: "lg".into() }), ..line };
+        let decorated = Line {
+            tail: Some(LineEnd {
+                kind: kition_slide_model::style::LineEndKind::Triangle,
+                w: kition_slide_model::style::LineEndSize::Lg,
+                len: kition_slide_model::style::LineEndSize::Lg,
+            }),
+            ..line
+        };
         let axis = Axis { line: Some(decorated), ..Default::default() };
         let with_ends = render_grid(kind, None, None, axis.clone());
         assert_ne!(with_ends, plain, "authored value-axis decorations remain supported");
@@ -96,7 +107,7 @@ fn radial_polygon_grids_remain_independent_of_value_axis_visibility() {
     let axis = Axis {
         deleted: true,
         line: Some(decorated_axis_line()),
-        major_grid: Some(Line::solid(ColorRef::rgb(Rgba::rgb(0, 160, 0)), 1.0)),
+        major_grid: Some(Line::solid(Color::from(Rgba::rgb(0, 160, 0)), 1.0)),
         ..Default::default()
     };
     for kind in [ChartType::Radar, ChartType::FilledRadar] {

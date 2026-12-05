@@ -1,7 +1,7 @@
 use crate::{RenderOpts, render_slide};
 use kition_slide_color::Rgba;
 use kition_slide_model::chart::{Chart, ChartText, ChartType, DataLabels, ManualLayout};
-use kition_slide_model::style::{ColorRef, Fill, Line};
+use kition_slide_model::style::{Color, Fill, Line};
 use kition_slide_model::{Shape, ShapeId, ShapeKind, SlideFile, Xfrm};
 
 #[test]
@@ -26,7 +26,7 @@ fn inside_end_label_frames_stay_inside_the_pie_when_text_rotates() {
         });
         let series = &mut chart.series[0];
         series.values = vec![Some(1.0); 2];
-        series.fill = Some(Fill::solid(ColorRef::rgb(Rgba::rgb(0, 200, 220))));
+        series.fill = Some(Fill::solid(Color::from(Rgba::rgb(0, 200, 220))));
         series.line = Some(Line::none());
         series.fmt.labels = Some(DataLabels {
             category: true,
@@ -34,11 +34,11 @@ fn inside_end_label_frames_stay_inside_the_pie_when_text_rotates() {
             text: ChartText {
                 font: Some("Inter".into()),
                 size: Some(18.0),
-                color: Some(ColorRef::rgb(Rgba::BLACK)),
+                color: Some(Color::from(Rgba::BLACK)),
                 rot: Some(rotation),
                 ..Default::default()
             },
-            fill: Some(Fill::solid(ColorRef::rgb(Rgba::rgb(255, 0, 0)))),
+            fill: Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0)))),
             line: Some(Line::none()),
             ..Default::default()
         });

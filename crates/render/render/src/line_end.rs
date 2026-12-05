@@ -10,7 +10,8 @@ pub(crate) fn dimensions(end: &LineEnd, stroke_width: f64) -> (f64, f64) {
         _ => 3.0,
     };
     let basis = stroke_width.max(2.0);
-    (factor(&end.w) * basis, factor(&end.len) * basis)
+    let name = kition_slide_model::style::line_end_size_xml;
+    (factor(name(end.w)) * basis, factor(name(end.len)) * basis)
 }
 
 /// Inset an open arrow's centerline apex so its stroked tip lands on the endpoint.
@@ -32,7 +33,8 @@ mod tests {
         use kurbo::{BezPath, Shape, Stroke, StrokeOpts};
         for width_class in ["sm", "med", "lg"] {
             for length_class in ["sm", "med", "lg"] {
-                let end = LineEnd { kind: "arrow".into(), w: width_class.into(), len: length_class.into() };
+                use kition_slide_model::style::{LineEndKind, line_end_size};
+                let end = LineEnd { kind: LineEndKind::Arrow, w: line_end_size(width_class), len: line_end_size(length_class) };
                 for stroke_width in [0.75, 1.75, 3.0, 12.0] {
                     let (width, length) = dimensions(&end, stroke_width);
                     for miter_limit in [1.0, 4.0, 8.0] {
@@ -54,7 +56,11 @@ mod tests {
     fn endpoint_size_classes_are_independent_and_thin_sizes_do_not_collapse() {
         for (width_class, expected_width) in [("sm", 4.0), ("med", 6.0), ("lg", 10.0)] {
             for (length_class, expected_length) in [("sm", 4.0), ("med", 6.0), ("lg", 10.0)] {
-                let end = LineEnd { kind: "triangle".into(), w: width_class.into(), len: length_class.into() };
+                let end = LineEnd {
+                    kind: kition_slide_model::style::LineEndKind::Triangle,
+                    w: kition_slide_model::style::line_end_size(width_class),
+                    len: kition_slide_model::style::line_end_size(length_class),
+                };
                 for width in [0.25, 0.5, 1.0, 1.75, 2.0] {
                     assert_eq!(dimensions(&end, width), (expected_width, expected_length));
                 }

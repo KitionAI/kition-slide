@@ -1,7 +1,7 @@
 use super::*;
-use kition_slide_color::{ColorTransform, Rgba, SchemeSlot};
+use kition_slide_color::{Rgba, SchemeSlot};
 use kition_slide_model::resolve::Ctx;
-use kition_slide_model::style::{ColorRef, Fill, GradientStop};
+use kition_slide_model::style::{Color, Fill, GradientStop};
 use kition_slide_model::text::TextBody;
 use kition_slide_model::{Shape, SlideFile};
 use kition_slide_text::{NoFields, Opts};
@@ -9,8 +9,11 @@ use kurbo::Rect;
 
 fn gradient(first: Rgba, last: Rgba, angle: f64) -> Gradient {
     Gradient {
-        stops: vec![GradientStop { pos: 0.0, color: ColorRef::rgb(first) }, GradientStop { pos: 1.0, color: ColorRef::rgb(last) }],
-        shape: GradientShape::Linear { angle, scaled: false },
+        stops: vec![GradientStop { pos: 0.0, color: Color::from(first) }, GradientStop { pos: 1.0, color: Color::from(last) }],
+        angle,
+        path: None,
+        focus: kition_slide_model::style::CENTRE,
+        scaled: false,
         tile_rect: None,
         rotate_with_shape: true,
     }
@@ -97,12 +100,12 @@ fn line_frames_restart_but_distinct_gradients_do_not_merge() {
 #[test]
 fn theme_stops_and_alpha_are_resolved_before_rendering() {
     let mut g = gradient(Rgba::BLACK, Rgba::WHITE, 0.0);
-    g.stops[0].color = ColorRef::scheme(SchemeSlot::Accent1).with(ColorTransform::Alpha(50000));
+    g.stops[0].color = Color::theme(SchemeSlot::Accent1).with_alpha(0.5);
     let p = SlideFile::default();
     let ctx = Ctx::for_slide(&p, &p.slides[0]).unwrap();
     let expected = ctx.color(&g.stops[0].color, None);
     let l = layout("M", g);
-    assert_eq!(l.runs[0].gradient.as_ref().unwrap().stops[0].color, ColorRef::rgb(expected));
+    assert_eq!(l.runs[0].gradient.as_ref().unwrap().stops[0].color, Color::from(expected));
 }
 
 #[test]

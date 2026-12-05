@@ -81,7 +81,7 @@ pub(super) fn draw(ctx: &mut RenderContext, rctx: &Ctx, layout: &TextLayout, pat
 mod tests {
     use super::*;
     use kition_slide_color::Rgba;
-    use kition_slide_model::style::{ColorRef, Fill, Gradient, GradientShape, GradientStop, Shadow};
+    use kition_slide_model::style::{Color, Fill, Gradient, GradientStop, Shadow};
     use kition_slide_model::text::TextBody;
     use kition_slide_model::{Shape, SlideFile};
     use kition_slide_text::{NoFields, Opts};
@@ -91,7 +91,7 @@ mod tests {
         let mut text = TextBody::from_text("MM");
         text.paragraphs[0].runs[0].props.font = Some("Ubuntu".into());
         text.paragraphs[0].runs[0].props.size = Some(40.0);
-        text.paragraphs[0].runs[0].props.fill = Some(Fill::solid(ColorRef::rgb(Rgba::rgb(255, 0, 0))));
+        text.paragraphs[0].runs[0].props.fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0))));
         let shape = Shape { text: Some(text.clone()), ..Default::default() };
         kition_slide_text::layout(
             rctx,
@@ -116,16 +116,15 @@ mod tests {
         run.outline = Some((Rgba::rgb(0, 255, 0), 2.0));
         run.shadow = Some((
             Shadow {
-                color: ColorRef::rgb(Rgba::rgb(0, 0, 255)),
+                color: Color::from(Rgba::rgb(0, 0, 255)),
                 blur: 0.0,
-                dist: 30.0,
-                dir: 90.0,
-                inner: false,
+                distance: 30.0,
+                angle: 90.0,
                 sx: 1.0,
                 sy: 1.0,
                 kx: 0.0,
                 ky: 0.0,
-                align: "ctr".into(),
+                align: Some(kition_slide_model::style::RectAlign::Ctr),
                 rotate_with_shape: true,
             },
             Rgba::rgb(0, 0, 255),
@@ -150,10 +149,13 @@ mod tests {
         let mut layout = layout(&rctx);
         let gradient = Gradient {
             stops: vec![
-                GradientStop { pos: 0.0, color: ColorRef::rgb(Rgba::rgb(255, 0, 0)) },
-                GradientStop { pos: 1.0, color: ColorRef::rgb(Rgba::rgb(0, 0, 255)) },
+                GradientStop { pos: 0.0, color: Color::from(Rgba::rgb(255, 0, 0)) },
+                GradientStop { pos: 1.0, color: Color::from(Rgba::rgb(0, 0, 255)) },
             ],
-            shape: GradientShape::Linear { angle: 0.0, scaled: false },
+            angle: 0.0,
+            path: None,
+            focus: kition_slide_model::style::CENTRE,
+            scaled: false,
             tile_rect: None,
             rotate_with_shape: true,
         };

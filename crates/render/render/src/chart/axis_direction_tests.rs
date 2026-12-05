@@ -2,16 +2,24 @@
 
 use super::{Axis, AxisKind, Line, axis_line};
 use kition_slide_color::Rgba;
-use kition_slide_model::style::{ColorRef, LineEnd};
+use kition_slide_model::style::{Color, LineEnd};
 
 fn axis(kind: AxisKind, reversed: bool) -> Axis {
     Axis {
         kind,
         reversed,
         line: Some(Line {
-            head: Some(LineEnd { kind: "diamond".into(), w: "sm".into(), len: "lg".into() }),
-            tail: Some(LineEnd { kind: "triangle".into(), w: "lg".into(), len: "sm".into() }),
-            ..Line::solid(ColorRef::rgb(Rgba::BLACK), 1.75)
+            head: Some(LineEnd {
+                kind: kition_slide_model::style::LineEndKind::Diamond,
+                w: kition_slide_model::style::LineEndSize::Sm,
+                len: kition_slide_model::style::LineEndSize::Lg,
+            }),
+            tail: Some(LineEnd {
+                kind: kition_slide_model::style::LineEndKind::Triangle,
+                w: kition_slide_model::style::LineEndSize::Lg,
+                len: kition_slide_model::style::LineEndSize::Sm,
+            }),
+            ..Line::solid(Color::from(Rgba::BLACK), 1.75)
         }),
         ..Default::default()
     }
@@ -55,6 +63,6 @@ fn secondary_value_axes_use_their_own_orientation() {
 fn absent_and_undecorated_axes_do_not_gain_or_copy_a_line() {
     let mut axis = Axis::default();
     assert!(axis_line(&axis, false).is_none());
-    axis.line = Some(Line::solid(ColorRef::rgb(Rgba::BLACK), 1.75));
+    axis.line = Some(Line::solid(Color::from(Rgba::BLACK), 1.75));
     assert!(matches!(axis_line(&axis, false), Some(std::borrow::Cow::Borrowed(_))));
 }

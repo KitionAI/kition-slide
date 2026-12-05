@@ -1,7 +1,7 @@
 //! Text gradients share one ink frame across compatible font fragments on a line.
 //! Wrapped lines restart the frame. Prepared paths retain the same paint behavior.
 
-use kition_slide_model::style::{ColorBase, Gradient, GradientShape};
+use kition_slide_model::style::{ColorBase, Gradient};
 use kition_slide_text::{GlyphRun, TextLayout};
 use kurbo::{Affine, BezPath, Rect, Shape as _};
 use vello_cpu::{RenderContext, peniko};
@@ -36,9 +36,9 @@ pub(super) fn group_end(layout: &TextLayout, start: usize) -> usize {
 
 fn valid(g: &Gradient) -> bool {
     g.stops.iter().all(|s| s.pos.is_finite())
-        && match &g.shape {
-            GradientShape::Linear { angle, .. } => angle.is_finite(),
-            GradientShape::Path { focus, .. } => focus.iter().all(|v| v.is_finite()),
+        && match g.path {
+            None => g.angle.is_finite(),
+            Some(_) => g.focus.iter().all(|v| v.is_finite()),
         }
 }
 
@@ -49,7 +49,7 @@ fn stops(run: &GlyphRun, opacity: f64) -> Vec<(f32, peniko::Color)> {
         .map(|s| {
             // make_style resolves all theme colours before the renderer sees a run.
             let c = match s.color.base {
-                ColorBase::Rgb { rgb } => rgb,
+                ColorBase::Rgb(rgb) => kition_slide_color::Rgba::from(rgb).with_alpha(kition_slide_color::alpha_byte(s.color.opacity())),
                 _ => run.color,
             };
             (s.pos.clamp(0.0, 1.0) as f32, color(c, opacity * run.alpha))

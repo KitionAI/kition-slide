@@ -1,8 +1,8 @@
 use super::*;
 use kition_slide_model::chart::ChartType;
-use kition_slide_model::style::ColorRef;
+use kition_slide_model::style::Color;
 use kition_slide_model::text::TextBody;
-use kition_slide_model::{Chart, Geom, Shape, ShapeId, ShapeKind, ShapeStyle, SlideFile, Table, Xfrm};
+use kition_slide_model::{Chart, Geom, Shape, ShapeId, ShapeKind, SlideFile, Table, Xfrm};
 
 fn slide_file_with(shapes: Vec<Shape>) -> SlideFile {
     let mut p = SlideFile::default();
@@ -24,12 +24,12 @@ fn shape_fill_uses_theme_accent() {
     let sh = Shape {
         id: ShapeId(500),
         xfrm: Some(Xfrm::new(100.0, 100.0, 200.0, 100.0)),
-        style: Some(ShapeStyle::accent(kition_slide_color::SchemeSlot::Accent1)),
+        style: Some(kition_slide_model::style::accent_style(kition_slide_color::SchemeSlot::Accent1)),
         ..Default::default()
     };
     let p = slide_file_with(vec![sh]);
     let img = render_slide(&p, 0, &RenderOpts { scale: 1.0, ..Default::default() });
-    let accent = p.masters[0].theme.colors.get(kition_slide_color::SchemeSlot::Accent1);
+    let accent = kition_slide_color::SchemeExt::rgba(&p.masters[0].theme.colors, kition_slide_color::SchemeSlot::Accent1);
     let px = img.pixel(200, 150);
     assert!((px[0] as i32 - accent.r as i32).abs() <= 2 && (px[2] as i32 - accent.b as i32).abs() <= 2, "{px:?} vs {accent:?}");
     assert_eq!(img.pixel(50, 50), [255, 255, 255, 255]);
@@ -56,7 +56,7 @@ fn every_preset_renders_without_panic() {
             id: ShapeId(1000 + i as u32),
             xfrm: Some(Xfrm::new((i % 16) as f64 * 60.0, (i / 16) as f64 * 55.0, 50.0, 45.0)),
             geom: Geom::preset(pr.name),
-            style: Some(ShapeStyle::accent(kition_slide_color::SchemeSlot::Accent2)),
+            style: Some(kition_slide_model::style::accent_style(kition_slide_color::SchemeSlot::Accent2)),
             ..Default::default()
         })
         .collect();
@@ -70,24 +70,23 @@ fn effects_tables_charts_render() {
     let mut sh = Shape {
         id: ShapeId(600),
         xfrm: Some(Xfrm::new(50.0, 50.0, 200.0, 100.0)),
-        style: Some(ShapeStyle::accent(kition_slide_color::SchemeSlot::Accent1)),
+        style: Some(kition_slide_model::style::accent_style(kition_slide_color::SchemeSlot::Accent1)),
         ..Default::default()
     };
     sh.effects = Some(kition_slide_model::Effects {
-        outer_shadow: Some(kition_slide_model::style::Shadow {
-            color: ColorRef::rgb(kition_slide_color::Rgba::BLACK),
+        shadow: Some(kition_slide_model::style::Shadow {
+            color: Color::from(kition_slide_color::Rgba::BLACK),
             blur: 8.0,
-            dist: 6.0,
-            dir: 45.0,
-            inner: false,
+            distance: 6.0,
+            angle: 45.0,
             sx: 1.0,
             sy: 1.0,
             kx: 0.0,
             ky: 0.0,
-            align: String::new(),
+            align: None,
             rotate_with_shape: false,
         }),
-        glow: Some(kition_slide_model::style::Glow { color: ColorRef::rgb(kition_slide_color::Rgba::rgb(255, 200, 0)), radius: 6.0 }),
+        glow: Some(kition_slide_model::style::Glow { color: Color::from(kition_slide_color::Rgba::rgb(255, 200, 0)), size: 6.0 }),
         soft_edge: Some(4.0),
         ..Default::default()
     });
@@ -195,13 +194,13 @@ fn blend_ends_match_the_slides_and_mixes_backdrops() {
     let sh = Shape {
         id: ShapeId(500),
         xfrm: Some(Xfrm::new(100.0, 100.0, 200.0, 100.0)),
-        style: Some(ShapeStyle::accent(kition_slide_color::SchemeSlot::Accent1)),
+        style: Some(kition_slide_model::style::accent_style(kition_slide_color::SchemeSlot::Accent1)),
         ..Default::default()
     };
     let mut p = slide_file_with(vec![sh.clone()]);
     let mut dark = (*p.slides[0]).clone();
     dark.background =
-        Some(kition_slide_model::Background::Fill { fill: kition_slide_model::Fill::solid(ColorRef::rgb(kition_slide_color::Rgba::rgb(0, 0, 0))) });
+        Some(kition_slide_model::Background::Fill { fill: kition_slide_model::Fill::solid(Color::from(kition_slide_color::Rgba::rgb(0, 0, 0))) });
     p.slides.push(std::sync::Arc::new(dark));
     let o = RenderOpts { scale: 0.5, ..Default::default() };
     let shapes = vec![(sh, false)];
@@ -337,7 +336,7 @@ fn two_frame_gif() -> Vec<u8> {
 fn animated_gif_shows_the_frame_for_its_time() {
     let mut p = SlideFile::default();
     let media = p.add_media("a.gif", "image/gif", two_frame_gif());
-    let fill = kition_slide_model::style::PictureFill { media, ..Default::default() };
+    let fill = kition_slide_model::style::picture_fill(media);
     let sh = Shape { id: ShapeId(600), xfrm: Some(Xfrm::new(0.0, 0.0, 960.0, 540.0)), kind: ShapeKind::Picture { fill }, ..Default::default() };
     std::sync::Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
     let at = |t: Option<f64>| {
@@ -365,7 +364,7 @@ fn morph_path_ends_match_the_slides() {
         id: ShapeId(id),
         xfrm: Some(x),
         geom: Geom::preset(g),
-        style: Some(ShapeStyle::accent(kition_slide_color::SchemeSlot::Accent1)),
+        style: Some(kition_slide_model::style::accent_style(kition_slide_color::SchemeSlot::Accent1)),
         ..Default::default()
     };
     let mut p = slide_file_with(vec![form(1, "ellipse", from)]);
@@ -403,7 +402,7 @@ fn morph_path_fades_a_fill_only_one_side_has() {
         id: ShapeId(id),
         xfrm: Some(bx),
         geom: Geom::preset(g),
-        style: Some(ShapeStyle::accent(kition_slide_color::SchemeSlot::Accent1)),
+        style: Some(kition_slide_model::style::accent_style(kition_slide_color::SchemeSlot::Accent1)),
         ..Default::default()
     };
     let mut p = slide_file_with(vec![form(1, "rect")]);
@@ -515,8 +514,8 @@ fn hyperlinks_draw_in_the_hyperlink_colour_underlined() {
     let px = |p: &SlideFile| render_slide(p, 0, &o);
     let diff = |a: &Image, b: &Image| a.pixels.iter().zip(&b.pixels).filter(|(x, y)| x.abs_diff(**y) > 64).count();
     let link = Some(Hyperlink { action: Action::Url { url: "https://example.org".into() }, tooltip: String::new(), highlight_click: false });
-    let hlink = Some(Fill::solid(ColorRef::scheme(kition_slide_color::SchemeSlot::Hlink)));
-    let red = Some(Fill::solid(ColorRef::rgb(Rgba::rgb(200, 0, 0))));
+    let hlink = Some(Fill::solid(Color::theme(kition_slide_color::SchemeSlot::Hlink)));
+    let red = Some(Fill::solid(Color::from(Rgba::rgb(200, 0, 0))));
     let _ = px(&run_slide_file(RunProps::default())); // faces load lazily
     let linked = px(&run_slide_file(RunProps { link: link.clone(), ..Default::default() }));
     assert!(diff(&linked, &px(&run_slide_file(RunProps::default()))) > 100, "a link doesn't look like plain text");
@@ -535,7 +534,7 @@ fn table_cell_diagonals_are_drawn() {
     let mut t = Table::new(1, 1, 100.0, 100.0);
     t.style = "none".into();
     let red = kition_slide_model::style::Line {
-        fill: Some(Fill::solid(ColorRef::rgb(kition_slide_color::Rgba::rgb(255, 0, 0)))),
+        fill: Some(Fill::solid(Color::from(kition_slide_color::Rgba::rgb(255, 0, 0)))),
         width: Some(4.0),
         ..Default::default()
     };

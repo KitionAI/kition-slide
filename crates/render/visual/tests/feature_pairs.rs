@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use kition_slide_model::style::ColorRef;
+use kition_slide_model::style::Color;
 use kition_slide_model::{Background, Fill, Rgba, Slide, SlideFile, SlideId};
 use kition_slide_visual::compare::DiffImage;
 use kition_slide_visual::corpus::{self, Case};
@@ -35,7 +35,7 @@ impl Fixture {
                         Arc::new(Slide {
                             id: SlideId(100 + n),
                             show_master_shapes: false,
-                            background: Some(Background::Fill { fill: Fill::Solid { color: ColorRef::rgb(Rgba::WHITE) } }),
+                            background: Some(Background::Fill { fill: Fill::Solid(Color::from(Rgba::WHITE)) }),
                             ..Default::default()
                         })
                     })

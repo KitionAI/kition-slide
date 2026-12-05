@@ -60,7 +60,7 @@ fn reordered_and_deleted_legend_entries_keep_their_series_paint_and_names() {
         let colors = [Rgba::rgb(240, 20, 20), Rgba::rgb(20, 180, 20), Rgba::rgb(20, 20, 240)];
         for (i, s) in c.series.iter_mut().enumerate() {
             s.name = format!("Series {i}");
-            s.fill = Some(Fill::solid(ColorRef::rgb(colors[i])));
+            s.fill = Some(Fill::solid(Color::from(colors[i])));
             s.line = Some(Line { fill: Some(Fill::None), ..Default::default() });
         }
         c.fmt.legend_deleted.push(1);

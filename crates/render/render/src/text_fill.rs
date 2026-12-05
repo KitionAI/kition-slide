@@ -19,7 +19,7 @@ fn valid(fill: &Fill) -> bool {
         Fill::Pattern(_) => true,
         Fill::Picture(p) => {
             p.crop.iter().all(|v| v.is_finite())
-                && p.alpha.is_none_or(f64::is_finite)
+                && p.adjust.alpha.is_finite()
                 && match &p.mode {
                     PictureMode::Stretch { fill_rect } => fill_rect.iter().all(|v| v.is_finite()),
                     PictureMode::Tile { tx, ty, sx, sy, .. } => [tx, ty, sx, sy].into_iter().all(|v| v.is_finite()),
@@ -62,13 +62,13 @@ pub(super) fn draw_paths(ctx: &mut RenderContext, rctx: &Ctx, runs: &[GlyphRun],
         }
         // Missing-image diagnostics do not apply picture opacity. A fully
         // transparent authored fill must not expose that diagnostic as glyph ink.
-        let transparent_picture = matches!(fill, Fill::Picture(picture) if picture.alpha.is_some_and(|alpha| alpha <= 0.0));
+        let transparent_picture = matches!(fill, Fill::Picture(picture) if picture.adjust.alpha <= 0.0);
         if run.alpha.is_finite() && run.alpha > 0.0 && opacity > 0.0 && !transparent_picture {
             let mut fill = fill.clone();
             let alpha = (opacity * run.alpha).clamp(0.0, 1.0);
             // The shared picture painter owns image opacity; other fills use fill_path's alpha.
             if let Fill::Picture(picture) = &mut fill {
-                picture.alpha = Some(picture.alpha.unwrap_or(1.0).clamp(0.0, 1.0) * alpha);
+                picture.adjust.alpha = picture.adjust.alpha.clamp(0.0, 1.0) * alpha;
             }
             let draw = |ctx: &mut RenderContext, path: &BezPath| {
                 paint::fill_path(ctx, rctx, &fill, None, path, bounds, m, kition_slide_geom::preset::FillMode::Norm, alpha, rctx.pres);

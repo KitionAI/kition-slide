@@ -5,13 +5,17 @@ use kition_slide_color::Rgba;
 use kition_slide_model::SlideFile;
 use kition_slide_model::chart::{Chart, ChartType};
 use kition_slide_model::resolve::Ctx;
-use kition_slide_model::style::{ColorRef, Line, LineEnd};
+use kition_slide_model::style::{Color, Line, LineEnd};
 use kurbo::{Affine, BezPath, Rect, Shape as _};
 use vello_cpu::RenderContext;
 
 fn line(with_ends: bool) -> Line {
-    let end = || LineEnd { kind: "diamond".into(), w: "lg".into(), len: "lg".into() };
-    Line { head: with_ends.then(end), tail: with_ends.then(end), ..Line::solid(ColorRef::rgb(Rgba::rgb(255, 0, 0)), 2.0) }
+    let end = || LineEnd {
+        kind: kition_slide_model::style::LineEndKind::Diamond,
+        w: kition_slide_model::style::LineEndSize::Lg,
+        len: kition_slide_model::style::LineEndSize::Lg,
+    };
+    Line { head: with_ends.then(end), tail: with_ends.then(end), ..Line::solid(Color::from(Rgba::rgb(255, 0, 0)), 2.0) }
 }
 
 fn render(paths: &[BezPath], line: &Line) -> Vec<u8> {
@@ -197,8 +201,12 @@ fn axis_decorations_reverse_without_moving_or_rephasing_the_shaft() {
     use kition_slide_model::chart::Axis;
     let mut decorated = line(false);
     decorated.width = Some(4.0);
-    decorated.dash = Some(kition_slide_model::style::Dash::Preset { name: "dash".into() });
-    decorated.tail = Some(LineEnd { kind: "triangle".into(), w: "med".into(), len: "med".into() });
+    decorated.dash = Some(kition_slide_model::style::Dash::Preset(kition_slide_model::style::DashPreset::parse("dash").unwrap_or_default()));
+    decorated.tail = Some(LineEnd {
+        kind: kition_slide_model::style::LineEndKind::Triangle,
+        w: kition_slide_model::style::LineEndSize::Med,
+        len: kition_slide_model::style::LineEndSize::Med,
+    });
     let mut vertical = BezPath::new();
     vertical.move_to((32.0, 10.0));
     vertical.line_to((32.0, 54.0));
@@ -231,7 +239,7 @@ fn closed_chart_compound_bands_match_the_shared_geometry_and_keep_alpha_once() {
     // distinguishable inner/outer winding; a thick stroke around a tiny box falls back.
     for (compound, band_y, gap_y) in [(Compound::ThinThick, [4, 15], 7), (Compound::ThickThin, [7, 19], 15)] {
         let rectangle = Rect::new(12.0, 12.0, 52.0, 52.0).to_path(0.01);
-        let line = Line { compound: Some(compound), ..Line::solid(ColorRef::rgb(Rgba::rgba(255, 0, 0, 128)), 20.0) };
+        let line = Line { compound: Some(compound), ..Line::solid(Color::from(Rgba::rgba(255, 0, 0, 128)), 20.0) };
         let geometry = kurbo::Stroke::new(20.0).with_join(kurbo::Join::Round);
         assert!(
             crate::compound::closed_outline(&rectangle, &geometry, Some(compound)).is_some(),
@@ -283,16 +291,19 @@ fn render_compound_gradient(path: &BezPath, line: &Line, transform: Affine, pain
 
 #[test]
 fn snapped_asymmetric_chart_bands_keep_the_authored_gradient_frame() {
-    use kition_slide_model::style::{Compound, Fill, Gradient, GradientShape, GradientStop};
+    use kition_slide_model::style::{Compound, Fill, Gradient, GradientStop};
     let rectangle = Rect::new(20.25, 20.25, 44.25, 44.25).to_path(0.01);
     let line = Line {
         width: Some(5.0),
         fill: Some(Fill::Gradient(Gradient {
             stops: vec![
-                GradientStop { pos: 0.0, color: ColorRef::rgb(Rgba::rgba(255, 0, 0, 128)) },
-                GradientStop { pos: 1.0, color: ColorRef::rgb(Rgba::rgba(0, 0, 255, 128)) },
+                GradientStop { pos: 0.0, color: Color::from(Rgba::rgba(255, 0, 0, 128)) },
+                GradientStop { pos: 1.0, color: Color::from(Rgba::rgba(0, 0, 255, 128)) },
             ],
-            shape: GradientShape::Linear { angle: 0.0, scaled: false },
+            angle: 0.0,
+            path: None,
+            focus: kition_slide_model::style::CENTRE,
+            scaled: false,
             tile_rect: None,
             rotate_with_shape: true,
         })),

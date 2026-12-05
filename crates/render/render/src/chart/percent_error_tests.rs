@@ -18,7 +18,7 @@ fn fixture(kind: ChartType, percent: bool, lower: Vec<Option<f64>>, upper: Vec<O
     chart.series[1].fmt.err_bars = vec![ErrorBars {
         kind: "both".into(),
         val_type: "stdErr".into(),
-        line: Some(Line::solid(ColorRef::rgb(Rgba::BLACK), 1.0)),
+        line: Some(Line::solid(Color::from(Rgba::BLACK), 1.0)),
         ..Default::default()
     }];
     if percent {

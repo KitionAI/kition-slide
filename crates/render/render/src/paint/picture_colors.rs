@@ -4,34 +4,32 @@ use std::borrow::Cow;
 
 use kition_slide_color::Rgba;
 use kition_slide_model::resolve::Ctx;
-use kition_slide_model::style::{ColorBase, ColorRef, PictureAdjust};
+use kition_slide_model::style::{Color, ColorBase, PictureAdjust};
 
 pub(super) fn resolve<'a>(ctx: &Ctx, adjust: &'a PictureAdjust, ph: Option<Rgba>) -> Cow<'a, PictureAdjust> {
-    let Some((dark, light)) = &adjust.duotone else { return Cow::Borrowed(adjust) };
+    let Some([dark, light]) = &adjust.duotone else { return Cow::Borrowed(adjust) };
     // The image decoder already applies transforms on RGB colors. Keep its existing path
     // and cache keys unchanged when neither endpoint depends on a theme or named color.
-    if matches!(dark.base, ColorBase::Rgb { .. }) && matches!(light.base, ColorBase::Rgb { .. }) {
+    if matches!(dark.base, ColorBase::Rgb(_)) && matches!(light.base, ColorBase::Rgb(_)) {
         return Cow::Borrowed(adjust);
     }
     let mut resolved = adjust.clone();
-    resolved.duotone = Some((ColorRef::rgb(ctx.color(dark, ph)), ColorRef::rgb(ctx.color(light, ph))));
+    resolved.duotone = Some([Color::from(ctx.color(dark, ph)), Color::from(ctx.color(light, ph))]);
     Cow::Owned(resolved)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kition_slide_color::{ColorTransform, SchemeSlot};
+    use kition_slide_color::{SchemeExt, SchemeSlot};
+    use kition_slide_model::style::tx;
     use kition_slide_model::style::{Fill, PictureFill};
     use kition_slide_model::{Geom, Line, Shape, ShapeId, ShapeKind, SlideFile, Xfrm};
     use std::sync::Arc;
 
     fn named_adjust() -> PictureAdjust {
         PictureAdjust {
-            duotone: Some((
-                ColorRef::scheme(SchemeSlot::Accent1).with(ColorTransform::Shade(50000)),
-                ColorRef { base: ColorBase::Preset { name: "white".into() }, mods: vec![ColorTransform::Shade(75000)] },
-            )),
+            duotone: Some([Color::theme(SchemeSlot::Accent1).with(tx("shade", 0.5)), Color::preset("white").with(tx("shade", 0.75))]),
             ..Default::default()
         }
     }
@@ -39,22 +37,20 @@ mod tests {
     #[test]
     fn picture_colors_resolve_named_modifiers_and_placeholder_color_without_mutating_source() {
         let mut p = SlideFile::default();
-        Arc::make_mut(&mut p.masters[0]).theme.colors.set(SchemeSlot::Accent1, Rgba::rgb(200, 80, 40));
+        Arc::make_mut(&mut p.masters[0]).theme.colors.set_rgba(SchemeSlot::Accent1, Rgba::rgb(200, 80, 40));
         let ctx = Ctx::for_slide(&p, &p.slides[0]).unwrap();
         let adjust = named_adjust();
         let original = adjust.clone();
         let resolved = resolve(&ctx, &adjust, None);
         assert_eq!(adjust, original);
-        let dark = kition_slide_color::apply(Rgba::rgb(200, 80, 40), &[ColorTransform::Shade(50000)]);
-        let light = kition_slide_color::apply(Rgba::WHITE, &[ColorTransform::Shade(75000)]);
-        assert_eq!(resolved.duotone, Some((ColorRef::rgb(dark), ColorRef::rgb(light))));
-        let placeholder = PictureAdjust {
-            duotone: Some((ColorRef::scheme(SchemeSlot::PhClr).with(ColorTransform::Shade(50000)), ColorRef::rgb(Rgba::WHITE))),
-            ..Default::default()
-        };
+        let dark = kition_slide_color::apply(Rgba::rgb(200, 80, 40), &[tx("shade", 0.5)]);
+        let light = kition_slide_color::apply(Rgba::WHITE, &[tx("shade", 0.75)]);
+        assert_eq!(resolved.duotone, Some([Color::from(dark), Color::from(light)]));
+        let placeholder =
+            PictureAdjust { duotone: Some([Color::theme(SchemeSlot::PhClr).with(tx("shade", 0.5)), Color::from(Rgba::WHITE)]), ..Default::default() };
         assert_eq!(
-            resolve(&ctx, &placeholder, Some(Rgba::rgb(40, 120, 200))).duotone.as_ref().unwrap().0,
-            ColorRef::rgb(kition_slide_color::apply(Rgba::rgb(40, 120, 200), &[ColorTransform::Shade(50000)]))
+            resolve(&ctx, &placeholder, Some(Rgba::rgb(40, 120, 200))).duotone.as_ref().unwrap()[0],
+            Color::from(kition_slide_color::apply(Rgba::rgb(40, 120, 200), &[tx("shade", 0.5)]))
         );
     }
 
@@ -65,7 +61,7 @@ mod tests {
         for adjust in [
             PictureAdjust::default(),
             PictureAdjust {
-                duotone: Some((ColorRef::rgb(Rgba::rgb(200, 80, 40)).with(ColorTransform::Shade(50000)), ColorRef::rgb(Rgba::WHITE))),
+                duotone: Some([Color::from(Rgba::rgb(200, 80, 40)).with(tx("shade", 0.5)), Color::from(Rgba::WHITE)]),
                 ..Default::default()
             },
         ] {
@@ -89,7 +85,7 @@ mod tests {
         bitmap.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
         let mut p = SlideFile::default();
         let media = p.add_media("duotone.png", "image/png", bytes.into_inner());
-        let fill = PictureFill { media, adjust: named_adjust(), rotate_with_shape: kind != 2, ..Default::default() };
+        let fill = PictureFill { adjust: named_adjust(), rotate_with_shape: kind != 2, ..kition_slide_model::style::picture_fill(media) };
         let mut shape = Shape {
             id: ShapeId(20),
             xfrm: Some(Xfrm { rot: if kind == 2 { 90.0 } else { 0.0 }, ..Xfrm::new(100.0, 100.0, 80.0, 80.0) }),
@@ -100,7 +96,7 @@ mod tests {
         if kind == 0 {
             shape.kind = ShapeKind::Picture { fill };
         } else {
-            shape.fill = Some(Fill::Picture(fill));
+            shape.fill = Some(Fill::Picture(Box::new(fill)));
         }
         Arc::make_mut(&mut p.slides[0]).shapes = vec![shape];
         p
@@ -114,7 +110,7 @@ mod tests {
             let original = p.slides[0].shapes[0].clone();
             let mut outputs = Vec::new();
             for theme in [Rgba::rgb(200, 80, 40), Rgba::rgb(40, 80, 200), Rgba::rgb(200, 80, 40)] {
-                Arc::make_mut(&mut p.masters[0]).theme.colors.set(SchemeSlot::Accent1, theme);
+                Arc::make_mut(&mut p.masters[0]).theme.colors.set_rgba(SchemeSlot::Accent1, theme);
                 let actual = render(&p);
                 let mut baked = p.clone();
                 assert!(Arc::ptr_eq(&p.media[0].data, &baked.media[0].data));
@@ -126,10 +122,9 @@ mod tests {
                         _ => panic!("expected picture fill"),
                     },
                 };
-                fill.adjust.duotone =
-                    Some((ColorRef::rgb(theme).with(ColorTransform::Shade(50000)), ColorRef::rgb(Rgba::WHITE).with(ColorTransform::Shade(75000))));
+                fill.adjust.duotone = Some([Color::from(theme).with(tx("shade", 0.5)), Color::from(Rgba::WHITE).with(tx("shade", 0.75))]);
                 assert_eq!(actual.pixels, render(&baked).pixels, "picture kind {kind}");
-                let light = kition_slide_color::apply(Rgba::WHITE, &[ColorTransform::Shade(75000)]);
+                let light = kition_slide_color::apply(Rgba::WHITE, &[tx("shade", 0.75)]);
                 assert_eq!(actual.pixel(160, 120), [light.r, light.g, light.b, light.a]);
                 assert_eq!(actual.pixel(120, 160), [255; 4], "source transparency must survive recoloring");
                 let pixel = actual.pixel(120, 120);

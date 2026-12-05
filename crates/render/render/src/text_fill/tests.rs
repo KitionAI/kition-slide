@@ -1,6 +1,6 @@
 use super::*;
 use kition_slide_color::Rgba;
-use kition_slide_model::style::{ColorRef, PatternFill, PictureFill};
+use kition_slide_model::style::{Color, PatternFill, PictureFill};
 use kition_slide_model::text::TextBody;
 use kition_slide_model::{Shape, SlideFile};
 use kition_slide_text::{NoFields, Opts, TextLayout};
@@ -11,7 +11,7 @@ fn presentation() -> (SlideFile, PictureFill) {
     let mut bytes = std::io::Cursor::new(Vec::new());
     image::DynamicImage::ImageRgba8(image).write_to(&mut bytes, image::ImageFormat::Png).unwrap();
     let media = pres.add_media("text-fill.png", "image/png", bytes.into_inner());
-    (pres, PictureFill { media, ..Default::default() })
+    (pres, kition_slide_model::style::picture_fill(media))
 }
 
 fn layout(rctx: &Ctx, fill: Fill) -> TextLayout {
@@ -46,7 +46,7 @@ fn render(rctx: &Ctx, layout: &TextLayout, opacity: f64) -> crate::Image {
 fn picture_text_keeps_both_image_regions_and_one_frame_across_fragments() {
     let (pres, picture) = presentation();
     let rctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
-    let mut layout = layout(&rctx, Fill::Picture(picture));
+    let mut layout = layout(&rctx, Fill::Picture(Box::new(picture)));
     assert_eq!(layout.runs.len(), 1);
     let original = render(&rctx, &layout, 1.0);
     let pixels = original.pixels.as_chunks::<4>().0;
@@ -68,9 +68,9 @@ fn picture_text_keeps_both_image_regions_and_one_frame_across_fragments() {
 #[test]
 fn picture_text_multiplies_picture_and_paragraph_alpha_once() {
     let (pres, mut picture) = presentation();
-    picture.alpha = Some(0.5);
+    picture.adjust.alpha = 0.5;
     let rctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
-    let layout = layout(&rctx, Fill::Picture(picture));
+    let layout = layout(&rctx, Fill::Picture(Box::new(picture)));
     let image = render(&rctx, &layout, 0.5);
     let maximum = image.pixels.as_chunks::<4>().0.iter().map(|p| p[3]).max().unwrap();
     assert!((63..=65).contains(&maximum), "expected quarter opacity, got {maximum}");
@@ -82,7 +82,7 @@ fn text_picture_crop_uses_the_existing_picture_fill_path() {
     let (pres, mut picture) = presentation();
     picture.crop = [0.5, 0.0, 0.0, 0.0];
     let rctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
-    let layout = layout(&rctx, Fill::Picture(picture));
+    let layout = layout(&rctx, Fill::Picture(Box::new(picture)));
     let image = render(&rctx, &layout, 1.0);
     let visible: Vec<_> = image.pixels.as_chunks::<4>().0.iter().filter(|p| p[3] > 200).collect();
     assert!(visible.len() > 100);
@@ -95,7 +95,7 @@ fn patterned_text_keeps_foreground_background_and_transparent_exterior() {
     let rctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
     let layout = layout(
         &rctx,
-        Fill::Pattern(PatternFill { preset: "pct50".into(), fg: ColorRef::rgb(Rgba::rgb(255, 0, 0)), bg: ColorRef::rgb(Rgba::rgb(0, 0, 255)) }),
+        Fill::Pattern(PatternFill { preset: "pct50".into(), fg: Color::from(Rgba::rgb(255, 0, 0)), bg: Color::from(Rgba::rgb(0, 0, 255)) }),
     );
     let image = render(&rctx, &layout, 1.0);
     let pixels = image.pixels.as_chunks::<4>().0;
@@ -108,7 +108,7 @@ fn patterned_text_keeps_foreground_background_and_transparent_exterior() {
 fn ordinary_solid_and_empty_fills_are_unchanged_with_a_document_context() {
     let (pres, _) = presentation();
     let rctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
-    for fill in [Fill::solid(ColorRef::rgb(Rgba::rgb(200, 30, 70))), Fill::None] {
+    for fill in [Fill::solid(Color::from(Rgba::rgb(200, 30, 70))), Fill::None] {
         let layout = layout(&rctx, fill);
         assert!(layout.runs.iter().all(|run| run.fill.is_none()));
         let contextual = render(&rctx, &layout, 1.0);
@@ -122,7 +122,7 @@ fn ordinary_solid_and_empty_fills_are_unchanged_with_a_document_context() {
 fn context_free_drawing_does_not_skip_picture_font_fragments() {
     let (pres, picture) = presentation();
     let rctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
-    let mut layout = layout(&rctx, Fill::Picture(picture));
+    let mut layout = layout(&rctx, Fill::Picture(Box::new(picture)));
     let draw = |layout: &TextLayout| {
         let mut ctx = RenderContext::new_with(400, 160, vello_cpu::RenderSettings { num_threads: 0, ..Default::default() });
         crate::draw_layout(&mut ctx, layout, Rect::new(0.0, 0.0, 400.0, 160.0), Affine::IDENTITY);
@@ -145,7 +145,7 @@ fn context_free_drawing_does_not_skip_picture_font_fragments() {
 fn picture_fill_survives_layout_and_prompt_color_suppresses_it() {
     let (pres, picture) = presentation();
     let rctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
-    let fill = Fill::Picture(picture);
+    let fill = Fill::Picture(Box::new(picture));
     let mut body = TextBody::from_text("A");
     body.list_style.set(
         0,
@@ -181,9 +181,9 @@ fn zero_alpha_picture_text_with_unavailable_media_keeps_only_its_outline() {
         } else {
             pres.media[0].data = std::sync::Arc::new(b"invalid image data".to_vec());
         }
-        picture.alpha = Some(0.0);
+        picture.adjust.alpha = 0.0;
         let rctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
-        let mut layout = layout(&rctx, Fill::Picture(picture));
+        let mut layout = layout(&rctx, Fill::Picture(Box::new(picture)));
         let transparent = render(&rctx, &layout, 1.0);
         assert!(transparent.pixels.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0));
         for run in &mut layout.runs {
@@ -208,8 +208,8 @@ fn structured_text_transforms_keep_the_glyph_clip_picture_direction_and_pattern_
     // Reflected shape text remains readable about the 400-point text rectangle.
     let readable = Affine::translate((0.0, 20.0)) * Affine::scale_non_uniform(1.25, 0.75);
     let fills = [
-        Fill::Picture(picture),
-        Fill::Pattern(PatternFill { preset: "pct50".into(), fg: ColorRef::rgb(Rgba::rgb(255, 0, 0)), bg: ColorRef::rgb(Rgba::rgb(0, 0, 255)) }),
+        Fill::Picture(Box::new(picture)),
+        Fill::Pattern(PatternFill { preset: "pct50".into(), fg: Color::from(Rgba::rgb(255, 0, 0)), bg: Color::from(Rgba::rgb(0, 0, 255)) }),
     ];
     for fill in fills {
         let picture_fill = matches!(fill, Fill::Picture(_));
@@ -276,9 +276,9 @@ fn structured_text_transforms_keep_the_glyph_clip_picture_direction_and_pattern_
 #[test]
 fn prepared_picture_uses_new_ink_shared_frame_and_single_opacity() {
     let (pres, mut picture) = presentation();
-    picture.alpha = Some(0.5);
+    picture.adjust.alpha = 0.5;
     let rctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
-    let layout = layout(&rctx, Fill::Picture(picture));
+    let layout = layout(&rctx, Fill::Picture(Box::new(picture)));
     let runs = vec![layout.runs[0].clone(); 2];
     let paths = [Rect::new(20.0, 20.0, 60.0, 60.0).to_path(0.1), Rect::new(60.0, 20.0, 100.0, 60.0).to_path(0.1)];
     let mut ctx = RenderContext::new_with(160, 120, vello_cpu::RenderSettings { num_threads: 0, ..Default::default() });
@@ -296,7 +296,7 @@ fn prepared_picture_uses_new_ink_shared_frame_and_single_opacity() {
 fn mismatched_prepared_picture_paths_are_rejected() {
     let (pres, picture) = presentation();
     let rctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
-    let layout = layout(&rctx, Fill::Picture(picture));
+    let layout = layout(&rctx, Fill::Picture(Box::new(picture)));
     let mut ctx = RenderContext::new_with(160, 120, vello_cpu::RenderSettings { num_threads: 0, ..Default::default() });
     draw_paths(&mut ctx, &rctx, &layout.runs, &[], Affine::IDENTITY, 1.0);
     assert!(crate::Renderer::default().finish(ctx, 160, 120).pixels.iter().all(|v| *v == 0));

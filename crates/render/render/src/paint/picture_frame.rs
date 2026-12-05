@@ -128,7 +128,7 @@ mod tests {
         bitmap.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
         let mut pres = kition_slide_model::SlideFile::default();
         let media = pres.add_media("quadrants.png", "image/png", bytes.into_inner());
-        let fill = PictureFill { media, rotate_with_shape: rotate, mode, crop, ..Default::default() };
+        let fill = PictureFill { rotate_with_shape: rotate, mode, crop, ..kition_slide_model::style::picture_fill(media) };
         let mut shape = Shape {
             id: ShapeId(20),
             geom: Geom::preset("rect"),
@@ -139,7 +139,7 @@ mod tests {
         if picture_kind {
             shape.kind = ShapeKind::Picture { fill };
         } else {
-            shape.fill = Some(Fill::Picture(fill));
+            shape.fill = Some(Fill::Picture(Box::new(fill)));
         }
         std::sync::Arc::make_mut(&mut pres.slides[0]).shapes = vec![shape];
         pres
@@ -191,7 +191,14 @@ mod tests {
         let stretched = raster(&picture_deck(false, false, false, false, inset, [0.0; 4]));
         assert_eq!(stretched.pixel(170, 110), [255, 0, 0, 255]);
         assert_eq!(stretched.pixel(150, 80), [255; 4]);
-        let mode = PictureMode::Tile { tx: 0.0, ty: 0.0, sx: 1.0, sy: 1.0, flip: "none".into(), align: "tl".into() };
+        let mode = PictureMode::Tile {
+            tx: 0.0,
+            ty: 0.0,
+            sx: 1.0,
+            sy: 1.0,
+            flip: kition_slide_model::style::TileFlip::None,
+            align: kition_slide_model::style::RectAlign::Tl,
+        };
         let tiled = raster(&picture_deck(false, false, false, false, mode, [0.0; 4]));
         assert_eq!(tiled.pixel(146, 66), [255, 0, 0, 255]);
         assert_eq!(tiled.pixel(170, 66), [0, 255, 0, 255]);
@@ -212,7 +219,7 @@ mod tests {
         use kition_slide_model::style::{Effects, Reflection};
         let mut pres = picture_deck(false, false, false, false, Default::default(), [0.0; 4]);
         std::sync::Arc::make_mut(&mut pres.slides[0]).shapes[0].effects = Some(Effects {
-            reflection: Some(Reflection { blur: 0.0, dist: 0.0, sy: 1.0, start_alpha: 1.0, end_alpha: 1.0, end_pos: 1.0, ..Default::default() }),
+            reflection: Some(Reflection { blur: 0.0, distance: 0.0, sy: 1.0, start_alpha: 1.0, end_alpha: 1.0, end_pos: 1.0, ..Default::default() }),
             ..Default::default()
         });
         let image = raster(&pres);

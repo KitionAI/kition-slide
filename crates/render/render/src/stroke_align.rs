@@ -82,7 +82,7 @@ mod tests {
     use super::*;
     use kition_slide_color::Rgba;
     use kition_slide_geom::preset::FillMode;
-    use kition_slide_model::style::{ColorRef, Dash, Fill, Gradient, GradientShape, GradientStop, LineEnd};
+    use kition_slide_model::style::{Color, Dash, Fill, Gradient, GradientStop, LineEnd};
     use kition_slide_model::{CustomPath, Geom, Shape, ShapeId, Xfrm};
     use kurbo::Point;
 
@@ -95,7 +95,7 @@ mod tests {
 
     #[test]
     fn normal_alignment_preserves_tangent_endpoints_across_scale_reflection_and_quarter_turns() {
-        let line = Line::solid(ColorRef::rgb(Rgba::BLACK), 0.5);
+        let line = Line::solid(Color::from(Rgba::BLACK), 0.5);
         let original = path(Point::new(10.2, 20.5), Point::new(100.8, 20.5));
         for (numerator, denominator) in [(1_i64, 2_i64), (1, 1), (4, 3), (2, 1), (3, 1)] {
             let scale = numerator as f64 / denominator as f64;
@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn near_integer_device_rows_and_columns_remain_stable_in_raster_output() {
         for vertical in [false, true] {
-            let image = render(vertical, 100.0_f64.next_down(), 1.0, Fill::solid(ColorRef::rgb(Rgba::BLACK)));
+            let image = render(vertical, 100.0_f64.next_down(), 1.0, Fill::solid(Color::from(Rgba::BLACK)));
             for normal in 99..=101 {
                 let pixel = if vertical { image.pixel(normal, 200) } else { image.pixel(200, normal) };
                 assert_eq!(pixel, if normal == 100 { [0, 0, 0, 255] } else { [255; 4] });
@@ -159,7 +159,7 @@ mod tests {
 
     #[test]
     fn continuous_geometry_is_retained_outside_the_one_pixel_uniform_straight_case() {
-        let line = Line::solid(ColorRef::rgb(Rgba::BLACK), 0.5);
+        let line = Line::solid(Color::from(Rgba::BLACK), 0.5);
         let horizontal = path(Point::ZERO, Point::new(100.0, 0.0));
         for width in [0.0, 0.499, 1.5, 2.0, f64::NAN, f64::INFINITY] {
             assert!(segment(&horizontal, Affine::IDENTITY, width, &line).is_none());
@@ -194,10 +194,24 @@ mod tests {
         for line in [
             Line { cap: Some(LineCap::Round), ..Default::default() },
             Line { cap: Some(LineCap::Square), ..Default::default() },
-            Line { dash: Some(Dash::Preset { name: "dash".into() }), ..Default::default() },
+            Line { dash: Some(Dash::Preset(kition_slide_model::style::DashPreset::parse("dash").unwrap_or_default())), ..Default::default() },
             Line { compound: Some(Compound::Double), ..Default::default() },
-            Line { head: Some(LineEnd { kind: "triangle".into(), w: "med".into(), len: "med".into() }), ..Default::default() },
-            Line { tail: Some(LineEnd { kind: "oval".into(), w: "med".into(), len: "med".into() }), ..Default::default() },
+            Line {
+                head: Some(LineEnd {
+                    kind: kition_slide_model::style::LineEndKind::Triangle,
+                    w: kition_slide_model::style::LineEndSize::Med,
+                    len: kition_slide_model::style::LineEndSize::Med,
+                }),
+                ..Default::default()
+            },
+            Line {
+                tail: Some(LineEnd {
+                    kind: kition_slide_model::style::LineEndKind::Oval,
+                    w: kition_slide_model::style::LineEndSize::Med,
+                    len: kition_slide_model::style::LineEndSize::Med,
+                }),
+                ..Default::default()
+            },
             Line { pen_align: Some("in".into()), ..Default::default() },
         ] {
             assert!(segment(&path, Affine::IDENTITY, 0.5, &line).is_none());
@@ -209,13 +223,7 @@ mod tests {
             id: ShapeId(2),
             xfrm: Some(Xfrm::new(position, position, 200.0, 200.0)),
             geom: Geom::Custom {
-                paths: vec![CustomPath {
-                    w: 200.0,
-                    h: 200.0,
-                    d: if vertical { "M 0 0 L 0 200" } else { "M 0 0 L 200 0" }.into(),
-                    fill: FillMode::None,
-                    stroke: true,
-                }],
+                paths: vec![CustomPath::with_fill_mode(200.0, 200.0, if vertical { "M 0 0 L 0 200" } else { "M 0 0 L 200 0" }, FillMode::None, true)],
                 source: None,
             },
             fill: Some(Fill::None),
@@ -230,7 +238,7 @@ mod tests {
         for scale in [1.0, 4.0 / 3.0, 2.0] {
             for position in [40.125, 40.5] {
                 for vertical in [false, true] {
-                    let image = render(vertical, position, scale, Fill::solid(ColorRef::rgb(Rgba::BLACK)));
+                    let image = render(vertical, position, scale, Fill::solid(Color::from(Rgba::BLACK)));
                     let normal = (position * scale).floor() as u32;
                     let tangent = ((position + 100.0) * scale).floor() as u32;
                     for offset in [-1_i32, 0, 1] {
@@ -250,10 +258,13 @@ mod tests {
     fn gradient(vertical: bool, end_alpha: u8) -> Fill {
         Fill::Gradient(Gradient {
             stops: vec![
-                GradientStop { pos: 0.0, color: ColorRef::rgb(Rgba::BLACK) },
-                GradientStop { pos: 1.0, color: ColorRef::rgb(Rgba::rgba(255, 255, 255, end_alpha)) },
+                GradientStop { pos: 0.0, color: Color::from(Rgba::BLACK) },
+                GradientStop { pos: 1.0, color: Color::from(Rgba::rgba(255, 255, 255, end_alpha)) },
             ],
-            shape: GradientShape::Linear { angle: if vertical { 90.0 } else { 0.0 }, scaled: false },
+            angle: if vertical { 90.0 } else { 0.0 },
+            path: None,
+            focus: kition_slide_model::style::CENTRE,
+            scaled: false,
             tile_rect: None,
             rotate_with_shape: true,
         })
@@ -283,7 +294,7 @@ mod tests {
         for vertical in [false, true] {
             let normal = (position * scale).floor() as u32;
             let tangent = ((position + 100.0) * scale).floor() as u32;
-            for (fill, expected) in [(Fill::solid(ColorRef::rgb(Rgba::rgba(0, 0, 0, 128))), 85.3), (gradient(vertical, 128), 34.7)] {
+            for (fill, expected) in [(Fill::solid(Color::from(Rgba::rgba(0, 0, 0, 128))), 85.3), (gradient(vertical, 128), 34.7)] {
                 let image = render(vertical, position, scale, fill);
                 let darkness: u32 = (normal - 1..=normal + 1)
                     .map(|normal| {

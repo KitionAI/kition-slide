@@ -45,7 +45,7 @@ fn hidden_shadow(run: &GlyphRun, shadow: &kition_slide_model::style::Shadow, c: 
         && run.outline.is_none_or(|(color, _)| color.a == 0)
         && (c.r, c.g, c.b) == (run.color.r, run.color.g, run.color.b)
         && shadow.blur == 0.0
-        && shadow.dist == 0.0
+        && shadow.distance == 0.0
         && shadow.sx == 1.0
         && shadow.sy == 1.0
         && shadow.kx == 0.0
@@ -108,23 +108,22 @@ pub(super) fn draw_path(ctx: &mut RenderContext, run: &GlyphRun, path: &BezPath,
         0.0
     });
     if let Some((shadow, c)) = &run.shadow
-        && !shadow.inner
         && !hidden_shadow(run, shadow, *c)
-        && [shadow.blur, shadow.dist, shadow.dir, shadow.sx, shadow.sy, shadow.kx, shadow.ky].into_iter().all(f64::is_finite)
+        && [shadow.blur, shadow.distance, shadow.angle, shadow.sx, shadow.sy, shadow.kx, shadow.ky].into_iter().all(f64::is_finite)
     {
         let center = anchor(bounds, &shadow.align).to_vec2();
         let local = Affine::translate(center)
             * Affine::new([shadow.sx, shadow.ky.to_radians().tan(), shadow.kx.to_radians().tan(), shadow.sy, 0.0, 0.0])
             * Affine::translate(-center);
-        let offset = Vec2::new(shadow.dir.to_radians().cos(), shadow.dir.to_radians().sin()) * shadow.dist;
+        let offset = Vec2::new(shadow.angle.to_radians().cos(), shadow.angle.to_radians().sin()) * shadow.distance;
         let sm = if shadow.rotate_with_shape { m * Affine::translate(offset) * local } else { Affine::translate(offset * k) * m * local };
         paint(ctx, path, bounds, sm, *c, opacity, shadow.blur.max(0.0) * 0.5 * k, stroke, fill_alpha > 0.0);
     }
     if let Some((glow, c)) = &run.glow
-        && glow.radius.is_finite()
-        && glow.radius > 0.0
+        && glow.size.is_finite()
+        && glow.size > 0.0
     {
-        paint(ctx, path, bounds, m, *c, opacity, glow.radius * 0.35 * k, glow.radius * 1.2 + stroke, fill_alpha > 0.0);
+        paint(ctx, path, bounds, m, *c, opacity, glow.size * 0.35 * k, glow.size * 1.2 + stroke, fill_alpha > 0.0);
     }
 }
 

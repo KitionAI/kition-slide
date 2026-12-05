@@ -4,14 +4,14 @@
 //! data labels. Manual layouts (`c:manualLayout`) place the plot area, title and legend where the
 //! file puts them; everything else is laid out automatically. Sizes are in points.
 
-use kition_slide_color::{ColorScheme, ColorTransform, Rgba, SchemeSlot};
+use kition_slide_color::{ColorScheme, Rgba, SchemeSlot};
 use kition_slide_model::Shape;
 use kition_slide_model::chart::{
     Axis, AxisKind, Chart, ChartText, ChartType, DataLabels, ErrorBars, ManualLayout, Series, WaterfallKind, auto_scale, error_amounts,
     format_number, trend_fn,
 };
 use kition_slide_model::resolve::Ctx;
-use kition_slide_model::style::{ColorBase, ColorRef, Fill, Line, PatternFill, Shadow};
+use kition_slide_model::style::{Color, ColorBase, Fill, Line, PatternFill, Shadow};
 use kition_slide_model::text::{Align, Anchor, Bullet, TextBody};
 use kurbo::{Affine, BezPath, Point, Rect, Shape as _};
 use vello_common::filter_effects::{EdgeMode, Filter, FilterPrimitive};
@@ -93,16 +93,14 @@ struct Pal<'a> {
 }
 
 impl Pal<'_> {
-    fn col(&self, c: &ColorRef) -> Rgba {
+    fn col(&self, c: &Color) -> Rgba {
         match self.scheme {
             Some(s) => {
                 let c = match &c.base {
-                    ColorBase::Scheme { slot } => {
-                        ColorRef { base: ColorBase::Scheme { slot: self.rctx.master.map_slot(*slot) }, mods: c.mods.clone() }
-                    }
+                    ColorBase::Theme(slot) => Color { base: ColorBase::Theme(self.rctx.master.map_slot(*slot)), ..c.clone() },
                     _ => c.clone(),
                 };
-                c.resolve(s, None)
+                kition_slide_color::resolve(&c, s, None)
             }
             None => self.rctx.color(c, None),
         }
@@ -110,10 +108,10 @@ impl Pal<'_> {
     /// The colour a fill shows (its first stop for gradients); `None` for no fill.
     fn fill_rgba(&self, f: &Fill) -> Option<Rgba> {
         match f {
-            Fill::Solid { color: c } => Some(self.col(c)),
+            Fill::Solid(c) => Some(self.col(c)),
             Fill::Gradient(g) => g.stops.first().map(|s| self.col(&s.color)),
             Fill::Pattern(p) => Some(self.col(&p.fg)),
-            Fill::Picture(p) => p.adjust.duotone.as_ref().map(|(d, l)| self.col(d).lerp(self.col(l), 0.3)),
+            Fill::Picture(p) => p.adjust.duotone.as_ref().map(|[d, l]| self.col(d).lerp(self.col(l), 0.3)),
             _ => None,
         }
     }
@@ -122,9 +120,9 @@ impl Pal<'_> {
     }
     /// The fill with every colour resolved, so the shared painter draws the chart's scheme.
     fn bake(&self, f: &Fill) -> Fill {
-        let rgb = |c: &ColorRef| ColorRef::rgb(self.col(c));
+        let rgb = |c: &Color| Color::from(self.col(c));
         match f {
-            Fill::Solid { color: c } => Fill::Solid { color: rgb(c) },
+            Fill::Solid(c) => Fill::Solid(rgb(c)),
             Fill::Gradient(g) => {
                 let mut g = g.clone();
                 for s in &mut g.stops {
@@ -137,8 +135,8 @@ impl Pal<'_> {
             // draws no duotone).
             Fill::Picture(p) => {
                 let mut p = p.clone();
-                if let Some((dark, light)) = &p.adjust.duotone {
-                    p.adjust.duotone = Some((rgb(dark), rgb(light)));
+                if let Some([dark, light]) = &p.adjust.duotone {
+                    p.adjust.duotone = Some([rgb(dark), rgb(light)]);
                 }
                 Fill::Picture(p)
             }
@@ -198,17 +196,19 @@ fn auto_color(pal: &Pal, c: &Chart, i: usize) -> Rgba {
     let first = if mono { (number("monochrome") - 1) % 7 } else { (number("colorful") - 1) % 4 };
     let slot = SLOTS.get((first + i) % 6).copied().unwrap_or(SchemeSlot::Accent1);
     let mono_slot = SLOTS.get(first).copied().unwrap_or(SchemeSlot::Dk1);
-    let base = pal.col(&ColorRef::scheme(if mono { mono_slot } else { slot }));
+    let base = pal.col(&Color::theme(if mono { mono_slot } else { slot }));
     let round = if mono { i } else { i / 6 };
-    let t = |m: &[ColorTransform]| kition_slide_color::apply(base, m);
+    let t = |m: &[kition_slide_color::ColorMod]| kition_slide_color::apply(base, m);
+    let lum = |v: f64| kition_slide_color::transform("lumMod", v);
+    let off = |v: f64| kition_slide_color::transform("lumOff", v);
     match round {
         0 => base,
-        1 => t(&[ColorTransform::LumMod(60000)]),
-        2 => t(&[ColorTransform::LumMod(80000), ColorTransform::LumOff(20000)]),
-        3 => t(&[ColorTransform::LumMod(80000)]),
-        4 => t(&[ColorTransform::LumMod(60000), ColorTransform::LumOff(40000)]),
-        5 => t(&[ColorTransform::LumMod(50000)]),
-        n => t(&[ColorTransform::LumMod(100000 - (n as i32 % 5) * 12000)]),
+        1 => t(&[lum(0.6)]),
+        2 => t(&[lum(0.8), off(0.2)]),
+        3 => t(&[lum(0.8)]),
+        4 => t(&[lum(0.6), off(0.4)]),
+        5 => t(&[lum(0.5)]),
+        n => t(&[lum(1.0 - (n % 5) as f64 * 0.12)]),
     }
 }
 
@@ -283,7 +283,7 @@ fn body(text: &str, t: &Txt, align: Align, wrap: bool) -> TextBody {
             run.props.spacing = t.spacing;
             run.props.bold = Some(t.bold);
             run.props.italic = Some(t.italic);
-            run.props.fill = Some(Fill::solid(ColorRef::rgb(t.color)));
+            run.props.fill = Some(Fill::solid(Color::from(t.color)));
         }
     }
     body
@@ -519,7 +519,7 @@ fn open_line_ends(ctx: &mut RenderContext, e: &Env, l: &Line, col: Rgba, w: f64,
         let (width, len) = crate::line_end::dimensions(end, w);
         let hw = width / 2.0;
         let mut path = BezPath::new();
-        match end.kind.as_str() {
+        match kition_slide_model::style::line_end_kind_xml(end.kind) {
             "oval" => path = kurbo::Ellipse::new(tip, (len / 2.0, hw), d.atan2()).to_path(0.05),
             "diamond" => {
                 path.move_to(tip + d * len / 2.0);
@@ -663,8 +663,8 @@ fn shadow(ctx: &mut RenderContext, e: &Env, sh: Option<&Shadow>, path: &BezPath,
         };
         Point::new(x, y)
     };
-    let o = anchor(if sh.align.is_empty() { "b" } else { &sh.align }).to_vec2();
-    let d = kurbo::Vec2::new(sh.dir.to_radians().cos(), sh.dir.to_radians().sin()) * sh.dist;
+    let o = anchor(sh.align.map_or("b", kition_slide_model::style::rect_align_xml)).to_vec2();
+    let d = kurbo::Vec2::new(sh.angle.to_radians().cos(), sh.angle.to_radians().sin()) * sh.distance;
     let local =
         Affine::translate(o) * Affine::new([sh.sx, sh.ky.to_radians().tan(), sh.kx.to_radians().tan(), sh.sy, 0.0, 0.0]) * Affine::translate(-o);
     let sm = e.m * Affine::translate(d) * local;
@@ -790,7 +790,7 @@ fn point_marker(series: &Series, index: usize) -> std::borrow::Cow<'_, Series> {
 /// The dimensions of a picture marker before an explicit marker size is applied.
 fn picture_marker_size(e: &Env, s: &Series) -> Option<(f64, f64)> {
     let Fill::Picture(fill) = s.fmt.marker_fill.as_ref()? else { return None };
-    let media = e.rctx.pres.media(fill.media)?;
+    let media = e.rctx.pres.media(kition_slide_model::style::picture_media(fill))?;
     crate::images::natural_size(&media.data).filter(|(w, h)| w.is_finite() && h.is_finite() && *w > 0.0 && *h > 0.0 && *w <= 4096.0 && *h <= 4096.0)
 }
 
@@ -981,7 +981,7 @@ pub fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, w: f64, h
     let frame_line = f.chart_line.as_ref().map(|l| match l.fill.as_ref().and_then(|x| e.pal.fill_rgba(x)) {
         Some(col) if col.a < 255 => {
             let a = 255.0 - (255.0 - col.a as f64).powi(2) / 255.0;
-            Line { fill: Some(Fill::solid(ColorRef::rgb(col.with_alpha(a.round() as u8)))), ..l.clone() }
+            Line { fill: Some(Fill::solid(Color::from(col.with_alpha(a.round() as u8)))), ..l.clone() }
         }
         _ => l.clone(),
     });
@@ -2640,7 +2640,7 @@ fn draw_data_table(ctx: &mut RenderContext, e: &Env, dt: &kition_slide_model::ch
     let col_w = r.width() / ncat as f64;
     let head_w = table_head_width(e, dt, &t);
     let x0 = r.x0 - head_w;
-    let line = dt.line.clone().unwrap_or_else(|| Line::solid(ColorRef::rgb(GRID), 0.75));
+    let line = dt.line.clone().unwrap_or_else(|| Line::solid(Color::from(GRID), 0.75));
     let rows = c.series.len() + 1;
     let head_h = row_h + DT_HEAD_EXTRA;
     // The top of row `k` (0: the heading row).
@@ -2985,7 +2985,7 @@ fn draw_pie(ctx: &mut RenderContext, e: &Env, outer: Option<Rect>, inner: Option
         shadow(ctx, e, point_shadow(s, i), &p, None);
         match fill_of(i) {
             // The lit top of a 3-D pie shows its colour a little brighter.
-            Some(f) if depth > 0.0 && matches!(f, Fill::Solid { .. }) => solid(ctx, e, lit(e.pal.fill_rgba(f).unwrap_or(Rgba::WHITE), TOP_LIGHT), &p),
+            Some(f) if depth > 0.0 && matches!(f, Fill::Solid(_)) => solid(ctx, e, lit(e.pal.fill_rgba(f).unwrap_or(Rgba::WHITE), TOP_LIGHT), &p),
             Some(f) => fill_path(ctx, e, f, &p, p.bounding_box()),
             None if depth > 0.0 => solid(ctx, e, lit(auto_color(&e.pal, c, i), TOP_LIGHT), &p),
             None => solid(ctx, e, auto_color(&e.pal, c, i), &p),
@@ -3373,7 +3373,7 @@ mod tests {
             c.categories = vec!["1".into(), "2".into(), "3".into(), "4".into()];
             c.series.truncate(1);
             c.series[0].values = vec![Some(1.0); 4];
-            c.series[0].line = Some(Line::solid(ColorRef::rgb(Rgba::rgb(255, 0, 0)), 2.0));
+            c.series[0].line = Some(Line::solid(Color::from(Rgba::rgb(255, 0, 0)), 2.0));
             c.series[0].fmt.axes = vec![1, 2];
             c.fmt.axes = vec![
                 Axis { id: 1, kind, pos: "b".into(), deleted: true, cross_ax: 2, ..Default::default() },
@@ -3508,7 +3508,7 @@ mod tests {
         c.kind = ChartType::Line;
         c.fmt.plot_layout = None;
         c.series.truncate(1);
-        c.series[0].line = Some(Line::solid(ColorRef::rgb(Rgba::rgb(0, 128, 0)), 1.0));
+        c.series[0].line = Some(Line::solid(Color::from(Rgba::rgb(0, 128, 0)), 1.0));
         c.series[0].fmt.axes = vec![1, 2];
         c.fmt.axes = vec![
             Axis { id: 1, kind: AxisKind::Category, pos: "b".into(), cross_ax: 2, ..Default::default() },
@@ -3518,7 +3518,7 @@ mod tests {
                 pos: "l".into(),
                 cross_ax: 1,
                 title: Some("Value axis".into()),
-                title_text: ChartText { color: Some(ColorRef::rgb(Rgba::rgb(255, 0, 0))), ..Default::default() },
+                title_text: ChartText { color: Some(Color::from(Rgba::rgb(255, 0, 0))), ..Default::default() },
                 ..Default::default()
             },
         ];
@@ -3526,7 +3526,7 @@ mod tests {
             outline: true,
             horizontal: true,
             keys: true,
-            line: Some(Line::solid(ColorRef::rgb(Rgba::rgb(0, 0, 255)), 1.0)),
+            line: Some(Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 1.0)),
             ..Default::default()
         });
         let image = render(c);
@@ -3558,10 +3558,10 @@ mod tests {
         let mut c = placed_column();
         c.kind = ChartType::Line;
         c.fmt.plot_layout = None;
-        c.plot_fill = Some(Fill::solid(ColorRef::rgb(Rgba::rgb(255, 0, 255))));
+        c.plot_fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 255))));
         c.series.truncate(1);
         c.series[0].name = "M".into();
-        c.series[0].line = Some(Line::solid(ColorRef::rgb(Rgba::rgb(0, 128, 0)), 1.0));
+        c.series[0].line = Some(Line::solid(Color::from(Rgba::rgb(0, 128, 0)), 1.0));
         c.series[0].fmt.axes = vec![1, 2];
         c.fmt.axes = vec![
             Axis { id: 1, kind: AxisKind::Category, pos: "b".into(), deleted: true, cross_ax: 2, ..Default::default() },
@@ -3595,7 +3595,7 @@ mod tests {
         s.kind = Some(ChartType::Column);
         assert_eq!(table_key_width(&c, &s, &text), marker, "an invisible line must not reserve a long line key");
         s.kind = Some(ChartType::Line);
-        s.line = Some(Line::solid(ColorRef::rgb(Rgba::rgb(0, 128, 0)), 1.0));
+        s.line = Some(Line::solid(Color::from(Rgba::rgb(0, 128, 0)), 1.0));
         assert!(table_key_width(&c, &s, &text) > marker, "a visible line keeps its longer key");
         s.kind = Some(ChartType::Stock);
         assert_eq!(table_key_width(&c, &s, &text), marker, "a connected stock series retains a compact table key");
@@ -3627,7 +3627,7 @@ mod tests {
             c.fmt.data_table = Some(kition_slide_model::chart::DataTable { keys: true, ..Default::default() });
             let cols = [Rgba::rgb(255, 0, 0), Rgba::rgb(0, 255, 0), Rgba::rgb(0, 0, 255)];
             for (s, col) in c.series.iter_mut().zip(cols) {
-                s.fill = Some(Fill::solid(ColorRef::rgb(col)));
+                s.fill = Some(Fill::solid(Color::from(col)));
             }
             let img = render(c);
             // Each key is its colour's leftmost pixel.
@@ -3651,7 +3651,7 @@ mod tests {
         c.series[0].values = vec![Some(2.0)];
         c.categories.truncate(1);
         c.series[0].fill = Some(Fill::None);
-        let mut l = Line::solid(ColorRef::rgb(Rgba::BLACK), 9.0);
+        let mut l = Line::solid(Color::from(Rgba::BLACK), 9.0);
         l.compound = Some(kition_slide_model::style::Compound::Double);
         c.series[0].line = Some(l);
         let img = render(c);
@@ -3664,17 +3664,20 @@ mod tests {
 
     #[test]
     fn gradient_compound_lines_keep_their_gap() {
-        use kition_slide_model::style::{Gradient, GradientShape, GradientStop};
+        use kition_slide_model::style::{Gradient, GradientStop};
         let mut c = placed_column();
         c.series.truncate(1);
         c.series[0].values = vec![Some(2.0)];
         c.categories.truncate(1);
         c.series[0].fill = Some(Fill::None);
-        let black = ColorRef::rgb(Rgba::BLACK);
+        let black = Color::from(Rgba::BLACK);
         let mut l = Line::solid(black.clone(), 9.0);
         l.fill = Some(Fill::Gradient(Gradient {
             stops: vec![GradientStop { pos: 0.0, color: black.clone() }, GradientStop { pos: 1.0, color: black }],
-            shape: GradientShape::Linear { angle: 0.0, scaled: false },
+            angle: 0.0,
+            path: None,
+            focus: kition_slide_model::style::CENTRE,
+            scaled: false,
             tile_rect: None,
             rotate_with_shape: true,
         }));
@@ -3707,10 +3710,10 @@ mod tests {
                 s.values = vec![Some(v)];
                 s.marker = Some("square".into());
                 s.fmt.marker_size = Some(20.0);
-                s.fmt.marker_fill = Some(Fill::solid(ColorRef::rgb(Rgba::BLACK)));
+                s.fmt.marker_fill = Some(Fill::solid(Color::from(Rgba::BLACK)));
             }
             if bars {
-                c.fmt.up_down_bars = Some((0.0, Some(Fill::solid(ColorRef::rgb(Rgba::WHITE))), None));
+                c.fmt.up_down_bars = Some((0.0, Some(Fill::solid(Color::from(Rgba::WHITE))), None));
             }
             c
         };
@@ -3764,8 +3767,8 @@ mod tests {
     #[test]
     fn theme_override_colours_the_series() {
         let mut c = placed_column();
-        let mut scheme = kition_slide_color::ColorScheme { name: "override".into(), colors: [Rgba::BLACK; 12] };
-        scheme.set(SchemeSlot::Accent1, Rgba::rgb(0x12, 0xC0, 0x34));
+        let mut scheme = kition_slide_color::scheme("override", [kition_slide_color::Rgb(0, 0, 0); 12]);
+        scheme.set(SchemeSlot::Accent1, kition_slide_color::Rgb(0x12, 0xC0, 0x34));
         c.fmt.scheme = Some(scheme);
         c.series.truncate(1);
         let img = render(c);
@@ -3787,7 +3790,7 @@ mod tests {
                 deleted: true,
                 max: Some(4.0),
                 major_unit: Some(1.0),
-                major_grid: Some(Line::solid(ColorRef::rgb(Rgba::rgb(0x80, 0x80, 0x80)), 0.75)),
+                major_grid: Some(Line::solid(Color::from(Rgba::rgb(0x80, 0x80, 0x80)), 0.75)),
                 cross_ax: 1,
                 ..Default::default()
             },
@@ -3820,7 +3823,7 @@ mod tests {
                 pos: "b".into(),
                 cross_ax: 2,
                 title: Some("Category axis".into()),
-                title_text: ChartText { color: Some(ColorRef::rgb(Rgba::rgb(255, 0, 0))), ..Default::default() },
+                title_text: ChartText { color: Some(Color::from(Rgba::rgb(255, 0, 0))), ..Default::default() },
                 ..Default::default()
             },
             Axis {
@@ -3829,7 +3832,7 @@ mod tests {
                 pos: "l".into(),
                 cross_ax: 1,
                 title: Some("Value axis".into()),
-                title_text: ChartText { color: Some(ColorRef::rgb(Rgba::rgb(0, 128, 0))), ..Default::default() },
+                title_text: ChartText { color: Some(Color::from(Rgba::rgb(0, 128, 0))), ..Default::default() },
                 ..Default::default()
             },
         ];
@@ -3855,7 +3858,7 @@ mod tests {
     fn manual_plot_moves_with_its_table_without_changing_its_height() {
         let mut c = placed_column();
         c.fmt.plot_layout = Some(ManualLayout { inner: true, x: Some(0.2), y: Some(0.3), w: Some(0.7), h: Some(0.6), x_edge: true, y_edge: true });
-        c.plot_fill = Some(Fill::solid(ColorRef::rgb(Rgba::rgb(255, 0, 255))));
+        c.plot_fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 255))));
         c.fmt.axes = vec![
             Axis { id: 1, kind: AxisKind::Category, pos: "b".into(), deleted: true, cross_ax: 2, ..Default::default() },
             Axis { id: 2, kind: AxisKind::Value, pos: "l".into(), deleted: true, cross_ax: 1, ..Default::default() },
@@ -3875,7 +3878,7 @@ mod tests {
             outline: true,
             horizontal: true,
             vertical: true,
-            line: Some(Line::solid(ColorRef::rgb(Rgba::rgb(0, 0, 255)), 1.0)),
+            line: Some(Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 1.0)),
             ..Default::default()
         });
         let after = small_chart(c);
@@ -3923,7 +3926,7 @@ mod tests {
                 pos: "b".into(),
                 cross_ax: 2,
                 title: Some("Category axis".into()),
-                title_text: ChartText { color: Some(ColorRef::rgb(Rgba::rgb(255, 0, 0))), ..Default::default() },
+                title_text: ChartText { color: Some(Color::from(Rgba::rgb(255, 0, 0))), ..Default::default() },
                 ..Default::default()
             },
             Axis { id: 2, kind: AxisKind::Value, pos: "l".into(), deleted: true, cross_ax: 1, ..Default::default() },
@@ -3931,7 +3934,7 @@ mod tests {
         c.fmt.data_table = Some(kition_slide_model::chart::DataTable {
             outline: true,
             horizontal: true,
-            line: Some(Line::solid(ColorRef::rgb(Rgba::rgb(0, 0, 255)), 1.0)),
+            line: Some(Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 1.0)),
             ..Default::default()
         });
         let image = render(c);
@@ -3967,7 +3970,7 @@ mod tests {
                 kind: AxisKind::Date,
                 pos: "b".into(),
                 cross_ax: 2,
-                text: ChartText { color: Some(ColorRef::rgb(Rgba::rgb(255, 0, 0))), ..Default::default() },
+                text: ChartText { color: Some(Color::from(Rgba::rgb(255, 0, 0))), ..Default::default() },
                 ..Default::default()
             },
             Axis { id: 2, kind: AxisKind::Value, pos: "l".into(), deleted: true, cross_ax: 1, ..Default::default() },
@@ -4035,7 +4038,7 @@ mod tests {
         c.series[0].fmt.labels = Some(DataLabels {
             value: true,
             pos: Some("ctr".into()),
-            text: ChartText { color: Some(ColorRef::rgb(Rgba::rgb(255, 0, 0))), ..Default::default() },
+            text: ChartText { color: Some(Color::from(Rgba::rgb(255, 0, 0))), ..Default::default() },
             ..Default::default()
         });
         let bounds = |chart| {
@@ -4132,8 +4135,8 @@ mod tests {
         let mut series = Series::default();
         series.fmt.marker_line = Some(Line {
             width: Some(1.0),
-            fill: Some(Fill::solid(ColorRef::rgb(Rgba::rgb(255, 0, 0)))),
-            dash: Some(kition_slide_model::style::Dash::Preset { name: "dash".into() }),
+            fill: Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0)))),
+            dash: Some(kition_slide_model::style::Dash::Preset(kition_slide_model::style::DashPreset::parse("dash").unwrap_or_default())),
             cap: Some(kition_slide_model::style::LineCap::Round),
             ..Default::default()
         });
@@ -4150,7 +4153,6 @@ mod tests {
 
     #[test]
     fn picture_markers_use_natural_aspect_and_explicit_size() {
-        use kition_slide_model::style::PictureFill;
         use kition_slide_model::{MediaId, MediaItem};
         use std::{io::Cursor, sync::Arc};
         let mut png = Cursor::new(Vec::new());
@@ -4171,7 +4173,7 @@ mod tests {
             series.values = vec![Some(2.0)];
             series.marker = Some("picture".into());
             series.fmt.marker_size = size;
-            series.fmt.marker_fill = Some(Fill::Picture(PictureFill { media: MediaId(901), ..Default::default() }));
+            series.fmt.marker_fill = Some(Fill::Picture(Box::new(kition_slide_model::style::picture_fill(MediaId(901)))));
             series.fmt.marker_line = Some(Line::none());
             series.line = Some(Line::none());
             chart.categories.truncate(1);
@@ -4185,7 +4187,7 @@ mod tests {
                         PointMarker {
                             symbol: Some("square".into()),
                             size: Some(8.0),
-                            fill: Some(Fill::solid(ColorRef::rgb(Rgba::rgb(0, 0, 255)))),
+                            fill: Some(Fill::solid(Color::from(Rgba::rgb(0, 0, 255)))),
                             ..Default::default()
                         },
                     ),

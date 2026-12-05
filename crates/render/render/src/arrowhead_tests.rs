@@ -1,21 +1,28 @@
 //! Arrow decorations retain the shaft's paint coordinates and transparency.
 
 use super::*;
-use kition_slide_color::{ColorTransform, SchemeSlot};
-use kition_slide_model::style::{ColorRef, Gradient, GradientShape, GradientStop, LineEnd};
+use kition_slide_color::{SchemeExt, SchemeSlot};
+use kition_slide_model::style::{Color, Gradient, GradientStop, LineEnd};
 
 fn ends(kind: &str) -> Line {
-    let end = LineEnd { kind: kind.into(), w: "lg".into(), len: "lg".into() };
-    Line { width: Some(8.0), head: Some(end.clone()), tail: Some(end), ..Default::default() }
+    let end = LineEnd {
+        kind: kition_slide_model::style::line_end_kind(kind).unwrap(),
+        w: kition_slide_model::style::LineEndSize::Lg,
+        len: kition_slide_model::style::LineEndSize::Lg,
+    };
+    Line { width: Some(8.0), head: Some(end), tail: Some(end), ..Default::default() }
 }
 
 fn gradient(angle: f64, alpha: i32) -> Fill {
     Fill::Gradient(Gradient {
         stops: vec![
-            GradientStop { pos: 0.0, color: ColorRef::scheme(SchemeSlot::Accent1).with(ColorTransform::Alpha(alpha)) },
-            GradientStop { pos: 1.0, color: ColorRef::scheme(SchemeSlot::Accent2).with(ColorTransform::Alpha(alpha)) },
+            GradientStop { pos: 0.0, color: Color::theme(SchemeSlot::Accent1).with_alpha(f64::from(alpha) / 100_000.0) },
+            GradientStop { pos: 1.0, color: Color::theme(SchemeSlot::Accent2).with_alpha(f64::from(alpha) / 100_000.0) },
         ],
-        shape: GradientShape::Linear { angle, scaled: false },
+        angle,
+        path: None,
+        focus: kition_slide_model::style::CENTRE,
+        scaled: false,
         tile_rect: None,
         rotate_with_shape: true,
     })
@@ -24,8 +31,8 @@ fn gradient(angle: f64, alpha: i32) -> Fill {
 fn render_ends(line: &Line, transform: Affine) -> Image {
     let mut p = SlideFile::default();
     let master = Arc::make_mut(&mut p.masters[0]);
-    master.theme.colors.set(SchemeSlot::Accent1, Rgba::rgb(255, 0, 0));
-    master.theme.colors.set(SchemeSlot::Accent2, Rgba::rgb(0, 0, 255));
+    master.theme.colors.set_rgba(SchemeSlot::Accent1, Rgba::rgb(255, 0, 0));
+    master.theme.colors.set_rgba(SchemeSlot::Accent2, Rgba::rgb(0, 0, 255));
     let rctx = Ctx::for_slide(&p, &p.slides[0]).unwrap();
     let mut path = BezPath::new();
     path.move_to((40.0, 60.0));
@@ -71,7 +78,7 @@ fn invisible_arrow_paints_stay_empty_and_solid_alpha_retains_legacy_behavior() {
         }
     }
     for kind in ["triangle", "arrow"] {
-        let line = Line { fill: Some(Fill::solid(ColorRef::rgb(Rgba::rgba(20, 80, 160, 128)))), ..ends(kind) };
+        let line = Line { fill: Some(Fill::solid(Color::from(Rgba::rgba(20, 80, 160, 128)))), ..ends(kind) };
         let image = render_ends(&line, Affine::IDENTITY);
         let y = if kind == "arrow" { 68 } else { 70 };
         for x in [65, 215] {
@@ -106,9 +113,9 @@ fn render_sized_end(kind: &str, width: f64, transform: Affine) -> Image {
     let p = SlideFile::default();
     let rctx = Ctx::for_slide(&p, &p.slides[0]).unwrap();
     let line = Line {
-        fill: Some(Fill::solid(ColorRef::rgb(Rgba::BLACK))),
+        fill: Some(Fill::solid(Color::from(Rgba::BLACK))),
         width: Some(width),
-        tail: Some(LineEnd { kind: kind.into(), w: "med".into(), len: "med".into() }),
+        tail: Some(LineEnd { kind: kition_slide_model::style::line_end_kind(kind).unwrap(), ..Default::default() }),
         ..Default::default()
     };
     let mut path = BezPath::new();

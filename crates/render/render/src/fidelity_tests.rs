@@ -2,7 +2,7 @@
 //! fills. Synthetic slides only.
 
 use super::*;
-use kition_slide_model::style::ColorRef;
+use kition_slide_model::style::Color;
 use kition_slide_model::{Line, Shape, ShapeId, ShapeKind, SlideFile, Xfrm};
 
 pub(crate) fn slide_file_with(shapes: Vec<Shape>) -> SlideFile {
@@ -18,8 +18,8 @@ fn compound_outlines_keep_transparent_gaps_over_the_shape_fill() {
         [(Compound::Double, 12.0, vec![35, 44], vec![39, 40]), (Compound::Triple, 24.0, vec![29, 37, 42, 50], vec![34, 45])]
     {
         let mut shape = outlined(2, Xfrm::new(40.0, 40.0, 200.0, 100.0));
-        shape.fill = Some(Fill::solid(ColorRef::rgb(Rgba::rgb(0, 128, 0))));
-        shape.line = Some(Line { compound: Some(compound), ..Line::solid(ColorRef::rgb(Rgba::rgba(255, 0, 0, 128)), width) });
+        shape.fill = Some(Fill::solid(Color::from(Rgba::rgb(0, 128, 0))));
+        shape.line = Some(Line { compound: Some(compound), ..Line::solid(Color::from(Rgba::rgba(255, 0, 0, 128)), width) });
         let image = render_slide(&slide_file_with(vec![shape]), 0, &RenderOpts { scale: 1.0, ..Default::default() });
         for y in bands {
             let pixel = image.pixel(140, y);
@@ -41,10 +41,10 @@ fn asymmetric_straight_outlines_keep_the_authored_width_and_transparent_gap() {
     for (compound, thick, gap, thin) in [(Compound::ThinThick, 44, 36, 32), (Compound::ThickThin, 35, 43, 47)] {
         let mut shape = outlined(2, Xfrm::new(40.0, 40.0, 200.0, 1.0));
         shape.geom = Geom::Custom {
-            paths: vec![kition_slide_model::CustomPath { w: 200.0, h: 1.0, d: "M 0 0 L 200 0".into(), fill: FillMode::None, stroke: true }],
+            paths: vec![kition_slide_model::CustomPath::with_fill_mode(200.0, 1.0, "M 0 0 L 200 0", FillMode::None, true)],
             source: None,
         };
-        shape.line = Some(Line { compound: Some(compound), ..Line::solid(ColorRef::rgb(Rgba::rgba(255, 0, 0, 128)), 20.0) });
+        shape.line = Some(Line { compound: Some(compound), ..Line::solid(Color::from(Rgba::rgba(255, 0, 0, 128)), 20.0) });
         let image = render_slide(&slide_file_with(vec![shape]), 0, &RenderOpts { scale: 1.0, ..Default::default() });
         for y in [thick, thin] {
             let pixel = image.pixel(140, y);
@@ -59,17 +59,20 @@ fn asymmetric_straight_outlines_keep_the_authored_width_and_transparent_gap() {
 
 #[test]
 fn compound_gradient_outlines_use_one_gradient_across_both_bands() {
-    use kition_slide_model::style::{Compound, Gradient, GradientShape, GradientStop};
+    use kition_slide_model::style::{Compound, Gradient, GradientStop};
     let mut shape = outlined(2, Xfrm::new(40.0, 40.0, 200.0, 100.0));
     shape.line = Some(Line {
         width: Some(12.0),
         compound: Some(Compound::Double),
         fill: Some(Fill::Gradient(Gradient {
             stops: vec![
-                GradientStop { pos: 0.0, color: ColorRef::rgb(Rgba::rgb(255, 0, 0)) },
-                GradientStop { pos: 1.0, color: ColorRef::rgb(Rgba::rgb(0, 0, 255)) },
+                GradientStop { pos: 0.0, color: Color::from(Rgba::rgb(255, 0, 0)) },
+                GradientStop { pos: 1.0, color: Color::from(Rgba::rgb(0, 0, 255)) },
             ],
-            shape: GradientShape::Linear { angle: 0.0, scaled: false },
+            angle: 0.0,
+            path: None,
+            focus: kition_slide_model::style::CENTRE,
+            scaled: false,
             tile_rect: None,
             rotate_with_shape: true,
         })),
@@ -89,8 +92,8 @@ fn compound_outline_bands_share_the_same_dash_positions() {
     let mut shape = outlined(2, Xfrm::new(40.0, 40.0, 200.0, 100.0));
     shape.line = Some(Line {
         compound: Some(Compound::Double),
-        dash: Some(Dash::Preset { name: "dash".into() }),
-        ..Line::solid(ColorRef::rgb(Rgba::BLACK), 12.0)
+        dash: Some(Dash::Preset(kition_slide_model::style::DashPreset::parse("dash").unwrap_or_default())),
+        ..Line::solid(Color::from(Rgba::BLACK), 12.0)
     });
     let image = render_slide(&slide_file_with(vec![shape]), 0, &RenderOpts { scale: 1.0, ..Default::default() });
     for y in [35, 44] {
@@ -105,14 +108,10 @@ fn compound_outline_bands_share_the_same_dash_positions() {
 fn crossing_compound_subpaths_paint_their_shared_bands_once() {
     for path in ["M 0 50 L 100 50 M 50 0 L 50 100", "M 100 50 L 0 50 M 50 100 L 50 0"] {
         let mut shape = outlined(2, Xfrm::new(40.0, 40.0, 100.0, 100.0));
-        shape.geom = Geom::Custom {
-            paths: vec![kition_slide_model::CustomPath { w: 100.0, h: 100.0, d: path.into(), fill: FillMode::None, stroke: true }],
-            source: None,
-        };
-        shape.line = Some(Line {
-            compound: Some(kition_slide_model::style::Compound::Double),
-            ..Line::solid(ColorRef::rgb(Rgba::rgba(255, 0, 0, 128)), 12.0)
-        });
+        shape.geom =
+            Geom::Custom { paths: vec![kition_slide_model::CustomPath::with_fill_mode(100.0, 100.0, path, FillMode::None, true)], source: None };
+        shape.line =
+            Some(Line { compound: Some(kition_slide_model::style::Compound::Double), ..Line::solid(Color::from(Rgba::rgba(255, 0, 0, 128)), 12.0) });
         let image = render_slide(&slide_file_with(vec![shape]), 0, &RenderOpts { scale: 1.0, ..Default::default() });
         for (x, y) in [(94, 94), (90, 94), (94, 90)] {
             let pixel = image.pixel(x, y);
@@ -125,7 +124,7 @@ fn crossing_compound_subpaths_paint_their_shared_bands_once() {
 
 #[test]
 fn gradient_outline_keeps_both_endpoint_colors_and_the_unpainted_interior() {
-    use kition_slide_model::style::{Gradient, GradientShape, GradientStop};
+    use kition_slide_model::style::{Gradient, GradientStop};
     let mut shape = Shape {
         id: ShapeId(2),
         xfrm: Some(Xfrm::new(40.0, 40.0, 200.0, 100.0)),
@@ -134,10 +133,13 @@ fn gradient_outline_keeps_both_endpoint_colors_and_the_unpainted_interior() {
             width: Some(6.0),
             fill: Some(Fill::Gradient(Gradient {
                 stops: vec![
-                    GradientStop { pos: 0.0, color: ColorRef::rgb(Rgba::rgb(255, 0, 0)) },
-                    GradientStop { pos: 1.0, color: ColorRef::rgb(Rgba::rgb(0, 0, 255)) },
+                    GradientStop { pos: 0.0, color: Color::from(Rgba::rgb(255, 0, 0)) },
+                    GradientStop { pos: 1.0, color: Color::from(Rgba::rgb(0, 0, 255)) },
                 ],
-                shape: GradientShape::Linear { angle: 0.0, scaled: false },
+                angle: 0.0,
+                path: None,
+                focus: kition_slide_model::style::CENTRE,
+                scaled: false,
                 tile_rect: None,
                 rotate_with_shape: true,
             })),
@@ -153,13 +155,13 @@ fn gradient_outline_keeps_both_endpoint_colors_and_the_unpainted_interior() {
     assert_eq!(image.pixel(140, 90), [255; 4]);
 
     if let Some(Fill::Gradient(g)) = shape.line.as_mut().and_then(|line| line.fill.as_mut()) {
-        g.stops[0].color = ColorRef::rgb(Rgba::rgba(255, 0, 0, 128));
-        g.stops[1].color = ColorRef::rgb(Rgba::rgba(0, 0, 255, 128));
+        g.stops[0].color = Color::from(Rgba::rgba(255, 0, 0, 128));
+        g.stops[1].color = Color::from(Rgba::rgba(0, 0, 255, 128));
     }
     let underlay = Shape {
         id: ShapeId(3),
         xfrm: Some(Xfrm::new(20.0, 20.0, 240.0, 140.0)),
-        fill: Some(Fill::solid(ColorRef::rgb(Rgba::rgb(0, 128, 0)))),
+        fill: Some(Fill::solid(Color::from(Rgba::rgb(0, 128, 0)))),
         line: Some(Line::none()),
         ..Default::default()
     };
@@ -185,7 +187,7 @@ fn thin_rectilinear_outline_has_crisp_edges_at_fractional_positions() {
 #[test]
 fn translucent_rectilinear_outline_retains_fractional_coverage() {
     let mut shape = outlined(2, Xfrm::new(40.3, 40.3, 100.3, 60.3));
-    shape.line = Some(Line::solid(ColorRef::rgb(Rgba::rgba(0, 0, 0, 128)), 1.0));
+    shape.line = Some(Line::solid(Color::from(Rgba::rgba(0, 0, 0, 128)), 1.0));
     let image = render_slide(&slide_file_with(vec![shape]), 0, &RenderOpts { scale: 1.0, ..Default::default() });
     // A 1px stroke centered at 40.3 covers 20% of pixel 39 and 80% of pixel 40.
     let outer = image.pixel(39, 60)[0];
@@ -199,7 +201,7 @@ fn translucent_rectilinear_outline_retains_fractional_coverage() {
 fn pixel_alignment_rejects_equal_length_sheared_axes() {
     let transform = Affine::new([1.0, 0.0, 0.6, 0.8, 0.0, 0.0]);
     let path = transform.inverse() * Rect::new(40.3, 40.3, 140.6, 100.6).to_path(0.1);
-    let line = Line::solid(ColorRef::rgb(Rgba::BLACK), 1.0);
+    let line = Line::solid(Color::from(Rgba::BLACK), 1.0);
     assert!(pixel_aligned_outline(&path, transform, 1.0, &line).is_none());
 }
 
@@ -221,7 +223,7 @@ fn outlined(id: u32, x: Xfrm) -> Shape {
         id: ShapeId(id),
         xfrm: Some(x),
         fill: Some(Fill::None),
-        line: Some(Line { width: Some(2.0), fill: Some(Fill::solid(ColorRef::rgb(Rgba::BLACK))), ..Default::default() }),
+        line: Some(Line { width: Some(2.0), fill: Some(Fill::solid(Color::from(Rgba::BLACK))), ..Default::default() }),
         ..Default::default()
     }
 }
@@ -278,8 +280,18 @@ fn tiles_repeat_at_the_pictures_natural_size() {
     let tile = image::RgbaImage::from_fn(8, 8, |x, _| if x < 4 { image::Rgba([255, 0, 0, 255]) } else { image::Rgba([0, 0, 255, 255]) });
     let mut p = SlideFile::default();
     let media = p.add_media("tile.png", "image/png", png_bytes(&tile));
-    let mode = kition_slide_model::style::PictureMode::Tile { tx: 0.0, ty: 0.0, sx: 1.0, sy: 1.0, flip: "none".into(), align: "tl".into() };
-    set_background(&mut p, Fill::Picture(kition_slide_model::style::PictureFill { media, mode, ..Default::default() }));
+    let mode = kition_slide_model::style::PictureMode::Tile {
+        tx: 0.0,
+        ty: 0.0,
+        sx: 1.0,
+        sy: 1.0,
+        flip: kition_slide_model::style::tile_flip("none"),
+        align: kition_slide_model::style::RectAlign::Tl,
+    };
+    set_background(
+        &mut p,
+        Fill::Picture(Box::new(kition_slide_model::style::PictureFill { mode, ..kition_slide_model::style::picture_fill(media) })),
+    );
     for scale in [1.0, 2.0] {
         let img = render_slide(&p, 0, &RenderOpts { scale, ..Default::default() });
         let red = |x: f64| {
@@ -294,7 +306,7 @@ fn tiles_repeat_at_the_pictures_natural_size() {
 #[test]
 fn patterns_draw_their_cells_on_pixels() {
     let mut p = SlideFile::default();
-    let pattern = kition_slide_model::style::PatternFill { preset: "pct50".into(), fg: ColorRef::rgb(Rgba::BLACK), bg: ColorRef::rgb(Rgba::WHITE) };
+    let pattern = kition_slide_model::style::PatternFill { preset: "pct50".into(), fg: Color::from(Rgba::BLACK), bg: Color::from(Rgba::WHITE) };
     set_background(&mut p, Fill::Pattern(pattern));
     let img = render_slide(&p, 0, &RenderOpts { scale: 4.0 / 3.0, ..Default::default() });
     for (x, y) in [(0, 0), (1, 1), (100, 50), (641, 359)] {
@@ -310,19 +322,18 @@ fn patterns_draw_their_cells_on_pixels() {
 fn unfilled_shapes_cast_outline_shadows() {
     let mut sh = outlined(1, Xfrm::new(100.0, 100.0, 200.0, 100.0));
     let shadow = kition_slide_model::style::Shadow {
-        color: ColorRef::rgb(Rgba::rgb(255, 0, 0)),
+        color: Color::from(Rgba::rgb(255, 0, 0)),
         blur: 2.0,
-        dist: 10.0,
-        dir: 0.0,
-        inner: false,
+        distance: 10.0,
+        angle: 0.0,
         sx: 1.0,
         sy: 1.0,
         kx: 0.0,
         ky: 0.0,
-        align: String::new(),
+        align: None,
         rotate_with_shape: false,
     };
-    sh.effects = Some(kition_slide_model::Effects { outer_shadow: Some(shadow), ..Default::default() });
+    sh.effects = Some(kition_slide_model::Effects { shadow: Some(shadow), ..Default::default() });
     let p = slide_file_with(vec![sh]);
     let img = render_slide(&p, 0, &RenderOpts { scale: 1.0, ..Default::default() });
     // Inside the box: white, no shadow fill.
@@ -339,7 +350,7 @@ fn filled(id: u32, x: Xfrm, fill: Fill) -> Shape {
 /// A child filled with its group's fill (`grpFill`) takes the group's fill.
 #[test]
 fn group_fill_reaches_children() {
-    let red = Fill::solid(ColorRef::rgb(Rgba::rgb(255, 0, 0)));
+    let red = Fill::solid(Color::from(Rgba::rgb(255, 0, 0)));
     let child = filled(2, Xfrm::new(0.0, 0.0, 100.0, 100.0), Fill::Group);
     let group = Shape {
         id: ShapeId(1),
@@ -357,10 +368,10 @@ fn group_fill_reaches_children() {
 /// below it.
 #[test]
 fn background_filled_shapes_show_the_slide_background() {
-    let black = filled(1, Xfrm::new(0.0, 0.0, 400.0, 300.0), Fill::solid(ColorRef::rgb(Rgba::BLACK)));
+    let black = filled(1, Xfrm::new(0.0, 0.0, 400.0, 300.0), Fill::solid(Color::from(Rgba::BLACK)));
     let cover = filled(2, Xfrm::new(100.0, 100.0, 100.0, 100.0), Fill::Background);
     let mut p = slide_file_with(vec![black, cover]);
-    set_background(&mut p, Fill::solid(ColorRef::rgb(Rgba::rgb(0, 0, 255))));
+    set_background(&mut p, Fill::solid(Color::from(Rgba::rgb(0, 0, 255))));
     let img = render_slide(&p, 0, &RenderOpts { scale: 1.0, ..Default::default() });
     assert_eq!(img.pixel(150, 150), [0, 0, 255, 255]);
     assert_eq!(img.pixel(50, 50), [0, 0, 0, 255]);
@@ -371,7 +382,7 @@ fn background_filled_shapes_show_the_slide_background() {
 fn placeholders_inherit_their_layouts_geometry() {
     let mut p = SlideFile::default();
     let ph = kition_slide_model::Placeholder { kind: kition_slide_model::PhType::Body, idx: 17, ..Default::default() };
-    let black = Fill::solid(ColorRef::rgb(Rgba::BLACK));
+    let black = Fill::solid(Color::from(Rgba::BLACK));
     let lay = Shape {
         id: ShapeId(50),
         xfrm: Some(Xfrm::new(100.0, 100.0, 200.0, 200.0)),
@@ -422,7 +433,7 @@ fn soft_edges_follow_the_outline() {
         id: ShapeId(1),
         xfrm: Some(Xfrm::new(100.0, 100.0, 200.0, 200.0)),
         geom: Geom::preset("ellipse"),
-        fill: Some(Fill::solid(ColorRef::rgb(Rgba::BLACK))),
+        fill: Some(Fill::solid(Color::from(Rgba::BLACK))),
         line: Some(Line::none()),
         effects: Some(kition_slide_model::Effects { soft_edge: Some(10.0), ..Default::default() }),
         ..Default::default()
@@ -448,7 +459,7 @@ fn reflections_mirror_the_outline_at_their_scale() {
         start_alpha: 1.0,
         end_alpha: 1.0,
         end_pos: 1.0,
-        dist: 0.0,
+        distance: 0.0,
         sy: -0.5,
         ..Default::default()
     };
@@ -473,20 +484,19 @@ fn inner_shadows_follow_the_authored_direction_through_shape_transforms() {
                 id: ShapeId(801),
                 xfrm: Some(xfrm),
                 geom: Geom::preset("ellipse"),
-                fill: Some(Fill::solid(ColorRef::rgb(Rgba::WHITE))),
+                fill: Some(Fill::solid(Color::from(Rgba::WHITE))),
                 line: Some(Line { fill: Some(Fill::None), ..Default::default() }),
                 effects: Some(Effects {
                     inner_shadow: Some(Shadow {
-                        color: ColorRef::rgb(Rgba::rgba(0, 0, 0, 128)),
+                        color: Color::from(Rgba::rgba(0, 0, 0, 128)),
                         blur: 0.0,
-                        dist: 12.0,
-                        dir: direction,
-                        inner: true,
+                        distance: 12.0,
+                        angle: direction,
                         sx: 1.0,
                         sy: 1.0,
                         kx: 0.0,
                         ky: 0.0,
-                        align: String::new(),
+                        align: None,
                         rotate_with_shape: true,
                     }),
                     ..Default::default()
@@ -515,8 +525,8 @@ fn asymmetric_closed_outlines_keep_interior_exterior_bands_and_one_alpha_composi
     use kition_slide_model::style::Compound;
     for (compound, bands, gap) in [(Compound::ThinThick, [32, 43], 35), (Compound::ThickThin, [35, 47], 43)] {
         let mut shape = outlined(2, Xfrm::new(40.0, 40.0, 200.0, 100.0));
-        shape.fill = Some(Fill::solid(ColorRef::rgb(Rgba::rgb(0, 128, 0))));
-        shape.line = Some(Line { compound: Some(compound), ..Line::solid(ColorRef::rgb(Rgba::rgba(255, 0, 0, 128)), 20.0) });
+        shape.fill = Some(Fill::solid(Color::from(Rgba::rgb(0, 128, 0))));
+        shape.line = Some(Line { compound: Some(compound), ..Line::solid(Color::from(Rgba::rgba(255, 0, 0, 128)), 20.0) });
         let image = render_slide(&slide_file_with(vec![shape]), 0, &RenderOpts { scale: 1.0, ..Default::default() });
         for y in bands {
             let pixel = image.pixel(140, y);

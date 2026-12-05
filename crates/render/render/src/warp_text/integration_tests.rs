@@ -2,7 +2,7 @@
 
 use kition_slide_color::Rgba;
 use kition_slide_model::resolve::Ctx;
-use kition_slide_model::style::{ColorRef, Fill};
+use kition_slide_model::style::{Color, Fill};
 use kition_slide_model::text::{Align, Anchor, Bullet, RunProps, Strike, TextBody};
 use kition_slide_model::{Shape, SlideFile};
 use kition_slide_text::{NoFields, Opts, TextLayout};
@@ -20,7 +20,7 @@ fn layout(ctx: &Ctx, text: &str, props: RunProps) -> TextLayout {
         para.props.bullet = Some(Bullet::None);
         for run in &mut para.runs {
             run.props =
-                RunProps { font: Some("Ubuntu".into()), size: Some(40.0), fill: Some(Fill::solid(ColorRef::rgb(Rgba::BLACK))), ..props.clone() };
+                RunProps { font: Some("Ubuntu".into()), size: Some(40.0), fill: Some(Fill::solid(Color::from(Rgba::BLACK))), ..props.clone() };
         }
     }
     let shape = Shape { text: Some(body.clone()), text_box: true, ..Default::default() };
@@ -104,5 +104,5 @@ fn visible_strike_is_declined_without_painting() {
 
 #[test]
 fn visible_highlight_is_declined_without_painting() {
-    visible_decoration_declines(RunProps { highlight: Some(ColorRef::rgb(Rgba::rgb(255, 230, 0))), ..Default::default() });
+    visible_decoration_declines(RunProps { highlight: Some(Color::from(Rgba::rgb(255, 230, 0))), ..Default::default() });
 }

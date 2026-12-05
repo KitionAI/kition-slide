@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use kition_slide_model::style::ColorRef;
+use kition_slide_model::style::Color;
 use kition_slide_model::text::TextBody;
 use kition_slide_model::{Fill, Rgba, Shape, ShapeId, SlideFile, Xfrm};
 use kition_slide_visual::compare::{Rgb, compare};
@@ -33,7 +33,7 @@ fn slide_file(spec: &Spec) -> SlideFile {
         shapes.push(Shape {
             id: ShapeId(10),
             xfrm: Some(Xfrm::new(spec.box_x, 300.0, 200.0, 150.0)),
-            fill: Some(Fill::Solid { color: ColorRef::rgb(spec.box_color) }),
+            fill: Some(Fill::Solid(Color::from(spec.box_color))),
             ..Default::default()
         });
     }

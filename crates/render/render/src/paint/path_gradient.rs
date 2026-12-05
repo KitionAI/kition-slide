@@ -1,13 +1,17 @@
 //! A shape gradient follows the outline, unlike a circle gradient's circumscribed circle.
 
-use kition_slide_model::style::GradientShape;
+use kition_slide_model::style::{Gradient, GradientPath};
 use kurbo::{Affine, Arc, BezPath, PathEl, Point, Rect, Shape as _, Vec2};
 
 /// Map a centered unit radial paint onto a closed elliptical outline. Other outlines and
 /// non-point focus rectangles keep their existing rendering until their interpolation is supported.
-pub(super) fn ellipse_transform(gradient: &GradientShape, path: &BezPath, bounds: Rect) -> Option<Affine> {
-    let GradientShape::Path { path: kind, focus } = gradient else { return None };
-    if kind != "shape" || *focus != [0.5; 4] || !bounds.is_finite() || bounds.width() <= 0.0 || bounds.height() <= 0.0 {
+pub(super) fn ellipse_transform(gradient: &Gradient, path: &BezPath, bounds: Rect) -> Option<Affine> {
+    if gradient.path != Some(GradientPath::Shape)
+        || gradient.focus != [0.5; 4]
+        || !bounds.is_finite()
+        || bounds.width() <= 0.0
+        || bounds.height() <= 0.0
+    {
         return None;
     }
     let center = bounds.center();
@@ -40,11 +44,11 @@ mod tests {
     use super::*;
     use kition_slide_color::Rgba;
     use kition_slide_geom::preset;
-    use kition_slide_model::style::{ColorRef, Fill, Gradient, GradientStop};
+    use kition_slide_model::style::{Color, Fill, GradientStop};
     use kition_slide_model::{Geom, Line, Shape, ShapeId, Xfrm};
 
-    fn gradient(kind: &str) -> GradientShape {
-        GradientShape::Path { path: kind.into(), focus: [0.5; 4] }
+    fn gradient(kind: &str) -> Gradient {
+        Gradient::along(vec![], GradientPath::parse(kind).unwrap())
     }
 
     #[test]
@@ -57,7 +61,7 @@ mod tests {
             assert_eq!(transform * Point::new(1.0, 0.0), Point::new(w, h / 2.0));
             assert_eq!(transform * Point::new(0.0, 1.0), Point::new(w / 2.0, h));
             assert!(ellipse_transform(&gradient("circle"), &ellipse.paths[0].path, bounds).is_none());
-            let area_focus = GradientShape::Path { path: "shape".into(), focus: [0.25; 4] };
+            let area_focus = Gradient { focus: [0.25; 4], ..gradient("shape") };
             assert!(ellipse_transform(&area_focus, &ellipse.paths[0].path, bounds).is_none());
             for name in ["rect", "roundRect", "donut", "cloud"] {
                 let other = preset::build(name, w, h, &[]).unwrap();
@@ -75,15 +79,13 @@ mod tests {
             let shape = Shape {
                 id: ShapeId(2),
                 xfrm: Some(Xfrm::new(100.0, 100.0, 240.0, 80.0)),
-                geom: Geom::Preset { name: "ellipse".into(), adj: vec![] },
+                geom: Geom::preset("ellipse"),
                 fill: Some(Fill::Gradient(Gradient {
                     stops: vec![
-                        GradientStop { pos: 0.0, color: ColorRef::rgb(Rgba::BLACK) },
-                        GradientStop { pos: 1.0, color: ColorRef::rgb(Rgba::rgba(0, 0, 0, 0)) },
+                        GradientStop { pos: 0.0, color: Color::from(Rgba::BLACK) },
+                        GradientStop { pos: 1.0, color: Color::from(Rgba::rgba(0, 0, 0, 0)) },
                     ],
-                    shape: gradient(kind),
-                    tile_rect: None,
-                    rotate_with_shape: true,
+                    ..gradient(kind)
                 })),
                 line: Some(Line::none()),
                 ..Default::default()
@@ -91,15 +93,10 @@ mod tests {
             let control = Shape {
                 id: ShapeId(3),
                 xfrm: Some(Xfrm::new(400.0, 100.0, 40.0, 40.0)),
-                fill: Some(Fill::Gradient(Gradient {
-                    stops: vec![
-                        GradientStop { pos: 0.0, color: ColorRef::rgb(Rgba::BLACK) },
-                        GradientStop { pos: 1.0, color: ColorRef::rgb(Rgba::WHITE) },
-                    ],
-                    shape: GradientShape::Linear { angle: 0.0, scaled: false },
-                    tile_rect: None,
-                    rotate_with_shape: true,
-                })),
+                fill: Some(Fill::Gradient(Gradient::linear(
+                    vec![GradientStop { pos: 0.0, color: Color::from(Rgba::BLACK) }, GradientStop { pos: 1.0, color: Color::from(Rgba::WHITE) }],
+                    0.0,
+                ))),
                 line: Some(Line::none()),
                 ..Default::default()
             };

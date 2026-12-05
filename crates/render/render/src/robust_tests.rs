@@ -3,8 +3,8 @@
 //! renders through the renderer directly, without `render_slide`'s panic guard, so a panic fails.
 
 use super::*;
-use kition_slide_model::style::{ColorRef, Glow, Reflection, Shadow};
-use kition_slide_model::{Effects, Shape, ShapeId, ShapeKind, ShapeStyle, SlideFile, Xfrm};
+use kition_slide_model::style::{Color, Glow, Reflection, Shadow};
+use kition_slide_model::{Effects, Shape, ShapeId, ShapeKind, SlideFile, Xfrm};
 
 fn slide_file_with(shapes: Vec<Shape>) -> SlideFile {
     let mut p = SlideFile::default();
@@ -19,27 +19,26 @@ fn render_unguarded(p: &SlideFile, scale: f64) -> Image {
 
 fn shadow(blur: f64, dist: f64) -> Shadow {
     Shadow {
-        color: ColorRef::rgb(Rgba::rgb(0, 0, 0)),
+        color: Color::from(Rgba::rgb(0, 0, 0)),
         blur,
-        dist,
-        dir: 45.0,
-        inner: false,
+        distance: dist,
+        angle: 45.0,
         sx: 1.0,
         sy: 1.0,
         kx: 0.0,
         ky: 0.0,
-        align: String::new(),
+        align: None,
         rotate_with_shape: false,
     }
 }
 
 fn every_effect(r: f64) -> Effects {
     Effects {
-        outer_shadow: Some(shadow(r, r)),
-        inner_shadow: Some(Shadow { inner: true, ..shadow(r, r) }),
-        glow: Some(Glow { color: ColorRef::rgb(Rgba::rgb(255, 0, 0)), radius: r }),
+        shadow: Some(shadow(r, r)),
+        inner_shadow: Some(shadow(r, r)),
+        glow: Some(Glow { color: Color::from(Rgba::rgb(255, 0, 0)), size: r }),
         soft_edge: Some(r),
-        reflection: Some(Reflection { blur: r, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.5, dist: r, sy: -1.0, ..Default::default() }),
+        reflection: Some(Reflection { blur: r, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.5, distance: r, sy: -1.0, ..Default::default() }),
         ..Default::default()
     }
 }
@@ -49,7 +48,7 @@ fn ellipse(id: u32, x: Xfrm, effects: Effects) -> Shape {
         id: ShapeId(id),
         xfrm: Some(x),
         geom: Geom::preset("ellipse"),
-        style: Some(ShapeStyle::accent(kition_slide_color::SchemeSlot::Accent1)),
+        style: Some(kition_slide_model::style::accent_style(kition_slide_color::SchemeSlot::Accent1)),
         effects: Some(effects),
         ..Default::default()
     }

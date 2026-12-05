@@ -481,19 +481,16 @@ pub fn shape_geometry(shape: &Shape, w: f64, h: f64) -> Geometry {
 /// Geometry `geom` at a size.
 pub fn geom_geometry(geom: &Geom, w: f64, h: f64) -> Geometry {
     match geom {
-        Geom::Preset { name, adj } => preset::build(name, w, h, adj).or_else(|| preset::build("rect", w, h, &[])).unwrap_or(Geometry {
-            paths: vec![],
-            text_rect: Rect::new(0.0, 0.0, w, h),
-            handles: vec![],
-            sites: vec![],
-        }),
+        Geom::Preset { preset: name, .. } => preset::build(name, w, h, &geom.adjust_values())
+            .or_else(|| preset::build("rect", w, h, &[]))
+            .unwrap_or(Geometry { paths: vec![], text_rect: Rect::new(0.0, 0.0, w, h), handles: vec![], sites: vec![] }),
         Geom::Custom { paths, .. } => {
             let mut out = vec![];
             for p in paths {
                 let (pw, ph) = (if p.w > 0.0 { p.w } else { w.max(1e-9) }, if p.h > 0.0 { p.h } else { h.max(1e-9) });
                 let mut bp = parse_path(&p.d);
                 bp.apply_affine(Affine::scale_non_uniform(w / pw, h / ph));
-                out.push(SubPath { path: bp, fill: p.fill, stroke: p.stroke, even_odd: false });
+                out.push(SubPath { path: bp, fill: p.fill_mode(), stroke: p.stroked, even_odd: false });
             }
             Geometry { paths: out, text_rect: Rect::new(0.0, 0.0, w, h), handles: vec![], sites: vec![] }
         }
@@ -819,7 +816,7 @@ impl Renderer {
         let outline = geo.outline();
         // Placeholders in the editor: dashed outline and prompt, nothing else when empty.
         let empty_ph = s.ph.is_some() && s.text.as_ref().is_none_or(TextBody::is_empty) && !is_pic && !matches!(s.kind, ShapeKind::Media(_));
-        let fill = if let Some(t) = st.tint { Some(Fill::solid(kition_slide_model::ColorRef::rgb(t))) } else { fill };
+        let fill = if let Some(t) = st.tint { Some(Fill::solid(kition_slide_model::Color::from(t))) } else { fill };
         // Effects below the shape.
         if let Some(e) = &effects {
             // A shape without a fill casts its shadow and glow from its outline only.
@@ -846,7 +843,7 @@ impl Renderer {
             // An object kept as XML (an OLE object, an equation) shows its preview picture.
             ShapeKind::Opaque { preview: Some(media), .. } => {
                 ctx.set_transform(m);
-                let pf = kition_slide_model::style::PictureFill { media: *media, ..Default::default() };
+                let pf = kition_slide_model::style::picture_fill(*media);
                 ctx.push_clip_layer(&outline);
                 paint::picture(ctx, rctx, &pf, None, Rect::new(0.0, 0.0, w, h), m, None);
                 ctx.pop_layer();
@@ -855,7 +852,7 @@ impl Renderer {
                 ctx.set_transform(m);
                 let bounds = Rect::new(0.0, 0.0, w, h);
                 if let Some(p) = mc.poster {
-                    let pf = kition_slide_model::style::PictureFill { media: p, ..Default::default() };
+                    let pf = kition_slide_model::style::picture_fill(p);
                     paint::picture(ctx, rctx, &pf, None, bounds, m, None);
                 } else if mc.video {
                     ctx.set_paint(peniko::Color::from_rgba8(20, 20, 24, 255));
@@ -952,7 +949,7 @@ impl Renderer {
             ctx.set_transform(m);
             ctx.push_clip_layer(&outline);
             let c = rctx.color(&sh.color, fx_ph);
-            let d = Vec2::new(sh.dir.to_radians().cos(), sh.dir.to_radians().sin()) * sh.dist;
+            let d = Vec2::new(sh.angle.to_radians().cos(), sh.angle.to_radians().sin()) * sh.distance;
             ctx.push_layer(None, None, None, None, Some(blur(sh.blur * 0.5 * scale_of(m))));
             ctx.set_paint(color(c, 1.0));
             let mut ring = Rect::new(0.0, 0.0, w, h).inflate(w.max(h), w.max(h)).to_path(0.1);
@@ -994,7 +991,7 @@ impl Renderer {
                         tr,
                         text_transform(m, tr, l.rotation),
                         preset,
-                        &bp.warp_adjust,
+                        &bp.warp_adjust.iter().map(|(k, v)| (k.clone(), *v)).collect::<Vec<_>>(),
                         bp.anchor.unwrap_or(kition_slide_model::text::Anchor::Top),
                         &st.paras,
                     )
@@ -1002,7 +999,14 @@ impl Renderer {
                 if !warped {
                     match body.body.warp.as_deref().filter(|w| warp_text::bends(Some(w))) {
                         // Art text (DR26).
-                        Some(preset) => warp_text::draw(ctx, &l, tr, text_transform(m, tr, l.rotation), preset, &body.body.warp_adjust),
+                        Some(preset) => warp_text::draw(
+                            ctx,
+                            &l,
+                            tr,
+                            text_transform(m, tr, l.rotation),
+                            preset,
+                            &body.body.warp_adjust.iter().map(|(k, v)| (k.clone(), *v)).collect::<Vec<_>>(),
+                        ),
                         None => draw_layout_with_context(ctx, rctx, &l, tr, m, &st.paras),
                     }
                 }
@@ -1057,9 +1061,9 @@ impl Renderer {
             if p.elements().is_empty() { geo.outline() } else { p }
         };
         let k = scale_of(m);
-        if let Some(sh) = &e.outer_shadow {
+        if let Some(sh) = &e.shadow {
             let c = rctx.color(&sh.color, ph);
-            let d = Vec2::new(sh.dir.to_radians().cos(), sh.dir.to_radians().sin()) * sh.dist;
+            let d = Vec2::new(sh.angle.to_radians().cos(), sh.angle.to_radians().sin()) * sh.distance;
             let c0 = Point::new(w / 2.0, h / 2.0);
             let local = Affine::translate(c0.to_vec2())
                 * Affine::new([sh.sx, sh.ky.to_radians().tan(), sh.kx.to_radians().tan(), sh.sy, 0.0, 0.0])
@@ -1084,7 +1088,7 @@ impl Renderer {
             ctx.pop_layer();
         }
         if let Some(g) = &e.glow {
-            shape_glow::draw(ctx, &silhouette, m, rctx.color(&g.color, ph), g.radius, outline_only, even_odd);
+            shape_glow::draw(ctx, &silhouette, m, rctx.color(&g.color, ph), g.size, outline_only, even_odd);
         }
     }
 }
@@ -1107,7 +1111,7 @@ fn reflection(
     shape: &kition_slide_geom::Xfrm,
 ) {
     let sy = if rf.sy.is_finite() && rf.sy.abs() > 1e-3 { rf.sy.abs().min(10.0) } else { 1.0 };
-    let dist = if rf.dist.is_finite() { rf.dist } else { 0.0 };
+    let dist = if rf.distance.is_finite() { rf.distance } else { 0.0 };
     // Local y = h (the bottom edge) lands `dist` below the shape; y = 0 lands sy·h further down.
     let mm = m * Affine::translate((0.0, h + dist)) * Affine::scale_non_uniform(1.0, -sy) * Affine::translate((0.0, -h));
     let k = scale_of(m);
@@ -1163,14 +1167,14 @@ const EFFECT_LIMIT: f64 = 60_000.0;
 /// radii, the reflection below it, and the inner shadow's ring (the box grown by its larger side).
 fn effects_fit(e: &Effects, m: Affine, w: f64, h: f64) -> bool {
     let shadow = |s: &Option<kition_slide_model::style::Shadow>| {
-        s.as_ref().map_or(0.0, |s| (s.dist.abs() + s.blur.abs() * 2.0) * s.sx.abs().max(s.sy.abs()).max(1.0))
+        s.as_ref().map_or(0.0, |s| (s.distance.abs() + s.blur.abs() * 2.0) * s.sx.abs().max(s.sy.abs()).max(1.0))
     };
     let pad = [
-        shadow(&e.outer_shadow),
+        shadow(&e.shadow),
         shadow(&e.inner_shadow) + if e.inner_shadow.is_some() { w.abs().max(h.abs()) } else { 0.0 },
-        e.glow.as_ref().map_or(0.0, |g| g.radius.abs() * 3.0),
+        e.glow.as_ref().map_or(0.0, |g| g.size.abs() * 3.0),
         e.soft_edge.map_or(0.0, |r| r.abs() * 2.0),
-        e.reflection.as_ref().map_or(0.0, |r| 2.0 * h.abs() + r.dist.abs() + r.blur.abs() * 2.0),
+        e.reflection.as_ref().map_or(0.0, |r| 2.0 * h.abs() + r.distance.abs() + r.blur.abs() * 2.0),
     ]
     .into_iter()
     .fold(0.0, f64::max);
@@ -1201,7 +1205,7 @@ fn stroke(ctx: &mut RenderContext, rctx: &Ctx, line: &Line, ph: Option<Rgba>, pa
     let paint_path = path;
     let aligned = if snap && alpha == 1.0 {
         stroke_align::segment(path, m, lw, line).filter(|_| match &line.fill {
-            Some(Fill::Solid { color }) => rctx.color(color, ph).a == 255,
+            Some(Fill::Solid(color)) => rctx.color(color, ph).a == 255,
             Some(Fill::Gradient(gradient)) => !gradient.stops.is_empty() && gradient.stops.iter().all(|stop| rctx.color(&stop.color, ph).a == 255),
             _ => false,
         })
@@ -1260,7 +1264,7 @@ fn stroke(ctx: &mut RenderContext, rctx: &Ctx, line: &Line, ph: Option<Rgba>, pa
     }
     ctx.set_transform(m);
     let opaque = match &line.fill {
-        Some(Fill::Solid { color: c }) => {
+        Some(Fill::Solid(c)) => {
             let resolved = rctx.color(c, ph);
             ctx.set_paint(color(resolved, alpha));
             resolved.a == 255 && alpha == 1.0
@@ -1284,7 +1288,7 @@ fn stroke(ctx: &mut RenderContext, rctx: &Ctx, line: &Line, ph: Option<Rgba>, pa
 /// Thin, rectilinear outlines are aligned to pixel centers.
 /// Curves, rotated edges and patterned strokes retain their continuous geometry.
 fn pixel_aligned_outline(path: &BezPath, m: Affine, width: f64, line: &Line) -> Option<(BezPath, f64)> {
-    if line.dash.as_ref().is_some_and(|d| !d.pattern().is_empty()) || !matches!(line.fill, Some(Fill::Solid { .. })) {
+    if line.dash.as_ref().is_some_and(|d| !d.pattern().is_empty()) || !matches!(line.fill, Some(Fill::Solid(_))) {
         return None;
     }
     let [xx, yx, xy, yy, _, _] = m.as_coeffs();
@@ -1366,7 +1370,7 @@ fn arrowheads(ctx: &mut RenderContext, rctx: &Ctx, line: &Line, ph: Option<Rgba>
     let Some(sp) = geo.paths.iter().find(|p| p.stroke) else { return };
     let Some(((a, a2), (b, b2))) = end_points(&sp.path) else { return };
     let col = match fill {
-        Fill::Solid { color: c } => Some(rctx.color(c, ph)),
+        Fill::Solid(c) => Some(rctx.color(c, ph)),
         _ => None,
     };
     // Decorations share the shaft's authored paint frame; fitting each head separately
@@ -1386,7 +1390,7 @@ fn arrowheads(ctx: &mut RenderContext, rctx: &Ctx, line: &Line, ph: Option<Rgba>
         let n = Vec2::new(-dir.y, dir.x);
         let base = tip - dir * ll;
         let mut p = BezPath::new();
-        match e.kind.as_str() {
+        match kition_slide_model::style::line_end_kind_xml(e.kind) {
             "oval" => {
                 let c = kurbo::Ellipse::new(tip, (ll / 2.0, wl / 2.0), dir.y.atan2(dir.x));
                 p = c.to_path(0.05);
@@ -1704,7 +1708,7 @@ mod mt_tests {
         let mut sh = kition_slide_model::Shape {
             id: ShapeId(900),
             xfrm: Some(kition_slide_geom::Xfrm::new(10.0, 10.0, 100.0, 100.0)),
-            style: Some(kition_slide_model::ShapeStyle::accent(kition_slide_color::SchemeSlot::Accent1)),
+            style: Some(kition_slide_model::style::accent_style(kition_slide_color::SchemeSlot::Accent1)),
             ..Default::default()
         };
         sh.effects = Some(kition_slide_model::Effects { soft_edge: Some(5.0), ..Default::default() });

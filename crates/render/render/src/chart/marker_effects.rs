@@ -12,23 +12,23 @@ fn visible_fill(e: &Env, fill: Option<&Fill>, fallback: Rgba) -> bool {
     match fill {
         None => fallback.a > 0,
         Some(Fill::None | Fill::Group | Fill::Background) => false,
-        Some(Fill::Solid { color }) => e.pal.col(color).a > 0,
+        Some(Fill::Solid(color)) => e.pal.col(color).a > 0,
         Some(Fill::Gradient(g)) => g.stops.iter().any(|s| e.pal.col(&s.color).a > 0),
         Some(Fill::Pattern(p)) => e.pal.col(&p.fg).a > 0 || e.pal.col(&p.bg).a > 0,
-        Some(Fill::Picture(p)) => p.alpha.is_none_or(|a| a > 0.0),
+        Some(Fill::Picture(p)) => p.adjust.alpha > 0.0,
     }
 }
 
 /// Paint only the shadow; callers draw marker and connecting-line foreground afterwards.
 pub(super) fn shadow(ctx: &mut RenderContext, e: &Env, s: &Series, col: Rgba, symbol: &str, size: f64, p: Point) {
-    let Some(effect) = s.fmt.marker_effects.as_ref().and_then(|fx| fx.outer_shadow.as_ref()) else { return };
+    let Some(effect) = s.fmt.marker_effects.as_ref().and_then(|fx| fx.shadow.as_ref()) else { return };
     let color = e.pal.col(&effect.color);
     if symbol == "none" || color.a == 0 || effect.sx.abs() <= 1e-6 || effect.sy.abs() <= 1e-6 {
         return;
     }
     let (path, _) = marker_geometry(e, s, symbol, size, p);
     let bounds = path.bounding_box();
-    let align = if effect.align.is_empty() { "b" } else { &effect.align };
+    let align = effect.align.map_or("b", kition_slide_model::style::rect_align_xml);
     let anchor = Point::new(
         if align.ends_with('l') {
             bounds.x0
@@ -46,7 +46,7 @@ pub(super) fn shadow(ctx: &mut RenderContext, e: &Env, s: &Series, col: Rgba, sy
         },
     )
     .to_vec2();
-    let offset = Vec2::new(effect.dir.to_radians().cos(), effect.dir.to_radians().sin()) * effect.dist;
+    let offset = Vec2::new(effect.angle.to_radians().cos(), effect.angle.to_radians().sin()) * effect.distance;
     let local = Affine::translate(anchor)
         * Affine::new([effect.sx, effect.ky.to_radians().tan(), effect.kx.to_radians().tan(), effect.sy, 0.0, 0.0])
         * Affine::translate(-anchor);
@@ -86,7 +86,7 @@ pub(super) fn shadow(ctx: &mut RenderContext, e: &Env, s: &Series, col: Rgba, sy
 pub(super) fn below(ctx: &mut RenderContext, e: &Env, s: &Series, col: Rgba, symbol: &str, size: f64, p: Point) {
     shadow(ctx, e, s, col, symbol, size, p);
     let Some(glow) = s.fmt.marker_effects.as_ref().and_then(|fx| fx.glow.as_ref()) else { return };
-    if symbol == "none" || !glow.radius.is_finite() || glow.radius <= 0.0 {
+    if symbol == "none" || !glow.size.is_finite() || glow.size <= 0.0 {
         return;
     }
     let (path, stroked) = marker_geometry(e, s, symbol, size, p);
@@ -100,5 +100,5 @@ pub(super) fn below(ctx: &mut RenderContext, e: &Env, s: &Series, col: Rgba, sym
         }
         Some(width)
     };
-    crate::shape_glow::draw(ctx, &path, e.m, e.pal.col(&glow.color), glow.radius, outline_only, false);
+    crate::shape_glow::draw(ctx, &path, e.m, e.pal.col(&glow.color), glow.size, outline_only, false);
 }

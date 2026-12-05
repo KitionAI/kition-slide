@@ -1,8 +1,8 @@
 //! Tables: cell fills from the table style (or overrides), borders, and cell text.
 
-use kition_slide_color::{ColorTransform, Rgba, SchemeSlot};
+use kition_slide_color::{Rgba, SchemeSlot};
 use kition_slide_model::resolve::Ctx;
-use kition_slide_model::style::{ColorRef, Fill, Line};
+use kition_slide_model::style::{Color, Fill, Line};
 use kition_slide_model::table::{Cell, Table};
 use kition_slide_model::text::{Anchor, TextBody, TextDir};
 use kition_slide_model::{Shape, SlideFile};
@@ -30,7 +30,7 @@ fn accent(ctx: &Ctx, style: &str) -> Rgba {
         "tx1" => SchemeSlot::Tx1,
         _ => SchemeSlot::Accent1,
     };
-    ctx.color(&ColorRef::scheme(slot), None)
+    ctx.color(&Color::theme(slot), None)
 }
 
 pub fn look(ctx: &Ctx, t: &Table, r: usize, c: usize) -> CellLook {
@@ -43,13 +43,13 @@ pub fn look(ctx: &Ctx, t: &Table, r: usize, c: usize) -> CellLook {
     let body_r = if t.first_row { r.wrapping_sub(1) } else { r };
     let band = t.band_row && !header && !total && body_r % 2 == 0;
     let band_c = t.band_col && c.is_multiple_of(2);
-    let tint = |k: i32| kition_slide_color::apply(a, &[ColorTransform::Tint(k)]);
+    let tint = |k: i32| kition_slide_color::apply(a, &[kition_slide_color::transform("tint", f64::from(k) / 100_000.0)]);
     // The styles name the theme's light and dark colours directly (`lt1`, `dk1`), not the text
     // and background through the master's colour map: on a dark theme the body text of a medium
     // style stays dark on its light tints.
-    let white = ctx.color(&ColorRef::scheme(SchemeSlot::Lt1), None);
-    let dk1 = ctx.color(&ColorRef::scheme(SchemeSlot::Dk1), None);
-    let dark_text = ctx.color(&ColorRef::scheme(SchemeSlot::Tx1), None);
+    let white = ctx.color(&Color::theme(SchemeSlot::Lt1), None);
+    let dk1 = ctx.color(&Color::theme(SchemeSlot::Dk1), None);
+    let dark_text = ctx.color(&Color::theme(SchemeSlot::Tx1), None);
     match kind {
         "none" => CellLook { fill: None, text: None, bold: false, border: None },
         "grid" => CellLook { fill: None, text: None, bold: false, border: Some((dark_text, 0.75)) },
@@ -69,9 +69,9 @@ pub fn look(ctx: &Ctx, t: &Table, r: usize, c: usize) -> CellLook {
             fill: Some(if header {
                 Rgba::BLACK
             } else if band || band_c {
-                kition_slide_color::apply(a, &[ColorTransform::Shade(60000)])
+                kition_slide_color::apply(a, &[kition_slide_color::transform("shade", 0.6)])
             } else {
-                kition_slide_color::apply(a, &[ColorTransform::Shade(75000)])
+                kition_slide_color::apply(a, &[kition_slide_color::transform("shade", 0.75)])
             }),
             text: Some(white),
             bold: header || total || first_col,
@@ -127,7 +127,7 @@ pub fn cell_body(rctx: &Ctx, t: &Table, r: usize, c: usize, cell: &Cell) -> Text
             if run.props.fill.is_none()
                 && let Some(tc) = lk.text
             {
-                run.props.fill = Some(Fill::solid(ColorRef::rgb(tc)));
+                run.props.fill = Some(Fill::solid(Color::from(tc)));
             }
             if lk.bold && run.props.bold.is_none() {
                 run.props.bold = Some(true);
@@ -216,7 +216,7 @@ pub fn draw(ctx: &mut RenderContext, pres: &SlideFile, rctx: &Ctx, t: &Table, m:
             let line = cell.borders.get(i).and_then(|b| b.as_ref());
             let (col, wd) = match line {
                 Some(l) => match &l.fill {
-                    Some(Fill::Solid { color: cc }) => (rctx.color(cc, None), l.width.unwrap_or(1.0)),
+                    Some(Fill::Solid(cc)) => (rctx.color(cc, None), l.width.unwrap_or(1.0)),
                     Some(Fill::None) => continue,
                     _ => continue,
                 },
@@ -235,7 +235,7 @@ pub fn draw(ctx: &mut RenderContext, pres: &SlideFile, rctx: &Ctx, t: &Table, m:
         }
         // Diagonal lines are only ever explicit.
         for (line, from, to) in [(&cell.diag_down, (rect.x0, rect.y0), (rect.x1, rect.y1)), (&cell.diag_up, (rect.x0, rect.y1), (rect.x1, rect.y0))] {
-            let Some(Line { fill: Some(Fill::Solid { color: cc }), width, .. }) = line else { continue };
+            let Some(Line { fill: Some(Fill::Solid(cc)), width, .. }) = line else { continue };
             let mut p = BezPath::new();
             p.move_to(from);
             p.line_to(to);

@@ -2,7 +2,6 @@
 
 use super::*;
 use kition_slide_model::MediaClip;
-use kition_slide_model::style::PictureFill;
 use std::io::Cursor;
 
 fn sample() -> (SlideFile, Shape, kition_slide_model::MediaId) {
@@ -23,7 +22,7 @@ fn sample() -> (SlideFile, Shape, kition_slide_model::MediaId) {
     let shape = Shape {
         id: ShapeId(20),
         xfrm: Some(kition_slide_geom::Xfrm::new(20.0, 20.0, 120.0, 80.0)),
-        kind: ShapeKind::Picture { fill: PictureFill { media: poster, ..Default::default() } },
+        kind: ShapeKind::Picture { fill: kition_slide_model::style::picture_fill(poster) },
         ..Default::default()
     };
     (p, shape, clip)

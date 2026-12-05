@@ -23,10 +23,10 @@ fn chart(kind: ChartType) -> Chart {
             max: Some(4.0),
             major_unit: Some(1.0),
             major_tick: "cross".into(),
-            line: Some(Line { width: Some(2.0), fill: Some(Fill::solid(ColorRef::rgb(Rgba::rgb(0, 200, 0)))), ..Default::default() }),
-            text: ChartText { color: Some(ColorRef::rgb(Rgba::rgb(200, 0, 0))), ..Default::default() },
+            line: Some(Line { width: Some(2.0), fill: Some(Fill::solid(Color::from(Rgba::rgb(0, 200, 0)))), ..Default::default() }),
+            text: ChartText { color: Some(Color::from(Rgba::rgb(200, 0, 0))), ..Default::default() },
             title: Some("Authored axis title".into()),
-            title_text: ChartText { size: Some(16.0), color: Some(ColorRef::rgb(Rgba::rgb(0, 0, 200))), ..Default::default() },
+            title_text: ChartText { size: Some(16.0), color: Some(Color::from(Rgba::rgb(0, 0, 200))), ..Default::default() },
             ..Default::default()
         },
     ];

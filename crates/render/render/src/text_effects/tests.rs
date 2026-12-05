@@ -2,7 +2,7 @@ use super::*;
 use kition_slide_geom::Xfrm;
 use kition_slide_model::style::{Fill, Glow, Shadow};
 use kition_slide_model::text::TextBody;
-use kition_slide_model::{ColorRef, Shape, ShapeId, SlideFile};
+use kition_slide_model::{Color, Shape, ShapeId, SlideFile};
 use std::sync::Arc;
 
 fn slide_file() -> SlideFile {
@@ -11,7 +11,7 @@ fn slide_file() -> SlideFile {
     let props = &mut text.paragraphs[0].runs[0].props;
     props.font = Some("Ubuntu".into());
     props.size = Some(64.0);
-    props.fill = Some(Fill::solid(ColorRef::rgb(Rgba::BLACK)));
+    props.fill = Some(Fill::solid(Color::from(Rgba::BLACK)));
     Arc::make_mut(&mut p.slides[0]).shapes =
         vec![Shape { id: ShapeId(42), xfrm: Some(Xfrm::new(40.0, 40.0, 400.0, 160.0)), text: Some(text), ..Default::default() }];
     p
@@ -27,16 +27,15 @@ fn render(p: &SlideFile) -> crate::Image {
 
 fn shadow() -> Shadow {
     Shadow {
-        color: ColorRef::rgb(Rgba::rgb(0, 0, 255)),
+        color: Color::from(Rgba::rgb(0, 0, 255)),
         blur: 0.0,
-        dist: 30.0,
-        dir: 90.0,
-        inner: false,
+        distance: 30.0,
+        angle: 90.0,
         sx: 1.0,
         sy: 1.0,
         kx: 0.0,
         ky: 0.0,
-        align: "ctr".into(),
+        align: Some(kition_slide_model::style::RectAlign::Ctr),
         rotate_with_shape: true,
     }
 }
@@ -66,7 +65,7 @@ fn run_shadow_follows_glyph_silhouette_without_moving_foreground() {
 fn glow_is_visible_and_opacity_is_applied_once_to_overlapping_fill_and_stroke() {
     let mut p = slide_file();
     let before = render(&p);
-    props(&mut p).glow = Some(Glow { color: ColorRef::rgb(Rgba::rgb(0, 0, 255).with_alpha(128)), radius: 8.0 });
+    props(&mut p).glow = Some(Glow { color: Color::from(Rgba::rgb(0, 0, 255).with_alpha(128)), size: 8.0 });
     let after = render(&p);
     let mut halo = 0;
     for y in 0..before.height {
@@ -90,10 +89,10 @@ fn glow_is_visible_and_opacity_is_applied_once_to_overlapping_fill_and_stroke() 
 fn invisible_or_unsafe_run_effects_keep_plain_pixels() {
     let mut p = slide_file();
     let before = render(&p);
-    props(&mut p).glow = Some(Glow { color: ColorRef::rgb(Rgba::TRANSPARENT), radius: 8.0 });
+    props(&mut p).glow = Some(Glow { color: Color::from(Rgba::TRANSPARENT), size: 8.0 });
     assert_eq!(render(&p).pixels, before.pixels);
-    props(&mut p).glow = Some(Glow { color: ColorRef::rgb(Rgba::BLACK), radius: f64::INFINITY });
-    props(&mut p).shadow = Some(Shadow { dist: 1e12, ..shadow() });
+    props(&mut p).glow = Some(Glow { color: Color::from(Rgba::BLACK), size: f64::INFINITY });
+    props(&mut p).shadow = Some(Shadow { distance: 1e12, ..shadow() });
     assert_eq!(render(&p).pixels, before.pixels);
     props(&mut p).shadow = Some(Shadow { kx: f64::NAN, ..shadow() });
     assert_eq!(render(&p).pixels, before.pixels);
@@ -104,12 +103,12 @@ fn coincident_same_color_shadow_does_not_strengthen_antialiased_edges() {
     let mut p = slide_file();
     let before = render(&p);
     for alpha in [64, 128, 255] {
-        props(&mut p).shadow = Some(Shadow { color: ColorRef::rgb(Rgba::BLACK.with_alpha(alpha)), dist: 0.0, ..shadow() });
+        props(&mut p).shadow = Some(Shadow { color: Color::from(Rgba::BLACK.with_alpha(alpha)), distance: 0.0, ..shadow() });
         for outline in [
             None,
             Some(kition_slide_model::style::Line {
                 width: Some(20.0),
-                fill: Some(Fill::solid(ColorRef::rgb(Rgba::TRANSPARENT))),
+                fill: Some(Fill::solid(Color::from(Rgba::TRANSPARENT))),
                 ..Default::default()
             }),
         ] {
@@ -133,14 +132,14 @@ fn transparent_text_outline_does_not_enlarge_glow_or_shadow() {
     for glow in [false, true] {
         let mut p = slide_file();
         if glow {
-            props(&mut p).glow = Some(Glow { color: ColorRef::rgb(Rgba::rgb(0, 0, 255).with_alpha(128)), radius: 8.0 });
+            props(&mut p).glow = Some(Glow { color: Color::from(Rgba::rgb(0, 0, 255).with_alpha(128)), size: 8.0 });
         } else {
             props(&mut p).shadow = Some(Shadow { blur: 4.0, ..shadow() });
         }
         let before = render(&p);
         props(&mut p).outline = Some(kition_slide_model::style::Line {
             width: Some(20.0),
-            fill: Some(Fill::solid(ColorRef::rgb(Rgba::TRANSPARENT))),
+            fill: Some(Fill::solid(Color::from(Rgba::TRANSPARENT))),
             ..Default::default()
         });
         assert_eq!(render(&p).pixels, before.pixels, "an invisible outline must not change the visible effect silhouette");
@@ -149,18 +148,17 @@ fn transparent_text_outline_does_not_enlarge_glow_or_shadow() {
 
 #[test]
 fn resolved_and_transformed_fill_alpha_render_identically_with_text_effects() {
-    use kition_slide_color::ColorTransform;
     for (value, alpha) in [(0, 0), (50_000, 128), (100_000, 255)] {
         for effect in 0..3 {
             let mut p = slide_file();
             if effect == 1 {
                 props(&mut p).shadow = Some(Shadow { blur: 4.0, ..shadow() });
             } else if effect == 2 {
-                props(&mut p).glow = Some(Glow { color: ColorRef::rgb(Rgba::rgb(0, 0, 255).with_alpha(128)), radius: 8.0 });
+                props(&mut p).glow = Some(Glow { color: Color::from(Rgba::rgb(0, 0, 255).with_alpha(128)), size: 8.0 });
             }
-            props(&mut p).fill = Some(Fill::solid(ColorRef::rgb(Rgba::BLACK.with_alpha(alpha))));
+            props(&mut p).fill = Some(Fill::solid(Color::from(Rgba::BLACK.with_alpha(alpha))));
             let resolved = render(&p);
-            props(&mut p).fill = Some(Fill::solid(ColorRef::rgb(Rgba::BLACK).with(ColorTransform::Alpha(value))));
+            props(&mut p).fill = Some(Fill::solid(Color::from(Rgba::BLACK).with_alpha(f64::from(value) / 100_000.0)));
             assert_eq!(render(&p).pixels, resolved.pixels, "equivalent fill alpha must affect glyphs and effects exactly once");
             if effect == 0 && alpha == 128 {
                 assert!(resolved.pixels.as_chunks::<4>().0.iter().any(|p| p[0] == 127 && p[1] == 127 && p[2] == 127));
@@ -197,7 +195,7 @@ fn synthetic_bold_without_visible_fill_does_not_widen_outline_effects() {
     };
     for glow in [false, true] {
         run.shadow = (!glow).then(|| (Shadow { blur: 4.0, ..shadow() }, Rgba::rgb(0, 0, 255)));
-        run.glow = glow.then(|| (Glow { color: ColorRef::rgb(Rgba::rgb(0, 0, 255)), radius: 8.0 }, Rgba::rgb(0, 0, 255)));
+        run.glow = glow.then(|| (Glow { color: Color::from(Rgba::rgb(0, 0, 255)), size: 8.0 }, Rgba::rgb(0, 0, 255)));
         for (color, alpha) in [(Rgba::TRANSPARENT, 1.0), (Rgba::BLACK, 0.0)] {
             run.color = color;
             run.alpha = alpha;

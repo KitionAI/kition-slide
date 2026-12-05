@@ -84,7 +84,7 @@ fn adjust_key(a: &PictureAdjust) -> u64 {
     }
     mix(a.sharpen.to_bits());
     if let Some(c) = a.clear_color {
-        mix(((c.r as u64) << 16) | ((c.g as u64) << 8) | c.b as u64 | 1 << 40);
+        mix(((c.0 as u64) << 16) | ((c.1 as u64) << 8) | c.2 as u64 | 1 << 40);
     }
     if let Some((d, l)) = duotone_rgb(a) {
         mix(((d.r as u64) << 16) | ((d.g as u64) << 8) | d.b as u64 | 2 << 40);
@@ -97,10 +97,11 @@ fn adjust_key(a: &PictureAdjust) -> u64 {
 /// from the dark colour to the light one by their luminance.
 fn duotone_rgb(a: &PictureAdjust) -> Option<(kition_slide_color::Rgba, kition_slide_color::Rgba)> {
     use kition_slide_model::style::ColorBase;
-    let (d, l) = a.duotone.as_ref()?;
+    let [d, l] = a.duotone.as_ref()?;
     match (&d.base, &l.base) {
-        (ColorBase::Rgb { rgb: d0 }, ColorBase::Rgb { rgb: l0 }) => {
-            Some((kition_slide_color::apply(*d0, &d.mods), kition_slide_color::apply(*l0, &l.mods)))
+        (ColorBase::Rgb(_), ColorBase::Rgb(_)) => {
+            let scheme = kition_slide_color::ColorScheme::default();
+            Some((kition_slide_color::resolve(d, &scheme, None), kition_slide_color::resolve(l, &scheme, None)))
         }
         _ => None,
     }
@@ -318,9 +319,9 @@ fn apply_adjust(img: &mut image::RgbaImage, a: &PictureAdjust) {
     let duo = duotone_rgb(a);
     for p in img.pixels_mut() {
         if let Some(cc) = a.clear_color
-            && (p[0] as i32 - cc.r as i32).abs() < 8
-            && (p[1] as i32 - cc.g as i32).abs() < 8
-            && (p[2] as i32 - cc.b as i32).abs() < 8
+            && (p[0] as i32 - cc.0 as i32).abs() < 8
+            && (p[1] as i32 - cc.1 as i32).abs() < 8
+            && (p[2] as i32 - cc.2 as i32).abs() < 8
         {
             p[3] = 0;
             continue;
@@ -388,11 +389,11 @@ mod tests {
 
     #[test]
     fn duotone_maps_luminance_between_its_colours() {
-        use kition_slide_model::style::ColorRef;
+        use kition_slide_model::style::Color;
         let mut img = image::RgbaImage::from_pixel(2, 1, image::Rgba([0, 0, 0, 255]));
         img.put_pixel(1, 0, image::Rgba([255, 255, 255, 200]));
         let adj = PictureAdjust {
-            duotone: Some((ColorRef::rgb(kition_slide_color::Rgba::rgb(200, 0, 0)), ColorRef::rgb(kition_slide_color::Rgba::rgb(255, 255, 255)))),
+            duotone: Some([Color::from(kition_slide_color::Rgba::rgb(200, 0, 0)), Color::from(kition_slide_color::Rgba::rgb(255, 255, 255))]),
             ..Default::default()
         };
         apply_adjust(&mut img, &adj);
@@ -401,7 +402,7 @@ mod tests {
         // Theme colours the caller left unresolved change nothing.
         let mut img2 = image::RgbaImage::from_pixel(1, 1, image::Rgba([10, 20, 30, 255]));
         let theme = PictureAdjust {
-            duotone: Some((ColorRef::scheme(kition_slide_color::SchemeSlot::Accent1), ColorRef::rgb(kition_slide_color::Rgba::WHITE))),
+            duotone: Some([Color::theme(kition_slide_color::SchemeSlot::Accent1), Color::from(kition_slide_color::Rgba::WHITE)]),
             ..Default::default()
         };
         apply_adjust(&mut img2, &theme);

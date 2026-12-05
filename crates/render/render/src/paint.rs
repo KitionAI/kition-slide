@@ -9,7 +9,7 @@ mod picture_frame;
 use kition_slide_color::Rgba;
 use kition_slide_geom::preset::FillMode;
 use kition_slide_model::resolve::Ctx;
-use kition_slide_model::style::{Fill, Gradient, GradientShape, PictureFill, PictureMode};
+use kition_slide_model::style::{Fill, Gradient, PictureFill, PictureMode};
 use kition_slide_model::{PhType, SlideFile};
 use kurbo::{Affine, BezPath, Point, Rect, Shape as _};
 use vello_cpu::{RenderContext, peniko};
@@ -32,7 +32,7 @@ pub fn fill_path(
     ctx.set_transform(m);
     match fill {
         Fill::None | Fill::Group | Fill::Background => {}
-        Fill::Solid { color: c } => {
+        Fill::Solid(c) => {
             let col = shade(rctx.color(c, ph), mode);
             ctx.set_paint(color(col, alpha));
             ctx.fill_path(path);
@@ -75,19 +75,20 @@ pub(crate) fn fill_gradient(ctx: &mut RenderContext, g: &Gradient, mut stops: Ve
     stops.sort_by(|a, b| a.0.total_cmp(&b.0));
     let stops = gradient_stops::expand(stops);
     let stops: Vec<peniko::ColorStop> = stops.into_iter().map(|(o, c)| peniko::ColorStop { offset: o, color: c.into() }).collect();
-    if let Some(at) = path_gradient::ellipse_transform(&g.shape, path, bounds) {
+    if let Some(at) = path_gradient::ellipse_transform(g, path, bounds) {
         ctx.set_paint_transform(at);
         ctx.set_paint(peniko::Gradient::new_radial(Point::ZERO, 1.0).with_stops(stops.as_slice()));
         ctx.fill_path(path);
         ctx.reset_paint_transform();
         return;
     }
-    let grad = match &g.shape {
-        GradientShape::Linear { angle, scaled } => {
-            let (start, end) = linear_gradient::endpoints(*angle, *scaled, bounds);
+    let grad = match g.path {
+        None => {
+            let (start, end) = linear_gradient::endpoints(g.angle, g.scaled, bounds);
             peniko::Gradient::new_linear(start, end).with_stops(stops.as_slice())
         }
-        GradientShape::Path { focus, .. } => {
+        Some(_) => {
+            let focus = g.focus;
             let fx = bounds.x0 + bounds.width() * (focus[0] + (1.0 - focus[2])) / 2.0;
             let fy = bounds.y0 + bounds.height() * (focus[1] + (1.0 - focus[3])) / 2.0;
             // Reach the farthest corner, so a gradient from a corner covers the whole box.
@@ -221,7 +222,7 @@ pub fn picture_for_shape(
 /// Draw a picture fill into `bounds` (shape-local) honouring crop and stretch/tile modes; an animated
 /// GIF shows its frame at `gif_time` seconds.
 pub fn picture(ctx: &mut RenderContext, rctx: &Ctx, pf: &PictureFill, ph: Option<Rgba>, bounds: Rect, m: Affine, gif_time: Option<f64>) {
-    let Some(item) = rctx.pres.media(pf.media) else {
+    let Some(item) = rctx.pres.media(kition_slide_model::style::picture_media(pf)) else {
         missing(ctx, bounds);
         return;
     };
@@ -250,7 +251,7 @@ pub fn picture(ctx: &mut RenderContext, rctx: &Ctx, pf: &PictureFill, ph: Option
         }
         PictureMode::Tile { .. } => bounds,
     };
-    let alpha = pf.alpha.unwrap_or(1.0).clamp(0.0, 1.0);
+    let alpha = pf.adjust.alpha.clamp(0.0, 1.0);
     let image = vello_cpu::Image {
         image: vello_cpu::ImageSource::Pixmap(pm.clone()),
         sampler: peniko::ImageSampler {
@@ -267,12 +268,13 @@ pub fn picture(ctx: &mut RenderContext, rctx: &Ctx, pf: &PictureFill, ph: Option
         let px = crate::scale_of(m);
         let whole = |v: f64| if px > 1e-9 && px.is_finite() { (v * px).round().max(1.0) / px } else { v };
         let (tw, th) = (whole((nw * k(*sx)).max(0.01)), whole((nh * k(*sy)).max(0.01)));
-        let ax = match align.as_str() {
+        let align = kition_slide_model::style::rect_align_xml(*align);
+        let ax = match align {
             "t" | "ctr" | "b" => (bounds.width() - tw) / 2.0,
             "tr" | "r" | "br" => bounds.width() - tw,
             _ => 0.0,
         };
-        let ay = match align.as_str() {
+        let ay = match align {
             "l" | "ctr" | "r" => (bounds.height() - th) / 2.0,
             "bl" | "b" | "br" => bounds.height() - th,
             _ => 0.0,
@@ -285,8 +287,8 @@ pub fn picture(ctx: &mut RenderContext, rctx: &Ctx, pf: &PictureFill, ph: Option
             // Tiles resample bilinearly.
             sampler: peniko::ImageSampler {
                 quality: peniko::ImageQuality::Medium,
-                x_extend: extend(matches!(flip.as_str(), "x" | "xy")),
-                y_extend: extend(matches!(flip.as_str(), "y" | "xy")),
+                x_extend: extend(matches!(flip, kition_slide_model::style::TileFlip::X | kition_slide_model::style::TileFlip::Xy)),
+                y_extend: extend(matches!(flip, kition_slide_model::style::TileFlip::Y | kition_slide_model::style::TileFlip::Xy)),
                 ..Default::default()
             },
         };
