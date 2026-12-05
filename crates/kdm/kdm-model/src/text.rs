@@ -5,7 +5,8 @@
 //!
 //! Runs as characters and marks:
 //! - a text run is its characters; each run property is its own mark, under its serde name
-//!   (`bold`, `size`, `font`, `link`, …, [`RUN_MARKS`]); a property this build does not know goes
+//!   (`bold`, `size`, `font`, `link`, …, [`RUN_MARKS`]); a solid text colour is the mark `color` (a
+//!   stored colour), any other paint the mark `fill`; a property this build does not know goes
 //!   into one `extra` JSON mark;
 //! - a line break with no text of its own is one `U+000B`;
 //! - every other run (a field, an equation, an empty text run, a text run holding `U+000B`, a
@@ -49,6 +50,7 @@ pub(crate) const RUN_MARKS: &[&str] = &[
     "caps",
     "spacing",
     "kern",
+    "color",
     "fill",
     "outline",
     "highlight",

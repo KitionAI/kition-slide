@@ -26,14 +26,12 @@ const HANDLED: &[&str] = &[
     "lib.rs: media: MediaId",
     "lib.rs: poster: Option<MediaId>",
     "lib.rs: preview: Option<MediaId>",
-    "style.rs: media: MediaId",
     "text.rs: media: crate::MediaId",
     "anim.rs: sound: Option<crate::MediaId>",
     // refs::walk, `{"kind": "slide", "slide": id}`.
     "text.rs: Slide { slide: crate::SlideId }",
-    // refs::walk, `{"type": "connector", "start"/"end": [id, idx]}`.
-    "lib.rs: start: Option<(ShapeId, u32)>",
-    "lib.rs: end: Option<(ShapeId, u32)>",
+    // refs::walk, `shape` of a `{"kind": "connector"}` shape's `start`/`end` (`Connection`).
+    "lib.rs: shape: ShapeId",
     // Explicit: animations, comments, sections, custom shows, embedded fonts.
     "anim.rs: shape: ShapeId",
     "anim.rs: trigger: Option<ShapeId>",

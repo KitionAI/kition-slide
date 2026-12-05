@@ -14,18 +14,12 @@ use crate::KdmResult;
 /// The object type.
 pub(crate) const CHART: &str = "Chart";
 
-/// A shape's serialized kind split into what stays in the shape's `props` (`{"type": "chart"}`) and
-/// the chart's members, by name.
-pub(crate) fn split(kind: &mut Value) -> Map<String, Value> {
-    let Some(map) = kind.as_object_mut() else { return Map::new() };
-    let mut parts = Map::new();
-    let keys: Vec<String> = map.keys().filter(|k| k.as_str() != "type").cloned().collect();
-    for k in keys {
-        if let Some(v) = map.remove(&k) {
-            parts.insert(k, v);
-        }
+/// A chart's serialized members, by name (each one entry of its `Chart` object's `parts`).
+pub(crate) fn split(chart: &mut Value) -> Map<String, Value> {
+    match chart.take() {
+        Value::Object(map) => map,
+        _ => Map::new(),
     }
-    parts
 }
 
 /// The id the chart of shape `shape` is made under: the same in every replica.

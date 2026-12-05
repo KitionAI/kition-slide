@@ -6,13 +6,14 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
+use kition_kit::kdm::asset::AssetRef;
 use kition_kit::kdm::{KdmError, ObjectId, Replica, TextRun};
 use kition_kit::session::BlobSource;
 use kition_slide_model::table::{Cell, Row};
 use kition_slide_model::text::{ListStyle, Paragraph, TextBody};
 use kition_slide_model::{
-    Animation, Background, FontFace, LayoutId, LayoutType, Master, MasterId, MediaId, MediaItem, Properties, Shape, ShapeId, ShapeKind, Size, Slide,
-    SlideFile, SlideId, Table, TagList,
+    Animation, Background, FontFace, LayoutId, LayoutType, Master, MasterId, MediaId, MediaItem, Shape, ShapeId, ShapeKind, Size, Slide, SlideFile,
+    SlideId, Table, TagList,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -51,13 +52,14 @@ pub fn read_document_known(replica: &Replica, blobs: &dyn BlobSource, known: &Kn
 #[derive(Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
 struct RootProps {
-    doc: Properties,
     slide_size: Size,
     notes_size: Size,
     first_slide_number: u32,
+    #[serde(with = "kition_slide_model::forms::tag_lists")]
     tags: Vec<TagList>,
     font_faces: Vec<FontFace>,
     pres_props: Option<String>,
+    custom_props: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -66,6 +68,7 @@ struct MasterProps {
     name: String,
     background: Option<Background>,
     preserve: bool,
+    #[serde(with = "kition_slide_model::forms::tag_lists")]
     tags: Vec<TagList>,
     hf: Option<String>,
 }
@@ -88,6 +91,7 @@ struct LayoutProps {
     preserve: bool,
     user_drawn: bool,
     raw_ext: Option<String>,
+    #[serde(with = "kition_slide_model::forms::tag_lists")]
     tags: Vec<TagList>,
     hf: Option<String>,
 }
@@ -98,6 +102,7 @@ struct SlideProps {
     name: String,
     hidden: bool,
     show_master_shapes: bool,
+    #[serde(with = "kition_slide_model::forms::tag_lists")]
     tags: Vec<TagList>,
     timing: Option<Value>,
     notes_page: Option<String>,
@@ -110,12 +115,14 @@ impl Default for SlideProps {
     }
 }
 
+/// A media item's own members (see `crate::write`): its link, and the name and type of an item
+/// without an asset reference.
 #[derive(Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
 struct MediaProps {
-    name: String,
-    content_type: String,
     link: Option<String>,
+    name: Option<String>,
+    mime: Option<String>,
 }
 
 /// `null` (a field never written) reads as `T`'s default.
@@ -306,8 +313,11 @@ pub(crate) fn read_media(
     let props: MediaProps = from(replica.get(object, "props")?)?;
     // The bytes the asset reference names, from the session's store; an asset the editor has not
     // handed over yet (it reads it from the host) reads as empty and is listed in `missing`.
-    let reference = replica.get(object, "blob")?;
-    let data = match reference.as_str().and_then(crate::asset::asset_hash_of).map(str::to_owned) {
+    let reference: Option<AssetRef> = match replica.get(object, "blob")? {
+        Value::Null => None,
+        v => serde_json::from_value(v).ok(),
+    };
+    let data = match reference.as_ref().and_then(AssetRef::hash).map(str::to_owned) {
         None => Arc::new(Vec::new()),
         Some(hash) => match cache.get(&hash).cloned().or_else(|| blobs.get(&hash).map(|bytes| Arc::new(bytes.to_vec()))) {
             Some(data) => {
@@ -320,7 +330,11 @@ pub(crate) fn read_media(
             }
         },
     };
-    Ok(MediaItem { id, name: props.name, content_type: props.content_type, data, link: props.link })
+    let (name, content_type) = match reference {
+        Some(r) => (r.name.unwrap_or_default(), r.mime),
+        None => (props.name.unwrap_or_default(), props.mime.unwrap_or_default()),
+    };
+    Ok(MediaItem { id, name, content_type, data, link: props.link })
 }
 
 /// What a partial read ([`read_slides`]) starts from: the rest of the view, as it stays.
@@ -415,7 +429,8 @@ impl Reader<'_> {
     /// keeps its own.
     fn root_fields(&mut self, root: &ObjectId, p: &mut SlideFile) -> KdmResult<()> {
         let props: RootProps = from(self.replica.get(root, "props")?)?;
-        p.props = props.doc;
+        p.props = from(self.replica.get(root, "properties")?)?;
+        p.custom_props = props.custom_props;
         p.slide_size = props.slide_size;
         p.notes_size = props.notes_size;
         p.first_slide_number = props.first_slide_number;
@@ -451,7 +466,7 @@ impl Reader<'_> {
         p.embedded_fonts = Vec::new();
         if let Value::Array(fonts) = self.replica.get(root, "embeddedFonts")? {
             for font in fonts {
-                let (Some(name), Some(media)) = (font.get(0).and_then(Value::as_str), font.get(1)) else { continue };
+                let (Some(name), Some(media)) = (font.get("name").and_then(Value::as_str), font.get("media")) else { continue };
                 let id = match media {
                     Value::String(s) => self.locals.media.get(&ObjectId::from_string(s.as_str())).copied(),
                     other => other.as_u64().and_then(|n| u32::try_from(n).ok()).map(MediaId),
@@ -562,7 +577,7 @@ impl Reader<'_> {
             self.ids.insert_shape(scope, id, object.clone());
             self.locals.shapes.insert(object.clone(), id);
             let props = crate::look::of(self.replica, &object)?;
-            let group = props.get("kind").and_then(|k| k.get("type")).and_then(Value::as_str) == Some("group");
+            let group = self.replica.get(&object, "kind")?.as_str() == Some("group");
             let children = if group { self.shape_nodes(&object, "children", scope, depth + 1)? } else { Vec::new() };
             out.push(ShapeNode { object, id, props, children });
         }
@@ -599,13 +614,12 @@ impl Reader<'_> {
             map.insert("identity".into(), identity);
             map.insert("name".into(), replica.get(&node.object, "name")?);
             map.insert("xfrm".into(), replica.get(&node.object, "xfrm")?);
-            map.insert("text".into(), Value::Null);
-            let kind = map.entry("kind").or_insert_with(|| serde_json::json!({ "type": "shape" }));
-            if let Some(kind) = kind.as_object_mut()
-                && kind.get("type").and_then(Value::as_str) == Some("group")
-            {
-                kind.insert("children".into(), Value::Array(Vec::new()));
-            }
+            // What the shape is: its `kind` register (a shape when it names none).
+            let kind = match replica.get(&node.object, "kind")? {
+                Value::String(kind) => Value::String(kind),
+                _ => Value::String("shape".into()),
+            };
+            map.insert("kind".into(), kind);
         }
         to_locals(&mut v, &self.locals, true);
         let mut shape: Shape = serde_json::from_value(v).map_err(kdm_err)?;
@@ -620,15 +634,9 @@ impl Reader<'_> {
         if matches!(shape.kind, ShapeKind::Chart(_))
             && let Some(parts) = crate::charts::read(replica, &node.object)?
         {
-            let mut kind = Value::Object(parts);
-            if let Some(map) = kind.as_object_mut() {
-                map.insert("type".into(), Value::String("chart".into()));
-            }
-            let mut wrapped = serde_json::json!({ "kind": kind });
-            to_locals(&mut wrapped, &self.locals, true);
-            if let Some(kind) = wrapped.get_mut("kind").map(Value::take) {
-                shape.kind = serde_json::from_value(kind).map_err(kdm_err)?;
-            }
+            let mut chart = Value::Object(parts);
+            to_locals(&mut chart, &self.locals, false);
+            shape.kind = ShapeKind::Chart(Box::new(serde_json::from_value(chart).map_err(kdm_err)?));
         }
         Ok(shape)
     }

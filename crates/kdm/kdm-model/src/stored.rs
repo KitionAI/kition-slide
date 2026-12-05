@@ -201,7 +201,7 @@ fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &
         if tx.map_entries(&shape, "look")?.is_empty() && tx.get(&shape, "kind")? == "shape" {
             let default = Shape { kind: ShapeKind::Shape, ..Default::default() };
             let mut fields = serde_json::to_value(default).map_err(kdm_err)?.as_object().cloned().unwrap_or_default();
-            for name in ["id", "name", "xfrm", "text"] {
+            for name in ["id", "name", "xfrm", "text", "kind"] {
                 fields.remove(name);
             }
             for (name, value) in fields {
@@ -346,11 +346,13 @@ fn carry_references(tx: &mut Tx<'_>, moved: &BTreeMap<ObjectId, u64>) -> KdmResu
 /// Reject model placements which the file writer cannot represent, before issuing a receipt.
 fn validate_placement(tx: &Tx<'_>, blobs: &BTreeMap<String, u64>, missing: &BTreeMap<ObjectId, Value>, rooted: bool) -> KdmResult<()> {
     for shape in tx.objects_of_type("Shape") {
-        let kind = crate::look::member(tx, &shape, "kind")?;
-        let kind = kind.get("type").and_then(Value::as_str).unwrap_or("shape");
-        for (field, allowed) in [("children", "group"), ("body", "shape"), ("table", "table"), ("chart", "chart")] {
+        let kind = tx.get(&shape, "kind")?;
+        let kind = kind.as_str().unwrap_or("shape");
+        for (field, allowed) in
+            [("children", &["group"][..]), ("body", &["shape", "textBox"][..]), ("table", &["table"][..]), ("chart", &["chart"][..])]
+        {
             let present = if field == "children" { !tx.list_items(&shape, field)?.is_empty() } else { !tx.get(&shape, field)?.is_null() };
-            if present && kind != allowed {
+            if present && !allowed.contains(&kind) {
                 return Err(kdm_err(format!("invalid placement: {kind} cannot hold {field}")));
             }
         }
@@ -406,8 +408,9 @@ fn validate_placement(tx: &Tx<'_>, blobs: &BTreeMap<String, u64>, missing: &BTre
         if !asset.is_null() {
             // A reference to an asset whose bytes the engine holds (the host's store handed them
             // over): a file can be written from it.
-            let size = asset.as_str().and_then(crate::asset::asset_hash_of).and_then(|hash| blobs.get(hash)).copied();
-            if size.is_none_or(|size| size == 0) || props.get("contentType").and_then(Value::as_str).is_none_or(str::is_empty) {
+            let reference: Option<kition_kit::kdm::asset::AssetRef> = serde_json::from_value(asset).ok();
+            let size = reference.as_ref().and_then(|r| r.hash()).and_then(|hash| blobs.get(hash)).copied();
+            if size.is_none_or(|size| size == 0) || reference.is_none_or(|r| r.mime.is_empty()) {
                 return Err(kdm_err("invalid placement: media asset bytes or metadata are unavailable"));
             }
         } else if props.get("link").and_then(Value::as_str).is_none_or(str::is_empty) && missing.get(&media) != Some(&props) {

@@ -17,15 +17,18 @@
 //!   the second behind a merge anchor naming the first (`src/pieces.rs`), so text typed into
 //!   either by another writer meanwhile stays in place; each paragraph's field is written from
 //!   what it held when last read or written, so every replica reads the same runs. A shape's
-//!   `xfrm` and `name` are their own registers;
-//!   every other member of the shape and its kind is an entry of its `look` map
+//!   `kind` (what it is, in `KitDrawing`'s words: `shape`, `textBox`, `picture`, `group`,
+//!   `connector`, `table`, `chart`, `media`, `ink`, `opaque`), `xfrm` and `name` are their own
+//!   registers; every other member of the shape, and each value its kind comes with (a picture's
+//!   `picture`, a group's `child`, a connector's `start` and `end`), is an entry of its `look` map
 //!   (`src/look.rs`), except group children
 //!   (`children` list), a table's grid (a `Table` object: `cols`/`rows` lists, and a `cells` map
 //!   keyed `"<rowObjectId>:<colObjectId>"`, so a row or column insert adds one object and never
 //!   shifts other cells), a chart (a `Chart` object: one `parts` map entry per member,
 //!   `src/charts.rs`) and media (a `Media` object: pictures, sound, video, embedded fonts and
-//!   package parts kept verbatim, its `asset` a reference to the host's asset,
-//!   `kition-asset:<sha256>` ([`asset`]), the bytes kept by hash in the session only
+//!   package parts kept verbatim, its `blob` an asset reference to the host's asset,
+//!   `{"asset":"kition-asset:<sha256>","mime":…}` ([`asset`]), the bytes kept by hash in the
+//!   session only
 //!   ([`BlobSink`]/[`BlobSource`]));
 //! - sections and custom shows are `Section` and `CustomShow` objects listed by the slide file,
 //!   each a `name` and a `slides` map with one entry per member slide (`src/members.rs`), so a
@@ -33,7 +36,9 @@
 //! - comment threads are `CommentThread` objects beside the slides (`src/comments.rs`);
 //! - everything not modelled as its own field is kept in a `json` register next to it (a slide's
 //!   `props`/`background`/`transition`/`rawExt`, a master's `theme`/`listStyles`/`colorMap`, the
-//!   slide file's `show`/`notesMaster`…), so nothing is lost on a round trip. The slide file's
+//!   slide file's `properties`/`show`/`notesMaster`…), so nothing is lost on a round trip. The
+//!   values Doc, Sheet and Slide share (colours, fills, lines, effects, geometry, themes, document
+//!   properties) are written as kition-office-core's stored types. The slide file's
 //!   view properties (`SlideFile::view_props`: last view, zoom, guides) are private to the view
 //!   that opened the file: never replicated, kept by [`SlideModel`] across reads.
 //!

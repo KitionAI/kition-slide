@@ -76,7 +76,7 @@ fn a_file_holds_the_presentation_and_nothing_else() {
 /// file they read.
 #[test]
 fn an_unchanged_save_writes_the_same_bytes() {
-    let mut p = defaults::blank_slide_file(defaults::WIDE, Default::default(), false);
+    let mut p = defaults::blank_slide_file(defaults::WIDE, kition_slide_model::theme::default_theme(), false);
     kition_slide_format::outline_to_slides(&mut p, "Intro\n\tPoint one\nSecond\n\tMore");
     p.add_media("a.png", "image/png", vec![1, 2, 3, 4]);
     p.add_media("b.wav", "audio/wav", vec![5, 6, 7]);

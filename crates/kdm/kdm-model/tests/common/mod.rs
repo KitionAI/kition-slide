@@ -6,9 +6,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use kdm_model::{Ids, SlideModel, write_changes, write_document};
+use kition_kit::kdm::asset::AssetRef;
 use kition_kit::kdm::{ActorId, DocId, ObjectId, Origin, Replica};
-use kition_kit::session::{BlobRef, BlobSink, BlobSource, KitError, KitModel, KitSession, sha256_hex};
-use kition_slide_model::style::PictureFill;
+use kition_kit::session::{BlobSink, BlobSource, KitError, KitModel, KitSession, sha256_hex};
 use kition_slide_model::text::TextBody;
 use kition_slide_model::{Animation, Shape, ShapeId, ShapeKind, SlideFile, Table, Xfrm, defaults};
 
@@ -25,10 +25,10 @@ impl BlobSource for SharedBlobs {
 }
 
 impl BlobSink for SharedBlobs {
-    fn put(&mut self, bytes: &[u8], mime: &str) -> BlobRef {
+    fn put(&mut self, bytes: &[u8], mime: &str) -> AssetRef {
         let hash = sha256_hex(bytes);
         self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(hash.clone()).or_insert_with(|| Arc::from(bytes));
-        BlobRef { hash, mime: mime.to_owned(), size: bytes.len() as u64 }
+        AssetRef::new(&hash, mime).with_size(bytes.len() as u64)
     }
 }
 
@@ -63,7 +63,8 @@ pub fn slide_file() -> SlideFile {
     let b = shape(&mut p, "B", 300.0);
     let mut connector = shape(&mut p, "Connector", 0.0);
     connector.text = None;
-    connector.kind = ShapeKind::Connector { start: Some((a.id, 1)), end: Some((b.id, 3)) };
+    connector.kind =
+        ShapeKind::Connector { start: Some(kition_slide_model::Connection::new(a.id, 1)), end: Some(kition_slide_model::Connection::new(b.id, 3)) };
     let animation = Animation { shape: a.id, trigger: Some(b.id), ..Default::default() };
     {
         let s0 = Arc::make_mut(&mut p.slides[0]);
@@ -83,7 +84,7 @@ pub fn slide_file() -> SlideFile {
     let media = p.add_media("image1.png", "image/png", vec![0x89, b'P', b'N', b'G', 1, 2, 3, 4]);
     let mut picture = shape(&mut p, "Picture", 10.0);
     picture.text = None;
-    picture.kind = ShapeKind::Picture { fill: PictureFill { media, ..Default::default() } };
+    picture.kind = ShapeKind::Picture { fill: kition_slide_model::style::picture_fill(media) };
     Arc::make_mut(&mut p.slides[2]).shapes.push(picture);
     p
 }
@@ -224,10 +225,9 @@ pub fn assert_replica_clean(replica: &Replica) {
     }
     for shape in replica.objects_of_type("Shape") {
         assert!(!gone(Some(&replica.get(&shape, "body").unwrap_or_default())), "shape {shape} names a deleted text body");
-        let kind = replica.map_get(&shape, "look", "kind").unwrap_or_default();
         for side in ["start", "end"] {
-            let end = kind.get(side).and_then(|e| e.as_array()).and_then(|pair| pair.first());
-            assert!(!gone(end), "connector {shape}'s {side} names a deleted shape");
+            let end = replica.map_get(&shape, "look", side).unwrap_or_default();
+            assert!(!gone(end.get("shape")), "connector {shape}'s {side} names a deleted shape");
         }
     }
     for ty in ["Section", "CustomShow"] {
@@ -253,11 +253,14 @@ pub fn assert_no_dangling(p: &SlideFile) {
         });
         kition_slide_model::walk(&slide.shapes, &mut |s, _| match &s.kind {
             ShapeKind::Connector { start, end } => {
-                for (id, _) in start.iter().chain(end.iter()) {
-                    assert!(ids.contains(id), "connector {} names shape {id}, which is gone", s.id);
+                for c in start.iter().chain(end.iter()) {
+                    assert!(ids.contains(&c.shape), "connector {} names shape {}, which is gone", s.id, c.shape);
                 }
             }
-            ShapeKind::Picture { fill } => assert!(media.contains(&fill.media), "picture {} names media {}, which is gone", s.id, fill.media),
+            ShapeKind::Picture { fill } => {
+                let id = kition_slide_model::style::picture_media(fill);
+                assert!(media.contains(&id), "picture {} names media {id}, which is gone", s.id)
+            }
             _ => {}
         });
         for animation in &slide.animations {

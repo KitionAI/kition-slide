@@ -67,10 +67,12 @@ fn a_title_and_a_data_edit_of_one_chart_are_both_kept() {
     let blobs = SharedBlobs::default();
     let mut a = first(&p, &blobs);
     let mut b = peer(&a, 2, &blobs);
-    // Stored apart: the shape's members name the kind only; the chart object holds the members.
+    // Stored apart: the shape's `kind` register names the kind only; the chart object holds the
+    // members.
     let object = shape_object(&a, 0, "Chart");
-    let kind = a.replica().map_get(&object, "look", "kind").unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(kind, serde_json::json!({ "type": "chart" }));
+    let kind = a.replica().get(&object, "kind").unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(kind, serde_json::json!("chart"));
+    assert!(a.replica().map_entries(&object, "look").unwrap_or_default().iter().all(|(key, _)| key != "kind" && key != "chart"));
     assert!(a.replica().get(&object, "chart").is_ok_and(|v| v.is_string()));
     edit(&mut a, &blobs, |p| {
         let s = Arc::make_mut(&mut p.slides[0]);

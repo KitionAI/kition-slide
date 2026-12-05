@@ -47,7 +47,7 @@ fn rich() -> SlideFile {
         preview: None,
         preview_adjust: None,
         label: "Object".into(),
-        rels: vec![KeptRel { id: "rId1".into(), rel_type: "urn:rel/oleObject".into(), media: ole, rels: vec![] }],
+        rels: vec![KeptRel { id: "rId1".into(), rel_type: "urn:rel/oleObject".into(), media: ole.key(), rels: vec![] }],
     };
     p
 }
@@ -98,29 +98,24 @@ struct OldSlideProps {
     show_master_shapes: bool,
 }
 
+/// A geometry is kition-office-core's: a preset or custom paths, told apart by their member.
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+#[serde(untagged)]
 enum OldGeom {
-    Preset {},
     Custom { paths: Vec<CustomPath> },
+    Preset {},
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", tag = "type")]
-enum OldKind {
-    Opaque {
-        xml: String,
-        label: String,
-    },
-    #[serde(other)]
-    Other,
-}
-
+/// What a shape is (its `kind` register) and the members an opaque object comes with (`xml`,
+/// `label`), each a `look` entry of its own.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct OldShapeProps {
     geom: OldGeom,
-    kind: OldKind,
+    #[serde(default)]
+    xml: Option<String>,
+    #[serde(default)]
+    label: Option<String>,
 }
 
 #[test]
@@ -145,9 +140,12 @@ fn a_0_4_reader_reads_registers_with_the_new_keys() {
         // A shape's members are its `look` map's entries since schema 5, with the same keys.
         let props = Value::Object(replica.map_entries(&object, "look").unwrap_or_else(|error| panic!("look: {error}")).into_iter().collect());
         let old: OldShapeProps = serde_json::from_value(props).unwrap_or_else(|error| panic!("old shape props of {name}: {error}"));
-        match (name, old.geom, old.kind) {
-            ("A", OldGeom::Custom { paths }, _) => assert_eq!(paths[0].d, "M 0 0 L 10 0 L 5 10 Z"),
-            ("B", OldGeom::Preset {}, OldKind::Opaque { xml, label }) => assert_eq!((xml.as_str(), label.as_str()), ("<p:graphicFrame/>", "Object")),
+        let kind = replica.get(&object, "kind").unwrap_or_else(|error| panic!("kind: {error}"));
+        match (name, old.geom, kind.as_str(), old.xml, old.label) {
+            ("A", OldGeom::Custom { paths }, ..) => assert_eq!(paths[0].d, "M 0 0 L 10 0 L 5 10 Z"),
+            ("B", OldGeom::Preset {}, Some("opaque"), Some(xml), Some(label)) => {
+                assert_eq!((xml.as_str(), label.as_str()), ("<p:graphicFrame/>", "Object"))
+            }
             (name, ..) => panic!("unexpected registers for {name}"),
         }
     }

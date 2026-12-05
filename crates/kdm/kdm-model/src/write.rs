@@ -80,11 +80,10 @@ type Fields = Vec<(&'static str, Value)>;
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RootProps<'a> {
-    doc: &'a kition_slide_model::Properties,
     slide_size: kition_slide_model::Size,
     notes_size: kition_slide_model::Size,
     first_slide_number: u32,
-    #[serde(skip_serializing_if = "<[kition_slide_model::TagList]>::is_empty")]
+    #[serde(with = "kition_slide_model::forms::tag_lists", skip_serializing_if = "<[kition_slide_model::TagList]>::is_empty")]
     tags: &'a [kition_slide_model::TagList],
     #[serde(skip_serializing_if = "<[kition_slide_model::FontFace]>::is_empty")]
     font_faces: &'a [kition_slide_model::FontFace],
@@ -93,15 +92,19 @@ struct RootProps<'a> {
     /// file and never replicated.
     #[serde(skip_serializing_if = "Option::is_none")]
     pres_props: &'a Option<String>,
+    /// The custom document properties part as the file had it (`SlideFile::custom_props`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    custom_props: &'a Option<String>,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MasterProps<'a> {
     name: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
     background: &'a Option<kition_slide_model::Background>,
     preserve: bool,
-    #[serde(skip_serializing_if = "<[kition_slide_model::TagList]>::is_empty")]
+    #[serde(with = "kition_slide_model::forms::tag_lists", skip_serializing_if = "<[kition_slide_model::TagList]>::is_empty")]
     tags: &'a [kition_slide_model::TagList],
     /// Additive (`Master::hf`): a 0.4.x reader ignores it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -121,14 +124,16 @@ struct ListStyles<'a> {
 struct LayoutProps<'a> {
     name: &'a str,
     kind: kition_slide_model::LayoutType,
+    #[serde(skip_serializing_if = "Option::is_none")]
     background: &'a Option<kition_slide_model::Background>,
     show_master_shapes: bool,
     preserve: bool,
     /// Additive (`Layout::user_drawn`): a 0.4.x reader ignores it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     user_drawn: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     raw_ext: &'a Option<String>,
-    #[serde(skip_serializing_if = "<[kition_slide_model::TagList]>::is_empty")]
+    #[serde(with = "kition_slide_model::forms::tag_lists", skip_serializing_if = "<[kition_slide_model::TagList]>::is_empty")]
     tags: &'a [kition_slide_model::TagList],
     /// Additive (`Layout::hf`): a 0.4.x reader ignores it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -141,7 +146,7 @@ struct SlideProps<'a> {
     name: &'a str,
     hidden: bool,
     show_master_shapes: bool,
-    #[serde(skip_serializing_if = "<[kition_slide_model::TagList]>::is_empty")]
+    #[serde(with = "kition_slide_model::forms::tag_lists", skip_serializing_if = "<[kition_slide_model::TagList]>::is_empty")]
     tags: &'a [kition_slide_model::TagList],
     /// The kept timing tree (`Slide::timing`), its shapes as object ids. Additive: 0.4.x builds
     /// ignore it and write the timing from the animations.
@@ -157,12 +162,18 @@ struct SlideProps<'a> {
     file_id: Option<u32>,
 }
 
+/// A media item's own members beside its asset reference: the external link a linked clip
+/// plays from, and, for an item whose bytes the engine does not hold (a link, a picture not handed
+/// over yet), the name and type its reference would carry.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MediaProps<'a> {
-    name: &'a str,
-    content_type: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
     link: &'a Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mime: Option<&'a str>,
 }
 
 fn refs_out(mut v: Value, ids: &Ids, scope: Option<&ObjectId>) -> Value {
@@ -171,25 +182,30 @@ fn refs_out(mut v: Value, ids: &Ids, scope: Option<&ObjectId>) -> Value {
 }
 
 fn root_fields(p: &SlideFile, ids: &Ids) -> KdmResult<Fields> {
-    let fonts: Vec<Value> =
-        p.embedded_fonts.iter().map(|(name, media)| json!([name, ids.media.object(*media).map_or(json!(media.0), |o| json!(o.as_str()))])).collect();
+    let fonts: Vec<Value> = p
+        .embedded_fonts
+        .iter()
+        .map(|(name, media)| json!({"name": name, "media": ids.media.object(*media).map_or(json!(media.0), |o| json!(o.as_str()))}))
+        .collect();
     Ok(vec![
         (
             "props",
             value(&RootProps {
-                doc: &p.props,
                 slide_size: p.slide_size,
                 notes_size: p.notes_size,
                 first_slide_number: p.first_slide_number,
                 tags: &p.tags,
                 font_faces: &p.font_faces,
                 pres_props: &p.pres_props,
+                custom_props: &p.custom_props,
             })?,
         ),
+        // The document properties (`KitCommon` CM-P1).
+        ("properties", value(&p.props)?),
         ("show", value(&p.show)?),
         ("headerFooter", value(&p.header_footer)?),
         ("defaultTextStyle", refs_out(value(&p.default_text_style)?, ids, None)),
-        ("embeddedFonts", Value::Array(fonts)),
+        ("embeddedFonts", if fonts.is_empty() { Value::Null } else { Value::Array(fonts) }),
         ("embeddedFontList", value(&p.embedded_font_list)?),
         ("embeddedFontRels", refs_out(value(&p.embedded_font_rels)?, ids, None)),
         ("keptParts", refs_out(value(&p.kept_parts)?, ids, None)),
@@ -202,6 +218,7 @@ fn root_fields(p: &SlideFile, ids: &Ids) -> KdmResult<Fields> {
 /// Whether every field [`root_fields`] writes is the same (so none needs serializing).
 fn root_unchanged(b: &SlideFile, a: &SlideFile) -> bool {
     b.props == a.props
+        && b.custom_props == a.custom_props
         && b.slide_size == a.slide_size
         && b.notes_size == a.notes_size
         && b.first_slide_number == a.first_slide_number
@@ -228,7 +245,7 @@ fn master_fields(m: &Master, ids: &Ids) -> KdmResult<Fields> {
         ),
         ("theme", refs_out(value(&m.theme)?, ids, None)),
         ("listStyles", refs_out(value(&ListStyles { title: &m.title_style, body: &m.body_style, other: &m.other_style })?, ids, None)),
-        ("colorMap", value(&m.color_map)?),
+        ("colorMap", if m.color_map.is_default() { Value::Null } else { value(&m.color_map)? }),
         ("rawExt", value(&m.raw_ext)?),
     ])
 }
@@ -295,43 +312,32 @@ fn animation_props(a: &Animation, scope: &ObjectId, ids: &Ids) -> KdmResult<Valu
     Ok(v)
 }
 
-/// A media item's fields: its bytes kept in the session's store (the bytes the engine has, by
-/// hash), the replica holding the reference instead (`kition-asset:<sha256>`, [`crate::asset`]).
+/// A media item's fields: its asset reference (`kition_kdm::asset::AssetRef`, `KitModel` M30), its
+/// bytes kept in the session's store (the bytes the engine has, by hash) and never in the
+/// replica; and its own members (an external link; the name and type of an item without bytes).
 fn media_fields(m: &MediaItem, blobs: &mut dyn BlobSink) -> KdmResult<Fields> {
-    let asset = if m.data.is_empty() { Value::Null } else { Value::String(crate::asset::asset_ref(&blobs.put(&m.data, &m.content_type).hash)) };
-    Ok(vec![("blob", asset), ("props", value(&MediaProps { name: &m.name, content_type: &m.content_type, link: &m.link })?)])
-}
-
-pub(crate) fn kind_name(kind: &ShapeKind) -> &'static str {
-    match kind {
-        ShapeKind::Shape => "shape",
-        ShapeKind::Picture { .. } => "picture",
-        ShapeKind::Group { .. } => "group",
-        ShapeKind::Connector { .. } => "connector",
-        ShapeKind::Table(_) => "table",
-        ShapeKind::Chart(_) => "chart",
-        ShapeKind::Media(_) => "media",
-        ShapeKind::Ink { .. } => "ink",
-        ShapeKind::Opaque { .. } => "opaque",
+    if m.data.is_empty() {
+        let props = MediaProps { link: &m.link, name: Some(m.name.as_str()).filter(|n| !n.is_empty()), mime: Some(m.content_type.as_str()) };
+        return Ok(vec![("blob", Value::Null), ("props", value(&props)?)]);
     }
+    let mut asset = blobs.put(&m.data, &m.content_type);
+    asset.name = Some(m.name.clone()).filter(|n| !n.is_empty());
+    Ok(vec![("blob", value(&asset)?), ("props", value(&MediaProps { link: &m.link, name: None, mime: None })?)])
 }
 
-/// A shape's registers but `children` and `table`: `props` is the whole shape without its id,
-/// name, transform and text, and without a group's children or a table's grid.
+/// What a shape is, as its `kind` register names it (`Shape::kind_word`).
+pub(crate) fn kind_name(s: &Shape) -> &'static str {
+    s.kind_word()
+}
+
+/// A shape's registers but `children`, `table` and `chart`: `props` (its `look` entries) is the
+/// whole shape without its id, identity, name, kind, frame and text, and without a group's
+/// children, a table's grid or a chart's members, which are objects of their own.
 fn shape_fields(s: &Shape, scope: &ObjectId, ids: &Ids) -> KdmResult<Fields> {
     let mut props = value(s)?;
     if let Some(map) = props.as_object_mut() {
-        for key in ["id", "identity", "name", "xfrm", "text"] {
+        for key in ["id", "identity", "name", "xfrm", "text", "children", "table", "chart"] {
             map.remove(key);
-        }
-        if let Some(kind) = map.get_mut("kind").and_then(Value::as_object_mut) {
-            match &s.kind {
-                ShapeKind::Group { .. } => {
-                    kind.remove("children");
-                }
-                ShapeKind::Table(_) => kind.retain(|key, _| key == "type"),
-                _ => {}
-            }
         }
     }
     if let Some(fingerprint) = props.pointer_mut("/diagram/fingerprint")
@@ -339,18 +345,18 @@ fn shape_fields(s: &Shape, scope: &ObjectId, ids: &Ids) -> KdmResult<Fields> {
     {
         *fingerprint = Value::String(format!("{number:016x}"));
     }
+    // Connector ends are found beside the shape's `kind` (`crate::refs`), which is its register.
     to_objects(&mut props, ids, Some(scope));
-    // A chart's members are its `Chart` object's (`chart_parts`).
-    if let (ShapeKind::Chart(_), Some(kind)) = (&s.kind, props.get_mut("kind")) {
-        crate::charts::split(kind);
+    if let Some(map) = props.as_object_mut() {
+        map.remove("kind");
     }
     let media = match &s.kind {
-        ShapeKind::Picture { fill } => Some(fill.media),
+        ShapeKind::Picture { fill } => Some(kition_slide_model::style::picture_media(fill)),
         ShapeKind::Media(clip) => Some(clip.media),
         _ => None,
     };
     Ok(vec![
-        ("kind", json!(kind_name(&s.kind))),
+        ("kind", json!(kind_name(s))),
         ("name", json!(s.name)),
         ("xfrm", value(&s.xfrm)?),
         ("props", props),
@@ -377,10 +383,10 @@ pub(crate) fn shape_key(s: &Shape, scope: &ObjectId, ids: &Ids) -> Option<String
 
 /// A chart shape's chart members (its ids as object ids), as its `Chart` object holds them.
 fn chart_parts(s: &Shape, scope: &ObjectId, ids: &Ids) -> KdmResult<Map<String, Value>> {
-    let mut v = value(&s.kind)?;
-    let mut wrapped = json!({ "kind": v.take() });
-    to_objects(&mut wrapped, ids, Some(scope));
-    Ok(wrapped.get_mut("kind").map(crate::charts::split).unwrap_or_default())
+    let ShapeKind::Chart(chart) = &s.kind else { return Ok(Map::new()) };
+    let mut v = value(chart)?;
+    to_objects(&mut v, ids, Some(scope));
+    Ok(crate::charts::split(&mut v))
 }
 
 /// A table's `props`: everything but its grid.
@@ -475,7 +481,7 @@ impl Writer<'_, '_> {
             let before_ids: HashSet<ShapeId> = scope.before.map(|b| index_shapes(b).into_keys().collect()).unwrap_or_default();
             let mut new = Vec::new();
             kition_slide_model::walk(scope.after, &mut |s, _| {
-                new.push((s.id, before_ids.contains(&s.id), kind_name(&s.kind), s.name.clone(), s.identity.clone()))
+                new.push((s.id, before_ids.contains(&s.id), kind_name(s), s.name.clone(), s.identity.clone()))
             });
             for (id, existed, kind, name, identity) in new {
                 let object = match self.ids.shape(&scope.object, id) {
@@ -597,9 +603,8 @@ impl Writer<'_, '_> {
                 let fields = media_fields(item, self.blobs)?;
                 wrote |= self.set_fields(&object, None, fields)?;
             } else if old.name != item.name || old.content_type != item.content_type || old.link != item.link {
-                let props = value(&MediaProps { name: &item.name, content_type: &item.content_type, link: &item.link })?;
-                self.tx.set(&object, "props", props)?;
-                wrote = true;
+                let fields = media_fields(item, self.blobs)?;
+                wrote |= self.set_fields(&object, None, fields)?;
             }
         }
         for master in &after.masters {

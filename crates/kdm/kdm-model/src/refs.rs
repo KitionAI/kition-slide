@@ -5,19 +5,21 @@
 //! model field that holds an id, so a new one fails a test until it is handled here or explicitly):
 //! - a media id under the keys `media`, `poster`, `preview` and `sound` (a picture fill, a picture
 //!   bullet, a media clip and its poster, an object's preview picture, a transition's or an
-//!   animation's sound);
+//!   animation's sound, a kept relationship); a number, or for a picture fill and a kept
+//!   relationship the same id as a string (`"7"`, kition-office-core's media key);
 //! - a slide id at `slide` of a `{"kind": "slide"}` object (a hyperlink action);
-//! - a shape id at the first element of `start`/`end` of a `{"type": "connector"}` object, scoped to
-//!   the slide, layout or master holding the connector.
+//! - a shape id at `shape` of the `start`/`end` (`{shape, site}`) of a `{"kind": "connector"}` shape,
+//!   scoped to the slide, layout or master holding the connector.
 //!
 //! Animations (`shape`, `trigger`), comments (`shape`) and embedded fonts are translated explicitly
 //! by their writers and readers, with the helpers below; sections' and custom shows' members are
 //! map keys (`crate::members`).
 //!
 //! A written id names its object as a JSON string; an id that names nothing (a file's dangling
-//! reference) stays the number it was, on both sides. A string whose object the reader does not
-//! hold (deleted by a merge) reads as "none": `null` where the field is optional, `0` (never a
-//! minted id) where it is required.
+//! reference) stays as it was, on both sides. A media id reads back as its string form, which
+//! every media field takes. A string whose object the reader does not hold (deleted by a merge)
+//! reads as "none": `null` where the field is optional, `0` (never a minted id) where it is
+//! required.
 
 use std::collections::HashMap;
 
@@ -66,24 +68,24 @@ fn walk_at(value: &mut Value, connectors: bool, f: &mut dyn FnMut(Ref, &Value) -
         }
         Value::Object(map) => {
             let slide_action = map.get("kind").and_then(Value::as_str) == Some("slide");
-            let connector = connectors && map.get("type").and_then(Value::as_str) == Some("connector");
+            let connector = connectors && map.get("kind").and_then(Value::as_str) == Some("connector");
             for (key, child) in map.iter_mut() {
                 match key.as_str() {
                     "media" | "poster" | "preview" | "sound" if scalar(child) => {
-                        let cleared = if key == "media" { Value::from(0) } else { Value::Null };
+                        let cleared = if key == "media" { Value::from("0") } else { Value::Null };
                         apply(child, f(Ref::Media, child), cleared);
                     }
                     "slide" if slide_action && scalar(child) => apply(child, f(Ref::Slide, child), Value::from(0)),
                     "start" | "end" if connector => {
-                        let fix = match child.as_array().and_then(|pair| pair.first()) {
+                        let fix = match child.get("shape") {
                             Some(id) if scalar(id) => f(Ref::Shape, id),
                             _ => Fix::Keep,
                         };
                         match fix {
                             Fix::Keep => {}
                             Fix::Set(id) => {
-                                if let Some(first) = child.as_array_mut().and_then(|pair| pair.first_mut()) {
-                                    *first = id;
+                                if let Some(end) = child.as_object_mut() {
+                                    end.insert("shape".into(), id);
                                 }
                             }
                             Fix::Clear => *child = Value::Null,
@@ -109,6 +111,11 @@ fn local_number(value: &Value) -> Option<u32> {
     value.as_u64().and_then(|n| u32::try_from(n).ok())
 }
 
+/// A local media id: a number, or its string form (`"7"`).
+fn local_media(value: &Value) -> Option<u32> {
+    local_number(value).or_else(|| value.as_str().filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())).and_then(|s| s.parse().ok()))
+}
+
 fn object_value(object: &ObjectId) -> Value {
     Value::String(object.as_str().to_owned())
 }
@@ -117,7 +124,8 @@ fn object_value(object: &ObjectId) -> Value {
 /// connectors (`None`: leave connector ends alone).
 pub(crate) fn to_objects(value: &mut Value, ids: &Ids, scope: Option<&ObjectId>) {
     walk(value, scope.is_some(), &mut |kind, v| {
-        let Some(n) = local_number(v) else { return Fix::Keep };
+        let n = if kind == Ref::Media { local_media(v) } else { local_number(v) };
+        let Some(n) = n else { return Fix::Keep };
         let object = match kind {
             Ref::Media => ids.media.object(MediaId(n)),
             Ref::Slide => ids.slides.object(SlideId(n)),
@@ -148,12 +156,14 @@ pub(crate) fn to_locals(value: &mut Value, locals: &Locals, connectors: bool) {
     walk(value, connectors, &mut |kind, v| {
         let Value::String(s) = v else { return Fix::Keep };
         let object = ObjectId::from_string(s.as_str());
-        let local = match kind {
-            Ref::Media => locals.media.get(&object).map(|m| m.0),
-            Ref::Slide => locals.slides.get(&object).map(|s| s.0),
-            Ref::Shape => locals.shapes.get(&object).map(|s| s.0),
-        };
-        local.map_or(Fix::Clear, |n| Fix::Set(Value::from(n)))
+        match kind {
+            // Every media field reads a media id from its string form.
+            // A media key that names no object (a file's dangling reference, kept) stays itself.
+            Ref::Media if local_media(v).is_some() && !locals.media.contains_key(&object) => Fix::Keep,
+            Ref::Media => locals.media.get(&object).map_or(Fix::Clear, |m| Fix::Set(Value::from(m.key()))),
+            Ref::Slide => locals.slides.get(&object).map_or(Fix::Clear, |s| Fix::Set(Value::from(s.0))),
+            Ref::Shape => locals.shapes.get(&object).map_or(Fix::Clear, |s| Fix::Set(Value::from(s.0))),
+        }
     });
 }
 
@@ -203,8 +213,11 @@ pub(crate) fn each_comment_shape(value: &mut Value, f: &mut dyn FnMut(&mut Value
 pub fn renumber_media(doc: &kition_slide_model::SlideFile, map: &HashMap<MediaId, MediaId>) -> Option<kition_slide_model::SlideFile> {
     let rewrite = |map: &HashMap<MediaId, MediaId>| -> Option<kition_slide_model::SlideFile> {
         let mut value = serde_json::to_value(doc).ok()?;
-        walk(&mut value, true, &mut |kind, v| match (kind, local_number(v)) {
-            (Ref::Media, Some(n)) => map.get(&MediaId(n)).map_or(Fix::Keep, |to| Fix::Set(Value::from(to.0))),
+        walk(&mut value, true, &mut |kind, v| match (kind, local_media(v)) {
+            // A string stays a string: a picture fill's and a kept relationship's media key.
+            (Ref::Media, Some(n)) => {
+                map.get(&MediaId(n)).map_or(Fix::Keep, |to| Fix::Set(if v.is_string() { Value::from(to.key()) } else { Value::from(to.0) }))
+            }
             _ => Fix::Keep,
         });
         let mut out: kition_slide_model::SlideFile = serde_json::from_value(value).ok()?;

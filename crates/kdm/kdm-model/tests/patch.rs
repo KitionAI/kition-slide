@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use common::{Session, SharedBlobs, canonical, edit, first, peer, send, shape, slide_file};
 use kition_slide_model::ShapeKind;
-use kition_slide_model::style::PictureFill;
 use kition_slide_model::{Slide, SlideFile, defaults};
 
 fn assert_fresh(session: &Session, blobs: &SharedBlobs) {
@@ -127,7 +126,7 @@ fn add_picture(p: &mut SlideFile, index: usize, bytes: Vec<u8>) {
     let media = p.add_media("added.png", "image/png", bytes);
     let mut picture = shape(p, "Added picture", 20.0);
     picture.text = None;
-    picture.kind = ShapeKind::Picture { fill: PictureFill { media, ..Default::default() } };
+    picture.kind = ShapeKind::Picture { fill: kition_slide_model::style::picture_fill(media) };
     Arc::make_mut(&mut p.slides[index]).shapes.push(picture);
 }
 
@@ -143,7 +142,10 @@ fn a_new_picture_reads_only_its_slide_and_its_media() {
     assert_eq!(b.model().slide_file.media.len(), media_before + 1);
     let picture = after[1].shapes.iter().find(|s| s.name == "Added picture").unwrap_or_else(|| panic!("the picture arrived"));
     let ShapeKind::Picture { fill } = &picture.kind else { panic!("a picture") };
-    assert_eq!(b.model().slide_file.media(fill.media).map(|m| m.data.as_slice()), Some([0x89, b'P', b'N', b'G', 9, 9, 9].as_slice()));
+    assert_eq!(
+        b.model().slide_file.media(kition_slide_model::style::picture_media(fill)).map(|m| m.data.as_slice()),
+        Some([0x89, b'P', b'N', b'G', 9, 9, 9].as_slice())
+    );
     assert_fresh(&b, &blobs);
 }
 

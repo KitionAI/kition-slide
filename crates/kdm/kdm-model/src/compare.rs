@@ -83,7 +83,7 @@ pub fn normalize(p: &SlideFile) -> SlideFile {
         }
         if let Some(Value::Array(fonts)) = map.get_mut("embeddedFonts") {
             for font in fonts {
-                if let Some(id) = font.get_mut(1) {
+                if let Some(id) = font.get_mut("media") {
                     remap(id, &media);
                 }
             }
@@ -189,13 +189,15 @@ struct Globals<'a> {
 impl Globals<'_> {
     fn refs(&self, value: &mut Value, scope: Option<&HashMap<u32, u32>>) {
         walk(value, scope.is_some(), &mut |kind, v| {
-            let Some(n) = v.as_u64().and_then(|n| u32::try_from(n).ok()) else { return Fix::Keep };
+            // A media id is a number, or its string form (a picture fill's, a kept relationship's).
+            let key = v.as_str().filter(|_| kind == Ref::Media).and_then(|s| s.parse::<u32>().ok());
+            let Some(n) = v.as_u64().and_then(|n| u32::try_from(n).ok()).or(key) else { return Fix::Keep };
             let map = match kind {
                 Ref::Media => Some(self.media),
                 Ref::Slide => Some(self.slides),
                 Ref::Shape => scope,
             };
-            map.and_then(|m| m.get(&n)).map_or(Fix::Keep, |k| Fix::Set(Value::from(*k)))
+            map.and_then(|m| m.get(&n)).map_or(Fix::Keep, |k| Fix::Set(if key.is_some() { Value::from(k.to_string()) } else { Value::from(*k) }))
         });
     }
 }
@@ -226,7 +228,7 @@ fn number_shapes(shapes: Option<&mut Value>, fresh: &mut dyn FnMut() -> u32) -> 
                 let k = *map.entry(n).or_insert_with(&mut *fresh);
                 *id = Value::from(k);
             }
-            if let Some(children) = shape.get_mut("kind").and_then(|k| k.get_mut("children")) {
+            if let Some(children) = shape.get_mut("children") {
                 rec(children, map, fresh, depth + 1);
             }
         }

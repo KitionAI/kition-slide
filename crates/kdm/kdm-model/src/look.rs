@@ -1,8 +1,11 @@
 //! A shape's members other than its frame, name, text and children as entries of its `look` map,
 //! one per member written only where it changed, so a draft and the document changing two different
 //! ones of one shape (its fill and its outline, a connector's end and its line) both keep theirs
-//! (`KitDrawing 1.0` DR14; data model 6.6, rule D4). An ink layer's strokes are entries of their
-//! own, so strokes a draft and the document draw on one slide both stay.
+//! (`KitDrawing 1.0` DR14; data model 6.6, rule D4). What a shape is (its `kind`) is a register of
+//! its own; the values its kind comes with are entries of their own beside the others (a picture's
+//! `picture`, a group's `child`, a connector's `start` and `end`, an object's `xml`…). An ink
+//! layer's strokes are entries of their own, so strokes a draft and the document draw on one slide
+//! both stay.
 
 use kition_kit::kdm::{ObjectId, Replica, Tx};
 use serde_json::{Map, Value};
@@ -45,11 +48,9 @@ pub(crate) fn of(replica: &Replica, object: &ObjectId) -> KdmResult<Value> {
         }
     }
     // An ink layer's strokes, in the order they were drawn (ties: by key).
-    if let Some(kind) = v.get_mut("kind").and_then(Value::as_object_mut)
-        && kind.get("type").and_then(Value::as_str) == Some("ink")
-    {
+    if !strokes.is_empty() {
         strokes.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-        kind.insert("strokes".into(), Value::Array(strokes.into_iter().map(|(_, _, s)| s).filter(|s| !s.is_null()).collect()));
+        v.insert("strokes".into(), Value::Array(strokes.into_iter().map(|(_, _, s)| s).filter(|s| !s.is_null()).collect()));
     }
     Ok(Value::Object(v))
 }
@@ -57,12 +58,7 @@ pub(crate) fn of(replica: &Replica, object: &ObjectId) -> KdmResult<Value> {
 /// `v` (a shape's members) without an ink layer's strokes, and those strokes.
 fn without_strokes(v: &Value) -> (Value, Option<Vec<Value>>) {
     let mut v = v.clone();
-    let strokes = v
-        .get_mut("kind")
-        .and_then(Value::as_object_mut)
-        .filter(|k| k.get("type").and_then(Value::as_str) == Some("ink"))
-        .and_then(|k| k.remove("strokes"))
-        .map(|s| s.as_array().cloned().unwrap_or_default());
+    let strokes = v.as_object_mut().and_then(|map| map.remove("strokes")).map(|s| s.as_array().cloned().unwrap_or_default());
     (v, strokes)
 }
 

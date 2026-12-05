@@ -1,7 +1,8 @@
 //! References to assets the host keeps (the kit asset standard; Kit UI protocol section 7k,
 //! `asset.put` and `asset.get`): a picture's, sound's, video's, embedded font's or kept package
-//! part's bytes (a `Media` object) are named
-//! `kition-asset:<sha256>` in the replica, never held in it. The bytes are the host's (the
+//! part's bytes (a `Media` object) are named by an asset reference
+//! (`{"asset":"kition-asset:<sha256>","mime":…,"name"?:…}`, kition-kdm's [`AssetRef`]) in the
+//! replica, never held in it. The bytes are the host's (the
 //! workspace's `.kition/objects/` on the person's machine, the object store on Kition One); the
 //! editor reads the ones the document needs through the host and hands them to the engine, which
 //! keeps them by hash for this session only (the session's blob store), and a change carries
@@ -73,23 +74,9 @@ pub(crate) fn recall(hash: &str) -> Option<Arc<[u8]>> {
     held().lock().ok()?.get(hash)?.get()
 }
 
-/// The prefix of a reference to an asset the host keeps.
-pub const ASSET_REF_PREFIX: &str = "kition-asset:";
-
-/// Whether `hash` is a SHA-256 as the host names assets: 64 lower-case hexadecimal characters.
-pub fn is_asset_hash(hash: &str) -> bool {
-    hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
-/// The reference that names the asset `hash`: `kition-asset:<hash>`.
-pub fn asset_ref(hash: &str) -> String {
-    format!("{ASSET_REF_PREFIX}{hash}")
-}
-
-/// The hash a reference names, when it names one.
-pub fn asset_hash_of(reference: &str) -> Option<&str> {
-    reference.strip_prefix(ASSET_REF_PREFIX).filter(|hash| is_asset_hash(hash))
-}
+/// The asset reference and its address helpers are kition-kdm's (`KitModel` M30): one form in
+/// every kit.
+pub use kition_kit::kdm::asset::{ASSET_REF_PREFIX, AssetRef, asset_hash_of, asset_ref, is_asset_hash};
 
 #[cfg(test)]
 mod tests {

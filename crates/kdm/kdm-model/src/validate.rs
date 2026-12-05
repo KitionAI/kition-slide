@@ -273,23 +273,14 @@ fn animation(tx: &mut Tx<'_>, animation: &ObjectId) -> KdmResult<bool> {
 /// objects.
 fn shape(tx: &mut Tx<'_>, shape: &ObjectId) -> KdmResult<bool> {
     let mut wrote = false;
-    let mut kind_value = crate::look::member(tx, shape, "kind")?;
-    let mut cleared = false;
-    if let Some(kind) = kind_value.as_object_mut()
-        && kind.get("type").and_then(Value::as_str) == Some("connector")
-    {
+    if tx.get(shape, "kind")?.as_str() == Some("connector") {
         for side in ["start", "end"] {
-            if let Some(end) = kind.get_mut(side)
-                && gone(tx, end.as_array().and_then(|pair| pair.first()))
-            {
-                *end = Value::Null;
-                cleared = true;
+            let end = crate::look::member(tx, shape, side)?;
+            if gone(tx, end.get("shape")) {
+                tx.map_delete(shape, "look", side)?;
+                wrote = true;
             }
         }
-    }
-    if cleared {
-        crate::look::set_member(tx, shape, "kind", kind_value)?;
-        wrote = true;
     }
     for field in ["table", "media", "body"] {
         let value = tx.get(shape, field)?;
@@ -335,7 +326,7 @@ fn root_fields(tx: &mut Tx<'_>, root: &ObjectId) -> KdmResult<bool> {
     let mut fonts = tx.get(root, "embeddedFonts")?;
     if let Some(items) = fonts.as_array_mut() {
         let before = items.len();
-        items.retain(|font| !gone(tx, font.get(1)));
+        items.retain(|font| !gone(tx, font.get("media")));
         if items.len() != before {
             tx.set(root, "embeddedFonts", fonts)?;
             wrote = true;

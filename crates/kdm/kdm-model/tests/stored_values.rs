@@ -1,0 +1,351 @@
+//! What a `.kslide`'s `content.json` holds of a slide's values (plan 2026-12-05-office-shared-types,
+//! step 2): colours, fills, lines, effects, geometry, styles, themes and asset references are
+//! kition-office-core's stored types and kition-kdm's asset reference, written as their pages
+//! say; the kit's own values follow `KitModel` M28 and M29 (no `null`, camelCase, points, degrees
+//! and fractions).
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::io::{Cursor, Read};
+use std::sync::Arc;
+
+use common::{shape, slide_file};
+use kdm_model::kslide;
+use kition_slide_model::anim::{Animation, Transition};
+use kition_slide_model::chart::{Chart, ChartType};
+use kition_slide_model::style::{
+    Color, Dash, DashPreset, Effects, Fill, Glow, Gradient, GradientStop, Line, LineCap, LineEnd, LineEndKind, LineEndSize, LineJoin, PatternFill,
+    Reflection, Shadow, accent_style, tx,
+};
+use kition_slide_model::table::Table;
+use kition_slide_model::text::{Run, RunProps, TextBody};
+use kition_slide_model::{
+    Background, Bookmark, ColorMap, InkStroke, MediaClip, PropValue, Rgb, Rgba, SchemeSlot, Section, ShapeKind, SlideFile, Xfrm, preset_with,
+};
+use serde_json::{Value, json};
+
+/// The `content.json` a `.kslide` of `p` holds.
+fn content(p: &SlideFile) -> Value {
+    let bytes = kslide::encode(p).unwrap_or_else(|error| panic!("save: {error}"));
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap_or_else(|error| panic!("zip: {error}"));
+    let mut entry = zip.by_name("content.json").unwrap_or_else(|error| panic!("content.json: {error}"));
+    let mut text = String::new();
+    entry.read_to_string(&mut text).unwrap_or_else(|error| panic!("read: {error}"));
+    serde_json::from_str(&text).unwrap_or_else(|error| panic!("json: {error}"))
+}
+
+/// The objects of `content` of type `ty`.
+fn objects<'a>(content: &'a Value, ty: &str) -> Vec<(&'a String, &'a Value)> {
+    content["objects"].as_object().map(|map| map.iter().filter(|(_, o)| o["$type"] == ty).collect()).unwrap_or_default()
+}
+
+fn object_named<'a>(content: &'a Value, ty: &str, name: &str) -> &'a Value {
+    objects(content, ty).into_iter().map(|(_, o)| o).find(|o| o["name"] == name).unwrap_or_else(|| panic!("no {ty} named {name}"))
+}
+
+/// A shape using every shared type the slides store.
+fn shared_shape(p: &mut SlideFile) -> kition_slide_model::Shape {
+    let mut s = shape(p, "Shared", 40.0);
+    s.geom = preset_with("roundRect", &[16667.0]);
+    s.fill = Some(Fill::Gradient(Gradient::linear(
+        vec![
+            GradientStop { pos: 0.0, color: Color::theme(SchemeSlot::Accent1).with(tx("lumMod", 0.75)) },
+            GradientStop { pos: 1.0, color: Color::rgb(Rgb(0xFF, 0xFF, 0xFF)).with_alpha(0.5) },
+        ],
+        90.0,
+    )));
+    s.line = Some(Line {
+        dash: Some(Dash::Preset(DashPreset::SysDot)),
+        cap: Some(LineCap::Round),
+        join: Some(LineJoin::Miter),
+        miter_limit: Some(8.0),
+        head: Some(LineEnd { kind: LineEndKind::Triangle, w: LineEndSize::Lg, ..Default::default() }),
+        ..Line::solid(Color::theme(SchemeSlot::Accent2), 1.5)
+    });
+    s.effects = Some(Effects {
+        shadow: Some(Shadow {
+            blur: 6.0,
+            distance: 3.0,
+            angle: 90.0,
+            rotate_with_shape: false,
+            ..Shadow::new(Color::rgb(Rgb(0, 0, 0)).with_alpha(0.4))
+        }),
+        inner_shadow: Some(Shadow { blur: 2.0, ..Shadow::new(Color::rgb(Rgb(0, 0, 0))) }),
+        glow: Some(Glow { color: Color::theme(SchemeSlot::Accent1).with_alpha(0.6), size: 5.0 }),
+        soft_edge: Some(2.5),
+        reflection: Some(Reflection { end_pos: 0.5, distance: 1.0, ..Default::default() }),
+        ..Default::default()
+    });
+    s.style = Some(accent_style(SchemeSlot::Accent1));
+    let mut body = TextBody::from_text("");
+    body.paragraphs[0].runs = vec![
+        Run::with("Red", RunProps { fill: Some(Fill::solid(Color::rgb(Rgb(0xC0, 0, 0)))), ..Default::default() }),
+        Run::with(
+            "Graded",
+            RunProps {
+                fill: Some(Fill::Gradient(Gradient::linear(
+                    vec![
+                        GradientStop { pos: 0.0, color: Color::theme(SchemeSlot::Accent1) },
+                        GradientStop { pos: 1.0, color: Color::theme(SchemeSlot::Accent2) },
+                    ],
+                    0.0,
+                ))),
+                ..Default::default()
+            },
+        ),
+    ];
+    s.text = Some(body);
+    s
+}
+
+#[test]
+fn a_shape_stores_the_shared_types_as_their_pages_write_them() {
+    let mut p = slide_file();
+    let s = shared_shape(&mut p);
+    Arc::make_mut(&mut p.slides[0]).shapes.push(s);
+    let content = content(&p);
+    let shape = object_named(&content, "Shape", "Shared");
+    // What the shape is: its register, in KitDrawing's words; its outline is its geometry.
+    assert_eq!(shape["kind"], json!("shape"));
+    let look = &shape["look"];
+    assert_eq!(look["geom"], json!({ "preset": "roundRect", "adjust": { "adj": 16667 } }));
+    assert_eq!(
+        look["fill"],
+        json!({ "gradient": { "angle": 90, "stops": [
+            { "pos": 0, "color": { "theme": "accent1", "mods": [["lumMod", 0.75]] } },
+            { "pos": 1, "color": { "rgb": "#FFFFFF", "alpha": 0.5 } }
+        ] } })
+    );
+    assert_eq!(
+        look["line"],
+        json!({ "color": { "theme": "accent2" }, "width": 1.5, "dash": "sysDot", "cap": "round", "join": "miter",
+                "head": { "kind": "triangle", "w": "lg" }, "miterLimit": 8 })
+    );
+    assert_eq!(
+        look["effects"],
+        json!({
+            "shadow": { "color": { "rgb": "#000000", "alpha": 0.4 }, "blur": 6, "distance": 3, "angle": 90, "rotateWithShape": false },
+            "innerShadow": { "color": { "rgb": "#000000" }, "blur": 2, "distance": 0, "angle": 0 },
+            "glow": { "color": { "theme": "accent1", "alpha": 0.6 }, "size": 5 },
+            "softEdge": 2.5,
+            "reflection": { "endPos": 0.5, "distance": 1 }
+        })
+    );
+    assert_eq!(
+        look["style"],
+        json!({
+            "lineRef": { "idx": 2, "color": { "theme": "accent1", "mods": [["shade", 0.5]] } },
+            "fillRef": { "idx": 1, "color": { "theme": "accent1" } },
+            "effectRef": { "idx": 0, "color": { "theme": "accent1" } },
+            "fontRef": { "idx": "minor", "color": { "theme": "lt1" } }
+        })
+    );
+    assert!(look.get("kind").is_none() && look.get("textBox").is_none(), "one place says what the shape is: {look}");
+
+    // A run's one colour is the mark `color`; any other paint the mark `fill`.
+    let body = shape["body"].as_str().unwrap_or_else(|| panic!("a text body"));
+    let paragraph_id = content["objects"][body]["paragraphs"][0].as_str().unwrap_or_else(|| panic!("a paragraph"));
+    let runs = content["objects"][paragraph_id]["text"].as_array().cloned().unwrap_or_default();
+    let red = runs.iter().find(|r| r["insert"] == "Red").unwrap_or_else(|| panic!("the red run: {runs:?}"));
+    assert_eq!(red["attributes"], json!({ "color": { "rgb": "#C00000" } }));
+    let graded = runs.iter().find(|r| r["insert"] == "Graded").unwrap_or_else(|| panic!("the graded run: {runs:?}"));
+    assert_eq!(
+        graded["attributes"],
+        json!({ "fill": { "gradient": { "angle": 0, "stops": [
+            { "pos": 0, "color": { "theme": "accent1" } }, { "pos": 1, "color": { "theme": "accent2" } }
+        ] } } })
+    );
+
+    // A picture names its media object; the media object names its bytes by an asset reference.
+    let picture = object_named(&content, "Shape", "Picture");
+    assert_eq!(picture["kind"], json!("picture"));
+    let media_id = picture["media"].as_str().unwrap_or_else(|| panic!("the picture's media"));
+    assert_eq!(picture["look"]["picture"], json!({ "media": media_id }));
+    let media = &content["objects"][media_id];
+    let hash = kition_kit::session::sha256_hex(&[0x89, b'P', b'N', b'G', 1, 2, 3, 4]);
+    assert_eq!(media["blob"]["asset"], json!(format!("kition-asset:{hash}")));
+    assert_eq!((&media["blob"]["mime"], &media["blob"]["name"]), (&json!("image/png"), &json!("image1.png")));
+    assert!(media.get("props").is_none_or(|props| props.get("contentType").is_none() && props.get("name").is_none()), "{media}");
+
+    // A connector's ends are entries of their own, each `{shape, site}`.
+    let connector = object_named(&content, "Shape", "Connector");
+    assert_eq!(connector["kind"], json!("connector"));
+    let a = objects(&content, "Shape").into_iter().find(|(_, o)| o["name"] == "A").map(|(id, _)| id.clone()).unwrap_or_default();
+    assert_eq!(connector["look"]["start"], json!({ "shape": a, "site": 1 }));
+
+    // The theme is kition-office-core's: its twelve colours by slot, its fonts, its style matrix.
+    let master = objects(&content, "Master").into_iter().map(|(_, o)| o).next().unwrap_or_else(|| panic!("a master"));
+    let theme = &master["theme"];
+    assert_eq!(theme["colors"]["accent1"], json!("#2E6FD8"));
+    assert_eq!(theme["fonts"]["major"], json!({ "latin": "Inter" }));
+    assert_eq!(theme["format"]["fills"][0], json!({ "color": { "theme": "phClr" } }));
+    assert_eq!(
+        theme["format"]["effects"][2],
+        json!({ "shadow": { "color": { "rgb": "#000000", "alpha": 0.4 }, "blur": 6, "distance": 3, "angle": 90, "align": "t", "rotateWithShape": false } })
+    );
+    assert!(master.get("colorMap").is_none(), "the default colour map is left out: {master}");
+}
+
+/// Every feature the slides store, so the scan below sees each value's form.
+fn every_feature() -> SlideFile {
+    let mut p = slide_file();
+    let shared = shared_shape(&mut p);
+    let mut pattern = shape(&mut p, "Pattern", 200.0);
+    pattern.fill = Some(Fill::Pattern(PatternFill {
+        preset: "dkDnDiag".into(),
+        fg: Color::theme(SchemeSlot::Accent1).with(tx("hueOff", 30.0)),
+        bg: Color::preset("white"),
+    }));
+    pattern.line = Some(Line::none());
+    let mut text_box = shape(&mut p, "Text box", 300.0);
+    text_box.text_box = true;
+    let mut highlighted = TextBody::from_text("");
+    highlighted.paragraphs[0].runs = vec![Run::with(
+        "Marked",
+        RunProps {
+            highlight: Some(Color::rgb(Rgb(0xFF, 0xFF, 0))),
+            underline: Some("sng".into()),
+            underline_color: Some(Color::theme(SchemeSlot::Accent3)),
+            outline: Some(Line::solid(Color::theme(SchemeSlot::Tx1), 0.5)),
+            shadow: Some(Shadow { blur: 1.0, ..Shadow::new(Color::rgb(Rgb(0, 0, 0))) }),
+            glow: Some(Glow { color: Color::theme(SchemeSlot::Accent4), size: 2.0 }),
+            ..Default::default()
+        },
+    )];
+    text_box.text = Some(highlighted);
+    let mut chart = shape(&mut p, "Chart", 400.0);
+    chart.text = None;
+    chart.kind = ShapeKind::Chart(Box::new(Chart::sample(ChartType::Column)));
+    let clip_media = p.add_media("clip.mp4", "video/mp4", b"\x00\x00\x00\x18ftypmp42".to_vec());
+    let mut clip = shape(&mut p, "Clip", 500.0);
+    clip.text = None;
+    clip.kind = ShapeKind::Media(MediaClip {
+        media: clip_media,
+        video: true,
+        volume: 1.0,
+        bookmarks: vec![Bookmark { name: "Start".into(), time_ms: 0 }],
+        ..Default::default()
+    });
+    let mut ink = shape(&mut p, "Ink", 600.0);
+    ink.text = None;
+    ink.kind = ShapeKind::Ink {
+        strokes: vec![InkStroke { points: vec![(1.0, 2.0, 0.5), (3.0, 4.0, 0.5)], color: Rgba::rgb(0, 0, 255), width: 2.0, highlighter: false }],
+    };
+    let mut group = shape(&mut p, "Group", 700.0);
+    group.text = None;
+    let member = shape(&mut p, "Member", 0.0);
+    group.kind = ShapeKind::Group { children: vec![member], child: Xfrm::new(0.0, 0.0, 100.0, 60.0) };
+    let mut table = shape(&mut p, "Bordered", 100.0);
+    table.text = None;
+    let mut grid = Table::new(2, 2, 200.0, 30.0);
+    if let Some(cell) = grid.cell_mut(0, 0) {
+        cell.fill = Some(Fill::solid(Color::theme(SchemeSlot::Accent5)));
+        cell.borders[3] = Some(Line::solid(Color::rgb(Rgb(0, 0, 0)), 1.0));
+        cell.margins = Some([7.2, 7.2, 3.6, 3.6]);
+    }
+    table.kind = ShapeKind::Table(grid);
+    {
+        let s = Arc::make_mut(&mut p.slides[0]);
+        s.shapes.extend([shared, pattern, text_box, chart, clip, ink, group, table]);
+        s.background = Some(Background::Fill { fill: Fill::solid(Color::theme(SchemeSlot::Bg2)) });
+        s.transition = Some(Transition { kind: "fade".into(), ..Default::default() });
+        let first = s.shapes[0].id;
+        s.animations.push(Animation { shape: first, color: Some(Color::theme(SchemeSlot::Accent6)), amount: Some(1.5), ..Default::default() });
+    }
+    let master = Arc::make_mut(&mut p.masters[0]);
+    master.color_map = ColorMap { bg1: SchemeSlot::Dk1, tx1: SchemeSlot::Lt1, ..ColorMap::default() };
+    p.props.title = "Every feature".into();
+    p.props.custom = BTreeMap::from([("Project".to_string(), PropValue::Text("Shared types".into()))]);
+    p.sections = vec![Section { name: "Intro".into(), slides: vec![p.slides[0].id], ..Default::default() }];
+    p
+}
+
+/// Maps whose keys are data (object ids, names, guide names, cells), not member names.
+const DATA_MAPS: &[&str] = &[
+    "objects",
+    "cells",
+    "slides",
+    "custom",
+    "adjust",
+    "warpAdjust",
+    "levels",
+    "look",
+    "parts",
+    "prompts",
+    "pointFills",
+    "points",
+    "pointMarkers",
+    "pointExplosion",
+    "pointLines",
+    "pointShadows",
+];
+
+/// What a later step replaces (plan step 5: the chart and shape-text types), allowed until then:
+/// a chart's missing data points are `null` in its value lists.
+fn allowed_null(path: &[String]) -> bool {
+    path.iter().any(|p| p == "parts") && path.last().is_some_and(|p| p.parse::<usize>().is_ok())
+}
+
+fn scan(v: &Value, path: &mut Vec<String>, found: &mut Vec<String>) {
+    match v {
+        Value::Null if !allowed_null(path) => found.push(format!("null at {}", path.join("."))),
+        Value::Object(map) => {
+            let data = path.last().is_some_and(|key| DATA_MAPS.contains(&key.as_str()));
+            for (key, child) in map {
+                let member = key.starts_with('$')
+                    || key.chars().next().is_some_and(|c| c.is_ascii_lowercase()) && key.chars().all(|c| c.is_ascii_alphanumeric());
+                if !data && !member {
+                    found.push(format!("member `{key}` at {} is not lower camel case", path.join(".")));
+                }
+                // An angle in 1/60,000 degree is far past a turn.
+                if matches!(key.as_str(), "angle" | "rot" | "fadeAngle" | "kx" | "ky") && child.as_f64().is_some_and(|a| a.abs() > 360.0) {
+                    found.push(format!("angle `{key}` {child} at {}", path.join(".")));
+                }
+                // An opacity in 1/1000 percent is far past 1.
+                if key == "alpha" && child.as_f64().is_some_and(|a| !(0.0..=1.0).contains(&a)) {
+                    found.push(format!("alpha {child} at {}", path.join(".")));
+                }
+                // A colour transform in DrawingML's units (75000) rather than a fraction or degrees.
+                if key == "mods"
+                    && let Some(mods) = child.as_array()
+                {
+                    for m in mods {
+                        let (name, amount) = (m[0].as_str().unwrap_or_default(), m.get(1).and_then(Value::as_f64));
+                        let limit = if matches!(name, "hue" | "hueOff") { 360.0 } else { 10.0 };
+                        if amount.is_some_and(|a| a.abs() > limit) {
+                            found.push(format!("transform {m} at {}", path.join(".")));
+                        }
+                    }
+                }
+                path.push(key.clone());
+                scan(child, path, found);
+                path.pop();
+            }
+        }
+        Value::Array(items) => {
+            for (i, item) in items.iter().enumerate() {
+                path.push(i.to_string());
+                scan(item, path, found);
+                path.pop();
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn a_presentation_using_every_feature_stores_no_null_no_snake_case_and_no_file_units() {
+    let content = content(&every_feature());
+    let mut found = Vec::new();
+    scan(&content, &mut Vec::new(), &mut found);
+    assert!(found.is_empty(), "values not in the stored form:\n{}", found.join("\n"));
+    // The document properties are `KitCommon` CM-P1's, in the root's `properties`.
+    let root = &content["objects"]["slide-file"];
+    assert_eq!(root["properties"], json!({ "title": "Every feature", "custom": { "Project": "Shared types" } }));
+    // A changed colour map is written as the entries that differ.
+    let master = objects(&content, "Master").into_iter().map(|(_, o)| o).next().unwrap_or_else(|| panic!("a master"));
+    assert_eq!(master["colorMap"], json!({ "bg1": "dk1", "tx1": "lt1" }));
+    let text_box = object_named(&content, "Shape", "Text box");
+    assert_eq!(text_box["kind"], json!("textBox"));
+}

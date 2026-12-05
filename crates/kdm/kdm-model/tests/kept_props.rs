@@ -16,7 +16,7 @@ use kdm_model::read_document;
 use kition_slide_model::chart::{Chart, ChartType};
 use kition_slide_model::text::{LevelStyle, RunProps};
 use kition_slide_model::theme::SystemColor;
-use kition_slide_model::{KeptRel, Master, Rgba, ShapeKind, SlideFile};
+use kition_slide_model::{KeptRel, Master, Rgb, SchemeSlot, ShapeKind, SlideFile};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -29,11 +29,11 @@ fn rich() -> SlideFile {
     p.pres_props = Some(r#"<p:presentationPr xmlns:p="urn:p"><p:prnPr frameSlides="1"/></p:presentationPr>"#.into());
     p.view_props = Some(r#"<p:viewPr xmlns:p="urn:p" lastView="sldSorterView"/>"#.into());
     let mut handout = Master { name: "Handout Master".into(), hf: Some(HF.into()), ..Default::default() };
-    handout.theme.system_colors = vec![SystemColor { slot: "dk1".into(), name: "windowText".into(), last: Rgba::BLACK }];
+    handout.theme.system_colors = vec![SystemColor { slot: SchemeSlot::Dk1, name: "windowText".into(), last: Rgb(0, 0, 0) }];
     p.handout_master = Some(Arc::new(handout));
     let style = p.add_media("style1.xml", "application/vnd.ms-office.chartstyle+xml", b"<cs:chartStyle/>".to_vec());
     let m = Arc::make_mut(&mut p.masters[0]);
-    m.theme.system_colors = vec![SystemColor { slot: "lt1".into(), name: "window".into(), last: Rgba::WHITE }];
+    m.theme.system_colors = vec![SystemColor { slot: SchemeSlot::Lt1, name: "window".into(), last: Rgb(255, 255, 255) }];
     m.hf = Some(HF.into());
     m.layouts[0].hf = Some(HF.into());
     let s = Arc::make_mut(&mut p.slides[0]);
@@ -45,7 +45,7 @@ fn rich() -> SlideFile {
     let b = s.shapes.iter_mut().find(|x| x.name == "B").unwrap_or_else(|| panic!("shape B"));
     b.text = None;
     let mut chart = Chart::sample(ChartType::Column);
-    chart.rels = vec![KeptRel { id: "rId1".into(), rel_type: "urn:rel/chartStyle".into(), media: style, rels: vec![] }];
+    chart.rels = vec![KeptRel { id: "rId1".into(), rel_type: "urn:rel/chartStyle".into(), media: style.key(), rels: vec![] }];
     b.kind = ShapeKind::Chart(Box::new(chart));
     p
 }
@@ -112,17 +112,12 @@ struct OldNamed {
     name: String,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct OldScheme {
-    colors: Vec<Value>,
-}
-
+/// A colour scheme is kition-office-core's: its twelve colours by slot (beside its `name`).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct OldTheme {
     name: String,
-    colors: OldScheme,
+    colors: serde_json::Map<String, Value>,
 }
 
 #[test]
@@ -150,5 +145,5 @@ fn a_0_4_reader_reads_registers_with_the_new_keys() {
     let theme = handout.get("theme").cloned().unwrap_or_else(|| panic!("theme"));
     assert!(theme.get("systemColors").is_some(), "{theme}");
     let old: OldTheme = serde_json::from_value(theme).unwrap_or_else(|error| panic!("old theme: {error}"));
-    assert_eq!(old.colors.colors.len(), 12, "{}", old.name);
+    assert_eq!(old.colors.keys().filter(|k| *k != "name").count(), 12, "{}", old.name);
 }

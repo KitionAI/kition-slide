@@ -11,6 +11,7 @@
         "props": { "kind": "json", "optional": true, "members": {
           "firstSlideNumber": { "minimum": 0, "maximum": 4294967295, "multipleOf": 1 }
         } },
+        "properties": { "kind": "json", "optional": true },
         "show": { "kind": "json", "optional": true },
         "headerFooter": { "kind": "json", "optional": true },
         "defaultTextStyle": { "kind": "json", "optional": true },
@@ -95,7 +96,7 @@
       "label": "name",
       "readOnlyWhen": { "field": "kind", "values": ["opaque"] },
       "fields": {
-        "kind": { "kind": "enum", "values": ["shape", "picture", "group", "connector", "table", "chart", "media", "ink", "opaque"], "optional": true, "sample": false },
+        "kind": { "kind": "enum", "values": ["shape", "textBox", "picture", "group", "connector", "table", "chart", "media", "ink", "opaque"], "optional": true, "sample": false },
         "name": { "kind": "string" },
         "xfrm": { "kind": "json", "optional": true, "members": {
           "x": { "minimum": -2147483647, "maximum": 2147483647 },
@@ -150,6 +151,7 @@
             "caps": { "expand": "after" },
             "spacing": { "expand": "after" },
             "kern": { "expand": "after" },
+            "color": { "expand": "after" },
             "fill": { "expand": "after" },
             "outline": { "expand": "after" },
             "highlight": { "expand": "after" },
@@ -204,7 +206,7 @@
     "Media": {
       "batchOps": { "*": { "direct": true } },
       "fields": {
-        "blob": { "kind": "string", "optional": true },
+        "blob": { "kind": "blob", "optional": true },
         "props": { "kind": "json", "optional": true }
       }
     },
