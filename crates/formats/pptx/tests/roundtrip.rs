@@ -2,13 +2,12 @@
 
 use std::sync::Arc;
 
-use kition_slide_color::{ColorTransform, Rgba, SchemeSlot};
+use kition_slide_color::{Rgb, Rgba, SchemeExt, SchemeSlot};
 use kition_slide_geom::Xfrm;
 use kition_slide_model::anim::{AnimClass, AnimStart, Animation, TextBuild, Transition};
 use kition_slide_model::chart::{Chart, ChartType};
 use kition_slide_model::style::{
-    ColorRef, Dash, Effects, Fill, Glow, Gradient, GradientShape, GradientStop, Line, LineEnd, PatternFill, PictureAdjust, PictureFill, PictureMode,
-    Shadow,
+    Color, Dash, Effects, Fill, Glow, Gradient, GradientStop, Line, LineEnd, PatternFill, PictureAdjust, PictureFill, PictureMode, Shadow,
 };
 use kition_slide_model::table::Table;
 use kition_slide_model::text::{
@@ -62,7 +61,7 @@ pub fn rich_slide_file() -> SlideFile {
                         "red italic",
                         RunProps {
                             italic: Some(true),
-                            fill: Some(Fill::solid(ColorRef::rgb(Rgba::rgb(255, 0, 0)))),
+                            fill: Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0)))),
                             underline: Some("sng".into()),
                             strike: Some(Strike::Single),
                             caps: Some(Caps::Small),
@@ -102,40 +101,45 @@ pub fn rich_slide_file() -> SlideFile {
     // Slide 2: shapes, fills, lines, effects, custom geometry, group, connector.
     let mut s = new_slide(&mut p, "Shapes");
     let mut a = shape(&mut p, "Gradient Star", 100.0, 120.0, 150.0, 150.0);
-    a.geom = Geom::Preset { name: "star5".into(), adj: vec![20000.0] };
+    a.geom = kition_slide_model::preset_with("star5", &[20000.0]);
     a.fill = Some(Fill::Gradient(Gradient {
         stops: vec![
-            GradientStop { pos: 0.0, color: ColorRef::scheme(SchemeSlot::Accent1) },
-            GradientStop { pos: 1.0, color: ColorRef::scheme(SchemeSlot::Accent2).with(ColorTransform::LumMod(75000)) },
+            GradientStop { pos: 0.0, color: Color::theme(SchemeSlot::Accent1) },
+            GradientStop { pos: 1.0, color: Color::theme(SchemeSlot::Accent2).with(kition_slide_color::transform("lumMod", 0.75)) },
         ],
-        shape: GradientShape::Linear { angle: 45.0, scaled: false },
+        angle: 45.0,
+        path: None,
+        focus: kition_slide_model::style::CENTRE,
+        scaled: false,
         tile_rect: None,
         rotate_with_shape: true,
     }));
-    a.line = Some(Line { width: Some(3.0), dash: Some(Dash::Preset { name: "dash".into() }), ..Line::solid(ColorRef::rgb(Rgba::rgb(0, 0, 0)), 3.0) });
+    a.line = Some(Line {
+        width: Some(3.0),
+        dash: Some(Dash::Preset(kition_slide_model::style::DashPreset::parse("dash").unwrap_or_default())),
+        ..Line::solid(Color::from(Rgba::rgb(0, 0, 0)), 3.0)
+    });
     a.effects = Some(Effects {
-        outer_shadow: Some(Shadow {
-            color: ColorRef::rgb(Rgba::BLACK).with(ColorTransform::Alpha(40000)),
+        shadow: Some(Shadow {
+            color: Color::from(Rgba::BLACK).with_alpha(0.4),
             blur: 6.0,
-            dist: 3.0,
-            dir: 90.0,
-            inner: false,
+            distance: 3.0,
+            angle: 90.0,
             sx: 1.0,
             sy: 1.0,
             kx: 0.0,
             ky: 0.0,
-            align: "b".into(),
+            align: Some(kition_slide_model::style::RectAlign::B),
             rotate_with_shape: false,
         }),
-        glow: Some(Glow { color: ColorRef::scheme(SchemeSlot::Accent6), radius: 8.0 }),
+        glow: Some(Glow { color: Color::theme(SchemeSlot::Accent6), size: 8.0 }),
         soft_edge: Some(2.0),
         ..Default::default()
     });
     a.xfrm = Some(Xfrm { rot: 30.0, flip_h: true, ..Xfrm::new(100.0, 120.0, 150.0, 150.0) });
     let mut b = shape(&mut p, "Pattern Box", 300.0, 120.0, 120.0, 80.0);
-    b.geom = Geom::Preset { name: "roundRect".into(), adj: vec![30000.0] };
-    b.fill =
-        Some(Fill::Pattern(PatternFill { preset: "dkDnDiag".into(), fg: ColorRef::scheme(SchemeSlot::Accent3), bg: ColorRef::rgb(Rgba::WHITE) }));
+    b.geom = kition_slide_model::preset_with("roundRect", &[30000.0]);
+    b.fill = Some(Fill::Pattern(PatternFill { preset: "dkDnDiag".into(), fg: Color::theme(SchemeSlot::Accent3), bg: Color::from(Rgba::WHITE) }));
     b.text = Some(TextBody {
         body: BodyProps { anchor: Some(Anchor::Bottom), inset_l: Some(10.0), wrap: Some(false), autofit: Some(AutoFit::Shape), ..Default::default() },
         paragraphs: vec![Paragraph {
@@ -155,27 +159,31 @@ pub fn rich_slide_file() -> SlideFile {
     b.click = Some(Hyperlink { action: Action::NextSlide, tooltip: String::new(), highlight_click: true });
     let mut c = shape(&mut p, "Freeform", 450.0, 120.0, 100.0, 100.0);
     c.geom = Geom::Custom {
-        paths: vec![CustomPath {
-            w: 100000.0,
-            h: 100000.0,
-            d: "M 0 0 L 100000 0 L 50000 100000 Z".into(),
-            fill: kition_slide_geom::preset::FillMode::Norm,
-            stroke: true,
-        }],
+        paths: vec![CustomPath::with_fill_mode(
+            100000.0,
+            100000.0,
+            "M 0 0 L 100000 0 L 50000 100000 Z",
+            kition_slide_geom::preset::FillMode::Norm,
+            true,
+        )],
         source: None,
     };
-    c.fill = Some(Fill::solid(ColorRef::scheme(SchemeSlot::Accent4)));
+    c.fill = Some(Fill::solid(Color::theme(SchemeSlot::Accent4)));
     let child1 = Shape { geom: Geom::preset("ellipse"), ..shape(&mut p, "Child 1", 0.0, 0.0, 50.0, 50.0) };
     let child2 = Shape { geom: Geom::preset("rect"), ..shape(&mut p, "Child 2", 60.0, 0.0, 50.0, 50.0) };
     let (c1, c2) = (child1.id, child2.id);
     let mut g = shape(&mut p, "Group", 600.0, 120.0, 220.0, 100.0);
     g.kind = ShapeKind::Group { children: vec![child1, child2], child: Xfrm::new(0.0, 0.0, 110.0, 50.0) };
     let mut cx = shape(&mut p, "Connector", 600.0, 300.0, 200.0, 0.0);
-    cx.kind = ShapeKind::Connector { start: Some((c1, 2)), end: Some((c2, 0)) };
+    cx.kind = ShapeKind::Connector { start: Some(kition_slide_model::Connection::new(c1, 2)), end: Some(kition_slide_model::Connection::new(c2, 0)) };
     cx.geom = Geom::preset("straightConnector1");
     cx.line = Some(Line {
-        tail: Some(LineEnd { kind: "triangle".into(), w: "med".into(), len: "lg".into() }),
-        ..Line::solid(ColorRef::scheme(SchemeSlot::Tx1), 2.0)
+        tail: Some(LineEnd {
+            kind: kition_slide_model::style::LineEndKind::Triangle,
+            w: kition_slide_model::style::LineEndSize::Med,
+            len: kition_slide_model::style::LineEndSize::Lg,
+        }),
+        ..Line::solid(Color::theme(SchemeSlot::Tx1), 2.0)
     });
     let mut tb = shape(&mut p, "Text Box", 100.0, 400.0, 300.0, 40.0);
     tb.text_box = true;
@@ -184,7 +192,7 @@ pub fn rich_slide_file() -> SlideFile {
     let mut bgs = shape(&mut p, "Uses background", 450.0, 400.0, 60.0, 60.0);
     bgs.fill = Some(Fill::Background);
     s.shapes.extend([a, b, c, g, cx, tb, bgs]);
-    s.background = Some(Background::Fill { fill: Fill::solid(ColorRef::rgb(Rgba::rgb(250, 248, 240))) });
+    s.background = Some(Background::Fill { fill: Fill::solid(Color::from(Rgba::rgb(250, 248, 240))) });
     s.transition = Some(Transition { kind: "morph".into(), option: "words".into(), duration_ms: 2000, ..Default::default() });
     let ids: Vec<ShapeId> = s.shapes.iter().map(|x| x.id).collect();
     s.animations = vec![
@@ -226,21 +234,25 @@ pub fn rich_slide_file() -> SlideFile {
     let mut pic = shape(&mut p, "Picture", 100.0, 120.0, 200.0, 150.0);
     pic.kind = ShapeKind::Picture {
         fill: PictureFill {
-            media: img,
             rotate_with_shape: false,
             crop: [0.1, 0.05, 0.2, 0.0],
             mode: PictureMode::Stretch { fill_rect: [0.0; 4] },
-            alpha: Some(0.5),
-            adjust: PictureAdjust { brightness: 0.2, contrast: -0.1, grayscale: true, ..Default::default() },
-            ..Default::default()
+            adjust: PictureAdjust { brightness: 0.2, contrast: -0.1, grayscale: true, alpha: 0.5, ..Default::default() },
+            ..kition_slide_model::style::picture_fill(img)
         },
     };
     let mut tiled = shape(&mut p, "Tiled", 350.0, 120.0, 200.0, 150.0);
-    tiled.fill = Some(Fill::Picture(PictureFill {
-        media: img2,
-        mode: PictureMode::Tile { tx: 0.0, ty: 0.0, sx: 0.5, sy: 0.5, flip: "none".into(), align: "tl".into() },
-        ..Default::default()
-    }));
+    tiled.fill = Some(Fill::Picture(Box::new(PictureFill {
+        mode: PictureMode::Tile {
+            tx: 0.0,
+            ty: 0.0,
+            sx: 0.5,
+            sy: 0.5,
+            flip: kition_slide_model::style::tile_flip("none"),
+            align: kition_slide_model::style::RectAlign::Tl,
+        },
+        ..kition_slide_model::style::picture_fill(img2)
+    })));
     let mut vid = shape(&mut p, "Video", 600.0, 120.0, 240.0, 135.0);
     vid.kind = ShapeKind::Media(MediaClip {
         media: video,
@@ -278,10 +290,10 @@ pub fn rich_slide_file() -> SlideFile {
     t.merge(1, 0, 2, 1);
     t.style = "light2-accent3".into();
     if let Some(cell) = t.cell_mut(0, 2) {
-        cell.fill = Some(Fill::solid(ColorRef::rgb(Rgba::rgb(255, 255, 0))));
+        cell.fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 255, 0))));
         cell.margins = Some([5.0, 5.0, 2.0, 2.0]);
         cell.anchor = Some(Anchor::Middle);
-        cell.borders[3] = Some(Line::solid(ColorRef::rgb(Rgba::BLACK), 2.0));
+        cell.borders[3] = Some(Line::solid(Color::from(Rgba::BLACK), 2.0));
     }
     let mut ts = shape(&mut p, "Table 1", 100.0, 120.0, 450.0, 90.0);
     ts.kind = ShapeKind::Table(t);
@@ -412,7 +424,7 @@ fn slide_file_level_round_trip() {
     // Themes and layouts.
     assert_eq!(q.masters.len(), 1);
     let (pm, qm) = (&p.masters[0], &q.masters[0]);
-    assert_eq!(qm.theme.colors.colors, pm.theme.colors.colors);
+    assert_eq!(qm.theme.colors.colors(), pm.theme.colors.colors());
     assert_eq!(qm.theme.fonts.major.latin, pm.theme.fonts.major.latin);
     assert_eq!(qm.layouts.len(), pm.layouts.len());
     for (a, b) in pm.layouts.iter().zip(qm.layouts.iter()) {
@@ -467,7 +479,11 @@ fn shapes_fills_lines_effects_round_trip() {
     assert!(matches!(&g.kind, ShapeKind::Group { children, child } if children.len() == 2 && child.w == 110.0));
     let c = by_name(&q.slides[1], "Connector");
     let (c1, c2) = (by_name(&q.slides[1], "Child 1").id, by_name(&q.slides[1], "Child 2").id);
-    assert!(matches!(c.kind, ShapeKind::Connector { start: Some((s, 2)), end: Some((e, 0)) } if s == c1 && e == c2), "{:?}", c.kind);
+    assert!(
+        matches!(c.kind, ShapeKind::Connector { start: Some(s), end: Some(e) } if (s.shape, s.site, e.shape, e.site) == (c1, 2, c2, 0)),
+        "{:?}",
+        c.kind
+    );
     assert_eq!(c.line, by_name(&p.slides[1], "Connector").line);
     // Ids are kept.
     assert_eq!(by_name(&q.slides[1], "Group").id, by_name(&p.slides[1], "Group").id);
@@ -481,9 +497,10 @@ fn pictures_media_and_ink_round_trip() {
     let (ShapeKind::Picture { fill: fa }, ShapeKind::Picture { fill: fb }) = (&a.kind, &b.kind) else { panic!("not pictures") };
     assert!(!fa.rotate_with_shape && !fb.rotate_with_shape);
     assert_eq!(fa.crop, fb.crop);
-    assert_eq!(fa.alpha, fb.alpha);
+    assert_eq!(fa.adjust.alpha, fb.adjust.alpha);
     assert_eq!(fa.adjust, fb.adjust);
-    assert_eq!(p.media(fa.media).map(|m| m.data.clone()), q.media(fb.media).map(|m| m.data.clone()));
+    let media = kition_slide_model::style::picture_media;
+    assert_eq!(p.media(media(fa)).map(|m| m.data.clone()), q.media(media(fb)).map(|m| m.data.clone()));
     let t = by_name(&q.slides[2], "Tiled");
     assert!(matches!(&t.fill, Some(Fill::Picture(pf)) if matches!(pf.mode, PictureMode::Tile { sx, .. } if sx == 0.5)));
     let v = by_name(&q.slides[2], "Video");
@@ -786,9 +803,9 @@ fn a_notes_master_keeps_its_own_content_without_notes() {
         name: "Notes Master".into(),
         theme,
         shapes: vec![header],
-        background: Some(Background::Fill { fill: Fill::solid(ColorRef::rgb(Rgba::rgb(250, 240, 230))) }),
+        background: Some(Background::Fill { fill: Fill::solid(Color::from(Rgba::rgb(250, 240, 230))) }),
         body_style: style.clone(),
-        color_map: vec![("bg1".into(), "dk1".into()), ("tx1".into(), "lt1".into())],
+        color_map: kition_slide_model::ColorMap { bg1: SchemeSlot::Dk1, tx1: SchemeSlot::Lt1, ..Default::default() },
         ..Default::default()
     }));
     let q = round(&p);
@@ -796,9 +813,9 @@ fn a_notes_master_keeps_its_own_content_without_notes() {
     assert_eq!(m.theme.name, "Notes theme");
     assert_eq!(m.shapes.len(), 1);
     assert_eq!(m.shapes[0].text.as_ref().map(TextBody::text).as_deref(), Some("Quarterly review"));
-    assert_eq!(m.background, Some(Background::Fill { fill: Fill::solid(ColorRef::rgb(Rgba::rgb(250, 240, 230))) }));
+    assert_eq!(m.background, Some(Background::Fill { fill: Fill::solid(Color::from(Rgba::rgb(250, 240, 230))) }));
     assert_eq!(m.body_style.level(0).and_then(|l| l.run.size), Some(14.0));
-    assert!(m.color_map.contains(&("bg1".into(), "dk1".into())));
+    assert_eq!(m.color_map.bg1, SchemeSlot::Dk1);
 }
 
 #[test]
@@ -826,13 +843,16 @@ fn line_pen_alignment_and_miter_limit_round_trip() {
     sh.line = Some(Line {
         join: Some(kition_slide_model::style::LineJoin::Miter),
         miter_limit: Some(8.0),
-        pen_align: Some("in".into()),
-        ..Line::solid(ColorRef::scheme(SchemeSlot::Accent1), 2.0)
+        pen_align: Some(kition_slide_model::style::PenAlign::In),
+        ..Line::solid(Color::theme(SchemeSlot::Accent1), 2.0)
     });
     Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
     let q = round(&p);
     let line = by_name(&q.slides[0], "Outlined").line.clone().expect("line");
-    assert_eq!((line.join, line.miter_limit, line.pen_align.as_deref()), (Some(kition_slide_model::style::LineJoin::Miter), Some(8.0), Some("in")));
+    assert_eq!(
+        (line.join, line.miter_limit, line.pen_align),
+        (Some(kition_slide_model::style::LineJoin::Miter), Some(8.0), Some(kition_slide_model::style::PenAlign::In))
+    );
 }
 
 /// `bytes` with `from` replaced by `to` in every XML part.
@@ -905,8 +925,8 @@ fn ole_slide_file() -> (SlideFile, Vec<u8>, Vec<u8>) {
         preview_adjust: None,
         label: "Equation.Test".into(),
         rels: vec![
-            kition_slide_model::KeptRel { id: "rId1".into(), rel_type: RT_OLE.into(), media: ole, rels: vec![] },
-            kition_slide_model::KeptRel { id: "rId2".into(), rel_type: RT_IMAGE.into(), media: img, rels: vec![] },
+            kition_slide_model::KeptRel { id: "rId1".into(), rel_type: RT_OLE.into(), media: ole.key(), rels: vec![] },
+            kition_slide_model::KeptRel { id: "rId2".into(), rel_type: RT_IMAGE.into(), media: img.key(), rels: vec![] },
         ],
     };
     Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
@@ -931,7 +951,7 @@ fn an_ole_object_keeps_its_embedding_and_preview() {
     assert_eq!(xml.matches("r:id=\"rId1\"").count() + xml.matches("r:embed=\"rId2\"").count(), 2, "{xml}");
     let data = |id| q.media(id).map(|m| m.data.as_ref().clone()).unwrap_or_default();
     assert_eq!(
-        rels.iter().map(|r| (r.id.as_str(), r.rel_type.as_str(), data(r.media))).collect::<Vec<_>>(),
+        rels.iter().map(|r| (r.id.as_str(), r.rel_type.as_str(), data(kition_slide_model::style::rel_media(r)))).collect::<Vec<_>>(),
         [("rId1", RT_OLE, bin.clone()), ("rId2", RT_IMAGE, pic.clone())]
     );
     assert_eq!(preview.map(data), Some(pic));
@@ -1021,8 +1041,10 @@ fn tag_lists_round_trip_on_every_owner() {
 fn custom_geometry_keeps_its_guides_until_its_paths_change() {
     let mut p = SlideFile::default();
     let mut sh = shape(&mut p, "Freeform", 10.0, 10.0, 100.0, 50.0);
-    sh.geom =
-        Geom::Custom { paths: vec![CustomPath { w: 200.0, h: 100.0, d: "M 0 0 L 200 0 L 100 100 Z".into(), ..Default::default() }], source: None };
+    sh.geom = Geom::Custom {
+        paths: vec![CustomPath::with_fill_mode(200.0, 100.0, "M 0 0 L 200 0 L 100 100 Z", kition_slide_geom::preset::FillMode::Norm, true)],
+        source: None,
+    };
     Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
     let plain = kition_slide_pptx::export(&p).expect("export");
     // Give it a guide, a connection site and a text box, as a file would.
@@ -1266,7 +1288,7 @@ fn custom_properties_theme_extensions_and_user_drawn_layouts_are_kept() {
         z.finish().expect("finish").into_inner()
     };
     let q = kition_slide_pptx::import(&bytes).expect("import");
-    assert_eq!(q.props.custom_xml.as_deref(), Some(custom));
+    assert_eq!(q.custom_props.as_deref(), Some(custom));
     assert!(q.masters[0].layouts.iter().all(|l| l.user_drawn));
     let out = kition_slide_pptx::export(&q).expect("export");
     assert_eq!(part_text(&out, "docProps/custom.xml"), custom);
@@ -1315,7 +1337,7 @@ fn theme_system_colours_stay_system_colours_until_changed() {
     let bytes = patch_package(&bytes, &format!("<a:lt1>{lt1}</a:lt1>"), r#"<a:lt1><a:sysClr val="window" lastClr="FAFAFA"/></a:lt1>"#);
     let q = kition_slide_pptx::import(&bytes).expect("import");
     let t = &q.masters[0].theme;
-    assert_eq!(t.colors.get(SchemeSlot::Dk1), Rgba::rgb(0x10, 0x10, 0x10), "the colour it had resolves the slot");
+    assert_eq!(t.colors.get(SchemeSlot::Dk1), Some(Rgb(0x10, 0x10, 0x10)), "the colour it had resolves the slot");
     assert_eq!(t.system_colors.len(), 2);
     let out = part_text(&kition_slide_pptx::export(&q).expect("export"), "ppt/theme/theme1.xml");
     assert!(out.contains(r#"<a:dk1><a:sysClr val="windowText" lastClr="101010"/></a:dk1>"#), "{out}");
@@ -1323,7 +1345,7 @@ fn theme_system_colours_stay_system_colours_until_changed() {
     assert_eq!(round(&q).masters[0].theme, q.masters[0].theme);
     // A slot changed in Kition is written as its new colour; the other stays a system colour.
     let mut r = q.clone();
-    Arc::make_mut(&mut r.masters[0]).theme.colors.set(SchemeSlot::Dk1, Rgba::rgb(0x20, 0x30, 0x40));
+    Arc::make_mut(&mut r.masters[0]).theme.colors.set(SchemeSlot::Dk1, Rgb(0x20, 0x30, 0x40));
     let out = part_text(&kition_slide_pptx::export(&r).expect("export"), "ppt/theme/theme1.xml");
     assert!(out.contains(r#"<a:dk1><a:srgbClr val="203040"/></a:dk1>"#), "{out}");
     assert!(out.contains(r#"<a:sysClr val="window" lastClr="FAFAFA"/>"#), "{out}");
@@ -1341,7 +1363,7 @@ fn a_handout_master_round_trips_with_its_theme_and_switches() {
         name: "Handout Master".into(),
         theme,
         shapes: vec![header],
-        color_map: vec![("bg1".into(), "lt1".into()), ("tx1".into(), "dk1".into())],
+        color_map: kition_slide_model::ColorMap::default(),
         hf: Some(r#"<p:hf xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" sldNum="0" hdr="0"/>"#.into()),
         ..Default::default()
     }));
@@ -1594,15 +1616,14 @@ fn blip_extensions_and_embedded_fonts_survive() {
     let ext = r#"<a:extLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rId1"/></a:ext></a:extLst>"#;
     pic.kind = ShapeKind::Picture {
         fill: PictureFill {
-            media: img,
             ext: Some(ext.into()),
             ext_rels: vec![kition_slide_model::KeptRel {
                 id: "rId1".into(),
                 rel_type: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image".into(),
-                media: svg,
+                media: svg.key(),
                 rels: vec![],
             }],
-            ..Default::default()
+            ..kition_slide_model::style::picture_fill(img)
         },
     };
     s.shapes.push(pic);
@@ -1613,7 +1634,7 @@ fn blip_extensions_and_embedded_fonts_survive() {
     p.embedded_font_rels = vec![kition_slide_model::KeptRel {
         id: "rId1".into(),
         rel_type: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/font".into(),
-        media: font,
+        media: font.key(),
         rels: vec![],
     }];
     let bytes = kition_slide_pptx::export(&p).expect("export");
@@ -1626,10 +1647,13 @@ fn blip_extensions_and_embedded_fonts_survive() {
     let back = kition_slide_pptx::import(&bytes).expect("import");
     let ShapeKind::Picture { fill } = &by_name(&back.slides[0], "Vector").kind else { panic!("not a picture") };
     assert!(fill.ext.as_deref().is_some_and(|x| x.contains("svgBlip")));
-    let kept = back.media(fill.ext_rels[0].media).expect("svg media");
+    let kept = back.media(kition_slide_model::style::rel_media(&fill.ext_rels[0])).expect("svg media");
     assert_eq!(kept.data.as_slice(), b"<svg xmlns='http://www.w3.org/2000/svg'/>");
     assert!(back.embedded_font_list.as_deref().is_some_and(|x| x.contains("Kept")));
-    assert_eq!(back.media(back.embedded_font_rels[0].media).map(|m| m.data.as_slice().to_vec()), Some(b"not-a-real-font".to_vec()));
+    assert_eq!(
+        back.media(kition_slide_model::style::rel_media(&back.embedded_font_rels[0])).map(|m| m.data.as_slice().to_vec()),
+        Some(b"not-a-real-font".to_vec())
+    );
 }
 
 /// A smart graphic group's kept diagram is written back while the group is as read, with its data
@@ -1668,7 +1692,12 @@ fn kept_smart_graphic_is_written_back_until_edited() {
         "application/vnd.ms-office.drawingml.diagramDrawing+xml",
         "<dsp:drawing xmlns:dsp=\"http://schemas.microsoft.com/office/drawing/2008/diagram\"><dsp:spTree/></dsp:drawing>",
     );
-    let rel = |id: &str, ty: &str, media| KeptRel { id: id.into(), rel_type: format!("{RT}{ty}"), media, rels: vec![] };
+    let rel = |id: &str, ty: &str, media: kition_slide_model::MediaId| KeptRel {
+        id: id.into(),
+        rel_type: format!("{RT}{ty}"),
+        media: media.key(),
+        rels: vec![],
+    };
     let frame = r#"<p:graphicFrame xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:nvGraphicFramePr><p:cNvPr id="4" name="Diagram 1"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:relIds xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" r:dm="rId1" r:lo="rId2" r:qs="rId3" r:cs="rId4"/></a:graphicData></a:graphic></p:graphicFrame>"#;
     let mut box1 = shape(&mut p, "Box", 0.0, 0.0, 50.0, 20.0);
     box1.text = Some(TextBody::from_text("Kept"));
@@ -1685,7 +1714,7 @@ fn kept_smart_graphic_is_written_back_until_edited() {
         drawing: Some(KeptRel {
             id: String::new(),
             rel_type: "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing".into(),
-            media: drawing,
+            media: drawing.key(),
             rels: vec![],
         }),
         drawing_ref: "rId9".into(),
@@ -1731,7 +1760,10 @@ fn picture_bilevel_thresholds_survive_regeneration_including_zero() {
         let media = p.add_media("threshold.png", "image/png", png(2, 2, [20, 40, 180]));
         let mut picture = shape(&mut p, "Threshold", 10.0, 10.0, 40.0, 40.0);
         picture.kind = ShapeKind::Picture {
-            fill: PictureFill { media, adjust: PictureAdjust { bi_level: Some(threshold), ..Default::default() }, ..Default::default() },
+            fill: PictureFill {
+                adjust: PictureAdjust { bi_level: Some(threshold), ..Default::default() },
+                ..kition_slide_model::style::picture_fill(media)
+            },
         };
         Arc::make_mut(&mut p.slides[0]).shapes = vec![picture];
         let bytes = kition_slide_pptx::export(&p).unwrap();
@@ -1740,7 +1772,7 @@ fn picture_bilevel_thresholds_survive_regeneration_including_zero() {
         let restored = kition_slide_pptx::import(&bytes).unwrap();
         let ShapeKind::Picture { fill } = &restored.slides[0].shapes[0].kind else { panic!("expected picture") };
         assert_eq!(fill.adjust.bi_level, Some(threshold));
-        assert_eq!(restored.media(fill.media).unwrap().data.as_slice(), p.media(media).unwrap().data.as_slice());
+        assert_eq!(restored.media(kition_slide_model::style::picture_media(fill)).unwrap().data.as_slice(), p.media(media).unwrap().data.as_slice());
     }
 }
 
@@ -1750,8 +1782,11 @@ fn gradient_tile_rectangles_survive_regeneration_including_outsets() {
         let mut p = SlideFile::default();
         let mut sh = shape(&mut p, "Expanded gradient", 20.0, 30.0, 100.0, 80.0);
         let fill = Gradient {
-            stops: vec![GradientStop { pos: 0.0, color: ColorRef::rgb(Rgba::BLACK) }, GradientStop { pos: 1.0, color: ColorRef::rgb(Rgba::WHITE) }],
-            shape: GradientShape::Path { path: "circle".into(), focus: [0.5; 4] },
+            stops: vec![GradientStop { pos: 0.0, color: Color::from(Rgba::BLACK) }, GradientStop { pos: 1.0, color: Color::from(Rgba::WHITE) }],
+            angle: 0.0,
+            path: kition_slide_model::style::GradientPath::parse("circle"),
+            focus: [0.5; 4],
+            scaled: false,
             tile_rect: Some(offsets),
             rotate_with_shape: false,
         };
@@ -1853,7 +1888,12 @@ fn smart_graphic_placeholder_nodes_keep_their_prompts() {
         "<dgm:colorsDef xmlns:dgm=\"http://schemas.openxmlformats.org/drawingml/2006/diagram\"/>",
     );
     let drawing = part(&mut p, "drawing1.xml", "application/vnd.ms-office.drawingml.diagramDrawing+xml", drawing_xml);
-    let rel = |id: &str, ty: &str, media| KeptRel { id: id.into(), rel_type: format!("{RT}{ty}"), media, rels: vec![] };
+    let rel = |id: &str, ty: &str, media: kition_slide_model::MediaId| KeptRel {
+        id: id.into(),
+        rel_type: format!("{RT}{ty}"),
+        media: media.key(),
+        rels: vec![],
+    };
     let frame = r#"<p:graphicFrame xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:nvGraphicFramePr><p:cNvPr id="4" name="Diagram 1"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:relIds xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" r:dm="rId1" r:lo="rId2" r:qs="rId3" r:cs="rId4"/></a:graphicData></a:graphic></p:graphicFrame>"#;
     let children = vec![shape(&mut p, "Node", 0.0, 0.0, 100.0, 50.0)];
     let mut g = shape(&mut p, "Diagram 1", 0.0, 0.0, 100.0, 50.0);
@@ -1868,7 +1908,7 @@ fn smart_graphic_placeholder_nodes_keep_their_prompts() {
         drawing: Some(KeptRel {
             id: String::new(),
             rel_type: "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing".into(),
-            media: drawing,
+            media: drawing.key(),
             rels: vec![],
         }),
         drawing_ref: "rId9".into(),

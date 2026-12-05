@@ -238,14 +238,18 @@ impl Exp<'_> {
         if !ty.starts_with("http") || ty.ends_with("/slide") || ty.ends_with("/slideLayout") {
             return None;
         }
-        let m = self.p.media(r.media)?;
+        let m = self.p.media(kition_slide_model::style::rel_media(r))?;
         if m.data.is_empty() {
             let link = m.link.clone()?;
             return Some(o.rels.add(ty, &link, true));
         }
         // Images (an SVG original, an HD Photo layer) go to ppt/media.
         let image = ty.ends_with("/image") || ty.ends_with("/hdphoto");
-        let part = if image { self.media_part(r.media)? } else { self.embedded_part(r.media, ty)? };
+        let part = if image {
+            self.media_part(kition_slide_model::style::rel_media(r))?
+        } else {
+            self.embedded_part(kition_slide_model::style::rel_media(r), ty)?
+        };
         self.part_rels(&part, &r.rels);
         Some(o.rels.add(ty, &opc::relative(&o.name, &part), false))
     }
@@ -256,7 +260,7 @@ impl Exp<'_> {
         }
         let mut out = RelsOut::default();
         for r in rels {
-            let Some(m) = self.p.media(r.media) else { continue };
+            let Some(m) = self.p.media(kition_slide_model::style::rel_media(r)) else { continue };
             if m.data.is_empty() {
                 if let Some(link) = m.link.clone() {
                     out.items.push((r.id.clone(), r.rel_type.clone(), link, true));
@@ -264,7 +268,11 @@ impl Exp<'_> {
                 continue;
             }
             let ty = r.rel_type.as_str();
-            let target = if ty.ends_with("/image") || ty.ends_with("/hdphoto") { self.media_part(r.media) } else { self.embedded_part(r.media, ty) };
+            let target = if ty.ends_with("/image") || ty.ends_with("/hdphoto") {
+                self.media_part(kition_slide_model::style::rel_media(r))
+            } else {
+                self.embedded_part(kition_slide_model::style::rel_media(r), ty)
+            };
             if let Some(target) = target {
                 out.items.push((r.id.clone(), r.rel_type.clone(), opc::relative(part, &target), false));
             }
@@ -274,7 +282,7 @@ impl Exp<'_> {
     /// [`Self::kept_rel`] for a diagram data part, whose bytes name its drawing by the
     /// relationship id `old` of the slide it was read from: written naming it `new`, its id here.
     pub fn kept_diagram_data(&mut self, o: &mut Out, r: &kition_slide_model::KeptRel, old: &str, new: &str) -> Option<String> {
-        let m = self.p.media(r.media)?;
+        let m = self.p.media(kition_slide_model::style::rel_media(r))?;
         if let Some(name) = self.media_parts.get(&m.id) {
             return Some(o.rels.add(&r.rel_type, &opc::relative(&o.name, name), false));
         }
@@ -390,7 +398,7 @@ impl Exp<'_> {
             } else {
                 continue;
             };
-            let Some(m) = self.p.media(r.media).filter(|m| !m.data.is_empty()) else { continue };
+            let Some(m) = self.p.media(kition_slide_model::style::rel_media(r)).filter(|m| !m.data.is_empty()) else { continue };
             let part = if let Some(part) = self.media_parts.get(&m.id) {
                 part.clone()
             } else {
@@ -490,15 +498,11 @@ const CLR_KEYS: [(&str, &str); 12] = [
     ("folHlink", "folHlink"),
 ];
 
-fn clr_map(w: &mut W, map: &[(String, String)]) {
+fn clr_map(w: &mut W, map: &kition_slide_model::ColorMap) {
+    use kition_slide_color::SchemeSlot;
     let mut a = A::new();
     for (k, d) in CLR_KEYS {
-        let v = map
-            .iter()
-            .find(|(mk, _)| mk == k)
-            .map(|(_, v)| v.as_str())
-            .filter(|v| kition_slide_color::SchemeSlot::from_xml(v).is_some_and(|s| kition_slide_color::SchemeSlot::THEME.contains(&s)))
-            .unwrap_or(d);
+        let v = SchemeSlot::parse(k).map(|from| map.map(from)).filter(|to| SchemeSlot::SCHEME.contains(to)).map_or(d, |to| to.name());
         a = a.a(k, v);
     }
     w.empty("p:clrMap", a);
@@ -542,7 +546,7 @@ fn notes_master_shapes(size: kition_slide_geom::Size) -> Vec<Shape> {
     };
     let mut img = mk(4, "Slide Image Placeholder 3", PhType::SlideImage, 2, w * 0.125, h * 0.125, w * 0.75, h * 0.375);
     img.fill = Some(kition_slide_model::Fill::None);
-    img.line = Some(kition_slide_model::Line::solid(kition_slide_model::ColorRef::rgb(kition_slide_color::Rgba::BLACK), 1.0));
+    img.line = Some(kition_slide_model::Line::solid(kition_slide_model::Color::from(kition_slide_color::Rgba::BLACK), 1.0));
     let mut body = mk(5, "Notes Placeholder 4", PhType::Body, 3, w * 0.1, h * 0.53, w * 0.8, h * 0.36);
     if let Some(t) = body.text.as_mut() {
         t.paragraphs = vec![Paragraph::new("Click to edit Master text styles")];
@@ -571,7 +575,7 @@ fn notes_style() -> kition_slide_model::text::ListStyle {
                 run: kition_slide_model::text::RunProps {
                     size: Some(12.0),
                     font: Some("+mn-lt".into()),
-                    fill: Some(kition_slide_model::Fill::solid(kition_slide_model::ColorRef::scheme(kition_slide_color::SchemeSlot::Tx1))),
+                    fill: Some(kition_slide_model::Fill::solid(kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Tx1))),
                     ..Default::default()
                 },
             },
@@ -709,10 +713,10 @@ pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
         let own = p.notes_master.as_deref();
         let bg = own
             .and_then(|m| m.background.clone())
-            .unwrap_or(Background::Ref { idx: 1001, color: kition_slide_model::ColorRef::scheme(kition_slide_color::SchemeSlot::Bg1) });
+            .unwrap_or(Background::Ref { idx: 1001, color: kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Bg1) });
         let shapes = own.map(|m| m.shapes.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| notes_master_shapes(p.notes_size));
         csld(&mut w, &mut x, &mut no, "", Some(&bg), &shapes, &[]);
-        clr_map(&mut w, own.map(|m| m.color_map.as_slice()).unwrap_or_default());
+        clr_map(&mut w, &own.map(|m| m.color_map).unwrap_or_default());
         if let Some(hf) = own.and_then(|m| m.hf.as_deref()) {
             w.raw(hf);
         }
@@ -740,7 +744,7 @@ pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
         let bg = m
             .background
             .clone()
-            .unwrap_or(Background::Ref { idx: 1001, color: kition_slide_model::ColorRef::scheme(kition_slide_color::SchemeSlot::Bg1) });
+            .unwrap_or(Background::Ref { idx: 1001, color: kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Bg1) });
         csld(&mut w, &mut x, &mut ho, "", Some(&bg), &m.shapes, &[]);
         clr_map(&mut w, &m.color_map);
         if let Some(hf) = m.hf.as_deref() {
@@ -869,8 +873,8 @@ pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
     root.add("officeDocument", "ppt/presentation.xml", false);
     root.add(opc::RT_CORE, "docProps/core.xml", false);
     root.add("extended-properties", "docProps/app.xml", false);
-    if let Some(custom) = p.props.custom_xml.as_deref().filter(|c| !c.is_empty()) {
-        x.pkg.xml_part("docProps/custom.xml", CT_CUSTOM, custom.as_bytes().to_vec());
+    if let Some(custom) = crate::custom_props::write(&p.props.custom, p.custom_props.as_deref()) {
+        x.pkg.xml_part("docProps/custom.xml", CT_CUSTOM, custom.into_bytes());
         root.add("custom-properties", "docProps/custom.xml", false);
     }
     crate::kept_parts::write(p, &mut x.pkg, "package", &mut root);
@@ -1379,7 +1383,7 @@ fn show_pr(w: &mut W, p: &SlideFile) {
         _ => w.empty0("p:sldAll"),
     }
     w.open0("p:penClr");
-    w.val("a:srgbClr", s.pen_color.hex());
+    dml::color(w, &s.pen_color);
     w.close("p:penClr");
     w.close("p:showPr");
 }
@@ -1419,7 +1423,7 @@ fn core_xml(p: &SlideFile) -> Vec<u8> {
         ("dc:subject", &pr.subject),
         ("dc:creator", &pr.author),
         ("cp:keywords", &pr.keywords),
-        ("dc:description", &pr.comments),
+        ("dc:description", &pr.description),
         ("cp:category", &pr.category),
         ("cp:lastModifiedBy", &pr.last_modified_by),
     ] {
@@ -1513,7 +1517,7 @@ impl AppStats {
         let theme = p.masters.first().map(|m| &m.theme);
         let font = |st: &mut AppStats, name: &str| {
             let name = match theme {
-                Some(t) if name.starts_with('+') => t.font(name),
+                Some(t) if name.starts_with('+') => kition_slide_model::theme::theme_font(t, name),
                 _ => name.to_string(),
             };
             if !name.is_empty() && !name.starts_with('+') && !st.fonts.contains(&name) && st.fonts.len() < 1000 {

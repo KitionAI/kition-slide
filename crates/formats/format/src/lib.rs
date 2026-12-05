@@ -13,7 +13,7 @@ use kition_slide_model::{LayoutType, SlideFile, defaults};
 /// ids are unique, tables are rectangular.
 pub fn repair(p: &mut SlideFile) {
     if p.masters.is_empty() {
-        let fresh = defaults::blank_slide_file(p.slide_size, Default::default(), false);
+        let fresh = defaults::blank_slide_file(p.slide_size, kition_slide_model::theme::default_theme(), false);
         p.masters = fresh.masters;
     }
     p.fix_next_id();
@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn outline_roundtrip() {
-        let mut p = defaults::blank_slide_file(defaults::WIDE, Default::default(), false);
+        let mut p = defaults::blank_slide_file(defaults::WIDE, kition_slide_model::theme::default_theme(), false);
         let n = outline_to_slides(&mut p, "Intro\n\tPoint one\n\t\tSub point\nSecond\n\tMore");
         assert_eq!(n, 2);
         let o = slides_to_outline(&p);

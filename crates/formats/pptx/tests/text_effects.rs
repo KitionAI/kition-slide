@@ -61,11 +61,11 @@ fn check(p: &SlideFile) {
     let empty = resolved(p, 0);
     assert!(empty.shadow.is_none() && empty.glow.is_none());
     let inherited = resolved(p, 1);
-    assert_eq!(inherited.shadow.unwrap().dist, 2.0);
-    assert_eq!(inherited.glow.unwrap().radius, 3.0);
+    assert_eq!(inherited.shadow.unwrap().distance, 2.0);
+    assert_eq!(inherited.glow.unwrap().size, 3.0);
     let glow = resolved(p, 2);
     assert!(glow.shadow.is_none());
-    assert_eq!(glow.glow.unwrap().radius, 1.0);
+    assert_eq!(glow.glow.unwrap().size, 1.0);
 }
 
 #[test]

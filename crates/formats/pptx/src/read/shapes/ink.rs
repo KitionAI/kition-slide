@@ -7,7 +7,7 @@
 use kition_office_core::ink::inkml::{decode_xy, fitted_center_line, length_in_points};
 use kition_slide_color::Rgba;
 use kition_slide_geom::preset::FillMode;
-use kition_slide_model::style::{ColorRef, Fill, Line, LineCap, LineJoin};
+use kition_slide_model::style::{Color, Fill, Line, LineCap, LineJoin};
 use kition_slide_model::{CustomPath, Geom, Shape};
 
 use super::{IdCtx, Imp, Part, base, dml};
@@ -100,17 +100,12 @@ pub(super) fn read(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, content: &El) ->
     let mut shape = base(imp, part, ctx, content.child("nvContentPartPr"));
     shape.xfrm = Some(xfrm);
     shape.geom = Geom::Custom {
-        paths: vec![CustomPath {
-            w: xfrm.w,
-            h: xfrm.h, // The model's path syntax separates command letters from numbers.
-            d: path.to_svg().replace('M', "M ").replace('L', "L "),
-            fill: FillMode::None,
-            stroke: true,
-        }],
+        // The model's path syntax separates command letters from numbers.
+        paths: vec![CustomPath::with_fill_mode(xfrm.w, xfrm.h, &path.to_svg().replace('M', "M ").replace('L', "L "), FillMode::None, true)],
         source: None,
     };
     shape.fill = Some(Fill::None);
-    shape.line = Some(Line { cap: Some(LineCap::Round), join: Some(LineJoin::Round), ..Line::solid(ColorRef::rgb(color), width) });
+    shape.line = Some(Line { cap: Some(LineCap::Round), join: Some(LineJoin::Round), ..Line::solid(Color::from(color), width) });
     Some(shape)
 }
 

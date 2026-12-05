@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use kition_slide_color::{ColorTransform, Rgba};
+use kition_slide_color::Rgba;
 use kition_slide_model::chart::{Chart, ChartText, ChartType, DataLabels};
-use kition_slide_model::style::{ColorRef, Glow, Shadow};
+use kition_slide_model::style::{Color, Glow, Shadow};
 use kition_slide_model::{Shape, ShapeId, ShapeKind, SlideFile};
 
 fn chart(p: &SlideFile) -> &Chart {
@@ -13,14 +13,24 @@ fn chart(p: &SlideFile) -> &Chart {
 }
 
 fn shadow() -> Shadow {
-    let mut color = ColorRef::rgb(Rgba::BLACK);
-    color.mods.push(ColorTransform::Alpha(40_000));
-    Shadow { color, blur: 4.0, dist: 3.0, dir: 45.0, inner: false, sx: 1.0, sy: 1.0, kx: 0.0, ky: 0.0, align: "tl".into(), rotate_with_shape: false }
+    let color = Color::from(Rgba::BLACK).with_alpha(0.4);
+    Shadow {
+        color,
+        blur: 4.0,
+        distance: 3.0,
+        angle: 45.0,
+        sx: 1.0,
+        sy: 1.0,
+        kx: 0.0,
+        ky: 0.0,
+        align: Some(kition_slide_model::style::RectAlign::Tl),
+        rotate_with_shape: false,
+    }
 }
 
 #[test]
 fn regenerated_labels_keep_shadow_glow_and_explicit_empty_lists() {
-    let glow = Glow { color: ColorRef::rgb(Rgba::BLACK), radius: 2.0 };
+    let glow = Glow { color: Color::from(Rgba::BLACK), size: 2.0 };
     let text = ChartText { shadow: Some(shadow()), glow: Some(glow.clone()), effects_explicit: true, ..Default::default() };
     let empty = ChartText { effects_explicit: true, ..Default::default() };
     let glow_only = ChartText { glow: Some(glow), effects_explicit: true, ..Default::default() };
@@ -52,8 +62,8 @@ fn regenerated_labels_keep_shadow_glow_and_explicit_empty_lists() {
     let mut edited = restored;
     let ShapeKind::Chart(c) = &mut Arc::make_mut(&mut edited.slides[0]).shapes[0].kind else { unreachable!() };
     assert!(c.raw.is_some());
-    c.series[0].fmt.labels.as_mut().unwrap().text.shadow.as_mut().unwrap().dist = 7.0;
+    c.series[0].fmt.labels.as_mut().unwrap().text.shadow.as_mut().unwrap().distance = 7.0;
     let edited = kition_slide_pptx::import(&kition_slide_pptx::export(&edited).unwrap()).unwrap();
-    assert_eq!(chart(&edited).series[0].fmt.labels.as_ref().unwrap().text.shadow.as_ref().unwrap().dist, 7.0);
+    assert_eq!(chart(&edited).series[0].fmt.labels.as_ref().unwrap().text.shadow.as_ref().unwrap().distance, 7.0);
     assert_eq!(chart(&edited).series[0].fmt.labels.as_ref().unwrap().point(0).unwrap().text, empty);
 }

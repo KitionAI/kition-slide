@@ -2,7 +2,7 @@
 
 use kition_slide_color::Rgba;
 use kition_slide_model::chart::{Axis, AxisKind, Chart, ChartText, ChartType, DataLabels};
-use kition_slide_model::style::ColorRef;
+use kition_slide_model::style::Color;
 use kition_slide_model::{Shape, ShapeId, ShapeKind, SlideFile};
 use std::sync::Arc;
 
@@ -22,7 +22,7 @@ fn style(spacing: f64) -> ChartText {
         font: Some("Inter".into()),
         size: Some(14.0),
         bold: Some(true),
-        color: Some(ColorRef::rgb(Rgba::rgb(86, 69, 212))),
+        color: Some(Color::from(Rgba::rgb(86, 69, 212))),
         ..Default::default()
     }
 }
@@ -138,7 +138,7 @@ fn regenerated_axis_typography_follows_first_series_binding_before_secondary_axi
         secondary_value.pos = if horizontal { "t" } else { "r" }.into();
         secondary_value.text = style(4.0);
         secondary_value.title_text = style(4.5);
-        secondary_value.text.color = Some(ColorRef::rgb(Rgba::rgb(20, 140, 60)));
+        secondary_value.text.color = Some(Color::from(Rgba::rgb(20, 140, 60)));
         secondary_value.title_text.font = Some("DejaVu Sans".into());
         authored.fmt.axes.splice(0..0, [secondary_category, secondary_value]);
         // Bind the first series to the primary pair in reverse ID order; the secondary pair is serialized first.

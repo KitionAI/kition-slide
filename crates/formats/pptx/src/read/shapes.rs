@@ -6,8 +6,8 @@ mod ink;
 use std::collections::{HashMap, HashSet};
 
 use kition_slide_color::SchemeSlot;
-use kition_slide_geom::{Xfrm, preset};
-use kition_slide_model::style::{ColorRef, Effects, Fill};
+use kition_slide_geom::Xfrm;
+use kition_slide_model::style::{Color, Effects, Fill};
 use kition_slide_model::table::{Cell, Row, Table};
 use kition_slide_model::text::{Anchor, TextDir};
 use kition_slide_model::{Geom, MediaClip, PhType, Placeholder, Shape, ShapeId, ShapeKind, ShapeStyle};
@@ -111,7 +111,7 @@ fn remap_connectors(shapes: &mut [Shape], ctx: &IdCtx, depth: usize) {
         match &mut s.kind {
             ShapeKind::Connector { start, end } => {
                 for e in [start, end] {
-                    *e = e.and_then(|(id, site)| ctx.lookup(id.0).map(|m| (m, site)));
+                    *e = e.and_then(|c| ctx.lookup(c.shape.0).map(|m| kition_slide_model::Connection::new(m, c.site)));
                 }
             }
             ShapeKind::Group { children, .. } => remap_connectors(children, ctx, depth + 1),
@@ -163,39 +163,26 @@ fn base(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, nv: Option<&El>) -> Shape {
     s
 }
 
+/// `a:prstGeom` → a preset with the adjust values the file gives, by guide name (`adj`,
+/// `adj1`…, in the guide's own units).
 fn preset_geom(pg: &El) -> Geom {
     let name = pg.attr("prst").unwrap_or("rect").to_string();
-    let defaults: Vec<f64> = preset::info(&name).map(|i| i.defaults.to_vec()).unwrap_or_default();
-    let mut adj = defaults;
-    let mut any = false;
+    let mut adjust = std::collections::BTreeMap::new();
     if let Some(av) = pg.child("avLst") {
         for gd in av.children_named("gd").take(16) {
             let n = gd.attr("name").unwrap_or("");
-            let idx = if n == "adj" {
-                0
-            } else if let Some(k) = n.strip_prefix("adj").and_then(|k| k.parse::<usize>().ok()).filter(|k| (1..=16).contains(k)) {
-                k - 1
-            } else {
+            if kition_office_core::model::guide_index(n).is_none_or(|i| i >= 16) {
                 continue;
-            };
+            }
             let Some(v) =
                 gd.attr("fmla").and_then(|f| f.trim().strip_prefix("val")).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite())
             else {
                 continue;
             };
-            if adj.len() <= idx {
-                adj.resize(idx + 1, 0.0);
-            }
-            if let Some(slot) = adj.get_mut(idx) {
-                *slot = v;
-                any = true;
-            }
+            adjust.insert(n.to_string(), v);
         }
     }
-    if !any {
-        adj.clear();
-    }
-    Geom::Preset { name, adj }
+    Geom::Preset { preset: name, adjust }
 }
 
 /// `spPr` → transform, geometry, fill, line, effects.
@@ -230,17 +217,18 @@ fn sp_pr(imp: &mut Imp, part: &Part, s: &mut Shape, pr: &El) {
 }
 
 fn style(st: &El) -> ShapeStyle {
+    use kition_slide_model::style::{FontRef, StyleRef, font_collection};
     let r = |n: &str| {
         st.child(n)
-            .map(|e| (e.u32("idx").unwrap_or(0).min(1003), dml::color(e).unwrap_or(ColorRef::scheme(SchemeSlot::Accent1))))
-            .unwrap_or((0, ColorRef::scheme(SchemeSlot::Accent1)))
+            .map(|e| StyleRef { idx: e.u32("idx").unwrap_or(0).min(1003), color: dml::color(e).unwrap_or(Color::theme(SchemeSlot::Accent1)) })
+            .unwrap_or(StyleRef { idx: 0, color: Color::theme(SchemeSlot::Accent1) })
     };
     let font = st.child("fontRef");
     ShapeStyle {
         line_ref: r("lnRef"),
         fill_ref: r("fillRef"),
         effect_ref: r("effectRef"),
-        font_ref: (font.and_then(|f| f.attr("idx")).unwrap_or("minor").to_string(), font.and_then(dml::color)),
+        font_ref: FontRef { idx: font_collection(font.and_then(|f| f.attr("idx")).unwrap_or("minor")), color: font.and_then(dml::color) },
     }
 }
 
@@ -292,8 +280,13 @@ fn pic(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Shape {
     if vf.is_some() || af.is_some() || p14.is_some() {
         let media = p14.and_then(|m| dml::media_ref(imp, part, m)).or_else(|| vf.or(af).and_then(|f| dml::media_ref(imp, part, f)));
         if let Some(media) = media {
-            let mut clip =
-                MediaClip { media, video: vf.is_some() || af.is_none(), poster: pf.as_ref().map(|p| p.media), volume: 1.0, ..Default::default() };
+            let mut clip = MediaClip {
+                media,
+                video: vf.is_some() || af.is_none(),
+                poster: pf.as_ref().map(kition_slide_model::style::picture_media),
+                volume: 1.0,
+                ..Default::default()
+            };
             if let Some(m) = p14 {
                 if let Some(t) = m.child("trim") {
                     clip.trim_start_ms = ms(t.attr("st"));
@@ -304,8 +297,11 @@ fn pic(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Shape {
                     clip.fade_out_ms = ms(f.attr("out"));
                 }
                 if let Some(l) = m.child("bmkLst") {
-                    clip.bookmarks =
-                        l.children_named("bmk").take(1000).map(|b| (b.attr("name").unwrap_or("").to_string(), ms(b.attr("time")))).collect();
+                    clip.bookmarks = l
+                        .children_named("bmk")
+                        .take(1000)
+                        .map(|b| kition_slide_model::Bookmark { name: b.attr("name").unwrap_or("").to_string(), time_ms: ms(b.attr("time")) })
+                        .collect();
                 }
             }
             s.kind = ShapeKind::Media(clip);
@@ -364,12 +360,12 @@ fn as_ink(s: Shape) -> Shape {
         let points: Vec<(f64, f64, f32)> = nums.as_chunks::<2>().0.iter().map(|[px, py]| (xf.x + px * sx, xf.y + py * sy, 0.5)).collect();
         let Some(line) = &c.line else { return s };
         let (color, alpha) = match &line.fill {
-            Some(Fill::Solid { color }) => (
+            Some(Fill::Solid(color)) => (
                 match &color.base {
-                    kition_slide_model::style::ColorBase::Rgb { rgb } => *rgb,
+                    kition_slide_model::style::ColorBase::Rgb(rgb) => kition_slide_color::Rgba::from(*rgb),
                     _ => kition_slide_color::Rgba::BLACK,
                 },
-                color.alpha(),
+                color.opacity(),
             ),
             _ => (kition_slide_color::Rgba::BLACK, 1.0),
         };
@@ -386,7 +382,9 @@ fn cxn(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Shape {
     }
     s.style = e.child("style").map(style);
     let c = nv.and_then(|n| n.child("cNvCxnSpPr"));
-    let end = |n: &str| c.and_then(|c| c.child(n)).and_then(|x| Some((ShapeId(x.u32("id")?), x.u32("idx").unwrap_or(0))));
+    let end = |n: &str| {
+        c.and_then(|c| c.child(n)).and_then(|x| Some(kition_slide_model::Connection::new(ShapeId(x.u32("id")?), x.u32("idx").unwrap_or(0))))
+    };
     s.kind = ShapeKind::Connector { start: end("stCxn"), end: end("endCxn") };
     s
 }
@@ -404,7 +402,7 @@ fn chart_part(imp: &mut Imp, name: &str) -> Option<kition_slide_model::Chart> {
         let r = rels.get(id).filter(|r| (r.ty.ends_with("/package") || r.ty.ends_with("/image")) && alone(r))?;
         let media = imp.media_for(&r.target)?;
         let n = format!("rId{}", kept.len() + 1);
-        kept.push(kition_slide_model::KeptRel { id: n.clone(), rel_type: r.ty.clone(), media, rels: vec![] });
+        kept.push(kition_slide_model::KeptRel { id: n.clone(), rel_type: r.ty.clone(), media: media.key(), rels: vec![] });
         Some(n)
     })?;
     for r in rels.items.iter().filter(|r| r.ty.ends_with("/chartStyle") || r.ty.ends_with("/chartColorStyle")) {
@@ -412,7 +410,7 @@ fn chart_part(imp: &mut Imp, name: &str) -> Option<kition_slide_model::Chart> {
             continue;
         }
         if let Some(media) = imp.media_for(&r.target) {
-            kept.push(kition_slide_model::KeptRel { id: format!("rId{}", kept.len() + 1), rel_type: r.ty.clone(), media, rels: vec![] });
+            kept.push(kition_slide_model::KeptRel { id: format!("rId{}", kept.len() + 1), rel_type: r.ty.clone(), media: media.key(), rels: vec![] });
         }
     }
     chart.rels = kept;
@@ -456,7 +454,7 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
             .find_map(|b| {
                 let media = dml::media_ref(imp, part, b)?;
                 let adjust = dml::blip_adjust(b);
-                Some((Some(media), (adjust != Default::default()).then_some(adjust)))
+                Some((Some(media), (!adjust.is_identity()).then_some(adjust)))
             })
             .unwrap_or_default()
     };
@@ -539,7 +537,7 @@ fn kept_diagram(imp: &mut Imp, part: &Part, e: &El, drawing_ref: &str, children:
     Some(Box::new(kition_slide_model::KeptDiagram {
         frame: part.keep(&el),
         parts,
-        drawing: Some(kition_slide_model::KeptRel { id: String::new(), rel_type: r.ty.clone(), media, rels }),
+        drawing: Some(kition_slide_model::KeptRel { id: String::new(), rel_type: r.ty.clone(), media: media.key(), rels }),
         drawing_ref: drawing_ref.to_string(),
         fingerprint: kition_slide_model::shapes_fingerprint(children, &imp.media),
     }))

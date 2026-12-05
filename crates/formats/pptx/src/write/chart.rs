@@ -29,7 +29,7 @@ fn fmt_num(v: f64) -> String {
 fn simple_fill(w: &mut W, f: &Fill) {
     match f {
         Fill::None => w.empty0("a:noFill"),
-        Fill::Solid { color } => super::dml::solid(w, color),
+        Fill::Solid(color) => super::dml::solid(w, color),
         Fill::Gradient(_) | Fill::Picture(_) | Fill::Pattern(_) | Fill::Group | Fill::Background => {
             if let Fill::Gradient(g) = f
                 && let Some(s) = g.stops.first()

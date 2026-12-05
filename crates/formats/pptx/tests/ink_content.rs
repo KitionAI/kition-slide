@@ -76,7 +76,7 @@ fn inkml_round_pen_imports_an_editable_path_with_physical_width() {
     assert_eq!(line.cap, Some(LineCap::Round));
     assert_eq!(line.join, Some(LineJoin::Round));
     let Geom::Custom { paths, .. } = &shape.geom else { panic!("editable path") };
-    assert_eq!((paths[0].w, paths[0].h, paths[0].fill, paths[0].stroke), (100.0, 50.0, FillMode::None, true));
+    assert_eq!((paths[0].w, paths[0].h, paths[0].fill_mode(), paths[0].stroked), (100.0, 50.0, FillMode::None, true));
     assert_eq!(paths[0].d, "M 0,0 L 50,25 L 100,50");
     // Regeneration preserves editable geometry rather than returning to the picture.
     let again = kition_slide_pptx::import(&kition_slide_pptx::export(&p).expect("export")).expect("reimport");

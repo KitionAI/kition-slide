@@ -93,16 +93,19 @@ fn picture_marker_keeps_its_image_after_roundtrip() {
         assert_eq!(chart.series[0].marker.as_deref(), Some("picture"));
         assert_eq!(chart.series[0].fmt.marker_size, None);
         let Some(Fill::Picture(fill)) = &chart.series[0].fmt.marker_fill else { panic!("picture marker missing") };
-        assert_eq!(doc.media(fill.media).unwrap().data.as_slice(), png);
+        assert_eq!(doc.media(kition_slide_model::style::picture_media(fill)).unwrap().data.as_slice(), png);
         let points = &chart.series[0].fmt.point_markers;
         assert_eq!(points.len(), 2);
         assert_eq!(points[0].0, 0);
         assert_eq!(points[0].1.size, Some(12.0));
         let line = points[0].1.line.as_ref().expect("point marker outline");
         assert_eq!(line.width, Some(2.0));
-        assert_eq!(line.dash, Some(kition_slide_model::style::Dash::Preset { name: "dash".into() }));
+        assert_eq!(
+            line.dash,
+            Some(kition_slide_model::style::Dash::Preset(kition_slide_model::style::DashPreset::parse("dash").unwrap_or_default()))
+        );
         let Some(Fill::Picture(fill)) = &points[0].1.fill else { panic!("point picture marker missing") };
-        assert_eq!(doc.media(fill.media).unwrap().data.as_slice(), png);
+        assert_eq!(doc.media(kition_slide_model::style::picture_media(fill)).unwrap().data.as_slice(), png);
         assert_eq!(points[1].1.symbol.as_deref(), Some("none"));
     }
 }
@@ -123,10 +126,10 @@ fn changing_only_a_marker_image_is_not_lost_to_raw_reuse() {
             data: Arc::new(replacement.clone()),
             link: None,
         });
-        marker_fill_mut(&mut doc, point).media = media;
+        marker_fill_mut(&mut doc, point).media = media.key();
         let result = kition_slide_pptx::import(&kition_slide_pptx::export(&doc).unwrap()).unwrap();
-        assert_eq!(result.media(marker_fill(&result, point).media).unwrap().data.as_slice(), replacement);
-        assert_eq!(result.media(marker_fill(&result, !point).media).unwrap().data.as_slice(), original);
+        assert_eq!(result.media(kition_slide_model::style::picture_media(marker_fill(&result, point))).unwrap().data.as_slice(), replacement);
+        assert_eq!(result.media(kition_slide_model::style::picture_media(marker_fill(&result, !point))).unwrap().data.as_slice(), original);
         assert_eq!(chart(&result).series[0].values, chart(&source).series[0].values);
     }
 }
@@ -141,8 +144,17 @@ fn changing_only_marker_picture_properties_is_not_lost_to_raw_reuse() {
             let fill = marker_fill_mut(&mut doc, point);
             match property {
                 0 => fill.crop = [0.1, 0.2, 0.3, 0.0],
-                1 => fill.alpha = Some(0.37),
-                2 => fill.mode = PictureMode::Tile { tx: 2.0, ty: 1.0, sx: 0.5, sy: 0.75, flip: "x".into(), align: "ctr".into() },
+                1 => fill.adjust.alpha = 0.37,
+                2 => {
+                    fill.mode = PictureMode::Tile {
+                        tx: 2.0,
+                        ty: 1.0,
+                        sx: 0.5,
+                        sy: 0.75,
+                        flip: kition_slide_model::style::tile_flip("x"),
+                        align: kition_slide_model::style::RectAlign::Ctr,
+                    }
+                }
                 _ => fill.adjust.brightness = 0.25,
             }
             let mut expected = fill.clone();

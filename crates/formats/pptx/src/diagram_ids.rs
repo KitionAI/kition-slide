@@ -86,8 +86,8 @@ pub(crate) fn read(root: &El, slide: &mut Slide, media: &[kition_slide_model::Me
         for shape in shapes {
             id(&mut shape.id);
             if let ShapeKind::Connector { start, end, .. } = &mut shape.kind {
-                for (target, _) in [start, end].into_iter().flatten() {
-                    id(target);
+                for c in [start, end].into_iter().flatten() {
+                    id(&mut c.shape);
                 }
             }
             if let Some(children) = shape.children_mut() {

@@ -147,7 +147,7 @@ pub(super) fn paragraph(w: &mut W, t: &ChartText) {
         dml::solid(w, c);
     }
     if t.effects_explicit || t.shadow.is_some() || t.glow.is_some() {
-        dml::effects(w, &kition_slide_model::style::Effects { outer_shadow: t.shadow.clone(), glow: t.glow.clone(), ..Default::default() });
+        dml::effects(w, &kition_slide_model::style::Effects { shadow: t.shadow.clone(), glow: t.glow.clone(), ..Default::default() });
     }
     for (tag, face) in [("a:latin", &t.font), ("a:ea", &t.font_ea), ("a:cs", &t.font_cs)] {
         if let Some(face) = face {

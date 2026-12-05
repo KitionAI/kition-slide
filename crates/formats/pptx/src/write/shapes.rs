@@ -92,22 +92,28 @@ fn guide_size(xfrm: Option<&Xfrm>) -> (f64, f64) {
 
 pub fn geometry(w: &mut W, g: &Geom, size: (f64, f64)) {
     match g {
-        Geom::Preset { name, adj } => {
-            let name = preset_name(name);
+        Geom::Preset { preset, adjust } => {
+            let name = preset_name(preset);
             w.open("a:prstGeom", A::new().a("prst", name));
-            if adj.is_empty() {
+            if adjust.is_empty() {
                 w.empty0("a:avLst");
             } else {
                 // A reader wants the complete guide list once any is given.
                 let defaults = kition_slide_geom::preset::info(name).map(|i| i.defaults).unwrap_or(&[]);
-                let mut vals: Vec<f64> = adj.iter().take(16).copied().collect();
+                let mut vals: Vec<f64> = g.adjust_values().into_iter().take(16).collect();
                 while vals.len() < defaults.len() {
                     vals.push(defaults.get(vals.len()).copied().unwrap_or(0.0));
                 }
                 w.open0("a:avLst");
                 let single = if defaults.is_empty() { vals.len() == 1 } else { defaults.len() == 1 };
                 for (i, v) in vals.iter().enumerate() {
-                    let n = if single && i == 0 { "adj".to_string() } else { format!("adj{}", i + 1) };
+                    // The guide's name as the file gave it, else the preset's.
+                    let given = adjust.keys().find(|k| kition_office_core::model::guide_index(k) == Some(i));
+                    let n = match given {
+                        Some(k) => k.clone(),
+                        None if single && i == 0 => "adj".to_string(),
+                        None => format!("adj{}", i + 1),
+                    };
                     let v = if v.is_finite() { v.round().clamp(-2.0e9, 2.0e9) as i64 } else { 0 };
                     w.empty("a:gd", A::new().a("name", n).a("fmla", format!("val {v}")));
                 }
@@ -208,16 +214,13 @@ fn locks(w: &mut W, tag: &str, s: &Shape, extra: A) {
 
 fn style(w: &mut W, st: &ShapeStyle) {
     w.open0("p:style");
-    for (tag, (idx, c)) in [("a:lnRef", &st.line_ref), ("a:fillRef", &st.fill_ref), ("a:effectRef", &st.effect_ref)] {
-        w.open(tag, A::new().a("idx", idx));
-        dml::color(w, c);
+    for (tag, r) in [("a:lnRef", &st.line_ref), ("a:fillRef", &st.fill_ref), ("a:effectRef", &st.effect_ref)] {
+        w.open(tag, A::new().a("idx", r.idx));
+        dml::color(w, &r.color);
         w.close(tag);
     }
-    let idx = match st.font_ref.0.as_str() {
-        "major" | "minor" | "none" => st.font_ref.0.as_str(),
-        _ => "minor",
-    };
-    match &st.font_ref.1 {
+    let idx = kition_slide_model::style::font_collection_xml(st.font_ref.idx);
+    match &st.font_ref.color {
         Some(c) => {
             w.open("a:fontRef", A::new().a("idx", idx));
             dml::color(w, c);
@@ -234,7 +237,7 @@ fn sp_pr(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape, geom: bool) {
     if let Some(xf) = &s.xfrm {
         dml::xfrm(w, "a:xfrm", xf, None);
     }
-    if geom && (s.xfrm.is_some() || s.ph.is_none() || !matches!(&s.geom, Geom::Preset { name, adj } if name == "rect" && adj.is_empty())) {
+    if geom && (s.xfrm.is_some() || s.ph.is_none() || !kition_slide_model::plain_rect(&s.geom)) {
         geometry(w, &s.geom, guide_size(s.xfrm.as_ref()));
     }
     if let Some(f) = &s.fill {
@@ -337,8 +340,8 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
             w.open0("p:cxnSp");
             w.open0("p:nvCxnSpPr");
             cnvpr(w, x, o, id, s);
-            let st = start.and_then(|(sid, site)| cx.ids.get(sid).map(|i| (i, site)));
-            let en = end.and_then(|(sid, site)| cx.ids.get(sid).map(|i| (i, site)));
+            let st = start.and_then(|c| cx.ids.get(c.shape).map(|i| (i, c.site)));
+            let en = end.and_then(|c| cx.ids.get(c.shape).map(|i| (i, c.site)));
             if st.is_none() && en.is_none() && !s.locked {
                 w.empty0("p:cNvCxnSpPr");
             } else {
@@ -425,16 +428,16 @@ fn ink_shape(st: &kition_slide_model::InkStroke, i: usize) -> Option<Shape> {
         d.push_str(if k == 0 { "M " } else { "L " });
         d.push_str(&format!("{:.2} {:.2} ", px - x0, py - y0));
     }
-    let mut c = kition_slide_model::style::ColorRef::rgb(st.color.with_alpha(255));
+    let mut c = kition_slide_model::style::Color::from(st.color.with_alpha(255));
     if st.highlighter {
-        c = c.with(kition_slide_color::ColorTransform::Alpha(50_000));
+        c = c.with_alpha(0.5);
     }
     Some(Shape {
         id: ShapeId(0),
         name: format!("Ink {}", i + 1),
         xfrm: Some(Xfrm::new(x0, y0, w, h)),
         geom: Geom::Custom {
-            paths: vec![kition_slide_model::CustomPath { w, h, d, fill: kition_slide_geom::preset::FillMode::None, stroke: true }],
+            paths: vec![kition_slide_model::CustomPath::with_fill_mode(w, h, &d, kition_slide_geom::preset::FillMode::None, true)],
             source: None,
         },
         fill: Some(Fill::None),
@@ -633,8 +636,8 @@ fn media(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, m: &kition_sli
         }
         if !m.bookmarks.is_empty() {
             w.open0("p14:bmkLst");
-            for (n, t) in m.bookmarks.iter().take(1000) {
-                w.empty("p14:bmk", A::new().a("name", n).a("time", t));
+            for b in m.bookmarks.iter().take(1000) {
+                w.empty("p14:bmk", A::new().a("name", &b.name).a("time", b.time_ms));
             }
             w.close("p14:bmkLst");
         }
@@ -644,7 +647,7 @@ fn media(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, m: &kition_sli
     }
     w.close("p:nvPr");
     w.close("p:nvPicPr");
-    let poster = kition_slide_model::style::PictureFill { media: m.poster.unwrap_or_default(), ..Default::default() };
+    let poster = kition_slide_model::style::picture_fill(m.poster.unwrap_or_default());
     dml::blip_fill(w, x, o, "p:blipFill", &poster);
     let mut s3 = s.clone();
     s3.fill = None;
@@ -692,7 +695,7 @@ fn opaque(
                 ShapeKind::Opaque { preview_adjust, .. } => preview_adjust.clone().unwrap_or_default(),
                 _ => Default::default(),
             };
-            p.kind = ShapeKind::Picture { fill: kition_slide_model::style::PictureFill { media: m, adjust, ..Default::default() } };
+            p.kind = ShapeKind::Picture { fill: kition_slide_model::style::PictureFill { adjust, ..kition_slide_model::style::picture_fill(m) } };
             p.ph = None;
             shape_with_id(w, x, o, cx, &p, id);
         }
@@ -714,7 +717,9 @@ pub(super) fn relink(x: &mut Exp, o: &mut Out, root: &mut crate::xml::El, rels: 
         return true;
     }
     let mut probe = root.clone();
-    if !crate::read::map_rel_refs(&mut probe, &mut |id| rels.iter().find(|r| r.id == id).and_then(|r| x.p.media(r.media)).map(|_| String::new())) {
+    if !crate::read::map_rel_refs(&mut probe, &mut |id| {
+        rels.iter().find(|r| r.id == id).and_then(|r| x.p.media(kition_slide_model::style::rel_media(r))).map(|_| String::new())
+    }) {
         return false;
     }
     let mut done: HashMap<String, String> = HashMap::new();
@@ -777,7 +782,7 @@ pub(crate) fn place(root: &mut crate::xml::El, xf: &Xfrm) {
 /// this part and placed at the group's box. False when a part is missing: the group is written.
 fn diagram(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, d: &kition_slide_model::KeptDiagram) -> bool {
     let Ok(mut doc) = crate::xml::parse(d.frame.as_bytes()) else { return false };
-    let has = |x: &Exp, r: &kition_slide_model::KeptRel| x.p.media(r.media).is_some_and(|m| !m.data.is_empty());
+    let has = |x: &Exp, r: &kition_slide_model::KeptRel| x.p.media(kition_slide_model::style::rel_media(r)).is_some_and(|m| !m.data.is_empty());
     if doc.root.local() != "graphicFrame" || !d.parts.iter().all(|r| has(x, r)) || !d.drawing.as_ref().is_none_or(|r| has(x, r)) {
         return false;
     }
@@ -785,7 +790,7 @@ fn diagram(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, d: &kit
     let drawing = match &d.drawing {
         Some(r) => match x.kept_rel(o, r) {
             Some(id) => {
-                let Some(media) = x.p.media(r.media) else { return false };
+                let Some(media) = x.p.media(kition_slide_model::style::rel_media(r)) else { return false };
                 // The id the data part names it by as read, so the data part is written back byte
                 // for byte (S6); another id when this slide's relationships have that one already.
                 let read = d.drawing_ref.as_str();
@@ -894,16 +899,16 @@ mod tests {
     #[test]
     fn preset_guides_are_complete() {
         let mut w = W::frag();
-        geometry(&mut w, &Geom::Preset { name: "star5".into(), adj: vec![20000.0] }, (1.0, 1.0));
+        geometry(&mut w, &kition_slide_model::preset_with("star5", &[20000.0]), (1.0, 1.0));
         assert_eq!(
             w.s,
             r#"<a:prstGeom prst="star5"><a:avLst><a:gd name="adj" fmla="val 20000"/><a:gd name="hf" fmla="val 105146"/><a:gd name="vf" fmla="val 110557"/></a:avLst></a:prstGeom>"#
         );
         let mut w = W::frag();
-        geometry(&mut w, &Geom::Preset { name: "rightArrow".into(), adj: vec![10000.0] }, (1.0, 1.0));
+        geometry(&mut w, &kition_slide_model::preset_with("rightArrow", &[10000.0]), (1.0, 1.0));
         assert!(w.s.contains(r#"name="adj1" fmla="val 10000""#) && w.s.contains(r#"name="adj2" fmla="val 50000""#), "{}", w.s);
         let mut w = W::frag();
-        geometry(&mut w, &Geom::Preset { name: "textBox".into(), adj: vec![] }, (1.0, 1.0));
+        geometry(&mut w, &Geom::preset("textBox"), (1.0, 1.0));
         assert_eq!(w.s, r#"<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>"#);
     }
 }

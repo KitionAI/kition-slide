@@ -24,20 +24,20 @@ fn explicit_reflection() -> Reflection {
         start_pos: 0.15,
         end_alpha: 0.1,
         end_pos: 0.85,
-        dist: 2.0,
-        dir: 45.0,
-        fade_dir: 100.0,
+        distance: 2.0,
+        angle: 45.0,
+        fade_angle: 100.0,
         sx: 0.75,
         sy: -0.6,
         kx: -12.0,
         ky: 8.0,
-        align: "tr".into(),
+        align: kition_slide_model::style::RectAlign::Tr,
         rotate_with_shape: false,
     }
 }
 
 fn xml_default_reflection() -> Reflection {
-    Reflection { sy: 1.0, dir: 0.0, align: "b".into(), rotate_with_shape: true, ..Default::default() }
+    Reflection { sy: 1.0, angle: 0.0, align: kition_slide_model::style::RectAlign::B, rotate_with_shape: true, ..Default::default() }
 }
 
 fn xml(bytes: &[u8]) -> String {
@@ -87,7 +87,7 @@ fn check(p: &SlideFile) {
     assert!(empty.reflection.is_none() && empty.glow.is_none() && empty.shadow.is_none());
     let glow = resolved(p, 2);
     assert!(glow.reflection.is_none() && glow.shadow.is_none());
-    assert_eq!(glow.glow.unwrap().radius, 1.0);
+    assert_eq!(glow.glow.unwrap().size, 1.0);
     assert_eq!(resolved(p, 3).reflection, Some(xml_default_reflection()));
 }
 

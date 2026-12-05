@@ -234,7 +234,7 @@ pub fn read_cust_geom(cg: &El, w_emu: f64, h_emu: f64) -> Vec<CustomPath> {
             _ => FillMode::Norm,
         };
         let (ow, oh) = if pw > 0.0 || ph > 0.0 { (pw, ph) } else { (w_emu.max(1.0), h_emu.max(1.0)) };
-        out.push(CustomPath { w: ow, h: oh, d: d.trim_end().to_string(), fill, stroke: p.bool("stroke").unwrap_or(true) });
+        out.push(CustomPath::with_fill_mode(ow, oh, d.trim_end(), fill, p.bool("stroke").unwrap_or(true)));
     }
     out
 }
@@ -380,7 +380,7 @@ pub fn write_cust_geom(w: &mut W, paths: &[CustomPath]) {
         let integral = [pw, ph].into_iter().chain(parse_path(&p.d).into_iter().flat_map(|(_, v)| v)).all(|v| v.fract() == 0.0);
         let k = if m > 0.0 && m < 20_000.0 && !integral { 100_000.0 / m } else { 1.0 };
         let r = |v: f64| (finite(v) * k).round().clamp(-2.0e9, 2.0e9) as i64;
-        let fill = match p.fill {
+        let fill = match p.fill_mode() {
             FillMode::Norm => None,
             FillMode::None => Some("none"),
             FillMode::Lighten => Some("lighten"),
@@ -388,7 +388,7 @@ pub fn write_cust_geom(w: &mut W, paths: &[CustomPath]) {
             FillMode::Darken => Some("darken"),
             FillMode::DarkenLess => Some("darkenLess"),
         };
-        let a = A::new().a("w", r(pw).max(0)).a("h", r(ph).max(0)).o("fill", fill).o("stroke", (!p.stroke).then_some("0"));
+        let a = A::new().a("w", r(pw).max(0)).a("h", r(ph).max(0)).o("fill", fill).o("stroke", (!p.stroked).then_some("0"));
         w.open("a:path", a);
         for (c, v) in parse_path(&p.d) {
             let pts: Vec<(i64, i64)> = v
@@ -470,14 +470,14 @@ mod tests {
         assert!(paths[0].d.ends_with('Z'));
         // The quarter arc from (100,100) with centre (50,100) ends at (50,150).
         assert!(paths[0].d.contains("50 150"), "{}", paths[0].d);
-        assert_eq!(paths[1].fill, FillMode::None);
-        assert!(!paths[1].stroke);
+        assert_eq!(paths[1].fill_mode(), FillMode::None);
+        assert!(!paths[1].stroked);
         assert_eq!(paths[1].d, "M 1 1 Q 2 2 3 1");
     }
 
     #[test]
     fn write_then_read_path() {
-        let p = CustomPath { w: 100.0, h: 50.0, d: "M 0 0 L 100 0 C 100 10 90 50 50 50 Q 0 50 0 0 Z".into(), fill: FillMode::Norm, stroke: true };
+        let p = CustomPath::with_fill_mode(100.0, 50.0, "M 0 0 L 100 0 C 100 10 90 50 50 50 Q 0 50 0 0 Z", FillMode::Norm, true);
         let mut w = W::frag();
         write_cust_geom(&mut w, std::slice::from_ref(&p));
         let d = parse(w.s.as_bytes()).unwrap();

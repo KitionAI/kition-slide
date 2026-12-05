@@ -50,12 +50,12 @@ fn chart_mut(presentation: &mut SlideFile) -> &mut Chart {
 fn check_presence(chart: &Chart) {
     let first = &chart.series[0].fmt;
     let effects = first.marker_effects.as_ref().unwrap();
-    let shadow = effects.outer_shadow.as_ref().unwrap();
-    assert_eq!((shadow.blur, shadow.dist, shadow.dir), (2.0, 3.0, 0.0));
+    let shadow = effects.shadow.as_ref().unwrap();
+    assert_eq!((shadow.blur, shadow.distance, shadow.angle), (2.0, 3.0, 0.0));
     assert!(effects.glow.is_some(), "unrendered supported effects still round-trip");
     assert!(first.point_markers[0].1.effects.is_none(), "missing point effects inherit the series marker");
     assert!(first.point_markers[1].1.effects.as_ref().unwrap().is_empty(), "empty point list is retained as a clear override");
-    assert_eq!(first.point_markers[2].1.effects.as_ref().unwrap().outer_shadow.as_ref().unwrap().dist, 6.0);
+    assert_eq!(first.point_markers[2].1.effects.as_ref().unwrap().shadow.as_ref().unwrap().distance, 6.0);
     assert!(chart.series[1].fmt.marker_effects.as_ref().unwrap().is_empty());
     assert!(chart.series[2].fmt.marker_effects.is_none());
     assert_eq!(chart.series[2].marker.as_deref(), Some("none"));
@@ -65,7 +65,7 @@ fn check_presence(chart: &Chart) {
 fn import_preserves_marker_effect_presence_separate_from_series_body() {
     let presentation = fixture();
     check_presence(chart(&presentation));
-    assert_eq!(chart(&presentation).series[0].fmt.shadow.as_ref().unwrap().dist, 10.0);
+    assert_eq!(chart(&presentation).series[0].fmt.shadow.as_ref().unwrap().distance, 10.0);
 }
 
 #[test]

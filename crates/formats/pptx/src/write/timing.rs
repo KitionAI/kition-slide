@@ -364,7 +364,7 @@ fn behaviors(w: &mut W, ids: &mut Ids, e: &Eff) {
                     "lineColor" => "stroke.color",
                     _ => "fillcolor",
                 };
-                let c = a.color.clone().unwrap_or(kition_slide_model::ColorRef::scheme(kition_slide_color::SchemeSlot::Accent2));
+                let c = a.color.clone().unwrap_or(kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Accent2));
                 w.open("p:animClr", A::new().a("clrSpc", "rgb").a("dir", "cw"));
                 cbhvr(w, ids, e, dur, None, &[attr], None);
                 w.open0("p:to");

@@ -1,7 +1,7 @@
 //! Theme parts.
 
 use kition_slide_color::SchemeSlot;
-use kition_slide_model::style::{ColorRef, Effects, Fill};
+use kition_slide_model::style::{Color, Effects, Fill};
 use kition_slide_model::theme::{FontSet, Theme, default_format};
 
 use super::{Exp, Out, dml};
@@ -21,7 +21,7 @@ fn font_set(w: &mut W, tag: &str, f: &FontSet) {
 
 fn style_fill(f: &Fill) -> Fill {
     match f {
-        Fill::Background | Fill::Group => Fill::solid(ColorRef::scheme(SchemeSlot::PhClr)),
+        Fill::Background | Fill::Group => Fill::solid(Color::theme(SchemeSlot::PhClr)),
         f => f.clone(),
     }
 }
@@ -32,12 +32,12 @@ pub fn theme_xml(x: &mut Exp, o: &mut Out, t: &Theme) -> Vec<u8> {
     w.open0("a:themeElements");
     // The scheme's own name, empty if the file left it empty (it is listed so).
     w.open("a:clrScheme", A::new().a("name", &t.colors.name));
-    for slot in SchemeSlot::THEME {
-        let tag = format!("a:{}", slot.xml_name());
+    for slot in SchemeSlot::SCHEME {
+        let tag = format!("a:{}", slot.name());
         w.open0(&tag);
         match t.system_color(slot) {
-            Some(sys) => w.empty("a:sysClr", A::new().a("val", &sys.name).a("lastClr", sys.last.hex())),
-            None => w.val("a:srgbClr", t.colors.get(slot).hex()),
+            Some(sys) => w.empty("a:sysClr", A::new().a("val", &sys.name).a("lastClr", kition_slide_color::Rgba::from(sys.last).hex())),
+            None => w.val("a:srgbClr", kition_slide_color::SchemeExt::rgba(&t.colors, slot).hex()),
         }
         w.close(&tag);
     }
@@ -52,7 +52,7 @@ pub fn theme_xml(x: &mut Exp, o: &mut Out, t: &Theme) -> Vec<u8> {
     let three = |v: &[Fill], d: &[Fill]| -> Vec<Fill> {
         let mut out: Vec<Fill> = v.iter().map(style_fill).collect();
         while out.len() < 3 {
-            out.push(d.get(out.len()).cloned().unwrap_or(Fill::solid(ColorRef::scheme(SchemeSlot::PhClr))));
+            out.push(d.get(out.len()).cloned().unwrap_or(Fill::solid(Color::theme(SchemeSlot::PhClr))));
         }
         out
     };
@@ -69,7 +69,7 @@ pub fn theme_xml(x: &mut Exp, o: &mut Out, t: &Theme) -> Vec<u8> {
     for l in &lines {
         let mut l = l.clone();
         if l.fill.is_none() {
-            l.fill = Some(Fill::solid(ColorRef::scheme(SchemeSlot::PhClr)));
+            l.fill = Some(Fill::solid(Color::theme(SchemeSlot::PhClr)));
         }
         if let Some(fl) = &l.fill {
             l.fill = Some(style_fill(fl));

@@ -10,15 +10,15 @@ use kition_slide_model::{Shape, ShapeId, SlideFile, Xfrm};
 fn text_edits_and_regenerated_export_keep_named_warp_adjustments() {
     let mut body = TextBody::from_text("Arc label");
     body.body.warp = Some("textArchUp".into());
-    body.body.warp_adjust = vec![("adj".into(), 13_500_000.0)];
+    body.body.warp_adjust = std::collections::BTreeMap::from([("adj".to_string(), 13_500_000.0)]);
     let shape = Shape { id: ShapeId(410), xfrm: Some(Xfrm::new(20.0, 30.0, 200.0, 60.0)), text: Some(body), text_box: true, ..Default::default() };
     let mut p = SlideFile::default();
     Arc::make_mut(&mut p.slides[0]).shapes = vec![shape];
     let mut p = kition_slide_pptx::import(&kition_slide_pptx::export(&p).unwrap()).unwrap();
     let text = Arc::make_mut(&mut p.slides[0]).shapes[0].text.as_mut().unwrap();
-    assert_eq!(text.body.warp_adjust, vec![("adj".into(), 13_500_000.0)]);
+    assert_eq!(text.body.warp_adjust, std::collections::BTreeMap::from([("adj".to_string(), 13_500_000.0)]));
     text.paragraphs[0].runs[0].text = "Edited arc label".into();
-    text.body.warp_adjust[0].1 = 12_000_000.0;
+    text.body.warp_adjust.insert("adj".to_string(), 12_000_000.0);
     let bytes = kition_slide_pptx::export(&p).unwrap();
     let mut archive = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
     let mut xml = String::new();
@@ -29,12 +29,16 @@ fn text_edits_and_regenerated_export_keep_named_warp_adjustments() {
     let back = kition_slide_pptx::import(&bytes).unwrap();
     let body = &back.slides[0].shapes[0].text.as_ref().unwrap().body;
     assert_eq!(body.warp.as_deref(), Some("textArchUp"));
-    assert_eq!(body.warp_adjust, vec![("adj".into(), 12_000_000.0)]);
+    assert_eq!(body.warp_adjust, std::collections::BTreeMap::from([("adj".to_string(), 12_000_000.0)]));
 }
 
 #[test]
 fn local_warp_and_explicit_empty_adjustments_block_parent_adjustments() {
-    let parent = BodyProps { warp: Some("textArchUp".into()), warp_adjust: vec![("adj".into(), 12_000_000.0)], ..Default::default() };
+    let parent = BodyProps {
+        warp: Some("textArchUp".into()),
+        warp_adjust: std::collections::BTreeMap::from([("adj".to_string(), 12_000_000.0)]),
+        ..Default::default()
+    };
     let mut inherited = BodyProps::default();
     inherited.inherit(&parent);
     assert_eq!(inherited.warp, parent.warp);
@@ -62,7 +66,11 @@ fn explicit_no_shape_import_and_regeneration_block_inherited_arc() {
     let mut imported = kition_slide_pptx::import(&bytes).unwrap();
     let local = Arc::make_mut(&mut imported.slides[0]).shapes[0].text.as_mut().unwrap();
     assert_eq!(local.body.warp.as_deref(), Some("textNoShape"));
-    let parent = BodyProps { warp: Some("textArchUp".into()), warp_adjust: vec![("adj".into(), 12_000_000.0)], ..Default::default() };
+    let parent = BodyProps {
+        warp: Some("textArchUp".into()),
+        warp_adjust: std::collections::BTreeMap::from([("adj".to_string(), 12_000_000.0)]),
+        ..Default::default()
+    };
     local.body.inherit(&parent);
     assert_eq!(local.body.warp.as_deref(), Some("textNoShape"));
     assert!(local.body.warp_adjust.is_empty());

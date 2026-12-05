@@ -14,8 +14,8 @@ use std::sync::Arc;
 use kition_slide_geom::{Size, emu_to_pt};
 use kition_slide_model::text::TextBody;
 use kition_slide_model::{
-    Background, Comment, CustomShow, HeaderFooter, Layout, LayoutId, LayoutType, Master, MasterId, MediaId, MediaItem, PhType, Properties, Section,
-    ShapeId, ShowSettings, Slide, SlideFile, SlideId, defaults,
+    Background, Comment, CustomShow, HeaderFooter, Layout, LayoutId, LayoutType, Master, MasterId, MediaId, MediaItem, PhType, Section, ShapeId,
+    ShowSettings, Slide, SlideFile, SlideId, defaults,
 };
 
 use crate::PptxError;
@@ -337,7 +337,7 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
         }
     }
 
-    let mut p = defaults::blank_slide_file(defaults::WIDE, Default::default(), false);
+    let mut p = defaults::blank_slide_file(defaults::WIDE, kition_slide_model::theme::default_theme(), false);
     p.masters.clear();
     p.media.clear();
     p.default_text_style = Default::default();
@@ -510,7 +510,9 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
         && let Ok(text) = std::str::from_utf8(b.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(b))
         && text.len() <= MAX_CUSTOM_PROPS
     {
-        p.props.custom_xml = Some(text.to_string());
+        // Its properties are the document's (`custom`); the part is kept for what they cannot say.
+        p.props.custom = crate::custom_props::read(text);
+        p.custom_props = Some(text.to_string());
     }
 
     p.header_footer = header_footer(&p);
@@ -670,7 +672,7 @@ pub fn kept_part(imp: &mut Imp, target: &str) -> Option<(kition_slide_model::Med
             }
             imp.media_for(&r.target)?
         };
-        rels.push(kition_slide_model::KeptRel { id: r.id.clone(), rel_type: r.ty.clone(), media, rels: vec![] });
+        rels.push(kition_slide_model::KeptRel { id: r.id.clone(), rel_type: r.ty.clone(), media: media.key(), rels: vec![] });
     }
     Some((imp.media_for(target)?, rels))
 }
@@ -697,7 +699,7 @@ pub fn carry_rels(imp: &mut Imp, part: &Part, el: &El) -> Option<(El, Vec<kition
             kept_part(imp, &t)?
         };
         let n = format!("rId{}", rels.len() + 1);
-        rels.push(kition_slide_model::KeptRel { id: n.clone(), rel_type: r.ty.clone(), media, rels: own });
+        rels.push(kition_slide_model::KeptRel { id: n.clone(), rel_type: r.ty.clone(), media: media.key(), rels: own });
         by_file.insert(id.to_string(), n.clone());
         Some(n)
     });
@@ -727,8 +729,31 @@ pub fn tags(imp: &Imp, part: &Part, list: Option<&El>) -> Vec<kition_slide_model
         .collect()
 }
 
-pub fn color_map(cm: &El) -> Vec<(String, String)> {
-    cm.attrs.iter().filter(|(k, _)| !k.starts_with("xmlns")).map(|(k, v)| (k.clone(), v.clone())).collect()
+/// `p:clrMap` (or a slide's `a:overrideClrMapping`): which scheme colour each mapped slot stands
+/// for; an attribute this build does not know or a slot it cannot name keeps the default.
+pub fn color_map(cm: &El) -> kition_slide_model::ColorMap {
+    use kition_slide_color::SchemeSlot;
+    let mut map = kition_slide_model::ColorMap::default();
+    for (k, v) in &cm.attrs {
+        let Some(to) = SchemeSlot::parse(v) else { continue };
+        let field = match k.as_str() {
+            "bg1" => &mut map.bg1,
+            "tx1" => &mut map.tx1,
+            "bg2" => &mut map.bg2,
+            "tx2" => &mut map.tx2,
+            "accent1" => &mut map.accent1,
+            "accent2" => &mut map.accent2,
+            "accent3" => &mut map.accent3,
+            "accent4" => &mut map.accent4,
+            "accent5" => &mut map.accent5,
+            "accent6" => &mut map.accent6,
+            "hlink" => &mut map.hlink,
+            "folHlink" => &mut map.fol_hlink,
+            _ => continue,
+        };
+        *field = to;
+    }
+    map
 }
 
 fn background(imp: &mut Imp, part: &Part, csld: &El) -> Option<Background> {
@@ -739,7 +764,7 @@ fn background(imp: &mut Imp, part: &Part, csld: &El) -> Option<Background> {
     let r = bg.child("bgRef")?;
     Some(Background::Ref {
         idx: r.u32("idx").unwrap_or(1001),
-        color: dml::color(r).unwrap_or(kition_slide_model::ColorRef::scheme(kition_slide_color::SchemeSlot::Bg1)),
+        color: dml::color(r).unwrap_or(kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Bg1)),
     })
 }
 
@@ -1101,10 +1126,8 @@ fn read_show(sp: &El, shows: &HashMap<String, String>) -> ShowSettings {
         let id = c.attr("id").unwrap_or("");
         s.custom_show = Some(shows.get(id).cloned().unwrap_or_else(|| id.to_string()));
     }
-    if let Some(c) = sp.child("penClr").and_then(dml::color)
-        && let kition_slide_model::ColorBase::Rgb { rgb } = c.base
-    {
-        s.pen_color = rgb;
+    if let Some(c) = sp.child("penClr").and_then(dml::color) {
+        s.pen_color = c;
     }
     s
 }
@@ -1112,7 +1135,7 @@ fn read_show(sp: &El, shows: &HashMap<String, String>) -> ShowSettings {
 /// Most bytes of custom document properties kept.
 const MAX_CUSTOM_PROPS: usize = 4 << 20;
 
-fn read_core(root: &El, p: &mut Properties) {
+fn read_core(root: &El, p: &mut kition_slide_model::DocProps) {
     for e in root.elements() {
         let t = e.text();
         match e.local() {
@@ -1120,7 +1143,7 @@ fn read_core(root: &El, p: &mut Properties) {
             "subject" => p.subject = t,
             "creator" => p.author = t,
             "keywords" => p.keywords = t,
-            "description" => p.comments = t,
+            "description" => p.description = t,
             "category" => p.category = t,
             "lastModifiedBy" => p.last_modified_by = t,
             "revision" => p.revision = t.trim().parse().unwrap_or(0),

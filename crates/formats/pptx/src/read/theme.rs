@@ -1,6 +1,6 @@
 //! Theme parts (`a:theme`).
 
-use kition_slide_color::{ColorScheme, Rgba, SchemeSlot};
+use kition_slide_color::{ColorScheme, Rgb, SchemeSlot};
 use kition_slide_model::style::{ColorBase, Effects};
 use kition_slide_model::theme::{FontScheme, FontSet, FormatScheme, ScriptFont, SystemColor, Theme, default_format};
 
@@ -21,21 +21,21 @@ fn font_set(e: Option<&El>) -> FontSet {
 }
 
 pub fn read_theme(imp: &mut Imp, part: &Part, root: &El) -> Theme {
-    let mut t = Theme { name: root.attr("name").unwrap_or("Theme").to_string(), ..Default::default() };
+    let mut t = Theme { name: root.attr("name").unwrap_or("Theme").to_string(), ..kition_slide_model::theme::default_theme() };
     let Some(te) = root.child("themeElements") else { return t };
     if let Some(cs) = te.child("clrScheme") {
-        let mut scheme = ColorScheme { name: cs.attr("name").unwrap_or("").to_string(), colors: t.colors.colors };
-        for slot in SchemeSlot::THEME {
-            if let Some(c) = cs.child(slot.xml_name()).and_then(dml::color) {
+        let mut scheme = ColorScheme { name: cs.attr("name").unwrap_or("").to_string(), ..t.colors.clone() };
+        for slot in SchemeSlot::SCHEME {
+            if let Some(c) = cs.child(slot.name()).and_then(dml::color) {
                 let rgb = match c.base {
-                    ColorBase::Rgb { rgb } => rgb,
+                    ColorBase::Rgb(rgb) => rgb,
                     ColorBase::System { name, last } => {
                         // Kept as the system colour it names, not only the colour it had.
-                        t.system_colors.push(SystemColor { slot: slot.xml_name().to_string(), name, last });
+                        t.system_colors.push(SystemColor { slot, name, last });
                         last
                     }
-                    ColorBase::Preset { name } => kition_slide_color::preset(&name).unwrap_or(Rgba::BLACK),
-                    ColorBase::Scheme { .. } => continue,
+                    ColorBase::Preset(name) => kition_slide_color::preset_rgb(&name).unwrap_or(Rgb(0, 0, 0)),
+                    ColorBase::Theme(_) | ColorBase::Auto => continue,
                 };
                 scheme.set(slot, rgb);
             }

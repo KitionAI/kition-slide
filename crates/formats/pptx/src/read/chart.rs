@@ -1,7 +1,7 @@
 //! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`.
 
 use kition_slide_model::chart::{Axis, AxisKind, Chart, ChartFormat, ChartText, ChartType, DataLabels, DataTable, ManualLayout, PointMarker, Series};
-use kition_slide_model::style::{Dash, Fill, LineCap, LineJoin, PatternFill};
+use kition_slide_model::style::{Dash, DashPreset, Fill, LineCap, LineJoin, PatternFill};
 
 use crate::xml::El;
 
@@ -11,14 +11,14 @@ fn simple_fill(sp: Option<&El>) -> Option<Fill> {
     for e in sp.elements() {
         match e.local() {
             "noFill" => return Some(Fill::None),
-            "solidFill" => return super::dml::color(e).map(|color| Fill::Solid { color }),
+            "solidFill" => return super::dml::color(e).map(|color| Fill::Solid(color)),
             "gradFill" => return Some(Fill::Gradient(super::dml::gradient(e))),
             "pattFill" => {
                 let c = |n: &str| e.child(n).and_then(super::dml::color);
                 return Some(Fill::Pattern(PatternFill {
                     preset: e.attr("prst").unwrap_or("pct5").to_string(),
-                    fg: c("fgClr").unwrap_or_else(|| kition_slide_model::ColorRef::rgb(kition_slide_color::Rgba::BLACK)),
-                    bg: c("bgClr").unwrap_or_else(|| kition_slide_model::ColorRef::rgb(kition_slide_color::Rgba::WHITE)),
+                    fg: c("fgClr").unwrap_or_else(|| kition_slide_model::Color::from(kition_slide_color::Rgba::BLACK)),
+                    bg: c("bgClr").unwrap_or_else(|| kition_slide_model::Color::from(kition_slide_color::Rgba::WHITE)),
                 }));
             }
             _ => {}
@@ -31,7 +31,7 @@ fn simple_line(sp: Option<&El>) -> Option<kition_slide_model::Line> {
     let ln = sp?.child("ln")?;
     let mut l = kition_slide_model::Line { width: super::dml::pt(ln, "w"), ..Default::default() };
     l.fill = simple_fill(Some(ln));
-    l.compound = ln.attr("cmpd").map(kition_slide_model::style::Compound::from_xml);
+    l.compound = ln.attr("cmpd").map(kition_slide_model::style::compound_from_xml);
     l.cap = ln.attr("cap").map(|c| match c {
         "rnd" => LineCap::Round,
         "sq" => LineCap::Square,
@@ -39,15 +39,16 @@ fn simple_line(sp: Option<&El>) -> Option<kition_slide_model::Line> {
     });
     for e in ln.elements() {
         match e.local() {
-            "prstDash" => l.dash = Some(Dash::Preset { name: e.attr("val").unwrap_or("solid").to_string() }),
+            "prstDash" => l.dash = Some(Dash::Preset(DashPreset::parse(e.attr("val").unwrap_or("solid")).unwrap_or(DashPreset::Solid))),
             "round" => l.join = Some(LineJoin::Round),
             "bevel" => l.join = Some(LineJoin::Bevel),
             "miter" => l.join = Some(LineJoin::Miter),
             "headEnd" | "tailEnd" => {
+                use kition_slide_model::style::{LineEndKind, line_end_kind, line_end_size};
                 let end = kition_slide_model::style::LineEnd {
-                    kind: e.attr("type").unwrap_or("none").to_string(),
-                    w: e.attr("w").unwrap_or("med").to_string(),
-                    len: e.attr("len").unwrap_or("med").to_string(),
+                    kind: line_end_kind(e.attr("type").unwrap_or("none")).unwrap_or(LineEndKind::None),
+                    w: line_end_size(e.attr("w").unwrap_or("med")),
+                    len: line_end_size(e.attr("len").unwrap_or("med")),
                 };
                 if e.is("headEnd") { l.head = Some(end) } else { l.tail = Some(end) }
             }
@@ -90,7 +91,7 @@ fn trendline(t: &El) -> kition_slide_model::chart::Trendline {
 /// scaled to nothing are dropped.
 fn shadow_of(sp: Option<&El>) -> Option<kition_slide_model::style::Shadow> {
     let fx = sp?.child("effectLst")?;
-    super::dml::effects(fx).outer_shadow.filter(|s| s.sx.abs() > 1e-6 && s.sy.abs() > 1e-6)
+    super::dml::effects(fx).shadow.filter(|s| s.sx.abs() > 1e-6 && s.sy.abs() > 1e-6)
 }
 
 fn text_props(t: Option<&El>) -> ChartText {
@@ -126,7 +127,7 @@ fn text_props(t: Option<&El>) -> ChartText {
         }
         if let Some(list) = r.child("effectLst") {
             let effects = super::dml::effects(list);
-            out.shadow = effects.outer_shadow;
+            out.shadow = effects.shadow;
             out.glow = effects.glow;
             out.effects_explicit = true;
         }
@@ -479,7 +480,7 @@ pub(crate) fn kept_marker_pictures(root: &El, chart: &mut Chart, rels: &[kition_
         let blip = bf.child("blip")?;
         let id = blip.attr("r:embed").or_else(|| blip.attr("r:link"))?;
         let media = rels.iter().find(|r| r.id == id && r.rel_type.ends_with("/image"))?.media;
-        Some(Fill::Picture(super::dml::blip_fill_with_media(bf, media)))
+        Some(Fill::Picture(Box::new(super::dml::blip_fill_with_media(bf, media))))
     };
     let Some(pa) = root.path(&["chart", "plotArea"]) else { return };
     let series = pa.elements().filter(|g| g.local().ends_with("Chart")).flat_map(|g| g.children_named("ser").take(1000));
@@ -508,7 +509,7 @@ pub(crate) fn picture_fills(imp: &mut super::Imp, name: &str, bytes: &[u8], char
     super::resolve_mc(&mut root, 0);
     let blip = |imp: &mut super::Imp, sp: Option<&El>| -> Option<Fill> {
         let bf = sp?.child("blipFill")?;
-        super::dml::blip_fill(imp, &part, bf).map(Fill::Picture)
+        super::dml::blip_fill(imp, &part, bf).map(|p| Fill::Picture(Box::new(p)))
     };
     if let Some(f) = blip(imp, root.child("spPr")) {
         chart.chart_fill = Some(f);
@@ -543,19 +544,19 @@ pub(crate) fn picture_fills(imp: &mut super::Imp, name: &str, bytes: &[u8], char
 
 /// The colour scheme of a chart's theme override part (`a:themeOverride/a:clrScheme`).
 pub fn theme_override_scheme(bytes: &[u8]) -> Option<kition_slide_color::ColorScheme> {
-    use kition_slide_color::{Rgba, SchemeSlot};
+    use kition_slide_color::{Rgb, SchemeSlot};
     use kition_slide_model::ColorBase;
     let doc = crate::xml::parse(bytes).ok()?;
     let cs = doc.root.child("clrScheme")?;
-    let mut scheme = kition_slide_color::ColorScheme { name: cs.attr("name").unwrap_or("").to_string(), colors: [Rgba::BLACK; 12] };
+    let mut scheme = kition_slide_color::scheme(cs.attr("name").unwrap_or(""), [Rgb(0, 0, 0); 12]);
     let mut any = false;
-    for slot in SchemeSlot::THEME {
-        let c = cs.child(slot.xml_name()).and_then(super::dml::color)?;
+    for slot in SchemeSlot::SCHEME {
+        let c = cs.child(slot.name()).and_then(super::dml::color)?;
         let rgb = match c.base {
-            ColorBase::Rgb { rgb } => rgb,
+            ColorBase::Rgb(rgb) => rgb,
             ColorBase::System { last, .. } => last,
-            ColorBase::Preset { name } => kition_slide_color::preset(&name).unwrap_or(Rgba::BLACK),
-            ColorBase::Scheme { .. } => return None,
+            ColorBase::Preset(name) => kition_slide_color::preset_rgb(&name).unwrap_or(Rgb(0, 0, 0)),
+            ColorBase::Theme(_) | ColorBase::Auto => return None,
         };
         scheme.set(slot, rgb);
         any = true;
@@ -878,7 +879,7 @@ mod tests {
         assert!(c.fmt.title_text.effects_explicit && c.fmt.title_text.glow.is_none());
         let labels = c.fmt.labels.as_ref().unwrap();
         let shadow = labels.text.shadow.as_ref().unwrap();
-        assert_eq!((shadow.blur, shadow.dist, shadow.dir), (4.0, 3.0, 45.0));
+        assert_eq!((shadow.blur, shadow.distance, shadow.angle), (4.0, 3.0, 45.0));
         let partial = &labels.point(0).unwrap().text;
         assert_eq!(partial.size, Some(14.0));
         assert_eq!(partial.shadow, labels.text.shadow);
@@ -888,7 +889,7 @@ mod tests {
         let glow = &labels.point(2).unwrap().text;
         assert!(glow.effects_explicit && glow.shadow.is_none());
         assert_eq!(glow.size, Some(10.0));
-        assert_eq!(glow.glow.as_ref().unwrap().radius, 1.0);
+        assert_eq!(glow.glow.as_ref().unwrap().size, 1.0);
     }
 
     #[test]
@@ -1040,8 +1041,8 @@ mod tests {
             <a:accent4><a:srgbClr val="3787FF"/></a:accent4><a:accent5><a:srgbClr val="06BB9A"/></a:accent5><a:accent6><a:srgbClr val="8E7EF1"/></a:accent6>
             <a:hlink><a:srgbClr val="304FFE"/></a:hlink><a:folHlink><a:srgbClr val="00A3F4"/></a:folHlink></a:clrScheme></a:themeOverride>"#;
         let s = theme_override_scheme(xml.as_bytes()).expect("scheme");
-        assert_eq!(s.get(kition_slide_color::SchemeSlot::Accent1), kition_slide_color::Rgba::rgb(0xFF, 0xB1, 0x43));
-        assert_eq!(s.get(kition_slide_color::SchemeSlot::Lt1), kition_slide_color::Rgba::WHITE);
+        assert_eq!(s.get(kition_slide_color::SchemeSlot::Accent1), Some(kition_slide_color::Rgb(0xFF, 0xB1, 0x43)));
+        assert_eq!(s.get(kition_slide_color::SchemeSlot::Lt1), Some(kition_slide_color::Rgb(0xFF, 0xFF, 0xFF)));
         // An incomplete scheme is not used.
         assert!(theme_override_scheme(b"<a:themeOverride xmlns:a=\"x\"><a:clrScheme/></a:themeOverride>").is_none());
         assert!(theme_override_scheme(b"not xml").is_none());

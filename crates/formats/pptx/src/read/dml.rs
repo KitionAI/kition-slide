@@ -1,9 +1,9 @@
 //! DrawingML reading: colours, fills, lines, effects, transforms and text.
 
-use kition_slide_color::{ColorTransform, Rgba, SchemeSlot};
+use kition_slide_color::{Rgb, Rgba, SchemeSlot};
 use kition_slide_geom::{Xfrm, emu_to_pt};
 use kition_slide_model::style::{
-    ColorBase, ColorRef, Compound, Dash, Effects, Fill, Glow, Gradient, GradientShape, GradientStop, Line, LineCap, LineEnd, LineJoin, PatternFill,
+    Color, ColorBase, Dash, DashPreset, Effects, Fill, Glow, Gradient, GradientPath, GradientStop, Line, LineCap, LineEnd, LineJoin, PatternFill,
     PictureFill, PictureMode, Reflection, Shadow,
 };
 use kition_slide_model::text::{
@@ -33,34 +33,52 @@ fn lin_to_srgb(v: f64) -> f64 {
     if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
 }
 
-/// A colour element (`srgbClr`, `schemeClr`, …) with its transforms.
-pub fn color_el(c: &El) -> Option<ColorRef> {
+fn rgb_attr(c: &El, name: &str) -> Option<Rgb> {
+    c.attr(name).and_then(Rgba::from_hex).map(Rgba::to_rgb)
+}
+
+/// A colour element (`srgbClr`, `schemeClr`, …) with its transforms. DrawingML's values become
+/// the stored colour's units: an `a:alpha` (the last, as DrawingML applies them) is the colour's
+/// opacity, the other transforms' 1/1000 percent and 1/60,000 degree their fractions and degrees.
+pub fn color_el(c: &El) -> Option<Color> {
     let base = match c.local() {
-        "srgbClr" => ColorBase::Rgb { rgb: Rgba::from_hex(c.attr("val").unwrap_or("000000")).unwrap_or(Rgba::BLACK) },
-        "schemeClr" => ColorBase::Scheme { slot: c.attr("val").and_then(SchemeSlot::from_xml).unwrap_or(SchemeSlot::Tx1) },
+        "srgbClr" => ColorBase::Rgb(rgb_attr(c, "val").unwrap_or(Rgb(0, 0, 0))),
+        "schemeClr" => ColorBase::Theme(c.attr("val").and_then(SchemeSlot::parse).unwrap_or(SchemeSlot::Tx1)),
         "sysClr" => ColorBase::System {
             name: c.attr("val").unwrap_or("windowText").to_string(),
-            last: c.attr("lastClr").and_then(Rgba::from_hex).unwrap_or(if c.attr("val") == Some("window") { Rgba::WHITE } else { Rgba::BLACK }),
+            last: rgb_attr(c, "lastClr").unwrap_or(if c.attr("val") == Some("window") { Rgb(255, 255, 255) } else { Rgb(0, 0, 0) }),
         },
-        "prstClr" => ColorBase::Preset { name: c.attr("val").unwrap_or("black").to_string() },
+        "prstClr" => ColorBase::Preset(c.attr("val").unwrap_or("black").to_string()),
         "scrgbClr" => {
             let f = |n: &str| lin_to_srgb(c.f64(n).unwrap_or(0.0) / 100_000.0);
-            ColorBase::Rgb { rgb: Rgba::from_f64(f("r"), f("g"), f("b"), 1.0) }
+            ColorBase::Rgb(Rgba::from_f64(f("r"), f("g"), f("b"), 1.0).to_rgb())
         }
         "hslClr" => {
             let h = c.f64("hue").unwrap_or(0.0) / 60_000.0;
             let s = c.f64("sat").unwrap_or(0.0) / 100_000.0;
             let l = c.f64("lum").unwrap_or(0.0) / 100_000.0;
-            ColorBase::Rgb { rgb: Rgba::from_hsl(h, s, l, 255) }
+            ColorBase::Rgb(Rgba::from_hsl(h, s, l, 255).to_rgb())
         }
         _ => return None,
     };
-    let mods = c.elements().take(32).filter_map(|m| ColorTransform::from_xml(m.local(), m.i32("val"))).collect();
-    Some(ColorRef { base, mods })
+    let mut alpha = None;
+    let mut mods = Vec::new();
+    for m in c.elements().take(32) {
+        if m.local() == "alpha" {
+            alpha = Some((f64::from(m.i32("val").unwrap_or(100_000)) / 100_000.0).clamp(0.0, 1.0));
+        } else if let Some(t) = kition_slide_color::transform_from_units(m.local(), m.i32("val")) {
+            mods.push(t);
+        }
+    }
+    let color = Color { base, alpha: None, mods };
+    Some(match alpha {
+        Some(a) => color.with_alpha(a),
+        None => color,
+    })
 }
 
 /// The first colour child of a container (`solidFill`, `fgClr`, `lnRef`…).
-pub fn color(container: &El) -> Option<ColorRef> {
+pub fn color(container: &El) -> Option<Color> {
     container.elements().find_map(color_el)
 }
 
@@ -74,16 +92,16 @@ pub fn fill_of(imp: &mut Imp, part: &Part, parent: &El) -> Option<Fill> {
 pub fn fill_el(imp: &mut Imp, part: &Part, f: &El) -> Option<Fill> {
     Some(match f.local() {
         "noFill" => Fill::None,
-        "solidFill" => Fill::Solid { color: color(f).unwrap_or(ColorRef::rgb(Rgba::BLACK)) },
+        "solidFill" => Fill::Solid(color(f).unwrap_or(Color::from(Rgba::BLACK))),
         "gradFill" => Fill::Gradient(gradient(f)),
         "blipFill" => match blip_fill(imp, part, f) {
-            Some(p) => Fill::Picture(p),
+            Some(p) => Fill::Picture(Box::new(p)),
             None => Fill::None,
         },
         "pattFill" => Fill::Pattern(PatternFill {
             preset: f.attr("prst").unwrap_or("pct5").to_string(),
-            fg: f.child("fgClr").and_then(color).unwrap_or(ColorRef::rgb(Rgba::BLACK)),
-            bg: f.child("bgClr").and_then(color).unwrap_or(ColorRef::rgb(Rgba::WHITE)),
+            fg: f.child("fgClr").and_then(color).unwrap_or(Color::from(Rgba::BLACK)),
+            bg: f.child("bgClr").and_then(color).unwrap_or(Color::from(Rgba::WHITE)),
         }),
         "grpFill" => Fill::Group,
         _ => return None,
@@ -96,25 +114,27 @@ pub fn gradient(f: &El) -> Gradient {
         .map(|l| {
             l.children_named("gs")
                 .take(256)
-                .map(|g| GradientStop { pos: pct(g, "pos").unwrap_or(0.0).clamp(0.0, 1.0), color: color(g).unwrap_or(ColorRef::rgb(Rgba::BLACK)) })
+                .map(|g| GradientStop { pos: pct(g, "pos").unwrap_or(0.0).clamp(0.0, 1.0), color: color(g).unwrap_or(Color::from(Rgba::BLACK)) })
                 .collect()
         })
         .unwrap_or_default();
     stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
-    let shape = if let Some(l) = f.child("lin") {
-        GradientShape::Linear { angle: ang(l, "ang").unwrap_or(0.0), scaled: l.bool("scaled").unwrap_or(false) }
+    let mut g = if let Some(l) = f.child("lin") {
+        Gradient { scaled: l.bool("scaled").unwrap_or(false), ..Gradient::linear(stops, ang(l, "ang").unwrap_or(0.0)) }
     } else if let Some(p) = f.child("path") {
         let r = p.child("fillToRect");
         let g = |n: &str| r.and_then(|r| pct(r, n)).unwrap_or(0.0);
-        GradientShape::Path { path: p.attr("path").unwrap_or("circle").to_string(), focus: [g("l"), g("t"), g("r"), g("b")] }
+        let path = p.attr("path").and_then(GradientPath::parse).unwrap_or(GradientPath::Circle);
+        Gradient { focus: [g("l"), g("t"), g("r"), g("b")], ..Gradient::along(stops, path) }
     } else {
-        GradientShape::Linear { angle: 90.0, scaled: false }
+        Gradient::linear(stops, 90.0)
     };
-    let tile_rect = f.child("tileRect").and_then(|r| {
+    g.tile_rect = f.child("tileRect").and_then(|r| {
         let g = |name| r.attr(name).map_or(Some(0.0), |_| pct(r, name));
         Some([g("l")?, g("t")?, g("r")?, g("b")?])
     });
-    Gradient { stops, shape, tile_rect, rotate_with_shape: f.bool("rotWithShape").unwrap_or(true) }
+    g.rotate_with_shape = f.bool("rotWithShape").unwrap_or(true);
+    g
 }
 
 /// `blipFill` (either `a:` or `p:`) → picture fill, registering the image as media.
@@ -136,11 +156,12 @@ pub fn blip_fill(imp: &mut Imp, part: &Part, bf: &El) -> Option<PictureFill> {
 /// Picture properties after the relationship has been resolved to a media item.
 pub(crate) fn blip_fill_with_media(bf: &El, media: kition_slide_model::MediaId) -> PictureFill {
     let blip = bf.child("blip");
-    let mut pf = PictureFill { media, rotate_with_shape: bf.bool("rotWithShape").unwrap_or(true), ..Default::default() };
+    let mut pf = kition_slide_model::style::picture_fill(media);
+    pf.rotate_with_shape = bf.bool("rotWithShape").unwrap_or(true);
     if let Some(b) = blip {
         pf.adjust = blip_adjust(b);
         for e in b.elements().filter(|e| e.local() == "alphaModFix") {
-            pf.alpha = Some(pct(e, "amt").unwrap_or(1.0).clamp(0.0, 1.0));
+            pf.adjust.alpha = pct(e, "amt").unwrap_or(1.0).clamp(0.0, 1.0);
         }
     }
     if let Some(r) = bf.child("srcRect") {
@@ -153,8 +174,8 @@ pub(crate) fn blip_fill_with_media(bf: &El, media: kition_slide_model::MediaId) 
             ty: pt(t, "ty").unwrap_or(0.0),
             sx: pct(t, "sx").unwrap_or(1.0),
             sy: pct(t, "sy").unwrap_or(1.0),
-            flip: t.attr("flip").unwrap_or("none").to_string(),
-            align: t.attr("algn").unwrap_or("tl").to_string(),
+            flip: kition_slide_model::style::tile_flip(t.attr("flip").unwrap_or("none")),
+            align: t.attr("algn").and_then(kition_slide_model::style::rect_align).unwrap_or(kition_slide_model::style::RectAlign::Tl),
         };
     } else {
         let r = bf.path(&["stretch", "fillRect"]);
@@ -176,13 +197,13 @@ pub(crate) fn blip_adjust(blip: &El) -> kition_slide_model::style::PictureAdjust
             "grayscl" => adjust.grayscale = true,
             "biLevel" => adjust.bi_level = pct(e, "thresh").filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0)),
             "duotone" => {
-                let cs: Vec<ColorRef> = e.elements().filter_map(color_el).collect();
+                let cs: Vec<Color> = e.elements().filter_map(color_el).collect();
                 if let [a, b] = cs.as_slice() {
-                    adjust.duotone = Some((a.clone(), b.clone()));
+                    adjust.duotone = Some([a.clone(), b.clone()]);
                 }
             }
             "clrChange" => {
-                if let Some(ColorRef { base: ColorBase::Rgb { rgb }, .. }) = e.child("clrFrom").and_then(color) {
+                if let Some(Color { base: ColorBase::Rgb(rgb), .. }) = e.child("clrFrom").and_then(color) {
                     adjust.clear_color = Some(rgb);
                 }
             }
@@ -224,15 +245,15 @@ pub fn line(imp: &mut Imp, part: &Part, ln: &El) -> Line {
         "sq" => LineCap::Square,
         _ => LineCap::Flat,
     });
-    l.compound = ln.attr("cmpd").map(Compound::from_xml);
-    l.pen_align = ln.attr("algn").filter(|a| matches!(*a, "ctr" | "in")).map(str::to_string);
+    l.compound = ln.attr("cmpd").map(kition_slide_model::style::compound_from_xml);
+    l.pen_align = ln.attr("algn").and_then(kition_slide_model::style::pen_align);
     l.fill = fill_of(imp, part, ln);
     for e in ln.elements() {
         match e.local() {
-            "prstDash" => l.dash = Some(Dash::Preset { name: e.attr("val").unwrap_or("solid").to_string() }),
+            "prstDash" => l.dash = Some(Dash::Preset(DashPreset::parse(e.attr("val").unwrap_or("solid")).unwrap_or(DashPreset::Solid))),
             "custDash" => {
-                let pattern = e.children_named("ds").take(64).map(|d| (pct(d, "d").unwrap_or(1.0), pct(d, "sp").unwrap_or(1.0))).collect();
-                l.dash = Some(Dash::Custom { pattern });
+                let pattern = e.children_named("ds").take(64).map(|d| [pct(d, "d").unwrap_or(1.0), pct(d, "sp").unwrap_or(1.0)]).collect();
+                l.dash = Some(Dash::Custom(pattern));
             }
             "round" => l.join = Some(LineJoin::Round),
             "bevel" => l.join = Some(LineJoin::Bevel),
@@ -249,22 +270,30 @@ pub fn line(imp: &mut Imp, part: &Part, ln: &El) -> Line {
 }
 
 fn line_end(e: &El) -> Option<LineEnd> {
-    let kind = e.attr("type").unwrap_or("none");
-    Some(LineEnd { kind: kind.to_string(), w: e.attr("w").unwrap_or("med").to_string(), len: e.attr("len").unwrap_or("med").to_string() })
+    use kition_slide_model::style::{LineEndKind, line_end_kind, line_end_size};
+    Some(LineEnd {
+        kind: line_end_kind(e.attr("type").unwrap_or("none")).unwrap_or(LineEndKind::None),
+        w: line_end_size(e.attr("w").unwrap_or("med")),
+        len: line_end_size(e.attr("len").unwrap_or("med")),
+    })
 }
 
 fn shadow(e: &El, inner: bool) -> Shadow {
+    use kition_slide_model::style::{RectAlign, rect_align};
     Shadow {
-        color: color(e).unwrap_or(ColorRef::rgb(Rgba::BLACK)),
+        color: color(e).unwrap_or(Color::from(Rgba::BLACK)),
         blur: pt(e, "blurRad").unwrap_or(0.0).max(0.0),
-        dist: pt(e, "dist").unwrap_or(0.0),
-        dir: ang(e, "dir").unwrap_or(0.0),
-        inner,
+        distance: pt(e, "dist").unwrap_or(0.0),
+        angle: ang(e, "dir").unwrap_or(0.0),
         sx: pct(e, "sx").unwrap_or(1.0),
         sy: pct(e, "sy").unwrap_or(1.0),
         kx: ang(e, "kx").unwrap_or(0.0),
         ky: ang(e, "ky").unwrap_or(0.0),
-        align: e.attr("algn").unwrap_or(if inner { "" } else { "b" }).to_string(),
+        align: match e.attr("algn") {
+            Some(a) => rect_align(a),
+            None if inner => None,
+            None => Some(RectAlign::B),
+        },
         rotate_with_shape: e.bool("rotWithShape").unwrap_or(true),
     }
 }
@@ -274,14 +303,14 @@ pub fn effects(el: &El) -> Effects {
     let mut fx = Effects::default();
     for e in el.elements() {
         match e.local() {
-            "outerShdw" => fx.outer_shadow = Some(shadow(e, false)),
+            "outerShdw" => fx.shadow = Some(shadow(e, false)),
             "prstShdw" => {
                 let mut s = shadow(e, false);
-                s.align = "b".into();
-                fx.outer_shadow = Some(s);
+                s.align = Some(kition_slide_model::style::RectAlign::B);
+                fx.shadow = Some(s);
             }
             "innerShdw" => fx.inner_shadow = Some(shadow(e, true)),
-            "glow" => fx.glow = Some(Glow { color: color(e).unwrap_or(ColorRef::rgb(Rgba::BLACK)), radius: pt(e, "rad").unwrap_or(0.0).max(0.0) }),
+            "glow" => fx.glow = Some(Glow { color: color(e).unwrap_or(Color::from(Rgba::BLACK)), size: pt(e, "rad").unwrap_or(0.0).max(0.0) }),
             "softEdge" => fx.soft_edge = Some(pt(e, "rad").unwrap_or(0.0).max(0.0)),
             "reflection" => {
                 fx.reflection = Some(Reflection {
@@ -290,14 +319,14 @@ pub fn effects(el: &El) -> Effects {
                     start_pos: pct(e, "stPos").unwrap_or(0.0),
                     end_alpha: pct(e, "endA").unwrap_or(0.0),
                     end_pos: pct(e, "endPos").unwrap_or(1.0),
-                    dist: pt(e, "dist").unwrap_or(0.0),
+                    distance: pt(e, "dist").unwrap_or(0.0),
                     sy: pct(e, "sy").unwrap_or(1.0),
                     sx: pct(e, "sx").unwrap_or(1.0),
-                    dir: ang(e, "dir").unwrap_or(0.0),
-                    fade_dir: ang(e, "fadeDir").unwrap_or(90.0),
+                    angle: ang(e, "dir").unwrap_or(0.0),
+                    fade_angle: ang(e, "fadeDir").unwrap_or(90.0),
                     kx: ang(e, "kx").unwrap_or(0.0),
                     ky: ang(e, "ky").unwrap_or(0.0),
-                    align: e.attr("algn").unwrap_or("b").to_string(),
+                    align: e.attr("algn").and_then(kition_slide_model::style::rect_align).unwrap_or(kition_slide_model::style::RectAlign::B),
                     rotate_with_shape: e.bool("rotWithShape").unwrap_or(true),
                 })
             }
@@ -521,7 +550,7 @@ pub fn rpr(imp: &mut Imp, part: &Part, r: &El) -> RunProps {
             "effectLst" => {
                 let fx = effects(e);
                 p.effects_explicit = true;
-                p.shadow = fx.outer_shadow;
+                p.shadow = fx.shadow;
                 p.glow = fx.glow;
                 p.reflection = fx.reflection;
             }
@@ -696,7 +725,7 @@ mod tests {
 
     #[test]
     fn legacy_native_gradient_defaults_to_no_tile_and_new_offsets_round_trip() {
-        let json = r#"{"stops":[],"shape":{"kind":"linear","angle":45.0}}"#;
+        let json = r#"{"stops":[],"angle":45.0}"#;
         let mut fill: Gradient = serde_json::from_str(json).unwrap();
         assert_eq!(fill.tile_rect, None);
         assert!(serde_json::to_value(&fill).unwrap().get("tileRect").is_none());
@@ -708,8 +737,8 @@ mod tests {
 
     #[test]
     fn picture_fill_rotation_defaults_to_true_and_preserves_explicit_values() {
-        assert!(PictureFill::default().rotate_with_shape);
-        let old_json: PictureFill = serde_json::from_str(r#"{"media":7}"#).unwrap();
+        assert!(kition_slide_model::style::picture_fill(kition_slide_model::MediaId(7)).rotate_with_shape);
+        let old_json: PictureFill = serde_json::from_str(r#"{"media":"7"}"#).unwrap();
         assert!(old_json.rotate_with_shape);
         for (attribute, expected) in [("", true), ("rotWithShape=\"1\"", true), ("rotWithShape=\"0\"", false), ("rotWithShape=\"false\"", false)] {
             let xml = format!("<a:blipFill xmlns:a=\"x\" {attribute}><a:stretch><a:fillRect/></a:stretch></a:blipFill>");
@@ -744,12 +773,13 @@ mod tests {
         )
         .unwrap();
         let c = color(&d.root).unwrap();
-        assert_eq!(c.base, ColorBase::Scheme { slot: SchemeSlot::Accent2 });
-        assert_eq!(c.mods, vec![ColorTransform::LumMod(75000), ColorTransform::Alpha(50000)]);
+        assert_eq!(c.base, ColorBase::Theme(SchemeSlot::Accent2));
+        assert_eq!(c.mods, vec![kition_slide_color::transform("lumMod", 0.75)]);
+        assert_eq!(c.alpha, Some(0.5));
         let d = parse(br#"<x><a:sysClr val="window" lastClr="FFFFFF"/></x>"#).unwrap();
-        assert!(matches!(color(&d.root).unwrap().base, ColorBase::System { last: Rgba::WHITE, .. }));
+        assert!(matches!(color(&d.root).unwrap().base, ColorBase::System { last: Rgb(255, 255, 255), .. }));
         let d = parse(br#"<x><a:scrgbClr r="100000" g="0" b="0"/></x>"#).unwrap();
-        assert_eq!(color(&d.root).unwrap().base, ColorBase::Rgb { rgb: Rgba::rgb(255, 0, 0) });
+        assert_eq!(color(&d.root).unwrap().base, ColorBase::Rgb(Rgb(255, 0, 0)));
     }
 
     fn read_paragraph(xml: &str) -> Paragraph {
@@ -785,7 +815,7 @@ mod tests {
         for run in &p.runs {
             assert_eq!(run.props.font.as_deref(), Some("Inter"));
             assert_eq!(run.props.lang.as_deref(), Some("en-US"));
-            assert_eq!(run.props.fill, Some(Fill::solid(ColorRef::rgb(Rgba::rgb(86, 69, 212)))));
+            assert_eq!(run.props.fill, Some(Fill::solid(Color::from(Rgba::rgb(86, 69, 212)))));
         }
         assert_eq!(p.runs[0].props.size, Some(28.0));
         assert_eq!(p.runs[1].props.size, Some(28.0));
