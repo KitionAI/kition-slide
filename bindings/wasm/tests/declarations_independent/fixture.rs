@@ -166,7 +166,11 @@ pub fn labels(doc: &mut SlideDocument) -> Vec<(String, String)> {
                     out.push((shape.to_owned(), format!("$Master/{}", objects[shape]["name"].as_str().unwrap_or_default())));
                 }
             }
-            "Media" => out.push((id.clone(), format!("$Media:{}", object["props"]["name"].as_str().unwrap_or_default()))),
+            // A medium's name is in its asset reference (`blob.name`), or in `props` while it has no bytes.
+            "Media" => {
+                let name = object["blob"]["name"].as_str().or_else(|| object["props"]["name"].as_str()).unwrap_or_default();
+                out.push((id.clone(), format!("$Media:{name}")));
+            }
             "Section" => {
                 let name = format!("$Section:{}", object["name"].as_str().unwrap_or_default());
                 out.push((id.clone(), name.clone()));
