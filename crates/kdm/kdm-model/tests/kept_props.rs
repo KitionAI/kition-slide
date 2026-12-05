@@ -67,7 +67,7 @@ fn kept_properties_read_back_from_a_replica() {
     assert_eq!(canonical(&read), canonical(&p));
     assert_eq!(read.view_props, None, "the view properties are not replicated");
     let rels = chart_rels(&read);
-    assert_eq!(read.media(rels[0].media).map(|m| m.data.as_slice()), Some(&b"<cs:chartStyle/>"[..]), "the carried part names its media item");
+    assert_eq!(read.media(kition_slide_model::style::rel_media(&rels[0])).map(|m| m.data.as_slice()), Some(&b"<cs:chartStyle/>"[..]), "the carried part names its media item");
 }
 
 #[test]

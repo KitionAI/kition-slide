@@ -37,7 +37,7 @@ fn render(p: &mut SlideFile, shape: Shape) -> Image {
 fn audio_and_video_posters_preserve_picture_colors_and_transparency() {
     let (mut p, shape, media) = sample();
     let ShapeKind::Picture { fill } = &shape.kind else { panic!("picture fixture") };
-    let poster = fill.media;
+    let poster = kition_slide_model::style::picture_media(fill);
     let expected = render(&mut p, shape.clone());
     for video in [false, true] {
         let mut shape = shape.clone();

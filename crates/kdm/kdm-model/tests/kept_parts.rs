@@ -61,7 +61,7 @@ fn kept_parts_read_back_from_a_replica() {
     assert_eq!(canonical(&read), canonical(&p));
     let b = read.slides[0].shapes.iter().find(|x| x.name == "B").unwrap_or_else(|| panic!("shape B"));
     let ShapeKind::Opaque { rels, .. } = &b.kind else { panic!("not kept") };
-    assert_eq!(read.media(rels[0].media).map(|m| m.data.as_slice()), Some(&b"synthetic"[..]), "the carried part names its media item");
+    assert_eq!(read.media(kition_slide_model::style::rel_media(&rels[0])).map(|m| m.data.as_slice()), Some(&b"synthetic"[..]), "the carried part names its media item");
 }
 
 #[test]

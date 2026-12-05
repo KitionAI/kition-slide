@@ -441,7 +441,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             // Without `set` it only reads; with it, the metadata fields it names are replaced.
             for (key, value) in params.get("set").and_then(Value::as_object).into_iter().flatten() {
                 if value.is_string() && cmd::file::METADATA.contains(&key.as_str()) {
-                    holds.read_owned(ROOT, [format!("props.doc.{key}")]);
+                    holds.read_owned(ROOT, [format!("properties.{key}")]);
                 }
             }
             if holds.items.is_empty() {

@@ -616,7 +616,7 @@ pub const ROWS: &[Rest] = &[
     // current value; reset clears them.
     r(
         "shape.effects",
-        r##"{"ids": ["$Rect"], "shadow": "outer", "glow": {"color": "#ff0000", "radius": 6}}"##,
+        r##"{"ids": ["$Rect"], "shadow": "outer", "glow": {"color": "#ff0000", "size": 6}}"##,
         "",
         &[("$Rect", "look.effects", "-")],
     ),

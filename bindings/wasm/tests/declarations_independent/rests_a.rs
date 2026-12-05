@@ -19,9 +19,9 @@ pub const ROWS: &[Rest] = &[
     r("file.saveAs", r#"{}"#, "", &[]),
     // File.rs:414-418 closes the session without reading or replacing saved content.
     r("file.close", r#"{}"#, "", &[]),
-    // file.properties: each field of `set` replaces root props.doc.<field> (RootProps.doc); without `set` it only answers.
-    r("file.properties", r#"{"set": {"title": "T"}}"#, "", &[("root", "props.doc.title", "-")]),
-    r("file.properties", r#"{"set": {"author": "A", "company": "C"}}"#, "", &[("root", "props.doc.author,props.doc.company", "-")]),
+    // file.properties: each field of `set` replaces root properties.<field> (the `properties` register); without `set` it only answers.
+    r("file.properties", r#"{"set": {"title": "T"}}"#, "", &[("root", "properties.title", "-")]),
+    r("file.properties", r#"{"set": {"author": "A", "company": "C"}}"#, "", &[("root", "properties.author,properties.company", "-")]),
     r("file.properties", r#"{}"#, "", &[]),
     // file.recovery.save: writes the unsaved documents to the recovery folder: nothing in the deck model.
     r("file.recovery.save", r#"{}"#, "", &[]),

@@ -10,9 +10,9 @@ pub(super) fn segment(path: &BezPath, transform: Affine, width: f64, line: &Line
     if line.cap.unwrap_or_default() != LineCap::Flat
         || line.compound.unwrap_or_default() != Compound::Single
         || line.dash.as_ref().is_some_and(|dash| !dash.pattern().is_empty())
-        || line.head.as_ref().is_some_and(|end| end.kind != "none")
-        || line.tail.as_ref().is_some_and(|end| end.kind != "none")
-        || line.pen_align.as_ref().is_some_and(|align| align != "ctr")
+        || line.head.as_ref().is_some_and(|end| end.kind != kition_slide_model::style::LineEndKind::None)
+        || line.tail.as_ref().is_some_and(|end| end.kind != kition_slide_model::style::LineEndKind::None)
+        || line.pen_align.is_some_and(|align| align != kition_slide_model::style::PenAlign::Ctr)
     {
         return None;
     }
@@ -212,7 +212,7 @@ mod tests {
                 }),
                 ..Default::default()
             },
-            Line { pen_align: Some("in".into()), ..Default::default() },
+            Line { pen_align: Some(kition_slide_model::style::PenAlign::In), ..Default::default() },
         ] {
             assert!(segment(&path, Affine::IDENTITY, 0.5, &line).is_none());
         }

@@ -15,8 +15,8 @@ fn equal_table_members_keep_identity_across_insert_delete_and_reopen() {
     let table = doc.execute("table.insert", json!({"rows": 5, "cols": 5})).unwrap();
     let before = model(&doc.save(Some("Ids.pptx")).unwrap());
     let pick = |model: &Value| {
-        let table = model["slides"][0]["shapes"].as_array().unwrap().iter().find(|shape| shape["kind"]["type"] == "table").unwrap();
-        let table = &table["kind"];
+        let table = model["slides"][0]["shapes"].as_array().unwrap().iter().find(|shape| shape["kind"] == "table").unwrap();
+        let table = &table["table"];
         (
             table["rows"].as_array().unwrap().iter().map(|row| row["identity"].as_str().unwrap_or("").to_owned()).collect::<Vec<_>>(),
             table["colIds"].as_array().cloned().unwrap_or_default(),
@@ -83,10 +83,10 @@ fn a_table_copy_owns_its_members_and_raw_creations_persist_their_ids() {
     doc.version().unwrap();
     doc.execute("table.rowHeight", json!({"id": source["id"], "row": 0, "height": 47})).unwrap();
     let saved = model(&doc.save(Some("Ids.pptx")).unwrap());
-    let tables: Vec<_> = saved["slides"][0]["shapes"].as_array().unwrap().iter().filter(|shape| shape["kind"]["type"] == "table").collect();
+    let tables: Vec<_> = saved["slides"][0]["shapes"].as_array().unwrap().iter().filter(|shape| shape["kind"] == "table").collect();
     assert_eq!(tables.len(), 2);
-    assert_eq!(tables[0]["kind"]["rows"][0]["height"], json!(47.0));
-    assert_eq!(tables[1]["kind"]["rows"][0]["height"], json!(40.0));
+    assert_eq!(tables[0]["table"]["rows"][0]["height"], json!(47.0));
+    assert_eq!(tables[1]["table"]["rows"][0]["height"], json!(40.0));
     let shapes = doc.execute("slide.inspect", json!({"index": 0})).unwrap();
     let table = shapes["shapes"].as_array().unwrap().iter().find(|shape| shape["id"] == source["id"]).unwrap()["toolId"].as_str().unwrap();
     Exchange::default()
@@ -94,7 +94,7 @@ fn a_table_copy_owns_its_members_and_raw_creations_persist_their_ids() {
         .unwrap();
     let bytes = doc.save(Some("Ids.pptx")).unwrap();
     let saved = model(&bytes);
-    let rows = saved["slides"][0]["shapes"].as_array().unwrap().iter().find(|shape| shape["id"] == source["id"]).unwrap()["kind"]["rows"]
+    let rows = saved["slides"][0]["shapes"].as_array().unwrap().iter().find(|shape| shape["id"] == source["id"]).unwrap()["table"]["rows"]
         .as_array()
         .unwrap();
     let ids: std::collections::BTreeSet<_> = rows.iter().map(|row| row["identity"].as_str().unwrap()).collect();

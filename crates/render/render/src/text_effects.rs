@@ -111,7 +111,7 @@ pub(super) fn draw_path(ctx: &mut RenderContext, run: &GlyphRun, path: &BezPath,
         && !hidden_shadow(run, shadow, *c)
         && [shadow.blur, shadow.distance, shadow.angle, shadow.sx, shadow.sy, shadow.kx, shadow.ky].into_iter().all(f64::is_finite)
     {
-        let center = anchor(bounds, &shadow.align).to_vec2();
+        let center = anchor(bounds, shadow.align.map_or("ctr", kition_slide_model::style::rect_align_xml)).to_vec2();
         let local = Affine::translate(center)
             * Affine::new([shadow.sx, shadow.ky.to_radians().tan(), shadow.kx.to_radians().tan(), shadow.sy, 0.0, 0.0])
             * Affine::translate(-center);

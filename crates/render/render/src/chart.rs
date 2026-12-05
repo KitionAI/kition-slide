@@ -477,7 +477,7 @@ fn compound_widths(c: kition_slide_model::style::Compound) -> Option<&'static [f
 
 /// Arrowheads and other line ends (`a:headEnd` at the path's start, `a:tailEnd` at its end).
 fn line_ends(ctx: &mut RenderContext, e: &Env, l: &Line, col: Rgba, w: f64, p: &BezPath) {
-    if l.head.as_ref().is_none_or(|h| h.kind == "none") && l.tail.as_ref().is_none_or(|t| t.kind == "none") {
+    if l.head.as_ref().is_none_or(|h| h.kind == kition_slide_model::style::LineEndKind::None) && l.tail.as_ref().is_none_or(|t| t.kind == kition_slide_model::style::LineEndKind::None) {
         return;
     }
     // Closed outlines have no line ends. Keep each open subpath independent so
@@ -511,7 +511,7 @@ fn open_line_ends(ctx: &mut RenderContext, e: &Env, l: &Line, col: Rgba, w: f64,
     let w = w.max(0.75);
     for (end, tip, from) in [(&l.head, first, next), (&l.tail, last, prev)] {
         let (Some(end), Some(from)) = (end, from) else { continue };
-        if end.kind == "none" {
+        if end.kind == kition_slide_model::style::LineEndKind::None {
             continue;
         }
         let d = (tip - from) / (tip - from).hypot();
@@ -563,7 +563,7 @@ fn open_line_ends(ctx: &mut RenderContext, e: &Env, l: &Line, col: Rgba, w: f64,
 fn axis_line(axis: &Axis, along_x: bool) -> Option<std::borrow::Cow<'_, Line>> {
     let line = axis.line.as_ref()?;
     if along_x != axis.reversed
-        || (line.head.as_ref().is_none_or(|end| end.kind == "none") && line.tail.as_ref().is_none_or(|end| end.kind == "none"))
+        || (line.head.as_ref().is_none_or(|end| end.kind == kition_slide_model::style::LineEndKind::None) && line.tail.as_ref().is_none_or(|end| end.kind == kition_slide_model::style::LineEndKind::None))
     {
         return Some(std::borrow::Cow::Borrowed(line));
     }

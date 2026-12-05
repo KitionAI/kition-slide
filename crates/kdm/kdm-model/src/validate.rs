@@ -491,7 +491,7 @@ pub(crate) mod tests {
             let b = shape(&mut p, &format!("B{i}"), 200.0);
             let mut connector = shape(&mut p, "Connector", 0.0);
             connector.text = None;
-            connector.kind = ShapeKind::Connector { start: Some((a.id, 1)), end: Some((b.id, 3)) };
+            connector.kind = ShapeKind::Connector { start: Some(kition_slide_model::Connection { shape: a.id, site: 1 }), end: Some(kition_slide_model::Connection { shape: b.id, site: 3 }) };
             slide.animations.push(Animation { shape: a.id, trigger: Some(b.id), ..Default::default() });
             slide.notes = TextBody::from_text(&format!("Notes {i}"));
             if i % 5 == 0 {
@@ -582,7 +582,7 @@ pub(crate) mod tests {
                     let slide = slide_mut(p, index);
                     let ids: Vec<_> = slide.shapes.iter().map(|s| s.id).collect();
                     if ids.len() >= 2 {
-                        connector.kind = ShapeKind::Connector { start: Some((ids[0], 0)), end: Some((ids[ids.len() - 1], 2)) };
+                        connector.kind = ShapeKind::Connector { start: Some(kition_slide_model::Connection { shape: ids[0], site: 0 }), end: Some(kition_slide_model::Connection { shape: ids[ids.len() - 1], site: 2 }) };
                         slide.shapes.push(connector);
                     }
                 }

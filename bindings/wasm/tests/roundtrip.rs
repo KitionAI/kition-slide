@@ -53,7 +53,7 @@ fn equivalent(value: &mut Value) {
         Value::Object(object) => {
             if let Some(shape) = object.get_mut("shape").and_then(Value::as_object_mut) {
                 let own = shape.get("ph").is_none_or(Value::is_null);
-                let top = shape.get("textBox") == Some(&json!(true)) || shape["kind"]["type"] == json!("table");
+                let top = shape["kind"] == json!("textBox") || shape["kind"] == json!("table");
                 if let Some(text) = shape.get_mut("text").and_then(Value::as_object_mut) {
                     if own && text["body"]["anchor"].is_null() {
                         text["body"]["anchor"] = json!(if top { "top" } else { "middle" });
@@ -179,7 +179,7 @@ fn text_and_character_formatting_survive_save_and_reopen() {
     let text = shape_text(&mut doc, &bold, 1).to_string();
     assert!(text.contains("\"bold\":true") && text.contains("36"), "{text}");
     let text = shape_text(&mut doc, &italic, 1).to_string();
-    assert!(text.contains("\"italic\":true") && text.contains("\"r\":192"), "{text}");
+    assert!(text.contains("\"italic\":true") && text.contains("#C00000"), "{text}");
     let text = shape_text(&mut doc, &font, 1).to_string();
     assert!(text.contains("Georgia") && text.contains("retyped"), "{text}");
     assert_survives_save_and_reopen(&mut doc);
@@ -209,7 +209,7 @@ fn shapes_survive_save_and_reopen() {
     exec(&mut doc, "shape.rotate", json!({ "ids": [arrow], "deg": 30 }));
     let card_now = exec(&mut doc, "shape.inspect", json!({ "id": card, "onSlide": 1 }));
     assert_eq!(card_now["box"], json!({ "x": 100.0, "y": 90.0, "w": 260.0, "h": 140.0 }), "{card_now}");
-    assert_eq!(card_now["shape"]["geom"]["name"], json!("roundRect"), "{card_now}");
+    assert_eq!(card_now["shape"]["geom"]["preset"], json!("roundRect"), "{card_now}");
     let arrow_now = exec(&mut doc, "shape.inspect", json!({ "id": arrow, "onSlide": 1 }));
     assert!(arrow_now.to_string().contains("30"), "{arrow_now}");
     assert_survives_save_and_reopen(&mut doc);

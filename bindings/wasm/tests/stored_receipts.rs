@@ -150,7 +150,7 @@ fn nested_command_limits_are_machine_readable() {
     let effects = commands.iter().find(|c| c.id == "shape.effects").unwrap().schema.as_ref().unwrap();
     assert_eq!(effects["shadow"]["oneOf"][1]["properties"]["blur"]["maximum"], json!(200));
     assert_eq!(effects["glow"]["oneOf"][0]["maximum"], json!(150));
-    assert_eq!(effects["glow"]["oneOf"][1]["properties"]["radius"]["maximum"], json!(150));
+    assert_eq!(effects["glow"]["oneOf"][1]["properties"]["size"]["maximum"], json!(150));
     assert_eq!(effects["softEdges"]["maximum"], json!(100));
     let timing = commands.iter().find(|c| c.id == "transition.timing").unwrap().schema.as_ref().unwrap();
     assert_eq!(timing["after"]["oneOf"][0]["maximum"], json!(86400000));
@@ -242,7 +242,7 @@ fn diagram_fingerprints_follow_image_content_across_local_id_changes() {
     let fingerprint = shapes_fingerprint(std::slice::from_ref(&shape), &file.media);
     file.media[0].id = MediaId(40);
     if let ShapeKind::Picture { fill } = &mut shape.kind {
-        fill.media = MediaId(40);
+        fill.media = MediaId(40).key();
     }
     assert_eq!(shapes_fingerprint(std::slice::from_ref(&shape), &file.media), fingerprint);
     file.media[0].data = std::sync::Arc::new(vec![4, 5, 6]);

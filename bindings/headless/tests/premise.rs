@@ -219,7 +219,7 @@ async fn a_receipt_names_the_shapes_and_slides_a_run_changed_by_the_ids_inspect_
     assert_eq!(ids(&ran["changes"]["changed"]), std::slice::from_ref(&target), "{ran}");
     let edit = &ran["changes"]["changed"][0]["edits"][0];
     assert_eq!((edit["field"].clone(), edit["before"].clone()), (json!("look.fill"), Value::Null), "{ran}");
-    assert_eq!(edit["after"]["color"]["base"]["rgb"], json!({ "a": 255, "r": 192, "g": 0, "b": 0 }), "{ran}");
+    assert_eq!(edit["after"]["color"]["rgb"], json!("#C00000"), "{ran}");
     assert!(!mentions(&ran["changes"], &neighbour), "slide 1's shape with the same number is not named: {ran}");
     // Its text: the shape, at the path to its text, before → after; no shape of slide 1.
     let ran = f.ok("run", json!({ "steps": [{ "command": "text.set", "params": { "id": target, "text": "Results" } }] })).await;
@@ -441,7 +441,7 @@ async fn a_change_made_in_the_file_to_another_shape_lets_a_write_with_basis_appl
     assert_eq!(ran["others"]["by"], json!(["outside"]), "{ran}");
     let told = ran["others"]["changed"].as_array().unwrap().iter().find(|object| object["id"] == theirs.as_str()).unwrap_or_else(|| panic!("{ran}"));
     assert_eq!(told["edits"][0]["field"], "look.fill", "{ran}");
-    assert_eq!(told["edits"][0]["after"]["color"]["base"]["rgb"], json!({ "a": 255, "r": 0, "g": 0, "b": 192 }), "{ran}");
+    assert_eq!(told["edits"][0]["after"]["color"]["rgb"], json!("#0000C0"), "{ran}");
     assert_eq!(ids(&ran["others"]["changed"]), [theirs], "{ran}");
     for list in ["created", "moved", "deleted"] {
         assert!(ids(&ran["others"][list]).is_empty(), "{ran}");

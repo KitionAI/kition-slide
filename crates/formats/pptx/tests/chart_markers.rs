@@ -160,7 +160,7 @@ fn changing_only_marker_picture_properties_is_not_lost_to_raw_reuse() {
             let mut expected = fill.clone();
             let result = kition_slide_pptx::import(&kition_slide_pptx::export(&doc).unwrap()).unwrap();
             let actual = marker_fill(&result, point);
-            expected.media = actual.media;
+            expected.media = actual.media.clone();
             assert_eq!(actual, &expected, "point={point}, property={property}");
             assert_eq!(chart(&result).series[0].values, chart(&source).series[0].values);
         }

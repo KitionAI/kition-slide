@@ -146,7 +146,7 @@ fn legend_marker_foreground_does_not_implicitly_draw_plotted_effects() {
 }
 
 fn marker_glow(color: Rgba, radius: f64) -> Effects {
-    Effects { glow: Some(kition_slide_model::style::Glow { color: Color::from(color), radius }), ..Default::default() }
+    Effects { glow: Some(kition_slide_model::style::Glow { color: Color::from(color), size: radius }), ..Default::default() }
 }
 
 #[test]

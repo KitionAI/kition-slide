@@ -433,7 +433,7 @@ fn creations_reject_unstored_members_of_every_shape_kind() {
     let mut file = kition_slide_engine::cmd::file::open_slide_file(NAME, &bytes).unwrap();
     let mut kinds = vec![
         ShapeKind::Shape,
-        ShapeKind::Picture { fill: Default::default() },
+        ShapeKind::Picture { fill: kition_slide_model::style::PictureFill::new("0") },
         ShapeKind::Group { children: Vec::new(), child: Default::default() },
         ShapeKind::Connector { start: None, end: None },
         ShapeKind::Table(Default::default()),
@@ -675,7 +675,7 @@ fn slide_insert_inherits_run() {
     assert_eq!(style["size"], 38);
     assert_eq!(style["bold"], true);
     assert_eq!(style["font"], "Inter");
-    assert_eq!(style["fill"]["color"]["base"]["slot"], "tx1");
+    assert_eq!(style["color"]["theme"], "tx1");
     Exchange::new()
         .batch(
             &mut doc,

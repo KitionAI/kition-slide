@@ -479,7 +479,7 @@ pub(crate) fn kept_marker_pictures(root: &El, chart: &mut Chart, rels: &[kition_
         let bf = marker?.path(&["spPr", "blipFill"])?;
         let blip = bf.child("blip")?;
         let id = blip.attr("r:embed").or_else(|| blip.attr("r:link"))?;
-        let media = rels.iter().find(|r| r.id == id && r.rel_type.ends_with("/image"))?.media;
+        let media = rels.iter().find(|r| r.id == id && r.rel_type.ends_with("/image")).map(kition_slide_model::style::rel_media)?;
         Some(Fill::Picture(Box::new(super::dml::blip_fill_with_media(bf, media))))
     };
     let Some(pa) = root.path(&["chart", "plotArea"]) else { return };

@@ -1126,7 +1126,7 @@ fn a_glow_leaves_a_donuts_hole_empty_and_the_shadow_shows() {
     s.execute("slide.layout", &json!({"layout": "blank"})).unwrap();
     // A glow rings a donut inside and out; its hole stays the background.
     let d = s.execute("shape.insert", &json!({"preset": "donut", "rect": [100, 100, 200, 200]})).unwrap()["id"].as_u64().unwrap();
-    s.execute("shape.effects", &json!({"ids": [d], "glow": {"color": "#ff0000", "radius": 10}})).unwrap();
+    s.execute("shape.effects", &json!({"ids": [d], "glow": {"color": "#ff0000", "size": 10}})).unwrap();
     let img = render_current(&s, 1.0);
     assert_eq!(img.pixel(200, 200), [255, 255, 255, 255], "the hole is filled");
     let rim = img.pixel(200, 151);
@@ -1234,7 +1234,7 @@ fn contrast_backgrounds_for_all_and_a_dark_theme() {
     let glow =
         s.execute("shape.insert", &json!({"preset": "ellipse", "rect": [640, 40, 260, 120], "text": "Glowing"})).unwrap()["id"].as_u64().unwrap();
     s.execute("shape.fill", &json!({"ids": [glow], "color": "#1E3A8A"})).unwrap();
-    s.execute("shape.effects", &json!({"ids": [glow], "glow": {"color": "#60A5FA", "radius": 12}})).unwrap();
+    s.execute("shape.effects", &json!({"ids": [glow], "glow": {"color": "#60A5FA", "size": 12}})).unwrap();
     // A text box on the styled card is measured against the card too.
     let over = s.execute("textBox.insert", &json!({"rect": [60, 120, 200, 30], "text": "On the card"})).unwrap()["id"].as_u64().unwrap();
     s.execute("format.color", &json!({"ids": [styled, grad, glow, over], "color": "#FFFFFF"})).unwrap();
@@ -1458,8 +1458,8 @@ fn charts_refuse_unknown_types_and_draw_waterfall_funnel_treemap_and_combo() {
         [kition_slide_color::SchemeSlot::Accent2, kition_slide_color::SchemeSlot::Accent3, kition_slide_color::SchemeSlot::Accent4]
             .iter()
             .map(|slot| {
-                let c = m.get(*slot);
-                [c.r, c.g, c.b]
+                let c = m.get(*slot).unwrap();
+                [c.0, c.1, c.2]
             })
             .collect()
     };

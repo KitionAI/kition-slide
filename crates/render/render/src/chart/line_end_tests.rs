@@ -5,7 +5,7 @@ use kition_slide_color::Rgba;
 use kition_slide_model::SlideFile;
 use kition_slide_model::chart::{Chart, ChartType};
 use kition_slide_model::resolve::Ctx;
-use kition_slide_model::style::{Color, Line, LineEnd};
+use kition_slide_model::style::{Color, Line, LineEnd, LineEndKind, LineEndSize};
 use kurbo::{Affine, BezPath, Rect, Shape as _};
 use vello_cpu::RenderContext;
 
@@ -57,11 +57,11 @@ fn closed_chart_outlines_ignore_authored_line_ends() {
     let rectangle = Rect::new(15.0, 15.0, 49.0, 49.0).to_path(0.1);
     let plain = render(std::slice::from_ref(&rectangle), &line(false));
     assert!(plain.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0), "the rectangle outline must remain visible");
-    for kind in ["triangle", "stealth", "diamond", "oval", "arrow"] {
+    for kind in [LineEndKind::Triangle, LineEndKind::Stealth, LineEndKind::Diamond, LineEndKind::Oval, LineEndKind::Arrow] {
         let mut decorated = line(true);
-        decorated.head.as_mut().expect("head exists").kind = kind.into();
-        decorated.tail.as_mut().expect("tail exists").kind = kind.into();
-        assert_eq!(render(std::slice::from_ref(&rectangle), &decorated), plain, "closed outline with {kind} ends");
+        decorated.head.as_mut().expect("head exists").kind = kind;
+        decorated.tail.as_mut().expect("tail exists").kind = kind;
+        assert_eq!(render(std::slice::from_ref(&rectangle), &decorated), plain, "closed outline with {kind:?} ends");
     }
 }
 
@@ -156,12 +156,12 @@ fn thin_chart_filled_ends_keep_minimum_dimensions_under_transforms() {
         Affine::translate((64.0, 0.0)) * Affine::rotate(std::f64::consts::FRAC_PI_2),
         Affine::scale_non_uniform(0.75, 1.25),
     ];
-    for kind in ["triangle", "stealth", "oval", "diamond"] {
+    for kind in [LineEndKind::Triangle, LineEndKind::Stealth, LineEndKind::Oval, LineEndKind::Diamond] {
         let mut line = line(true);
         for end in [&mut line.head, &mut line.tail].into_iter().flatten() {
-            end.kind = kind.into();
-            end.w = "med".into();
-            end.len = "lg".into();
+            end.kind = kind;
+            end.w = LineEndSize::Med;
+            end.len = LineEndSize::Lg;
         }
         for transform in transforms {
             line.width = Some(2.0);
@@ -169,7 +169,7 @@ fn thin_chart_filled_ends_keep_minimum_dimensions_under_transforms() {
             assert!(expected.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0));
             for width in [0.25, 0.5, 1.0, 1.75] {
                 line.width = Some(width);
-                assert_eq!(render_decorations(&[open_line(32.0)], &line, transform), expected, "{kind}, width={width}");
+                assert_eq!(render_decorations(&[open_line(32.0)], &line, transform), expected, "{kind:?}, width={width}");
             }
         }
     }
@@ -179,7 +179,7 @@ fn thin_chart_filled_ends_keep_minimum_dimensions_under_transforms() {
 fn chart_open_arrow_strokes_keep_the_authored_width_below_the_size_floor() {
     let mut line = line(true);
     for end in [&mut line.head, &mut line.tail].into_iter().flatten() {
-        end.kind = "arrow".into();
+        end.kind = LineEndKind::Arrow;
     }
     let area = |width| {
         let mut line = line.clone();

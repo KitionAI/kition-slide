@@ -45,7 +45,7 @@ pub fn settle_diagrams(doc: &mut SlideFile) -> bool {
                 let drawing_ref = diagram
                     .drawing
                     .as_ref()
-                    .and_then(|drawing| media.iter().find(|item| item.id == drawing.media))
+                    .and_then(|drawing| media.iter().find(|item| item.id == kition_slide_model::style::rel_media(drawing)))
                     .map(|item| drawing_ref(&item.name))
                     .unwrap_or_else(|| diagram.drawing_ref.clone());
                 if diagram.drawing_ref != drawing_ref {
@@ -53,7 +53,7 @@ pub fn settle_diagrams(doc: &mut SlideFile) -> bool {
                         if !part.rel_type.ends_with("/diagramData") {
                             continue;
                         }
-                        if let Some(item) = media.iter_mut().find(|item| item.id == part.media)
+                        if let Some(item) = media.iter_mut().find(|item| item.id == kition_slide_model::style::rel_media(part))
                             && let Ok(mut xml) = crate::xml::parse(&item.data)
                         {
                             fn reference(element: &mut crate::xml::El, id: &str, depth: usize) {

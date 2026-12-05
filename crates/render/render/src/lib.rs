@@ -1379,7 +1379,7 @@ fn arrowheads(ctx: &mut RenderContext, rctx: &Ctx, line: &Line, ph: Option<Rgba>
     let lw = lw.max(0.75);
     for (end, tip, from) in [(&line.head, a, a2), (&line.tail, b, b2)] {
         let Some(e) = end else { continue };
-        if e.kind == "none" {
+        if e.kind == kition_slide_model::style::LineEndKind::None {
             continue;
         }
         let (wl, ll) = line_end::dimensions(e, lw);

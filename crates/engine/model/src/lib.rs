@@ -1185,8 +1185,9 @@ pub struct Master {
 
 impl Default for Master {
     fn default() -> Self {
+        let id = MasterId::default();
         Master {
-            id: MasterId(0),
+            id,
             name: String::new(),
             theme: theme::default_theme(),
             shapes: vec![],

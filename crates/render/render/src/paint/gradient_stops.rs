@@ -59,7 +59,7 @@ fn interpolate(left: Color, right: Color, t: f32) -> Color {
 mod tests {
     use super::*;
     use kition_slide_color::Rgba;
-    use kition_slide_model::style::{Color, Fill, Gradient, GradientStop};
+    use kition_slide_model::style::{Fill, Gradient, GradientStop};
     use kition_slide_model::{Line, Shape, ShapeId, Xfrm};
 
     #[test]
@@ -153,7 +153,7 @@ mod tests {
                 id: ShapeId(2),
                 xfrm: Some(Xfrm::new(100.0, 100.0, 200.0, 40.0)),
                 fill: Some(Fill::Gradient(Gradient::linear(
-                    colors.iter().map(|(pos, color)| GradientStop { pos: *pos, color: Color::from(*color) }).collect(),
+                    colors.iter().map(|(pos, color)| GradientStop { pos: *pos, color: kition_slide_model::Color::from(*color) }).collect(),
                     0.0,
                 ))),
                 line: Some(Line::none()),

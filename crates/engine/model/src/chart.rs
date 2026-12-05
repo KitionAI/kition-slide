@@ -584,15 +584,10 @@ pub struct ChartFormat {
 /// A change to chart text from the text formatting commands: the fields given are set.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChartTextChange {
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub font: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub bold: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub italic: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<Color>,
 }
 

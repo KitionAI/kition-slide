@@ -152,7 +152,7 @@ fn a_drafted_edit_of_a_connector_to_a_shape_deleted_meanwhile_loses_that_end() {
     match &shape_named(p, 0, "Connector").kind {
         ShapeKind::Connector { start, end } => {
             assert_eq!(*start, None, "the end at the deleted shape is cleared");
-            assert_eq!(*end, Some((b_id, 3)), "the other end is kept");
+            assert_eq!(*end, Some(kition_slide_model::Connection { shape: b_id, site: 3 }), "the other end is kept");
         }
         other => panic!("not a connector: {other:?}"),
     }

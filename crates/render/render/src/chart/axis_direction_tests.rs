@@ -2,7 +2,7 @@
 
 use super::{Axis, AxisKind, Line, axis_line};
 use kition_slide_color::Rgba;
-use kition_slide_model::style::{Color, LineEnd};
+use kition_slide_model::style::{Color, LineEnd, LineEndKind};
 
 fn axis(kind: AxisKind, reversed: bool) -> Axis {
     Axis {
@@ -25,38 +25,38 @@ fn axis(kind: AxisKind, reversed: bool) -> Axis {
     }
 }
 
-fn check(axis: &Axis, along_x: bool, first_kind: &str, last_kind: &str) {
+fn check(axis: &Axis, along_x: bool, first_kind: LineEndKind, last_kind: LineEndKind) {
     let line = axis_line(axis, along_x).unwrap();
     assert_eq!(line.head.as_ref().unwrap().kind, first_kind);
     assert_eq!(line.tail.as_ref().unwrap().kind, last_kind);
     assert_eq!(line.width, Some(1.75));
-    assert_eq!(axis.line.as_ref().unwrap().head.as_ref().unwrap().kind, "diamond", "the source axis remains immutable");
+    assert_eq!(axis.line.as_ref().unwrap().head.as_ref().unwrap().kind, LineEndKind::Diamond, "the source axis remains immutable");
 }
 
 #[test]
 fn value_axes_attach_tail_to_maximum_in_both_orientations() {
-    check(&axis(AxisKind::Value, false), true, "diamond", "triangle");
-    check(&axis(AxisKind::Value, false), false, "triangle", "diamond");
-    check(&axis(AxisKind::Value, true), true, "triangle", "diamond");
-    check(&axis(AxisKind::Value, true), false, "diamond", "triangle");
+    check(&axis(AxisKind::Value, false), true, LineEndKind::Diamond, LineEndKind::Triangle);
+    check(&axis(AxisKind::Value, false), false, LineEndKind::Triangle, LineEndKind::Diamond);
+    check(&axis(AxisKind::Value, true), true, LineEndKind::Triangle, LineEndKind::Diamond);
+    check(&axis(AxisKind::Value, true), false, LineEndKind::Diamond, LineEndKind::Triangle);
 }
 
 #[test]
 fn category_axes_follow_index_order_in_columns_and_horizontal_bars() {
     // Columns: category indices run left to right unless reversed.
-    check(&axis(AxisKind::Category, false), true, "diamond", "triangle");
-    check(&axis(AxisKind::Category, true), true, "triangle", "diamond");
+    check(&axis(AxisKind::Category, false), true, LineEndKind::Diamond, LineEndKind::Triangle);
+    check(&axis(AxisKind::Category, true), true, LineEndKind::Triangle, LineEndKind::Diamond);
     // Horizontal bars: category indices run bottom to top unless reversed.
-    check(&axis(AxisKind::Category, false), false, "triangle", "diamond");
-    check(&axis(AxisKind::Category, true), false, "diamond", "triangle");
+    check(&axis(AxisKind::Category, false), false, LineEndKind::Triangle, LineEndKind::Diamond);
+    check(&axis(AxisKind::Category, true), false, LineEndKind::Diamond, LineEndKind::Triangle);
 }
 
 #[test]
 fn secondary_value_axes_use_their_own_orientation() {
     let primary = axis(AxisKind::Value, false);
     let secondary = axis(AxisKind::Value, true);
-    check(&primary, false, "triangle", "diamond");
-    check(&secondary, false, "diamond", "triangle");
+    check(&primary, false, LineEndKind::Triangle, LineEndKind::Diamond);
+    check(&secondary, false, LineEndKind::Diamond, LineEndKind::Triangle);
 }
 
 #[test]
