@@ -182,6 +182,14 @@ fn render(slides: &mut SlideDocument, scale: f64) -> Vec<u8> {
     base64_decode(answer["png"].as_str().expect("png")).expect("base64")
 }
 
+/// `bytes` (`slides` saved) with the slides' media packed beside the content (`assets/<sha256>`):
+/// a fixture is opened by a process that holds no assets, and a picture's check needs its bytes.
+fn packed(slides: &SlideDocument, bytes: Vec<u8>) -> Vec<u8> {
+    let doc = &slides.session.doc().expect("open").doc;
+    let media: Vec<&[u8]> = doc.media.iter().map(|item| item.data.as_slice()).collect();
+    kdm_model::kslide::with_packed_media(&bytes, &media).expect("pack media")
+}
+
 fn codes(slides: &SlideDocument) -> Vec<String> {
     slides.check().into_iter().map(|diagnostic| diagnostic.code).collect()
 }
@@ -210,7 +218,7 @@ fn every_fixture_reports_its_code_and_basic_is_clean() {
     }
     for entry in CATALOGUE {
         let slides = fixture(entry.code);
-        let bytes = slides.save(None).expect("save");
+        let bytes = packed(&slides, slides.save(None).expect("save"));
         let reopened = SlideDocument::open("fixture.kslide", &bytes).expect("reopen");
         assert!(codes(&reopened).iter().any(|code| code == entry.code), "{}: {:?}", entry.code, codes(&reopened));
         if write {

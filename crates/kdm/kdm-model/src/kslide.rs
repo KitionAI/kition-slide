@@ -98,6 +98,21 @@ pub fn encode_with_media(slide_file: &SlideFile) -> Result<Vec<u8>> {
     write(session.replica(), &extra)
 }
 
+/// `bytes` (a `.kslide` file) with `media` packed beside its content (`assets/<sha256>`, as
+/// [`encode_with_media`] packs them), so the file shows its media with no host to keep the
+/// assets; empty items and entries the file already has are left out.
+pub fn with_packed_media(bytes: &[u8], media: &[&[u8]]) -> Result<Vec<u8>> {
+    let mut container = kslide::read(bytes).map_err(container_error)?;
+    for data in media.iter().filter(|data| !data.is_empty()) {
+        let name = format!("{KEPT_MEDIA}{}", kition_kit::session::sha256_hex(data));
+        if !container.extra.iter().any(|(known, _)| *known == name) {
+            container.extra.push((name, data.to_vec()));
+        }
+    }
+    container.extra.sort();
+    kslide::write(&container).map_err(container_error)
+}
+
 /// The media bytes a file packs beside its content (`assets/<sha256>`, [`encode_with_media`]; a
 /// copy packed with its assets), by hash; entries whose bytes are not their hash's are left out.
 pub fn packed_media(extra: &[(String, Vec<u8>)]) -> MemoryBlobs {
