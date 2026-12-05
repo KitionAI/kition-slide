@@ -316,8 +316,16 @@ Useful commands:
 
 Formatting commands with `ids` format the whole text of those shapes; no text selection is
 needed. There is no headless text selection, so to give part of a text another look, put that
-part in its own shape. A run `fill` set through the object model's text marks is accepted but
-not drawn or saved: use `format.color {ids}` on a shape instead.
+part in its own shape. A run's `color` (or, for a gradient or a pattern, `fill`) set through the
+object model's text marks is accepted but not drawn or saved: use `format.color {ids}` on a shape
+instead.
+
+A `color` parameter is `"#RRGGBB"`, a theme colour's name (`"accent1"`, `"tx1"`), or a colour as
+the slides store it (kition-office-core's `Color`): `{"rgb": "#C00000"}` or
+`{"theme": "accent1", "mods": [["lumMod", 0.75]], "alpha": 0.5}`, each transform's amount a
+fraction (0.75 is 75%; degrees for `hueOff`) and the opacity `alpha` from 0 to 1. A custom shadow
+of `shape.effects` is `{color, blur, distance, angle, inner?}` and a glow `{color, size}`, in points
+and degrees, as a shape stores them.
 
 ## What the check reports
 

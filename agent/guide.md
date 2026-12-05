@@ -349,6 +349,11 @@ slide_batch {"path":"Review.pptx","basis":"<revision>","ops":[
 
 Formatting commands with `ids` format the whole text of those shapes; no text selection is needed.
 
+A `color` is `"#RRGGBB"`, a theme colour's name (`"accent1"`, `"tx1"`), or a colour as the slides
+store it: `{"rgb": "#C00000"}`, `{"theme": "accent1", "mods": [["lumMod", 0.75]], "alpha": 0.5}`.
+Transform amounts are fractions (0.75 is 75%, degrees for `hueOff`); opacity is `alpha`, 0 to 1.
+Lengths are points and angles degrees, in parameters and in what `inspect` answers alike.
+
 ## Comments
 
 A comment thread is on a slide, or on a shape of it, at a point. `comment.add {body, anchor}`
@@ -474,8 +479,9 @@ slide_check {"path": "Pitch.kslide"}
   shapes in one call, read their ids from `completed[].result`, then use them in the next call.
 - **Part of a text:** there is no text selection without the editor, so to give part of a text
   another look, put that part in its own shape.
-- **Run colours:** a run `fill` set through the object model's text marks is accepted but neither
-  drawn nor saved. Use [`format.color`](/kits/slide/commands/format.color/) `{ids}` on the shape.
+- **Run colours:** a run's `color` (or, for a gradient or a pattern, `fill`) set through the object
+  model's text marks is accepted but neither drawn nor saved. Use
+  [`format.color`](/kits/slide/commands/format.color/) `{ids}` on the shape.
 
 ## Checks
 

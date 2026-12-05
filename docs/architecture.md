@@ -31,13 +31,53 @@ and copied from Kition Film.
 
 ## Data model
 
-A `Presentation` holds a theme set, slide masters with their layouts, slides, sections, custom
-shows, comments, media and document properties. Shapes are a tree (`ShapeKind`: preset or custom
-geometry, picture, table, chart, group, connector, ink, media, smart-graphic-as-group, and `Opaque` for
-anything read from PPTX that Kition Slide doesn't model: its XML is kept and written back). Text
-bodies hold paragraphs of runs with DrawingML properties; formatting resolves slide → layout →
-master → theme at render time. Transitions live on slides; animations are the flat ordered list the
-Animation Pane shows, rebuilt into the PPTX timing tree on save.
+The engine edits a `SlideFile` (`crates/engine/model`): slide masters with their themes and
+layouts, slides, sections, custom shows, media, document properties and show settings. Shapes are a
+tree; what a shape is (`ShapeKind`) is a shape (or a text box), a picture, a group, a connector, a
+table, a chart, a media clip, an ink layer, or an object read from a PPTX that Kition Slide does not
+model (`opaque`: its XML is kept and written back). Text bodies hold paragraphs of runs with
+DrawingML properties; formatting resolves slide → layout → master → theme at render time.
+Transitions live on slides; animations are the flat ordered list the Animation Pane shows, rebuilt
+into the PPTX timing tree on save.
+
+A document is stored as a `kit.slide` KDM replica (`crates/kdm/kdm-model/model/schema.json`): one
+object table, written to a `.kslide`'s `content.json`.
+
+```text
+SlideFile ─ masters ─ Master ─ layouts ─ Layout ─ shapes ─ Shape
+          ─ slides  ─ Slide  ─ shapes ─ Shape ─ body ─ TextBody ─ paragraphs ─ Paragraph (text)
+                                              ─ children (a group), table ─ Table, chart ─ Chart,
+                                                media ─ Media
+          ─ media ─ Media, sections ─ Section, customShows ─ CustomShow; CommentThread ─ Comment
+```
+
+- The values Doc, Sheet and Slide share are kition-office-core's stored types
+  (`kition_office_core::stored`, the JSON `KitDrawing` describes them in), not types of this kit:
+  a colour (`Color`: `{"theme": "accent1", "mods": [["lumMod", 0.75]], "alpha": 0.5}`), a fill
+  (`Fill`: `{"color": …}`, `{"gradient": …}`, `{"picture": …}`, `{"pattern": …}`, `{"none": true}`,
+  `{"group": true}`, `{"background": true}`), a line (`Line`), effects (`Effects`), a geometry
+  (`Geom`: `{"preset": "roundRect", "adjust": {"adj": 16667}}` or custom `paths`), a shape's theme
+  references (`ShapeStyle`), a theme (`Theme`) and its colour map (`ColorMap`), a picture's crop,
+  mode and corrections (`PictureFill`, `PictureAdjust`), and the document properties (`DocProps`,
+  the root's `properties` register, `KitCommon` CM-P1). `crates/engine/model/src/style.rs` re-exports
+  them and maps their words to DrawingML's for the PPTX reader and writer.
+- A shape's `kind` register says what it is in `KitDrawing`'s words (`shape`, `textBox`,
+  `picture`, `group`, `connector`, `table`, `chart`, `media`, `ink`, `opaque`); its `xfrm` and `name`
+  are registers; every other member is an entry of its `look` map: `geom`, `fill`, `line`,
+  `effects`, `style`, `ph`… and the values its kind comes with (a picture's `picture`, a group's
+  `child`, a connector's `start` and `end` as `{shape, site}`, a clip's `clip`, an object's `xml`,
+  `preview`, `label`, `rels`; an ink layer's strokes, one entry each).
+- Bytes are never in the replica: a `Media` object's `blob` is an asset reference
+  (`kition_kdm::asset::AssetRef`, `{"asset": "kition-asset:<sha256>", "mime": …, "name"?: …}`,
+  `KitModel` M30); an external link is its own `props.link`.
+- The kit's own values (text body, paragraph and run properties, tables, charts, animations,
+  transitions, show settings) follow `KitModel` M28 and M29: lower camel case members, no `null`, a
+  tuple of different meanings written as an object (a cell's `borders` and `margins` by side, tag
+  lists as `{name, value}`), lengths in points, angles in degrees, ratios as fractions; times stay
+  in milliseconds (`durationMs`). A text run's one colour is its mark `color`, any other paint
+  its mark `fill`.
+
+The JSON `inspect` answers and commands take for these values is the same form.
 
 ## Commands and frontends
 
@@ -108,9 +148,10 @@ an export, a print or a thumbnail.
 ### Media is the host's assets
 
 The replica never holds bytes. A picture, sound, video, embedded font or package part kept verbatim
-is a `Media { blob, props }` object whose `blob` is `kition-asset:<sha256>` (the kit asset standard,
-`crates/kdm/kdm-model/src/asset.rs`), so a change carries references only and the SDK's blob
-bundles (`blobs`, `blobsSince`, `addBlobs`) are always empty. The engine still needs the bytes to
+is a `Media { blob, props }` object whose `blob` is an asset reference
+(`{"asset": "kition-asset:<sha256>", "mime": …, "name"?: …}`, kition-kdm's `AssetRef`, `KitModel`
+M30), so a change carries references only and the SDK's blob bundles (`blobs`, `blobsSince`,
+`addBlobs`) are always empty. The engine still needs the bytes to
 draw, play and write a `.pptx`: the session keeps them by hash, and a replica opened in the same
 process finds those another session there holds. The editor (`web/src/assets.ts`) keeps every
 asset the slides name in the host's store once (`assets`, `assetBytes`, then `asset.put`; media
@@ -165,7 +206,7 @@ resolution and overlays an invisible real-text layer with embedded font subsets.
   (`crates/formats/kslide`, the same layout as `.kboard` and `.kdoc`): a ZIP of `mimetype` (stored,
   first), `meta.json` (`format`, `formatVersion`, `kit`, `kdm`, `schemaVersion`, `docId`) and
   `content.json`, the slides' KDM content (the replica's state, no history), every entry at the
-  fixed 1980 date. Media is a `kition-asset:` reference, never bytes (the host keeps them; above).
+  fixed 1980 date. Media is an asset reference, never bytes (the host keeps them; above).
   `crates/kdm/kdm-model/src/kslide.rs` opens a file as its replica (the same document id and object
   ids) and writes a replica's content, so an unchanged document saves to the same bytes; entries
   this build does not know are written back as they were, and media bytes a file packs beside its

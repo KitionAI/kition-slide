@@ -30,7 +30,22 @@ export function useThemeColors() {
   return colors
 }
 
-/** The theme's colors as Tessera swatches: each picks its name (`accent2`), and with `shades` a row per tint or shade picks `{ scheme, lumMod, lumOff }`, so what is colored follows a change of theme. */
+/**
+ * A colour as a command takes it: a hex or a theme colour's name, or a stored colour
+ * (kition-office-core's `Color`) `{theme, mods}` whose transforms' amounts are fractions (0.75 is
+ * 75%), the form the slides store it in.
+ */
+export type PickedColor = string | { theme: string; mods?: Array<[string, number]> }
+
+/** A Tessera swatch's colour as a stored colour: its tint or shade (`lumMod`, `lumOff`, in 1/100000) as transforms with fractions. */
+export function storedColor(color: ThemeColorRef): PickedColor {
+  if (typeof color === 'string') return color
+  const mods: Array<[string, number]> = [['lumMod', color.lumMod / 100000]]
+  if (color.lumOff) mods.push(['lumOff', color.lumOff / 100000])
+  return { theme: color.scheme, mods }
+}
+
+/** The theme's colors as Tessera swatches: each picks its name (`accent2`), and with `shades` a row per tint or shade picks `{ scheme, lumMod, lumOff }` ([`storedColor`] makes it a stored colour), so what is colored follows a change of theme. */
 function useThemeSwatches(shades: boolean): ColorSwatch<ThemeColorRef>[] {
   const { t } = useSlides()
   const colors = useThemeColors()
@@ -55,7 +70,7 @@ export function ColorGrid({ onPick, testId }: { onPick: (color: string) => void;
  * marked (a red edge, `aria-invalid`) while it holds text that is no color; Enter applies it and the
  * menu closes as on any choice.
  */
-export function ColorPicker({ onPick, none, testId }: { onPick: (color: ThemeColorRef) => void; none?: { label: string; onPick: () => void; testId?: string }; testId: string }) {
+export function ColorPicker({ onPick, none, testId }: { onPick: (color: PickedColor) => void; none?: { label: string; onPick: () => void; testId?: string }; testId: string }) {
   const { t } = useSlides()
   const theme = useThemeSwatches(true)
   return (
@@ -67,7 +82,7 @@ export function ColorPicker({ onPick, none, testId }: { onPick: (color: ThemeCol
       markBadHex
       more={false}
       labels={{ theme: t('color.theme'), standard: t('color.standard'), hex: t('color.hex'), hexPlaceholder: '#RRGGBB', apply: t('color.apply') }}
-      onPick={onPick}
+      onPick={(color) => onPick(storedColor(color))}
       testId={testId}
     />
   )

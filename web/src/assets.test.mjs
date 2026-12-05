@@ -43,7 +43,7 @@ test('the slides\' assets go to the host once, and the engine is handed the ones
     return put(bytes)
   }
   const engine = {
-    assets: async () => [{ ref: refOf(PNG), mime: 'image/png' }],
+    assets: async () => [{ asset: refOf(PNG), mime: 'image/png' }],
     bytes: async (ref) => (ref === refOf(PNG) ? PNG : new Uint8Array()),
     wanted: async () => (given.length ? [] : [refOf(other)]),
     give: async (ref, bytes) => {

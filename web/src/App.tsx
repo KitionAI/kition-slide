@@ -141,7 +141,7 @@ function Editor({ slides }: { slides: Slides }) {
     () =>
       doc
         ? new SlideAssets(assetStore, {
-            assets: async () => JSON.parse(await doc.invoke<string>('assets')) as Array<{ ref: string; mime: string }>,
+            assets: async () => JSON.parse(await doc.invoke<string>('assets')) as Array<{ asset: string; mime: string }>,
             bytes: (ref) => doc.invoke<Uint8Array>('assetBytes', ref),
             wanted: async () => JSON.parse(await doc.invoke<string>('wantedAssets')) as string[],
             give: (ref, bytes) => doc.invoke<boolean>('addAsset', ref, bytes),
