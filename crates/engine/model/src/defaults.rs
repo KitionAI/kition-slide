@@ -6,7 +6,7 @@ use std::sync::Arc;
 use kition_slide_color::SchemeSlot;
 use kition_slide_geom::{Size, Xfrm};
 
-use crate::style::ColorRef;
+use crate::style::Color;
 use crate::text::{Anchor, AutoFit, BodyProps, Bullet, LevelStyle, ListStyle, ParaProps, RunProps, Spacing, TextBody, TextDir};
 use crate::theme::Theme;
 use crate::{
@@ -76,7 +76,7 @@ fn level(size: f64, margin: f64, indent: f64, before: f64) -> LevelStyle {
         run: RunProps {
             size: Some(size),
             font: Some("+mn-lt".into()),
-            fill: Some(Fill::solid(ColorRef::scheme(SchemeSlot::Tx1))),
+            fill: Some(Fill::solid(Color::theme(SchemeSlot::Tx1))),
             kern: Some(12.0),
             ..Default::default()
         },
@@ -99,7 +99,7 @@ pub fn master_styles() -> (ListStyle, ListStyle, ListStyle) {
             run: RunProps {
                 size: Some(44.0),
                 font: Some("+mj-lt".into()),
-                fill: Some(Fill::solid(ColorRef::scheme(SchemeSlot::Tx1))),
+                fill: Some(Fill::solid(Color::theme(SchemeSlot::Tx1))),
                 kern: Some(12.0),
                 ..Default::default()
             },
@@ -120,7 +120,7 @@ pub fn master_styles() -> (ListStyle, ListStyle, ListStyle) {
                 run: RunProps {
                     size: Some(18.0),
                     font: Some("+mn-lt".into()),
-                    fill: Some(Fill::solid(ColorRef::scheme(SchemeSlot::Tx1))),
+                    fill: Some(Fill::solid(Color::theme(SchemeSlot::Tx1))),
                     kern: Some(12.0),
                     ..Default::default()
                 },
@@ -141,7 +141,7 @@ pub fn default_text_style() -> ListStyle {
                 run: RunProps {
                     size: Some(18.0),
                     font: Some("+mn-lt".into()),
-                    fill: Some(Fill::solid(ColorRef::scheme(SchemeSlot::Tx1))),
+                    fill: Some(Fill::solid(Color::theme(SchemeSlot::Tx1))),
                     kern: Some(12.0),
                     ..Default::default()
                 },
@@ -174,7 +174,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
                     para: ParaProps { align: Some(align), ..Default::default() },
                     run: RunProps {
                         size: Some(12.0),
-                        fill: Some(Fill::solid(ColorRef::scheme(SchemeSlot::Tx1).with(kition_slide_color::ColorTransform::Tint(75000)))),
+                        fill: Some(Fill::solid(Color::theme(SchemeSlot::Tx1).with(crate::style::tx("tint", 0.75)))),
                         ..Default::default()
                     },
                 },
@@ -323,7 +323,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
                 para: ParaProps { margin_left: Some(0.0), indent: Some(0.0), bullet: Some(Bullet::None), ..Default::default() },
                 run: RunProps {
                     size: Some(24.0),
-                    fill: Some(Fill::solid(ColorRef::scheme(SchemeSlot::Tx1).with(kition_slide_color::ColorTransform::Tint(82000)))),
+                    fill: Some(Fill::solid(Color::theme(SchemeSlot::Tx1).with(crate::style::tx("tint", 0.82)))),
                     ..Default::default()
                 },
             },
@@ -471,7 +471,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
         color_map: crate::theme::builtin_color_map(&theme.name),
         theme,
         shapes: mshapes,
-        background: Some(Background::Ref { idx: 1001, color: ColorRef::scheme(SchemeSlot::Bg1) }),
+        background: Some(Background::Ref { idx: 1001, color: Color::theme(SchemeSlot::Bg1) }),
         title_style,
         body_style,
         other_style,
@@ -493,7 +493,7 @@ fn body_with_ph(mut s: Shape, kind: PhType) -> Shape {
 
 /// A new slide file with one title slide.
 pub fn new_slide_file(theme: Option<Theme>) -> SlideFile {
-    blank_slide_file(WIDE, theme.unwrap_or_default(), true)
+    blank_slide_file(WIDE, theme.unwrap_or_else(crate::theme::default_theme), true)
 }
 
 pub fn blank_slide_file(size: Size, theme: Theme, title_slide: bool) -> SlideFile {
@@ -511,6 +511,7 @@ pub fn blank_slide_file(size: Size, theme: Theme, title_slide: bool) -> SlideFil
         show: Default::default(),
         header_footer: HeaderFooter::default(),
         props: Default::default(),
+        custom_props: None,
         default_text_style: default_text_style(),
         media: vec![],
         first_slide_number: 1,

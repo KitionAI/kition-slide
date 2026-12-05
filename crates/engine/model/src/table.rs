@@ -14,20 +14,81 @@ pub use border::BorderEdges;
 #[serde(default, rename_all = "camelCase")]
 pub struct Cell {
     pub text: TextBody,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fill: Option<Fill>,
-    /// Left, right, top, bottom borders; `None` = from the table style.
+    /// Left, right, top, bottom borders; `None` = from the table style. Written as an object of
+    /// the sides that are set (`{"left": {…}, "bottom": {…}}`).
+    #[serde(with = "sides::borders", skip_serializing_if = "sides::no_borders")]
     pub borders: [Option<Line>; 4],
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub diag_down: Option<Line>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub diag_up: Option<Line>,
-    /// Margins (l, r, t, b) in points; `None` = defaults (7.2, 7.2, 3.6, 3.6).
+    /// Margins (l, r, t, b) in points; `None` = defaults (7.2, 7.2, 3.6, 3.6). Written as
+    /// `{"left", "right", "top", "bottom"}`.
+    #[serde(with = "sides::margins", skip_serializing_if = "Option::is_none")]
     pub margins: Option<[f64; 4]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub anchor: Option<Anchor>,
     pub grid_span: u32,
     pub row_span: u32,
     /// Covered by a merge to the left / above.
     pub h_merge: bool,
     pub v_merge: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub vertical: Option<crate::text::TextDir>,
+}
+
+/// A cell's four sides (left, right, top, bottom) as an object with those keys.
+mod sides {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use crate::style::Line;
+
+    #[derive(Default, Serialize, Deserialize)]
+    #[serde(default)]
+    struct Sides<T> {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        left: Option<T>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        right: Option<T>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        top: Option<T>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bottom: Option<T>,
+    }
+
+    pub fn no_borders(b: &[Option<Line>; 4]) -> bool {
+        b.iter().all(Option::is_none)
+    }
+
+    pub mod borders {
+        use super::*;
+
+        pub fn serialize<S: Serializer>(b: &[Option<Line>; 4], s: S) -> Result<S::Ok, S::Error> {
+            let [left, right, top, bottom] = b;
+            Sides { left: left.as_ref(), right: right.as_ref(), top: top.as_ref(), bottom: bottom.as_ref() }.serialize(s)
+        }
+
+        pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<[Option<Line>; 4], D::Error> {
+            let s = Sides::<Line>::deserialize(d)?;
+            Ok([s.left, s.right, s.top, s.bottom])
+        }
+    }
+
+    pub mod margins {
+        use super::*;
+
+        pub fn serialize<S: Serializer>(m: &Option<[f64; 4]>, s: S) -> Result<S::Ok, S::Error> {
+            let [left, right, top, bottom] = m.unwrap_or_default();
+            Sides { left: Some(left), right: Some(right), top: Some(top), bottom: Some(bottom) }.serialize(s)
+        }
+
+        pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<[f64; 4]>, D::Error> {
+            let s = Option::<Sides<f64>>::deserialize(d)?;
+            Ok(s.map(|s| [s.left.unwrap_or(7.2), s.right.unwrap_or(7.2), s.top.unwrap_or(3.6), s.bottom.unwrap_or(3.6)]))
+        }
+    }
 }
 
 impl Cell {

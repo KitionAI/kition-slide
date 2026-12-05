@@ -1,12 +1,16 @@
-//! Kition Slide colour: sRGB colours, theme colour slots and DrawingML-style colour transforms
-//! (tint, shade, luminance modulation/offset, alpha…), so theme-relative colours resolve the way
-//! slide files expect.
+//! Kition Slide colour maths: sRGB colours with alpha as the renderer draws them, HSL, and the
+//! DrawingML colour transforms (tint, shade, luminance modulation/offset…) applied to the
+//! colours the slides store. A stored colour is kition-office-core's
+//! [`Color`](kition_office_core::stored::Color) (re-exported here with the theme slot and the
+//! colour scheme it resolves against); this crate only computes with them.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+pub use kition_office_core::stored::{Color, ColorBase, ColorMap, ColorMod, ColorScheme, Rgb, SchemeSlot, preset_rgb};
 use serde::{Deserialize, Serialize};
 
-/// An sRGB colour with straight alpha, components 0–255.
+/// An sRGB colour with straight alpha, components 0–255: what the renderer paints with. A stored
+/// colour is a [`Color`]; [`resolve`] turns one into this.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Rgba {
     pub r: u8,
@@ -52,6 +56,10 @@ impl Rgba {
     /// `RRGGBB` uppercase (no alpha).
     pub fn hex(&self) -> String {
         format!("{:02X}{:02X}{:02X}", self.r, self.g, self.b)
+    }
+    /// The colour without its alpha, as a stored colour's `#RRGGBB`.
+    pub const fn to_rgb(self) -> Rgb {
+        Rgb(self.r, self.g, self.b)
     }
     pub fn with_alpha(self, a: u8) -> Self {
         Rgba { a, ..self }
@@ -135,297 +143,267 @@ impl Rgba {
     }
 }
 
-/// The twelve theme colour slots, plus the mapped aliases (`bg1`, `tx1`…) and `phClr` (the
-/// placeholder colour a style matrix entry is applied with).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum SchemeSlot {
-    Dk1,
-    Lt1,
-    Dk2,
-    Lt2,
-    Accent1,
-    Accent2,
-    Accent3,
-    Accent4,
-    Accent5,
-    Accent6,
-    Hlink,
-    FolHlink,
-    Bg1,
-    Tx1,
-    Bg2,
-    Tx2,
-    PhClr,
-}
-
-impl SchemeSlot {
-    pub const THEME: [SchemeSlot; 12] = [
-        SchemeSlot::Dk1,
-        SchemeSlot::Lt1,
-        SchemeSlot::Dk2,
-        SchemeSlot::Lt2,
-        SchemeSlot::Accent1,
-        SchemeSlot::Accent2,
-        SchemeSlot::Accent3,
-        SchemeSlot::Accent4,
-        SchemeSlot::Accent5,
-        SchemeSlot::Accent6,
-        SchemeSlot::Hlink,
-        SchemeSlot::FolHlink,
-    ];
-    pub fn xml_name(self) -> &'static str {
-        match self {
-            SchemeSlot::Dk1 => "dk1",
-            SchemeSlot::Lt1 => "lt1",
-            SchemeSlot::Dk2 => "dk2",
-            SchemeSlot::Lt2 => "lt2",
-            SchemeSlot::Accent1 => "accent1",
-            SchemeSlot::Accent2 => "accent2",
-            SchemeSlot::Accent3 => "accent3",
-            SchemeSlot::Accent4 => "accent4",
-            SchemeSlot::Accent5 => "accent5",
-            SchemeSlot::Accent6 => "accent6",
-            SchemeSlot::Hlink => "hlink",
-            SchemeSlot::FolHlink => "folHlink",
-            SchemeSlot::Bg1 => "bg1",
-            SchemeSlot::Tx1 => "tx1",
-            SchemeSlot::Bg2 => "bg2",
-            SchemeSlot::Tx2 => "tx2",
-            SchemeSlot::PhClr => "phClr",
-        }
-    }
-    pub fn from_xml(s: &str) -> Option<Self> {
-        Some(match s {
-            "dk1" => SchemeSlot::Dk1,
-            "lt1" => SchemeSlot::Lt1,
-            "dk2" => SchemeSlot::Dk2,
-            "lt2" => SchemeSlot::Lt2,
-            "accent1" => SchemeSlot::Accent1,
-            "accent2" => SchemeSlot::Accent2,
-            "accent3" => SchemeSlot::Accent3,
-            "accent4" => SchemeSlot::Accent4,
-            "accent5" => SchemeSlot::Accent5,
-            "accent6" => SchemeSlot::Accent6,
-            "hlink" => SchemeSlot::Hlink,
-            "folHlink" => SchemeSlot::FolHlink,
-            "bg1" => SchemeSlot::Bg1,
-            "tx1" => SchemeSlot::Tx1,
-            "bg2" => SchemeSlot::Bg2,
-            "tx2" => SchemeSlot::Tx2,
-            "phClr" => SchemeSlot::PhClr,
-            _ => return None,
-        })
-    }
-    pub fn label(self) -> &'static str {
-        match self {
-            SchemeSlot::Dk1 | SchemeSlot::Tx1 => "Text/Background - Dark 1",
-            SchemeSlot::Lt1 | SchemeSlot::Bg1 => "Text/Background - Light 1",
-            SchemeSlot::Dk2 | SchemeSlot::Tx2 => "Text/Background - Dark 2",
-            SchemeSlot::Lt2 | SchemeSlot::Bg2 => "Text/Background - Light 2",
-            SchemeSlot::Accent1 => "Accent 1",
-            SchemeSlot::Accent2 => "Accent 2",
-            SchemeSlot::Accent3 => "Accent 3",
-            SchemeSlot::Accent4 => "Accent 4",
-            SchemeSlot::Accent5 => "Accent 5",
-            SchemeSlot::Accent6 => "Accent 6",
-            SchemeSlot::Hlink => "Hyperlink",
-            SchemeSlot::FolHlink => "Followed Hyperlink",
-            SchemeSlot::PhClr => "Placeholder colour",
-        }
+impl From<Rgb> for Rgba {
+    fn from(c: Rgb) -> Rgba {
+        Rgba::rgb(c.0, c.1, c.2)
     }
 }
 
-/// A colour scheme: the twelve theme colours.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ColorScheme {
-    pub name: String,
-    pub colors: [Rgba; 12],
-}
-
-impl ColorScheme {
-    pub fn get(&self, slot: SchemeSlot) -> Rgba {
-        let i = match slot {
-            SchemeSlot::Dk1 | SchemeSlot::Tx1 => 0,
-            SchemeSlot::Lt1 | SchemeSlot::Bg1 => 1,
-            SchemeSlot::Dk2 | SchemeSlot::Tx2 => 2,
-            SchemeSlot::Lt2 | SchemeSlot::Bg2 => 3,
-            SchemeSlot::Accent1 => 4,
-            SchemeSlot::Accent2 => 5,
-            SchemeSlot::Accent3 => 6,
-            SchemeSlot::Accent4 => 7,
-            SchemeSlot::Accent5 => 8,
-            SchemeSlot::Accent6 => 9,
-            SchemeSlot::Hlink => 10,
-            SchemeSlot::FolHlink => 11,
-            SchemeSlot::PhClr => 4,
-        };
-        self.colors.get(i).copied().unwrap_or(Rgba::BLACK)
-    }
-    pub fn set(&mut self, slot: SchemeSlot, c: Rgba) {
-        if let Some(i) = SchemeSlot::THEME.iter().position(|s| *s == slot)
-            && let Some(v) = self.colors.get_mut(i)
-        {
-            *v = c;
-        }
+impl From<Rgba> for Rgb {
+    fn from(c: Rgba) -> Rgb {
+        c.to_rgb()
     }
 }
 
-/// One colour transform, in file units (percentages ×1000, angles ×60000), applied in order.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", tag = "op", content = "val")]
-pub enum ColorTransform {
-    Tint(i32),
-    Shade(i32),
-    LumMod(i32),
-    LumOff(i32),
-    SatMod(i32),
-    SatOff(i32),
-    HueMod(i32),
-    HueOff(i32),
-    Alpha(i32),
-    AlphaMod(i32),
-    AlphaOff(i32),
-    Comp,
-    Inv,
-    Gray,
-    RedMod(i32),
-    GreenMod(i32),
-    BlueMod(i32),
+/// A stored colour for a painted one: its `#RRGGBB`, and its alpha as the colour's `alpha` when
+/// it is not opaque.
+impl From<Rgba> for Color {
+    fn from(c: Rgba) -> Color {
+        let color = Color::rgb(c.to_rgb());
+        if c.a == 255 { color } else { color.with_alpha(f64::from(c.a) / 255.0) }
+    }
 }
 
-impl ColorTransform {
-    pub fn xml_name(&self) -> &'static str {
-        match self {
-            ColorTransform::Tint(_) => "tint",
-            ColorTransform::Shade(_) => "shade",
-            ColorTransform::LumMod(_) => "lumMod",
-            ColorTransform::LumOff(_) => "lumOff",
-            ColorTransform::SatMod(_) => "satMod",
-            ColorTransform::SatOff(_) => "satOff",
-            ColorTransform::HueMod(_) => "hueMod",
-            ColorTransform::HueOff(_) => "hueOff",
-            ColorTransform::Alpha(_) => "alpha",
-            ColorTransform::AlphaMod(_) => "alphaMod",
-            ColorTransform::AlphaOff(_) => "alphaOff",
-            ColorTransform::Comp => "comp",
-            ColorTransform::Inv => "inv",
-            ColorTransform::Gray => "gray",
-            ColorTransform::RedMod(_) => "redMod",
-            ColorTransform::GreenMod(_) => "greenMod",
-            ColorTransform::BlueMod(_) => "blueMod",
+// Every use of kition-office-core's `ColorMod` constructors and amounts is in the functions
+// below, so the rest of the kit names transforms by their DrawingML name and amount only.
+
+/// The transform `name` (`lumMod`, `tint`, `hueOff`…) of `amount`, a fraction (0.75 for 75%) or
+/// degrees for `hue` and `hueOff` (ignored for `comp`, `inv`, `gray`, `gamma`, `invGamma`), put on
+/// the file's grid. Callers pass the names the colour picker and the built-in themes use; an
+/// unknown name or an amount out of the transform's range gives the identity `lumMod` of 1.
+pub fn transform(name: &str, amount: f64) -> ColorMod {
+    ColorMod::parse(name, Some(amount)).or_else(|_| ColorMod::parse(name, None)).unwrap_or_else(|_| identity())
+}
+
+/// A transform's amount: a fraction, degrees for `hue` and `hueOff`; `None` for the transforms
+/// without one.
+pub fn transform_amount(t: &ColorMod) -> Option<f64> {
+    t.amount()
+}
+
+/// The transform DrawingML writes as element `name` with value `units` (1/1000 percent; 1/60,000
+/// degree for `hue` and `hueOff`); `None` for a name that is not a transform, and for `alpha`,
+/// which is a colour's opacity.
+pub fn transform_from_units(name: &str, units: Option<i32>) -> Option<ColorMod> {
+    ColorMod::from_units(name, units.unwrap_or(0))
+}
+
+/// The value DrawingML writes for a transform (1/1000 percent; 1/60,000 degree for `hue` and
+/// `hueOff`); `None` for the transforms without one.
+pub fn transform_units(t: &ColorMod) -> Option<i32> {
+    t.units()
+}
+
+/// A transform that leaves a colour as it is.
+fn identity() -> ColorMod {
+    ColorMod::from_units("lumMod", 100_000).unwrap_or(ColorMod::Gray)
+}
+
+/// The shapes of a scheme slot the renderer needs that the shared scheme does not answer
+/// directly: the colour a slot paints with before a colour map (the mapped aliases name the
+/// colour they stand for by default, `phClr` accent 1), and the slot's picker label.
+pub trait SchemeExt {
+    /// The colour of `slot`: `tx1`/`bg1`/`tx2`/`bg2` as `dk1`/`lt1`/`dk2`/`lt2` (a master's colour map
+    /// is applied by [`map_scheme`]), `phClr` as accent 1.
+    fn rgba(&self, slot: SchemeSlot) -> Rgba;
+    /// Sets one of the twelve scheme colours (the alias slots set what they stand for).
+    fn set_rgba(&mut self, slot: SchemeSlot, c: Rgba);
+    /// The twelve colours in scheme order (`dk1` … `folHlink`).
+    fn colors(&self) -> [Rgb; 12];
+}
+
+fn unaliased(slot: SchemeSlot) -> SchemeSlot {
+    match slot {
+        SchemeSlot::Tx1 => SchemeSlot::Dk1,
+        SchemeSlot::Bg1 => SchemeSlot::Lt1,
+        SchemeSlot::Tx2 => SchemeSlot::Dk2,
+        SchemeSlot::Bg2 => SchemeSlot::Lt2,
+        SchemeSlot::PhClr => SchemeSlot::Accent1,
+        other => other,
+    }
+}
+
+impl SchemeExt for ColorScheme {
+    fn rgba(&self, slot: SchemeSlot) -> Rgba {
+        self.get(unaliased(slot)).map_or(Rgba::BLACK, Rgba::from)
+    }
+    fn set_rgba(&mut self, slot: SchemeSlot, c: Rgba) {
+        self.set(unaliased(slot), c.to_rgb());
+    }
+    fn colors(&self) -> [Rgb; 12] {
+        SchemeSlot::SCHEME.map(|slot| self.get(slot).unwrap_or(Rgb(0, 0, 0)))
+    }
+}
+
+/// A colour scheme named `name` with the twelve colours `colors` in scheme order.
+pub fn scheme(name: &str, colors: [Rgb; 12]) -> ColorScheme {
+    let mut s = ColorScheme { name: name.into(), ..ColorScheme::default() };
+    for (slot, c) in SchemeSlot::SCHEME.into_iter().zip(colors) {
+        s.set(slot, c);
+    }
+    s
+}
+
+/// `scheme` as a master with colour map `map` shows it: each of `dk1`, `lt1`, `dk2`, `lt2` holds the
+/// colour its alias (`tx1`, `bg1`, `tx2`, `bg2`) stands for under the map, so [`SchemeExt::rgba`]
+/// answers the mapped colour for the aliases.
+pub fn map_scheme(scheme: &ColorScheme, map: &ColorMap) -> ColorScheme {
+    let mut s = scheme.clone();
+    if map.is_default() {
+        return s;
+    }
+    for (alias, slot) in [
+        (SchemeSlot::Bg1, SchemeSlot::Lt1),
+        (SchemeSlot::Tx1, SchemeSlot::Dk1),
+        (SchemeSlot::Bg2, SchemeSlot::Lt2),
+        (SchemeSlot::Tx2, SchemeSlot::Dk2),
+    ] {
+        if let Some(c) = scheme.get(map.map(alias)) {
+            s.set(slot, c);
         }
     }
-    pub fn value(&self) -> Option<i32> {
-        match *self {
-            ColorTransform::Tint(v)
-            | ColorTransform::Shade(v)
-            | ColorTransform::LumMod(v)
-            | ColorTransform::LumOff(v)
-            | ColorTransform::SatMod(v)
-            | ColorTransform::SatOff(v)
-            | ColorTransform::HueMod(v)
-            | ColorTransform::HueOff(v)
-            | ColorTransform::Alpha(v)
-            | ColorTransform::AlphaMod(v)
-            | ColorTransform::AlphaOff(v)
-            | ColorTransform::RedMod(v)
-            | ColorTransform::GreenMod(v)
-            | ColorTransform::BlueMod(v) => Some(v),
-            _ => None,
-        }
+    s
+}
+
+/// The label of a slot in the colour picker.
+pub fn slot_label(slot: SchemeSlot) -> &'static str {
+    match slot {
+        SchemeSlot::Dk1 | SchemeSlot::Tx1 => "Text/Background - Dark 1",
+        SchemeSlot::Lt1 | SchemeSlot::Bg1 => "Text/Background - Light 1",
+        SchemeSlot::Dk2 | SchemeSlot::Tx2 => "Text/Background - Dark 2",
+        SchemeSlot::Lt2 | SchemeSlot::Bg2 => "Text/Background - Light 2",
+        SchemeSlot::Accent1 => "Accent 1",
+        SchemeSlot::Accent2 => "Accent 2",
+        SchemeSlot::Accent3 => "Accent 3",
+        SchemeSlot::Accent4 => "Accent 4",
+        SchemeSlot::Accent5 => "Accent 5",
+        SchemeSlot::Accent6 => "Accent 6",
+        SchemeSlot::Hlink => "Hyperlink",
+        SchemeSlot::FolHlink => "Followed Hyperlink",
+        SchemeSlot::PhClr => "Placeholder colour",
     }
-    pub fn from_xml(name: &str, val: Option<i32>) -> Option<Self> {
-        let v = val.unwrap_or(0);
-        Some(match name {
-            "tint" => ColorTransform::Tint(v),
-            "shade" => ColorTransform::Shade(v),
-            "lumMod" => ColorTransform::LumMod(v),
-            "lumOff" => ColorTransform::LumOff(v),
-            "satMod" => ColorTransform::SatMod(v),
-            "satOff" => ColorTransform::SatOff(v),
-            "hueMod" => ColorTransform::HueMod(v),
-            "hueOff" => ColorTransform::HueOff(v),
-            "alpha" => ColorTransform::Alpha(v),
-            "alphaMod" => ColorTransform::AlphaMod(v),
-            "alphaOff" => ColorTransform::AlphaOff(v),
-            "comp" => ColorTransform::Comp,
-            "inv" => ColorTransform::Inv,
-            "gray" => ColorTransform::Gray,
-            "redMod" => ColorTransform::RedMod(v),
-            "greenMod" => ColorTransform::GreenMod(v),
-            "blueMod" => ColorTransform::BlueMod(v),
-            _ => return None,
-        })
-    }
+}
+
+/// A preset colour name's value (`prstClr`), for the names kition-office-core knows.
+pub fn preset(name: &str) -> Option<Rgba> {
+    preset_rgb(name).map(Rgba::from)
+}
+
+/// The colour `c` paints with against `scheme` (see [`SchemeExt::rgba`]); `ph` substitutes `phClr`
+/// (a style matrix entry's colour): its base, then its opacity, then its transforms in order.
+pub fn resolve(c: &Color, scheme: &ColorScheme, ph: Option<Rgba>) -> Rgba {
+    let base = match &c.base {
+        ColorBase::Rgb(rgb) => Rgba::from(*rgb),
+        ColorBase::Theme(SchemeSlot::PhClr) => ph.unwrap_or_else(|| scheme.rgba(SchemeSlot::Accent1)),
+        ColorBase::Theme(slot) => scheme.rgba(*slot),
+        ColorBase::Preset(name) => preset(name).unwrap_or(Rgba::BLACK),
+        ColorBase::System { last, .. } => Rgba::from(*last),
+        // The application's colour: the theme's dark text colour.
+        ColorBase::Auto => scheme.rgba(SchemeSlot::Dk1),
+    };
+    let base = match c.alpha {
+        Some(a) => base.with_alpha(alpha_byte(a)),
+        None => base,
+    };
+    apply(base, &c.mods)
+}
+
+/// An opacity (0–1) as an alpha byte.
+pub fn alpha_byte(a: f64) -> u8 {
+    if a.is_finite() { (a.clamp(0.0, 1.0) * 255.0).round() as u8 } else { 255 }
 }
 
 /// Apply transforms to a base colour.
-pub fn apply(base: Rgba, transforms: &[ColorTransform]) -> Rgba {
+pub fn apply(base: Rgba, transforms: &[ColorMod]) -> Rgba {
     let mut c = base;
     for t in transforms {
-        c = apply_one(c, *t);
+        c = apply_one(c, t);
     }
     c
 }
 
-fn pct(v: i32) -> f64 {
-    v as f64 / 100_000.0
+/// A transform's amount, finite (a hostile file's value never reaches the maths as NaN).
+fn amount(t: &ColorMod) -> f64 {
+    let v = transform_amount(t).unwrap_or(0.0);
+    if v.is_finite() { v } else { 0.0 }
 }
 
-fn apply_one(c: Rgba, t: ColorTransform) -> Rgba {
-    match t {
+fn apply_one(c: Rgba, t: &ColorMod) -> Rgba {
+    let v = amount(t);
+    match t.name() {
         // tint: towards white by (1 - value); shade: towards black by (1 - value). DrawingML applies
         // these in linear light, which keeps mid-tones from washing out.
-        ColorTransform::Tint(v) => {
-            let k = pct(v).clamp(0.0, 1.0);
+        "tint" => {
+            let k = v.clamp(0.0, 1.0);
             map_linear(c, |x| x * k + (1.0 - k))
         }
-        ColorTransform::Shade(v) => {
-            let k = pct(v).clamp(0.0, 1.0);
+        "shade" => {
+            let k = v.clamp(0.0, 1.0);
             map_linear(c, |x| x * k)
         }
-        ColorTransform::LumMod(v) => {
+        "lumMod" => {
             let (h, s, l) = c.to_hsl();
-            Rgba::from_hsl(h, s, l * pct(v), c.a)
+            Rgba::from_hsl(h, s, l * v, c.a)
         }
-        ColorTransform::LumOff(v) => {
+        "lumOff" => {
             let (h, s, l) = c.to_hsl();
-            Rgba::from_hsl(h, s, l + pct(v), c.a)
+            Rgba::from_hsl(h, s, l + v, c.a)
         }
-        ColorTransform::SatMod(v) => {
+        "satMod" => {
             let (h, s, l) = c.to_hsl();
-            Rgba::from_hsl(h, s * pct(v), l, c.a)
+            Rgba::from_hsl(h, s * v, l, c.a)
         }
-        ColorTransform::SatOff(v) => {
+        "satOff" => {
             let (h, s, l) = c.to_hsl();
-            Rgba::from_hsl(h, s + pct(v), l, c.a)
+            Rgba::from_hsl(h, s + v, l, c.a)
         }
-        ColorTransform::HueMod(v) => {
+        "hueMod" => {
             let (h, s, l) = c.to_hsl();
-            Rgba::from_hsl(h * pct(v), s, l, c.a)
+            Rgba::from_hsl(h * v, s, l, c.a)
         }
-        ColorTransform::HueOff(v) => {
+        "hueOff" => {
             let (h, s, l) = c.to_hsl();
-            Rgba::from_hsl(h + v as f64 / 60_000.0, s, l, c.a)
+            Rgba::from_hsl(h + v, s, l, c.a)
         }
-        ColorTransform::Alpha(v) => c.with_alpha((pct(v).clamp(0.0, 1.0) * 255.0).round() as u8),
-        ColorTransform::AlphaMod(v) => c.with_alpha((c.a as f64 * pct(v)).round().clamp(0.0, 255.0) as u8),
-        ColorTransform::AlphaOff(v) => c.with_alpha((c.a as f64 + pct(v) * 255.0).round().clamp(0.0, 255.0) as u8),
-        ColorTransform::Comp => {
+        "alphaMod" => c.with_alpha((c.a as f64 * v).round().clamp(0.0, 255.0) as u8),
+        "alphaOff" => c.with_alpha((c.a as f64 + v * 255.0).round().clamp(0.0, 255.0) as u8),
+        "comp" => {
             let (h, s, l) = c.to_hsl();
             Rgba::from_hsl(h + 180.0, s, l, c.a)
         }
-        ColorTransform::Inv => Rgba { r: 255 - c.r, g: 255 - c.g, b: 255 - c.b, a: c.a },
-        ColorTransform::Gray => {
+        "inv" => Rgba { r: 255 - c.r, g: 255 - c.g, b: 255 - c.b, a: c.a },
+        "gray" => {
             let y = (0.299 * c.r as f64 + 0.587 * c.g as f64 + 0.114 * c.b as f64).round().clamp(0.0, 255.0) as u8;
             Rgba { r: y, g: y, b: y, a: c.a }
         }
-        ColorTransform::RedMod(v) => Rgba { r: (c.r as f64 * pct(v)).round().clamp(0.0, 255.0) as u8, ..c },
-        ColorTransform::GreenMod(v) => Rgba { g: (c.g as f64 * pct(v)).round().clamp(0.0, 255.0) as u8, ..c },
-        ColorTransform::BlueMod(v) => Rgba { b: (c.b as f64 * pct(v)).round().clamp(0.0, 255.0) as u8, ..c },
+        "redMod" => Rgba { r: channel(c.r as f64 * v), ..c },
+        "greenMod" => Rgba { g: channel(c.g as f64 * v), ..c },
+        "blueMod" => Rgba { b: channel(c.b as f64 * v), ..c },
+        "redOff" => Rgba { r: channel(c.r as f64 + v * 255.0), ..c },
+        "greenOff" => Rgba { g: channel(c.g as f64 + v * 255.0), ..c },
+        "blueOff" => Rgba { b: channel(c.b as f64 + v * 255.0), ..c },
+        "red" => Rgba { r: channel(v * 255.0), ..c },
+        "green" => Rgba { g: channel(v * 255.0), ..c },
+        "blue" => Rgba { b: channel(v * 255.0), ..c },
+        "hue" => {
+            let (_, s, l) = c.to_hsl();
+            Rgba::from_hsl(v, s, l, c.a)
+        }
+        "sat" => {
+            let (h, _, l) = c.to_hsl();
+            Rgba::from_hsl(h, v, l, c.a)
+        }
+        "lum" => {
+            let (h, s, _) = c.to_hsl();
+            Rgba::from_hsl(h, s, v, c.a)
+        }
+        _ => c,
     }
+}
+
+/// A channel value, rounded and clamped to 0–255.
+fn channel(v: f64) -> u8 {
+    if v.is_finite() { v.round().clamp(0.0, 255.0) as u8 } else { 0 }
 }
 
 fn to_lin(v: u8) -> f64 {
@@ -442,31 +420,33 @@ fn map_linear(c: Rgba, f: impl Fn(f64) -> f64) -> Rgba {
 
 /// The colour-picker grid shown under each theme colour: lighter 80/60/40%, darker 25/50%
 /// (for dark colours: lighter 90/75/50/25/10%).
-pub fn theme_variants(c: Rgba) -> [(Vec<ColorTransform>, &'static str); 5] {
+pub fn theme_variants(c: Rgba) -> [(Vec<ColorMod>, &'static str); 5] {
+    let lum = |m: f64| transform("lumMod", m);
+    let off = |o: f64| transform("lumOff", o);
     let (_, _, l) = c.to_hsl();
     if l < 0.2 {
         [
-            (vec![ColorTransform::LumMod(10000), ColorTransform::LumOff(90000)], "Lighter 90%"),
-            (vec![ColorTransform::LumMod(25000), ColorTransform::LumOff(75000)], "Lighter 75%"),
-            (vec![ColorTransform::LumMod(50000), ColorTransform::LumOff(50000)], "Lighter 50%"),
-            (vec![ColorTransform::LumMod(75000), ColorTransform::LumOff(25000)], "Lighter 25%"),
-            (vec![ColorTransform::LumMod(90000), ColorTransform::LumOff(10000)], "Lighter 10%"),
+            (vec![lum(0.1), off(0.9)], "Lighter 90%"),
+            (vec![lum(0.25), off(0.75)], "Lighter 75%"),
+            (vec![lum(0.5), off(0.5)], "Lighter 50%"),
+            (vec![lum(0.75), off(0.25)], "Lighter 25%"),
+            (vec![lum(0.9), off(0.1)], "Lighter 10%"),
         ]
     } else if l > 0.8 {
         [
-            (vec![ColorTransform::LumMod(95000)], "Darker 5%"),
-            (vec![ColorTransform::LumMod(85000)], "Darker 15%"),
-            (vec![ColorTransform::LumMod(75000)], "Darker 25%"),
-            (vec![ColorTransform::LumMod(65000)], "Darker 35%"),
-            (vec![ColorTransform::LumMod(50000)], "Darker 50%"),
+            (vec![lum(0.95)], "Darker 5%"),
+            (vec![lum(0.85)], "Darker 15%"),
+            (vec![lum(0.75)], "Darker 25%"),
+            (vec![lum(0.65)], "Darker 35%"),
+            (vec![lum(0.5)], "Darker 50%"),
         ]
     } else {
         [
-            (vec![ColorTransform::LumMod(20000), ColorTransform::LumOff(80000)], "Lighter 80%"),
-            (vec![ColorTransform::LumMod(40000), ColorTransform::LumOff(60000)], "Lighter 60%"),
-            (vec![ColorTransform::LumMod(60000), ColorTransform::LumOff(40000)], "Lighter 40%"),
-            (vec![ColorTransform::LumMod(75000)], "Darker 25%"),
-            (vec![ColorTransform::LumMod(50000)], "Darker 50%"),
+            (vec![lum(0.2), off(0.8)], "Lighter 80%"),
+            (vec![lum(0.4), off(0.6)], "Lighter 60%"),
+            (vec![lum(0.6), off(0.4)], "Lighter 40%"),
+            (vec![lum(0.75)], "Darker 25%"),
+            (vec![lum(0.5)], "Darker 50%"),
         ]
     }
 }
@@ -484,36 +464,6 @@ pub const STANDARD_COLORS: [(Rgba, &str); 10] = [
     (Rgba::rgb(0x00, 0x20, 0x60), "Dark Blue"),
     (Rgba::rgb(0x70, 0x30, 0xA0), "Purple"),
 ];
-
-/// A few CSS-like preset colour names (`prstClr`).
-pub fn preset(name: &str) -> Option<Rgba> {
-    let c = match name {
-        "black" => (0, 0, 0),
-        "white" => (255, 255, 255),
-        "red" => (255, 0, 0),
-        "green" => (0, 128, 0),
-        "lime" => (0, 255, 0),
-        "blue" => (0, 0, 255),
-        "yellow" => (255, 255, 0),
-        "cyan" | "aqua" => (0, 255, 255),
-        "magenta" | "fuchsia" => (255, 0, 255),
-        "gray" | "grey" => (128, 128, 128),
-        "silver" => (192, 192, 192),
-        "maroon" => (128, 0, 0),
-        "navy" => (0, 0, 128),
-        "olive" => (128, 128, 0),
-        "purple" => (128, 0, 128),
-        "teal" => (0, 128, 128),
-        "orange" => (255, 165, 0),
-        "pink" => (255, 192, 203),
-        "brown" => (165, 42, 42),
-        "gold" => (255, 215, 0),
-        "ltGray" | "lightGray" => (211, 211, 211),
-        "dkGray" | "darkGray" => (169, 169, 169),
-        _ => return None,
-    };
-    Some(Rgba::rgb(c.0, c.1, c.2))
-}
 
 #[cfg(test)]
 mod tests {
@@ -544,16 +494,21 @@ mod tests {
     #[test]
     fn transforms() {
         let c = Rgba::rgb(0x40, 0x80, 0xC0);
-        assert_eq!(apply(c, &[ColorTransform::Alpha(50000)]).a, 128);
-        let lighter = apply(c, &[ColorTransform::LumMod(20000), ColorTransform::LumOff(80000)]);
+        let scheme = ColorScheme::default();
+        assert_eq!(resolve(&Color::rgb(c.to_rgb()).with_alpha(0.5), &scheme, None).a, 128);
+        let lighter = apply(c, &[transform("lumMod", 0.2), transform("lumOff", 0.8)]);
         assert!(lighter.luminance() > c.luminance());
-        let darker = apply(c, &[ColorTransform::LumMod(50000)]);
+        let darker = apply(c, &[transform("lumMod", 0.5)]);
         assert!(darker.luminance() < c.luminance());
-        assert_eq!(apply(Rgba::WHITE, &[ColorTransform::Shade(0)]), Rgba::BLACK);
-        assert_eq!(apply(Rgba::BLACK, &[ColorTransform::Tint(0)]), Rgba::WHITE);
-        assert_eq!(apply(c, &[ColorTransform::Inv]), Rgba::rgb(0xBF, 0x7F, 0x3F));
+        assert_eq!(apply(Rgba::WHITE, &[transform("shade", 0.0)]), Rgba::BLACK);
+        assert_eq!(apply(Rgba::BLACK, &[transform("tint", 0.0)]), Rgba::WHITE);
+        assert_eq!(apply(c, &[transform("inv", 0.0)]), Rgba::rgb(0xBF, 0x7F, 0x3F));
         // hostile values never panic
-        let _ = apply(c, &[ColorTransform::LumMod(i32::MAX), ColorTransform::HueOff(i32::MIN), ColorTransform::AlphaMod(i32::MIN)]);
+        let _ = apply(c, &[transform("lumMod", f64::MAX), transform("hueOff", f64::MIN), transform("alphaMod", f64::NAN)]);
+        // Transforms DrawingML writes in its own units read as the stored amounts.
+        assert_eq!(transform_from_units("lumMod", Some(75_000)), Some(transform("lumMod", 0.75)));
+        assert_eq!(transform_units(&transform("hueOff", -30.0)), Some(-1_800_000));
+        assert_eq!(transform_from_units("alpha", Some(50_000)), None);
     }
 
     #[test]
@@ -564,12 +519,18 @@ mod tests {
 
     #[test]
     fn scheme_slots() {
-        let mut s = ColorScheme { name: "t".into(), colors: [Rgba::BLACK; 12] };
-        s.set(SchemeSlot::Accent3, Rgba::WHITE);
-        assert_eq!(s.get(SchemeSlot::Accent3), Rgba::WHITE);
-        assert_eq!(s.get(SchemeSlot::Tx1), Rgba::BLACK);
-        for slot in SchemeSlot::THEME {
-            assert_eq!(SchemeSlot::from_xml(slot.xml_name()), Some(slot));
+        let mut s = scheme("t", [Rgb(0, 0, 0); 12]);
+        s.set_rgba(SchemeSlot::Accent3, Rgba::WHITE);
+        assert_eq!(s.rgba(SchemeSlot::Accent3), Rgba::WHITE);
+        assert_eq!(s.rgba(SchemeSlot::Tx1), Rgba::BLACK);
+        for slot in SchemeSlot::SCHEME {
+            assert_eq!(SchemeSlot::parse(slot.name()), Some(slot));
         }
+    }
+
+    #[test]
+    fn a_translucent_paint_is_stored_with_its_alpha() {
+        assert_eq!(Color::from(Rgba::rgb(1, 2, 3)), Color::rgb(Rgb(1, 2, 3)));
+        assert_eq!(Color::from(Rgba::rgba(1, 2, 3, 0)).alpha, Some(0.0));
     }
 }

@@ -151,7 +151,7 @@ mod tests {
     use crate::style::Fill;
 
     fn red() -> Line {
-        Line { fill: Some(Fill::solid(crate::ColorRef::rgb(kition_slide_color::Rgba::rgb(0xFF, 0, 0)))), width: Some(2.0), ..Default::default() }
+        Line { fill: Some(Fill::solid(crate::Color::from(kition_slide_color::Rgba::rgb(0xFF, 0, 0)))), width: Some(2.0), ..Default::default() }
     }
 
     fn slots(t: &Table, r: usize, c: usize) -> [bool; 4] {

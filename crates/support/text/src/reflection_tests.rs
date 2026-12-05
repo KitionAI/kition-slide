@@ -4,7 +4,7 @@ use kition_slide_model::text::{LevelStyle, Run};
 use kition_slide_model::{LayoutType, SlideFile, Xfrm, defaults};
 
 fn reflection() -> Reflection {
-    Reflection { blur: 1.25, start_alpha: 0.7, end_alpha: 0.1, start_pos: 0.2, end_pos: 0.8, dist: 3.0, sy: -0.75, ..Default::default() }
+    Reflection { blur: 1.25, start_alpha: 0.7, end_alpha: 0.1, start_pos: 0.2, end_pos: 0.8, distance: 3.0, sy: -0.75, ..Default::default() }
 }
 
 fn sample(mut runs: Vec<Run>, inherited: Option<Reflection>, bullet: Bullet) -> TextLayout {
@@ -67,7 +67,7 @@ fn inherited_reflection_survives_font_fallback_and_style_splits_without_reflow()
 
 #[test]
 fn explicit_effect_lists_clear_or_replace_inherited_reflection() {
-    let replacement = Reflection { dist: 9.0, ..reflection() };
+    let replacement = Reflection { distance: 9.0, ..reflection() };
     let runs = vec![
         Run::new("A"),
         Run::with("B", RunProps { effects_explicit: true, ..Default::default() }),

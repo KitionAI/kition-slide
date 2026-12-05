@@ -2,7 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::style::{ColorRef, Fill, Line};
+use std::collections::BTreeMap;
+
+use crate::style::{Color, Fill, Line};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,13 +85,21 @@ impl TextDir {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct BodyProps {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub inset_l: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub inset_t: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub inset_r: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub inset_b: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub anchor: Option<Anchor>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub anchor_ctr: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub wrap: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub autofit: Option<AutoFit>,
     /// The autofit scale is a saved layout result, valid until layout inputs are edited.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -98,18 +108,26 @@ pub struct BodyProps {
     /// Absent for authoritative imported layouts. Stored atomically with the scale.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub autofit_input: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub vert: Option<TextDir>,
     /// Extra text rotation in degrees.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub rot: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub columns: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub col_spacing: Option<f64>,
     /// Art text transform (`prstTxWarp`), e.g. `textArchUp`.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub warp: Option<String>,
-    /// The transform's adjust values by guide name (`prstTxWarp/avLst/gd`), as the file gives them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub warp_adjust: Vec<(String, f64)>,
+    /// The transform's adjust values by guide name (`prstTxWarp/avLst/gd`), in the guide's own
+    /// units, as a geometry's `adjust` holds them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub warp_adjust: BTreeMap<String, f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub rtl_col: Option<bool>,
     /// Keep text upright when the shape rotates.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub upright: Option<bool>,
     /// Compatibility line spacing (`compatLnSpc`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -239,29 +257,47 @@ pub struct TabStop {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ParaProps {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub align: Option<Align>,
     /// Left margin (points).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub margin_left: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub margin_right: Option<f64>,
     /// First-line indent relative to the margin (negative = hanging).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub indent: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub line_spacing: Option<Spacing>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub space_before: Option<Spacing>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub space_after: Option<Spacing>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bullet: Option<Bullet>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bullet_font: Option<String>,
     /// `None` = follow text colour.
-    pub bullet_color: Option<ColorRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bullet_color: Option<Color>,
     /// Bullet size as a fraction of the text size.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bullet_size: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tabs: Option<Vec<TabStop>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub default_tab: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub rtl: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub font_align: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub east_asian_line_break: Option<bool>,
     /// `latinLnBrk`: Latin words may break across lines anywhere. Kept for round trip.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub latin_line_break: Option<bool>,
     /// `hangingPunct`: allow punctuation to extend past the line end.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hanging_punct: Option<bool>,
 }
 
@@ -345,31 +381,54 @@ pub struct Hyperlink {
 #[serde(default, rename_all = "camelCase")]
 pub struct RunProps {
     /// Latin font family, or a theme reference `+mj-lt` / `+mn-lt`.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub font: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub font_ea: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub font_cs: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub font_sym: Option<String>,
     /// Size in points.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bold: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub italic: Option<bool>,
     /// `none`, `sng`, `dbl`, `heavy`, `dotted`, `dash`, `wavy`…
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub underline: Option<String>,
-    pub underline_color: Option<ColorRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub underline_color: Option<Color>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub strike: Option<Strike>,
     /// Baseline offset as a fraction of the size (0.3 = superscript 30%).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub baseline: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub caps: Option<Caps>,
     /// Character spacing in points.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub spacing: Option<f64>,
     /// Kern at and above this size (points); zero enables kerning at every size.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub kern: Option<f64>,
+    /// The text's paint: written `color` when it is one colour, `fill` otherwise (a gradient, a
+    /// picture, a pattern, none).
+    #[serde(flatten, with = "paint")]
     pub fill: Option<Fill>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub outline: Option<Line>,
-    pub highlight: Option<ColorRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub highlight: Option<Color>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<Hyperlink>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub lang: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub shadow: Option<crate::style::Shadow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub glow: Option<crate::style::Glow>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reflection: Option<crate::style::Reflection>,
@@ -377,6 +436,7 @@ pub struct RunProps {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub effects_explicit: bool,
     /// Spelling/grammar errors are not flagged.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub no_proof: Option<bool>,
     /// The alternate language (`altLang`) a file keeps for text typed under another input
     /// language. Kept for round trip.
@@ -426,6 +486,36 @@ impl RunProps {
             self.reflection.clone_from(&p.reflection);
             self.effects_explicit = p.effects_explicit;
         }
+    }
+}
+
+/// A run's paint as written: one colour is the mark `color` (as every Office kit writes a text
+/// colour), any other paint the mark `fill`.
+mod paint {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use crate::style::{Color, Fill};
+
+    #[derive(Default, Serialize, Deserialize)]
+    #[serde(default, rename_all = "camelCase")]
+    struct Paint {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        color: Option<Color>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        fill: Option<Fill>,
+    }
+
+    pub fn serialize<S: Serializer>(fill: &Option<Fill>, s: S) -> Result<S::Ok, S::Error> {
+        let paint = match fill {
+            Some(Fill::Solid(c)) => Paint { color: Some(c.clone()), fill: None },
+            other => Paint { color: None, fill: other.clone() },
+        };
+        paint.serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Fill>, D::Error> {
+        let paint = Paint::deserialize(d)?;
+        Ok(paint.fill.or(paint.color.map(Fill::Solid)))
     }
 }
 
@@ -547,12 +637,48 @@ pub struct LevelStyle {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ListStyle {
-    /// Levels 1–9 (index 0–8); `None` = not specified.
+    /// Levels 1–9 (index 0–8); `None` = not specified. Written as an object of the levels that
+    /// are specified, by their number (`{"1": {…}, "3": {…}}`).
+    #[serde(with = "levels", skip_serializing_if = "levels::is_empty")]
     pub levels: Vec<Option<LevelStyle>>,
     /// The default paragraph style (`a:defPPr`: the language new text starts in…), kept as the
     /// file gave it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_level: Option<Box<LevelStyle>>,
+}
+
+/// A list style's levels as an object by level number (1 to 9).
+mod levels {
+    use std::collections::BTreeMap;
+
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use super::LevelStyle;
+
+    pub fn is_empty(levels: &[Option<LevelStyle>]) -> bool {
+        levels.iter().all(Option::is_none)
+    }
+
+    pub fn serialize<S: Serializer>(levels: &[Option<LevelStyle>], s: S) -> Result<S::Ok, S::Error> {
+        let by_number: BTreeMap<String, &LevelStyle> =
+            levels.iter().enumerate().filter_map(|(i, l)| l.as_ref().map(|l| ((i + 1).to_string(), l))).collect();
+        by_number.serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Option<LevelStyle>>, D::Error> {
+        let by_number = BTreeMap::<String, LevelStyle>::deserialize(d)?;
+        let mut out: Vec<Option<LevelStyle>> = Vec::new();
+        for (key, style) in by_number {
+            let Some(index) = key.parse::<usize>().ok().and_then(|n| n.checked_sub(1)).filter(|i| *i < 9) else { continue };
+            if out.len() <= index {
+                out.resize(index + 1, None);
+            }
+            if let Some(slot) = out.get_mut(index) {
+                *slot = Some(style);
+            }
+        }
+        Ok(out)
+    }
 }
 
 impl ListStyle {

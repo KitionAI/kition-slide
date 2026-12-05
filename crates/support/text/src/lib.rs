@@ -299,11 +299,11 @@ fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgba>) -> Styl
     let size = (r.size.unwrap_or(18.0) * scale).clamp(0.5, 4000.0);
     let (mut color, alpha, mut gradient) = match &r.fill {
         // Resolved RGBA already includes the complete, ordered alpha transforms.
-        Some(Fill::Solid { color }) => (ctx.color(color, None), 1.0, None),
+        Some(Fill::Solid(color)) => (ctx.color(color, None), 1.0, None),
         Some(Fill::Gradient(g)) => {
             let mut resolved = g.clone();
             for stop in &mut resolved.stops {
-                stop.color = kition_slide_model::ColorRef::rgb(ctx.color(&stop.color, None));
+                stop.color = kition_slide_model::Color::from(ctx.color(&stop.color, None));
             }
             (g.stops.first().map(|s| ctx.color(&s.color, None)).unwrap_or(Rgba::BLACK), 1.0, Some(resolved))
         }
@@ -317,14 +317,14 @@ fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgba>) -> Styl
     let major = r.font.as_deref().is_some_and(|f| f.starts_with("+mj"));
     let theme = &ctx.master.theme;
     let slot_family = |explicit: &Option<String>, theme_ref: &str| {
-        let name = theme.font(explicit.as_deref().unwrap_or(theme_ref));
+        let name = kition_slide_model::theme::theme_font(theme, explicit.as_deref().unwrap_or(theme_ref));
         (!name.trim().is_empty()).then_some(name)
     };
     let ea = slot_family(&r.font_ea, if major { "+mj-ea" } else { "+mn-ea" });
     let cs = slot_family(&r.font_cs, if major { "+mj-cs" } else { "+mn-cs" });
     let underline = r.underline.as_deref().filter(|u| *u != "none").map(|_| r.underline_color.as_ref().map(|c| ctx.color(c, None)).unwrap_or(color));
     let outline = r.outline.as_ref().and_then(|l| match &l.fill {
-        Some(Fill::Solid { color: c }) => Some((ctx.color(c, None), l.width.unwrap_or(0.75))),
+        Some(Fill::Solid(c)) => Some((ctx.color(c, None), l.width.unwrap_or(0.75))),
         _ => None,
     });
     Style {

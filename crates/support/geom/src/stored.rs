@@ -1,5 +1,6 @@
 //! What a .pptx file stores of a value, one function per kind of
-//! quantity: the unit the file counts in (`*_units`) and the value read back from it.
+//! quantity: the unit the file counts in (`*_units`) and the value read back from it. These are
+//! kition-office-core's `stored::quant`, the grid every Office kit stores its values on.
 //!
 //! The rule: a value enters the model as the file stores it. A command that computes a length, an
 //! angle or a fraction (a box grown to fit its text, a size scaled, a shrink-to-fit scale) gives
@@ -9,53 +10,9 @@
 //! hold never enters the model. The .pptx writer and reader count in the same units through
 //! these functions.
 
-use crate::{emu_to_pt, pt_to_emu};
-
-/// The largest coordinate a file holds, in EMU (`ST_Coordinate`).
-const MAX_EMU: i64 = 27_273_042_316_900;
-
-/// A length (points) in EMU, as a file stores it: rounded, clamped to `ST_Coordinate`.
-pub fn length_units(pt: f64) -> i64 {
-    pt_to_emu(pt).clamp(-MAX_EMU, MAX_EMU)
-}
-
-/// A length (points) as a file stores it: a whole number of EMU (1/12,700 pt).
-pub fn length(pt: f64) -> f64 {
-    emu_to_pt(length_units(pt))
-}
-
-/// A length that is never negative (`ST_PositiveCoordinate`: a size, a column width).
-pub fn extent(pt: f64) -> f64 {
-    emu_to_pt(length_units(pt).max(0))
-}
-
-/// An angle (degrees) in 1/60,000 degree, as a file stores a rotation: within 0..360.
-pub fn angle_units(deg: f64) -> i64 {
-    if !deg.is_finite() {
-        return 0;
-    }
-    ((deg.rem_euclid(360.0) * 60_000.0).round() as i64).clamp(0, 21_599_999)
-}
-
-/// An angle (degrees) as a file stores a rotation: a whole number of 1/60,000 degree in 0..360.
-pub fn angle(deg: f64) -> f64 {
-    angle_units(deg) as f64 / 60_000.0
-}
-
-/// A fraction in 1/100,000 (a percentage in thousandths), as a file stores a scale.
-pub fn fraction_units(v: f64) -> i64 {
-    if v.is_finite() { (v * 100_000.0).round().clamp(-2.0e9, 2.0e9) as i64 } else { 0 }
-}
-
-/// A fraction as a file stores it: a whole number of 1/100,000.
-pub fn fraction(v: f64) -> f64 {
-    fraction_units(v) as f64 / 100_000.0
-}
-
-/// Whether `pt` already is a length a file holds.
-pub fn is_length(pt: f64) -> bool {
-    length(pt) == pt
-}
+pub use kition_office_core::stored::quant::{
+    MAX_EMU, angle, angle_offset, angle_offset_units, angle_units, extent, fraction, fraction_units, is_length, length, length_units,
+};
 
 #[cfg(test)]
 mod tests {

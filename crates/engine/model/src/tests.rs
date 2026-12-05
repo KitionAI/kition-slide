@@ -1,5 +1,6 @@
 use super::*;
 use crate::resolve::Ctx;
+use kition_slide_color::SchemeExt;
 
 #[test]
 fn new_slide_file_is_valid() {
@@ -53,10 +54,11 @@ fn shape_style_fill_resolves_through_theme() {
     let p = SlideFile::default();
     let s = &p.slides[0];
     let ctx = Ctx::for_slide(&p, s).unwrap();
-    let sh = Shape { style: Some(ShapeStyle::accent(SchemeSlot::Accent1)), xfrm: Some(Xfrm::new(0.0, 0.0, 10.0, 10.0)), ..Default::default() };
+    let sh =
+        Shape { style: Some(crate::style::accent_style(SchemeSlot::Accent1)), xfrm: Some(Xfrm::new(0.0, 0.0, 10.0, 10.0)), ..Default::default() };
     let (f, ph) = resolve::fill(&ctx, &sh);
-    let Some(Fill::Solid { color }) = f else { panic!("expected solid") };
-    assert_eq!(ctx.color(&color, ph), p.masters[0].theme.colors.get(SchemeSlot::Accent1));
+    let Some(Fill::Solid(color)) = f else { panic!("expected solid") };
+    assert_eq!(ctx.color(&color, ph), p.masters[0].theme.colors.rgba(SchemeSlot::Accent1));
     let (l, ph) = resolve::line(&ctx, &sh);
     assert!(l.width.is_some());
     assert!(ph.is_some());
@@ -126,7 +128,7 @@ fn builtin_themes_have_distinct_names() {
 
 #[test]
 fn four_by_three_master_scales() {
-    let p = defaults::blank_slide_file(defaults::STANDARD, Theme::default(), true);
+    let p = defaults::blank_slide_file(defaults::STANDARD, theme::default_theme(), true);
     let m = &p.masters[0];
     let title = m.shapes.iter().find(|s| s.ph_type() == Some(PhType::Title)).unwrap();
     let x = title.xfrm.unwrap();
@@ -142,17 +144,17 @@ fn hyperlinked_runs_take_the_theme_hyperlink_look() {
     let title = &s.shapes[0];
     let para = Paragraph::default();
     let link = Some(Hyperlink { action: Action::Url { url: "https://example.org".into() }, tooltip: String::new(), highlight_click: false });
-    let hlink = Some(Fill::solid(ColorRef::scheme(SchemeSlot::Hlink)));
+    let hlink = Some(Fill::solid(Color::theme(SchemeSlot::Hlink)));
     // The title's master style colours its text tx1; a link is hlink and underlined instead.
-    assert_eq!(resolve::run(&ctx, title, &para, &RunProps::default()).fill, Some(Fill::solid(ColorRef::scheme(SchemeSlot::Tx1))));
+    assert_eq!(resolve::run(&ctx, title, &para, &RunProps::default()).fill, Some(Fill::solid(Color::theme(SchemeSlot::Tx1))));
     let r = resolve::run(&ctx, title, &para, &RunProps { link: link.clone(), ..Default::default() });
     assert_eq!((r.fill, r.underline.as_deref()), (hlink.clone(), Some("sng")));
-    assert_eq!(ctx.color(&ColorRef::scheme(SchemeSlot::Hlink), None), p.masters[0].theme.colors.get(SchemeSlot::Hlink));
+    assert_eq!(ctx.color(&Color::theme(SchemeSlot::Hlink), None), p.masters[0].theme.colors.rgba(SchemeSlot::Hlink));
     // A slide link looks the same.
     let slide = Some(Hyperlink { action: Action::Slide { slide: s.id }, tooltip: String::new(), highlight_click: false });
     assert_eq!(resolve::run(&ctx, title, &para, &RunProps { link: slide, ..Default::default() }).fill, hlink);
     // The run's own colour and underline win; u="none" removes the underline.
-    let red = Some(Fill::solid(ColorRef::rgb(kition_slide_color::Rgba::rgb(255, 0, 0))));
+    let red = Some(Fill::solid(Color::from(kition_slide_color::Rgba::rgb(255, 0, 0))));
     let own = RunProps { link: link.clone(), fill: red.clone(), underline: Some("none".into()), ..Default::default() };
     let r = resolve::run(&ctx, title, &para, &own);
     assert_eq!((r.fill, r.underline.as_deref()), (red, Some("none")));

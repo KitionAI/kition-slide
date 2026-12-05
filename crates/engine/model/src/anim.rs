@@ -67,8 +67,10 @@ pub struct Transition {
     pub option: String,
     pub duration_ms: u32,
     pub advance_on_click: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub advance_after_ms: Option<u32>,
     /// Embedded sound media.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sound: Option<crate::MediaId>,
     /// Unmodelled transition XML kept for round-trip.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -211,20 +213,29 @@ pub struct Animation {
     pub rewind: bool,
     pub text_build: TextBuild,
     /// Paragraph index when the effect animates one paragraph of a text body.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub paragraph: Option<u32>,
     /// Motion path in slide-relative units (SVG-like `M 0 0 L 0.25 0 E`).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// Triggered by a click on another shape.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub trigger: Option<ShapeId>,
     /// Emphasis amount: spin degrees, grow/shrink scale (1.5 = 150%), transparency…
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub amount: Option<f64>,
     /// Emphasis colour (fill/line/font colour change).
-    pub color: Option<crate::style::ColorRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<crate::style::Color>,
     /// The preset id/subtype (`presetID`/`presetSubtype`) read from or written to files.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub preset_id: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub preset_subtype: Option<u32>,
     /// After animation: dim to colour, hide, hide on next click.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sound: Option<crate::MediaId>,
     pub smooth_start: f64,
     pub smooth_end: f64,

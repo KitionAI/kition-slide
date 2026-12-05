@@ -315,7 +315,7 @@ fn paint_only_style_changes_keep_arabic_joining() {
     };
     let whole = glyphs(vec![Run::new(word)]);
     let mut red = Run::new("سن");
-    red.props.fill = Some(Fill::solid(kition_slide_model::style::ColorRef::rgb(Rgba::from_hex("C00000").unwrap())));
+    red.props.fill = Some(Fill::solid(kition_slide_model::style::Color::from(Rgba::from_hex("C00000").unwrap())));
     let split = glyphs(vec![red, Run::new("ة")]);
     assert_eq!(whole, split, "a colour change inside a word keeps the joined forms");
     // And the joined forms differ from the isolated letters.
@@ -589,7 +589,7 @@ fn autofit_receipt_is_stable_across_run_splits_ids_and_paint() {
     shape.id = kition_slide_model::ShapeId(999);
     let body = shape.text.as_mut().unwrap();
     body.paragraphs[0].runs = vec![Run::new("Alpha "), Run::new("Beta")];
-    body.paragraphs[0].runs[1].props.fill = Some(Fill::solid(kition_slide_model::style::ColorRef::rgb(Rgba::BLACK)));
+    body.paragraphs[0].runs[1].props.fill = Some(Fill::solid(kition_slide_model::style::Color::from(Rgba::BLACK)));
     body.paragraphs[0].runs[1].props.effects_explicit = true;
     body.paragraphs[0].runs[1].props.link = Some(kition_slide_model::text::Hyperlink {
         action: kition_slide_model::text::Action::Slide { slide: kition_slide_model::SlideId(999) },
@@ -668,7 +668,7 @@ fn trailing_spaces_before_soft_break_and_across_runs_do_not_shift_text() {
     let plain = lay(&p, &shape, 300.0, 150.0);
     let runs = &mut shape.text.as_mut().unwrap().paragraphs[0].runs;
     runs.insert(1, Run::new(" "));
-    runs.insert(2, Run::with(" ", RunProps { fill: Some(Fill::solid(kition_slide_model::style::ColorRef::rgb(Rgba::BLACK))), ..Default::default() }));
+    runs.insert(2, Run::with(" ", RunProps { fill: Some(Fill::solid(kition_slide_model::style::Color::from(Rgba::BLACK))), ..Default::default() }));
     runs.push(Run::new("  "));
     let spaced = lay(&p, &shape, 300.0, 150.0);
     assert_eq!(spaced.lines.len(), 2);

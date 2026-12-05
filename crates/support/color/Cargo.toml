@@ -4,10 +4,11 @@ version.workspace = true
 publish = false
 edition.workspace = true
 license.workspace = true
-description = "Kition Slide colour: RGB/HSL, theme colour slots, DrawingML-style colour transforms"
+description = "Kition Slide colour maths: RGB/HSL and the DrawingML colour transforms, applied to kition-office-core's stored colours"
 
 [lints]
 workspace = true
 
 [dependencies]
+kition-office-core = { workspace = true }
 serde = { workspace = true }

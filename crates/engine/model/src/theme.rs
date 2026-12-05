@@ -1,178 +1,72 @@
-//! Themes: colour scheme, font scheme and format scheme (the fill/line/effect "style matrix").
+//! Themes: kition-office-core's stored `Theme` (colour scheme, font scheme, format scheme) and
+//! Slide's built-in ones.
 
-use kition_slide_color::{ColorScheme, ColorTransform, Rgba, SchemeSlot};
-use serde::{Deserialize, Serialize};
+pub use kition_office_core::stored::{ColorMap, ColorScheme, FontScheme, FontSet, FormatScheme, ScriptFont, SystemColor, Theme};
+use kition_slide_color::{Rgb, SchemeSlot};
 
-use crate::style::{ColorRef, Effects, Fill, Gradient, GradientShape, GradientStop, Line, Shadow};
+use crate::style::{Color, Effects, Fill, Gradient, GradientStop, Line, RectAlign, Shadow, tx};
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct FontSet {
-    pub latin: String,
-    pub ea: String,
-    pub cs: String,
-    /// Per-script typefaces (`a:font script="Arab" typeface="…"`), in document order.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub scripts: Vec<ScriptFont>,
+/// The theme a new presentation starts with: the first built-in theme.
+pub fn default_theme() -> Theme {
+    builtin_themes().into_iter().next().unwrap_or_default()
 }
 
-/// A theme font for one script (ISO 15924 tag, e.g. `Arab`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct ScriptFont {
-    pub script: String,
-    pub typeface: String,
-}
-
-impl FontSet {
-    /// The typeface the theme gives `script` (`"Arab"`), if any.
-    pub fn script(&self, script: &str) -> Option<&str> {
-        self.scripts.iter().find(|f| f.script.eq_ignore_ascii_case(script) && !f.typeface.is_empty()).map(|f| f.typeface.as_str())
+/// Resolve a theme font reference (`+mj-lt`, `+mn-ea`…) to a family name.
+pub fn theme_font(theme: &Theme, name: &str) -> String {
+    match name {
+        "+mj-lt" => theme.fonts.major.latin.clone(),
+        "+mn-lt" => theme.fonts.minor.latin.clone(),
+        "+mj-ea" => theme.fonts.major.ea.clone(),
+        "+mn-ea" => theme.fonts.minor.ea.clone(),
+        "+mj-cs" => theme.fonts.major.cs.clone(),
+        "+mn-cs" => theme.fonts.minor.cs.clone(),
+        other => other.to_string(),
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct FontScheme {
-    pub name: String,
-    /// Headings.
-    pub major: FontSet,
-    /// Body.
-    pub minor: FontSet,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct FormatScheme {
-    pub name: String,
-    /// Subtle, moderate, intense (style index 1–3).
-    pub fills: Vec<Fill>,
-    pub lines: Vec<Line>,
-    pub effects: Vec<Effects>,
-    /// Background fills (index 1001–1003).
-    pub bg_fills: Vec<Fill>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Theme {
-    pub name: String,
-    pub colors: ColorScheme,
-    pub fonts: FontScheme,
-    pub format: FormatScheme,
-    /// Raw theme XML extras kept for round-trip (object defaults, extra and custom colour lists,
-    /// extensions such as the theme family).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub raw_extra: Option<String>,
-    /// Scheme colours the file gave as system colours (`a:sysClr`: the reader's window text and
-    /// window colours). A slot is written back as its system colour while it still holds the
-    /// colour the file saved with it (`last`); a slot changed in Kition is written as that colour.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub system_colors: Vec<SystemColor>,
-}
-
-/// A scheme colour that names a system colour (`a:sysClr`), see [`Theme::system_colors`].
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SystemColor {
-    /// The scheme slot (`dk1`, `lt1`…).
-    pub slot: String,
-    /// The system colour (`windowText`, `window`…).
-    pub name: String,
-    /// The colour it had when the file was saved (`lastClr`).
-    pub last: Rgba,
-}
-
-impl Theme {
-    /// The system colour a scheme slot is written as: its [`SystemColor`] while the slot still
-    /// holds the colour saved with it.
-    pub fn system_color(&self, slot: SchemeSlot) -> Option<&SystemColor> {
-        self.system_colors.iter().find(|c| c.slot == slot.xml_name() && c.last == self.colors.get(slot))
-    }
-}
-
-impl Default for Theme {
-    fn default() -> Self {
-        builtin_themes().into_iter().next().unwrap_or_else(|| Theme {
-            name: "Kition Slide".into(),
-            colors: ColorScheme { name: "Kition Slide".into(), colors: [Rgba::BLACK; 12] },
-            fonts: FontScheme::default(),
-            format: FormatScheme::default(),
-            raw_extra: None,
-            system_colors: vec![],
-        })
-    }
-}
-
-impl Theme {
-    /// Resolve a theme font reference (`+mj-lt`, `+mn-ea`…) to a family name.
-    pub fn font(&self, name: &str) -> String {
-        match name {
-            "+mj-lt" => self.fonts.major.latin.clone(),
-            "+mn-lt" => self.fonts.minor.latin.clone(),
-            "+mj-ea" => self.fonts.major.ea.clone(),
-            "+mn-ea" => self.fonts.minor.ea.clone(),
-            "+mj-cs" => self.fonts.major.cs.clone(),
-            "+mn-cs" => self.fonts.minor.cs.clone(),
-            other => other.to_string(),
-        }
-    }
-}
-
-fn hex(s: &str) -> Rgba {
-    Rgba::from_hex(s).unwrap_or(Rgba::BLACK)
+fn hex(s: &str) -> Rgb {
+    Rgb::parse(s).unwrap_or(Rgb(0, 0, 0))
 }
 
 fn scheme(name: &str, c: [&str; 12]) -> ColorScheme {
-    ColorScheme { name: name.into(), colors: c.map(hex) }
+    kition_slide_color::scheme(name, c.map(hex))
 }
 
-fn ph() -> ColorRef {
-    ColorRef::scheme(SchemeSlot::PhClr)
+fn ph() -> Color {
+    Color::theme(SchemeSlot::PhClr)
 }
 
 /// Our default format scheme: flat solid fills, a soft gradient, and a gentle shadow for "intense".
 pub fn default_format() -> FormatScheme {
-    let grad = |a: i32, b: i32| {
-        Fill::Gradient(Gradient {
-            stops: vec![
-                GradientStop { pos: 0.0, color: ph().with(ColorTransform::LumMod(a)).with(ColorTransform::SatMod(103000)) },
-                GradientStop { pos: 1.0, color: ph().with(ColorTransform::LumMod(b)) },
+    let grad = |a: f64, b: f64| {
+        Fill::Gradient(Gradient::linear(
+            vec![
+                GradientStop { pos: 0.0, color: ph().with(tx("lumMod", a)).with(tx("satMod", 1.03)) },
+                GradientStop { pos: 1.0, color: ph().with(tx("lumMod", b)) },
             ],
-            shape: GradientShape::Linear { angle: 90.0, scaled: false },
-            tile_rect: None,
-            rotate_with_shape: true,
-        })
+            90.0,
+        ))
     };
     FormatScheme {
         name: "Kition Slide".into(),
-        fills: vec![Fill::solid(ph()), grad(110000, 92000), grad(105000, 80000)],
+        fills: vec![Fill::solid(ph()), grad(1.1, 0.92), grad(1.05, 0.8)],
         lines: vec![Line::solid(ph(), 0.75), Line::solid(ph(), 1.0), Line::solid(ph(), 1.5)],
         effects: vec![
             Effects::default(),
             Effects::default(),
             Effects {
-                outer_shadow: Some(Shadow {
-                    color: ColorRef::rgb(Rgba::BLACK).with(ColorTransform::Alpha(40000)),
+                shadow: Some(Shadow {
                     blur: 6.0,
-                    dist: 3.0,
-                    dir: 90.0,
-                    inner: false,
-                    sx: 1.0,
-                    sy: 1.0,
-                    kx: 0.0,
-                    ky: 0.0,
-                    align: "t".into(),
+                    distance: 3.0,
+                    angle: 90.0,
+                    align: Some(RectAlign::T),
                     rotate_with_shape: false,
+                    ..Shadow::new(Color::rgb(Rgb(0, 0, 0)).with_alpha(0.4))
                 }),
                 ..Default::default()
             },
         ],
-        bg_fills: vec![
-            Fill::solid(ph()),
-            Fill::solid(ph().with(ColorTransform::Tint(95000)).with(ColorTransform::SatMod(170000))),
-            grad(102000, 85000),
-        ],
+        bg_fills: vec![Fill::solid(ph()), Fill::solid(ph().with(tx("tint", 0.95)).with(tx("satMod", 1.7))), grad(1.02, 0.85)],
     }
 }
 
@@ -275,13 +169,13 @@ pub fn builtin_themes() -> Vec<Theme> {
 /// The colour map (`p:clrMap`) a master takes with built-in theme `name`: a dark theme keeps its
 /// dark colour in `dk1` and its light one in `lt1`, as every theme does, and maps the background
 /// (`bg1`, `bg2`) to the dark colours and text (`tx1`, `tx2`) to the light ones, so what names
-/// `dk1` and `lt1` directly (table styles, charts) stays as it is. Empty: the
-/// default map (`bg1`→`lt1`, `tx1`→`dk1`).
-pub fn builtin_color_map(name: &str) -> Vec<(String, String)> {
+/// `dk1` and `lt1` directly (table styles, charts) stays as it is. Otherwise the default map
+/// (`bg1`→`lt1`, `tx1`→`dk1`).
+pub fn builtin_color_map(name: &str) -> ColorMap {
     if name.eq_ignore_ascii_case("Nocturne") || name.eq_ignore_ascii_case("Soundings") {
-        [("bg1", "dk1"), ("tx1", "lt1"), ("bg2", "dk2"), ("tx2", "lt2")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        ColorMap { bg1: SchemeSlot::Dk1, tx1: SchemeSlot::Lt1, bg2: SchemeSlot::Dk2, tx2: SchemeSlot::Lt2, ..ColorMap::default() }
     } else {
-        vec![]
+        ColorMap::default()
     }
 }
 

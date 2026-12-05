@@ -1,26 +1,25 @@
 //! DrawingML effect lists replace inherited lists, including explicitly empty lists.
 
 use kition_slide_color::Rgba;
-use kition_slide_model::style::{ColorRef, Glow, Reflection, Shadow};
+use kition_slide_model::style::{Color, Glow, RectAlign, Reflection, Shadow};
 use kition_slide_model::text::RunProps;
 
 fn parent() -> RunProps {
     RunProps {
         shadow: Some(Shadow {
-            color: ColorRef::rgb(Rgba::BLACK),
+            color: Color::from(Rgba::BLACK),
             blur: 3.0,
-            dist: 2.0,
-            dir: 45.0,
-            inner: false,
+            distance: 2.0,
+            angle: 45.0,
             sx: 1.0,
             sy: 1.0,
             kx: 0.0,
             ky: 0.0,
-            align: "ctr".into(),
+            align: Some(RectAlign::Ctr),
             rotate_with_shape: true,
         }),
-        glow: Some(Glow { color: ColorRef::rgb(Rgba::BLACK), radius: 4.0 }),
-        reflection: Some(Reflection { dist: 4.0, ..Default::default() }),
+        glow: Some(Glow { color: Color::from(Rgba::BLACK), size: 4.0 }),
+        reflection: Some(Reflection { distance: 4.0, ..Default::default() }),
         effects_explicit: true,
         ..Default::default()
     }
@@ -92,13 +91,13 @@ fn reflection_only_effects_replace_the_parent_list() {
 
 #[test]
 fn legacy_reflection_native_defaults_preserve_original_placement() {
-    let legacy = r#"{"blur":0,"startAlpha":1,"endAlpha":0,"endPos":1,"dist":0}"#;
+    let legacy = r#"{"blur":0,"startAlpha":1,"endAlpha":0,"endPos":1,"distance":0}"#;
     let reflection: Reflection = serde_json::from_str(legacy).unwrap();
     assert_eq!(reflection, Reflection::default());
     assert_eq!(reflection.sy, -1.0);
-    assert_eq!(reflection.dir, 90.0);
-    assert_eq!(reflection.fade_dir, 90.0);
-    assert_eq!(reflection.align, "bl");
+    assert_eq!(reflection.angle, 90.0);
+    assert_eq!(reflection.fade_angle, 90.0);
+    assert_eq!(reflection.align, RectAlign::Bl);
     assert!(!reflection.rotate_with_shape);
     let absent: RunProps = serde_json::from_str("{}").unwrap();
     assert!(absent.reflection.is_none());
@@ -108,11 +107,11 @@ fn legacy_reflection_native_defaults_preserve_original_placement() {
             start_pos: 0.15,
             sx: 0.75,
             sy: -0.6,
-            dir: 35.0,
-            fade_dir: 100.0,
+            angle: 35.0,
+            fade_angle: 100.0,
             kx: -12.0,
             ky: 8.0,
-            align: "tr".into(),
+            align: RectAlign::Tr,
             rotate_with_shape: true,
             ..Default::default()
         }),
@@ -120,6 +119,6 @@ fn legacy_reflection_native_defaults_preserve_original_placement() {
     };
     let json = serde_json::to_value(&authored).unwrap();
     assert_eq!(json["reflection"]["startPos"], 0.15);
-    assert_eq!(json["reflection"]["fadeDir"], 100.0);
+    assert_eq!(json["reflection"]["fadeAngle"], 100.0);
     assert_eq!(serde_json::from_value::<RunProps>(json).unwrap(), authored);
 }

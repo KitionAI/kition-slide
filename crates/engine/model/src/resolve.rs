@@ -4,7 +4,7 @@
 use kition_slide_color::{ColorScheme, Rgba, SchemeSlot};
 use kition_slide_geom::Xfrm;
 
-use crate::style::{ColorRef, Effects, Fill, Line};
+use crate::style::{Color, ColorBase, Effects, Fill, FontCollection, Line};
 use crate::text::{Anchor, AutoFit, BodyProps, LevelStyle, ListStyle, ParaProps, RunProps};
 use crate::{Background, Layout, Master, PhType, Shape, Slide, SlideFile};
 
@@ -35,14 +35,14 @@ impl<'a> Ctx<'a> {
     pub fn for_master(pres: &'a SlideFile, master: &'a Master) -> Ctx<'a> {
         Ctx { pres, master, layout: None, owner: Owner::Master, scheme: master.scheme() }
     }
-    pub fn color(&self, c: &ColorRef, ph: Option<Rgba>) -> Rgba {
+    pub fn color(&self, c: &Color, ph: Option<Rgba>) -> Rgba {
         let c = match &c.base {
-            crate::ColorBase::Scheme { slot } if matches!(slot, SchemeSlot::Bg1 | SchemeSlot::Tx1 | SchemeSlot::Bg2 | SchemeSlot::Tx2) => {
-                ColorRef { base: crate::ColorBase::Scheme { slot: self.master.map_slot(*slot) }, mods: c.mods.clone() }
+            ColorBase::Theme(slot) if matches!(slot, SchemeSlot::Bg1 | SchemeSlot::Tx1 | SchemeSlot::Bg2 | SchemeSlot::Tx2) => {
+                Color { base: ColorBase::Theme(self.master.map_slot(*slot)), ..c.clone() }
             }
             _ => c.clone(),
         };
-        c.resolve(&self.master.theme.colors, ph)
+        kition_slide_color::resolve(&c, &self.master.theme.colors, ph)
     }
 }
 
@@ -131,7 +131,7 @@ pub fn xfrm(ctx: &Ctx, shape: &Shape) -> Xfrm {
 /// rectangle a shape without `a:prstGeom`/`a:custGeom` reads as), its layout's or master's
 /// placeholder's.
 pub fn geom<'b>(ctx: &Ctx<'b>, shape: &'b Shape) -> &'b crate::Geom {
-    let plain = |g: &crate::Geom| matches!(g, crate::Geom::Preset { name, adj } if name == "rect" && adj.is_empty());
+    let plain = crate::plain_rect;
     if shape.ph.is_none() || !plain(&shape.geom) {
         return &shape.geom;
     }
@@ -147,7 +147,7 @@ pub fn fill(ctx: &Ctx, shape: &Shape) -> (Option<Fill>, Option<Rgba>) {
             return (Some(f.clone()), None);
         }
         if let Some(st) = &s.style {
-            let (idx, col) = &st.fill_ref;
+            let (idx, col) = (&st.fill_ref.idx, &st.fill_ref.color);
             let ph = ctx.color(col, None);
             let f = match *idx {
                 0 => Some(Fill::None),
@@ -172,7 +172,7 @@ pub fn line(ctx: &Ctx, shape: &Shape) -> (Line, Option<Rgba>) {
             out.inherit(l);
         }
         if let Some(st) = &s.style {
-            let (idx, col) = &st.line_ref;
+            let (idx, col) = (&st.line_ref.idx, &st.line_ref.color);
             if ph.is_none() {
                 ph = Some(ctx.color(col, None));
             }
@@ -194,7 +194,7 @@ pub fn effects(ctx: &Ctx, shape: &Shape) -> (Option<Effects>, Option<Rgba>) {
             return (Some(e.clone()), None);
         }
         if let Some(st) = &s.style {
-            let (idx, col) = &st.effect_ref;
+            let (idx, col) = (&st.effect_ref.idx, &st.effect_ref.color);
             if *idx == 0 {
                 return (None, None);
             }
@@ -231,7 +231,7 @@ pub fn body(ctx: &Ctx, shape: &Shape) -> BodyProps {
         columns: Some(1),
         col_spacing: Some(0.0),
         warp: None,
-        warp_adjust: Vec::new(),
+        warp_adjust: Default::default(),
         rtl_col: Some(false),
         upright: Some(false),
         compat_line_spacing: None,
@@ -263,12 +263,12 @@ pub fn level_style(ctx: &Ctx, shape: &Shape, level: u8) -> LevelStyle {
     }
     // Shape style font reference (theme font + colour) sits above the defaults.
     if let Some(st) = shape.style.as_ref().or(lp.and_then(|s| s.style.as_ref())) {
-        let font = match st.font_ref.0.as_str() {
-            "major" => Some("+mj-lt".to_string()),
-            "minor" => Some("+mn-lt".to_string()),
-            _ => None,
+        let font = match st.font_ref.idx {
+            FontCollection::Major => Some("+mj-lt".to_string()),
+            FontCollection::Minor => Some("+mn-lt".to_string()),
+            FontCollection::None => None,
         };
-        let r = RunProps { font, fill: st.font_ref.1.clone().map(Fill::solid), ..Default::default() };
+        let r = RunProps { font, fill: st.font_ref.color.clone().map(Fill::solid), ..Default::default() };
         out.run.inherit(&r);
     }
     add(&mut out, master_list_style(ctx, shape).level(level));
@@ -289,7 +289,7 @@ pub fn run(ctx: &Ctx, shape: &Shape, para: &crate::text::Paragraph, run: &RunPro
     // (`u="none"` removes it). Colours and underlines from list styles don't count.
     if r.link.is_some() {
         if run.fill.is_none() {
-            r.fill = Some(Fill::solid(ColorRef::scheme(SchemeSlot::Hlink)));
+            r.fill = Some(Fill::solid(Color::theme(SchemeSlot::Hlink)));
         }
         if run.underline.is_none() {
             r.underline = Some("sng".into());
@@ -308,17 +308,17 @@ pub fn para(ctx: &Ctx, shape: &Shape, para: &crate::text::Paragraph) -> ParaProp
 /// Concrete font family for a run (theme references resolved).
 pub fn font_family(ctx: &Ctx, r: &RunProps) -> String {
     let f = r.font.as_deref().unwrap_or("+mn-lt");
-    let name = ctx.master.theme.font(f);
+    let name = crate::theme::theme_font(&ctx.master.theme, f);
     if name.is_empty() { ctx.master.theme.fonts.minor.latin.clone() } else { name }
 }
 
 /// Text colour of resolved run props.
 pub fn text_color(ctx: &Ctx, r: &RunProps) -> Rgba {
     match &r.fill {
-        Some(Fill::Solid { color }) => ctx.color(color, None),
+        Some(Fill::Solid(color)) => ctx.color(color, None),
         Some(Fill::Gradient(g)) => g.stops.first().map(|s| ctx.color(&s.color, None)).unwrap_or(Rgba::BLACK),
         Some(Fill::None) => Rgba::TRANSPARENT,
-        _ => ctx.color(&ColorRef::scheme(SchemeSlot::Tx1), None),
+        _ => ctx.color(&Color::theme(SchemeSlot::Tx1), None),
     }
 }
 
@@ -334,9 +334,9 @@ pub fn background(ctx: &Ctx, slide: Option<&Slide>) -> (Fill, Option<Rgba>) {
             } else {
                 ctx.master.theme.format.fills.get(idx.saturating_sub(1) as usize).cloned()
             };
-            (f.unwrap_or(Fill::solid(ColorRef::rgb(ph))), Some(ph))
+            (f.unwrap_or(Fill::solid(Color::from(ph))), Some(ph))
         }
-        None => (Fill::solid(ColorRef::scheme(SchemeSlot::Bg1)), None),
+        None => (Fill::solid(Color::theme(SchemeSlot::Bg1)), None),
     }
 }
 

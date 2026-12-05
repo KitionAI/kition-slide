@@ -2,11 +2,11 @@
 
 use kition_slide_color::Rgba;
 use kition_slide_model::chart::ChartText;
-use kition_slide_model::style::{ColorRef, Glow};
+use kition_slide_model::style::{Color, Glow};
 
 #[test]
 fn explicit_empty_and_legacy_nonempty_lists_block_ancestors() {
-    let parent = ChartText { glow: Some(Glow { color: ColorRef::rgb(Rgba::BLACK), radius: 4.0 }), ..Default::default() };
+    let parent = ChartText { glow: Some(Glow { color: Color::from(Rgba::BLACK), size: 4.0 }), ..Default::default() };
     let mut empty = ChartText { effects_explicit: true, ..Default::default() };
     empty.inherit_effects(&parent);
     assert!(empty.glow.is_none());

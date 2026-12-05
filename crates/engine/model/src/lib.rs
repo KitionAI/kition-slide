@@ -12,6 +12,7 @@ pub mod chart;
 pub mod chart_spec;
 pub mod defaults;
 pub mod edit;
+pub mod forms;
 pub mod identity;
 pub mod resolve;
 pub mod style;
@@ -21,13 +22,14 @@ pub mod theme;
 
 use std::sync::Arc;
 
-pub use kition_slide_color::{ColorScheme, ColorTransform, Rgba, SchemeSlot};
+pub use kition_office_core::stored::{DocProps, PropValue};
+pub use kition_slide_color::{ColorMap, ColorMod, ColorScheme, Rgb, Rgba, SchemeSlot};
 pub use kition_slide_geom::{Rect, Size, Xfrm};
 use serde::{Deserialize, Serialize};
 
 pub use anim::{AnimClass, AnimStart, Animation, Transition};
 pub use chart::Chart;
-pub use style::{ColorBase, ColorRef, Effects, Fill, Line, ShapeStyle};
+pub use style::{Color, ColorBase, CustomPath, Effects, Fill, Geom, KeptRel, Line, ShapeStyle};
 pub use table::{Cell, Table};
 pub use text::{Paragraph, Run, RunProps, TextBody};
 pub use theme::Theme;
@@ -52,7 +54,45 @@ id_type!(SlideId);
 id_type!(ShapeId);
 id_type!(LayoutId);
 id_type!(MasterId);
-id_type!(MediaId);
+
+/// A media item's id in the slide file. Written as a number; a picture fill and a kept
+/// relationship name their media by kition-office-core's string form of it (`"7"`), so it is read
+/// from either.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(transparent)]
+pub struct MediaId(pub u32);
+
+impl std::fmt::Display for MediaId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl MediaId {
+    /// The id a stored media key names (`"7"`); 0, which names no media, for anything else.
+    pub fn parse(key: &str) -> MediaId {
+        MediaId(key.trim().parse().unwrap_or(0))
+    }
+    /// The id as a stored media key (`"7"`).
+    pub fn key(self) -> String {
+        self.0.to_string()
+    }
+}
+
+impl<'de> Deserialize<'de> for MediaId {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Form {
+            Number(u32),
+            Key(String),
+        }
+        Ok(match Form::deserialize(d)? {
+            Form::Number(n) => MediaId(n),
+            Form::Key(key) => MediaId::parse(&key),
+        })
+    }
+}
 
 /// The lowest id a slide is written with (`p:sldId/@id` takes 256 to 2147483647).
 pub const MIN_SLIDE_ID: u32 = 256;
@@ -170,63 +210,41 @@ pub struct Placeholder {
     /// `vert` orientation flag.
     pub vertical: bool,
     /// `quarter`, `half`, `full` size hint.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<String>,
     pub has_custom_prompt: bool,
 }
 
-/// Shape geometry: a preset name with adjust values, or a custom path.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
-pub enum Geom {
-    Preset {
-        name: String,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        adj: Vec<f64>,
-    },
-    /// Custom geometry: sub-paths in their own coordinate space (w, h) scaled to the shape.
-    Custom {
-        paths: Vec<CustomPath>,
-        /// The file's `a:custGeom` element (guides, adjust handles, connection sites, text box),
-        /// written back as it was while `paths` are still what it evaluates to.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        source: Option<String>,
-    },
+/// The default geometry of a shape: a rectangle.
+pub fn plain_rect(g: &Geom) -> bool {
+    matches!(g, Geom::Preset { preset, adjust } if preset == "rect" && adjust.is_empty())
 }
 
-impl Default for Geom {
-    fn default() -> Self {
-        Geom::Preset { name: "rect".into(), adj: vec![] }
+/// The adjust guide name of position `index` of preset `preset`: `adj` for a preset with one
+/// adjust value, `adj1`, `adj2`… otherwise.
+pub fn guide_name(preset: &str, index: usize) -> String {
+    let count = kition_slide_geom::preset::info(preset).map_or(0, |i| i.defaults.len());
+    if count == 1 && index == 0 { "adj".into() } else { format!("adj{}", index + 1) }
+}
+
+/// Sets the adjust value of position `index` of a preset geometry (`a:gd`, in the guide's own
+/// units); a custom geometry has none.
+pub fn set_adjust(g: &mut Geom, index: usize, value: f64) {
+    if let Geom::Preset { preset, adjust } = g {
+        let name = guide_name(preset, index);
+        // One position has one name: `adj` and `adj1` both name the first.
+        adjust.retain(|k, _| kition_office_core::model::guide_index(k) != Some(index));
+        adjust.insert(name, value);
     }
 }
 
-impl Geom {
-    pub fn preset(name: &str) -> Self {
-        Geom::Preset { name: name.into(), adj: vec![] }
+/// A preset geometry with its adjust values given by position (`adj`, or `adj1`, `adj2`…).
+pub fn preset_with(name: &str, values: &[f64]) -> Geom {
+    let mut g = Geom::preset(name);
+    for (i, v) in values.iter().enumerate() {
+        set_adjust(&mut g, i, *v);
     }
-    pub fn preset_name(&self) -> Option<&str> {
-        match self {
-            Geom::Preset { name, .. } => Some(name),
-            Geom::Custom { .. } => None,
-        }
-    }
-}
-
-/// One sub-path of a custom geometry: SVG-like commands in path units.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct CustomPath {
-    pub w: f64,
-    pub h: f64,
-    /// `M x y`, `L x y`, `C x1 y1 x2 y2 x y`, `Q x1 y1 x y`, `Z`.
-    pub d: String,
-    pub fill: kition_slide_geom::preset::FillMode,
-    pub stroke: bool,
-}
-
-impl Default for CustomPath {
-    fn default() -> Self {
-        CustomPath { w: 0.0, h: 0.0, d: String::new(), fill: kition_slide_geom::preset::FillMode::Norm, stroke: true }
-    }
+    g
 }
 
 /// A package part Kition does not model (custom XML data and its properties, a revision log, a
@@ -249,22 +267,6 @@ pub struct KeptPart {
     /// The part's own relationships part (`_rels/<name>.rels`), as read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rels: Option<String>,
-}
-
-/// A relationship named by kept XML, and the part it targets.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct KeptRel {
-    /// The id the kept XML uses for it.
-    pub id: String,
-    /// The full relationship type URI.
-    pub rel_type: String,
-    /// The target: an embedded part, or an external link.
-    pub media: MediaId,
-    /// The target part's own relationships, by the ids its bytes use (a diagram data part's
-    /// pictures). Their targets have none of their own.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub rels: Vec<KeptRel>,
 }
 
 /// A smart graphic's diagram as its file had it, kept on the group it is drawn as: written back in
@@ -302,7 +304,7 @@ pub fn shapes_fingerprint(shapes: &[Shape], media: &[MediaItem]) -> u64 {
                 map.remove("identity");
                 for (key, c) in map.iter_mut() {
                     if matches!(key.as_str(), "media" | "poster" | "preview" | "sound")
-                        && let Some(id) = c.as_u64()
+                        && let Some(id) = c.as_u64().or_else(|| c.as_str().and_then(|k| k.parse().ok()))
                         && let Some(item) = media.iter().find(|item| u64::from(item.id.0) == id)
                     {
                         let content = cache.entry(id).or_insert_with(|| {
@@ -346,6 +348,14 @@ pub struct FontFace {
     pub pitch_family: Option<String>,
 }
 
+/// A named point in a clip (`p14:bmk`), `time_ms` from its start.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Bookmark {
+    pub name: String,
+    pub time_ms: u32,
+}
+
 /// One customer data tag list (`p:tags`, a `ppt/tags/tag#.xml` part): name/value pairs in order.
 pub type TagList = Vec<(String, String)>;
 
@@ -356,6 +366,7 @@ pub struct MediaClip {
     pub media: MediaId,
     pub video: bool,
     /// Poster frame image.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub poster: Option<MediaId>,
     pub trim_start_ms: u32,
     pub trim_end_ms: u32,
@@ -369,8 +380,8 @@ pub struct MediaClip {
     pub play_across_slides: bool,
     pub hide_while_not_playing: bool,
     pub full_screen: bool,
-    /// Bookmarks (name, ms).
-    pub bookmarks: Vec<(String, u32)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bookmarks: Vec<Bookmark>,
     /// Probed length in ms (0 = unknown).
     pub duration_ms: u32,
     /// Probed picture size of a video in pixels (0 = unknown).
@@ -388,8 +399,24 @@ pub struct InkStroke {
     pub highlighter: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", tag = "type")]
+/// Where a connector's end is glued: a shape and one of its connection sites.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Connection {
+    pub shape: ShapeId,
+    /// The connection site's index (`a:cxnLst` order).
+    pub site: u32,
+}
+
+impl Connection {
+    pub fn new(shape: ShapeId, site: u32) -> Self {
+        Connection { shape, site }
+    }
+}
+
+/// What a shape is, with the data that comes with it. Written as the shape's `kind` word and,
+/// beside it, a member for each of the variant's values (see [`Shape`]).
+#[derive(Clone, Debug, PartialEq)]
 pub enum ShapeKind {
     /// An autoshape or text box.
     Shape,
@@ -402,8 +429,8 @@ pub enum ShapeKind {
         child: Xfrm,
     },
     Connector {
-        start: Option<(ShapeId, u32)>,
-        end: Option<(ShapeId, u32)>,
+        start: Option<Connection>,
+        end: Option<Connection>,
     },
     Table(Table),
     Chart(Box<Chart>),
@@ -417,22 +444,25 @@ pub enum ShapeKind {
         xml: String,
         preview: Option<MediaId>,
         /// Pixel corrections for the preserved object's preview image.
-        #[serde(default, rename = "previewAdjust", skip_serializing_if = "Option::is_none")]
         preview_adjust: Option<style::PictureAdjust>,
         label: String,
         /// The relationships `xml` names (`r:id`, `r:embed`…), with the parts they target carried
         /// as media items (an OLE object's embedding, its preview picture, tag lists).
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         rels: Vec<KeptRel>,
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+/// A shape. Written as one object (`KitDrawing`'s words, rule M28): `kind` says what it is
+/// (`shape`, `textBox`, `picture`, `chart`, `group`, `connector`, `table`, `media`, `ink`,
+/// `opaque`; [`Shape::kind_word`]) and the variant's values are members of their own beside the
+/// shape's other members: a picture's `picture` (its fill), a group's `children` and `child` (its
+/// child space), a connector's `start` and `end` (`{shape, site}`), a table's `table`, a chart's
+/// `chart`, a clip's `clip`, an ink layer's `strokes`, an opaque object's `xml`, `preview`,
+/// `previewAdjust`, `label` and `rels`. Its outline is its `geom`.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Shape {
     pub id: ShapeId,
     /// Persistent DrawingML creation GUID, independent of the part-local numeric id.
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub identity: String,
     pub name: String,
     /// `None`: placeholder inheriting its box from the layout/master.
@@ -448,7 +478,8 @@ pub struct Shape {
     pub text: Option<TextBody>,
     pub hidden: bool,
     pub locked: bool,
-    /// Text box (`txBox="1"`): no fill, autosize, wrap off by default.
+    /// Text box (`txBox="1"`): no fill, autosize, wrap off by default. Written as the kind
+    /// `textBox`.
     pub text_box: bool,
     /// Alt text.
     pub descr: String,
@@ -457,18 +488,258 @@ pub struct Shape {
     pub click: Option<text::Hyperlink>,
     pub hover: Option<text::Hyperlink>,
     /// Customer data tag lists (`p:custDataLst/p:tags`), kept for add-ins that wrote them.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<TagList>,
     /// Unmodelled XML kept for round-trip (extension lists etc.).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
     /// The diagram (a smart graphic) a group was read from (see [`KeptDiagram`]).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub diagram: Option<Box<KeptDiagram>>,
     /// A smart graphic node's placeholder prompts, by paragraph (the data model's `phldrT`, "[Text]"):
-    /// shown while editing in the paragraphs that are still empty.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    /// shown while editing in the paragraphs that are still empty. Written as an object by
+    /// paragraph index.
     pub prompts: Vec<Option<String>>,
+}
+
+/// [`Shape`] as written.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ShapeOut<'a> {
+    id: ShapeId,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    identity: &'a str,
+    name: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    xfrm: Option<Xfrm>,
+    kind: &'static str,
+    geom: &'a Geom,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ph: Option<&'a Placeholder>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fill: Option<&'a Fill>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line: Option<&'a Line>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effects: Option<&'a Effects>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    style: Option<&'a ShapeStyle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<&'a TextBody>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    hidden: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    locked: bool,
+    /// Only for a shape that is not an autoshape yet was read as a text box.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    text_box: bool,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    descr: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    title: &'a str,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    decorative: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    click: Option<&'a text::Hyperlink>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hover: Option<&'a text::Hyperlink>,
+    #[serde(with = "forms::tag_lists", skip_serializing_if = "<[TagList]>::is_empty")]
+    tags: &'a [TagList],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    raw_ext: Option<&'a String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    diagram: Option<&'a KeptDiagram>,
+    #[serde(with = "forms::by_index", skip_serializing_if = "forms::by_index::is_empty")]
+    prompts: &'a [Option<String>],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    picture: Option<&'a style::PictureFill>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    children: Option<&'a [Shape]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    child: Option<Xfrm>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start: Option<Connection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end: Option<Connection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    table: Option<&'a Table>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chart: Option<&'a Chart>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    clip: Option<&'a MediaClip>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    strokes: Option<&'a [InkStroke]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    xml: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    preview: Option<MediaId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    preview_adjust: Option<&'a style::PictureAdjust>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<&'a str>,
+    #[serde(skip_serializing_if = "<[KeptRel]>::is_empty")]
+    rels: &'a [KeptRel],
+}
+
+/// [`Shape`] as read: every member optional.
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct ShapeIn {
+    id: ShapeId,
+    identity: String,
+    name: String,
+    xfrm: Option<Xfrm>,
+    kind: String,
+    geom: Option<Geom>,
+    ph: Option<Placeholder>,
+    fill: Option<Fill>,
+    line: Option<Line>,
+    effects: Option<Effects>,
+    style: Option<ShapeStyle>,
+    text: Option<TextBody>,
+    hidden: bool,
+    locked: bool,
+    text_box: bool,
+    descr: String,
+    title: String,
+    decorative: bool,
+    click: Option<text::Hyperlink>,
+    hover: Option<text::Hyperlink>,
+    #[serde(with = "forms::tag_lists")]
+    tags: Vec<TagList>,
+    raw_ext: Option<String>,
+    diagram: Option<Box<KeptDiagram>>,
+    #[serde(with = "forms::by_index")]
+    prompts: Vec<Option<String>>,
+    picture: Option<style::PictureFill>,
+    children: Vec<Shape>,
+    child: Option<Xfrm>,
+    start: Option<Connection>,
+    end: Option<Connection>,
+    table: Option<Table>,
+    chart: Option<Box<Chart>>,
+    clip: Option<MediaClip>,
+    strokes: Vec<InkStroke>,
+    xml: Option<String>,
+    preview: Option<MediaId>,
+    preview_adjust: Option<style::PictureAdjust>,
+    label: Option<String>,
+    rels: Vec<KeptRel>,
+}
+
+impl Serialize for Shape {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        let mut out = ShapeOut {
+            id: self.id,
+            identity: &self.identity,
+            name: &self.name,
+            xfrm: self.xfrm,
+            kind: self.kind_word(),
+            geom: &self.geom,
+            ph: self.ph.as_ref(),
+            fill: self.fill.as_ref(),
+            line: self.line.as_ref(),
+            effects: self.effects.as_ref(),
+            style: self.style.as_ref(),
+            text: self.text.as_ref(),
+            hidden: self.hidden,
+            locked: self.locked,
+            text_box: self.text_box && !matches!(self.kind, ShapeKind::Shape),
+            descr: &self.descr,
+            title: &self.title,
+            decorative: self.decorative,
+            click: self.click.as_ref(),
+            hover: self.hover.as_ref(),
+            tags: &self.tags,
+            raw_ext: self.raw_ext.as_ref(),
+            diagram: self.diagram.as_deref(),
+            prompts: &self.prompts,
+            picture: None,
+            children: None,
+            child: None,
+            start: None,
+            end: None,
+            table: None,
+            chart: None,
+            clip: None,
+            strokes: None,
+            xml: None,
+            preview: None,
+            preview_adjust: None,
+            label: None,
+            rels: &[],
+        };
+        match &self.kind {
+            ShapeKind::Shape => {}
+            ShapeKind::Picture { fill } => out.picture = Some(fill),
+            ShapeKind::Group { children, child } => {
+                out.children = Some(children);
+                out.child = Some(*child);
+            }
+            ShapeKind::Connector { start, end } => {
+                out.start = *start;
+                out.end = *end;
+            }
+            ShapeKind::Table(t) => out.table = Some(t),
+            ShapeKind::Chart(c) => out.chart = Some(c),
+            ShapeKind::Media(m) => out.clip = Some(m),
+            ShapeKind::Ink { strokes } => out.strokes = Some(strokes),
+            ShapeKind::Opaque { xml, preview, preview_adjust, label, rels } => {
+                out.xml = Some(xml);
+                out.preview = *preview;
+                out.preview_adjust = preview_adjust.as_ref();
+                out.label = Some(label);
+                out.rels = rels;
+            }
+        }
+        out.serialize(s)
+    }
+}
+
+impl<'de> Deserialize<'de> for Shape {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let v = ShapeIn::deserialize(d)?;
+        let kind = match v.kind.as_str() {
+            "picture" => ShapeKind::Picture { fill: v.picture.unwrap_or_else(|| style::picture_fill(MediaId(0))) },
+            "group" => ShapeKind::Group { children: v.children, child: v.child.unwrap_or_default() },
+            "connector" => ShapeKind::Connector { start: v.start, end: v.end },
+            "table" => ShapeKind::Table(v.table.unwrap_or_default()),
+            "chart" => ShapeKind::Chart(v.chart.unwrap_or_default()),
+            "media" => ShapeKind::Media(v.clip.unwrap_or_default()),
+            "ink" => ShapeKind::Ink { strokes: v.strokes },
+            "opaque" => ShapeKind::Opaque {
+                xml: v.xml.unwrap_or_default(),
+                preview: v.preview,
+                preview_adjust: v.preview_adjust,
+                label: v.label.unwrap_or_default(),
+                rels: v.rels,
+            },
+            _ => ShapeKind::Shape,
+        };
+        Ok(Shape {
+            id: v.id,
+            identity: v.identity,
+            name: v.name,
+            xfrm: v.xfrm,
+            text_box: v.text_box || v.kind == "textBox",
+            kind,
+            geom: v.geom.unwrap_or_default(),
+            ph: v.ph,
+            fill: v.fill,
+            line: v.line,
+            effects: v.effects,
+            style: v.style,
+            text: v.text,
+            hidden: v.hidden,
+            locked: v.locked,
+            descr: v.descr,
+            title: v.title,
+            decorative: v.decorative,
+            click: v.click,
+            hover: v.hover,
+            tags: v.tags,
+            raw_ext: v.raw_ext,
+            diagram: v.diagram,
+            prompts: v.prompts,
+        })
+    }
 }
 
 impl Default for Shape {
@@ -527,6 +798,21 @@ impl Shape {
     /// Is this a line-like shape (no area)?
     pub fn is_line(&self) -> bool {
         matches!(self.kind, ShapeKind::Connector { .. }) || self.geom.preset_name().is_some_and(kition_slide_geom::preset::is_line_like)
+    }
+    /// What the shape is, in `KitDrawing`'s words (the `kind` it is written with).
+    pub fn kind_word(&self) -> &'static str {
+        match &self.kind {
+            ShapeKind::Shape if self.text_box => "textBox",
+            ShapeKind::Shape => "shape",
+            ShapeKind::Picture { .. } => "picture",
+            ShapeKind::Group { .. } => "group",
+            ShapeKind::Connector { .. } => "connector",
+            ShapeKind::Table(_) => "table",
+            ShapeKind::Chart(_) => "chart",
+            ShapeKind::Media(_) => "media",
+            ShapeKind::Ink { .. } => "ink",
+            ShapeKind::Opaque { .. } => "opaque",
+        }
     }
     pub fn kind_name(&self) -> &'static str {
         match &self.kind {
@@ -608,7 +894,7 @@ pub enum Background {
     /// Theme background style reference (1001–1003) with a colour.
     Ref {
         idx: u32,
-        color: ColorRef,
+        color: Color,
     },
 }
 
@@ -633,6 +919,7 @@ pub struct Comment {
     pub resolved: bool,
     pub replies: Vec<Comment>,
     /// The shape the comment is attached to.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub shape: Option<ShapeId>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub id: String,
@@ -698,9 +985,11 @@ pub struct Slide {
     pub layout: LayoutId,
     pub name: String,
     pub shapes: Vec<Shape>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<Background>,
     pub hidden: bool,
     pub show_master_shapes: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub transition: Option<Transition>,
     pub animations: Vec<Animation>,
     /// The timing tree the slide was read with, written back while `animations` are unchanged.
@@ -714,7 +1003,7 @@ pub struct Slide {
     pub notes_page: Option<String>,
     pub comments: Vec<Comment>,
     /// Customer data tag lists (`p:custDataLst/p:tags`), kept for add-ins that wrote them.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(with = "forms::tag_lists", skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<TagList>,
     /// Unmodelled XML kept for round-trip (custom data, tags).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -833,6 +1122,7 @@ pub struct Layout {
     pub name: String,
     pub kind: LayoutType,
     pub shapes: Vec<Shape>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<Background>,
     pub show_master_shapes: bool,
     pub preserve: bool,
@@ -841,7 +1131,7 @@ pub struct Layout {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub user_drawn: bool,
     /// Customer data tag lists (`p:custDataLst/p:tags`), kept for add-ins that wrote them.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(with = "forms::tag_lists", skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<TagList>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
@@ -866,23 +1156,25 @@ pub struct HeaderFooter {
     pub hide_on_title: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Master {
     pub id: MasterId,
     pub name: String,
     pub theme: Theme,
     pub shapes: Vec<Shape>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<Background>,
     pub title_style: text::ListStyle,
     pub body_style: text::ListStyle,
     pub other_style: text::ListStyle,
     pub layouts: Vec<Layout>,
-    /// `bg1`→`lt1` etc. Default mapping when empty.
-    pub color_map: Vec<(String, String)>,
+    /// Which scheme colour `bg1`, `tx1`… stand for (`p:clrMap`).
+    #[serde(skip_serializing_if = "ColorMap::is_default")]
+    pub color_map: ColorMap,
     pub preserve: bool,
     /// Customer data tag lists (`p:custDataLst/p:tags`), kept for add-ins that wrote them.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(with = "forms::tag_lists", skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<TagList>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
@@ -891,42 +1183,41 @@ pub struct Master {
     pub hf: Option<String>,
 }
 
+impl Default for Master {
+    fn default() -> Self {
+        Master {
+            id: MasterId(0),
+            name: String::new(),
+            theme: theme::default_theme(),
+            shapes: vec![],
+            background: None,
+            title_style: text::ListStyle::default(),
+            body_style: text::ListStyle::default(),
+            other_style: text::ListStyle::default(),
+            layouts: vec![],
+            color_map: ColorMap::default(),
+            preserve: false,
+            tags: vec![],
+            raw_ext: None,
+            hf: None,
+        }
+    }
+}
+
 impl Master {
     pub fn layout(&self, id: LayoutId) -> Option<&Layout> {
         self.layouts.iter().find(|l| l.id == id)
     }
     /// Resolve `bg1`/`tx1`/`bg2`/`tx2` through the colour map.
     pub fn map_slot(&self, slot: SchemeSlot) -> SchemeSlot {
-        let key = match slot {
-            SchemeSlot::Bg1 => "bg1",
-            SchemeSlot::Tx1 => "tx1",
-            SchemeSlot::Bg2 => "bg2",
-            SchemeSlot::Tx2 => "tx2",
-            other => return other,
-        };
-        self.color_map.iter().find(|(k, _)| k == key).and_then(|(_, v)| SchemeSlot::from_xml(v)).unwrap_or(match slot {
-            SchemeSlot::Bg1 => SchemeSlot::Lt1,
-            SchemeSlot::Tx1 => SchemeSlot::Dk1,
-            SchemeSlot::Bg2 => SchemeSlot::Lt2,
-            _ => SchemeSlot::Dk2,
-        })
+        match slot {
+            SchemeSlot::Bg1 | SchemeSlot::Tx1 | SchemeSlot::Bg2 | SchemeSlot::Tx2 => self.color_map.map(slot),
+            other => other,
+        }
     }
     /// The theme's colour scheme with the colour map applied (`bg1`… resolve to mapped colours).
     pub fn scheme(&self) -> ColorScheme {
-        let mut s = self.theme.colors.clone();
-        if self.color_map.is_empty() {
-            return s;
-        }
-        let base = self.theme.colors.clone();
-        for (alias, slot) in [
-            (SchemeSlot::Bg1, SchemeSlot::Lt1),
-            (SchemeSlot::Tx1, SchemeSlot::Dk1),
-            (SchemeSlot::Bg2, SchemeSlot::Lt2),
-            (SchemeSlot::Tx2, SchemeSlot::Dk2),
-        ] {
-            s.set(slot, base.get(self.map_slot(alias)));
-        }
-        s
+        kition_slide_color::map_scheme(&self.theme.colors, &self.color_map)
     }
 }
 
@@ -957,11 +1248,13 @@ pub struct ShowSettings {
     pub without_narration: bool,
     pub without_animation: bool,
     pub use_timings: bool,
-    /// 1-based inclusive range; `None` = all.
+    /// 1-based inclusive range `[first, last]`; `None` = all.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub range: Option<(u32, u32)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_show: Option<String>,
-    pub pen_color: Rgba,
-    pub laser_color: Rgba,
+    pub pen_color: Color,
+    pub laser_color: Color,
     pub show_media_controls: bool,
 }
 
@@ -975,32 +1268,11 @@ impl Default for ShowSettings {
             use_timings: true,
             range: None,
             custom_show: None,
-            pen_color: Rgba::rgb(0xFF, 0x00, 0x00),
-            laser_color: Rgba::rgb(0xFF, 0x00, 0x00),
+            pen_color: Color::rgb(Rgb(0xFF, 0x00, 0x00)),
+            laser_color: Color::rgb(Rgb(0xFF, 0x00, 0x00)),
             show_media_controls: true,
         }
     }
-}
-
-/// Document properties (File ▸ Properties).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Properties {
-    pub title: String,
-    pub subject: String,
-    pub author: String,
-    pub keywords: String,
-    pub comments: String,
-    pub category: String,
-    pub company: String,
-    pub created: String,
-    pub modified: String,
-    pub last_modified_by: String,
-    pub revision: u32,
-    /// The custom document properties part (`docProps/custom.xml`) as the file had it, written
-    /// back verbatim (Kition Slide does not edit custom properties).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub custom_xml: Option<String>,
 }
 
 /// An embedded file (image, audio, video, font, workbook).
@@ -1015,6 +1287,7 @@ pub struct MediaItem {
     #[serde(skip)]
     pub data: Arc<Vec<u8>>,
     /// External link instead of embedded bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
 }
 
@@ -1026,13 +1299,20 @@ pub struct SlideFile {
     pub notes_size: Size,
     pub slides: Vec<Arc<Slide>>,
     pub masters: Vec<Arc<Master>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub notes_master: Option<Arc<Master>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub handout_master: Option<Arc<Master>>,
     pub sections: Vec<Section>,
     pub custom_shows: Vec<CustomShow>,
     pub show: ShowSettings,
     pub header_footer: HeaderFooter,
-    pub props: Properties,
+    /// Document properties (File ▸ Properties), kition-office-core's `DocProps`.
+    pub props: DocProps,
+    /// The custom document properties part (`docProps/custom.xml`) as the file had it, written
+    /// back verbatim (Kition Slide does not edit custom properties).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom_props: Option<String>,
     /// SlideFile-wide default text style (shapes that aren't placeholders).
     pub default_text_style: text::ListStyle,
     pub media: Vec<MediaItem>,
@@ -1040,6 +1320,7 @@ pub struct SlideFile {
     /// Next free shape/slide/layout/media id.
     pub next_id: u32,
     /// Embedded fonts (family names; bytes in `media`).
+    #[serde(with = "forms::embedded_fonts", skip_serializing_if = "Vec::is_empty")]
     pub embedded_fonts: Vec<(String, MediaId)>,
     /// The file's embedded font list as read (`p:embeddedFontLst`: every face of every font),
     /// written back as it was with the font parts in `embedded_font_rels`.
@@ -1051,7 +1332,7 @@ pub struct SlideFile {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub font_faces: Vec<FontFace>,
     /// Customer data tag lists (`p:custDataLst/p:tags`), kept for add-ins that wrote them.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(with = "forms::tag_lists", skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<TagList>,
     /// Unmodelled slide-level XML kept for round-trip.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -1,7 +1,7 @@
 use super::*;
-use kition_slide_color::ColorTransform;
-use kition_slide_model::style::{Gradient, GradientShape, GradientStop};
-use kition_slide_model::{ColorRef, LayoutType, SlideFile, Xfrm, defaults};
+use kition_slide_model::style::tx;
+use kition_slide_model::style::{Gradient, GradientStop};
+use kition_slide_model::{Color, LayoutType, SlideFile, Xfrm, defaults};
 
 fn fixture(fill: Fill, math: bool) -> (SlideFile, Shape) {
     let mut pres = SlideFile::default();
@@ -25,7 +25,7 @@ fn fixture(fill: Fill, math: bool) -> (SlideFile, Shape) {
     (pres, shape)
 }
 
-fn laid_out(color: ColorRef, math: bool) -> TextLayout {
+fn laid_out(color: Color, math: bool) -> TextLayout {
     let (pres, shape) = fixture(Fill::solid(color), math);
     let ctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
     layout(
@@ -36,9 +36,9 @@ fn laid_out(color: ColorRef, math: bool) -> TextLayout {
     )
 }
 
-fn assert_same_paint_and_placement(transformed: ColorRef, expected: Rgba, math: bool) {
+fn assert_same_paint_and_placement(transformed: Color, expected: Rgba, math: bool) {
     let actual = laid_out(transformed, math);
-    let direct = laid_out(ColorRef::rgb(expected), math);
+    let direct = laid_out(Color::from(expected), math);
     assert!(!actual.runs.is_empty());
     assert_eq!(actual.runs.len(), direct.runs.len());
     for (a, b) in actual.runs.iter().zip(&direct.runs) {
@@ -62,7 +62,7 @@ fn assert_same_paint_and_placement(transformed: ColorRef, expected: Rgba, math: 
 fn solid_alpha_transforms_equal_direct_rgba_for_text_and_math() {
     for math in [false, true] {
         for (value, byte) in [(0, 0), (50_000, 128), (100_000, 255)] {
-            assert_same_paint_and_placement(ColorRef::rgb(Rgba::BLACK).with(ColorTransform::Alpha(value)), Rgba::BLACK.with_alpha(byte), math);
+            assert_same_paint_and_placement(Color::from(Rgba::BLACK).with_alpha(f64::from(value) / 100_000.0), Rgba::BLACK.with_alpha(byte), math);
         }
     }
 }
@@ -70,15 +70,9 @@ fn solid_alpha_transforms_equal_direct_rgba_for_text_and_math() {
 #[test]
 fn ordered_alpha_modifiers_are_applied_once() {
     let cases = [
-        (ColorRef::rgb(Rgba::BLACK.with_alpha(128)).with(ColorTransform::AlphaMod(50_000)), 64),
-        (ColorRef::rgb(Rgba::BLACK.with_alpha(64)).with(ColorTransform::AlphaOff(25_000)), 128),
-        (
-            ColorRef::rgb(Rgba::BLACK)
-                .with(ColorTransform::Alpha(50_000))
-                .with(ColorTransform::AlphaMod(50_000))
-                .with(ColorTransform::AlphaOff(25_000)),
-            128,
-        ),
+        (Color::from(Rgba::BLACK.with_alpha(128)).with(tx("alphaMod", 0.5)), 64),
+        (Color::from(Rgba::BLACK.with_alpha(64)).with(tx("alphaOff", 0.25)), 128),
+        (Color::from(Rgba::BLACK).with_alpha(0.5).with(tx("alphaMod", 0.5)).with(tx("alphaOff", 0.25)), 128),
     ];
     for (color, byte) in cases {
         for math in [false, true] {
@@ -89,15 +83,10 @@ fn ordered_alpha_modifiers_are_applied_once() {
 
 #[test]
 fn gradient_stop_alpha_and_no_fill_remain_distinct() {
-    let gradient = Gradient {
-        stops: vec![
-            GradientStop { pos: 0.0, color: ColorRef::rgb(Rgba::BLACK).with(ColorTransform::Alpha(50_000)) },
-            GradientStop { pos: 1.0, color: ColorRef::rgb(Rgba::WHITE) },
-        ],
-        shape: GradientShape::Linear { angle: 0.0, scaled: false },
-        tile_rect: None,
-        rotate_with_shape: true,
-    };
+    let gradient = Gradient::linear(
+        vec![GradientStop { pos: 0.0, color: Color::from(Rgba::BLACK).with_alpha(0.5) }, GradientStop { pos: 1.0, color: Color::from(Rgba::WHITE) }],
+        0.0,
+    );
     let (pres, shape) = fixture(Fill::Gradient(gradient), false);
     let ctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
     let props = &shape.text.as_ref().unwrap().paragraphs[0].runs[0].props;
@@ -105,8 +94,8 @@ fn gradient_stop_alpha_and_no_fill_remain_distinct() {
     assert_eq!(style.alpha, 1.0);
     assert_eq!(style.color.a, 128);
     let resolved = style.gradient.unwrap();
-    assert_eq!(resolved.stops[0].color, ColorRef::rgb(Rgba::BLACK.with_alpha(128)));
-    assert_eq!(resolved.stops[1].color, ColorRef::rgb(Rgba::WHITE));
+    assert_eq!(resolved.stops[0].color, Color::from(Rgba::BLACK.with_alpha(128)));
+    assert_eq!(resolved.stops[1].color, Color::from(Rgba::WHITE));
     let no_fill = make_style(&ctx, &RunProps { fill: Some(Fill::None), ..props.clone() }, 1.0, None);
     assert_eq!(no_fill.color, Rgba::TRANSPARENT);
     assert_eq!(no_fill.alpha, 0.0);

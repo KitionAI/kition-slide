@@ -9,59 +9,14 @@
 use kition_office_core::chart::{self as dm_chart, AxisSpec, ChartKind, ChartSpec, LegendPos, SeriesSpec, codec};
 use kition_office_core::model as dm;
 use kition_office_core::ops::DrawingError;
-use kition_slide_color::{ColorTransform, SchemeSlot};
 
 use crate::chart::{AxisKind, Chart, ChartType, DataLabels, Series};
-use crate::style::{ColorBase, ColorRef, Fill, Line};
+use crate::style::{Color, Fill, Line};
 
-/// A Slide colour in the shared model's terms.
-pub fn color_of(c: &ColorRef) -> dm::Color {
-    let mut out = match &c.base {
-        ColorBase::Rgb { rgb } => dm::Color::rgb(dm::Rgb(rgb.r, rgb.g, rgb.b)),
-        ColorBase::Scheme { slot } if !matches!(slot, SchemeSlot::PhClr) => dm::Color::theme(slot.xml_name()),
-        ColorBase::System { last, .. } => dm::Color::rgb(dm::Rgb(last.r, last.g, last.b)),
-        // Preset names and the style placeholder colour have no theme slot: their value.
-        _ => {
-            let v = kition_slide_color::Rgba::BLACK;
-            dm::Color::rgb(dm::Rgb(v.r, v.g, v.b))
-        }
-    };
-    for m in &c.mods {
-        match m {
-            ColorTransform::Alpha(a) => out.alpha = Some(f64::from(*a) / 100_000.0),
-            other => out.mods.push((other.xml_name().to_string(), transform_value(other))),
-        }
-    }
-    out
-}
-
-fn transform_value(t: &ColorTransform) -> i32 {
-    use ColorTransform::*;
-    match t {
-        Tint(v) | Shade(v) | LumMod(v) | LumOff(v) | SatMod(v) | SatOff(v) | HueMod(v) | HueOff(v) | Alpha(v) | AlphaMod(v) | AlphaOff(v)
-        | RedMod(v) | GreenMod(v) | BlueMod(v) => *v,
-        Comp | Inv | Gray => 0,
-    }
-}
-
-/// A shared-model colour as a Slide colour.
-pub fn color_ref(c: &dm::Color) -> Result<ColorRef, DrawingError> {
-    let mut out = match &c.base {
-        dm::ColorBase::Rgb { rgb } => ColorRef::rgb(kition_slide_color::Rgba::rgb(rgb.0, rgb.1, rgb.2)),
-        dm::ColorBase::Theme { theme } => {
-            ColorRef::scheme(SchemeSlot::from_xml(theme).ok_or_else(|| DrawingError::invalid(format!("unknown theme color `{theme}`")))?)
-        }
-    };
-    for (name, value) in &c.mods {
-        out.mods.push(
-            ColorTransform::from_xml(name, Some(*value))
-                .ok_or_else(|| DrawingError::unsupported("color.mods", format!("unknown color transform `{name}`")))?,
-        );
-    }
-    if let Some(a) = c.alpha {
-        out.mods.push(ColorTransform::Alpha((a.clamp(0.0, 1.0) * 100_000.0).round() as i32));
-    }
-    Ok(out)
+/// A described colour as a stored one (the shared conversion), refused as `invalid-params` when
+/// it names something the stored form has no word for.
+fn described_color(c: &dm::Color) -> Result<Color, DrawingError> {
+    Color::try_from(c).map_err(|e| DrawingError::invalid(e.to_string()))
 }
 
 /// The shared type of a Slide chart type; the types the description does not edit are named by
@@ -156,7 +111,7 @@ pub fn spec_of(c: &Chart) -> ChartSpec {
                     name: s.name.clone(),
                     values,
                     color: match &s.fill {
-                        Some(Fill::Solid { color }) => Some(color_of(color)),
+                        Some(Fill::Solid(color)) => dm::Color::try_from(color).ok(),
                         _ => None,
                     },
                     kind: s.kind.filter(|k| c.kind == ChartType::Combo && *k != main).map(kind_of),
@@ -220,7 +175,7 @@ fn axis_spec(c: &Chart, id: Option<u32>, value: bool) -> AxisSpec {
 
 /// The light grey gridlines are drawn in.
 fn grid_line() -> Line {
-    Line::solid(ColorRef::rgb(kition_slide_color::Rgba::rgb(0xD9, 0xD9, 0xD9)), 0.75)
+    Line::solid(Color::from(kition_slide_color::Rgba::rgb(0xD9, 0xD9, 0xD9)), 0.75)
 }
 
 /// Writes description `spec` into `c`, changing only what differs from `before` (its description
@@ -406,7 +361,7 @@ pub fn apply_spec(c: &mut Chart, before: &ChartSpec, spec: &ChartSpec) -> Result
                 }
                 let had = before.series.get(i).and_then(|b| b.color.as_ref());
                 if s.color.as_ref() != had {
-                    out.fill = s.color.as_ref().map(color_ref).transpose()?.map(Fill::solid);
+                    out.fill = s.color.as_ref().map(described_color).transpose()?.map(Fill::solid);
                 }
                 out.kind = series_types.get(i).copied().flatten().or(if combo { Some(main) } else { None });
                 Ok(out)
@@ -416,7 +371,7 @@ pub fn apply_spec(c: &mut Chart, before: &ChartSpec, spec: &ChartSpec) -> Result
         for (i, (s, out)) in spec.series.iter().zip(c.series.iter_mut()).enumerate() {
             let had = before.series.get(i).and_then(|b| b.color.as_ref());
             if s.color.as_ref() != had {
-                out.fill = s.color.as_ref().map(color_ref).transpose()?.map(Fill::solid);
+                out.fill = s.color.as_ref().map(described_color).transpose()?.map(Fill::solid);
             }
             out.kind = series_types.get(i).copied().flatten().or(if combo { Some(main) } else { None });
         }
