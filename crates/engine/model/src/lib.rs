@@ -34,10 +34,6 @@ pub use table::{Cell, Table};
 pub use text::{Paragraph, Run, RunProps, TextBody};
 pub use theme::Theme;
 
-pub(crate) fn yes() -> bool {
-    true
-}
-
 macro_rules! id_type {
     ($name:ident) => {
         #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

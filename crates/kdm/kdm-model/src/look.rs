@@ -96,8 +96,3 @@ fn write_strokes(tx: &mut Tx<'_>, object: &ObjectId, strokes: &[Value]) -> KdmRe
 pub(crate) fn member(tx: &Tx<'_>, object: &ObjectId, key: &str) -> KdmResult<Value> {
     tx.map_get(object, "look", key)
 }
-
-/// Sets one member of `object` in a transaction: its `look` entry.
-pub(crate) fn set_member(tx: &mut Tx<'_>, object: &ObjectId, key: &str, v: Value) -> KdmResult<()> {
-    tx.map_set(object, "look", key, v)
-}

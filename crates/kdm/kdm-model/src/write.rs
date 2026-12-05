@@ -599,10 +599,9 @@ impl Writer<'_, '_> {
         for item in &after.media {
             let Some(old) = before_media.get(&item.id) else { continue };
             let Some(object) = self.ids.media.object(item.id).cloned() else { continue };
-            if !Arc::ptr_eq(&old.data, &item.data) && old.data != item.data {
-                let fields = media_fields(item, self.blobs)?;
-                wrote |= self.set_fields(&object, None, fields)?;
-            } else if old.name != item.name || old.content_type != item.content_type || old.link != item.link {
+            // New bytes, or a new name, type or link: the name and type are in the asset reference.
+            let bytes = !Arc::ptr_eq(&old.data, &item.data) && old.data != item.data;
+            if bytes || old.name != item.name || old.content_type != item.content_type || old.link != item.link {
                 let fields = media_fields(item, self.blobs)?;
                 wrote |= self.set_fields(&object, None, fields)?;
             }

@@ -17,7 +17,7 @@ fn effect(distance: f64) -> Effects {
         shadow: Some(Shadow {
             color: Color::from(Rgba::rgba(0, 0, 0, 128)),
             blur: 0.0,
-            distance: distance,
+            distance,
             angle: 0.0,
             sx: 1.0,
             sy: 1.0,

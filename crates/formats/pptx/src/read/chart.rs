@@ -11,7 +11,7 @@ fn simple_fill(sp: Option<&El>) -> Option<Fill> {
     for e in sp.elements() {
         match e.local() {
             "noFill" => return Some(Fill::None),
-            "solidFill" => return super::dml::color(e).map(|color| Fill::Solid(color)),
+            "solidFill" => return super::dml::color(e).map(Fill::Solid),
             "gradFill" => return Some(Fill::Gradient(super::dml::gradient(e))),
             "pattFill" => {
                 let c = |n: &str| e.child(n).and_then(super::dml::color);
