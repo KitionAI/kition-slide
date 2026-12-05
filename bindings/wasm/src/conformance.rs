@@ -226,3 +226,63 @@ fn every_fixture_reports_its_code_and_basic_is_clean() {
         }
     }
 }
+
+/// The ids of slide `index`'s (from 0) shapes, in order.
+fn shape_ids(slides: &mut SlideDocument, index: usize) -> Vec<u64> {
+    run(slides, "slide.inspect", json!({ "index": index }))["shapes"].as_array().expect("shapes").iter().map(id).collect()
+}
+
+/// The deck of `slide.agent.context/two-slides-one-run`: a new deck's title slide, then two
+/// "Title and Content" slides titled "Draft" (bodies "First points" and "More points"), the third
+/// given the second's shape ids (261 and 262), as decks from other programs have them.
+fn two_slides_one_run() -> Vec<u8> {
+    let mut slides = SlideDocument::create("deck.kslide", 960, 540).expect("slides");
+    for (slide, body) in [(2, "First points"), (3, "More points")] {
+        run(&mut slides, "slide.new", json!({ "layout": "titleAndContent" }));
+        let ids = shape_ids(&mut slides, slide - 1);
+        run(&mut slides, "text.set", json!({ "id": ids[0], "text": "Draft", "onSlide": slide }));
+        run(&mut slides, "text.set", json!({ "id": ids[1], "text": body, "onSlide": slide }));
+    }
+    assert_eq!(shape_ids(&mut slides, 1), [261, 262]);
+    assert_eq!(shape_ids(&mut slides, 2), [264, 265]);
+    let mut file = kition_slide_engine::cmd::file::open_slide_file("deck.kslide", &slides.save(None).expect("save")).expect("read back");
+    let third = Arc::make_mut(&mut file.slides[2]);
+    for (shape, number) in third.shapes.iter_mut().zip([261, 262]) {
+        shape.id = kition_slide_model::ShapeId(number);
+    }
+    kition_slide_engine::cmd::file::save_bytes(&file, "kslide").expect("save")
+}
+
+/// The `.kslide` inputs of the `slide.agent.*` eval cases, each its own document: three copies of
+/// `basic.kslide`, one of `check-text-overflow.kslide`, and the deck of
+/// `slide.agent.context/two-slides-one-run`. `KITION_WRITE_CASE_INPUTS=1 cargo test -p
+/// kition-slide-kit conformance` writes them; without the variable the test only checks that
+/// each opens as the case describes it.
+#[test]
+fn eval_case_inputs_are_the_decks_their_cases_describe() {
+    let write = std::env::var_os("KITION_WRITE_CASE_INPUTS").is_some();
+    let decks = [
+        ("slide.agent.act/next-steps/input/deck.kslide", basic().save(None).expect("save")),
+        ("slide.agent.draft/closing-slide/input/deck.kslide", basic().save(None).expect("save")),
+        ("slide.agent.observe/echo-title/input/deck.kslide", basic().save(None).expect("save")),
+        ("slide.agent.recover/text-overflow/input/overflow.kslide", fixture("slide.text-overflow").save(None).expect("save")),
+        ("slide.agent.context/two-slides-one-run/input/deck.kslide", two_slides_one_run()),
+    ];
+    for (path, bytes) in &decks {
+        let mut opened = SlideDocument::open("deck.kslide", bytes).unwrap_or_else(|error| panic!("{path}: {error}"));
+        if path.starts_with("slide.agent.context/") {
+            for (index, body) in [(1, "First points"), (2, "More points")] {
+                let shapes = run(&mut opened, "slide.inspect", json!({ "index": index }))["shapes"].clone();
+                assert_eq!(shapes.as_array().expect("shapes").iter().map(id).collect::<Vec<_>>(), [261, 262], "{path}");
+                assert_eq!((shapes[0]["text"].as_str(), shapes[1]["text"].as_str()), (Some("Draft"), Some(body)), "{path}");
+            }
+        } else if path.starts_with("slide.agent.recover/") {
+            assert!(codes(&opened).iter().any(|code| code == "slide.text-overflow"), "{path}");
+        } else {
+            assert_eq!(codes(&opened), Vec::<String>::new(), "{path}");
+        }
+        if write {
+            std::fs::write(repo().join("cases").join(path), bytes).expect("case input");
+        }
+    }
+}
