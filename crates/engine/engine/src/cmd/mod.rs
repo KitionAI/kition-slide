@@ -249,37 +249,26 @@ pub(crate) fn ok() -> Result<Value> {
     Ok(Value::Null)
 }
 
-/// Parse a colour param: `"#RRGGBB"`, `"accent1"`…, or `{"scheme":"accent2","lumMod":75000}`.
-pub(crate) fn color_param(p: &Value, key: &str) -> Option<kition_slide_model::ColorRef> {
+/// Parse a colour param: `"#RRGGBB"`, `"accent1"`…, or a stored colour (`{"theme":"accent2","mods":[["lumMod",0.75]]}`).
+pub(crate) fn color_param(p: &Value, key: &str) -> Option<kition_slide_model::Color> {
     let v = p.get(key)?;
     color_value(v)
 }
 
-pub(crate) fn color_value(v: &Value) -> Option<kition_slide_model::ColorRef> {
-    use kition_slide_model::ColorRef;
+pub(crate) fn color_value(v: &Value) -> Option<kition_slide_model::Color> {
+    use kition_slide_model::Color;
     match v {
         Value::String(s) => {
-            if let Some(slot) = kition_slide_color::SchemeSlot::from_xml(s) {
-                return Some(ColorRef::scheme(slot));
+            if let Some(slot) = kition_slide_color::SchemeSlot::parse(s) {
+                return Some(Color::theme(slot));
             }
             if let Some(c) = kition_slide_color::Rgba::from_hex(s) {
-                return Some(ColorRef::rgb(c));
+                return Some(Color::from(c));
             }
-            kition_slide_color::preset(s).map(ColorRef::rgb)
+            kition_slide_color::preset(s).map(Color::from)
         }
-        Value::Object(o) => {
-            let mut c = if let Some(s) = o.get("scheme").and_then(Value::as_str) {
-                ColorRef::scheme(kition_slide_color::SchemeSlot::from_xml(s)?)
-            } else {
-                ColorRef::rgb(kition_slide_color::Rgba::from_hex(o.get("rgb").and_then(Value::as_str)?)?)
-            };
-            for (k, val) in o {
-                if let Some(t) = kition_slide_color::ColorTransform::from_xml(k, val.as_i64().and_then(|x| i32::try_from(x).ok())) {
-                    c.mods.push(t);
-                }
-            }
-            Some(c)
-        }
+        // A colour as it is stored (`{"rgb": "#C00000"}`, `{"theme": "accent1", "mods": [["lumMod", 0.75]]}`).
+        Value::Object(_) => serde_json::from_value(v.clone()).ok(),
         _ => None,
     }
 }

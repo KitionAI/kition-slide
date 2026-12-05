@@ -746,7 +746,7 @@ pub(crate) fn format_run(s: &mut Session, f: &(dyn Fn(&mut RunProps) + Send + Sy
                         bold: rp.bold,
                         italic: rp.italic,
                         color: match rp.fill {
-                            Some(kition_slide_model::Fill::Solid { color }) => Some(color),
+                            Some(kition_slide_model::Fill::Solid(color)) => Some(color),
                             _ => None,
                         },
                     };

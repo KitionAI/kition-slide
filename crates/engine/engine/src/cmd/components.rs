@@ -3,7 +3,7 @@ use kition_slide_color::SchemeSlot::{self, Accent1, Accent2, Accent3, Bg1, Bg2, 
 use kition_slide_geom::Xfrm;
 use kition_slide_model::resolve::Ctx;
 use kition_slide_model::text::{Align, Anchor, AutoFit, BodyProps, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, TextBody};
-use kition_slide_model::{ColorRef, Fill, Geom, LayoutId, LayoutType, Line, Shape, ShapeId, ShapeKind, SlideFile, Table};
+use kition_slide_model::{Color, Fill, Geom, LayoutId, LayoutType, Line, Shape, ShapeId, ShapeKind, SlideFile, Table};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -156,7 +156,7 @@ impl CardWrap {
 
 impl Canvas<'_> {
     fn panel_geometry(&self, width: f64, height: f64) -> Geom {
-        Geom::Preset { name: "roundRect".into(), adj: vec![100000. * self.radius * self.unit / height.min(width)] }
+        kition_slide_model::preset_with("roundRect", &[100000. * self.radius * self.unit / height.min(width)])
     }
 
     fn paragraph(&self, text: &str, size: f64, slot: SchemeSlot, bold: bool, gap: f64) -> Paragraph {
@@ -165,7 +165,7 @@ impl Canvas<'_> {
             size: Some(size * self.unit),
             bold: Some(bold),
             font: Some(if size >= 32. { fonts.major.latin.clone() } else { fonts.minor.latin.clone() }),
-            fill: Some(Fill::solid(ColorRef::scheme(slot))),
+            fill: Some(Fill::solid(Color::theme(slot))),
             ..Default::default()
         };
         Paragraph {
@@ -207,8 +207,8 @@ impl Canvas<'_> {
             name: name.into(),
             text: Some(body),
             text_box: !panel,
-            fill: Some(if panel { Fill::solid(ColorRef::scheme(Bg2)) } else { Fill::None }),
-            line: Some(if panel { Line::solid(ColorRef::scheme(Accent2), self.unit) } else { Line::none() }),
+            fill: Some(if panel { Fill::solid(Color::theme(Bg2)) } else { Fill::None }),
+            line: Some(if panel { Line::solid(Color::theme(Accent2), self.unit) } else { Line::none() }),
             ..Default::default()
         };
         let w = width * self.unit;
@@ -305,7 +305,7 @@ impl Canvas<'_> {
             Shape {
                 name: "Rule".into(),
                 decorative: true,
-                fill: Some(Fill::solid(ColorRef::scheme(slot))),
+                fill: Some(Fill::solid(Color::theme(slot))),
                 line: Some(Line::none()),
                 xfrm: Some(Xfrm::new(0., 0., w * self.unit, h * self.unit)),
                 ..Default::default()
@@ -319,12 +319,15 @@ impl Canvas<'_> {
         let g = self.shapes[b].xfrm.unwrap_or_default();
         let (x, y, w, h, start, end) =
             if vertical { (f.x + f.w / 2., f.y + f.h, 0., g.y - f.y - f.h, 2, 0) } else { (f.x + f.w, f.y + f.h / 2., g.x - f.x - f.w, 0., 3, 1) };
-        let mut line = Line::solid(ColorRef::scheme(Accent1), 1.8 * self.unit);
-        line.tail = Some(kition_slide_model::style::LineEnd { kind: "triangle".into(), w: "med".into(), len: "med".into() });
+        let mut line = Line::solid(Color::theme(Accent1), 1.8 * self.unit);
+        line.tail = Some(kition_slide_model::style::LineEnd { kind: kition_slide_model::style::LineEndKind::Triangle, ..Default::default() });
         self.place(
             Shape {
                 name: "Sequence".into(),
-                kind: ShapeKind::Connector { start: Some((self.shapes[a].id, start)), end: Some((self.shapes[b].id, end)) },
+                kind: ShapeKind::Connector {
+                    start: Some(kition_slide_model::Connection::new(self.shapes[a].id, start)),
+                    end: Some(kition_slide_model::Connection::new(self.shapes[b].id, end)),
+                },
                 geom: Geom::preset("straightConnector1"),
                 line: Some(line),
                 xfrm: Some(Xfrm::new(0., 0., w, h)),
@@ -477,8 +480,8 @@ impl Canvas<'_> {
                 let cell = &mut row.cells[c];
                 cell.text = cell_text.text.unwrap_or_default();
                 cell.margins = Some([12. * self.unit, 12. * self.unit, 10. * self.unit, 10. * self.unit]);
-                cell.fill = Some(Fill::solid(ColorRef::scheme(surface)));
-                cell.borders = std::array::from_fn(|_| Some(Line::solid(ColorRef::scheme(Accent2), 0.7 * self.unit)));
+                cell.fill = Some(Fill::solid(Color::theme(surface)));
+                cell.borders = std::array::from_fn(|_| Some(Line::solid(Color::theme(Accent2), 0.7 * self.unit)));
             }
         }
         let h = table.height();
@@ -889,7 +892,7 @@ mod tests {
         let shapes = compose(&mut doc, layout, &page, 0).unwrap();
         let head = shapes[0].xfrm.unwrap();
         for card in shapes.iter().filter(|s| s.name == "Item") {
-            assert!(matches!(card.fill, Some(Fill::Solid { .. })));
+            assert!(matches!(card.fill, Some(Fill::Solid(_))));
             let frame = card.xfrm.unwrap();
             let footer = shapes.iter().rfind(|s| s.name == "Rule").unwrap().xfrm.unwrap();
             assert!(((frame.y - head.y - head.h) - (footer.y - frame.y - frame.h)).abs() <= 3.1);

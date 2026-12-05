@@ -1,9 +1,9 @@
 //! Shape Format: position and size, rotation, flips, geometry, fill, outline, effects, styles,
 //! names and alt text.
 
-use kition_slide_color::{ColorTransform, Rgba, SchemeSlot};
-use kition_slide_model::style::{Dash, Glow, Gradient, GradientShape, GradientStop, LineEnd, PatternFill, PictureFill, Reflection, Shadow};
-use kition_slide_model::{ColorRef, Effects, Fill, Geom, Line, ShapeStyle};
+use kition_slide_color::{Rgba, SchemeSlot};
+use kition_slide_model::style::{Glow, Gradient, GradientPath, GradientStop, LineEnd, PatternFill, Reflection, Shadow};
+use kition_slide_model::{Color, Effects, Fill, Geom, Line, ShapeStyle};
 use serde_json::{Value, json};
 
 use super::*;
@@ -79,7 +79,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shape Effects",
             ["Shape Format", "Shape Styles"],
             None,
-            "{shadow?: none|outer|bottom|center|inner|perspective|{color, blur, dist, dir, inner?}, glow?: none|{color, radius}, softEdges?: pt, reflection?: none|tight|half|full, bevel?: none|circle|…, reset?, ids?}",
+            "{shadow?: none|outer|bottom|center|inner|perspective|{color, blur, distance, angle, inner?}, glow?: none|{color, size}|size, softEdges?: pt, reflection?: none|tight|half|full, bevel?: none|circle|…, reset?, ids?}",
             has_selection,
             effects
         ),
@@ -220,8 +220,8 @@ fn move_to_slide(s: &mut Session, p: &Value, to: &Value) -> Result<Value> {
             for shape in shapes {
                 shape.id = map.get(&shape.id).copied().unwrap_or(shape.id);
                 if let ShapeKind::Connector { start, end } = &mut shape.kind {
-                    for (id, _) in [start, end].into_iter().flatten() {
-                        *id = map.get(id).copied().unwrap_or(*id);
+                    for c in [start, end].into_iter().flatten() {
+                        c.shape = map.get(&c.shape).copied().unwrap_or(c.shape);
                     }
                 }
                 if let Some(children) = shape.children_mut() {
@@ -330,16 +330,7 @@ fn adjust(s: &mut Session, p: &Value) -> Result<Value> {
     let i = usize_param(p, "index").unwrap_or(0).min(16);
     let v = f64_param(p, "value").ok_or_else(|| bad("shape.adjust", "missing `value`"))?;
     edit_shapes(s, p, "shape.adjust", |sh| {
-        if let Geom::Preset { name, adj } = &mut sh.geom {
-            let defaults = kition_slide_geom::preset::info(name).map(|x| x.defaults).unwrap_or(&[]);
-            while adj.len() <= i {
-                let k = adj.len();
-                adj.push(defaults.get(k).copied().unwrap_or(0.0));
-            }
-            if let Some(slot) = adj.get_mut(i) {
-                *slot = v;
-            }
-        }
+        kition_slide_model::set_adjust(&mut sh.geom, i, v);
         Ok(())
     })
 }
@@ -379,17 +370,14 @@ pub(crate) fn gradient_param(v: &Value) -> Option<Gradient> {
         .unwrap_or([0.5, 0.5, 0.5, 0.5]);
     let mut stops = stops;
     stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
-    let path = |p: &str| GradientShape::Path { path: p.into(), focus };
-    let shape = match v.get("kind").and_then(Value::as_str) {
-        Some("radial" | "circle") => path("circle"),
-        Some("rectangular" | "rect") => path("rect"),
-        Some("path" | "shape") => path("shape"),
-        _ => GradientShape::Linear {
-            angle: v.get("angle").and_then(Value::as_f64).filter(|a| a.is_finite()).unwrap_or(90.0).rem_euclid(360.0),
-            scaled: false,
-        },
+    let path = |p: GradientPath| Gradient { focus, ..Gradient::along(stops.clone(), p) };
+    let g = match v.get("kind").and_then(Value::as_str) {
+        Some("radial" | "circle") => path(GradientPath::Circle),
+        Some("rectangular" | "rect") => path(GradientPath::Rect),
+        Some("path" | "shape") => path(GradientPath::Shape),
+        _ => Gradient::linear(stops.clone(), v.get("angle").and_then(Value::as_f64).filter(|a| a.is_finite()).unwrap_or(90.0).rem_euclid(360.0)),
     };
-    Some(Gradient { stops, shape, tile_rect: None, rotate_with_shape: v.get("rotateWithShape").and_then(Value::as_bool).unwrap_or(true) })
+    Some(Gradient { rotate_with_shape: v.get("rotateWithShape").and_then(Value::as_bool).unwrap_or(true), ..g })
 }
 
 fn fill(s: &mut Session, p: &Value) -> Result<Value> {
@@ -406,8 +394,8 @@ fn fill(s: &mut Session, p: &Value) -> Result<Value> {
     } else if let Some(pt) = p.get("pattern") {
         Some(Some(Fill::Pattern(PatternFill {
             preset: pt.get("preset").and_then(Value::as_str).unwrap_or("pct50").to_string(),
-            fg: pt.get("fg").and_then(color_value).unwrap_or(ColorRef::scheme(SchemeSlot::Accent1)),
-            bg: pt.get("bg").and_then(color_value).unwrap_or(ColorRef::scheme(SchemeSlot::Bg1)),
+            fg: pt.get("fg").and_then(color_value).unwrap_or(Color::theme(SchemeSlot::Accent1)),
+            bg: pt.get("bg").and_then(color_value).unwrap_or(Color::theme(SchemeSlot::Bg1)),
         })))
     } else if p.get("picture").is_some() {
         let picture = with_param(p, "data", p.get("picture").cloned().unwrap_or_default());
@@ -418,7 +406,7 @@ fn fill(s: &mut Session, p: &Value) -> Result<Value> {
         let (name, bytes) = super::insert::media_bytes(s, &picture, "shape.fill")?;
         let ct = super::insert::content_type(&name, &bytes);
         let media = s.edit(|doc, _| Ok(doc.add_media(&name, ct, bytes)))?;
-        Some(Some(Fill::Picture(PictureFill { media, ..Default::default() })))
+        Some(Some(Fill::Picture(Box::new(kition_slide_model::style::picture_fill(media)))))
     } else {
         None
     };
@@ -449,7 +437,7 @@ fn fill(s: &mut Session, p: &Value) -> Result<Value> {
                     ctx.as_ref().and_then(|c| {
                         let (f, ph) = kition_slide_model::resolve::fill(c, sh);
                         f.map(|f| match f {
-                            Fill::Solid { color } => Fill::solid(ColorRef::rgb(c.color(&color, ph))),
+                            Fill::Solid(color) => Fill::solid(Color::from(c.color(&color, ph))),
                             other => other,
                         })
                     }),
@@ -464,12 +452,12 @@ fn fill(s: &mut Session, p: &Value) -> Result<Value> {
             }
             if let Some(t) = transparency {
                 let base = sh.fill.clone().or_else(|| ctx_fill.iter().find(|(i, _)| *i == sh.id).and_then(|(_, f)| f.clone()));
-                if let Some(Fill::Solid { mut color }) = base {
-                    color.mods.retain(|m| !matches!(m, ColorTransform::Alpha(_)));
+                if let Some(Fill::Solid(mut color)) = base {
+                    color.alpha = None;
                     if t > 0.0 {
-                        color.mods.push(ColorTransform::Alpha(((1.0 - t.clamp(0.0, 1.0)) * 100_000.0).round() as i32));
+                        color = color.with_alpha(1.0 - t.clamp(0.0, 1.0));
                     }
-                    sh.fill = Some(Fill::Solid { color });
+                    sh.fill = Some(Fill::Solid(color));
                 }
             }
             Ok(())
@@ -478,7 +466,9 @@ fn fill(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn line_end(v: &str) -> Option<LineEnd> {
-    if v == "none" { None } else { Some(LineEnd { kind: v.to_string(), w: "med".into(), len: "med".into() }) }
+    kition_slide_model::style::line_end_kind(v)
+        .filter(|k| *k != kition_slide_model::style::LineEndKind::None)
+        .map(|kind| LineEnd { kind, ..Default::default() })
 }
 
 fn line(s: &mut Session, p: &Value) -> Result<Value> {
@@ -486,7 +476,9 @@ fn line(s: &mut Session, p: &Value) -> Result<Value> {
     let none = bool_or(p, "none", false);
     let color = color_param(p, "color");
     let width = f64_param(p, "width").map(|w| w.clamp(0.0, 1584.0));
-    let dash = str_param(p, "dash").map(|d| Dash::Preset { name: d.to_string() });
+    let dash = str_param(p, "dash")
+        .map(|d| kition_slide_model::style::dash(d).ok_or_else(|| bad("shape.line", format!("`{d}` is not a preset dash"))))
+        .transpose()?;
     let head = str_param(p, "head").map(line_end);
     let tail = str_param(p, "tail").map(line_end);
     let cap = str_param(p, "cap").map(|c| match c {
@@ -515,17 +507,17 @@ fn line(s: &mut Session, p: &Value) -> Result<Value> {
             if width.is_some() {
                 l.width = width;
                 if l.fill.is_none() || matches!(l.fill, Some(Fill::None)) && !none {
-                    l.fill = Some(Fill::solid(ColorRef::scheme(SchemeSlot::Tx1)));
+                    l.fill = Some(Fill::solid(Color::theme(SchemeSlot::Tx1)));
                 }
             }
             if dash.is_some() {
                 l.dash.clone_from(&dash);
             }
-            if let Some(h) = &head {
-                l.head.clone_from(h);
+            if let Some(h) = head {
+                l.head = h;
             }
-            if let Some(t) = &tail {
-                l.tail.clone_from(t);
+            if let Some(t) = tail {
+                l.tail = t;
             }
             if cap.is_some() {
                 l.cap = cap;
@@ -538,38 +530,40 @@ fn line(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-fn shadow_preset(v: &Value) -> Option<Option<Shadow>> {
-    let black = |a: i32| ColorRef::rgb(Rgba::BLACK).with(ColorTransform::Alpha(a));
-    let base = |inner: bool| Shadow {
-        color: black(40000),
+/// A shadow parameter: a preset name, or `{color, blur, distance, angle, inner?}` as a stored
+/// shadow writes them; with whether it is an inner shadow.
+fn shadow_preset(v: &Value) -> Option<Option<(Shadow, bool)>> {
+    let black = |a: f64| Color::from(Rgba::BLACK).with_alpha(a);
+    let base = Shadow {
         blur: 4.0,
-        dist: 3.0,
-        dir: 45.0,
-        inner,
-        sx: 1.0,
-        sy: 1.0,
-        kx: 0.0,
-        ky: 0.0,
-        align: "tl".into(),
+        distance: 3.0,
+        angle: 45.0,
+        align: Some(kition_slide_model::style::RectAlign::Tl),
         rotate_with_shape: false,
+        ..Shadow::new(black(0.4))
     };
     match v {
         Value::String(s) => Some(match s.as_str() {
             "none" => None,
-            "inner" => Some(base(true)),
-            "perspective" => Some(Shadow { sy: 0.23, kx: -1200000.0 / 60000.0, dir: 90.0, dist: 0.0, blur: 6.0, align: "bl".into(), ..base(false) }),
-            "bottom" => Some(Shadow { dir: 90.0, ..base(false) }),
-            "center" => Some(Shadow { dist: 0.0, blur: 8.0, ..base(false) }),
-            _ => Some(base(false)),
+            "inner" => Some((base, true)),
+            "perspective" => Some((
+                Shadow { sy: 0.23, kx: -20.0, angle: 90.0, distance: 0.0, blur: 6.0, align: Some(kition_slide_model::style::RectAlign::Bl), ..base },
+                false,
+            )),
+            "bottom" => Some((Shadow { angle: 90.0, ..base }, false)),
+            "center" => Some((Shadow { distance: 0.0, blur: 8.0, ..base }, false)),
+            _ => Some((base, false)),
         }),
-        Value::Object(o) => Some(Some(Shadow {
-            color: o.get("color").and_then(color_value).unwrap_or(black(40000)),
-            blur: o.get("blur").and_then(Value::as_f64).unwrap_or(4.0).clamp(0.0, 200.0),
-            dist: o.get("dist").and_then(Value::as_f64).unwrap_or(3.0).clamp(0.0, 200.0),
-            dir: o.get("dir").and_then(Value::as_f64).unwrap_or(45.0),
-            inner: o.get("inner").and_then(Value::as_bool).unwrap_or(false),
-            ..base(false)
-        })),
+        Value::Object(o) => Some(Some((
+            Shadow {
+                color: o.get("color").and_then(color_value).unwrap_or(black(0.4)),
+                blur: o.get("blur").and_then(Value::as_f64).unwrap_or(4.0).clamp(0.0, 200.0),
+                distance: o.get("distance").and_then(Value::as_f64).unwrap_or(3.0).clamp(0.0, 200.0),
+                angle: o.get("angle").and_then(Value::as_f64).unwrap_or(45.0),
+                ..base
+            },
+            o.get("inner").and_then(Value::as_bool).unwrap_or(false),
+        ))),
         _ => None,
     }
 }
@@ -579,21 +573,20 @@ fn effects(s: &mut Session, p: &Value) -> Result<Value> {
     let shadow = p.get("shadow").and_then(shadow_preset);
     let glow: Option<Option<Glow>> = p.get("glow").map(|g| match g {
         Value::Object(o) => Some(Glow {
-            color: o.get("color").and_then(color_value).unwrap_or(ColorRef::scheme(SchemeSlot::Accent1).with(ColorTransform::Alpha(40000))),
-            radius: o.get("radius").and_then(Value::as_f64).unwrap_or(8.0).clamp(0.0, 150.0),
+            color: o.get("color").and_then(color_value).unwrap_or(Color::theme(SchemeSlot::Accent1).with_alpha(0.4)),
+            size: o.get("size").and_then(Value::as_f64).unwrap_or(8.0).clamp(0.0, 150.0),
         }),
-        Value::Number(n) => Some(Glow {
-            color: ColorRef::scheme(SchemeSlot::Accent1).with(ColorTransform::Alpha(40000)),
-            radius: n.as_f64().unwrap_or(8.0).clamp(0.0, 150.0),
-        }),
+        Value::Number(n) => {
+            Some(Glow { color: Color::theme(SchemeSlot::Accent1).with_alpha(0.4), size: n.as_f64().unwrap_or(8.0).clamp(0.0, 150.0) })
+        }
         _ => None,
     });
     let soft = p.get("softEdges").map(|v| v.as_f64().filter(|x| *x > 0.0).map(|x| x.min(100.0)));
     let refl = str_param(p, "reflection").map(|r| match r {
         "none" => None,
-        "half" => Some(Reflection { blur: 0.5, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.55, dist: 4.0, sy: -1.0, ..Default::default() }),
-        "full" => Some(Reflection { blur: 0.5, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.9, dist: 4.0, sy: -1.0, ..Default::default() }),
-        _ => Some(Reflection { blur: 0.5, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.35, dist: 0.0, sy: -1.0, ..Default::default() }),
+        "half" => Some(Reflection { blur: 0.5, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.55, distance: 4.0, sy: -1.0, ..Default::default() }),
+        "full" => Some(Reflection { blur: 0.5, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.9, distance: 4.0, sy: -1.0, ..Default::default() }),
+        _ => Some(Reflection { blur: 0.5, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.35, distance: 0.0, sy: -1.0, ..Default::default() }),
     });
     let bevel = str_param(p, "bevel").map(|b| if b == "none" { None } else { Some(b.to_string()) });
     edit_shapes(s, p, "shape.effects", |sh| {
@@ -605,16 +598,16 @@ fn effects(s: &mut Session, p: &Value) -> Result<Value> {
             let e = sh.effects.get_or_insert_with(Effects::default);
             if let Some(sw) = &shadow {
                 match sw {
-                    Some(x) if x.inner => {
+                    Some((x, true)) => {
                         e.inner_shadow = Some(x.clone());
-                        e.outer_shadow = None;
+                        e.shadow = None;
                     }
-                    Some(x) => {
-                        e.outer_shadow = Some(x.clone());
+                    Some((x, false)) => {
+                        e.shadow = Some(x.clone());
                         e.inner_shadow = None;
                     }
                     None => {
-                        e.outer_shadow = None;
+                        e.shadow = None;
                         e.inner_shadow = None;
                     }
                 }
@@ -649,35 +642,38 @@ pub fn quick_style_for(index: usize) -> (ShapeStyle, Option<Fill>, Option<Line>)
     ];
     let slot = slots.get(index % 7).copied().unwrap_or(SchemeSlot::Accent1);
     let row = index / 7;
-    let mut st = ShapeStyle::accent(slot);
-    let c = ColorRef::scheme(slot);
+    let mut st = kition_slide_model::style::accent_style(slot);
+    let c = Color::theme(slot);
     match row {
         0 => {
             // Colored outline, light fill.
-            st.fill_ref = (1, ColorRef::scheme(SchemeSlot::Lt1));
-            st.line_ref = (2, c);
-            st.font_ref.1 = Some(ColorRef::scheme(SchemeSlot::Dk1));
+            st.fill_ref = kition_slide_model::style::StyleRef { idx: 1, color: Color::theme(SchemeSlot::Lt1) };
+            st.line_ref = kition_slide_model::style::StyleRef { idx: 2, color: c };
+            st.font_ref.color = Some(Color::theme(SchemeSlot::Dk1));
             (st, None, None)
         }
         1 => (st, None, None),
         2 => {
-            st.fill_ref = (1, c.clone().with(ColorTransform::LumMod(20000)).with(ColorTransform::LumOff(80000)));
-            st.line_ref = (0, c.clone());
-            st.font_ref.1 = Some(c.with(ColorTransform::LumMod(50000)));
+            st.fill_ref = kition_slide_model::style::StyleRef {
+                idx: 1,
+                color: c.clone().with(kition_slide_color::transform("lumMod", 0.2)).with(kition_slide_color::transform("lumOff", 0.8)),
+            };
+            st.line_ref = kition_slide_model::style::StyleRef { idx: 0, color: c.clone() };
+            st.font_ref.color = Some(c.with(kition_slide_color::transform("lumMod", 0.5)));
             (st, None, Some(Line::none()))
         }
         3 => {
-            st.fill_ref = (2, c);
+            st.fill_ref = kition_slide_model::style::StyleRef { idx: 2, color: c };
             (st, None, Some(Line::none()))
         }
         4 => {
-            st.fill_ref = (3, c.clone());
-            st.effect_ref = (3, c);
+            st.fill_ref = kition_slide_model::style::StyleRef { idx: 3, color: c.clone() };
+            st.effect_ref = kition_slide_model::style::StyleRef { idx: 3, color: c };
             (st, None, Some(Line::none()))
         }
         _ => {
-            st.fill_ref = (1, c.clone().with(ColorTransform::LumMod(75000)));
-            st.line_ref = (1, ColorRef::scheme(SchemeSlot::Lt1));
+            st.fill_ref = kition_slide_model::style::StyleRef { idx: 1, color: c.clone().with(kition_slide_color::transform("lumMod", 0.75)) };
+            st.line_ref = kition_slide_model::style::StyleRef { idx: 1, color: Color::theme(SchemeSlot::Lt1) };
             (st, None, None)
         }
     }
@@ -785,7 +781,7 @@ fn picture_adjust(s: &mut Session, p: &Value) -> Result<Value> {
                 a.grayscale = v;
             }
             if let Some(v) = f64_param(p, "transparency") {
-                fill.alpha = Some((1.0 - v).clamp(0.0, 1.0));
+                fill.adjust.alpha = (1.0 - v).clamp(0.0, 1.0);
             }
         }
         Ok(())
@@ -799,7 +795,6 @@ fn picture_reset(s: &mut Session, p: &Value) -> Result<Value> {
         if let kition_slide_model::ShapeKind::Picture { fill } = &mut sh.kind {
             fill.adjust = Default::default();
             fill.crop = [0.0; 4];
-            fill.alpha = None;
             sh.effects = None;
             sh.line = None;
         }
@@ -817,7 +812,7 @@ fn picture_change(s: &mut Session, p: &Value) -> Result<Value> {
     let media = s.edit(|doc, _| Ok(doc.add_media(&name, ct, bytes)))?;
     edit_shapes(s, p, "image.change", |sh| {
         if let kition_slide_model::ShapeKind::Picture { fill } = &mut sh.kind {
-            fill.media = media;
+            fill.media = media.key();
             fill.crop = [0.0; 4];
         }
         Ok(())
@@ -920,7 +915,10 @@ fn connect(s: &mut Session, p: &Value) -> Result<Value> {
         // The glue is set here; `Session::edit` reroutes the connector from its sites, so an
         // elbow from a top or bottom site leaves vertically.
         sh.xfrm = Some(crate::tools::line_xfrm(p0, p1, 0.0));
-        sh.kind = kition_slide_model::ShapeKind::Connector { start: Some((from, ia as u32)), end: Some((to, ib as u32)) };
+        sh.kind = kition_slide_model::ShapeKind::Connector {
+            start: Some(kition_slide_model::Connection::new(from, ia as u32)),
+            end: Some(kition_slide_model::Connection::new(to, ib as u32)),
+        };
         Ok(())
     })?;
     Ok(json!({"id": id.0, "fromSite": ia, "toSite": ib}))
@@ -990,13 +988,13 @@ fn freeform(s: &mut Session, p: &Value) -> Result<Value> {
         let n = list.len();
         let sh = kition_slide_model::find_shape_mut(list, id).ok_or_else(|| bad("shape.freeform", "insert failed"))?;
         sh.geom = Geom::Custom {
-            paths: vec![kition_slide_model::CustomPath {
+            paths: vec![kition_slide_model::CustomPath::with_fill_mode(
                 w,
                 h,
-                d: d.clone(),
-                fill: if closed { kition_slide_geom::preset::FillMode::Norm } else { kition_slide_geom::preset::FillMode::None },
-                stroke: true,
-            }],
+                &d,
+                if closed { kition_slide_geom::preset::FillMode::Norm } else { kition_slide_geom::preset::FillMode::None },
+                true,
+            )],
             source: None,
         };
         sh.xfrm = Some(kition_slide_geom::Xfrm::new(bb.x0, bb.y0, w, h));

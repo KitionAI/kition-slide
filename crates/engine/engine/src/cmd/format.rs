@@ -44,7 +44,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Font Color",
             ["Home", "Font"],
             None,
-            "{color: #RRGGBB | accent1..6 | tx1… | {scheme, lumMod…}}",
+            "{color: #RRGGBB | accent1..6 | tx1… | {rgb|theme, alpha?, mods?: [[name, amount]]}}",
             has_text_or_shapes,
             color
         ),
@@ -356,16 +356,15 @@ fn clear(s: &mut Session, _p: &Value) -> Result<Value> {
 fn text_shadow(s: &mut Session, p: &Value) -> Result<Value> {
     let v = on_param(p, Some(current_run(s).shadow.is_some()));
     let sh = kition_slide_model::style::Shadow {
-        color: kition_slide_model::ColorRef::rgb(kition_slide_color::Rgba::BLACK).with(kition_slide_color::ColorTransform::Alpha(43000)),
+        color: kition_slide_model::Color::from(kition_slide_color::Rgba::BLACK).with_alpha(0.43),
         blur: 3.0,
-        dist: 2.0,
-        dir: 45.0,
-        inner: false,
+        distance: 2.0,
+        angle: 45.0,
         sx: 1.0,
         sy: 1.0,
         kx: 0.0,
         ky: 0.0,
-        align: String::new(),
+        align: None,
         rotate_with_shape: false,
     };
     format_run(s, &move |r| r.shadow = if v { Some(sh.clone()) } else { None })

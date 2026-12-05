@@ -118,7 +118,7 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
     let moon = run(s, "shape.insert", json!({"preset": "moon", "rect": [820, 40, 80, 120]}))?;
     run(s, "shape.fill", json!({"id": last_id(&moon), "color": "accent6"}))?;
     run(s, "shape.line", json!({"id": last_id(&moon), "none": true}))?;
-    run(s, "shape.effects", json!({"id": last_id(&moon), "glow": {"color": "accent6", "radius": 10}}))?;
+    run(s, "shape.effects", json!({"id": last_id(&moon), "glow": {"color": "accent6", "size": 10}}))?;
     run(s, "transition.set", json!({"kind": "fade"}))?;
 
     run(s, "section.add", json!({"name": "Introduction", "at": 0}))?;

@@ -41,7 +41,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Properties",
             ["File"],
             None,
-            "{set?: {title?, subject?, author?, keywords?, comments?, category?, company?}} → {facts: [{label, value}], metadata}",
+            "{set?: {title?, subject?, author?, keywords?, description?, category?, company?}} → {facts: [{label, value}], metadata}",
             has_doc,
             properties
         ),
@@ -59,7 +59,7 @@ fn theme_named(name: &str) -> Option<kition_slide_model::Theme> {
 }
 
 fn new(s: &mut Session, p: &Value) -> Result<Value> {
-    let theme = str_param(p, "theme").and_then(theme_named).unwrap_or_default();
+    let theme = str_param(p, "theme").and_then(theme_named).unwrap_or_else(kition_slide_model::theme::default_theme);
     let size = p
         .get("size")
         .and_then(Value::as_array)
@@ -93,7 +93,7 @@ pub fn open_slide_file(name: &str, bytes: &[u8]) -> Result<SlideFile> {
     let lower = name.to_ascii_lowercase();
     if lower.ends_with(".txt") || lower.ends_with(".md") {
         let text = String::from_utf8_lossy(bytes);
-        let mut p = defaults::blank_slide_file(defaults::WIDE, Default::default(), false);
+        let mut p = defaults::blank_slide_file(defaults::WIDE, kition_slide_model::theme::default_theme(), false);
         kition_slide_format::outline_to_slides(&mut p, &text);
         if p.slides.is_empty() {
             p = defaults::new_slide_file(None);
@@ -667,7 +667,7 @@ fn close(s: &mut Session, _p: &Value) -> Result<Value> {
 }
 
 /// The metadata fields `file.properties` reads and sets.
-pub const METADATA: &[&str] = &["title", "subject", "author", "keywords", "comments", "category", "company"];
+pub const METADATA: &[&str] = &["title", "subject", "author", "keywords", "description", "category", "company"];
 
 /// A length in points as the facts show it: whole, else to one decimal.
 fn points(v: f64) -> String {
@@ -702,7 +702,7 @@ fn properties(s: &mut Session, p: &Value) -> Result<Value> {
                         "subject" => &mut pr.subject,
                         "author" => &mut pr.author,
                         "keywords" => &mut pr.keywords,
-                        "comments" => &mut pr.comments,
+                        "description" => &mut pr.description,
                         "category" => &mut pr.category,
                         _ => &mut pr.company,
                     };
@@ -731,7 +731,7 @@ fn properties(s: &mut Session, p: &Value) -> Result<Value> {
             "subject": pr.subject,
             "author": pr.author,
             "keywords": pr.keywords,
-            "comments": pr.comments,
+            "description": pr.description,
             "category": pr.category,
             "company": pr.company,
         }

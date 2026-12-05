@@ -620,8 +620,8 @@ fn drawing_a_line_between_shapes_glues_it() {
     let st = s.doc().unwrap();
     let line = st.shapes().iter().find(|x| x.is_line()).unwrap();
     match line.kind {
-        kition_slide_model::ShapeKind::Connector { start: Some((x, _)), end: Some((y, _)) } => {
-            assert_eq!((x.0 as u64, y.0 as u64), (a, b));
+        kition_slide_model::ShapeKind::Connector { start: Some(x), end: Some(y) } => {
+            assert_eq!((x.shape.0 as u64, y.shape.0 as u64), (a, b));
         }
         ref k => panic!("not glued: {k:?}"),
     }
@@ -1002,7 +1002,7 @@ fn borders_apply_to_edges_of_the_selection_and_round_trip_through_pptx() {
         })
         .unwrap();
     let red = |l: &Option<kition_slide_model::Line>| {
-        l.as_ref().is_some_and(|l| l.width == Some(3.0) && matches!(&l.fill, Some(kition_slide_model::Fill::Solid { .. })))
+        l.as_ref().is_some_and(|l| l.width == Some(3.0) && matches!(&l.fill, Some(kition_slide_model::Fill::Solid(_))))
     };
     let center = t.cell(1, 1).unwrap();
     assert!(center.borders.iter().all(red), "{:?}", center.borders);
@@ -1121,7 +1121,7 @@ fn render_current(s: &Session, scale: f64) -> kition_slide_render::Image {
 }
 
 #[test]
-fn a_glow_leaves_a_donuts_hole_empty_and_the_outer_shadow_shows() {
+fn a_glow_leaves_a_donuts_hole_empty_and_the_shadow_shows() {
     let mut s = session();
     s.execute("slide.layout", &json!({"layout": "blank"})).unwrap();
     // A glow rings a donut inside and out; its hole stays the background.
@@ -1311,7 +1311,7 @@ fn smart_art_takes_a_rect_draws_its_links_and_is_formatted_as_a_group() {
     s.execute("format.fontSize", &json!({"ids": [g], "size": 30})).unwrap();
     s.execute("format.color", &json!({"ids": [g], "color": "#FFEE00"})).unwrap();
     for c in group_shapes(&s, g).iter().filter(|c| !c.is_line()) {
-        assert_eq!(c.fill, Some(kition_slide_model::Fill::solid(kition_slide_model::ColorRef::rgb(kition_slide_color::Rgba::rgb(0x12, 0x34, 0x56)))));
+        assert_eq!(c.fill, Some(kition_slide_model::Fill::solid(kition_slide_model::Color::from(kition_slide_color::Rgba::rgb(0x12, 0x34, 0x56)))));
         let run = &c.text.as_ref().unwrap().paragraphs[0].runs[0].props;
         assert_eq!(run.size, Some(30.0), "{}", c.name);
         assert!(run.fill.is_some());
@@ -1502,10 +1502,10 @@ fn charts_refuse_unknown_types_and_draw_waterfall_funnel_treemap_and_combo() {
     let c = chart_of(&s, combo);
     assert_eq!(c.fmt.text.size, Some(16.0));
     assert_eq!(c.fmt.text.bold, Some(true));
-    assert_eq!(c.fmt.text.color, Some(kition_slide_model::ColorRef::rgb(kition_slide_color::Rgba::rgb(0xAA, 0, 0))));
+    assert_eq!(c.fmt.text.color, Some(kition_slide_model::Color::from(kition_slide_color::Rgba::rgb(0xAA, 0, 0))));
     assert_eq!(
         c.series[0].fill,
-        Some(kition_slide_model::Fill::solid(kition_slide_model::ColorRef::rgb(kition_slide_color::Rgba::rgb(0x11, 0x22, 0x33))))
+        Some(kition_slide_model::Fill::solid(kition_slide_model::Color::from(kition_slide_color::Rgba::rgb(0x11, 0x22, 0x33))))
     );
 }
 

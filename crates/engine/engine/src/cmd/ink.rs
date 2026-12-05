@@ -70,7 +70,7 @@ fn pen(s: &mut Session, p: &Value, mode: &str) -> Result<Value> {
     };
     if let Some(c) = str_param(p, "color") {
         let c = dm::Color::from_value(&json!(c)).ok_or_else(|| bad("ink.pen", "`color` is #RRGGBB"))?;
-        let dm::ColorBase::Rgb { rgb } = c.base else { return Err(bad("ink.pen", "`color` is #RRGGBB")) };
+        let dm::ColorBase::Rgb(rgb) = c.base else { return Err(bad("ink.pen", "`color` is #RRGGBB")) };
         color = Rgba::rgb(rgb.0, rgb.1, rgb.2);
     }
     if let Some(w) = f64_param(p, "width") {
@@ -150,7 +150,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     let mut strokes = Vec::with_capacity(parsed.len());
     for st in &parsed {
         let color = match st.color.as_ref().map(|c| &c.base) {
-            Some(dm::ColorBase::Rgb { rgb }) => Rgba::rgb(rgb.0, rgb.1, rgb.2),
+            Some(dm::ColorBase::Rgb(rgb)) => Rgba::rgb(rgb.0, rgb.1, rgb.2),
             Some(dm::ColorBase::Theme { .. }) => {
                 return Err(fail("drawing.ink", kition_office_core::ops::DrawingError::unsupported("color", "ink takes an RGB colour")));
             }

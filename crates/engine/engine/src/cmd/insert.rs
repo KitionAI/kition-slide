@@ -5,7 +5,7 @@ use kition_slide_geom::Xfrm;
 use kition_slide_model::chart::ChartType;
 use kition_slide_model::style::PictureFill;
 use kition_slide_model::text::{AutoFit, RunKind, TextBody};
-use kition_slide_model::{Chart, ColorRef, Fill, Geom, MediaClip, Shape, ShapeId, ShapeKind, ShapeStyle, Table};
+use kition_slide_model::{Chart, Color, Fill, Geom, MediaClip, Shape, ShapeId, ShapeKind, Table};
 use serde_json::{Value, json};
 
 use super::*;
@@ -152,8 +152,12 @@ fn insert_shape(s: &mut Session, p: &Value) -> Result<Value> {
     let adj: Vec<f64> = p.get("adj").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
     let mut shape = Shape {
         xfrm: Some(rect),
-        geom: Geom::Preset { name: info.name.into(), adj },
-        style: Some(if line_like { ShapeStyle::line(SchemeSlot::Accent1) } else { ShapeStyle::accent(SchemeSlot::Accent1) }),
+        geom: kition_slide_model::preset_with(info.name, &adj),
+        style: Some(if line_like {
+            kition_slide_model::style::line_style(SchemeSlot::Accent1)
+        } else {
+            kition_slide_model::style::accent_style(SchemeSlot::Accent1)
+        }),
         ..Default::default()
     };
     if let Some(fl) = p.get("flip").and_then(Value::as_str)
@@ -176,7 +180,7 @@ fn insert_shape(s: &mut Session, p: &Value) -> Result<Value> {
         shape.kind = if preset.contains("Connector") { ShapeKind::Connector { start: None, end: None } } else { ShapeKind::Shape };
         if preset == "straightConnector1" {
             shape.line = Some(kition_slide_model::Line {
-                tail: Some(kition_slide_model::style::LineEnd { kind: "triangle".into(), w: "med".into(), len: "med".into() }),
+                tail: Some(kition_slide_model::style::LineEnd { kind: kition_slide_model::style::LineEndKind::Triangle, ..Default::default() }),
                 ..Default::default()
             });
         }
@@ -360,7 +364,7 @@ fn picture(s: &mut Session, p: &Value) -> Result<Value> {
     let media = s.edit(|doc, _| Ok(doc.add_media(&name, ct, bytes)))?;
     let shape = Shape {
         xfrm: Some(rect),
-        kind: ShapeKind::Picture { fill: PictureFill { media, crop, ..Default::default() } },
+        kind: ShapeKind::Picture { fill: PictureFill { crop, ..kition_slide_model::style::picture_fill(media) } },
         descr: name.clone(),
         ..Default::default()
     };
@@ -589,14 +593,14 @@ fn art_text(s: &mut Session, p: &Value) -> Result<Value> {
             for r in &mut para.runs {
                 r.props.size = Some(54.0);
                 r.props.bold = Some(style % 2 == 1);
-                r.props.fill = Some(Fill::solid(ColorRef::scheme(match style % 4 {
+                r.props.fill = Some(Fill::solid(Color::theme(match style % 4 {
                     0 => SchemeSlot::Tx1,
                     1 => SchemeSlot::Accent1,
                     2 => SchemeSlot::Accent2,
                     _ => SchemeSlot::Accent4,
                 })));
                 if style % 3 == 2 {
-                    r.props.outline = Some(kition_slide_model::Line::solid(ColorRef::scheme(SchemeSlot::Bg1), 1.0));
+                    r.props.outline = Some(kition_slide_model::Line::solid(Color::theme(SchemeSlot::Bg1), 1.0));
                 }
             }
         }
@@ -676,7 +680,7 @@ fn action_button(s: &mut Session, p: &Value) -> Result<Value> {
     let shape = Shape {
         xfrm: Some(rect),
         geom: Geom::preset(preset),
-        style: Some(ShapeStyle::accent(SchemeSlot::Accent1)),
+        style: Some(kition_slide_model::style::accent_style(SchemeSlot::Accent1)),
         click: action.map(|a| Hyperlink { action: a, tooltip: String::new(), highlight_click: true }),
         ..Default::default()
     };
@@ -761,7 +765,7 @@ fn chart_options(s: &mut Session, p: &Value) -> Result<Value> {
         Some(name) => Some(palette(name).ok_or_else(|| bad("chart.options", format!("no colour palette `{name}`: {PALETTES}")))?),
         None => None,
     };
-    let colors: Option<Vec<ColorRef>> = match p.get("colors").filter(|v| !v.is_null()) {
+    let colors: Option<Vec<Color>> = match p.get("colors").filter(|v| !v.is_null()) {
         Some(v) => Some(
             v.as_array()
                 .ok_or_else(|| bad("chart.options", "`colors` is a list of colours, one per series (per point for a pie)"))?
@@ -929,7 +933,7 @@ fn smart_graphic(s: &mut Session, p: &Value) -> Result<Value> {
                 xfrm: Some(x),
                 geom: Geom::preset(&preset),
                 kind: ShapeKind::Connector { start: None, end: None },
-                style: Some(ShapeStyle::line(slot)),
+                style: Some(kition_slide_model::style::line_style(slot)),
                 line: Some(kition_slide_model::Line { width: Some(1.5), ..Default::default() }),
                 ..Default::default()
             }
@@ -937,8 +941,8 @@ fn smart_graphic(s: &mut Session, p: &Value) -> Result<Value> {
             Shape {
                 xfrm: Some(x),
                 geom: Geom::preset(&preset),
-                style: Some(ShapeStyle::accent(slot)),
-                fill: Some(Fill::solid(ColorRef::scheme(slot).with(kition_slide_color::ColorTransform::Tint(60000)))),
+                style: Some(kition_slide_model::style::accent_style(slot)),
+                fill: Some(Fill::solid(Color::theme(slot).with(kition_slide_color::transform("tint", 0.6)))),
                 line: Some(kition_slide_model::Line { fill: Some(Fill::None), ..Default::default() }),
                 ..Default::default()
             }
@@ -953,7 +957,7 @@ fn smart_graphic(s: &mut Session, p: &Value) -> Result<Value> {
         let mut sh = Shape {
             xfrm: Some(x),
             geom: Geom::preset(&preset),
-            style: Some(ShapeStyle::accent(slots.get(i % 6).copied().unwrap_or(SchemeSlot::Accent1))),
+            style: Some(kition_slide_model::style::accent_style(slots.get(i % 6).copied().unwrap_or(SchemeSlot::Accent1))),
             ..Default::default()
         };
         let mut body = TextBody::from_text(items.get(i).map(String::as_str).unwrap_or(""));

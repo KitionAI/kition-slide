@@ -976,7 +976,7 @@ impl Session {
                     for sh in list.iter_mut().filter(|s| moved.contains(&s.id)) {
                         if let ShapeKind::Connector { start, end } = &mut sh.kind {
                             for c in [start, end] {
-                                if c.is_some_and(|(to, _)| !moved.contains(&to)) {
+                                if c.is_some_and(|c| !moved.contains(&c.shape)) {
                                     *c = None;
                                 }
                             }
@@ -1081,18 +1081,9 @@ impl Session {
                 };
                 self.edit(|doc, sel| {
                     let list = crate::shapes_mut(doc, sel).ok_or_else(|| cmd::bad("adjust", "no slide"))?;
-                    if let Some(sh) = kition_slide_model::find_shape_mut(list, id)
-                        && let kition_slide_model::Geom::Preset { name, adj } = &mut sh.geom
-                    {
-                        let defaults = kition_slide_geom::preset::info(name).map(|x| x.defaults).unwrap_or(&[]);
+                    if let Some(sh) = kition_slide_model::find_shape_mut(list, id) {
                         for (i, v) in &vals {
-                            while adj.len() <= *i {
-                                let k = adj.len();
-                                adj.push(defaults.get(k).copied().unwrap_or(0.0));
-                            }
-                            if let Some(slot) = adj.get_mut(*i) {
-                                *slot = *v;
-                            }
+                            kition_slide_model::set_adjust(&mut sh.geom, *i, *v);
                         }
                     }
                     Ok(())

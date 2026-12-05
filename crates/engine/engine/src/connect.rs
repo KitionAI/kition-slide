@@ -89,7 +89,7 @@ pub fn reroute(doc: &mut SlideFile, sel: &Selection, before: &SlideFile) {
         if let Some(previous) = old.iter().find(|old| old.id == s.id)
             && previous.kind == s.kind
             && previous.xfrm == s.xfrm
-            && [start, end].into_iter().flatten().all(|(id, _)| match (old.iter().find(|s| s.id == *id), snapshot.iter().find(|s| s.id == *id)) {
+            && [start, end].into_iter().flatten().all(|c| match (old.iter().find(|s| s.id == c.shape), snapshot.iter().find(|s| s.id == c.shape)) {
                 (Some(a), Some(b)) => a.geom == b.geom && xfrm_of(before, sel, a) == xfrm_of(&view, sel, b),
                 (None, None) => true,
                 _ => false,
@@ -99,8 +99,8 @@ pub fn reroute(doc: &mut SlideFile, sel: &Selection, before: &SlideFile) {
         }
         let x = xfrm_of(&view, sel, s);
         let (mut p0, mut p1) = endpoints(&x);
-        let a = start.and_then(|(id, k)| site(id, k));
-        let b = end.and_then(|(id, k)| site(id, k));
+        let a = start.and_then(|c| site(c.shape, c.site));
+        let b = end.and_then(|c| site(c.shape, c.site));
         if let Some(q) = a {
             p0 = q;
         }
@@ -111,8 +111,8 @@ pub fn reroute(doc: &mut SlideFile, sel: &Selection, before: &SlideFile) {
         // Both glued ends on a top or bottom side: down (or up), across, down. A connector
         // between a top or bottom side and a left or right side keeps its across-first route
         // (a two-leg connector).
-        let side = |end: &Option<(ShapeId, u32)>, at: Option<Point>| match (end, at) {
-            (Some((id, k)), Some(_)) => Some(site_side_vertical(&view, sel, &snapshot, *id, *k)),
+        let side = |end: &Option<kition_slide_model::Connection>, at: Option<Point>| match (end, at) {
+            (Some(c), Some(_)) => Some(site_side_vertical(&view, sel, &snapshot, c.shape, c.site)),
             _ => None,
         };
         let vertical_first = elbow
@@ -210,6 +210,7 @@ pub fn set_glue(list: &mut [Shape], id: ShapeId, end: u8, to: Option<(ShapeId, u
         }
         s.kind = ShapeKind::Connector { start: None, end: None };
     }
+    let to = to.map(|(shape, site)| kition_slide_model::Connection::new(shape, site));
     if let ShapeKind::Connector { start, end: e } = &mut s.kind {
         if end == 0 {
             *start = to;

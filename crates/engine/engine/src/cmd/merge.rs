@@ -137,7 +137,8 @@ fn area_geom(area: &Area) -> Option<(Xfrm, Geom)> {
         }
         d += "Z ";
     }
-    let geom = Geom::Custom { paths: vec![CustomPath { w, h, d: d.trim_end().to_string(), ..Default::default() }], source: None };
+    let geom =
+        Geom::Custom { paths: vec![CustomPath::with_fill_mode(w, h, d.trim_end(), kition_slide_geom::preset::FillMode::Norm, true)], source: None };
     Some((Xfrm::new(b.x0, b.y0, w, h), geom))
 }
 

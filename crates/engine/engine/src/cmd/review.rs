@@ -594,7 +594,7 @@ fn accessibility(s: &mut Session, _p: &Value) -> Result<Value> {
         // Low-contrast text against the slide background.
         if let Some(ctx) = kition_slide_model::resolve::Ctx::for_slide(&st.doc, sl) {
             let bg = match kition_slide_model::resolve::background(&ctx, Some(sl)) {
-                (kition_slide_model::Fill::Solid { color }, ph) => Some(ctx.color(&color, ph)),
+                (kition_slide_model::Fill::Solid(color), ph) => Some(ctx.color(&color, ph)),
                 _ => None,
             };
             if let Some(bg) = bg {

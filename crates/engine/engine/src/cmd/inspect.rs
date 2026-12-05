@@ -9,7 +9,7 @@ use crate::{Result, Session};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!(query "file.inspect", "Inspect slide", [], None, "{} → slides with titles, layouts, shape counts; selection; size; theme", has_doc, document),
+        cmd!(query "file.inspect", "Inspect slide", [], None, "{} → slides with titles, layouts, shape counts; selection; size; properties; theme", has_doc, document),
         cmd!(query "slide.inspect", "Inspect Slide", [], None, "{index?, select?: bool (false: a person's read leaves the current slide; an agent's read always does)} → the slide's shapes with ids, kinds, boxes, text, fills, animations, transition, notes", has_doc, slide),
         cmd!(query "shape.inspect", "Inspect Shape", [], None, "{id} → full shape JSON plus its effective box", has_doc, shape),
         cmd!(query "command.list", "List Commands", [], None, "{filter?: substring} → [{id, label, params, enabled}]", always, commands),
@@ -34,6 +34,8 @@ fn document(s: &mut Session, _p: &Value) -> Result<Value> {
         "path": st.path,
         "dirty": st.is_dirty(),
         "slideSize": [d.slide_size.width, d.slide_size.height],
+        // The document properties as the file stores them (`KitCommon` CM-P2).
+        "properties": serde_json::to_value(&d.props).unwrap_or_default(),
         "slides": slides,
         "sections": d.sections.iter().map(|x| json!({"name": x.name, "slides": x.slides.len()})).collect::<Vec<_>>(),
         "theme": m.map(|m| m.theme.name.clone()),
@@ -58,9 +60,9 @@ fn summary_at(ctx: Option<&Ctx>, sh: &Shape, x: kition_slide_geom::Xfrm, depth: 
     let fill = ctx.map(|c| {
         let (f, ph) = resolve::fill(c, sh);
         match f {
-            Some(kition_slide_model::Fill::Solid { color }) => json!(format!("#{}", c.color(&color, ph).hex())),
+            Some(kition_slide_model::Fill::Solid(color)) => json!(format!("#{}", c.color(&color, ph).hex())),
             Some(kition_slide_model::Fill::None) | None => json!("none"),
-            Some(other) => json!(serde_json::to_value(&other).ok().and_then(|v| v.get("kind").cloned()).unwrap_or_default()),
+            Some(other) => json!(kition_slide_model::style::fill_kind(&other)),
         }
     });
     let mut v = json!({
@@ -167,8 +169,8 @@ fn slide(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     let bg = ctx.as_ref().map(|c| match resolve::background(c, Some(sl)) {
-        (kition_slide_model::Fill::Solid { color }, ph) => json!(format!("#{}", c.color(&color, ph).hex())),
-        (f, _) => serde_json::to_value(&f).ok().and_then(|v| v.get("kind").cloned()).unwrap_or_default(),
+        (kition_slide_model::Fill::Solid(color), ph) => json!(format!("#{}", c.color(&color, ph).hex())),
+        (f, _) => json!(kition_slide_model::style::fill_kind(&f)),
     });
     Ok(json!({
         "index": i,

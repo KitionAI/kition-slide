@@ -266,9 +266,9 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
         // A shape looks as `shape.insert` makes it: the theme's accent style, text centred.
         let line_like = matches!(&o.geometry, dm::Geometry::Preset { preset, .. } if kition_slide_geom::preset::is_line_like(preset));
         shape.style = Some(if line_like {
-            kition_slide_model::ShapeStyle::line(SchemeSlot::Accent1)
+            kition_slide_model::style::line_style(SchemeSlot::Accent1)
         } else {
-            kition_slide_model::ShapeStyle::accent(SchemeSlot::Accent1)
+            kition_slide_model::style::accent_style(SchemeSlot::Accent1)
         });
         if !line_like {
             let mut body = TextBody { paragraphs: vec![], ..Default::default() };
@@ -326,10 +326,10 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
         if after.connection == before.connection {
             continue;
         }
-        let end = |e: &Option<kition_office_core::connect::End>| -> Result<Option<(ShapeId, u32)>> {
+        let end = |e: &Option<kition_office_core::connect::End>| -> Result<Option<kition_slide_model::Connection>> {
             let Some(e) = e else { return Ok(None) };
             let local = local_id(st, &e.id).filter(|l| l != id).ok_or_else(|| fail(cmd, DrawingError::not_found(&e.id)))?;
-            Ok(Some((local, u32::try_from(e.site).unwrap_or(0))))
+            Ok(Some(kition_slide_model::Connection::new(local, u32::try_from(e.site).unwrap_or(0))))
         };
         let c = after.connection.clone().unwrap_or_default();
         ends.push((*id, end(&c.start)?, end(&c.end)?));
@@ -552,17 +552,17 @@ pub fn to_drawing(st: &crate::DocState, sh: &Shape) -> DrawingObject {
         chart,
         frame: slide_frame(st, sh),
         placement: dm::Placement::default(),
-        geometry: geometry_of(&sh.geom),
-        fill: sh.fill.as_ref().map(fill_of),
-        stroke: sh.line.as_ref().map(stroke_of),
+        geometry: dm::Geometry::from(&sh.geom),
+        fill: sh.fill.as_ref().and_then(|f| dm::Fill::try_from(f).ok()),
+        stroke: sh.line.as_ref().and_then(stroke_of),
         text: sh.text.as_ref().map(text_of),
         ink: None,
         members: None,
         effects: effects_of(sh),
         connection: match &sh.kind {
             ShapeKind::Connector { start, end } => Some(kition_office_core::connect::Connection {
-                start: start.map(|(id, site)| kition_office_core::connect::End { id: object_id(st, id), site: site as usize }),
-                end: end.map(|(id, site)| kition_office_core::connect::End { id: object_id(st, id), site: site as usize }),
+                start: start.map(|c| kition_office_core::connect::End { id: object_id(st, c.shape), site: c.site as usize }),
+                end: end.map(|c| kition_office_core::connect::End { id: object_id(st, c.shape), site: c.site as usize }),
             }),
             _ => None,
         },
@@ -571,12 +571,14 @@ pub fn to_drawing(st: &crate::DocState, sh: &Shape) -> DrawingObject {
 
 /// A shape's own shadow and glow (DR24); those its style gives it are not its own.
 fn effects_of(sh: &Shape) -> Option<dm::Effects> {
-    let e = sh.effects.as_ref()?;
-    let out = dm::Effects {
-        shadow: e.outer_shadow.as_ref().map(|s| dm::Shadow { color: color_of(&s.color), blur: s.blur, distance: s.dist, angle: s.dir }),
-        glow: e.glow.as_ref().map(|g| dm::Glow { color: color_of(&g.color), size: g.radius }),
-    };
+    let out = dm::Effects::try_from(sh.effects.as_ref()?).ok()?;
     (!out.is_empty()).then_some(out)
+}
+
+/// A described value the stored form has no word for (an unknown theme slot, a dash that is not
+/// a preset) is refused as invalid.
+fn invalid(e: kition_office_core::stored::ConvertError) -> DrawingError {
+    DrawingError::invalid(e.to_string())
 }
 
 /// Writes the members that differ between `before` and `after` into `sh`.
@@ -607,66 +609,29 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
         }
     }
     if after.geometry != before.geometry {
-        sh.geom = match &after.geometry {
-            dm::Geometry::Preset { preset, .. } => Geom::Preset { name: preset.clone(), adj: after.geometry.adjust_values() },
-            dm::Geometry::Custom { paths } => Geom::Custom {
-                paths: paths
-                    .iter()
-                    .map(|p| kition_slide_model::CustomPath {
-                        w: p.w,
-                        h: p.h,
-                        d: p.d.clone(),
-                        fill: if p.filled { kition_slide_geom::preset::FillMode::Norm } else { kition_slide_geom::preset::FillMode::None },
-                        stroke: p.stroked,
-                    })
-                    .collect(),
-                source: None,
-            },
-        };
+        sh.geom = Geom::from(&after.geometry);
     }
     if after.effects != before.effects {
         let (shadow, glow) = after.effects.as_ref().map_or((None, None), |e| (e.shadow.clone(), e.glow.clone()));
         // Kept even when emptied: it overrides a shadow the shape's style would give it.
         let e = sh.effects.get_or_insert_with(Default::default);
-        e.outer_shadow = shadow
+        e.shadow = shadow
             .map(|s| {
-                Ok(kition_slide_model::style::Shadow {
-                    color: color_ref(&s.color)?,
-                    blur: s.blur,
-                    dist: s.distance,
-                    dir: s.angle,
-                    inner: false,
-                    sx: 1.0,
-                    sy: 1.0,
-                    kx: 0.0,
-                    ky: 0.0,
-                    align: "ctr".into(),
+                let stored = kition_slide_model::style::Shadow::try_from(&s).map_err(invalid)?;
+                Ok::<_, DrawingError>(kition_slide_model::style::Shadow {
+                    align: Some(kition_slide_model::style::RectAlign::Ctr),
                     rotate_with_shape: false,
+                    ..stored
                 })
             })
             .transpose()?;
-        e.glow = glow.map(|g| Ok::<_, DrawingError>(kition_slide_model::style::Glow { color: color_ref(&g.color)?, radius: g.size })).transpose()?;
+        e.glow = glow.map(|g| kition_slide_model::style::Glow::try_from(&g).map_err(invalid)).transpose()?;
     }
     if after.fill != before.fill {
         sh.fill = match &after.fill {
             None => None,
-            Some(dm::Fill::None) => Some(Fill::None),
-            Some(dm::Fill::Solid(c)) => Some(Fill::solid(color_ref(c)?)),
-            Some(dm::Fill::Gradient(g)) => Some(Fill::Gradient(kition_slide_model::style::Gradient {
-                stops: g
-                    .stops
-                    .iter()
-                    .map(|st| Ok(kition_slide_model::style::GradientStop { pos: st.pos, color: color_ref(&st.color)? }))
-                    .collect::<std::result::Result<Vec<_>, DrawingError>>()?,
-                shape: match &g.path {
-                    // From the centre: the fill-to rect a point in the middle.
-                    Some(path) => kition_slide_model::style::GradientShape::Path { path: path.clone(), focus: [0.5, 0.5, 0.5, 0.5] },
-                    None => kition_slide_model::style::GradientShape::Linear { angle: g.angle, scaled: false },
-                },
-                tile_rect: None,
-                rotate_with_shape: true,
-            })),
             Some(dm::Fill::Other(kind)) => return Err(DrawingError::unsupported("fill", format!("a {kind} fill is set in the Format pane"))),
+            Some(f) => Some(Fill::try_from(f).map_err(invalid)?),
         };
     }
     if after.stroke != before.stroke
@@ -677,7 +642,7 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
             line.fill = Some(Fill::None);
         } else {
             if let Some(c) = &stroke.color {
-                line.fill = Some(Fill::solid(color_ref(c)?));
+                line.fill = Some(Fill::solid(kition_slide_model::Color::try_from(c).map_err(invalid)?));
             } else if matches!(line.fill, Some(Fill::None)) {
                 line.fill = None;
             }
@@ -685,7 +650,9 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
                 line.width = stroke.width;
             }
             if let Some(d) = &stroke.dash {
-                line.dash = Some(kition_slide_model::style::Dash::Preset { name: d.clone() });
+                let preset =
+                    kition_slide_model::style::DashPreset::parse(d).ok_or_else(|| DrawingError::invalid(format!("`{d}` is not a preset dash")))?;
+                line.dash = Some(kition_slide_model::style::Dash::Preset(preset));
             }
         }
     }
@@ -697,71 +664,15 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
     Ok(())
 }
 
-fn geometry_of(g: &Geom) -> dm::Geometry {
-    match g {
-        Geom::Preset { name, adj } => {
-            let one = kition_slide_geom::preset::info(name).is_none_or(|i| i.defaults.len() <= 1);
-            let adjust = adj
-                .iter()
-                .enumerate()
-                .filter(|(_, v)| v.is_finite())
-                .map(|(i, v)| (if one && i == 0 { "adj".to_string() } else { format!("adj{}", i + 1) }, *v))
-                .collect();
-            dm::Geometry::Preset { preset: name.clone(), adjust }
-        }
-        Geom::Custom { paths, .. } => dm::Geometry::Custom {
-            paths: paths
-                .iter()
-                .map(|p| dm::CustomPath {
-                    w: p.w,
-                    h: p.h,
-                    d: p.d.clone(),
-                    filled: p.fill != kition_slide_geom::preset::FillMode::None,
-                    stroked: p.stroke,
-                })
-                .collect(),
-        },
+/// A line as `drawing.describe` gives it: the shared description, with no width or dash for a
+/// line that is not drawn.
+fn stroke_of(l: &Line) -> Option<dm::Stroke> {
+    let mut s = dm::Stroke::try_from(l).ok()?;
+    if s.none {
+        s.width = None;
+        s.dash = None;
     }
-}
-
-use kition_slide_model::chart_spec::{color_of, color_ref};
-
-fn fill_of(f: &Fill) -> dm::Fill {
-    match f {
-        Fill::None => dm::Fill::None,
-        Fill::Solid { color } => dm::Fill::Solid(color_of(color)),
-        Fill::Gradient(g) => dm::Fill::Gradient(dm::Gradient {
-            stops: g.stops.iter().map(|st| dm::GradientStop { pos: st.pos, color: color_of(&st.color) }).collect(),
-            angle: match &g.shape {
-                kition_slide_model::style::GradientShape::Linear { angle, .. } => *angle,
-                kition_slide_model::style::GradientShape::Path { .. } => 0.0,
-            },
-            path: match &g.shape {
-                kition_slide_model::style::GradientShape::Path { path, .. } => Some(path.clone()),
-                kition_slide_model::style::GradientShape::Linear { .. } => None,
-            },
-        }),
-        Fill::Picture(_) => dm::Fill::Other("picture".into()),
-        Fill::Pattern(_) => dm::Fill::Other("pattern".into()),
-        Fill::Group => dm::Fill::Other("group".into()),
-        Fill::Background => dm::Fill::Other("background".into()),
-    }
-}
-
-fn stroke_of(l: &Line) -> dm::Stroke {
-    let none = matches!(l.fill, Some(Fill::None));
-    dm::Stroke {
-        none,
-        color: match &l.fill {
-            Some(Fill::Solid { color }) => Some(color_of(color)),
-            _ => None,
-        },
-        width: if none { None } else { l.width },
-        dash: match &l.dash {
-            Some(kition_slide_model::style::Dash::Preset { name }) if !none => Some(name.clone()),
-            _ => None,
-        },
-    }
+    Some(s)
 }
 
 fn text_of(t: &TextBody) -> dm::TextBody {
@@ -788,7 +699,7 @@ fn text_of(t: &TextBody) -> dm::TextBody {
                         italic: r.props.italic,
                         underline: r.props.underline.as_deref().map(|u| u != "none"),
                         color: match &r.props.fill {
-                            Some(Fill::Solid { color }) => Some(color_of(color)),
+                            Some(Fill::Solid(color)) => dm::Color::try_from(color).ok(),
                             _ => None,
                         },
                     })
@@ -807,7 +718,11 @@ fn text_of(t: &TextBody) -> dm::TextBody {
             Some(AutoFit::Shape) => dm::Autofit::Resize,
             _ => dm::Autofit::None,
         },
-        warp: b.warp.as_ref().filter(|p| *p != "textPlain").map(|p| dm::Warp { preset: p.clone(), adjust: b.warp_adjust.iter().cloned().collect() }),
+        warp: b
+            .warp
+            .as_ref()
+            .filter(|p| *p != "textPlain")
+            .map(|p| dm::Warp { preset: p.clone(), adjust: b.warp_adjust.iter().map(|(k, v)| (k.clone(), *v)).collect() }),
     }
 }
 
@@ -879,7 +794,7 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
                     props.underline = Some(if u { "sng" } else { "none" }.into());
                 }
                 if let Some(c) = &r.color {
-                    props.fill = Some(Fill::solid(color_ref(c)?));
+                    props.fill = Some(Fill::solid(kition_slide_model::Color::try_from(c).map_err(invalid)?));
                 }
                 para.runs.push(Run::with(r.text.clone(), props));
             }
@@ -1474,7 +1389,10 @@ mod tests {
         );
         // Adjust values are kept and saved.
         s.execute("drawing.text", &json!({ "id": id, "warp": { "preset": "textWave1", "adjust": { "adj1": 20000 } } })).unwrap();
-        assert_eq!(s.doc().unwrap().shape(sid(&s, &id)).unwrap().text.as_ref().unwrap().body.warp_adjust, vec![("adj1".to_string(), 20000.0)]);
+        assert_eq!(
+            s.doc().unwrap().shape(sid(&s, &id)).unwrap().text.as_ref().unwrap().body.warp_adjust,
+            std::collections::BTreeMap::from([("adj1".to_string(), 20000.0)])
+        );
         // It survives saving and reopening.
         let bytes = file::save_bytes(&s.doc().unwrap().doc, "pptx").unwrap();
         let mut back = Session::new();

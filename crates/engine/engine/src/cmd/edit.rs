@@ -104,7 +104,7 @@ fn slides_scope(s: &Session, p: &Value) -> bool {
 fn media_of_shapes(shapes: &[Shape], out: &mut Vec<MediaId>) {
     kition_slide_model::walk(shapes, &mut |s, _| {
         match &s.kind {
-            kition_slide_model::ShapeKind::Picture { fill } => out.push(fill.media),
+            kition_slide_model::ShapeKind::Picture { fill } => out.push(kition_slide_model::style::picture_media(fill)),
             kition_slide_model::ShapeKind::Media(m) => {
                 out.push(m.media);
                 if let Some(p) = m.poster {
@@ -114,7 +114,7 @@ fn media_of_shapes(shapes: &[Shape], out: &mut Vec<MediaId>) {
             _ => {}
         }
         if let Some(kition_slide_model::Fill::Picture(pf)) = &s.fill {
-            out.push(pf.media);
+            out.push(kition_slide_model::style::picture_media(pf));
         }
     });
 }
@@ -227,8 +227,8 @@ pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]
         }
         for shape in shapes {
             if let kition_slide_model::ShapeKind::Connector { start, end } = &mut shape.kind {
-                for (id, _) in [start, end].into_iter().flatten() {
-                    *id = map.get(id).copied().unwrap_or(*id);
+                for c in [start, end].into_iter().flatten() {
+                    c.shape = map.get(&c.shape).copied().unwrap_or(c.shape);
                 }
             }
             if let Some(children) = shape.children_mut() {

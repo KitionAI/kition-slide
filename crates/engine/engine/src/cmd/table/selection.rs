@@ -170,7 +170,7 @@ fn border_change(p: &Value, edges: &str, cmd: &str) -> Result<(BorderEdges, Line
     }
     let color = match p.get("color") {
         Some(_) => color_param(p, "color").ok_or_else(|| bad(cmd, "invalid color"))?,
-        None => kition_slide_model::ColorRef::scheme(kition_slide_color::SchemeSlot::Tx1),
+        None => kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Tx1),
     };
     let width = match p.get("width") {
         Some(w) => w.as_f64().filter(|w| w.is_finite() && (0.25..=24.0).contains(w)).ok_or_else(|| bad(cmd, "width must be 0.25–24 pt"))?,

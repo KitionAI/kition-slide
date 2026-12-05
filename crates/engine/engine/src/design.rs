@@ -84,7 +84,7 @@ fn fill_color(ctx: &Ctx, shape: &Shape) -> Option<[u8; 3]> {
         Some([avg(|c| c.r), avg(|c| c.g), avg(|c| c.b)])
     };
     match fill? {
-        Fill::Solid { color } => mean(vec![ctx.color(&color, ph)]),
+        Fill::Solid(color) => mean(vec![ctx.color(&color, ph)]),
         Fill::Gradient(g) => mean(g.stops.iter().map(|stop| ctx.color(&stop.color, ph)).collect()),
         Fill::Pattern(pattern) => mean(vec![ctx.color(&pattern.fg, ph), ctx.color(&pattern.bg, ph)]),
         _ => None,
@@ -229,7 +229,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
         ));
     }
     let (background, solid) = match resolve::background(&ctx, Some(slide)) {
-        (Fill::Solid { color }, ph) => (Some(ctx.color(&color, ph)), true),
+        (Fill::Solid(color), ph) => (Some(ctx.color(&color, ph)), true),
         _ => (None, false),
     };
     if solid && accents == 0 {

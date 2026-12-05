@@ -156,7 +156,7 @@ fn gif_play(s: &mut Session, p: &Value) -> Result<Value> {
     let st = s.doc()?;
     let is_gif = |id: ShapeId| {
         let Some(ShapeKind::Picture { fill }) = st.shape(id).map(|sh| &sh.kind) else { return false };
-        st.doc.media(fill.media).and_then(|m| crate::render::gif_frame(&m.data, &fill.adjust, 0.0)).is_some()
+        st.doc.media(kition_slide_model::style::picture_media(fill)).and_then(|m| crate::render::gif_frame(&m.data, &fill.adjust, 0.0)).is_some()
     };
     let ids = targets(s, p)?;
     let id = match ids.iter().copied().find(|id| is_gif(*id)) {
