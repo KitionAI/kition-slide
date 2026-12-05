@@ -25,7 +25,7 @@ fn a_media_item_that_only_matches_now_is_absent_from_the_historical_match_set() 
     let asked = CoveredAsk {
         id: json!(media),
         before: serde_json::from_value(
-            json!({"blob":{"hash":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "mime":"application/octet-stream", "size":0}}),
+            json!({"blob":{"asset":"kition-asset:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "mime":"application/octet-stream", "size":0}}),
         )
         .unwrap(),
         ..Default::default()

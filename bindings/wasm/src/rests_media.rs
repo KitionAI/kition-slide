@@ -42,14 +42,10 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, under: &mu
     Ok(())
 }
 
-/// Whether `desired` are the bytes a media item's `blob` named: its hash decides (an asset
-/// reference, `kition-asset:<sha256>`, or a basis value's `{hash}`). No hash cannot establish a
-/// match either way.
+/// Whether `desired` are the bytes a media item's `blob` named: its hash decides (the asset
+/// reference's `asset`, `kition-asset:<sha256>`). No hash cannot establish a match either way.
 fn matched(blob: &Value, desired: &[u8]) -> Option<bool> {
-    let hash = match blob {
-        Value::String(reference) => kdm_model::asset::asset_hash_of(reference)?,
-        _ => blob.get("hash")?.as_str()?,
-    };
+    let hash = kdm_model::asset::asset_hash_of(blob.get("asset")?.as_str()?)?;
     Some(kition_kit::session::sha256_hex(desired) == hash)
 }
 

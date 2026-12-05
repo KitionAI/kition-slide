@@ -277,7 +277,7 @@ async fn text_box_insert_holds_the_theme_fonts() {
             if related {
                 theme.fonts.minor.latin = "Courier New".into();
             } else {
-                theme.colors.colors[4] = theme.colors.colors[5];
+                theme.colors.accent1 = theme.colors.accent2;
             }
         });
         let mut step = json!({"command": "textBox.insert", "params": {"rect": [10, 10, 200, 40], "text": "Hi"}});
@@ -330,7 +330,7 @@ async fn picture_insert_holds_the_media_it_reuses() {
             if related {
                 let pic = named(&deck.slides[1].shapes, "Pic").unwrap();
                 let ShapeKind::Picture { fill } = &pic.kind else { panic!("not a picture") };
-                let media = fill.media;
+                let media = kition_slide_model::style::picture_media(fill);
                 let item = deck.media.iter_mut().find(|item| item.id == media).unwrap();
                 let other = include_bytes!("../../../crates/media/media/tests/fixtures/clip-h264.mp4");
                 item.data = Arc::new(other.to_vec());
@@ -345,7 +345,9 @@ async fn picture_insert_holds_the_media_it_reuses() {
                 .slides
                 .iter()
                 .flat_map(|slide| slide.shapes.iter())
-                .filter_map(|shape| if let ShapeKind::Picture { fill } = &shape.kind { Some(fill.media) } else { None })
+                .filter_map(
+                    |shape| if let ShapeKind::Picture { fill } = &shape.kind { Some(kition_slide_model::style::picture_media(fill)) } else { None },
+                )
                 .collect();
             assert_eq!(pictures.len(), 2);
             assert_eq!(pictures[0], pictures[1], "the new picture reuses the media");
@@ -355,7 +357,7 @@ async fn picture_insert_holds_the_media_it_reuses() {
     }
 }
 
-// LESS: the named target's field the write replaces whole (a video's clip, `look.kind`).
+// LESS: the named target's field the write replaces whole (a video's clip, `look.clip`).
 #[tokio::test(flavor = "multi_thread")]
 async fn poster_frame_holds_the_whole_clip() {
     for related in [true, false] {

@@ -208,7 +208,7 @@ fn poster_frame(doc: &SlideDocument, scope: &Scope<'_>, holds: &mut Holds, param
     let Some((shape, addressed)) = target else { return };
     let ShapeKind::Media(clip) = &shape.kind else { return };
     let Some(object) = scope.public(shape) else { return };
-    holds.read(&object, &["look.kind", "media"]);
+    holds.read(&object, &["look.clip", "media"]);
     if addressed {
         holds.at(&object, "address");
     }

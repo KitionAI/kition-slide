@@ -9,11 +9,11 @@ use pinned as _;
 // - edit_shapes (cmd/mod.rs): `ids`/`id` else the selection, local numbers in the current tree;
 //   a target without its own `xfrm` (the placeholders `$Title`, `$Body`) gets the box it inherits
 //   from its layout placeholder (matched by `look.ph`) written into `xfrm`; a group member's box
-//   goes through its group's `xfrm` and child space (`look.kind`).
+//   goes through its group's `xfrm` and child space (`look.child`).
 // - Session::edit: groups whose members' boxes changed are refit to their members' union (reads
 //   every member's `xfrm`, writes the group's `xfrm` and child space); connectors glued to a shape
 //   whose box or geometry changed are rerouted from both ends' sites (reads the connector's
-//   `look.kind` (glue), `look.geom` (elbow or not), `xfrm`, the ends' `look.geom` and `xfrm`;
+//   `look.start` and `look.end` (glue), `look.geom` (elbow or not), `xfrm`, the ends' `look.geom` and `xfrm`;
 //   rewrites the connector's `xfrm`, drops glue to a shape that is gone); shrink-to-fit bodies whose
 //   box, geometry or text changed are refit (reads the layout and master placeholders' body and
 //   list styles, the master's list styles and theme fonts, the deck's default text style; writes
@@ -81,7 +81,7 @@ pub const ROWS: &[Rest] = &[
         "image.insert",
         r##"{"name": "b.png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNgYPgPRAAFAgH/wSuWnwAAAABJRU5ErkJggg=="}"##,
         "part,selection",
-        &[("$Body", "body,kind,look.descr,look.kind,look.ph,media,xfrm", "-")],
+        &[("$Body", "body,kind,look.descr,look.ph,look.picture,media,xfrm", "-")],
     )),
     r(
         "image.insert",
@@ -289,7 +289,7 @@ pub const ROWS: &[Rest] = &[
         "shape.connect",
         r##"{"id": "$Line", "from": "$Oval", "to": "$Rect"}"##,
         "",
-        &[("$Line", "look.geom,look.kind,xfrm", "-"), ("$Rect", "look.geom,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Rect", "look.geom,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r(
         "shape.connect",
@@ -315,21 +315,31 @@ pub const ROWS: &[Rest] = &[
         "shape.move",
         r##"{"ids": ["$Rect"], "dx": 10, "dy": 5}"##,
         "",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r(
         "shape.move",
         r##"{"x": 120}"##,
         "part,selection",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r(
         "shape.move",
         r##"{"ids": [263], "onSlide": 2, "dx": 10}"##,
         "",
-        &[("$S2", "-", "*"), ("$Rect", "look.geom,xfrm", "address"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[
+            ("$S2", "-", "*"),
+            ("$Rect", "look.geom,xfrm", "address"),
+            ("$Line", "look.end,look.geom,look.start,xfrm", "-"),
+            ("$Oval", "look.geom,xfrm", "-"),
+        ],
     ),
-    r("shape.move", r##"{"ids": ["$GA"], "x": 610}"##, "", &[("$GA", "xfrm", "-"), ("$Group", "children,look.kind,xfrm", "-"), ("$GB", "xfrm", "-")]),
+    r(
+        "shape.move",
+        r##"{"ids": ["$GA"], "x": 610}"##,
+        "",
+        &[("$GA", "xfrm", "-"), ("$Group", "children,look.child,xfrm", "-"), ("$GB", "xfrm", "-")],
+    ),
     r("shape.move", r##"{"ids": ["$Group"], "dy": 20}"##, "", &[("$Group", "xfrm", "-")]),
     r(
         "shape.move",
@@ -350,25 +360,25 @@ pub const ROWS: &[Rest] = &[
         "shape.resize",
         r##"{"ids": ["$Rect"], "w": 150, "lockAspect": true}"##,
         "",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r(
         "shape.resize",
         r##"{"h": 90}"##,
         "part,selection",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r(
         "shape.resize",
         r##"{"ids": [264], "w": 120}"##,
         "part",
-        &[("$Oval", "look.geom,xfrm", "address"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Rect", "look.geom,xfrm", "-")],
+        &[("$Oval", "look.geom,xfrm", "address"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Rect", "look.geom,xfrm", "-")],
     ),
     r(
         "shape.resize",
         r##"{"ids": ["$GB"], "w": 100}"##,
         "",
-        &[("$GB", "xfrm", "-"), ("$Group", "children,look.kind,xfrm", "-"), ("$GA", "xfrm", "-")],
+        &[("$GB", "xfrm", "-"), ("$Group", "children,look.child,xfrm", "-"), ("$GA", "xfrm", "-")],
     ),
     r(
         "shape.resize",
@@ -408,21 +418,26 @@ pub const ROWS: &[Rest] = &[
         "shape.delete",
         r##"{"ids": ["$Rect"]}"##,
         "",
-        &[("$Rect", "*", "-"), ("$S2", "animations", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "*", "-"), ("$S2", "animations", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r("shape.delete", r##"{"id": "$Line"}"##, "", &[("$Line", "*", "-"), ("$S2", "animations", "-")]),
     r(
         "shape.delete",
         r##"{"ids": ["$GA"]}"##,
         "",
-        &[("$GA", "*", "-"), ("$Group", "children,look.kind,xfrm", "-"), ("$GB", "xfrm", "-"), ("$S2", "animations", "-")],
+        &[("$GA", "*", "-"), ("$Group", "children,look.child,xfrm", "-"), ("$GB", "xfrm", "-"), ("$S2", "animations", "-")],
     ),
     r("shape.delete", r##"{"ids": ["$GA", "$GB"]}"##, "", &[("$GA", "*", "-"), ("$GB", "*", "-"), ("$Group", "*", "-"), ("$S2", "animations", "-")]),
     r(
         "shape.delete",
         r##"{"ids": [264], "onSlide": 2}"##,
         "",
-        &[("$S2", "animations", "*"), ("$Oval", "*", "address"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Rect", "look.geom,xfrm", "-")],
+        &[
+            ("$S2", "animations", "*"),
+            ("$Oval", "*", "address"),
+            ("$Line", "look.end,look.geom,look.start,xfrm", "-"),
+            ("$Rect", "look.geom,xfrm", "-"),
+        ],
     ),
     r("shape.delete", r##"{"id": "$Star"}"##, "", &[("$Star", "*", "-"), ("$S3", "animations", "-")]),
     // shape.setBounds: edit_shapes; omitted x/y/w/h keep the box's; reroutes, refits, refits a
@@ -431,19 +446,19 @@ pub const ROWS: &[Rest] = &[
         "shape.setBounds",
         r##"{"ids": ["$Rect"], "x": 50, "y": 60, "w": 100, "h": 70}"##,
         "",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r(
         "shape.setBounds",
         r##"{"x": 50}"##,
         "part,selection",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r(
         "shape.setBounds",
         r##"{"ids": ["$GA"], "x": 590, "y": 90, "w": 80, "h": 60}"##,
         "",
-        &[("$GA", "xfrm", "-"), ("$Group", "children,look.kind,xfrm", "-"), ("$GB", "xfrm", "-")],
+        &[("$GA", "xfrm", "-"), ("$Group", "children,look.child,xfrm", "-"), ("$GB", "xfrm", "-")],
     ),
     r(
         "shape.setBounds",
@@ -463,19 +478,19 @@ pub const ROWS: &[Rest] = &[
         "shape.rotate",
         r##"{"ids": ["$Rect"], "by": 15}"##,
         "",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r(
         "shape.rotate",
         r##"{"deg": 90}"##,
         "part,selection",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r(
         "shape.rotate",
         r##"{"ids": ["$GA"], "deg": 45}"##,
         "",
-        &[("$GA", "xfrm", "-"), ("$Group", "children,look.kind,xfrm", "-"), ("$GB", "xfrm", "-")],
+        &[("$GA", "xfrm", "-"), ("$Group", "children,look.child,xfrm", "-"), ("$GB", "xfrm", "-")],
     ),
     r(
         "shape.rotate",
@@ -489,13 +504,13 @@ pub const ROWS: &[Rest] = &[
         "shape.flip",
         r##"{"ids": ["$Rect"], "axis": "horizontal"}"##,
         "",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r(
         "shape.flip",
         r##"{"axis": "vertical"}"##,
         "part,selection",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r("shape.flip", r##"{"ids": ["$Group"], "axis": "horizontal"}"##, "", &[("$Group", "xfrm", "-")]),
     r(
@@ -512,7 +527,7 @@ pub const ROWS: &[Rest] = &[
         "shape.adjust",
         r##"{"index": 0, "value": 10000}"##,
         "part,selection",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r(
         "shape.adjust",
@@ -533,13 +548,13 @@ pub const ROWS: &[Rest] = &[
         "shape.change",
         r##"{"ids": ["$Rect"], "preset": "roundRect"}"##,
         "",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r(
         "shape.change",
         r##"{"preset": "triangle"}"##,
         "part,selection",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r(
         "shape.change",

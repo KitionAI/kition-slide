@@ -397,17 +397,17 @@ impl<'a> Scope<'a> {
             if gone.contains(&connector.id) {
                 return;
             }
-            let ends: Vec<ShapeId> = [start, end].into_iter().flatten().map(|(id, _)| *id).collect();
+            let ends: Vec<ShapeId> = [start, end].into_iter().flatten().map(|c| c.shape).collect();
             if !ends.iter().any(|id| moved.contains(id)) {
                 return;
             }
             let Some(object) = self.public(connector) else { return };
             let staying: Vec<ShapeId> = ends.iter().copied().filter(|id| !gone.contains(id)).collect();
             if staying.is_empty() {
-                holds.read(&object, &["look.kind", "xfrm"]);
+                holds.read(&object, &["look.end", "look.start", "xfrm"]);
                 return;
             }
-            holds.read(&object, &["look.geom", "look.kind", "xfrm"]);
+            holds.read(&object, &["look.end", "look.geom", "look.start", "xfrm"]);
             for id in staying {
                 if let Some(shape) = self.find(id)
                     && let Some(end) = self.public(shape)
@@ -425,7 +425,7 @@ impl<'a> Scope<'a> {
     pub(in super::super) fn group_refit(&self, holds: &mut Holds, target: ShapeId) {
         for (group, inside) in ancestors(self.shapes, target) {
             let Some(object) = self.public(group) else { continue };
-            holds.read(&object, &["children", "look.kind", "xfrm"]);
+            holds.read(&object, &["children", "look.child", "xfrm"]);
             for member in group.children().iter().filter(|member| member.id != inside) {
                 if let Some(member) = self.public(member) {
                     holds.read(&member, &["xfrm"]);
@@ -472,7 +472,7 @@ impl<'a> Scope<'a> {
                     holds.all(&object);
                     continue;
                 }
-                holds.read(&object, &["children", "look.kind", "xfrm"]);
+                holds.read(&object, &["children", "look.child", "xfrm"]);
                 for member in group.children().iter().filter(|member| !gone.contains(&member.id)) {
                     if let Some(member) = self.public(member) {
                         holds.read(&member, &["xfrm"]);
@@ -645,7 +645,7 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
             }
             match scope.targets(params).first().filter(|_| given("id")) {
                 Some((id, addressed)) => {
-                    scope.target(&mut holds, *id, *addressed, &["look.geom", "look.kind", "xfrm"]);
+                    scope.target(&mut holds, *id, *addressed, &["look.end", "look.geom", "look.start", "xfrm"]);
                 }
                 None => scope.create(&mut holds),
             }
@@ -743,7 +743,7 @@ fn inherited_fill(scope: &Scope<'_>, holds: &mut Holds, shape: &Shape, object: &
     for (source, id) in sources {
         holds.read(&id, &["look.fill", "look.style"]);
         if let Some(fill) = &source.fill {
-            colors = matches!(fill, kition_slide_model::Fill::Solid { color } if matches!(color.base, kition_slide_model::ColorBase::Scheme { .. }));
+            colors = matches!(fill, kition_slide_model::Fill::Solid(color) if matches!(color.base, kition_slide_model::ColorBase::Theme(_)));
             break;
         }
         if source.style.is_some() {
@@ -813,7 +813,7 @@ fn insert(scope: &Scope<'_>, holds: &mut Holds, command: &str, params: &Value) {
             }
             holds.read(&object, &["body"]);
             if shape.text.as_ref().is_none_or(|body| body.is_empty()) {
-                holds.read(&object, &["kind", "look.descr", "look.kind", "media", "xfrm"]);
+                holds.read(&object, &["kind", "look.descr", "look.picture", "media", "xfrm"]);
                 if shape.xfrm.is_none() {
                     scope.inherited_box(holds, shape);
                 }

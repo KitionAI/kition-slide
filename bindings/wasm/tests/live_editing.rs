@@ -49,7 +49,7 @@ fn host_store(doc: &SlideDocument) -> std::collections::BTreeMap<String, Vec<u8>
         .as_array()
         .unwrap()
         .iter()
-        .map(|asset| asset["ref"].as_str().unwrap().to_owned())
+        .map(|asset| asset["asset"].as_str().unwrap().to_owned())
         .map(|reference| {
             let bytes = doc.asset_bytes(&reference);
             (reference, bytes)

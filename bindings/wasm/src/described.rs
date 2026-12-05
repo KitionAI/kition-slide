@@ -419,7 +419,7 @@ pub fn describe(id: &str) -> &'static str {
         "show.setup" => "Sets slide show options: presenter or kiosk mode, looping, narration, animations, timings and slide range.",
         "show.customShow" => "Creates or replaces a custom show named `name` from slide indexes (from 0), or deletes it.",
         "file.inspect" => {
-            "Answers the presentation: slides with ids, titles, layouts and shape counts, the current slide and selection, slide size, theme and fonts. Start here."
+            "Answers the presentation: slides with ids, titles, layouts and shape counts, the current slide and selection, slide size, document properties, theme and fonts. Start here."
         }
         "slide.inspect" => {
             "Answers one slide (`index` from 0, else the current one): its shapes with ids, kinds, boxes, text and fills (a group's children with their boxes on the slide), plus animations, transition, notes and comments. An agent's read leaves the current slide and the selection as they were: name the slide in later calls (`onSlide`, or the run's `target` or a step's `at.part`)."
@@ -454,7 +454,7 @@ pub fn output(id: &str) -> Option<Value> {
             r#"{"type":"object","additionalProperties":true,"properties":{"data":{"type":"string","description":"the pages as a PDF, base64"},"extension":{"type":"string"},"bytes":{"type":"integer"}}}"#
         }
         "file.properties" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"facts":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"label":{"type":"string"},"value":{"type":"string"}}}},"metadata":{"type":"object","additionalProperties":true,"properties":{"title":{"type":"string"},"subject":{"type":"string"},"author":{"type":"string"},"keywords":{"type":"string"},"comments":{"type":"string"},"category":{"type":"string"},"company":{"type":"string"}}}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"facts":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"label":{"type":"string"},"value":{"type":"string"}}}},"metadata":{"type":"object","additionalProperties":true,"properties":{"title":{"type":"string"},"subject":{"type":"string"},"author":{"type":"string"},"keywords":{"type":"string"},"description":{"type":"string"},"category":{"type":"string"},"company":{"type":"string"}}}}}"#
         }
         "file.render" => {
             r#"{"type":"object","additionalProperties":true,"properties":{"height":{"type":"integer"},"png":{"type":"string"},"scale":{"type":"number"},"slide":{"type":"integer"},"slideId":{"type":"integer"},"width":{"type":"integer"}}}"#
@@ -533,7 +533,7 @@ pub fn output(id: &str) -> Option<Value> {
         "show.fromStart" => r#"{"type":"object","additionalProperties":true,"properties":{"from":{"type":"integer"}}}"#,
         "show.fromCurrent" => r#"{"type":"object","additionalProperties":true,"properties":{"from":{"type":"integer"}}}"#,
         "file.inspect" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"dirty":{"type":"boolean"},"fonts":{"type":"object","additionalProperties":true,"properties":{"major":{"type":"string"},"minor":{"type":"string"}}},"layouts":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"integer"},"name":{"type":"string"}}}},"media":{"type":"array"},"path":{"type":"json"},"redo":{"type":"json"},"sections":{"type":"array"},"selection":{"type":"object","additionalProperties":true,"properties":{"cells":{"type":"json"},"shapes":{"type":"array"},"slide":{"type":"integer"},"slides":{"type":"array"},"target":{"type":"object","additionalProperties":true,"properties":{"kind":{"type":"string"}}},"text":{"type":"json"}}},"slideSize":{"type":"array","items":{"type":"number"}},"slides":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"animations":{"type":"integer"},"hidden":{"type":"boolean"},"id":{"type":"integer"},"index":{"type":"integer"},"layout":{"type":"string"},"notes":{"type":"string"},"shapes":{"type":"integer"},"title":{"type":"string"},"transition":{"type":"json"}}}},"theme":{"type":"string"},"title":{"type":"string"},"undo":{"type":"json"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"dirty":{"type":"boolean"},"fonts":{"type":"object","additionalProperties":true,"properties":{"major":{"type":"string"},"minor":{"type":"string"}}},"layouts":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"integer"},"name":{"type":"string"}}}},"media":{"type":"array"},"path":{"type":"json"},"properties":{"type":"json"},"redo":{"type":"json"},"sections":{"type":"array"},"selection":{"type":"object","additionalProperties":true,"properties":{"cells":{"type":"json"},"shapes":{"type":"array"},"slide":{"type":"integer"},"slides":{"type":"array"},"target":{"type":"object","additionalProperties":true,"properties":{"kind":{"type":"string"}}},"text":{"type":"json"}}},"slideSize":{"type":"array","items":{"type":"number"}},"slides":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"animations":{"type":"integer"},"hidden":{"type":"boolean"},"id":{"type":"integer"},"index":{"type":"integer"},"layout":{"type":"string"},"notes":{"type":"string"},"shapes":{"type":"integer"},"title":{"type":"string"},"transition":{"type":"json"}}}},"theme":{"type":"string"},"title":{"type":"string"},"undo":{"type":"json"}}}"#
         }
         "slide.inspect" => {
             r#"{"type":"object","additionalProperties":true,"properties":{"animations":{"type":"array"},"background":{"type":"string"},"comments":{"type":"integer"},"hidden":{"type":"boolean"},"id":{"type":"integer"},"index":{"type":"integer"},"layout":{"type":"string"},"notes":{"type":"string"},"shapes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"box":{"type":"json"},"fill":{"type":"string"},"id":{"type":"integer"},"kind":{"type":"string"},"name":{"type":"string"},"preset":{"type":"string"},"rotation":{"type":"number"},"text":{"type":"string"}}}},"title":{"type":"string"},"transition":{"type":"json"}}}"#
@@ -639,10 +639,10 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("shape.line", "tail") => r#"{"type":"string","description":"arrowhead at the line's end: none, triangle, stealth, diamond, oval, arrow"}"#,
         ("shape.effects", "reset") => r#"{"type":"boolean","description":"remove every effect"}"#,
         ("shape.effects", "shadow") => {
-            r#"{"oneOf":[{"type":"string"},{"type":"object","additionalProperties":false,"properties":{"color":{"type":"json"},"blur":{"type":"number","minimum":0,"maximum":200},"dist":{"type":"number","minimum":0,"maximum":200},"dir":{"type":"number"},"inner":{"type":"boolean"}}}],"description":"shadow preset or custom shadow"}"#
+            r#"{"oneOf":[{"type":"string"},{"type":"object","additionalProperties":false,"properties":{"color":{"type":"json"},"blur":{"type":"number","minimum":0,"maximum":200},"distance":{"type":"number","minimum":0,"maximum":200},"angle":{"type":"number"},"inner":{"type":"boolean"}}}],"description":"shadow preset or custom shadow"}"#
         }
         ("shape.effects", "glow") => {
-            r#"{"oneOf":[{"type":"number","minimum":0,"maximum":150},{"type":"object","additionalProperties":false,"properties":{"color":{"type":"json"},"radius":{"type":"number","minimum":0,"maximum":150}}},{"type":"null"},{"type":"string","enum":["none"]}],"description":"glow radius in points or custom glow; null or none removes it"}"#
+            r#"{"oneOf":[{"type":"number","minimum":0,"maximum":150},{"type":"object","additionalProperties":false,"properties":{"color":{"type":"json"},"size":{"type":"number","minimum":0,"maximum":150}}},{"type":"null"},{"type":"string","enum":["none"]}],"description":"glow size in points or custom glow; null or none removes it"}"#
         }
         ("shape.effects", "softEdges") => {
             r#"{"type":"number","minimum":0,"maximum":100,"description":"soft edge radius in points; zero removes it"}"#
@@ -908,7 +908,7 @@ pub fn schema(id: &str) -> Option<Value> {
                         "subject": field("Its subject."),
                         "author": field("Its author."),
                         "keywords": field("Its keywords."),
-                        "comments": field("A comment on the file (not a comment thread)."),
+                        "description": field("Its description (a comment on the file, not a comment thread)."),
                         "category": field("Its category."),
                         "company": field("Its company."),
                     }

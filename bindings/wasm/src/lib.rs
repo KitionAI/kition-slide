@@ -2603,7 +2603,7 @@ pub mod web {
             self.0.blobs_since(since).map_err(error)
         }
 
-        /// Every asset the slide names, as JSON `[{"ref", "mime"}]`: the editor keeps each in the
+        /// Every asset the slide names, as JSON asset references `[{"asset", "mime"}]`: the editor keeps each in the
         /// host's store.
         pub fn assets(&self) -> String {
             self.0.assets().to_string()

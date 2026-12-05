@@ -186,7 +186,7 @@ pub fn base64(bytes: &[u8]) -> String {
 fn own_assets(doc: &SlideDocument) -> Blobs {
     let mut out = Blobs::new();
     for asset in doc.assets().as_array().cloned().unwrap_or_default() {
-        let Some(reference) = asset["ref"].as_str() else { continue };
+        let Some(reference) = asset["asset"].as_str() else { continue };
         let Some(hash) = reference.strip_prefix("kition-asset:") else { continue };
         let bytes = doc.asset_bytes(reference);
         if !bytes.is_empty() {

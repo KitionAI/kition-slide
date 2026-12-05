@@ -323,7 +323,7 @@ async fn picture_change_holds_the_media_it_would_reuse_but_not_the_pictures_name
             let shape = find(shapes(&mut deck), &|shape| matches!(shape.kind, ShapeKind::Picture { .. }));
             assert_eq!(shape.name, "Colleague picture");
             let ShapeKind::Picture { fill } = &shape.kind else { unreachable!() };
-            let media = fill.media;
+            let media = kition_slide_model::style::picture_media(fill);
             assert!(deck.media.iter().any(|item| item.id == media && item.data.ends_with(b"tail")));
         }
         f.kits.shutdown().await;
@@ -378,6 +378,6 @@ async fn reconnecting_an_end_allows_the_shape_it_leaves_to_move() {
     let note_number = named(&mut deck, "Note").id;
     assert!((named(&mut deck, "B").xfrm.unwrap().y - 360.0).abs() < 0.01);
     let connector = deck.slides[0].shapes.iter().find(|shape| matches!(shape.kind, ShapeKind::Connector { .. })).unwrap();
-    assert!(matches!(connector.kind, ShapeKind::Connector { end: Some((end, _)), .. } if end == note_number), "{:?}", connector.kind);
+    assert!(matches!(connector.kind, ShapeKind::Connector { end: Some(end), .. } if end.shape == note_number), "{:?}", connector.kind);
     f.kits.shutdown().await;
 }

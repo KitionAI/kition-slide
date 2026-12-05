@@ -235,10 +235,10 @@ fn an_unrelated_text_edit_keeps_a_connectors_imported_route() {
 
 #[test]
 fn diagram_fingerprints_follow_image_content_across_local_id_changes() {
-    use kition_slide_model::{MediaId, Shape, ShapeKind, SlideFile, shapes_fingerprint, style::PictureFill};
+    use kition_slide_model::{MediaId, Shape, ShapeKind, SlideFile, shapes_fingerprint};
     let mut file = SlideFile::default();
     let first = file.add_media("image.png", "image/png", vec![1, 2, 3]);
-    let mut shape = Shape { kind: ShapeKind::Picture { fill: PictureFill { media: first, ..Default::default() } }, ..Default::default() };
+    let mut shape = Shape { kind: ShapeKind::Picture { fill: kition_slide_model::style::picture_fill(first) }, ..Default::default() };
     let fingerprint = shapes_fingerprint(std::slice::from_ref(&shape), &file.media);
     file.media[0].id = MediaId(40);
     if let ShapeKind::Picture { fill } = &mut shape.kind {

@@ -43,13 +43,13 @@ pub const ROWS: &[Rest] = &[
         "edit.cut",
         r#"{"id": "$Rect"}"#,
         "",
-        &[("$Rect", "*", "-"), ("$S2", "animations", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "*", "-"), ("$S2", "animations", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r(
         "edit.cut",
         r#"{}"#,
         "part,selection",
-        &[("$Rect", "*", "-"), ("$S2", "animations", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "*", "-"), ("$S2", "animations", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     // normalized after review: `onSlide` names the slide by its number: it is current for the call
     // (lib.rs `run_named`), so where it is matters, as the other `onSlide` rows hold.
@@ -57,13 +57,18 @@ pub const ROWS: &[Rest] = &[
         "edit.cut",
         r#"{"id": 264, "onSlide": 2}"#,
         "",
-        &[("$Oval", "*", "address"), ("$S2", "animations", "*"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Rect", "look.geom,xfrm", "-")],
+        &[
+            ("$Oval", "*", "address"),
+            ("$S2", "animations", "*"),
+            ("$Line", "look.end,look.geom,look.start,xfrm", "-"),
+            ("$Rect", "look.geom,xfrm", "-"),
+        ],
     )),
     r(
         "edit.cut",
         r#"{"ids": ["$GA"]}"#,
         "",
-        &[("$GA", "*", "-"), ("$S2", "animations", "-"), ("$Group", "children,look.kind,xfrm", "-"), ("$GB", "xfrm", "-")],
+        &[("$GA", "*", "-"), ("$S2", "animations", "-"), ("$Group", "children,look.child,xfrm", "-"), ("$GB", "xfrm", "-")],
     ),
     // edit.cut scope slides: copies selection.slides and deletes them (slide.delete {}): the slide whole with its shapes and threads, the sections' members.
     r(
@@ -184,13 +189,13 @@ pub const ROWS: &[Rest] = &[
         "edit.delete",
         r#"{"id": "$Rect"}"#,
         "",
-        &[("$Rect", "*", "-"), ("$S2", "animations", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "*", "-"), ("$S2", "animations", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     r(
         "edit.delete",
         r#"{}"#,
         "part,selection",
-        &[("$Rect", "*", "-"), ("$S2", "animations", "-"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "*", "-"), ("$S2", "animations", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
     ),
     // normalized after review: `onSlide` names the slide by its number: it is current for the call
     // (lib.rs `run_named`), so where it is matters, as the other `onSlide` rows hold.
@@ -198,19 +203,24 @@ pub const ROWS: &[Rest] = &[
         "edit.delete",
         r#"{"id": 264, "onSlide": 2}"#,
         "",
-        &[("$Oval", "*", "address"), ("$S2", "animations", "*"), ("$Line", "look.geom,look.kind,xfrm", "-"), ("$Rect", "look.geom,xfrm", "-")],
+        &[
+            ("$Oval", "*", "address"),
+            ("$S2", "animations", "*"),
+            ("$Line", "look.end,look.geom,look.start,xfrm", "-"),
+            ("$Rect", "look.geom,xfrm", "-"),
+        ],
     )),
     r(
         "edit.delete",
         r#"{"ids": ["$Rect", "$Oval"]}"#,
         "",
-        &[("$Rect", "*", "-"), ("$Oval", "*", "-"), ("$S2", "animations", "-"), ("$Line", "look.kind,xfrm", "-")],
+        &[("$Rect", "*", "-"), ("$Oval", "*", "-"), ("$S2", "animations", "-"), ("$Line", "look.end,look.start,xfrm", "-")],
     ),
     r(
         "edit.delete",
         r#"{"ids": ["$GA"]}"#,
         "",
-        &[("$GA", "*", "-"), ("$S2", "animations", "-"), ("$Group", "children,look.kind,xfrm", "-"), ("$GB", "xfrm", "-")],
+        &[("$GA", "*", "-"), ("$S2", "animations", "-"), ("$Group", "children,look.child,xfrm", "-"), ("$GB", "xfrm", "-")],
     ),
     r("edit.delete", r#"{"id": "$Group"}"#, "", &[("$Group", "*", "-"), ("$GA", "*", "-"), ("$GB", "*", "-"), ("$S2", "animations", "-")]),
     r(

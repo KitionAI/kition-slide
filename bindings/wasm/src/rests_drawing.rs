@@ -49,7 +49,7 @@ const MINE: &[&str] = &[
     "shape.merge",
 ];
 
-const CONNECTOR: [&str; 3] = ["look.geom", "look.kind", "xfrm"];
+const CONNECTOR: [&str; 4] = ["look.end", "look.geom", "look.start", "xfrm"];
 
 /// What the call holds of one object: `None` every field (or position), else these.
 #[derive(Default)]
@@ -214,7 +214,7 @@ impl Part<'_> {
     fn connectors(&self, changed: &[ShapeId], gone: &[ShapeId], holds: &mut Holds) {
         for connector in self.shapes {
             let ShapeKind::Connector { start, end } = &connector.kind else { continue };
-            let glued: Vec<ShapeId> = [start, end].into_iter().flatten().map(|(id, _)| *id).collect();
+            let glued: Vec<ShapeId> = [start, end].into_iter().flatten().map(|c| c.shape).collect();
             if glued.is_empty() || (!changed.contains(&connector.id) && !glued.iter().any(|id| changed.contains(id))) {
                 continue;
             }
@@ -233,7 +233,7 @@ impl Part<'_> {
     fn refit(&self, id: ShapeId, holds: &mut Holds) {
         for group in self.groups(id) {
             if let Some(group_id) = self.public(group) {
-                holds.fields(&group_id, ["look.kind", "xfrm"]);
+                holds.fields(&group_id, ["look.child", "xfrm"]);
             }
             for member in group.children().iter().filter(|member| member.id != id) {
                 if let Some(member_id) = self.public(member) {
@@ -306,10 +306,10 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
                 }
                 let picture = matches!(shape.kind, ShapeKind::Picture { .. });
                 match command {
-                    "media.options" if matches!(shape.kind, ShapeKind::Media(_)) => holds.fields(&id, ["look.kind"]),
-                    "image.reset" if picture => holds.fields(&id, ["look.kind", "look.line", "look.effects"]),
-                    "image.change" if picture => holds.fields(&id, ["look.kind", "media"]),
-                    "image.crop" | "image.adjust" if picture => holds.fields(&id, ["look.kind"]),
+                    "media.options" if matches!(shape.kind, ShapeKind::Media(_)) => holds.fields(&id, ["look.clip"]),
+                    "image.reset" if picture => holds.fields(&id, ["look.picture", "look.line", "look.effects"]),
+                    "image.change" if picture => holds.fields(&id, ["look.picture", "media"]),
+                    "image.crop" | "image.adjust" if picture => holds.fields(&id, ["look.picture"]),
                     _ => {}
                 }
             }
@@ -397,7 +397,7 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
                 }
                 // A body that fits its shape re-fits the frame from the laid-out text.
                 if resolve::body(ctx, shape).autofit == Some(kition_slide_model::text::AutoFit::Shape) {
-                    holds.fields(&id, ["body", "look.geom", "look.textBox", "xfrm"]);
+                    holds.fields(&id, ["body", "kind", "look.geom", "xfrm"]);
                     holds.fields("slide-file", ["defaultTextStyle"]);
                     if let Some(master_id) = part.master() {
                         holds.fields(&master_id, ["theme.fonts"]);
@@ -438,7 +438,7 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
                 }
                 for group in part.groups(shape.id) {
                     if let Some(group_id) = part.public(group) {
-                        holds.fields(&group_id, ["look.kind", "xfrm"]);
+                        holds.fields(&group_id, ["look.child", "xfrm"]);
                     }
                 }
             }
@@ -508,7 +508,7 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
                 if !part.top(shape.id) || !matches!(shape.kind, ShapeKind::Group { .. }) {
                     continue;
                 }
-                holds.fields(&id, ["children", "look.kind", "xfrm"]);
+                holds.fields(&id, ["children", "look.child", "xfrm"]);
                 holds.every_position(&id);
                 for member in shape.children() {
                     if let Some(member_id) = part.public(member) {
@@ -545,7 +545,7 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
                 // The end kept is routed from its shape's sites.
                 if let ShapeKind::Connector { start, end: finish } = &shape.kind {
                     let kept = if end == "start" { finish } else { start };
-                    if let Some(kept) = kept.and_then(|(id, _)| part.shapes.iter().find(|other| other.id == id)) {
+                    if let Some(kept) = kept.and_then(|c| part.shapes.iter().find(|other| other.id == c.shape)) {
                         part.sites(kept, &mut holds);
                     }
                 }
@@ -567,7 +567,7 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
             match part.shapes.iter().rev().find(|shape| matches!(shape.kind, ShapeKind::Ink { .. })) {
                 Some(layer) => {
                     if let Some(id) = part.public(layer) {
-                        holds.fields(&id, ["look.kind"]);
+                        holds.fields(&id, ["kind"]);
                     }
                 }
                 None => holds.fields("slide-file", ["props.slideSize"]),

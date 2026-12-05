@@ -877,7 +877,7 @@ fn nested_text_holds_the_ancestor_frame_without_the_ancestor_name() {
     let parent = under.premises.iter().find(|premise| premise.id == group).unwrap();
     let fields = parent.fields.as_ref().unwrap();
     assert!(fields.iter().any(|field| field == "xfrm"), "{parent:?}");
-    assert!(fields.iter().any(|field| field == "look.kind.child"), "{parent:?}");
+    assert!(fields.iter().any(|field| field == "look.child"), "{parent:?}");
     assert!(!fields.iter().any(|field| field == "name"), "{parent:?}");
 }
 

@@ -98,7 +98,12 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
             ..Target::default()
         };
         if let Some(Background::Fill { fill: Fill::Picture(picture) }) = &slide.background {
-            media(&held, picture.media, Target { slide: Some(number), path: Some("background".into()), ..Target::default() }, &mut found);
+            media(
+                &held,
+                kition_slide_model::style::picture_media(picture),
+                Target { slide: Some(number), path: Some("background".into()), ..Target::default() },
+                &mut found,
+            );
         }
         let ctx = Ctx::for_slide(pres, slide);
         kition_slide_model::walk(&slide.shapes, &mut |shape, depth| {
@@ -214,7 +219,7 @@ fn background_appearance(pres: &SlideFile, index: usize) -> Option<(Fill, Option
     let ctx = Ctx::for_slide(pres, slide)?;
     let (fill, ph) = resolve::background(&ctx, Some(slide));
     match fill {
-        Fill::Solid { color } => Some((Fill::solid(kition_slide_model::ColorRef::rgb(ctx.color(&color, ph))), None)),
+        Fill::Solid(color) => Some((Fill::solid(kition_slide_model::Color::from(ctx.color(&color, ph))), None)),
         other => Some((other, ph)),
     }
 }
@@ -224,7 +229,7 @@ fn region_checks(ctx: &Ctx, shape: &Shape, x: kition_slide_geom::Xfrm, number: u
     let Some(body) = shape.text.as_ref().filter(|b| !b.is_empty()) else { return };
     let size = ctx.pres.slide_size;
     let card = matches!(shape.kind, ShapeKind::Shape)
-        && matches!(resolve::fill(ctx, shape).0, Some(Fill::Solid { .. }))
+        && matches!(resolve::fill(ctx, shape).0, Some(Fill::Solid(_)))
         && x.w >= size.width * 0.12
         && x.h >= size.height * 0.12;
     let footer = x.y > size.height * 0.78 && x.h < size.height * 0.16;
@@ -453,13 +458,13 @@ fn rendered(pres: &SlideFile, index: usize, number: u32, object: &dyn Fn(ShapeId
 fn media_of(shape: &Shape) -> Vec<MediaId> {
     let mut ids = Vec::new();
     match &shape.kind {
-        ShapeKind::Picture { fill } => ids.push(fill.media),
+        ShapeKind::Picture { fill } => ids.push(kition_slide_model::style::picture_media(fill)),
         ShapeKind::Media(clip) => ids.extend([Some(clip.media), clip.poster].into_iter().flatten()),
         ShapeKind::Opaque { preview: Some(preview), .. } => ids.push(*preview),
         _ => {}
     }
     if let Some(Fill::Picture(picture)) = &shape.fill {
-        ids.push(picture.media);
+        ids.push(kition_slide_model::style::picture_media(picture));
     }
     ids
 }
@@ -596,14 +601,7 @@ mod tests {
             name: format!("Picture {id}"),
             xfrm: Some(Xfrm { x: 10.0, y: 10.0, w: 100.0, h: 100.0, ..Xfrm::default() }),
             kind: ShapeKind::Picture {
-                fill: PictureFill {
-                    media: MediaId(media),
-                    crop: [0.0; 4],
-                    mode: PictureMode::default(),
-                    alpha: None,
-                    adjust: Default::default(),
-                    ..Default::default()
-                },
+                fill: PictureFill { crop: [0.0; 4], mode: PictureMode::default(), ..kition_slide_model::style::picture_fill(MediaId(media)) },
             },
             ..Shape::default()
         }
@@ -695,7 +693,7 @@ mod tests {
             name: "Halo".into(),
             xfrm: Some(Xfrm::new(100.0, 100.0, 200.0, 100.0)),
             effects: Some(Effects {
-                glow: Some(Glow { color: kition_slide_model::ColorRef::rgb(kition_slide_color::Rgba::rgb(255, 0, 0)), radius: 1.0e6 }),
+                glow: Some(Glow { color: kition_slide_model::Color::from(kition_slide_color::Rgba::rgb(255, 0, 0)), size: 1.0e6 }),
                 ..Default::default()
             }),
             ..Default::default()

@@ -750,17 +750,17 @@ pub const ROWS: &[Rest] = &[
     r("show.customShow", r##"{"name": "Short", "delete": true}"##, "", &[("root", "customShows", "-")]),
     // media.posterFrame: `id`, else a selected video, else the only audio/video of the slide; decodes the frame at `ms` (else the
     //   playback position, session state) from the clip's blob, adds it as media (reused when its bytes are an existing media's) and
-    //   sets the video's poster (look.kind).
+    //   sets the video's poster (look.clip).
     // normalized after review: the handler also reads which media the clip plays (`m.media`, engine
     // cmd/media.rs:139), the shape's `media` ref.
-    pinned(r("media.posterFrame", r##"{"id": "$Video", "ms": 500}"##, "", &[("$Video", "look.kind,media", "-"), ("$Media:clip.mp4", "blob", "-")])),
+    pinned(r("media.posterFrame", r##"{"id": "$Video", "ms": 500}"##, "", &[("$Video", "look.clip,media", "-"), ("$Media:clip.mp4", "blob", "-")])),
     // normalized after review: the handler also reads which media the clip plays (`m.media`, engine
     // cmd/media.rs:139), the shape's `media` ref.
     pinned(r(
         "media.posterFrame",
         r##"{"id": "$Video", "ms": 0}"##,
         "",
-        &[("$Video", "look.kind,media", "-"), ("$Media:clip.mp4", "blob", "-"), ("$Media:clip.mp4-poster.png", "blob", "-")],
+        &[("$Video", "look.clip,media", "-"), ("$Media:clip.mp4", "blob", "-"), ("$Media:clip.mp4-poster.png", "blob", "-")],
     )),
     // normalized after review: the handler also reads which media the clip plays (`m.media`, engine
     // cmd/media.rs:139), the shape's `media` ref.
@@ -768,7 +768,7 @@ pub const ROWS: &[Rest] = &[
         "media.posterFrame",
         r##"{"ms": 500}"##,
         "part,selection",
-        &[("$S2", "shapes", "-"), ("$Video", "look.kind,media", "-"), ("$Media:clip.mp4", "blob", "-")],
+        &[("$S2", "shapes", "-"), ("$Video", "look.clip,media", "-"), ("$Media:clip.mp4", "blob", "-")],
     )),
     // normalized after review: the handler also reads which media the clip plays (`m.media`, engine
     // cmd/media.rs:139), the shape's `media` ref.
@@ -776,6 +776,6 @@ pub const ROWS: &[Rest] = &[
         "media.posterFrame",
         r##"{"id": 276, "onSlide": 2, "ms": 500}"##,
         "",
-        &[("$S2", "-", "*"), ("$Video", "look.kind,media", "address"), ("$Media:clip.mp4", "blob", "-")],
+        &[("$S2", "-", "*"), ("$Video", "look.clip,media", "address"), ("$Media:clip.mp4", "blob", "-")],
     )),
 ];

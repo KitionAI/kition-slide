@@ -179,7 +179,7 @@ impl SlideDocument {
         Ok(Vec::new())
     }
 
-    /// Every asset the slide names, `[{"ref", "mime"}]` sorted by reference: its media (pictures,
+    /// Every asset the slide names, as asset references `[{"asset", "mime"}]` sorted by address: its media (pictures,
     /// sound, video, embedded fonts, kept package parts) as the replica names them
     /// (`kition-asset:<sha256>`). The editor keeps each in the host's store (`asset.put`, with
     /// [`SlideDocument::asset_bytes`]) so other replicas and later sessions read them from there.
@@ -198,7 +198,7 @@ impl SlideDocument {
             out.entry(kdm_model::asset::asset_ref(&hash)).or_insert_with(|| mime.to_owned());
         }
         *cache = kept;
-        Value::Array(out.into_iter().map(|(reference, mime)| json!({ "ref": reference, "mime": mime })).collect())
+        Value::Array(out.into_iter().map(|(reference, mime)| json!({ "asset": reference, "mime": mime })).collect())
     }
 
     /// The bytes of the asset `reference` names, when the slide holds them (empty otherwise).

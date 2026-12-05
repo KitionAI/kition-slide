@@ -175,8 +175,8 @@ fn legacy(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition
         "shape.visible" => Some(&["look.hidden"]),
         "shape.lock" => Some(&["look.locked"]),
         "shape.setDefault" => Some(&["body", "look.fill", "look.line", "look.effects", "look.style"]),
-        "image.crop" | "image.adjust" | "image.change" | "media.options" => Some(&["kind", "look.kind"]),
-        "image.reset" => Some(&["kind", "look.kind", "look.line", "look.effects"]),
+        "image.crop" | "image.adjust" | "image.change" | "media.options" => Some(&["kind", "look.clip", "look.picture"]),
+        "image.reset" => Some(&["kind", "look.picture", "look.line", "look.effects"]),
         "chart.type" | "chart.data" | "chart.options" | "drawing.chart" => Some(&["kind", "chart"]),
         "link.insert" if local.get("id").is_some() || local.get("ids").is_some() => Some(&["look.click"]),
         _ => None,
@@ -243,14 +243,14 @@ fn legacy(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition
     if geometric {
         for connector in shapes {
             let ShapeKind::Connector { start, end } = &connector.kind else { continue };
-            if !targets.contains(&connector.id) && ![start, end].into_iter().flatten().any(|(id, _)| targets.contains(id)) {
+            if !targets.contains(&connector.id) && ![start, end].into_iter().flatten().any(|c| targets.contains(&c.shape)) {
                 continue;
             }
             if let Some(id) = public(connector) {
-                hold(found, id, ["xfrm", "look.kind", "look.geom"])
+                hold(found, id, ["xfrm", "look.start", "look.end", "look.geom"])
             }
-            for (endpoint, _) in [start, end].into_iter().flatten() {
-                if let Some(shape) = kition_slide_model::find_shape(shapes, *endpoint) {
+            for c in [start, end].into_iter().flatten() {
+                if let Some(shape) = kition_slide_model::find_shape(shapes, c.shape) {
                     if let Some(id) = public(shape) {
                         hold(found, id, ["kind", "xfrm", "look.geom", "look.ph"])
                     }
@@ -311,7 +311,7 @@ pub(super) fn ancestor_geometry(
         }
         if ancestor_geometry(shape.children(), target, public, found, depth + 1) {
             if let Some(id) = public(shape) {
-                hold(found, id, ["xfrm", "look.kind.child"]);
+                hold(found, id, ["xfrm", "look.child"]);
             }
             return true;
         }
@@ -383,7 +383,7 @@ fn inherited_fill(
             hold(found, object, ["look.fill", "look.style", "look.ph"]);
         }
         if let Some(fill) = &source.fill {
-            colors = matches!(fill, kition_slide_model::Fill::Solid { color } if matches!(color.base, kition_slide_model::ColorBase::Scheme { .. }));
+            colors = matches!(fill, kition_slide_model::Fill::Solid(color) if matches!(color.base, kition_slide_model::ColorBase::Theme(_)));
             break;
         }
         if source.style.is_some() {

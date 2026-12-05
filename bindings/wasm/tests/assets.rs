@@ -30,7 +30,7 @@ fn a_picture_is_a_reference_and_changes_carry_no_bytes() {
     assert!(!changes.windows(picture.len()).any(|window| window == picture.as_slice()), "the change carries no bytes");
     assert!(a.blobs().unwrap().is_empty() && a.blobs_since(&since).unwrap().is_empty(), "the blob bundles are empty");
     let assets = a.assets();
-    assert!(assets.as_array().unwrap().iter().any(|asset| asset["ref"] == json!(reference) && asset["mime"] == json!("image/png")), "{assets}");
+    assert!(assets.as_array().unwrap().iter().any(|asset| asset["asset"] == json!(reference) && asset["mime"] == json!("image/png")), "{assets}");
     assert_eq!(a.asset_bytes(&reference), picture);
 
     // The peer takes the reference and wants the bytes until the host's store hands them over.

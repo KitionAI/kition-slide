@@ -551,11 +551,12 @@ fn media_creations_require_available_part_bytes() {
     let mut doc = SlideDocument::open(NAME, &mixed()).unwrap();
     let before = state(&mut doc).unwrap();
     // A reference to an asset whose bytes the engine was never given.
-    let blob = json!("kition-asset:0000000000000000000000000000000000000000000000000000000000000000");
+    let blob =
+        json!({"asset": "kition-asset:0000000000000000000000000000000000000000000000000000000000000000", "mime": "image/png", "name": "Absent.png"});
     let result = Exchange::new().batch(
         &mut doc,
         &json!({"ops": [{"op": "create", "type": "Media", "in": "slide-file.media", "fields": {
-            "blob": blob, "props": {"name": "Absent.png", "contentType": "image/png"}
+            "blob": blob, "props": {}
         }}]}),
         false,
     );

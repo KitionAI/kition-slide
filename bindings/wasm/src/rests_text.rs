@@ -240,7 +240,7 @@ impl<'a> Reads<'a> {
             if let Some(group) = self.find(group)
                 && let Some(id) = self.public(group)
             {
-                self.need(id, &["xfrm", "look.kind.child"]);
+                self.need(id, &["xfrm", "look.child"]);
             }
         }
     }

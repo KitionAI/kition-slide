@@ -201,8 +201,8 @@ fn group_moves_keep_endpoint_animation_and_comment_targets() {
         assert_eq!(moved.comments[0].shape, Some(target.id));
         let connector = moved.shapes[0].children().iter().find(|s| matches!(s.kind, kition_slide_model::ShapeKind::Connector { .. })).unwrap();
         let kition_slide_model::ShapeKind::Connector { start, end } = &connector.kind else { unreachable!() };
-        assert_eq!(moved.shape(start.unwrap().0).unwrap().identity, target.identity);
-        assert_eq!(moved.shape(end.unwrap().0).unwrap().text.as_ref().unwrap().text(), "Second");
+        assert_eq!(moved.shape(start.unwrap().shape).unwrap().identity, target.identity);
+        assert_eq!(moved.shape(end.unwrap().shape).unwrap().text.as_ref().unwrap().text(), "Second");
     }
 }
 

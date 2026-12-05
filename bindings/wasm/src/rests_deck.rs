@@ -201,7 +201,7 @@ fn media_of(state: &DocState, slide: &Slide, holds: &mut Holds) {
     let ids = session.model().ids();
     let mut media = Vec::new();
     kition_slide_model::walk(&slide.shapes, &mut |shape, _| match &shape.kind {
-        ShapeKind::Picture { fill } => media.push(fill.media),
+        ShapeKind::Picture { fill } => media.push(kition_slide_model::style::picture_media(fill)),
         ShapeKind::Media(clip) => {
             media.push(clip.media);
             media.extend(clip.poster);

@@ -99,8 +99,8 @@ fn fixture(code: &str) -> SlideDocument {
                 if u64::from(shape.id.0) == halo {
                     shape.effects = Some(kition_slide_model::Effects {
                         glow: Some(kition_slide_model::style::Glow {
-                            color: kition_slide_model::ColorRef::rgb(kition_slide_color::Rgba::rgb(255, 0, 0)),
-                            radius: 1.0e6,
+                            color: kition_slide_model::Color::from(kition_slide_color::Rgba::rgb(255, 0, 0)),
+                            size: 1.0e6,
                         }),
                         ..Default::default()
                     });

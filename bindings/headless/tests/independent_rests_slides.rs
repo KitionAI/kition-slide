@@ -141,8 +141,8 @@ async fn review_paste_holds_its_own_placeholder_font_style() {
     let basis = f.basis(1).await;
     f.rewrite(|deck| {
         let shape = Arc::make_mut(&mut deck.slides[0]).shapes.iter_mut().find(|shape| shape.id == title_id).unwrap();
-        let mut style = shape.style.clone().unwrap_or_else(|| kition_slide_model::ShapeStyle::accent(kition_slide_model::SchemeSlot::Accent1));
-        style.font_ref.0 = "minor".into();
+        let mut style = shape.style.clone().unwrap_or_else(|| kition_slide_model::style::accent_style(kition_slide_model::SchemeSlot::Accent1));
+        style.font_ref.idx = kition_slide_model::style::FontCollection::Minor;
         shape.style = Some(style);
     });
     let bytes = std::fs::read(f.file()).unwrap();
@@ -260,7 +260,7 @@ async fn background_holds_the_current_slides_background_but_not_its_name() {
             let slide = Arc::make_mut(&mut deck.slides[0]);
             if related {
                 slide.background = Some(kition_slide_model::Background::Fill {
-                    fill: kition_slide_model::Fill::solid(kition_slide_model::ColorRef::scheme(kition_slide_model::SchemeSlot::Accent2)),
+                    fill: kition_slide_model::Fill::solid(kition_slide_model::Color::theme(kition_slide_model::SchemeSlot::Accent2)),
                 });
             } else {
                 slide.name = "Colleague's name".into();
