@@ -38,7 +38,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Transform Drawing Objects",
             [],
             None,
-            "{ids?, id? (one object instead of ids), frame?, dx?, dy?, rotateBy?, flipH?, flipV?} (frame sets each object's frame; dx, dy, rotateBy, flipH and flipV change it)",
+            "{ids?, id? (one object instead of ids), frame?: {x,y,w,h,rot?,flipH?,flipV?}, dx?, dy?, rotateBy?, flipH?, flipV?} (frame sets each object's frame; dx, dy, rotateBy, flipH and flipV change it)",
             has_slide,
             |s, p| { apply(s, "drawing.transform", p) }
         ),

@@ -64,6 +64,15 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!("section.removeAll", "Remove All Sections", ["Home", "Slides", "Section"], None, "{}", has_slide, section_remove_all),
         cmd!("section.move", "Move Section", [], None, "{index, to}", has_slide, section_move),
         cmd!("slide.fromOutline", "Slides from Outline…", ["Insert", "Slides From"], None, "{text}", has_doc, from_outline),
+        cmd!(
+            "slide.fromSvg",
+            "Slide from SVG",
+            [],
+            None,
+            "{svg: string (one page of SVG), index?: integer (the slide, from 0; else the current one), replace?: bool (clear the slide first)}",
+            has_slide,
+            from_svg
+        ),
     ]
 }
 
@@ -131,7 +140,9 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
         }
         let at = usize_param(p, "at").unwrap_or(if doc.slides.is_empty() { 0 } else { sel.slide + 1 }).min(doc.slides.len());
         if let Some(page) = p.get("page") {
-            slide.shapes = super::components::compose(doc, layout, page, at)?;
+            let (shapes, ground) = super::components::compose(doc, layout, page, at)?;
+            slide.shapes = shapes;
+            slide.background = ground;
         }
         let id = slide.id;
         // Inherit the section of the slide before.
@@ -536,8 +547,10 @@ fn set_layout(s: &mut Session, p: &Value) -> Result<Value> {
                 if !doc.slides[*i].shapes.is_empty() {
                     return Err(bad("slide.layout", "compose on an empty slide; edit existing content by shape id"));
                 }
-                let shapes = super::components::compose(doc, layout, page, *i)?;
-                Arc::make_mut(&mut doc.slides[*i]).shapes = shapes;
+                let (shapes, ground) = super::components::compose(doc, layout, page, *i)?;
+                let slide = Arc::make_mut(&mut doc.slides[*i]);
+                slide.shapes = shapes;
+                slide.background = ground;
             }
         }
         sel.shapes.clear();
@@ -695,6 +708,34 @@ fn section_move(s: &mut Session, p: &Value) -> Result<Value> {
         Ok(())
     })?;
     ok()
+}
+
+/// `slide.fromSvg`: one page of SVG compiled to editable shapes on a slide (see `svg.rs`).
+fn from_svg(s: &mut Session, p: &Value) -> Result<Value> {
+    let svg = str_param(p, "svg").ok_or_else(|| bad("slide.fromSvg", "give `svg`: one page of SVG markup"))?.to_string();
+    let replace = p.get("replace").and_then(Value::as_bool).unwrap_or(false);
+    let index = usize_param(p, "index");
+    s.edit(|doc, sel| {
+        let i = index.unwrap_or(sel.slide);
+        let (mut shapes, background, skipped) = super::svg::compile(doc, i, &svg)?;
+        super::edit::reid(doc, &mut shapes);
+        let (count, has_background) = (shapes.len(), background.is_some());
+        let outside = super::svg::off_page(&shapes, doc.slide_size.width, doc.slide_size.height);
+        let ids: Vec<u32> = shapes.iter().map(|shape| shape.id.0).collect();
+        let slide = Arc::make_mut(&mut doc.slides[i]);
+        if replace {
+            slide.shapes.clear();
+        }
+        slide.shapes.extend(shapes);
+        if background.is_some() {
+            slide.background = background;
+        }
+        sel.slide = i;
+        sel.shapes.clear();
+        let mut answer = super::svg::answer(count, has_background, &skipped, &outside);
+        answer["ids"] = json!(ids);
+        Ok(answer)
+    })
 }
 
 fn from_outline(s: &mut Session, p: &Value) -> Result<Value> {

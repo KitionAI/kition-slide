@@ -165,7 +165,13 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
                 );
             }
         });
-        if index > 0 && background_appearance(pres, index) != background_appearance(pres, index - 1) {
+        // A composed cover, section, quote or closing page is meant to differ from the content
+        // pages around it (the page components' rhythm); between other pages a change is reported.
+        if index > 0
+            && background_appearance(pres, index) != background_appearance(pres, index - 1)
+            && !rhythm_page(&pres.slides[index])
+            && !rhythm_page(&pres.slides[index - 1])
+        {
             found.push(
                 Diagnostic::new(
                     "slide.background-change",
@@ -217,6 +223,12 @@ fn background_appearance(pres: &SlideFile, index: usize) -> Option<(Fill, Option
         Fill::Solid { color } => Some((Fill::solid(kition_slide_model::ColorRef::rgb(ctx.color(&color, ph))), None)),
         other => Some((other, ph)),
     }
+}
+
+/// A page the page components drew as a cover, section, quote or closing page: its headline shape
+/// keeps the name `Page · <component>` in the file.
+fn rhythm_page(slide: &kition_slide_model::Slide) -> bool {
+    slide.shapes.iter().any(|shape| matches!(shape.name.as_str(), "Page · hero" | "Page · section" | "Page · quote" | "Page · closing"))
 }
 
 fn region_checks(ctx: &Ctx, shape: &Shape, x: kition_slide_geom::Xfrm, number: u32, target: Target, found: &mut Vec<Diagnostic>) {

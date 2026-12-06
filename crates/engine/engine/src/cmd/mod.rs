@@ -20,6 +20,7 @@ pub mod presence;
 pub mod review;
 pub mod shape;
 pub mod slide;
+mod svg;
 pub mod table;
 pub mod text;
 pub mod transition;

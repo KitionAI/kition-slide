@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Complete editable page on a blank layout. See the component recipes in the Slide guide.",
+  "description": "A complete designed page on a blank layout, as editable shapes in the theme's style, with a footer (`brand` on the left) and a live page number. `component` picks the page: hero (cover: `title`, promise in `body`; no items for a title page, or two `items` shown as input and result joined by an arrow), section (a short headline and optional `body`), cards (two to four parallel `items`; four make a two-by-two grid), flow (two to four ordered `items` linked by connectors), comparison (two `items` on opposite sides of a divider), table (`rows`: a header row and one to six data rows of two to five strings), kpi (a number in `value`, its meaning in `title`, context in `body`), quote (the quotation in `title`, its source in `attribution`), closing (the message in `title`, a next step in `action`, optionally one `items` entry as an action card). An item is {title, body?, label?, value?, unit?, badge?, highlight?}: `value` is a figure shown large (a price, a metric) with `unit` after it in small type, `badge` a pill on the card's top edge; without labels the kit numbers the items; `highlight: true` puts one item on the accent colour (a table takes `highlight`, a column from 0). `eyebrow` is a short label above the title. Give adjacent pages different components and repeat the same `brand` on every page. Edit the shapes it makes like any others afterwards.",
   "properties": {
     "title": {
       "type": "string",
@@ -53,6 +53,22 @@
           },
           "body": {
             "type": "string"
+          },
+          "highlight": {
+            "type": "boolean",
+            "description": "Draw this item on the accent colour: the one the page points at (the recommended option, the current step)."
+          },
+          "value": {
+            "type": "string",
+            "description": "A figure shown large above the title: a price, a metric."
+          },
+          "unit": {
+            "type": "string",
+            "description": "What follows the value in small type: /month, %, users."
+          },
+          "badge": {
+            "type": "string",
+            "description": "A short tag drawn as a pill on the card's top edge: RECOMMENDED, NEW."
           }
         },
         "additionalProperties": false
@@ -66,6 +82,10 @@
           "type": "string"
         }
       }
+    },
+    "highlight": {
+      "type": "integer",
+      "description": "table: the column (from 0) the page points at, drawn on the accent colour."
     }
   },
   "additionalProperties": false

@@ -1130,6 +1130,7 @@ dependencies = [
  "kition-slide-render",
  "kition-slide-text",
  "log",
+ "quick-xml",
  "serde",
  "serde_json",
  "thiserror",

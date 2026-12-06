@@ -75,7 +75,7 @@ pub fn describe(id: &str) -> &'static str {
             "Selects the shapes in `ids` (on slide `onSlide`, from 1) for selection-based commands; `add`/`toggle` change the selection instead of replacing it. Answers the selection."
         }
         "slide.new" => {
-            "Adds a slide after the current one with a layout (by name or kind such as title, titleAndContent, sectionHeader) and makes it current."
+            "Adds a slide; with `page` (hero, cards, flow, table, kpi, …) on layout `blank` it builds a whole designed page with footer and page number. Without `page` it adds a slide at `at` (else after the current one) with a layout (by name or kind such as title, titleAndContent, sectionHeader); either way the new slide becomes current. Set the style once first with `theme.set` (Soundings, Linen)."
         }
         "slide.duplicate" => "Duplicates slide `index` (from 0, else the current one) right after it.",
         "slide.delete" => {
@@ -93,7 +93,12 @@ pub fn describe(id: &str) -> &'static str {
             "Selects slides by id or index (from 0) in the slide panel, for slide-scope commands such as `edit.cut {scope: \"slides\"}`. Answers the selection."
         }
         "slide.hide" => "Hides slide `index` (from 0, else the current one) from the slide show, or shows it again with `hidden: false`.",
-        "slide.layout" => "Applies a layout (name or kind) to slide `index` or the current one, keeping placeholder content.",
+        "slide.fromSvg" => {
+            "Builds a slide from one page of SVG: rect, circle, ellipse, line, polyline, polygon, path, text with tspan lines, groups, transforms, gradients and opacity become editable shapes and text boxes; a page-sized first rectangle becomes the background. Answers the shapes made and what it skipped."
+        }
+        "slide.layout" => {
+            "Applies a layout to slide `index` or the current one; with `page` on layout `blank` it builds a whole designed page there (the cover on a new file's first slide). Without `page` it keeps the placeholder content."
+        }
         "slide.reset" => "Resets the slide's placeholders to their layout's position, size and formatting.",
         "slide.notes" => "Sets the speaker notes of slide `index` (from 0, else the current one) to `text`.",
         "slide.rename" => "Sets the name of slide `index` (from 0, else the current one).",
@@ -323,7 +328,9 @@ pub fn describe(id: &str) -> &'static str {
         "format.state" => {
             "Answers the effective formatting at the selection (font, size, bold, italic, alignment, bullets, …), as the ribbon shows it."
         }
-        "theme.set" => "Applies a theme by name (see `theme.list`) to the whole presentation.",
+        "theme.set" => {
+            "Applies a theme to the whole presentation: Soundings (deep blue-green, mint) or Linen (warm paper, serif) style the pages `slide.new` builds with `page`; `theme.list` names the others."
+        }
         "theme.list" => "Lists the themes, color schemes and font schemes the design commands take.",
         "theme.colors" => {
             "Applies a color scheme by name, or sets theme colors (accent1..6, dk1, lt1, …) directly, and answers the theme's scheme as {name, colors}; with no parameters it only reads it."
