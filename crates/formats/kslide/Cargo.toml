@@ -1,6 +1,6 @@
 [package]
 name = "kition-slide-kslide"
-description = "The .kslide file of Kition Slide: a ZIP container holding the KDM content (content.json), as bytes; media are references to the host's assets."
+description = "The .kslide file of Kition Slide: its format's parameters for kition-sdk's kition-container (a ZIP holding the KDM content, as bytes; media are references to the host's assets)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,7 +11,8 @@ publish = false
 workspace = true
 
 [dependencies]
-serde = { workspace = true }
+kition-container = { workspace = true }
+
+[dev-dependencies]
 serde_json = { workspace = true }
-thiserror = { workspace = true }
 zip = { workspace = true }

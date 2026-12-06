@@ -2,7 +2,7 @@
 //! (`content.json`, the KDM content encoding: the state and nothing else, no history, rule M16b)
 //! and their document id (`meta.json`), media as references to the host's assets. [`read`] opens
 //! it as the same document (same docId, same object ids); [`write`] writes a replica's content.
-//! The container itself is `kition-slide-kslide`'s (bytes only).
+//! The container itself is `kition-slide-kslide`'s (kition-sdk's `kition-container`, bytes only).
 
 use kition_kit::kdm::{ActorId, KDM_VERSION, KdmError, Replica};
 use kition_kit::session::{KitError, KitModel, MemoryBlobs, Result};

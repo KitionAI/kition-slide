@@ -217,7 +217,8 @@ resolution and overlays an invisible real-text layer with embedded font subsets.
   (`SlideFile::doc_id`, the id of the replica made for it) and written on save; `file.identity`
   answers it (`FileIdentity::Embedded`).
 - **Native** (`.kslide`, owner decision S2 of 2026-12-03): Kition's shared container
-  (`crates/formats/kslide`, the same layout as `.kboard` and `.kdoc`): a ZIP of `mimetype` (stored,
+  (`KitModel` M25 to M27, read and written by kition-sdk's `kition-container`; `crates/formats/kslide`
+  holds the format's parameters): a ZIP of `mimetype` (stored,
   first), `meta.json` (`format`, `formatVersion`, `kit`, `kdm`, `schemaVersion`, `docId`) and
   `content.json`, the slides' KDM content (the replica's state, no history), every entry at the
   fixed 1980 date. Media is an asset reference, never bytes (the host keeps them; above).
