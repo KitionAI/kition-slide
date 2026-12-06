@@ -521,3 +521,336 @@ fn a_presentation_using_every_feature_stores_no_null_no_snake_case_and_no_file_u
     let text_box = object_named(&content, "Shape", "Text box");
     assert_eq!(text_box["kind"], json!("textBox"));
 }
+
+/// Every value a deck stores beyond [`every_feature`]'s: text with every kind of run, notes,
+/// comments, the notes and handout masters, embedded fonts, kept parts, a kept timing tree, a
+/// smart graphic's kept diagram, an opaque object, a clip with its poster, a linked clip, and the
+/// slide file's show, header and footer settings, so the conformance checks below see every
+/// field's form.
+fn every_stored_value() -> SlideFile {
+    use kition_slide_model::anim::{KeptTiming, TimingTarget};
+    use kition_slide_model::style::{KeptRel, PictureAdjust, picture_fill};
+    use kition_slide_model::text::{Action, TextDirection};
+    use kition_slide_model::{Comment, CommentKept, CustomShow, FontFace, KeptDiagram, KeptPart, MediaId, MediaItem, PhType, Placeholder};
+
+    let mut p = every_feature();
+    let rel =
+        |id: &str, media: kition_slide_model::MediaId| KeptRel { id: id.into(), rel_type: format!("urn:rel/{id}"), media: media.key(), rels: vec![] };
+    let tags = |k: &str| vec![vec![(format!("{k}_TAG"), format!("{k} value"))]];
+    let picture = p.add_media("image9.png", "image/png", vec![0x89, b'P', b'N', b'G', 9, 9]);
+    let sound = p.add_media("sound1.wav", "audio/wav", b"RIFF0000WAVE".to_vec());
+    let font = p.add_media("font1.fntdata", "application/x-fontdata", b"font bytes".to_vec());
+    let part = p.add_media("item1.xml", "application/xml", b"<data/>".to_vec());
+    let ole = p.add_media("oleObject1.bin", "application/vnd.openxmlformats-officedocument.oleObject", b"ole".to_vec());
+    let linked = MediaId(p.alloc_id());
+    p.media.push(MediaItem {
+        id: linked,
+        name: "talk.mp4".into(),
+        content_type: "video/mp4".into(),
+        link: Some("https://example.com/talk.mp4".into()),
+        ..Default::default()
+    });
+
+    // The slide file's own settings and kept parts.
+    p.show.range = Some((1, 2));
+    p.show.custom_show = Some("Short".into());
+    p.header_footer.footer = true;
+    p.header_footer.footer_text = "Footer".into();
+    p.header_footer.date_format = "datetime1".into();
+    p.tags = tags("DECK");
+    p.font_faces = vec![FontFace {
+        slot: "latin".into(),
+        typeface: "Test Sans".into(),
+        panose: Some("020B0604020202020204".into()),
+        charset: Some("0".into()),
+        pitch_family: Some("34".into()),
+    }];
+    p.pres_props = Some("<p:presentationPr/>".into());
+    p.custom_props = Some("<Properties/>".into());
+    p.raw_ext = Some("<p:extLst/>".into());
+    p.embedded_fonts = vec![("Test Sans".into(), font)];
+    p.embedded_font_list = Some("<p:embeddedFontLst/>".into());
+    p.embedded_font_rels = vec![rel("rId20", font)];
+    p.kept_parts = vec![KeptPart {
+        name: "customXml/item1.xml".into(),
+        content_type: "application/xml".into(),
+        media: part,
+        from: "package".into(),
+        rel_type: "urn:rel/customXml".into(),
+        rels: Some("<Relationships/>".into()),
+    }];
+    p.custom_shows = vec![CustomShow { name: "Short".into(), slides: vec![p.slides[0].id, p.slides[1].id, p.slides[0].id] }];
+
+    // The master and a layout, and the notes and handout masters as whole copies of it.
+    {
+        let m = Arc::make_mut(&mut p.masters[0]);
+        m.background = Some(Background::Ref { idx: 1001, color: Color::theme(SchemeSlot::Bg1) });
+        m.preserve = true;
+        m.tags = tags("MASTER");
+        m.raw_ext = Some("<p:extLst/>".into());
+        m.hf = Some("<p:hf/>".into());
+        let l = &mut m.layouts[0];
+        l.background = Some(Background::Fill { fill: Fill::solid(Color::theme(SchemeSlot::Accent2)) });
+        l.user_drawn = true;
+        l.tags = tags("LAYOUT");
+        l.raw_ext = Some("<p:extLst/>".into());
+        l.hf = Some("<p:hf/>".into());
+    }
+    p.notes_master = Some(p.masters[0].clone());
+    p.handout_master = Some(p.masters[0].clone());
+
+    // Slide 2: text with every kind of run, every member of a shape, and the kept objects.
+    let mut text = shape(&mut p, "Runs", 20.0);
+    let plain = RunProps { size: Some(20.0), ..Default::default() };
+    let mut body = TextBody::plain("");
+    body.paragraphs[0].runs = vec![
+        Run::with("Same ", plain.clone()),
+        // A run with the same properties as the one before: kept apart by a `seg` mark.
+        Run::with("marks", plain.clone()),
+        Run { text: "7".into(), kind: RunKind::Field { field: "slidenum".into() }, props: RunProps::default() },
+        Run { text: String::new(), kind: RunKind::Break, props: RunProps::default() },
+        Run::with("", RunProps::default()),
+        Run::with(
+            "Next",
+            RunProps {
+                link: Some(Hyperlink { action: Action::Slide { slide: p.slides[1].id.0.to_string() }, ..Hyperlink::url("") }),
+                ..Default::default()
+            },
+        ),
+        Run::with(
+            "Kerned",
+            RunProps {
+                kern: Some(12.0),
+                spacing: Some(1.5),
+                baseline: Some(0.3),
+                caps: Some(kition_slide_model::text::Caps::Small),
+                ..Default::default()
+            },
+        ),
+    ];
+    text.text = Some(body);
+    text.autofit_saved = Some(true);
+    text.autofit_input = Some("v1:0123456789abcdef".into());
+    text.ph = Some(Placeholder { kind: PhType::Body, idx: 1, size: Some("half".into()), ..Default::default() });
+    text.click = Some(Hyperlink::url("https://kition.ai"));
+    text.hover = Some(Hyperlink { tooltip: "Next slide".into(), ..Hyperlink { action: Action::NextSlide, ..Hyperlink::url("") } });
+    text.hidden = true;
+    text.locked = true;
+    text.descr = "Alternative text".into();
+    text.title = "Title".into();
+    text.decorative = true;
+    text.tags = tags("SHAPE");
+    text.raw_ext = Some("<p:extLst/>".into());
+    let mut opaque = shape(&mut p, "Object", 120.0);
+    opaque.text = None;
+    opaque.kind = ShapeKind::Opaque {
+        xml: "<p:graphicFrame/>".into(),
+        preview: Some(picture),
+        preview_adjust: Some(PictureAdjust { grayscale: true, ..Default::default() }),
+        label: "Object".into(),
+        rels: vec![rel("rId1", ole)],
+    };
+    let mut photo = shape(&mut p, "Photo", 220.0);
+    photo.text = None;
+    photo.kind = ShapeKind::Picture { fill: picture_fill(picture) };
+    let mut clip = shape(&mut p, "Talk", 320.0);
+    clip.text = None;
+    clip.kind = ShapeKind::Media(MediaClip {
+        media: linked,
+        video: true,
+        poster: Some(picture),
+        trim_start_ms: 100,
+        fade_in_ms: 250,
+        volume: 0.5,
+        autoplay: true,
+        bookmarks: vec![Bookmark { name: "Middle".into(), time_ms: 1500 }],
+        duration_ms: 3000,
+        width: 640,
+        height: 360,
+        ..Default::default()
+    });
+    let mut smart = shape(&mut p, "Smart graphic", 420.0);
+    smart.text = None;
+    let node = shape(&mut p, "Node", 0.0);
+    smart.kind = ShapeKind::Group { children: vec![node], child: Xfrm::new(0.0, 0.0, 100.0, 60.0) };
+    smart.diagram = Some(Box::new(KeptDiagram {
+        frame: "<p:graphicFrame/>".into(),
+        parts: vec![rel("rId2", part)],
+        drawing: Some(rel("rId3", part)),
+        drawing_ref: "rId7".into(),
+        fingerprint: 0xFEDC_BA98_7654_3210,
+    }));
+    smart.prompts = vec![None, Some("[Text]".into())];
+    let mut grid = shape(&mut p, "Merged", 520.0);
+    grid.text = None;
+    let mut table = Table::new(2, 2, 200.0, 30.0);
+    if let Some(cell) = table.cell_mut(0, 0) {
+        cell.grid_span = 2;
+        cell.diag_down = Some(Line::solid(Color::rgb(Rgb(0, 0, 0)), 0.5));
+        cell.diag_up = Some(Line::solid(Color::rgb(Rgb(0, 0, 0)), 0.5));
+        cell.anchor = Some(Anchor::Middle);
+        cell.vertical = Some(TextDirection::Vertical);
+    }
+    if let Some(cell) = table.cell_mut(0, 1) {
+        cell.h_merge = true;
+    }
+    grid.kind = ShapeKind::Table(table);
+    {
+        let s = Arc::make_mut(&mut p.slides[2]);
+        s.shapes.extend([text, opaque, photo, clip, smart, grid]);
+        let (runs, object) = (s.shapes[s.shapes.len() - 6].id, s.shapes[s.shapes.len() - 5].id);
+        s.name = "Everything".into();
+        s.hidden = true;
+        s.show_master_shapes = false;
+        s.tags = tags("SLIDE");
+        s.raw_ext = Some("<p:extLst/>".into());
+        s.notes_page = Some("<p:notes/>".into());
+        s.notes = TextBody::plain("Speaker notes");
+        s.background = Some(Background::Ref { idx: 1002, color: Color::theme(SchemeSlot::Accent3) });
+        s.transition = Some(Transition {
+            kind: "push".into(),
+            option: "l".into(),
+            duration_ms: 750,
+            advance_on_click: false,
+            advance_after_ms: Some(5000),
+            sound: Some(sound),
+            raw: Some("<p:transition/>".into()),
+        });
+        s.animations.push(Animation {
+            shape: runs,
+            trigger: Some(object),
+            paragraph: Some(0),
+            path: Some("M 0 0 L 0.25 0 E".into()),
+            preset_id: Some(42),
+            preset_subtype: Some(0),
+            after: Some("hide".into()),
+            sound: Some(sound),
+            ..Default::default()
+        });
+        let targets = vec![TimingTarget { spid: 9, shape: runs }];
+        s.timing = Some(KeptTiming { xml: "<p:timing/>".into(), targets, digest: "0000000000000000:2".into() });
+        let reply = Comment {
+            author: "Bob".into(),
+            text: "A reply".into(),
+            date: "2026-12-05T10:01:00Z".into(),
+            x: 12.0,
+            y: 24.0,
+            kept: Some(Box::new(CommentKept { tz: Some(-480), ext_xml: Some("<p:extLst/>".into()), ..Default::default() })),
+            ..Default::default()
+        };
+        s.comments.push(Comment {
+            author: "Ann".into(),
+            initials: "A".into(),
+            text: "On the runs".into(),
+            date: "2026-12-05T10:00:00Z".into(),
+            x: 30.0,
+            y: 40.0,
+            resolved: true,
+            shape: Some(runs),
+            replies: vec![reply],
+            author_id: "user:ann".into(),
+            kept: Some(Box::new(CommentKept { modern: true, guid: "{0}".into(), status: "closed".into(), ..Default::default() })),
+            ..Default::default()
+        });
+    }
+    p.fill_comment_ids(&mut || kition_kit::kdm::ObjectId::new().as_str().to_owned());
+    p
+}
+
+/// The `json` fields whose value is an array. `KitModel` M31 lets a field itself say only its
+/// shared `type`, an object's `members` and a map's `entries`, so no field description can say
+/// what these hold; `docs/format.md` describes them.
+const ARRAY_FIELDS: &[&str] = &["SlideFile.embeddedFontRels", "SlideFile.embeddedFonts", "SlideFile.keptParts"];
+
+/// What the conformance check reports of `replica`, and whether it is clean but for
+/// [`ARRAY_FIELDS`].
+fn conforms(replica: &kition_kit::kdm::Replica) -> (bool, String) {
+    let report = kition_kit::kdm::testing::conformance(replica).unwrap_or_else(|error| panic!("conformance: {error}"));
+    let clean = report.unresolved.is_empty() && report.violations.is_empty() && report.undescribed == ARRAY_FIELDS;
+    (clean, report.to_string())
+}
+
+/// The schema describes every value a deck stores (`KitModel` M31), and a deck using every
+/// feature conforms to it: each field holds its kind's value and each described value has the
+/// described shape, the shared types (`office.Fill`, `office.Chart`, …) as kition-sdk publishes
+/// them. Split and merge anchors are written by edits, so the deck is edited once in a session.
+#[test]
+fn a_presentation_using_every_feature_conforms_to_the_schema() {
+    let p = every_stored_value();
+    let bytes = kslide::encode(&p).unwrap_or_else(|error| panic!("save: {error}"));
+    let replica = kslide::open(&bytes, common::actor(3)).unwrap_or_else(|error| panic!("open: {error}"));
+    let (clean, report) = conforms(&replica);
+    assert!(clean, "{report}");
+
+    // A paragraph split and a merge leave their anchors in the paragraphs' text.
+    let blobs = common::SharedBlobs::default();
+    let mut session = common::first(&p, &blobs);
+    common::edit(&mut session, &blobs, |q| {
+        let s = Arc::make_mut(&mut q.slides[0]);
+        let a = s.shapes.iter_mut().find(|x| x.name == "A").unwrap_or_else(|| panic!("shape A"));
+        a.text = Some(TextBody::plain("Hello world"));
+        let b = s.shapes.iter_mut().find(|x| x.name == "B").unwrap_or_else(|| panic!("shape B"));
+        let mut two = TextBody::plain("One");
+        two.paragraphs.push(Paragraph { runs: vec![Run::with("Two", RunProps::default())], ..Default::default() });
+        b.text = Some(two);
+    });
+    common::edit(&mut session, &blobs, |q| {
+        let s = Arc::make_mut(&mut q.slides[0]);
+        let a = s.shapes.iter_mut().find(|x| x.name == "A").unwrap_or_else(|| panic!("shape A"));
+        let mut split = TextBody::plain("Hello ");
+        split.paragraphs.push(Paragraph { runs: vec![Run::with("world", RunProps::default())], ..Default::default() });
+        a.text = Some(split);
+        let b = s.shapes.iter_mut().find(|x| x.name == "B").unwrap_or_else(|| panic!("shape B"));
+        b.text = Some(TextBody::plain("OneTwo"));
+    });
+    let content: Value = serde_json::from_slice(&session.replica().content_snapshot().unwrap_or_else(|error| panic!("{error}")))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let anchors = objects(&content, "Paragraph").into_iter().filter(|(_, o)| o["text"].to_string().contains("\"anchor\"")).count();
+    assert!(anchors >= 2, "a split and a merge anchor: {content}");
+    let (clean, report) = conforms(session.replica());
+    assert!(clean, "{report}");
+}
+
+/// Every committed `.kslide` (the conformance decks, the sample and the agent cases' inputs)
+/// conforms to the schema.
+#[test]
+fn every_committed_deck_conforms_to_the_schema() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let mut files = Vec::new();
+    let mut folders = vec![root.join("conformance"), root.join("cases"), root.join("web/public/sample")];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap_or_else(|error| panic!("{}: {error}", folder.display())) {
+            let path = entry.unwrap_or_else(|error| panic!("{error}")).path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "kslide") {
+                files.push(path);
+            }
+        }
+    }
+    assert!(files.len() >= 20, "the committed decks: {files:?}");
+    for file in files {
+        let bytes = std::fs::read(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+        let replica = kslide::open(&bytes, common::actor(4)).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+        let (clean, report) = conforms(&replica);
+        assert!(clean, "{}:\n{report}", file.display());
+    }
+}
+
+/// The text's run marks are kition-office-core's shared marks, each declared as
+/// `RunMark::complete_definition` says, so a mark's value is described as doc and sheet describe
+/// it; and a chart's `parts` entries are the members of the shared `office.Chart`.
+#[test]
+fn the_schema_declares_the_shared_marks_and_chart_members() {
+    let schema: Value = serde_json::from_str(include_str!("../model/schema.json")).unwrap_or_else(|error| panic!("{error}"));
+    let marks = &schema["types"]["Paragraph"]["fields"]["text"]["marks"];
+    for mark in kition_slide_model::text::RUN_MARKS {
+        assert_eq!(marks[mark.name], mark.complete_definition(), "mark {}", mark.name);
+    }
+    use kition_kit::session::KitModel;
+    let shared = kition_kit::kdm::conformance::SharedTypes::published().unwrap_or_else(|error| panic!("{error}"));
+    let chart = shared.get("office.Chart").unwrap_or_else(|| panic!("office.Chart"));
+    let model = kdm_model::SlideModel::schema();
+    let parts = model.field("Chart", "parts").unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(parts.members, chart.members, "Chart.parts lists office.Chart's members");
+}
