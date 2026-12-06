@@ -756,6 +756,8 @@ fn chart_data(s: &mut Session, p: &Value) -> Result<Value> {
                     x
                 })
                 .collect();
+            // A series' own type may leave the chart without a stacked line or area plot.
+            c.percent_stacked &= c.has_stacked_line_or_area();
         }
         Ok(())
     })

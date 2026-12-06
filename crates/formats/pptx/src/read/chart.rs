@@ -685,6 +685,7 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
                 }
             }
             "lineChart" | "line3DChart" => {
+                c.percent_stacked |= grouping == "percentStacked";
                 let markers = g.child_val("marker").is_some_and(|v| v == "1" || v == "true")
                     && g.children_named("ser").all(|s| s.path(&["marker", "symbol"]).and_then(|m| m.attr("val")) != Some("none"));
                 match grouping {
@@ -694,11 +695,8 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
                 }
             }
             "areaChart" | "area3DChart" => {
-                if matches!(grouping, "stacked" | "percentStacked") {
-                    PlotKind::StackedArea
-                } else {
-                    PlotKind::Area
-                }
+                c.percent_stacked |= grouping == "percentStacked";
+                if matches!(grouping, "stacked" | "percentStacked") { PlotKind::StackedArea } else { PlotKind::Area }
             }
             "pieChart" | "pie3DChart" | "ofPieChart" => PlotKind::Pie,
             "doughnutChart" => PlotKind::Doughnut,
@@ -749,10 +747,14 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
             ser.axes = g.children_named("axId").filter_map(|a| a.u32("val")).collect();
             ser.labels = s.child("dLbls").map(data_labels);
             ser.effects = shadow_effects(s.child("spPr"));
-            for (along_x, bars) in s.children_named("errBars").take(4).map(err_bars) {
-                let slot = if along_x { &mut ser.x_error_bars } else { &mut ser.error_bars };
-                if slot.is_none() {
-                    *slot = Some(bars);
+            // The first set in each direction is `errorBars` / `xErrorBars`, the rest follow in
+            // the part's order.
+            for (along_x, bars) in s.children_named("errBars").take(64).map(err_bars) {
+                let (slot, more) =
+                    if along_x { (&mut ser.x_error_bars, &mut ser.more_x_error_bars) } else { (&mut ser.error_bars, &mut ser.more_error_bars) };
+                match slot {
+                    None => *slot = Some(bars),
+                    Some(_) => more.push(bars),
                 }
             }
             let mut trendlines = s.children_named("trendline").take(8).map(trendline);

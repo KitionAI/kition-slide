@@ -243,6 +243,41 @@ fn a_chart_stores_the_shared_chart_member_by_member() {
     );
 }
 
+/// A 100% stacked area chart whose first series has several sets of error bars along the values
+/// (`KitDrawing` 10.9): `percentStacked` and `moreErrorBars` are entries of its parts like the rest.
+fn percent_area() -> kition_slide_model::chart::Chart {
+    use kition_slide_model::chart::{BarType, ErrorBars};
+    let mut c = sample(PlotKind::StackedArea);
+    c.percent_stacked = true;
+    c.series[0].error_bars = Some(ErrorBars { kind: "fixedVal".into(), value: Some(0.05), ..Default::default() });
+    c.series[0].more_error_bars = vec![
+        ErrorBars { kind: "percentage".into(), value: Some(20.0), bar_type: BarType::Plus, ..Default::default() },
+        ErrorBars { kind: "stdDev".into(), value: Some(1.0), bar_type: BarType::Minus, ..Default::default() },
+    ];
+    c
+}
+
+#[test]
+fn a_percent_stacked_chart_stores_its_grouping_and_every_error_bar_set() {
+    let mut p = slide_file();
+    let mut chart = shape(&mut p, "Percent area", 400.0);
+    chart.text = None;
+    chart.kind = ShapeKind::Chart(Box::new(percent_area()));
+    Arc::make_mut(&mut p.slides[0]).shapes.push(chart);
+    let content = content(&p);
+    let shape = object_named(&content, "Shape", "Percent area");
+    let object = shape["chart"].as_str().unwrap_or_else(|| panic!("the chart's object: {shape}"));
+    let parts = &content["objects"][object]["parts"];
+    assert_eq!(parts["kind"], json!("stackedArea"));
+    assert_eq!(parts["percentStacked"], json!(true));
+    assert_eq!(parts["series"][0]["errorBars"], json!({ "kind": "fixedVal", "value": 0.05 }));
+    assert_eq!(
+        parts["series"][0]["moreErrorBars"],
+        json!([{ "kind": "percentage", "value": 20, "barType": "plus" }, { "kind": "stdDev", "value": 1, "barType": "minus" }])
+    );
+    assert!(parts["series"][1].get("moreErrorBars").is_none(), "an empty list is left out: {parts}");
+}
+
 /// A shape's text is the shared stored text (`KitDrawing` 10.8): the `TextBody` object's `props`
 /// is its frame, a `Paragraph` object's `props` the paragraph without its runs, and its `text`
 /// field's marks are the shared run marks (10.8.1) with Slide's structural `inline` mark.
@@ -369,6 +404,9 @@ fn every_feature() -> SlideFile {
     let mut chart = shape(&mut p, "Chart", 400.0);
     chart.text = None;
     chart.kind = ShapeKind::Chart(Box::new(sample(PlotKind::Column)));
+    let mut percent_chart = shape(&mut p, "Percent area", 450.0);
+    percent_chart.text = None;
+    percent_chart.kind = ShapeKind::Chart(Box::new(percent_area()));
     let clip_media = p.add_media("clip.mp4", "video/mp4", b"\x00\x00\x00\x18ftypmp42".to_vec());
     let mut clip = shape(&mut p, "Clip", 500.0);
     clip.text = None;
@@ -397,7 +435,7 @@ fn every_feature() -> SlideFile {
     table.kind = ShapeKind::Table(grid);
     {
         let s = Arc::make_mut(&mut p.slides[0]);
-        s.shapes.extend([shared, pattern, text_box, chart, clip, ink, group, table]);
+        s.shapes.extend([shared, pattern, text_box, chart, percent_chart, clip, ink, group, table]);
         s.background = Some(Background::Fill { fill: Fill::solid(Color::theme(SchemeSlot::Bg2)) });
         s.transition = Some(Transition { kind: "fade".into(), ..Default::default() });
         let first = s.shapes[0].id;

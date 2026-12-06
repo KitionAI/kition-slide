@@ -354,7 +354,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
     if let Some(t) = &c.y_title {
         title(w, t, val.map(|a| &a.title_format.text).unwrap_or(&ChartText::default()));
     }
-    w.empty("c:numFmt", A::new().a("formatCode", if c.plot().percent() { "0%" } else { "General" }).a("sourceLinked", 1));
+    w.empty("c:numFmt", A::new().a("formatCode", if c.is_percent(&c.plot().kind()) { "0%" } else { "General" }).a("sourceLinked", 1));
     w.val("c:majorTickMark", "none");
     w.val("c:minorTickMark", "none");
     w.val("c:tickLblPos", "nextTo");
@@ -369,7 +369,8 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
 
 fn plot_group(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, kind: PlotKind, list: &[(usize, &Series)]) {
     let g = group_of(kind);
-    let grouping = if kind.percent() {
+    // A stacked line or area plot is stacked to 100% when the chart says so (`percentStacked`).
+    let grouping = if c.is_percent(&kind.kind()) {
         "percentStacked"
     } else if kind.stacked() {
         "stacked"

@@ -497,6 +497,10 @@ impl ChartExt for Chart {
             self.set_combo_defaults();
             return;
         }
+        // The types Slide offers name no 100% line or area: a stacked line or area the chart
+        // already draws stays as it is, another type picked is not `percentStacked`.
+        let draws = self.main_plot() == p || self.series.iter().any(|s| s.kind == Some(p.kind()));
+        self.percent_stacked &= draws && matches!(p, PlotKind::StackedLine | PlotKind::StackedArea);
         self.kind = p.kind();
         if p == PlotKind::FilledRadar {
             self.radar_style = Some("filled".into());
@@ -517,6 +521,8 @@ impl ChartExt for Chart {
         if let Some(first) = self.series.first().and_then(|s| s.kind.clone()) {
             self.kind = first;
         }
+        // `percentStacked` is about stacked line and area plots, written only while it has one.
+        self.percent_stacked &= self.has_stacked_line_or_area();
     }
     fn gap(&self) -> f64 {
         self.gap_width.unwrap_or(GAP_WIDTH)
@@ -619,7 +625,7 @@ impl ChartExt for Chart {
                 }
             }
         }
-        if plot.percent() {
+        if self.is_percent(&plot.kind()) {
             return (0.0, 1.0);
         }
         (self.y_axis.min.unwrap_or(lo), self.y_axis.max.unwrap_or(hi))
@@ -931,11 +937,13 @@ pub fn apply_spec(c: &mut Chart, before: &ChartSpec, spec: &ChartSpec) -> Result
             }
         }
         if was.map(|b| &b.error_bars) != Some(&want.error_bars) {
-            if out.error_bars.as_ref().is_some_and(value_bars) {
-                out.error_bars = None;
-            }
-            if let Some(e) = &want.error_bars {
-                out.error_bars = Some(ErrorBars { kind: e.kind.clone(), value: error_value(&e.kind, e.value), ..Default::default() });
+            match &want.error_bars {
+                Some(e) => out.error_bars = Some(ErrorBars { kind: e.kind.clone(), value: error_value(&e.kind, e.value), ..Default::default() }),
+                // Removed: the next set along the values, if any, becomes the first.
+                None if out.error_bars.as_ref().is_some_and(value_bars) => {
+                    out.error_bars = if out.more_error_bars.is_empty() { None } else { Some(out.more_error_bars.remove(0)) };
+                }
+                None => {}
             }
         }
     }
@@ -1016,6 +1024,7 @@ pub fn apply_spec(c: &mut Chart, before: &ChartSpec, spec: &ChartSpec) -> Result
     if combo && let Some(first) = c.series.first().and_then(|s| s.kind.clone()) {
         c.kind = first;
     }
+    c.percent_stacked &= c.has_stacked_line_or_area();
     Ok(())
 }
 
@@ -1827,5 +1836,58 @@ mod tests {
         let patched = patched_part(&raw, &was, &c).expect("the part patches");
         assert!(patched.contains("<kept/>") && patched.contains("Trend"));
         assert!(patched_part("<c:chartSpace/>", &was, &c).is_none());
+    }
+
+    #[test]
+    fn percent_stacked_is_kept_only_while_the_chart_has_a_stacked_line_or_area() {
+        let percent = || {
+            let mut c = sample(PlotKind::StackedArea);
+            c.percent_stacked = true;
+            c
+        };
+        assert_eq!(percent().value_range(), (0.0, 1.0));
+        // The type it already draws: still 100%.
+        let mut c = percent();
+        c.set_plot(PlotKind::StackedArea);
+        assert!(c.percent_stacked);
+        // A combination keeping an area plot: still 100%; the default combination has none.
+        c.series[0].kind = Some(ChartKind::StackedArea);
+        c.series[1].kind = Some(ChartKind::Line);
+        c.set_plot(PlotKind::Combo);
+        assert!(c.percent_stacked);
+        let mut c = percent();
+        c.set_plot(PlotKind::Combo);
+        assert!(!c.has_stacked_line_or_area() && !c.percent_stacked);
+        // Another type picked: not.
+        for p in [PlotKind::Column, PlotKind::StackedLine, PlotKind::Area, PlotKind::PercentColumn] {
+            let mut c = percent();
+            c.set_plot(p);
+            assert!(!c.percent_stacked, "{p:?}");
+        }
+        // Through the description: another kind clears it, another edit leaves it.
+        let mut c = percent();
+        let before = spec_of(&c);
+        let mut titled = before.clone();
+        titled.title = Some("Shares".into());
+        apply_spec(&mut c, &before, &titled).unwrap();
+        assert!(c.percent_stacked);
+        let mut column = titled.clone();
+        column.kind = ChartKind::Column;
+        apply_spec(&mut c, &titled, &column).unwrap();
+        assert!(!c.percent_stacked);
+    }
+
+    #[test]
+    fn removing_the_described_error_bars_brings_up_the_next_set() {
+        let mut c = sample(PlotKind::Line);
+        c.series.truncate(1);
+        c.series[0].error_bars = Some(ErrorBars { kind: "fixedVal".into(), value: Some(1.0), ..Default::default() });
+        let next = ErrorBars { kind: "percentage".into(), value: Some(5.0), ..Default::default() };
+        c.series[0].more_error_bars = vec![next.clone()];
+        let before = spec_of(&c);
+        let mut none = before.clone();
+        none.series[0].error_bars = None;
+        apply_spec(&mut c, &before, &none).unwrap();
+        assert_eq!((c.series[0].error_bars.as_ref(), c.series[0].more_error_bars.len()), (Some(&next), 0));
     }
 }

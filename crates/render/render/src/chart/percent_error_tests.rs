@@ -17,7 +17,9 @@ fn fixture(kind: PlotKind, percent: bool, lower: Vec<Option<f64>>, upper: Vec<Op
     }
     chart.series[1].error_bars = Some(ErrorBars { kind: "stdErr".into(), line: Line::solid(Color::from(Rgba::BLACK), 1.0), ..Default::default() });
     if percent {
-        chart.kept.xml = Some("\"percentStacked\"".into());
+        // A stacked line or area plot is stacked to 100% by the stored member; a percent column
+        // or bar says so in its kind.
+        chart.percent_stacked = chart.has_stacked_line_or_area();
     }
     chart.axes = vec![
         Axis { id: 1, kind: AxisKind::Category, cross_axis: 2, hidden: true, ..Default::default() },

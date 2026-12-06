@@ -254,10 +254,15 @@ fn all_trendlines(s: &Series) -> impl Iterator<Item = &kition_slide_model::chart
     s.trendline.iter().chain(&s.more_trendlines)
 }
 
-/// A series' error bars, in the order the file gives them: along the values, then along X
-/// (`true`).
+/// Every set of a series' error bars: along the values, then along X (`true`), each direction's
+/// first set before its further ones.
 fn all_error_bars(s: &Series) -> impl Iterator<Item = (bool, &ErrorBars)> {
-    s.error_bars.iter().map(|e| (false, e)).chain(s.x_error_bars.iter().map(|e| (true, e)))
+    value_error_bars(s).map(|e| (false, e)).chain(s.x_error_bars.iter().chain(&s.more_x_error_bars).map(|e| (true, e)))
+}
+
+/// Every set of a series' error bars along the values, the first before the further ones.
+fn value_error_bars(s: &Series) -> impl Iterator<Item = &ErrorBars> {
+    s.error_bars.iter().chain(&s.more_error_bars)
 }
 
 fn is_line_kind(k: PlotKind) -> bool {
@@ -1457,13 +1462,10 @@ fn on_secondary(ax: &Axes, s: &Series) -> bool {
     ax.val2.as_ref().is_some_and(|v| s.axes.contains(&v.id) && !s.axes.contains(&ax.val.id))
 }
 
-/// Percent-stacked line/area groups (the model keeps them as stacked kinds): their axis is 0–100%.
-fn percent_group(c: &Chart) -> bool {
-    c.kept.xml.as_deref().is_some_and(|r| r.contains("\"percentStacked\""))
-}
-
+/// Whether plot `k` is stacked to 100% (its axis is 0–100%): a percent column or bar, or a stacked
+/// line or area of a chart that is `percentStacked`.
 fn is_percent(c: &Chart, k: PlotKind) -> bool {
-    k.percent() || (matches!(k, PlotKind::StackedArea | PlotKind::StackedLine) && percent_group(c))
+    c.is_percent(&k.kind())
 }
 
 /// The value range the series on one axis need (sums for stacked groups).
@@ -2221,7 +2223,7 @@ fn draw_series(ctx: &mut RenderContext, e: &Env, g: &Geo, ax: &Axes, vs: &Scale,
                 // positive/negative stacks. Missing bars do not enter the statistic.
                 let plotted: Vec<_> = bar_ends.iter().filter(|(j, _, _, _)| j == si).map(|(_, _, _, b)| Some(*b)).collect();
                 for &(_, i, along, b) in bar_ends.iter().filter(|(j, _, _, _)| j == si) {
-                    for eb in s.error_bars.iter() {
+                    for eb in value_error_bars(s) {
                         let values = category_err_values(c, s, eb, percent, &plotted);
                         let (m, pl, centre) = error_amounts(eb, &values, i, b);
                         let base = centre.unwrap_or(b);
@@ -2365,7 +2367,7 @@ fn draw_series(ctx: &mut RenderContext, e: &Env, g: &Geo, ax: &Axes, vs: &Scale,
             if !area && (kind != PlotKind::Stock || visible(line_opt(&s.line))) {
                 stroke_polyline(ctx, e, s, *col, pts, s.smooth);
             }
-            for eb in s.error_bars.iter() {
+            for eb in value_error_bars(s) {
                 for (i, (p, v)) in pts.iter().zip(plotted).enumerate() {
                     let (Some(p), Some(v)) = (p, v) else { continue };
                     let (m, pl, centre) = error_amounts(eb, &category_err_values(c, s, eb, percent, plotted), i, *v);
