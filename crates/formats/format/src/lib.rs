@@ -23,7 +23,7 @@ pub fn repair(p: &mut SlideFile) {
         let needs_layout = p.slides.get(i).is_some_and(|s| p.layout(s.layout).is_none());
         let dup = p.slides.get(i).is_some_and(|s| !seen.insert(s.id));
         if needs_layout || dup {
-            let new_id = if dup { Some(kition_slide_model::SlideId(p.alloc_id())) } else { None };
+            let new_id = if dup { Some(p.alloc_slide_id()) } else { None };
             if let Some(s) = p.slides.get_mut(i) {
                 let s = Arc::make_mut(s);
                 if needs_layout {

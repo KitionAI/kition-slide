@@ -574,8 +574,14 @@ impl Session {
     /// slide as it was.
     /// Afterwards (at the top level) what it changed is written to the document's replica.
     pub fn execute(&mut self, id: &str, params: &Value) -> Result<Value> {
+        let before = (self.depth == 0).then(|| self.edit_mark()).flatten();
         let r = self.guarded(id, |s| s.execute_unguarded(id, params));
         self.sync_all_kdm();
+        if let Some(before) = before
+            && let Some(refused) = self.refuse_unheld_edit(id, before)
+        {
+            return Err(refused);
+        }
         if self.depth == 0 {
             self.drop_left_box();
         }

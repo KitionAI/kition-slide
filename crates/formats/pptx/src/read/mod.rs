@@ -321,7 +321,11 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
             log::warn!("pptx: slide {path} is missing or unreadable; skipped");
             continue;
         }
-        let id = SlideId(kept.unwrap_or_else(|| imp.alloc()));
+        // A fresh id is one a slide can be written with (`MIN_SLIDE_ID` and up).
+        let id = SlideId(kept.unwrap_or_else(|| {
+            imp.next = imp.next.max(kition_slide_model::MIN_SLIDE_ID - 1);
+            imp.alloc()
+        }));
         imp.slide_by_part.insert(opc::norm(path), id);
         slide_ids.push((*file_id, path.clone(), id));
     }

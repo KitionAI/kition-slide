@@ -43,8 +43,17 @@ fn kdm_error(error: impl std::fmt::Display) -> EngineError {
     EngineError::Other(format!("slide replica: {error}"))
 }
 
-fn no_replica() -> EngineError {
-    EngineError::Other("the slide has no replica and none could be made".into())
+fn no_replica(cause: impl std::fmt::Display) -> EngineError {
+    EngineError::Other(format!("the slide has no replica and none could be made: {cause}"))
+}
+
+/// The active document before a top-level call ([`Session::edit_mark`]).
+pub(crate) struct EditMark {
+    uid: u64,
+    doc: Arc<SlideFile>,
+    selection: Selection,
+    pushed: u64,
+    redo: Vec<crate::HistoryEntry>,
 }
 
 /// One document's bridge state.
@@ -235,19 +244,16 @@ impl DocState {
     }
 
     /// The replica, made now from the current document if there is none yet (anything not
-    /// written yet is written first; a live interaction stays for its commit).
-    pub(crate) fn ensure_kdm(&mut self, origin: &Origin, force: bool) -> Option<&mut SlideSession> {
+    /// written yet is written first; a live interaction stays for its commit). Answers why the
+    /// document can't be held in one when it can't.
+    pub(crate) fn ensure_kdm(&mut self, origin: &Origin, force: bool) -> std::result::Result<&mut SlideSession, String> {
         self.sync_kdm(origin, force);
         if self.link.kdm.is_none() {
-            match SlideSession::create(&self.doc) {
-                Ok(kdm) => {
-                    self.link.kdm = Some(kdm);
-                    self.link.synced = self.doc.clone();
-                }
-                Err(_) => return None,
-            }
+            let kdm = SlideSession::create(&self.doc).map_err(|error| error.to_string())?;
+            self.link.kdm = Some(kdm);
+            self.link.synced = self.doc.clone();
         }
-        self.link.kdm.as_mut()
+        self.link.kdm.as_mut().ok_or_else(|| "no replica".to_owned())
     }
 
     /// Leaves the replica: every step's replica steps were the dropped replica's, and a fresh
@@ -736,6 +742,50 @@ impl Session {
         r
     }
 
+    /// The active document as a top-level call finds it, for [`Session::refuse_unheld_edit`].
+    pub(crate) fn edit_mark(&self) -> Option<EditMark> {
+        let st = self.active()?;
+        Some(EditMark { uid: st.uid, doc: st.doc.clone(), selection: st.selection.clone(), pushed: st.history.pushed, redo: st.history.redo.clone() })
+    }
+
+    /// After a top-level call and its replication: a call that left the active document in a state
+    /// no replica can hold (its replica refused the edit and a fresh one can't be made of it) is
+    /// taken back, and the call fails saying why. Every later call reads and writes the document
+    /// through its replica, so keeping such an edit would make each of them fail.
+    pub(crate) fn refuse_unheld_edit(&mut self, id: &str, before: EditMark) -> Option<EngineError> {
+        if self.planning {
+            return None;
+        }
+        let origin = self.origin();
+        let st = self.active_mut()?;
+        if st.uid != before.uid || Arc::ptr_eq(&st.doc, &before.doc) || st.link.kdm.is_some() || st.interaction.is_some() {
+            return None;
+        }
+        let cause = match st.ensure_kdm(&origin, false) {
+            Ok(_) => return None,
+            Err(cause) => cause,
+        };
+        log::warn!("`{id}` was taken back: the slide it made can't be held in a replica: {cause}");
+        let pushed = usize::try_from(st.history.pushed.saturating_sub(before.pushed)).unwrap_or(usize::MAX);
+        let keep = st.history.undo.len().saturating_sub(pushed);
+        st.history.undo.truncate(keep);
+        st.history.redo = before.redo;
+        st.doc = before.doc;
+        st.selection = before.selection;
+        st.run = None;
+        st.link.synced = st.doc.clone();
+        st.link.pending = 0;
+        st.link.join = false;
+        st.link.mark = st.history.pushed;
+        st.revision = st.revision.saturating_add(1);
+        crate::clamp_selection(st);
+        // The document as it was, in a replica of its own (the refused one was left).
+        if let Err(error) = st.ensure_kdm(&origin, false) {
+            log::warn!("the slide as it was can't be held in a replica either: {error}");
+        }
+        Some(EngineError::Internal(id.to_owned(), format!("the slide it would make can't be held in a replica: {cause}")))
+    }
+
     /// After a top-level call: replicates every document's changes.
     pub(crate) fn sync_all_kdm(&mut self) {
         if self.depth != 0 || self.planning {
@@ -843,7 +893,7 @@ impl Session {
 
     pub(crate) fn active_kdm(&mut self, force: bool) -> Result<&mut SlideSession> {
         let origin = self.origin();
-        self.doc_mut()?.ensure_kdm(&origin, force).ok_or_else(no_replica)
+        self.doc_mut()?.ensure_kdm(&origin, force).map_err(no_replica)
     }
 
     /// The active document's replica version.
@@ -1165,7 +1215,7 @@ impl Session {
         let index = self.open_snapshot(snapshot, blobs)?;
         let st = self.doc_mut()?;
         if let Some(mut slide_file) = loaded {
-            let kdm = st.link.kdm.as_mut().ok_or_else(no_replica)?;
+            let kdm = st.link.kdm.as_mut().ok_or_else(|| no_replica("the replica opened is gone"))?;
             if kdm.holds(&slide_file).map_err(kdm_error)? {
                 // As a file opens alone (`file.openBytes`): its values as the file stores them.
                 crate::cmd::file::as_stored(&mut slide_file);

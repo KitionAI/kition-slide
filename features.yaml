@@ -265,7 +265,7 @@ features:
     paths: [crates/engine/engine/src/cmd/slide.rs, crates/engine/engine/src/keys.rs, crates/engine/engine/src/sample.rs, bindings/wasm/src/collab.rs, web/src/SlidesPanel.tsx, web/tests/hand/first-ten-minutes.mjs, web/tests/hand/thumbnails.mjs]
     target: "PowerPoint"
     gap: "Save and reopen as .kslide and .pptx is proven by command for adding slides with a layout, duplicating, moving and changing a slide's layout; the feature's other commands are covered by engine tests only. In the editor, adding, duplicating, deleting, moving, hiding and going to slides are done by hand in the browser tests (web/tests/hand/first-ten-minutes.mjs, thumbnails.mjs); a slide has no rename in the editor (slide.rename is the agent's, the panel renames sections), and outline import has no place in the editor."
-    cases: [regressions/issue-concurrent-slide-ids, slide.slides.manage/save-reopen, slide.slides.manage/by-hand]
+    cases: [regressions/issue-concurrent-slide-ids, regressions/issue-empty-presentation-new-slide, slide.slides.manage/save-reopen, slide.slides.manage/by-hand]
     since: "2026-11-17"
   - id: slide.slides.sections
     title: "Sections"

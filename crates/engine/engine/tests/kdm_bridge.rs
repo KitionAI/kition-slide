@@ -1057,3 +1057,75 @@ fn table_format_undo_keeps_later_cell_text_from_elsewhere_and_a_merge_from_elsew
     assert_eq!(a.active().unwrap().selection.text.as_ref().unwrap().cell, Some((0, 0)));
     assert_same(&mut a, &mut b, "remote merge keeps both replicas aligned");
 }
+
+/// A `.pptx` with no slides, its few shape ids low (as one saved from a presentation whose slides were
+/// all deleted, or made with no slides), opened in a session of its own.
+fn opened_empty_pptx() -> Session {
+    let mut maker = Session::with_new();
+    maker.execute("slide.delete", &json!({"index": 0})).unwrap();
+    assert!(doc(&maker).slides.is_empty());
+    let file = maker.execute("file.saveBytes", &json!({"format": "pptx"})).unwrap();
+    let mut s = Session::new();
+    s.execute("file.openBytes", &json!({"name": "Empty.pptx", "data": file["data"]})).unwrap();
+    assert!(doc(&s).slides.is_empty());
+    s
+}
+
+/// Regression (issue-empty-presentation-new-slide): the first slide added to a presentation with no slides is held
+/// in its replica. Its id, which it is written with (`p:sldId/@id`, the replica's `slideId`), was
+/// drawn from the file's low id counter, below 256: the replica refused the slide and none could be
+/// made of the presentation again, so every later call on the document failed. Every way of adding slides
+/// works, and the slides save with ids from 256 up.
+#[test]
+fn slides_added_to_a_pptx_with_no_slides_are_held_in_its_replica() {
+    let mut s = opened_empty_pptx();
+    s.execute("slide.new", &json!({})).unwrap();
+    assert!(doc(&s).slides[0].id.0 >= 256, "a new slide's id is one it can be written with: {}", doc(&s).slides[0].id.0);
+    s.version().expect("the presentation is held in a replica after its first slide");
+    assert_holds(&s, "after the first slide");
+    s.execute("slide.fromOutline", &json!({"text": "One\nTwo"})).unwrap();
+    s.execute("slide.duplicate", &json!({})).unwrap();
+    s.execute("edit.copy", &json!({"scope": "slides"})).unwrap();
+    s.execute("edit.paste", &json!({"scope": "slides"})).unwrap();
+    assert_eq!(s.kdm_resets(), 0, "the replica never refused a slide");
+    assert_holds(&s, "after slides from an outline, a duplicate and a paste");
+    assert!(doc(&s).slides.len() >= 5, "{}", doc(&s).slides.len());
+    let mut b = peer(&mut s);
+    assert_same(&mut s, &mut b, "a peer of it");
+    s.execute("edit.undo", &json!({})).unwrap();
+    s.execute("edit.redo", &json!({})).unwrap();
+    assert_holds(&s, "after undo and redo");
+
+    // Saved and read again, each slide keeps the id it was given.
+    let ids: Vec<u32> = doc(&s).slides.iter().map(|slide| slide.id.0).collect();
+    let file = s.execute("file.saveBytes", &json!({"format": "pptx"})).unwrap();
+    let mut again = Session::new();
+    again.execute("file.openBytes", &json!({"name": "Again.pptx", "data": file["data"]})).unwrap();
+    assert_eq!(doc(&again).slides.iter().map(|slide| slide.id.0).collect::<Vec<_>>(), ids);
+}
+
+/// Regression (issue-empty-presentation-new-slide): an edit whose result no replica can hold (here a
+/// pasted slide that carries a file id out of range) is taken back and fails, saying why; the
+/// document stays as it was, held in a replica, and later reads and edits work. Before, the edit
+/// was kept and every later call on the document failed with "no replica".
+#[test]
+fn an_edit_no_replica_can_hold_is_taken_back_and_later_calls_work() {
+    let mut s = new_session();
+    let before = doc(&s).clone();
+    let undo = s.active().unwrap().history.undo.len();
+    let mut slide = (*doc(&s).slides[0]).clone();
+    slide.file_id = Some(100);
+    s.clipboard.slides = vec![slide];
+    let error = s.execute("edit.paste", &json!({"scope": "slides"})).unwrap_err().to_string();
+    assert!(error.contains("kept as it was") && error.contains("can't be held in a replica"), "{error}");
+    assert!(canonical(doc(&s)) == canonical(&before), "the slide is as it was");
+    assert_eq!(s.active().unwrap().history.undo.len(), undo, "no undo step of the refused edit");
+    s.version().expect("the document is held in a replica again");
+    s.execute("slide.inspect", &json!({"index": 0})).unwrap();
+    assert_holds(&s, "after the refused edit");
+    s.execute("slide.new", &json!({})).unwrap();
+    assert_eq!(doc(&s).slides.len(), before.slides.len() + 1);
+    assert_holds(&s, "after an edit that follows it");
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert!(canonical(doc(&s)) == canonical(&before), "undo of the next edit");
+}

@@ -1,0 +1,36 @@
+format: 1
+id: regressions/issue-empty-presentation-new-slide
+feature: slide.slides.manage
+intent: >-
+  A .pptx with no slides takes new slides (slide.new, slide.fromOutline, a duplicate, a paste, an
+  object-model batch that creates a slide), and every read and edit after them works. A new
+  slide's id, which it is written with (p:sldId/@id, the replica's slideId), is 256 or more. An
+  edit whose result no replica can hold is taken back and fails saying why, and the document
+  stays readable and editable. Before, the first slide added to such a presentation got an id below 256
+  from the file's low id counter, its replica refused it, none could be made of the presentation again,
+  and every later call on the file (slide_inspect, slide_check, slide_query) failed with "the
+  slide has no replica and none could be made".
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/headless/tests/empty_presentation.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: slides_added_to_a_pptx_with_no_slides_are_held_in_its_replica
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: an_edit_no_replica_can_hold_is_taken_back_and_later_calls_work
+  - cargo-test:
+      package: kition-slide
+      test: empty_presentation
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-05"
+timeout_s: 300

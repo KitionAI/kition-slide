@@ -54,6 +54,9 @@ id_type!(LayoutId);
 id_type!(MasterId);
 id_type!(MediaId);
 
+/// The lowest id a slide is written with (`p:sldId/@id` takes 256 to 2147483647).
+pub const MIN_SLIDE_ID: u32 = 256;
+
 #[derive(Debug, thiserror::Error)]
 pub enum ModelError {
     #[error("no slide {0}")]
@@ -1082,6 +1085,14 @@ impl SlideFile {
     pub fn alloc_id(&mut self) -> u32 {
         self.next_id = self.next_id.max(1).saturating_add(1);
         self.next_id
+    }
+    /// A fresh id for a slide: [`SlideFile::alloc_id`], never below [`MIN_SLIDE_ID`]. A slide is
+    /// written with its own id (`p:sldId/@id`, its replica's `slideId`), which must be at least
+    /// 256; a file with no slides (or none whose id was kept) and few shapes reads with a lower
+    /// `next_id`, and its first new slide could not be written or held in a replica.
+    pub fn alloc_slide_id(&mut self) -> SlideId {
+        self.next_id = self.next_id.max(MIN_SLIDE_ID - 1);
+        SlideId(self.alloc_id())
     }
     /// Gives each slide made since the file was read (no `file_id`) its own id as its file id, so
     /// a file written from this one names it by the id slide_inspect lists (and its tool id

@@ -11,7 +11,6 @@ use crate::text::{Anchor, AutoFit, BodyProps, Bullet, LevelStyle, ListStyle, Par
 use crate::theme::Theme;
 use crate::{
     Background, Fill, HeaderFooter, Layout, LayoutId, LayoutType, Master, MasterId, PhType, Placeholder, Shape, ShapeId, ShapeKind, Slide, SlideFile,
-    SlideId,
 };
 
 pub const WIDE: Size = Size::new(960.0, 540.0);
@@ -536,7 +535,7 @@ pub fn blank_slide_file(size: Size, theme: Theme, title_slide: bool) -> SlideFil
 
 /// A slide for `layout` with its placeholders instantiated (empty, inheriting position).
 pub fn new_slide(p: &mut SlideFile, layout: LayoutId) -> Slide {
-    let id = SlideId(p.alloc_id());
+    let id = p.alloc_slide_id();
     let mut shapes = vec![];
     let lay_shapes: Vec<Shape> = p.layout(layout).map(|(_, l)| l.shapes.clone()).unwrap_or_default();
     for ls in lay_shapes {

@@ -441,7 +441,7 @@ pub(crate) fn dedupe(p: &mut SlideFile) {
     for i in 0..p.slides.len() {
         let dup = p.slides.get(i).is_some_and(|s| !slides.insert(s.id));
         if dup {
-            let id = SlideId(p.alloc_id());
+            let id = p.alloc_slide_id();
             if let Some(slide) = p.slides.get_mut(i) {
                 Arc::make_mut(slide).id = id;
             }
