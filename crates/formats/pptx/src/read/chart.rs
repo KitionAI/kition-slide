@@ -1,7 +1,13 @@
-//! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`.
+//! Chart parts (`c:chartSpace`) → the stored [`Chart`]: DrawingML's units become the stored ones
+//! here (hundredths of a point, percents and 60,000ths of a degree into points, fractions and
+//! degrees). The original XML is kept in `Chart.kept`.
 
-use kition_slide_model::chart::{Axis, AxisKind, Chart, ChartFormat, ChartText, ChartType, DataLabels, DataTable, ManualLayout, PointMarker, Series};
-use kition_slide_model::style::{Dash, DashPreset, Fill, LineCap, LineJoin, PatternFill};
+use kition_slide_model::chart::{
+    Axis, AxisKind, AxisPos, BarType, Chart, ChartText, ChartTextExt, CrossBetween, Crosses, DataLabels, DataPoint, DataTable, ElementFormat,
+    ErrorBars, LabelFormat, LabelPos, LegendPos, ManualLayout, NumberData, PlotKind, PointLabels, Series, SeriesExt, SeriesName, TickLabelPos,
+    TickMark, Trendline, UpDownBars, View3d, numbers as stored_numbers, text_effects,
+};
+use kition_slide_model::style::{Dash, DashPreset, Effects, Fill, LineCap, LineJoin, PatternFill};
 
 use crate::xml::El;
 
@@ -58,35 +64,43 @@ fn simple_line(sp: Option<&El>) -> Option<kition_slide_model::Line> {
     Some(l)
 }
 
-fn err_bars(e: &El) -> kition_slide_model::chart::ErrorBars {
-    kition_slide_model::chart::ErrorBars {
-        dir: e.child_val("errDir").map(String::from),
-        kind: e.child_val("errBarType").unwrap_or("both").to_string(),
-        val_type: e.child_val("errValType").unwrap_or("fixedVal").to_string(),
-        val: e.child("val").and_then(|v| v.f64("val")).filter(|v| v.is_finite()).unwrap_or(0.0),
-        no_end_cap: flag(e, "noEndCap").unwrap_or(false),
-        line: simple_line(e.child("spPr")),
-        plus: e.child("plus").map(numbers).unwrap_or_default(),
-        minus: e.child("minus").map(numbers).unwrap_or_default(),
-    }
+/// An element's pen, empty when it has none.
+fn pen(sp: Option<&El>) -> kition_slide_model::Line {
+    simple_line(sp).unwrap_or_default()
 }
 
-fn trendline(t: &El) -> kition_slide_model::chart::Trendline {
+/// Error bars, and whether they run along X (`c:errDir` `x`).
+fn err_bars(e: &El) -> (bool, ErrorBars) {
+    let bars = ErrorBars {
+        kind: e.child_val("errValType").unwrap_or("fixedVal").to_string(),
+        value: e.child("val").and_then(|v| v.f64("val")).filter(|v| v.is_finite()),
+        bar_type: match e.child_val("errBarType") {
+            Some("plus") => BarType::Plus,
+            Some("minus") => BarType::Minus,
+            _ => BarType::Both,
+        },
+        no_end_cap: flag(e, "noEndCap").unwrap_or(false),
+        line: pen(e.child("spPr")),
+        plus: e.child("plus").map(numbers).and_then(stored_numbers),
+        minus: e.child("minus").map(numbers).and_then(stored_numbers),
+    };
+    (e.child_val("errDir") == Some("x"), bars)
+}
+
+fn trendline(t: &El) -> Trendline {
     let num = |n: &str| t.child(n).and_then(|v| v.f64("val")).filter(|v| v.is_finite());
-    kition_slide_model::chart::Trendline {
+    Trendline {
         kind: t.child_val("trendlineType").unwrap_or("linear").to_string(),
         order: t.child("order").and_then(|v| v.u32("val")),
         period: t.child("period").and_then(|v| v.u32("val")),
-        forward: num("forward").unwrap_or(0.0),
-        backward: num("backward").unwrap_or(0.0),
+        forward: num("forward"),
+        backward: num("backward"),
         intercept: num("intercept"),
-        line: simple_line(t.child("spPr")),
+        line: pen(t.child("spPr")),
         name: t.child("name").map(|n| n.text()).filter(|n| !n.is_empty()),
     }
 }
 
-/// Text properties: the body's rotation and the first paragraph's default run properties
-/// (`c:txPr`), or a rich text's first run.
 /// The outer shadow of an element's shape properties (`a:effectLst/a:outerShdw`); shadows
 /// scaled to nothing are dropped.
 fn shadow_of(sp: Option<&El>) -> Option<kition_slide_model::style::Shadow> {
@@ -94,42 +108,48 @@ fn shadow_of(sp: Option<&El>) -> Option<kition_slide_model::style::Shadow> {
     super::dml::effects(fx).shadow.filter(|s| s.sx.abs() > 1e-6 && s.sy.abs() > 1e-6)
 }
 
+/// An element's effects as Slide draws them: its outer shadow.
+fn shadow_effects(sp: Option<&El>) -> Effects {
+    Effects { shadow: shadow_of(sp), ..Default::default() }
+}
+
+/// Text properties: the body's rotation and the first paragraph's default run properties
+/// (`c:txPr`), or a rich text's first run.
 fn text_props(t: Option<&El>) -> ChartText {
     let mut out = ChartText::default();
     let Some(t) = t else { return out };
     if let Some(b) = t.child("bodyPr") {
-        out.rot = b.i64("rot").filter(|r| *r != -60_000_000).map(|r| r as f64 / 60_000.0);
+        out.rotation = b.i64("rot").filter(|r| *r != -60_000_000).map(|r| r as f64 / 60_000.0);
         out.vertical = b.attr("vert").is_some_and(|v| v != "horz");
     }
     let p = t.child("p");
     let rpr = p.and_then(|p| p.path(&["pPr", "defRPr"]));
     let run = p.and_then(|p| p.children_named("r").next()).and_then(|r| r.child("rPr"));
+    let props = &mut out.props;
     for r in [rpr, run].into_iter().flatten() {
-        for (tag, font) in [("latin", &mut out.font), ("ea", &mut out.font_ea), ("cs", &mut out.font_cs)] {
+        for (tag, font) in [("latin", &mut props.font), ("ea", &mut props.font_ea), ("cs", &mut props.font_cs)] {
             if let Some(face) = r.child(tag).and_then(|f| f.attr("typeface")).filter(|f| !f.is_empty()) {
                 *font = Some(face.to_owned());
             }
         }
         if let Some(sz) = r.f64("sz").filter(|v| v.is_finite() && *v > 0.0) {
-            out.size = Some((sz / 100.0).clamp(1.0, 400.0));
+            props.size = Some((sz / 100.0).clamp(1.0, 400.0));
         }
         if let Some(spacing) = r.f64("spc").filter(|s| s.is_finite()) {
-            out.spacing = Some((spacing / 100.0).clamp(-4000.0, 4000.0));
+            props.spacing = Some((spacing / 100.0).clamp(-4000.0, 4000.0));
         }
         if let Some(b) = r.bool("b") {
-            out.bold = Some(b);
+            props.bold = Some(b);
         }
         if let Some(i) = r.bool("i") {
-            out.italic = Some(i);
+            props.italic = Some(i);
         }
         if let Some(c) = r.child("solidFill").and_then(super::dml::color) {
-            out.color = Some(c);
+            props.fill = Some(Fill::Solid(c));
         }
         if let Some(list) = r.child("effectLst") {
             let effects = super::dml::effects(list);
-            out.shadow = effects.shadow;
-            out.glow = effects.glow;
-            out.effects_explicit = true;
+            props.effects = text_effects(effects.shadow, effects.glow, true);
         }
     }
     out
@@ -202,35 +222,38 @@ fn data_labels_with(d: &El, points: bool) -> DataLabels {
     let f = |n: &str| flag(d, n).unwrap_or(false);
     let mut out = DataLabels {
         value: f("showVal"),
-        category: f("showCatName"),
-        series: f("showSerName"),
-        percent: f("showPercent"),
-        bubble_size: f("showBubbleSize"),
-        legend_key: f("showLegendKey"),
-        pos: d.child_val("dLblPos").map(String::from),
-        layout: label_layout(d, points),
-        num_fmt: d.child("numFmt").filter(|n| n.bool("sourceLinked") != Some(true)).and_then(|n| n.attr("formatCode")).map(String::from),
-        separator: d.child("separator").map(|s| s.text()),
-        text: text_props(d.child("txPr")),
-        fill: simple_fill(d.child("spPr")),
-        line: simple_line(d.child("spPr")),
-        deleted: vec![],
-        points: vec![],
+        position: d.child_val("dLblPos").and_then(LabelPos::parse),
+        format: LabelFormat {
+            category: f("showCatName"),
+            series: f("showSerName"),
+            percent: f("showPercent"),
+            bubble_size: f("showBubbleSize"),
+            legend_key: f("showLegendKey"),
+            layout: label_layout(d, points),
+            number_format: d.child("numFmt").filter(|n| n.bool("sourceLinked") != Some(true)).and_then(|n| n.attr("formatCode")).map(String::from),
+            separator: d.child("separator").map(|s| s.text()),
+            text: text_props(d.child("txPr")),
+            fill: simple_fill(d.child("spPr")),
+            line: pen(d.child("spPr")),
+            deleted: vec![],
+            points: vec![],
+        },
     };
     if !points {
         return out;
     }
     if flag(d, "delete") == Some(true) {
         out.value = false;
-        out.category = false;
-        out.series = false;
-        out.percent = false;
-        out.bubble_size = false;
+        let f = &mut out.format;
+        f.category = false;
+        f.series = false;
+        f.percent = false;
+        f.bubble_size = false;
     }
     for l in d.children_named("dLbl").take(10_000) {
         let Some(i) = l.child("idx").and_then(|i| i.u32("val")) else { continue };
         if flag(l, "delete") == Some(true) {
-            out.deleted.push(i as usize);
+            out.format.deleted.push(i as usize);
         } else if l.child("showVal").is_some()
             || l.child("separator").is_some()
             || l.child("spPr").is_some()
@@ -238,54 +261,66 @@ fn data_labels_with(d: &El, points: bool) -> DataLabels {
             || label_layout(l, false).is_some()
         {
             let mut p = data_labels_own(l);
+            let parent = &out.format;
             // What the point's label leaves out comes from the series' labels.
             // Keep the existing non-effect style fallback independent of new effects.
-            let shadow = p.text.shadow.take();
-            let glow = p.text.glow.take();
-            let effects_explicit = std::mem::take(&mut p.text.effects_explicit);
-            let spacing = p.text.spacing.take();
-            if p.text == ChartText::default() {
-                p.text = out.text.clone();
+            let effects = p.format.text.props.effects.take();
+            let spacing = p.format.text.props.spacing.take();
+            if p.format.text == ChartText::default() {
+                p.format.text = parent.text.clone();
+                p.format.text.props.effects = None;
             }
-            if effects_explicit || shadow.is_some() || glow.is_some() {
-                p.text.shadow = shadow;
-                p.text.glow = glow;
-                p.text.effects_explicit = effects_explicit;
+            if effects.is_some() {
+                p.format.text.props.effects = effects;
             }
-            p.text.spacing = spacing.or(out.text.spacing);
-            p.text.inherit_effects(&out.text);
-            if p.pos.is_none() {
-                p.pos = out.pos.clone();
+            p.format.text.props.spacing = spacing.or(parent.text.props.spacing);
+            p.format.text.inherit_effects(&parent.text);
+            if p.position.is_none() {
+                p.position = out.position;
             }
-            if p.separator.is_none() {
-                p.separator = out.separator.clone();
+            if p.format.separator.is_none() {
+                p.format.separator = parent.separator.clone();
             }
-            if p.fill.is_none() {
-                p.fill = out.fill.clone();
+            if p.format.fill.is_none() {
+                p.format.fill = parent.fill.clone();
             }
-            if p.line.is_none() {
-                p.line = out.line.clone();
+            if p.format.line.is_empty() {
+                p.format.line = parent.line.clone();
             }
             // An explicit source-linked format clears the custom parent format.
             if l.child("numFmt").is_none() {
-                p.num_fmt = out.num_fmt.clone();
+                p.format.number_format = parent.number_format.clone();
             }
-            for (name, field, inherited) in [
-                ("showVal", &mut p.value, out.value),
-                ("showCatName", &mut p.category, out.category),
-                ("showSerName", &mut p.series, out.series),
-                ("showPercent", &mut p.percent, out.percent),
-                ("showBubbleSize", &mut p.bubble_size, out.bubble_size),
-                ("showLegendKey", &mut p.legend_key, out.legend_key),
-            ] {
+            let inherited = [out.value, parent.category, parent.series, parent.percent, parent.bubble_size, parent.legend_key];
+            let pf = &mut p.format;
+            for ((name, field), inherited) in [
+                ("showVal", &mut p.value),
+                ("showCatName", &mut pf.category),
+                ("showSerName", &mut pf.series),
+                ("showPercent", &mut pf.percent),
+                ("showBubbleSize", &mut pf.bubble_size),
+                ("showLegendKey", &mut pf.legend_key),
+            ]
+            .into_iter()
+            .zip(inherited)
+            {
                 if l.child(name).is_none() {
                     *field = inherited;
                 }
             }
-            out.points.push((i as usize, p));
+            out.format.points.push(PointLabels { index: i as usize, labels: p });
         }
     }
     out
+}
+
+fn tick(v: &str) -> TickMark {
+    match v {
+        "none" => TickMark::None,
+        "in" => TickMark::In,
+        "out" => TickMark::Out,
+        _ => TickMark::Cross,
+    }
 }
 
 fn axis(a: &El) -> Axis {
@@ -299,132 +334,161 @@ fn axis(a: &El) -> Axis {
             "serAx" => AxisKind::Series,
             _ => AxisKind::Category,
         },
-        pos: a.child_val("axPos").unwrap_or("b").to_string(),
-        deleted: flag(a, "delete").unwrap_or(false),
+        position: match a.child_val("axPos").unwrap_or("b") {
+            "l" => AxisPos::Left,
+            "r" => AxisPos::Right,
+            "t" => AxisPos::Top,
+            _ => AxisPos::Bottom,
+        },
+        hidden: flag(a, "delete").unwrap_or(false),
         reversed: sc.and_then(|s| s.child_val("orientation")) == Some("maxMin"),
         min: num(sc, "min"),
         max: num(sc, "max"),
-        major_unit: num(Some(a), "majorUnit").filter(|v| *v > 0.0),
-        minor_unit: num(Some(a), "minorUnit").filter(|v| *v > 0.0),
+        major: num(Some(a), "majorUnit").filter(|v| *v > 0.0),
+        minor: num(Some(a), "minorUnit").filter(|v| *v > 0.0),
         log_base: num(sc, "logBase").filter(|v| *v >= 2.0),
-        num_fmt: a.child("numFmt").and_then(|n| n.attr("formatCode")).map(String::from),
-        major_tick: a.child_val("majorTickMark").unwrap_or("cross").to_string(),
-        minor_tick: a.child_val("minorTickMark").unwrap_or("cross").to_string(),
-        label_pos: a.child_val("tickLblPos").unwrap_or("nextTo").to_string(),
+        number_format: a.child("numFmt").and_then(|n| n.attr("formatCode")).map(String::from),
+        major_tick: Some(tick(a.child_val("majorTickMark").unwrap_or("cross"))),
+        minor_tick: Some(tick(a.child_val("minorTickMark").unwrap_or("cross"))),
+        label_position: Some(match a.child_val("tickLblPos").unwrap_or("nextTo") {
+            "low" => TickLabelPos::Low,
+            "high" => TickLabelPos::High,
+            "none" => TickLabelPos::None,
+            _ => TickLabelPos::NextTo,
+        }),
         line: simple_line(a.child("spPr")),
-        major_grid: a.child("majorGridlines").map(|g| simple_line(g.child("spPr")).unwrap_or_default()),
-        minor_grid: a.child("minorGridlines").map(|g| simple_line(g.child("spPr")).unwrap_or_default()),
+        major_gridlines: a.child("majorGridlines").map(|g| pen(g.child("spPr"))),
+        minor_gridlines: a.child("minorGridlines").map(|g| pen(g.child("spPr"))),
         text: text_props(a.child("txPr")),
         title: a.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into())),
-        title_text: a.child("title").map(|t| text_props(t.path(&["tx", "rich"]).or_else(|| t.child("txPr")))).unwrap_or_default(),
-        cross_ax: a.child("crossAx").and_then(|i| i.u32("val")).unwrap_or(0),
-        crosses: a.child_val("crosses").map(String::from),
+        title_format: ElementFormat {
+            text: a.child("title").map(|t| text_props(t.path(&["tx", "rich"]).or_else(|| t.child("txPr")))).unwrap_or_default(),
+            ..Default::default()
+        },
+        cross_axis: a.child("crossAx").and_then(|i| i.u32("val")).unwrap_or(0),
+        crosses: a.child_val("crosses").map(|v| match v {
+            "min" => Crosses::Min,
+            "max" => Crosses::Max,
+            _ => Crosses::AutoZero,
+        }),
         crosses_at: num(Some(a), "crossesAt"),
-        between: a.child_val("crossBetween").map(|v| v == "between"),
+        cross_between: a.child_val("crossBetween").map(|v| if v == "between" { CrossBetween::Between } else { CrossBetween::MidCat }),
         label_skip: a.child("tickLblSkip").and_then(|v| v.u32("val")).filter(|v| *v > 0),
         label_offset: num(Some(a), "lblOffset"),
     }
 }
 
-/// Formatting of the chart (layout, axes, text, borders): see [`ChartFormat`].
-fn chart_format(root: &El, ch: &El, pa: &El) -> ChartFormat {
-    let mut f = ChartFormat {
-        rounded: flag(root, "roundedCorners").unwrap_or(false),
-        chart_line: simple_line(root.child("spPr")),
-        plot_line: simple_line(pa.child("spPr")),
-        chart_shadow: shadow_of(root.child("spPr")),
-        plot_shadow: shadow_of(pa.child("spPr")),
-        text: text_props(root.child("txPr")),
-        plot_layout: manual_layout(pa.child("layout")),
-        blanks_as_zero: ch.child_val("dispBlanksAs") == Some("zero"),
+/// The box of a title or a legend: its text, place, overlay, fill and border.
+fn element_format(e: &El, text: Option<&El>) -> ElementFormat {
+    ElementFormat {
+        text: text_props(text),
+        fill: simple_fill(e.child("spPr")),
+        line: pen(e.child("spPr")),
+        layout: manual_layout(e.child("layout")),
+        overlay: flag(e, "overlay").unwrap_or(false),
         ..Default::default()
-    };
+    }
+}
+
+/// Formatting of the chart (layout, axes, text, borders).
+fn chart_format(c: &mut Chart, root: &El, ch: &El, pa: &El) {
+    c.rounded_corners = flag(root, "roundedCorners").unwrap_or(false);
+    c.chart_area.line = pen(root.child("spPr"));
+    c.plot_area.line = pen(pa.child("spPr"));
+    c.chart_area.effects = shadow_effects(root.child("spPr"));
+    c.plot_area.effects = shadow_effects(pa.child("spPr"));
+    c.text = text_props(root.child("txPr"));
+    c.plot_area.layout = manual_layout(pa.child("layout"));
+    c.blanks_as = ch.child_val("dispBlanksAs").map(String::from);
     if let Some(t) = ch.child("title") {
-        f.title_text = text_props(t.path(&["tx", "rich"]).or_else(|| t.child("txPr")));
-        f.title_layout = manual_layout(t.child("layout"));
-        f.title_overlay = flag(t, "overlay").unwrap_or(false);
-        f.title_fill = simple_fill(t.child("spPr"));
-        f.title_line = simple_line(t.child("spPr"));
+        c.title_format = element_format(t, t.path(&["tx", "rich"]).or_else(|| t.child("txPr")));
     }
     if let Some(l) = ch.child("legend") {
-        f.legend_text = text_props(l.child("txPr"));
-        f.legend_layout = manual_layout(l.child("layout"));
-        f.legend_overlay = flag(l, "overlay").unwrap_or(false);
-        f.legend_fill = simple_fill(l.child("spPr"));
-        f.legend_line = simple_line(l.child("spPr"));
+        c.legend_format = element_format(l, l.child("txPr"));
         for e in l.children_named("legendEntry") {
             if flag(e, "delete") == Some(true)
                 && let Some(i) = e.child("idx").and_then(|i| i.u32("val"))
             {
-                f.legend_deleted.push(i as usize);
+                c.legend_deleted.push(i as usize);
             }
         }
     }
     for a in pa.elements().filter(|a| matches!(a.local(), "valAx" | "catAx" | "dateAx" | "serAx")).take(16) {
-        f.axes.push(axis(a));
+        c.axes.push(axis(a));
     }
     if let Some(v) = ch.child("view3D") {
         let num = |n: &str, d: f64| v.child(n).and_then(|x| x.f64("val")).filter(|x| x.is_finite()).unwrap_or(d);
-        f.view3d = Some((num("rotX", 15.0).clamp(-90.0, 90.0), num("rotY", 20.0).rem_euclid(360.0), num("depthPercent", 100.0).clamp(20.0, 2000.0)));
+        c.view3d = Some(View3d {
+            rot_x: num("rotX", 15.0).clamp(-90.0, 90.0),
+            rot_y: num("rotY", 20.0).rem_euclid(360.0),
+            depth: Some(num("depthPercent", 100.0).clamp(20.0, 2000.0) / 100.0),
+        });
     }
+    let mut group_labels = None;
     for g in pa.elements().filter(|g| g.local().ends_with("Chart")) {
         if g.local().contains("3D") {
-            f.three_d = true;
+            c.three_d = true;
         }
-        if f.labels.is_none()
+        if group_labels.is_none()
             && let Some(d) = g.child("dLbls")
         {
-            f.labels = Some(data_labels(d));
+            group_labels = Some(data_labels(d));
         }
         if let Some(l) = g.child("dropLines") {
-            f.drop_lines = Some(simple_line(l.child("spPr")).unwrap_or_default());
+            c.drop_lines = Some(pen(l.child("spPr")));
         }
         if let Some(l) = g.child("hiLowLines") {
-            f.hi_low_lines = Some(simple_line(l.child("spPr")).unwrap_or_default());
+            c.hi_low_lines = Some(pen(l.child("spPr")));
         }
         if let Some(l) = g.child("serLines") {
-            f.ser_lines = Some(simple_line(l.child("spPr")).unwrap_or_default());
+            c.series_lines = Some(pen(l.child("spPr")));
         }
         if let Some(u) = g.child("upDownBars") {
             let gap = u.child("gapWidth").and_then(|v| v.f64("val")).unwrap_or(150.0) / 100.0;
-            f.up_down_bars = Some((
-                gap.clamp(0.0, 5.0),
-                u.child("upBars").and_then(|b| simple_fill(b.child("spPr"))),
-                u.child("downBars").and_then(|b| simple_fill(b.child("spPr"))),
-            ));
-            f.up_down_lines =
-                (u.child("upBars").and_then(|b| simple_line(b.child("spPr"))), u.child("downBars").and_then(|b| simple_line(b.child("spPr"))));
+            let bars = |n: &str| u.child(n);
+            c.up_down_bars = Some(UpDownBars {
+                gap_width: Some(gap.clamp(0.0, 5.0)),
+                up: bars("upBars").and_then(|b| simple_fill(b.child("spPr"))),
+                down: bars("downBars").and_then(|b| simple_fill(b.child("spPr"))),
+                up_line: bars("upBars").map(|b| pen(b.child("spPr"))).unwrap_or_default(),
+                down_line: bars("downBars").map(|b| pen(b.child("spPr"))).unwrap_or_default(),
+            });
         }
         if let Some(a) = g.child("firstSliceAng").and_then(|v| v.f64("val")) {
-            f.first_slice_angle = a.clamp(0.0, 360.0);
+            c.first_slice_angle = a.clamp(0.0, 360.0);
         }
         if let Some(s) = g.child_val("scatterStyle") {
-            f.scatter_style = Some(s.to_string());
+            c.scatter_style = Some(s.to_string());
         }
         if let Some(s) = g.child_val("radarStyle") {
-            f.radar_style = Some(s.to_string());
+            c.radar_style = Some(s.to_string());
         }
         if g.is("ofPieChart") {
-            f.of_pie = Some(g.child_val("ofPieType").unwrap_or("pie").to_string());
-            f.second_pie_size = g.child("secondPieSize").and_then(|v| v.f64("val")).map(|v| v.clamp(5.0, 200.0));
-            f.split_pos = g.child("splitPos").and_then(|v| v.f64("val"));
-            f.split_type = g.child_val("splitType").map(String::from);
+            c.of_pie = Some(g.child_val("ofPieType").unwrap_or("pie").to_string());
+            c.second_pie_size = g.child("secondPieSize").and_then(|v| v.f64("val")).map(|v| v.clamp(5.0, 200.0) / 100.0);
+            c.split_pos = g.child("splitPos").and_then(|v| v.f64("val"));
+            c.split_type = g.child_val("splitType").map(String::from);
         }
         if let Some(b) = g.child("bubbleScale").and_then(|v| v.f64("val")) {
-            f.bubble_scale = Some(b.clamp(0.0, 300.0));
+            c.bubble_scale = Some(b.clamp(0.0, 300.0) / 100.0);
         }
     }
+    // The group's labels: whether they show the values is the chart's `dataLabels`, read with
+    // the series.
+    if let Some(l) = group_labels {
+        c.data_label_position = l.position;
+        c.labels = l.format;
+    }
     if let Some(t) = pa.child("dTable") {
-        f.data_table = Some(DataTable {
+        c.data_table = Some(DataTable {
             horizontal: flag(t, "showHorzBorder").unwrap_or(false),
             vertical: flag(t, "showVertBorder").unwrap_or(false),
             outline: flag(t, "showOutline").unwrap_or(false),
             keys: flag(t, "showKeys").unwrap_or(false),
-            line: simple_line(t.child("spPr")),
+            line: pen(t.child("spPr")),
             text: text_props(t.child("txPr")),
         });
     }
-    f
 }
 
 fn rich_text(t: &El) -> Option<String> {
@@ -486,16 +550,14 @@ pub(crate) fn kept_marker_pictures(root: &El, chart: &mut Chart, rels: &[kition_
     let series = pa.elements().filter(|g| g.local().ends_with("Chart")).flat_map(|g| g.children_named("ser").take(1000));
     for (element, series) in series.zip(chart.series.iter_mut()) {
         if let Some(fill) = picture(element.child("marker")) {
-            series.fmt.marker_fill = Some(fill);
+            series.marker_fill = Some(fill);
         }
         for point in element.children_named("dPt") {
             let Some(index) = point.child("idx").and_then(|index| index.u32("val")) else {
                 continue;
             };
-            if let Some(fill) = picture(point.child("marker"))
-                && let Some((_, marker)) = series.fmt.point_markers.iter_mut().find(|(i, _)| *i == index as usize)
-            {
-                marker.fill = Some(fill);
+            if let Some(fill) = picture(point.child("marker")) {
+                series.point_mut(index as usize).marker_fill = Some(fill);
             }
         }
     }
@@ -512,10 +574,10 @@ pub(crate) fn picture_fills(imp: &mut super::Imp, name: &str, bytes: &[u8], char
         super::dml::blip_fill(imp, &part, bf).map(|p| Fill::Picture(Box::new(p)))
     };
     if let Some(f) = blip(imp, root.child("spPr")) {
-        chart.chart_fill = Some(f);
+        chart.chart_area.fill = Some(f);
     }
     if let Some(f) = blip(imp, root.path(&["chart", "plotArea", "spPr"])) {
-        chart.plot_fill = Some(f);
+        chart.plot_area.fill = Some(f);
     }
     // Series and points, in the order `chart_from` reads them.
     let Some(pa) = root.path(&["chart", "plotArea"]) else { return };
@@ -525,18 +587,15 @@ pub(crate) fn picture_fills(imp: &mut super::Imp, name: &str, bytes: &[u8], char
             s.fill = Some(f);
         }
         if let Some(f) = blip(imp, ser.path(&["marker", "spPr"])) {
-            s.fmt.marker_fill = Some(f);
+            s.marker_fill = Some(f);
         }
         for dp in ser.children_named("dPt") {
             let Some(i) = dp.child("idx").and_then(|i| i.u32("val")) else { continue };
             if let Some(f) = blip(imp, dp.child("spPr")) {
-                s.point_fills.retain(|(k, _)| *k != i as usize);
-                s.point_fills.push((i as usize, f));
+                s.point_mut(i as usize).fill = Some(f);
             }
-            if let Some(fill) = blip(imp, dp.path(&["marker", "spPr"]))
-                && let Some((_, marker)) = s.fmt.point_markers.iter_mut().find(|(index, _)| *index == i as usize)
-            {
-                marker.fill = Some(fill);
+            if let Some(fill) = blip(imp, dp.path(&["marker", "spPr"])) {
+                s.point_mut(i as usize).marker_fill = Some(fill);
             }
         }
     }
@@ -587,26 +646,25 @@ pub fn read_chart_part(bytes: &[u8], external: &mut dyn FnMut(&str) -> Option<St
     }
     let mut w = crate::xml::W::new();
     w.raw(&keep.to_xml());
-    c.raw = Some(String::from_utf8_lossy(&w.finish()).into_owned());
+    c.kept.xml = Some(String::from_utf8_lossy(&w.finish()).into_owned());
     Some(c)
 }
 
 pub(crate) fn chart_from(root: &El) -> Option<Chart> {
     let ch = root.child("chart")?;
     let pa = ch.child("plotArea")?;
-    let mut c = Chart { categories: vec![], series: vec![], title: None, legend: None, gridlines: false, ..Default::default() };
-    c.style = root.child_val("style").and_then(|v| v.parse().ok()).unwrap_or(2);
+    let mut c = Chart { style: root.child_val("style").and_then(|v| v.parse().ok()), ..Default::default() };
     if let Some(t) = ch.child("title") {
         c.title = Some(rich_text(t).unwrap_or_else(|| "Chart Title".into()));
     }
     if ch.child("autoTitleDeleted").and_then(|a| a.bool("val")) == Some(true) {
         c.title = None;
     }
-    c.legend = ch.child("legend").map(|l| l.child_val("legendPos").unwrap_or("r").to_string());
-    c.chart_fill = simple_fill(root.child("spPr"));
-    c.plot_fill = simple_fill(pa.child("spPr"));
+    c.legend = ch.child("legend").map(|l| LegendPos::from_ooxml(l.child_val("legendPos").unwrap_or("r")));
+    c.chart_area.fill = simple_fill(root.child("spPr"));
+    c.plot_area.fill = simple_fill(pa.child("spPr"));
 
-    let mut kinds: Vec<ChartType> = vec![];
+    let mut kinds: Vec<PlotKind> = vec![];
     let mut cat_format = None;
     for g in pa.elements() {
         let name = g.local();
@@ -618,56 +676,56 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
             "barChart" | "bar3DChart" => {
                 let bar = g.child_val("barDir") == Some("bar");
                 match (bar, grouping) {
-                    (false, "stacked") => ChartType::StackedColumn,
-                    (false, "percentStacked") => ChartType::PercentColumn,
-                    (false, _) => ChartType::Column,
-                    (true, "stacked") => ChartType::StackedBar,
-                    (true, "percentStacked") => ChartType::PercentBar,
-                    (true, _) => ChartType::Bar,
+                    (false, "stacked") => PlotKind::StackedColumn,
+                    (false, "percentStacked") => PlotKind::PercentColumn,
+                    (false, _) => PlotKind::Column,
+                    (true, "stacked") => PlotKind::StackedBar,
+                    (true, "percentStacked") => PlotKind::PercentBar,
+                    (true, _) => PlotKind::Bar,
                 }
             }
             "lineChart" | "line3DChart" => {
                 let markers = g.child_val("marker").is_some_and(|v| v == "1" || v == "true")
                     && g.children_named("ser").all(|s| s.path(&["marker", "symbol"]).and_then(|m| m.attr("val")) != Some("none"));
                 match grouping {
-                    "stacked" | "percentStacked" => ChartType::StackedLine,
-                    _ if markers => ChartType::LineMarkers,
-                    _ => ChartType::Line,
+                    "stacked" | "percentStacked" => PlotKind::StackedLine,
+                    _ if markers => PlotKind::LineMarkers,
+                    _ => PlotKind::Line,
                 }
             }
             "areaChart" | "area3DChart" => {
                 if matches!(grouping, "stacked" | "percentStacked") {
-                    ChartType::StackedArea
+                    PlotKind::StackedArea
                 } else {
-                    ChartType::Area
+                    PlotKind::Area
                 }
             }
-            "pieChart" | "pie3DChart" | "ofPieChart" => ChartType::Pie,
-            "doughnutChart" => ChartType::Doughnut,
-            "scatterChart" => ChartType::Scatter,
-            "bubbleChart" => ChartType::Bubble,
+            "pieChart" | "pie3DChart" | "ofPieChart" => PlotKind::Pie,
+            "doughnutChart" => PlotKind::Doughnut,
+            "scatterChart" => PlotKind::Scatter,
+            "bubbleChart" => PlotKind::Bubble,
             "radarChart" => {
                 if g.child_val("radarStyle") == Some("filled") {
-                    ChartType::FilledRadar
+                    PlotKind::FilledRadar
                 } else {
-                    ChartType::Radar
+                    PlotKind::Radar
                 }
             }
-            "stockChart" => ChartType::Stock,
-            "surfaceChart" | "surface3DChart" => ChartType::Surface,
+            "stockChart" => PlotKind::Stock,
+            "surfaceChart" | "surface3DChart" => PlotKind::Surface,
             _ => continue,
         };
         if let Some(v) = g.child_val("varyColors") {
             c.vary_colors = v == "1" || v == "true";
         }
         if let Some(v) = g.child_val("gapWidth").and_then(|v| v.parse::<f64>().ok()) {
-            c.gap_width = (v / 100.0).clamp(0.0, 5.0);
+            c.gap_width = Some((v / 100.0).clamp(0.0, 5.0));
         }
         if let Some(v) = g.child_val("overlap").and_then(|v| v.parse::<f64>().ok()) {
-            c.overlap = (v / 100.0).clamp(-1.0, 1.0);
+            c.overlap = Some((v / 100.0).clamp(-1.0, 1.0));
         }
         if let Some(v) = g.child_val("holeSize").and_then(|v| v.parse::<f64>().ok()) {
-            c.hole_size = (v / 100.0).clamp(0.0, 0.9);
+            c.hole_size = Some((v / 100.0).clamp(0.0, 0.9));
         }
         if g.path(&["dLbls", "showVal"]).and_then(|v| v.bool("val")) == Some(true) {
             c.data_labels = true;
@@ -675,68 +733,61 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
         kinds.push(kind);
         for s in g.children_named("ser").take(1000) {
             let mut ser = Series {
-                name: s.child("tx").map(strings).and_then(|v| v.into_iter().next()).unwrap_or_default(),
+                name: SeriesName::Text(s.child("tx").map(strings).and_then(|v| v.into_iter().next()).unwrap_or_default()),
                 fill: simple_fill(s.child("spPr")),
-                line: simple_line(s.child("spPr")),
+                line: pen(s.child("spPr")),
                 // The series flag takes precedence over the scatter group's default.
                 smooth: s
                     .child("smooth")
                     .and_then(|v| v.bool("val"))
-                    .unwrap_or_else(|| kind == ChartType::Scatter && g.child_val("scatterStyle").is_some_and(|v| v.starts_with("smooth"))),
+                    .unwrap_or_else(|| kind == PlotKind::Scatter && g.child_val("scatterStyle").is_some_and(|v| v.starts_with("smooth"))),
                 marker: s.path(&["marker", "symbol"]).and_then(|m| m.attr("val")).map(String::from),
-                kind: Some(kind),
+                kind: Some(kind.kind()),
                 ..Default::default()
             };
-            if let Some(d) = s.child("dLbls").and_then(|d| d.child("showVal")).and_then(|v| v.bool("val")) {
-                ser.data_labels = Some(d);
+            ser.index = s.child("idx").and_then(|i| i.u32("val"));
+            ser.axes = g.children_named("axId").filter_map(|a| a.u32("val")).collect();
+            ser.labels = s.child("dLbls").map(data_labels);
+            ser.effects = shadow_effects(s.child("spPr"));
+            for (along_x, bars) in s.children_named("errBars").take(4).map(err_bars) {
+                let slot = if along_x { &mut ser.x_error_bars } else { &mut ser.error_bars };
+                if slot.is_none() {
+                    *slot = Some(bars);
+                }
             }
-            ser.fmt.idx = s.child("idx").and_then(|i| i.u32("val"));
-            ser.fmt.axes = g.children_named("axId").filter_map(|a| a.u32("val")).collect();
-            ser.fmt.labels = s.child("dLbls").map(data_labels);
-            ser.fmt.shadow = shadow_of(s.child("spPr"));
-            ser.fmt.err_bars = s.children_named("errBars").take(4).map(err_bars).collect();
-            ser.fmt.trendlines = s.children_named("trendline").take(8).map(trendline).collect();
-            ser.fmt.invert_if_negative = flag(s, "invertIfNegative").unwrap_or(false);
-            ser.fmt.explosion = s.child("explosion").and_then(|v| v.f64("val")).map(|v| (v / 100.0).clamp(0.0, 4.0)).unwrap_or(0.0);
+            let mut trendlines = s.children_named("trendline").take(8).map(trendline);
+            ser.trendline = trendlines.next();
+            ser.more_trendlines = trendlines.collect();
+            ser.invert_if_negative = flag(s, "invertIfNegative").unwrap_or(false);
+            ser.explosion = s.child("explosion").and_then(|v| v.f64("val")).map(|v| (v / 100.0).clamp(0.0, 4.0)).unwrap_or(0.0);
             if let Some(m) = s.child("marker") {
-                ser.fmt.marker_size = m.child("size").and_then(|v| v.f64("val")).filter(|v| v.is_finite()).map(|v| v.clamp(2.0, 72.0));
-                ser.fmt.marker_fill = simple_fill(m.child("spPr"));
-                ser.fmt.marker_line = simple_line(m.child("spPr"));
-                ser.fmt.marker_effects = m.path(&["spPr", "effectLst"]).map(super::dml::effects);
+                ser.marker_size = m.child("size").and_then(|v| v.f64("val")).filter(|v| v.is_finite()).map(|v| v.clamp(2.0, 72.0));
+                ser.marker_fill = simple_fill(m.child("spPr"));
+                ser.marker_line = simple_line(m.child("spPr"));
+                ser.marker_effects = m.path(&["spPr", "effectLst"]).map(super::dml::effects);
             }
-            for dp in s.children_named("dPt") {
+            for dp in s.children_named("dPt").take(10_000) {
                 let Some(i) = dp.child("idx").and_then(|i| i.u32("val")) else { continue };
-                if let Some(f) = simple_fill(dp.child("spPr")) {
-                    ser.point_fills.push((i as usize, f));
+                let mut p = DataPoint { index: i as usize, fill: simple_fill(dp.child("spPr")), ..Default::default() };
+                if let Some(marker) = dp.child("marker") {
+                    p.marker = marker.child_val("symbol").map(String::from);
+                    p.marker_size = marker.child("size").and_then(|v| v.f64("val")).filter(|v| v.is_finite()).map(|v| v.clamp(2.0, 72.0));
+                    p.marker_fill = simple_fill(marker.child("spPr"));
+                    p.marker_line = simple_line(marker.child("spPr"));
+                    p.marker_effects = marker.path(&["spPr", "effectLst"]).map(super::dml::effects);
                 }
-                if let Some(marker) = dp.child("marker")
-                    && ser.fmt.point_markers.len() < 1000
-                {
-                    ser.fmt.point_markers.push((
-                        i as usize,
-                        PointMarker {
-                            symbol: marker.child_val("symbol").map(String::from),
-                            size: marker.child("size").and_then(|v| v.f64("val")).filter(|v| v.is_finite()).map(|v| v.clamp(2.0, 72.0)),
-                            fill: simple_fill(marker.child("spPr")),
-                            line: simple_line(marker.child("spPr")),
-                            effects: marker.path(&["spPr", "effectLst"]).map(super::dml::effects),
-                        },
-                    ));
-                }
-                if let Some(l) = simple_line(dp.child("spPr")) {
-                    ser.fmt.point_lines.push((i as usize, l));
-                }
-                if let Some(sh) = shadow_of(dp.child("spPr")) {
-                    ser.fmt.point_shadows.push((i as usize, sh));
-                }
-                if let Some(e) = dp.child("explosion").and_then(|v| v.f64("val")) {
-                    ser.fmt.point_explosion.push((i as usize, (e / 100.0).clamp(0.0, 4.0)));
+                p.line = pen(dp.child("spPr"));
+                p.effects = shadow_effects(dp.child("spPr"));
+                p.explosion = dp.child("explosion").and_then(|v| v.f64("val")).map(|e| (e / 100.0).clamp(0.0, 4.0));
+                // A point's first `c:dPt` counts.
+                if ser.point(p.index).is_none() && p != (DataPoint { index: p.index, ..Default::default() }) {
+                    ser.points.push(p);
                 }
             }
             if let Some(cat) = s.child("cat").or_else(|| s.child("xVal")) {
                 let cats = strings(cat);
-                if matches!(kind, ChartType::Scatter | ChartType::Bubble) {
-                    ser.x_values = cats.iter().map(|v| v.trim().parse::<f64>().ok()).collect();
+                if matches!(kind, PlotKind::Scatter | PlotKind::Bubble) {
+                    ser.x_values = Some(NumberData::Values(cats.iter().map(|v| v.trim().parse::<f64>().ok()).collect()));
                 }
                 if c.categories.is_empty() {
                     c.categories = cats;
@@ -745,18 +796,19 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
                 }
             }
             if let Some(v) = s.child("val").or_else(|| s.child("yVal")) {
-                ser.values = numbers(v);
-                ser.fmt.num_fmt = v.find("formatCode").map(|f| f.text()).filter(|f| !f.is_empty() && f != "General");
+                ser.values = NumberData::Values(numbers(v));
+                ser.number_format = v.find("formatCode").map(|f| f.text()).filter(|f| !f.is_empty() && f != "General");
             }
             if let Some(b) = s.child("bubbleSize") {
-                ser.sizes = numbers(b);
+                ser.sizes = Some(NumberData::Values(numbers(b)));
             }
             c.series.push(ser);
         }
     }
     let first = *kinds.first()?;
-    c.kind = if kinds.iter().any(|k| *k != first) { ChartType::Combo } else { first };
-    if c.kind != ChartType::Combo {
+    c.kind = first.kind();
+    // A chart of one type: its series have no type of their own.
+    if kinds.iter().all(|k| k.kind() == c.kind) {
         for s in &mut c.series {
             s.kind = None;
         }
@@ -768,30 +820,31 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
     if let Some(v) = val_ax {
         c.gridlines = v.child("majorGridlines").is_some();
         let sc = v.child("scaling");
-        c.y_min = sc.and_then(|s| s.child_val("min")).and_then(|v| v.parse().ok()).filter(|v: &f64| v.is_finite());
-        c.y_max = sc.and_then(|s| s.child_val("max")).and_then(|v| v.parse().ok()).filter(|v: &f64| v.is_finite());
-        c.axis_titles.1 = v.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));
+        c.y_axis.min = sc.and_then(|s| s.child_val("min")).and_then(|v| v.parse().ok()).filter(|v: &f64| v.is_finite());
+        c.y_axis.max = sc.and_then(|s| s.child_val("max")).and_then(|v| v.parse().ok()).filter(|v: &f64| v.is_finite());
+        c.y_title = v.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));
     }
     if let Some(a) = cat_ax {
-        c.axis_titles.0 = a.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));
+        c.x_title = a.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));
     }
     // A title without text of its own names the only series.
     if let Some(t) = ch.child("title")
         && rich_text(t).is_none()
         && c.title.is_some()
         && let [only] = c.series.as_slice()
-        && !only.name.is_empty()
+        && !only.title().is_empty()
     {
-        c.title = Some(only.name.clone());
+        c.title = Some(only.title().to_string());
     }
-    c.fmt = chart_format(root, ch, pa);
-    c.fmt.cat_format = cat_format;
+    chart_format(&mut c, root, ch, pa);
+    c.category_format = cat_format;
     Some(c)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kition_slide_model::chart::{ChartExt, LabelsExt};
 
     const NS: &str =
         r#"xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main""#;
@@ -806,7 +859,7 @@ mod tests {
         for (value, expected) in [("120", Some(1.2)), ("-75", Some(-0.75)), ("0", Some(0.0)), ("NaN", None), ("inf", None)] {
             let xml = format!(r#"<c:txPr {NS}><a:p><a:pPr><a:defRPr spc="{value}"/></a:pPr></a:p></c:txPr>"#);
             let doc = crate::xml::parse(xml.as_bytes()).unwrap();
-            assert_eq!(text_props(Some(&doc.root)).spacing, expected);
+            assert_eq!(text_props(Some(&doc.root)).props.spacing, expected);
         }
         let chart = read(
             r#"<c:title><c:tx><c:rich><a:p><a:pPr><a:defRPr spc="150"/></a:pPr>
@@ -817,11 +870,11 @@ mod tests {
             <c:txPr><a:p><a:pPr><a:defRPr sz="1200" b="1" spc="125"/></a:pPr></a:p></c:txPr>
             <c:showVal val="1"/></c:dLbls></c:ser></c:barChart></c:plotArea>"#,
         );
-        assert_eq!(chart.fmt.title_text.spacing, Some(0.0));
-        let labels = chart.series[0].fmt.labels.as_ref().unwrap();
-        assert_eq!(labels.point(0).unwrap().text.spacing, Some(1.25));
-        assert_eq!(labels.point(0).unwrap().text.size, Some(18.0));
-        let zero = &labels.point(1).unwrap().text;
+        assert_eq!(chart.title_format.text.props.spacing, Some(0.0));
+        let labels = chart.series[0].labels.as_ref().unwrap();
+        assert_eq!(labels.point(0).unwrap().format.text.props.spacing, Some(1.25));
+        assert_eq!(labels.point(0).unwrap().format.text.props.size, Some(18.0));
+        let zero = &labels.point(1).unwrap().format.text.props;
         assert_eq!(zero.spacing, Some(0.0));
         assert_eq!(zero.size, Some(12.0));
         assert_eq!(zero.bold, Some(true));
@@ -841,21 +894,21 @@ mod tests {
             <c:dLblPos val="inEnd"/><c:showVal val="1"/><c:showCatName val="1"/>
             <c:separator> / </c:separator></c:dLbls></c:ser></c:barChart></c:plotArea>"#,
         );
-        let labels = c.series[0].fmt.labels.as_ref().unwrap();
-        assert_eq!(labels.points.len(), 3);
+        let labels = c.series[0].labels.as_ref().unwrap();
+        assert_eq!(labels.format.points.len(), 3);
         for (index, separator) in [(0, "; "), (1, "")] {
             let point = labels.point(index).unwrap();
-            assert_eq!(point.separator.as_deref(), Some(separator));
-            assert!(point.value && point.category);
-            assert_eq!(point.num_fmt.as_deref(), Some("0.00"));
-            assert_eq!(point.pos.as_deref(), Some("inEnd"));
-            assert_eq!(point.text.size, Some(12.0));
-            assert_eq!(point.text.bold, Some(true));
+            assert_eq!(point.format.separator.as_deref(), Some(separator));
+            assert!(point.value && point.format.category);
+            assert_eq!(point.format.number_format.as_deref(), Some("0.00"));
+            assert_eq!(point.position, Some(LabelPos::InEnd));
+            assert_eq!(point.format.text.props.size, Some(12.0));
+            assert_eq!(point.format.text.props.bold, Some(true));
         }
         let inherited = labels.point(2).unwrap();
-        assert!(!inherited.value && inherited.category);
-        assert_eq!(inherited.separator.as_deref(), Some(" / "));
-        assert_eq!(labels.point(3).unwrap().separator.as_deref(), Some(" / "));
+        assert!(!inherited.value && inherited.format.category);
+        assert_eq!(inherited.format.separator.as_deref(), Some(" / "));
+        assert_eq!(labels.point(3).unwrap().format.separator.as_deref(), Some(" / "));
         assert!(labels.point(4).is_none(), "a deleted label stays deleted even with a separator");
     }
 
@@ -876,20 +929,20 @@ mod tests {
             </a:effectLst></a:defRPr></a:pPr></a:p></c:txPr><c:showVal val="1"/>
             </c:dLbls></c:barChart></c:plotArea>"#,
         );
-        assert!(c.fmt.title_text.effects_explicit && c.fmt.title_text.glow.is_none());
-        let labels = c.fmt.labels.as_ref().unwrap();
-        let shadow = labels.text.shadow.as_ref().unwrap();
+        assert!(c.title_format.text.effects_explicit() && c.title_format.text.glow().is_none());
+        let labels = c.group_labels().unwrap();
+        let shadow = labels.format.text.shadow().unwrap();
         assert_eq!((shadow.blur, shadow.distance, shadow.angle), (4.0, 3.0, 45.0));
-        let partial = &labels.point(0).unwrap().text;
-        assert_eq!(partial.size, Some(14.0));
-        assert_eq!(partial.shadow, labels.text.shadow);
-        let empty = &labels.point(1).unwrap().text;
-        assert!(empty.effects_explicit && empty.shadow.is_none() && empty.glow.is_none());
-        assert_eq!(empty.size, Some(10.0));
-        let glow = &labels.point(2).unwrap().text;
-        assert!(glow.effects_explicit && glow.shadow.is_none());
-        assert_eq!(glow.size, Some(10.0));
-        assert_eq!(glow.glow.as_ref().unwrap().size, 1.0);
+        let partial = &labels.point(0).unwrap().format.text;
+        assert_eq!(partial.props.size, Some(14.0));
+        assert_eq!(partial.shadow(), labels.format.text.shadow());
+        let empty = &labels.point(1).unwrap().format.text;
+        assert!(empty.effects_explicit() && empty.shadow().is_none() && empty.glow().is_none());
+        assert_eq!(empty.props.size, Some(10.0));
+        let glow = &labels.point(2).unwrap().format.text;
+        assert!(glow.effects_explicit() && glow.shadow().is_none());
+        assert_eq!(glow.props.size, Some(10.0));
+        assert_eq!(glow.glow().unwrap().size, 1.0);
     }
 
     #[test]
@@ -905,9 +958,9 @@ mod tests {
             </c:manualLayout></c15:layout></c:ext></c:extLst></c:dLbl><c:showVal val="1"/></c:dLbls>
             </c:ser></c:barChart></c:plotArea>"#,
         );
-        let point = c.series[0].fmt.labels.as_ref().unwrap().point(0).unwrap();
+        let point = c.series[0].labels.as_ref().unwrap().point(0).unwrap();
         assert!(point.value, "layout-only override inherits the series' value flag");
-        let layout = point.layout.as_ref().unwrap();
+        let layout = point.format.layout.as_ref().unwrap();
         assert_eq!((layout.x, layout.y, layout.w, layout.h), (Some(0.2), Some(-0.1), Some(0.12), Some(0.08)));
         assert!(layout.x_edge);
         assert!(!layout.y_edge);
@@ -927,16 +980,18 @@ mod tests {
             <c:showSerName val="1"/><c:showPercent val="1"/><c:showBubbleSize val="1"/><c:showLegendKey val="1"/>
             </c:dLbls></c:ser></c:barChart></c:plotArea>"#,
         );
-        let labels = c.series[0].fmt.labels.as_ref().unwrap();
+        let labels = c.series[0].labels.as_ref().unwrap();
         let point = labels.point(0).unwrap();
-        assert_eq!(point.num_fmt.as_deref(), Some("0.00"));
-        assert!(point.value && point.category && point.series && point.bubble_size && point.legend_key);
-        assert!(!point.percent, "explicit false overrides the parent's true flag");
+        let pf = &point.format;
+        assert_eq!(pf.number_format.as_deref(), Some("0.00"));
+        assert!(point.value && pf.category && pf.series && pf.bubble_size && pf.legend_key);
+        assert!(!pf.percent, "explicit false overrides the parent's true flag");
         let linked = labels.point(1).unwrap();
-        assert!(linked.num_fmt.is_none(), "sourceLinked clears the parent's custom format");
-        assert!(!linked.value && !linked.category && !linked.legend_key);
-        assert!(linked.series && linked.percent && linked.bubble_size);
-        assert_eq!(labels.point(2).unwrap().num_fmt.as_deref(), Some("0.000"));
+        let lf = &linked.format;
+        assert!(lf.number_format.is_none(), "sourceLinked clears the parent's custom format");
+        assert!(!linked.value && !lf.category && !lf.legend_key);
+        assert!(lf.series && lf.percent && lf.bubble_size);
+        assert_eq!(labels.point(2).unwrap().format.number_format.as_deref(), Some("0.000"));
     }
 
     #[test]
@@ -947,9 +1002,9 @@ mod tests {
             <c:extLst><c:ext uri="unrelated"><f:layout><c:manualLayout><c:h val="0.3"/></c:manualLayout></f:layout></c:ext></c:extLst>
             </c:dLbl><c:showVal val="1"/></c:dLbls></c:ser></c:barChart></c:plotArea>"#,
         );
-        let labels = c.series[0].fmt.labels.as_ref().unwrap();
-        assert!(labels.points.is_empty());
-        assert!(labels.point(0).unwrap().layout.is_none());
+        let labels = c.series[0].labels.as_ref().unwrap();
+        assert!(labels.format.points.is_empty());
+        assert!(labels.point(0).unwrap().format.layout.is_none());
     }
 
     #[test]
@@ -960,7 +1015,7 @@ mod tests {
             </a:defRPr></a:pPr><a:r><a:rPr><a:latin typeface="Example Override"/></a:rPr><a:t>Title</a:t></a:r>
             </a:p></c:rich></c:tx></c:title><c:plotArea><c:barChart><c:barDir val="col"/></c:barChart></c:plotArea>"#,
         );
-        let text = &c.fmt.title_text;
+        let text = &c.title_format.text.props;
         assert_eq!(text.font.as_deref(), Some("Example Override"));
         assert_eq!(text.font_ea.as_deref(), Some("Example East Asian"));
         assert_eq!(text.font_cs.as_deref(), Some("Example Complex"));
@@ -987,35 +1042,42 @@ mod tests {
             <c:dTable><c:showHorzBorder val="1"/><c:showKeys val="1"/></c:dTable></c:plotArea>
             <c:legend><c:legendPos val="t"/><c:legendEntry><c:idx val="0"/><c:delete val="1"/></c:legendEntry><c:overlay val="1"/></c:legend><c:dispBlanksAs val="zero"/>"#,
         );
-        let f = &c.fmt;
-        assert_eq!(f.title_text.size, Some(16.0));
-        assert_eq!(f.title_text.bold, Some(true));
-        let tl = f.title_layout.as_ref().expect("title layout");
+        let f = &c;
+        assert_eq!(f.title_format.text.props.size, Some(16.0));
+        assert_eq!(f.title_format.text.props.bold, Some(true));
+        let tl = f.title_format.layout.as_ref().expect("title layout");
         assert_eq!((tl.x, tl.y, tl.x_edge), (Some(0.1), Some(0.05), true));
-        let pl = f.plot_layout.as_ref().expect("plot layout");
+        let pl = f.plot_area.layout.as_ref().expect("plot layout");
         assert!(pl.inner && pl.w == Some(0.8) && pl.h == Some(0.6));
-        assert!(f.legend_overlay && f.legend_deleted == vec![0] && f.blanks_as_zero);
-        assert_eq!(f.up_down_bars.as_ref().map(|u| u.0), Some(0.5));
+        assert!(f.legend_format.overlay && f.legend_deleted == vec![0] && f.blanks_as.as_deref() == Some("zero"));
+        assert_eq!(f.up_down_bars.as_ref().and_then(|u| u.gap_width), Some(0.5));
         let dt = f.data_table.as_ref().expect("data table");
         assert!(dt.horizontal && dt.keys && !dt.vertical);
         let cat = f.axis(1).expect("cat axis");
-        assert!(cat.deleted && cat.reversed && cat.major_tick == "out" && cat.label_pos == "low" && cat.kind == AxisKind::Category);
+        assert!(
+            cat.hidden
+                && cat.reversed
+                && cat.major_tick == Some(TickMark::Out)
+                && cat.label_position == Some(TickLabelPos::Low)
+                && cat.kind == AxisKind::Category
+        );
         let val = f.axis(2).expect("value axis");
-        assert_eq!((val.min, val.max, val.major_unit), (Some(-1.0), Some(2.0), Some(0.5)));
-        assert_eq!(val.num_fmt.as_deref(), Some("0.00"));
-        assert_eq!((val.text.size, val.text.rot), (Some(8.0), Some(-45.0)));
-        assert_eq!((val.crosses.as_deref(), val.between), (Some("max"), Some(false)));
-        assert!(val.major_grid.is_some());
+        assert_eq!((val.min, val.max, val.major), (Some(-1.0), Some(2.0), Some(0.5)));
+        assert_eq!(val.number_format.as_deref(), Some("0.00"));
+        assert_eq!((val.text.props.size, val.text.rotation), (Some(8.0), Some(-45.0)));
+        assert_eq!((val.crosses, val.cross_between), (Some(Crosses::Max), Some(CrossBetween::MidCat)));
+        assert!(val.major_gridlines.is_some());
         let s = &c.series[0];
-        assert_eq!((s.fmt.idx, s.marker.as_deref(), s.fmt.marker_size, s.smooth), (Some(3), Some("star"), Some(9.0), true));
-        assert_eq!(s.fmt.num_fmt.as_deref(), Some("0%"));
-        assert_eq!(s.fmt.axes, vec![1, 2]);
-        let l = s.fmt.labels.as_ref().expect("labels");
-        assert!(l.value && l.category && l.deleted == vec![1] && l.point(1).is_none() && l.point(0).is_some());
-        assert_eq!((l.pos.as_deref(), l.num_fmt.as_deref(), l.separator.as_deref()), (Some("t"), Some("0.0"), Some("; ")));
-        assert_eq!((s.fmt.trendlines[0].kind.as_str(), s.fmt.trendlines[0].order), ("poly", Some(3)));
-        let eb = &s.fmt.err_bars[0];
-        assert_eq!((eb.kind.as_str(), eb.val_type.as_str(), eb.val, eb.no_end_cap), ("plus", "percentage", 10.0, true));
+        assert_eq!((s.index, s.marker.as_deref(), s.marker_size, s.smooth), (Some(3), Some("star"), Some(9.0), true));
+        assert_eq!(s.number_format.as_deref(), Some("0%"));
+        assert_eq!(s.axes, vec![1, 2]);
+        let l = s.labels.as_ref().expect("labels");
+        assert!(l.value && l.format.category && l.format.deleted == vec![1] && l.point(1).is_none() && l.point(0).is_some());
+        assert_eq!((l.position, l.format.number_format.as_deref(), l.format.separator.as_deref()), (Some(LabelPos::T), Some("0.0"), Some("; ")));
+        let trend = s.trendline.as_ref().expect("trendline");
+        assert_eq!((trend.kind.as_str(), trend.order), ("poly", Some(3)));
+        let eb = s.error_bars.as_ref().expect("error bars");
+        assert_eq!((eb.bar_type, eb.kind.as_str(), eb.value, eb.no_end_cap), (BarType::Plus, "percentage", Some(10.0), true));
     }
 
     #[test]

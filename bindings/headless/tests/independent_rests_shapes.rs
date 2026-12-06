@@ -421,7 +421,7 @@ async fn chart_data_does_not_hold_the_chart_title() {
             } else {
                 spec.title = Some("Colleague title".into());
             }
-            spec.raw = None;
+            spec.kept.xml = None;
         });
         f.run(&basis, json!([{"command": "chart.data", "params": {"id": chart, "categories": ["A", "B"]}}]), related).await;
         if !related {

@@ -1,8 +1,8 @@
 use super::*;
-use kition_slide_model::chart::ChartType;
+use kition_slide_model::chart::PlotKind;
 use kition_slide_model::style::Color;
 use kition_slide_model::text::TextBody;
-use kition_slide_model::{Chart, Geom, Shape, ShapeId, ShapeKind, SlideFile, Table, Xfrm};
+use kition_slide_model::{Geom, Shape, ShapeId, ShapeKind, SlideFile, Table, Xfrm};
 
 fn slide_file_with(shapes: Vec<Shape>) -> SlideFile {
     let mut p = SlideFile::default();
@@ -95,14 +95,14 @@ fn effects_tables_charts_render() {
     let tbl = Shape { id: ShapeId(601), xfrm: Some(Xfrm::new(300.0, 50.0, 300.0, 90.0)), kind: ShapeKind::Table(t), ..Default::default() };
     let mut charts = vec![];
     for (i, k) in [
-        ChartType::Column,
-        ChartType::Bar,
-        ChartType::Line,
-        ChartType::Pie,
-        ChartType::Doughnut,
-        ChartType::Area,
-        ChartType::Scatter,
-        ChartType::StackedColumn,
+        PlotKind::Column,
+        PlotKind::Bar,
+        PlotKind::Line,
+        PlotKind::Pie,
+        PlotKind::Doughnut,
+        PlotKind::Area,
+        PlotKind::Scatter,
+        PlotKind::StackedColumn,
     ]
     .iter()
     .enumerate()
@@ -110,7 +110,7 @@ fn effects_tables_charts_render() {
         charts.push(Shape {
             id: ShapeId(700 + i as u32),
             xfrm: Some(Xfrm::new(i as f64 * 110.0, 300.0, 100.0, 100.0)),
-            kind: ShapeKind::Chart(Box::new(Chart::sample(*k))),
+            kind: ShapeKind::Chart(Box::new(kition_slide_model::chart::sample(*k))),
             ..Default::default()
         });
     }

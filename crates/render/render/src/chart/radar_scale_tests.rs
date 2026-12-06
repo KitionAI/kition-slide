@@ -9,7 +9,7 @@ fn text_style() -> Txt {
 #[test]
 fn radial_scaling_preserves_authored_bounds_units_reversal_and_unobserved_ranges() {
     let text = text_style();
-    let authored = Axis { min: Some(1.0), max: Some(9.0), major_unit: Some(2.0), reversed: true, ..Default::default() };
+    let authored = Axis { min: Some(1.0), max: Some(9.0), major: Some(2.0), reversed: true, ..Default::default() };
     let scale = radar_scale(&authored, 2.0, 5.0, &text);
     assert_eq!((scale.min, scale.max, scale.major, scale.reversed), (1.0, 9.0, 2.0, true));
     for (axis, lo, hi) in [
@@ -23,17 +23,17 @@ fn radial_scaling_preserves_authored_bounds_units_reversal_and_unobserved_ranges
     }
 }
 
-fn render(kind: ChartType, highest: f64, maximum: Option<f64>) -> Image {
-    let mut chart = Chart::sample(kind);
+fn render(kind: PlotKind, highest: f64, maximum: Option<f64>) -> Image {
+    let mut chart = kition_slide_model::chart::sample(kind);
     chart.title = None;
     chart.legend = None;
     chart.categories = vec!["North".into(), "East".into(), "South".into(), "West".into()];
     chart.series.truncate(1);
-    chart.series[0].values = vec![Some(highest), Some(highest * 0.8), Some(highest * 0.6), Some(highest * 0.4)];
-    chart.series[0].fmt.axes = vec![1, 2];
-    chart.fmt.axes = vec![
-        Axis { id: 1, kind: AxisKind::Category, cross_ax: 2, deleted: true, ..Default::default() },
-        Axis { id: 2, kind: AxisKind::Value, cross_ax: 1, max: maximum, deleted: true, ..Default::default() },
+    chart.series[0].values = NumberData::Values(vec![Some(highest), Some(highest * 0.8), Some(highest * 0.6), Some(highest * 0.4)]);
+    chart.series[0].axes = vec![1, 2];
+    chart.axes = vec![
+        Axis { id: 1, kind: AxisKind::Category, cross_axis: 2, hidden: true, ..Default::default() },
+        Axis { id: 2, kind: AxisKind::Value, cross_axis: 1, max: maximum, hidden: true, ..Default::default() },
     ];
     let mut presentation = SlideFile::default();
     std::sync::Arc::make_mut(&mut presentation.slides[0]).shapes = vec![Shape {
@@ -47,7 +47,7 @@ fn render(kind: ChartType, highest: f64, maximum: Option<f64>) -> Image {
 
 #[test]
 fn automatic_radar_geometry_matches_nice_bounds_without_cartesian_headroom() {
-    for kind in [ChartType::Radar, ChartType::FilledRadar] {
+    for kind in [PlotKind::Radar, PlotKind::FilledRadar] {
         for (highest, maximum, padded_maximum) in [(5.0, 5.0, 6.0), (34.0, 35.0, 40.0)] {
             let automatic = render(kind, highest, None);
             assert_eq!(automatic.pixels, render(kind, highest, Some(maximum)).pixels);

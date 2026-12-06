@@ -13,7 +13,7 @@ use std::sync::Arc;
 use common::{SharedBlobs, canonical, edit, first, new_replica, peer, slide_file, sync};
 use kdm_model::read_document;
 
-use kition_slide_model::chart::{Chart, ChartType};
+use kition_slide_model::chart::{PlotKind, sample};
 use kition_slide_model::text::{LevelStyle, RunProps};
 use kition_slide_model::theme::SystemColor;
 use kition_slide_model::{KeptRel, Master, Rgb, SchemeSlot, ShapeKind, SlideFile};
@@ -44,8 +44,8 @@ fn rich() -> SlideFile {
     }
     let b = s.shapes.iter_mut().find(|x| x.name == "B").unwrap_or_else(|| panic!("shape B"));
     b.text = None;
-    let mut chart = Chart::sample(ChartType::Column);
-    chart.rels = vec![KeptRel { id: "rId1".into(), rel_type: "urn:rel/chartStyle".into(), media: style.key(), rels: vec![] }];
+    let mut chart = sample(PlotKind::Column);
+    chart.kept.rels = vec![KeptRel { id: "rId1".into(), rel_type: "urn:rel/chartStyle".into(), media: style.key(), rels: vec![] }];
     b.kind = ShapeKind::Chart(Box::new(chart));
     p
 }
@@ -53,7 +53,7 @@ fn rich() -> SlideFile {
 fn chart_rels(p: &SlideFile) -> Vec<KeptRel> {
     let b = p.slides[0].shapes.iter().find(|x| x.name == "B").unwrap_or_else(|| panic!("shape B"));
     match &b.kind {
-        ShapeKind::Chart(c) => c.rels.clone(),
+        ShapeKind::Chart(c) => c.kept.rels.clone(),
         _ => panic!("not a chart"),
     }
 }
@@ -67,7 +67,11 @@ fn kept_properties_read_back_from_a_replica() {
     assert_eq!(canonical(&read), canonical(&p));
     assert_eq!(read.view_props, None, "the view properties are not replicated");
     let rels = chart_rels(&read);
-    assert_eq!(read.media(kition_slide_model::style::rel_media(&rels[0])).map(|m| m.data.as_slice()), Some(&b"<cs:chartStyle/>"[..]), "the carried part names its media item");
+    assert_eq!(
+        read.media(kition_slide_model::style::rel_media(&rels[0])).map(|m| m.data.as_slice()),
+        Some(&b"<cs:chartStyle/>"[..]),
+        "the carried part names its media item"
+    );
 }
 
 #[test]

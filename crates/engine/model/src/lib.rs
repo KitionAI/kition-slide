@@ -9,7 +9,6 @@
 
 pub mod anim;
 pub mod chart;
-pub mod chart_spec;
 pub mod defaults;
 pub mod edit;
 pub mod forms;
@@ -385,14 +384,22 @@ pub struct MediaClip {
     pub height: u32,
 }
 
-/// One ink stroke (Draw tab): points in slide coordinates with pressure.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct InkStroke {
-    pub points: Vec<(f64, f64, f32)>,
-    pub color: Rgba,
-    pub width: f64,
-    pub highlighter: bool,
+/// One ink stroke (Draw tab) is the shared stroke: its tool, colour, width and points
+/// `[x, y, pressure]` in slide coordinates.
+pub use kition_office_core::ink::{InkStroke, InkTool};
+
+/// The colour a stroke is drawn in: its RGB colour, black when it has none (a theme colour is
+/// refused when a stroke is made).
+pub fn ink_rgba(st: &InkStroke) -> Rgba {
+    match st.color.as_ref().map(|c| &c.base) {
+        Some(kition_office_core::model::ColorBase::Rgb { rgb }) => Rgba::rgb(rgb.0, rgb.1, rgb.2),
+        _ => Rgba::BLACK,
+    }
+}
+
+/// A stroke of `tool` in `color`, `width` points wide, through `points` (`[x, y, pressure]`).
+pub fn ink_stroke(tool: InkTool, color: Rgba, width: f64, points: Vec<[f64; 3]>) -> InkStroke {
+    InkStroke { tool, color: Some(kition_office_core::model::Color::rgb(kition_office_core::model::Rgb(color.r, color.g, color.b))), width, points }
 }
 
 /// Where a connector's end is glued: a shape and one of its connection sites.

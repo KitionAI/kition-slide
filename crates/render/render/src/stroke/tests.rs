@@ -139,13 +139,13 @@ fn clipped_cap_and_layer_opacity_are_preserved() {
 
 #[test]
 fn native_ink_single_samples_use_the_shared_drawable_center_line() {
-    use kition_slide_model::{InkStroke, Shape, ShapeId, ShapeKind, SlideFile, Xfrm};
-    for points in [vec![(32.0, 32.0, 0.5)], vec![(32.0, 32.0, 0.5), (32.0, 32.0, 0.5)]] {
+    use kition_slide_model::{InkTool, Shape, ShapeId, ShapeKind, SlideFile, Xfrm, ink_stroke};
+    for points in [vec![[32.0, 32.0, 0.5]], vec![[32.0, 32.0, 0.5], [32.0, 32.0, 0.5]]] {
         let mut presentation = SlideFile { slide_size: kurbo::Size::new(128.0, 128.0), ..Default::default() };
         std::sync::Arc::make_mut(&mut presentation.slides[0]).shapes = vec![Shape {
             id: ShapeId(700),
             xfrm: Some(Xfrm::new(0.0, 0.0, 128.0, 128.0)),
-            kind: ShapeKind::Ink { strokes: vec![InkStroke { points, width: 8.0, color: Rgba::rgb(30, 80, 200), highlighter: false }] },
+            kind: ShapeKind::Ink { strokes: vec![ink_stroke(InkTool::Pen, Rgba::rgb(30, 80, 200), 8.0, points)] },
             ..Default::default()
         }];
         let image = crate::render_slide(&presentation, 0, &crate::RenderOpts { scale: 1.0, edit: false, ..Default::default() });

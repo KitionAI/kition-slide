@@ -753,7 +753,7 @@ pub(crate) fn format_run(s: &mut Session, f: &(dyn Fn(&mut RunProps) + Send + Sy
                     if change.is_empty() {
                         return Err(bad("format", "a chart's text takes font, size, bold, italic and color"));
                     }
-                    c.format_text(&change);
+                    kition_slide_model::chart::ChartExt::format_text(c.as_mut(), &change);
                 }
                 _ => {
                     let body = sh.text.get_or_insert_with(TextBody::default);

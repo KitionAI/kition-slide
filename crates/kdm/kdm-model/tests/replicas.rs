@@ -52,11 +52,11 @@ fn chart_of<'a>(p: &'a kition_slide_model::SlideFile, name: &str) -> &'a kition_
 /// and both stay; the chart's members are entries of that object, not the shape's `look`.
 #[test]
 fn a_title_and_a_data_edit_of_one_chart_are_both_kept() {
-    use kition_slide_model::chart::{Chart, ChartType};
+    use kition_slide_model::chart::{LegendPos, PlotKind, sample};
     let mut p = slide_file();
     let slide = Arc::make_mut(&mut p.slides[0]);
-    let mut chart = Chart::sample(ChartType::Column);
-    chart.raw = Some("<c:chartSpace>kept</c:chartSpace>".into());
+    let mut chart = sample(PlotKind::Column);
+    chart.kept.xml = Some("<c:chartSpace>kept</c:chartSpace>".into());
     slide.shapes.push(kition_slide_model::Shape {
         id: kition_slide_model::ShapeId(900),
         name: "Chart".into(),
@@ -85,15 +85,15 @@ fn a_title_and_a_data_edit_of_one_chart_are_both_kept() {
         let s = Arc::make_mut(&mut p.slides[0]);
         if let Some(ShapeKind::Chart(c)) = s.shapes.iter_mut().find(|s| s.name == "Chart").map(|s| &mut s.kind) {
             c.categories = vec!["North".into(), "South".into()];
-            c.legend = Some("t".into());
+            c.legend = Some(LegendPos::Top);
         }
     });
     sync(&mut a, &mut b);
     assert_converged(&a, &b);
     let c = chart_of(&a.model().slide_file, "Chart");
     assert_eq!(c.title.as_deref(), Some("From A"));
-    assert_eq!((c.categories.clone(), c.legend.as_deref()), (vec!["North".to_string(), "South".to_string()], Some("t")));
-    assert_eq!(c.raw.as_deref(), Some("<c:chartSpace>kept</c:chartSpace>"), "the kept part is kept");
+    assert_eq!((c.categories.clone(), c.legend), (vec!["North".to_string(), "South".to_string()], Some(LegendPos::Top)));
+    assert_eq!(c.kept.xml.as_deref(), Some("<c:chartSpace>kept</c:chartSpace>"), "the kept part is kept");
     // Deleting the shape deletes its chart object.
     edit(&mut a, &blobs, |p| Arc::make_mut(&mut p.slides[0]).shapes.retain(|s| s.name != "Chart"));
     assert_replica_clean(a.replica());

@@ -100,7 +100,9 @@ fn summary_at(ctx: Option<&Ctx>, sh: &Shape, x: kition_slide_geom::Xfrm, depth: 
                 o.insert("table".into(), json!({"rows": t.n_rows(), "cols": t.n_cols(), "style": t.style, "widths": t.cols, "heights": t.rows.iter().map(|r| r.height).collect::<Vec<_>>(), "cells": t.rows.iter().map(|r| r.cells.iter().map(|c| c.text.text()).collect::<Vec<_>>()).collect::<Vec<_>>()}));
             }
             ShapeKind::Chart(c) => {
-                o.insert("chart".into(), json!({"type": c.kind.label(), "title": c.title, "categories": c.categories, "series": c.series.iter().map(|s| json!({"name": s.name, "values": s.values})).collect::<Vec<_>>()}));
+                use kition_slide_model::chart::{ChartExt, SeriesExt};
+                let series: Vec<Value> = c.series.iter().map(|s| json!({"name": s.title(), "values": s.vals()})).collect();
+                o.insert("chart".into(), json!({"type": c.plot().label(), "title": c.title, "categories": c.categories, "series": series}));
             }
             ShapeKind::Group { children, child } if depth < 8 => {
                 let list = children

@@ -3,13 +3,16 @@
 use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
 
-use kition_slide_model::chart::{Chart, ChartType};
+use kition_slide_model::chart::{Chart, PlotKind, SeriesExt};
 use kition_slide_model::{Shape, ShapeId, ShapeKind, SlideFile};
 
 fn fixture() -> SlideFile {
     let mut presentation = SlideFile::default();
-    Arc::make_mut(&mut presentation.slides[0]).shapes =
-        vec![Shape { id: ShapeId(900), kind: ShapeKind::Chart(Box::new(Chart::sample(ChartType::Scatter))), ..Default::default() }];
+    Arc::make_mut(&mut presentation.slides[0]).shapes = vec![Shape {
+        id: ShapeId(900),
+        kind: ShapeKind::Chart(Box::new(kition_slide_model::chart::sample(PlotKind::Scatter))),
+        ..Default::default()
+    }];
     let source = kition_slide_pptx::export(&presentation).unwrap();
     let xml = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
     <c:chart><c:plotArea><c:scatterChart><c:scatterStyle val="marker"/>
@@ -48,16 +51,16 @@ fn chart_mut(presentation: &mut SlideFile) -> &mut Chart {
 }
 
 fn check_presence(chart: &Chart) {
-    let first = &chart.series[0].fmt;
+    let first = &chart.series[0];
     let effects = first.marker_effects.as_ref().unwrap();
     let shadow = effects.shadow.as_ref().unwrap();
     assert_eq!((shadow.blur, shadow.distance, shadow.angle), (2.0, 3.0, 0.0));
     assert!(effects.glow.is_some(), "unrendered supported effects still round-trip");
-    assert!(first.point_markers[0].1.effects.is_none(), "missing point effects inherit the series marker");
-    assert!(first.point_markers[1].1.effects.as_ref().unwrap().is_empty(), "empty point list is retained as a clear override");
-    assert_eq!(first.point_markers[2].1.effects.as_ref().unwrap().shadow.as_ref().unwrap().distance, 6.0);
-    assert!(chart.series[1].fmt.marker_effects.as_ref().unwrap().is_empty());
-    assert!(chart.series[2].fmt.marker_effects.is_none());
+    assert!(first.points[0].marker_effects.is_none(), "missing point effects inherit the series marker");
+    assert!(first.points[1].marker_effects.as_ref().unwrap().is_empty(), "empty point list is retained as a clear override");
+    assert_eq!(first.points[2].marker_effects.as_ref().unwrap().shadow.as_ref().unwrap().distance, 6.0);
+    assert!(chart.series[1].marker_effects.as_ref().unwrap().is_empty());
+    assert!(chart.series[2].marker_effects.is_none());
     assert_eq!(chart.series[2].marker.as_deref(), Some("none"));
 }
 
@@ -65,7 +68,7 @@ fn check_presence(chart: &Chart) {
 fn import_preserves_marker_effect_presence_separate_from_series_body() {
     let presentation = fixture();
     check_presence(chart(&presentation));
-    assert_eq!(chart(&presentation).series[0].fmt.shadow.as_ref().unwrap().distance, 10.0);
+    assert_eq!(chart(&presentation).series[0].effects.shadow.as_ref().unwrap().distance, 10.0);
 }
 
 #[test]
@@ -74,10 +77,10 @@ fn marker_effects_survive_unchanged_and_edited_chart_roundtrips() {
     let unchanged = kition_slide_pptx::import(&kition_slide_pptx::export(&presentation).unwrap()).unwrap();
     check_presence(chart(&unchanged));
     let mut edited = unchanged;
-    chart_mut(&mut edited).series[0].values[0] = Some(7.0);
+    chart_mut(&mut edited).series[0].vals_mut()[0] = Some(7.0);
     let edited = kition_slide_pptx::import(&kition_slide_pptx::export(&edited).unwrap()).unwrap();
     check_presence(chart(&edited));
-    assert_eq!(chart(&edited).series[0].values[0], Some(7.0));
+    assert_eq!(chart(&edited).series[0].vals()[0], Some(7.0));
 }
 
 #[test]
@@ -85,10 +88,10 @@ fn effects_only_series_marker_and_empty_point_override_are_exported() {
     let mut presentation = fixture();
     let first = &mut chart_mut(&mut presentation).series[0];
     first.marker = None;
-    first.fmt.marker_size = None;
-    first.fmt.marker_fill = None;
-    first.fmt.marker_line = None;
-    first.values[0] = Some(8.0);
+    first.marker_size = None;
+    first.marker_fill = None;
+    first.marker_line = None;
+    first.vals_mut()[0] = Some(8.0);
     let roundtrip = kition_slide_pptx::import(&kition_slide_pptx::export(&presentation).unwrap()).unwrap();
     check_presence(chart(&roundtrip));
 }

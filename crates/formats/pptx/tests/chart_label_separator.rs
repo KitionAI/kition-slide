@@ -3,7 +3,7 @@
 use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
 
-use kition_slide_model::chart::{Chart, ChartType};
+use kition_slide_model::chart::{Chart, LabelsExt, PlotKind, SeriesExt};
 use kition_slide_model::{Shape, ShapeId, ShapeKind, SlideFile};
 
 const LABELS: &str = r#"<c:dLbls>
@@ -22,7 +22,7 @@ fn chart(p: &SlideFile) -> &Chart {
 fn authored() -> SlideFile {
     let mut p = SlideFile::default();
     Arc::make_mut(&mut p.slides[0]).shapes =
-        vec![Shape { id: ShapeId(900), kind: ShapeKind::Chart(Box::new(Chart::sample(ChartType::Column))), ..Default::default() }];
+        vec![Shape { id: ShapeId(900), kind: ShapeKind::Chart(Box::new(kition_slide_model::chart::sample(PlotKind::Column))), ..Default::default() }];
     let bytes = kition_slide_pptx::export(&p).unwrap();
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -45,14 +45,14 @@ fn authored() -> SlideFile {
 }
 
 fn check(p: &SlideFile, custom: &str) {
-    let labels = chart(p).series[0].fmt.labels.as_ref().unwrap();
-    assert_eq!(labels.points.len(), 2, "separator-only records must become point overrides");
+    let labels = chart(p).series[0].labels.as_ref().unwrap();
+    assert_eq!(labels.format.points.len(), 2, "separator-only records must become point overrides");
     for (index, separator) in [(0, custom), (1, ""), (2, " / ")] {
         let point = labels.point(index).unwrap();
-        assert_eq!(point.separator.as_deref(), Some(separator));
-        assert!(point.value && point.category);
-        assert_eq!(point.num_fmt.as_deref(), Some("0.00"));
-        assert_eq!(point.text.size, Some(12.0));
+        assert_eq!(point.format.separator.as_deref(), Some(separator));
+        assert!(point.value && point.format.category);
+        assert_eq!(point.format.number_format.as_deref(), Some("0.00"));
+        assert_eq!(point.format.text.props.size, Some(12.0));
     }
 }
 
@@ -61,16 +61,16 @@ fn authored_separator_overrides_survive_data_and_separator_only_edits() {
     let mut p = authored();
     check(&p, " & ");
     let ShapeKind::Chart(c) = &mut Arc::make_mut(&mut p.slides[0]).shapes[0].kind else { unreachable!() };
-    assert!(c.raw.is_some());
-    c.series[0].values[0] = Some(19.0);
-    c.raw = None;
+    assert!(c.kept.xml.is_some());
+    c.series[0].vals_mut()[0] = Some(19.0);
+    c.kept.xml = None;
     let mut p = kition_slide_pptx::import(&kition_slide_pptx::export(&p).unwrap()).unwrap();
     check(&p, " & ");
-    assert_eq!(chart(&p).series[0].values[0], Some(19.0));
+    assert_eq!(chart(&p).series[0].vals()[0], Some(19.0));
 
     let ShapeKind::Chart(c) = &mut Arc::make_mut(&mut p.slides[0]).shapes[0].kind else { unreachable!() };
-    assert!(c.raw.is_some());
-    c.series[0].fmt.labels.as_mut().unwrap().points[0].1.separator = Some(" :: ".into());
+    assert!(c.kept.xml.is_some());
+    c.series[0].labels.as_mut().unwrap().format.points[0].labels.format.separator = Some(" :: ".into());
     let p = kition_slide_pptx::import(&kition_slide_pptx::export(&p).unwrap()).unwrap();
     check(&p, " :: ");
 }

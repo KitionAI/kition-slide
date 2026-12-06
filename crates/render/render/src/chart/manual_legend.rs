@@ -131,8 +131,8 @@ mod tests {
         let presentation = SlideFile::default();
         let rctx = Ctx::for_slide(&presentation, &presentation.slides[0]).unwrap();
         let layout = |manual| {
-            let mut chart = Chart::sample(ChartType::Column);
-            chart.fmt.legend_layout = manual;
+            let mut chart = kition_slide_model::chart::sample(PlotKind::Column);
+            chart.legend_format.layout = manual;
             let base = Txt {
                 font: Some("Inter".into()),
                 font_ea: None,

@@ -13,7 +13,7 @@ use std::sync::Arc;
 use common::{shape, slide_file};
 use kdm_model::kslide;
 use kition_slide_model::anim::{Animation, Transition};
-use kition_slide_model::chart::{Chart, ChartType};
+use kition_slide_model::chart::{PlotKind, sample};
 use kition_slide_model::style::{
     Color, Dash, DashPreset, Effects, Fill, Glow, Gradient, GradientStop, Line, LineCap, LineEnd, LineEndKind, LineEndSize, LineJoin, PatternFill,
     Reflection, Shadow, accent_style, tx,
@@ -21,7 +21,8 @@ use kition_slide_model::style::{
 use kition_slide_model::table::Table;
 use kition_slide_model::text::{Run, RunProps, TextBody};
 use kition_slide_model::{
-    Background, Bookmark, ColorMap, InkStroke, MediaClip, PropValue, Rgb, Rgba, SchemeSlot, Section, ShapeKind, SlideFile, Xfrm, preset_with,
+    Background, Bookmark, ColorMap, InkTool, MediaClip, PropValue, Rgb, Rgba, SchemeSlot, Section, ShapeKind, SlideFile, Xfrm, ink_stroke,
+    preset_with,
 };
 use serde_json::{Value, json};
 
@@ -187,6 +188,58 @@ fn a_shape_stores_the_shared_types_as_their_pages_write_them() {
     assert!(master.get("colorMap").is_none(), "the default colour map is left out: {master}");
 }
 
+/// A chart is the shared stored chart (`KitDrawing` 10.9): each of its members is one entry of its
+/// `Chart` object's `parts`, written as the shared type writes it.
+#[test]
+fn a_chart_stores_the_shared_chart_member_by_member() {
+    use kition_slide_model::chart::{Axis, AxisKind, AxisPos, ChartTextExt, DataLabels, DataPoint, LabelPos, NumberData};
+    let mut p = slide_file();
+    let mut chart = shape(&mut p, "Chart", 400.0);
+    chart.text = None;
+    let mut c = sample(PlotKind::Column);
+    c.series.truncate(2);
+    c.series[1].values = NumberData::Values(vec![Some(2.6), None, Some(1.9), Some(3.0)]);
+    c.series[0].points = vec![DataPoint { index: 1, fill: Some(Fill::solid(Color::theme(SchemeSlot::Accent2))), ..Default::default() }];
+    c.series[0].labels = Some(DataLabels { value: true, position: Some(LabelPos::OutEnd), ..Default::default() });
+    c.series[0].axes = vec![1, 2];
+    c.axes = vec![
+        Axis { id: 1, kind: AxisKind::Category, position: AxisPos::Bottom, cross_axis: 2, ..Default::default() },
+        Axis { id: 2, kind: AxisKind::Value, position: AxisPos::Left, cross_axis: 1, major: Some(1.0), hidden: true, ..Default::default() },
+    ];
+    c.gap_width = Some(1.5);
+    c.text.props.size = Some(12.0);
+    c.text.set_color(Some(Color::rgb(Rgb(0xC0, 0, 0))));
+    c.kept.xml = Some("<c:chartSpace/>".into());
+    chart.kind = ShapeKind::Chart(Box::new(c));
+    Arc::make_mut(&mut p.slides[0]).shapes.push(chart);
+    let content = content(&p);
+    let shape = object_named(&content, "Shape", "Chart");
+    let object = shape["chart"].as_str().unwrap_or_else(|| panic!("the chart's object: {shape}"));
+    assert_eq!(
+        content["objects"][object]["parts"],
+        json!({
+            "kind": "column",
+            "title": "Chart Title",
+            "categories": ["Q1", "Q2", "Q3", "Q4"],
+            "series": [
+                { "name": "Series 1", "values": [4.2, 2.8, 3.6, 4.7], "axes": [1, 2], "labels": { "value": true, "position": "outEnd" },
+                  "points": [{ "index": 1, "fill": { "color": { "theme": "accent2" } } }] },
+                { "name": "Series 2", "values": [2.6, null, 1.9, 3] }
+            ],
+            "legend": "bottom",
+            "dataLabels": false,
+            "gridlines": true,
+            "axes": [
+                { "id": 1, "kind": "category", "position": "bottom", "crossAxis": 2 },
+                { "id": 2, "kind": "value", "position": "left", "hidden": true, "major": 1, "crossAxis": 1 }
+            ],
+            "gapWidth": 1.5,
+            "text": { "size": 12, "color": { "rgb": "#C00000" } },
+            "kept": { "xml": "<c:chartSpace/>" }
+        })
+    );
+}
+
 /// Every feature the slides store, so the scan below sees each value's form.
 fn every_feature() -> SlideFile {
     let mut p = slide_file();
@@ -216,7 +269,7 @@ fn every_feature() -> SlideFile {
     text_box.text = Some(highlighted);
     let mut chart = shape(&mut p, "Chart", 400.0);
     chart.text = None;
-    chart.kind = ShapeKind::Chart(Box::new(Chart::sample(ChartType::Column)));
+    chart.kind = ShapeKind::Chart(Box::new(sample(PlotKind::Column)));
     let clip_media = p.add_media("clip.mp4", "video/mp4", b"\x00\x00\x00\x18ftypmp42".to_vec());
     let mut clip = shape(&mut p, "Clip", 500.0);
     clip.text = None;
@@ -229,9 +282,7 @@ fn every_feature() -> SlideFile {
     });
     let mut ink = shape(&mut p, "Ink", 600.0);
     ink.text = None;
-    ink.kind = ShapeKind::Ink {
-        strokes: vec![InkStroke { points: vec![(1.0, 2.0, 0.5), (3.0, 4.0, 0.5)], color: Rgba::rgb(0, 0, 255), width: 2.0, highlighter: false }],
-    };
+    ink.kind = ShapeKind::Ink { strokes: vec![ink_stroke(InkTool::Pen, Rgba::rgb(0, 0, 255), 2.0, vec![[1.0, 2.0, 0.5], [3.0, 4.0, 0.5]])] };
     let mut group = shape(&mut p, "Group", 700.0);
     group.text = None;
     let member = shape(&mut p, "Member", 0.0);
@@ -262,29 +313,13 @@ fn every_feature() -> SlideFile {
 }
 
 /// Maps whose keys are data (object ids, names, guide names, cells), not member names.
-const DATA_MAPS: &[&str] = &[
-    "objects",
-    "cells",
-    "slides",
-    "custom",
-    "adjust",
-    "warpAdjust",
-    "levels",
-    "look",
-    "parts",
-    "prompts",
-    "pointFills",
-    "points",
-    "pointMarkers",
-    "pointExplosion",
-    "pointLines",
-    "pointShadows",
-];
+const DATA_MAPS: &[&str] = &["objects", "cells", "slides", "custom", "adjust", "warpAdjust", "levels", "look", "parts", "prompts"];
 
-/// What a later step replaces (plan step 5: the chart and shape-text types), allowed until then:
-/// a chart's missing data points are `null` in its value lists.
+/// The one place a stored value holds `null` (`KitDrawing` DR15): a missing point of a chart
+/// series' numbers (`values`, `xValues`, `sizes`, and custom error amounts `plus`, `minus`).
 fn allowed_null(path: &[String]) -> bool {
-    path.iter().any(|p| p == "parts") && path.last().is_some_and(|p| p.parse::<usize>().is_ok())
+    let [.., list, index] = path else { return false };
+    matches!(list.as_str(), "values" | "xValues" | "sizes" | "plus" | "minus") && index.parse::<usize>().is_ok()
 }
 
 fn scan(v: &Value, path: &mut Vec<String>, found: &mut Vec<String>) {

@@ -784,9 +784,10 @@ impl Renderer {
             ShapeKind::Chart(c) => chart::draw(ctx, rctx, c, m, x.w, x.h),
             ShapeKind::Ink { strokes } => {
                 for sk in strokes {
-                    let bp = kition_slide_geom::ink_centre_line(sk.points.iter().map(|&(x, y, _)| Point::new(x, y)));
+                    let bp = kition_slide_geom::ink_centre_line(sk.points.iter().map(|&[x, y, _]| Point::new(x, y)));
                     ctx.set_transform(parent);
-                    ctx.set_paint(color(sk.color, if sk.highlighter { 0.4 } else { 1.0 }));
+                    let highlighter = sk.tool == kition_slide_model::InkTool::Highlighter;
+                    ctx.set_paint(color(kition_slide_model::ink_rgba(sk), if highlighter { 0.4 } else { 1.0 }));
                     ctx.set_stroke(kurbo::Stroke::new(sk.width.max(0.1)).with_caps(kurbo::Cap::Round).with_join(kurbo::Join::Round));
                     crate::stroke::paint(ctx, &bp);
                 }

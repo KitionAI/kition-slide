@@ -5,8 +5,8 @@ use kition_slide_model::SlideFile;
 fn chart_tracking_inherits_and_uses_the_ordinary_text_measurement_path() {
     let presentation = SlideFile::default();
     let rctx = Ctx::for_slide(&presentation, &presentation.slides[0]).unwrap();
-    let mut chart = Chart::sample(ChartType::Column);
-    chart.fmt.text.spacing = Some(1.25);
+    let mut chart = kition_slide_model::chart::sample(PlotKind::Column);
+    chart.text.props.spacing = Some(1.25);
     let base = Txt {
         font: Some("Inter".into()),
         font_ea: None,
@@ -20,8 +20,13 @@ fn chart_tracking_inherits_and_uses_the_ordinary_text_measurement_path() {
     };
     let env = Env { rctx: &rctx, c: &chart, m: Affine::IDENTITY, pal: Pal { rctx: &rctx, scheme: None }, base, size: (960.0, 540.0) };
     let inherited = env.txt(&ChartText::default(), 20.0, false);
-    let zero = env.txt(&ChartText { spacing: Some(0.0), ..Default::default() }, 20.0, false);
-    let negative = env.txt(&ChartText { spacing: Some(-0.5), ..Default::default() }, 20.0, false);
+    let spaced = |spacing: f64| {
+        let mut t = ChartText::default();
+        t.props.spacing = Some(spacing);
+        t
+    };
+    let zero = env.txt(&spaced(0.0), 20.0, false);
+    let negative = env.txt(&spaced(-0.5), 20.0, false);
     let text = "AB CD";
     let plain_width = measure(&env, text, &zero, None).0;
     assert!((measure(&env, text, &inherited, None).0 - plain_width - 6.25).abs() < 0.01);

@@ -1,6 +1,6 @@
 //! Authored data-label formatting and manual layout in regenerated chart parts.
 
-use kition_slide_model::chart::{ChartText, DataLabels, ManualLayout};
+use kition_slide_model::chart::{ChartText, ChartTextExt, DataLabels, ManualLayout};
 
 use super::super::{Exp, Out, dml};
 use crate::xml::{A, W};
@@ -59,7 +59,7 @@ pub(super) fn text(w: &mut W, t: &ChartText) {
     w.empty(
         "a:bodyPr",
         A::new()
-            .o("rot", t.rot.filter(|r| r.is_finite()).map(|r| (r.clamp(-360.0, 360.0) * 60_000.0).round() as i64))
+            .o("rot", t.rotation.filter(|r| r.is_finite()).map(|r| (r.clamp(-360.0, 360.0) * 60_000.0).round() as i64))
             .o("vert", t.vertical.then_some("vert")),
     );
     w.empty0("a:lstStyle");
@@ -70,62 +70,64 @@ pub(super) fn text(w: &mut W, t: &ChartText) {
 }
 
 fn properties(w: &mut W, x: &mut Exp, o: &mut Out, l: &DataLabels, group: bool, source_linked: bool) {
-    if let Some(layout) = &l.layout
+    let f = &l.format;
+    if let Some(layout) = &f.layout
         && !group
     {
         position(w, layout);
     }
-    if let Some(code) = &l.num_fmt {
+    if let Some(code) = &f.number_format {
         w.empty("c:numFmt", A::new().a("formatCode", code).a("sourceLinked", 0));
     } else if source_linked {
         // Point formats are resolved during import; None over a custom parent is a reset.
         w.empty("c:numFmt", A::new().a("formatCode", "General").a("sourceLinked", 1));
     }
-    if l.fill.is_some() || l.line.is_some() {
+    if f.fill.is_some() || !f.line.is_empty() {
         w.open0("c:spPr");
-        if let Some(fill) = &l.fill {
+        if let Some(fill) = &f.fill {
             dml::fill(w, x, o, fill);
         }
-        if let Some(line) = &l.line {
-            dml::line(w, x, o, "a:ln", line);
+        if !f.line.is_empty() {
+            dml::line(w, x, o, "a:ln", &f.line);
         }
         w.close("c:spPr");
     }
-    text(w, &l.text);
-    if let Some(pos) = &l.pos {
-        w.val("c:dLblPos", pos);
+    text(w, &f.text);
+    if let Some(pos) = l.position {
+        w.val("c:dLblPos", pos.name());
     }
     for (tag, value) in [
-        ("c:showLegendKey", l.legend_key),
+        ("c:showLegendKey", f.legend_key),
         ("c:showVal", l.value),
-        ("c:showCatName", l.category),
-        ("c:showSerName", l.series),
-        ("c:showPercent", l.percent),
-        ("c:showBubbleSize", l.bubble_size),
+        ("c:showCatName", f.category),
+        ("c:showSerName", f.series),
+        ("c:showPercent", f.percent),
+        ("c:showBubbleSize", f.bubble_size),
     ] {
         w.val(tag, u8::from(value));
     }
-    if let Some(separator) = &l.separator {
+    if let Some(separator) = &f.separator {
         w.elt("c:separator", separator);
     }
-    if let Some(layout) = &l.layout {
+    if let Some(layout) = &f.layout {
         extended_layout(w, layout, group);
     }
 }
 
 pub(super) fn write(w: &mut W, x: &mut Exp, o: &mut Out, labels: &DataLabels) {
     w.open0("c:dLbls");
-    let deleted: std::collections::HashSet<usize> = labels.deleted.iter().take(10_000).copied().collect();
-    for index in labels.deleted.iter().take(10_000) {
+    let deleted: std::collections::HashSet<usize> = labels.format.deleted.iter().take(10_000).copied().collect();
+    for index in labels.format.deleted.iter().take(10_000) {
         w.open0("c:dLbl");
         w.val("c:idx", index);
         w.val("c:delete", 1);
         w.close("c:dLbl");
     }
-    for (index, label) in labels.points.iter().take(10_000).filter(|(i, _)| !deleted.contains(i)) {
+    for point in labels.format.points.iter().take(10_000).filter(|p| !deleted.contains(&p.index)) {
+        let label = &point.labels;
         w.open0("c:dLbl");
-        w.val("c:idx", index);
-        properties(w, x, o, label, false, label.num_fmt.is_none() && labels.num_fmt.is_some());
+        w.val("c:idx", point.index);
+        properties(w, x, o, label, false, label.format.number_format.is_none() && labels.format.number_format.is_some());
         w.close("c:dLbl");
     }
     properties(w, x, o, labels, true, false);
@@ -133,7 +135,8 @@ pub(super) fn write(w: &mut W, x: &mut Exp, o: &mut Out, labels: &DataLabels) {
 }
 
 /// Shared paragraph defaults for rich titles and chart text containers.
-pub(super) fn paragraph(w: &mut W, t: &ChartText) {
+pub(super) fn paragraph(w: &mut W, chart_text: &ChartText) {
+    let t = &chart_text.props;
     w.open0("a:pPr");
     w.open(
         "a:defRPr",
@@ -143,11 +146,12 @@ pub(super) fn paragraph(w: &mut W, t: &ChartText) {
             .o("b", t.bold.map(u8::from))
             .o("i", t.italic.map(u8::from)),
     );
-    if let Some(c) = &t.color {
+    if let Some(c) = chart_text.color() {
         dml::solid(w, c);
     }
-    if t.effects_explicit || t.shadow.is_some() || t.glow.is_some() {
-        dml::effects(w, &kition_slide_model::style::Effects { shadow: t.shadow.clone(), glow: t.glow.clone(), ..Default::default() });
+    if chart_text.effects_explicit() {
+        let (shadow, glow) = (chart_text.shadow().cloned(), chart_text.glow().cloned());
+        dml::effects(w, &kition_slide_model::style::Effects { shadow, glow, ..Default::default() });
     }
     for (tag, face) in [("a:latin", &t.font), ("a:ea", &t.font_ea), ("a:cs", &t.font_cs)] {
         if let Some(face) = face {

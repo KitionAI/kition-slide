@@ -1,14 +1,32 @@
-//! Charts: an embedded data grid plus type and element options.
+//! Charts: a slide's chart is the shared stored chart (`kition_office_core::stored::Chart`,
+//! `KitDrawing` 10.9), and this module is what Slide does with it: the kind of plot it draws, the
+//! defaults a member left out has, its axes, scales, statistics and number formats, and the chart
+//! description (`KitDrawing` 1.1, `kition_office_core::chart`) read from it and written back.
+//!
+//! A chart is described from the stored chart and a change written back by position, so a series
+//! keeps its formatting. The chart part read from the file (`Chart::kept`) is patched to the new
+//! description with the shared codec, so what Slide does not model survives the edit; the PPTX
+//! writer reuses the patched part only when it reads back as the chart, and writes the chart from
+//! the stored chart otherwise.
 
-use serde::{Deserialize, Serialize};
+use kition_office_core::chart::{self as dm_chart, AxisSpec, ChartSpec, SeriesSpec, codec};
+use kition_office_core::model as dm;
+use kition_office_core::ops::DrawingError;
 
-use kition_slide_color::ColorScheme;
+pub use kition_office_core::chart::{ChartKind, LegendPos};
+pub use kition_office_core::stored::{
+    Area, Axis, AxisKind, AxisPos, BarType, Chart, ChartKept, ChartText, CrossBetween, Crosses, DataLabels, DataPoint, DataTable, ElementFormat,
+    ErrorBars, LabelFormat, LabelPos, ManualLayout, NumberData, PointLabels, Series, SeriesName, TickLabelPos, TickMark, Trendline, UpDownBars,
+    View3d,
+};
 
 use crate::style::{Color, Effects, Fill, Glow, Line, Shadow};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ChartType {
+/// The plot Slide draws for a chart: its stored type (`kind`, `{"other": element}` for the types
+/// the description does not edit), a radar chart's `radarStyle`, and its series' own types (a
+/// combination). Not stored: [`ChartExt::plot`] derives it, [`ChartExt::set_plot`] writes it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PlotKind {
     #[default]
     Column,
     StackedColumn,
@@ -39,82 +57,151 @@ pub enum ChartType {
     Combo,
 }
 
-impl ChartType {
-    pub const MAIN: [ChartType; 12] = [
-        ChartType::Column,
-        ChartType::Bar,
-        ChartType::Line,
-        ChartType::Area,
-        ChartType::Pie,
-        ChartType::Doughnut,
-        ChartType::Scatter,
-        ChartType::Radar,
-        ChartType::Waterfall,
-        ChartType::Funnel,
-        ChartType::Histogram,
-        ChartType::Treemap,
+impl PlotKind {
+    pub const MAIN: [PlotKind; 12] = [
+        PlotKind::Column,
+        PlotKind::Bar,
+        PlotKind::Line,
+        PlotKind::Area,
+        PlotKind::Pie,
+        PlotKind::Doughnut,
+        PlotKind::Scatter,
+        PlotKind::Radar,
+        PlotKind::Waterfall,
+        PlotKind::Funnel,
+        PlotKind::Histogram,
+        PlotKind::Treemap,
     ];
     pub fn label(self) -> &'static str {
         match self {
-            ChartType::Column => "Clustered Column",
-            ChartType::StackedColumn => "Stacked Column",
-            ChartType::PercentColumn => "100% Stacked Column",
-            ChartType::Bar => "Clustered Bar",
-            ChartType::StackedBar => "Stacked Bar",
-            ChartType::PercentBar => "100% Stacked Bar",
-            ChartType::Line => "Line",
-            ChartType::LineMarkers => "Line with Markers",
-            ChartType::StackedLine => "Stacked Line",
-            ChartType::Area => "Area",
-            ChartType::StackedArea => "Stacked Area",
-            ChartType::Pie => "Pie",
-            ChartType::Doughnut => "Doughnut",
-            ChartType::Scatter => "Scatter",
-            ChartType::Bubble => "Bubble",
-            ChartType::Radar => "Radar",
-            ChartType::FilledRadar => "Filled Radar",
-            ChartType::Stock => "Stock",
-            ChartType::Surface => "Surface",
-            ChartType::Histogram => "Histogram",
-            ChartType::Pareto => "Pareto",
-            ChartType::BoxWhisker => "Box and Whisker",
-            ChartType::Waterfall => "Waterfall",
-            ChartType::Funnel => "Funnel",
-            ChartType::Treemap => "Treemap",
-            ChartType::Sunburst => "Sunburst",
-            ChartType::Combo => "Combo",
+            PlotKind::Column => "Clustered Column",
+            PlotKind::StackedColumn => "Stacked Column",
+            PlotKind::PercentColumn => "100% Stacked Column",
+            PlotKind::Bar => "Clustered Bar",
+            PlotKind::StackedBar => "Stacked Bar",
+            PlotKind::PercentBar => "100% Stacked Bar",
+            PlotKind::Line => "Line",
+            PlotKind::LineMarkers => "Line with Markers",
+            PlotKind::StackedLine => "Stacked Line",
+            PlotKind::Area => "Area",
+            PlotKind::StackedArea => "Stacked Area",
+            PlotKind::Pie => "Pie",
+            PlotKind::Doughnut => "Doughnut",
+            PlotKind::Scatter => "Scatter",
+            PlotKind::Bubble => "Bubble",
+            PlotKind::Radar => "Radar",
+            PlotKind::FilledRadar => "Filled Radar",
+            PlotKind::Stock => "Stock",
+            PlotKind::Surface => "Surface",
+            PlotKind::Histogram => "Histogram",
+            PlotKind::Pareto => "Pareto",
+            PlotKind::BoxWhisker => "Box and Whisker",
+            PlotKind::Waterfall => "Waterfall",
+            PlotKind::Funnel => "Funnel",
+            PlotKind::Treemap => "Treemap",
+            PlotKind::Sunburst => "Sunburst",
+            PlotKind::Combo => "Combo",
         }
     }
     pub fn is_bar_like(self) -> bool {
         matches!(
             self,
-            ChartType::Column
-                | ChartType::StackedColumn
-                | ChartType::PercentColumn
-                | ChartType::Bar
-                | ChartType::StackedBar
-                | ChartType::PercentBar
-                | ChartType::Histogram
-                | ChartType::Pareto
-                | ChartType::Waterfall
+            PlotKind::Column
+                | PlotKind::StackedColumn
+                | PlotKind::PercentColumn
+                | PlotKind::Bar
+                | PlotKind::StackedBar
+                | PlotKind::PercentBar
+                | PlotKind::Histogram
+                | PlotKind::Pareto
+                | PlotKind::Waterfall
         )
     }
     pub fn horizontal(self) -> bool {
-        matches!(self, ChartType::Bar | ChartType::StackedBar | ChartType::PercentBar | ChartType::Funnel)
+        matches!(self, PlotKind::Bar | PlotKind::StackedBar | PlotKind::PercentBar | PlotKind::Funnel)
     }
     pub fn stacked(self) -> bool {
         matches!(
             self,
-            ChartType::StackedColumn
-                | ChartType::StackedBar
-                | ChartType::StackedLine
-                | ChartType::StackedArea
-                | ChartType::PercentColumn
-                | ChartType::PercentBar
+            PlotKind::StackedColumn
+                | PlotKind::StackedBar
+                | PlotKind::StackedLine
+                | PlotKind::StackedArea
+                | PlotKind::PercentColumn
+                | PlotKind::PercentBar
         )
     }
     pub fn percent(self) -> bool {
-        matches!(self, ChartType::PercentColumn | ChartType::PercentBar)
+        matches!(self, PlotKind::PercentColumn | PlotKind::PercentBar)
+    }
+
+    /// The stored type of this plot: `KitDrawing` DR15's word, or for the types the description
+    /// does not edit their DrawingML element (`c:` for the classic ones, the `cx:` layout for the
+    /// 2016 ones). A filled radar is a radar (its `radarStyle` is `filled`); a combination is its
+    /// first series' type.
+    pub fn kind(self) -> ChartKind {
+        match self {
+            PlotKind::Column | PlotKind::Combo => ChartKind::Column,
+            PlotKind::StackedColumn => ChartKind::StackedColumn,
+            PlotKind::PercentColumn => ChartKind::PercentColumn,
+            PlotKind::Bar => ChartKind::Bar,
+            PlotKind::StackedBar => ChartKind::StackedBar,
+            PlotKind::PercentBar => ChartKind::PercentBar,
+            PlotKind::Line => ChartKind::Line,
+            PlotKind::LineMarkers => ChartKind::LineMarkers,
+            PlotKind::StackedLine => ChartKind::StackedLine,
+            PlotKind::Area => ChartKind::Area,
+            PlotKind::StackedArea => ChartKind::StackedArea,
+            PlotKind::Pie => ChartKind::Pie,
+            PlotKind::Doughnut => ChartKind::Doughnut,
+            PlotKind::Scatter => ChartKind::Scatter,
+            PlotKind::Radar | PlotKind::FilledRadar => ChartKind::Radar,
+            PlotKind::Bubble => ChartKind::Other("bubbleChart".into()),
+            PlotKind::Stock => ChartKind::Other("stockChart".into()),
+            PlotKind::Surface => ChartKind::Other("surfaceChart".into()),
+            PlotKind::Histogram => ChartKind::Other("clusteredColumn".into()),
+            PlotKind::Pareto => ChartKind::Other("paretoLine".into()),
+            PlotKind::BoxWhisker => ChartKind::Other("boxWhisker".into()),
+            PlotKind::Waterfall => ChartKind::Other("waterfall".into()),
+            PlotKind::Funnel => ChartKind::Other("funnel".into()),
+            PlotKind::Treemap => ChartKind::Other("treemap".into()),
+            PlotKind::Sunburst => ChartKind::Other("sunburst".into()),
+        }
+    }
+
+    /// The plot of stored type `k` (a radar drawn as a radar with markers); `None` for an element
+    /// Slide does not draw.
+    pub fn of_kind(k: &ChartKind) -> Option<PlotKind> {
+        Some(match k {
+            ChartKind::Column => PlotKind::Column,
+            ChartKind::StackedColumn => PlotKind::StackedColumn,
+            ChartKind::PercentColumn => PlotKind::PercentColumn,
+            ChartKind::Bar => PlotKind::Bar,
+            ChartKind::StackedBar => PlotKind::StackedBar,
+            ChartKind::PercentBar => PlotKind::PercentBar,
+            ChartKind::Line => PlotKind::Line,
+            ChartKind::LineMarkers => PlotKind::LineMarkers,
+            ChartKind::StackedLine => PlotKind::StackedLine,
+            ChartKind::Area => PlotKind::Area,
+            ChartKind::StackedArea => PlotKind::StackedArea,
+            ChartKind::Pie => PlotKind::Pie,
+            ChartKind::Doughnut => PlotKind::Doughnut,
+            ChartKind::Scatter => PlotKind::Scatter,
+            ChartKind::Radar => PlotKind::Radar,
+            ChartKind::Other(element) => match element.as_str() {
+                "bubbleChart" => PlotKind::Bubble,
+                "stockChart" => PlotKind::Stock,
+                "surfaceChart" => PlotKind::Surface,
+                "clusteredColumn" => PlotKind::Histogram,
+                "paretoLine" => PlotKind::Pareto,
+                "boxWhisker" => PlotKind::BoxWhisker,
+                "waterfall" => PlotKind::Waterfall,
+                "funnel" => PlotKind::Funnel,
+                "treemap" => PlotKind::Treemap,
+                "sunburst" => PlotKind::Sunburst,
+                _ => return None,
+            },
+        })
     }
 }
 
@@ -144,46 +231,84 @@ impl WaterfallKind {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Series {
-    pub name: String,
-    pub values: Vec<Option<f64>>,
-    /// X values for scatter/bubble.
-    pub x_values: Vec<Option<f64>>,
-    pub sizes: Vec<Option<f64>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fill: Option<Fill>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub line: Option<Line>,
-    /// Per-point fill overrides (pie slices).
-    #[serde(with = "crate::forms::by_point", skip_serializing_if = "Vec::is_empty")]
-    pub point_fills: Vec<(usize, Fill)>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub data_labels: Option<bool>,
-    pub smooth: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub marker: Option<String>,
-    /// Combo charts: this series' own type.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub kind: Option<ChartType>,
-    /// Waterfall charts: the points that are totals (drawn from zero, not floating on the
-    /// running total), by index.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub totals: Vec<usize>,
-    pub secondary_axis: bool,
-    /// Formatting read from the file the editor does not change (markers, labels, axes it uses).
-    #[serde(skip_serializing_if = "SeriesFormat::is_default")]
-    pub fmt: SeriesFormat,
-}
-
-impl Series {
+/// What Slide reads from a stored series.
+pub trait SeriesExt {
+    /// Its name's text (empty for a reference, which a slide's chart does not hold).
+    fn title(&self) -> &str;
+    /// Its inline values (empty for a reference).
+    fn vals(&self) -> &[Option<f64>];
+    /// Its inline values to change (a reference becomes an empty list).
+    fn vals_mut(&mut self) -> &mut Vec<Option<f64>>;
+    /// A scatter or bubble series' X values; empty when it has none.
+    fn xs(&self) -> &[Option<f64>];
+    /// A bubble series' sizes; empty when it has none.
+    fn bubble_sizes(&self) -> &[Option<f64>];
+    /// Point `i`'s own look, when it has one.
+    fn point(&self, i: usize) -> Option<&DataPoint>;
+    /// Point `i`'s own look, made when it has none.
+    fn point_mut(&mut self, i: usize) -> &mut DataPoint;
     /// The bars of this series as a waterfall: each point floats from the running total to the
     /// running total plus its value; a total point stands from zero to its value, and the
     /// running total carries on from it. Blank points draw nothing.
-    pub fn waterfall(&self) -> Vec<Option<WaterfallStep>> {
+    fn waterfall(&self) -> Vec<Option<WaterfallStep>>;
+}
+
+fn inline(d: &NumberData) -> &[Option<f64>] {
+    d.values().unwrap_or(&[])
+}
+
+/// Inline numbers to change: a reference becomes an empty list.
+pub fn inline_mut(d: &mut NumberData) -> &mut Vec<Option<f64>> {
+    match d {
+        NumberData::Values(v) => v,
+        NumberData::Ref(_) => {
+            *d = NumberData::Values(Vec::new());
+            inline_mut(d)
+        }
+    }
+}
+
+/// Numbers as a stored list: `None` for none.
+pub fn numbers(v: Vec<Option<f64>>) -> Option<NumberData> {
+    (!v.is_empty()).then_some(NumberData::Values(v))
+}
+
+impl SeriesExt for Series {
+    fn title(&self) -> &str {
+        match &self.name {
+            SeriesName::Text(t) => t,
+            SeriesName::Ref(_) => "",
+        }
+    }
+    fn vals(&self) -> &[Option<f64>] {
+        inline(&self.values)
+    }
+    fn vals_mut(&mut self) -> &mut Vec<Option<f64>> {
+        inline_mut(&mut self.values)
+    }
+    fn xs(&self) -> &[Option<f64>] {
+        self.x_values.as_ref().map(inline).unwrap_or(&[])
+    }
+    fn bubble_sizes(&self) -> &[Option<f64>] {
+        self.sizes.as_ref().map(inline).unwrap_or(&[])
+    }
+    fn point(&self, i: usize) -> Option<&DataPoint> {
+        self.points.iter().find(|p| p.index == i)
+    }
+    fn point_mut(&mut self, i: usize) -> &mut DataPoint {
+        let at = match self.points.iter().position(|p| p.index == i) {
+            Some(at) => at,
+            None => {
+                let at = self.points.partition_point(|p| p.index < i);
+                self.points.insert(at, DataPoint { index: i, ..Default::default() });
+                at
+            }
+        };
+        &mut self.points[at]
+    }
+    fn waterfall(&self) -> Vec<Option<WaterfallStep>> {
         let mut running = 0.0;
-        self.values
+        self.vals()
             .iter()
             .enumerate()
             .map(|(i, v)| {
@@ -201,384 +326,74 @@ impl Series {
     }
 }
 
-/// Text properties of a chart element (`c:txPr` / a title's first run), in points and degrees.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct ChartText {
-    /// DrawingML typefaces for Latin, East Asian, and complex-script text.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub font: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub font_ea: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub font_cs: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub size: Option<f64>,
-    /// Character spacing in points; explicit zero overrides inherited tracking.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub spacing: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bold: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub italic: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub color: Option<Color>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub shadow: Option<Shadow>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub glow: Option<Glow>,
-    /// An authored effect list replaces the inherited list, even when empty.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub effects_explicit: bool,
-    /// Text rotation (`bodyPr/@rot`), degrees; `None` when automatic.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub rot: Option<f64>,
-    /// Vertical text (`bodyPr/@vert` other than `horz`).
-    pub vertical: bool,
+/// What Slide reads from the text of a chart element: its run properties are the shared ones, its
+/// colour the run's one colour, its effects the run's outer shadow and glow.
+pub trait ChartTextExt {
+    fn color(&self) -> Option<&Color>;
+    fn set_color(&mut self, color: Option<Color>);
+    fn shadow(&self) -> Option<&Shadow>;
+    fn glow(&self) -> Option<&Glow>;
+    /// The text has an effect list of its own (an empty one clears inherited effects).
+    fn effects_explicit(&self) -> bool;
+    /// Takes `parent`'s effect list when it has none of its own.
+    fn inherit_effects(&mut self, parent: &ChartText);
 }
 
-impl ChartText {
-    /// Inherit one complete effect list; legacy nonempty lists also override.
-    pub fn inherit_effects(&mut self, parent: &Self) {
-        if !self.effects_explicit && self.shadow.is_none() && self.glow.is_none() {
-            self.shadow = parent.shadow.clone();
-            self.glow = parent.glow.clone();
-            self.effects_explicit = parent.effects_explicit;
+impl ChartTextExt for ChartText {
+    fn color(&self) -> Option<&Color> {
+        match &self.props.fill {
+            Some(Fill::Solid(c)) => Some(c),
+            _ => None,
+        }
+    }
+    fn set_color(&mut self, color: Option<Color>) {
+        self.props.fill = color.map(Fill::Solid);
+    }
+    fn shadow(&self) -> Option<&Shadow> {
+        self.props.effects.as_ref().and_then(|e| e.shadow.as_ref())
+    }
+    fn glow(&self) -> Option<&Glow> {
+        self.props.effects.as_ref().and_then(|e| e.glow.as_ref())
+    }
+    fn effects_explicit(&self) -> bool {
+        self.props.effects.is_some()
+    }
+    fn inherit_effects(&mut self, parent: &ChartText) {
+        if self.props.effects.is_none() {
+            self.props.effects.clone_from(&parent.props.effects);
         }
     }
 }
 
-/// A manual layout (`c:manualLayout`): fractions of the chart's size. `edge` positions are from
-/// the chart's top-left corner, the others (`factor`) offsets from the automatic position.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct ManualLayout {
-    /// The plot area's layout names its inner rectangle (without tick labels).
-    pub inner: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub x: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub y: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub w: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub h: Option<f64>,
-    pub x_edge: bool,
-    pub y_edge: bool,
+/// The effects of a chart element's text: its outer shadow and glow, `explicit` when the text has
+/// a list of its own (an empty one clears inherited effects).
+pub fn text_effects(shadow: Option<Shadow>, glow: Option<Glow>, explicit: bool) -> Option<Effects> {
+    (explicit || shadow.is_some() || glow.is_some()).then(|| Effects { shadow, glow, ..Default::default() })
 }
 
-/// Which data labels show, where and how (`c:dLbls`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct DataLabels {
-    pub value: bool,
-    pub category: bool,
-    pub series: bool,
-    pub percent: bool,
-    pub bubble_size: bool,
-    pub legend_key: bool,
-    /// `outEnd`, `inEnd`, `ctr`, `inBase`, `t`, `b`, `l`, `r`, `bestFit`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pos: Option<String>,
-    /// Authored position from `c:layout` and optional text-box size from `c15:layout`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub layout: Option<ManualLayout>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub num_fmt: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub separator: Option<String>,
-    pub text: ChartText,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fill: Option<Fill>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub line: Option<Line>,
-    /// Points whose label is deleted (`c:dLbl` with `c:delete`).
-    pub deleted: Vec<usize>,
-    /// Points whose label the file formats on its own (`c:dLbl`).
-    #[serde(with = "crate::forms::by_point", skip_serializing_if = "Vec::is_empty")]
-    pub points: Vec<(usize, DataLabels)>,
+/// What Slide reads from data labels.
+pub trait LabelsExt {
+    /// Whether they show anything.
+    fn any(&self) -> bool;
+    /// The labels of point `i`: its own when the file gives them, `None` when deleted or empty.
+    fn point(&self, i: usize) -> Option<&DataLabels>;
 }
 
-impl DataLabels {
-    pub fn any(&self) -> bool {
-        self.value || self.category || self.series || self.percent || self.bubble_size || self.points.iter().any(|(_, p)| p.any())
+impl LabelsExt for DataLabels {
+    fn any(&self) -> bool {
+        let f = &self.format;
+        self.value || f.category || f.series || f.percent || f.bubble_size || f.points.iter().any(|p| p.labels.any())
     }
-    /// The labels of point `i`: its own when the file gives them.
-    pub fn point(&self, i: usize) -> Option<&DataLabels> {
-        if self.deleted.contains(&i) {
+    fn point(&self, i: usize) -> Option<&DataLabels> {
+        let f = &self.format;
+        if f.deleted.contains(&i) {
             return None;
         }
-        let own = self.points.iter().find(|(k, _)| *k == i).map(|(_, p)| p);
-        match own {
-            Some(p) => p.any().then_some(p),
-            None => (self.value || self.category || self.series || self.percent || self.bubble_size).then_some(self),
+        match f.points.iter().find(|p| p.index == i) {
+            Some(p) => p.labels.any().then_some(&p.labels),
+            None => (self.value || f.category || f.series || f.percent || f.bubble_size).then_some(self),
         }
     }
-}
-
-/// Marker properties that a single data point overrides (`c:dPt/c:marker`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct PointMarker {
-    /// An authored effect list; an empty list clears inherited marker effects.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub effects: Option<Effects>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub symbol: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub size: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fill: Option<Fill>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub line: Option<Line>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct SeriesFormat {
-    /// `c:idx`: the series' place in the automatic colour sequence.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub idx: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub marker_size: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub marker_fill: Option<Fill>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub marker_line: Option<Line>,
-    /// Marker effects are independent of the series line or body effects.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub marker_effects: Option<Effects>,
-    #[serde(with = "crate::forms::by_point", skip_serializing_if = "Vec::is_empty")]
-    pub point_markers: Vec<(usize, PointMarker)>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub labels: Option<DataLabels>,
-    /// Pie slice explosion, as a fraction of the radius (series and per point).
-    pub explosion: f64,
-    #[serde(with = "crate::forms::by_point", skip_serializing_if = "Vec::is_empty")]
-    pub point_explosion: Vec<(usize, f64)>,
-    /// Per-point line overrides.
-    #[serde(with = "crate::forms::by_point", skip_serializing_if = "Vec::is_empty")]
-    pub point_lines: Vec<(usize, Line)>,
-    /// The axes the series' chart group plots against (`c:axId`).
-    pub axes: Vec<u32>,
-    pub invert_if_negative: bool,
-    /// The number format of the series' values (`c:numCache/c:formatCode`).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub num_fmt: Option<String>,
-    pub err_bars: Vec<ErrorBars>,
-    pub trendlines: Vec<Trendline>,
-    /// Outer shadow of the series' marks, and of single points.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub shadow: Option<Shadow>,
-    #[serde(with = "crate::forms::by_point", skip_serializing_if = "Vec::is_empty")]
-    pub point_shadows: Vec<(usize, Shadow)>,
-}
-
-/// Error bars of a series (`c:errBars`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct ErrorBars {
-    /// `x` or `y`; `None`: along the values.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dir: Option<String>,
-    /// `both`, `plus`, `minus`.
-    pub kind: String,
-    /// `fixedVal`, `percentage`, `stdDev`, `stdErr`, `cust`.
-    pub val_type: String,
-    pub val: f64,
-    pub no_end_cap: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub line: Option<Line>,
-    pub plus: Vec<Option<f64>>,
-    pub minus: Vec<Option<f64>>,
-}
-
-/// A trendline of a series (`c:trendline`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Trendline {
-    /// `linear`, `exp`, `log`, `poly`, `power`, `movingAvg`.
-    pub kind: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub order: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub period: Option<u32>,
-    pub forward: f64,
-    pub backward: f64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub intercept: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub line: Option<Line>,
-    /// The trendline's own name (`c:name`), shown in the legend.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-}
-
-impl SeriesFormat {
-    pub fn is_default(&self) -> bool {
-        *self == SeriesFormat::default()
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum AxisKind {
-    #[default]
-    Category,
-    Value,
-    Date,
-    Series,
-}
-
-/// An axis as the file describes it.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Axis {
-    pub id: u32,
-    pub kind: AxisKind,
-    /// `b`, `l`, `r`, `t`.
-    pub pos: String,
-    pub deleted: bool,
-    pub reversed: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub min: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub major_unit: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub minor_unit: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub log_base: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub num_fmt: Option<String>,
-    /// `none`, `out`, `in`, `cross`.
-    pub major_tick: String,
-    pub minor_tick: String,
-    /// `nextTo`, `low`, `high`, `none`.
-    pub label_pos: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub line: Option<Line>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub major_grid: Option<Line>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub minor_grid: Option<Line>,
-    pub text: ChartText,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    pub title_text: ChartText,
-    pub cross_ax: u32,
-    /// `autoZero`, `min`, `max`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub crosses: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub crosses_at: Option<f64>,
-    /// Value axes: categories sit between ticks (`between`) or on them (`midCat`).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub between: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub label_skip: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub label_offset: Option<f64>,
-}
-
-/// A data table under the plot area (`c:dTable`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct DataTable {
-    pub horizontal: bool,
-    pub vertical: bool,
-    pub outline: bool,
-    pub keys: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub line: Option<Line>,
-    pub text: ChartText,
-}
-
-/// Chart formatting read from the file that the editor does not change: layout, axes, text,
-/// borders, labels and the colour scheme a theme override gives the chart.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct ChartFormat {
-    /// The chart's theme override colour scheme (`themeOverride` part).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub scheme: Option<ColorScheme>,
-    pub rounded: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub chart_line: Option<Line>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub plot_line: Option<Line>,
-    /// Defaults for every text (`c:chartSpace/c:txPr`).
-    pub text: ChartText,
-    pub title_text: ChartText,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title_layout: Option<ManualLayout>,
-    pub title_overlay: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title_fill: Option<Fill>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title_line: Option<Line>,
-    pub legend_text: ChartText,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub legend_layout: Option<ManualLayout>,
-    pub legend_overlay: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub legend_fill: Option<Fill>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub legend_line: Option<Line>,
-    /// Legend entries deleted (`c:legendEntry` with `c:delete`).
-    pub legend_deleted: Vec<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub plot_layout: Option<ManualLayout>,
-    pub axes: Vec<Axis>,
-    /// Group-level data labels (`c:dLbls` of the chart group).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub labels: Option<DataLabels>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub drop_lines: Option<Line>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub hi_low_lines: Option<Line>,
-    /// Up and down bars of a stock chart: (gap width, up fill, down fill).
-    #[serde(with = "crate::forms::up_down_bars", skip_serializing_if = "Option::is_none")]
-    pub up_down_bars: Option<(f64, Option<Fill>, Option<Fill>)>,
-    /// The up and down bars' outlines.
-    #[serde(with = "crate::forms::up_down", skip_serializing_if = "crate::forms::up_down::is_empty")]
-    pub up_down_lines: (Option<Line>, Option<Line>),
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ser_lines: Option<Line>,
-    pub first_slice_angle: f64,
-    /// `c:scatterStyle`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub scatter_style: Option<String>,
-    pub blanks_as_zero: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub data_table: Option<DataTable>,
-    /// Bar-of-pie / pie-of-pie: `bar` or `pie`, the second plot's size (%) and split position.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub of_pie: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub second_pie_size: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub split_pos: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub split_type: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub radar_style: Option<String>,
-    /// The chart is drawn in 3-D (`c:view3D` with a 3-D chart group).
-    pub three_d: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bubble_scale: Option<f64>,
-    /// The number format of numeric categories (dates…), from the category cache.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cat_format: Option<String>,
-    /// The 3-D view (`c:view3D`): rotation about x and y (degrees) and depth (%).
-    #[serde(with = "crate::forms::view3d", skip_serializing_if = "Option::is_none")]
-    pub view3d: Option<(f64, f64, f64)>,
-    /// Outer shadows of the chart and plot areas.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub chart_shadow: Option<Shadow>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub plot_shadow: Option<Shadow>,
 }
 
 /// A change to chart text from the text formatting commands: the fields given are set.
@@ -597,243 +412,198 @@ impl ChartTextChange {
     }
 }
 
-impl Chart {
+/// The gap between bar clusters a bar chart without its own is drawn with, a fraction of a bar.
+pub const GAP_WIDTH: f64 = 2.19;
+/// The overlap of clustered bars without their own.
+pub const OVERLAP: f64 = -0.27;
+/// A doughnut's hole without its own, a fraction of its size.
+pub const HOLE_SIZE: f64 = 0.5;
+/// The chart style and colour palette of a chart without its own.
+pub const STYLE: u32 = 2;
+pub const PALETTE: &str = "colorful1";
+
+/// What Slide reads from and does to a stored chart.
+pub trait ChartExt {
+    /// The plot drawn: the stored type, a filled radar, or a combination when a series has a type
+    /// of its own other than the chart's.
+    fn plot(&self) -> PlotKind;
+    /// The chart's own type, a combination's being its first series' (the stored `kind`).
+    fn main_plot(&self) -> PlotKind;
+    /// Series `s`'s type: its own, else the chart's.
+    fn series_plot(&self, s: &Series) -> PlotKind;
+    /// Makes the chart draw `p`: its stored type and radar style, and its series' own types (none
+    /// unless a combination, whose series take [`ChartExt::set_combo_defaults`]).
+    fn set_plot(&mut self, p: PlotKind);
+    /// A combination chart's series without a type of their own take the default
+    /// combination, Clustered Column – Line: the last series is a line, the others columns.
+    fn set_combo_defaults(&mut self);
+    fn gap(&self) -> f64;
+    fn overlap_or_default(&self) -> f64;
+    fn hole(&self) -> f64;
+    fn style_number(&self) -> u32;
+    fn palette_name(&self) -> &str;
+    fn axis(&self, id: u32) -> Option<&Axis>;
+    fn axis_mut(&mut self, id: u32) -> Option<&mut Axis>;
+    /// The axis a chart made without axes of its own is drawn with (new charts in the editor):
+    /// a value axis on the side has no line and carries the gridlines; a category axis a light line.
+    fn default_axis(&self, kind: AxisKind, pos: AxisPos, id: u32, cross: u32) -> Axis;
+    /// The ids of the axes the first series is drawn on: (category or X, value), as the renderer
+    /// finds them; `None` for a chart without axes of its own.
+    fn main_axes(&self) -> Option<(u32, u32)>;
+    /// The chart's main axes, made from the defaults when it has none (so they can be formatted):
+    /// (category or X, value) ids.
+    fn ensure_axes(&mut self) -> (u32, u32);
+    /// Value range across series (stacked sums for stacked types).
+    fn value_range(&self) -> (f64, f64);
+    /// The chart group's data labels: whether they show the values, where, and the rest of their
+    /// settings; `None` when it has none.
+    fn group_labels(&self) -> Option<DataLabels>;
+    fn set_group_labels(&mut self, labels: Option<DataLabels>);
     /// Format all the chart's text, as with the whole chart selected: the chart's
     /// default text takes the change, and so do the title, legend, axes and data labels that
     /// set their own. A size keeps their proportions to the default (the title stays larger).
-    pub fn format_text(&mut self, change: &ChartTextChange) {
-        let old_size = self.fmt.text.size.unwrap_or(10.0);
-        let ratio = change.size.map(|z| z / old_size.max(0.1));
-        let apply = |t: &mut ChartText, base: bool| {
-            if let Some(f) = &change.font {
-                t.font = Some(f.clone());
-            }
-            if let Some(b) = change.bold {
-                t.bold = Some(b);
-            }
-            if let Some(i) = change.italic {
-                t.italic = Some(i);
-            }
-            if let Some(c) = &change.color {
-                t.color = Some(c.clone());
-            }
-            match (base, change.size, ratio) {
-                (true, Some(z), _) => t.size = Some(z),
-                (false, _, Some(r)) => t.size = t.size.map(|z| (z * r).clamp(1.0, 400.0)),
-                _ => {}
-            }
-        };
-        apply(&mut self.fmt.text, true);
-        if change.color.is_some() {
-            self.text_color = None;
+    fn format_text(&mut self, change: &ChartTextChange);
+}
+
+fn is_xy(p: PlotKind) -> bool {
+    matches!(p, PlotKind::Scatter | PlotKind::Bubble)
+}
+
+impl ChartExt for Chart {
+    fn plot(&self) -> PlotKind {
+        if self.series.iter().any(|s| s.kind.as_ref().is_some_and(|k| *k != self.kind)) { PlotKind::Combo } else { self.main_plot() }
+    }
+    fn main_plot(&self) -> PlotKind {
+        match PlotKind::of_kind(&self.kind).unwrap_or(PlotKind::Column) {
+            PlotKind::Radar if self.radar_style.as_deref() == Some("filled") => PlotKind::FilledRadar,
+            p => p,
         }
-        apply(&mut self.fmt.title_text, false);
-        apply(&mut self.fmt.legend_text, false);
-        if let Some(l) = self.fmt.labels.as_mut() {
-            apply(&mut l.text, false);
+    }
+    fn series_plot(&self, s: &Series) -> PlotKind {
+        match &s.kind {
+            Some(k) if *k != self.kind => PlotKind::of_kind(k).unwrap_or(PlotKind::Column),
+            _ => self.main_plot(),
         }
-        for a in &mut self.fmt.axes {
-            apply(&mut a.text, false);
-            apply(&mut a.title_text, false);
+    }
+    fn set_plot(&mut self, p: PlotKind) {
+        if p == PlotKind::Combo {
+            if self.plot() != PlotKind::Combo {
+                let main = self.main_plot();
+                for s in &mut self.series {
+                    s.kind = None;
+                }
+                self.kind = if main == PlotKind::Combo { ChartKind::Column } else { main.kind() };
+            }
+            self.set_combo_defaults();
+            return;
+        }
+        self.kind = p.kind();
+        if p == PlotKind::FilledRadar {
+            self.radar_style = Some("filled".into());
+        } else if self.radar_style.as_deref() == Some("filled") {
+            self.radar_style = None;
         }
         for s in &mut self.series {
-            if let Some(l) = s.fmt.labels.as_mut() {
-                apply(&mut l.text, false);
-                for (_, p) in &mut l.points {
-                    apply(&mut p.text, false);
-                }
+            s.kind = None;
+        }
+    }
+    fn set_combo_defaults(&mut self) {
+        let n = self.series.len();
+        for (i, s) in self.series.iter_mut().enumerate() {
+            if s.kind.is_none() {
+                s.kind = Some(if n > 1 && i + 1 == n { ChartKind::Line } else { ChartKind::Column });
             }
         }
-    }
-}
-
-impl ChartFormat {
-    pub fn is_default(&self) -> bool {
-        *self == ChartFormat::default()
-    }
-    pub fn axis(&self, id: u32) -> Option<&Axis> {
-        self.axes.iter().find(|a| a.id == id)
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Chart {
-    pub kind: ChartType,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    pub categories: Vec<String>,
-    pub series: Vec<Series>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub legend: Option<String>,
-    pub data_labels: bool,
-    pub gridlines: bool,
-    #[serde(with = "crate::forms::axis_titles", skip_serializing_if = "crate::forms::axis_titles::is_empty")]
-    pub axis_titles: (Option<String>, Option<String>),
-    /// Chart style number (1–48) and colour palette (`colorful1`, `monochrome3`…).
-    pub style: u32,
-    pub palette: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub plot_fill: Option<Fill>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub chart_fill: Option<Fill>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub text_color: Option<Color>,
-    pub hole_size: f64,
-    pub gap_width: f64,
-    pub overlap: f64,
-    pub vary_colors: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub y_min: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub y_max: Option<f64>,
-    #[serde(skip_serializing_if = "ChartFormat::is_default")]
-    pub fmt: ChartFormat,
-    /// Original chart XML part kept for round-trip of unmodelled options.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub raw: Option<String>,
-    /// The parts the chart part's relationships name, carried with it: its style and colour style
-    /// parts (`chartStyle`, `chartColorStyle`) and its embedded workbook (`package`, named by the
-    /// kept part's `c:externalData`, so written only while the chart is unchanged).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub rels: Vec<crate::KeptRel>,
-}
-
-impl Default for Chart {
-    fn default() -> Self {
-        Chart {
-            kind: ChartType::Column,
-            title: Some("Chart Title".into()),
-            categories: vec![],
-            series: vec![],
-            legend: Some("b".into()),
-            data_labels: false,
-            gridlines: true,
-            axis_titles: (None, None),
-            style: 2,
-            palette: "colorful1".into(),
-            plot_fill: None,
-            chart_fill: None,
-            text_color: None,
-            hole_size: 0.5,
-            gap_width: 2.19,
-            overlap: -0.27,
-            vary_colors: false,
-            y_min: None,
-            y_max: None,
-            fmt: ChartFormat::default(),
-            raw: None,
-            rels: vec![],
+        if let Some(first) = self.series.first().and_then(|s| s.kind.clone()) {
+            self.kind = first;
         }
     }
-}
-
-impl Chart {
-    /// The axis a chart made without axes of its own is drawn with (new charts in the editor):
-    /// a value axis on the side has no line and carries the gridlines; a category axis a light line.
-    pub fn default_axis(&self, kind: AxisKind, pos: &str, id: u32, cross: u32) -> Axis {
+    fn gap(&self) -> f64 {
+        self.gap_width.unwrap_or(GAP_WIDTH)
+    }
+    fn overlap_or_default(&self) -> f64 {
+        self.overlap.unwrap_or(OVERLAP)
+    }
+    fn hole(&self) -> f64 {
+        self.hole_size.unwrap_or(HOLE_SIZE)
+    }
+    fn style_number(&self) -> u32 {
+        self.style.unwrap_or(STYLE)
+    }
+    fn palette_name(&self) -> &str {
+        self.palette.as_deref().unwrap_or(PALETTE)
+    }
+    fn axis(&self, id: u32) -> Option<&Axis> {
+        self.axes.iter().find(|a| a.id == id)
+    }
+    fn axis_mut(&mut self, id: u32) -> Option<&mut Axis> {
+        self.axes.iter_mut().find(|a| a.id == id)
+    }
+    fn default_axis(&self, kind: AxisKind, pos: AxisPos, id: u32, cross: u32) -> Axis {
         let grid = Color::from(kition_slide_color::Rgba::rgb(0xD9, 0xD9, 0xD9));
-        let is_val = kind == AxisKind::Value && (!matches!(pos, "b" | "t") || self.kind.horizontal());
+        let is_val = kind == AxisKind::Value && (!matches!(pos, AxisPos::Bottom | AxisPos::Top) || self.plot().horizontal());
+        let mut text = ChartText::default();
+        // Tick labels are 9 pt against the default 10 pt chart text, and follow it.
+        text.props.size = Some(self.text.props.size.map_or(9.0, |z| (z * 0.9 * 10.0).round() / 10.0));
         Axis {
             id,
             kind,
-            pos: pos.into(),
-            major_tick: "none".into(),
-            minor_tick: "none".into(),
-            label_pos: "nextTo".into(),
+            position: pos,
+            major_tick: Some(TickMark::None),
+            minor_tick: Some(TickMark::None),
+            label_position: Some(TickLabelPos::NextTo),
             line: Some(if is_val { Line::none() } else { Line::solid(grid.clone(), 0.75) }),
-            major_grid: (is_val && self.gridlines).then(|| Line::solid(grid, 0.75)),
-            min: if is_val { self.y_min } else { None },
-            max: if is_val { self.y_max } else { None },
-            cross_ax: cross,
-            // Tick labels are 9 pt against the default 10 pt chart text, and follow it.
-            text: ChartText { size: Some(self.fmt.text.size.map_or(9.0, |z| (z * 0.9 * 10.0).round() / 10.0)), ..Default::default() },
-            title: if is_val { self.axis_titles.1.clone() } else { self.axis_titles.0.clone() },
+            major_gridlines: (is_val && self.gridlines).then(|| Line::solid(grid, 0.75)),
+            min: if is_val { self.y_axis.min } else { None },
+            max: if is_val { self.y_axis.max } else { None },
+            cross_axis: cross,
+            text,
+            title: if is_val { self.y_title.clone() } else { self.x_title.clone() },
             ..Default::default()
         }
     }
-
-    /// The ids of the axes the first series is drawn on: (category or X, value), as the renderer
-    /// finds them; `None` for a chart without axes of its own.
-    pub fn main_axes(&self) -> Option<(u32, u32)> {
-        let horiz = self.kind.horizontal();
-        let xy = matches!(self.kind, ChartType::Scatter | ChartType::Bubble);
-        let ids = self.series.first().map(|s| s.fmt.axes.clone()).unwrap_or_default();
+    fn main_axes(&self) -> Option<(u32, u32)> {
+        let plot = self.plot();
+        let horiz = plot.horizontal();
+        let ids = self.series.first().map(|s| s.axes.clone()).unwrap_or_default();
         let [a, b, ..] = ids.as_slice() else { return None };
-        let (x, y) = (self.fmt.axis(*a)?, self.fmt.axis(*b)?);
-        let a_is_x = if xy { matches!(x.pos.as_str(), "b" | "t") != horiz } else { x.kind != AxisKind::Value || y.kind == AxisKind::Value };
+        let (x, y) = (self.axis(*a)?, self.axis(*b)?);
+        let a_is_x = if is_xy(plot) {
+            matches!(x.position, AxisPos::Bottom | AxisPos::Top) != horiz
+        } else {
+            x.kind != AxisKind::Value || y.kind == AxisKind::Value
+        };
         Some(if a_is_x { (*a, *b) } else { (*b, *a) })
     }
-
-    /// The chart's main axes, made from the defaults when it has none (so they can be formatted):
-    /// (category or X, value) ids.
-    pub fn ensure_axes(&mut self) -> (u32, u32) {
+    fn ensure_axes(&mut self) -> (u32, u32) {
         if let Some(ids) = self.main_axes() {
             return ids;
         }
-        let horiz = self.kind.horizontal();
-        let xy = matches!(self.kind, ChartType::Scatter | ChartType::Bubble);
-        let (cp, vp) = if horiz { ("l", "b") } else { ("b", "l") };
-        let cat = self.default_axis(if xy { AxisKind::Value } else { AxisKind::Category }, cp, 1, 2);
+        let plot = self.plot();
+        let (cp, vp) = if plot.horizontal() { (AxisPos::Left, AxisPos::Bottom) } else { (AxisPos::Bottom, AxisPos::Left) };
+        let cat = self.default_axis(if is_xy(plot) { AxisKind::Value } else { AxisKind::Category }, cp, 1, 2);
         let val = self.default_axis(AxisKind::Value, vp, 2, 1);
-        self.fmt.axes = vec![cat, val];
+        self.axes = vec![cat, val];
         for s in &mut self.series {
-            s.fmt.axes = vec![1, 2];
+            s.axes = vec![1, 2];
         }
         (1, 2)
     }
-
-    pub fn axis_mut(&mut self, id: u32) -> Option<&mut Axis> {
-        self.fmt.axes.iter_mut().find(|a| a.id == id)
-    }
-
-    /// The sample data a new chart starts with (our own numbers).
-    pub fn sample(kind: ChartType) -> Self {
-        let cats = ["Q1", "Q2", "Q3", "Q4"];
-        let data = [[4.2, 2.6, 2.1], [2.8, 4.1, 2.4], [3.6, 1.9, 3.3], [4.7, 3.0, 5.1]];
-        let mut c = Chart { kind, categories: cats.iter().map(|s| s.to_string()).collect(), ..Default::default() };
-        let n_series =
-            if matches!(kind, ChartType::Pie | ChartType::Doughnut | ChartType::Funnel | ChartType::Waterfall | ChartType::Treemap) { 1 } else { 3 };
-        for s in 0..n_series {
-            c.series.push(Series {
-                name: format!("Series {}", s + 1),
-                values: data.iter().map(|row| row.get(s).copied()).collect(),
-                x_values: if kind == ChartType::Scatter { (1..=4).map(|x| Some(x as f64)).collect() } else { vec![] },
-                ..Default::default()
-            });
-        }
-        c.vary_colors = n_series == 1 && kind != ChartType::Funnel;
-        c.set_combo_defaults();
-        c
-    }
-    /// A combination chart's series without a type of their own take the default
-    /// combination, Clustered Column – Line: the last series is a line, the others columns.
-    pub fn set_combo_defaults(&mut self) {
-        if self.kind != ChartType::Combo {
-            return;
-        }
-        let n = self.series.len();
-        for (i, s) in self.series.iter_mut().enumerate() {
-            if s.kind.is_none() || s.kind == Some(ChartType::Combo) {
-                s.kind = Some(if n > 1 && i + 1 == n { ChartType::Line } else { ChartType::Column });
-            }
-        }
-    }
-    /// Value range across series (stacked sums for stacked types).
-    pub fn value_range(&self) -> (f64, f64) {
+    fn value_range(&self) -> (f64, f64) {
         let mut lo: f64 = 0.0;
         let mut hi: f64 = 0.0;
-        let n = self.categories.len().max(self.series.iter().map(|s| s.values.len()).max().unwrap_or(0));
-        if self.kind == ChartType::Waterfall {
-            for step in self.series.iter().flat_map(Series::waterfall).flatten() {
+        let plot = self.plot();
+        let n = self.categories.len().max(self.series.iter().map(|s| s.vals().len()).max().unwrap_or(0));
+        if plot == PlotKind::Waterfall {
+            for step in self.series.iter().flat_map(SeriesExt::waterfall).flatten() {
                 hi = hi.max(step.from.max(step.to));
                 lo = lo.min(step.from.min(step.to));
             }
-        } else if self.kind.stacked() {
+        } else if plot.stacked() {
             for i in 0..n {
                 let (mut p, mut m) = (0.0, 0.0);
                 for s in &self.series {
-                    let v = s.values.get(i).copied().flatten().unwrap_or(0.0);
+                    let v = s.vals().get(i).copied().flatten().unwrap_or(0.0);
                     if v >= 0.0 { p += v } else { m += v }
                 }
                 hi = hi.max(p);
@@ -841,7 +611,7 @@ impl Chart {
             }
         } else {
             for s in &self.series {
-                for v in s.values.iter().flatten() {
+                for v in s.vals().iter().flatten() {
                     if v.is_finite() {
                         hi = hi.max(*v);
                         lo = lo.min(*v);
@@ -849,11 +619,510 @@ impl Chart {
                 }
             }
         }
-        if self.kind.percent() {
+        if plot.percent() {
             return (0.0, 1.0);
         }
-        (self.y_min.unwrap_or(lo), self.y_max.unwrap_or(hi))
+        (self.y_axis.min.unwrap_or(lo), self.y_axis.max.unwrap_or(hi))
     }
+    fn group_labels(&self) -> Option<DataLabels> {
+        (self.data_labels || self.data_label_position.is_some() || !self.labels.is_default()).then(|| DataLabels {
+            value: self.data_labels,
+            position: self.data_label_position,
+            format: self.labels.clone(),
+        })
+    }
+    fn set_group_labels(&mut self, labels: Option<DataLabels>) {
+        let l = labels.unwrap_or_default();
+        self.data_labels = l.value;
+        self.data_label_position = l.position;
+        self.labels = l.format;
+    }
+    fn format_text(&mut self, change: &ChartTextChange) {
+        let old_size = self.text.props.size.unwrap_or(10.0);
+        let ratio = change.size.map(|z| z / old_size.max(0.1));
+        let apply = |t: &mut ChartText, base: bool| {
+            if let Some(f) = &change.font {
+                t.props.font = Some(f.clone());
+            }
+            if let Some(b) = change.bold {
+                t.props.bold = Some(b);
+            }
+            if let Some(i) = change.italic {
+                t.props.italic = Some(i);
+            }
+            if let Some(c) = &change.color {
+                t.set_color(Some(c.clone()));
+            }
+            match (base, change.size, ratio) {
+                (true, Some(z), _) => t.props.size = Some(z),
+                (false, _, Some(r)) => t.props.size = t.props.size.map(|z| (z * r).clamp(1.0, 400.0)),
+                _ => {}
+            }
+        };
+        apply(&mut self.text, true);
+        apply(&mut self.title_format.text, false);
+        apply(&mut self.legend_format.text, false);
+        apply(&mut self.labels.text, false);
+        for a in &mut self.axes {
+            apply(&mut a.text, false);
+            apply(&mut a.title_format.text, false);
+        }
+        for s in &mut self.series {
+            if let Some(l) = s.labels.as_mut() {
+                apply(&mut l.format.text, false);
+                for p in &mut l.format.points {
+                    apply(&mut p.labels.format.text, false);
+                }
+            }
+        }
+    }
+}
+
+/// A chart of type `kind` without data: titled, its legend at the bottom, with gridlines.
+pub fn blank(kind: PlotKind) -> Chart {
+    let mut c = Chart { title: Some("Chart Title".into()), legend: Some(LegendPos::Bottom), gridlines: true, ..Default::default() };
+    c.set_plot(kind);
+    c
+}
+
+/// The sample data a new chart starts with (our own numbers).
+pub fn sample(kind: PlotKind) -> Chart {
+    let cats = ["Q1", "Q2", "Q3", "Q4"];
+    let data = [[4.2, 2.6, 2.1], [2.8, 4.1, 2.4], [3.6, 1.9, 3.3], [4.7, 3.0, 5.1]];
+    let mut c = blank(if kind == PlotKind::Combo { PlotKind::Column } else { kind });
+    c.categories = cats.iter().map(|s| s.to_string()).collect();
+    let n_series =
+        if matches!(kind, PlotKind::Pie | PlotKind::Doughnut | PlotKind::Funnel | PlotKind::Waterfall | PlotKind::Treemap) { 1 } else { 3 };
+    for s in 0..n_series {
+        c.series.push(Series {
+            name: SeriesName::Text(format!("Series {}", s + 1)),
+            values: NumberData::Values(data.iter().map(|row| row.get(s).copied()).collect()),
+            x_values: if kind == PlotKind::Scatter { numbers((1..=4).map(|x| Some(x as f64)).collect()) } else { None },
+            ..Default::default()
+        });
+    }
+    c.vary_colors = n_series == 1 && kind != PlotKind::Funnel;
+    if kind == PlotKind::Combo {
+        c.set_plot(PlotKind::Combo);
+    }
+    c
+}
+
+// ---------------------------------------------------------------------------------------------
+// The description (`KitDrawing` 1.1, `kition_office_core::chart`)
+
+/// A described colour as a stored one (the shared conversion), refused as `invalid-params` when
+/// it names something the stored form has no word for.
+fn described_color(c: &dm::Color) -> Result<Color, DrawingError> {
+    Color::try_from(c).map_err(|e| DrawingError::invalid(e.to_string()))
+}
+
+fn number_text(v: f64) -> String {
+    if v.fract() == 0.0 && v.abs() < 1e15 { format!("{}", v as i64) } else { v.to_string() }
+}
+
+/// Error bars the description has: on the values, both ways, not custom amounts.
+fn value_bars(e: &ErrorBars) -> bool {
+    e.bar_type == BarType::Both && e.kind != "cust"
+}
+
+/// The error amount a description gives, stored: left out, the type's default.
+fn error_value(kind: &str, value: Option<f64>) -> Option<f64> {
+    if kind == "stdErr" { None } else { Some(value.unwrap_or(if kind == "percentage" { 5.0 } else { 1.0 })) }
+}
+
+/// Axis `id`'s scale and format; a chart without axes of its own has its value axis's range only.
+fn axis_spec(c: &Chart, id: Option<u32>, value: bool) -> AxisSpec {
+    match id.and_then(|i| c.axis(i)) {
+        Some(a) => AxisSpec {
+            min: a.min,
+            max: a.max,
+            major: a.major.filter(|_| a.kind == AxisKind::Value),
+            number_format: a.number_format.clone().filter(|f| !f.is_empty() && f != "General"),
+            hidden: a.hidden,
+        },
+        None if value => AxisSpec { min: c.y_axis.min, max: c.y_axis.max, ..Default::default() },
+        None => AxisSpec::default(),
+    }
+}
+
+/// A Slide chart, described: the shared conversion, with the type Slide draws (a filled radar
+/// is described by its element, a combination by its first series' type and each series' own),
+/// a scatter chart's X values as its categories, every series as long as the categories, and the
+/// main axes, secondary series, markers, trendlines and error bars as Slide draws them.
+pub fn spec_of(c: &Chart) -> ChartSpec {
+    let mut spec = ChartSpec::try_from(c).unwrap_or_default();
+    let plot = c.plot();
+    let main = c.main_plot();
+    spec.kind = if main == PlotKind::FilledRadar { ChartKind::Other("radarChart".into()) } else { main.kind() };
+    let mut categories = c.categories.clone();
+    if main == PlotKind::Scatter
+        && let Some(first) = c.series.first().filter(|s| !s.xs().is_empty())
+    {
+        categories = first.xs().iter().map(|v| v.map(number_text).unwrap_or_default()).collect();
+    }
+    let n = categories.len().max(c.series.iter().map(|s| s.vals().len()).max().unwrap_or(0));
+    categories.extend((categories.len()..n).map(|i| (i + 1).to_string()));
+    spec.categories = categories;
+    spec.series = c
+        .series
+        .iter()
+        .map(|s| {
+            let mut values = s.vals().to_vec();
+            values.resize(n, None);
+            SeriesSpec {
+                name: s.title().to_string(),
+                values,
+                color: match &s.fill {
+                    Some(Fill::Solid(color)) => dm::Color::try_from(color).ok(),
+                    _ => None,
+                },
+                kind: s.kind.as_ref().filter(|k| plot == PlotKind::Combo && **k != c.kind).cloned(),
+                line_width: s.line.width,
+                // A line chart without markers is its type, not a series' choice.
+                marker: s.marker.clone().filter(|m| !(m == "none" && matches!(main, PlotKind::Line | PlotKind::StackedLine))),
+                smooth: s.smooth,
+                trendline: s.trendline.as_ref().map(trendline_spec).filter(|t| t.check().is_ok()),
+                // On other axes than the first series': the secondary ones.
+                secondary: !s.axes.is_empty() && c.series.first().is_some_and(|f| f.axes != s.axes),
+                error_bars: s.error_bars.as_ref().filter(|e| value_bars(e)).map(error_bars_spec).filter(|e| e.check().is_ok()),
+            }
+        })
+        .collect();
+    spec.x_axis = axis_spec(c, c.main_axes().map(|a| a.0), false);
+    spec.y_axis = axis_spec(c, c.main_axes().map(|a| a.1), true);
+    spec
+}
+
+/// A series' trendline, described (KitDrawing 1.1 DR16b).
+fn trendline_spec(t: &Trendline) -> dm_chart::Trendline {
+    dm_chart::Trendline {
+        kind: t.kind.clone(),
+        order: t.order,
+        period: t.period,
+        forward: t.forward.filter(|v| *v > 0.0),
+        backward: t.backward.filter(|v| *v > 0.0),
+    }
+}
+
+fn error_bars_spec(e: &ErrorBars) -> dm_chart::ErrorBars {
+    dm_chart::ErrorBars { kind: e.kind.clone(), value: if e.kind == "stdErr" { None } else { Some(e.value.unwrap_or(0.0)) } }
+}
+
+/// The light grey gridlines are drawn in.
+fn grid_line() -> Line {
+    Line::solid(Color::from(kition_slide_color::Rgba::rgb(0xD9, 0xD9, 0xD9)), 0.75)
+}
+
+/// The Slide plot of a described type the description edits.
+fn plot_of(k: &ChartKind) -> Option<PlotKind> {
+    match k {
+        ChartKind::Other(_) => None,
+        k => PlotKind::of_kind(k),
+    }
+}
+
+/// Writes description `spec` into `c`, changing only what differs from `before` (its description
+/// when the change began), and keeps its kept part in step.
+pub fn apply_spec(c: &mut Chart, before: &ChartSpec, spec: &ChartSpec) -> Result<(), DrawingError> {
+    if spec == before {
+        return Ok(());
+    }
+    if spec.kind != before.kind && matches!(before.kind, ChartKind::Other(_)) {
+        return Err(DrawingError::unsupported("chart.kind", "this chart keeps its type"));
+    }
+    let main = if spec.kind != before.kind {
+        plot_of(&spec.kind).ok_or_else(|| DrawingError::unsupported("chart.kind", "this chart keeps its type"))?
+    } else {
+        c.main_plot()
+    };
+    if spec.kind.is_pie() && spec.series.len() > 1 {
+        return Err(DrawingError::invalid("a pie or doughnut chart shows one series"));
+    }
+    let combo = spec.series.iter().any(|s| s.kind.as_ref().is_some_and(|k| *k != spec.kind));
+    let mut series_types = Vec::with_capacity(spec.series.len());
+    for s in &spec.series {
+        series_types.push(match &s.kind {
+            Some(k) if combo => Some(plot_of(k).ok_or_else(|| DrawingError::unsupported("chart.series.kind", "this series keeps its type"))?),
+            _ => None,
+        });
+    }
+    if spec.kind != before.kind
+        || combo != (c.plot() == PlotKind::Combo)
+        || spec.series.iter().map(|s| &s.kind).ne(before.series.iter().map(|s| &s.kind))
+    {
+        c.set_plot(main);
+        if spec.kind.is_pie() {
+            c.vary_colors = true;
+        } else if before.kind.is_pie() {
+            c.vary_colors = false;
+        }
+    }
+    c.title.clone_from(&spec.title);
+    c.legend = spec.legend;
+    c.data_labels = spec.data_labels;
+    c.gridlines = spec.gridlines;
+    c.x_title.clone_from(&spec.x_title);
+    c.y_title.clone_from(&spec.y_title);
+    // The axes the chart is drawn with take their scale, format, title and gridlines (a chart
+    // without axes of its own gets them when its axes are formatted).
+    let axes_changed = spec.x_axis != before.x_axis || spec.y_axis != before.y_axis;
+    if axes_changed || c.main_axes().is_some() {
+        let (x, y) = if axes_changed { c.ensure_axes() } else { c.main_axes().unwrap_or((1, 2)) };
+        if let Some(a) = c.axis_mut(y) {
+            if spec.y_axis != before.y_axis {
+                (a.min, a.max, a.major, a.number_format, a.hidden) =
+                    (spec.y_axis.min, spec.y_axis.max, spec.y_axis.major, spec.y_axis.number_format.clone(), spec.y_axis.hidden);
+            }
+            if spec.y_title != before.y_title {
+                a.title.clone_from(&spec.y_title);
+            }
+            if spec.gridlines != before.gridlines {
+                a.major_gridlines = spec.gridlines.then(grid_line);
+            }
+        }
+        if let Some(a) = c.axis_mut(x) {
+            if spec.x_axis != before.x_axis {
+                (a.min, a.max, a.number_format, a.hidden) = (spec.x_axis.min, spec.x_axis.max, spec.x_axis.number_format.clone(), spec.x_axis.hidden);
+                if a.kind == AxisKind::Value {
+                    a.major = spec.x_axis.major;
+                }
+            }
+            if spec.x_title != before.x_title {
+                a.title.clone_from(&spec.x_title);
+            }
+        }
+    }
+    if spec.y_axis != before.y_axis {
+        (c.y_axis.min, c.y_axis.max) = (spec.y_axis.min, spec.y_axis.max);
+    }
+    if spec.data_label_position != before.data_label_position {
+        c.data_label_position = spec.data_label_position.as_deref().and_then(LabelPos::parse);
+    }
+    for (i, (want, out)) in spec.series.iter().zip(c.series.iter_mut()).enumerate() {
+        let was = before.series.get(i);
+        if was.map(|b| b.line_width) != Some(want.line_width) {
+            out.line.width = want.line_width;
+        }
+        if was.map(|b| &b.marker) != Some(&want.marker) {
+            out.marker.clone_from(&want.marker);
+        }
+        if was.map(|b| b.smooth) != Some(want.smooth) {
+            out.smooth = want.smooth;
+        }
+        // A trendline or error bars given anew replace the series' first trendline, or its
+        // error bars on the values; others it has stay.
+        if was.map(|b| &b.trendline) != Some(&want.trendline) {
+            match &want.trendline {
+                Some(t) => {
+                    let kept = out.trendline.clone().unwrap_or_default();
+                    out.trendline = Some(Trendline {
+                        kind: t.kind.clone(),
+                        order: t.order,
+                        period: t.period,
+                        forward: t.forward.filter(|v| *v > 0.0),
+                        backward: t.backward.filter(|v| *v > 0.0),
+                        ..kept
+                    });
+                }
+                None => {
+                    out.trendline = if out.more_trendlines.is_empty() { None } else { Some(out.more_trendlines.remove(0)) };
+                }
+            }
+        }
+        if was.map(|b| &b.error_bars) != Some(&want.error_bars) {
+            if out.error_bars.as_ref().is_some_and(value_bars) {
+                out.error_bars = None;
+            }
+            if let Some(e) = &want.error_bars {
+                out.error_bars = Some(ErrorBars { kind: e.kind.clone(), value: error_value(&e.kind, e.value), ..Default::default() });
+            }
+        }
+    }
+    // Series moved to or from the secondary axes: a hidden category axis and a value axis on the
+    // right, made for the first and removed after the last.
+    if spec.series.iter().map(|s| s.secondary).ne(before.series.iter().map(|s| s.secondary)) && !spec.kind.is_pie() {
+        let (x, y) = c.ensure_axes();
+        let primary = c.series.first().map(|f| f.axes.clone()).filter(|a| a.len() >= 2).unwrap_or_else(|| vec![x, y]);
+        let existing = c.series.iter().map(|s| s.axes.clone()).find(|a| a.len() >= 2 && *a != primary);
+        let wants = spec.series.iter().any(|s| s.secondary);
+        let sec = match existing {
+            Some(a) => a,
+            None if wants => {
+                let next = c.axes.iter().map(|a| a.id).max().unwrap_or(0) + 1;
+                let (sc, sv) = (next, next + 1);
+                let mut cat = c.default_axis(AxisKind::Category, AxisPos::Bottom, sc, sv);
+                cat.hidden = true;
+                let mut val = c.default_axis(AxisKind::Value, AxisPos::Right, sv, sc);
+                val.crosses = Some(Crosses::Max);
+                val.major_gridlines = None;
+                c.axes.push(cat);
+                c.axes.push(val);
+                vec![sc, sv]
+            }
+            None => Vec::new(),
+        };
+        for (want, out) in spec.series.iter().zip(c.series.iter_mut()) {
+            out.secondary = want.secondary;
+            out.axes = if want.secondary { sec.clone() } else { primary.clone() };
+        }
+        if !wants {
+            c.axes.retain(|a| !sec.contains(&a.id));
+        }
+    }
+    let scatter = main == PlotKind::Scatter;
+    let kind_of = |t: Option<PlotKind>| -> Option<ChartKind> {
+        match t {
+            Some(t) => Some(t.kind()),
+            None if combo => Some(main.kind()),
+            None => None,
+        }
+    };
+    if spec.categories != before.categories || spec.series != before.series {
+        let x_values: Vec<Option<f64>> = spec.categories.iter().map(|t| t.trim().parse::<f64>().ok().filter(|v| v.is_finite())).collect();
+        if !scatter || spec.categories != before.categories {
+            c.categories.clone_from(&spec.categories);
+        }
+        let old = std::mem::take(&mut c.series);
+        c.series = spec
+            .series
+            .iter()
+            .enumerate()
+            .map(|(i, s)| -> Result<Series, DrawingError> {
+                // A new series looks like the one before it, without its point overrides.
+                let mut out = old.get(i).cloned().unwrap_or_else(|| Series { smooth: old.last().is_some_and(|l| l.smooth), ..Default::default() });
+                out.name = SeriesName::Text(s.name.clone());
+                out.values = NumberData::Values(s.values.clone());
+                if scatter {
+                    out.x_values = Some(NumberData::Values(x_values.clone()));
+                }
+                let had = before.series.get(i).and_then(|b| b.color.as_ref());
+                if s.color.as_ref() != had {
+                    out.fill = s.color.as_ref().map(described_color).transpose()?.map(Fill::solid);
+                }
+                out.kind = kind_of(series_types.get(i).copied().flatten());
+                Ok(out)
+            })
+            .collect::<Result<_, _>>()?;
+    } else {
+        for (i, (s, out)) in spec.series.iter().zip(c.series.iter_mut()).enumerate() {
+            let had = before.series.get(i).and_then(|b| b.color.as_ref());
+            if s.color.as_ref() != had {
+                out.fill = s.color.as_ref().map(described_color).transpose()?.map(Fill::solid);
+            }
+            out.kind = kind_of(series_types.get(i).copied().flatten());
+        }
+    }
+    if combo && let Some(first) = c.series.first().and_then(|s| s.kind.clone()) {
+        c.kind = first;
+    }
+    Ok(())
+}
+
+/// Kept part `raw` patched from what it says (`was`, the chart as Slide reads the part) to chart
+/// `now`; `None` when the codec cannot read or patch it, or `now`'s type is one the description
+/// does not edit.
+pub fn patched_part(raw: &str, was: &Chart, now: &Chart) -> Option<String> {
+    let (before, after) = (spec_of(was), spec_of(now));
+    if matches!(after.kind, ChartKind::Other(_)) {
+        return None;
+    }
+    let read = codec::read(raw).ok()?;
+    codec::patch(raw, &carried(&read, &before, &after)).ok()
+}
+
+fn carried(read: &ChartSpec, before: &ChartSpec, spec: &ChartSpec) -> ChartSpec {
+    let mut t = read.clone();
+    macro_rules! carry {
+        ($($f:ident),*) => { $( if spec.$f != before.$f { t.$f = spec.$f.clone(); } )* };
+    }
+    carry!(kind, title, legend, data_labels, gridlines, x_title, y_title, categories, x_axis, y_axis, data_label_position);
+    if spec.series != before.series {
+        t.series = spec
+            .series
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let (was, part) = (before.series.get(i), read.series.get(i));
+                // A colour or type the change left alone stays as the part has it.
+                let color = match (was, part) {
+                    (Some(w), Some(p)) if w.color == s.color => p.color.clone(),
+                    _ => s.color.clone(),
+                };
+                let kind = match (was, part) {
+                    (Some(w), Some(p)) if w.kind == s.kind => p.kind.clone(),
+                    _ => s.kind.clone(),
+                };
+                // Likewise its line, marker and smoothing.
+                let same = |f: fn(&SeriesSpec) -> SeriesSpec| matches!((was, part), (Some(w), Some(_)) if f(w) == f(s));
+                let look = |x: &SeriesSpec| SeriesSpec {
+                    secondary: x.secondary,
+                    line_width: x.line_width,
+                    marker: x.marker.clone(),
+                    smooth: x.smooth,
+                    trendline: x.trendline.clone(),
+                    error_bars: x.error_bars.clone(),
+                    ..Default::default()
+                };
+                let from = if same(look) { part.unwrap_or(s) } else { s };
+                SeriesSpec {
+                    name: s.name.clone(),
+                    values: s.values.clone(),
+                    color,
+                    kind,
+                    line_width: from.line_width,
+                    marker: from.marker.clone(),
+                    smooth: from.smooth,
+                    trendline: from.trendline.clone(),
+                    error_bars: from.error_bars.clone(),
+                    secondary: from.secondary,
+                }
+            })
+            .collect();
+    }
+    let n = t.categories.len();
+    for s in &mut t.series {
+        s.values.resize(n, None);
+    }
+    t
+}
+
+/// Part `xml`, written from chart `c` (one without a kept part), with the formatting the writer
+/// leaves out (axis scales and formats, label positions, series' lines and markers) patched in.
+/// `None` when there is nothing to add or the codec cannot read it.
+pub fn formatted_part(xml: &str, c: &Chart) -> Option<String> {
+    let read = codec::read(xml).ok()?;
+    let want = spec_of(c);
+    if matches!(want.kind, ChartKind::Other(_)) || matches!(read.kind, ChartKind::Other(_)) {
+        return None;
+    }
+    let mut t = read.clone();
+    t.x_axis = want.x_axis;
+    t.y_axis = want.y_axis;
+    t.data_label_position = want.data_label_position;
+    if t.series.len() == want.series.len() {
+        for (a, b) in t.series.iter_mut().zip(&want.series) {
+            a.line_width = b.line_width;
+            a.marker.clone_from(&b.marker);
+            a.smooth = b.smooth;
+            a.trendline.clone_from(&b.trendline);
+            a.error_bars.clone_from(&b.error_bars);
+            a.secondary = b.secondary;
+        }
+    }
+    if t == read {
+        return None;
+    }
+    codec::patch(xml, &t).ok()
+}
+
+/// The chart a `drawing.insert` of kind `chart` makes from its description.
+pub fn new_chart(spec: &ChartSpec) -> Result<Chart, DrawingError> {
+    let kind = plot_of(&spec.kind).ok_or_else(|| DrawingError::unsupported("chart.kind", "insert a chart of a type Slide makes"))?;
+    let mut c = sample(kind);
+    let before = spec_of(&c);
+    apply_spec(&mut c, &before, spec)?;
+    Ok(c)
 }
 
 /// "Nice" axis scale: (min, max, major step) covering [lo, hi].
@@ -975,12 +1244,13 @@ pub fn auto_scale_with_headroom(
 pub fn error_amounts(e: &ErrorBars, values: &[Option<f64>], i: usize, v: f64) -> (f64, f64, Option<f64>) {
     let vals: Vec<f64> = values.iter().flatten().copied().filter(|v| v.is_finite()).collect();
     let n = vals.len() as f64;
-    let (minus, plus, centre) = match e.val_type.as_str() {
-        "percentage" => (v.abs() * e.val / 100.0, v.abs() * e.val / 100.0, None),
+    let val = e.value.unwrap_or(0.0);
+    let (minus, plus, centre) = match e.kind.as_str() {
+        "percentage" => (v.abs() * val / 100.0, v.abs() * val / 100.0, None),
         "stdDev" => {
             let mean = vals.iter().sum::<f64>() / n.max(1.0);
             let sd = if n > 1.0 { (vals.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0)).sqrt() } else { 0.0 };
-            (sd * e.val, sd * e.val, Some(mean))
+            (sd * val, sd * val, Some(mean))
         }
         // The standard error of the mean: the sample standard deviation over sqrt(n) (callers pass the series' own values).
         "stdErr" => {
@@ -988,13 +1258,16 @@ pub fn error_amounts(e: &ErrorBars, values: &[Option<f64>], i: usize, v: f64) ->
             let se = if n > 1.0 { (vals.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n * (n - 1.0))).sqrt() } else { 0.0 };
             (se, se, None)
         }
-        "cust" => (e.minus.get(i).copied().flatten().unwrap_or(0.0).abs(), e.plus.get(i).copied().flatten().unwrap_or(0.0).abs(), None),
-        _ => (e.val.abs(), e.val.abs(), None),
+        "cust" => {
+            let at = |d: &Option<NumberData>| d.as_ref().map(inline).and_then(|v| v.get(i).copied().flatten()).unwrap_or(0.0).abs();
+            (at(&e.minus), at(&e.plus), None)
+        }
+        _ => (val.abs(), val.abs(), None),
     };
-    match e.kind.as_str() {
-        "plus" => (0.0, plus, centre),
-        "minus" => (minus, 0.0, centre),
-        _ => (minus, plus, centre),
+    match e.bar_type {
+        BarType::Plus => (0.0, plus, centre),
+        BarType::Minus => (minus, 0.0, centre),
+        BarType::Both => (minus, plus, centre),
     }
 }
 
@@ -1343,6 +1616,7 @@ fn format_digits(v: f64, code: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kition_office_core::model::{Color, Rgb};
 
     #[test]
     fn nice_scale_covers() {
@@ -1395,13 +1669,13 @@ mod tests {
     #[test]
     fn error_bars_and_trendlines() {
         let vals = [Some(2.0), Some(4.0), Some(6.0)];
-        let pct = ErrorBars { kind: "minus".into(), val_type: "percentage".into(), val: 100.0, ..Default::default() };
+        let pct = ErrorBars { kind: "percentage".into(), bar_type: BarType::Minus, value: Some(100.0), ..Default::default() };
         assert_eq!(error_amounts(&pct, &vals, 1, 4.0), (4.0, 0.0, None));
-        let se = ErrorBars { kind: "both".into(), val_type: "stdErr".into(), ..Default::default() };
+        let se = ErrorBars { kind: "stdErr".into(), ..Default::default() };
         let (m, p, _) = error_amounts(&se, &vals, 0, 2.0);
         // Sample standard deviation 2 over sqrt(3).
         assert!((m - 2.0 / 3.0f64.sqrt()).abs() < 1e-9 && m == p);
-        let sd = ErrorBars { kind: "both".into(), val_type: "stdDev".into(), val: 1.0, ..Default::default() };
+        let sd = ErrorBars { kind: "stdDev".into(), value: Some(1.0), ..Default::default() };
         let (m, _, c) = error_amounts(&sd, &vals, 0, 2.0);
         assert_eq!(c, Some(4.0));
         assert!((m - 2.0).abs() < 1e-9);
@@ -1436,9 +1710,122 @@ mod tests {
 
     #[test]
     fn sample_ranges() {
-        let c = Chart::sample(ChartType::StackedColumn);
+        let c = sample(PlotKind::StackedColumn);
         let (_, hi) = c.value_range();
         assert!(hi > 10.0);
-        assert_eq!(Chart::sample(ChartType::Pie).series.len(), 1);
+        assert_eq!(sample(PlotKind::Pie).series.len(), 1);
+    }
+
+    #[test]
+    fn a_chart_reads_and_writes_back_through_the_description() {
+        let mut c = sample(PlotKind::Column);
+        let before = spec_of(&c);
+        assert_eq!((before.kind.clone(), before.series.len(), before.categories.len()), (ChartKind::Column, 3, 4));
+        let mut spec = before.clone();
+        spec.kind = ChartKind::StackedBar;
+        spec.series.truncate(2);
+        spec.series[1].color = Some(Color::rgb(Rgb(1, 2, 3)));
+        spec.categories.push("Q5".into());
+        for s in &mut spec.series {
+            s.values.push(Some(9.0));
+        }
+        spec.legend = Some(LegendPos::Top);
+        apply_spec(&mut c, &before, &spec).unwrap();
+        assert_eq!(spec_of(&c), spec);
+        assert_eq!(c.plot(), PlotKind::StackedBar);
+    }
+
+    #[test]
+    fn a_combination_chart_keeps_its_series_types_and_other_types_keep_theirs() {
+        let mut c = sample(PlotKind::Column);
+        let before = spec_of(&c);
+        let mut spec = before.clone();
+        spec.series[2].kind = Some(ChartKind::Line);
+        apply_spec(&mut c, &before, &spec).unwrap();
+        assert_eq!(c.plot(), PlotKind::Combo);
+        assert_eq!(c.series[2].kind, Some(ChartKind::Line));
+        assert_eq!(spec_of(&c), spec);
+        let mut w = sample(PlotKind::Waterfall);
+        let b = spec_of(&w);
+        let mut s = b.clone();
+        s.kind = ChartKind::Pie;
+        assert_eq!(apply_spec(&mut w, &b, &s).unwrap_err().code, "unsupported");
+    }
+
+    #[test]
+    fn a_series_moves_to_the_secondary_axis_and_back() {
+        let mut c = sample(PlotKind::Column);
+        let spec = spec_of(&c);
+        let raw = codec::write(&spec);
+        c.kept.xml = Some(raw.clone());
+        let was = c.clone();
+        let axes = c.axes.len();
+        let mut next = spec.clone();
+        next.series[1].kind = Some(ChartKind::Line);
+        next.series[1].secondary = true;
+        apply_spec(&mut c, &spec, &next).unwrap();
+        assert_eq!(c.plot(), PlotKind::Combo);
+        assert_ne!(c.series[1].axes, c.series[0].axes);
+        assert_eq!(c.axes.len(), axes.max(2) + 2);
+        assert!(c.axes.iter().any(|a| a.position == AxisPos::Right && a.crosses == Some(Crosses::Max)));
+        let now = spec_of(&c);
+        assert_eq!((now.series[1].secondary, now.series[1].kind.clone(), now.series[0].secondary), (true, Some(ChartKind::Line), false));
+        let back = codec::read(&patched_part(&raw, &was, &c).unwrap()).unwrap();
+        // In their order: the line series keeps its place between the columns.
+        assert_eq!(back.series.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Series 1", "Series 2", "Series 3"]);
+        assert!(back.series[1].secondary);
+        let mut flat = now.clone();
+        flat.series[1].secondary = false;
+        apply_spec(&mut c, &now, &flat).unwrap();
+        assert_eq!(c.series[1].axes, c.series[0].axes);
+        assert_eq!(c.axes.len(), axes.max(2));
+    }
+
+    #[test]
+    fn trendlines_and_error_bars_map_both_ways_and_patch_the_part() {
+        let mut c = sample(PlotKind::Line);
+        c.series.truncate(1);
+        let spec = spec_of(&c);
+        let raw = codec::write(&spec);
+        c.kept.xml = Some(raw.clone());
+        let was = c.clone();
+        let mut next = spec.clone();
+        next.series[0].trendline = Some(dm_chart::Trendline { kind: "exp".into(), forward: Some(2.0), ..Default::default() });
+        next.series[0].error_bars = Some(dm_chart::ErrorBars { kind: "fixedVal".into(), value: Some(0.25) });
+        apply_spec(&mut c, &spec, &next).unwrap();
+        let (trend, bars) = (c.series[0].trendline.clone().unwrap_or_default(), c.series[0].error_bars.clone().unwrap_or_default());
+        assert_eq!((trend.kind.as_str(), trend.forward), ("exp", Some(2.0)));
+        assert_eq!((bars.kind.as_str(), bars.value), ("fixedVal", Some(0.25)));
+        assert_eq!(spec_of(&c), next);
+        // Saving patches them into the kept part.
+        let patched = patched_part(&raw, &was, &c).expect("the part patches");
+        let back = codec::read(&patched).unwrap();
+        assert_eq!(
+            (back.series[0].trendline.clone(), back.series[0].error_bars.clone()),
+            (next.series[0].trendline.clone(), next.series[0].error_bars.clone())
+        );
+        // Removed again.
+        let mut none = next.clone();
+        none.series[0].trendline = None;
+        none.series[0].error_bars = None;
+        apply_spec(&mut c, &next, &none).unwrap();
+        assert!(c.series[0].trendline.is_none() && c.series[0].error_bars.is_none());
+    }
+
+    #[test]
+    fn an_edit_leaves_the_kept_part_and_saving_patches_it() {
+        let mut c = sample(PlotKind::Line);
+        c.series.truncate(1);
+        let spec = spec_of(&c);
+        let raw = codec::write(&spec).replace("</c:chartSpace>", "<c:extLst><c:ext uri=\"{K}\"><kept/></c:ext></c:extLst></c:chartSpace>");
+        c.kept.xml = Some(raw.clone());
+        let was = c.clone();
+        let mut next = spec.clone();
+        next.title = Some("Trend".into());
+        apply_spec(&mut c, &spec, &next).unwrap();
+        assert_eq!(c.kept.xml.as_deref(), Some(raw.as_str()), "an edit does not touch the kept part");
+        let patched = patched_part(&raw, &was, &c).expect("the part patches");
+        assert!(patched.contains("<kept/>") && patched.contains("Trend"));
+        assert!(patched_part("<c:chartSpace/>", &was, &c).is_none());
     }
 }

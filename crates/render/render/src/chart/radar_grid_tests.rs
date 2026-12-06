@@ -4,32 +4,32 @@ use super::*;
 use kition_slide_model::SlideFile;
 use kition_slide_model::style::LineEnd;
 
-fn render_grid(kind: ChartType, category_line: Option<Line>, category_grid: Option<Line>, value_axis: Axis) -> Vec<u8> {
+fn render_grid(kind: PlotKind, category_line: Option<Line>, category_grid: Option<Line>, value_axis: Axis) -> Vec<u8> {
     let presentation = SlideFile::default();
     let rctx = Ctx::for_slide(&presentation, &presentation.slides[0]).expect("default slide has a master");
-    let mut chart = Chart::sample(kind);
+    let mut chart = kition_slide_model::chart::sample(kind);
     chart.categories = vec!["North".into(), "East".into(), "South".into(), "West".into()];
     chart.series.truncate(1);
-    chart.series[0].values = vec![None; 4];
-    chart.series[0].fmt.axes = vec![1, 2];
-    chart.fmt.axes = vec![
+    chart.series[0].values = NumberData::Values(vec![None; 4]);
+    chart.series[0].axes = vec![1, 2];
+    chart.axes = vec![
         Axis {
             id: 1,
             kind: AxisKind::Category,
-            cross_ax: 2,
-            label_pos: "none".into(),
+            cross_axis: 2,
+            label_position: Some(TickLabelPos::None),
             line: category_line,
-            major_grid: category_grid,
+            major_gridlines: category_grid,
             ..Default::default()
         },
         Axis {
             id: 2,
             kind: AxisKind::Value,
-            cross_ax: 1,
-            label_pos: "none".into(),
+            cross_axis: 1,
+            label_position: Some(TickLabelPos::None),
             min: Some(0.0),
             max: Some(4.0),
-            major_unit: Some(1.0),
+            major: Some(1.0),
             ..value_axis
         },
     ];
@@ -61,13 +61,13 @@ fn decorated_axis_line() -> Line {
 
 #[test]
 fn category_strokes_and_grids_do_not_create_radial_value_axes() {
-    for kind in [ChartType::Radar, ChartType::FilledRadar] {
+    for kind in [PlotKind::Radar, PlotKind::FilledRadar] {
         let absent = render_grid(kind, None, None, Axis::default());
         assert!(absent.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0));
         for value_axis in [
             Axis::default(),
             Axis { line: Some(Line { fill: Some(Fill::None), ..Default::default() }), ..Default::default() },
-            Axis { line: Some(decorated_axis_line()), deleted: true, ..Default::default() },
+            Axis { line: Some(decorated_axis_line()), hidden: true, ..Default::default() },
         ] {
             let actual = render_grid(kind, Some(decorated_axis_line()), Some(decorated_axis_line()), value_axis);
             assert_eq!(actual, absent, "category styling cannot introduce hidden or absent value axes: {kind:?}");
@@ -77,7 +77,7 @@ fn category_strokes_and_grids_do_not_create_radial_value_axes() {
 
 #[test]
 fn radial_value_axes_own_the_spoke_stroke_and_endpoint_decorations() {
-    for kind in [ChartType::Radar, ChartType::FilledRadar] {
+    for kind in [PlotKind::Radar, PlotKind::FilledRadar] {
         let line = Line::solid(Color::from(Rgba::rgb(0, 160, 0)), 1.0);
         let axis = Axis { line: Some(line.clone()), ..Default::default() };
         let plain = render_grid(kind, None, None, axis.clone());
@@ -105,12 +105,12 @@ fn radial_value_axes_own_the_spoke_stroke_and_endpoint_decorations() {
 #[test]
 fn radial_polygon_grids_remain_independent_of_value_axis_visibility() {
     let axis = Axis {
-        deleted: true,
+        hidden: true,
         line: Some(decorated_axis_line()),
-        major_grid: Some(Line::solid(Color::from(Rgba::rgb(0, 160, 0)), 1.0)),
+        major_gridlines: Some(Line::solid(Color::from(Rgba::rgb(0, 160, 0)), 1.0)),
         ..Default::default()
     };
-    for kind in [ChartType::Radar, ChartType::FilledRadar] {
+    for kind in [PlotKind::Radar, PlotKind::FilledRadar] {
         let rings = render_grid(kind, None, None, axis.clone());
         assert!(rings.as_chunks::<4>().0.iter().any(|pixel| pixel[1] > 0 && pixel[3] > 0));
         assert_eq!(rings, render_grid(kind, None, Some(decorated_axis_line()), axis.clone()));

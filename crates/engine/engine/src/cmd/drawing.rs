@@ -255,7 +255,7 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
     }
     if let Some(spec) = o.chart.as_ref().filter(|_| o.kind == dm::ObjectKind::Chart) {
         kition_office_core::ops::check_frame(&o.frame).map_err(|e| fail("drawing.insert", e))?;
-        let chart = chart_spec::new_chart(spec).map_err(|e| fail("drawing.insert", e))?;
+        let chart = kition_slide_model::chart::new_chart(spec).map_err(|e| fail("drawing.insert", e))?;
         let id = insert::add_shape(s, Shape { xfrm: Some(o.frame), kind: ShapeKind::Chart(Box::new(chart)), ..Default::default() }, true)?;
         return Ok(json!({ "id": id.0.to_string() }));
     }
@@ -537,7 +537,7 @@ pub fn to_drawing(st: &crate::DocState, sh: &Shape) -> DrawingObject {
         };
     }
     let chart = match &sh.kind {
-        ShapeKind::Chart(c) => Some(chart_spec::spec_of(c)),
+        ShapeKind::Chart(c) => Some(kition_slide_model::chart::spec_of(c)),
         _ => None,
     };
     DrawingObject {
@@ -598,7 +598,7 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
     if after.chart != before.chart
         && let (ShapeKind::Chart(c), Some(b), Some(a)) = (&mut sh.kind, &before.chart, &after.chart)
     {
-        chart_spec::apply_spec(c, b, a)?;
+        kition_slide_model::chart::apply_spec(c, b, a)?;
     }
     if matches!(sh.kind, ShapeKind::Chart(_)) {
         if after.geometry != before.geometry {
@@ -808,6 +808,7 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kition_slide_model::chart::ChartExt;
 
     fn session() -> Session {
         Session::with_new()
@@ -1219,8 +1220,8 @@ mod tests {
         back.edit(|doc, sel| {
             let list = crate::shapes_mut(doc, sel).unwrap();
             if let ShapeKind::Chart(c) = &mut kition_slide_model::find_shape_mut(list, chart_id).unwrap().kind {
-                let raw = c.raw.take().expect("the read part is kept");
-                c.raw = Some(raw.replacen(
+                let raw = c.kept.xml.take().expect("the read part is kept");
+                c.kept.xml = Some(raw.replacen(
                     "</c:plotArea>",
                     "<c:extLst><c:ext uri=\"{00000000-0000-0000-0000-00000000C0DE}\"><kept/></c:ext></c:extLst></c:plotArea>",
                     1,
@@ -1237,7 +1238,7 @@ mod tests {
             .shapes
             .iter()
             .find_map(|sh| match &sh.kind {
-                ShapeKind::Chart(c) => c.raw.clone(),
+                ShapeKind::Chart(c) => c.kept.xml.clone(),
                 _ => None,
             })
             .unwrap();
@@ -1275,7 +1276,7 @@ mod tests {
         let st = s.doc().unwrap();
         let ShapeKind::Chart(model) = &st.shape(sid(&s, &id)).unwrap().kind else { panic!("a chart") };
         let (_, y) = model.main_axes().expect("axes");
-        assert_eq!(model.fmt.axis(y).map(|a| (a.min, a.max, a.major_unit)), Some((Some(0.0), Some(10.0), Some(2.0))));
+        assert_eq!(model.axis(y).map(|a| (a.min, a.max, a.major)), Some((Some(0.0), Some(10.0), Some(2.0))));
 
         // Saved and reopened, the chart reads the same.
         let bytes = file::save_bytes(&s.doc().unwrap().doc, "pptx").unwrap();
@@ -1298,8 +1299,8 @@ mod tests {
         back.execute("drawing.chart", &json!({ "id": rid, "gridlines": false, "yTitle": "Units", "yAxis": { "max": 20 } })).unwrap();
         let st = back.doc().unwrap();
         let ShapeKind::Chart(model) = &st.shape(sid(&back, &rid)).unwrap().kind else { panic!("a chart") };
-        let y = model.fmt.axis(model.main_axes().unwrap().1).unwrap();
-        assert!(y.major_grid.is_none(), "the gridlines go from the axis it is drawn with");
+        let y = model.axis(model.main_axes().unwrap().1).unwrap();
+        assert!(y.major_gridlines.is_none(), "the gridlines go from the axis it is drawn with");
         assert_eq!((y.title.as_deref(), y.max), (Some("Units"), Some(20.0)));
         let bytes = file::save_bytes(&back.doc().unwrap().doc, "pptx").unwrap();
         let mut third = Session::new();

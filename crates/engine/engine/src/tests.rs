@@ -1436,7 +1436,7 @@ fn charts_refuse_unknown_types_and_draw_waterfall_funnel_treemap_and_combo() {
     assert!(s.execute("chart.options", &json!({"id": w, "palette": "rainbow"})).is_err());
     s.execute("chart.options", &json!({"id": w, "palette": "colorful2", "gapWidth": 50})).unwrap();
     let c = chart_of(&s, w);
-    assert_eq!((c.palette.as_str(), c.gap_width), ("colorful2", 0.5));
+    assert_eq!((c.palette.as_deref(), c.gap_width), (Some("colorful2"), Some(0.5)));
     // A chart given data has no placeholder title: one series is titled with its name, unless
     // it is a waterfall, funnel or treemap.
     assert_eq!(c.title, None);
@@ -1447,7 +1447,7 @@ fn charts_refuse_unknown_types_and_draw_waterfall_funnel_treemap_and_combo() {
         .unwrap();
     assert_eq!(chart_of(&s, one).title.as_deref(), Some("Revenue"));
     // The waterfall floats: B (a decrease) hangs from A's top, D is a total from zero.
-    let steps = chart_of(&s, w).series[0].waterfall();
+    let steps = kition_slide_model::chart::SeriesExt::waterfall(&chart_of(&s, w).series[0]);
     let spans: Vec<(f64, f64)> = steps.iter().map(|x| x.map(|x| (x.from, x.to)).unwrap()).collect();
     assert_eq!(spans, vec![(0.0, 100.0), (100.0, 70.0), (70.0, 120.0), (0.0, 120.0)]);
     let img = render_current(&s, 1.0);
@@ -1491,8 +1491,8 @@ fn charts_refuse_unknown_types_and_draw_waterfall_funnel_treemap_and_combo() {
         .unwrap()["id"]
         .as_u64()
         .unwrap();
-    let kinds: Vec<_> = chart_of(&s, combo).series.iter().map(|x| x.kind).collect();
-    assert_eq!(kinds, vec![Some(kition_slide_model::chart::ChartType::Column), Some(kition_slide_model::chart::ChartType::Line)]);
+    let kinds: Vec<_> = chart_of(&s, combo).series.iter().map(|x| x.kind.clone()).collect();
+    assert_eq!(kinds, vec![Some(kition_office_core::chart::ChartKind::Column), Some(kition_office_core::chart::ChartKind::Line)]);
 
     // Chart text takes the text formatting commands; series take colours.
     s.execute("format.fontSize", &json!({"ids": [combo], "size": 16})).unwrap();
@@ -1500,9 +1500,9 @@ fn charts_refuse_unknown_types_and_draw_waterfall_funnel_treemap_and_combo() {
     s.execute("format.bold", &json!({"ids": [combo]})).unwrap();
     s.execute("chart.options", &json!({"id": combo, "colors": ["#112233", "#445566"]})).unwrap();
     let c = chart_of(&s, combo);
-    assert_eq!(c.fmt.text.size, Some(16.0));
-    assert_eq!(c.fmt.text.bold, Some(true));
-    assert_eq!(c.fmt.text.color, Some(kition_slide_model::Color::from(kition_slide_color::Rgba::rgb(0xAA, 0, 0))));
+    assert_eq!(c.text.props.size, Some(16.0));
+    assert_eq!(c.text.props.bold, Some(true));
+    assert_eq!(c.text.props.fill, Some(kition_slide_model::Fill::solid(kition_slide_model::Color::from(kition_slide_color::Rgba::rgb(0xAA, 0, 0)))));
     assert_eq!(
         c.series[0].fill,
         Some(kition_slide_model::Fill::solid(kition_slide_model::Color::from(kition_slide_color::Rgba::rgb(0x11, 0x22, 0x33))))

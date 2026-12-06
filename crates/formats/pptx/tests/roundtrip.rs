@@ -5,7 +5,7 @@ use std::sync::Arc;
 use kition_slide_color::{Rgb, Rgba, SchemeExt, SchemeSlot};
 use kition_slide_geom::Xfrm;
 use kition_slide_model::anim::{AnimClass, AnimStart, Animation, TextBuild, Transition};
-use kition_slide_model::chart::{Chart, ChartType};
+use kition_slide_model::chart::{ChartExt, PlotKind, SeriesExt, sample};
 use kition_slide_model::style::{
     Color, Dash, Effects, Fill, Glow, Gradient, GradientStop, Line, LineEnd, PatternFill, PictureAdjust, PictureFill, PictureMode, Shadow,
 };
@@ -14,7 +14,7 @@ use kition_slide_model::text::{
     Action, Align, Anchor, AutoFit, BodyProps, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, RunProps, Spacing, Strike, TextBody,
 };
 use kition_slide_model::{
-    Background, Comment, CustomPath, CustomShow, Geom, InkStroke, MediaClip, Section, Shape, ShapeId, ShapeKind, Slide, SlideFile, SlideId, defaults,
+    Background, Comment, CustomPath, CustomShow, Geom, MediaClip, Section, Shape, ShapeId, ShapeKind, Slide, SlideFile, SlideId, defaults,
 };
 
 fn png(w: u32, h: u32, rgb: [u8; 3]) -> Vec<u8> {
@@ -265,12 +265,12 @@ pub fn rich_slide_file() -> SlideFile {
     });
     let mut ink = shape(&mut p, "Ink", 100.0, 350.0, 200.0, 100.0);
     ink.kind = ShapeKind::Ink {
-        strokes: vec![InkStroke {
-            points: vec![(100.0, 350.0, 0.5), (150.0, 400.0, 0.5), (300.0, 360.0, 0.5)],
-            color: Rgba::rgb(0, 0, 255),
-            width: 3.0,
-            highlighter: false,
-        }],
+        strokes: vec![kition_slide_model::ink_stroke(
+            kition_slide_model::InkTool::Pen,
+            Rgba::rgb(0, 0, 255),
+            3.0,
+            vec![[100.0, 350.0, 0.5], [150.0, 400.0, 0.5], [300.0, 360.0, 0.5]],
+        )],
     };
     s.shapes.extend([pic, tiled, vid, ink]);
     s.transition = Some(Transition { kind: "vortex".into(), option: "r".into(), duration_ms: 3000, ..Default::default() });
@@ -309,31 +309,31 @@ pub fn rich_slide_file() -> SlideFile {
     p.slides.push(Arc::new(s));
 
     let kinds = [
-        ChartType::Column,
-        ChartType::StackedBar,
-        ChartType::PercentColumn,
-        ChartType::Line,
-        ChartType::LineMarkers,
-        ChartType::Area,
-        ChartType::Pie,
-        ChartType::Doughnut,
-        ChartType::Scatter,
-        ChartType::Radar,
-        ChartType::Bubble,
+        PlotKind::Column,
+        PlotKind::StackedBar,
+        PlotKind::PercentColumn,
+        PlotKind::Line,
+        PlotKind::LineMarkers,
+        PlotKind::Area,
+        PlotKind::Pie,
+        PlotKind::Doughnut,
+        PlotKind::Scatter,
+        PlotKind::Radar,
+        PlotKind::Bubble,
     ];
     let mut s = new_slide(&mut p, "Charts");
     for (i, k) in kinds.iter().enumerate() {
         let mut ch = shape(&mut p, &format!("Chart {i}"), 20.0 + (i % 4) as f64 * 230.0, 100.0 + (i / 4) as f64 * 140.0, 220.0, 130.0);
-        let mut chart = Chart::sample(*k);
+        let mut chart = sample(*k);
         chart.title = Some(k.label().to_string());
         ch.kind = ShapeKind::Chart(Box::new(chart));
         s.shapes.push(ch);
     }
-    let mut combo = Chart::sample(ChartType::Column);
-    combo.kind = ChartType::Combo;
-    combo.series[0].kind = Some(ChartType::Column);
-    combo.series[1].kind = Some(ChartType::Line);
-    combo.series[2].kind = Some(ChartType::Line);
+    let mut combo = sample(PlotKind::Column);
+    combo.series[0].kind = Some(PlotKind::Column.kind());
+    combo.series[1].kind = Some(PlotKind::Line.kind());
+    combo.series[2].kind = Some(PlotKind::Line.kind());
+    assert_eq!(combo.plot(), PlotKind::Combo);
     let mut ch = shape(&mut p, "Combo", 710.0, 380.0, 220.0, 130.0);
     ch.kind = ShapeKind::Chart(Box::new(combo));
     s.shapes.push(ch);
@@ -517,8 +517,13 @@ fn pictures_media_and_ink_round_trip() {
     };
     assert_eq!(now.len(), was.len());
     for (a, b) in was.iter().zip(now) {
-        assert_eq!((a.color, a.width, a.highlighter, a.points.len()), (b.color, b.width, b.highlighter, b.points.len()));
-        assert!(a.points.iter().zip(&b.points).all(|(x, y)| (x.0 - y.0).abs() < 0.02 && (x.1 - y.1).abs() < 0.02), "{:?} {:?}", a.points, b.points);
+        assert_eq!((&a.color, a.width, a.tool, a.points.len()), (&b.color, b.width, b.tool, b.points.len()));
+        assert!(
+            a.points.iter().zip(&b.points).all(|(x, y)| (x[0] - y[0]).abs() < 0.02 && (x[1] - y[1]).abs() < 0.02),
+            "{:?} {:?}",
+            a.points,
+            b.points
+        );
     }
 }
 
@@ -555,18 +560,18 @@ fn charts_round_trip() {
             assert_eq!(x.name, y.name);
             assert_eq!(x.values, y.values, "{}", sa.name);
         }
-        if !matches!(a.kind, ChartType::Scatter | ChartType::Bubble) {
+        if !matches!(a.plot(), PlotKind::Scatter | PlotKind::Bubble) {
             assert_eq!(a.categories, b.categories);
         }
-        assert!(b.raw.is_some());
+        assert!(b.kept.xml.is_some());
     }
     // Second export reuses the kept chart XML unchanged.
     let r = round(&q);
     for (sa, sb) in q.slides[4].shapes.iter().zip(r.slides[4].shapes.iter()) {
         if let (ShapeKind::Chart(a), ShapeKind::Chart(b)) = (&sa.kind, &sb.kind) {
             let (mut a, mut b) = (a.clone(), b.clone());
-            a.raw = None;
-            b.raw = None;
+            a.kept.xml = None;
+            b.kept.xml = None;
             assert_eq!(a, b);
         }
     }
@@ -1083,7 +1088,7 @@ fn a_kept_chart_part_reads_back_with_the_same_text() {
     let q = kition_slide_pptx::import(&bytes).expect("import");
     let r = round(&q);
     let raws = |p: &SlideFile| -> Vec<Option<String>> {
-        p.slides[4].shapes.iter().filter_map(|s| if let ShapeKind::Chart(c) = &s.kind { Some(c.raw.clone()) } else { None }).collect()
+        p.slides[4].shapes.iter().filter_map(|s| if let ShapeKind::Chart(c) = &s.kind { Some(c.kept.xml.clone()) } else { None }).collect()
     };
     let before = raws(&q);
     assert!(!before.is_empty());
@@ -1385,7 +1390,7 @@ fn a_handout_master_round_trips_with_its_theme_and_switches() {
 fn chart_slide_file() -> SlideFile {
     let mut p = SlideFile::default();
     let mut ch = shape(&mut p, "Chart", 40.0, 40.0, 400.0, 300.0);
-    ch.kind = ShapeKind::Chart(Box::new(Chart::sample(ChartType::Column)));
+    ch.kind = ShapeKind::Chart(Box::new(sample(PlotKind::Column)));
     Arc::make_mut(&mut p.slides[0]).shapes = vec![ch];
     p
 }
@@ -1426,7 +1431,7 @@ fn styled_chart_package() -> Vec<u8> {
     )
 }
 
-fn the_chart(p: &SlideFile) -> &Chart {
+fn the_chart(p: &SlideFile) -> &kition_slide_model::chart::Chart {
     match &by_name(&p.slides[0], "Chart").kind {
         ShapeKind::Chart(c) => c,
         other => panic!("not a chart: {other:?}"),
@@ -1436,7 +1441,7 @@ fn the_chart(p: &SlideFile) -> &Chart {
 #[test]
 fn a_chart_keeps_its_style_parts_and_its_workbook_while_unchanged() {
     let q = kition_slide_pptx::import(&styled_chart_package()).expect("import");
-    assert_eq!(the_chart(&q).rels.len(), 3, "{:?}", the_chart(&q).rels);
+    assert_eq!(the_chart(&q).kept.rels.len(), 3, "{:?}", the_chart(&q).kept.rels);
     let out = kition_slide_pptx::export(&q).expect("export");
     assert_eq!(part_text(&out, "ppt/charts/style1.xml"), CHART_STYLE);
     assert_eq!(part_text(&out, "ppt/charts/colors1.xml"), CHART_COLORS);
@@ -1451,14 +1456,14 @@ fn a_chart_keeps_its_style_parts_and_its_workbook_while_unchanged() {
     let ct = part_text(&out, "[Content_Types].xml");
     assert!(ct.contains("chartstyle+xml") && ct.contains("chartcolorstyle+xml"), "{ct}");
     let again = kition_slide_pptx::import(&out).expect("import again");
-    assert_eq!(the_chart(&again).rels.len(), 3);
+    assert_eq!(the_chart(&again).kept.rels.len(), 3);
 
     // Edited in Kition: the old workbook no longer holds its data, so a new one of them is written
     // in its place; the style parts still describe the chart's look.
     let mut r = q.clone();
     let s = Arc::make_mut(&mut r.slides[0]);
     if let ShapeKind::Chart(c) = &mut s.shapes[0].kind {
-        c.series[0].values[0] = Some(99.0);
+        c.series[0].vals_mut()[0] = Some(99.0);
     }
     let out = kition_slide_pptx::export(&r).expect("export");
     assert!(part_text(&out, "ppt/charts/chart1.xml").contains("externalData"));

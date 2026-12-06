@@ -21,7 +21,7 @@ fn visible_fill(e: &Env, fill: Option<&Fill>, fallback: Rgba) -> bool {
 
 /// Paint only the shadow; callers draw marker and connecting-line foreground afterwards.
 pub(super) fn shadow(ctx: &mut RenderContext, e: &Env, s: &Series, col: Rgba, symbol: &str, size: f64, p: Point) {
-    let Some(effect) = s.fmt.marker_effects.as_ref().and_then(|fx| fx.shadow.as_ref()) else { return };
+    let Some(effect) = s.marker_effects.as_ref().and_then(|fx| fx.shadow.as_ref()) else { return };
     let color = e.pal.col(&effect.color);
     if symbol == "none" || color.a == 0 || effect.sx.abs() <= 1e-6 || effect.sy.abs() <= 1e-6 {
         return;
@@ -52,7 +52,7 @@ pub(super) fn shadow(ctx: &mut RenderContext, e: &Env, s: &Series, col: Rgba, sy
         * Affine::translate(-anchor);
     let transform = e.m * Affine::translate(offset) * local;
     let scale = crate::scale_of(e.m);
-    let width = s.fmt.marker_line.as_ref().and_then(|line| line.width).unwrap_or(0.75);
+    let width = s.marker_line.as_ref().and_then(|line| line.width).unwrap_or(0.75);
     let extent = if width.is_finite() { width.max(0.0) / 2.0 } else { 0.0 };
     let device_bounds = transform.transform_rect_bbox(bounds.inflate(extent, extent)).inflate(effect.blur * scale * 2.0, effect.blur * scale * 2.0);
     // Preserve the chart shadow guard against filtered layers outside vello's tile range.
@@ -85,15 +85,15 @@ pub(super) fn shadow(ctx: &mut RenderContext, e: &Env, s: &Series, col: Rgba, sy
 /// Paint only marker effects; the caller paints connecting lines and marker foreground next.
 pub(super) fn below(ctx: &mut RenderContext, e: &Env, s: &Series, col: Rgba, symbol: &str, size: f64, p: Point) {
     shadow(ctx, e, s, col, symbol, size, p);
-    let Some(glow) = s.fmt.marker_effects.as_ref().and_then(|fx| fx.glow.as_ref()) else { return };
+    let Some(glow) = s.marker_effects.as_ref().and_then(|fx| fx.glow.as_ref()) else { return };
     if symbol == "none" || !glow.size.is_finite() || glow.size <= 0.0 {
         return;
     }
     let (path, stroked) = marker_geometry(e, s, symbol, size, p);
-    let outline_only = if !stroked && visible_fill(e, s.fmt.marker_fill.as_ref(), col) {
+    let outline_only = if !stroked && visible_fill(e, s.marker_fill.as_ref(), col) {
         None
     } else {
-        let line = s.fmt.marker_line.as_ref();
+        let line = s.marker_line.as_ref();
         let width = line.and_then(|l| l.width).unwrap_or(0.75);
         if !width.is_finite() || width <= 0.0 || !visible_fill(e, line.and_then(|l| l.fill.as_ref()), col) {
             return;

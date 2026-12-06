@@ -5,7 +5,7 @@
 use std::io::{Cursor, Read};
 use std::sync::Arc;
 
-use kition_slide_model::chart::{Chart, ChartType};
+use kition_slide_model::chart::{Chart, NumberData, PlotKind, SeriesExt};
 use kition_slide_model::{Shape, ShapeId, ShapeKind, SlideFile};
 
 fn parts_like(bytes: &[u8], like: &str) -> Vec<(String, Vec<u8>)> {
@@ -35,11 +35,11 @@ fn chart_of(p: &SlideFile) -> &Chart {
 #[test]
 fn new_and_edited_charts_are_saved_with_a_workbook_of_their_data() {
     let mut pres = SlideFile::default();
-    let mut chart = Chart::sample(ChartType::Column);
+    let mut chart = kition_slide_model::chart::sample(PlotKind::Column);
     chart.categories = vec!["North".into(), "South".into()];
     chart.series.truncate(1);
-    chart.series[0].name = "Sales".into();
-    chart.series[0].values = vec![Some(3.0), Some(4.0)];
+    chart.series[0].name = kition_slide_model::chart::SeriesName::Text("Sales".into());
+    chart.series[0].values = NumberData::Values(vec![Some(3.0), Some(4.0)]);
     Arc::make_mut(&mut pres.slides[0]).shapes = vec![Shape { id: ShapeId(900), kind: ShapeKind::Chart(Box::new(chart)), ..Default::default() }];
     let bytes = kition_slide_pptx::export(&pres).unwrap();
     let part = String::from_utf8(parts_like(&bytes, "ppt/charts/chart1.xml").remove(0).1).unwrap();
@@ -53,12 +53,12 @@ fn new_and_edited_charts_are_saved_with_a_workbook_of_their_data() {
 
     // Reopened unchanged, it keeps its workbook; with its data edited, it gets a new one.
     let back = kition_slide_pptx::import(&bytes).unwrap();
-    assert_eq!(chart_of(&back).series[0].values, vec![Some(3.0), Some(4.0)]);
+    assert_eq!(chart_of(&back).series[0].vals(), vec![Some(3.0), Some(4.0)]);
     let same = kition_slide_pptx::export(&back).unwrap();
     assert_eq!(parts_like(&same, "ppt/embeddings/").len(), 1);
     let mut edited = back.clone();
     if let ShapeKind::Chart(c) = &mut Arc::make_mut(&mut edited.slides[0]).shapes[0].kind {
-        c.series[0].values = vec![Some(30.0), Some(40.0)];
+        c.series[0].values = NumberData::Values(vec![Some(30.0), Some(40.0)]);
     }
     let again = kition_slide_pptx::export(&edited).unwrap();
     let books = parts_like(&again, "ppt/embeddings/");
@@ -67,5 +67,5 @@ fn new_and_edited_charts_are_saved_with_a_workbook_of_their_data() {
     assert!(sheet.contains("<v>40</v>") && !sheet.contains("<v>4</v>"), "{sheet}");
     let rels = String::from_utf8(parts_like(&again, "ppt/charts/_rels/chart1.xml.rels").remove(0).1).unwrap();
     assert_eq!(rels.matches("relationships/package").count(), 1, "{rels}");
-    assert_eq!(chart_of(&kition_slide_pptx::import(&again).unwrap()).series[0].values, vec![Some(30.0), Some(40.0)]);
+    assert_eq!(chart_of(&kition_slide_pptx::import(&again).unwrap()).series[0].vals(), vec![Some(30.0), Some(40.0)]);
 }

@@ -2,7 +2,7 @@
 
 use kition_slide_color::SchemeSlot;
 use kition_slide_geom::Xfrm;
-use kition_slide_model::chart::ChartType;
+use kition_slide_model::chart::{ChartExt, LegendPos, NumberData, PlotKind, SeriesExt, SeriesName};
 use kition_slide_model::style::PictureFill;
 use kition_slide_model::text::{AutoFit, RunKind, TextBody};
 use kition_slide_model::{Chart, Color, Fill, Geom, MediaClip, Shape, ShapeId, ShapeKind, Table};
@@ -417,35 +417,35 @@ fn table(s: &mut Session, p: &Value) -> Result<Value> {
 pub const CHART_TYPES: &str = "column, stackedColumn, percentColumn, bar, stackedBar, percentBar, line, lineMarkers, stackedLine, area, stackedArea, pie, doughnut, scatter, bubble, radar, filledRadar, waterfall, funnel, histogram, pareto, treemap, sunburst, boxWhisker, stock, surface, combo";
 
 /// The chart type named `name`; an unknown name is refused with the names there are.
-pub fn chart_type(name: &str, cmd: &str) -> Result<ChartType> {
+pub fn chart_type(name: &str, cmd: &str) -> Result<PlotKind> {
     Ok(match name.to_ascii_lowercase().replace(['-', '_', ' '], "").as_str() {
-        "column" | "clusteredcolumn" => ChartType::Column,
-        "bar" | "clusteredbar" => ChartType::Bar,
-        "stackedbar" => ChartType::StackedBar,
-        "percentbar" => ChartType::PercentBar,
-        "line" => ChartType::Line,
-        "linemarkers" | "linewithmarkers" => ChartType::LineMarkers,
-        "stackedline" => ChartType::StackedLine,
-        "area" => ChartType::Area,
-        "stackedarea" => ChartType::StackedArea,
-        "pie" => ChartType::Pie,
-        "doughnut" | "donut" => ChartType::Doughnut,
-        "scatter" | "xy" => ChartType::Scatter,
-        "bubble" => ChartType::Bubble,
-        "radar" => ChartType::Radar,
-        "filledradar" => ChartType::FilledRadar,
-        "stackedcolumn" => ChartType::StackedColumn,
-        "percentcolumn" => ChartType::PercentColumn,
-        "waterfall" => ChartType::Waterfall,
-        "funnel" => ChartType::Funnel,
-        "histogram" => ChartType::Histogram,
-        "pareto" => ChartType::Pareto,
-        "treemap" => ChartType::Treemap,
-        "sunburst" => ChartType::Sunburst,
-        "boxwhisker" | "box" => ChartType::BoxWhisker,
-        "stock" => ChartType::Stock,
-        "surface" => ChartType::Surface,
-        "combo" => ChartType::Combo,
+        "column" | "clusteredcolumn" => PlotKind::Column,
+        "bar" | "clusteredbar" => PlotKind::Bar,
+        "stackedbar" => PlotKind::StackedBar,
+        "percentbar" => PlotKind::PercentBar,
+        "line" => PlotKind::Line,
+        "linemarkers" | "linewithmarkers" => PlotKind::LineMarkers,
+        "stackedline" => PlotKind::StackedLine,
+        "area" => PlotKind::Area,
+        "stackedarea" => PlotKind::StackedArea,
+        "pie" => PlotKind::Pie,
+        "doughnut" | "donut" => PlotKind::Doughnut,
+        "scatter" | "xy" => PlotKind::Scatter,
+        "bubble" => PlotKind::Bubble,
+        "radar" => PlotKind::Radar,
+        "filledradar" => PlotKind::FilledRadar,
+        "stackedcolumn" => PlotKind::StackedColumn,
+        "percentcolumn" => PlotKind::PercentColumn,
+        "waterfall" => PlotKind::Waterfall,
+        "funnel" => PlotKind::Funnel,
+        "histogram" => PlotKind::Histogram,
+        "pareto" => PlotKind::Pareto,
+        "treemap" => PlotKind::Treemap,
+        "sunburst" => PlotKind::Sunburst,
+        "boxwhisker" | "box" => PlotKind::BoxWhisker,
+        "stock" => PlotKind::Stock,
+        "surface" => PlotKind::Surface,
+        "combo" => PlotKind::Combo,
         _ => return Err(bad(cmd, format!("no chart type `{name}`: {CHART_TYPES}"))),
     })
 }
@@ -465,8 +465,8 @@ fn series_param(p: &Value, cmd: &str) -> Result<Option<Vec<kition_slide_model::c
     let mut out = vec![];
     for sv in list.iter().take(255) {
         let mut x = kition_slide_model::chart::Series {
-            name: sv.get("name").and_then(Value::as_str).unwrap_or("Series").to_string(),
-            values: sv.get("values").and_then(Value::as_array).map(|a| a.iter().map(Value::as_f64).collect()).unwrap_or_default(),
+            name: SeriesName::Text(sv.get("name").and_then(Value::as_str).unwrap_or("Series").to_string()),
+            values: NumberData::Values(sv.get("values").and_then(Value::as_array).map(|a| a.iter().map(Value::as_f64).collect()).unwrap_or_default()),
             ..Default::default()
         };
         if let Some(c) = sv.get("color").filter(|v| !v.is_null()) {
@@ -474,7 +474,7 @@ fn series_param(p: &Value, cmd: &str) -> Result<Option<Vec<kition_slide_model::c
                 Some(Fill::solid(color_value(c).ok_or_else(|| bad(cmd, format!("series color `{c}` is not a colour (#RRGGBB or a theme colour)")))?));
         }
         if let Some(t) = sv.get("type").and_then(Value::as_str) {
-            x.kind = Some(chart_type(t, cmd)?);
+            x.kind = Some(chart_type(t, cmd)?.kind());
         }
         if let Some(t) = sv.get("totals").and_then(Value::as_array) {
             x.totals = t.iter().filter_map(Value::as_u64).map(|i| i as usize).collect();
@@ -486,7 +486,7 @@ fn series_param(p: &Value, cmd: &str) -> Result<Option<Vec<kition_slide_model::c
 
 fn chart(s: &mut Session, p: &Value) -> Result<Value> {
     let kind = chart_type(str_param(p, "type").unwrap_or("column"), "chart.insert")?;
-    let mut c = Chart::sample(kind);
+    let mut c = kition_slide_model::chart::sample(kind);
     if let Some(cats) = p.get("categories").and_then(Value::as_array) {
         c.categories = cats.iter().map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).collect();
     }
@@ -494,12 +494,14 @@ fn chart(s: &mut Session, p: &Value) -> Result<Value> {
         // A chart given its data has no placeholder title: one series is titled with its name
         // (the automatic title), several have none unless `title` names one.
         c.title = match series.as_slice() {
-            [one] if !matches!(kind, ChartType::Waterfall | ChartType::Funnel | ChartType::Treemap) => Some(one.name.clone()),
+            [one] if !matches!(kind, PlotKind::Waterfall | PlotKind::Funnel | PlotKind::Treemap) => Some(one.title().to_string()),
             _ => None,
         };
-        c.vary_colors = matches!(kind, ChartType::Pie | ChartType::Doughnut | ChartType::Treemap) && series.len() == 1;
+        c.vary_colors = matches!(kind, PlotKind::Pie | PlotKind::Doughnut | PlotKind::Treemap) && series.len() == 1;
         c.series = series;
-        c.set_combo_defaults();
+        if kind == PlotKind::Combo {
+            c.set_combo_defaults();
+        }
     }
     if let Some(t) = p.get("title") {
         c.title = t.as_str().map(String::from);
@@ -693,7 +695,7 @@ fn _kinds() -> RunKind {
     RunKind::Text
 }
 
-/// Edits the chart; its kept part stays as read, and saving patches it (see `chart_spec`).
+/// Edits the chart; its kept part stays as read, and saving patches it (see `kition_slide_model::chart::patched_part`).
 fn with_chart(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut Chart) -> Result<()>) -> Result<Value> {
     edit_shapes(s, p, cmd, |sh| match &mut sh.kind {
         ShapeKind::Chart(c) => f(c),
@@ -705,14 +707,13 @@ fn chart_type_cmd(s: &mut Session, p: &Value) -> Result<Value> {
     let k = chart_type(str_param(p, "type").ok_or_else(|| bad("chart.type", format!("missing `type`: {CHART_TYPES}")))?, "chart.type")?;
     with_chart(s, p, "chart.type", |c| {
         // Every series takes the new type; a combination gives them the default combination.
-        if k != c.kind {
+        if k != c.plot() {
             for x in &mut c.series {
                 x.kind = None;
             }
         }
-        c.kind = k;
-        c.set_combo_defaults();
-        c.vary_colors = matches!(k, ChartType::Pie | ChartType::Doughnut) || c.series.len() == 1 && c.vary_colors;
+        c.set_plot(k);
+        c.vary_colors = matches!(k, PlotKind::Pie | PlotKind::Doughnut) || c.series.len() == 1 && c.vary_colors;
         Ok(())
     })
 }
@@ -747,7 +748,7 @@ fn chart_data(s: &mut Session, p: &Value) -> Result<Value> {
                         x.fill.clone_from(&n.fill);
                     }
                     if kind {
-                        x.kind = n.kind;
+                        x.kind.clone_from(&n.kind);
                     }
                     if totals {
                         x.totals.clone_from(&n.totals);
@@ -787,28 +788,28 @@ fn chart_options(s: &mut Session, p: &Value) -> Result<Value> {
     };
     with_chart(s, p, "chart.options", |c| {
         if let Some(g) = gap {
-            c.gap_width = g;
+            c.gap_width = Some(g);
         }
         if let Some(o) = overlap {
-            c.overlap = o;
+            c.overlap = Some(o);
         }
         if let Some(list) = &colors {
             // Coloured by point (a pie, a single varied series): one colour per point.
             let by_point = c.vary_colors && c.series.len() == 1;
             if by_point {
                 if let Some(x) = c.series.first_mut() {
-                    x.point_fills = list.iter().enumerate().map(|(i, col)| (i, Fill::solid(col.clone()))).collect();
+                    for (i, col) in list.iter().enumerate() {
+                        x.point_mut(i).fill = Some(Fill::solid(col.clone()));
+                    }
                 }
             } else {
-                for (x, col) in c.series.iter_mut().zip(list) {
+                let kinds: Vec<PlotKind> = c.series.iter().map(|x| c.series_plot(x)).collect();
+                for ((x, col), kind) in c.series.iter_mut().zip(list).zip(kinds) {
                     x.fill = Some(Fill::solid(col.clone()));
-                    if let Some(l) = x.line.as_mut() {
-                        l.fill = Some(Fill::solid(col.clone()));
-                    } else if matches!(
-                        x.kind.unwrap_or(c.kind),
-                        ChartType::Line | ChartType::LineMarkers | ChartType::StackedLine | ChartType::Scatter | ChartType::Radar
-                    ) {
-                        x.line = Some(kition_slide_model::Line { fill: Some(Fill::solid(col.clone())), ..Default::default() });
+                    if !x.line.is_empty()
+                        || matches!(kind, PlotKind::Line | PlotKind::LineMarkers | PlotKind::StackedLine | PlotKind::Scatter | PlotKind::Radar)
+                    {
+                        x.line.fill = Some(Fill::solid(col.clone()));
                     }
                 }
             }
@@ -817,7 +818,7 @@ fn chart_options(s: &mut Session, p: &Value) -> Result<Value> {
             c.title = t.as_str().map(String::from);
         }
         if let Some(l) = p.get("legend") {
-            c.legend = l.as_str().map(String::from);
+            c.legend = l.as_str().map(legend_pos);
         }
         if let Some(v) = bool_param(p, "dataLabels") {
             c.data_labels = v;
@@ -826,10 +827,22 @@ fn chart_options(s: &mut Session, p: &Value) -> Result<Value> {
             c.gridlines = v;
         }
         if let Some(v) = &palette {
-            c.palette.clone_from(v);
+            c.palette = Some(v.clone());
         }
         Ok(())
     })
+}
+
+/// A legend position: its word (`bottom`, `topRight`) or its DrawingML letter (`b`, `tr`).
+fn legend_pos(name: &str) -> LegendPos {
+    match name {
+        "top" => LegendPos::Top,
+        "bottom" => LegendPos::Bottom,
+        "left" => LegendPos::Left,
+        "right" => LegendPos::Right,
+        "topRight" => LegendPos::TopRight,
+        other => LegendPos::from_ooxml(other),
+    }
 }
 
 /// Smart graphics built from shapes (grouped), with our own layouts.

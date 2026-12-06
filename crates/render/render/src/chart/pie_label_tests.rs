@@ -1,21 +1,21 @@
 use crate::{RenderOpts, render_slide};
 use kition_slide_color::Rgba;
-use kition_slide_model::chart::{Chart, ChartText, ChartType, DataLabels, ManualLayout};
+use kition_slide_model::chart::{ChartText, ChartTextExt, DataLabels, LabelFormat, LabelPos, ManualLayout, NumberData, PlotKind};
 use kition_slide_model::style::{Color, Fill, Line};
 use kition_slide_model::{Shape, ShapeId, ShapeKind, SlideFile, Xfrm};
 
 #[test]
 fn inside_end_label_frames_stay_inside_the_pie_when_text_rotates() {
     for rotation in [0.0, 90.0] {
-        let mut chart = Chart::sample(ChartType::Pie);
+        let mut chart = kition_slide_model::chart::sample(PlotKind::Pie);
         chart.title = None;
         chart.legend = None;
         chart.vary_colors = false;
         chart.categories = vec!["Long category label".into(); 2];
-        chart.fmt.first_slice_angle = 0.0;
+        chart.first_slice_angle = 0.0;
         // A square manual plot fixes the circle at (480, 270), radius 200.
         // Equal slices put the labels on the horizontal right and left radii.
-        chart.fmt.plot_layout = Some(ManualLayout {
+        chart.plot_area.layout = Some(ManualLayout {
             inner: true,
             x: Some(280.0 / 960.0),
             y: Some(70.0 / 540.0),
@@ -25,21 +25,22 @@ fn inside_end_label_frames_stay_inside_the_pie_when_text_rotates() {
             y_edge: true,
         });
         let series = &mut chart.series[0];
-        series.values = vec![Some(1.0); 2];
+        series.values = NumberData::Values(vec![Some(1.0); 2]);
         series.fill = Some(Fill::solid(Color::from(Rgba::rgb(0, 200, 220))));
-        series.line = Some(Line::none());
-        series.fmt.labels = Some(DataLabels {
-            category: true,
-            pos: Some("inEnd".into()),
-            text: ChartText {
-                font: Some("Inter".into()),
-                size: Some(18.0),
-                color: Some(Color::from(Rgba::BLACK)),
-                rot: Some(rotation),
+        series.line = Line::none();
+        let mut text = ChartText { rotation: Some(rotation), ..Default::default() };
+        text.props.font = Some("Inter".into());
+        text.props.size = Some(18.0);
+        text.set_color(Some(Color::from(Rgba::BLACK)));
+        series.labels = Some(DataLabels {
+            position: Some(LabelPos::InEnd),
+            format: LabelFormat {
+                category: true,
+                text,
+                fill: Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0)))),
+                line: Line::none(),
                 ..Default::default()
             },
-            fill: Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0)))),
-            line: Some(Line::none()),
             ..Default::default()
         });
         let mut slide_file = SlideFile::default();

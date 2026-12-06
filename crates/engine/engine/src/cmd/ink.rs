@@ -95,14 +95,9 @@ pub fn draw_state(s: &Session) -> Value {
     }
 }
 
-/// A Slide stroke as a shared one.
-pub fn stroke_of(st: &kition_slide_model::InkStroke) -> InkStroke {
-    InkStroke {
-        tool: if st.highlighter { InkTool::Highlighter } else { InkTool::Pen },
-        color: Some(dm::Color::rgb(dm::Rgb(st.color.r, st.color.g, st.color.b))),
-        width: st.width,
-        points: st.points.iter().map(|(x, y, p)| [*x, *y, f64::from(*p)]).collect(),
-    }
+/// A stored stroke as described: the stored stroke is the shared one.
+pub fn stroke_of(st: &InkStroke) -> InkStroke {
+    st.clone()
 }
 
 fn current_pen(s: &Session) -> InkStroke {
@@ -116,7 +111,7 @@ fn current_pen(s: &Session) -> InkStroke {
 }
 
 /// Adds `strokes` to the slide's ink layer (made when it has none), in one edit. Answers the layer.
-pub fn push_strokes(s: &mut Session, strokes: Vec<kition_slide_model::InkStroke>) -> Result<ShapeId> {
+pub fn push_strokes(s: &mut Session, strokes: Vec<InkStroke>) -> Result<ShapeId> {
     let existing = s.doc()?.shapes().iter().rev().find(|x| matches!(x.kind, ShapeKind::Ink { .. })).map(|x| x.id);
     s.edit(|doc, sel| {
         let id = match existing {
@@ -156,11 +151,11 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
             }
             None => pen_defaults("pen").0,
         };
-        let mut points: Vec<(f64, f64, f32)> = st.points.iter().map(|q| (q[0], q[1], q[2] as f32)).collect();
+        let mut points = st.points.clone();
         if points.len() == 1 {
             points.push(points[0]);
         }
-        strokes.push(kition_slide_model::InkStroke { points, color, width: st.width, highlighter: st.tool == InkTool::Highlighter });
+        strokes.push(kition_slide_model::ink_stroke(st.tool, color, st.width, points));
     }
     let n = strokes.len();
     let layer = push_strokes(s, strokes)?;
@@ -237,7 +232,7 @@ mod tests {
         let st = inks(&mut s);
         assert_eq!(st.len(), 2);
         assert_eq!((st[0].width, st[0].color.clone()), (2.0, Some(dm::Color::rgb(dm::Rgb(0xC0, 0, 0)))));
-        assert_eq!(st[0].points[1], [200.0, 100.0, 0.800000011920929], "pressure kept");
+        assert_eq!(st[0].points[1], [200.0, 100.0, 0.8], "pressure kept");
         assert_eq!((st[1].tool, st[1].width), (InkTool::Highlighter, 3.0), "the current pen's width");
         // One step each; the eraser takes the stroke its path crosses, and only it.
         let r = s.execute("drawing.erase", &json!({ "path": [[150, 80], [150, 120]] })).unwrap();

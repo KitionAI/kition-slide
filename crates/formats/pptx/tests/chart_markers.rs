@@ -3,14 +3,17 @@
 use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
 
-use kition_slide_model::chart::{Chart, ChartType};
+use kition_slide_model::chart::{Chart, ChartExt, SeriesExt};
 use kition_slide_model::style::Fill;
 use kition_slide_model::{Shape, ShapeId, ShapeKind, SlideFile};
 
 fn picture_marker_fixture() -> (SlideFile, Vec<u8>) {
     let mut pres = SlideFile::default();
-    Arc::make_mut(&mut pres.slides[0]).shapes =
-        vec![Shape { id: ShapeId(900), kind: ShapeKind::Chart(Box::new(Chart::sample(ChartType::Line))), ..Default::default() }];
+    Arc::make_mut(&mut pres.slides[0]).shapes = vec![Shape {
+        id: ShapeId(900),
+        kind: ShapeKind::Chart(Box::new(kition_slide_model::chart::sample(kition_slide_model::chart::PlotKind::Line))),
+        ..Default::default()
+    }];
     let source = kition_slide_pptx::export(&pres).unwrap();
     let xml = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
     <c:style val="42"/><c:chart><c:plotArea><c:lineChart><c:grouping val="standard"/><c:ser><c:idx val="0"/><c:order val="0"/>
@@ -53,7 +56,7 @@ fn chart(doc: &SlideFile) -> &Chart {
 
 fn marker_fill(doc: &SlideFile, point: bool) -> &kition_slide_model::style::PictureFill {
     let series = &chart(doc).series[0];
-    let fill = if point { &series.fmt.point_markers[0].1.fill } else { &series.fmt.marker_fill };
+    let fill = if point { &series.points[0].marker_fill } else { &series.marker_fill };
     let Some(Fill::Picture(fill)) = fill else { panic!("picture marker missing") };
     fill
 }
@@ -61,7 +64,7 @@ fn marker_fill(doc: &SlideFile, point: bool) -> &kition_slide_model::style::Pict
 fn marker_fill_mut(doc: &mut SlideFile, point: bool) -> &mut kition_slide_model::style::PictureFill {
     let ShapeKind::Chart(chart) = &mut Arc::make_mut(&mut doc.slides[0]).shapes[0].kind else { panic!("chart missing") };
     let series = &mut chart.series[0];
-    let fill = if point { &mut series.fmt.point_markers[0].1.fill } else { &mut series.fmt.marker_fill };
+    let fill = if point { &mut series.points[0].marker_fill } else { &mut series.marker_fill };
     let Some(Fill::Picture(fill)) = fill else { panic!("picture marker missing") };
     fill
 }
@@ -77,7 +80,7 @@ fn picture_marker_keeps_its_image_after_roundtrip() {
     let second = kition_slide_pptx::import(&saved).unwrap();
     let mut edited = second.clone();
     let ShapeKind::Chart(chart) = &mut Arc::make_mut(&mut edited.slides[0]).shapes[0].kind else { panic!("chart missing") };
-    chart.series[0].values[0] = Some(7.0);
+    chart.series[0].vals_mut()[0] = Some(7.0);
     let edited = kition_slide_pptx::import(&kition_slide_pptx::export(&edited).unwrap()).unwrap();
     for (doc, value) in [(&first, 2.0), (&second, 2.0), (&edited, 7.0)] {
         let chart = doc.slides[0]
@@ -88,25 +91,25 @@ fn picture_marker_keeps_its_image_after_roundtrip() {
                 _ => None,
             })
             .unwrap();
-        assert_eq!(chart.style, 42);
-        assert_eq!(chart.series[0].values[0], Some(value));
+        assert_eq!(chart.style_number(), 42);
+        assert_eq!(chart.series[0].vals()[0], Some(value));
         assert_eq!(chart.series[0].marker.as_deref(), Some("picture"));
-        assert_eq!(chart.series[0].fmt.marker_size, None);
-        let Some(Fill::Picture(fill)) = &chart.series[0].fmt.marker_fill else { panic!("picture marker missing") };
+        assert_eq!(chart.series[0].marker_size, None);
+        let Some(Fill::Picture(fill)) = &chart.series[0].marker_fill else { panic!("picture marker missing") };
         assert_eq!(doc.media(kition_slide_model::style::picture_media(fill)).unwrap().data.as_slice(), png);
-        let points = &chart.series[0].fmt.point_markers;
+        let points = &chart.series[0].points;
         assert_eq!(points.len(), 2);
-        assert_eq!(points[0].0, 0);
-        assert_eq!(points[0].1.size, Some(12.0));
-        let line = points[0].1.line.as_ref().expect("point marker outline");
+        assert_eq!(points[0].index, 0);
+        assert_eq!(points[0].marker_size, Some(12.0));
+        let line = points[0].marker_line.as_ref().expect("point marker outline");
         assert_eq!(line.width, Some(2.0));
         assert_eq!(
             line.dash,
             Some(kition_slide_model::style::Dash::Preset(kition_slide_model::style::DashPreset::parse("dash").unwrap_or_default()))
         );
-        let Some(Fill::Picture(fill)) = &points[0].1.fill else { panic!("point picture marker missing") };
+        let Some(Fill::Picture(fill)) = &points[0].marker_fill else { panic!("point picture marker missing") };
         assert_eq!(doc.media(kition_slide_model::style::picture_media(fill)).unwrap().data.as_slice(), png);
-        assert_eq!(points[1].1.symbol.as_deref(), Some("none"));
+        assert_eq!(points[1].marker.as_deref(), Some("none"));
     }
 }
 

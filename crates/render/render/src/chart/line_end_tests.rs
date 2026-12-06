@@ -3,7 +3,7 @@
 use super::{Env, Pal, Txt, stroke};
 use kition_slide_color::Rgba;
 use kition_slide_model::SlideFile;
-use kition_slide_model::chart::{Chart, ChartType};
+use kition_slide_model::chart::PlotKind;
 use kition_slide_model::resolve::Ctx;
 use kition_slide_model::style::{Color, Line, LineEnd, LineEndKind, LineEndSize};
 use kurbo::{Affine, BezPath, Rect, Shape as _};
@@ -21,7 +21,7 @@ fn line(with_ends: bool) -> Line {
 fn render(paths: &[BezPath], line: &Line) -> Vec<u8> {
     let presentation = SlideFile::default();
     let rctx = Ctx::for_slide(&presentation, &presentation.slides[0]).expect("default slide has a master");
-    let chart = Chart::sample(ChartType::Column);
+    let chart = kition_slide_model::chart::sample(PlotKind::Column);
     let env = Env {
         rctx: &rctx,
         c: &chart,
@@ -128,7 +128,7 @@ fn disconnected_open_chart_runs_each_keep_their_own_ends() {
 fn render_decorations(paths: &[BezPath], line: &Line, transform: Affine) -> Vec<u8> {
     let presentation = SlideFile::default();
     let rctx = Ctx::for_slide(&presentation, &presentation.slides[0]).expect("default slide has a master");
-    let chart = Chart::sample(ChartType::Column);
+    let chart = kition_slide_model::chart::sample(PlotKind::Column);
     let env = Env {
         rctx: &rctx,
         c: &chart,
@@ -260,7 +260,7 @@ fn closed_chart_compound_bands_match_the_shared_geometry_and_keep_alpha_once() {
 fn render_compound_gradient(path: &BezPath, line: &Line, transform: Affine, paint_only: bool) -> Vec<u8> {
     let presentation = SlideFile::default();
     let rctx = Ctx::for_slide(&presentation, &presentation.slides[0]).expect("default slide has a master");
-    let chart = Chart::sample(ChartType::Column);
+    let chart = kition_slide_model::chart::sample(PlotKind::Column);
     let env = Env {
         rctx: &rctx,
         c: &chart,

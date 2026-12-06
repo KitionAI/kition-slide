@@ -1,6 +1,6 @@
 //! Chart parts: a `c:chartSpace` with cached categories and values (no embedded workbook).
 
-use kition_slide_model::chart::{AxisKind, Chart, ChartText, ChartType, Series};
+use kition_slide_model::chart::{AxisKind, AxisPos, Chart, ChartExt, ChartKept, ChartText, PlotKind, Series, SeriesExt};
 use kition_slide_model::style::Fill;
 
 use super::{Exp, Out};
@@ -127,15 +127,15 @@ enum Group {
     Bubble,
 }
 
-fn group_of(k: ChartType) -> Group {
+fn group_of(k: PlotKind) -> Group {
     match k {
-        ChartType::Line | ChartType::LineMarkers | ChartType::StackedLine | ChartType::Stock => Group::Line,
-        ChartType::Area | ChartType::StackedArea | ChartType::Surface => Group::Area,
-        ChartType::Pie => Group::Pie,
-        ChartType::Doughnut | ChartType::Sunburst => Group::Doughnut,
-        ChartType::Scatter => Group::Scatter,
-        ChartType::Bubble => Group::Bubble,
-        ChartType::Radar | ChartType::FilledRadar => Group::Radar,
+        PlotKind::Line | PlotKind::LineMarkers | PlotKind::StackedLine | PlotKind::Stock => Group::Line,
+        PlotKind::Area | PlotKind::StackedArea | PlotKind::Surface => Group::Area,
+        PlotKind::Pie => Group::Pie,
+        PlotKind::Doughnut | PlotKind::Sunburst => Group::Doughnut,
+        PlotKind::Scatter => Group::Scatter,
+        PlotKind::Bubble => Group::Bubble,
+        PlotKind::Radar | PlotKind::FilledRadar => Group::Radar,
         _ => Group::Bar,
     }
 }
@@ -177,35 +177,47 @@ fn marker(
     w.close("c:marker");
 }
 
-fn series(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, s: &Series, i: usize, kind: ChartType) {
+fn series(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, s: &Series, i: usize, kind: PlotKind) {
     let g = group_of(kind);
     w.open0("c:ser");
     w.val("c:idx", i);
     w.val("c:order", i);
     w.open0("c:tx");
-    str_cache(w, &format!("Sheet1!${}$1", col(i + 1)), std::slice::from_ref(&s.name));
+    str_cache(w, &format!("Sheet1!${}$1", col(i + 1)), &[s.title().to_string()]);
     w.close("c:tx");
-    sp_pr(w, s.fill.as_ref(), s.line.as_ref());
+    sp_pr(w, s.fill.as_ref(), (!s.line.is_empty()).then_some(&s.line));
     if g == Group::Bar {
         w.val("c:invertIfNegative", 0);
     }
     if matches!(g, Group::Line | Group::Scatter | Group::Radar) {
         let sym = match (&s.marker, kind) {
             (Some(m), _) if !m.is_empty() => Some(m.as_str()),
-            (_, ChartType::LineMarkers) => None,
-            (_, ChartType::Scatter) => None,
+            (_, PlotKind::LineMarkers) => None,
+            (_, PlotKind::Scatter) => None,
             _ => Some("none"),
         };
-        marker(w, x, o, sym, s.fmt.marker_size, s.fmt.marker_fill.as_ref(), s.fmt.marker_line.as_ref(), s.fmt.marker_effects.as_ref());
-        for (index, point) in s.fmt.point_markers.iter().take(1000) {
+        marker(w, x, o, sym, s.marker_size, s.marker_fill.as_ref(), s.marker_line.as_ref(), s.marker_effects.as_ref());
+        let with_marker = s.points.iter().filter(|p| {
+            p.marker.is_some() || p.marker_size.is_some() || p.marker_fill.is_some() || p.marker_line.is_some() || p.marker_effects.is_some()
+        });
+        for point in with_marker.take(1000) {
             w.open0("c:dPt");
-            w.val("c:idx", index);
-            marker(w, x, o, point.symbol.as_deref(), point.size, point.fill.as_ref(), point.line.as_ref(), point.effects.as_ref());
+            w.val("c:idx", point.index);
+            marker(
+                w,
+                x,
+                o,
+                point.marker.as_deref(),
+                point.marker_size,
+                point.marker_fill.as_ref(),
+                point.marker_line.as_ref(),
+                point.marker_effects.as_ref(),
+            );
             w.close("c:dPt");
         }
     }
     if g == Group::Pie || g == Group::Doughnut || g == Group::Bar {
-        for (idx, f) in s.point_fills.iter().take(1000) {
+        for (idx, f) in s.points.iter().filter_map(|p| Some((p.index, p.fill.as_ref()?))).take(1000) {
             w.open0("c:dPt");
             w.val("c:idx", idx);
             if g == Group::Bar {
@@ -218,23 +230,23 @@ fn series(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, s: &Series, i: usize, 
             w.close("c:dPt");
         }
     }
-    if let Some(labels) = &s.fmt.labels {
+    if let Some(labels) = &s.labels {
         labels::write(w, x, o, labels);
-    } else if let Some(d) = s.data_labels {
-        data_labels(w, d);
     }
-    let n = c.categories.len().max(s.values.len());
+    let values = s.vals();
+    let n = c.categories.len().max(values.len());
     let last = n + 1;
     if matches!(g, Group::Scatter | Group::Bubble) {
-        let xs: Vec<Option<f64>> = if s.x_values.is_empty() { (1..=s.values.len()).map(|v| Some(v as f64)).collect() } else { s.x_values.clone() };
+        let xs: Vec<Option<f64>> = if s.xs().is_empty() { (1..=values.len()).map(|v| Some(v as f64)).collect() } else { s.xs().to_vec() };
         w.open0("c:xVal");
         num_cache(w, &format!("Sheet1!$A$2:$A${last}"), &xs);
         w.close("c:xVal");
         w.open0("c:yVal");
-        num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 1)), &s.values);
+        num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 1)), values);
         w.close("c:yVal");
         if g == Group::Bubble {
-            let sizes: Vec<Option<f64>> = if s.sizes.is_empty() { s.values.iter().map(|_| Some(1.0)).collect() } else { s.sizes.clone() };
+            let sizes: Vec<Option<f64>> =
+                if s.bubble_sizes().is_empty() { values.iter().map(|_| Some(1.0)).collect() } else { s.bubble_sizes().to_vec() };
             w.open0("c:bubbleSize");
             num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 2)), &sizes);
             w.close("c:bubbleSize");
@@ -247,7 +259,7 @@ fn series(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, s: &Series, i: usize, 
         str_cache(w, &format!("Sheet1!$A$2:$A${last}"), &c.categories);
         w.close("c:cat");
         w.open0("c:val");
-        num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 1)), &s.values);
+        num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 1)), values);
         w.close("c:val");
         if g == Group::Line {
             w.val("c:smooth", if s.smooth { 1 } else { 0 });
@@ -256,36 +268,21 @@ fn series(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, s: &Series, i: usize, 
     w.close("c:ser");
 }
 
-fn data_labels(w: &mut W, show: bool) {
-    w.open0("c:dLbls");
-    for (n, v) in [
-        ("c:showLegendKey", false),
-        ("c:showVal", show),
-        ("c:showCatName", false),
-        ("c:showSerName", false),
-        ("c:showPercent", false),
-        ("c:showBubbleSize", false),
-    ] {
-        w.val(n, if v { 1 } else { 0 });
-    }
-    w.close("c:dLbls");
-}
-
 const AX_CAT: u32 = 50_001;
 const AX_VAL: u32 = 50_002;
 
 fn axes(w: &mut W, c: &Chart, g: Group) {
-    let horizontal = c.kind.horizontal() && g == Group::Bar;
+    let horizontal = c.plot().horizontal() && g == Group::Bar;
     let (cat_pos, val_pos) = if horizontal { ("l", "b") } else { ("b", "l") };
     let main_axes = c.main_axes();
     let cat = main_axes
-        .and_then(|(id, _)| c.fmt.axis(id))
-        .or_else(|| c.fmt.axes.iter().find(|a| matches!(a.kind, AxisKind::Category | AxisKind::Date)))
-        .or_else(|| c.fmt.axes.iter().find(|a| a.kind == AxisKind::Value && matches!(a.pos.as_str(), "b" | "t")));
+        .and_then(|(id, _)| c.axis(id))
+        .or_else(|| c.axes.iter().find(|a| matches!(a.kind, AxisKind::Category | AxisKind::Date)))
+        .or_else(|| c.axes.iter().find(|a| a.kind == AxisKind::Value && matches!(a.position, AxisPos::Bottom | AxisPos::Top)));
     let val = main_axes
-        .and_then(|(_, id)| c.fmt.axis(id))
-        .or_else(|| cat.and_then(|cat| c.fmt.axes.iter().find(|a| a.id == cat.cross_ax && a.kind == AxisKind::Value)))
-        .or_else(|| c.fmt.axes.iter().find(|a| a.kind == AxisKind::Value && Some(a.id) != cat.map(|cat| cat.id)));
+        .and_then(|(_, id)| c.axis(id))
+        .or_else(|| cat.and_then(|cat| c.axes.iter().find(|a| a.id == cat.cross_axis && a.kind == AxisKind::Value)))
+        .or_else(|| c.axes.iter().find(|a| a.kind == AxisKind::Value && Some(a.id) != cat.map(|cat| cat.id)));
     if g == Group::Scatter || g == Group::Bubble {
         w.open0("c:valAx");
         w.val("c:axId", AX_CAT);
@@ -294,8 +291,8 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.close("c:scaling");
         w.val("c:delete", 0);
         w.val("c:axPos", "b");
-        if let Some(t) = &c.axis_titles.0 {
-            title(w, t, cat.map(|a| &a.title_text).unwrap_or(&ChartText::default()));
+        if let Some(t) = &c.x_title {
+            title(w, t, cat.map(|a| &a.title_format.text).unwrap_or(&ChartText::default()));
         }
         w.empty("c:numFmt", A::new().a("formatCode", "General").a("sourceLinked", 1));
         w.val("c:majorTickMark", "out");
@@ -316,8 +313,8 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.close("c:scaling");
         w.val("c:delete", 0);
         w.val("c:axPos", cat_pos);
-        if let Some(t) = &c.axis_titles.0 {
-            title(w, t, cat.map(|a| &a.title_text).unwrap_or(&ChartText::default()));
+        if let Some(t) = &c.x_title {
+            title(w, t, cat.map(|a| &a.title_format.text).unwrap_or(&ChartText::default()));
         }
         w.empty("c:numFmt", A::new().a("formatCode", "General").a("sourceLinked", 1));
         w.val("c:majorTickMark", "none");
@@ -342,10 +339,10 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
     w.val("c:axId", AX_VAL);
     w.open0("c:scaling");
     w.val("c:orientation", "minMax");
-    if let Some(m) = c.y_max.filter(|v| v.is_finite()) {
+    if let Some(m) = c.y_axis.max.filter(|v| v.is_finite()) {
         w.val("c:max", fmt_num(m));
     }
-    if let Some(m) = c.y_min.filter(|v| v.is_finite()) {
+    if let Some(m) = c.y_axis.min.filter(|v| v.is_finite()) {
         w.val("c:min", fmt_num(m));
     }
     w.close("c:scaling");
@@ -354,10 +351,10 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
     if c.gridlines {
         w.empty0("c:majorGridlines");
     }
-    if let Some(t) = &c.axis_titles.1 {
-        title(w, t, val.map(|a| &a.title_text).unwrap_or(&ChartText::default()));
+    if let Some(t) = &c.y_title {
+        title(w, t, val.map(|a| &a.title_format.text).unwrap_or(&ChartText::default()));
     }
-    w.empty("c:numFmt", A::new().a("formatCode", if c.kind.percent() { "0%" } else { "General" }).a("sourceLinked", 1));
+    w.empty("c:numFmt", A::new().a("formatCode", if c.plot().percent() { "0%" } else { "General" }).a("sourceLinked", 1));
     w.val("c:majorTickMark", "none");
     w.val("c:minorTickMark", "none");
     w.val("c:tickLblPos", "nextTo");
@@ -370,7 +367,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
     w.close("c:valAx");
 }
 
-fn plot_group(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, kind: ChartType, list: &[(usize, &Series)]) {
+fn plot_group(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, kind: PlotKind, list: &[(usize, &Series)]) {
     let g = group_of(kind);
     let grouping = if kind.percent() {
         "percentStacked"
@@ -400,22 +397,20 @@ fn plot_group(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, kind: ChartType, l
         }
         Group::Line | Group::Area => w.val("c:grouping", grouping),
         Group::Scatter => w.val("c:scatterStyle", "lineMarker"),
-        Group::Radar => w.val("c:radarStyle", if kind == ChartType::FilledRadar { "filled" } else { "marker" }),
+        Group::Radar => w.val("c:radarStyle", if kind == PlotKind::FilledRadar { "filled" } else { "marker" }),
         _ => {}
     }
     w.val("c:varyColors", vary);
     for (i, s) in list {
         series(w, x, o, c, s, *i, kind);
     }
-    if let Some(labels) = &c.fmt.labels {
-        labels::write(w, x, o, labels);
-    } else if c.data_labels {
-        data_labels(w, true);
+    if let Some(labels) = c.group_labels() {
+        labels::write(w, x, o, &labels);
     }
     match g {
         Group::Bar => {
-            w.val("c:gapWidth", (c.gap_width.clamp(0.0, 5.0) * 100.0).round() as i64);
-            let ov = if kind.stacked() { 100 } else { (c.overlap.clamp(-1.0, 1.0) * 100.0).round() as i64 };
+            w.val("c:gapWidth", (c.gap().clamp(0.0, 5.0) * 100.0).round() as i64);
+            let ov = if kind.stacked() { 100 } else { (c.overlap_or_default().clamp(-1.0, 1.0) * 100.0).round() as i64 };
             if ov != 0 {
                 w.val("c:overlap", ov);
             }
@@ -424,7 +419,7 @@ fn plot_group(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, kind: ChartType, l
         Group::Pie => w.val("c:firstSliceAng", 0),
         Group::Doughnut => {
             w.val("c:firstSliceAng", 0);
-            w.val("c:holeSize", (c.hole_size.clamp(0.1, 0.9) * 100.0).round() as i64);
+            w.val("c:holeSize", (c.hole().clamp(0.1, 0.9) * 100.0).round() as i64);
         }
         _ => {}
     }
@@ -440,22 +435,21 @@ fn plot_group(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, kind: ChartType, l
 /// Kept references and newly written picture markers are bound to the chart part.
 pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
     // Reuse the kept part when the chart is unchanged since it was read.
-    if let Some(raw) = &c.raw
+    if let Some(raw) = &c.kept.xml
         && let Ok(doc) = crate::xml::parse(raw.as_bytes())
         && doc.root.is("chartSpace")
     {
         let mut root = doc.root.clone();
         crate::read::resolve_mc(&mut root, 0);
         if let Some(mut back) = crate::read::chart_from_el(&root) {
-            crate::read::kept_marker_pictures(&root, &mut back, &c.rels);
+            crate::read::kept_marker_pictures(&root, &mut back, &c.kept.rels);
             let mut me = c.clone();
-            me.raw = None;
-            me.rels = vec![];
+            me.kept = ChartKept::default();
             // Read from the chart's theme override part, not from the chart part.
-            me.fmt.scheme = None;
+            me.color_scheme = None;
             // Picture fills are read with the part's relationships, not from its XML alone.
             let picture = |f: &Option<kition_slide_model::style::Fill>| matches!(f, Some(kition_slide_model::style::Fill::Picture(_)));
-            for f in [&mut me.chart_fill, &mut me.plot_fill] {
+            for f in [&mut me.chart_area.fill, &mut me.plot_area.fill] {
                 if picture(f) {
                     *f = None;
                 }
@@ -464,12 +458,17 @@ pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
                 if picture(&s.fill) {
                     s.fill = None;
                 }
-                s.point_fills.retain(|(_, f)| !matches!(f, kition_slide_model::style::Fill::Picture(_)));
+                for p in &mut s.points {
+                    if picture(&p.fill) {
+                        p.fill = None;
+                    }
+                }
+                s.points.retain(|p| *p != kition_slide_model::chart::DataPoint { index: p.index, ..Default::default() });
             }
             if back == me {
                 let mut keep = doc.root;
                 keep.remove_all(&["userShapes"]);
-                if !super::shapes::relink(x, o, &mut keep, &c.rels) {
+                if !super::shapes::relink(x, o, &mut keep, &c.kept.rels) {
                     keep.remove_all(&["externalData"]);
                 }
                 let mut w = W::new();
@@ -478,18 +477,18 @@ pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
             }
             // Edited since it was read: the kept part patched to the chart as it is now, so what
             // the model does not hold survives, when the patch reads back as the chart.
-            if let Some(patched) = kition_slide_model::chart_spec::patched_part(raw, &back, &me)
+            if let Some(patched) = kition_slide_model::chart::patched_part(raw, &back, &me)
                 && let Ok(pdoc) = crate::xml::parse(patched.as_bytes())
                 && pdoc.root.is("chartSpace")
             {
                 let mut proot = pdoc.root.clone();
                 crate::read::resolve_mc(&mut proot, 0);
                 if let Some(mut again) = crate::read::chart_from_el(&proot) {
-                    crate::read::kept_marker_pictures(&proot, &mut again, &c.rels);
+                    crate::read::kept_marker_pictures(&proot, &mut again, &c.kept.rels);
                     if again == me {
                         let mut keep = pdoc.root;
                         keep.remove_all(&["userShapes"]);
-                        if !super::shapes::relink(x, o, &mut keep, &c.rels) {
+                        if !super::shapes::relink(x, o, &mut keep, &c.kept.rels) {
                             keep.remove_all(&["externalData"]);
                         }
                         let mut w = W::new();
@@ -504,11 +503,11 @@ pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
     w.open("c:chartSpace", A::new().a("xmlns:c", NS_C).a("xmlns:a", NS_A).a("xmlns:r", NS_R));
     w.val("c:date1904", 0);
     w.val("c:roundedCorners", 0);
-    w.val("c:style", c.style.clamp(1, 48));
+    w.val("c:style", c.style_number().clamp(1, 48));
     w.open0("c:chart");
     match &c.title {
         Some(t) => {
-            title(&mut w, t, &c.fmt.title_text);
+            title(&mut w, t, &c.title_format.text);
             w.val("c:autoTitleDeleted", 0);
         }
         None => w.val("c:autoTitleDeleted", 1),
@@ -516,16 +515,14 @@ pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
     w.open0("c:plotArea");
     w.empty0("c:layout");
     let indexed: Vec<(usize, &Series)> = c.series.iter().enumerate().collect();
-    let main = match c.kind {
-        ChartType::Combo => c.series.first().and_then(|s| s.kind).unwrap_or(ChartType::Column),
-        k => k,
-    };
-    if c.kind == ChartType::Combo {
+    let plot = c.plot();
+    let main = c.main_plot();
+    if plot == PlotKind::Combo {
         // One plot group per series type, sharing the axes.
-        let mut kinds: Vec<ChartType> = vec![];
+        let mut kinds: Vec<PlotKind> = vec![];
         for s in &c.series {
-            let k = s.kind.unwrap_or(main);
-            let k = if matches!(group_of(k), Group::Pie | Group::Doughnut | Group::Scatter | Group::Bubble) { ChartType::Column } else { k };
+            let k = c.series_plot(s);
+            let k = if matches!(group_of(k), Group::Pie | Group::Doughnut | Group::Scatter | Group::Bubble) { PlotKind::Column } else { k };
             if !kinds.contains(&k) {
                 kinds.push(k);
             }
@@ -534,9 +531,9 @@ pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
             let list: Vec<(usize, &Series)> = indexed
                 .iter()
                 .filter(|(_, s)| {
-                    let sk = s.kind.unwrap_or(main);
+                    let sk = c.series_plot(s);
                     let sk =
-                        if matches!(group_of(sk), Group::Pie | Group::Doughnut | Group::Scatter | Group::Bubble) { ChartType::Column } else { sk };
+                        if matches!(group_of(sk), Group::Pie | Group::Doughnut | Group::Scatter | Group::Bubble) { PlotKind::Column } else { sk };
                     sk == k
                 })
                 .copied()
@@ -546,26 +543,26 @@ pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
         axes(&mut w, c, Group::Bar);
     } else {
         if !matches!(
-            c.kind,
-            ChartType::Column
-                | ChartType::StackedColumn
-                | ChartType::PercentColumn
-                | ChartType::Bar
-                | ChartType::StackedBar
-                | ChartType::PercentBar
-                | ChartType::Line
-                | ChartType::LineMarkers
-                | ChartType::StackedLine
-                | ChartType::Area
-                | ChartType::StackedArea
-                | ChartType::Pie
-                | ChartType::Doughnut
-                | ChartType::Scatter
-                | ChartType::Bubble
-                | ChartType::Radar
-                | ChartType::FilledRadar
+            plot,
+            PlotKind::Column
+                | PlotKind::StackedColumn
+                | PlotKind::PercentColumn
+                | PlotKind::Bar
+                | PlotKind::StackedBar
+                | PlotKind::PercentBar
+                | PlotKind::Line
+                | PlotKind::LineMarkers
+                | PlotKind::StackedLine
+                | PlotKind::Area
+                | PlotKind::StackedArea
+                | PlotKind::Pie
+                | PlotKind::Doughnut
+                | PlotKind::Scatter
+                | PlotKind::Bubble
+                | PlotKind::Radar
+                | PlotKind::FilledRadar
         ) {
-            log::warn!("pptx: {} chart written as a column chart", c.kind.label());
+            log::warn!("pptx: {} chart written as a column chart", plot.label());
         }
         plot_group(&mut w, x, o, c, main, &indexed);
         let g = group_of(main);
@@ -573,28 +570,24 @@ pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
             axes(&mut w, c, g);
         }
     }
-    if let Some(f) = &c.plot_fill {
+    if let Some(f) = &c.plot_area.fill {
         sp_pr(&mut w, Some(f), None);
     }
     w.close("c:plotArea");
-    if let Some(pos) = &c.legend {
-        let p = match pos.as_str() {
-            "b" | "t" | "l" | "r" | "tr" => pos.as_str(),
-            _ => "r",
-        };
+    if let Some(pos) = c.legend {
         w.open0("c:legend");
-        w.val("c:legendPos", p);
+        w.val("c:legendPos", pos.ooxml());
         w.val("c:overlay", 0);
-        labels::text(&mut w, &c.fmt.legend_text);
+        labels::text(&mut w, &c.legend_format.text);
         w.close("c:legend");
     }
     w.val("c:plotVisOnly", 1);
     w.val("c:dispBlanksAs", "gap");
     w.close("c:chart");
-    if let Some(f) = &c.chart_fill {
+    if let Some(f) = &c.chart_area.fill {
         sp_pr(&mut w, Some(f), None);
     }
-    labels::text(&mut w, &c.fmt.text);
+    labels::text(&mut w, &c.text);
     w.close("c:chartSpace");
     w.finish()
 }

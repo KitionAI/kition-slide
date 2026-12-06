@@ -196,23 +196,23 @@ pub fn requested_fonts(pres: &SlideFile) -> BTreeSet<String> {
 
 /// Visit chart text independently of shape text, including per-point label overrides.
 fn chart_fonts(chart: &kition_slide_model::chart::Chart, take: &mut impl FnMut(&Option<String>)) {
-    let fmt = &chart.fmt;
-    let mut texts = vec![&fmt.text, &fmt.title_text, &fmt.legend_text];
-    for axis in &fmt.axes {
-        texts.extend([&axis.text, &axis.title_text]);
+    let mut texts = vec![&chart.text, &chart.title_format.text, &chart.legend_format.text];
+    for axis in &chart.axes {
+        texts.extend([&axis.text, &axis.title_format.text]);
     }
-    if let Some(table) = &fmt.data_table {
+    if let Some(table) = &chart.data_table {
         texts.push(&table.text);
     }
-    let mut labels: Vec<_> = fmt.labels.iter().chain(chart.series.iter().filter_map(|series| series.fmt.labels.as_ref())).collect();
+    let mut labels: Vec<&kition_slide_model::chart::LabelFormat> =
+        std::iter::once(&chart.labels).chain(chart.series.iter().filter_map(|series| series.labels.as_ref().map(|l| &l.format))).collect();
     while let Some(label) = labels.pop() {
         texts.push(&label.text);
-        labels.extend(label.points.iter().map(|(_, point)| point));
+        labels.extend(label.points.iter().map(|point| &point.labels.format));
     }
     for text in texts {
-        take(&text.font);
-        take(&text.font_ea);
-        take(&text.font_cs);
+        take(&text.props.font);
+        take(&text.props.font_ea);
+        take(&text.props.font_cs);
     }
 }
 
@@ -248,26 +248,34 @@ pub fn map_json(m: &BTreeMap<String, u64>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kition_slide_model::chart::{Axis, Chart, ChartText, ChartType, DataLabels, DataTable};
+    use kition_slide_model::chart::{Axis, ChartText, DataLabels, DataTable, ElementFormat, LabelFormat, PlotKind, PointLabels, sample};
 
     #[test]
     fn chart_only_typefaces_are_reported_in_font_diagnostics() {
-        let text = |name: &str| ChartText { font: Some(name.into()), ..Default::default() };
-        let label = |name: &str| DataLabels { text: text(name), ..Default::default() };
-        let mut chart = Chart::sample(ChartType::Column);
-        chart.fmt.text = text("Example Chart Default");
-        chart.fmt.title_text.font_ea = Some("Example Chart Title".into());
-        chart.fmt.legend_text.font_cs = Some("Example Chart Legend".into());
-        chart.fmt.axes = vec![Axis { text: text("Example Chart Axis"), title_text: text("Example Chart Axis Title"), ..Default::default() }];
-        chart.fmt.data_table = Some(DataTable { text: text("Example Chart Table"), ..Default::default() });
+        let text = |name: &str| {
+            let mut t = ChartText::default();
+            t.props.font = Some(name.into());
+            t
+        };
+        let label = |name: &str| DataLabels { format: LabelFormat { text: text(name), ..Default::default() }, ..Default::default() };
+        let mut chart = sample(PlotKind::Column);
+        chart.text = text("Example Chart Default");
+        chart.title_format.text.props.font_ea = Some("Example Chart Title".into());
+        chart.legend_format.text.props.font_cs = Some("Example Chart Legend".into());
+        chart.axes = vec![Axis {
+            text: text("Example Chart Axis"),
+            title_format: ElementFormat { text: text("Example Chart Axis Title"), ..Default::default() },
+            ..Default::default()
+        }];
+        chart.data_table = Some(DataTable { text: text("Example Chart Table"), ..Default::default() });
         let mut group = label("Example Chart Group Label");
-        group.points.push((0, label("Example Chart Point Label")));
-        chart.fmt.labels = Some(group);
+        group.format.points.push(PointLabels { index: 0, labels: label("Example Chart Point Label") });
+        chart.labels = group.format;
         let mut series = label("Example Chart Series Label");
         let mut point = label("Example Chart Series Point");
-        point.points.push((1, label("Example Chart Nested Point")));
-        series.points.push((0, point));
-        chart.series[0].fmt.labels = Some(series);
+        point.format.points.push(PointLabels { index: 1, labels: label("Example Chart Nested Point") });
+        series.format.points.push(PointLabels { index: 0, labels: point });
+        chart.series[0].labels = Some(series);
         let mut pres = SlideFile::default();
         std::sync::Arc::make_mut(&mut pres.slides[0]).shapes = vec![Shape { kind: ShapeKind::Chart(Box::new(chart)), ..Default::default() }];
         let requested = requested_fonts(&pres);

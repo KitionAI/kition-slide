@@ -416,7 +416,7 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
 }
 
 fn ink_shape(st: &kition_slide_model::InkStroke, i: usize) -> Option<Shape> {
-    let pts: Vec<(f64, f64)> = st.points.iter().filter(|p| p.0.is_finite() && p.1.is_finite()).map(|p| (p.0, p.1)).collect();
+    let pts: Vec<(f64, f64)> = st.points.iter().filter(|p| p[0].is_finite() && p[1].is_finite()).map(|p| (p[0], p[1])).collect();
     let (x0, y0) = pts.iter().fold((f64::MAX, f64::MAX), |a, p| (a.0.min(p.0), a.1.min(p.1)));
     let (x1, y1) = pts.iter().fold((f64::MIN, f64::MIN), |a, p| (a.0.max(p.0), a.1.max(p.1)));
     if pts.len() < 2 {
@@ -428,8 +428,8 @@ fn ink_shape(st: &kition_slide_model::InkStroke, i: usize) -> Option<Shape> {
         d.push_str(if k == 0 { "M " } else { "L " });
         d.push_str(&format!("{:.2} {:.2} ", px - x0, py - y0));
     }
-    let mut c = kition_slide_model::style::Color::from(st.color.with_alpha(255));
-    if st.highlighter {
+    let mut c = kition_slide_model::style::Color::from(kition_slide_model::ink_rgba(st).with_alpha(255));
+    if st.tool == kition_slide_model::InkTool::Highlighter {
         c = c.with_alpha(0.5);
     }
     Some(Shape {

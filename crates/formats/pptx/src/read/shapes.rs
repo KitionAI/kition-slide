@@ -357,7 +357,7 @@ fn as_ink(s: Shape) -> Shape {
         }
         let (sx, sy) = (if p.w > 0.0 { xf.w / p.w } else { 1.0 }, if p.h > 0.0 { xf.h / p.h } else { 1.0 });
         let nums: Vec<f64> = p.d.split(|ch: char| ch.is_whitespace() || ch == ',').filter_map(|t| t.parse::<f64>().ok()).collect();
-        let points: Vec<(f64, f64, f32)> = nums.as_chunks::<2>().0.iter().map(|[px, py]| (xf.x + px * sx, xf.y + py * sy, 0.5)).collect();
+        let points: Vec<[f64; 3]> = nums.as_chunks::<2>().0.iter().map(|[px, py]| [xf.x + px * sx, xf.y + py * sy, 0.5]).collect();
         let Some(line) = &c.line else { return s };
         let (color, alpha) = match &line.fill {
             Some(Fill::Solid(color)) => (
@@ -369,7 +369,8 @@ fn as_ink(s: Shape) -> Shape {
             ),
             _ => (kition_slide_color::Rgba::BLACK, 1.0),
         };
-        strokes.push(kition_slide_model::InkStroke { points, color, width: line.width.unwrap_or(1.0), highlighter: alpha <= 0.6 });
+        let tool = if alpha <= 0.6 { kition_slide_model::InkTool::Highlighter } else { kition_slide_model::InkTool::Pen };
+        strokes.push(kition_slide_model::ink_stroke(tool, color, line.width.unwrap_or(1.0), points));
     }
     Shape { kind: ShapeKind::Ink { strokes }, ..s }
 }
@@ -413,10 +414,10 @@ fn chart_part(imp: &mut Imp, name: &str) -> Option<kition_slide_model::Chart> {
             kept.push(kition_slide_model::KeptRel { id: format!("rId{}", kept.len() + 1), rel_type: r.ty.clone(), media: media.key(), rels: vec![] });
         }
     }
-    chart.rels = kept;
+    chart.kept.rels = kept;
     // The colours a theme override gives the chart (drawn with them; not written back).
     let theme_override = rels.items.iter().find(|r| !r.external && r.ty.ends_with("/themeOverride"));
-    chart.fmt.scheme = theme_override.and_then(|r| pkg.get(&r.target)).and_then(super::theme_override_scheme);
+    chart.color_scheme = theme_override.and_then(|r| pkg.get(&r.target)).and_then(super::theme_override_scheme);
     super::picture_fills(imp, name, bytes, &mut chart);
     Some(chart)
 }

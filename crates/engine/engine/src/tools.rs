@@ -1783,9 +1783,9 @@ impl Session {
         let ToolKind::Ink { mode, color, width } = self.tool.kind.clone() else { return Ok(Value::Null) };
         // Simplified to within a tenth of the pen's width, as every kit's pen stroke is.
         let raw: Vec<[f64; 3]> = points.iter().map(|(x, y, p)| [*x, *y, f64::from(*p)]).collect();
-        let points =
-            kition_office_core::ink::simplify(&raw, (width / 10.0).clamp(0.05, 1.0)).into_iter().map(|q| (q[0], q[1], q[2] as f32)).collect();
-        let stroke = kition_slide_model::InkStroke { points, color, width, highlighter: mode == "highlighter" };
+        let points = kition_office_core::ink::simplify(&raw, (width / 10.0).clamp(0.05, 1.0));
+        let tool = kition_slide_model::InkTool::parse(&mode).unwrap_or_default();
+        let stroke = kition_slide_model::ink_stroke(tool, color, width, points);
         let id = crate::cmd::ink::push_strokes(self, vec![stroke])?;
         Ok(json!({"ink": id}))
     }
@@ -2013,7 +2013,7 @@ fn hit_shape(st: &crate::DocState, sh: &Shape, x: Xfrm, space: Affine, p: Point,
         ShapeKind::Ink { strokes } => {
             let q = space.inverse() * p;
             for s in strokes {
-                if s.points.iter().any(|(px, py, _)| (Point::new(*px, *py) - q).hypot() <= tol + s.width) {
+                if s.points.iter().any(|[px, py, _]| (Point::new(*px, *py) - q).hypot() <= tol + s.width) {
                     return Some(Hit::Shape { id: sh.id, text: false });
                 }
             }

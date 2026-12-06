@@ -362,9 +362,9 @@ impl Exp<'_> {
         let mut xml = chart::chart_xml(c, self, &mut co);
         // A chart without a kept part is written from the model: the formatting the writer leaves
         // out (axis scales and formats, label positions, series' lines and markers) is patched in.
-        if c.raw.is_none()
+        if c.kept.xml.is_none()
             && let Ok(text) = std::str::from_utf8(&xml)
-            && let Some(formatted) = kition_slide_model::chart_spec::formatted_part(text, c)
+            && let Some(formatted) = kition_slide_model::chart::formatted_part(text, c)
         {
             xml = formatted.into_bytes();
         }
@@ -390,7 +390,7 @@ impl Exp<'_> {
             }
         }
         // Its style and colour style parts, one of each per chart.
-        for r in &c.rels {
+        for r in &c.kept.rels {
             let stem = if r.rel_type.ends_with("/chartStyle") {
                 "style"
             } else if r.rel_type.ends_with("/chartColorStyle") {
