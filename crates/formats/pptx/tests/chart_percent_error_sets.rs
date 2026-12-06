@@ -9,7 +9,11 @@ use kition_slide_engine::render::{Image, RenderOpts, render_slide};
 use kition_slide_model::chart::{BarType, Chart, ChartKind, PlotKind, SeriesExt};
 use kition_slide_model::{Shape, ShapeId, ShapeKind, SlideFile, Xfrm};
 
-/// Three sets along the values, in the part's order.
+/// Three sets along the values, in the part's order. Each one shows on the 100% plot: a
+/// standard-deviation set would not, since its bar is centred on the mean of every series' source
+/// values (about 3.5 here) and reaches one deviation of them (about 1), all above the 0–100% axis,
+/// so it is clipped away (the renderer keeps source-value statistics for every mode but standard
+/// error on a 100% stack, `percent_error_tests::ordinary_stacks_non_stacked_and_other_error_modes_keep_source_statistics`).
 const ERROR_BARS: &str = r#"<c:errBars><c:errDir val="y"/><c:errBarType val="both"/><c:errValType val="fixedVal"/><c:val val="0.05"/></c:errBars><c:errBars><c:errDir val="y"/><c:errBarType val="plus"/><c:errValType val="percentage"/><c:val val="20"/></c:errBars><c:errBars><c:errDir val="y"/><c:errBarType val="minus"/><c:errValType val="fixedVal"/><c:val val="0.3"/></c:errBars>"#;
 
 fn chart(p: &SlideFile) -> &Chart {

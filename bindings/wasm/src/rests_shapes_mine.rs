@@ -662,13 +662,14 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
             let mut fields: Vec<&str> = Vec::new();
             let series_kind = ["chart.parts.kind", "chart.parts.series", "chart.parts.varyColors"];
             match command {
-                "chart.type" => fields.extend(series_kind),
+                // A chart without a stacked line or area plot any more is not `percentStacked`.
+                "chart.type" => fields.extend(series_kind.into_iter().chain(["chart.parts.percentStacked"])),
                 "chart.data" => {
                     if given("categories") {
                         fields.push("chart.parts.categories");
                     }
                     if params.get("series").is_some() {
-                        fields.push("chart.parts.series");
+                        fields.extend(["chart.parts.series", "chart.parts.percentStacked"]);
                     }
                 }
                 _ => {
