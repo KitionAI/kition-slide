@@ -479,8 +479,11 @@ impl Reader<'_> {
         p.embedded_font_list = serde_json::from_value(self.replica.get(root, "embeddedFontList")?).map_err(kdm_err)?;
         p.embedded_font_rels = serde_json::from_value(self.translated(root, "embeddedFontRels", false)?).unwrap_or_default();
         p.kept_parts = serde_json::from_value(self.translated(root, "keptParts", false)?).unwrap_or_default();
-        p.notes_master = serde_json::from_value(self.translated(root, "notesMaster", false)?).map_err(kdm_err)?;
-        p.handout_master = serde_json::from_value(self.translated(root, "handoutMaster", false)?).map_err(kdm_err)?;
+        for (field, master) in [("notesMaster", &mut p.notes_master), ("handoutMaster", &mut p.handout_master)] {
+            let mut v = self.translated(root, field, false)?;
+            crate::look::each_whole_shape(&mut v, &mut crate::look::fingerprint_in);
+            *master = serde_json::from_value(v).map_err(kdm_err)?;
+        }
         p.raw_ext = serde_json::from_value(self.replica.get(root, "rawExt")?).map_err(kdm_err)?;
         Ok(())
     }
@@ -594,11 +597,7 @@ impl Reader<'_> {
             Value::Object(map) => Value::Object(map.clone()),
             _ => Value::Object(Default::default()),
         };
-        if let Some(fingerprint) = v.pointer_mut("/diagram/fingerprint")
-            && let Some(number) = fingerprint.as_str().and_then(|text| u64::from_str_radix(text, 16).ok())
-        {
-            *fingerprint = Value::from(number);
-        }
+        crate::look::fingerprint_in(&mut v);
         if let Some(map) = v.as_object_mut() {
             map.insert("id".into(), Value::from(node.id.0));
             // A slide shape's identity is its key (its tool id); a layout's or master's shape has

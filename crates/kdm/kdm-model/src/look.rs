@@ -96,3 +96,43 @@ fn write_strokes(tx: &mut Tx<'_>, object: &ObjectId, strokes: &[Value]) -> KdmRe
 pub(crate) fn member(tx: &Tx<'_>, object: &ObjectId, key: &str) -> KdmResult<Value> {
     tx.map_get(object, "look", key)
 }
+
+/// A smart graphic's `diagram.fingerprint` in `shape` (its members), a 64-bit digest, as stored:
+/// 16 hexadecimal digits, since a JSON number above 2^53 is not read exactly everywhere (M28).
+pub(crate) fn fingerprint_out(shape: &mut Value) {
+    if let Some(fingerprint) = shape.pointer_mut("/diagram/fingerprint")
+        && let Some(number) = fingerprint.as_u64()
+    {
+        *fingerprint = Value::String(format!("{number:016x}"));
+    }
+}
+
+/// A stored `diagram.fingerprint` in `shape` back to the number the model holds.
+pub(crate) fn fingerprint_in(shape: &mut Value) {
+    if let Some(fingerprint) = shape.pointer_mut("/diagram/fingerprint")
+        && let Some(number) = fingerprint.as_str().and_then(|text| u64::from_str_radix(text, 16).ok())
+    {
+        *fingerprint = Value::from(number);
+    }
+}
+
+/// How deep [`each_whole_shape`] follows groups' children.
+const MAX_GROUP_DEPTH: usize = 64;
+
+/// Calls `f` on every shape of a master written whole (the notes and handout masters): its
+/// `shapes`, each layout's `shapes`, and every group's `children` in them.
+pub(crate) fn each_whole_shape(master: &mut Value, f: &mut dyn FnMut(&mut Value)) {
+    fn shapes(list: Option<&mut Value>, f: &mut dyn FnMut(&mut Value), depth: usize) {
+        if depth > MAX_GROUP_DEPTH {
+            return;
+        }
+        for shape in list.and_then(Value::as_array_mut).into_iter().flatten() {
+            f(shape);
+            shapes(shape.get_mut("children"), f, depth + 1);
+        }
+    }
+    shapes(master.get_mut("shapes"), f, 0);
+    for layout in master.get_mut("layouts").and_then(Value::as_array_mut).into_iter().flatten() {
+        shapes(layout.get_mut("shapes"), f, 0);
+    }
+}

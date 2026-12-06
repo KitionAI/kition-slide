@@ -209,10 +209,17 @@ fn root_fields(p: &SlideFile, ids: &Ids) -> KdmResult<Fields> {
         ("embeddedFontList", value(&p.embedded_font_list)?),
         ("embeddedFontRels", refs_out(value(&p.embedded_font_rels)?, ids, None)),
         ("keptParts", refs_out(value(&p.kept_parts)?, ids, None)),
-        ("notesMaster", refs_out(value(&p.notes_master)?, ids, None)),
-        ("handoutMaster", refs_out(value(&p.handout_master)?, ids, None)),
+        ("notesMaster", whole_master(refs_out(value(&p.notes_master)?, ids, None))),
+        ("handoutMaster", whole_master(refs_out(value(&p.handout_master)?, ids, None))),
         ("rawExt", value(&p.raw_ext)?),
     ])
+}
+
+/// A notes or handout master written whole, its shapes' members stored as a shape's `look` stores
+/// them (a smart graphic's fingerprint as 16 hexadecimal digits).
+fn whole_master(mut master: Value) -> Value {
+    crate::look::each_whole_shape(&mut master, &mut crate::look::fingerprint_out);
+    master
 }
 
 /// Whether every field [`root_fields`] writes is the same (so none needs serializing).
@@ -341,11 +348,7 @@ fn shape_fields(s: &Shape, scope: &ObjectId, ids: &Ids) -> KdmResult<Fields> {
             map.remove(key);
         }
     }
-    if let Some(fingerprint) = props.pointer_mut("/diagram/fingerprint")
-        && let Some(number) = fingerprint.as_u64()
-    {
-        *fingerprint = Value::String(format!("{number:016x}"));
-    }
+    crate::look::fingerprint_out(&mut props);
     // Connector ends are found beside the shape's `kind` (`crate::refs`), which is its register.
     to_objects(&mut props, ids, Some(scope));
     if let Some(map) = props.as_object_mut() {

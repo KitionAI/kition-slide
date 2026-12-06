@@ -757,17 +757,11 @@ fn every_stored_value() -> SlideFile {
     p
 }
 
-/// The `json` fields whose value is an array. `KitModel` M31 lets a field itself say only its
-/// shared `type`, an object's `members` and a map's `entries`, so no field description can say
-/// what these hold; `docs/format.md` describes them.
-const ARRAY_FIELDS: &[&str] = &["SlideFile.embeddedFontRels", "SlideFile.embeddedFonts", "SlideFile.keptParts"];
-
-/// What the conformance check reports of `replica`, and whether it is clean but for
-/// [`ARRAY_FIELDS`].
+/// What the conformance check reports of `replica`, and whether it is clean: the schema describes
+/// every value, every type it names resolves, and the content holds what it describes.
 fn conforms(replica: &kition_kit::kdm::Replica) -> (bool, String) {
     let report = kition_kit::kdm::testing::conformance(replica).unwrap_or_else(|error| panic!("conformance: {error}"));
-    let clean = report.unresolved.is_empty() && report.violations.is_empty() && report.undescribed == ARRAY_FIELDS;
-    (clean, report.to_string())
+    (report.is_clean(), report.to_string())
 }
 
 /// The schema describes every value a deck stores (`KitModel` M31), and a deck using every
@@ -811,6 +805,46 @@ fn a_presentation_using_every_feature_conforms_to_the_schema() {
     assert!(clean, "{report}");
 }
 
+/// A notes master holding a smart graphic, alone and inside a group, and a handout master's layout
+/// holding one, store its fingerprint as a slide's shape does (16 hexadecimal digits, not a number
+/// past 2^53), read back to the same masters, and conform to the schema.
+#[test]
+fn a_notes_master_holding_a_smart_graphic_round_trips_and_conforms() {
+    let mut p = every_stored_value();
+    let smart = p.slides[2].shapes.iter().find(|s| s.name == "Smart graphic").cloned().unwrap_or_else(|| panic!("the smart graphic"));
+    let mut outer = shape(&mut p, "Outer group", 0.0);
+    outer.text = None;
+    outer.kind = ShapeKind::Group { children: vec![smart.clone()], child: Xfrm::new(0.0, 0.0, 200.0, 120.0) };
+    let notes = p.notes_master.as_mut().unwrap_or_else(|| panic!("the notes master"));
+    Arc::make_mut(notes).shapes.extend([smart.clone(), outer]);
+    let handout = p.handout_master.as_mut().unwrap_or_else(|| panic!("the handout master"));
+    Arc::make_mut(handout).layouts[0].shapes.push(smart);
+
+    let stored = content(&p);
+    let root = objects(&stored, "SlideFile").into_iter().map(|(_, o)| o).next().unwrap_or_else(|| panic!("the root"));
+    let digits = json!("fedcba9876543210");
+    let notes = root["notesMaster"]["shapes"].as_array().cloned().unwrap_or_default();
+    let fingerprints: Vec<&Value> = notes
+        .iter()
+        .flat_map(|s| std::iter::once(s).chain(s["children"].as_array().into_iter().flatten()))
+        .filter_map(|s| s.pointer("/diagram/fingerprint"))
+        .collect();
+    assert_eq!(fingerprints, [&digits, &digits], "the notes master's smart graphics: {notes:?}");
+    assert_eq!(
+        root["handoutMaster"]["layouts"][0]["shapes"].as_array().and_then(|s| s.last()).and_then(|s| s.pointer("/diagram/fingerprint")),
+        Some(&digits)
+    );
+
+    let bytes = kslide::encode(&p).unwrap_or_else(|error| panic!("save: {error}"));
+    let q = kslide::decode(&bytes).unwrap_or_else(|error| panic!("load: {error}"));
+    let (before, after) = (common::canonical(&p), common::canonical(&q));
+    assert_eq!(after["notesMaster"], before["notesMaster"], "the notes master reads back");
+    assert_eq!(after["handoutMaster"], before["handoutMaster"], "the handout master reads back");
+    let replica = kslide::open(&bytes, common::actor(5)).unwrap_or_else(|error| panic!("open: {error}"));
+    let (clean, report) = conforms(&replica);
+    assert!(clean, "{report}");
+}
+
 /// Every committed `.kslide` (the conformance decks, the sample and the agent cases' inputs)
 /// conforms to the schema.
 #[test]
@@ -839,7 +873,8 @@ fn every_committed_deck_conforms_to_the_schema() {
 
 /// The text's run marks are kition-office-core's shared marks, each declared as
 /// `RunMark::complete_definition` says, so a mark's value is described as doc and sheet describe
-/// it; and a chart's `parts` entries are the members of the shared `office.Chart`.
+/// it; and a chart's `parts` entries are the members of the shared `office.Chart` and nothing else,
+/// so the parts a chart stores, read as one object, are a value of it.
 #[test]
 fn the_schema_declares_the_shared_marks_and_chart_members() {
     let schema: Value = serde_json::from_str(include_str!("../model/schema.json")).unwrap_or_else(|error| panic!("{error}"));
@@ -849,8 +884,18 @@ fn the_schema_declares_the_shared_marks_and_chart_members() {
     }
     use kition_kit::session::KitModel;
     let shared = kition_kit::kdm::conformance::SharedTypes::published().unwrap_or_else(|error| panic!("{error}"));
-    let chart = shared.get("office.Chart").unwrap_or_else(|| panic!("office.Chart"));
     let model = kdm_model::SlideModel::schema();
     let parts = model.field("Chart", "parts").unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(parts.members, chart.members, "Chart.parts lists office.Chart's members");
+    assert_eq!(parts.entries_type.as_deref(), Some("office.Chart"), "Chart.parts' entries are office.Chart's members");
+    assert!(parts.entries.is_empty() && parts.prefixes.is_empty() && parts.members.is_empty(), "and no keys of the kit's own: {parts:?}");
+    // The parts every chart of a deck using every feature stores (a column chart, a 100% stacked
+    // area with several sets of error bars) are a value of office.Chart, member by member.
+    let chart = kition_kit::kdm::NumberLimits { value_type: Some("office.Chart".into()), ..Default::default() };
+    let stored = content(&every_stored_value());
+    let charts = objects(&stored, "Chart");
+    assert!(charts.len() >= 2, "the deck's charts");
+    for (key, object) in charts {
+        assert!(object["parts"].get("kind").is_some(), "chart {key} stores its parts: {object}");
+        assert_eq!(shared.check(&chart, &object["parts"]), [], "chart {key}: {}", object["parts"]);
+    }
 }

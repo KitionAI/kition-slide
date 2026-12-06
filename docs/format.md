@@ -109,14 +109,14 @@ it, so a file's runs stay apart; and `anchor`, `{ "splitTo": "<paragraph>" }` (w
 someone else meanwhile stays next to the text it was typed beside. A line break without text of its
 own is one U+000B.
 
-Three members of the slide file are lists, which a schema description cannot say (see "Not yet
-described"):
+The slide file's embedded fonts and kept package parts are lists (`SlideFile.embeddedFonts`,
+`SlideFile.keptParts`, described under "Definitions" and the object types below):
 
-| Field | Holds |
-| --- | --- |
-| `SlideFile.embeddedFonts` | the embedded fonts: `[{ "name": "<family>", "media": "<Media object id>" }]` |
-| `SlideFile.embeddedFontRels` | the font parts the kept font list names: `[office.Picture.KeptRel]` |
-| `SlideFile.keptParts` | the package parts Kition does not model: `[{ "name": "customXml/item1.xml", "contentType": "application/xml", "media": "<Media object id>", "from": "package", "relType": "…", "rels": "<the part's relationships part>" }]`; `from` is `package`, `presentation`, or empty when only another kept part names it |
+```json
+"embeddedFonts": [{ "name": "Test Sans", "media": "<Media object id>" }]
+"keptParts": [{ "name": "customXml/item1.xml", "contentType": "application/xml", "media": "<Media object id>",
+                "from": "package", "relType": "…", "rels": "<the part's relationships part>" }]
+```
 
 A reference to a media item, a shape or a slide inside a value is the object id it names; one that
 named no object when it was written (a file's dangling reference) is kept as the number it was.
@@ -195,39 +195,20 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `customShows` | list | `CustomShow` |  |
 | `defaultTextStyle` | json | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) | optional |
 | `embeddedFontList` | string |  | optional, read-only |
-| `embeddedFontRels` | json | **not described** | optional, read-only |
-| `embeddedFonts` | json | **not described** | optional |
-| `handoutMaster` | json | members `id`, `name`, `theme`, `shapes`, `background`, `titleStyle`, `bodyStyle`, `otherStyle` and 6 more | optional |
+| `embeddedFontRels` | json | array of [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel) | optional, read-only, The font parts the kept embedded font list (`embeddedFontList`) names, by relationship id. |
+| `embeddedFonts` | json | array of object: `name`, `media` | optional, The fonts embedded in the file, in order; left out: none. |
+| `handoutMaster` | json | [`WholeMaster`](#wholemaster) | optional, The handout master, written whole. |
 | `headerFooter` | json | members `date`, `slideNumber`, `footer`, `header`, `footerText`, `dateText`, `dateFormat`, `hideOnTitle` | optional |
-| `keptParts` | json | **not described** | optional, read-only |
+| `keptParts` | json | array of [`KeptPart`](#keptpart) | optional, read-only, The package parts Kition does not model. |
 | `masters` | list | `Master` |  |
 | `media` | list | `Media` |  |
-| `notesMaster` | json | members `id`, `name`, `theme`, `shapes`, `background`, `titleStyle`, `bodyStyle`, `otherStyle` and 6 more | optional |
+| `notesMaster` | json | [`WholeMaster`](#wholemaster) | optional, The notes master, written whole. |
 | `properties` | json | [`office.DocProps`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officedocprops) | optional |
 | `props` | json | members `slideSize`, `notesSize`, `firstSlideNumber`, `tags`, `fontFaces`, `presProps`, `customProps` | optional |
 | `rawExt` | string |  | optional, read-only |
 | `sections` | list | `Section` |  |
 | `show` | json | members `showType`, `loopUntilEsc`, `withoutNarration`, `withoutAnimation`, `useTimings`, `range`, `customShow`, `penColor` and 2 more | optional |
 | `slides` | list | `Slide` |  |
-
-`SlideFile.handoutMaster` members:
-
-| Member | Value | Unit | Default | Meaning |
-| --- | --- | --- | --- | --- |
-| `id` | integer |  | required |  |
-| `name` | string |  | required |  |
-| `theme` | [`office.Theme`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetheme) |  | required |  |
-| `shapes` | array of object: `id`, `identity`, `name`, `xfrm`, `kind`, `geom`, `ph`, `fill` and 32 more |  | required |  |
-| `background` | object tagged by `kind`: `fill`, `ref` |  |  | A background: a fill, or a reference to one of the theme's background styles. |
-| `titleStyle` | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) |  | required |  |
-| `bodyStyle` | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) |  | required |  |
-| `otherStyle` | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) |  | required |  |
-| `layouts` | array of object: `id`, `identity`, `shapes`, `name`, `kind`, `background`, `showMasterShapes`, `preserve` and 4 more |  | required |  |
-| `colorMap` | [`office.ColorMap`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolormap) |  |  | Left out: the default map. |
-| `preserve` | boolean |  | required |  |
-| `tags` | array of array of object: `name`, `value` |  |  | Customer data tag lists, each a list of name and value pairs in order, kept for the add-ins that wrote them. |
-| `rawExt` | string |  |  | The master's extension XML as read from a .pptx, written back unchanged. |
-| `hf` | string |  |  | The master's header and footer switches (`p:hf`) as read from a .pptx, written back unchanged. |
 
 `SlideFile.headerFooter` members:
 
@@ -242,25 +223,6 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `dateFormat` | string |  | required | The format of an updated date, `datetime1` to `datetime13`. |
 | `hideOnTitle` | boolean |  | required | Not shown on title slides. |
 
-`SlideFile.notesMaster` members:
-
-| Member | Value | Unit | Default | Meaning |
-| --- | --- | --- | --- | --- |
-| `id` | integer |  | required |  |
-| `name` | string |  | required |  |
-| `theme` | [`office.Theme`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetheme) |  | required |  |
-| `shapes` | array of object: `id`, `identity`, `name`, `xfrm`, `kind`, `geom`, `ph`, `fill` and 32 more |  | required |  |
-| `background` | object tagged by `kind`: `fill`, `ref` |  |  | A background: a fill, or a reference to one of the theme's background styles. |
-| `titleStyle` | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) |  | required |  |
-| `bodyStyle` | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) |  | required |  |
-| `otherStyle` | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) |  | required |  |
-| `layouts` | array of object: `id`, `identity`, `shapes`, `name`, `kind`, `background`, `showMasterShapes`, `preserve` and 4 more |  | required |  |
-| `colorMap` | [`office.ColorMap`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolormap) |  |  | Left out: the default map. |
-| `preserve` | boolean |  | required |  |
-| `tags` | array of array of object: `name`, `value` |  |  | Customer data tag lists, each a list of name and value pairs in order, kept for the add-ins that wrote them. |
-| `rawExt` | string |  |  | The master's extension XML as read from a .pptx, written back unchanged. |
-| `hf` | string |  |  | The master's header and footer switches (`p:hf`) as read from a .pptx, written back unchanged. |
-
 `SlideFile.props` members:
 
 | Member | Value | Unit | Default | Meaning |
@@ -268,7 +230,7 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `slideSize` | object: `width`, `height` |  | required | The slide size. |
 | `notesSize` | object: `width`, `height` |  | required | The notes page size. |
 | `firstSlideNumber` | integer (≥ 0, ≤ 4294967295, multiple of 1) |  | required | The number of the first slide. |
-| `tags` | array of array of object: `name`, `value` |  |  | Customer data tag lists, each a list of name and value pairs in order, kept for the add-ins that wrote them. |
+| `tags` | [`Tags`](#tags) |  |  |  |
 | `fontFaces` | array of object: `slot`, `typeface`, `panose`, `charset`, `pitchFamily` |  |  | The face attributes (PANOSE number, character set, pitch and family) the file gave each typeface it names, so a saved file names the same faces. |
 | `presProps` | string |  |  | The presentation properties other than the show settings (`p:presentationPr`) as read from a .pptx, written back unchanged. |
 | `customProps` | string |  |  | The custom document properties part (`docProps/custom.xml`) as read from a .pptx, written back unchanged. |
@@ -316,7 +278,7 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `presetId` | integer |  |  |  |
 | `presetSubtype` | integer |  |  |  |
 | `after` | string |  |  | What happens after the animation. |
-| `sound` | string, or integer |  |  | The `Media` object of the sound, by its object id. |
+| `sound` | [`ObjectRef`](#objectref) |  |  | The `Media` object of the sound, by its object id. |
 | `smoothStart` | number | fraction | required |  |
 | `smoothEnd` | number | fraction | required |  |
 | `bounceEnd` | number | fraction | required |  |
@@ -326,61 +288,7 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `parts` | map | members `axes`, `blanksAs`, `bubbleScale`, `byRows`, `categories`, `categoryFormat`, `chartArea`, `colorScheme` and 41 more |  |
-
-`Chart.parts` entries:
-
-| Member | Value | Unit | Default | Meaning |
-| --- | --- | --- | --- | --- |
-| `axes` | array of [`office.Chart.Axis`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartaxis) |  |  | Every axis, in full, when the file gives them. |
-| `blanksAs` | string |  |  | How missing points are drawn: `gap`, `span` or `zero`. |
-| `bubbleScale` | number | fraction |  |  |
-| `byRows` | boolean |  | `false` | Its series are the source's rows. |
-| `categories` | array of string |  | `[]` | The categories of a chart with inline data; always written. |
-| `categoryFormat` | string |  |  | The number format of numeric categories. |
-| `chartArea` | [`office.Chart.Area`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartarea) |  |  |  |
-| `colorScheme` | [`office.Theme.ColorScheme`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officethemecolorscheme) |  |  | The colours a theme override gives the chart. |
-| `dataLabelPosition` | one of `bestFit`, `b`, `ctr`, `inBase`, `inEnd`, `l`, `outEnd`, `r`, `t` |  |  |  |
-| `dataLabels` | boolean |  | `false` | The data labels show the values; always written. |
-| `dataTable` | [`office.Chart.DataTable`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartdatatable) |  |  |  |
-| `dropLines` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  |  |
-| `firstSliceAngle` | number | degrees | `0` | Where a pie starts. |
-| `gapWidth` | number | fraction |  | The gap between bars, a fraction of a bar's width. |
-| `gridlines` | boolean |  | `false` | The value axis has major gridlines; always written. |
-| `hiLowLines` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  |  |
-| `holeSize` | number | fraction |  | A doughnut's hole. |
-| `kept` | [`office.Chart.Kept`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartkept) |  |  | The chart part as read; an editor or an agent never reads it. |
-| `kind` | [`office.Chart.Kind`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartkind) |  | `"column"` | The chart's type; always written. |
-| `labels` | [`office.Chart.LabelFormat`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartlabelformat) |  |  |  |
-| `legend` | one of `top`, `bottom`, `left`, `right`, `topRight` |  |  | Where the legend is; left out: no legend. |
-| `legendDeleted` | array of integer (≥ 0) |  |  | Legend entries deleted, by index. |
-| `legendFormat` | [`office.Chart.ElementFormat`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartelementformat) |  |  |  |
-| `ofPie` | string |  |  | `pie` or `bar`: a pie of a pie or a bar of a pie. |
-| `overlap` | number | fraction |  | Bar overlap, a fraction of a bar's width. |
-| `palette` | string |  |  | The colour palette (`colorful1`). |
-| `percentStacked` | boolean |  | `false` | Its stacked line and stacked area plots are stacked to 100%. |
-| `plotArea` | [`office.Chart.Area`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartarea) |  |  |  |
-| `radarStyle` | string |  |  | `standard`, `marker` or `filled`. |
-| `roundedCorners` | boolean |  | `false` | The chart area has rounded corners. |
-| `scatterStyle` | string |  |  | `marker`, `lineMarker`, `line`, `smooth`, `smoothMarker` or `none`. |
-| `secondPieSize` | number | fraction |  |  |
-| `series` | array of [`office.Chart.Series`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartseries) |  | `[]` | The series, in order; always written. |
-| `seriesLines` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  |  |
-| `source` | [`office.Chart.CellRef`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartcellref) |  |  | The range a chart made from cells came from. |
-| `splitPos` | number |  |  |  |
-| `splitType` | string |  |  | `auto`, `cust`, `percent`, `pos` or `val`. |
-| `style` | integer (≥ 0, ≤ 4294967295) |  |  | The chart style, 1 to 48. |
-| `text` | [`office.Chart.Text`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecharttext) |  |  | Every text's defaults. |
-| `threeD` | boolean |  | `false` | Drawn in 3-D. |
-| `title` | string |  |  | The title's text. |
-| `titleFormat` | [`office.Chart.ElementFormat`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartelementformat) |  |  |  |
-| `upDownBars` | [`office.Chart.UpDownBars`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartupdownbars) |  |  |  |
-| `varyColors` | boolean |  | `false` | Each point of a one-series chart takes its own colour. |
-| `view3d` | [`office.Chart.View3d`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartview3d) |  |  |  |
-| `xAxis` | [`office.Chart.AxisScale`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartaxisscale) |  |  |  |
-| `xTitle` | string |  |  | The category axis title. |
-| `yAxis` | [`office.Chart.AxisScale`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartaxisscale) |  |  |  |
-| `yTitle` | string |  |  | The value axis title. |
+| `parts` | map | entries are the members of [`office.Chart`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechart) | The chart, one entry per member of the shared chart. |
 
 ### `Col`
 
@@ -446,12 +354,12 @@ tool id `layout:` + `identity`.
 | --- | --- | --- | --- | --- |
 | `name` | string |  | required |  |
 | `kind` | one of `title`, `titleAndContent`, `sectionHeader`, `twoContent`, `comparison`, `titleOnly`, `blank`, `contentWithCaption`, `pictureWithCaption`, `titleAndVerticalText`, `verticalTitleAndText`, `custom` |  | required | The layout's type. |
-| `background` | object tagged by `kind`: `fill`, `ref` |  |  | A background: a fill, or a reference to one of the theme's background styles. |
+| `background` | [`Background`](#background) |  |  |  |
 | `showMasterShapes` | boolean |  | required | The master's shapes show on it. |
 | `preserve` | boolean |  | required | Kept in the file when no slide uses it. |
 | `userDrawn` | boolean |  | `false` | Drawn by a person rather than generated. |
 | `rawExt` | string |  |  | The layout's extension XML as read from a .pptx, written back unchanged. |
-| `tags` | array of array of object: `name`, `value` |  |  | Customer data tag lists, each a list of name and value pairs in order, kept for the add-ins that wrote them. |
+| `tags` | [`Tags`](#tags) |  |  |  |
 | `hf` | string |  |  | The layout's header and footer switches (`p:hf`) as read from a .pptx, written back unchanged. |
 
 ### `Master`
@@ -479,9 +387,9 @@ tool id `layout:` + `identity`.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `name` | string |  | required |  |
-| `background` | object tagged by `kind`: `fill`, `ref` |  |  | A background: a fill, or a reference to one of the theme's background styles. |
+| `background` | [`Background`](#background) |  |  |  |
 | `preserve` | boolean |  | required | Kept in the file when no slide uses it. |
-| `tags` | array of array of object: `name`, `value` |  |  | Customer data tag lists, each a list of name and value pairs in order, kept for the add-ins that wrote them. |
+| `tags` | [`Tags`](#tags) |  |  |  |
 | `hf` | string |  |  | The master's header and footer switches (`p:hf`) as read from a .pptx, written back unchanged. |
 
 ### `Media`
@@ -582,7 +490,7 @@ tool id `shape:` + `key`.
 | `identity` | string |  | optional, read-only |
 | `key` | string |  | optional, read-only |
 | `kind` | enum | one of `shape`, `textBox`, `picture`, `group`, `connector`, `table`, `chart`, `media`, `ink`, `opaque` | optional |
-| `look` | map | entries `geom`, `ph`, `fill`, `line`, `effects`, `style`, `hidden`, `locked` and 21 more |  |
+| `look` | map | entries `geom`, `ph`, `fill`, `line`, `effects`, `style`, `hidden`, `locked` and 20 more; entries `stroke:…` |  |
 | `media` | ref | `Media` | optional |
 | `name` | string |  |  |
 | `table` | ref | `Table` | optional, owns |
@@ -600,7 +508,7 @@ tool id `shape:` + `key`.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `geom` | [`office.Geom`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom) |  | required | Its outline. |
-| `ph` | object: `kind`, `idx`, `vertical`, `size`, `hasCustomPrompt` |  |  | The placeholder the shape is: it inherits its frame and formatting from the layout and master. |
+| `ph` | [`Placeholder`](#placeholder) |  |  |  |
 | `fill` | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) |  |  | Left out: inherited. |
 | `line` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | Left out: inherited. |
 | `effects` | [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects) |  |  | Left out: inherited. |
@@ -613,21 +521,21 @@ tool id `shape:` + `key`.
 | `decorative` | boolean |  | `false` | Decorative: it needs no alternative text. |
 | `click` | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) |  |  | What a click on the shape does in a slide show. |
 | `hover` | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) |  |  | What hovering over the shape does in a slide show. |
-| `tags` | array of array of object: `name`, `value` |  |  | Customer data tag lists, each a list of name and value pairs in order, kept for the add-ins that wrote them. |
+| `tags` | [`Tags`](#tags) |  |  |  |
 | `rawExt` | string |  |  | The shape's extension XML as read from a .pptx, written back unchanged. |
-| `diagram` | object: `frame`, `parts`, `drawing`, `drawingRef`, `fingerprint` |  |  | The smart graphic a group was read from, kept as read. |
+| `diagram` | [`SmartGraphic`](#smartgraphic) |  |  |  |
 | `prompts` | object of string |  |  | A smart graphic node's prompt texts, by paragraph index (`"0"`), shown in its empty paragraphs. |
 | `picture` | [`office.Picture`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicture) |  |  | A picture's fill. |
 | `child` | [`office.Xfrm`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officexfrm) |  |  | A group's child space. |
-| `start` | object: `shape`, `site` |  |  | Where a connector starts. |
-| `end` | object: `shape`, `site` |  |  | Where a connector ends. |
-| `clip` | object: `media`, `video`, `poster`, `trimStartMs`, `trimEndMs`, `fadeInMs`, `fadeOutMs`, `volume` and 10 more |  |  | An audio or video clip. |
+| `start` | [`Connection`](#connection) |  |  | Where a connector starts. |
+| `end` | [`Connection`](#connection) |  |  | Where a connector ends. |
+| `clip` | [`MediaClip`](#mediaclip) |  |  |  |
 | `xml` | string |  |  | An object Kition does not model, its XML as read. |
-| `preview` | string, or integer |  |  | The `Media` object of an opaque object's preview picture, by its object id. |
+| `preview` | [`ObjectRef`](#objectref) |  |  | The `Media` object of an opaque object's preview picture, by its object id. |
 | `previewAdjust` | [`office.PictureAdjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust) |  |  | Corrections of the preview picture. |
 | `label` | string |  |  | What an opaque object is, as the editor names it. |
 | `rels` | array of [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel) |  |  | The relationships an opaque object's XML names. |
-| `*` |  |  | required | An ink layer's strokes are entries `stroke:<digest>:<n>`, each `{ "n": <order>, "stroke": <office.InkStroke> }`. |
+| `stroke:…` | object: `n`, `stroke` |  | required | An ink layer's stroke, keyed `stroke:<digest>:<n>` (16 hexadecimal digits of its content's digest, then the number of the copy), so strokes two people draw on one slide both stay. |
 
 `Shape.xfrm` members:
 
@@ -645,7 +553,7 @@ tool id `slide:` + `slideId`.
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
 | `animations` | list | `Animation` |  |
-| `background` | json | members `kind`, `fill`, `idx`, `color` | optional |
+| `background` | json | [`Background`](#background) | optional, The slide's own background; left out: its layout's. |
 | `layout` | ref | `Layout` | optional |
 | `notesBody` | ref | `TextBody` | optional, owns |
 | `props` | json | members `name`, `hidden`, `showMasterShapes`, `tags`, `timing`, `notesPage`, `fileId` | optional |
@@ -654,15 +562,6 @@ tool id `slide:` + `slideId`.
 | `slideId` | integer |  | optional, read-only, ≥ 256, ≤ 2147483647 |
 | `transition` | json | members `kind`, `option`, `durationMs`, `advanceOnClick`, `advanceAfterMs`, `sound`, `raw` | optional |
 
-`Slide.background` members:
-
-| Member | Value | Unit | Default | Meaning |
-| --- | --- | --- | --- | --- |
-| `kind` | one of `fill`, `ref` |  | required | A fill, or a reference to one of the theme's background styles. |
-| `fill` | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) |  |  | With `fill`. |
-| `idx` | integer |  |  | With `ref`: the theme background style, 1001 to 1003. |
-| `color` | [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor) |  |  | With `ref`: the colour the style is drawn with. |
-
 `Slide.props` members:
 
 | Member | Value | Unit | Default | Meaning |
@@ -670,7 +569,7 @@ tool id `slide:` + `slideId`.
 | `name` | string |  | required |  |
 | `hidden` | boolean |  | required | Skipped in a slide show. |
 | `showMasterShapes` | boolean |  | required | The layout's and master's shapes show on it. |
-| `tags` | array of array of object: `name`, `value` |  |  | Customer data tag lists, each a list of name and value pairs in order, kept for the add-ins that wrote them. |
+| `tags` | [`Tags`](#tags) |  |  |  |
 | `timing` | object: `xml`, `targets`, `digest` |  |  | The timing tree as read, written back while the animations are unchanged. |
 | `notesPage` | string |  |  | The notes page while the notes are empty as read from a .pptx, written back unchanged. |
 | `fileId` | integer (≥ 256, ≤ 2147483647, multiple of 1) |  |  | The slide's id in its file. |
@@ -684,7 +583,7 @@ tool id `slide:` + `slideId`.
 | `durationMs` | integer (≥ 0, ≤ 4294967295, multiple of 1) | milliseconds | required |  |
 | `advanceOnClick` | boolean |  | required |  |
 | `advanceAfterMs` | integer | milliseconds |  | Advances after this time. |
-| `sound` | string, or integer |  |  | The `Media` object of the sound, by its object id. |
+| `sound` | [`ObjectRef`](#objectref) |  |  | The `Media` object of the sound, by its object id. |
 | `raw` | string |  |  | Transition XML Kition does not model as read from a .pptx, written back unchanged. |
 
 ### `Table`
@@ -728,25 +627,178 @@ tool id `slide:` + `slideId`.
 | `autofitSaved` | boolean |  |  | The shrink result (`fontScale`, `lineReduction`) is a saved layout result, valid until the text or the box is edited. |
 | `autofitInput` | string |  |  | A digest of the layout inputs a shrink result was computed from; left out for one read from a file. |
 
+## Definitions
+
+The value shapes the schema defines once and names by `type` (KitModel M31):
+
+### `Background`
+
+A background: a fill, or a reference to one of the theme's background styles.
+
+Value: object tagged by `kind`: `fill`, `ref`.
+
+Told apart by `kind`:
+
+- `fill`: `fill`: [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill)
+- `ref`: `idx`: integer; `color`: [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor)
+
+### `Connection`
+
+A connector end glued to a shape.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `shape` | [`ObjectRef`](#objectref) |  | required | The shape the end is glued to, by its object id. |
+| `site` | integer |  | required | The shape's connection site, by index. |
+
+### `KeptPart`
+
+A package part Kition does not model (custom XML, a macro project, an add-in's part), kept as read and written back byte for byte.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `name` | string |  | required | The part's name in the package (`customXml/item1.xml`). |
+| `contentType` | string |  | required |  |
+| `media` | [`ObjectRef`](#objectref) |  | required | The `Media` object of the part's bytes, by its object id. |
+| `from` | string |  | required | What names it: `package` (the package's own relationships), `presentation`, or empty when only another kept part names it. |
+| `relType` | string |  |  | The type of the relationship `from` names it by. |
+| `rels` | string |  |  | The part's own relationships part (`_rels/<name>.rels`), as read. |
+
+### `MediaClip`
+
+An audio or video clip.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `media` | [`ObjectRef`](#objectref) |  | required | The `Media` object of the clip, by its object id. |
+| `video` | boolean |  | required | A video (else a sound). |
+| `poster` | [`ObjectRef`](#objectref) |  |  | The `Media` object of the poster frame picture, by its object id. |
+| `trimStartMs` | integer | milliseconds | required |  |
+| `trimEndMs` | integer | milliseconds | required |  |
+| `fadeInMs` | integer | milliseconds | required |  |
+| `fadeOutMs` | integer | milliseconds | required |  |
+| `volume` | number | fraction | required | 0 to 1. |
+| `autoplay` | boolean |  | required |  |
+| `loopPlay` | boolean |  | required | Plays again until stopped. |
+| `rewind` | boolean |  | required | Goes back to the start when it ends. |
+| `playAcrossSlides` | boolean |  | required |  |
+| `hideWhileNotPlaying` | boolean |  | required |  |
+| `fullScreen` | boolean |  | required |  |
+| `bookmarks` | array of object: `name`, `timeMs` |  |  | Named points in the clip. |
+| `durationMs` | integer | milliseconds | required | The clip's length as probed; 0: not known. |
+| `width` | integer | pixels | required | The video's width in pixels as probed; 0: not known. |
+| `height` | integer | pixels | required | The video's height in pixels as probed; 0: not known. |
+
+### `ObjectRef`
+
+An object's id; an id that named no object when it was written (a file's dangling reference) is kept as the number it was.
+
+Value: string, or integer.
+
+### `Placeholder`
+
+The placeholder the shape is: it inherits its frame and formatting from the layout and master.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `kind` | one of `title`, `ctrTitle`, `subTitle`, `body`, `obj`, `chart`, `table`, `clipArt`, `diagram`, `media`, `picture`, `date` and 4 more |  | required | What the placeholder holds. |
+| `idx` | integer |  | required | Its index, matched against the layout's and master's placeholders. |
+| `vertical` | boolean |  | required | Its text runs vertically. |
+| `size` | string |  |  | `quarter`, `half` or `full`. |
+| `hasCustomPrompt` | boolean |  | required | It has a prompt text of its own. |
+
+### `SmartGraphic`
+
+The smart graphic a group was read from, kept as read.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `frame` | string |  | required | The graphic frame XML, naming `parts` by relationship id. |
+| `parts` | array of [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel) |  | required | The data, layout, quick style and colours parts. |
+| `drawing` | [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel) |  |  | The drawing part, the diagram's shapes as last laid out. |
+| `drawingRef` | string |  | required | The relationship id the data part names the drawing by. |
+| `fingerprint` | string |  | required | A digest of the group's shapes as read, 16 hexadecimal digits: while the shapes still digest the same, the diagram is written back in place of the group. |
+
+### `Tags`
+
+Customer data tag lists, each a list of name and value pairs in order, kept for the add-ins that wrote them.
+
+Value: array of array of object: `name`, `value`.
+
+### `WholeMaster`
+
+A notes or handout master, written whole: its theme, shapes, text styles and layouts in one value.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `id` | integer |  | required |  |
+| `name` | string |  | required |  |
+| `theme` | [`office.Theme`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetheme) |  | required |  |
+| `shapes` | array of [`WholeShape`](#wholeshape) |  | required |  |
+| `background` | [`Background`](#background) |  |  |  |
+| `titleStyle` | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) |  | required |  |
+| `bodyStyle` | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) |  | required |  |
+| `otherStyle` | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) |  | required |  |
+| `layouts` | array of object: `id`, `identity`, `shapes`, `name`, `kind`, `background`, `showMasterShapes`, `preserve` and 4 more |  | required |  |
+| `colorMap` | [`office.ColorMap`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolormap) |  |  | Left out: the default map. |
+| `preserve` | boolean |  | required |  |
+| `tags` | [`Tags`](#tags) |  |  |  |
+| `rawExt` | string |  |  | The master's extension XML as read from a .pptx, written back unchanged. |
+| `hf` | string |  |  | The master's header and footer switches (`p:hf`) as read from a .pptx, written back unchanged. |
+
+### `WholeShape`
+
+A shape of a notes or handout master, written whole: its frame, kind and text beside the members a slide shape keeps in its `look`.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `id` | integer |  | required | Its id in the master. |
+| `identity` | string |  |  | Its persistent id. |
+| `name` | string |  | required |  |
+| `xfrm` | [`office.Xfrm`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officexfrm) |  |  | Left out: a placeholder takes its frame from the master. |
+| `kind` | one of `shape`, `textBox`, `picture`, `group`, `connector`, `table`, `chart`, `media`, `ink`, `opaque` |  | required |  |
+| `geom` | [`office.Geom`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom) |  | required | Its outline. |
+| `ph` | [`Placeholder`](#placeholder) |  |  |  |
+| `fill` | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) |  |  | Left out: inherited. |
+| `line` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | Left out: inherited. |
+| `effects` | [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects) |  |  | Left out: inherited. |
+| `style` | [`office.ShapeStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeshapestyle) |  |  |  |
+| `hidden` | boolean |  | `false` |  |
+| `locked` | boolean |  | `false` |  |
+| `textBox` | boolean |  | `false` | Read as a text box though it is not a plain shape. |
+| `descr` | string |  | `""` | Its alternative text. |
+| `title` | string |  | `""` | Its alternative text's title. |
+| `decorative` | boolean |  | `false` | Decorative: it needs no alternative text. |
+| `click` | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) |  |  | What a click on the shape does in a slide show. |
+| `hover` | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) |  |  | What hovering over the shape does in a slide show. |
+| `tags` | [`Tags`](#tags) |  |  |  |
+| `rawExt` | string |  |  | The shape's extension XML as read from a .pptx, written back unchanged. |
+| `diagram` | [`SmartGraphic`](#smartgraphic) |  |  |  |
+| `prompts` | object of string |  |  | A smart graphic node's prompt texts, by paragraph index (`"0"`), shown in its empty paragraphs. |
+| `picture` | [`office.Picture`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicture) |  |  | A picture's fill. |
+| `child` | [`office.Xfrm`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officexfrm) |  |  | A group's child space. |
+| `start` | [`Connection`](#connection) |  |  | Where a connector starts. |
+| `end` | [`Connection`](#connection) |  |  | Where a connector ends. |
+| `clip` | [`MediaClip`](#mediaclip) |  |  |  |
+| `xml` | string |  |  | An object Kition does not model, its XML as read. |
+| `preview` | [`ObjectRef`](#objectref) |  |  | The `Media` object of an opaque object's preview picture, by its object id. |
+| `previewAdjust` | [`office.PictureAdjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust) |  |  | Corrections of the preview picture. |
+| `label` | string |  |  | What an opaque object is, as the editor names it. |
+| `rels` | array of [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel) |  |  | The relationships an opaque object's XML names. |
+| `text` | [`office.TextBody`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbody) |  |  |  |
+| `autofitSaved` | boolean |  |  | The shrink result in its text body is a saved layout result. |
+| `autofitInput` | string |  |  | A digest of the layout inputs its shrink result was computed from. |
+| `children` | array of [`WholeShape`](#wholeshape) |  |  | A group's shapes, each in this same form. |
+| `table` | object: `cols`, `colIds`, `rows`, `style`, `firstRow`, `firstCol`, `lastRow`, `lastCol` and 2 more |  |  | A table. |
+| `chart` | [`office.Chart`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechart) |  |  |  |
+| `strokes` | array of [`office.InkStroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeinkstroke) |  |  | An ink layer's strokes. |
+
 ## Shared types
 
 The shared types this format stores, defined in kition-sdk:
 
 - [`kdm.CommentAnchor`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcommentanchor)
 - [`office.Chart`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechart)
-- [`office.Chart.Area`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartarea)
-- [`office.Chart.Axis`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartaxis)
-- [`office.Chart.AxisScale`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartaxisscale)
-- [`office.Chart.CellRef`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartcellref)
-- [`office.Chart.DataTable`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartdatatable)
-- [`office.Chart.ElementFormat`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartelementformat)
-- [`office.Chart.Kept`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartkept)
-- [`office.Chart.Kind`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartkind)
-- [`office.Chart.LabelFormat`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartlabelformat)
-- [`office.Chart.Series`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartseries)
-- [`office.Chart.Text`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecharttext)
-- [`office.Chart.UpDownBars`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartupdownbars)
-- [`office.Chart.View3d`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartview3d)
 - [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor)
 - [`office.ColorMap`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolormap)
 - [`office.DocProps`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officedocprops)
@@ -765,16 +817,11 @@ The shared types this format stores, defined in kition-sdk:
 - [`office.TextBody`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbody)
 - [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle)
 - [`office.Theme`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetheme)
-- [`office.Theme.ColorScheme`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officethemecolorscheme)
 - [`office.Xfrm`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officexfrm)
 
 ## Not yet described
 
-The schema does not yet describe 3 values (KitModel M31); their shape is the kit's code:
-
-- `SlideFile.embeddedFontRels`
-- `SlideFile.embeddedFonts`
-- `SlideFile.keptParts`
+The schema describes every value.
 
 <!-- kition-format:end -->
 
