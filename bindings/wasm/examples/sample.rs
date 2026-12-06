@@ -18,7 +18,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     run("text.insert", json!({ "text": "Northern Lights" }));
     run("text.exit", json!({}));
     run("slide.new", json!({ "layout": "titleOnly" }));
-    let shapes = [("rect", "Solar wind", "#F26B1D"), ("rect", "Magnetosphere", "#2E6FD8"), ("rect", "Particles collide", "#8A56D8"), ("star5", "Light!", "#2E9E6B")];
+    let shapes = [
+        ("rect", "Solar wind", "#F26B1D"),
+        ("rect", "Magnetosphere", "#2E6FD8"),
+        ("rect", "Particles collide", "#8A56D8"),
+        ("star5", "Light!", "#2E9E6B"),
+    ];
     for (index, (preset, text, color)) in shapes.into_iter().enumerate() {
         run("shape.insert", json!({ "preset": preset, "rect": [60 + index * 220, 220, 190, 120], "text": text }));
         run("shape.fill", json!({ "color": color }));

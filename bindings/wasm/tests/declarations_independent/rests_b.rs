@@ -614,12 +614,7 @@ pub const ROWS: &[Rest] = &[
     r("shape.line", r##"{"ids": ["$Line"], "head": "oval", "tail": "none"}"##, "", &[("$Line", "look.line", "-")]),
     // shape.effects: edit_shapes on each target (a group's members); edits the effects from their
     // current value; reset clears them.
-    r(
-        "shape.effects",
-        r##"{"ids": ["$Rect"], "shadow": "outer", "glow": {"color": "#ff0000", "size": 6}}"##,
-        "",
-        &[("$Rect", "look.effects", "-")],
-    ),
+    r("shape.effects", r##"{"ids": ["$Rect"], "shadow": "outer", "glow": {"color": "#ff0000", "size": 6}}"##, "", &[("$Rect", "look.effects", "-")]),
     r("shape.effects", r##"{"reset": true}"##, "part,selection", &[("$Rect", "look.effects", "-")]),
     r(
         "shape.effects",
