@@ -38,7 +38,7 @@ fn shape_fill_uses_theme_accent() {
 #[test]
 fn text_draws_ink() {
     let mut sh = Shape { id: ShapeId(501), xfrm: Some(Xfrm::new(0.0, 0.0, 960.0, 540.0)), text_box: true, ..Default::default() };
-    let mut t = TextBody::from_text("HELLO WORLD");
+    let mut t = TextBody::plain("HELLO WORLD");
     t.paragraphs[0].runs[0].props.size = Some(120.0);
     sh.text = Some(t);
     let p = slide_file_with(vec![sh]);
@@ -91,7 +91,7 @@ fn effects_tables_charts_render() {
         ..Default::default()
     });
     let mut t = Table::new(3, 3, 300.0, 30.0);
-    t.cell_mut(0, 0).unwrap().text = TextBody::from_text("Head");
+    t.cell_mut(0, 0).unwrap().text = TextBody::plain("Head");
     let tbl = Shape { id: ShapeId(601), xfrm: Some(Xfrm::new(300.0, 50.0, 300.0, 90.0)), kind: ShapeKind::Table(t), ..Default::default() };
     let mut charts = vec![];
     for (i, k) in [
@@ -163,7 +163,7 @@ fn table_rows_of_zero_height_grow_to_fit_text() {
     let mut t = Table::new(3, 2, 300.0, 0.0);
     for (r, row) in [["Col A", "Col B"], ["1", "alpha"], ["2", "beta"]].iter().enumerate() {
         for (c, text) in row.iter().enumerate() {
-            t.cell_mut(r, c).unwrap().text = TextBody::from_text(text);
+            t.cell_mut(r, c).unwrap().text = TextBody::plain(text);
         }
     }
     let tbl = Shape { id: ShapeId(610), xfrm: Some(Xfrm::new(100.0, 100.0, 300.0, 0.0)), kind: ShapeKind::Table(t.clone()), ..Default::default() };
@@ -216,7 +216,7 @@ fn blend_ends_match_the_slides_and_mixes_backdrops() {
 }
 
 fn text_shape(id: u32, text: &str, x: f64, y: f64) -> Shape {
-    let mut t = TextBody::from_text(text);
+    let mut t = TextBody::plain(text);
     for p in &mut t.paragraphs {
         for r in &mut p.runs {
             r.props.size = Some(40.0);
@@ -520,13 +520,21 @@ fn hyperlinks_draw_in_the_hyperlink_colour_underlined() {
     let linked = px(&run_slide_file(RunProps { link: link.clone(), ..Default::default() }));
     assert!(diff(&linked, &px(&run_slide_file(RunProps::default()))) > 100, "a link doesn't look like plain text");
     // Exactly the theme's hyperlink colour, single underline.
-    let styled = px(&run_slide_file(RunProps { fill: hlink, underline: Some("sng".into()), ..Default::default() }));
+    let styled = px(&run_slide_file(RunProps { fill: hlink, underline: Some(kition_slide_model::text::Underline::Single), ..Default::default() }));
     assert_eq!(diff(&linked, &styled), 0);
     // A colour on the run itself wins; u="none" drops the underline.
-    let own = px(&run_slide_file(RunProps { link: link.clone(), fill: red.clone(), underline: Some("none".into()), ..Default::default() }));
+    let own = px(&run_slide_file(RunProps {
+        link: link.clone(),
+        fill: red.clone(),
+        underline: Some(kition_slide_model::text::Underline::None),
+        ..Default::default()
+    }));
     assert_eq!(diff(&own, &px(&run_slide_file(RunProps { fill: red.clone(), ..Default::default() }))), 0);
     let own = px(&run_slide_file(RunProps { link, fill: red.clone(), ..Default::default() }));
-    assert_eq!(diff(&own, &px(&run_slide_file(RunProps { fill: red, underline: Some("sng".into()), ..Default::default() }))), 0);
+    assert_eq!(
+        diff(&own, &px(&run_slide_file(RunProps { fill: red, underline: Some(kition_slide_model::text::Underline::Single), ..Default::default() }))),
+        0
+    );
 }
 
 #[test]

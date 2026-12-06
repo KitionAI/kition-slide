@@ -2,7 +2,7 @@
 //! that put real text over a raster (PDF text layer, links) and for text extraction.
 
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::text::{Hyperlink, TextBody};
+use kition_slide_model::text::{Hyperlink, RunExt, TextBody};
 use kition_slide_model::{Shape, ShapeKind, SlideFile};
 use kition_slide_text::{Opts, TextLayout};
 use kurbo::{Affine, Rect};

@@ -30,7 +30,7 @@ pub use anim::{AnimClass, AnimStart, Animation, Transition};
 pub use chart::Chart;
 pub use style::{Color, ColorBase, CustomPath, Effects, Fill, Geom, KeptRel, Line, ShapeStyle};
 pub use table::{Cell, Table};
-pub use text::{Paragraph, Run, RunProps, TextBody};
+pub use text::{Paragraph, ParagraphExt, Run, RunExt, RunProps, RunPropsExt, TextBody, TextBodyExt};
 pub use theme::Theme;
 
 macro_rules! id_type {
@@ -479,6 +479,14 @@ pub struct Shape {
     pub effects: Option<Effects>,
     pub style: Option<ShapeStyle>,
     pub text: Option<TextBody>,
+    /// Slide's own, beside the shared text body: whether the body's shrink result
+    /// (`Autofit::Shrink`'s scale) is a saved layout result, valid until its layout inputs are
+    /// edited. Inherited with the autofit it goes with (`resolve::autofit_saved`).
+    pub autofit_saved: Option<bool>,
+    /// Slide's own: the versioned digest of the layout inputs a locally computed shrink result
+    /// was laid out from (`kition_slide_text::autofit_input`); left out for a result read from a
+    /// file. Stored with the scale.
+    pub autofit_input: Option<String>,
     pub hidden: bool,
     pub locked: bool,
     /// Text box (`txBox="1"`): no fill, autosize, wrap off by default. Written as the kind
@@ -526,6 +534,10 @@ struct ShapeOut<'a> {
     style: Option<&'a ShapeStyle>,
     #[serde(skip_serializing_if = "Option::is_none")]
     text: Option<&'a TextBody>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    autofit_saved: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    autofit_input: Option<&'a String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     hidden: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -597,6 +609,8 @@ struct ShapeIn {
     effects: Option<Effects>,
     style: Option<ShapeStyle>,
     text: Option<TextBody>,
+    autofit_saved: Option<bool>,
+    autofit_input: Option<String>,
     hidden: bool,
     locked: bool,
     text_box: bool,
@@ -642,6 +656,8 @@ impl Serialize for Shape {
             effects: self.effects.as_ref(),
             style: self.style.as_ref(),
             text: self.text.as_ref(),
+            autofit_saved: self.autofit_saved,
+            autofit_input: self.autofit_input.as_ref(),
             hidden: self.hidden,
             locked: self.locked,
             text_box: self.text_box && !matches!(self.kind, ShapeKind::Shape),
@@ -730,6 +746,8 @@ impl<'de> Deserialize<'de> for Shape {
             effects: v.effects,
             style: v.style,
             text: v.text,
+            autofit_saved: v.autofit_saved,
+            autofit_input: v.autofit_input,
             hidden: v.hidden,
             locked: v.locked,
             descr: v.descr,
@@ -760,6 +778,8 @@ impl Default for Shape {
             effects: None,
             style: None,
             text: None,
+            autofit_saved: None,
+            autofit_input: None,
             hidden: false,
             locked: false,
             text_box: false,

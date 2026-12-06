@@ -24,7 +24,7 @@ pub mod tools;
 
 use std::sync::Arc;
 
-use kition_slide_model::{Shape, ShapeId, Slide, SlideFile, SlideId};
+use kition_slide_model::{ParagraphExt, Shape, ShapeId, Slide, SlideFile, SlideId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

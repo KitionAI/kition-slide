@@ -89,7 +89,7 @@ impl Fixture {
                 if remove {
                     body.paragraphs.remove(at);
                 } else {
-                    body.paragraphs.insert(at, kition_slide_model::text::Paragraph::new("Other"));
+                    body.paragraphs.insert(at, kition_slide_model::text::Paragraph::plain("Other"));
                 }
             } else {
                 let text = &mut body.paragraphs[0].runs[0].text;

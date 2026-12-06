@@ -76,7 +76,7 @@ pub fn default_notes_master(p: &SlideFile) -> Option<kition_slide_model::Master>
     slide.animations.clear();
     slide.timing = None;
     slide.comments.clear();
-    slide.notes = kition_slide_model::text::TextBody::from_text("-");
+    slide.notes = kition_slide_model::text::TextBody::plain("-");
     probe.slides = vec![std::sync::Arc::new(slide)];
     probe.notes_master = None;
     probe.handout_master = None;

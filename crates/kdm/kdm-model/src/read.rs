@@ -623,7 +623,12 @@ impl Reader<'_> {
         }
         to_locals(&mut v, &self.locals, true);
         let mut shape: Shape = serde_json::from_value(v).map_err(kdm_err)?;
-        shape.text = self.text_of(BodyOwner::Shape(node.object.clone()), &node.object, "body")?;
+        if let Value::String(body) = self.replica.get(&node.object, "body")?
+            && let Some((text, memo)) = self.body_with_memo(BodyOwner::Shape(node.object.clone()), &ObjectId::from_string(body))?
+        {
+            shape.text = Some(text);
+            (shape.autofit_saved, shape.autofit_input) = (memo.saved, memo.input);
+        }
         if let Some(children) = shape.children_mut() {
             *children = self.shapes(&node.children, depth + 1)?;
         }
@@ -668,7 +673,7 @@ impl Reader<'_> {
                         let mut cell: Cell = serde_json::from_value(v).map_err(kdm_err)?;
                         if let Some(Value::String(body)) = body {
                             let owner = BodyOwner::Cell { table: object.clone(), row: row.clone(), col: col.clone() };
-                            cell.text = self.body(owner, &ObjectId::from_string(body))?.unwrap_or_else(|| TextBody::from_text(""));
+                            cell.text = self.body(owner, &ObjectId::from_string(body))?.unwrap_or_else(|| TextBody::plain(""));
                         }
                         cell
                     }
@@ -693,10 +698,17 @@ impl Reader<'_> {
     /// A `TextBody` object and its paragraphs, recorded in the id maps under `owner`; `None` if
     /// it is gone.
     fn body(&mut self, owner: BodyOwner, object: &ObjectId) -> KdmResult<Option<TextBody>> {
+        Ok(self.body_with_memo(owner, object)?.map(|(body, _)| body))
+    }
+
+    /// [`Self::body`], with Slide's own members its `props` keeps beside the frame.
+    fn body_with_memo(&mut self, owner: BodyOwner, object: &ObjectId) -> KdmResult<Option<(TextBody, crate::text::Memo)>> {
         if !self.replica.exists(object) || self.replica.object_type(object)? != "TextBody" {
             return Ok(None);
         }
-        let mut body: TextBody = from(self.translated(object, "props", false)?)?;
+        let mut props = self.translated(object, "props", false)?;
+        let memo = crate::text::take_memo(&mut props);
+        let mut body: TextBody = from(props)?;
         body.paragraphs.clear();
         let listed = self.live(object, "paragraphs")?;
         let mut deltas = Vec::with_capacity(listed.len());
@@ -731,7 +743,7 @@ impl Reader<'_> {
             ids.merged.push(Vec::new());
         }
         self.ids.bodies.insert(owner, ids);
-        Ok(Some(body))
+        Ok(Some((body, memo)))
     }
 
     /// A slide's kept timing tree, its shapes as the reader's ids (a shape it names that the

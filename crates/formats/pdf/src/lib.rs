@@ -360,7 +360,10 @@ impl Exporter<'_> {
             };
             let target = match &l.link.action {
                 ClickAction::Url { url } => Some(Target::Action(Action::Link(LinkAction::new(url.clone())))),
-                ClickAction::Slide { slide } => goto(pres.slides.iter().position(|x| x.id == *slide)),
+                ClickAction::Slide { .. } => {
+                    let slide = kition_slide_model::text::action_slide(&l.link.action);
+                    goto(pres.slides.iter().position(|x| Some(x.id) == slide))
+                }
                 ClickAction::NextSlide => goto(Some(i + 1)),
                 ClickAction::PreviousSlide => goto(i.checked_sub(1)),
                 ClickAction::FirstSlide => goto(Some(0)),

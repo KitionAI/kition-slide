@@ -45,7 +45,7 @@ pub fn shape(p: &mut SlideFile, name: &str, x: f64) -> Shape {
         id: ShapeId(p.alloc_id()),
         name: name.into(),
         xfrm: Some(Xfrm::new(x, 50.0, 100.0, 60.0)),
-        text: Some(TextBody::from_text(name)),
+        text: Some(TextBody::plain(name)),
         ..Default::default()
     }
 }
@@ -76,7 +76,7 @@ pub fn slide_file() -> SlideFile {
     let mut grid = Table::new(3, 3, 300.0, 30.0);
     for (r, row) in grid.rows.iter_mut().enumerate() {
         for (c, cell) in row.cells.iter_mut().enumerate() {
-            cell.text = TextBody::from_text(&format!("r{r}c{c}"));
+            cell.text = TextBody::plain(&format!("r{r}c{c}"));
         }
     }
     table.kind = ShapeKind::Table(grid);

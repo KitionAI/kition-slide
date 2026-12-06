@@ -107,7 +107,7 @@ fn group_find_and_walk() {
 
 #[test]
 fn text_body_helpers() {
-    let mut t = TextBody::from_text("Hello\nWorld");
+    let mut t = TextBody::plain("Hello\nWorld");
     assert_eq!(t.text(), "Hello\nWorld");
     assert_eq!(t.char_len(), 11);
     t.paragraphs[0].runs.push(Run::new(" there"));
@@ -137,7 +137,7 @@ fn four_by_three_master_scales() {
 
 #[test]
 fn hyperlinked_runs_take_the_theme_hyperlink_look() {
-    use crate::text::{Action, Hyperlink, Paragraph, RunProps};
+    use crate::text::{Action, Hyperlink, Paragraph, RunProps, Underline};
     let p = SlideFile::default();
     let s = &p.slides[0];
     let ctx = Ctx::for_slide(&p, s).unwrap();
@@ -148,26 +148,26 @@ fn hyperlinked_runs_take_the_theme_hyperlink_look() {
     // The title's master style colours its text tx1; a link is hlink and underlined instead.
     assert_eq!(resolve::run(&ctx, title, &para, &RunProps::default()).fill, Some(Fill::solid(Color::theme(SchemeSlot::Tx1))));
     let r = resolve::run(&ctx, title, &para, &RunProps { link: link.clone(), ..Default::default() });
-    assert_eq!((r.fill, r.underline.as_deref()), (hlink.clone(), Some("sng")));
+    assert_eq!((r.fill, r.underline), (hlink.clone(), Some(Underline::Single)));
     assert_eq!(ctx.color(&Color::theme(SchemeSlot::Hlink), None), p.masters[0].theme.colors.rgba(SchemeSlot::Hlink));
     // A slide link looks the same.
-    let slide = Some(Hyperlink { action: Action::Slide { slide: s.id }, tooltip: String::new(), highlight_click: false });
+    let slide = Some(Hyperlink { action: crate::text::slide_action(s.id), tooltip: String::new(), highlight_click: false });
     assert_eq!(resolve::run(&ctx, title, &para, &RunProps { link: slide, ..Default::default() }).fill, hlink);
     // The run's own colour and underline win; u="none" removes the underline.
     let red = Some(Fill::solid(Color::from(kition_slide_color::Rgba::rgb(255, 0, 0))));
-    let own = RunProps { link: link.clone(), fill: red.clone(), underline: Some("none".into()), ..Default::default() };
+    let own = RunProps { link: link.clone(), fill: red.clone(), underline: Some(Underline::None), ..Default::default() };
     let r = resolve::run(&ctx, title, &para, &own);
-    assert_eq!((r.fill, r.underline.as_deref()), (red, Some("none")));
-    let dbl = resolve::run(&ctx, title, &para, &RunProps { link, underline: Some("dbl".into()), ..Default::default() });
-    assert_eq!((dbl.fill, dbl.underline.as_deref()), (hlink, Some("dbl")));
+    assert_eq!((r.fill, r.underline), (red, Some(Underline::None)));
+    let dbl = resolve::run(&ctx, title, &para, &RunProps { link, underline: Some(Underline::Double), ..Default::default() });
+    assert_eq!((dbl.fill, dbl.underline), (hlink, Some(Underline::Double)));
 }
 
 #[test]
 fn shapes_fingerprint_ignores_ids_but_not_edits() {
-    let mut a = Shape { id: ShapeId(5), name: "Box".into(), text: Some(text::TextBody::from_text("Kept")), ..Default::default() };
+    let mut a = Shape { id: ShapeId(5), name: "Box".into(), text: Some(text::TextBody::plain("Kept")), ..Default::default() };
     let before = shapes_fingerprint(std::slice::from_ref(&a), &[]);
     a.id = ShapeId(99);
     assert_eq!(shapes_fingerprint(std::slice::from_ref(&a), &[]), before, "ids are renumbered on reading");
-    a.text = Some(text::TextBody::from_text("Edited"));
+    a.text = Some(text::TextBody::plain("Edited"));
     assert_ne!(shapes_fingerprint(std::slice::from_ref(&a), &[]), before, "an edit shows");
 }

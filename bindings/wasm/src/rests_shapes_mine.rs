@@ -18,7 +18,7 @@ use std::collections::BTreeSet;
 use super::super::*;
 use kition_slide_engine::Selection;
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::text::AutoFit;
+use kition_slide_model::text::Autofit;
 use kition_slide_model::{PhType, Shape, ShapeId, ShapeKind, Slide};
 
 /// The commands this module answers for.
@@ -318,7 +318,7 @@ impl<'a> Scope<'a> {
         let Some(ctx) = self.ctx() else { return };
         let Some(object) = self.public(shape) else { return };
         match resolve::body(&ctx, shape).autofit {
-            Some(AutoFit::Shrink { .. }) => {
+            Some(Autofit::Shrink { .. }) => {
                 holds.read(&object, &["body", "look.geom"]);
                 if shape.xfrm.is_some() {
                     holds.read(&object, &["xfrm"]);
@@ -328,7 +328,7 @@ impl<'a> Scope<'a> {
                 }
                 self.shrink_inputs(holds, &ctx, shape, matches!(self.selection.target, Target::Slides), inherited_body);
             }
-            Some(AutoFit::Shape) if !shrink_only => {
+            Some(Autofit::Resize) if !shrink_only => {
                 holds.read(&object, &["body", "xfrm"]);
                 self.text_fit(holds, &ctx);
             }
@@ -369,7 +369,7 @@ impl<'a> Scope<'a> {
             }
             let Some(ctx) = Ctx::for_slide(deck, slide) else { continue };
             kition_slide_model::walk(&slide.shapes, &mut |shape, _| {
-                if shape.ph.is_some() && matches!(resolve::body(&ctx, shape).autofit, Some(AutoFit::Shrink { .. })) {
+                if shape.ph.is_some() && matches!(resolve::body(&ctx, shape).autofit, Some(Autofit::Shrink { .. })) {
                     self.shrink_inputs(holds, &ctx, shape, true, "body.props");
                 }
             });

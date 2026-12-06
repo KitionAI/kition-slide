@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 
-use kition_slide_model::Shape;
+use kition_slide_model::{ParagraphExt, Shape};
 use serde_json::{Value, json};
 
 use super::*;

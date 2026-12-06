@@ -295,7 +295,11 @@ mod tests {
     fn formula(xml: &str, plain: &str) -> TextLayout {
         laid(vec![
             Run::with("before ", props()),
-            Run { text: plain.into(), props: props(), kind: RunKind::Math { omml: xml.into() } },
+            Run {
+                text: plain.into(),
+                props: props(),
+                kind: RunKind::Math(Box::new(kition_slide_model::text::Math { omml: xml.into(), ..Default::default() })),
+            },
             Run::with(" after", props()),
         ])
     }

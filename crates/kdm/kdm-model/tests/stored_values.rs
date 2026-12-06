@@ -19,7 +19,10 @@ use kition_slide_model::style::{
     Reflection, Shadow, accent_style, tx,
 };
 use kition_slide_model::table::Table;
-use kition_slide_model::text::{Run, RunProps, TextBody};
+use kition_slide_model::text::{
+    Align, Anchor, Autofit, Bullet, Hyperlink, LevelStyle, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, TextBody, TextDirection, Underline,
+    Warp,
+};
 use kition_slide_model::{
     Background, Bookmark, ColorMap, InkTool, MediaClip, PropValue, Rgb, Rgba, SchemeSlot, Section, ShapeKind, SlideFile, Xfrm, ink_stroke,
     preset_with,
@@ -79,7 +82,7 @@ fn shared_shape(p: &mut SlideFile) -> kition_slide_model::Shape {
         ..Default::default()
     });
     s.style = Some(accent_style(SchemeSlot::Accent1));
-    let mut body = TextBody::from_text("");
+    let mut body = TextBody::plain("");
     body.paragraphs[0].runs = vec![
         Run::with("Red", RunProps { fill: Some(Fill::solid(Color::rgb(Rgb(0xC0, 0, 0)))), ..Default::default() }),
         Run::with(
@@ -240,6 +243,99 @@ fn a_chart_stores_the_shared_chart_member_by_member() {
     );
 }
 
+/// A shape's text is the shared stored text (`KitDrawing` 10.8): the `TextBody` object's `props`
+/// is its frame, a `Paragraph` object's `props` the paragraph without its runs, and its `text`
+/// field's marks are the shared run marks (10.8.1) with Slide's structural `inline` mark.
+#[test]
+fn a_text_body_stores_the_shared_frame_paragraph_and_run_marks() {
+    let mut p = slide_file();
+    let mut s = shape(&mut p, "Text", 40.0);
+    let mut body = TextBody {
+        anchor: Some(Anchor::Middle),
+        insets: [Some(7.2), None, Some(7.2), None],
+        wrap: Some(true),
+        autofit: Some(Autofit::Shrink { font_scale: 0.9, line_reduction: 0.1 }),
+        warp: Some(Warp { preset: "textArchUp".into(), adjust: BTreeMap::from([("adj".to_string(), 10_800_000.0)]) }),
+        direction: Some(TextDirection::EaVertical),
+        columns: Some(2),
+        column_spacing: Some(9.0),
+        ..Default::default()
+    };
+    body.list_style.set(
+        0,
+        LevelStyle { para: ParaProps { align: Some(Align::Left), ..Default::default() }, run: RunProps { size: Some(18.0), ..Default::default() } },
+    );
+    let lang = || RunProps { lang: Some("en-US".into()), ..Default::default() };
+    body.paragraphs = vec![Paragraph {
+        props: ParaProps {
+            align: Some(Align::Center),
+            margin_left: Some(18.0),
+            indent: Some(-18.0),
+            line_spacing: Some(Spacing::Lines { value: 1.2 }),
+            space_after: Some(Spacing::Points { value: 6.0 }),
+            bullet: Some(Bullet::Char { char: "•".into() }),
+            ..Default::default()
+        },
+        level: 1,
+        runs: vec![
+            Run::with(
+                "Revenue ",
+                RunProps { size: Some(18.0), bold: Some(true), fill: Some(Fill::solid(Color::theme(SchemeSlot::Accent1))), ..Default::default() },
+            ),
+            Run::with("up 12%", RunProps { italic: Some(true), underline: Some(Underline::Double), ..Default::default() }),
+            Run { text: "3".into(), kind: RunKind::Field { field: "slidenum".into() }, props: RunProps::default() },
+            Run { text: String::new(), kind: RunKind::Break, props: lang() },
+            Run::with("Q3", RunProps { link: Some(Hyperlink { tooltip: "Kition".into(), ..Hyperlink::url("https://kition.ai") }), ..lang() }),
+        ],
+        end_props: RunProps { size: Some(18.0), ..Default::default() },
+    }];
+    s.text = Some(body);
+    Arc::make_mut(&mut p.slides[0]).shapes.push(s);
+    let content = content(&p);
+    let shape = object_named(&content, "Shape", "Text");
+    let body = &content["objects"][shape["body"].as_str().unwrap_or_else(|| panic!("a text body: {shape}"))];
+    assert_eq!(
+        body["props"],
+        json!({
+            "anchor": "middle",
+            "insets": { "left": 7.2, "right": 7.2 },
+            "wrap": true,
+            "autofit": "shrink",
+            "fontScale": 0.9,
+            "lineReduction": 0.1,
+            "warp": { "preset": "textArchUp", "adjust": { "adj": 10800000 } },
+            "direction": "eaVertical",
+            "columns": 2,
+            "columnSpacing": 9,
+            "listStyle": { "levels": { "1": { "para": { "align": "left" }, "run": { "size": 18 } } } }
+        })
+    );
+    let paragraph = &content["objects"][body["paragraphs"][0].as_str().unwrap_or_else(|| panic!("a paragraph: {body}"))];
+    assert_eq!(
+        paragraph["props"],
+        json!({
+            "align": "center",
+            "marginLeft": 18,
+            "indent": -18,
+            "lineSpacing": { "kind": "lines", "value": 1.2 },
+            "spaceAfter": { "kind": "points", "value": 6 },
+            "bullet": { "kind": "char", "char": "•" },
+            "level": 1,
+            "endProps": { "size": 18 }
+        })
+    );
+    assert_eq!(
+        paragraph["text"],
+        json!([
+            { "insert": "Revenue ", "attributes": { "size": 18, "bold": true, "color": { "theme": "accent1" } } },
+            { "insert": "up 12%", "attributes": { "italic": true, "underline": true, "underlineStyle": "dbl" } },
+            { "insert": "\u{fffc}", "attributes": { "inline": { "text": "3", "kind": "field", "field": "slidenum" } } },
+            { "insert": "\u{b}", "attributes": { "lang": "en-US" } },
+            { "insert": "Q3", "attributes": { "lang": "en-US", "link": { "kind": "url", "url": "https://kition.ai", "tooltip": "Kition" } } }
+        ])
+    );
+}
+
 /// Every feature the slides store, so the scan below sees each value's form.
 fn every_feature() -> SlideFile {
     let mut p = slide_file();
@@ -253,16 +349,19 @@ fn every_feature() -> SlideFile {
     pattern.line = Some(Line::none());
     let mut text_box = shape(&mut p, "Text box", 300.0);
     text_box.text_box = true;
-    let mut highlighted = TextBody::from_text("");
+    let mut highlighted = TextBody::plain("");
     highlighted.paragraphs[0].runs = vec![Run::with(
         "Marked",
         RunProps {
             highlight: Some(Color::rgb(Rgb(0xFF, 0xFF, 0))),
-            underline: Some("sng".into()),
+            underline: Some(kition_slide_model::text::Underline::Single),
             underline_color: Some(Color::theme(SchemeSlot::Accent3)),
             outline: Some(Line::solid(Color::theme(SchemeSlot::Tx1), 0.5)),
-            shadow: Some(Shadow { blur: 1.0, ..Shadow::new(Color::rgb(Rgb(0, 0, 0))) }),
-            glow: Some(Glow { color: Color::theme(SchemeSlot::Accent4), size: 2.0 }),
+            effects: Some(Effects {
+                shadow: Some(Shadow { blur: 1.0, ..Shadow::new(Color::rgb(Rgb(0, 0, 0))) }),
+                glow: Some(Glow { color: Color::theme(SchemeSlot::Accent4), size: 2.0 }),
+                ..Default::default()
+            }),
             ..Default::default()
         },
     )];
@@ -313,7 +412,7 @@ fn every_feature() -> SlideFile {
 }
 
 /// Maps whose keys are data (object ids, names, guide names, cells), not member names.
-const DATA_MAPS: &[&str] = &["objects", "cells", "slides", "custom", "adjust", "warpAdjust", "levels", "look", "parts", "prompts"];
+const DATA_MAPS: &[&str] = &["objects", "cells", "slides", "custom", "adjust", "levels", "look", "parts", "prompts"];
 
 /// The one place a stored value holds `null` (`KitDrawing` DR15): a missing point of a chart
 /// series' numbers (`values`, `xValues`, `sizes`, and custom error amounts `plus`, `minus`).

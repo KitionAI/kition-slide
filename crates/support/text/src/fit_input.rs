@@ -4,7 +4,7 @@
 use kition_slide_geom::{Affine, Rect};
 use kition_slide_model::Shape;
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::text::{Bullet, RunProps, TextBody, TextDir};
+use kition_slide_model::text::{Bullet, ParagraphExt, RunProps, TextBody, TextDirection};
 use sha2::{Digest, Sha256};
 
 fn metrics(mut props: RunProps) -> RunProps {
@@ -12,9 +12,11 @@ fn metrics(mut props: RunProps) -> RunProps {
     props.fill = None;
     props.outline = None;
     props.highlight = None;
-    props.shadow = None;
-    props.glow = None;
-    props.effects_explicit = false;
+    // Of the effects, only a reflection enters the receipt, as before effects were one list.
+    props.effects = props
+        .effects
+        .and_then(|e| e.reflection)
+        .map(|reflection| kition_slide_model::style::Effects { reflection: Some(reflection), ..Default::default() });
     props.underline = None;
     props.underline_color = None;
     props.strike = None;
@@ -49,13 +51,11 @@ pub fn autofit_input(ctx: &Ctx, shape: &Shape, body: &TextBody, rect: Rect) -> S
 /// orientation; unrelated text receipts remain byte-for-byte compatible.
 pub fn autofit_input_with_transform(ctx: &Ctx, shape: &Shape, body: &TextBody, rect: Rect, transform: Affine) -> String {
     let mut bp = resolve::body(ctx, shape);
-    let orientation = (bp.vert == Some(TextDir::EaVertical)).then(|| super::upright_east_asian(ctx, shape, &bp, transform));
+    let orientation = (bp.direction == Some(TextDirection::EaVertical)).then(|| super::upright_east_asian(ctx, shape, &bp, transform));
     bp.autofit = None;
-    bp.autofit_saved = None;
-    bp.autofit_input = None;
     // Kept 3-D properties affect painting, not the flat text layout measured here.
-    bp.scene3d_xml = None;
-    bp.text3d_xml = None;
+    bp.raw_scene3d = None;
+    bp.raw_text3d = None;
     let paragraphs: Vec<_> = body
         .paragraphs
         .iter()
@@ -65,7 +65,7 @@ pub fn autofit_input_with_transform(ctx: &Ctx, shape: &Shape, body: &TextBody, r
             normalized.props.bullet_color = None;
             if let Some(Bullet::Picture { media }) = &mut normalized.props.bullet {
                 // Picture bullets occupy a font-sized square, independent of the media id.
-                *media = kition_slide_model::MediaId(0);
+                *media = kition_slide_model::MediaId(0).key();
             }
             normalized.end_props = metrics(resolve::run(ctx, shape, para, &para.end_props));
             for run in &mut normalized.runs {

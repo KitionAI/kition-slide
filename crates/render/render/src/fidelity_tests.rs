@@ -399,7 +399,7 @@ fn placeholders_inherit_their_layouts_geometry() {
             }
         }
     }
-    let slide_ph = Shape { id: ShapeId(2), ph: Some(ph), text: Some(kition_slide_model::TextBody::from_text("x")), ..Default::default() };
+    let slide_ph = Shape { id: ShapeId(2), ph: Some(ph), text: Some(kition_slide_model::TextBody::plain("x")), ..Default::default() };
     std::sync::Arc::make_mut(&mut p.slides[0]).shapes = vec![slide_ph];
     let img = render_slide(&p, 0, &RenderOpts { scale: 1.0, ..Default::default() });
     // Inside the ellipse: filled; the box's corner: outside the ellipse.

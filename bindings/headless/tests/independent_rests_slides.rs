@@ -103,7 +103,7 @@ fn text_of(deck: &SlideFile, slide: usize, text: &str) -> usize {
 
 fn set_text(deck: &mut SlideFile, slide: usize, from: &str, to: &str) {
     let at = text_of(deck, slide, from);
-    Arc::make_mut(&mut deck.slides[slide]).shapes[at].text = Some(kition_slide_model::text::TextBody::from_text(to));
+    Arc::make_mut(&mut deck.slides[slide]).shapes[at].text = Some(kition_slide_model::text::TextBody::plain(to));
 }
 
 /// Retaining by target examines every animation's target. In particular the

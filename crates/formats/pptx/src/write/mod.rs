@@ -549,7 +549,7 @@ fn notes_master_shapes(size: kition_slide_geom::Size) -> Vec<Shape> {
     img.line = Some(kition_slide_model::Line::solid(kition_slide_model::Color::from(kition_slide_color::Rgba::BLACK), 1.0));
     let mut body = mk(5, "Notes Placeholder 4", PhType::Body, 3, w * 0.1, h * 0.53, w * 0.8, h * 0.36);
     if let Some(t) = body.text.as_mut() {
-        t.paragraphs = vec![Paragraph::new("Click to edit Master text styles")];
+        t.paragraphs = vec![Paragraph::plain("Click to edit Master text styles")];
     }
     vec![
         mk(2, "Header Placeholder 1", PhType::Header, 0, 0.0, 0.0, w * 0.43, h * 0.05),
@@ -970,8 +970,8 @@ fn notes_xml(x: &mut Exp, o: &mut Out, notes: &TextBody) -> Vec<u8> {
         ph: Some(Placeholder { kind: PhType::SlideImage, ..Default::default() }),
         ..Default::default()
     };
-    let mut tb = notes.clone();
-    tb.body = Default::default();
+    // The notes' paragraphs and list style; the placeholder's frame is the notes master's.
+    let tb = kition_slide_model::TextBody { paragraphs: notes.paragraphs.clone(), list_style: notes.list_style.clone(), ..Default::default() };
     let body = Shape {
         id: ShapeId(3),
         name: "Notes Placeholder 2".into(),

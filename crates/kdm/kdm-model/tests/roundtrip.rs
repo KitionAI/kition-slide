@@ -69,7 +69,7 @@ fn slide_file_with_every_reference_round_trips() {
     slide.comments.push(kition_slide_model::Comment { author: "Ann".into(), text: "Look".into(), shape: Some(target), ..Default::default() });
     slide.transition = Some(kition_slide_model::Transition { kind: "fade".into(), sound: Some(media), ..Default::default() });
     slide.shapes[1].click = Some(kition_slide_model::text::Hyperlink {
-        action: kition_slide_model::text::Action::Slide { slide: second },
+        action: kition_slide_model::text::slide_action(second),
         tooltip: String::new(),
         highlight_click: false,
     });

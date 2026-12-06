@@ -22,7 +22,7 @@ use kition_kit::KitDocument;
 use kition_kit::kdm::{Schema, reread};
 use kition_kit::session::model::{Exchange, ReplicaPort};
 use kition_slide_kit::SlideDocument;
-use kition_slide_model::text::AutoFit;
+use kition_slide_model::text::Autofit;
 use kition_slide_model::{Shape, ShapeKind, SlideFile};
 use serde_json::{Value, json};
 
@@ -141,8 +141,8 @@ fn shape_tool_id(_slide: &kition_slide_model::Slide, shape: &Shape) -> String {
     format!("shape:{}", shape.identity)
 }
 
-fn own_autofit(shape: &Shape) -> Option<AutoFit> {
-    shape.text.as_ref().and_then(|body| body.body.autofit)
+fn own_autofit(shape: &Shape) -> Option<Autofit> {
+    shape.text.as_ref().and_then(|body| body.autofit)
 }
 
 fn has_text(shape: &Shape) -> bool {
@@ -161,7 +161,7 @@ fn find(file: &SlideFile, from: usize, pick: impl Fn(&Shape) -> bool) -> Option<
 fn steps(file: &SlideFile) -> Vec<(String, Step)> {
     let mut out: Vec<(String, Step)> = Vec::new();
     let mut add = |name: &str, step: Step| out.push((name.to_owned(), step));
-    if let Some((_, _, id)) = find(file, 0, |shape| has_text(shape) && matches!(own_autofit(shape), Some(AutoFit::Shrink { .. }))) {
+    if let Some((_, _, id)) = find(file, 0, |shape| has_text(shape) && matches!(own_autofit(shape), Some(Autofit::Shrink { .. }))) {
         add(
             "text.set on a shrink-to-fit box",
             Step::Command(
@@ -170,7 +170,7 @@ fn steps(file: &SlideFile) -> Vec<(String, Step)> {
             ),
         );
     }
-    if let Some((_, _, id)) = find(file, 0, |shape| has_text(shape) && own_autofit(shape) == Some(AutoFit::Shape)) {
+    if let Some((_, _, id)) = find(file, 0, |shape| has_text(shape) && own_autofit(shape) == Some(Autofit::Resize)) {
         add("text.set on a box that grows to fit", Step::Command("text.set", json!({ "id": id, "text": "Grown\nby two\nlines of text" })));
     }
     let plain = find(file, 0, |shape| has_text(shape) && matches!(shape.kind, ShapeKind::Shape));

@@ -245,7 +245,7 @@ fn export_of_odd_models_is_valid() {
             id: ShapeId(id),
             name: "bad\u{0}name\u{b}".into(),
             xfrm: Some(kition_slide_geom::Xfrm::new(f64::NAN, f64::INFINITY, -5.0, 1e300)),
-            text: Some(kition_slide_model::TextBody::from_text("tab\tand\u{1}control\nnew line")),
+            text: Some(kition_slide_model::TextBody::plain("tab\tand\u{1}control\nnew line")),
             ..Default::default()
         });
     }

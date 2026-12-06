@@ -6,7 +6,7 @@
 //! of each of its shapes (geometry, text, paragraph and run properties, tables, fills). Left out:
 //! object ids and refs (a .pptx gives every object a new one), the selection and undo state, and
 //! the slide's design advice (derived from the content and naming shapes by id), the deck's title
-//! (its file name) and a text body's `autofitInput` (a cache key recomputed on open).
+//! (its file name) and a shape's `autofitInput` (a cache key recomputed on open).
 //!
 //! A .pptx states some things the model leaves implicit; `equivalent` writes both sides the same
 //! way before comparing, and nothing else is forgiven:
@@ -55,16 +55,14 @@ fn equivalent(value: &mut Value) {
                 let own = shape.get("ph").is_none_or(Value::is_null);
                 let top = shape["kind"] == json!("textBox") || shape["kind"] == json!("table");
                 if let Some(text) = shape.get_mut("text").and_then(Value::as_object_mut) {
-                    if own && text["body"]["anchor"].is_null() {
-                        text["body"]["anchor"] = json!(if top { "top" } else { "middle" });
+                    if own && text.get("anchor").is_none_or(Value::is_null) {
+                        text.insert("anchor".into(), json!(if top { "top" } else { "middle" }));
                     }
                     if text.get("paragraphs") == Some(&json!([])) {
-                        text.insert("paragraphs".into(), json!([{ "level": 0, "runs": [] }]));
-                    }
-                    if let Some(body) = text.get_mut("body").and_then(Value::as_object_mut) {
-                        body.remove("autofitInput");
+                        text.insert("paragraphs".into(), json!([{ "runs": [] }]));
                     }
                 }
+                shape.remove("autofitInput");
             }
             if let Some(subtype) = object.get_mut("presetSubtype")
                 && subtype.is_null()

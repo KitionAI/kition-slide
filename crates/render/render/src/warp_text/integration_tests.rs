@@ -12,9 +12,9 @@ use vello_cpu::RenderContext;
 const RECT: Rect = Rect::new(20.0, 40.0, 280.0, 140.0);
 
 fn layout(ctx: &Ctx, text: &str, props: RunProps) -> TextLayout {
-    let mut body = TextBody::from_text(text);
-    body.body.anchor = Some(Anchor::Middle);
-    body.body.wrap = Some(false);
+    let mut body = TextBody::plain(text);
+    body.anchor = Some(Anchor::Middle);
+    body.wrap = Some(false);
     for para in &mut body.paragraphs {
         para.props.align = Some(Align::Center);
         para.props.bullet = Some(Bullet::None);
@@ -94,7 +94,7 @@ fn visible_decoration_declines(props: RunProps) {
 
 #[test]
 fn visible_underline_is_declined_without_painting() {
-    visible_decoration_declines(RunProps { underline: Some("sng".into()), ..Default::default() });
+    visible_decoration_declines(RunProps { underline: Some(kition_slide_model::text::Underline::Single), ..Default::default() });
 }
 
 #[test]

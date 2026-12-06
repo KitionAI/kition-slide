@@ -88,7 +88,7 @@ mod tests {
     use kurbo::{Rect, Vec2};
 
     fn layout(rctx: &Ctx) -> TextLayout {
-        let mut text = TextBody::from_text("MM");
+        let mut text = TextBody::plain("MM");
         text.paragraphs[0].runs[0].props.font = Some("Ubuntu".into());
         text.paragraphs[0].runs[0].props.size = Some(40.0);
         text.paragraphs[0].runs[0].props.fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0))));

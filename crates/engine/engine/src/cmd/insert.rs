@@ -4,7 +4,7 @@ use kition_slide_color::SchemeSlot;
 use kition_slide_geom::Xfrm;
 use kition_slide_model::chart::{ChartExt, LegendPos, NumberData, PlotKind, SeriesExt, SeriesName};
 use kition_slide_model::style::PictureFill;
-use kition_slide_model::text::{AutoFit, RunKind, TextBody};
+use kition_slide_model::text::{Autofit, RunKind, TextBody};
 use kition_slide_model::{Chart, Color, Fill, Geom, MediaClip, Shape, ShapeId, ShapeKind, Table};
 use serde_json::{Value, json};
 
@@ -169,7 +169,7 @@ fn insert_shape(s: &mut Session, p: &Value) -> Result<Value> {
     if !line_like {
         shape.text = Some(TextBody { paragraphs: vec![], ..Default::default() });
         if let Some(t) = str_param(p, "text") {
-            shape.text = Some(TextBody::from_text(t));
+            shape.text = Some(TextBody::plain(t));
         }
         if let Some(tb) = shape.text.as_mut() {
             for para in &mut tb.paragraphs {
@@ -199,9 +199,9 @@ fn presets(_s: &mut Session, _p: &Value) -> Result<Value> {
 }
 
 pub(crate) fn new_text_box(rect: Xfrm, text: &str) -> Shape {
-    let mut body = TextBody::from_text(text);
-    body.body.wrap = Some(true);
-    body.body.autofit = Some(AutoFit::Shape);
+    let mut body = TextBody::plain(text);
+    body.wrap = Some(true);
+    body.autofit = Some(Autofit::Resize);
     Shape { xfrm: Some(rect), text_box: true, fill: None, text: Some(body), geom: Geom::preset("rect"), ..Default::default() }
 }
 
@@ -213,7 +213,7 @@ fn text_box(s: &mut Session, p: &Value) -> Result<Value> {
     if rect.w < 1.0 {
         shape.xfrm = Some(Xfrm { w: 100.0, ..rect });
         if let Some(t) = shape.text.as_mut() {
-            t.body.wrap = Some(false);
+            t.wrap = Some(false);
         }
     }
     let id = add_shape(s, shape, true)?;
@@ -404,7 +404,7 @@ fn table(s: &mut Session, p: &Value) -> Result<Value> {
         for (r, row) in data.iter().enumerate() {
             for (c, v) in row.as_array().map(|a| a.as_slice()).unwrap_or(&[]).iter().enumerate() {
                 if let (Some(cell), Some(text)) = (t.cell_mut(r, c), v.as_str()) {
-                    cell.text = TextBody::from_text(text);
+                    cell.text = TextBody::plain(text);
                 }
             }
         }
@@ -646,7 +646,7 @@ fn hyperlink(s: &mut Session, p: &Value) -> Result<Value> {
     } else if let Some(i) = usize_param(p, "slide") {
         let slide = s.doc()?.doc.slides.get(i).ok_or_else(|| bad("link.insert", "no such slide"))?;
         let title = slide.title();
-        (Action::Slide { slide: slide.id }, if title.is_empty() { format!("Slide {}", i + 1) } else { title })
+        (kition_slide_model::text::slide_action(slide.id), if title.is_empty() { format!("Slide {}", i + 1) } else { title })
     } else {
         return Err(bad("link.insert", "missing `url` or `slide`"));
     };
@@ -973,8 +973,8 @@ fn smart_graphic(s: &mut Session, p: &Value) -> Result<Value> {
             style: Some(kition_slide_model::style::accent_style(slots.get(i % 6).copied().unwrap_or(SchemeSlot::Accent1))),
             ..Default::default()
         };
-        let mut body = TextBody::from_text(items.get(i).map(String::as_str).unwrap_or(""));
-        body.body.autofit = Some(AutoFit::Shrink { font_scale: 1.0, line_reduction: 0.0 });
+        let mut body = TextBody::plain(items.get(i).map(String::as_str).unwrap_or(""));
+        body.autofit = Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 });
         for para in &mut body.paragraphs {
             para.props.align = Some(kition_slide_model::text::Align::Center);
             for r in &mut para.runs {

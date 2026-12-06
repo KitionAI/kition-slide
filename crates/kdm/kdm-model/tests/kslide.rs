@@ -10,7 +10,7 @@ use std::sync::Arc;
 use common::{canonical, slide_file};
 use kdm_model::kslide;
 use kition_kit::kdm::ActorId;
-use kition_slide_model::{SlideFile, defaults};
+use kition_slide_model::{SlideFile, TextBody, defaults};
 
 fn entries(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
     let mut zip = kition_slide_kslide_zip(bytes);
@@ -135,15 +135,15 @@ fn members_unlike_their_default_are_kept() {
     let mut slide = defaults::new_slide(&mut p, layout);
     slide.show_master_shapes = false;
     slide.hidden = true;
-    slide.notes = kition_slide_model::text::TextBody::from_text("Notes\nmore");
+    slide.notes = kition_slide_model::text::TextBody::plain("Notes\nmore");
     let mut shape = kition_slide_model::Shape { id: kition_slide_model::ShapeId(p.alloc_id()), name: "Box".into(), ..Default::default() };
-    shape.text = Some(kition_slide_model::text::TextBody::from_text("Bold"));
+    shape.text = Some(kition_slide_model::text::TextBody::plain("Bold"));
     if let Some(run) = shape.text.as_mut().and_then(|t| t.paragraphs.first_mut()).and_then(|para| para.runs.first_mut()) {
         run.props.bold = Some(true);
     }
     let mut table = kition_slide_model::Shape { id: kition_slide_model::ShapeId(p.alloc_id()), name: "Table".into(), ..Default::default() };
     let mut grid = kition_slide_model::Table::new(2, 2, 200.0, 30.0);
-    grid.rows[1].cells[0].text = kition_slide_model::text::TextBody::from_text("cell");
+    grid.rows[1].cells[0].text = kition_slide_model::text::TextBody::plain("cell");
     grid.first_row = false;
     table.kind = kition_slide_model::ShapeKind::Table(grid);
     let mut group = kition_slide_model::Shape { id: kition_slide_model::ShapeId(p.alloc_id()), name: "Group".into(), ..Default::default() };
@@ -164,11 +164,11 @@ fn kept_text_3d_properties_survive_native_save_and_load() {
     let mut p = SlideFile::default();
     let scene = r#"<a:scene3d xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:camera prst="obliqueBottomRight"/><a:lightRig rig="flat" dir="t"/></a:scene3d>"#;
     for text in [r#"<a:sp3d extrusionH="254000"/>"#, r#"<a:flatTx z="0"/>"#, "<a:sp3d/>"] {
-        let body = &mut Arc::make_mut(&mut p.slides[0]).shapes[0].text.as_mut().unwrap_or_else(|| panic!("text")).body;
-        body.scene3d_xml = Some(scene.into());
-        body.text3d_xml = Some(text.into());
+        let body = Arc::make_mut(&mut p.slides[0]).shapes[0].text.as_mut().unwrap_or_else(|| panic!("text"));
+        body.raw_scene3d = Some(scene.into());
+        body.raw_text3d = Some(text.into());
         let q = kslide::decode(&kslide::encode(&p).unwrap_or_else(|error| panic!("save: {error}"))).unwrap_or_else(|error| panic!("load: {error}"));
-        assert_eq!(q.slides[0].shapes[0].text.as_ref().map(|t| &t.body), p.slides[0].shapes[0].text.as_ref().map(|t| &t.body));
+        assert_eq!(q.slides[0].shapes[0].text.as_ref().map(TextBody::frame), p.slides[0].shapes[0].text.as_ref().map(TextBody::frame));
     }
 }
 

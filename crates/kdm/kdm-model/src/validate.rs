@@ -415,7 +415,7 @@ pub(crate) mod tests {
 
     use kition_kit::kdm::{ActorId, ObjectId, Origin, OriginKind, Replica, UndoScope};
     use kition_kit::session::MemoryBlobs;
-    use kition_slide_model::text::{Action, Hyperlink, TextBody};
+    use kition_slide_model::text::{Hyperlink, TextBody, slide_action};
     use kition_slide_model::{Animation, Comment, CustomShow, Section, Shape, ShapeId, ShapeKind, SlideFile, Table, Xfrm, defaults};
 
     use super::validate_all;
@@ -475,7 +475,7 @@ pub(crate) mod tests {
             id: ShapeId(p.alloc_id()),
             name: name.into(),
             xfrm: Some(Xfrm::new(x, 50.0, 100.0, 60.0)),
-            text: Some(TextBody::from_text(&format!("{name} first\n{name} second"))),
+            text: Some(TextBody::plain(&format!("{name} first\n{name} second"))),
             ..Default::default()
         }
     }
@@ -491,9 +491,12 @@ pub(crate) mod tests {
             let b = shape(&mut p, &format!("B{i}"), 200.0);
             let mut connector = shape(&mut p, "Connector", 0.0);
             connector.text = None;
-            connector.kind = ShapeKind::Connector { start: Some(kition_slide_model::Connection { shape: a.id, site: 1 }), end: Some(kition_slide_model::Connection { shape: b.id, site: 3 }) };
+            connector.kind = ShapeKind::Connector {
+                start: Some(kition_slide_model::Connection { shape: a.id, site: 1 }),
+                end: Some(kition_slide_model::Connection { shape: b.id, site: 3 }),
+            };
             slide.animations.push(Animation { shape: a.id, trigger: Some(b.id), ..Default::default() });
-            slide.notes = TextBody::from_text(&format!("Notes {i}"));
+            slide.notes = TextBody::plain(&format!("Notes {i}"));
             if i % 5 == 0 {
                 slide.comments.push(Comment { author: "Ann".into(), text: format!("On {i}"), shape: Some(a.id), ..Default::default() });
             }
@@ -562,7 +565,7 @@ pub(crate) mod tests {
             match rng.below(9) {
                 0 => {
                     if let Some(body) = slide_mut(p, index).shapes.first_mut().and_then(|s| s.text.as_mut()) {
-                        *body = TextBody::from_text("Edited\nagain");
+                        *body = TextBody::plain("Edited\nagain");
                     }
                 }
                 1 => {
@@ -582,14 +585,17 @@ pub(crate) mod tests {
                     let slide = slide_mut(p, index);
                     let ids: Vec<_> = slide.shapes.iter().map(|s| s.id).collect();
                     if ids.len() >= 2 {
-                        connector.kind = ShapeKind::Connector { start: Some(kition_slide_model::Connection { shape: ids[0], site: 0 }), end: Some(kition_slide_model::Connection { shape: ids[ids.len() - 1], site: 2 }) };
+                        connector.kind = ShapeKind::Connector {
+                            start: Some(kition_slide_model::Connection { shape: ids[0], site: 0 }),
+                            end: Some(kition_slide_model::Connection { shape: ids[ids.len() - 1], site: 2 }),
+                        };
                         slide.shapes.push(connector);
                     }
                 }
                 4 => {
                     let target = p.slides[rng.below(p.slides.len())].id;
                     if let Some(first) = slide_mut(p, index).shapes.first_mut() {
-                        first.click = Some(Hyperlink { action: Action::Slide { slide: target }, tooltip: String::new(), highlight_click: false });
+                        first.click = Some(Hyperlink { action: slide_action(target), tooltip: String::new(), highlight_click: false });
                     }
                 }
                 5 => {

@@ -420,8 +420,8 @@ fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
                                 }],
                                 ..Default::default()
                             },
-                            PhType::Date => TextBody::from_text(&hf.date_text),
-                            _ => TextBody::from_text(&hf.footer_text),
+                            PhType::Date => TextBody::plain(&hf.date_text),
+                            _ => TextBody::plain(&hf.footer_text),
                         };
                         sl.shapes.push(Shape {
                             id: new_ids.get(n).copied().unwrap_or_default(),
@@ -433,7 +433,7 @@ fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
                     }
                     (Some(pos), true) if k == PhType::Footer => {
                         if let Some(sh) = sl.shapes.get_mut(pos) {
-                            sh.text = Some(TextBody::from_text(&hf.footer_text));
+                            sh.text = Some(TextBody::plain(&hf.footer_text));
                         }
                     }
                     (Some(pos), true) if k == PhType::Date && date_given => {

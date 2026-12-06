@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use kition_kit::kdm::{ObjectId, Replica};
 use kition_kit::session::BlobSource;
-use kition_slide_model::text::{Action, Hyperlink, RunProps, TextBody};
+use kition_slide_model::text::{Hyperlink, RunProps, TextBody, action_slide};
 use kition_slide_model::{MediaId, MediaItem, Shape, ShapeId, ShapeKind, SlideFile, SlideId};
 
 use crate::SlideModel;
@@ -261,8 +261,7 @@ pub(crate) fn patch(model: &mut SlideModel, replica: &Replica, changed: &BTreeSe
 
 /// Whether `shape`, its text, or what it holds links to one of `targets`.
 fn links_to(shape: &Shape, targets: &HashSet<SlideId>) -> bool {
-    let link =
-        |link: &Option<Hyperlink>| link.as_ref().is_some_and(|link| matches!(link.action, Action::Slide { slide } if targets.contains(&slide)));
+    let link = |link: &Option<Hyperlink>| link.as_ref().is_some_and(|link| action_slide(&link.action).is_some_and(|slide| targets.contains(&slide)));
     if link(&shape.click) || link(&shape.hover) || shape.text.as_ref().is_some_and(|text| body_links_to(text, targets)) {
         return true;
     }
@@ -275,7 +274,7 @@ fn links_to(shape: &Shape, targets: &HashSet<SlideId>) -> bool {
 
 /// Whether a run of `body` links to one of `targets`.
 fn body_links_to(body: &TextBody, targets: &HashSet<SlideId>) -> bool {
-    let link = |props: &RunProps| props.link.as_ref().is_some_and(|link| matches!(link.action, Action::Slide { slide } if targets.contains(&slide)));
+    let link = |props: &RunProps| props.link.as_ref().is_some_and(|link| action_slide(&link.action).is_some_and(|slide| targets.contains(&slide)));
     body.paragraphs.iter().any(|paragraph| link(&paragraph.end_props) || paragraph.runs.iter().any(|run| link(&run.props)))
 }
 

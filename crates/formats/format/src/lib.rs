@@ -66,14 +66,14 @@ pub fn outline_to_slides(p: &mut SlideFile, text: &str) -> usize {
             flush(p, cur.take(), &mut made);
             let mut s = defaults::new_slide(p, lay);
             if let Some(t) = s.shapes.first_mut() {
-                t.text = Some(TextBody::from_text(line));
+                t.text = Some(TextBody::plain(line));
             }
             cur = Some(s);
         } else if let Some(s) = cur.as_mut()
             && let Some(body) = s.shapes.get_mut(1)
         {
             let tb = body.text.get_or_insert_with(TextBody::default);
-            let mut para = Paragraph::new(line);
+            let mut para = Paragraph::plain(line);
             para.level = (level - 1).min(8) as u8;
             tb.paragraphs.push(para);
         }

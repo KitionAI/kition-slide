@@ -9,15 +9,13 @@ fn fixture(fill: Fill, math: bool) -> (SlideFile, Shape) {
     let mut slide = defaults::new_slide(&mut pres, layout);
     let mut shape = slide.shapes.remove(1);
     shape.xfrm = Some(Xfrm::new(0.0, 0.0, 300.0, 200.0));
-    let mut body = TextBody::from_text("AB");
-    body.body.autofit = Some(AutoFit::None);
+    let mut body = TextBody::plain("AB");
+    body.autofit = Some(Autofit::None);
     body.paragraphs[0].props.bullet = Some(Bullet::None);
     let run = &mut body.paragraphs[0].runs[0];
     run.props = RunProps { font: Some("Inter".into()), size: Some(24.0), fill: Some(fill), ..Default::default() };
     if math {
-        run.kind = RunKind::Math {
-            omml: r#"<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:rPr><m:sty m:val="p"/></m:rPr><m:t>AB</m:t></m:r></m:oMath>"#.into(),
-        };
+        run.kind = RunKind::Math(Box::new(kition_slide_model::text::Math { omml: r#"<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:rPr><m:sty m:val="p"/></m:rPr><m:t>AB</m:t></m:r></m:oMath>"#.into(), ..Default::default() }));
     }
     shape.text = Some(body);
     slide.shapes = vec![shape.clone()];

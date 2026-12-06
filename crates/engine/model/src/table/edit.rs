@@ -118,7 +118,7 @@ mod tests {
     #[test]
     fn structural_edits_preserve_merges_and_promote_deleted_owners() {
         let mut table = Table::new(4, 4, 400.0, 40.0);
-        table.cell_mut(1, 1).unwrap().text = crate::TextBody::from_text("Keep this");
+        table.cell_mut(1, 1).unwrap().text = crate::TextBody::plain("Keep this");
         assert!(table.merge(1, 1, 2, 2));
         table.insert_row(2);
         table.insert_col(2);

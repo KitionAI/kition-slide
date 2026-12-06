@@ -11,7 +11,7 @@ fn duplicated_placeholder_has_a_current_fit_before_crash_recovery() {
     original.execute("text.set", &json!({"id": title.0, "text": "Inherited title metrics"})).unwrap();
     original.doc_mut().unwrap().selection.shapes = vec![title];
     original.execute("format.autofit", &json!({"mode": "shrink"})).unwrap();
-    let source_input = original.doc().unwrap().shape(title).unwrap().text.as_ref().unwrap().body.autofit_input.clone();
+    let source_input = original.doc().unwrap().shape(title).unwrap().autofit_input.clone();
     assert!(source_input.is_some());
     original.execute("edit.duplicate", &json!({"ids": [title.0]})).unwrap();
     let copy = original.doc().unwrap().selection.shapes[0];

@@ -13,10 +13,10 @@ fn sample(runs: Vec<Run>) -> TextLayout {
     let mut shape = slide.shapes.remove(1);
     shape.ph = None;
     shape.xfrm = Some(Xfrm::new(0.0, 0.0, 1000.0, 400.0));
-    let mut body = TextBody::from_text("");
-    body.body.autofit = Some(AutoFit::None);
-    body.body.inset_l = Some(0.0);
-    body.body.inset_r = Some(0.0);
+    let mut body = TextBody::plain("");
+    body.autofit = Some(Autofit::None);
+    body.insets[0] = Some(0.0);
+    body.insets[2] = Some(0.0);
     body.paragraphs[0].props.bullet = Some(Bullet::None);
     body.paragraphs[0].props.align = Some(Align::Left);
     body.paragraphs[0].runs = runs;

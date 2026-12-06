@@ -7,7 +7,7 @@ use kition_slide_color::SchemeSlot;
 use kition_slide_geom::{Size, Xfrm};
 
 use crate::style::Color;
-use crate::text::{Anchor, AutoFit, BodyProps, Bullet, LevelStyle, ListStyle, ParaProps, RunProps, Spacing, TextBody, TextDir};
+use crate::text::{Anchor, Autofit, Bullet, LevelStyle, ListStyle, ParaProps, RunProps, Spacing, TextBody, TextDirection};
 use crate::theme::Theme;
 use crate::{
     Background, Fill, HeaderFooter, Layout, LayoutId, LayoutType, Master, MasterId, PhType, Placeholder, Shape, ShapeId, ShapeKind, Slide, SlideFile,
@@ -39,8 +39,8 @@ fn ph(kind: PhType, idx: u32) -> Placeholder {
     Placeholder { kind, idx, ..Default::default() }
 }
 
-fn body_with(anchor: Option<Anchor>, autofit: Option<AutoFit>) -> TextBody {
-    TextBody { body: BodyProps { anchor, autofit, ..Default::default() }, ..Default::default() }
+fn body_with(anchor: Option<Anchor>, autofit: Option<Autofit>) -> TextBody {
+    TextBody { anchor, autofit, ..Default::default() }
 }
 
 struct B {
@@ -67,8 +67,8 @@ fn level(size: f64, margin: f64, indent: f64, before: f64) -> LevelStyle {
             align: Some(crate::text::Align::Left),
             margin_left: Some(margin),
             indent: Some(indent),
-            line_spacing: Some(Spacing::Pct(0.9)),
-            space_before: Some(Spacing::Pts(before)),
+            line_spacing: Some(Spacing::Lines { value: 0.9 }),
+            space_before: Some(Spacing::Points { value: before }),
             bullet: Some(Bullet::Char { char: "•".into() }),
             bullet_font: Some("Arial".into()),
             ..Default::default()
@@ -91,8 +91,8 @@ pub fn master_styles() -> (ListStyle, ListStyle, ListStyle) {
         LevelStyle {
             para: ParaProps {
                 align: Some(crate::text::Align::Left),
-                line_spacing: Some(Spacing::Pct(0.9)),
-                space_before: Some(Spacing::Pts(0.0)),
+                line_spacing: Some(Spacing::Lines { value: 0.9 }),
+                space_before: Some(Spacing::Points { value: 0.0 }),
                 bullet: Some(Bullet::None),
                 ..Default::default()
             },
@@ -183,7 +183,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
         };
         for (s, a) in [(&mut d, crate::text::Align::Left), (&mut f, crate::text::Align::Center), (&mut n, crate::text::Align::Right)] {
             if let Some(t) = s.text.as_mut() {
-                t.body.anchor = Some(Anchor::Middle);
+                t.anchor = Some(Anchor::Middle);
                 t.list_style = small(a);
             }
         }
@@ -202,13 +202,13 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
     let title_box = |b: &mut B| {
         let (x, y, ww, hh) = r(60.0, 29.0, 840.0, 104.0);
         let mut s = b.shape("Title 1", PhType::Title, 0, x, y, ww, hh);
-        s.text = Some(body_with(Some(Anchor::Middle), Some(AutoFit::Shrink { font_scale: 1.0, line_reduction: 0.0 })));
+        s.text = Some(body_with(Some(Anchor::Middle), Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 })));
         s
     };
     let body_box = |b: &mut B, name: &str, idx: u32, x: f64, y: f64, ww: f64, hh: f64| {
         let (x, y, ww, hh) = r(x, y, ww, hh);
         let mut s = b.shape(name, PhType::Body, idx, x, y, ww, hh);
-        s.text = Some(body_with(Some(Anchor::Top), Some(AutoFit::Shrink { font_scale: 1.0, line_reduction: 0.0 })));
+        s.text = Some(body_with(Some(Anchor::Top), Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 })));
         s
     };
 
@@ -226,7 +226,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
                 _ => "",
             };
             if !prompt.is_empty() {
-                t.paragraphs = vec![crate::text::Paragraph::new(prompt)];
+                t.paragraphs = vec![crate::text::Paragraph::plain(prompt)];
             }
         }
     }
@@ -263,13 +263,11 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
             },
         );
         t.text = Some(TextBody {
-            body: BodyProps {
-                anchor: Some(Anchor::Bottom),
-                autofit: Some(AutoFit::Shrink { font_scale: 1.0, line_reduction: 0.0 }),
-                ..Default::default()
-            },
+            anchor: Some(Anchor::Bottom),
+            autofit: Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 }),
             list_style: ls,
             paragraphs: vec![],
+            ..Default::default()
         });
         let (x, y, ww, hh) = r(120.0, 284.0, 720.0, 130.0);
         let mut st = b.shape("Subtitle 2", PhType::SubTitle, 1, x, y, ww, hh);
@@ -288,13 +286,11 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
             },
         );
         st.text = Some(TextBody {
-            body: BodyProps {
-                anchor: Some(Anchor::Top),
-                autofit: Some(AutoFit::Shrink { font_scale: 1.0, line_reduction: 0.0 }),
-                ..Default::default()
-            },
+            anchor: Some(Anchor::Top),
+            autofit: Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 }),
             list_style: ls,
             paragraphs: vec![],
+            ..Default::default()
         });
         let mut v = vec![t, st];
         v.extend(footers(&mut b));
@@ -314,7 +310,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
         let mut t = b.shape("Title 1", PhType::Title, 0, x, y, ww, hh);
         let mut ls = ListStyle::default();
         ls.set(0, LevelStyle { run: RunProps { size: Some(60.0), ..Default::default() }, ..Default::default() });
-        t.text = Some(TextBody { body: BodyProps { anchor: Some(Anchor::Bottom), ..Default::default() }, list_style: ls, paragraphs: vec![] });
+        t.text = Some(TextBody { anchor: Some(Anchor::Bottom), list_style: ls, paragraphs: vec![], ..Default::default() });
         let mut s = body_box(&mut b, "Text Placeholder 2", 1, 65.0, 362.0, 830.0, 118.0);
         let mut ls = ListStyle::default();
         ls.set(
@@ -358,7 +354,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
                     run: RunProps { size: Some(24.0), bold: Some(true), ..Default::default() },
                 },
             );
-            s.text = Some(TextBody { body: BodyProps { anchor: Some(Anchor::Bottom), ..Default::default() }, list_style: ls, paragraphs: vec![] });
+            s.text = Some(TextBody { anchor: Some(Anchor::Bottom), list_style: ls, paragraphs: vec![], ..Default::default() });
             s
         };
         let h1 = head(&mut b, "Text Placeholder 2", 1, 60.0);
@@ -386,7 +382,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
         let mut t = b.shape("Title 1", PhType::Title, 0, x, y, ww, hh);
         let mut ls = ListStyle::default();
         ls.set(0, LevelStyle { run: RunProps { size: Some(32.0), ..Default::default() }, ..Default::default() });
-        t.text = Some(TextBody { body: BodyProps { anchor: Some(Anchor::Bottom), ..Default::default() }, list_style: ls, paragraphs: vec![] });
+        t.text = Some(TextBody { anchor: Some(Anchor::Bottom), list_style: ls, paragraphs: vec![], ..Default::default() });
         let c = body_with_ph(body_box(&mut b, "Content Placeholder 2", 1, 412.0, 78.0, 488.0, 384.0), PhType::Obj);
         let mut cap = body_box(&mut b, "Text Placeholder 3", 2, 60.0, 162.0, 322.0, 300.0);
         let mut ls = ListStyle::default();
@@ -410,7 +406,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
         let mut t = b.shape("Title 1", PhType::Title, 0, x, y, ww, hh);
         let mut ls = ListStyle::default();
         ls.set(0, LevelStyle { run: RunProps { size: Some(32.0), ..Default::default() }, ..Default::default() });
-        t.text = Some(TextBody { body: BodyProps { anchor: Some(Anchor::Bottom), ..Default::default() }, list_style: ls, paragraphs: vec![] });
+        t.text = Some(TextBody { anchor: Some(Anchor::Bottom), list_style: ls, paragraphs: vec![], ..Default::default() });
         let (x, y, ww, hh) = r(412.0, 78.0, 488.0, 384.0);
         let p = b.shape("Picture Placeholder 2", PhType::Picture, 1, x, y, ww, hh);
         let mut cap = body_box(&mut b, "Text Placeholder 3", 2, 60.0, 162.0, 322.0, 300.0);
@@ -434,7 +430,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
         let t = title_box(&mut b);
         let mut c = body_box(&mut b, "Vertical Text Placeholder 2", 1, 60.0, 144.0, 840.0, 343.0);
         if let Some(tb) = c.text.as_mut() {
-            tb.body.vert = Some(TextDir::EaVertical);
+            tb.direction = Some(TextDirection::EaVertical);
         }
         if let Some(p) = c.ph.as_mut() {
             p.vertical = true;
@@ -447,13 +443,13 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
     {
         let (x, y, ww, hh) = r(687.0, 29.0, 213.0, 458.0);
         let mut t = b.shape("Vertical Title 1", PhType::Title, 0, x, y, ww, hh);
-        t.text = Some(TextBody { body: BodyProps { vert: Some(TextDir::EaVertical), ..Default::default() }, ..Default::default() });
+        t.text = Some(TextBody { direction: Some(TextDirection::EaVertical), ..Default::default() });
         if let Some(p) = t.ph.as_mut() {
             p.vertical = true;
         }
         let mut c = body_box(&mut b, "Vertical Text Placeholder 2", 1, 60.0, 29.0, 612.0, 458.0);
         if let Some(tb) = c.text.as_mut() {
-            tb.body.vert = Some(TextDir::EaVertical);
+            tb.direction = Some(TextDirection::EaVertical);
         }
         if let Some(p) = c.ph.as_mut() {
             p.vertical = true;

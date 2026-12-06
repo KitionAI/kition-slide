@@ -36,7 +36,7 @@ pub struct Cell {
     pub h_merge: bool,
     pub v_merge: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub vertical: Option<crate::text::TextDir>,
+    pub vertical: Option<crate::text::TextDirection>,
 }
 
 /// A cell's four sides (left, right, top, bottom) as an object with those keys.
@@ -93,7 +93,7 @@ mod sides {
 
 impl Cell {
     pub fn new(text: &str) -> Self {
-        Cell { text: TextBody::from_text(text), grid_span: 1, row_span: 1, ..Default::default() }
+        Cell { text: TextBody::plain(text), grid_span: 1, row_span: 1, ..Default::default() }
     }
     pub fn is_covered(&self) -> bool {
         self.h_merge || self.v_merge

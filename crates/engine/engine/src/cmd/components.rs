@@ -2,7 +2,7 @@
 use kition_slide_color::SchemeSlot::{self, Accent1, Accent2, Accent3, Bg1, Bg2, Tx1};
 use kition_slide_geom::Xfrm;
 use kition_slide_model::resolve::Ctx;
-use kition_slide_model::text::{Align, Anchor, AutoFit, BodyProps, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, TextBody};
+use kition_slide_model::text::{Align, Anchor, Autofit, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, TextBody};
 use kition_slide_model::{Color, Fill, Geom, LayoutId, LayoutType, Line, Shape, ShapeId, ShapeKind, SlideFile, Table};
 use serde::Deserialize;
 use serde_json::Value;
@@ -172,7 +172,7 @@ impl Canvas<'_> {
             props: ParaProps {
                 align: Some(Align::Left),
                 hanging_punct: Some(false),
-                space_after: Some(Spacing::Pts(gap * self.unit)),
+                space_after: Some(Spacing::Points { value: gap * self.unit }),
                 ..Default::default()
             },
             runs: vec![Run::with(text, props)],
@@ -190,16 +190,10 @@ impl Canvas<'_> {
         let panel = padding > 0.;
         let pad = padding * self.unit;
         let body = TextBody {
-            body: BodyProps {
-                inset_l: Some(pad),
-                inset_t: Some(pad),
-                inset_r: Some(pad),
-                inset_b: Some(pad),
-                anchor: Some(Anchor::Top),
-                wrap: Some(true),
-                autofit: Some(AutoFit::None),
-                ..Default::default()
-            },
+            insets: [Some(pad); 4],
+            anchor: Some(Anchor::Top),
+            wrap: Some(true),
+            autofit: Some(Autofit::None),
             paragraphs: paras,
             ..Default::default()
         };
@@ -736,7 +730,7 @@ mod tests {
             let opts =
                 kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
             let measured = kition_slide_text::layout(&Ctx::for_layout(&doc, master, layout), card, body, &opts);
-            let natural = measured.content_height + body.body.inset_t.unwrap() + body.body.inset_b.unwrap() + frame.h - (rect.y1 - rect.y0) + 3.;
+            let natural = measured.content_height + body.insets[1].unwrap() + body.insets[3].unwrap() + frame.h - (rect.y1 - rect.y0) + 3.;
             assert!(frame.h <= 1.35 * natural);
         }
     }
@@ -880,7 +874,7 @@ mod tests {
                 kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
             let measured = kition_slide_text::layout(&Ctx::for_layout(&doc, master, layout), card, text, &opts);
             let clearance = frame.h - measured.lines.last().unwrap().bottom;
-            assert!(clearance >= text.body.inset_b.unwrap(), "{family} to {fallback} leaves {clearance} pt");
+            assert!(clearance >= text.insets[3].unwrap(), "{family} to {fallback} leaves {clearance} pt");
         }
     }
 

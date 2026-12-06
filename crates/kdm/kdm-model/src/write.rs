@@ -25,7 +25,7 @@ use crate::ids::{BodyIds, BodyOwner, Ids, TableIds, check_unique};
 use crate::list::{align, sync_list};
 use crate::pieces::{Composition, Mark, Piece, anchor, assign, char_len, compose, layout, slice, text_of};
 use crate::refs::{shape_out, to_objects};
-use crate::text::{align_paragraphs, body_props, canon, paragraph_props, to_runs};
+use crate::text::{Memo, align_paragraphs, body_props, canon, paragraph_props, to_runs};
 use crate::{KdmResult, kdm_err, root_id};
 
 const MAX_DEPTH: usize = 64;
@@ -336,7 +336,8 @@ pub(crate) fn kind_name(s: &Shape) -> &'static str {
 fn shape_fields(s: &Shape, scope: &ObjectId, ids: &Ids) -> KdmResult<Fields> {
     let mut props = value(s)?;
     if let Some(map) = props.as_object_mut() {
-        for key in ["id", "identity", "name", "xfrm", "text", "children", "table", "chart"] {
+        // A shape's own members of its text (`autofitSaved`, `autofitInput`) are its body's.
+        for key in ["id", "identity", "name", "xfrm", "text", "autofitSaved", "autofitInput", "children", "table", "chart"] {
             map.remove(key);
         }
     }
@@ -1142,7 +1143,7 @@ impl Writer<'_, '_> {
         let known = self.ids.bodies.get(&owner).map(|b| b.body.clone());
         let (wrote, body) = match known {
             Some(body) if before.map(|b| &b.text) == Some(&cell.text) => (false, body),
-            _ => self.write_body(owner, before.map(|b| &b.text), &cell.text)?,
+            _ => self.write_body(owner, before.map(|b| (&b.text, Memo::default())), &cell.text, &Memo::default())?,
         };
         Ok((wrote, self.cell_value(cell, Some(&body), scope)?))
     }
@@ -1168,12 +1169,13 @@ impl Writer<'_, '_> {
     fn write_shape_text(&mut self, object: &ObjectId, before: Option<&Shape>, after: &Shape) -> KdmResult<bool> {
         let owner = BodyOwner::Shape(object.clone());
         let old_body = self.ids.bodies.get(&owner).map(|b| b.body.clone());
-        let old_text = before.and_then(|b| b.text.as_ref());
+        let old_text = before.and_then(|b| b.text.as_ref().map(|t| (t, Memo::of(b))));
+        let memo = Memo::of(after);
         let mut wrote = false;
         match &after.text {
             Some(text) => {
-                if old_body.is_none() || old_text != Some(text) {
-                    let (w, body) = self.write_body(owner, old_text, text)?;
+                if old_body.is_none() || old_text.as_ref() != Some(&(text, memo.clone())) {
+                    let (w, body) = self.write_body(owner, old_text, text, &memo)?;
                     wrote |= w;
                     if old_body.as_ref() != Some(&body) {
                         self.tx.set(object, "body", json!(body.as_str()))?;
@@ -1201,7 +1203,7 @@ impl Writer<'_, '_> {
         if before == Some(after) {
             return Ok(false);
         }
-        let (mut wrote, body) = self.write_body(owner, before, after)?;
+        let (mut wrote, body) = self.write_body(owner, before.map(|b| (b, Memo::default())), after, &Memo::default())?;
         if old_body.as_ref() != Some(&body) {
             self.tx.set(slide, "notesBody", json!(body.as_str()))?;
             wrote = true;
@@ -1225,20 +1227,21 @@ impl Writer<'_, '_> {
     /// `before` (paragraphs aligned by [`align_paragraphs`], text and run properties written by
     /// character), or, when it holds none matching `before`, a new `TextBody`. Answers whether it
     /// wrote, and the body's object (the caller points the owner at it when it changed).
-    fn write_body(&mut self, owner: BodyOwner, before: Option<&TextBody>, after: &TextBody) -> KdmResult<(bool, ObjectId)> {
+    /// `memo`: Slide's own members beside the frame (a shape's; empty for notes and cells).
+    fn write_body(&mut self, owner: BodyOwner, before: Option<(&TextBody, Memo)>, after: &TextBody, memo: &Memo) -> KdmResult<(bool, ObjectId)> {
         let known = self
             .ids
             .bodies
             .get(&owner)
             .cloned()
-            .filter(|ids| before.is_some_and(|b| b.paragraphs.len() == ids.paragraphs.len()) && self.tx.exists(&ids.body));
-        let (Some(known), Some(old)) = (known, before) else {
+            .filter(|ids| before.as_ref().is_some_and(|(b, _)| b.paragraphs.len() == ids.paragraphs.len()) && self.tx.exists(&ids.body));
+        let (Some(known), Some((old, old_memo))) = (known, before) else {
             if let Some(stale) = self.ids.bodies.remove(&owner) {
                 self.delete_tree(&stale.body, &HashSet::new(), 0)?;
             }
             let props = {
                 let ids = &*self.ids;
-                body_props(after, &|v: &mut Value| to_objects(v, ids, None))?
+                body_props(after, memo, &|v: &mut Value| to_objects(v, ids, None))?
             };
             let body = self.tx.create("TextBody", fields(vec![("props", props)]))?;
             let mut paragraphs = Vec::with_capacity(after.paragraphs.len());
@@ -1255,7 +1258,7 @@ impl Writer<'_, '_> {
         let (old_props, new_props) = {
             let ids = &*self.ids;
             let fix = |v: &mut Value| to_objects(v, ids, None);
-            (body_props(old, &fix)?, body_props(after, &fix)?)
+            (body_props(old, &old_memo, &fix)?, body_props(after, memo, &fix)?)
         };
         if old_props != new_props {
             self.tx.set(&body, "props", new_props)?;

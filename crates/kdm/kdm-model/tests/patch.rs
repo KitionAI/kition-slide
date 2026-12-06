@@ -61,7 +61,7 @@ fn typing_and_a_new_shape_read_only_their_slide_again() {
         let s2 = Arc::make_mut(&mut p.slides[2]);
         s2.shapes.push(new);
         if let Some(text) = Arc::make_mut(&mut p.slides[0]).shapes[0].text.as_mut() {
-            *text = kition_slide_model::text::TextBody::from_text("Typed\nSplit");
+            *text = kition_slide_model::text::TextBody::plain("Typed\nSplit");
         }
     });
     send(&a, &mut b);
@@ -177,7 +177,7 @@ fn a_deleted_slide_another_links_to_reads_the_whole_view() {
     edit(&mut a, &blobs, |p| {
         let target = p.slides[1].id;
         let link = kition_slide_model::text::Hyperlink {
-            action: kition_slide_model::text::Action::Slide { slide: target },
+            action: kition_slide_model::text::slide_action(target),
             tooltip: String::new(),
             highlight_click: false,
         };

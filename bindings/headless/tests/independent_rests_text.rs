@@ -11,7 +11,7 @@ use kition_kit::KitDocument;
 use kition_kits::tools::{self, CallOptions};
 use kition_kits::{KitDefinition, KitManager};
 use kition_slide_kit::SlideDocument;
-use kition_slide_model::text::{AutoFit, LevelStyle, RunProps, TextBody};
+use kition_slide_model::text::{Autofit, LevelStyle, RunProps, TextBody};
 use kition_slide_model::{Shape, SlideFile};
 use serde_json::{Value, json};
 
@@ -47,8 +47,8 @@ impl Fixture {
             let shape = kition_slide_model::find_shape_mut(&mut slide.shapes, kition_slide_model::ShapeId(id)).unwrap();
             shape.name = name.into();
             if let Some(text) = text {
-                let mut body = TextBody::from_text(text);
-                body.body.autofit = Some(AutoFit::None);
+                let mut body = TextBody::plain(text);
+                body.autofit = Some(Autofit::None);
                 shape.text = Some(body);
             }
         }
@@ -140,7 +140,7 @@ async fn group_formatting_holds_member_text_but_allows_another_slides_name() {
         let basis = f.basis().await;
         f.rewrite(|deck| {
             if related {
-                named(deck, "Member B").text = Some(TextBody::from_text("Colleague"));
+                named(deck, "Member B").text = Some(TextBody::plain("Colleague"));
             } else {
                 rename_slide_2(deck);
             }
@@ -162,7 +162,7 @@ async fn formatting_allows_a_z_order_change_but_holds_the_text() {
         let basis = f.basis().await;
         f.rewrite(|deck| {
             if related {
-                named(deck, "Plain").text = Some(TextBody::from_text("Colleague"));
+                named(deck, "Plain").text = Some(TextBody::plain("Colleague"));
             } else {
                 let shapes = &mut Arc::make_mut(&mut deck.slides[0]).shapes;
                 let at = shapes.iter().position(|shape| shape.name == "Filler").unwrap();
@@ -229,7 +229,7 @@ async fn table_style_allows_frame_and_cell_changes_but_holds_the_style() {
             } else {
                 grid.xfrm.as_mut().unwrap().y = 222.0;
                 if let kition_slide_model::ShapeKind::Table(table) = &mut grid.kind {
-                    table.rows[1].cells[1].text = TextBody::from_text("Colleague cell");
+                    table.rows[1].cells[1].text = TextBody::plain("Colleague cell");
                 }
             }
         });
@@ -304,7 +304,7 @@ async fn slide_link_allows_the_linked_slides_name_to_change() {
     let target = deck.slides[1].id;
     assert_eq!(deck.slides[1].name, "Unrelated");
     let link = named(&mut deck, "Plain").click.clone().unwrap();
-    assert_eq!(link.action, kition_slide_model::text::Action::Slide { slide: target });
+    assert_eq!(link.action, kition_slide_model::text::slide_action(target));
     f.kits.shutdown().await;
 }
 

@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kition_kit::diagnostics::{Diagnostic, Severity, Target};
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::text::AutoFit;
+use kition_slide_model::text::Autofit;
 use kition_slide_model::{Background, Fill, MediaId, Shape, ShapeId, ShapeKind, SlideFile};
 use serde_json::json;
 
@@ -523,7 +523,7 @@ fn overflows(ctx: &Ctx, shape: &Shape, x: kition_slide_geom::Xfrm) -> bool {
     if body.text().trim().is_empty() || !matches!(shape.kind, ShapeKind::Shape) {
         return false;
     }
-    if resolve::body(ctx, shape).autofit == Some(AutoFit::Shape) {
+    if resolve::body(ctx, shape).autofit == Some(Autofit::Resize) {
         return false;
     }
     let geo = kition_slide_render::shape_geometry(shape, x.w, x.h);

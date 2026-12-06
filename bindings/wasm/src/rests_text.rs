@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use super::*;
 use kition_slide_engine::{Selection, Target, TextSel};
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::text::AutoFit;
+use kition_slide_model::text::Autofit;
 use kition_slide_model::{PhType, Shape, ShapeId, ShapeKind};
 
 /// The handler families: run formatting (`format_run`), paragraph formatting (`format_para`),
@@ -255,7 +255,7 @@ impl<'a> Reads<'a> {
 
     /// One shape the call writes: its own fields by kind and family, a group's members, and a
     /// refit (`fit_text_box` when `fits`, the placeholder shrink refit) with what it reads.
-    fn shape(&mut self, shape: &Shape, class: Class, fits: bool, autofit: Option<AutoFit>, depth: usize) {
+    fn shape(&mut self, shape: &Shape, class: Class, fits: bool, autofit: Option<Autofit>, depth: usize) {
         let Some(id) = self.public(shape) else { return };
         if class == Class::Edit {
             let creates = shape.text.is_none() && matches!(shape.kind, ShapeKind::Shape | ShapeKind::Connector { .. });
@@ -296,9 +296,9 @@ impl<'a> Reads<'a> {
         }
         let now = resolve::body(&self.ctx, shape).autofit;
         let after = autofit.or(now);
-        let shrink = |fit: Option<AutoFit>| matches!(fit, Some(AutoFit::Shrink { .. }));
+        let shrink = |fit: Option<Autofit>| matches!(fit, Some(Autofit::Shrink { .. }));
         let refit = shrink(now) || shrink(after);
-        let resize = fits && after == Some(AutoFit::Shape);
+        let resize = fits && after == Some(Autofit::Resize);
         if refit || resize {
             self.need(id.as_str(), &["xfrm", "body.paragraphs", "body.props", "look.geom", "look.style"]);
             self.layout_inputs(shape);
@@ -337,7 +337,7 @@ impl<'a> Reads<'a> {
     }
 
     /// Whole shapes: each written, the first one's first run or paragraph resolved by a toggle.
-    fn whole(&mut self, ids: &[ShapeId], class: Class, toggle: bool, autofit: Option<AutoFit>) {
+    fn whole(&mut self, ids: &[ShapeId], class: Class, toggle: bool, autofit: Option<Autofit>) {
         let fits = matches!(class, Class::Run | Class::Para | Class::Body | Class::Text);
         for (at, id) in ids.iter().enumerate() {
             let Some(shape) = self.find(*id) else { continue };
@@ -374,11 +374,11 @@ fn local_id(value: &Value) -> Option<ShapeId> {
     value.as_u64().or_else(|| value.as_str().and_then(|text| text.parse().ok())).and_then(|n| u32::try_from(n).ok()).map(ShapeId)
 }
 
-fn autofit_param(command: &str, params: &Value) -> Option<AutoFit> {
+fn autofit_param(command: &str, params: &Value) -> Option<Autofit> {
     (command == "format.autofit").then(|| match params.get("mode").and_then(Value::as_str).unwrap_or("none") {
-        "shrink" => AutoFit::Shrink { font_scale: 1.0, line_reduction: 0.0 },
-        "resize" | "shape" => AutoFit::Shape,
-        _ => AutoFit::None,
+        "shrink" => Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 },
+        "resize" | "shape" => Autofit::Resize,
+        _ => Autofit::None,
     })
 }
 

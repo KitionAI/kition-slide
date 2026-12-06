@@ -396,7 +396,7 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
                     }
                 }
                 // A body that fits its shape re-fits the frame from the laid-out text.
-                if resolve::body(ctx, shape).autofit == Some(kition_slide_model::text::AutoFit::Shape) {
+                if resolve::body(ctx, shape).autofit == Some(kition_slide_model::text::Autofit::Resize) {
                     holds.fields(&id, ["body", "kind", "look.geom", "xfrm"]);
                     holds.fields("slide-file", ["defaultTextStyle"]);
                     if let Some(master_id) = part.master() {

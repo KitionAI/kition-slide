@@ -42,7 +42,7 @@ const SLIDE: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"#;
 
 fn anchor_of(p: &SlideFile, name: &str) -> Option<Anchor> {
-    p.slides[0].shapes.iter().find(|s| s.name == name).and_then(|s| s.text.as_ref()).and_then(|t| t.body.anchor)
+    p.slides[0].shapes.iter().find(|s| s.name == name).and_then(|s| s.text.as_ref()).and_then(|t| t.anchor)
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn kitions_middle_default_is_written_out() {
         id: kition_slide_model::ShapeId(900),
         name: "Made here".into(),
         xfrm: Some(kition_slide_geom::Xfrm::new(10.0, 10.0, 200.0, 100.0)),
-        text: Some(kition_slide_model::text::TextBody::from_text("Centred")),
+        text: Some(kition_slide_model::text::TextBody::plain("Centred")),
         ..Default::default()
     });
     assert_eq!(anchor_of(&p, "Made here"), None);

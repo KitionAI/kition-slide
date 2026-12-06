@@ -153,8 +153,7 @@ fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &
             tx.set(&slide, "layout", json!(layout.as_str()))?;
         }
         if tx.get(&slide, "notesBody")?.is_null() {
-            let body =
-                tx.create("TextBody", Map::from_iter([("props".to_owned(), json!({"body": kition_slide_model::text::BodyProps::default()}))]))?;
+            let body = tx.create("TextBody", Map::from_iter([("props".to_owned(), json!({}))]))?;
             tx.set(&slide, "notesBody", json!(body.as_str()))?;
         }
         let mut objects = BTreeSet::new();
@@ -237,12 +236,12 @@ fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &
     validate_placement(tx, blobs, missing, rooted)?;
     for body in tx.objects_of_type("TextBody") {
         if tx.get(&body, "props")?.is_null() {
-            tx.set(&body, "props", json!({"body": kition_slide_model::text::BodyProps::default()}))?;
+            tx.set(&body, "props", json!({}))?;
         }
     }
     for paragraph in tx.objects_of_type("Paragraph") {
         if tx.get(&paragraph, "props")?.is_null() {
-            tx.set(&paragraph, "props", json!({"level": 0}))?;
+            tx.set(&paragraph, "props", json!({}))?;
         }
     }
     Ok(())

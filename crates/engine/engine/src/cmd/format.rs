@@ -3,7 +3,9 @@
 
 use kition_slide_model::edit as ed;
 use kition_slide_model::resolve;
-use kition_slide_model::text::{Align, Anchor, AutoFit, Bullet, Caps, ParaProps, RunProps, Spacing, Strike, TextDir};
+use kition_slide_model::text::{
+    Align, Anchor, Autofit, Bullet, Caps, ParaProps, ParagraphExt, RunExt, RunProps, RunPropsExt, Spacing, Strike, TextDirection, Underline,
+};
 use kition_slide_model::{Effects, Fill, Line, Shape};
 use serde_json::{Value, json};
 
@@ -226,10 +228,16 @@ fn italic(s: &mut Session, p: &Value) -> Result<Value> {
     format_run(s, &move |r| r.italic = Some(v))
 }
 fn underline(s: &mut Session, p: &Value) -> Result<Value> {
-    let cur = current_run(s).underline.is_some_and(|u| u != "none");
+    let cur = current_run(s).underlined();
     let v = on_param(p, Some(cur));
-    let style = str_param(p, "style").unwrap_or("sng").to_string();
-    format_run(s, &move |r| r.underline = Some(if v { style.clone() } else { "none".into() }))
+    let style = match str_param(p, "style") {
+        None => Underline::Single,
+        Some(word) => Underline::parse(word).filter(|u| *u != Underline::None).ok_or_else(|| EngineError::BadParams {
+            cmd: "format.underline".into(),
+            msg: format!("`style` is `sng` or one of {}", Underline::STYLES.join(", ")),
+        })?,
+    };
+    format_run(s, &move |r| r.underline = Some(if v { style } else { Underline::None }))
 }
 fn strike(s: &mut Session, p: &Value) -> Result<Value> {
     let cur = current_run(s).strike.is_some_and(|x| x != Strike::None);
@@ -354,7 +362,7 @@ fn clear(s: &mut Session, _p: &Value) -> Result<Value> {
     format_run(s, &|r| *r = RunProps { lang: r.lang.clone(), link: r.link.clone(), ..Default::default() })
 }
 fn text_shadow(s: &mut Session, p: &Value) -> Result<Value> {
-    let v = on_param(p, Some(current_run(s).shadow.is_some()));
+    let v = on_param(p, Some(current_run(s).shadow().is_some()));
     let sh = kition_slide_model::style::Shadow {
         color: kition_slide_model::Color::from(kition_slide_color::Rgba::BLACK).with_alpha(0.43),
         blur: 3.0,
@@ -367,7 +375,13 @@ fn text_shadow(s: &mut Session, p: &Value) -> Result<Value> {
         align: None,
         rotate_with_shape: false,
     };
-    format_run(s, &move |r| r.shadow = if v { Some(sh.clone()) } else { None })
+    format_run(s, &move |r| {
+        // The run's effect list with its outer shadow set or taken out; a list left empty goes,
+        // so the run follows its style's effects again.
+        let mut effects = r.effects.clone().unwrap_or_default();
+        effects.shadow = v.then(|| sh.clone());
+        r.effects = (v || !effects.is_empty()).then_some(effects);
+    })
 }
 fn text_outline(s: &mut Session, p: &Value) -> Result<Value> {
     let c = color_param(p, "color");
@@ -516,8 +530,11 @@ fn level(s: &mut Session, d: i32) -> Result<Value> {
 }
 
 fn line_spacing(s: &mut Session, p: &Value) -> Result<Value> {
-    let sp =
-        if let Some(pt) = f64_param(p, "pt") { Spacing::Pts(pt.clamp(0.0, 1584.0)) } else { Spacing::Pct(f64_or(p, "lines", 1.0).clamp(0.0, 9.99)) };
+    let sp = if let Some(pt) = f64_param(p, "pt") {
+        Spacing::Points { value: pt.clamp(0.0, 1584.0) }
+    } else {
+        Spacing::Lines { value: f64_or(p, "lines", 1.0).clamp(0.0, 9.99) }
+    };
     format_para(s, &move |para| para.props.line_spacing = Some(sp))
 }
 
@@ -546,16 +563,16 @@ fn paragraph(s: &mut Session, p: &Value) -> Result<Value> {
             para.props.indent = ind;
         }
         if let Some(v) = sb {
-            para.props.space_before = Some(Spacing::Pts(v.max(0.0)));
+            para.props.space_before = Some(Spacing::Points { value: v.max(0.0) });
         }
         if let Some(v) = sa {
-            para.props.space_after = Some(Spacing::Pts(v.max(0.0)));
+            para.props.space_after = Some(Spacing::Points { value: v.max(0.0) });
         }
         if let Some(v) = ls {
-            para.props.line_spacing = Some(Spacing::Pct(v.clamp(0.0, 9.99)));
+            para.props.line_spacing = Some(Spacing::Lines { value: v.clamp(0.0, 9.99) });
         }
         if let Some(v) = lsp {
-            para.props.line_spacing = Some(Spacing::Pts(v.max(0.0)));
+            para.props.line_spacing = Some(Spacing::Points { value: v.max(0.0) });
         }
     })
 }
@@ -577,34 +594,33 @@ fn transform(s: &mut Session, p: &Value) -> Result<Value> {
     };
     // A new preset starts from its own defaults.
     format_body(s, &move |b| {
-        if b.warp != warp {
-            b.warp_adjust.clear();
+        if b.warp.as_ref().map(|w| &w.preset) != warp.as_ref() {
+            b.warp = warp.as_ref().map(|preset| kition_slide_model::text::Warp { preset: preset.clone(), adjust: Default::default() });
         }
-        b.warp.clone_from(&warp);
     })
 }
 fn direction(s: &mut Session, p: &Value) -> Result<Value> {
     let d = match str_param(p, "dir").unwrap_or("horizontal") {
-        "rotate90" | "vert" => TextDir::Vertical,
-        "rotate270" | "vert270" => TextDir::Vertical270,
-        "stacked" => TextDir::Stacked,
-        _ => TextDir::Horizontal,
+        "rotate90" | "vert" => TextDirection::Vertical,
+        "rotate270" | "vert270" => TextDirection::Vertical270,
+        "stacked" => TextDirection::Stacked,
+        _ => TextDirection::Horizontal,
     };
-    format_body(s, &move |b| b.vert = Some(d))
+    format_body(s, &move |b| b.direction = Some(d))
 }
 fn columns(s: &mut Session, p: &Value) -> Result<Value> {
     let n = p.get("count").and_then(Value::as_u64).unwrap_or(1).clamp(1, 16) as u32;
     let sp = f64_or(p, "spacing", 0.0).max(0.0);
     format_body(s, &move |b| {
         b.columns = Some(n);
-        b.col_spacing = Some(sp);
+        b.column_spacing = Some(sp);
     })
 }
 fn autofit(s: &mut Session, p: &Value) -> Result<Value> {
     let m = match str_param(p, "mode").unwrap_or("none") {
-        "shrink" => AutoFit::Shrink { font_scale: 1.0, line_reduction: 0.0 },
-        "resize" | "shape" => AutoFit::Shape,
-        _ => AutoFit::None,
+        "shrink" => Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 },
+        "resize" | "shape" => Autofit::Resize,
+        _ => Autofit::None,
     };
     format_body(s, &move |b| b.autofit = Some(m))
 }
@@ -616,16 +632,16 @@ fn margins(s: &mut Session, p: &Value) -> Result<Value> {
     let (l, t, r, b) = (f64_param(p, "left"), f64_param(p, "top"), f64_param(p, "right"), f64_param(p, "bottom"));
     format_body(s, &move |bp| {
         if l.is_some() {
-            bp.inset_l = l.map(|v| v.max(0.0));
+            bp.insets[0] = l.map(|v| v.max(0.0));
         }
         if t.is_some() {
-            bp.inset_t = t.map(|v| v.max(0.0));
+            bp.insets[1] = t.map(|v| v.max(0.0));
         }
         if r.is_some() {
-            bp.inset_r = r.map(|v| v.max(0.0));
+            bp.insets[2] = r.map(|v| v.max(0.0));
         }
         if b.is_some() {
-            bp.inset_b = b.map(|v| v.max(0.0));
+            bp.insets[3] = b.map(|v| v.max(0.0));
         }
     })
 }
@@ -704,11 +720,11 @@ fn state(s: &mut Session, _p: &Value) -> Result<Value> {
         "size": r.size,
         "bold": r.bold.unwrap_or(false),
         "italic": r.italic.unwrap_or(false),
-        "underline": r.underline.as_deref().is_some_and(|u| u != "none"),
+        "underline": r.underlined(),
         "strike": r.strike.is_some_and(|x| x != Strike::None),
         "superscript": r.baseline.unwrap_or(0.0) > 0.0,
         "subscript": r.baseline.unwrap_or(0.0) < 0.0,
-        "align": pp.align.map(|a| a.xml()),
+        "align": pp.align,
         "bullets": matches!(pp.bullet, Some(Bullet::Char { .. })),
         "numbering": matches!(pp.bullet, Some(Bullet::AutoNum { .. })),
         "lineSpacing": serde_json::to_value(pp.line_spacing).unwrap_or_default(),

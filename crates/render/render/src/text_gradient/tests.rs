@@ -22,7 +22,7 @@ fn gradient(first: Rgba, last: Rgba, angle: f64) -> Gradient {
 fn layout(text: &str, g: Gradient) -> TextLayout {
     let p = SlideFile::default();
     let ctx = Ctx::for_slide(&p, &p.slides[0]).unwrap();
-    let mut body = TextBody::from_text(text);
+    let mut body = TextBody::plain(text);
     for para in &mut body.paragraphs {
         for run in &mut para.runs {
             run.props.font = Some("Ubuntu".into());

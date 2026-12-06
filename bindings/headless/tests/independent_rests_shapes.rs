@@ -253,7 +253,7 @@ async fn edit_delete_holds_the_slides_animations() {
                 animation.shape = oval;
                 slide.animations.push(animation);
             } else {
-                slide.notes = kition_slide_model::TextBody::from_text("Colleague notes");
+                slide.notes = kition_slide_model::TextBody::plain("Colleague notes");
             }
         });
         f.run(&basis, json!([{"command": "edit.delete", "params": {"id": rect}}]), related).await;

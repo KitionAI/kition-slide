@@ -235,10 +235,10 @@ export function HomeTab() {
             </RibbonMenu>
           </RibbonRow>
           <RibbonRow>
-            <CommandButton command="format.alignLeft" icon={AlignLeft} label={t('alignLeft')} size="icon" pressed={align === 'l'} params={{}} />
-            <CommandButton command="format.alignCenter" icon={AlignCenter} label={t('alignCenter')} size="icon" pressed={align === 'ctr'} params={{}} />
-            <CommandButton command="format.alignRight" icon={AlignRight} label={t('alignRight')} size="icon" pressed={align === 'r'} params={{}} />
-            <CommandButton command="format.justify" icon={AlignJustify} label={t('justify')} size="icon" pressed={align === 'just'} params={{}} />
+            <CommandButton command="format.alignLeft" icon={AlignLeft} label={t('alignLeft')} size="icon" pressed={align === 'left'} params={{}} />
+            <CommandButton command="format.alignCenter" icon={AlignCenter} label={t('alignCenter')} size="icon" pressed={align === 'center'} params={{}} />
+            <CommandButton command="format.alignRight" icon={AlignRight} label={t('alignRight')} size="icon" pressed={align === 'right'} params={{}} />
+            <CommandButton command="format.justify" icon={AlignJustify} label={t('justify')} size="icon" pressed={align === 'justify'} params={{}} />
           </RibbonRow>
           <RibbonRow>
             <RibbonMenu icon={Columns2} label={t('columns')} size="icon" disabled={!textOn}>{[1, 2, 3].map((count) => <MenuItem key={count} label={String(count)} onSelect={() => void run('format.columns', { count })} />)}</RibbonMenu>

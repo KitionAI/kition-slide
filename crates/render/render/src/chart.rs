@@ -290,15 +290,15 @@ fn visible(l: Option<&Line>) -> bool {
 // Text
 
 fn body(text: &str, t: &Txt, align: Align, wrap: bool) -> TextBody {
-    let mut body = TextBody::from_text(text);
-    body.body.inset_l = Some(0.0);
-    body.body.inset_r = Some(0.0);
-    body.body.inset_t = Some(0.0);
-    body.body.inset_b = Some(0.0);
-    body.body.anchor = Some(Anchor::Middle);
-    body.body.wrap = Some(wrap);
+    let mut body = TextBody::plain(text);
+    body.insets[0] = Some(0.0);
+    body.insets[2] = Some(0.0);
+    body.insets[1] = Some(0.0);
+    body.insets[3] = Some(0.0);
+    body.anchor = Some(Anchor::Middle);
+    body.wrap = Some(wrap);
     if let Some(r) = t.rot.filter(|r| r.abs() > 0.01) {
-        body.body.rot = Some(r);
+        body.rotation = Some(r);
     }
     for p in &mut body.paragraphs {
         p.props.align = Some(align);

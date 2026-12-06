@@ -38,7 +38,7 @@ fn insert_shape_and_format() {
     let v = s.execute("shape.inspect", &json!({"id": id})).unwrap();
     assert_eq!(v["box"]["x"], 110.0);
     assert_eq!(v["box"]["rot"], 30.0);
-    let runs = &v["shape"]["text"]["paragraphs"][0]["runs"][0]["props"];
+    let runs = &v["shape"]["text"]["paragraphs"][0]["runs"][0];
     assert_eq!(runs["bold"], true);
     // Undo restores step by step.
     for _ in 0..5 {
@@ -68,7 +68,7 @@ fn text_editing_flow() {
 
 #[test]
 fn imported_autofit_survives_roundtrip_and_reflows_after_edits() {
-    use model::text::AutoFit;
+    use model::text::Autofit;
     let mut original = session();
     let id =
         original.execute("shape.insert", &json!({"preset": "rect", "rect": [10, 10, 240, 35], "text": "First line\nSecond line"})).unwrap()["id"]
@@ -77,7 +77,7 @@ fn imported_autofit_survives_roundtrip_and_reflows_after_edits() {
     // A file can store a full-size result even when local font metrics overflow it.
     let mut source = (*original.doc().unwrap().doc).clone();
     let shape = model::find_shape_mut(&mut std::sync::Arc::make_mut(&mut source.slides[0]).shapes, ShapeId(id as u32)).unwrap();
-    shape.text.as_mut().unwrap().body.autofit = Some(AutoFit::Shrink { font_scale: 1.0, line_reduction: 0.0 });
+    shape.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 });
     let repeated = shape.clone();
     // PPTX ids are part-local: an edit must not refit matching ids in another owner.
     let mut other = (*source.slides[0]).clone();
@@ -90,18 +90,21 @@ fn imported_autofit_survives_roundtrip_and_reflows_after_edits() {
     let bytes = kition_slide_pptx::export(&source).unwrap();
     let imported = kition_slide_pptx::import(&bytes).unwrap();
     let id = model::find_shape(&imported.slides[0].shapes, ShapeId(id as u32)).unwrap().id;
-    let body = model::find_shape(&imported.slides[0].shapes, id).unwrap().text.as_ref().unwrap();
-    assert_eq!(body.body.autofit_saved, Some(true));
-    assert_eq!(body.body.autofit, Some(AutoFit::Shrink { font_scale: 1.0, line_reduction: 0.0 }));
+    let saved = model::find_shape(&imported.slides[0].shapes, id).unwrap();
+    let body = saved.text.as_ref().unwrap();
+    assert_eq!(saved.autofit_saved, Some(true));
+    assert_eq!(body.autofit, Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 }));
     let again = kition_slide_pptx::import(&kition_slide_pptx::export(&imported).unwrap()).unwrap();
-    assert_eq!(model::find_shape(&again.slides[0].shapes, id).unwrap().text.as_ref().unwrap().body, body.body);
+    let again_shape = model::find_shape(&again.slides[0].shapes, id).unwrap();
+    assert_eq!((again_shape.text.as_ref().unwrap().frame(), again_shape.autofit_saved), (body.frame(), saved.autofit_saved));
     let mut duplicate = Session::new();
     duplicate.add_document(DocState::new(imported.clone(), None, "Saved layout copy".into()));
     duplicate.doc_mut().unwrap().selection.shapes = vec![id];
     duplicate.execute("edit.duplicate", &json!({})).unwrap();
     let copy_id = duplicate.doc().unwrap().selection.shapes[0];
     assert_ne!(copy_id, id);
-    assert_eq!(duplicate.doc().unwrap().shape(copy_id).unwrap().text.as_ref().unwrap().body, body.body);
+    let copy = duplicate.doc().unwrap().shape(copy_id).unwrap();
+    assert_eq!((copy.text.as_ref().unwrap().frame(), copy.autofit_saved), (body.frame(), saved.autofit_saved));
 
     for (command, params) in [
         ("shape.resize", json!({"w": 120})),
@@ -112,17 +115,18 @@ fn imported_autofit_survives_roundtrip_and_reflows_after_edits() {
         s.add_document(DocState::new(imported.clone(), None, "Autofit".into()));
         s.doc_mut().unwrap().selection.shapes = vec![id];
         s.execute("shape.move", &json!({"dx": 5, "dy": 8})).unwrap();
-        assert_eq!(s.doc().unwrap().shape(id).unwrap().text.as_ref().unwrap().body.autofit_saved, Some(true));
+        assert_eq!(s.doc().unwrap().shape(id).unwrap().autofit_saved, Some(true));
         s.execute(command, &params).unwrap();
         assert_eq!(s.doc().unwrap().doc.slides[1], imported.slides[1], "{command}: unrelated slide");
         assert_eq!(s.doc().unwrap().doc.masters, imported.masters, "{command}: unrelated master/layout");
-        let edited = &s.doc().unwrap().shape(id).unwrap().text.as_ref().unwrap().body;
-        assert_eq!(edited.autofit_saved, Some(true), "{command}");
-        let Some(AutoFit::Shrink { font_scale, line_reduction }) = edited.autofit else { panic!("missing shrink result") };
+        let edited_shape = s.doc().unwrap().shape(id).unwrap();
+        let edited = edited_shape.text.as_ref().unwrap();
+        assert_eq!(edited_shape.autofit_saved, Some(true), "{command}");
+        let Some(Autofit::Shrink { font_scale, line_reduction }) = edited.autofit else { panic!("missing shrink result") };
         assert!(font_scale < 1.0, "{command}: {font_scale}");
         let reopened = kition_slide_pptx::import(&kition_slide_pptx::export(&s.doc().unwrap().doc).unwrap()).unwrap();
-        let Some(AutoFit::Shrink { font_scale: saved_scale, line_reduction: saved_reduction }) =
-            model::find_shape(&reopened.slides[0].shapes, id).unwrap().text.as_ref().unwrap().body.autofit
+        let Some(Autofit::Shrink { font_scale: saved_scale, line_reduction: saved_reduction }) =
+            model::find_shape(&reopened.slides[0].shapes, id).unwrap().text.as_ref().unwrap().autofit
         else {
             panic!("missing saved shrink result")
         };
@@ -130,8 +134,8 @@ fn imported_autofit_survives_roundtrip_and_reflows_after_edits() {
         assert!((saved_reduction - line_reduction).abs() < 0.00001);
         s.execute("shape.resize", &json!({"w": 800, "h": 500})).unwrap();
         assert_eq!(
-            s.doc().unwrap().shape(id).unwrap().text.as_ref().unwrap().body.autofit,
-            Some(AutoFit::Shrink { font_scale: 1.0, line_reduction: 0.0 }),
+            s.doc().unwrap().shape(id).unwrap().text.as_ref().unwrap().autofit,
+            Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 }),
             "{command}: grow back to full size"
         );
         s.execute("edit.undo", &json!({})).unwrap();
@@ -143,24 +147,23 @@ fn imported_autofit_survives_roundtrip_and_reflows_after_edits() {
             .unwrap()
             .shapes
             .iter()
-            .filter_map(|shape| shape.text.as_ref())
-            .find(|text| text.text() == "First line\nSecond line")
+            .find(|shape| shape.text.as_ref().is_some_and(|text| text.text() == "First line\nSecond line"))
             .unwrap();
-        assert_eq!(restored.body.autofit, body.body.autofit, "{command}");
-        assert_eq!(restored.body.autofit_saved, Some(true), "{command}");
+        assert_eq!(restored.text.as_ref().unwrap().autofit, body.autofit, "{command}");
+        assert_eq!(restored.autofit_saved, Some(true), "{command}");
     }
 }
 
 #[test]
 fn authored_autofit_and_duplicate_keep_their_scale_on_reopen() {
-    use model::text::AutoFit;
-    fn fitted(shapes: &[Shape]) -> Vec<model::text::BodyProps> {
+    use model::text::Autofit;
+    fn fitted(shapes: &[Shape]) -> Vec<(model::text::TextBody, Option<bool>, Option<String>)> {
         let mut out = Vec::new();
         for shape in shapes {
             if let Some(text) = &shape.text
-                && matches!(text.body.autofit, Some(AutoFit::Shrink { .. }))
+                && matches!(text.autofit, Some(Autofit::Shrink { .. }))
             {
-                out.push(text.body.clone());
+                out.push((text.frame(), shape.autofit_saved, shape.autofit_input.clone()));
             }
             out.extend(fitted(shape.children()));
         }
@@ -172,7 +175,7 @@ fn authored_autofit_and_duplicate_keep_their_scale_on_reopen() {
     let before = fitted(&s.doc().unwrap().current_slide().unwrap().shapes);
     assert_eq!(before.len(), 3);
     assert!(
-        before.iter().all(|b| b.autofit_saved == Some(true) && matches!(b.autofit, Some(AutoFit::Shrink { font_scale, .. }) if font_scale < 1.0))
+        before.iter().all(|(b, saved, _)| *saved == Some(true) && matches!(b.autofit, Some(Autofit::Shrink { font_scale, .. }) if font_scale < 1.0))
     );
     s.execute("edit.duplicate", &json!({})).unwrap();
     let copies = fitted(&s.doc().unwrap().current_slide().unwrap().shapes);
@@ -181,8 +184,8 @@ fn authored_autofit_and_duplicate_keep_their_scale_on_reopen() {
     let reopened = kition_slide_pptx::import(&kition_slide_pptx::export(&s.doc().unwrap().doc).unwrap()).unwrap();
     let saved = fitted(&reopened.slides[0].shapes);
     assert_eq!(saved.len(), copies.len());
-    for (a, b) in copies.iter().zip(saved.iter()) {
-        let (Some(AutoFit::Shrink { font_scale: x, .. }), Some(AutoFit::Shrink { font_scale: y, .. })) = (a.autofit, b.autofit) else {
+    for ((a, ..), (b, ..)) in copies.iter().zip(saved.iter()) {
+        let (Some(Autofit::Shrink { font_scale: x, .. }), Some(Autofit::Shrink { font_scale: y, .. })) = (a.autofit, b.autofit) else {
             panic!("missing shrink result")
         };
         assert!((x - y).abs() < 0.00001);
@@ -191,23 +194,24 @@ fn authored_autofit_and_duplicate_keep_their_scale_on_reopen() {
 
 #[test]
 fn autocorrect_recalculates_saved_autofit() {
-    use model::text::AutoFit;
+    use model::text::Autofit;
     let mut s = session();
     let id = s.execute("shape.insert", &json!({"preset": "rect", "rect": [10, 10, 45, 40], "text": "(tm)"})).unwrap()["id"].as_u64().unwrap();
     s.execute("format.fontName", &json!({"family": "Inter"})).unwrap();
     s.execute("format.fontSize", &json!({"size": 20})).unwrap();
     s.execute("format.autofit", &json!({"mode": "shrink"})).unwrap();
-    let before = s.doc().unwrap().shape(ShapeId(id as u32)).unwrap().text.as_ref().unwrap().body.autofit;
-    assert!(matches!(before, Some(AutoFit::Shrink { font_scale, .. }) if font_scale < 1.0));
+    let before = s.doc().unwrap().shape(ShapeId(id as u32)).unwrap().text.as_ref().unwrap().autofit;
+    assert!(matches!(before, Some(Autofit::Shrink { font_scale, .. }) if font_scale < 1.0));
     s.execute("text.edit", &json!({"id": id, "end": true})).unwrap();
     s.execute("text.insert", &json!({"text": " "})).unwrap();
-    let text = s.doc().unwrap().shape(ShapeId(id as u32)).unwrap().text.as_ref().unwrap();
+    let typed = s.doc().unwrap().shape(ShapeId(id as u32)).unwrap();
+    let text = typed.text.as_ref().unwrap();
     assert_eq!(text.text(), "™ ");
-    assert_eq!(text.body.autofit, Some(AutoFit::Shrink { font_scale: 1.0, line_reduction: 0.0 }));
-    assert_eq!(text.body.autofit_saved, Some(true));
+    assert_eq!(text.autofit, Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 }));
+    assert_eq!(typed.autofit_saved, Some(true));
     let reopened = kition_slide_pptx::import(&kition_slide_pptx::export(&s.doc().unwrap().doc).unwrap()).unwrap();
     let shape = model::find_shape(&reopened.slides[0].shapes, ShapeId(id as u32)).unwrap();
-    assert_eq!(shape.text.as_ref().unwrap().body.autofit, text.body.autofit);
+    assert_eq!(shape.text.as_ref().unwrap().autofit, text.autofit);
 }
 
 #[test]
@@ -868,37 +872,35 @@ fn inserted_hyperlinks_look_like_links() {
 #[test]
 fn inherited_autofit_mode_changes_do_not_create_local_shrink() {
     use model::resolve::{self, Ctx};
-    use model::text::AutoFit;
+    use model::text::Autofit;
     use std::sync::Arc;
 
     for from_master in [false, true] {
-        for (command_mode, expected) in [("none", AutoFit::None), ("resize", AutoFit::Shape)] {
+        for (command_mode, expected) in [("none", Autofit::None), ("resize", Autofit::Resize)] {
             let mut doc = SlideFile::default();
             let layout_id = model::defaults::layout_of_kind(&doc, model::LayoutType::TitleAndContent).unwrap();
             let slide = model::defaults::new_slide(&mut doc, layout_id);
             doc.slides = vec![Arc::new(slide)];
             let slide_shape = Arc::make_mut(&mut doc.slides[0]).shapes.iter_mut().find(|s| s.ph_type() == Some(model::PhType::Title)).unwrap();
             let slide_id = slide_shape.id;
-            let body = &mut slide_shape.text.as_mut().unwrap().body;
-            body.autofit = None;
-            body.autofit_saved = Some(true);
-            body.autofit_input = Some("stale-local-receipt".into());
+            slide_shape.text.as_mut().unwrap().autofit = None;
+            slide_shape.autofit_saved = Some(true);
+            slide_shape.autofit_input = Some("stale-local-receipt".into());
             let master = Arc::make_mut(&mut doc.masters[0]);
             let layout_index = master.layouts.iter().position(|l| l.id == layout_id).unwrap();
             let layout_shape = master.layouts[layout_index].shapes.iter_mut().find(|s| s.ph_type() == Some(model::PhType::Title)).unwrap();
             let layout_shape_id = layout_shape.id;
-            layout_shape.text.as_mut().unwrap().body.autofit = None;
+            layout_shape.text.as_mut().unwrap().autofit = None;
             let parent = if from_master {
                 master.shapes.iter_mut().find(|s| s.ph_type() == Some(model::PhType::Title)).unwrap()
             } else {
                 model::find_shape_mut(&mut master.layouts[layout_index].shapes, layout_shape_id).unwrap()
             };
             let parent_id = parent.id;
-            let body = &mut parent.text.as_mut().unwrap().body;
-            body.autofit = Some(AutoFit::Shrink { font_scale: 0.8, line_reduction: 0.1 });
-            body.autofit_saved = Some(true);
+            parent.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 0.8, line_reduction: 0.1 });
+            parent.autofit_saved = Some(true);
             let ctx = Ctx::for_slide(&doc, &doc.slides[0]).unwrap();
-            assert!(matches!(resolve::body(&ctx, model::find_shape(&doc.slides[0].shapes, slide_id).unwrap()).autofit, Some(AutoFit::Shrink { .. })));
+            assert!(matches!(resolve::body(&ctx, model::find_shape(&doc.slides[0].shapes, slide_id).unwrap()).autofit, Some(Autofit::Shrink { .. })));
             let mut s = Session::new();
             s.add_document(DocState::new(doc, None, "Inherited autofit".into()));
             let selection = &mut s.doc_mut().unwrap().selection;
@@ -907,15 +909,15 @@ fn inherited_autofit_mode_changes_do_not_create_local_shrink() {
             s.execute("format.autofit", &json!({"mode": command_mode})).unwrap();
             let doc = &s.doc().unwrap().doc;
             let shape = model::find_shape(&doc.slides[0].shapes, slide_id).unwrap();
-            let body = &shape.text.as_ref().unwrap().body;
+            let body = shape.text.as_ref().unwrap();
             assert_eq!(body.autofit, None, "master={from_master}, mode={command_mode}: preserve inheritance");
-            assert_eq!(body.autofit_saved, Some(false));
-            assert_eq!(body.autofit_input, None);
+            assert_eq!(shape.autofit_saved, Some(false));
+            assert_eq!(shape.autofit_input, None);
             let ctx = Ctx::for_slide(doc, &doc.slides[0]).unwrap();
             assert_eq!(resolve::body(&ctx, shape).autofit, Some(expected));
             if from_master {
                 let layout_shape = model::find_shape(&doc.masters[0].layouts[layout_index].shapes, layout_shape_id).unwrap();
-                assert_eq!(layout_shape.text.as_ref().unwrap().body.autofit, None, "the layout must inherit the new master mode too");
+                assert_eq!(layout_shape.text.as_ref().unwrap().autofit, None, "the layout must inherit the new master mode too");
             }
         }
     }
@@ -1753,7 +1755,7 @@ fn text_typed_over_a_selection_takes_its_first_characters_formatting() {
     assert_eq!(text_of(&mut s, id), "Hello Zed");
     let shape = s.execute("shape.inspect", &json!({"id": id})).unwrap();
     let runs = shape["shape"]["text"]["paragraphs"][0]["runs"].as_array().cloned().unwrap_or_default();
-    let bold: String = runs.iter().filter(|r| r["props"]["bold"] == json!(true)).filter_map(|r| r["text"].as_str()).collect();
+    let bold: String = runs.iter().filter(|r| r["bold"] == json!(true)).filter_map(|r| r["text"].as_str()).collect();
     assert_eq!(bold, "Zed", "{runs:?}");
 }
 

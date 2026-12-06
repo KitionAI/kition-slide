@@ -35,7 +35,9 @@ use kition_slide_fonts::script::{self, joins_following, joins_preceding};
 use kition_slide_fonts::{FontDb, FontFace, FontSlot, ScriptTag, ShapeParams};
 use kition_slide_geom::{Affine, Point, Rect};
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::text::{Align, Anchor, AutoFit, BodyProps, Bullet, Caps, ParaProps, RunKind, RunProps, Spacing, Strike, TextBody, TextDir};
+use kition_slide_model::text::{
+    Align, Anchor, Autofit, Bullet, Caps, ParaProps, RunKind, RunProps, RunPropsExt, Spacing, Strike, TextBody, TextDirection,
+};
 use kition_slide_model::{Fill, Shape};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -322,7 +324,7 @@ fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgba>) -> Styl
     };
     let ea = slot_family(&r.font_ea, if major { "+mj-ea" } else { "+mn-ea" });
     let cs = slot_family(&r.font_cs, if major { "+mj-cs" } else { "+mn-cs" });
-    let underline = r.underline.as_deref().filter(|u| *u != "none").map(|_| r.underline_color.as_ref().map(|c| ctx.color(c, None)).unwrap_or(color));
+    let underline = r.underlined().then_some(()).map(|_| r.underline_color.as_ref().map(|c| ctx.color(c, None)).unwrap_or(color));
     let outline = r.outline.as_ref().and_then(|l| match &l.fill {
         Some(Fill::Solid(c)) => Some((ctx.color(c, None), l.width.unwrap_or(0.75))),
         _ => None,
@@ -342,9 +344,9 @@ fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgba>) -> Styl
         strike: r.strike.filter(|s| *s != Strike::None),
         highlight: r.highlight.as_ref().map(|c| ctx.color(c, None)),
         outline,
-        shadow: r.shadow.as_ref().map(|s| (s.clone(), ctx.color(&s.color, None))),
-        glow: r.glow.as_ref().map(|g| (g.clone(), ctx.color(&g.color, None))),
-        reflection: r.reflection.clone(),
+        shadow: r.shadow().map(|s| (s.clone(), ctx.color(&s.color, None))),
+        glow: r.glow().map(|g| (g.clone(), ctx.color(&g.color, None))),
+        reflection: r.reflection().cloned(),
         link: r.link.is_some(),
         gradient,
         fill: if prompt.is_none() { r.fill.clone().filter(|f| matches!(f, Fill::Pattern(_) | Fill::Picture(_))) } else { None },
@@ -412,8 +414,8 @@ const STORED_FIT_SLACK: f64 = 1.15;
 
 fn spacing_pts(s: Option<Spacing>, size: f64, reduce: f64) -> f64 {
     match s {
-        Some(Spacing::Pct(p)) => p * size * SINGLE_LINE * (1.0 - reduce),
-        Some(Spacing::Pts(v)) => v * (1.0 - reduce),
+        Some(Spacing::Lines { value: p }) => p * size * SINGLE_LINE * (1.0 - reduce),
+        Some(Spacing::Points { value: v }) => v * (1.0 - reduce),
         None => 0.0,
     }
 }
@@ -516,8 +518,8 @@ fn shape_para(ctx: &Ctx, shape: &Shape, body: &TextBody, pi: usize, scale: f64, 
         let mut content = para.runs.iter().enumerate().filter(|(_, run)| !matches!(run.kind, RunKind::Text) || !run.text.is_empty());
         match (content.next(), content.next()) {
             (Some((index, run)), None)
-                if matches!(run.kind, RunKind::Math { .. })
-                    && resolve::body(ctx, shape).vert.unwrap_or(TextDir::Horizontal) == TextDir::Horizontal =>
+                if matches!(run.kind, RunKind::Math(_))
+                    && resolve::body(ctx, shape).direction.unwrap_or(TextDirection::Horizontal) == TextDirection::Horizontal =>
             {
                 Some(index)
             }
@@ -540,15 +542,15 @@ fn shape_para(ctx: &Ctx, shape: &Shape, body: &TextBody, pi: usize, scale: f64, 
             RunKind::Text => run.text.clone(),
             RunKind::Break => "\u{b}".into(),
             RunKind::Field { field } => opts.fields.field_in(field, rp.lang.as_deref()).unwrap_or_else(|| run.text.clone()),
-            RunKind::Math { .. } => run.text.clone(),
+            RunKind::Math(_) => run.text.clone(),
         };
         if !vertical
             && !t.is_empty()
-            && let RunKind::Math { omml } = &run.kind
-            && let Some(layout) = math::layout(ctx, omml, &st)
+            && let RunKind::Math(equation) = &run.kind
+            && let Some(layout) = math::layout(ctx, &equation.omml, &st)
         {
             if display_run == Some(run_index) {
-                math_alignment = math::paragraph_alignment(omml);
+                math_alignment = math::paragraph_alignment(&equation.omml);
             }
             // Keep the model's character span, but shape the formula as one atomic inline box.
             let count = t.chars().count();
@@ -1065,12 +1067,12 @@ pub fn layout(ctx: &Ctx, shape: &Shape, body: &TextBody, opts: &Opts) -> TextLay
     layout_with_transform(ctx, shape, body, opts, resolve::xfrm(ctx, shape).affine())
 }
 
-fn upright_east_asian(ctx: &Ctx, shape: &Shape, bp: &BodyProps, transform: Affine) -> bool {
+fn upright_east_asian(ctx: &Ctx, shape: &Shape, bp: &TextBody, transform: Affine) -> bool {
     let x = resolve::xfrm(ctx, shape);
     let zero_rotation = |r: f64| r.is_finite() && r.rem_euclid(360.0).min((-r).rem_euclid(360.0)) < 1e-8;
     let c = transform.as_coeffs();
-    bp.vert == Some(TextDir::EaVertical)
-        && zero_rotation(bp.rot.unwrap_or(0.0))
+    bp.direction == Some(TextDirection::EaVertical)
+        && zero_rotation(bp.rotation.unwrap_or(0.0))
         && zero_rotation(x.rot)
         && !x.flip_h
         && !x.flip_v
@@ -1087,14 +1089,15 @@ fn upright_east_asian(ctx: &Ctx, shape: &Shape, bp: &BodyProps, transform: Affin
 pub fn layout_with_transform(ctx: &Ctx, shape: &Shape, body: &TextBody, opts: &Opts, transform: Affine) -> TextLayout {
     let bp = resolve::body(ctx, shape);
     let ea_vertical = upright_east_asian(ctx, shape, &bp, transform);
-    let autofit = bp.autofit.unwrap_or(AutoFit::None);
+    let autofit = bp.autofit.unwrap_or(Autofit::None);
     // Imported scales are saved layout results, including an explicit/default 100%.
     // Font substitution can overflow that box without making the saved layout stale.
     // Editing invalidates this state; unmarked legacy models retain their old heuristic.
-    let stale = bp.autofit_input.as_ref().is_some_and(|input| *input != autofit_input_with_transform(ctx, shape, body, opts.rect, transform));
-    let saved = bp.autofit_saved == Some(true) && !stale;
+    let (saved, input) = resolve::autofit_saved(ctx, shape);
+    let stale = input.as_ref().is_some_and(|input| *input != autofit_input_with_transform(ctx, shape, body, opts.rect, transform));
+    let saved = saved == Some(true) && !stale;
     let stored = match autofit {
-        AutoFit::Shrink { font_scale, line_reduction } if !opts.no_shrink && !stale && (saved || font_scale < 1.0 || line_reduction > 0.0) => {
+        Autofit::Shrink { font_scale, line_reduction } if !opts.no_shrink && !stale && (saved || font_scale < 1.0 || line_reduction > 0.0) => {
             Some((font_scale.clamp(0.01, 1.0), line_reduction.clamp(0.0, 0.9)))
         }
         _ => None,
@@ -1102,7 +1105,7 @@ pub fn layout_with_transform(ctx: &Ctx, shape: &Shape, body: &TextBody, opts: &O
     let (scale0, reduce0) = stored.unwrap_or((1.0, 0.0));
     let mut l = layout_scaled(ctx, shape, body, &bp, opts, scale0, reduce0, ea_vertical, true);
     let far_over = |t: &TextLayout| t.content_height > t.inner.height() * STORED_FIT_SLACK + 0.5;
-    if let (AutoFit::Shrink { .. }, false) = (autofit, opts.no_shrink)
+    if let (Autofit::Shrink { .. }, false) = (autofit, opts.no_shrink)
         && l.overflow
         && !saved
         && (stored.is_none() || far_over(&l))
@@ -1139,7 +1142,7 @@ fn layout_scaled(
     ctx: &Ctx,
     shape: &Shape,
     body: &TextBody,
-    bp: &BodyProps,
+    bp: &TextBody,
     opts: &Opts,
     scale: f64,
     reduce: f64,
@@ -1147,12 +1150,16 @@ fn layout_scaled(
     prefer_words: bool,
 ) -> TextLayout {
     let r = opts.rect;
-    let vert = bp.vert.unwrap_or(TextDir::Horizontal);
+    let vert = bp.direction.unwrap_or(TextDirection::Horizontal);
     let rotation = match vert {
-        TextDir::Vertical | TextDir::EaVertical | TextDir::Stacked => 90.0,
-        TextDir::Vertical270 => 270.0,
-        TextDir::Horizontal => 0.0,
-    } + bp.rot.unwrap_or(0.0);
+        TextDirection::Vertical
+        | TextDirection::MongolianVertical
+        | TextDirection::EaVertical
+        | TextDirection::Stacked
+        | TextDirection::StackedRtl => 90.0,
+        TextDirection::Vertical270 => 270.0,
+        TextDirection::Horizontal => 0.0,
+    } + bp.rotation.unwrap_or(0.0);
     // For vertical text, lay out in a box with swapped dimensions centred on the text rect.
     let r = if ea_vertical || (rotation - 90.0).abs() < 1e-6 || (rotation - 270.0).abs() < 1e-6 {
         let c = r.center();
@@ -1160,14 +1167,15 @@ fn layout_scaled(
     } else {
         r
     };
-    let (left, top, right, bottom) = (bp.inset_l.unwrap_or(7.2), bp.inset_t.unwrap_or(3.6), bp.inset_r.unwrap_or(7.2), bp.inset_b.unwrap_or(3.6));
+    let (left, top, right, bottom) =
+        (bp.insets[0].unwrap_or(7.2), bp.insets[1].unwrap_or(3.6), bp.insets[2].unwrap_or(7.2), bp.insets[3].unwrap_or(3.6));
     // East Asian columns flow down, then to the left. The authored insets remain physical
     // shape edges, so rotate them into the layout's inline/cross axes along with the box.
     let (left, top, right, bottom) = if ea_vertical { (top, right, bottom, left) } else { (left, top, right, bottom) };
     let inner = Rect::new(r.x0 + left, r.y0 + top, (r.x1 - right).max(r.x0 + left), (r.y1 - bottom).max(r.y0 + top));
-    let wrap = bp.wrap.unwrap_or(true) && !matches!(bp.autofit, Some(AutoFit::Shape) if shape.text_box && !bp.wrap.unwrap_or(true));
+    let wrap = bp.wrap.unwrap_or(true) && !matches!(bp.autofit, Some(Autofit::Resize) if shape.text_box && !bp.wrap.unwrap_or(true));
     let ncols = bp.columns.unwrap_or(1).clamp(1, 16) as usize;
-    let col_gap = bp.col_spacing.unwrap_or(0.0).max(0.0);
+    let col_gap = bp.column_spacing.unwrap_or(0.0).max(0.0);
     let col_w = ((inner.width() - col_gap * (ncols as f64 - 1.0)) / ncols as f64).max(1.0);
 
     let mut out = TextLayout { inner, font_scale: scale, line_reduction: reduce, rotation, ..Default::default() };
@@ -1253,8 +1261,8 @@ fn layout_scaled(
             }
             // The autofit line reduction takes percentage points off proportional spacing.
             let lh = match props.line_spacing {
-                Some(Spacing::Pct(f)) => natural * (f.max(0.0) - reduce).max(f.max(0.0) * 0.1),
-                Some(Spacing::Pts(v)) => v * (1.0 - reduce),
+                Some(Spacing::Lines { value: f }) => natural * (f.max(0.0) - reduce).max(f.max(0.0) * 0.1),
+                Some(Spacing::Points { value: v }) => v * (1.0 - reduce),
                 None => natural * (1.0 - reduce),
             };
             let share = if asc + desc > 0.0 { asc / (asc + desc) } else { 0.8 };
@@ -1320,7 +1328,7 @@ fn layout_scaled(
             // advances, but hang outside the visible text used for alignment. Wrapped lines
             // already exclude these spaces in break_lines. Tabs and no-break spaces count.
             // Non-wrapping and vertical text retain their trailing advances in alignment.
-            let trailing = if filled || !wrap || vert != TextDir::Horizontal {
+            let trailing = if filled || !wrap || vert != TextDirection::Horizontal {
                 0.0
             } else {
                 line_cells.iter().zip(&adv).rev().take_while(|(cell, _)| cell.ch == ' ').map(|(_, advance)| *advance).sum()
@@ -1445,7 +1453,7 @@ fn layout_scaled(
     // anchorCtr centres the occupied block after paragraph alignment. Its current left
     // edge may already be offset (centred/right-aligned paragraphs); adding half the slack
     // again would move the text off centre. Keep paragraph indents inside the block.
-    let dx = if bp.anchor_ctr.unwrap_or(false) && !all_lines.is_empty() {
+    let dx = if bp.anchor_center.unwrap_or(false) && !all_lines.is_empty() {
         let (left, right) = all_lines.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(left, right), (line, ..)| {
             let margin_right = shaped_paras.get(line.para).and_then(|p| p.props.margin_right).unwrap_or(0.0).max(0.0);
             let (start_margin, end_margin) = if line.rtl { (margin_right, line.start_offset) } else { (line.start_offset, margin_right) };
@@ -2019,14 +2027,24 @@ impl TextLayout {
 pub fn fit_height(ctx: &Ctx, shape: &Shape, body: &TextBody, rect: Rect, fields: &dyn Fields) -> f64 {
     let bp = resolve::body(ctx, shape);
     let l = layout(ctx, shape, body, &Opts { rect, fields, prompt_color: None, no_shrink: true, empty_bullets: false });
-    l.content_height + bp.inset_t.unwrap_or(3.6) + bp.inset_b.unwrap_or(3.6)
+    l.content_height + bp.insets[1].unwrap_or(3.6) + bp.insets[3].unwrap_or(3.6)
 }
 
 /// Width a non-wrapping text box needs: the length of its longest line with the insets. Vertical
 /// text runs down the box, so for it this is the height the box needs.
 pub fn fit_width(ctx: &Ctx, shape: &Shape, body: &TextBody, rect: Rect, fields: &dyn Fields) -> f64 {
     let bp = resolve::body(ctx, shape);
-    let vertical = matches!(bp.vert, Some(TextDir::Vertical | TextDir::Vertical270 | TextDir::Stacked | TextDir::EaVertical));
+    let vertical = matches!(
+        bp.direction,
+        Some(
+            TextDirection::Vertical
+                | TextDirection::MongolianVertical
+                | TextDirection::Vertical270
+                | TextDirection::Stacked
+                | TextDirection::StackedRtl
+                | TextDirection::EaVertical
+        )
+    );
     // Laid out about the box's centre, so a long box grows both ways along the line.
     let wide = if vertical {
         Rect::new(rect.x0, rect.center().y - 50_000.0, rect.x1, rect.center().y + 50_000.0)
@@ -2035,11 +2053,11 @@ pub fn fit_width(ctx: &Ctx, shape: &Shape, body: &TextBody, rect: Rect, fields: 
     };
     let mut s2 = shape.clone();
     if let Some(t) = s2.text.as_mut() {
-        t.body.wrap = Some(false);
+        t.wrap = Some(false);
     }
     let l = layout(ctx, &s2, body, &Opts { rect: wide, fields, prompt_color: None, no_shrink: true, empty_bullets: false });
     let w = l.lines.iter().map(|li| li.start_offset + (li.extent.1 - li.extent.0)).fold(0.0, f64::max);
-    w + bp.inset_l.unwrap_or(7.2) + bp.inset_r.unwrap_or(7.2) + 1.0
+    w + bp.insets[0].unwrap_or(7.2) + bp.insets[2].unwrap_or(7.2) + 1.0
 }
 
 #[cfg(test)]

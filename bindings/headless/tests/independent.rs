@@ -139,7 +139,7 @@ async fn notes_hold_replaced_notes_but_allow_the_slides_name_to_change() {
         f.rewrite(|deck| {
             let slide = Arc::make_mut(&mut deck.slides[0]);
             if related {
-                slide.notes = kition_slide_model::text::TextBody::from_text("Colleague's notes");
+                slide.notes = kition_slide_model::text::TextBody::plain("Colleague's notes");
             } else {
                 slide.name = "Colleague's title".into();
             }
@@ -245,7 +245,7 @@ async fn shape_move_unpublished_single_id_alias_is_refused_before_writing() {
             if related {
                 let slide = Arc::make_mut(&mut deck.slides[0]);
                 let shape = slide.shapes.iter_mut().find(|shape| shape.id == number).unwrap();
-                shape.text = Some(kition_slide_model::text::TextBody::from_text("Colleague's text"));
+                shape.text = Some(kition_slide_model::text::TextBody::plain("Colleague's text"));
             } else {
                 Arc::make_mut(&mut deck.slides[2]).name = "Unrelated".into();
             }
@@ -269,7 +269,7 @@ async fn new_slide_allows_ordinary_layout_shape_text_to_change() {
         layout.shapes.push(kition_slide_model::Shape {
             id,
             name: "Ordinary layout decoration".into(),
-            text: Some(kition_slide_model::text::TextBody::from_text("Before")),
+            text: Some(kition_slide_model::text::TextBody::plain("Before")),
             ..Default::default()
         });
     });
@@ -279,7 +279,7 @@ async fn new_slide_allows_ordinary_layout_shape_text_to_change() {
         let master = Arc::make_mut(&mut deck.masters[0]);
         let layout = master.layouts.iter_mut().find(|layout| layout.kind == LayoutType::TitleAndContent).unwrap();
         let decoration = layout.shapes.iter_mut().find(|shape| shape.name == "Ordinary layout decoration").unwrap();
-        decoration.text = Some(kition_slide_model::text::TextBody::from_text("Colleague's decoration"));
+        decoration.text = Some(kition_slide_model::text::TextBody::plain("Colleague's decoration"));
     });
     f.run(&basis, json!({ "command": "slide.new", "params": { "layout": layout, "at": 1, "title": "Mine" } }), false).await;
     let deck = f.deck();

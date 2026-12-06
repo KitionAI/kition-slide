@@ -9,7 +9,7 @@ use kition_slide_color::SchemeSlot;
 use kition_slide_geom::Xfrm;
 use kition_slide_model::style::{Color, Effects, Fill};
 use kition_slide_model::table::{Cell, Row, Table};
-use kition_slide_model::text::{Anchor, TextDir};
+use kition_slide_model::text::Anchor;
 use kition_slide_model::{Geom, MediaClip, PhType, Placeholder, Shape, ShapeId, ShapeKind, ShapeStyle};
 
 use super::{Imp, Part, dml};
@@ -241,23 +241,21 @@ fn sp(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Shape {
         s.fill = Some(Fill::Background);
     }
     s.style = e.child("style").map(style);
-    s.text = e.child("txBody").map(|t| {
-        let mut body = dml::text_body(imp, part, t);
+    if let Some(t) = e.child("txBody") {
+        let body = dml::text_body(imp, part, t);
         // A shrink result a file gives is a saved one, unless Kition's own extension said
         // otherwise (`autofit_ext`).
-        let flagged = t.child("bodyPr").is_some_and(crate::autofit_ext::flags_saved);
-        if matches!(body.body.autofit, Some(kition_slide_model::text::AutoFit::Shrink { .. })) && !flagged {
-            body.body.autofit_saved = Some(true);
-        }
-        body
-    });
+        let flag = t.child("bodyPr").and_then(crate::autofit_ext::saved);
+        s.autofit_saved = flag.or(matches!(body.autofit, Some(kition_slide_model::text::Autofit::Shrink { .. })).then_some(true));
+        s.text = Some(body);
+    }
     // A shape's own text without `bodyPr/@anchor` is top-anchored (the schema
     // default); only placeholders inherit an anchor. Kition's default for shapes it
     // creates (middle) must not apply to them.
     if s.ph.is_none()
         && let Some(t) = s.text.as_mut()
     {
-        t.body.anchor.get_or_insert(Anchor::Top);
+        t.anchor.get_or_insert(Anchor::Top);
     }
     s
 }
@@ -597,8 +595,8 @@ fn cell(imp: &mut Imp, part: &Part, tc: &El) -> Cell {
                 dml::pt(pr, "marB").unwrap_or(3.6),
             ]);
         }
-        c.anchor = pr.attr("anchor").and_then(Anchor::from_xml);
-        c.vertical = pr.attr("vert").and_then(TextDir::from_xml);
+        c.anchor = pr.attr("anchor").and_then(dml::anchor);
+        c.vertical = pr.attr("vert").and_then(dml::direction);
         for (i, n) in ["lnL", "lnR", "lnT", "lnB"].iter().enumerate() {
             if let Some(ln) = pr.child(n)
                 && let Some(b) = c.borders.get_mut(i)

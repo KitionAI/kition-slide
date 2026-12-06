@@ -4,7 +4,7 @@ use kition_slide_color::{Rgba, SchemeSlot};
 use kition_slide_model::resolve::Ctx;
 use kition_slide_model::style::{Color, Fill, Line};
 use kition_slide_model::table::{Cell, Table};
-use kition_slide_model::text::{Anchor, TextBody, TextDir};
+use kition_slide_model::text::{Anchor, TextBody, TextDirection};
 use kition_slide_model::{Shape, SlideFile};
 use kition_slide_text::Fields;
 use kurbo::{Affine, BezPath, Rect, Shape as _};
@@ -114,13 +114,13 @@ pub fn cell_body(rctx: &Ctx, t: &Table, r: usize, c: usize, cell: &Cell) -> Text
     let lk = look(rctx, t, r, c);
     let mut body = cell.text.clone();
     let [ml, mr, mt, mb] = cell.margins.unwrap_or([7.2, 7.2, 3.6, 3.6]);
-    body.body.inset_l = Some(ml);
-    body.body.inset_r = Some(mr);
-    body.body.inset_t = Some(mt);
-    body.body.inset_b = Some(mb);
-    body.body.anchor = Some(cell.anchor.unwrap_or(Anchor::Top));
+    body.insets[0] = Some(ml);
+    body.insets[2] = Some(mr);
+    body.insets[1] = Some(mt);
+    body.insets[3] = Some(mb);
+    body.anchor = Some(cell.anchor.unwrap_or(Anchor::Top));
     if cell.vertical.is_some() {
-        body.body.vert = cell.vertical;
+        body.direction = cell.vertical;
     }
     for p in &mut body.paragraphs {
         for run in &mut p.runs {
@@ -146,7 +146,7 @@ pub fn row_heights(rctx: &Ctx, t: &Table, fields: &dyn Fields) -> Vec<f64> {
     for (ri, row) in t.rows.iter().enumerate() {
         let mut h = row.height.max(0.0);
         for (ci, cell) in row.cells.iter().enumerate().take(t.cols.len()) {
-            if cell.is_covered() || cell.row_span > 1 || !matches!(cell.vertical, None | Some(TextDir::Horizontal)) {
+            if cell.is_covered() || cell.row_span > 1 || !matches!(cell.vertical, None | Some(TextDirection::Horizontal)) {
                 continue;
             }
             let c1 = ci.saturating_add(cell.grid_span.max(1) as usize).min(t.cols.len());

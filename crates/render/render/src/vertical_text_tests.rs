@@ -1,6 +1,6 @@
 use super::*;
 use kition_slide_model::Xfrm;
-use kition_slide_model::text::{AutoFit, Bullet, TextBody, TextDir};
+use kition_slide_model::text::{Autofit, Bullet, TextBody, TextDirection};
 
 #[test]
 fn east_asian_vertical_ideograph_is_upright_while_plain_vertical_rotates_it() {
@@ -9,12 +9,12 @@ fn east_asian_vertical_ideograph_is_upright_while_plain_vertical_rotates_it() {
         let mut shape = Shape {
             id: ShapeId(2),
             xfrm: Some(Xfrm::new(100.0, 100.0, 100.0, 200.0)),
-            text: Some(TextBody::from_text(&ideograph)),
+            text: Some(TextBody::plain(&ideograph)),
             ..Default::default()
         };
         let body = shape.text.as_mut().unwrap();
-        body.body.autofit = Some(AutoFit::None);
-        body.body.vert = Some(direction);
+        body.autofit = Some(Autofit::None);
+        body.direction = Some(direction);
         body.paragraphs[0].props.bullet = Some(Bullet::None);
         body.paragraphs[0].runs[0].props.size = Some(40.0);
         body.paragraphs[0].runs[0].props.font_ea = Some(kition_slide_fonts::CJK_FALLBACK_FAMILY.into());
@@ -30,8 +30,8 @@ fn east_asian_vertical_ideograph_is_upright_while_plain_vertical_rotates_it() {
         }
         (bounds.2 - bounds.0 + 1, bounds.3 - bounds.1 + 1)
     };
-    let upright = render(TextDir::EaVertical);
-    let rotated = render(TextDir::Vertical);
+    let upright = render(TextDirection::EaVertical);
+    let rotated = render(TextDirection::Vertical);
     assert!(upright.0 > upright.1 * 3, "upright horizontal stroke: {upright:?}");
     assert!(rotated.1 > rotated.0 * 3, "rotated horizontal stroke: {rotated:?}");
 }
@@ -40,17 +40,17 @@ fn east_asian_vertical_ideograph_is_upright_while_plain_vertical_rotates_it() {
 fn morph_between_upright_and_sideways_runs_keeps_the_final_orientation() {
     let text = char::from_u32(0x4e00).unwrap().to_string();
     let x = Xfrm::new(100.0, 100.0, 200.0, 200.0);
-    let mut old = Shape { id: ShapeId(2), xfrm: Some(x), text: Some(TextBody::from_text(&text)), ..Default::default() };
+    let mut old = Shape { id: ShapeId(2), xfrm: Some(x), text: Some(TextBody::plain(&text)), ..Default::default() };
     let body = old.text.as_mut().unwrap();
-    body.body.autofit = Some(AutoFit::None);
-    body.body.vert = Some(TextDir::EaVertical);
-    body.body.rot = Some(-90.0);
+    body.autofit = Some(Autofit::None);
+    body.direction = Some(TextDirection::EaVertical);
+    body.rotation = Some(-90.0);
     body.paragraphs[0].props.bullet = Some(Bullet::None);
     body.paragraphs[0].runs[0].props.size = Some(40.0);
     body.paragraphs[0].runs[0].props.font_ea = Some(kition_slide_fonts::CJK_FALLBACK_FAMILY.into());
     let mut new = old.clone();
-    new.text.as_mut().unwrap().body.vert = Some(TextDir::Horizontal);
-    new.text.as_mut().unwrap().body.rot = None;
+    new.text.as_mut().unwrap().direction = Some(TextDirection::Horizontal);
+    new.text.as_mut().unwrap().rotation = None;
     let mut p = super::fidelity_tests::slide_file_with(vec![old.clone()]);
     let mut slide = (*p.slides[0]).clone();
     slide.shapes = vec![new.clone()];

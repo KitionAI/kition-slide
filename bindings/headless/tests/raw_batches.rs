@@ -43,7 +43,7 @@ impl Fixture {
         let mut deck = kition_slide_engine::cmd::file::open_slide_file(NAME, &std::fs::read(&file).unwrap()).unwrap();
         let slide = Arc::make_mut(&mut deck.slides[0]);
         let shape = slide.shapes.iter_mut().find(|shape| shape.text.as_ref().is_some_and(|body| body.text().starts_with("First"))).unwrap();
-        shape.text.as_mut().unwrap().paragraphs.insert(0, kition_slide_model::text::Paragraph::new("Colleague"));
+        shape.text.as_mut().unwrap().paragraphs.insert(0, kition_slide_model::text::Paragraph::plain("Colleague"));
         let at = std::fs::metadata(&file).unwrap().modified().unwrap() - Duration::from_secs(3600);
         std::fs::write(&file, kition_slide_engine::cmd::file::save_bytes(&deck, "pptx").unwrap()).unwrap();
         std::fs::File::options().write(true).open(&file).unwrap().set_modified(at).unwrap();

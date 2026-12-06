@@ -6,7 +6,8 @@ use kition_slide_model::style::{
     pen_align_xml, rect_align_xml, tile_flip_xml,
 };
 use kition_slide_model::text::{
-    Action, AutoFit, BodyProps, Bullet, Caps, Hyperlink, ListStyle, ParaProps, Paragraph, RunKind, RunProps, Spacing, Strike, TextBody,
+    Action, Align, Anchor, Autofit, Bullet, Caps, Hyperlink, ListStyle, ParaProps, Paragraph, RunKind, RunProps, Spacing, Strike, TabAlign, TextBody,
+    TextDirection, Underline,
 };
 
 use super::{Exp, Out};
@@ -350,7 +351,7 @@ pub fn hyperlink(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, h: &Hyperlink) 
             }
             (o.rels.add("hyperlink", url, true), None)
         }
-        Action::Slide { slide } => match x.slide_parts.get(slide) {
+        Action::Slide { .. } => match kition_slide_model::text::action_slide(&h.action).and_then(|slide| x.slide_parts.get(&slide)) {
             Some(target) => {
                 let rel = crate::opc::relative(&o.name, target);
                 (o.rels.add("slide", &rel, false), Some("ppaction://hlinksldjump".to_string()))
@@ -385,33 +386,71 @@ pub fn hyperlink(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, h: &Hyperlink) 
     );
 }
 
-pub fn body_pr(w: &mut W, b: &BodyProps) {
+/// `bodyPr/@anchor`.
+pub(crate) fn anchor_xml(a: Anchor) -> &'static str {
+    match a {
+        Anchor::Top => "t",
+        Anchor::Middle => "ctr",
+        Anchor::Bottom => "b",
+        Anchor::Justified => "just",
+        Anchor::Distributed => "dist",
+    }
+}
+
+/// `bodyPr/@vert`.
+pub(crate) fn direction_xml(d: TextDirection) -> &'static str {
+    match d {
+        TextDirection::Horizontal => "horz",
+        TextDirection::Vertical => "vert",
+        TextDirection::Vertical270 => "vert270",
+        TextDirection::Stacked => "wordArtVert",
+        TextDirection::StackedRtl => "wordArtVertRtl",
+        TextDirection::EaVertical => "eaVert",
+        TextDirection::MongolianVertical => "mongolianVert",
+    }
+}
+
+/// `pPr/@algn`.
+pub(crate) fn align_xml(a: Align) -> &'static str {
+    match a {
+        Align::Left => "l",
+        Align::Center => "ctr",
+        Align::Right => "r",
+        Align::Justify => "just",
+        Align::JustLow => "justLow",
+        Align::Distributed => "dist",
+    }
+}
+
+/// `a:bodyPr` of a text body's frame; `saved`: whether its shrink result is a saved one (the
+/// shape's `autofit_saved`, `crate::autofit_ext`).
+pub fn body_pr(w: &mut W, b: &TextBody, saved: Option<bool>) {
     let a = A::new()
-        .o("rot", b.rot.map(|r| (r * 60_000.0).round().clamp(-21_600_000.0, 21_600_000.0) as i64))
-        .o("vert", b.vert.map(|v| v.xml()))
+        .o("rot", b.rotation.map(|r| (r * 60_000.0).round().clamp(-21_600_000.0, 21_600_000.0) as i64))
+        .o("vert", b.direction.map(direction_xml))
         .o("wrap", b.wrap.map(|v| if v { "square" } else { "none" }))
-        .o("lIns", b.inset_l.map(emu))
-        .o("tIns", b.inset_t.map(emu))
-        .o("rIns", b.inset_r.map(emu))
-        .o("bIns", b.inset_b.map(emu))
+        .o("lIns", b.insets[0].map(emu))
+        .o("tIns", b.insets[1].map(emu))
+        .o("rIns", b.insets[2].map(emu))
+        .o("bIns", b.insets[3].map(emu))
         .o("numCol", b.columns.map(|c| c.clamp(1, 16)))
-        .o("spcCol", b.col_spacing.map(|v| emu(v).max(0)))
-        .b("rtlCol", b.rtl_col)
-        .o("anchor", b.anchor.map(|a| a.xml()))
-        .b("anchorCtr", b.anchor_ctr)
+        .o("spcCol", b.column_spacing.map(|v| emu(v).max(0)))
+        .b("rtlCol", b.rtl_columns)
+        .o("anchor", b.anchor.map(anchor_xml))
+        .b("anchorCtr", b.anchor_center)
         .b("upright", b.upright)
         .b("compatLnSpc", b.compat_line_spacing);
-    let warp = b.warp.as_deref().filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric()));
-    let fit = crate::autofit_ext::written(b);
-    if warp.is_none() && b.autofit.is_none() && b.scene3d_xml.is_none() && b.text3d_xml.is_none() && fit.is_none() {
+    let warp = b.warp.as_ref().filter(|w| !w.preset.is_empty() && w.preset.chars().all(|c| c.is_ascii_alphanumeric()));
+    let fit = crate::autofit_ext::written(b.autofit, saved);
+    if warp.is_none() && b.autofit.is_none() && b.raw_scene3d.is_none() && b.raw_text3d.is_none() && fit.is_none() {
         w.empty("a:bodyPr", a);
         return;
     }
     w.open("a:bodyPr", a);
-    if let Some(p) = warp {
-        w.open("a:prstTxWarp", A::new().a("prst", p));
+    if let Some(warp) = warp {
+        w.open("a:prstTxWarp", A::new().a("prst", warp.preset.as_str()));
         let gds: Vec<(&String, &f64)> =
-            b.warp_adjust.iter().filter(|(n, v)| v.is_finite() && !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric())).collect();
+            warp.adjust.iter().filter(|(n, v)| v.is_finite() && !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric())).collect();
         if gds.is_empty() {
             w.empty0("a:avLst");
         } else {
@@ -424,19 +463,19 @@ pub fn body_pr(w: &mut W, b: &BodyProps) {
         w.close("a:prstTxWarp");
     }
     match b.autofit {
-        Some(AutoFit::None) => w.empty0("a:noAutofit"),
-        Some(AutoFit::Shape) => w.empty0("a:spAutoFit"),
-        Some(AutoFit::Shrink { font_scale, line_reduction }) => {
+        Some(Autofit::None) => w.empty0("a:noAutofit"),
+        Some(Autofit::Resize) => w.empty0("a:spAutoFit"),
+        Some(Autofit::Shrink { font_scale, line_reduction }) => {
             let fs = pct(font_scale.clamp(0.01, 1.0));
             let lr = pct(line_reduction.clamp(0.0, 1.0));
             w.empty("a:normAutofit", A::new().o("fontScale", (fs != 100_000).then_some(fs)).o("lnSpcReduction", (lr != 0).then_some(lr)));
         }
         None => {}
     }
-    if let Some(scene) = &b.scene3d_xml {
+    if let Some(scene) = &b.raw_scene3d {
         w.raw(scene);
     }
-    if let Some(text) = &b.text3d_xml {
+    if let Some(text) = &b.raw_text3d {
         w.raw(text);
     }
     if let Some(saved) = fit {
@@ -452,8 +491,8 @@ pub fn body_pr(w: &mut W, b: &BodyProps) {
 fn spacing(w: &mut W, tag: &str, s: &Spacing) {
     w.open0(tag);
     match s {
-        Spacing::Pct(v) => w.val("a:spcPct", pct(v.clamp(0.0, 132.0))),
-        Spacing::Pts(v) => w.val("a:spcPts", (v.clamp(0.0, 1584.0) * 100.0).round() as i64),
+        Spacing::Lines { value: v } => w.val("a:spcPct", pct(v.clamp(0.0, 132.0))),
+        Spacing::Points { value: v } => w.val("a:spcPts", (v.clamp(0.0, 1584.0) * 100.0).round() as i64),
     }
     w.close(tag);
 }
@@ -469,7 +508,7 @@ pub fn ppr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, level: Option<u8>, p:
         .o("marR", p.margin_right.map(|v| emu(v.clamp(0.0, 4032.0))))
         .o("lvl", level.filter(|l| *l > 0).map(|l| l.min(8)))
         .o("indent", p.indent.map(|v| emu(v.clamp(-4032.0, 4032.0))))
-        .o("algn", p.align.map(|a| a.xml()))
+        .o("algn", p.align.map(align_xml))
         .o("defTabSz", p.default_tab.map(|v| emu(v).max(0)))
         .b("rtl", p.rtl)
         .b("eaLnBrk", p.east_asian_line_break)
@@ -515,7 +554,7 @@ pub fn ppr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, level: Option<u8>, p:
             let s = if scheme.is_empty() || !scheme.chars().all(|c| c.is_ascii_alphanumeric()) { "arabicPeriod" } else { scheme };
             w.empty("a:buAutoNum", A::new().a("type", s).o("startAt", (*start_at != 1).then_some((*start_at).clamp(1, 32767))));
         }
-        Some(Bullet::Picture { media }) => match x.media_rel(o, *media, "image") {
+        Some(Bullet::Picture { media }) => match x.media_rel(o, kition_slide_model::MediaId::parse(media), "image") {
             Some(rid) => {
                 w.open0("a:buBlip");
                 w.empty("a:blip", A::new().a("r:embed", rid));
@@ -528,9 +567,11 @@ pub fn ppr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, level: Option<u8>, p:
     if let Some(t) = &p.tabs {
         w.open0("a:tabLst");
         for tab in t.iter().take(32) {
-            let al = match tab.align.as_str() {
-                "ctr" | "r" | "dec" => tab.align.as_str(),
-                _ => "l",
+            let al = match tab.align {
+                TabAlign::Left => "l",
+                TabAlign::Center => "ctr",
+                TabAlign::Right => "r",
+                TabAlign::Decimal => "dec",
             };
             w.empty("a:tab", A::new().a("pos", emu(tab.pos)).a("algn", al));
         }
@@ -561,7 +602,7 @@ pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
         .o("sz", r.size.map(|s| (s.clamp(1.0, 4000.0) * 100.0).round() as i64))
         .b("b", r.bold)
         .b("i", r.italic)
-        .o("u", r.underline.as_deref().filter(|u| !u.is_empty() && u.chars().all(|c| c.is_ascii_alphanumeric())))
+        .o("u", r.underline.map(Underline::name))
         .o(
             "strike",
             r.strike.map(|s| match s {
@@ -587,10 +628,7 @@ pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
         .b("smtClean", r.smt_clean);
     let has_kids = r.outline.is_some()
         || r.fill.is_some()
-        || r.shadow.is_some()
-        || r.glow.is_some()
-        || r.reflection.is_some()
-        || r.effects_explicit
+        || r.effects.is_some()
         || r.highlight.is_some()
         || r.underline_color.is_some()
         || r.font.is_some()
@@ -612,8 +650,8 @@ pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
             f => fill(w, x, o, f),
         }
     }
-    if r.effects_explicit || r.shadow.is_some() || r.glow.is_some() || r.reflection.is_some() {
-        effects(w, &Effects { shadow: r.shadow.clone(), glow: r.glow.clone(), reflection: r.reflection.clone(), ..Default::default() });
+    if let Some(e) = &r.effects {
+        effects(w, e);
     }
     if let Some(h) = &r.highlight {
         w.open0("a:highlight");
@@ -656,10 +694,11 @@ pub fn list_style(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, ls: &ListStyle
     w.close(tag);
 }
 
-/// Write `<tag>` text body (`p:txBody`, `a:txBody`). `math` selects the OMML form of equations.
-pub fn text_body(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, tb: &TextBody, math: bool) {
+/// Write `<tag>` text body (`p:txBody`, `a:txBody`). `math` selects the OMML form of equations;
+/// `saved`: whether its shrink result is a saved one (the shape's `autofit_saved`).
+pub fn text_body(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, tb: &TextBody, math: bool, saved: Option<bool>) {
     w.open0(tag);
-    body_pr(w, &tb.body);
+    body_pr(w, tb, saved);
     list_style(w, x, o, "a:lstStyle", &tb.list_style);
     if tb.paragraphs.is_empty() {
         w.empty0("a:p");
@@ -708,7 +747,8 @@ pub fn paragraph(w: &mut W, x: &mut Exp, o: &mut Out, p: &Paragraph, math: bool,
                 w.elt("a:t", &r.text);
                 w.close("a:fld");
             }
-            RunKind::Math { omml } => {
+            RunKind::Math(equation) => {
+                let omml = &equation.omml;
                 if math && !omml.is_empty() {
                     w.open("a14:m", A::new().a("xmlns:a14", crate::opc::NS_A14));
                     w.raw(omml);
@@ -726,5 +766,5 @@ pub fn paragraph(w: &mut W, x: &mut Exp, o: &mut Out, p: &Paragraph, math: bool,
 }
 
 pub fn has_math(tb: &TextBody) -> bool {
-    tb.paragraphs.iter().flat_map(|p| &p.runs).any(|r| matches!(&r.kind, RunKind::Math { omml } if !omml.is_empty()))
+    tb.paragraphs.iter().flat_map(|p| &p.runs).any(|r| matches!(&r.kind, RunKind::Math(m) if !m.omml.is_empty()))
 }

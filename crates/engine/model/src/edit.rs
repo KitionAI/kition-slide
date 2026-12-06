@@ -1,7 +1,7 @@
 //! Text editing on a [`TextBody`]: positions are (paragraph, character offset). Inserting text
 //! with `\n` splits paragraphs; formatting a range splits runs at its ends.
 
-use crate::text::{Paragraph, Run, RunKind, RunProps, TextBody};
+use crate::text::{Paragraph, ParagraphExt, Run, RunExt, RunKind, RunProps, TextBody};
 
 /// (paragraph, char offset in the paragraph).
 pub type Pos = (usize, usize);
@@ -232,7 +232,7 @@ pub fn text_range(body: &TextBody, a: Pos, b: Pos) -> String {
 /// A formatted copy of the range.
 pub fn slice(body: &TextBody, a: Pos, b: Pos) -> TextBody {
     let (s, e) = order(clamp(body, a), clamp(body, b));
-    let mut out = TextBody { body: body.body.clone(), list_style: body.list_style.clone(), paragraphs: vec![] };
+    let mut out = body.frame();
     for pi in s.0..=e.0 {
         let Some(p) = body.paragraphs.get(pi) else { continue };
         let mut p = p.clone();
@@ -408,7 +408,7 @@ mod tests {
     use super::*;
 
     fn body(t: &str) -> TextBody {
-        TextBody::from_text(t)
+        TextBody::plain(t)
     }
 
     #[test]

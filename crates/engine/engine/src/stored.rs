@@ -26,7 +26,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use kition_slide_geom::{Xfrm, stored};
-use kition_slide_model::text::{Anchor, AutoFit, BodyProps, Paragraph, TextBody};
+use kition_slide_model::text::{Anchor, Autofit, Paragraph, TextBody};
 use kition_slide_model::{Shape, ShapeKind, Slide, SlideFile};
 
 /// Settles `doc` to what its file stores: every slide, master and layout `old` does not share
@@ -233,8 +233,8 @@ fn settle_shape(shape: &mut Shape, media: &[kition_slide_model::MediaItem]) -> b
     let text_box = shape.text_box;
     if let Some(body) = shape.text.as_mut() {
         changed |= text(body);
-        if own && body.body.anchor.is_none() {
-            body.body.anchor = Some(if text_box { Anchor::Top } else { Anchor::Middle });
+        if own && body.anchor.is_none() {
+            body.anchor = Some(if text_box { Anchor::Top } else { Anchor::Middle });
             changed = true;
         }
     }
@@ -247,19 +247,19 @@ fn text(body: &mut TextBody) -> bool {
     if empty {
         body.paragraphs.push(Paragraph::default());
     }
-    body_props(&mut body.body) | empty
+    body_props(body) | empty
 }
 
 /// Insets and column spacing in EMU, a text rotation in 1/60,000 degree, a shrink scale in
 /// 1/100,000 (read back clamped as the reader clamps it).
-fn body_props(b: &mut BodyProps) -> bool {
-    let mut changed = set_opt(&mut b.inset_l, stored::length)
-        | set_opt(&mut b.inset_t, stored::length)
-        | set_opt(&mut b.inset_r, stored::length)
-        | set_opt(&mut b.inset_b, stored::length)
-        | set_opt(&mut b.col_spacing, stored::extent)
-        | set_opt(&mut b.rot, body_rotation);
-    if let Some(AutoFit::Shrink { font_scale, line_reduction }) = &mut b.autofit {
+fn body_props(b: &mut TextBody) -> bool {
+    let mut changed = set_opt(&mut b.insets[0], stored::length)
+        | set_opt(&mut b.insets[1], stored::length)
+        | set_opt(&mut b.insets[2], stored::length)
+        | set_opt(&mut b.insets[3], stored::length)
+        | set_opt(&mut b.column_spacing, stored::extent)
+        | set_opt(&mut b.rotation, body_rotation);
+    if let Some(Autofit::Shrink { font_scale, line_reduction }) = &mut b.autofit {
         changed |= set(font_scale, |v| stored::fraction(v).clamp(0.01, 1.0));
         changed |= set(line_reduction, |v| stored::fraction(v).clamp(0.0, 1.0));
     }

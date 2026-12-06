@@ -11,7 +11,7 @@ use kition_slide_model::style::{
 };
 use kition_slide_model::table::Table;
 use kition_slide_model::text::{
-    Action, Align, Anchor, AutoFit, BodyProps, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, RunProps, Spacing, Strike, TextBody,
+    Action, Align, Anchor, Autofit, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, RunProps, Spacing, Strike, TextBody,
 };
 use kition_slide_model::{
     Background, Comment, CustomPath, CustomShow, Geom, MediaClip, Section, Shape, ShapeId, ShapeKind, Slide, SlideFile, SlideId, defaults,
@@ -32,7 +32,7 @@ fn new_slide(p: &mut SlideFile, title: &str) -> Slide {
     let layout = defaults::layout_of_kind(p, kition_slide_model::LayoutType::TitleOnly).unwrap_or_default();
     let mut s = defaults::new_slide(p, layout);
     if let Some(t) = s.shapes.first_mut() {
-        t.text = Some(TextBody::from_text(title));
+        t.text = Some(TextBody::plain(title));
     }
     s
 }
@@ -51,7 +51,7 @@ pub fn rich_slide_file() -> SlideFile {
     {
         let first = p.slides[0].id;
         let s = p.slide_mut(first).expect("slide");
-        s.notes = TextBody::from_text("Speaker notes line 1\nline 2");
+        s.notes = TextBody::plain("Speaker notes line 1\nline 2");
         let t = &mut s.shapes[0];
         t.text = Some(TextBody {
             paragraphs: vec![Paragraph {
@@ -62,7 +62,7 @@ pub fn rich_slide_file() -> SlideFile {
                         RunProps {
                             italic: Some(true),
                             fill: Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0)))),
-                            underline: Some("sng".into()),
+                            underline: Some(kition_slide_model::text::Underline::Single),
                             strike: Some(Strike::Single),
                             caps: Some(Caps::Small),
                             spacing: Some(1.5),
@@ -141,12 +141,15 @@ pub fn rich_slide_file() -> SlideFile {
     b.geom = kition_slide_model::preset_with("roundRect", &[30000.0]);
     b.fill = Some(Fill::Pattern(PatternFill { preset: "dkDnDiag".into(), fg: Color::theme(SchemeSlot::Accent3), bg: Color::from(Rgba::WHITE) }));
     b.text = Some(TextBody {
-        body: BodyProps { anchor: Some(Anchor::Bottom), inset_l: Some(10.0), wrap: Some(false), autofit: Some(AutoFit::Shape), ..Default::default() },
+        anchor: Some(Anchor::Bottom),
+        insets: [Some(10.0), None, None, None],
+        wrap: Some(false),
+        autofit: Some(Autofit::Resize),
         paragraphs: vec![Paragraph {
             props: kition_slide_model::text::ParaProps {
                 align: Some(Align::Right),
-                line_spacing: Some(Spacing::Pct(1.5)),
-                space_before: Some(Spacing::Pts(6.0)),
+                line_spacing: Some(Spacing::Lines { value: 1.5 }),
+                space_before: Some(Spacing::Points { value: 6.0 }),
                 bullet: Some(Bullet::AutoNum { scheme: "romanUcPeriod".into(), start_at: 3 }),
                 ..Default::default()
             },
@@ -187,7 +190,7 @@ pub fn rich_slide_file() -> SlideFile {
     });
     let mut tb = shape(&mut p, "Text Box", 100.0, 400.0, 300.0, 40.0);
     tb.text_box = true;
-    tb.text = Some(TextBody::from_text("A text box"));
+    tb.text = Some(TextBody::plain("A text box"));
     tb.descr = "alt text".into();
     let mut bgs = shape(&mut p, "Uses background", 450.0, 400.0, 60.0, 60.0);
     bgs.fill = Some(Fill::Background);
@@ -283,7 +286,7 @@ pub fn rich_slide_file() -> SlideFile {
     for r in 0..3 {
         for c in 0..3 {
             if let Some(cell) = t.cell_mut(r, c) {
-                cell.text = TextBody::from_text(&format!("r{r}c{c}"));
+                cell.text = TextBody::plain(&format!("r{r}c{c}"));
             }
         }
     }
@@ -342,23 +345,21 @@ pub fn rich_slide_file() -> SlideFile {
     // Slide 6: bulleted content with a by-paragraph build, a slide link and an equation.
     let layout = defaults::layout_of_kind(&p, kition_slide_model::LayoutType::TitleAndContent).unwrap_or_default();
     let mut s = defaults::new_slide(&mut p, layout);
-    s.shapes[0].text = Some(TextBody::from_text("Build"));
-    s.shapes[1].text = Some(TextBody::from_text("One\nTwo\nThree"));
+    s.shapes[0].text = Some(TextBody::plain("Build"));
+    s.shapes[1].text = Some(TextBody::plain("One\nTwo\nThree"));
     let body = s.shapes[1].id;
     s.animations = vec![Animation { shape: body, effect: "fade".into(), text_build: TextBuild::ByParagraph, duration_ms: 500, ..Default::default() }];
     let target = p.slides[1].id;
     let mut link = shape(&mut p, "Go to shapes", 600.0, 450.0, 200.0, 40.0);
-    link.text = Some(TextBody::from_text("Back to shapes"));
-    link.click = Some(Hyperlink { action: Action::Slide { slide: target }, tooltip: String::new(), highlight_click: false });
+    link.text = Some(TextBody::plain("Back to shapes"));
+    link.click = Some(Hyperlink { action: kition_slide_model::text::slide_action(target), tooltip: String::new(), highlight_click: false });
     let mut eq = shape(&mut p, "Equation", 100.0, 450.0, 300.0, 40.0);
     eq.text = Some(TextBody {
         paragraphs: vec![Paragraph {
             runs: vec![Run {
                 text: "x=1".into(),
                 props: RunProps::default(),
-                kind: RunKind::Math {
-                    omml: r#"<m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMath><m:r><m:t>x=1</m:t></m:r></m:oMath></m:oMathPara>"#.into(),
-                },
+                kind: RunKind::Math(Box::new(kition_slide_model::text::Math { omml: r#"<m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMath><m:r><m:t>x=1</m:t></m:r></m:oMath></m:oMathPara>"#.into(), ..Default::default() })),
             }],
             ..Default::default()
         }],
@@ -455,11 +456,11 @@ fn text_and_formatting_round_trip() {
     assert_eq!(by_name(&q.slides[1], "Text Box").descr, "alt text");
     let la = by_name(&p.slides[5], "Go to shapes");
     let lb = by_name(&q.slides[5], "Go to shapes");
-    assert_eq!(lb.click.as_ref().map(|h| h.action.clone()), Some(Action::Slide { slide: q.slides[1].id }));
+    assert_eq!(lb.click.as_ref().map(|h| h.action.clone()), Some(kition_slide_model::text::slide_action(q.slides[1].id)));
     assert!(la.click.is_some());
     let eq = by_name(&q.slides[5], "Equation");
     let run = &eq.text.as_ref().expect("text").paragraphs[0].runs[0];
-    assert!(matches!(&run.kind, RunKind::Math { omml } if omml.contains("oMath")), "{run:?}");
+    assert!(matches!(&run.kind, RunKind::Math(m) if m.omml.contains("oMath")), "{run:?}");
     assert_eq!(run.text, "x=1");
 }
 
@@ -644,7 +645,7 @@ fn every_animation_effect_survives() {
     let mut p = defaults::new_slide_file(None);
     let mut s = p.slides[0].as_ref().clone();
     let mut sh = shape(&mut p, "Target", 100.0, 100.0, 100.0, 100.0);
-    sh.text = Some(TextBody::from_text("hi"));
+    sh.text = Some(TextBody::plain("hi"));
     let id = sh.id;
     s.shapes.push(sh);
     for (effect, _, class, _, dur, opts) in kition_slide_model::anim::ANIMATIONS {
@@ -755,19 +756,19 @@ fn date_fields_keep_their_type_and_saved_text() {
     // date is plain text.
     let mut p = SlideFile::default();
     let mut auto = shape(&mut p, "Auto date", 10.0, 10.0, 200.0, 40.0);
-    let mut body = TextBody::from_text("");
+    let mut body = TextBody::plain("");
     body.paragraphs[0].runs =
         vec![Run { text: "March 3, 2025".into(), props: RunProps::default(), kind: RunKind::Field { field: "datetime4".into() } }];
     auto.text = Some(body);
     let mut fixed = shape(&mut p, "Fixed date", 10.0, 60.0, 200.0, 40.0);
-    fixed.text = Some(TextBody::from_text("Launch day"));
+    fixed.text = Some(TextBody::plain("Launch day"));
     Arc::make_mut(&mut p.slides[0]).shapes = vec![auto, fixed];
     let q = round(&p);
     for name in ["Auto date", "Fixed date"] {
         let mut back = by_name(&q.slides[0], name).text.clone().expect("text");
         // The middle anchor these shapes show with is written out (a file without one means top).
-        assert_eq!(back.body.anchor, Some(kition_slide_model::text::Anchor::Middle), "{name}");
-        back.body.anchor = None;
+        assert_eq!(back.anchor, Some(kition_slide_model::text::Anchor::Middle), "{name}");
+        back.anchor = None;
         assert_eq!(Some(back), by_name(&p.slides[0], name).text, "{name}");
     }
 }
@@ -776,7 +777,7 @@ fn date_fields_keep_their_type_and_saved_text() {
 fn east_asian_line_breaking_options_round_trip() {
     let mut p = SlideFile::default();
     let mut sh = shape(&mut p, "Breaks", 10.0, 10.0, 300.0, 60.0);
-    let mut body = TextBody::from_text("Line breaking");
+    let mut body = TextBody::plain("Line breaking");
     let props = &mut body.paragraphs[0].props;
     (props.east_asian_line_break, props.latin_line_break, props.hanging_punct) = (Some(false), Some(true), Some(false));
     sh.text = Some(body);
@@ -801,7 +802,7 @@ fn a_notes_master_keeps_its_own_content_without_notes() {
     let mut theme = p.masters[0].theme.clone();
     theme.name = "Notes theme".into();
     let mut header = shape(&mut p, "Header Placeholder 1", 0.0, 0.0, 200.0, 40.0);
-    header.text = Some(TextBody::from_text("Quarterly review"));
+    header.text = Some(TextBody::plain("Quarterly review"));
     let mut style = kition_slide_model::text::ListStyle::default();
     style.set(0, kition_slide_model::text::LevelStyle { run: RunProps { size: Some(14.0), ..Default::default() }, ..Default::default() });
     p.notes_master = Some(Arc::new(kition_slide_model::Master {
@@ -883,7 +884,7 @@ fn patch_package(bytes: &[u8], from: &str, to: &str) -> Vec<u8> {
 fn a_line_feed_inside_run_text_reads_as_a_line_break() {
     let mut p = SlideFile::default();
     let mut sh = shape(&mut p, "Lines", 10.0, 10.0, 300.0, 80.0);
-    sh.text = Some(TextBody::from_text("FIRSTLINE"));
+    sh.text = Some(TextBody::plain("FIRSTLINE"));
     Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
     let bytes = patch_package(&kition_slide_pptx::export(&p).expect("export"), "FIRSTLINE", "one&#10;two");
     let q = kition_slide_pptx::import(&bytes).expect("import");
@@ -993,7 +994,7 @@ fn kept_xml_naming_a_part_with_relationships_is_not_carried() {
     // An object pointing at the slide layout (a part with relationships of its own) cannot carry it.
     let mut p = SlideFile::default();
     let mut sh = shape(&mut p, "Marker", 1.0, 1.0, 10.0, 10.0);
-    sh.text = Some(TextBody::from_text("MARKER"));
+    sh.text = Some(TextBody::plain("MARKER"));
     Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
     let bytes = kition_slide_pptx::export(&p).expect("export");
     let rels = part_text(&bytes, "ppt/slides/_rels/slide1.xml.rels");
@@ -1118,7 +1119,7 @@ fn typefaces_keep_their_face_attributes() {
         face("latin", "Test Sans", Some("020B0604020202020204"), Some("0"), Some("34")),
     ];
     let mut sh = shape(&mut p, "Faces", 10.0, 10.0, 300.0, 80.0);
-    let mut body = TextBody::from_text("text");
+    let mut body = TextBody::plain("text");
     body.paragraphs[0].props.bullet_font = Some("Test Symbols".into());
     for r in &mut body.paragraphs[0].runs {
         r.props.font = Some("Test Sans".into());
@@ -1248,7 +1249,7 @@ fn proofing_state_and_alternate_language_of_runs_round_trip() {
     let mut sh = shape(&mut p, "Proofed", 10.0, 10.0, 300.0, 80.0);
     let props =
         RunProps { lang: Some("zh-CN".into()), alt_lang: Some("en-US".into()), dirty: Some(false), smt_clean: Some(false), ..Default::default() };
-    let mut body = TextBody::from_text("checked");
+    let mut body = TextBody::plain("checked");
     body.paragraphs[0].runs = vec![Run::with("checked", props.clone())];
     body.paragraphs[0].end_props = RunProps { dirty: Some(false), alt_lang: Some("en-US".into()), ..Default::default() };
     sh.text = Some(body);
@@ -1363,7 +1364,7 @@ fn a_handout_master_round_trips_with_its_theme_and_switches() {
     theme.name = "Handout theme".into();
     let mut header = shape(&mut p, "Header Placeholder 1", 0.0, 0.0, 200.0, 30.0);
     header.ph = Some(kition_slide_model::Placeholder { kind: kition_slide_model::PhType::Header, ..Default::default() });
-    header.text = Some(TextBody::from_text("Handout header"));
+    header.text = Some(TextBody::plain("Handout header"));
     p.handout_master = Some(Arc::new(kition_slide_model::Master {
         name: "Handout Master".into(),
         theme,
@@ -1478,7 +1479,7 @@ fn a_chart_keeps_its_style_parts_and_its_workbook_while_unchanged() {
 #[test]
 fn an_empty_notes_page_is_kept_while_the_notes_stay_empty() {
     let mut p = SlideFile::default();
-    Arc::make_mut(&mut p.slides[0]).notes = TextBody::from_text("PLACEHOLDER NOTES");
+    Arc::make_mut(&mut p.slides[0]).notes = TextBody::plain("PLACEHOLDER NOTES");
     let bytes = kition_slide_pptx::export(&p).expect("export");
     let page = part_text(&bytes, "ppt/notesSlides/notesSlide1.xml");
     // The same page with its notes emptied and a date placeholder of its own.
@@ -1497,7 +1498,7 @@ fn an_empty_notes_page_is_kept_while_the_notes_stay_empty() {
     assert_eq!(round(&q).slides[0].notes_page, q.slides[0].notes_page);
     // Notes typed in Kition: the page is built for them.
     let mut r = q.clone();
-    Arc::make_mut(&mut r.slides[0]).notes = TextBody::from_text("Typed later");
+    Arc::make_mut(&mut r.slides[0]).notes = TextBody::plain("Typed later");
     let out = part_text(&kition_slide_pptx::export(&r).expect("export"), "ppt/notesSlides/notesSlide1.xml");
     assert!(out.contains("Typed later") && !out.contains("Date Placeholder 8"), "{out}");
     // A page naming another part (a picture) is not kept.
@@ -1550,8 +1551,8 @@ fn default_paragraph_styles_line_spacing_compatibility_and_header_footer_switche
     m.layouts[0].hf = Some(hf.into());
     m.theme.raw_extra = Some(r#"<a:extLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:ext uri="{05A4C25C-085E-4340-85A3-A5531E510DB2}"/></a:extLst>"#.into());
     let mut sh = shape(&mut p, "Compat", 10.0, 10.0, 200.0, 50.0);
-    let mut body = TextBody::from_text("legacy spacing");
-    body.body.compat_line_spacing = Some(true);
+    let mut body = TextBody::plain("legacy spacing");
+    body.compat_line_spacing = Some(true);
     sh.text = Some(body);
     Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
     let bytes = kition_slide_pptx::export(&p).expect("export");
@@ -1564,7 +1565,7 @@ fn default_paragraph_styles_line_spacing_compatibility_and_header_footer_switche
     assert_eq!(q.masters[0].body_style.default_level.as_deref(), Some(&lang));
     assert_eq!(q.masters[0].hf.as_deref().map(|h| h.contains(r#"dt="0""#)), Some(true));
     assert_eq!(q.masters[0].layouts[0].hf.as_deref().map(|h| h.contains(r#"dt="0""#)), Some(true));
-    assert_eq!(by_name(&q.slides[0], "Compat").text.as_ref().and_then(|t| t.body.compat_line_spacing), Some(true));
+    assert_eq!(by_name(&q.slides[0], "Compat").text.as_ref().and_then(|t| t.compat_line_spacing), Some(true));
     assert_eq!(q.masters[0].theme.raw_extra, p.masters[0].theme.raw_extra);
     let r = round(&q);
     assert_eq!(r.masters, q.masters);
@@ -1575,7 +1576,7 @@ fn default_paragraph_styles_line_spacing_compatibility_and_header_footer_switche
 fn the_extended_properties_give_the_slide_file_statistics() {
     let mut p = SlideFile::default();
     let mut sh = shape(&mut p, "Words", 10.0, 10.0, 200.0, 50.0);
-    let mut body = TextBody::from_text("three small words");
+    let mut body = TextBody::plain("three small words");
     body.paragraphs[0].runs[0].props.font = Some("Test Serif".into());
     sh.text = Some(body);
     Arc::make_mut(&mut p.slides[0]).shapes.push(sh);
@@ -1705,7 +1706,7 @@ fn kept_smart_graphic_is_written_back_until_edited() {
     };
     let frame = r#"<p:graphicFrame xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:nvGraphicFramePr><p:cNvPr id="4" name="Diagram 1"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:relIds xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" r:dm="rId1" r:lo="rId2" r:qs="rId3" r:cs="rId4"/></a:graphicData></a:graphic></p:graphicFrame>"#;
     let mut box1 = shape(&mut p, "Box", 0.0, 0.0, 50.0, 20.0);
-    box1.text = Some(TextBody::from_text("Kept"));
+    box1.text = Some(TextBody::plain("Kept"));
     let children = vec![box1];
     let mut g = shape(&mut p, "Diagram 1", 100.0, 100.0, 300.0, 200.0);
     g.diagram = Some(Box::new(KeptDiagram {
@@ -1750,7 +1751,7 @@ fn kept_smart_graphic_is_written_back_until_edited() {
 
     // Edited: written as the group's shapes, the edit kept.
     if let ShapeKind::Group { children, .. } = &mut s.shapes.last_mut().expect("group").kind {
-        children[0].text = Some(TextBody::from_text("Edited"));
+        children[0].text = Some(TextBody::plain("Edited"));
     }
     p.slides[0] = Arc::new(s);
     let bytes = kition_slide_pptx::export(&p).expect("export");

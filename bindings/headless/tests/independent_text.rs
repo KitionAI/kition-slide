@@ -9,7 +9,7 @@ use kition_kit::KitDocument;
 use kition_kits::tools::{self, CallOptions};
 use kition_kits::{KitDefinition, KitManager};
 use kition_slide_kit::SlideDocument;
-use kition_slide_model::text::{AutoFit, LevelStyle, RunProps, TextBody, TextDir};
+use kition_slide_model::text::{Autofit, LevelStyle, RunProps, TextBody, TextDirection};
 use kition_slide_model::{Fill, LayoutType, PhType, Placeholder, Shape, ShapeId, SlideFile};
 use serde_json::{Value, json};
 
@@ -39,11 +39,10 @@ impl Fixture {
         shape.name = "Read target".into();
         shape.ph = placeholder.then_some(Placeholder { kind: PhType::Body, idx: 1, ..Default::default() });
         shape.text_box = !placeholder;
-        shape.text = Some(TextBody::from_text("Before"));
-        shape.text.as_mut().unwrap().body.autofit =
-            Some(if grouped { AutoFit::Shrink { font_scale: 1.0, line_reduction: 0.0 } } else { AutoFit::Shape });
+        shape.text = Some(TextBody::plain("Before"));
+        shape.text.as_mut().unwrap().autofit = Some(if grouped { Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 } } else { Autofit::Resize });
         if grouped {
-            shape.text.as_mut().unwrap().body.vert = Some(TextDir::EaVertical);
+            shape.text.as_mut().unwrap().direction = Some(TextDirection::EaVertical);
         }
         let target = kition_slide_engine::cmd::inspect::shape_tool_id(shape);
         if placeholder {

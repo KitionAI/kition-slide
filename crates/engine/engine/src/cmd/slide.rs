@@ -122,12 +122,12 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
         if let Some(t) = str_param(p, "title")
             && let Some(sh) = slide.shapes.iter_mut().find(|x| x.ph_type().is_some_and(|k| k.is_title()))
         {
-            sh.text = Some(TextBody::from_text(t));
+            sh.text = Some(TextBody::plain(t));
         }
         if let Some(b) = str_param(p, "body")
             && let Some(sh) = slide.shapes.iter_mut().find(|x| x.ph_type().is_some_and(|k| !k.is_title()))
         {
-            sh.text = Some(TextBody::from_text(b));
+            sh.text = Some(TextBody::plain(b));
         }
         let at = usize_param(p, "at").unwrap_or(if doc.slides.is_empty() { 0 } else { sel.slide + 1 }).min(doc.slides.len());
         if let Some(page) = p.get("page") {
@@ -561,9 +561,10 @@ fn reset(s: &mut Session, p: &Value) -> Result<Value> {
                     sh.line = None;
                     sh.effects = None;
                     sh.geom = Default::default();
+                    sh.autofit_saved = None;
+                    sh.autofit_input = None;
                     if let Some(t) = sh.text.as_mut() {
-                        t.body = Default::default();
-                        t.list_style = Default::default();
+                        *t = TextBody { paragraphs: std::mem::take(&mut t.paragraphs), ..Default::default() };
                         for para in &mut t.paragraphs {
                             para.props = Default::default();
                             for r in &mut para.runs {
@@ -585,7 +586,7 @@ fn notes(s: &mut Session, p: &Value) -> Result<Value> {
     let text = str_param(p, "text").unwrap_or("").to_string();
     s.edit(|doc, _| {
         if let Some(sl) = doc.slides.get_mut(i) {
-            Arc::make_mut(sl).notes = TextBody::from_text(&text);
+            Arc::make_mut(sl).notes = TextBody::plain(&text);
         }
         Ok(())
     })?;

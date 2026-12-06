@@ -147,7 +147,7 @@ fn synthetic() -> Model {
     let layout = kition_slide_model::defaults::layout_of_kind(&slide_file, kition_slide_model::LayoutType::TitleOnly).unwrap_or_default();
     let mut slide = kition_slide_model::defaults::new_slide(&mut slide_file, layout);
     if let Some(title) = slide.shapes.first_mut() {
-        title.text = Some(TextBody::from_text("Title"));
+        title.text = Some(TextBody::plain("Title"));
     }
     slide_file.slides.push(std::sync::Arc::new(slide));
     slide_file

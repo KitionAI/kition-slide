@@ -101,10 +101,10 @@ mod tests {
     }
 
     fn render_aligned(warp: Option<&str>, align: Option<kition_slide_model::text::Align>) -> crate::Image {
-        let mut t = TextBody::from_text("WAVE");
+        let mut t = TextBody::plain("WAVE");
         t.paragraphs[0].runs[0].props.size = Some(40.0);
         t.paragraphs[0].props.align = align;
-        t.body.warp = warp.map(String::from);
+        t.warp = warp.map(|preset| kition_slide_model::text::Warp { preset: preset.into(), adjust: Default::default() });
         let sh = Shape { id: ShapeId(700), xfrm: Some(Xfrm::new(100.0, 100.0, 400.0, 200.0)), text_box: true, text: Some(t), ..Default::default() };
         let mut p = SlideFile::default();
         std::sync::Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];

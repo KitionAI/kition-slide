@@ -1,5 +1,5 @@
 use super::*;
-use kition_slide_model::style::Reflection;
+use kition_slide_model::style::{Effects, Reflection};
 use kition_slide_model::text::{LevelStyle, Run};
 use kition_slide_model::{LayoutType, SlideFile, Xfrm, defaults};
 
@@ -14,8 +14,8 @@ fn sample(mut runs: Vec<Run>, inherited: Option<Reflection>, bullet: Bullet) -> 
     let mut shape = slide.shapes.remove(1);
     shape.ph = None;
     shape.xfrm = Some(Xfrm::new(0.0, 0.0, 500.0, 200.0));
-    let mut body = TextBody::from_text("");
-    body.body.autofit = Some(AutoFit::None);
+    let mut body = TextBody::plain("");
+    body.autofit = Some(Autofit::None);
     body.paragraphs[0].props.bullet = Some(bullet);
     for run in &mut runs {
         run.props.font = Some("Inter".into());
@@ -23,7 +23,13 @@ fn sample(mut runs: Vec<Run>, inherited: Option<Reflection>, bullet: Bullet) -> 
         run.props.size = Some(24.0);
     }
     body.paragraphs[0].runs = runs;
-    body.list_style.set(0, LevelStyle { run: RunProps { reflection: inherited, ..Default::default() }, ..Default::default() });
+    body.list_style.set(
+        0,
+        LevelStyle {
+            run: RunProps { effects: inherited.map(|r| Effects { reflection: Some(r), ..Default::default() }), ..Default::default() },
+            ..Default::default()
+        },
+    );
     shape.text = Some(body);
     slide.shapes = vec![shape.clone()];
     pres.slides = vec![Arc::new(slide)];
@@ -56,7 +62,7 @@ fn assert_same_geometry(actual: &TextLayout, plain: &TextLayout) {
 #[test]
 fn inherited_reflection_survives_font_fallback_and_style_splits_without_reflow() {
     let cjk = char::from_u32(0x4e00).unwrap();
-    let runs = vec![Run::new(format!("A{cjk}B")), Run::with("C", RunProps { bold: Some(true), ..Default::default() })];
+    let runs = vec![Run::new(&format!("A{cjk}B")), Run::with("C", RunProps { bold: Some(true), ..Default::default() })];
     let actual = sample(runs.clone(), Some(reflection()), Bullet::None);
     let plain = sample(runs, None, Bullet::None);
     assert!(actual.runs.len() >= 3);
@@ -70,8 +76,8 @@ fn explicit_effect_lists_clear_or_replace_inherited_reflection() {
     let replacement = Reflection { distance: 9.0, ..reflection() };
     let runs = vec![
         Run::new("A"),
-        Run::with("B", RunProps { effects_explicit: true, ..Default::default() }),
-        Run::with("C", RunProps { reflection: Some(replacement.clone()), effects_explicit: true, ..Default::default() }),
+        Run::with("B", RunProps { effects: Some(Effects::default()), ..Default::default() }),
+        Run::with("C", RunProps { effects: Some(Effects { reflection: Some(replacement.clone()), ..Default::default() }), ..Default::default() }),
     ];
     let actual = sample(runs, Some(reflection()), Bullet::None);
     assert_eq!(actual.runs.len(), 3);
@@ -83,9 +89,10 @@ fn explicit_effect_lists_clear_or_replace_inherited_reflection() {
 #[test]
 fn formula_and_bullet_emissions_preserve_resolved_reflection_without_reflow() {
     let mut formula = Run::new("x+1");
-    formula.kind = RunKind::Math {
+    formula.kind = RunKind::Math(Box::new(kition_slide_model::text::Math {
         omml: r#"<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>x+1</m:t></m:r></m:oMath>"#.into(),
-    };
+        ..Default::default()
+    }));
     for bullet in [Bullet::Char { char: "*".into() }, Bullet::AutoNum { scheme: "arabicPeriod".into(), start_at: 1 }] {
         let actual = sample(vec![formula.clone()], Some(reflection()), bullet.clone());
         let plain = sample(vec![formula.clone()], None, bullet.clone());
@@ -95,7 +102,7 @@ fn formula_and_bullet_emissions_preserve_resolved_reflection_without_reflow() {
         assert_same_geometry(&actual, &plain);
 
         let mut cleared = formula.clone();
-        cleared.props.effects_explicit = true;
+        cleared.props.effects = Some(Effects::default());
         let cleared = sample(vec![cleared], Some(reflection()), bullet);
         assert!(cleared.runs.iter().all(|run| run.reflection.is_none()));
     }

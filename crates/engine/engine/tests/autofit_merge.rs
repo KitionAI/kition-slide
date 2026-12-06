@@ -11,7 +11,7 @@ use kition_slide_engine::{Origin, Session};
 use kition_slide_model::{
     Shape,
     resolve::{self, Ctx},
-    text::AutoFit,
+    text::Autofit,
 };
 use kition_slide_text::{NoFields, Opts, TextLayout};
 use serde_json::json;
@@ -40,8 +40,8 @@ fn text(s: &Session) -> String {
 }
 
 fn scale(shape: &Shape) -> Option<f64> {
-    match shape.text.as_ref().unwrap().body.autofit {
-        Some(AutoFit::Shrink { font_scale, .. }) => Some(font_scale),
+    match shape.text.as_ref().unwrap().autofit {
+        Some(Autofit::Shrink { font_scale, .. }) => Some(font_scale),
         _ => None,
     }
 }
@@ -111,8 +111,8 @@ fn a_merged_draft_turning_shrink_on_for_text_resized_meanwhile_is_reflowed_in_it
     let after = reread.slides[0].shapes.last().unwrap();
     assert_eq!(after.text.as_ref().unwrap().text(), before_text);
     assert!((scale(after).unwrap() - fitted).abs() < 0.00001);
-    assert_eq!(after.text.as_ref().unwrap().body.autofit_saved, Some(true));
-    assert!(after.text.as_ref().unwrap().body.autofit_input.is_none(), "PPTX stores an authoritative result");
+    assert_eq!(after.autofit_saved, Some(true));
+    assert!(after.autofit_input.is_none(), "PPTX stores an authoritative result");
     // One undo gives back the exact state before the merge; the redo the reflowed state.
     a.execute("edit.undo", &json!({})).unwrap();
     assert_eq!(a.state_hash().unwrap(), before_hash, "the undo gives back the exact state before the merge");
@@ -137,8 +137,9 @@ fn a_commenter_shows_and_exports_text_whose_fit_is_stale_without_writing() {
     let mut stale = (*a.doc().unwrap().doc).clone();
     {
         let slide = Arc::make_mut(&mut stale.slides[0]);
-        let body = slide.shapes.last_mut().unwrap().text.as_mut().unwrap();
-        assert!(body.body.autofit_input.is_some(), "the fit has a receipt");
+        let shape = slide.shapes.last_mut().unwrap();
+        assert!(shape.autofit_input.is_some(), "the fit has a receipt");
+        let body = shape.text.as_mut().unwrap();
         let first = body.paragraphs[0].clone();
         body.paragraphs = ["Base", "From A", "From B"]
             .into_iter()

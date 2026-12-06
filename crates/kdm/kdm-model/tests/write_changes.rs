@@ -33,7 +33,7 @@ fn editing_one_shapes_text_writes_only_that_text() {
     let paragraph = ids.body(&BodyOwner::Shape(object.clone())).unwrap_or_else(|| panic!("a text body")).paragraphs[0].clone();
 
     let mut after = before.clone();
-    Arc::make_mut(&mut after.slides[0]).shapes[index].text = Some(TextBody::from_text("Edited"));
+    Arc::make_mut(&mut after.slides[0]).shapes[index].text = Some(TextBody::plain("Edited"));
     let mut sink = blobs.clone();
     let wrote =
         replica.transact(&person("t"), |tx| write_changes(tx, &before, &after, &mut ids, &mut sink)).unwrap_or_else(|error| panic!("write: {error}"));
@@ -65,7 +65,7 @@ fn inserting_a_table_row_adds_one_row_and_its_cells() {
     let mut after = before.clone();
     if let Some(t) = common::table_mut(&mut after) {
         t.insert_row(1);
-        t.rows[1].cells[0].text = TextBody::from_text("new");
+        t.rows[1].cells[0].text = TextBody::plain("new");
     }
     let mut sink = blobs.clone();
     replica.transact(&person("t"), |tx| write_changes(tx, &before, &after, &mut ids, &mut sink)).unwrap_or_else(|error| panic!("write: {error}"));
@@ -124,7 +124,7 @@ fn a_split_keeps_the_first_halfs_object_and_a_merge_keeps_both_behind_anchors() 
     let blobs = SharedBlobs::default();
     let mut before = slide_file();
     let index = before.slides[0].shapes.iter().position(|s| s.name == "A").unwrap_or_else(|| panic!("shape A"));
-    Arc::make_mut(&mut before.slides[0]).shapes[index].text = Some(TextBody::from_text("Hello big world"));
+    Arc::make_mut(&mut before.slides[0]).shapes[index].text = Some(TextBody::plain("Hello big world"));
     let (mut replica, mut ids) = new_replica(&before, &blobs);
     let slide = ids.slides.object(before.slides[0].id).cloned().unwrap_or_else(|| panic!("slide"));
     let object = ids.shape(&slide, before.slides[0].shapes[index].id).cloned().unwrap_or_else(|| panic!("shape"));
@@ -145,7 +145,7 @@ fn a_split_keeps_the_first_halfs_object_and_a_merge_keeps_both_behind_anchors() 
     let mut sink = blobs.clone();
 
     let mut split = before.clone();
-    Arc::make_mut(&mut split.slides[0]).shapes[index].text = Some(TextBody::from_text("Hello big\n world"));
+    Arc::make_mut(&mut split.slides[0]).shapes[index].text = Some(TextBody::plain("Hello big\n world"));
     replica.transact(&person("t"), |tx| write_changes(tx, &before, &split, &mut ids, &mut sink)).unwrap_or_else(|error| panic!("write: {error}"));
     let after_split = texts(&replica);
     assert_eq!(after_split.len(), 2, "the body lists the two paragraphs only");
@@ -155,7 +155,7 @@ fn a_split_keeps_the_first_halfs_object_and_a_merge_keeps_both_behind_anchors() 
     assert_eq!(ids.body(&owner).map(|b| b.paragraphs.clone()), Some(vec![original.clone(), second.clone()]));
 
     let mut merged = split.clone();
-    Arc::make_mut(&mut merged.slides[0]).shapes[index].text = Some(TextBody::from_text("Hello big world"));
+    Arc::make_mut(&mut merged.slides[0]).shapes[index].text = Some(TextBody::plain("Hello big world"));
     replica.transact(&person("t"), |tx| write_changes(tx, &split, &merged, &mut ids, &mut sink)).unwrap_or_else(|error| panic!("write: {error}"));
     assert_eq!(
         texts(&replica),

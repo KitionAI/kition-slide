@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 
 use super::*;
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::text::AutoFit;
+use kition_slide_model::text::Autofit;
 use kition_slide_model::{Layout, LayoutType, Master, Shape, ShapeId, ShapeKind, Slide};
 
 /// One object's premise as it is being gathered: fields and positions, `None` for every one.
@@ -353,7 +353,7 @@ fn design_master(state: &DocState, holds: &mut Holds) -> Option<usize> {
 
 /// Whether autofit refits the placeholder from its text and frame (shrink on overflow).
 fn shrinks(ctx: &Ctx<'_>, shape: &Shape) -> bool {
-    shape.ph.is_some() && matches!(resolve::body(ctx, shape).autofit, Some(AutoFit::Shrink { .. }))
+    shape.ph.is_some() && matches!(resolve::body(ctx, shape).autofit, Some(Autofit::Shrink { .. }))
 }
 
 /// The placeholders a refit after `master` changed recomputes: their text, and their own frame.

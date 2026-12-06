@@ -4,7 +4,7 @@ use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
 
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::text::{RunProps, TextBody};
+use kition_slide_model::text::{RunProps, RunPropsExt, TextBody};
 use kition_slide_model::{Shape, ShapeId, SlideFile};
 
 const BODY: &str = r#"<p:txBody><a:bodyPr/><a:lstStyle><a:lvl1pPr><a:defRPr>
@@ -24,7 +24,7 @@ fn xml(bytes: &[u8]) -> String {
 
 fn authored() -> SlideFile {
     let mut p = SlideFile::default();
-    Arc::make_mut(&mut p.slides[0]).shapes = vec![Shape { id: ShapeId(20), text: Some(TextBody::from_text("Seed")), ..Default::default() }];
+    Arc::make_mut(&mut p.slides[0]).shapes = vec![Shape { id: ShapeId(20), text: Some(TextBody::plain("Seed")), ..Default::default() }];
     let bytes = kition_slide_pptx::export(&p).unwrap();
     let mut archive = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -55,17 +55,17 @@ fn resolved(p: &SlideFile, index: usize) -> RunProps {
 fn check(p: &SlideFile) {
     let body = p.slides[0].shapes[0].text.as_ref().unwrap();
     let runs = &body.paragraphs[0].runs;
-    assert!(runs[0].props.effects_explicit);
-    assert!(!runs[1].props.effects_explicit);
-    assert!(runs[2].props.effects_explicit);
+    assert!(runs[0].props.effects.is_some());
+    assert!(runs[1].props.effects.is_none());
+    assert!(runs[2].props.effects.is_some());
     let empty = resolved(p, 0);
-    assert!(empty.shadow.is_none() && empty.glow.is_none());
+    assert!(empty.shadow().is_none() && empty.glow().is_none());
     let inherited = resolved(p, 1);
-    assert_eq!(inherited.shadow.unwrap().distance, 2.0);
-    assert_eq!(inherited.glow.unwrap().size, 3.0);
+    assert_eq!(inherited.shadow().unwrap().distance, 2.0);
+    assert_eq!(inherited.glow().unwrap().size, 3.0);
     let glow = resolved(p, 2);
-    assert!(glow.shadow.is_none());
-    assert_eq!(glow.glow.unwrap().size, 1.0);
+    assert!(glow.shadow().is_none());
+    assert_eq!(glow.glow().unwrap().size, 1.0);
 }
 
 #[test]

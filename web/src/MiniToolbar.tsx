@@ -226,9 +226,9 @@ function TextBar({ list, setList }: { list: string | null; setList: (list: strin
           ) : null}
         </div>
         <span className="slides-mini-separator" />
-        {command('format.alignLeft', TextAlignStartIcon, 'alignLeft', align === 'l')}
-        {command('format.alignCenter', TextAlignCenterIcon, 'alignCenter', align === 'ctr')}
-        {command('format.alignRight', TextAlignEndIcon, 'alignRight', align === 'r')}
+        {command('format.alignLeft', TextAlignStartIcon, 'alignLeft', align === 'left')}
+        {command('format.alignCenter', TextAlignCenterIcon, 'alignCenter', align === 'center')}
+        {command('format.alignRight', TextAlignEndIcon, 'alignRight', align === 'right')}
         <span className="slides-mini-separator" />
         {command('format.bullets', ListIcon, 'bullets', format.bullets)}
       </div>

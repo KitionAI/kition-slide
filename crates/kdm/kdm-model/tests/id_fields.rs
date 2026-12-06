@@ -26,10 +26,10 @@ const HANDLED: &[&str] = &[
     "lib.rs: media: MediaId",
     "lib.rs: poster: Option<MediaId>",
     "lib.rs: preview: Option<MediaId>",
-    "text.rs: media: crate::MediaId",
     "anim.rs: sound: Option<crate::MediaId>",
-    // refs::walk, `{"kind": "slide", "slide": id}`.
-    "text.rs: Slide { slide: crate::SlideId }",
+    // A picture bullet's `media` and a go-to-slide link's `{"kind": "slide", "slide": id}` are the
+    // shared text's (kition-office-core `stored::Bullet`, `stored::Action`: the id as a string),
+    // handled by refs::walk; the model's text.rs holds no id field of its own.
     // refs::walk, `shape` of a `{"kind": "connector"}` shape's `start`/`end` (`Connection`).
     "lib.rs: shape: ShapeId",
     // Explicit: animations, comments, sections, custom shows, embedded fonts.

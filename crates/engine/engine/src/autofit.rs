@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::text::{AutoFit, TextBody};
+use kition_slide_model::text::Autofit;
 use kition_slide_model::{Shape, ShapeId, SlideFile, find_shape};
 
 fn changed(old_ctx: &Ctx, old: &Shape, ctx: &Ctx, shape: &Shape) -> bool {
@@ -14,8 +14,10 @@ fn changed(old_ctx: &Ctx, old: &Shape, ctx: &Ctx, shape: &Shape) -> bool {
         || (a.w, a.h) != (b.w, b.h)
         || old.geom != shape.geom
         || old.text != shape.text
+        || (old.autofit_saved, &old.autofit_input) != (shape.autofit_saved, &shape.autofit_input)
         || old.text_box != shape.text_box
         || resolve::body(old_ctx, old) != resolve::body(ctx, shape)
+        || resolve::autofit_saved(old_ctx, old) != resolve::autofit_saved(ctx, shape)
     {
         return true;
     }
@@ -32,19 +34,20 @@ fn changed(old_ctx: &Ctx, old: &Shape, ctx: &Ctx, shape: &Shape) -> bool {
     false
 }
 
-type Fits = BTreeMap<ShapeId, (Option<AutoFit>, Option<String>)>;
+type Fits = BTreeMap<ShapeId, (Option<Autofit>, Option<String>)>;
 
 fn collect(old_ctx: &Ctx, old_shapes: &[Shape], ctx: &Ctx, shapes: &[Shape], root_shapes: &[Shape], ids: &mut Fits, repair: bool) {
     for shape in shapes {
         let current = resolve::body(ctx, shape);
-        let transform = if current.vert == Some(kition_slide_model::text::TextDir::EaVertical) {
+        let (current_saved, current_input) = resolve::autofit_saved(ctx, shape);
+        let transform = if current.direction == Some(kition_slide_model::text::TextDirection::EaVertical) {
             crate::cmd::text::text_shape_transform(ctx, root_shapes, shape.id, kition_slide_geom::Affine::IDENTITY, 0)
                 .unwrap_or_else(|| resolve::xfrm(ctx, shape).affine())
         } else {
             resolve::xfrm(ctx, shape).affine()
         };
         let stale = || {
-            current.autofit_input.as_ref().is_some_and(|input| {
+            current_input.as_ref().is_some_and(|input| {
                 let x = resolve::xfrm(ctx, shape);
                 let geo = kition_slide_render::shape_geometry(shape, x.w, x.h);
                 shape
@@ -54,28 +57,28 @@ fn collect(old_ctx: &Ctx, old_shapes: &[Shape], ctx: &Ctx, shapes: &[Shape], roo
             })
         };
         let refit = if repair {
-            matches!(current.autofit, Some(AutoFit::Shrink { .. })) && stale()
+            matches!(current.autofit, Some(Autofit::Shrink { .. })) && stale()
         } else {
             match find_shape(old_shapes, shape.id) {
                 Some(old) => {
-                    (matches!(resolve::body(old_ctx, old).autofit, Some(AutoFit::Shrink { .. }))
-                        || matches!(current.autofit, Some(AutoFit::Shrink { .. })))
+                    (matches!(resolve::body(old_ctx, old).autofit, Some(Autofit::Shrink { .. }))
+                        || matches!(current.autofit, Some(Autofit::Shrink { .. })))
                         && (changed(old_ctx, old, ctx, shape) || stale())
                 }
                 // Imported results have no receipt and remain authoritative. Copies retain
                 // computed results only while their new context still matches: duplication
                 // can detach a placeholder and change its inherited typography.
-                None => matches!(current.autofit, Some(AutoFit::Shrink { .. })) && (current.autofit_saved != Some(true) || stale()),
+                None => matches!(current.autofit, Some(Autofit::Shrink { .. })) && (current_saved != Some(true) || stale()),
             }
         };
         if refit {
             let mut edited = shape.clone();
+            clear(&mut edited);
             let fit = if let Some(body) = &mut edited.text {
-                clear(body);
                 // Only the current resolved mode may request a new shrink result. A local
                 // unset mode must keep following a parent that changed to None or Shape.
-                if matches!(current.autofit, Some(AutoFit::Shrink { .. })) {
-                    body.body.autofit = Some(AutoFit::Shrink { font_scale: 1.0, line_reduction: 0.0 });
+                if matches!(current.autofit, Some(Autofit::Shrink { .. })) {
+                    body.autofit = Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 });
                     let x = resolve::xfrm(ctx, &edited);
                     let geo = kition_slide_render::shape_geometry(&edited, x.w, x.h);
                     edited.text.as_ref().map(|body| {
@@ -93,7 +96,7 @@ fn collect(old_ctx: &Ctx, old_shapes: &[Shape], ctx: &Ctx, shapes: &[Shape], roo
                             transform,
                         );
                         (
-                            AutoFit::Shrink { font_scale: layout.font_scale, line_reduction: layout.line_reduction },
+                            Autofit::Shrink { font_scale: layout.font_scale, line_reduction: layout.line_reduction },
                             kition_slide_text::autofit_input_with_transform(ctx, &edited, body, geo.text_rect, transform),
                         )
                     })
@@ -115,29 +118,29 @@ fn collect(old_ctx: &Ctx, old_shapes: &[Shape], ctx: &Ctx, shapes: &[Shape], roo
     }
 }
 
-fn clear(body: &mut TextBody) {
+fn clear(shape: &mut Shape) {
     // Explicit false also masks a saved result inherited from a placeholder.
-    body.body.autofit_saved = Some(false);
-    body.body.autofit_input = None;
+    shape.autofit_saved = Some(false);
+    shape.autofit_input = None;
 }
 
 fn apply(shapes: &mut [Shape], ids: &Fits) {
     for shape in shapes {
-        if ids.contains_key(&shape.id)
-            && let Some(body) = &mut shape.text
-        {
-            clear(body);
-            if let Some((Some(fit), input)) = ids.get(&shape.id) {
+        if ids.contains_key(&shape.id) && shape.text.is_some() {
+            clear(shape);
+            if let Some((Some(fit), input)) = ids.get(&shape.id)
+                && let Some(body) = &mut shape.text
+            {
                 // The scale as the file stores it.
-                body.body.autofit = Some(match *fit {
-                    AutoFit::Shrink { font_scale, line_reduction } => AutoFit::Shrink {
+                body.autofit = Some(match *fit {
+                    Autofit::Shrink { font_scale, line_reduction } => Autofit::Shrink {
                         font_scale: kition_slide_geom::stored::fraction(font_scale).clamp(0.01, 1.0),
                         line_reduction: kition_slide_geom::stored::fraction(line_reduction).clamp(0.0, 1.0),
                     },
                     other => other,
                 });
-                body.body.autofit_saved = Some(true);
-                body.body.autofit_input.clone_from(input);
+                shape.autofit_saved = Some(true);
+                shape.autofit_input.clone_from(input);
             }
         }
         if let Some(children) = shape.children_mut() {
@@ -149,7 +152,7 @@ fn apply(shapes: &mut [Shape], ids: &Fits) {
 /// The receipt a refit gives a shrink result, for `shape` as it is (no file stores receipts).
 fn receipt(ctx: &Ctx, shape: &Shape, root_shapes: &[Shape]) -> Option<String> {
     let current = resolve::body(ctx, shape);
-    let transform = if current.vert == Some(kition_slide_model::text::TextDir::EaVertical) {
+    let transform = if current.direction == Some(kition_slide_model::text::TextDirection::EaVertical) {
         crate::cmd::text::text_shape_transform(ctx, root_shapes, shape.id, kition_slide_geom::Affine::IDENTITY, 0)
             .unwrap_or_else(|| resolve::xfrm(ctx, shape).affine())
     } else {
@@ -164,8 +167,8 @@ fn receipt(ctx: &Ctx, shape: &Shape, root_shapes: &[Shape]) -> Option<String> {
 fn imported_receipts(ctx: &Ctx, shapes: &[Shape], root_shapes: &[Shape], out: &mut BTreeMap<ShapeId, String>) {
     for shape in shapes {
         if let Some(body) = &shape.text
-            && matches!(body.body.autofit, Some(AutoFit::Shrink { .. }))
-            && body.body.autofit_saved == Some(true)
+            && matches!(body.autofit, Some(Autofit::Shrink { .. }))
+            && shape.autofit_saved == Some(true)
             && let Some(input) = receipt(ctx, shape, root_shapes)
         {
             out.insert(shape.id, input);
@@ -176,8 +179,10 @@ fn imported_receipts(ctx: &Ctx, shapes: &[Shape], root_shapes: &[Shape], out: &m
 
 fn fill_receipts(shapes: &mut [Shape], receipts: &BTreeMap<ShapeId, String>) {
     for shape in shapes {
-        if let (Some(input), Some(body)) = (receipts.get(&shape.id), shape.text.as_mut()) {
-            body.body.autofit_input = Some(input.clone());
+        if let Some(input) = receipts.get(&shape.id)
+            && shape.text.is_some()
+        {
+            shape.autofit_input = Some(input.clone());
         }
         if let Some(children) = shape.children_mut() {
             fill_receipts(children, receipts);
@@ -190,7 +195,7 @@ fn fill_receipts(shapes: &mut [Shape], receipts: &BTreeMap<ShapeId, String>) {
 /// authoritative, and later input changes invalidate it from this settled baseline.
 ///
 /// Slides only: a master's or layout's result is inherited, receipt and all, by the placeholders
-/// under it (`BodyProps::inherit`), which a refit gives receipts of their own; one given to the
+/// under it (`resolve::autofit_saved`), which a refit gives receipts of their own; one given to the
 /// master alone would read as stale in each of them. A master's or layout's receipt after a refit
 /// is therefore not recomputed on load (a known difference).
 pub(crate) fn receipts(doc: &mut SlideFile) {
@@ -306,24 +311,29 @@ mod vertical_tests {
     use kition_slide_geom::Affine;
     use kition_slide_model::{
         ShapeKind, Xfrm, defaults,
-        text::{Bullet, TextDir},
+        text::{Bullet, TextBody, TextDirection},
     };
 
     fn document() -> SlideFile {
         let mut doc = SlideFile::default();
         let layout = doc.masters[0].layouts[0].id;
         let mut slide = defaults::new_slide(&mut doc, layout);
-        let mut body = TextBody::from_text(&char::from_u32(0x4e00).unwrap().to_string().repeat(20));
-        body.body.vert = Some(TextDir::EaVertical);
-        body.body.autofit = Some(AutoFit::Shrink { font_scale: 0.83, line_reduction: 0.03 });
-        body.body.autofit_saved = Some(true);
-        body.body.inset_l = Some(20.0);
-        body.body.inset_r = Some(20.0);
-        body.body.inset_t = Some(2.0);
-        body.body.inset_b = Some(2.0);
+        let mut body = TextBody::plain(&char::from_u32(0x4e00).unwrap().to_string().repeat(20));
+        body.direction = Some(TextDirection::EaVertical);
+        body.autofit = Some(Autofit::Shrink { font_scale: 0.83, line_reduction: 0.03 });
+        body.insets[0] = Some(20.0);
+        body.insets[2] = Some(20.0);
+        body.insets[1] = Some(2.0);
+        body.insets[3] = Some(2.0);
         body.paragraphs[0].props.bullet = Some(Bullet::None);
         body.paragraphs[0].runs[0].props.size = Some(24.0);
-        let child = Shape { id: ShapeId(101), xfrm: Some(Xfrm::new(0.0, 0.0, 90.0, 100.0)), text: Some(body), ..Default::default() };
+        let child = Shape {
+            id: ShapeId(101),
+            xfrm: Some(Xfrm::new(0.0, 0.0, 90.0, 100.0)),
+            text: Some(body),
+            autofit_saved: Some(true),
+            ..Default::default()
+        };
         slide.shapes = vec![Shape {
             id: ShapeId(100),
             xfrm: Some(Xfrm::new(0.0, 0.0, 90.0, 100.0)),
@@ -334,15 +344,14 @@ mod vertical_tests {
         doc
     }
 
-    fn fresh_fit(doc: &SlideFile) -> (AutoFit, String) {
+    fn fresh_fit(doc: &SlideFile) -> (Autofit, String) {
         let slide = &doc.slides[0];
         let ctx = Ctx::for_slide(doc, slide).unwrap();
         let mut shape = find_shape(&slide.shapes, ShapeId(101)).unwrap().clone();
         let transform = crate::cmd::text::text_shape_transform(&ctx, &slide.shapes, shape.id, Affine::IDENTITY, 0).unwrap();
-        let bp = &mut shape.text.as_mut().unwrap().body;
-        bp.autofit = Some(AutoFit::Shrink { font_scale: 1.0, line_reduction: 0.0 });
-        bp.autofit_saved = Some(false);
-        bp.autofit_input = None;
+        shape.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 });
+        shape.autofit_saved = Some(false);
+        shape.autofit_input = None;
         let x = resolve::xfrm(&ctx, &shape);
         let rect = kition_slide_render::shape_geometry(&shape, x.w, x.h).text_rect;
         let body = shape.text.as_ref().unwrap();
@@ -354,7 +363,7 @@ mod vertical_tests {
             transform,
         );
         (
-            AutoFit::Shrink { font_scale: layout.font_scale, line_reduction: layout.line_reduction },
+            Autofit::Shrink { font_scale: layout.font_scale, line_reduction: layout.line_reduction },
             kition_slide_text::autofit_input_with_transform(&ctx, &shape, body, rect, transform),
         )
     }
@@ -367,10 +376,10 @@ mod vertical_tests {
     }
 
     fn assert_fresh(doc: &SlideFile) {
-        let bp = &find_shape(&doc.slides[0].shapes, ShapeId(101)).unwrap().text.as_ref().unwrap().body;
+        let shape = find_shape(&doc.slides[0].shapes, ShapeId(101)).unwrap();
         let (fit, input) = fresh_fit(doc);
-        assert_eq!(bp.autofit, Some(fit));
-        assert_eq!(bp.autofit_input.as_ref(), Some(&input));
+        assert_eq!(shape.text.as_ref().unwrap().autofit, Some(fit));
+        assert_eq!(shape.autofit_input.as_ref(), Some(&input));
     }
 
     #[test]
@@ -399,10 +408,11 @@ mod vertical_tests {
             let before = imported.clone();
             transform(&mut imported);
             invalidate(&mut imported, &before);
-            assert_eq!(
-                find_shape(&imported.slides[0].shapes, ShapeId(101)).unwrap().text,
-                find_shape(&before.slides[0].shapes, ShapeId(101)).unwrap().text
-            );
+            let text = |doc: &SlideFile| {
+                let shape = find_shape(&doc.slides[0].shapes, ShapeId(101)).unwrap();
+                (shape.text.clone(), shape.autofit_saved, shape.autofit_input.clone())
+            };
+            assert_eq!(text(&imported), text(&before));
             assert!(!repair(&mut imported));
 
             let mut computed = document();
@@ -412,8 +422,8 @@ mod vertical_tests {
             let mut remotely_changed = computed.clone();
             invalidate(&mut computed, &before);
             assert_fresh(&computed);
-            let old_input = &find_shape(&before.slides[0].shapes, ShapeId(101)).unwrap().text.as_ref().unwrap().body.autofit_input;
-            let new_input = &find_shape(&computed.slides[0].shapes, ShapeId(101)).unwrap().text.as_ref().unwrap().body.autofit_input;
+            let old_input = &find_shape(&before.slides[0].shapes, ShapeId(101)).unwrap().autofit_input;
+            let new_input = &find_shape(&computed.slides[0].shapes, ShapeId(101)).unwrap().autofit_input;
             assert_ne!(old_input, new_input);
             assert!(repair(&mut remotely_changed));
             assert_fresh(&remotely_changed);

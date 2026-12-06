@@ -4,7 +4,7 @@ use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
 
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::text::BodyProps;
+use kition_slide_model::text::TextBody;
 use kition_slide_model::{Layout, PhType, SlideFile};
 
 const SCENE: &str = r#"<a:scene3d><a:camera prst="obliqueBottomRight" fov="5400000" zoom="125000"><a:rot lat="600000" lon="1200000" rev="1800000"/></a:camera><a:lightRig rig="flat" dir="t"/><a:backdrop><a:anchor x="0" y="0" z="12700"/><a:norm dx="0" dy="0" dz="1"/><a:up dx="0" dy="1" dz="0"/></a:backdrop><a:extLst><a:ext uri="urn:example:scene"><keep:flag keep:value="A &amp; B"/></a:ext></a:extLst></a:scene3d>"#;
@@ -54,15 +54,15 @@ fn authored(slide_elements: &str) -> SlideFile {
     kition_slide_pptx::import(&writer.finish().unwrap().into_inner()).unwrap()
 }
 
-fn title_body(p: &SlideFile) -> &BodyProps {
-    &p.slides[0].shapes[0].text.as_ref().unwrap().body
+fn title_body(p: &SlideFile) -> &TextBody {
+    p.slides[0].shapes[0].text.as_ref().unwrap()
 }
 
 fn layout(p: &SlideFile) -> &Layout {
     p.master_for(&p.slides[0]).unwrap().1.unwrap()
 }
 
-fn effective(p: &SlideFile) -> BodyProps {
+fn effective(p: &SlideFile) -> TextBody {
     let slide = &p.slides[0];
     resolve::body(&Ctx::for_slide(p, slide).unwrap(), &slide.shapes[0])
 }
@@ -75,15 +75,15 @@ fn part_xml(bytes: &[u8], name: &str) -> String {
 }
 
 fn check_inherited(p: &SlideFile) {
-    assert!(title_body(p).scene3d_xml.is_none());
-    assert!(title_body(p).text3d_xml.is_none());
+    assert!(title_body(p).raw_scene3d.is_none());
+    assert!(title_body(p).raw_text3d.is_none());
     let body = effective(p);
-    let scene = body.scene3d_xml.unwrap();
+    let scene = body.raw_scene3d.unwrap();
     assert!(scene.contains("obliqueBottomRight"));
     assert!(scene.contains("<a:backdrop>"));
     assert!(scene.contains(r#"xmlns:keep="urn:example:kept-3d""#));
     assert!(scene.contains(r#"keep:value="A &amp; B""#));
-    let depth = body.text3d_xml.unwrap();
+    let depth = body.raw_text3d.unwrap();
     assert!(depth.contains(r#"extrusionH="254000""#));
     assert!(depth.contains(r#"z="-6350""#));
     assert!(depth.contains(r#"<a:lumMod val="20000""#));
@@ -95,22 +95,22 @@ fn check_inherited(p: &SlideFile) {
 fn layout_text_scene_and_depth_inherit_as_separate_whole_elements() {
     let mut p = authored("");
     check_inherited(&p);
-    let body = &mut Arc::make_mut(&mut p.slides[0]).shapes[0].text.as_mut().unwrap().body;
-    body.scene3d_xml = Some(FRONT.into());
+    let body = Arc::make_mut(&mut p.slides[0]).shapes[0].text.as_mut().unwrap();
+    body.raw_scene3d = Some(FRONT.into());
     let effective = effective(&p);
-    assert_eq!(effective.scene3d_xml.as_deref(), Some(FRONT));
-    assert!(effective.text3d_xml.unwrap().contains("extrusionH"));
+    assert_eq!(effective.raw_scene3d.as_deref(), Some(FRONT));
+    assert!(effective.raw_text3d.unwrap().contains("extrusionH"));
 }
 
 #[test]
 fn flat_text_and_empty_depth_block_inherited_extrusion() {
     for explicit in [r#"<a:flatTx z="0"/>"#, "<a:sp3d/>"] {
         let mut p = authored(explicit);
-        let before = title_body(&p).text3d_xml.clone();
+        let before = title_body(&p).raw_text3d.clone();
         let body = effective(&p);
-        assert_eq!(body.text3d_xml, before);
-        assert!(!body.text3d_xml.unwrap().contains("extrusionH"));
-        assert!(body.scene3d_xml.unwrap().contains("obliqueBottomRight"));
+        assert_eq!(body.raw_text3d, before);
+        assert!(!body.raw_text3d.unwrap().contains("extrusionH"));
+        assert!(body.raw_scene3d.unwrap().contains("obliqueBottomRight"));
         Arc::make_mut(&mut p.slides[0]).shapes[0].text.as_mut().unwrap().paragraphs[0].runs = vec![kition_slide_model::Run::new("Edited override")];
         let bytes = kition_slide_pptx::export(&p).unwrap();
         let slide_xml = part_xml(&bytes, "ppt/slides/slide1.xml");
@@ -123,21 +123,21 @@ fn flat_text_and_empty_depth_block_inherited_extrusion() {
             assert!(!body_xml.contains("<a:sp3d"));
         }
         let back = kition_slide_pptx::import(&bytes).unwrap();
-        assert_eq!(effective(&back).text3d_xml, before);
+        assert_eq!(effective(&back).raw_text3d, before);
     }
 }
 
 #[test]
 fn empty_scene_blocks_layout_scene_but_still_inherits_depth() {
     let p = authored("<a:scene3d/>");
-    let scene = title_body(&p).scene3d_xml.clone();
+    let scene = title_body(&p).raw_scene3d.clone();
     let body = effective(&p);
-    assert_eq!(body.scene3d_xml, scene);
-    assert!(!body.scene3d_xml.unwrap().contains("camera"));
-    assert!(body.text3d_xml.unwrap().contains("extrusionH"));
+    assert_eq!(body.raw_scene3d, scene);
+    assert!(!body.raw_scene3d.unwrap().contains("camera"));
+    assert!(body.raw_text3d.unwrap().contains("extrusionH"));
     let bytes = kition_slide_pptx::export(&p).unwrap();
     let back = kition_slide_pptx::import(&bytes).unwrap();
-    assert_eq!(effective(&back).scene3d_xml, scene);
+    assert_eq!(effective(&back).raw_scene3d, scene);
 }
 
 #[test]
@@ -146,12 +146,11 @@ fn master_scene_is_used_when_layout_and_slide_omit_it() {
     let layout_id = p.slides[0].layout;
     let master = Arc::make_mut(&mut p.masters[0]);
     let layout = master.layouts.iter_mut().find(|layout| layout.id == layout_id).unwrap();
-    layout.shapes[0].text.as_mut().unwrap().body.scene3d_xml = None;
-    master.shapes.iter_mut().find(|shape| shape.ph_type() == Some(PhType::Title)).unwrap().text.as_mut().unwrap().body.scene3d_xml =
-        Some(FRONT.into());
+    layout.shapes[0].text.as_mut().unwrap().raw_scene3d = None;
+    master.shapes.iter_mut().find(|shape| shape.ph_type() == Some(PhType::Title)).unwrap().text.as_mut().unwrap().raw_scene3d = Some(FRONT.into());
     let body = effective(&p);
-    assert_eq!(body.scene3d_xml.as_deref(), Some(FRONT));
-    assert!(body.text3d_xml.unwrap().contains("extrusionH"));
+    assert_eq!(body.raw_scene3d.as_deref(), Some(FRONT));
+    assert!(body.raw_text3d.unwrap().contains("extrusionH"));
 }
 
 #[test]
@@ -171,6 +170,6 @@ fn text_edits_force_regeneration_without_flattening_or_losing_kept_3d_namespaces
         assert!(body_xml.contains("keep:flag") && body_xml.contains("keep:depth"));
         p = kition_slide_pptx::import(&bytes).unwrap();
         check_inherited(&p);
-        assert!(layout(&p).shapes[0].text.as_ref().unwrap().body.scene3d_xml.is_some());
+        assert!(layout(&p).shapes[0].text.as_ref().unwrap().raw_scene3d.is_some());
     }
 }

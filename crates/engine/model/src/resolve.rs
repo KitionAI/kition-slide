@@ -5,7 +5,7 @@ use kition_slide_color::{ColorScheme, Rgba, SchemeSlot};
 use kition_slide_geom::Xfrm;
 
 use crate::style::{Color, ColorBase, Effects, Fill, FontCollection, Line};
-use crate::text::{Anchor, AutoFit, BodyProps, LevelStyle, ListStyle, ParaProps, RunProps};
+use crate::text::{Anchor, Autofit, LevelStyle, ListStyle, ParaProps, RunProps, TextBody, Underline};
 use crate::{Background, Layout, Master, PhType, Shape, Slide, SlideFile};
 
 /// Where a shape lives, for resolving inherited values.
@@ -204,43 +204,53 @@ pub fn effects(ctx: &Ctx, shape: &Shape) -> (Option<Effects>, Option<Rgba>) {
     (None, None)
 }
 
-/// Body properties with defaults filled in.
-pub fn body(ctx: &Ctx, shape: &Shape) -> BodyProps {
+/// The body's frame (its members other than the paragraphs) with what it inherits and the
+/// defaults filled in.
+pub fn body(ctx: &Ctx, shape: &Shape) -> TextBody {
     let (lp, mp) = parents(ctx, shape);
-    let mut b = shape.text.as_ref().map(|t| t.body.clone()).unwrap_or_default();
+    let mut b = shape.text.as_ref().map(TextBody::frame).unwrap_or_default();
     for s in [lp, mp].into_iter().flatten() {
         if let Some(t) = &s.text {
-            b.inherit(&t.body);
+            b.inherit(t);
         }
     }
-    b.inherit(&BodyProps {
-        inset_l: Some(7.2),
-        inset_t: Some(3.6),
-        inset_r: Some(7.2),
-        inset_b: Some(3.6),
+    b.inherit(&TextBody {
+        insets: TextBody::DEFAULT_INSETS.map(Some),
         anchor: Some(if shape.ph.is_none() && !shape.text_box && !matches!(shape.kind, crate::ShapeKind::Table(_)) {
             Anchor::Middle
         } else {
             Anchor::Top
         }),
-        anchor_ctr: Some(false),
+        anchor_center: Some(false),
         wrap: Some(true),
-        autofit: Some(if shape.text_box { AutoFit::Shape } else { AutoFit::None }),
-        vert: Some(crate::text::TextDir::Horizontal),
-        rot: Some(0.0),
+        autofit: Some(if shape.text_box { Autofit::Resize } else { Autofit::None }),
+        direction: Some(crate::text::TextDirection::Horizontal),
+        rotation: Some(0.0),
         columns: Some(1),
-        col_spacing: Some(0.0),
-        warp: None,
-        warp_adjust: Default::default(),
-        rtl_col: Some(false),
+        column_spacing: Some(0.0),
+        rtl_columns: Some(false),
         upright: Some(false),
-        compat_line_spacing: None,
-        autofit_saved: None,
-        autofit_input: None,
-        scene3d_xml: None,
-        text3d_xml: None,
+        ..Default::default()
     });
     b
+}
+
+/// Whether the shrink result `shape` draws with is a saved one, and the digest of the inputs it was
+/// laid out from: Slide's own members beside the body, inherited with the autofit they go with
+/// (from the shape, then each placeholder it inherits from, up to the first that sets `autofit`).
+pub fn autofit_saved(ctx: &Ctx, shape: &Shape) -> (Option<bool>, Option<String>) {
+    let (lp, mp) = parents(ctx, shape);
+    let (mut saved, mut input) = (None, None);
+    for s in [Some(shape), lp, mp].into_iter().flatten() {
+        saved = saved.or(s.autofit_saved);
+        if input.is_none() {
+            input.clone_from(&s.autofit_input);
+        }
+        if s.text.as_ref().is_some_and(|t| t.autofit.is_some()) {
+            break;
+        }
+    }
+    (saved, input)
 }
 
 /// The merged level style (paragraph + run defaults) for paragraphs at `level` in `shape`.
@@ -292,7 +302,7 @@ pub fn run(ctx: &Ctx, shape: &Shape, para: &crate::text::Paragraph, run: &RunPro
             r.fill = Some(Fill::solid(Color::theme(SchemeSlot::Hlink)));
         }
         if run.underline.is_none() {
-            r.underline = Some("sng".into());
+            r.underline = Some(Underline::Single);
         }
     }
     r

@@ -15,7 +15,7 @@ fn presentation() -> (SlideFile, PictureFill) {
 }
 
 fn layout(rctx: &Ctx, fill: Fill) -> TextLayout {
-    let mut body = TextBody::from_text("MMMM");
+    let mut body = TextBody::plain("MMMM");
     let run = &mut body.paragraphs[0].runs[0];
     run.props.font = Some("Ubuntu".into());
     run.props.size = Some(64.0);
@@ -146,7 +146,7 @@ fn picture_fill_survives_layout_and_prompt_color_suppresses_it() {
     let (pres, picture) = presentation();
     let rctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
     let fill = Fill::Picture(Box::new(picture));
-    let mut body = TextBody::from_text("A");
+    let mut body = TextBody::plain("A");
     body.list_style.set(
         0,
         kition_slide_model::text::LevelStyle {

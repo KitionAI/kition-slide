@@ -225,7 +225,7 @@ fn target_range(s: &Session, p: &Value, id: ShapeId, table: &Table) -> Result<((
 #[cfg(test)]
 mod vertical_text_tests {
     use super::*;
-    use kition_slide_model::{Shape, Xfrm, text::TextDir};
+    use kition_slide_model::{Shape, Xfrm, text::TextDirection};
     use std::sync::Arc;
 
     #[test]
@@ -237,8 +237,8 @@ mod vertical_text_tests {
             let id = ShapeId(77);
             let mut table = Table::new(1, 1, 100.0, 200.0);
             let cell = table.cell_mut(0, 0).unwrap();
-            cell.text = kition_slide_model::text::TextBody::from_text(&char::from_u32(0x4e00).unwrap().to_string());
-            cell.vertical = Some(TextDir::EaVertical);
+            cell.text = kition_slide_model::text::TextBody::plain(&char::from_u32(0x4e00).unwrap().to_string());
+            cell.vertical = Some(TextDirection::EaVertical);
             let mut x = Xfrm::new(100.0, 100.0, 100.0, 200.0);
             if !grouped {
                 x.rot = rotation;

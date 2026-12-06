@@ -40,7 +40,7 @@ fn rich() -> SlideFile {
     s.notes_page = Some(r#"<p:notes xmlns:p="urn:p"/>"#.into());
     let a = s.shapes.iter_mut().find(|x| x.name == "A").unwrap_or_else(|| panic!("shape A"));
     if let Some(t) = &mut a.text {
-        t.body.compat_line_spacing = Some(true);
+        t.compat_line_spacing = Some(true);
     }
     let b = s.shapes.iter_mut().find(|x| x.name == "B").unwrap_or_else(|| panic!("shape B"));
     b.text = None;

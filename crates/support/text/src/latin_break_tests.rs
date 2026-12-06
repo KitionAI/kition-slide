@@ -7,11 +7,11 @@ fn sample(text: &str, latin_break: Option<bool>, width: f64) -> (TextLayout, Par
     let mut slide = defaults::new_slide(&mut pres, layout_id);
     let mut shape = slide.shapes.remove(1);
     shape.xfrm = Some(Xfrm::new(0.0, 0.0, width, 400.0));
-    let mut body = TextBody::from_text(text);
-    body.body.autofit = Some(AutoFit::None);
-    body.body.wrap = Some(true);
-    body.body.inset_l = Some(0.0);
-    body.body.inset_r = Some(0.0);
+    let mut body = TextBody::plain(text);
+    body.autofit = Some(Autofit::None);
+    body.wrap = Some(true);
+    body.insets[0] = Some(0.0);
+    body.insets[2] = Some(0.0);
     let para = &mut body.paragraphs[0];
     para.props.bullet = Some(Bullet::None);
     para.props.align = Some(Align::Left);

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 fn slide_file() -> SlideFile {
     let mut p = SlideFile::default();
-    let mut text = TextBody::from_text("MOM");
+    let mut text = TextBody::plain("MOM");
     let props = &mut text.paragraphs[0].runs[0].props;
     props.font = Some("Ubuntu".into());
     props.size = Some(64.0);
@@ -44,7 +44,7 @@ fn shadow() -> Shadow {
 fn run_shadow_follows_glyph_silhouette_without_moving_foreground() {
     let mut p = slide_file();
     let before = render(&p);
-    props(&mut p).shadow = Some(shadow());
+    props(&mut p).effects.get_or_insert_default().shadow = Some(shadow());
     let after = render(&p);
     let mut shadow_pixels = 0;
     for y in 0..before.height - 30 {
@@ -65,7 +65,7 @@ fn run_shadow_follows_glyph_silhouette_without_moving_foreground() {
 fn glow_is_visible_and_opacity_is_applied_once_to_overlapping_fill_and_stroke() {
     let mut p = slide_file();
     let before = render(&p);
-    props(&mut p).glow = Some(Glow { color: Color::from(Rgba::rgb(0, 0, 255).with_alpha(128)), size: 8.0 });
+    props(&mut p).effects.get_or_insert_default().glow = Some(Glow { color: Color::from(Rgba::rgb(0, 0, 255).with_alpha(128)), size: 8.0 });
     let after = render(&p);
     let mut halo = 0;
     for y in 0..before.height {
@@ -89,12 +89,12 @@ fn glow_is_visible_and_opacity_is_applied_once_to_overlapping_fill_and_stroke() 
 fn invisible_or_unsafe_run_effects_keep_plain_pixels() {
     let mut p = slide_file();
     let before = render(&p);
-    props(&mut p).glow = Some(Glow { color: Color::from(Rgba::TRANSPARENT), size: 8.0 });
+    props(&mut p).effects.get_or_insert_default().glow = Some(Glow { color: Color::from(Rgba::TRANSPARENT), size: 8.0 });
     assert_eq!(render(&p).pixels, before.pixels);
-    props(&mut p).glow = Some(Glow { color: Color::from(Rgba::BLACK), size: f64::INFINITY });
-    props(&mut p).shadow = Some(Shadow { distance: 1e12, ..shadow() });
+    props(&mut p).effects.get_or_insert_default().glow = Some(Glow { color: Color::from(Rgba::BLACK), size: f64::INFINITY });
+    props(&mut p).effects.get_or_insert_default().shadow = Some(Shadow { distance: 1e12, ..shadow() });
     assert_eq!(render(&p).pixels, before.pixels);
-    props(&mut p).shadow = Some(Shadow { kx: f64::NAN, ..shadow() });
+    props(&mut p).effects.get_or_insert_default().shadow = Some(Shadow { kx: f64::NAN, ..shadow() });
     assert_eq!(render(&p).pixels, before.pixels);
 }
 
@@ -103,7 +103,8 @@ fn coincident_same_color_shadow_does_not_strengthen_antialiased_edges() {
     let mut p = slide_file();
     let before = render(&p);
     for alpha in [64, 128, 255] {
-        props(&mut p).shadow = Some(Shadow { color: Color::from(Rgba::BLACK.with_alpha(alpha)), distance: 0.0, ..shadow() });
+        props(&mut p).effects.get_or_insert_default().shadow =
+            Some(Shadow { color: Color::from(Rgba::BLACK.with_alpha(alpha)), distance: 0.0, ..shadow() });
         for outline in [
             None,
             Some(kition_slide_model::style::Line {
@@ -132,9 +133,9 @@ fn transparent_text_outline_does_not_enlarge_glow_or_shadow() {
     for glow in [false, true] {
         let mut p = slide_file();
         if glow {
-            props(&mut p).glow = Some(Glow { color: Color::from(Rgba::rgb(0, 0, 255).with_alpha(128)), size: 8.0 });
+            props(&mut p).effects.get_or_insert_default().glow = Some(Glow { color: Color::from(Rgba::rgb(0, 0, 255).with_alpha(128)), size: 8.0 });
         } else {
-            props(&mut p).shadow = Some(Shadow { blur: 4.0, ..shadow() });
+            props(&mut p).effects.get_or_insert_default().shadow = Some(Shadow { blur: 4.0, ..shadow() });
         }
         let before = render(&p);
         props(&mut p).outline = Some(kition_slide_model::style::Line {
@@ -152,9 +153,10 @@ fn resolved_and_transformed_fill_alpha_render_identically_with_text_effects() {
         for effect in 0..3 {
             let mut p = slide_file();
             if effect == 1 {
-                props(&mut p).shadow = Some(Shadow { blur: 4.0, ..shadow() });
+                props(&mut p).effects.get_or_insert_default().shadow = Some(Shadow { blur: 4.0, ..shadow() });
             } else if effect == 2 {
-                props(&mut p).glow = Some(Glow { color: Color::from(Rgba::rgb(0, 0, 255).with_alpha(128)), size: 8.0 });
+                props(&mut p).effects.get_or_insert_default().glow =
+                    Some(Glow { color: Color::from(Rgba::rgb(0, 0, 255).with_alpha(128)), size: 8.0 });
             }
             props(&mut p).fill = Some(Fill::solid(Color::from(Rgba::BLACK.with_alpha(alpha))));
             let resolved = render(&p);
@@ -218,7 +220,7 @@ fn synthetic_bold_without_visible_fill_does_not_widen_outline_effects() {
 fn prepared_effect_uses_relocated_ink_and_paragraph_opacity() {
     use kition_slide_text::{NoFields, Opts};
     let mut pres = slide_file();
-    props(&mut pres).shadow = Some(shadow());
+    props(&mut pres).effects.get_or_insert_default().shadow = Some(shadow());
     let rctx = kition_slide_model::resolve::Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
     let shape = &pres.slides[0].shapes[0];
     let layout = kition_slide_text::layout(

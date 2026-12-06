@@ -984,29 +984,29 @@ impl Renderer {
                     m,
                 );
                 let bp = resolve::body(rctx, s);
-                let warped = bp.warp.as_deref().is_some_and(|preset| {
+                let warped = bp.warp.as_ref().is_some_and(|warp| {
                     warp_text::try_draw(
                         ctx,
                         rctx,
                         &l,
                         tr,
                         text_transform(m, tr, l.rotation),
-                        preset,
-                        &bp.warp_adjust.iter().map(|(k, v)| (k.clone(), *v)).collect::<Vec<_>>(),
+                        &warp.preset,
+                        &warp.adjust.iter().map(|(k, v)| (k.clone(), *v)).collect::<Vec<_>>(),
                         bp.anchor.unwrap_or(kition_slide_model::text::Anchor::Top),
                         &st.paras,
                     )
                 });
                 if !warped {
-                    match body.body.warp.as_deref().filter(|w| warp_text::bends(Some(w))) {
+                    match body.warp.as_ref().filter(|w| warp_text::bends(Some(&w.preset))) {
                         // Art text (DR26).
-                        Some(preset) => warp_text::draw(
+                        Some(warp) => warp_text::draw(
                             ctx,
                             &l,
                             tr,
                             text_transform(m, tr, l.rotation),
-                            preset,
-                            &body.body.warp_adjust.iter().map(|(k, v)| (k.clone(), *v)).collect::<Vec<_>>(),
+                            &warp.preset,
+                            &warp.adjust.iter().map(|(k, v)| (k.clone(), *v)).collect::<Vec<_>>(),
                         ),
                         None => draw_layout_with_context(ctx, rctx, &l, tr, m, &st.paras),
                     }
@@ -1490,9 +1490,9 @@ fn prompt_body(rctx: &Ctx, s: &Shape, kind: PhType) -> TextBody {
     if txt.is_empty() || kind.is_footer_kind() {
         return TextBody::default();
     }
-    let mut t = TextBody::from_text(txt);
+    let mut t = TextBody::plain(txt);
     if matches!(kind, PhType::Picture | PhType::Chart | PhType::Table | PhType::Media | PhType::Diagram | PhType::ClipArt) {
-        t.body.anchor = Some(kition_slide_model::text::Anchor::Bottom);
+        t.anchor = Some(kition_slide_model::text::Anchor::Bottom);
         if let Some(p) = t.paragraphs.first_mut() {
             p.props.align = Some(kition_slide_model::text::Align::Center);
             p.props.bullet = Some(kition_slide_model::text::Bullet::None);

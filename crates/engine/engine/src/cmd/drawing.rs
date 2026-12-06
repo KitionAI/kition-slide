@@ -6,7 +6,7 @@
 use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::{DrawingError, DrawingOp, FrameChange};
 use kition_slide_color::SchemeSlot;
-use kition_slide_model::text::{Align, Anchor, AutoFit, Paragraph, Run, RunProps, TextBody};
+use kition_slide_model::text::{Align, Anchor, Autofit, Paragraph, Run, RunProps, TextBody};
 use kition_slide_model::{Fill, Geom, Line, Shape, ShapeId, ShapeKind};
 use serde_json::{Value, json};
 
@@ -272,7 +272,7 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
         });
         if !line_like {
             let mut body = TextBody { paragraphs: vec![], ..Default::default() };
-            body.body.anchor = Some(Anchor::Middle);
+            body.anchor = Some(Anchor::Middle);
             shape.text = Some(body);
         }
     }
@@ -676,7 +676,7 @@ fn stroke_of(l: &Line) -> Option<dm::Stroke> {
 }
 
 fn text_of(t: &TextBody) -> dm::TextBody {
-    let b = &t.body;
+    let b = t;
     dm::TextBody {
         paragraphs: t
             .paragraphs
@@ -697,7 +697,7 @@ fn text_of(t: &TextBody) -> dm::TextBody {
                         size: r.props.size,
                         bold: r.props.bold,
                         italic: r.props.italic,
-                        underline: r.props.underline.as_deref().map(|u| u != "none"),
+                        underline: r.props.underline.map(|u| u != kition_slide_model::text::Underline::None),
                         color: match &r.props.fill {
                             Some(Fill::Solid(color)) => dm::Color::try_from(color).ok(),
                             _ => None,
@@ -711,18 +711,14 @@ fn text_of(t: &TextBody) -> dm::TextBody {
             Some(Anchor::Bottom) => dm::TextAnchor::Bottom,
             _ => dm::TextAnchor::Top,
         },
-        insets: [b.inset_l.unwrap_or(7.2), b.inset_t.unwrap_or(3.6), b.inset_r.unwrap_or(7.2), b.inset_b.unwrap_or(3.6)],
+        insets: b.resolved_insets(),
         wrap: b.wrap.unwrap_or(true),
         autofit: match b.autofit {
-            Some(AutoFit::Shrink { .. }) => dm::Autofit::Shrink,
-            Some(AutoFit::Shape) => dm::Autofit::Resize,
+            Some(Autofit::Shrink { .. }) => dm::Autofit::Shrink,
+            Some(Autofit::Resize) => dm::Autofit::Resize,
             _ => dm::Autofit::None,
         },
-        warp: b
-            .warp
-            .as_ref()
-            .filter(|p| *p != "textPlain")
-            .map(|p| dm::Warp { preset: p.clone(), adjust: b.warp_adjust.iter().map(|(k, v)| (k.clone(), *v)).collect() }),
+        warp: b.warp.clone().filter(|w| w.preset != "textPlain"),
     }
 }
 
@@ -733,29 +729,27 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
     let before = text_of(&old);
     let mut body = old.clone();
     if t.anchor != before.anchor {
-        body.body.anchor = Some(match t.anchor {
+        body.anchor = Some(match t.anchor {
             dm::TextAnchor::Top => Anchor::Top,
             dm::TextAnchor::Middle => Anchor::Middle,
             dm::TextAnchor::Bottom => Anchor::Bottom,
         });
     }
     if t.insets != before.insets {
-        let [l, tp, r, b] = t.insets;
-        (body.body.inset_l, body.body.inset_t, body.body.inset_r, body.body.inset_b) = (Some(l), Some(tp), Some(r), Some(b));
+        body.insets = t.insets.map(Some);
     }
     if t.wrap != before.wrap {
-        body.body.wrap = Some(t.wrap);
+        body.wrap = Some(t.wrap);
     }
     if t.autofit != before.autofit {
-        body.body.autofit = Some(match t.autofit {
-            dm::Autofit::None => AutoFit::None,
-            dm::Autofit::Shrink => AutoFit::Shrink { font_scale: 1.0, line_reduction: 0.0 },
-            dm::Autofit::Resize => AutoFit::Shape,
+        body.autofit = Some(match t.autofit {
+            dm::Autofit::None => Autofit::None,
+            dm::Autofit::Shrink => Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 },
+            dm::Autofit::Resize => Autofit::Resize,
         });
     }
     if t.warp != before.warp {
-        body.body.warp = t.warp.as_ref().map(|w| w.preset.clone());
-        body.body.warp_adjust = t.warp.as_ref().map(|w| w.adjust.iter().map(|(k, v)| (k.clone(), *v)).collect()).unwrap_or_default();
+        body.warp.clone_from(&t.warp);
     }
     if t.paragraphs != before.paragraphs {
         let template = |i: usize| old.paragraphs.get(i).or(old.paragraphs.last()).cloned().unwrap_or_default();
@@ -791,12 +785,12 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
                     props.italic = r.italic;
                 }
                 if let Some(u) = r.underline {
-                    props.underline = Some(if u { "sng" } else { "none" }.into());
+                    props.underline = Some(if u { kition_slide_model::text::Underline::Single } else { kition_slide_model::text::Underline::None });
                 }
                 if let Some(c) = &r.color {
                     props.fill = Some(Fill::solid(kition_slide_model::Color::try_from(c).map_err(invalid)?));
                 }
-                para.runs.push(Run::with(r.text.clone(), props));
+                para.runs.push(Run::with(&r.text, props));
             }
             paras.push(para);
         }
@@ -816,17 +810,17 @@ mod tests {
 
     #[test]
     fn shared_text_edits_preserve_private_text_3d_metadata() {
-        let mut old = TextBody::from_text("Before");
-        old.body.scene3d_xml = Some(r#"<a:scene3d><a:camera prst="obliqueBottomRight"/><a:lightRig rig="flat" dir="t"/></a:scene3d>"#.into());
-        old.body.text3d_xml = Some(r#"<a:sp3d extrusionH="254000"/>"#.into());
+        let mut old = TextBody::plain("Before");
+        old.raw_scene3d = Some(r#"<a:scene3d><a:camera prst="obliqueBottomRight"/><a:lightRig rig="flat" dir="t"/></a:scene3d>"#.into());
+        old.raw_text3d = Some(r#"<a:sp3d extrusionH="254000"/>"#.into());
         let mut changed = text_of(&old);
         changed.paragraphs[0].runs[0].text = "After".into();
         changed.anchor = dm::TextAnchor::Bottom;
         let updated = text_back(old.clone(), &changed).unwrap();
         assert_eq!(updated.paragraphs[0].runs[0].text, "After");
-        assert_eq!(updated.body.anchor, Some(Anchor::Bottom));
-        assert_eq!(updated.body.scene3d_xml, old.body.scene3d_xml);
-        assert_eq!(updated.body.text3d_xml, old.body.text3d_xml);
+        assert_eq!(updated.anchor, Some(Anchor::Bottom));
+        assert_eq!(updated.raw_scene3d, old.raw_scene3d);
+        assert_eq!(updated.raw_text3d, old.raw_text3d);
     }
 
     /// This replica's shape for a KitDrawing id.
@@ -1380,8 +1374,8 @@ mod tests {
             .as_str()
             .unwrap()
             .to_string();
-        let warp = |s: &Session, id: &str| s.doc().unwrap().shape(sid(s, id)).unwrap().text.as_ref().unwrap().body.warp.clone();
-        assert_eq!(warp(&s, &id).as_deref(), Some("textArchUp"));
+        let warp = |s: &Session, id: &str| s.doc().unwrap().shape(sid(s, id)).unwrap().text.as_ref().unwrap().warp.clone();
+        assert_eq!(warp(&s, &id).map(|w| w.preset).as_deref(), Some("textArchUp"));
         s.execute("drawing.text", &json!({ "id": id, "warp": "textWave1" })).unwrap();
         let d = s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap();
         assert_eq!(
@@ -1391,7 +1385,7 @@ mod tests {
         // Adjust values are kept and saved.
         s.execute("drawing.text", &json!({ "id": id, "warp": { "preset": "textWave1", "adjust": { "adj1": 20000 } } })).unwrap();
         assert_eq!(
-            s.doc().unwrap().shape(sid(&s, &id)).unwrap().text.as_ref().unwrap().body.warp_adjust,
+            s.doc().unwrap().shape(sid(&s, &id)).unwrap().text.as_ref().unwrap().warp.clone().unwrap_or_default().adjust,
             std::collections::BTreeMap::from([("adj1".to_string(), 20000.0)])
         );
         // It survives saving and reopening.
@@ -1410,7 +1404,7 @@ mod tests {
         s.execute("drawing.text", &json!({ "id": id, "warp": null })).unwrap();
         assert_eq!(warp(&s, &id), None);
         s.execute("edit.undo", &json!({})).unwrap();
-        assert_eq!(warp(&s, &id).as_deref(), Some("textWave1"));
+        assert_eq!(warp(&s, &id).map(|w| w.preset).as_deref(), Some("textWave1"));
     }
 
     #[test]

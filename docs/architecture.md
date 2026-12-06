@@ -58,9 +58,25 @@ SlideFile ─ masters ─ Master ─ layouts ─ Layout ─ shapes ─ Shape
   `{"group": true}`, `{"background": true}`), a line (`Line`), effects (`Effects`), a geometry
   (`Geom`: `{"preset": "roundRect", "adjust": {"adj": 16667}}` or custom `paths`), a shape's theme
   references (`ShapeStyle`), a theme (`Theme`) and its colour map (`ColorMap`), a picture's crop,
-  mode and corrections (`PictureFill`, `PictureAdjust`), and the document properties (`DocProps`,
-  the root's `properties` register, `KitCommon` CM-P1). `crates/engine/model/src/style.rs` re-exports
-  them and maps their words to DrawingML's for the PPTX reader and writer.
+  mode and corrections (`PictureFill`, `PictureAdjust`), the document properties (`DocProps`,
+  the root's `properties` register, `KitCommon` CM-P1), a chart (`Chart`), an ink stroke
+  (`InkStroke`) and the text of a shape, a table cell and the notes (`TextBody`, `Paragraph`, `Run`,
+  `RunProps`, `ListStyle`, `Hyperlink`; `KitDrawing` 10.8). `crates/engine/model/src/style.rs` and
+  `text.rs` re-export them; the PPTX reader and writer map their words to DrawingML's.
+- A `TextBody` object's `props` register is the body's frame (`TextBody::frame`: `anchor`,
+  `insets` `[left, top, right, bottom]` in points, `wrap`, `autofit` `none`/`shrink`/`resize` with a
+  shrink's `fontScale` and `lineReduction`, `warp` `{preset, adjust}`, `direction`, `rotation`,
+  `columns`, `columnSpacing`, `listStyle`…); a `Paragraph` object's `props` register is the
+  paragraph without its runs (`Paragraph::without_runs`: `align`, `marginLeft`, `indent`,
+  `lineSpacing` `{"kind": "lines"|"points", "value"}`, `bullet`, `tabs`, `level`, `endProps`…), and
+  its `text` field holds the characters with each run property as the shared mark of its name
+  (`RUN_MARKS`: `font`, `size`, `bold`, `underline` and `underlineStyle`, `color` for one colour or
+  `fill` for another paint, `effects`, `link`…). Slide adds only structural marks: `inline` (a
+  field, an equation or another run kept as one `U+FFFC`), `seg` (keeps two equal runs apart) and
+  `anchor` (a paragraph split or merge). A go-to-slide link names its slide by the slide's object
+  id. Slide's own members of a shape's text sit beside the frame in its body's `props`:
+  `autofitSaved` (the shrink result is a saved layout result) and `autofitInput` (the digest of the
+  layout inputs it was laid out from); in memory they are the shape's (`Shape::autofit_saved`).
 - A shape's `kind` register says what it is in `KitDrawing`'s words (`shape`, `textBox`,
   `picture`, `group`, `connector`, `table`, `chart`, `media`, `ink`, `opaque`); its `xfrm` and `name`
   are registers; every other member is an entry of its `look` map: `geom`, `fill`, `line`,
@@ -70,12 +86,10 @@ SlideFile ─ masters ─ Master ─ layouts ─ Layout ─ shapes ─ Shape
 - Bytes are never in the replica: a `Media` object's `blob` is an asset reference
   (`kition_kdm::asset::AssetRef`, `{"asset": "kition-asset:<sha256>", "mime": …, "name"?: …}`,
   `KitModel` M30); an external link is its own `props.link`.
-- The kit's own values (text body, paragraph and run properties, tables, charts, animations,
-  transitions, show settings) follow `KitModel` M28 and M29: lower camel case members, no `null`, a
-  tuple of different meanings written as an object (a cell's `borders` and `margins` by side, tag
-  lists as `{name, value}`), lengths in points, angles in degrees, ratios as fractions; times stay
-  in milliseconds (`durationMs`). A text run's one colour is its mark `color`, any other paint
-  its mark `fill`.
+- The kit's own values (tables, animations, transitions, show settings) follow `KitModel` M28 and
+  M29: lower camel case members, no `null`, a tuple of different meanings written as an object (a
+  cell's `borders` and `margins` by side, tag lists as `{name, value}`), lengths in points, angles
+  in degrees, ratios as fractions; times stay in milliseconds (`durationMs`).
 
 The JSON `inspect` answers and commands take for these values is the same form.
 

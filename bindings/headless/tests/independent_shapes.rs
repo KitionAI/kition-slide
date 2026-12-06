@@ -161,7 +161,7 @@ async fn explicit_fill_holds_replaced_fill_but_allows_same_targets_text_change()
             if related {
                 shape.fill = Some(Fill::None);
             } else {
-                shape.text = Some(TextBody::from_text("Colleague text"));
+                shape.text = Some(TextBody::plain("Colleague text"));
             }
         });
         f.run(&basis, json!([{"command": "shape.fill", "params": {"ids": [target], "color": "#126E57"}}]), related).await;
@@ -186,8 +186,7 @@ async fn hyperlink_holds_destination_index_but_not_unused_destination_title() {
                 inserted.shapes.clear();
                 deck.slides.insert(1, Arc::new(inserted));
             } else {
-                find_text_mut(&mut Arc::make_mut(&mut deck.slides[1]).shapes, "Destination title").text =
-                    Some(TextBody::from_text("Colleague title"));
+                find_text_mut(&mut Arc::make_mut(&mut deck.slides[1]).shapes, "Destination title").text = Some(TextBody::plain("Colleague title"));
             }
         });
         f.run(&basis, json!([{"command": "link.insert", "params": {"ids": [target], "slide": 1}}]), related).await;
@@ -201,7 +200,7 @@ async fn hyperlink_holds_destination_index_but_not_unused_destination_title() {
                 .click
                 .as_ref()
                 .unwrap();
-            assert_eq!(action.action, kition_slide_model::text::Action::Slide { slide: destination });
+            assert_eq!(action.action, kition_slide_model::text::slide_action(destination));
         }
         f.kits.shutdown().await;
     }
@@ -215,8 +214,7 @@ async fn hyperlink_default_display_holds_destination_title_after_text_edit_step(
         let basis = f.basis().await;
         f.rewrite(|deck| {
             if related {
-                find_text_mut(&mut Arc::make_mut(&mut deck.slides[1]).shapes, "Destination title").text =
-                    Some(TextBody::from_text("Colleague title"));
+                find_text_mut(&mut Arc::make_mut(&mut deck.slides[1]).shapes, "Destination title").text = Some(TextBody::plain("Colleague title"));
             } else {
                 Arc::make_mut(&mut deck.slides[2]).name = "Colleague other slide".into();
             }
@@ -266,7 +264,7 @@ async fn connector_holds_endpoint_geometry_but_allows_endpoint_text() {
             if related {
                 shape.xfrm.as_mut().unwrap().x += 30.0;
             } else {
-                shape.text = Some(TextBody::from_text("Colleague endpoint text"));
+                shape.text = Some(TextBody::plain("Colleague endpoint text"));
             }
         });
         f.run(&basis, json!([{"command": "drawing.connect", "params": {"from": from, "to": to}}]), related).await;

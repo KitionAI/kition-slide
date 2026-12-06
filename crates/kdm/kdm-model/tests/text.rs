@@ -8,7 +8,7 @@ use std::sync::Arc;
 use common::{SharedBlobs, assert_replica_clean, canonical, edit, first, peer, person, shape_named, shape_object, slide_file, sync};
 use kdm_model::BodyOwner;
 use kition_slide_model::SlideFile;
-use kition_slide_model::text::{Paragraph, Run, RunProps, TextBody};
+use kition_slide_model::text::{Paragraph, ParagraphExt, Run, RunProps, TextBody};
 
 fn body_mut<'a>(p: &'a mut SlideFile, slide: usize, name: &str) -> &'a mut TextBody {
     let s = Arc::make_mut(&mut p.slides[slide]);
@@ -31,7 +31,7 @@ fn format(body: &mut TextBody, range: std::ops::Range<usize>, f: impl Fn(&mut Ru
             if range.contains(&at) {
                 f(&mut props);
             }
-            runs.push(Run::with(ch.to_string(), props));
+            runs.push(Run::with(&ch.to_string(), props));
             at += 1;
         }
     }
@@ -55,7 +55,7 @@ fn assert_converged(a: &common::Session, b: &common::Session) {
 #[test]
 fn typing_at_a_bold_runs_end_extends_it() {
     let mut slide_file = slide_file();
-    *body_mut(&mut slide_file, 0, "A") = TextBody::from_text("Bold");
+    *body_mut(&mut slide_file, 0, "A") = TextBody::plain("Bold");
     let (blobs, mut a, mut b) = pair_with(&slide_file);
     edit(&mut a, &blobs, |p| format(body_mut(p, 0, "A"), 0..4, |r| r.bold = Some(true)));
     sync(&mut a, &mut b);

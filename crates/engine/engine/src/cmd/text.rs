@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use kition_slide_model::edit::{self as ed, Pos};
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::text::{AutoFit, Hyperlink, Run, RunKind, RunProps, TextBody, TextDir};
+use kition_slide_model::text::{Autofit, Hyperlink, ParagraphExt, Run, RunKind, RunProps, TextBody, TextDirection};
 use kition_slide_model::{ShapeId, ShapeKind, SlideFile};
 use serde_json::{Value, json};
 
@@ -111,7 +111,7 @@ pub(crate) fn fitted_box(doc: &SlideFile, sel: &Selection, id: ShapeId) -> Optio
     let body = sh.text.as_ref()?;
     let ctx = ctx_for(doc, sel)?;
     let bp = resolve::body(&ctx, sh);
-    if bp.autofit != Some(AutoFit::Shape) {
+    if bp.autofit != Some(Autofit::Resize) {
         return None;
     }
     let x = xfrm_of(doc, sel, sh);
@@ -120,7 +120,17 @@ pub(crate) fn fitted_box(doc: &SlideFile, sel: &Selection, id: ShapeId) -> Optio
     let mut nx = x;
     // Vertical text runs down the box: its lines are as long as the box is high, and the box
     // grows sideways to hold its columns (the height stays and the width fits).
-    if matches!(bp.vert, Some(TextDir::Vertical | TextDir::Vertical270 | TextDir::Stacked | TextDir::EaVertical)) {
+    if matches!(
+        bp.direction,
+        Some(
+            TextDirection::Vertical
+                | TextDirection::MongolianVertical
+                | TextDirection::Vertical270
+                | TextDirection::Stacked
+                | TextDirection::StackedRtl
+                | TextDirection::EaVertical
+        )
+    ) {
         if bp.wrap == Some(false) {
             // fit_width measures along the lines, which run down the box.
             nx.h = kition_slide_text::fit_width(&ctx, sh, body, geo.text_rect, &fields).max(20.0);
@@ -648,7 +658,7 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
         let Some(body) = target else { return Err(bad("text.set", "no text here (tables need `cell`)")) };
         let keep = body.paragraphs.first().and_then(|p| p.runs.first()).map(|r| r.props.clone()).unwrap_or_default();
         let levels: Vec<(u8, kition_slide_model::text::ParaProps)> = body.paragraphs.iter().map(|p| (p.level, p.props.clone())).collect();
-        let mut nb = TextBody::from_text(&text);
+        let mut nb = TextBody::plain(&text);
         for (i, para) in nb.paragraphs.iter_mut().enumerate() {
             // Leading tabs set the outline level.
             let tabs = para.runs.first().map(|r| r.text.chars().take_while(|c| *c == '\t').count()).unwrap_or(0);
@@ -874,7 +884,7 @@ pub(crate) fn format_para(s: &mut Session, f: &(dyn Fn(&mut kition_slide_model::
 }
 
 /// Apply body (text box) changes to the edited or selected shapes.
-pub(crate) fn format_body(s: &mut Session, f: &(dyn Fn(&mut kition_slide_model::text::BodyProps) + Send + Sync)) -> Result<Value> {
+pub(crate) fn format_body(s: &mut Session, f: &(dyn Fn(&mut kition_slide_model::text::TextBody) + Send + Sync)) -> Result<Value> {
     let st = s.doc()?;
     let ids: Vec<ShapeId> = match &st.selection.text {
         Some(t) if !t.notes => vec![t.shape],
@@ -885,7 +895,7 @@ pub(crate) fn format_body(s: &mut Session, f: &(dyn Fn(&mut kition_slide_model::
     }
     edit_shapes(s, &json!({"ids": ids}), "format", |sh| {
         members(sh, &|sh| {
-            f(&mut sh.text.get_or_insert_with(TextBody::default).body);
+            f(sh.text.get_or_insert_with(TextBody::default));
             Ok(())
         })
     })?;
@@ -898,7 +908,7 @@ pub(crate) fn format_body(s: &mut Session, f: &(dyn Fn(&mut kition_slide_model::
 #[cfg(test)]
 mod vertical_layout_tests {
     use super::*;
-    use kition_slide_model::text::TextDir;
+    use kition_slide_model::text::TextDirection;
     use kition_slide_model::{Shape, Xfrm};
 
     #[test]
@@ -906,9 +916,9 @@ mod vertical_layout_tests {
         let mut session = Session::with_new();
         let state = session.doc_mut().unwrap();
         let mut doc = (*state.doc).clone();
-        let mut body = TextBody::from_text(&char::from_u32(0x4e00).unwrap().to_string());
-        body.body.vert = Some(TextDir::EaVertical);
-        body.body.autofit = Some(AutoFit::None);
+        let mut body = TextBody::plain(&char::from_u32(0x4e00).unwrap().to_string());
+        body.direction = Some(TextDirection::EaVertical);
+        body.autofit = Some(Autofit::None);
         let id = ShapeId(77);
         let child = Shape { id, xfrm: Some(Xfrm::new(0.0, 0.0, 100.0, 200.0)), text: Some(body), ..Default::default() };
         let mut xfrm = Xfrm::new(100.0, 100.0, 100.0, 200.0);
@@ -937,9 +947,9 @@ mod vertical_layout_tests {
         let mut session = Session::with_new();
         let state = session.doc_mut().unwrap();
         let mut doc = (*state.doc).clone();
-        let mut body = TextBody::from_text(&char::from_u32(0x4e00).unwrap().to_string());
-        body.body.vert = Some(TextDir::EaVertical);
-        body.body.autofit = Some(AutoFit::None);
+        let mut body = TextBody::plain(&char::from_u32(0x4e00).unwrap().to_string());
+        body.direction = Some(TextDirection::EaVertical);
+        body.autofit = Some(Autofit::None);
         let id = ShapeId(77);
         let child = Shape { id, xfrm: Some(Xfrm::new(0.0, 0.0, 100.0, 200.0)), text: Some(body), ..Default::default() };
         let mut inner_x = Xfrm::new(0.0, 0.0, 100.0, 200.0);

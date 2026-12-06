@@ -13,9 +13,9 @@ fn slide_file(n: usize) -> SlideFile {
     for (i, s) in p.slides.iter_mut().enumerate() {
         let s = Arc::make_mut(s);
         if let Some(sh) = s.shapes.first_mut() {
-            sh.text = Some(TextBody::from_text(&format!("Slide title {i}")));
+            sh.text = Some(TextBody::plain(&format!("Slide title {i}")));
         }
-        s.notes = TextBody::from_text("Speaker notes that wrap across the page width to test line breaking of long notes.");
+        s.notes = TextBody::plain("Speaker notes that wrap across the page width to test line breaking of long notes.");
     }
     p
 }
@@ -69,16 +69,16 @@ fn handout_boxes_fit_the_paper() {
 
 #[test]
 fn east_asian_vertical_text_layer_uses_each_upright_glyph_origin() {
-    use kition_slide_model::text::{AutoFit, Bullet, TextDir};
+    use kition_slide_model::text::{Autofit, Bullet, TextDirection};
     let text: String = [0x4e00, 0x4e8c].into_iter().map(|c| char::from_u32(c).unwrap()).collect();
     let mut p = slide_file(1);
     let slide = Arc::make_mut(&mut p.slides[0]);
     slide.shapes.truncate(1);
     let shape = &mut slide.shapes[0];
-    shape.text = Some(TextBody::from_text(&text));
+    shape.text = Some(TextBody::plain(&text));
     let body = shape.text.as_mut().unwrap();
-    body.body.vert = Some(TextDir::EaVertical);
-    body.body.autofit = Some(AutoFit::None);
+    body.direction = Some(TextDirection::EaVertical);
+    body.autofit = Some(Autofit::None);
     body.paragraphs[0].props.bullet = Some(Bullet::None);
     body.paragraphs[0].runs[0].props.font_ea = Some(kition_slide_fonts::CJK_FALLBACK_FAMILY.into());
     let placed = kition_slide_render::place_slide(&p, 0);

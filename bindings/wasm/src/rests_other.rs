@@ -98,7 +98,7 @@ fn edited_text(scope: &Scope<'_>, holds: &mut Holds) {
     // frame before inherited values. In particular an outside fontRef edit changes the fit.
     if scope
         .ctx()
-        .is_some_and(|ctx| matches!(kition_slide_model::resolve::body(&ctx, shape).autofit, Some(kition_slide_model::text::AutoFit::Shrink { .. })))
+        .is_some_and(|ctx| matches!(kition_slide_model::resolve::body(&ctx, shape).autofit, Some(kition_slide_model::text::Autofit::Shrink { .. })))
     {
         holds.read(&object, &["look.ph", "look.style", "xfrm"]);
     }

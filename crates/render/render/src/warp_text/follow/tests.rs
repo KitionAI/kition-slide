@@ -7,9 +7,9 @@ use kurbo::Point;
 
 fn fixture(text: &str, rect: Rect) -> TextLayout {
     let p = SlideFile::default();
-    let mut body = TextBody::from_text(text);
-    body.body.wrap = Some(false);
-    body.body.anchor = Some(Anchor::Middle);
+    let mut body = TextBody::plain(text);
+    body.wrap = Some(false);
+    body.anchor = Some(Anchor::Middle);
     for para in &mut body.paragraphs {
         para.props.align = Some(Align::Center);
         para.props.bullet = Some(Bullet::None);
@@ -156,10 +156,10 @@ fn unsupported_metadata_and_multiline_remain_on_existing_path() {
 
 #[test]
 fn actual_grouped_renderer_matches_equivalent_displayed_box_with_reflection_and_rotation() {
-    let mut body = TextBody::from_text("Group");
-    body.body.wrap = Some(false);
-    body.body.anchor = Some(Anchor::Middle);
-    body.body.warp = Some("textArchUp".into());
+    let mut body = TextBody::plain("Group");
+    body.wrap = Some(false);
+    body.anchor = Some(Anchor::Middle);
+    body.warp = Some(kition_slide_model::text::Warp { preset: "textArchUp".into(), adjust: Default::default() });
     body.paragraphs[0].props.align = Some(Align::Center);
     body.paragraphs[0].props.bullet = Some(Bullet::None);
     body.paragraphs[0].runs[0].props.font = Some("Ubuntu".into());

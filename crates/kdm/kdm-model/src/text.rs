@@ -4,10 +4,11 @@
 //! whose marks are the run properties, so an edit writes only the characters it changed.
 //!
 //! Runs as characters and marks:
-//! - a text run is its characters; each run property is its own mark, under its serde name
-//!   (`bold`, `size`, `font`, `link`, …, [`RUN_MARKS`]); a solid text colour is the mark `color` (a
-//!   stored colour), any other paint the mark `fill`; a property this build does not know goes
-//!   into one `extra` JSON mark;
+//! - a text run is its characters; each run property is its own mark, kition-office-core's
+//!   shared run marks (`stored::RUN_MARKS`, `RunProps::to_marks`, `RunProps::from_marks`: under the
+//!   property's name with its stored value; a solid text colour is the mark `color`, any other
+//!   paint the mark `fill`, an underline `underline` and `underlineStyle`, the glyphs' effects one
+//!   `effects` mark); the kit adds only the structural marks below;
 //! - a line break with no text of its own is one `U+000B`;
 //! - every other run (a field, an equation, an empty text run, a text run holding `U+000B`, a
 //!   break with text) is one `U+FFFC` with an `inline` mark holding the run without its
@@ -24,8 +25,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use kition_kit::session::TextRun;
-use kition_slide_model::text::{Paragraph, Run, RunKind, RunProps, TextBody};
-use serde_json::{Map, Value};
+use kition_slide_model::text::{Paragraph, Run, RunKind, RunProps, TextBody, run_mark};
+use serde_json::Value;
 
 use crate::{KdmResult, kdm_err};
 
@@ -34,33 +35,6 @@ pub(crate) const BREAK: char = '\u{b}';
 /// The anchor of an inline run (see the module docs).
 pub(crate) const INLINE: char = '\u{fffc}';
 
-/// The run properties stored as their own mark, by their serde name (`RunProps`'s fields).
-pub(crate) const RUN_MARKS: &[&str] = &[
-    "font",
-    "fontEa",
-    "fontCs",
-    "fontSym",
-    "size",
-    "bold",
-    "italic",
-    "underline",
-    "underlineColor",
-    "strike",
-    "baseline",
-    "caps",
-    "spacing",
-    "kern",
-    "color",
-    "fill",
-    "outline",
-    "highlight",
-    "link",
-    "lang",
-    "shadow",
-    "glow",
-    "noProof",
-];
-pub(crate) const EXTRA: &str = "extra";
 pub(crate) const INLINE_MARK: &str = "inline";
 pub(crate) const SEG: &str = "seg";
 /// The mark of a paragraph split or merge anchor (`crate::pieces`).
@@ -74,26 +48,12 @@ fn value(v: &impl serde::Serialize) -> KdmResult<Value> {
 
 /// A run's properties as marks (`fix`: local ids to object ids).
 fn props_marks(props: &RunProps, fix: &dyn Fn(&mut Value)) -> KdmResult<Marks> {
-    let mut v = value(props)?;
+    let mut v = Value::Object(props.to_marks().into_iter().collect());
     fix(&mut v);
-    let mut out = Marks::new();
-    let mut extra = Map::new();
-    if let Value::Object(map) = v {
-        for (key, v) in map {
-            if v.is_null() {
-                continue;
-            }
-            if RUN_MARKS.contains(&key.as_str()) {
-                out.insert(key, v);
-            } else {
-                extra.insert(key, v);
-            }
-        }
+    match v {
+        Value::Object(map) => Ok(map.into_iter().collect()),
+        _ => Err(kdm_err("a run's marks are an object")),
     }
-    if !extra.is_empty() {
-        out.insert(EXTRA.into(), Value::Object(extra));
-    }
-    Ok(out)
 }
 
 /// Whether `run` is written as its own characters (else as one inline anchor).
@@ -124,10 +84,8 @@ pub(crate) fn to_runs(p: &Paragraph, fix: &dyn Fn(&mut Value)) -> KdmResult<Vec<
             out.push(TextRun { insert: BREAK.to_string(), attributes: marks });
         } else {
             last_text = None;
-            let mut inline = value(run)?;
-            if let Some(map) = inline.as_object_mut() {
-                map.remove("props");
-            }
+            // The run without its properties (they are its marks).
+            let inline = value(&Run { text: run.text.clone(), kind: run.kind.clone(), props: RunProps::default() })?;
             marks.insert(INLINE_MARK.into(), inline);
             out.push(TextRun { insert: INLINE.to_string(), attributes: marks });
         }
@@ -135,52 +93,15 @@ pub(crate) fn to_runs(p: &Paragraph, fix: &dyn Fn(&mut Value)) -> KdmResult<Vec<
     Ok(out)
 }
 
-/// Run properties from a run's marks (`fix`: object ids to local ids). A value this build cannot
-/// read is dropped, not the whole run.
+/// Run properties from a run's marks (`fix`: object ids to local ids); the kit's structural marks
+/// are not run properties. A run mark whose value does not read is refused, naming it: it would be
+/// lost on save.
 fn marks_props(attributes: &Marks, fix: &dyn Fn(&mut Value)) -> KdmResult<RunProps> {
-    let mut map = Map::new();
-    if let Some(Value::Object(extra)) = attributes.get(EXTRA) {
-        for (key, v) in extra {
-            map.insert(key.clone(), v.clone());
-        }
-    }
-    for (key, v) in attributes {
-        if RUN_MARKS.contains(&key.as_str()) {
-            map.insert(key.clone(), v.clone());
-        }
-    }
-    let mut v = Value::Object(map);
+    let mut v = Value::Object(attributes.iter().filter(|(key, _)| run_mark(key).is_some()).map(|(k, v)| (k.clone(), v.clone())).collect());
     fix(&mut v);
-    match serde_json::from_value::<RunProps>(v.clone()) {
-        Ok(props) => Ok(props),
-        Err(_) => {
-            // A run mark that does not read would be lost on save: refuse it, with the reason.
-            if let Value::Object(map) = &v {
-                for (key, value) in map {
-                    if !RUN_MARKS.contains(&key.as_str()) {
-                        continue;
-                    }
-                    let mut one = Map::new();
-                    one.insert(key.clone(), value.clone());
-                    if let Err(error) = serde_json::from_value::<RunProps>(Value::Object(one)) {
-                        return Err(kdm_err(format!("text mark `{key}` cannot be stored ({error}); read a run that has it to see its form")));
-                    }
-                }
-            }
-            // Key by key: keep what reads.
-            let mut ok = Map::new();
-            if let Value::Object(map) = v {
-                for (key, v) in map {
-                    let mut one = Map::new();
-                    one.insert(key.clone(), v.clone());
-                    if serde_json::from_value::<RunProps>(Value::Object(one)).is_ok() {
-                        ok.insert(key, v);
-                    }
-                }
-            }
-            Ok(serde_json::from_value(Value::Object(ok)).unwrap_or_default())
-        }
-    }
+    let Value::Object(map) = v else { return Ok(RunProps::default()) };
+    RunProps::from_marks(map.iter().map(|(k, v)| (k.as_str(), v)))
+        .map_err(|error| kdm_err(format!("{error}; the mark cannot be stored, read a run that has it to see its form")))
 }
 
 /// A `text` field's runs back as a paragraph's runs (see the module docs).
@@ -190,7 +111,7 @@ pub(crate) fn from_runs(delta: &[TextRun], fix: &dyn Fn(&mut Value)) -> KdmResul
         let props = marks_props(&run.attributes, fix)?;
         let push_text = |out: &mut Vec<Run>, text: &mut String| {
             if !text.is_empty() {
-                out.push(Run::with(std::mem::take(text), props.clone()));
+                out.push(Run::with(&std::mem::take(text), props.clone()));
             }
         };
         let mut text = String::new();
@@ -199,18 +120,18 @@ pub(crate) fn from_runs(delta: &[TextRun], fix: &dyn Fn(&mut Value)) -> KdmResul
             match (ch, inline) {
                 (INLINE, Some(inline)) => {
                     push_text(&mut out, &mut text);
-                    let mut r: Run = serde_json::from_value(inline.clone()).unwrap_or_else(|_| Run::new(""));
+                    let mut r: Run = serde_json::from_value(inline.clone()).unwrap_or_default();
                     r.props = props.clone();
                     // A run another writer anchored though it reads as plain characters: keep the
                     // anchor as a character, so the view's text stays the field's.
                     if plain(&r) {
-                        r = Run::with(INLINE.to_string(), props.clone());
+                        r = Run::with(&INLINE.to_string(), props.clone());
                     }
                     out.push(r);
                 }
                 (BREAK, _) => {
                     push_text(&mut out, &mut text);
-                    out.push(Run { text: String::new(), props: props.clone(), kind: RunKind::Break });
+                    out.push(Run { text: String::new(), kind: RunKind::Break, props: props.clone() });
                 }
                 _ => text.push(ch),
             }
@@ -258,19 +179,49 @@ fn canonical(value: Value) -> Value {
     }
 }
 
-/// A body's `props` register: the body without its paragraphs.
-pub(crate) fn body_props(b: &TextBody, fix: &dyn Fn(&mut Value)) -> KdmResult<Value> {
-    let mut v = value(b)?;
+/// Slide's own members of a shape's text (`Shape::autofit_saved`, `Shape::autofit_input`), kept
+/// in its body's `props` register beside the shared frame as `autofitSaved` and `autofitInput`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Memo {
+    pub saved: Option<bool>,
+    pub input: Option<String>,
+}
+
+impl Memo {
+    pub(crate) fn of(shape: &kition_slide_model::Shape) -> Memo {
+        Memo { saved: shape.autofit_saved, input: shape.autofit_input.clone() }
+    }
+}
+
+const SAVED: &str = "autofitSaved";
+const INPUT: &str = "autofitInput";
+
+/// A body's `props` register: its frame (`TextBody::frame`, the body without its paragraphs), and
+/// Slide's own `memo` beside it.
+pub(crate) fn body_props(b: &TextBody, memo: &Memo, fix: &dyn Fn(&mut Value)) -> KdmResult<Value> {
+    let mut v = value(&b.frame())?;
+    fix(&mut v);
     if let Some(map) = v.as_object_mut() {
         map.remove("paragraphs");
+        if let Some(saved) = memo.saved {
+            map.insert(SAVED.into(), Value::Bool(saved));
+        }
+        if let Some(input) = &memo.input {
+            map.insert(INPUT.into(), Value::String(input.clone()));
+        }
     }
-    fix(&mut v);
     Ok(v)
 }
 
-/// A paragraph's `props` register: the paragraph without its runs.
+/// Slide's own members taken out of a body's `props` register (the rest is the shared frame).
+pub(crate) fn take_memo(props: &mut Value) -> Memo {
+    let Some(map) = props.as_object_mut() else { return Memo::default() };
+    Memo { saved: map.remove(SAVED).and_then(|v| v.as_bool()), input: map.remove(INPUT).and_then(|v| v.as_str().map(str::to_owned)) }
+}
+
+/// A paragraph's `props` register: the paragraph without its runs (`Paragraph::without_runs`).
 pub(crate) fn paragraph_props(p: &Paragraph, fix: &dyn Fn(&mut Value)) -> KdmResult<Value> {
-    let mut v = value(p)?;
+    let mut v = value(&p.without_runs())?;
     if let Some(map) = v.as_object_mut() {
         map.remove("runs");
     }
@@ -403,10 +354,10 @@ mod tests {
                 Run::new("cd"),
                 Run::new("ef"),
                 Run::with("B", bold.clone()),
-                Run { text: String::new(), props: bold.clone(), kind: RunKind::Break },
+                Run { text: String::new(), kind: RunKind::Break, props: bold.clone() },
                 Run::with("", bold.clone()),
-                Run { text: "3".into(), props: RunProps::default(), kind: RunKind::Field { field: "slidenum".into() } },
-                Run { text: "4".into(), props: RunProps::default(), kind: RunKind::Field { field: "slidenum".into() } },
+                Run { text: "3".into(), kind: RunKind::Field { field: "slidenum".into() }, props: RunProps::default() },
+                Run { text: "4".into(), kind: RunKind::Field { field: "slidenum".into() }, props: RunProps::default() },
                 Run::new("x\u{b}y"),
             ],
             ..Default::default()
@@ -416,7 +367,7 @@ mod tests {
 
     #[test]
     fn typing_keeps_the_paragraph_and_a_split_keeps_the_larger_half() {
-        let p = |s: &str| Paragraph::new(s);
+        let p = Paragraph::plain;
         assert_eq!(align_paragraphs(&[p("a"), p("hello"), p("c")], &[p("a"), p("hello!"), p("c")]), vec![Some(0), Some(1), Some(2)]);
         assert_eq!(align_paragraphs(&[p("hello world")], &[p("hello wo"), p("rld")]), vec![Some(0), None]);
         assert_eq!(align_paragraphs(&[p("ab"), p("cdefgh")], &[p("abcdefgh")]), vec![Some(1)]);

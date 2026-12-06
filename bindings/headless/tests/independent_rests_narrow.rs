@@ -162,7 +162,7 @@ async fn explicit_drawing_targets_hold_target_text_but_allow_another_shapes_text
         let basis = f.basis().await;
         f.rewrite(|deck| {
             let shape = Arc::make_mut(&mut deck.slides[0]).shapes.iter_mut().find(|shape| text(shape, if related { "A" } else { "B" })).unwrap();
-            shape.text = Some(kition_slide_model::TextBody::from_text("Colleague"));
+            shape.text = Some(kition_slide_model::TextBody::plain("Colleague"));
         });
         f.run(&basis, json!([{ "command":"drawing.text","params":{"id":a,"text":"Mine"}}]), related).await;
         if !related {
@@ -204,7 +204,7 @@ async fn geometry_and_table_insertions_ignore_stack_moves_but_hold_result_inputs
                     } else {
                         let shape = shapes.iter_mut().find(|shape| text(shape, "A")).unwrap();
                         if command == "drawing.text" {
-                            shape.text = Some(kition_slide_model::TextBody::from_text("Colleague"));
+                            shape.text = Some(kition_slide_model::TextBody::plain("Colleague"));
                         } else {
                             shape.xfrm.as_mut().unwrap().w += 20.0;
                         }
@@ -245,14 +245,14 @@ async fn paste_uses_own_paragraphs_and_allows_ancestor_paragraph_text() {
         f.rewrite(|deck| {
             if related {
                 Arc::make_mut(&mut deck.slides[0]).shapes.iter_mut().find(|shape| shape.id == title.id).unwrap().text =
-                    Some(kition_slide_model::TextBody::from_text("Colleague"));
+                    Some(kition_slide_model::TextBody::plain("Colleague"));
             } else {
                 let layout_id = deck.slides[0].layout;
                 let master = Arc::make_mut(&mut deck.masters[0]);
                 let layout = master.layouts.iter_mut().find(|layout| layout.id == layout_id).unwrap();
                 let ancestor = layout.shapes.iter_mut().find(|shape| shape.ph_type().is_some_and(|kind| kind.is_title())).unwrap();
                 let body = ancestor.text.as_mut().unwrap();
-                body.paragraphs = kition_slide_model::TextBody::from_text("Ancestor text").paragraphs;
+                body.paragraphs = kition_slide_model::TextBody::plain("Ancestor text").paragraphs;
             }
         });
         f.run(

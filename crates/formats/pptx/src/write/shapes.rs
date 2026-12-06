@@ -484,12 +484,12 @@ fn sp(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, math: bool) {
     if let Some(tb) = &s.text {
         // A shape's own text with no anchor shows middle-anchored in Kition (`resolve::body`); a
         // file without the attribute means top (the schema default), so write it out.
-        if s.ph.is_none() && !s.text_box && tb.body.anchor.is_none() {
+        if s.ph.is_none() && !s.text_box && tb.anchor.is_none() {
             let mut centred = tb.clone();
-            centred.body.anchor = Some(kition_slide_model::text::Anchor::Middle);
-            dml::text_body(w, x, o, "p:txBody", &centred, math);
+            centred.anchor = Some(kition_slide_model::text::Anchor::Middle);
+            dml::text_body(w, x, o, "p:txBody", &centred, math, s.autofit_saved);
         } else {
-            dml::text_body(w, x, o, "p:txBody", tb, math);
+            dml::text_body(w, x, o, "p:txBody", tb, math, s.autofit_saved);
         }
     }
     w.close("p:sp");
@@ -555,16 +555,16 @@ fn table(w: &mut W, x: &mut Exp, o: &mut Out, t: &Table) {
                     .t("hMerge", c.h_merge)
                     .t("vMerge", c.v_merge),
             );
-            dml::text_body(w, x, o, "a:txBody", &c.text, false);
+            dml::text_body(w, x, o, "a:txBody", &c.text, false, None);
             let mut a = A::new();
             if let Some(m) = c.margins {
                 a = a.a("marL", emu(m[0])).a("marR", emu(m[1])).a("marT", emu(m[2])).a("marB", emu(m[3]));
             }
-            a = a.o("vert", c.vertical.map(|v| v.xml())).o(
+            a = a.o("vert", c.vertical.map(dml::direction_xml)).o(
                 "anchor",
                 c.anchor.map(|a| match a {
                     kition_slide_model::text::Anchor::Justified | kition_slide_model::text::Anchor::Distributed => "t",
-                    other => other.xml(),
+                    other => dml::anchor_xml(other),
                 }),
             );
             w.open("a:tcPr", a);

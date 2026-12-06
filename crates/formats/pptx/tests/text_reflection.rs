@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use kition_slide_model::resolve::{self, Ctx};
 use kition_slide_model::style::Reflection;
-use kition_slide_model::text::{RunProps, TextBody};
+use kition_slide_model::text::{RunProps, RunPropsExt, TextBody};
 use kition_slide_model::{Shape, ShapeId, SlideFile};
 
 const BODY: &str = r#"<p:txBody><a:bodyPr/><a:lstStyle><a:lvl1pPr><a:defRPr>
@@ -49,7 +49,7 @@ fn xml(bytes: &[u8]) -> String {
 
 fn authored(body: &str) -> SlideFile {
     let mut p = SlideFile::default();
-    Arc::make_mut(&mut p.slides[0]).shapes = vec![Shape { id: ShapeId(20), text: Some(TextBody::from_text("Seed")), ..Default::default() }];
+    Arc::make_mut(&mut p.slides[0]).shapes = vec![Shape { id: ShapeId(20), text: Some(TextBody::plain("Seed")), ..Default::default() }];
     let bytes = kition_slide_pptx::export(&p).unwrap();
     let mut archive = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -79,16 +79,16 @@ fn resolved(p: &SlideFile, index: usize) -> RunProps {
 
 fn check(p: &SlideFile) {
     let runs = &p.slides[0].shapes[0].text.as_ref().unwrap().paragraphs[0].runs;
-    assert!(!runs[0].props.effects_explicit);
-    assert!(runs[0].props.reflection.is_none());
-    assert_eq!(resolved(p, 0).reflection, Some(explicit_reflection()));
+    assert!(runs[0].props.effects.is_none());
+    assert!(runs[0].props.reflection().is_none());
+    assert_eq!(resolved(p, 0).reflection().cloned(), Some(explicit_reflection()));
     let empty = resolved(p, 1);
-    assert!(empty.effects_explicit);
-    assert!(empty.reflection.is_none() && empty.glow.is_none() && empty.shadow.is_none());
+    assert!(empty.effects.is_some());
+    assert!(empty.reflection().is_none() && empty.glow().is_none() && empty.shadow().is_none());
     let glow = resolved(p, 2);
-    assert!(glow.reflection.is_none() && glow.shadow.is_none());
-    assert_eq!(glow.glow.unwrap().size, 1.0);
-    assert_eq!(resolved(p, 3).reflection, Some(xml_default_reflection()));
+    assert!(glow.reflection().is_none() && glow.shadow().is_none());
+    assert_eq!(glow.glow().unwrap().size, 1.0);
+    assert_eq!(resolved(p, 3).reflection().cloned(), Some(xml_default_reflection()));
 }
 
 #[test]
@@ -118,12 +118,13 @@ fn reflection_properties_survive_two_regenerated_generations() {
 #[test]
 fn native_reflection_without_presence_marker_is_exported() {
     let mut p = SlideFile::default();
-    let mut body = TextBody::from_text("Native reflection");
-    body.paragraphs[0].runs[0].props.reflection = Some(explicit_reflection());
+    let mut body = TextBody::plain("Native reflection");
+    body.paragraphs[0].runs[0].props.effects =
+        Some(kition_slide_model::style::Effects { reflection: Some(explicit_reflection()), ..Default::default() });
     Arc::make_mut(&mut p.slides[0]).shapes = vec![Shape { id: ShapeId(20), text: Some(body), ..Default::default() }];
     let bytes = kition_slide_pptx::export(&p).unwrap();
     let imported = kition_slide_pptx::import(&bytes).unwrap();
-    assert_eq!(resolved(&imported, 0).reflection, Some(explicit_reflection()));
+    assert_eq!(resolved(&imported, 0).reflection().cloned(), Some(explicit_reflection()));
 }
 
 #[test]
@@ -133,6 +134,6 @@ fn zero_reflection_scale_is_preserved() {
     Arc::make_mut(&mut p.slides[0]).shapes[0].text.as_mut().unwrap().paragraphs[0].runs[0].text = "Edited zero scale".into();
     let bytes = kition_slide_pptx::export(&p).unwrap();
     let imported = kition_slide_pptx::import(&bytes).unwrap();
-    let reflection = resolved(&imported, 0).reflection.unwrap();
+    let reflection = resolved(&imported, 0).reflection().cloned().unwrap();
     assert_eq!((reflection.sx, reflection.sy), (0.0, 0.0));
 }

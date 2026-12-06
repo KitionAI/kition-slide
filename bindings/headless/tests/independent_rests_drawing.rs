@@ -173,7 +173,7 @@ async fn nudging_a_group_member_holds_its_sibling_but_not_the_siblings_text() {
             if related {
                 g1.xfrm.as_mut().unwrap().x -= 40.0;
             } else {
-                g1.text = Some(TextBody::from_text("G1 by colleague"));
+                g1.text = Some(TextBody::plain("G1 by colleague"));
             }
         });
         f.run(&basis, "arrange.nudge", json!({"ids": [g2], "dx": 6, "dy": 0}), related).await;
@@ -201,7 +201,7 @@ async fn bring_forward_holds_the_shape_above_but_not_its_text() {
                 let b = list.iter().position(|shape| has_text(shape, "B")).unwrap();
                 list.swap(b, b + 1);
             } else {
-                named(deck, "B").text = Some(TextBody::from_text("B by colleague"));
+                named(deck, "B").text = Some(TextBody::plain("B by colleague"));
             }
         });
         f.run(&basis, "arrange.bringForward", json!({"ids": [a]}), related).await;
@@ -253,10 +253,10 @@ async fn group_holds_the_slides_shape_count_but_not_another_shapes_text() {
                 let mut extra = named(deck, "Note").clone();
                 extra.id = kition_slide_model::ShapeId(deck.alloc_id());
                 extra.identity = String::new();
-                extra.text = Some(TextBody::from_text("Colleague box"));
+                extra.text = Some(TextBody::plain("Colleague box"));
                 shapes(deck).push(extra);
             } else {
-                named(deck, "Note").text = Some(TextBody::from_text("Note by colleague"));
+                named(deck, "Note").text = Some(TextBody::plain("Note by colleague"));
             }
         });
         f.run(&basis, "drawing.group", json!({"ids": [a, b]}), related).await;
@@ -357,7 +357,7 @@ async fn format_fill_allows_the_targets_text_to_change() {
     let f = Fixture::new();
     let a = f.text("A");
     let basis = f.basis().await;
-    f.rewrite(|deck| named(deck, "A").text = Some(TextBody::from_text("A by colleague")));
+    f.rewrite(|deck| named(deck, "A").text = Some(TextBody::plain("A by colleague")));
     f.run(&basis, "drawing.format", json!({"ids": [a], "fill": "#FF0000"}), false).await;
     let mut deck = f.deck();
     assert!(named(&mut deck, "A by colleague").fill.is_some());
