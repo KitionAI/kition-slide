@@ -210,6 +210,13 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `show` | json | members `showType`, `loopUntilEsc`, `withoutNarration`, `withoutAnimation`, `useTimings`, `range`, `customShow`, `penColor` and 2 more | optional |
 | `slides` | list | `Slide` |  |
 
+`SlideFile.embeddedFonts[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `name` | string |  | required | The font family. |
+| `media` | [`ObjectRef`](#objectref) |  | required | The `Media` object of the font's data, by its object id. |
+
 `SlideFile.headerFooter` members:
 
 | Member | Value | Unit | Default | Meaning |
@@ -234,6 +241,30 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `fontFaces` | array of object: `slot`, `typeface`, `panose`, `charset`, `pitchFamily` |  |  | The face attributes (PANOSE number, character set, pitch and family) the file gave each typeface it names, so a saved file names the same faces. |
 | `presProps` | string |  |  | The presentation properties other than the show settings (`p:presentationPr`) as read from a .pptx, written back unchanged. |
 | `customProps` | string |  |  | The custom document properties part (`docProps/custom.xml`) as read from a .pptx, written back unchanged. |
+
+`SlideFile.props.slideSize` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `width` | number | points | required |  |
+| `height` | number | points | required |  |
+
+`SlideFile.props.notesSize` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `width` | number | points | required |  |
+| `height` | number | points | required |  |
+
+`SlideFile.props.fontFaces[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `slot` | string |  | required | Where the file named the typeface: `latin`, `ea`, `cs`, `sym` or `buFont`. |
+| `typeface` | string |  | required |  |
+| `panose` | string |  |  |  |
+| `charset` | string |  |  |  |
+| `pitchFamily` | string |  |  |  |
 
 `SlideFile.show` members:
 
@@ -316,6 +347,22 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `kept.tz` | integer (≥ -2147483648, ≤ 2147483647, multiple of 1) |  |  |  |
 | `x` | number | points |  | A reply's position on the slide. |
 | `y` | number | points |  | A reply's position on the slide. |
+
+`Comment.props.kept` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `modern` | boolean |  | `false` | Read from a threaded comment part. |
+| `guid` | string |  | `""` |  |
+| `authorGuid` | string |  | `""` |  |
+| `userId` | string |  | `""` |  |
+| `providerId` | string |  | `""` |  |
+| `status` | string |  | `""` | A threaded comment's status when it is neither active nor resolved. |
+| `anchorXml` | string |  |  |  |
+| `bodyXml` | string |  |  |  |
+| `bodyText` | string |  |  | The text `bodyXml` was read with: `bodyXml` is written back while the text is unchanged. |
+| `extXml` | string |  |  |  |
+| `tz` | integer |  |  | A reply's time zone bias. |
 
 ### `CommentThread`
 
@@ -537,6 +584,19 @@ tool id `shape:` + `key`.
 | `rels` | array of [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel) |  |  | The relationships an opaque object's XML names. |
 | `stroke:…` | object: `n`, `stroke` |  | required | An ink layer's stroke, keyed `stroke:<digest>:<n>` (16 hexadecimal digits of its content's digest, then the number of the copy), so strokes two people draw on one slide both stay. |
 
+`Shape.look.prompts` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `*` | string |  | required |  |
+
+`Shape.look.stroke:…` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `n` | number |  | required | Its place in the order the strokes were drawn, given once and never renumbered. |
+| `stroke` | [`office.InkStroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeinkstroke) |  | required |  |
+
 `Shape.xfrm` members:
 
 | Member | Value | Unit | Default | Meaning |
@@ -574,6 +634,14 @@ tool id `slide:` + `slideId`.
 | `notesPage` | string |  |  | The notes page while the notes are empty as read from a .pptx, written back unchanged. |
 | `fileId` | integer (≥ 256, ≤ 2147483647, multiple of 1) |  |  | The slide's id in its file. |
 
+`Slide.props.timing` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `xml` | string |  | required | The timing XML (`p:timing`), naming shapes by their ids in the file it was read from. |
+| `targets` | array of object: `spid`, `shape` |  | required | Every shape `xml` names. |
+| `digest` | string |  | required | A digest of the animations as read: while they digest the same, `xml` is written back. |
+
 `Slide.transition` members:
 
 | Member | Value | Unit | Default | Meaning |
@@ -600,6 +668,23 @@ tool id `slide:` + `slideId`.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `*` | object: `body`, `fill`, `borders`, `diagDown`, `diagUp`, `margins`, `anchor`, `gridSpan` and 4 more |  | required | A cell, keyed `<row object id>:<column object id>`. |
+
+`Table.cells.*` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `body` | string |  |  | The cell's `TextBody`, by its object id. |
+| `fill` | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) |  |  |  |
+| `borders` | object: `left`, `right`, `top`, `bottom` |  |  | The borders set; one left out: the table style's. |
+| `diagDown` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | A line from the top left corner to the bottom right. |
+| `diagUp` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | A line from the bottom left corner to the top right. |
+| `margins` | object: `left`, `right`, `top`, `bottom` |  |  | The margins inside the cell; left out: 7.2 left and right, 3.6 top and bottom. |
+| `anchor` | one of `top`, `middle`, `bottom`, `justified`, `distributed` |  |  |  |
+| `gridSpan` | integer |  | required | The columns the cell spans. |
+| `rowSpan` | integer |  | required | The rows the cell spans. |
+| `hMerge` | boolean |  | required | Covered by a merged cell to its left. |
+| `vMerge` | boolean |  | required | Covered by a merged cell above it. |
+| `vertical` | one of `horizontal`, `vertical`, `vertical270`, `stacked`, `stackedRtl`, `eaVertical`, `mongolianVertical` |  |  |  |
 
 `Table.props` members:
 
@@ -689,6 +774,13 @@ An audio or video clip.
 | `width` | integer | pixels | required | The video's width in pixels as probed; 0: not known. |
 | `height` | integer | pixels | required | The video's height in pixels as probed; 0: not known. |
 
+`MediaClip.bookmarks[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `name` | string |  | required |  |
+| `timeMs` | integer |  | required | From the clip's start, in milliseconds. |
+
 ### `ObjectRef`
 
 An object's id; an id that named no object when it was written (a file's dangling reference) is kept as the number it was.
@@ -746,6 +838,23 @@ A notes or handout master, written whole: its theme, shapes, text styles and lay
 | `rawExt` | string |  |  | The master's extension XML as read from a .pptx, written back unchanged. |
 | `hf` | string |  |  | The master's header and footer switches (`p:hf`) as read from a .pptx, written back unchanged. |
 
+`WholeMaster.layouts[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `id` | integer |  | required |  |
+| `identity` | string |  |  |  |
+| `shapes` | array of [`WholeShape`](#wholeshape) |  | required |  |
+| `name` | string |  | required |  |
+| `kind` | one of `title`, `titleAndContent`, `sectionHeader`, `twoContent`, `comparison`, `titleOnly`, `blank`, `contentWithCaption`, `pictureWithCaption`, `titleAndVerticalText`, `verticalTitleAndText`, `custom` |  | required | The layout's type. |
+| `background` | [`Background`](#background) |  |  |  |
+| `showMasterShapes` | boolean |  | required | The master's shapes show on it. |
+| `preserve` | boolean |  | required | Kept in the file when no slide uses it. |
+| `userDrawn` | boolean |  | `false` | Drawn by a person rather than generated. |
+| `rawExt` | string |  |  | The layout's extension XML as read from a .pptx, written back unchanged. |
+| `tags` | [`Tags`](#tags) |  |  |  |
+| `hf` | string |  |  | The layout's header and footer switches (`p:hf`) as read from a .pptx, written back unchanged. |
+
 ### `WholeShape`
 
 A shape of a notes or handout master, written whole: its frame, kind and text beside the members a slide shape keeps in its `look`.
@@ -792,6 +901,27 @@ A shape of a notes or handout master, written whole: its frame, kind and text be
 | `table` | object: `cols`, `colIds`, `rows`, `style`, `firstRow`, `firstCol`, `lastRow`, `lastCol` and 2 more |  |  | A table. |
 | `chart` | [`office.Chart`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechart) |  |  |  |
 | `strokes` | array of [`office.InkStroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeinkstroke) |  |  | An ink layer's strokes. |
+
+`WholeShape.prompts` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `*` | string |  | required |  |
+
+`WholeShape.table` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `cols` | array of number |  | required | The column widths. |
+| `colIds` | array of string |  |  | The columns' persistent ids, in the order of `cols`. |
+| `rows` | array of object: `identity`, `height`, `cells` |  | required |  |
+| `style` | string |  | required | The table style: a built-in style name or a .pptx style id. |
+| `firstRow` | boolean |  | required |  |
+| `firstCol` | boolean |  | required |  |
+| `lastRow` | boolean |  | required |  |
+| `lastCol` | boolean |  | required |  |
+| `bandRow` | boolean |  | required |  |
+| `bandCol` | boolean |  | required |  |
 
 ## Shared types
 
