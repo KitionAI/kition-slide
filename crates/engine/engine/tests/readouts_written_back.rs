@@ -1,7 +1,8 @@
-//! What a read gives goes back unchanged: a shape's `frame` and `fill` as `slide.inspect` reads
-//! them, a drawing object as `drawing.describe` reads it, the formatting `format.state` reads and
-//! the colour scheme `theme.colors` reads, each written back with the command that takes the same
-//! value, leave the document as it was; and a value written reads back as written.
+//! What a read gives goes back unchanged: a shape's `frame` and `fill`, a table, a chart and a
+//! slide's transition as `slide.inspect` reads them, a drawing object as `drawing.describe` reads
+//! it, the formatting `format.state` reads and the colour scheme `theme.colors` reads, each written
+//! back with the commands that take the same values, leave the document as it was; and a value
+//! written reads back as written.
 use kition_slide_engine::Session;
 use serde_json::{Value, json};
 
@@ -102,4 +103,70 @@ fn the_colour_scheme_theme_colors_reads_is_written_back_unchanged() {
     let again = s.execute("theme.colors", &json!({"colors": before["colors"]})).unwrap();
     assert_eq!(again, before);
     assert_eq!(s.execute("file.inspect", &json!({})).unwrap(), inspected);
+}
+
+#[test]
+fn a_table_as_slide_inspect_reads_it_is_written_back_unchanged() {
+    let mut s = deck();
+    let frame = json!({"x": 60, "y": 120, "width": 480, "height": 120});
+    let data = json!([["Region", "Q1", "Q2"], ["North", "1.5", "2.25"]]);
+    let id = s.execute("table.insert", &json!({"rows": 2, "columns": 3, "frame": frame, "data": data})).unwrap()["id"].clone();
+    s.execute("table.columnWidth", &json!({"id": id, "column": 1, "width": 120.5})).unwrap();
+    s.execute("table.rowHeight", &json!({"id": id, "row": 0, "height": 40.25})).unwrap();
+    s.execute("table.style", &json!({"id": id, "style": "medium2Accent1"})).unwrap();
+    let before = shapes(&mut s);
+    let table = shape(&mut s, &id)["table"].clone();
+    assert_eq!((&table["rows"], &table["columns"], &table["cells"]), (&json!(2), &json!(3), &data), "{table}");
+    assert_eq!((&table["widths"][1], &table["heights"][0]), (&json!(120.5), &json!(40.25)), "values written read back as written: {table}");
+    s.execute("table.style", &json!({"id": id, "style": table["style"]})).unwrap();
+    for (column, width) in table["widths"].as_array().unwrap().iter().enumerate() {
+        s.execute("table.columnWidth", &json!({"id": id, "column": column, "width": width})).unwrap();
+    }
+    for (row, height) in table["heights"].as_array().unwrap().iter().enumerate() {
+        s.execute("table.rowHeight", &json!({"id": id, "row": row, "height": height})).unwrap();
+    }
+    for (row, cells) in table["cells"].as_array().unwrap().iter().enumerate() {
+        for (column, text) in cells.as_array().unwrap().iter().enumerate() {
+            s.execute("text.set", &json!({"id": id, "text": text, "cell": [row, column]})).unwrap();
+        }
+    }
+    assert_eq!(shapes(&mut s), before);
+}
+
+#[test]
+fn a_slides_transition_as_slide_inspect_reads_it_is_written_back_unchanged() {
+    let mut s = deck();
+    s.execute("transition.set", &json!({"kind": "push", "option": "left", "duration": 750})).unwrap();
+    s.execute("transition.timing", &json!({"advanceOnClick": false, "advanceAfter": 3000})).unwrap();
+    let slide = |s: &mut Session| s.execute("slide.inspect", &json!({"select": false})).unwrap();
+    let before = slide(&mut s);
+    let read = before["transition"].clone();
+    assert_eq!(
+        (&read["kind"], &read["option"], &read["duration"], &read["advanceOnClick"], &read["advanceAfter"]),
+        (&json!("push"), &json!("left"), &json!(750), &json!(false), &json!(3000)),
+        "values written read back as written: {read}"
+    );
+    s.execute("transition.set", &json!({"kind": read["kind"], "option": read["option"], "duration": read["duration"]})).unwrap();
+    s.execute("transition.timing", &json!({"advanceOnClick": read["advanceOnClick"], "advanceAfter": read["advanceAfter"]})).unwrap();
+    assert_eq!(slide(&mut s), before);
+}
+
+#[test]
+fn a_chart_as_slide_inspect_reads_it_is_written_back_unchanged() {
+    let mut s = deck();
+    let categories = json!(["Q1", "Q2", "Q3"]);
+    let series = json!([{"name": "Sales", "values": [1.5, 2.25, 3.0]}, {"name": "Costs", "values": [1.0, 1.75, 2.5]}]);
+    let id =
+        s.execute("chart.insert", &json!({"kind": "column", "categories": categories, "series": series, "title": "Revenue"})).unwrap()["id"].clone();
+    let before = shapes(&mut s);
+    let chart = shape(&mut s, &id)["chart"].clone();
+    assert_eq!(
+        (&chart["kind"], &chart["title"], &chart["categories"], &chart["series"]),
+        (&json!("column"), &json!("Revenue"), &categories, &series),
+        "values written read back as written: {chart}"
+    );
+    s.execute("chart.type", &json!({"id": id, "kind": chart["kind"]})).unwrap();
+    s.execute("chart.data", &json!({"id": id, "categories": chart["categories"], "series": chart["series"]})).unwrap();
+    s.execute("chart.options", &json!({"id": id, "title": chart["title"]})).unwrap();
+    assert_eq!(shapes(&mut s), before);
 }
