@@ -86,6 +86,7 @@ pub fn has_slide(s: &Session) -> std::result::Result<(), String> {
 }
 pub const NOTHING_SELECTED: &str = "nothing selected";
 pub const SELECT_TWO: &str = "select two or more objects";
+pub const SELECT_TEXT_OR_SHAPE: &str = "select text or a shape";
 pub fn has_selection(s: &Session) -> std::result::Result<(), String> {
     has_doc(s)?;
     if s.active().is_some_and(|d| !d.selection.shapes.is_empty()) { Ok(()) } else { Err(NOTHING_SELECTED.into()) }
@@ -101,11 +102,7 @@ pub fn has_text(s: &Session) -> std::result::Result<(), String> {
 /// Text editing or shapes with text selected (formatting commands apply to either).
 pub fn has_text_or_shapes(s: &Session) -> std::result::Result<(), String> {
     has_doc(s)?;
-    if s.active().is_some_and(|d| d.selection.text.is_some() || !d.selection.shapes.is_empty()) {
-        Ok(())
-    } else {
-        Err("select text or a shape".into())
-    }
+    if s.active().is_some_and(|d| d.selection.text.is_some() || !d.selection.shapes.is_empty()) { Ok(()) } else { Err(SELECT_TEXT_OR_SHAPE.into()) }
 }
 /// Whether the one the command runs for (the person, or an agent, E14a) has a step to undo.
 pub fn can_undo(s: &Session) -> std::result::Result<(), String> {
@@ -263,6 +260,15 @@ pub(crate) fn targets_for(s: &Session, p: &Value, cmd: &str) -> Result<Vec<Shape
                 .ok_or_else(|| bad(cmd, format!("no shape `{text}` where this edits (inspect the slide for its shapes' ids)")))
         })
         .collect()
+}
+
+/// The shape `id` names (a shape number or the id `drawing.insert` answers) where this edits, or
+/// `None` when `id` is left out; an `id` that names no shape there is an error.
+pub(crate) fn named_shape(s: &Session, p: &Value, cmd: &str) -> Result<Option<ShapeId>> {
+    if p.get("id").is_none_or(Value::is_null) {
+        return Ok(None);
+    }
+    Ok(targets_for(s, &serde_json::json!({ "id": p["id"] }), cmd)?.first().copied())
 }
 
 pub(crate) fn ok() -> Result<Value> {

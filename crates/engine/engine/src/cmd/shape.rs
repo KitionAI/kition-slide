@@ -112,7 +112,15 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!("shape.altText", "Alt Text", ["Shape Format", "Accessibility"], None, "{text, decorative?: bool, ids?}", has_selection, alt_text),
         cmd!("shape.visible", "Show/Hide", ["Selection Pane"], None, "{hidden?: bool (left out: toggles), ids?}", has_selection, visible),
         cmd!("shape.lock", "Lock", [], None, "{locked?: bool, ids?}", has_selection, lock),
-        cmd!("shape.setDefault", "Set as Default Shape", [], None, "{}", has_selection, set_default),
+        cmd!(
+            "shape.setDefault",
+            "Set as Default Shape",
+            [],
+            None,
+            "{id? (the shape whose look new shapes take; else the selected shape)}",
+            has_selection,
+            set_default
+        ),
         cmd!("image.crop", "Crop", ["Picture Format", "Size"], None, "{left?, top?, right?, bottom?: fraction 0..1, ids?}", has_selection, crop),
         cmd!(
             "image.adjust",
@@ -835,9 +843,15 @@ fn lock(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-fn set_default(s: &mut Session, _p: &Value) -> Result<Value> {
+fn set_default(s: &mut Session, p: &Value) -> Result<Value> {
+    let named = named_shape(s, p, "shape.setDefault")?;
     let st = s.doc()?;
-    let Some(sh) = st.selected_shapes().first().map(|x| (*x).clone()) else { return ok() };
+    // The shape `id` names, else the first selected shape.
+    let shape = match named {
+        Some(id) => st.shape(id),
+        None => st.selected_shapes().first().copied(),
+    };
+    let Some(sh) = shape.cloned() else { return ok() };
     // New shapes drawn in this session take this look (Set as Default Shape).
     s.default_look = Some(super::format::Painted {
         run: sh.text.as_ref().and_then(|t| t.paragraphs.first()).and_then(|p| p.runs.first()).map(|r| r.props.clone()),

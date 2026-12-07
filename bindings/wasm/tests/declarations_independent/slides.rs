@@ -298,12 +298,12 @@ pub(super) const ROWS: &[Row] = &[
         id: "slide.hideBackgroundGraphics",
         targets: None,
         objects: &[],
-        places: &[],
+        places: &["index"],
         reads: &["part"],
         position_independent: false,
         blind: true,
         paths: &[
-            "current SLIDE even master view; hide absent toggles its show_master_shapes; explicit hide overwrites inverse; write current slide flag",
+            "index zero-based slide else current SLIDE even master view; hide absent toggles its show_master_shapes; explicit hide overwrites inverse; write current slide flag",
         ],
     },
     Row {
@@ -399,13 +399,13 @@ pub(super) const ROWS: &[Row] = &[
         id: "master.insertPlaceholder",
         targets: None,
         objects: &[],
-        places: &[],
+        places: &["master", "layout"],
         reads: &["part"],
         position_independent: false,
         blind: false,
         paths: &[
             "Editor-state metadata pinned from the declaration after review: Part includes the edited view; helper selection reads and unsnapshotted session inputs are not separate Mode claims",
-            "requires layout view; rect absent reads slide size; next placeholder idx is max of selected layout's top-level ph.idx plus one; add new kind placeholder and select it; read layout placeholders/order and write shape list",
+            "layout (master else current master) zero-based else requires layout view; rect absent reads slide size; next placeholder idx is max of selected layout's top-level ph.idx plus one; add new kind placeholder and select it; read layout placeholders/order and write shape list",
         ],
     },
     Row {
@@ -556,11 +556,13 @@ pub(super) const ROWS: &[Row] = &[
         id: "transition.applyAll",
         targets: None,
         objects: &[],
-        places: &[],
+        places: &["index"],
         reads: &["part"],
         position_independent: false,
         blind: true,
-        paths: &["read CURRENT slide transition including absence; overwrite all slide transitions with clone; does not use selected slides"],
+        paths: &[
+            "index zero-based slide else CURRENT slide transition including absence; overwrite all slide transitions with clone; does not use selected slides",
+        ],
     },
     Row {
         // RIGHT: cmd/review.rs (add, read_anchor) resolves the anchor's shape and slide, else the current slide and selection.

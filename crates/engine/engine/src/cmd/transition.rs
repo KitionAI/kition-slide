@@ -38,7 +38,15 @@ pub fn specs() -> Vec<CommandSpec> {
             has_slide,
             timing
         ),
-        cmd!("transition.applyAll", "Apply To All", ["Transitions", "Timing"], None, "{}", has_slide, apply_all),
+        cmd!(
+            "transition.applyAll",
+            "Apply To All",
+            ["Transitions", "Timing"],
+            None,
+            "{index?: the slide whose transition is copied (from 0; else the current one)}",
+            has_slide,
+            apply_all
+        ),
         cmd!(query "transition.list", "Transition Gallery", [], None, "{} → [{id, label, category, duration, options}]", always, list),
     ]
 }
@@ -150,9 +158,14 @@ fn timing(s: &mut Session, p: &Value) -> Result<Value> {
     ok()
 }
 
-fn apply_all(s: &mut Session, _p: &Value) -> Result<Value> {
+fn apply_all(s: &mut Session, p: &Value) -> Result<Value> {
+    let index = usize_param(p, "index");
     s.edit(|doc, sel| {
-        let t = doc.slides.get(sel.slide).and_then(|x| x.transition.clone());
+        let count = doc.slides.len();
+        let at = index.unwrap_or(sel.slide);
+        let from =
+            doc.slides.get(at).ok_or_else(|| bad("transition.applyAll", format!("`index` is {at}: the presentation has {count} slides (from 0)")))?;
+        let t = from.transition.clone();
         for sl in &mut doc.slides {
             Arc::make_mut(sl).transition.clone_from(&t);
         }

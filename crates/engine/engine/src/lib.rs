@@ -644,7 +644,8 @@ impl Session {
 
     fn run_spec(&mut self, spec: &'static CommandSpec, id: &str, params: &Value) -> Result<Value> {
         if let Err(e) = (spec.enabled)(self) {
-            let named = (e == cmd::NOTHING_SELECTED || e == cmd::SELECT_TWO) && (params.get("ids").is_some() || params.get("id").is_some());
+            let named = (e == cmd::NOTHING_SELECTED || e == cmd::SELECT_TWO || e == cmd::SELECT_TEXT_OR_SHAPE)
+                && (params.get("ids").is_some() || params.get("id").is_some());
             if !named {
                 return Err(EngineError::Disabled(id.into(), with_remedy(e)));
             }
@@ -790,7 +791,7 @@ fn with_remedy(reason: String) -> String {
         "no text insertion point" => {
             " (to format whole shapes, pass their `ids` to the format command, or select them with edit.select {ids}; text.edit {id} puts the insertion point in a text box)"
         }
-        "select text or a shape" | cmd::NOTHING_SELECTED => " (pass the shapes' `ids` to the command, or select them first with edit.select {ids})",
+        cmd::SELECT_TEXT_OR_SHAPE | cmd::NOTHING_SELECTED => " (pass the shapes' `ids` to the command, or select them first with edit.select {ids})",
         _ => "",
     };
     format!("{reason}{hint}")

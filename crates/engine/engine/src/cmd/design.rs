@@ -35,7 +35,15 @@ pub fn specs() -> Vec<CommandSpec> {
             has_slide,
             background
         ),
-        cmd!("slide.hideBackgroundGraphics", "Hide Background Graphics", ["Format Background"], None, "{hide?: bool}", has_slide, hide_bg_graphics),
+        cmd!(
+            "slide.hideBackgroundGraphics",
+            "Hide Background Graphics",
+            ["Format Background"],
+            None,
+            "{hide?: bool (else it toggles), index?: slide (from 0; else the current one)}",
+            has_slide,
+            hide_bg_graphics
+        ),
         cmd!(
             "slide.size",
             "Slide Size",
@@ -64,7 +72,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Placeholder",
             ["Slide Master", "Master Layout"],
             None,
-            "{kind: content|text|picture|chart|table|media, frame?: {x: pt, y: pt, width: pt, height: pt}}",
+            "{kind?: content|text|picture|chart|table|media (default content), frame?: {x: pt, y: pt, width: pt, height: pt}, layout?: index (from 0; else the layout open in Slide Master view), master?: index (default the current master)}",
             has_doc,
             insert_placeholder
         ),
@@ -291,11 +299,14 @@ fn background(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn hide_bg_graphics(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "slide.hideBackgroundGraphics";
+    let index = usize_param(p, "index");
     s.edit(|doc, sel| {
-        if let Some(sl) = doc.slides.get_mut(sel.slide) {
-            let sl = Arc::make_mut(sl);
-            sl.show_master_shapes = !bool_param(p, "hide").unwrap_or(sl.show_master_shapes);
-        }
+        let count = doc.slides.len();
+        let at = index.unwrap_or(sel.slide);
+        let sl = doc.slides.get_mut(at).ok_or_else(|| bad(CMD, format!("`index` is {at}: the presentation has {count} slides (from 0)")))?;
+        let sl = Arc::make_mut(sl);
+        sl.show_master_shapes = !bool_param(p, "hide").unwrap_or(sl.show_master_shapes);
         Ok(())
     })?;
     ok()
@@ -620,32 +631,51 @@ fn delete_layout(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn insert_placeholder(s: &mut Session, p: &Value) -> Result<Value> {
-    let kind = match str_param(p, "kind").unwrap_or("content") {
-        "text" => PhType::Body,
-        "picture" => PhType::Picture,
-        "chart" => PhType::Chart,
-        "table" => PhType::Table,
-        "media" => PhType::Media,
-        _ => PhType::Obj,
+    const CMD: &str = "master.insertPlaceholder";
+    const KINDS: [&str; 6] = ["content", "text", "picture", "chart", "table", "media"];
+    let kind = match p.get("kind").filter(|v| !v.is_null()) {
+        None => PhType::Obj,
+        Some(v) => match v.as_str() {
+            Some("content") => PhType::Obj,
+            Some("text") => PhType::Body,
+            Some("picture") => PhType::Picture,
+            Some("chart") => PhType::Chart,
+            Some("table") => PhType::Table,
+            Some("media") => PhType::Media,
+            _ => return Err(bad(CMD, format!("`kind` is {v}: one of {}", KINDS.join(", ")))),
+        },
     };
-    if !matches!(s.doc()?.selection.target, Target::Layout { .. }) {
-        return Err(bad("master.insertPlaceholder", "select a layout in Slide Master view"));
+    // The layout: `layout` (with `master`) names it; without them, the layout open in Slide
+    // Master view.
+    let st = s.doc()?;
+    let viewed = match st.selection.target {
+        Target::Layout { master, layout } => Some((master, layout)),
+        _ => None,
+    };
+    let (mi, li) = match (usize_param(p, "master"), usize_param(p, "layout")) {
+        (master, Some(layout)) => (master.unwrap_or_else(|| master_index(&st.doc, &st.selection)), layout),
+        (Some(_), None) => return Err(bad(CMD, "`master` is given without `layout`: give the layout's index (from 0) too")),
+        (None, None) => viewed.ok_or_else(|| {
+            bad(CMD, "no layout named: give `layout` (an index from 0, with `master`), or open a layout in Slide Master view (view.slideMaster)")
+        })?,
+    };
+    let Some(target) = st.doc.masters.get(mi).map(|m| m.layouts.len()) else {
+        return Err(bad(CMD, format!("`master` is {mi}: the presentation has {} masters (from 0)", st.doc.masters.len())));
+    };
+    if li >= target {
+        return Err(bad(CMD, format!("`layout` is {li}: master {mi} has {target} layouts (from 0)")));
     }
-    let size = s.doc()?.doc.slide_size;
-    let rect = frame_param(p, "master.insertPlaceholder")?.unwrap_or(kition_slide_geom::Xfrm::new(
-        size.width * 0.25,
-        size.height * 0.3,
-        size.width * 0.5,
-        size.height * 0.4,
-    ));
-    let idx = s.doc()?.shapes().iter().filter_map(|x| x.ph.as_ref().map(|p| p.idx)).max().unwrap_or(0) + 1;
+    let size = st.doc.slide_size;
+    let rect =
+        frame_param(p, CMD)?.unwrap_or(kition_slide_geom::Xfrm::new(size.width * 0.25, size.height * 0.3, size.width * 0.5, size.height * 0.4));
+    let idx = st.doc.masters[mi].layouts[li].shapes.iter().filter_map(|x| x.ph.as_ref().map(|p| p.idx)).max().unwrap_or(0) + 1;
     let shape = Shape {
         xfrm: Some(rect),
         ph: Some(kition_slide_model::Placeholder { kind, idx, ..Default::default() }),
         text: Some(TextBody::default()),
         ..Default::default()
     };
-    let id = super::insert::add_shape(s, shape, true)?;
+    let id = super::insert::add_shape_on(s, shape, true, Some(Target::Layout { master: mi, layout: li }))?;
     Ok(json!({"id": id}))
 }
 

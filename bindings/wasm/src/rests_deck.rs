@@ -614,6 +614,10 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             }
         }
         "transition.applyAll" => {
+            // `index` names the slide whose transition is copied by place.
+            if let Some(slide) = index(params, "index").and_then(|at| deck.slides.get(at)) {
+                holds.placed(&slide_id(slide));
+            }
             for slide in deck.slides.iter() {
                 holds.read(&slide_id(slide), &["transition"]);
             }
@@ -740,10 +744,10 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
         }
         "slide.background" => background(state, params, &mut holds),
         "slide.hideBackgroundGraphics" => {
-            let at = on_slide(params).unwrap_or(state.selection.slide);
-            if let Some(slide) = deck.slides.get(at) {
+            let (at, placed) = slides_of(state, params, false);
+            for slide in at.iter().filter_map(|at| deck.slides.get(*at)) {
                 holds.read(&slide_id(slide), &["props.showMasterShapes"]);
-                if on_slide(params).is_some() {
+                if placed {
                     holds.placed(&slide_id(slide));
                 }
             }
@@ -795,7 +799,26 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             }
         }
         "master.insertPlaceholder" => {
-            let Target::Layout { master, layout } = state.selection.target else { return Ok(()) };
+            // `layout` (with `master`, else the current master) names the layout; without it, the
+            // layout Slide Master view edits.
+            let (master, layout) = match (index(params, "layout"), state.selection.target) {
+                (Some(layout), target) => {
+                    let master = match (index(params, "master"), target) {
+                        (Some(master), _) => master,
+                        (None, Target::Master { master } | Target::Layout { master, .. }) => master,
+                        (None, Target::Slides) => {
+                            let slide = deck.slides.get(state.selection.slide);
+                            if let Some(slide) = slide {
+                                holds.read(&slide_id(slide), &["layout"]);
+                            }
+                            master_of(deck, slide)
+                        }
+                    };
+                    (master, layout)
+                }
+                (None, Target::Layout { master, layout }) => (master, layout),
+                (None, _) => return Ok(()),
+            };
             let Some(layout) = deck.masters.get(master).and_then(|m| m.layouts.get(layout)) else { return Ok(()) };
             let Some(object) = layout_object(state, layout) else { return Ok(()) };
             // Its number comes from the largest placeholder index, its name from the count.

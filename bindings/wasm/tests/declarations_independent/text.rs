@@ -571,13 +571,13 @@ pub(super) const ROWS: &[Row] = &[
     ),
     row!(
         "format.painter",
-        None,
+        Some("id"),
         &[],
         &[],
         &["selection", "part"],
         false,
         [
-            "selected text: copy explicit run props at first range character and paragraph props; else first selected shape fill/line/effects/style/first run; no inherited resolution; writes session painter plus sticky flag, ignores ids/id"
+            "id names a shape: its fill/line/effects/style/first run; else selected text: copy explicit run props at first range character and paragraph props; else first selected shape fill/line/effects/style/first run; no inherited resolution; writes session painter plus sticky flag, ignores ids"
         ]
     ),
     row!(

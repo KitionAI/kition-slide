@@ -244,16 +244,16 @@ pub(super) const ROWS: &[Row] = &[
         ]
     ),
     row!(pinned
-        // RIGHT: cmd/shape.rs:739-749 reads selected_shapes in the edited part; no target parameter.
+        // RIGHT: cmd/shape.rs (set_default) reads the shape `id` names, else the first selected shape, in the edited part.
         "shape.setDefault",
-        None,
+        Some("id"),
         &[],
         &[],
         &["selection", "part"],
         true,
         &[
             "Editor-state metadata pinned from the declaration after review: Part includes the edited view; session defaults and helper reads remain documented in the paths",
-            "no target params; first selected shape on current edited part supplies first run props/fill/line/effects/style; writes session default_look only",
+            "id names the shape, else the first selected shape on current edited part; it supplies first run props/fill/line/effects/style; writes session default_look only",
         ]
     ),
     row!(

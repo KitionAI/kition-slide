@@ -180,7 +180,7 @@ pub fn describe(id: &str) -> &'static str {
         "shape.lock" => {
             "Locks shapes against moving and editing, or unlocks them. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
         }
-        "shape.setDefault" => "Makes the selected shape's formatting the default for new shapes.",
+        "shape.setDefault" => "Makes the formatting of shape `id` (else the selected shape) the default for new shapes drawn in this session.",
         "image.crop" => {
             "Crops pictures by fractions (0..1) of each edge. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
         }
@@ -317,7 +317,7 @@ pub fn describe(id: &str) -> &'static str {
         "format.wrap" => "Turns text wrapping inside the shape on or off for shapes in `ids` or the selection.",
         "format.margins" => "Sets the text box margins in points for shapes in `ids` or the selection.",
         "format.painter" => {
-            "Picks up the formatting of the selected text or shape for `format.painterApply` (`sticky` keeps it for several applies)."
+            "Picks up the formatting of shape `id` (else of the text being edited or the selected shape) for `format.painterApply` (`sticky` keeps it for several applies)."
         }
         "format.painterApply" => "Applies the formatting picked up by `format.painter` to the shapes in `ids` or the selection.",
         "format.state" => {
@@ -332,7 +332,9 @@ pub fn describe(id: &str) -> &'static str {
         "slide.background" => {
             "Sets the background of the current slide to a color, gradient, picture or style, or resets it to the layout's; with `all` it is applied to all (Apply to All): the slide masters and layouts take it and the slides drop their own, so slides added later have it too."
         }
-        "slide.hideBackgroundGraphics" => "Hides or shows the master's background graphics on the current slide.",
+        "slide.hideBackgroundGraphics" => {
+            "Hides or shows the master's background graphics on slide `index` (from 0, else the current slide); without `hide` it toggles."
+        }
         "slide.size" => "Sets the slide size by preset or width/height in points, scaling content to maximize or ensure fit.",
         "slide.headerFooter" => "Turns date, slide number and footer placeholders on or off (and sets their text) on the current or all slides.",
         "view.slideMaster" => "Opens slide master view on a master or layout, so edits apply to it.",
@@ -341,12 +343,12 @@ pub fn describe(id: &str) -> &'static str {
         "master.renameLayout" => "Renames a layout of a master.",
         "master.deleteLayout" => "Deletes a layout from a master; slides using it move to another layout.",
         "master.insertPlaceholder" => {
-            "Inserts a placeholder (content, text, picture, chart, table, media) on the layout being edited in slide master view."
+            "Inserts a placeholder (content, text, picture, chart, table, media) on layout `layout` of master `master` (from 0; `master` defaults to the current one), or without `layout` on the layout being edited in slide master view, and answers its id."
         }
         "transition.set" => "Sets the transition into slide `index` (from 0, else the current slide): none, morph, fade, push, wipe, …",
         "transition.options" => "Sets the transition's effect option (such as the direction) on slide `index` or the current slide.",
         "transition.timing" => "Sets transition duration, advance on click and automatic advance after a time on slide `index` or the current slide.",
-        "transition.applyAll" => "Applies the current slide's transition and timing to every slide.",
+        "transition.applyAll" => "Applies the transition and timing of slide `index` (from 0, else the current slide) to every slide.",
         "transition.list" => "Lists the transitions `transition.set` takes, with category, default duration and effect options.",
         "animation.set" => {
             "Replaces the animations of shapes in `ids` or the selection with one effect (see `animation.list`); a `customPath` motion path goes through `points` ([[dx, dy]] in points from the shape's place), straight or `smooth`, open or `closed`."
@@ -703,6 +705,8 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("master.renameLayout", "master") => r#"{"type":"integer","description":"master (from 0)"}"#,
         ("master.deleteLayout", "layout") => r#"{"type":"integer","description":"layout (from 0)"}"#,
         ("master.deleteLayout", "master") => r#"{"type":"integer","description":"master (from 0)"}"#,
+        ("master.insertPlaceholder", "layout") => r#"{"type":"integer","description":"layout (from 0); else the layout open in slide master view"}"#,
+        ("master.insertPlaceholder", "master") => r#"{"type":"integer","description":"master (from 0); else the current master"}"#,
         ("master.insertPlaceholder", "kind") => {
             r#"{"type":"string","description":"placeholder kind","enum":["content","text","picture","chart","table","media"]}"#
         }

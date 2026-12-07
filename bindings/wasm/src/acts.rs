@@ -376,8 +376,19 @@ pub fn moves_the_editor(id: &str) -> bool {
 /// it goes into, not any animation's content).
 pub fn places(id: &str) -> &'static [&'static str] {
     match id {
-        "slide.duplicate" | "slide.delete" | "slide.hide" | "slide.layout" | "slide.reset" | "slide.notes" | "slide.rename" | "transition.set"
-        | "transition.options" | "transition.timing" | "animation.clear" => &["index"],
+        "slide.duplicate"
+        | "slide.delete"
+        | "slide.hide"
+        | "slide.layout"
+        | "slide.reset"
+        | "slide.notes"
+        | "slide.rename"
+        | "transition.set"
+        | "transition.options"
+        | "transition.timing"
+        | "transition.applyAll"
+        | "slide.hideBackgroundGraphics"
+        | "animation.clear" => &["index"],
         "slide.move" => &["from", "to"],
         "slide.new" => &["at"],
         "section.add" => &["at"],
@@ -386,7 +397,7 @@ pub fn places(id: &str) -> &'static [&'static str] {
         "section.move" => &["index", "to"],
         "section.rename" | "section.remove" => &["index"],
         "slide.background" => &["index"],
-        "master.renameLayout" | "master.deleteLayout" => &["master", "layout"],
+        "master.renameLayout" | "master.deleteLayout" | "master.insertPlaceholder" => &["master", "layout"],
         "show.customShow" => &["slides"],
         "link.insert" => &["slide"],
         "drawing.erase" => &["path", "y"],

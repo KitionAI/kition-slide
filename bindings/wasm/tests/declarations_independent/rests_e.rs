@@ -247,6 +247,7 @@ pub const ROWS: &[Rest] = &[
     r("slide.hideBackgroundGraphics", r##"{"hide": true}"##, "part", &[("$S2", "props.showMasterShapes", "-")]),
     r("slide.hideBackgroundGraphics", r##"{}"##, "part", &[("$S2", "props.showMasterShapes", "-")]),
     r("slide.hideBackgroundGraphics", r##"{"hide": true, "onSlide": 3}"##, "", &[("$S3", "props.showMasterShapes", "*")]),
+    r("slide.hideBackgroundGraphics", r##"{"hide": true, "index": 2}"##, "", &[("$S3", "props.showMasterShapes", "*")]),
     // slide.size: replaces props.slideSize from the old size: every master and layout shape's frame stretched; every slide's
     //   top-level shapes' frames and run sizes scaled by the mode (placeholders without a frame keep inheriting it); the connector is
     //   re-routed from its scaled ends; the changed layout frames refit the shrink-to-fit placeholders.
@@ -616,6 +617,21 @@ pub const ROWS: &[Rest] = &[
             ("$Layout:Title and Content/Slide Number Placeholder", "ph", "-"),
         ],
     ),
+    // master.insertPlaceholder with `layout` (and `master`, else the current slide's master): that layout, whatever the view.
+    r(
+        "master.insertPlaceholder",
+        r##"{"kind": "picture", "master": 0, "layout": 2}"##,
+        "",
+        &[
+            ("$Layout:Section Header", "~shapeCount", "-"),
+            ("root", "props.slideSize", "-"),
+            ("$Layout:Section Header/Title 1", "ph", "-"),
+            ("$Layout:Section Header/Text Placeholder 2", "ph", "-"),
+            ("$Layout:Section Header/Date Placeholder", "ph", "-"),
+            ("$Layout:Section Header/Footer Placeholder", "ph", "-"),
+            ("$Layout:Section Header/Slide Number Placeholder", "ph", "-"),
+        ],
+    ),
     // transition.set: `index`, else the selected slides, else the current slide; edits each one's transition from its current value
     //   (kind, option, duration replaced; advance kept).
     r("transition.set", r##"{"kind": "push"}"##, "part,selection", &[("$S2", "transition", "-")]),
@@ -649,6 +665,13 @@ pub const ROWS: &[Rest] = &[
         "part",
         &[("$S1", "transition", "-"), ("$S2", "transition", "-"), ("$S3", "transition", "-"), ("root", "~slideOrder", "-")],
     )),
+    // transition.applyAll with `index`: that slide's transition, named by place, copied over every slide's.
+    r(
+        "transition.applyAll",
+        r##"{"index": 0}"##,
+        "",
+        &[("$S1", "transition", "*"), ("$S2", "transition", "-"), ("$S3", "transition", "-"), ("root", "~slideOrder", "-")],
+    ),
     // animation.set: `ids`/`id` (on the current slide; a tool id makes its slide current), else the selection; each target's animations
     //   are replaced by one (its first keeps its place and start), others appended; customPath reads the slide size.
     r("animation.set", r##"{"effect": "zoom", "ids": ["$Rect"]}"##, "", &[("$Rect", "-", "-"), ("$S2", "animations.0", "-")]),

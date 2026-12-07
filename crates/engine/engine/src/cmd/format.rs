@@ -181,7 +181,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_text_or_shapes,
             margins
         ),
-        cmd!(noundo "format.painter", "Format Painter", ["Home", "Clipboard"], Some("Cmd+Shift+C"), "{sticky?: bool}", has_text_or_shapes, painter_pick),
+        cmd!(noundo "format.painter", "Format Painter", ["Home", "Clipboard"], Some("Cmd+Shift+C"), "{sticky?: bool, id? (the shape whose look is picked up; else the text being edited or the selected shape)}", has_text_or_shapes, painter_pick),
         cmd!("format.painterApply", "Paste Formatting", [], Some("Cmd+Shift+V"), "{ids?}", has_text_or_shapes, painter_apply),
         cmd!(query "format.state", "Formatting State", [], None, "{} → the effective formatting at the selection (fontFamily, fontSize, bold, …)", has_doc, state),
     ]
@@ -695,15 +695,21 @@ pub struct Painted {
 }
 
 fn painter_pick(s: &mut Session, p: &Value) -> Result<Value> {
+    let named = named_shape(s, p, "format.painter")?;
     let st = s.doc()?;
     let mut painted = Painted::default();
-    if let Some(t) = &st.selection.text {
+    // A shape `id` names gives its look; else the text being edited, else the first selected shape.
+    let shape = match named {
+        Some(id) => st.shape(id),
+        None => st.selected_shapes().first().copied(),
+    };
+    if let (None, Some(t)) = (named, &st.selection.text) {
         if let Some(b) = super::text::body_of(st, t) {
             let a = t.ordered().0;
             painted.run = Some(ed::props_at(b, (a.0, a.1 + 1)));
             painted.para = b.paragraphs.get(a.0).map(|x| x.props.clone());
         }
-    } else if let Some(sh) = st.selected_shapes().first() {
+    } else if let Some(sh) = shape {
         painted.fill = sh.fill.clone();
         painted.line = sh.line.clone();
         painted.effects = sh.effects.clone();

@@ -144,8 +144,20 @@ fn default_rect(s: &Session, w: f64, h: f64) -> Xfrm {
     Xfrm::new((size.width - w) / 2.0, (size.height - h) / 2.0, w, h)
 }
 
-pub(crate) fn add_shape(s: &mut Session, mut shape: Shape, select: bool) -> Result<ShapeId> {
-    s.edit(|doc, sel| {
+pub(crate) fn add_shape(s: &mut Session, shape: Shape, select: bool) -> Result<ShapeId> {
+    add_shape_on(s, shape, select, None)
+}
+
+/// [`add_shape`] on the part `on` names (a layout, a master or the slides; else the part being
+/// edited). It is selected when `select` is set and `on` is the part being edited.
+pub(crate) fn add_shape_on(s: &mut Session, mut shape: Shape, select: bool, on: Option<crate::Target>) -> Result<ShapeId> {
+    s.edit(|doc, edited| {
+        let mut part = edited.clone();
+        if let Some(target) = on {
+            part.target = target;
+        }
+        let select = select && part.target == edited.target;
+        let sel = &part;
         shape.id = ShapeId(doc.alloc_id());
         if shape.name.is_empty() {
             let base = match &shape.kind {
@@ -169,8 +181,8 @@ pub(crate) fn add_shape(s: &mut Session, mut shape: Shape, select: bool) -> Resu
         let list = crate::shapes_mut(doc, sel).ok_or_else(|| bad("insert", "no slide"))?;
         list.push(shape);
         if select {
-            sel.shapes = vec![id];
-            sel.text = None;
+            edited.shapes = vec![id];
+            edited.text = None;
         }
         Ok(id)
     })
