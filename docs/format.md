@@ -537,22 +537,22 @@ tool id `shape:` + `key`.
 | `children` | list | `Shape` |  |
 | `click` | json | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) | optional, What a click on the shape does in a slide show. |
 | `clip` | json | [`MediaClip`](#mediaclip) | optional |
-| `decorative` | json | boolean | optional, Decorative: it needs no alternative text. |
-| `descr` | json | string | optional, Its alternative text. |
+| `decorative` | json | boolean | optional, Decorative: it needs no alternative text. Left out: false. |
+| `descr` | json | string | optional, Its alternative text. Left out: none. |
 | `diagram` | json | [`SmartGraphic`](#smartgraphic) | optional |
 | `effects` | json | [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects) | optional, Left out: inherited. |
 | `end` | json | [`Connection`](#connection) | optional, Where a connector ends. |
 | `fill` | json | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) | optional, Left out: inherited. |
 | `frame` | json | [`office.Xfrm`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officexfrm); members `x`, `y`, `width`, `height` | optional |
 | `geometry` | json | [`office.Geom`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom) | Its outline. |
-| `hidden` | json | boolean | optional |
+| `hidden` | json | boolean | optional, Hidden in a slide show. Left out: false. |
 | `hover` | json | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) | optional, What hovering over the shape does in a slide show. |
 | `identity` | string |  | optional, read-only |
 | `inkStrokes` | map | entries `*` | optional |
 | `key` | string |  | optional, read-only |
 | `kind` | enum | one of `shape`, `textBox`, `picture`, `group`, `connector`, `table`, `chart`, `media`, `ink`, `opaque` | optional |
 | `label` | json | string | optional, What an opaque object is, as the editor names it. |
-| `locked` | json | boolean | optional |
+| `locked` | json | boolean | optional, Locked against selection and edits. Left out: false. |
 | `media` | ref | `Media` | optional |
 | `name` | string |  |  |
 | `ph` | json | [`Placeholder`](#placeholder) | optional |
@@ -568,8 +568,8 @@ tool id `shape:` + `key`.
 | `table` | ref | `Table` | optional, owns |
 | `tags` | json | [`Tags`](#tags) | optional |
 | `text` | ref | `TextBody` | optional, owns |
-| `textBox` | json | boolean | optional, Read as a text box though it is not a plain shape. |
-| `title` | json | string | optional, Its alternative text's title. |
+| `textBox` | json | boolean | optional, Read as a text box though it is not a plain shape. Left out: false. |
+| `title` | json | string | optional, Its alternative text's title. Left out: none. |
 | `xml` | json | string | optional, An object Kition does not model, its XML as read. |
 
 `Shape.address` members:
