@@ -27,6 +27,15 @@ impl Held {
         }
     }
 
+    /// Whether `self` and `other` watch the same bytes.
+    fn same(&self, other: &Held) -> bool {
+        match (self, other) {
+            (Self::Blob(a), Self::Blob(b)) => a.ptr_eq(b),
+            (Self::Media(a), Self::Media(b)) => a.ptr_eq(b),
+            _ => false,
+        }
+    }
+
     fn get(&self) -> Option<Arc<[u8]>> {
         match self {
             Self::Blob(bytes) => bytes.upgrade(),
@@ -38,19 +47,24 @@ impl Held {
 /// The asset bytes some session or slide file of this process holds, by hash, as long as one
 /// does: a replica opened in the same process (a premise plan's copy, a replica opened beside its
 /// file, a `.kslide` reopened) finds them here before the editor hands them over, as it would in
-/// the host's store.
-fn held() -> &'static Mutex<HashMap<String, Held>> {
-    static HELD: OnceLock<Mutex<HashMap<String, Held>>> = OnceLock::new();
+/// the host's store. Every holder of a hash is noted: two sessions or files may hold the same
+/// bytes, and the bytes stay found while either does.
+fn held() -> &'static Mutex<HashMap<String, Vec<Held>>> {
+    static HELD: OnceLock<Mutex<HashMap<String, Vec<Held>>>> = OnceLock::new();
     HELD.get_or_init(Default::default)
 }
 
 fn note(hash: &str, bytes: impl FnOnce() -> Held) {
     let Ok(mut held) = held().lock() else { return };
-    if held.get(hash).is_some_and(Held::alive) {
-        return;
+    held.retain(|_, holders| {
+        holders.retain(Held::alive);
+        !holders.is_empty()
+    });
+    let bytes = bytes();
+    let holders = held.entry(hash.to_owned()).or_default();
+    if !holders.iter().any(|holder| holder.same(&bytes)) {
+        holders.push(bytes);
     }
-    held.retain(|_, bytes| bytes.alive());
-    held.insert(hash.to_owned(), bytes());
 }
 
 /// Notes the bytes `blobs` holds as held by this process (while some session keeps them).
@@ -71,7 +85,7 @@ pub fn remember_media(slide_file: &kition_slide_model::SlideFile) {
 /// The bytes of the asset `hash`, when some session or slide file of this process still holds
 /// them.
 pub(crate) fn recall(hash: &str) -> Option<Arc<[u8]>> {
-    held().lock().ok()?.get(hash)?.get()
+    held().lock().ok()?.get(hash)?.iter().find_map(Held::get)
 }
 
 /// The asset reference and its address helpers are kition-kdm's (`KitModel` M30): one form in
@@ -90,5 +104,23 @@ mod tests {
         assert_eq!(asset_hash_of("kition-asset:abc"), None);
         assert_eq!(asset_hash_of(&format!("kition-asset:{}", HASH.to_uppercase())), None);
         assert_eq!(asset_hash_of(HASH), None, "a bare hash is not a reference");
+    }
+
+    /// Two slide files holding the same bytes: when the first is dropped, the second's are still
+    /// found (only the first holder used to be noted, and the bytes were lost with it).
+    #[test]
+    fn bytes_are_found_while_any_holder_keeps_them() {
+        let bytes = b"bytes_are_found_while_any_holder_keeps_them".to_vec();
+        let hash = kition_kit::session::sha256_hex(&bytes);
+        let mut first = kition_slide_model::SlideFile::default();
+        first.add_media("a.png", "image/png", bytes.clone());
+        remember_media(&first);
+        let mut second = kition_slide_model::SlideFile::default();
+        second.add_media("b.png", "image/png", bytes.clone());
+        remember_media(&second);
+        drop(first);
+        assert_eq!(recall(&hash).as_deref(), Some(bytes.as_slice()));
+        drop(second);
+        assert_eq!(recall(&hash), None);
     }
 }
