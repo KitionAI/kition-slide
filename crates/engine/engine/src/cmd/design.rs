@@ -344,7 +344,7 @@ fn slide_size(s: &mut Session, p: &Value) -> Result<Value> {
         doc.slide_size = size;
         Ok(())
     })?;
-    Ok(json!({"w": size.width, "h": size.height}))
+    Ok(json!({"width": size.width, "height": size.height}))
 }
 
 fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
@@ -615,8 +615,12 @@ fn insert_placeholder(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad("master.insertPlaceholder", "select a layout in Slide Master view"));
     }
     let size = s.doc()?.doc.slide_size;
-    let rect =
-        frame_param(p, "master.insertPlaceholder")?.unwrap_or(kition_slide_geom::Xfrm::new(size.width * 0.25, size.height * 0.3, size.width * 0.5, size.height * 0.4));
+    let rect = frame_param(p, "master.insertPlaceholder")?.unwrap_or(kition_slide_geom::Xfrm::new(
+        size.width * 0.25,
+        size.height * 0.3,
+        size.width * 0.5,
+        size.height * 0.4,
+    ));
     let idx = s.doc()?.shapes().iter().filter_map(|x| x.ph.as_ref().map(|p| p.idx)).max().unwrap_or(0) + 1;
     let shape = Shape {
         xfrm: Some(rect),

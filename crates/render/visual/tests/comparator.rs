@@ -38,7 +38,7 @@ fn slide_file(spec: &Spec) -> SlideFile {
         });
     }
     let mut text = TextBody::plain(spec.words);
-    text.paragraphs[0].runs[0].props.size = Some(40.0);
+    text.paragraphs[0].runs[0].props.font_size = Some(40.0);
     shapes.push(Shape { id: ShapeId(11), xfrm: Some(Xfrm::new(80.0, 60.0, 800.0, 120.0)), text_box: true, text: Some(text), ..Default::default() });
     let mut p = SlideFile::default();
     Arc::make_mut(&mut p.slides[0]).shapes = shapes;

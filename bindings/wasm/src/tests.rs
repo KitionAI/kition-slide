@@ -304,7 +304,9 @@ fn eviction_drops_the_least_recently_drawn_and_never_the_frame_being_drawn() {
 fn on_slide_names_the_slide_the_ids_are_on() {
     let mut doc = SlideDocument::create("Deck.kslide", 960, 540).unwrap();
     doc.execute("slide.new", json!({})).unwrap();
-    let id = doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 80, "height": 80} })).unwrap()["id"].as_u64().unwrap();
+    let id = doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 80, "height": 80} })).unwrap()["id"]
+        .as_u64()
+        .unwrap();
     doc.execute("slide.go", json!({ "index": 0 })).unwrap();
     assert!(doc.execute("edit.delete", json!({ "ids": [id] })).is_err(), "slide 1 has no such shape");
     let error = doc.execute("edit.delete", json!({ "ids": [id], "onSlide": 9 })).unwrap_err();
@@ -449,7 +451,9 @@ fn the_caret_lines_up_with_the_text_at_every_vertical_anchor() {
 fn a_right_click_chooses_the_menu_in_the_engine_and_opens_it_where_it_was_pressed() {
     let mut doc = SlideDocument::create("Menu.kslide", 960, 540).unwrap();
     doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
-    let id = doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 200, "height": 100} })).unwrap()["id"].as_u64().unwrap();
+    let id = doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 200, "height": 100} })).unwrap()["id"]
+        .as_u64()
+        .unwrap();
     doc.execute("edit.deselectAll", json!({})).unwrap();
     // The slides stacked: the second one's area, below the first.
     let area = doc.area(1);
@@ -475,7 +479,9 @@ fn the_floating_toolbar_follows_the_selection() {
     let mut doc = SlideDocument::create("Bar.kslide", 960, 540).unwrap();
     doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
     let area = doc.area(1);
-    let a = doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 200, "height": 100}, "text": "Hello world" })).unwrap()["id"]
+    let a = doc
+        .execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 200, "height": 100}, "text": "Hello world" }))
+        .unwrap()["id"]
         .as_u64()
         .unwrap();
     assert_eq!(doc.floating_bar(), None, "one object has no bar beside it");
@@ -488,7 +494,9 @@ fn the_floating_toolbar_follows_the_selection() {
     assert!(b[0] < b[2] && b[1] < b[3], "{bar}");
     assert!(b[0] >= area.x + 100.0 && b[2] <= area.x + 300.0 && b[1] >= area.y + 100.0 && b[3] <= area.y + 200.0, "inside the shape: {bar}");
     doc.execute("edit.deselectAll", json!({})).unwrap();
-    let c = doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 400, "y": 300, "width": 100, "height": 50} })).unwrap()["id"].as_u64().unwrap();
+    let c = doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 400, "y": 300, "width": 100, "height": 50} })).unwrap()["id"]
+        .as_u64()
+        .unwrap();
     doc.execute("edit.select", json!({ "ids": [a, c] })).unwrap();
     let bar = doc.floating_bar().unwrap();
     assert_eq!(bar["kind"], "objects", "{bar}");

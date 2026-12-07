@@ -101,7 +101,7 @@ fn picture_marker_keeps_its_image_after_roundtrip() {
         assert_eq!(points.len(), 2);
         assert_eq!(points[0].index, 0);
         assert_eq!(points[0].marker_size, Some(12.0));
-        let line = points[0].marker_line.as_ref().expect("point marker outline");
+        let line = points[0].marker_stroke.as_ref().expect("point marker outline");
         assert_eq!(line.width, Some(2.0));
         assert_eq!(
             line.dash,
@@ -147,7 +147,7 @@ fn changing_only_marker_picture_properties_is_not_lost_to_raw_reuse() {
             let fill = marker_fill_mut(&mut doc, point);
             match property {
                 0 => fill.crop = [0.1, 0.2, 0.3, 0.0],
-                1 => fill.adjust.alpha = 0.37,
+                1 => fill.adjust.opacity = 0.37,
                 2 => {
                     fill.mode = PictureMode::Tile {
                         tx: 2.0,

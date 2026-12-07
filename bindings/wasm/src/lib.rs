@@ -1136,7 +1136,7 @@ impl SlideDocument {
             framed.push(group.id);
             let x = slide_xfrm_of(&st.doc, &st.selection, group);
             out.push(ToolOverlay::Path {
-                d: self.quad(&x, [(0.0, 0.0), (x.w, 0.0), (x.w, x.h), (0.0, x.h)]),
+                d: self.quad(&x, [(0.0, 0.0), (x.width, 0.0), (x.width, x.height), (0.0, x.height)]),
                 color: GROUP_FRAME,
                 width: 1.0,
                 dashed: true,
@@ -1149,14 +1149,14 @@ impl SlideDocument {
             let a = x.affine();
             let handle = if sh.locked { LOCKED_HANDLE } else { HANDLE };
             if sh.is_line() {
-                for end in [Point::new(0.0, 0.0), Point::new(x.w, x.h)] {
+                for end in [Point::new(0.0, 0.0), Point::new(x.width, x.height)] {
                     out.push(anchor(self.to_canvas(a * end), handle, 9.0));
                 }
                 continue;
             }
             let editing_this = editing.as_ref().is_some_and(|e| e.shape == *id && !e.notes);
             out.push(ToolOverlay::Path {
-                d: self.quad(&x, [(0.0, 0.0), (x.w, 0.0), (x.w, x.h), (0.0, x.h)]),
+                d: self.quad(&x, [(0.0, 0.0), (x.width, 0.0), (x.width, x.height), (0.0, x.height)]),
                 color: ACCENT,
                 width: 1.0,
                 dashed: editing_this,
@@ -1182,7 +1182,7 @@ impl SlideDocument {
                 }
                 let own = xfrm_of(&st.doc, &st.selection, sh);
                 let space = shape_affine(st, sh);
-                for adjust in &kition_slide_render::shape_geometry(sh, own.w, own.h).handles {
+                for adjust in &kition_slide_render::shape_geometry(sh, own.width, own.height).handles {
                     out.push(anchor(self.to_canvas(space * adjust.pos), ADJUST, 9.0));
                 }
             }
@@ -1254,10 +1254,10 @@ impl SlideDocument {
             let line_like = matches!(&tool.kind, ToolKind::Shape { preset } if kition_slide_geom::preset::is_line_like(preset));
             if line_like {
                 let a = preview.affine();
-                let ((ax, ay), (bx, by)) = (self.to_canvas(a * Point::new(0.0, 0.0)), self.to_canvas(a * Point::new(preview.w, preview.h)));
+                let ((ax, ay), (bx, by)) = (self.to_canvas(a * Point::new(0.0, 0.0)), self.to_canvas(a * Point::new(preview.width, preview.height)));
                 out.push(ToolOverlay::Line { ax, ay, bx, by, color: ACCENT, dashed: false });
             } else {
-                let d = self.quad(&preview, [(0.0, 0.0), (preview.w, 0.0), (preview.w, preview.h), (0.0, preview.h)]);
+                let d = self.quad(&preview, [(0.0, 0.0), (preview.width, 0.0), (preview.width, preview.height), (0.0, preview.height)]);
                 out.push(ToolOverlay::Path { d, color: ACCENT, width: 1.5, dashed: true });
             }
         }
@@ -1299,7 +1299,7 @@ impl SlideDocument {
         let rect = ts
             .cell
             .and_then(|cell| cmd::table::cell_rect(st, ts.shape, cell))
-            .unwrap_or_else(|| kition_slide_render::shape_geometry(sh, x.w, x.h).text_rect);
+            .unwrap_or_else(|| kition_slide_render::shape_geometry(sh, x.width, x.height).text_rect);
         let m = kition_slide_render::text_transform(shape_affine(st, sh), rect, layout.rotation);
         Some((layout, m))
     }
@@ -1436,7 +1436,7 @@ impl SlideDocument {
         for shape in st.selected_shapes() {
             let x = slide_xfrm_of(&st.doc, &st.selection, shape);
             let a = x.affine();
-            for corner in [Point::new(0.0, 0.0), Point::new(x.w, 0.0), Point::new(0.0, x.h), Point::new(x.w, x.h)] {
+            for corner in [Point::new(0.0, 0.0), Point::new(x.width, 0.0), Point::new(0.0, x.height), Point::new(x.width, x.height)] {
                 let q = a * corner;
                 if !(q.x.is_finite() && q.y.is_finite()) {
                     continue;

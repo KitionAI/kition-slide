@@ -127,7 +127,7 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
             }
             let Some(ctx) = &ctx else { return };
             let x = shape.xfrm.unwrap_or_else(|| resolve::xfrm(ctx, shape));
-            if x.w > 0.0 && x.h > 0.0 && (x.x + x.w <= 0.0 || x.y + x.h <= 0.0 || x.x >= slide_w || x.y >= slide_h) {
+            if x.width > 0.0 && x.height > 0.0 && (x.x + x.width <= 0.0 || x.y + x.height <= 0.0 || x.x >= slide_w || x.y >= slide_h) {
                 found.push(
                     Diagnostic::new(
                         "slide.off-slide",
@@ -140,8 +140,8 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
                         Some(json!({
                             "ids": [shape.id.0],
                             "onSlide": number,
-                            "x": x.x.clamp(0.0, (slide_w - x.w).max(0.0)),
-                            "y": x.y.clamp(0.0, (slide_h - x.h).max(0.0)),
+                            "x": x.x.clamp(0.0, (slide_w - x.width).max(0.0)),
+                            "y": x.y.clamp(0.0, (slide_h - x.height).max(0.0)),
                         })),
                     ),
                 );
@@ -230,13 +230,13 @@ fn region_checks(ctx: &Ctx, shape: &Shape, x: kition_slide_geom::Xfrm, number: u
     let size = ctx.pres.slide_size;
     let card = matches!(shape.kind, ShapeKind::Shape)
         && matches!(resolve::fill(ctx, shape).0, Some(Fill::Solid(_)))
-        && x.w >= size.width * 0.12
-        && x.h >= size.height * 0.12;
-    let footer = x.y > size.height * 0.78 && x.h < size.height * 0.16;
+        && x.width >= size.width * 0.12
+        && x.height >= size.height * 0.12;
+    let footer = x.y > size.height * 0.78 && x.height < size.height * 0.16;
     if !card && !footer {
         return;
     }
-    let rect = kition_slide_render::shape_geometry(shape, x.w, x.h).text_rect;
+    let rect = kition_slide_render::shape_geometry(shape, x.width, x.height).text_rect;
     let layout = kition_slide_text::layout(
         ctx,
         shape,
@@ -247,9 +247,9 @@ fn region_checks(ctx: &Ctx, shape: &Shape, x: kition_slide_geom::Xfrm, number: u
     let mut report =
         |code, msg: &str| found.push(Diagnostic::new(code, Severity::Info, format!("Slide {number}, {}. {msg}", shape.name)).on(target.clone()));
     let occupied: f64 = layout.lines.iter().filter(|line| line.end > line.start).map(|line| line.bottom - line.top).sum();
-    if card && occupied < 0.4 * x.h {
+    if card && occupied < 0.4 * x.height {
         report("slide.card-empty-fill", "This card is mostly empty: add a detail line or use fewer, larger items.");
-    } else if card && x.h - last.bottom > 0.43 * x.h && x.h - last.bottom > size.height * 0.08 {
+    } else if card && x.height - last.bottom > 0.43 * x.height && x.height - last.bottom > size.height * 0.08 {
         report("slide.card-empty-fill", "Fit this card to its text or reduce the row height.");
     }
     if card && layout.lines.iter().filter(|l| l.alignment == Some(Align::Center)).count() >= 2 {
@@ -279,9 +279,9 @@ fn body_use(ctx: &Ctx, shapes: &[Shape], number: u32) -> Option<Diagnostic> {
     for shape in shapes.iter().filter(|s| !s.hidden) {
         let x = resolve::xfrm(ctx, shape);
         let top = x.y.max(0.);
-        let bottom = (x.y + x.h).min(h);
-        let width = (x.x + x.w).min(w) - x.x.max(0.);
-        if width <= 0. || x.y >= h || x.y + x.h <= 0. || (width >= 0.95 * w && bottom - top >= 0.95 * h) {
+        let bottom = (x.y + x.height).min(h);
+        let width = (x.x + x.width).min(w) - x.x.max(0.);
+        if width <= 0. || x.y >= h || x.y + x.height <= 0. || (width >= 0.95 * w && bottom - top >= 0.95 * h) {
             continue;
         }
         let ph = shape.ph_type();
@@ -390,10 +390,10 @@ fn repeated_layout(pres: &SlideFile, found: &mut Vec<Diagnostic>) {
         for shape in slide.shapes.iter().filter(|s| !s.hidden && !s.ph_type().is_some_and(|ph| ph.is_footer_kind())) {
             let x = resolve::xfrm(&ctx, shape);
             let (w, h) = (pres.slide_size.width.max(1.), pres.slide_size.height.max(1.));
-            if x.w <= 0. || x.h <= 0. || x.y > h * 0.88 || (x.w >= w * 0.95 && x.h >= h * 0.95) {
+            if x.width <= 0. || x.height <= 0. || x.y > h * 0.88 || (x.width >= w * 0.95 && x.height >= h * 0.95) {
                 continue;
             }
-            let grid = [x.x / w, x.y / h, x.w / w, x.h / h].map(|r| (r * 12.).round() as i32);
+            let grid = [x.x / w, x.y / h, x.width / w, x.height / h].map(|r| (r * 12.).round() as i32);
             footprint.push((shape.kind_name(), grid));
         }
         if footprint.is_empty() {
@@ -526,7 +526,7 @@ fn overflows(ctx: &Ctx, shape: &Shape, x: kition_slide_geom::Xfrm) -> bool {
     if resolve::body(ctx, shape).autofit == Some(Autofit::Resize) {
         return false;
     }
-    let geo = kition_slide_render::shape_geometry(shape, x.w, x.h);
+    let geo = kition_slide_render::shape_geometry(shape, x.width, x.height);
     let opts = kition_slide_text::Opts {
         rect: geo.text_rect,
         fields: &kition_slide_text::NoFields,
@@ -565,7 +565,7 @@ fn requested_fonts(pres: &SlideFile) -> BTreeSet<String> {
     for slide in &pres.slides {
         kition_slide_model::walk(&slide.shapes, &mut |shape, _| {
             for run in shape.text.iter().flat_map(|body| &body.paragraphs).flat_map(|paragraph| &paragraph.runs) {
-                if let Some(name) = &run.props.font {
+                if let Some(name) = &run.props.font_family {
                     let family = theme.get(name.as_str()).cloned().unwrap_or_else(|| name.clone());
                     if !family.is_empty() && !family.starts_with('+') {
                         families.insert(family);
@@ -599,7 +599,7 @@ mod tests {
         Shape {
             id: ShapeId(id),
             name: format!("Picture {id}"),
-            xfrm: Some(Xfrm { x: 10.0, y: 10.0, w: 100.0, h: 100.0, ..Xfrm::default() }),
+            xfrm: Some(Xfrm { x: 10.0, y: 10.0, width: 100.0, height: 100.0, ..Xfrm::default() }),
             kind: ShapeKind::Picture {
                 fill: PictureFill { crop: [0.0; 4], mode: PictureMode::default(), ..kition_slide_model::style::picture_fill(MediaId(media)) },
             },
@@ -656,11 +656,11 @@ mod tests {
     fn finds_shapes_off_the_slide_and_empty_placeholders() {
         let mut off = picture(5, 7);
         off.descr = "x".into();
-        off.xfrm = Some(Xfrm { x: 2000.0, y: 10.0, w: 50.0, h: 50.0, ..Xfrm::default() });
+        off.xfrm = Some(Xfrm { x: 2000.0, y: 10.0, width: 50.0, height: 50.0, ..Xfrm::default() });
         let empty = Shape {
             id: ShapeId(6),
             name: "Title 1".into(),
-            xfrm: Some(Xfrm { x: 10.0, y: 10.0, w: 300.0, h: 60.0, ..Xfrm::default() }),
+            xfrm: Some(Xfrm { x: 10.0, y: 10.0, width: 300.0, height: 60.0, ..Xfrm::default() }),
             ph: Some(Placeholder { kind: PhType::Title, ..Placeholder::default() }),
             ..Shape::default()
         };

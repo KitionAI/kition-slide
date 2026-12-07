@@ -295,6 +295,8 @@ pub fn preset(name: &str) -> Option<Rgba> {
 pub fn resolve(c: &Color, scheme: &ColorScheme, ph: Option<Rgba>) -> Rgba {
     let base = match &c.base {
         ColorBase::Rgb(rgb) => Rgba::from(*rgb),
+        ColorBase::RgbFloat(rgb) => Rgba::from(Rgb::from_float(*rgb)),
+        ColorBase::Gray(level) => Rgba::from(Rgb::from_float([*level; 3])),
         ColorBase::Theme(SchemeSlot::Placeholder) => ph.unwrap_or_else(|| scheme.rgba(SchemeSlot::Accent1)),
         ColorBase::Theme(slot) => scheme.rgba(*slot),
         ColorBase::Preset(name) => preset(name).unwrap_or(Rgba::BLACK),

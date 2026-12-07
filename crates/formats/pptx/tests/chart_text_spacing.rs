@@ -22,8 +22,8 @@ fn chart_mut(presentation: &mut SlideFile) -> &mut Chart {
 fn style(spacing: f64) -> ChartText {
     let mut t = ChartText::default();
     t.props.spacing = Some(spacing);
-    t.props.font = Some("Inter".into());
-    t.props.size = Some(14.0);
+    t.props.font_family = Some("Inter".into());
+    t.props.font_size = Some(14.0);
     t.props.bold = Some(true);
     t.set_color(Some(Color::from(Rgba::rgb(86, 69, 212))));
     t
@@ -152,7 +152,7 @@ fn regenerated_axis_typography_follows_first_series_binding_before_secondary_axi
         secondary_category.position = if horizontal { AxisPos::Right } else { AxisPos::Top };
         secondary_category.text = style(3.0);
         secondary_category.title_format.text = style(3.5);
-        secondary_category.text.props.size = Some(28.0);
+        secondary_category.text.props.font_size = Some(28.0);
         secondary_category.title_format.text.props.bold = Some(false);
         let mut secondary_value = authored.axes[1].clone();
         secondary_value.id = 4;
@@ -161,7 +161,7 @@ fn regenerated_axis_typography_follows_first_series_binding_before_secondary_axi
         secondary_value.text = style(4.0);
         secondary_value.title_format.text = style(4.5);
         secondary_value.text.set_color(Some(Color::from(Rgba::rgb(20, 140, 60))));
-        secondary_value.title_format.text.props.font = Some("DejaVu Sans".into());
+        secondary_value.title_format.text.props.font_family = Some("DejaVu Sans".into());
         authored.axes.splice(0..0, [secondary_category, secondary_value]);
         // Bind the first series to the primary pair in reverse ID order; the secondary pair is serialized first.
         authored.series[0].axes = vec![2, 1];

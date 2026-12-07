@@ -127,7 +127,9 @@ fn text_props(t: Option<&El>) -> ChartText {
     let run = p.and_then(|p| p.children_named("r").next()).and_then(|r| r.child("rPr"));
     let props = &mut out.props;
     for r in [rpr, run].into_iter().flatten() {
-        for (tag, font) in [("latin", &mut props.font_family), ("ea", &mut props.font_family_east_asian), ("cs", &mut props.font_family_complex_script)] {
+        for (tag, font) in
+            [("latin", &mut props.font_family), ("ea", &mut props.font_family_east_asian), ("cs", &mut props.font_family_complex_script)]
+        {
             if let Some(face) = r.child(tag).and_then(|f| f.attr("typeface")).filter(|f| !f.is_empty()) {
                 *font = Some(face.to_owned());
             }
@@ -875,10 +877,10 @@ mod tests {
         assert_eq!(chart.title_format.text.props.spacing, Some(0.0));
         let labels = chart.series[0].labels.as_ref().unwrap();
         assert_eq!(labels.point(0).unwrap().format.text.props.spacing, Some(1.25));
-        assert_eq!(labels.point(0).unwrap().format.text.props.size, Some(18.0));
+        assert_eq!(labels.point(0).unwrap().format.text.props.font_size, Some(18.0));
         let zero = &labels.point(1).unwrap().format.text.props;
         assert_eq!(zero.spacing, Some(0.0));
-        assert_eq!(zero.size, Some(12.0));
+        assert_eq!(zero.font_size, Some(12.0));
         assert_eq!(zero.bold, Some(true));
     }
 
@@ -904,7 +906,7 @@ mod tests {
             assert!(point.value && point.format.category);
             assert_eq!(point.format.number_format.as_deref(), Some("0.00"));
             assert_eq!(point.position, Some(LabelPos::InsideEnd));
-            assert_eq!(point.format.text.props.size, Some(12.0));
+            assert_eq!(point.format.text.props.font_size, Some(12.0));
             assert_eq!(point.format.text.props.bold, Some(true));
         }
         let inherited = labels.point(2).unwrap();
@@ -936,14 +938,14 @@ mod tests {
         let shadow = labels.format.text.shadow().unwrap();
         assert_eq!((shadow.blur, shadow.distance, shadow.angle), (4.0, 3.0, 45.0));
         let partial = &labels.point(0).unwrap().format.text;
-        assert_eq!(partial.props.size, Some(14.0));
+        assert_eq!(partial.props.font_size, Some(14.0));
         assert_eq!(partial.shadow(), labels.format.text.shadow());
         let empty = &labels.point(1).unwrap().format.text;
         assert!(empty.effects_explicit() && empty.shadow().is_none() && empty.glow().is_none());
-        assert_eq!(empty.props.size, Some(10.0));
+        assert_eq!(empty.props.font_size, Some(10.0));
         let glow = &labels.point(2).unwrap().format.text;
         assert!(glow.effects_explicit() && glow.shadow().is_none());
-        assert_eq!(glow.props.size, Some(10.0));
+        assert_eq!(glow.props.font_size, Some(10.0));
         assert_eq!(glow.glow().unwrap().size, 1.0);
     }
 
@@ -963,7 +965,7 @@ mod tests {
         let point = c.series[0].labels.as_ref().unwrap().point(0).unwrap();
         assert!(point.value, "layout-only override inherits the series' value flag");
         let layout = point.format.layout.as_ref().unwrap();
-        assert_eq!((layout.x, layout.y, layout.w, layout.h), (Some(0.2), Some(-0.1), Some(0.12), Some(0.08)));
+        assert_eq!((layout.x, layout.y, layout.width, layout.height), (Some(0.2), Some(-0.1), Some(0.12), Some(0.08)));
         assert!(layout.x_edge);
         assert!(!layout.y_edge);
     }
@@ -1018,10 +1020,10 @@ mod tests {
             </a:p></c:rich></c:tx></c:title><c:plotArea><c:barChart><c:barDir val="col"/></c:barChart></c:plotArea>"#,
         );
         let text = &c.title_format.text.props;
-        assert_eq!(text.font.as_deref(), Some("Example Override"));
-        assert_eq!(text.font_ea.as_deref(), Some("Example East Asian"));
-        assert_eq!(text.font_cs.as_deref(), Some("Example Complex"));
-        assert_eq!(text.size, Some(16.0));
+        assert_eq!(text.font_family.as_deref(), Some("Example Override"));
+        assert_eq!(text.font_family_east_asian.as_deref(), Some("Example East Asian"));
+        assert_eq!(text.font_family_complex_script.as_deref(), Some("Example Complex"));
+        assert_eq!(text.font_size, Some(16.0));
     }
 
     #[test]
@@ -1045,12 +1047,12 @@ mod tests {
             <c:legend><c:legendPos val="t"/><c:legendEntry><c:idx val="0"/><c:delete val="1"/></c:legendEntry><c:overlay val="1"/></c:legend><c:dispBlanksAs val="zero"/>"#,
         );
         let f = &c;
-        assert_eq!(f.title_format.text.props.size, Some(16.0));
+        assert_eq!(f.title_format.text.props.font_size, Some(16.0));
         assert_eq!(f.title_format.text.props.bold, Some(true));
         let tl = f.title_format.layout.as_ref().expect("title layout");
         assert_eq!((tl.x, tl.y, tl.x_edge), (Some(0.1), Some(0.05), true));
         let pl = f.plot_area.layout.as_ref().expect("plot layout");
-        assert!(pl.inner && pl.w == Some(0.8) && pl.h == Some(0.6));
+        assert!(pl.inner && pl.width == Some(0.8) && pl.height == Some(0.6));
         assert!(f.legend_format.overlay && f.legend_deleted == vec![0] && f.blanks_as.as_deref() == Some("zero"));
         assert_eq!(f.up_down_bars.as_ref().and_then(|u| u.gap_width), Some(0.5));
         let dt = f.data_table.as_ref().expect("data table");
@@ -1066,7 +1068,7 @@ mod tests {
         let val = f.axis(2).expect("value axis");
         assert_eq!((val.min, val.max, val.major), (Some(-1.0), Some(2.0), Some(0.5)));
         assert_eq!(val.number_format.as_deref(), Some("0.00"));
-        assert_eq!((val.text.props.size, val.text.rotation), (Some(8.0), Some(-45.0)));
+        assert_eq!((val.text.props.font_size, val.text.rotation), (Some(8.0), Some(-45.0)));
         assert_eq!((val.crosses, val.cross_between), (Some(Crosses::Max), Some(CrossBetween::MidCat)));
         assert!(val.major_gridlines.is_some());
         let s = &c.series[0];

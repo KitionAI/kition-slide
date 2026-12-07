@@ -6,7 +6,7 @@
 //! path reads (`part`: the current slide or the master/layout in Slide Master view; `selection`:
 //! the selected shapes or slides, the text being edited, table cells) and, for each object the
 //! write rests on, the fields held (`*` every field, `-` none: only that it is there, or a
-//! comma-separated list of field paths, `look.fill`, `props.name`, `~shapeCount`) and the positions
+//! comma-separated list of field paths, `fill`, `props.name`, `~shapeCount`) and the positions
 //! held (`*` where it is matters, `-` it does not, or `address`). What the guard holds for a call
 //! is computed as `kition-kits`' guard does ([`held`]): the target parameter's ids on every field
 //! (and every position unless the command is position-independent), the objects under a place the

@@ -654,7 +654,7 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
             if command != "shape.sites" {
                 scope.create(&mut holds);
             }
-            if command == "shape.insert" && !given("rect") {
+            if command == "shape.insert" && !given("frame") {
                 holds.read("slide-file", &["props.slideSize"]);
             }
         }
@@ -823,7 +823,7 @@ fn insert(scope: &Scope<'_>, holds: &mut Holds, command: &str, params: &Value) {
         }
     }
     scope.create(holds);
-    let framed = given("rect") && command != "artText.insert";
+    let framed = given("frame") && command != "artText.insert";
     if !framed {
         holds.read("slide-file", &["props.slideSize"]);
     }

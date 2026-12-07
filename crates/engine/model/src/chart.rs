@@ -72,6 +72,39 @@ impl PlotKind {
         PlotKind::Histogram,
         PlotKind::Treemap,
     ];
+    /// The word `chart.insert`'s and `chart.type`'s `kind` takes and `slide.inspect` reads
+    /// (`column`, `stackedColumn`, `boxWhisker`).
+    pub fn word(self) -> &'static str {
+        match self {
+            PlotKind::Column => "column",
+            PlotKind::StackedColumn => "stackedColumn",
+            PlotKind::PercentColumn => "percentColumn",
+            PlotKind::Bar => "bar",
+            PlotKind::StackedBar => "stackedBar",
+            PlotKind::PercentBar => "percentBar",
+            PlotKind::Line => "line",
+            PlotKind::LineMarkers => "lineMarkers",
+            PlotKind::StackedLine => "stackedLine",
+            PlotKind::Area => "area",
+            PlotKind::StackedArea => "stackedArea",
+            PlotKind::Pie => "pie",
+            PlotKind::Doughnut => "doughnut",
+            PlotKind::Scatter => "scatter",
+            PlotKind::Bubble => "bubble",
+            PlotKind::Radar => "radar",
+            PlotKind::FilledRadar => "filledRadar",
+            PlotKind::Stock => "stock",
+            PlotKind::Surface => "surface",
+            PlotKind::Histogram => "histogram",
+            PlotKind::Pareto => "pareto",
+            PlotKind::BoxWhisker => "boxWhisker",
+            PlotKind::Waterfall => "waterfall",
+            PlotKind::Funnel => "funnel",
+            PlotKind::Treemap => "treemap",
+            PlotKind::Sunburst => "sunburst",
+            PlotKind::Combo => "combo",
+        }
+    }
     pub fn label(self) -> &'static str {
         match self {
             PlotKind::Column => "Clustered Column",

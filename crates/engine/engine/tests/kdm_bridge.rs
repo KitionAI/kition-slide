@@ -782,7 +782,7 @@ fn random_command(s: &mut Session, rng: &mut Rng, picture: &str) -> String {
         },
         2 => {
             let Some(x) = s.active().unwrap().shapes().first().and_then(|x| x.xfrm) else { return "no shape to drag".into() };
-            let (cx, cy) = (x.x + x.w / 2.0, x.y + x.h / 2.0);
+            let (cx, cy) = (x.x + x.width / 2.0, x.y + x.height / 2.0);
             let (dx, dy) = (rng.below(60) as f64 - 30.0, rng.below(60) as f64 - 30.0);
             s.pointer(ev(PointerKind::Down, cx, cy)).unwrap();
             s.pointer(ev(PointerKind::Drag, cx + dx / 2.0, cy + dy / 2.0)).unwrap();
@@ -807,7 +807,10 @@ fn random_command(s: &mut Session, rng: &mut Rng, picture: &str) -> String {
             ("theme.set", json!({ "name": name }))
         }
         7 => {
-            let _ = s.execute("image.insert", &json!({"data": picture, "name": "p.png", "frame": {"x": rng.below(400), "y": 20, "width": 30, "height": 30}}));
+            let _ = s.execute(
+                "image.insert",
+                &json!({"data": picture, "name": "p.png", "frame": {"x": rng.below(400), "y": 20, "width": 30, "height": 30}}),
+            );
             let _ = s.execute("edit.copy", &json!({}));
             let _ = s.execute("slide.go", &json!({"index": rng.below(slides)}));
             ("edit.paste", json!({}))
@@ -823,8 +826,13 @@ fn random_command(s: &mut Session, rng: &mut Rng, picture: &str) -> String {
             }
             None => ("edit.undo", json!({})),
         },
-        10 => ("textBox.insert", json!({"frame": {"x": rng.below(500), "y": rng.below(300), "width": 80, "height": 20}, "text": "Fit me to a few more words"})),
-        11 => ("shape.insert", json!({"preset": "rect", "frame": {"x": rng.below(500), "y": rng.below(300), "width": 60, "height": 40}, "text": "S"})),
+        10 => (
+            "textBox.insert",
+            json!({"frame": {"x": rng.below(500), "y": rng.below(300), "width": 80, "height": 20}, "text": "Fit me to a few more words"}),
+        ),
+        11 => {
+            ("shape.insert", json!({"preset": "rect", "frame": {"x": rng.below(500), "y": rng.below(300), "width": 60, "height": 40}, "text": "S"}))
+        }
         12 => match pick(rng) {
             Some(id) => ("edit.delete", json!({"ids": [id]})),
             None => ("slide.new", json!({})),
@@ -1051,7 +1059,7 @@ fn table_format_undo_keeps_later_cell_text_from_elsewhere_and_a_merge_from_elsew
     assert_same(&mut a, &mut b, "undo table formatting keeps remote content");
     let ShapeKind::Table(table) = &doc(&a).slides[2].shapes[0].kind else { panic!("table") };
     assert_eq!(table.cell(1, 1).unwrap().text.text(), "Remote content");
-    assert_eq!(table.cell(0, 1).unwrap().anchor, None);
+    assert_eq!(table.cell(0, 1).unwrap().vertical_align, None);
     b.execute("table.merge", &json!({"from": [0, 0], "to": [0, 1]})).unwrap();
     sync(&mut a, &mut b);
     assert_eq!(a.active().unwrap().selection.text.as_ref().unwrap().cell, Some((0, 0)));

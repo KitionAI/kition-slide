@@ -57,12 +57,7 @@ pub const ROWS: &[Rest] = &[
         "edit.cut",
         r#"{"id": 264, "onSlide": 2}"#,
         "",
-        &[
-            ("$Oval", "*", "address"),
-            ("$S2", "animations", "*"),
-            ("$Line", "end,geometry,start,frame", "-"),
-            ("$Rect", "geometry,frame", "-"),
-        ],
+        &[("$Oval", "*", "address"), ("$S2", "animations", "*"), ("$Line", "end,geometry,start,frame", "-"), ("$Rect", "geometry,frame", "-")],
     )),
     r(
         "edit.cut",
@@ -203,12 +198,7 @@ pub const ROWS: &[Rest] = &[
         "edit.delete",
         r#"{"id": 264, "onSlide": 2}"#,
         "",
-        &[
-            ("$Oval", "*", "address"),
-            ("$S2", "animations", "*"),
-            ("$Line", "end,geometry,start,frame", "-"),
-            ("$Rect", "geometry,frame", "-"),
-        ],
+        &[("$Oval", "*", "address"), ("$S2", "animations", "*"), ("$Line", "end,geometry,start,frame", "-"), ("$Rect", "geometry,frame", "-")],
     )),
     r(
         "edit.delete",

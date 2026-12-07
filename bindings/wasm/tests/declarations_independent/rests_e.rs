@@ -9,7 +9,7 @@ pub const ROWS: &[Rest] = &[
     // theme.set: the master of the current slide's layout (master_index), or the one Slide Master view edits; replaces its theme,
     //   name (props.name) and colour map; the theme's font scheme changes (its name at least), so autofit refits every shrink-to-fit
     //   placeholder of every slide, layout and master from its text, its (inherited) frame and the master's list styles.
-    // normalized after review: autofit refits from the placeholder's resolved frame, its own `xfrm` when it has one (crates/engine/engine/src/autofit.rs:41-47,79; resolve::xfrm)
+    // normalized after review: autofit refits from the placeholder's resolved frame, its own `frame` when it has one (crates/engine/engine/src/autofit.rs:41-47,79; resolve::xfrm)
     pinned(r(
         "theme.set",
         r##"{"name": "Harbor"}"##,
@@ -50,7 +50,7 @@ pub const ROWS: &[Rest] = &[
             ("$Layout:Vertical Title and Text/Vertical Text Placeholder 2", "text,frame", "-"),
         ],
     )),
-    // normalized after review: autofit refits from the placeholder's resolved frame, its own `xfrm` when it has one (crates/engine/engine/src/autofit.rs:41-47,79; resolve::xfrm)
+    // normalized after review: autofit refits from the placeholder's resolved frame, its own `frame` when it has one (crates/engine/engine/src/autofit.rs:41-47,79; resolve::xfrm)
     pinned(rs(
         r#"[["view.slideMaster", {}]]"#,
         "theme.set",
@@ -105,7 +105,7 @@ pub const ROWS: &[Rest] = &[
     r("theme.colors", r##"{}"##, "", &[]),
     // theme.fonts: the current slide's master; `name` replaces theme.fonts, `major`/`minor` edit its Latin (and East Asian) fonts from
     //   the current sets; then autofit refits every shrink-to-fit placeholder (as theme.set).
-    // normalized after review: autofit refits from the placeholder's resolved frame, its own `xfrm` when it has one (crates/engine/engine/src/autofit.rs:41-47,79; resolve::xfrm)
+    // normalized after review: autofit refits from the placeholder's resolved frame, its own `frame` when it has one (crates/engine/engine/src/autofit.rs:41-47,79; resolve::xfrm)
     pinned(r(
         "theme.fonts",
         r##"{"name": "Classic"}"##,
@@ -146,7 +146,7 @@ pub const ROWS: &[Rest] = &[
             ("$Layout:Vertical Title and Text/Vertical Text Placeholder 2", "text,frame", "-"),
         ],
     )),
-    // normalized after review: autofit refits from the placeholder's resolved frame, its own `xfrm` when it has one (crates/engine/engine/src/autofit.rs:41-47,79; resolve::xfrm)
+    // normalized after review: autofit refits from the placeholder's resolved frame, its own `frame` when it has one (crates/engine/engine/src/autofit.rs:41-47,79; resolve::xfrm)
     pinned(r(
         "theme.fonts",
         r##"{"major": "Lato", "minor": "Lato"}"##,
@@ -543,13 +543,32 @@ pub const ROWS: &[Rest] = &[
     )),
     // master.insertLayout: the current slide's master (or the edited one); a Custom layout with a copy of the master's title placeholder,
     //   appended (normal view) or after the edited layout (Slide Master view).
-    r("master.insertLayout", r##"{"name": "Mine"}"##, "part", &[("$S2", "layout", "-"), ("$Master/Title 1", "look,name,frame", "-")]),
+    r(
+        "master.insertLayout",
+        r##"{"name": "Mine"}"##,
+        "part",
+        &[
+            ("$S2", "layout", "-"),
+            (
+                "$Master/Title 1",
+                "geometry,ph,fill,stroke,effects,style,hidden,locked,textBox,descr,title,decorative,click,hover,tags,rawExt,diagram,prompts,picture,child,start,end,clip,xml,preview,previewAdjust,label,rels,name,frame",
+                "-",
+            ),
+        ],
+    ),
     rs(
         r#"[["view.slideMaster", {}]]"#,
         "master.insertLayout",
         r##"{"name": "Mine"}"##,
         "part",
-        &[("$Layout:Title and Content", "-", "*"), ("$Master/Title 1", "look,name,frame", "-")],
+        &[
+            ("$Layout:Title and Content", "-", "*"),
+            (
+                "$Master/Title 1",
+                "geometry,ph,fill,stroke,effects,style,hidden,locked,textBox,descr,title,decorative,click,hover,tags,rawExt,diagram,prompts,picture,child,start,end,clip,xml,preview,previewAdjust,label,rels,name,frame",
+                "-",
+            ),
+        ],
     ),
     // master.renameLayout: `master`/`layout` by index; else the edited layout in Slide Master view, else layout 0 of the current slide's
     //   master; replaces its props.name.
@@ -750,7 +769,7 @@ pub const ROWS: &[Rest] = &[
     r("show.customShow", r##"{"name": "Short", "delete": true}"##, "", &[("root", "customShows", "-")]),
     // media.posterFrame: `id`, else a selected video, else the only audio/video of the slide; decodes the frame at `ms` (else the
     //   playback position, session state) from the clip's blob, adds it as media (reused when its bytes are an existing media's) and
-    //   sets the video's poster (look.clip).
+    //   sets the video's poster (clip).
     // normalized after review: the handler also reads which media the clip plays (`m.media`, engine
     // cmd/media.rs:139), the shape's `media` ref.
     pinned(r("media.posterFrame", r##"{"id": "$Video", "time": 500}"##, "", &[("$Video", "clip,media", "-"), ("$Media:clip.mp4", "blob", "-")])),

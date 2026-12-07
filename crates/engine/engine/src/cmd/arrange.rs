@@ -188,7 +188,7 @@ fn refit_list(before: &[Shape], list: &mut [Shape], depth: usize) {
         if ![c.x, c.y, w, h].iter().all(|v| v.is_finite()) {
             continue;
         }
-        sh.xfrm = Some(Xfrm { x: c.x - w / 2.0, y: c.y - h / 2.0, width, height, ..gx });
+        sh.xfrm = Some(Xfrm { x: c.x - w / 2.0, y: c.y - h / 2.0, width: w, height: h, ..gx });
         *child = Xfrm::new(u.x0, u.y0, u.width(), u.height());
     }
 }
@@ -210,7 +210,7 @@ pub(crate) fn child_to_parent(group: &Xfrm, ch: &Xfrm, c: &Xfrm) -> Xfrm {
         fv = !fv;
         rot = -rot + 2.0 * group.rotation;
     }
-    Xfrm { x: center.x - w / 2.0, y: center.y - h / 2.0, width, height, rotation: ((rot % 360.0) + 360.0) % 360.0, flip_h: fh, flip_v: fv }
+    Xfrm { x: center.x - w / 2.0, y: center.y - h / 2.0, width: w, height: h, rotation: ((rot % 360.0) + 360.0) % 360.0, flip_h: fh, flip_v: fv }
 }
 
 /// The inverse of [`child_to_parent`]: a box on the group's parent as a box in its child space.
@@ -224,7 +224,7 @@ pub(crate) fn parent_to_child(group: &Xfrm, ch: &Xfrm, x: &Xfrm) -> Xfrm {
     // One flip of the group mirrors the child's turn; none or both keep it.
     let rot = if group.flip_h != group.flip_v { group.rotation - x.rotation } else { x.rotation - group.rotation };
     let (fh, fv) = (x.flip_h != group.flip_h, x.flip_v != group.flip_v);
-    Xfrm { x: center.x - w / 2.0, y: center.y - h / 2.0, width, height, rotation: rot.rem_euclid(360.0), flip_h: fh, flip_v: fv }
+    Xfrm { x: center.x - w / 2.0, y: center.y - h / 2.0, width: w, height: h, rotation: rot.rem_euclid(360.0), flip_h: fh, flip_v: fv }
 }
 
 fn ungroup(s: &mut Session, p: &Value) -> Result<Value> {

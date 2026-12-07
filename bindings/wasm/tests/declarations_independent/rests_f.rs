@@ -120,7 +120,7 @@ pub const ROWS: &[Rest] = &[
         &[("$Table", "table.cells,table.cols,table.rows", "-")],
     ),
     rs(r#"[["text.edit", {"notes": true}]]"#, "symbol.insert", r#"{"text": "©"}"#, "part,selection", &[("$S2", "notesBody", "-")]),
-    // link.insert: with id/ids (or no text being edited: the selected shapes) sets look.click of each target, giving a
+    // link.insert: with id/ids (or no text being edited: the selected shapes) sets click of each target, giving a
     // placeholder without its own frame the inherited one; `slide` links to the slide at that index (its id; its title is the
     // text inserted at a bare caret). Editing text with no id: links the selection or the word at the caret, else inserts the text.
     r("link.insert", r#"{"url": "https://example.com", "ids": ["$Oval"]}"#, "", &[("$Oval", "click", "-")]),

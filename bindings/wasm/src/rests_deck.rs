@@ -763,7 +763,9 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             if let Some(title) = m.shapes.iter().find(|shape| shape.ph_type() == Some(kition_slide_model::PhType::Title))
                 && let Some(id) = part_shape(state, object.as_ref(), title)
             {
-                holds.read(&id, &["look", "name", "frame"]);
+                // The copy takes every member of the title but its text.
+                let fields: Vec<&str> = kdm_model::SHAPE_MEMBERS.iter().copied().chain(["name", "frame"]).collect();
+                holds.read(&id, &fields);
             }
         }
         "master.renameLayout" | "master.deleteLayout" => {
@@ -803,7 +805,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                     holds.read(&id, &["ph"]);
                 }
             }
-            if !given(params, "rect") {
+            if !given(params, "frame") {
                 holds.read(ROOT, &["props.slideSize"]);
             }
         }

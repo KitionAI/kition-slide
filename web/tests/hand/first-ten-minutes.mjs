@@ -450,7 +450,7 @@ const list = [
   ['s22-bullets', async (e) => {
     await e.agent([{ command: 'slide.new', params: { layout: 'titleAndContent', at: 1, title: 'List' } }])
     await e.goto(1)
-    const body = (await shapesOn(e)).find((shape) => shape.placeholder === 'obj' || (shape.placeholder && shape.placeholder !== 'title'))
+    const body = (await shapesOn(e)).find((shape) => shape.placeholder === 'object' || (shape.placeholder && shape.placeholder !== 'title'))
     assert(body, 'a body placeholder')
     await e.click(body.box[0] + body.box[2] / 2, body.box[1] + body.box[3] / 2)
     assert((await e.state()).editing)
@@ -503,7 +503,7 @@ const list = [
       window.devHost.files.set('picture.png', { bytes: bytes.buffer, version: 1 })
     }, PNG)
     await fresh(e, [], 'titleAndContent')
-    const content = (await shapesOn(e)).find((shape) => shape.placeholder === 'obj')
+    const content = (await shapesOn(e)).find((shape) => shape.placeholder === 'object')
     assert(content, 'an empty content placeholder')
     await e.kit.getByTestId('ribbon-tab-insert').click()
     await e.kit.getByRole('button', { name: 'Picture' }).first().click()

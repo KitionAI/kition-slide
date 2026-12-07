@@ -69,19 +69,19 @@ fn inkml_round_pen_imports_an_editable_path_with_physical_width() {
     assert_eq!(shape.name, "Pen");
     assert_eq!(shape.descr, "An editable stroke");
     let x = shape.xfrm.expect("frame");
-    assert_eq!((x.x, x.y, x.w, x.h, x.rot, x.flip_h), (10.0, 20.0, 100.0, 50.0, 30.0, true));
+    assert_eq!((x.x, x.y, x.width, x.height, x.rotation, x.flip_h), (10.0, 20.0, 100.0, 50.0, 30.0, true));
     assert_eq!(shape.fill, Some(Fill::None));
     let line = shape.line.as_ref().expect("line");
     assert!((line.width.expect("width") - 3.6).abs() < 1e-10);
     assert_eq!(line.cap, Some(LineCap::Round));
     assert_eq!(line.join, Some(LineJoin::Round));
     let Geom::Custom { paths, .. } = &shape.geom else { panic!("editable path") };
-    assert_eq!((paths[0].w, paths[0].h, paths[0].fill_mode(), paths[0].stroked), (100.0, 50.0, FillMode::None, true));
+    assert_eq!((paths[0].width, paths[0].height, paths[0].fill_mode(), paths[0].stroked), (100.0, 50.0, FillMode::None, true));
     assert_eq!(paths[0].d, "M 0,0 L 50,25 L 100,50");
     // Regeneration preserves editable geometry rather than returning to the picture.
     let again = kition_slide_pptx::import(&kition_slide_pptx::export(&p).expect("export")).expect("reimport");
     let geometry = kition_slide_engine::render::geom_geometry;
-    assert_eq!(geometry(&again.slides[0].shapes[0].geom, x.w, x.h).paths[0].path, geometry(&shape.geom, x.w, x.h).paths[0].path);
+    assert_eq!(geometry(&again.slides[0].shapes[0].geom, x.width, x.height).paths[0].path, geometry(&shape.geom, x.width, x.height).paths[0].path);
     assert_eq!(again.slides[0].shapes[0].line, shape.line);
 }
 
@@ -141,7 +141,7 @@ fn changing_object_extent_does_not_scale_the_pen_width() {
     let enlarged = CONTENT.replace("1270000", "2540000").replace("635000", "1270000");
     let larger = kition_slide_pptx::import(&package(INK, &enlarged, "p14", false)).expect("import");
     assert_eq!(p.slides[0].shapes[0].line, larger.slides[0].shapes[0].line);
-    assert_eq!(larger.slides[0].shapes[0].xfrm.expect("frame").w, 200.0);
+    assert_eq!(larger.slides[0].shapes[0].xfrm.expect("frame").width, 200.0);
 }
 
 #[test]
@@ -180,7 +180,7 @@ fn stationary_ink_is_an_editable_visible_dot_after_export() {
             assert!(matches!(shape.geom, Geom::Custom { .. }));
             assert!(!matches!(shape.kind, ShapeKind::Picture { .. }));
             let frame = shape.xfrm.expect("frame");
-            let path = &geom_geometry(&shape.geom, frame.w, frame.h).paths[0].path;
+            let path = &geom_geometry(&shape.geom, frame.width, frame.height).paths[0].path;
             let point = kition_slide_geom::Point::new(width / 2.0, height / 2.0);
             assert_eq!(path.elements()[0], kition_slide_geom::PathEl::MoveTo(point));
             assert!(path.elements()[1..].iter().all(|el| *el == kition_slide_geom::PathEl::LineTo(point)));

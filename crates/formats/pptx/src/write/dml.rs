@@ -6,8 +6,8 @@ use kition_slide_model::style::{
     pen_align_xml, rect_align_xml, tile_flip_xml,
 };
 use kition_slide_model::text::{
-    Action, Align, VerticalAlign, Autofit, Bullet, Caps, Hyperlink, ListStyle, ParaProps, Paragraph, RunKind, RunProps, Spacing, Strikethrough, TabAlign, TextBody,
-    TextDirection, Underline,
+    Action, Align, Autofit, Bullet, Caps, Hyperlink, ListStyle, ParaProps, Paragraph, RunKind, RunProps, Spacing, Strikethrough, TabAlign, TextBody,
+    TextDirection, Underline, VerticalAlign,
 };
 
 use super::{Exp, Out};
@@ -42,8 +42,15 @@ fn hex(c: kition_slide_color::Rgb) -> String {
 pub fn color(w: &mut W, c: &Color) {
     let (tag, a) = match &c.base {
         ColorBase::Rgb(rgb) => ("a:srgbClr", A::new().a("val", hex(*rgb))),
+        // A floating-point colour is written as the 8-bit sRGB colour nearest to it.
+        ColorBase::RgbFloat(rgb) => ("a:srgbClr", A::new().a("val", hex(kition_slide_color::Rgb::from_float(*rgb)))),
+        // A grey level is the sRGB grey of that level.
+        ColorBase::Gray(level) => ("a:srgbClr", A::new().a("val", hex(kition_slide_color::Rgb::from_float([*level; 3])))),
         ColorBase::Theme(slot) => ("a:schemeClr", A::new().a("val", kition_office_core::drawingml::scheme_slot_ooxml(*slot))),
-        ColorBase::Preset(name) => ("a:prstClr", A::new().a("val", if name.is_empty() { "black".to_string() } else { kition_office_core::drawingml::preset_color_ooxml(name) })),
+        ColorBase::Preset(name) => (
+            "a:prstClr",
+            A::new().a("val", if name.is_empty() { "black".to_string() } else { kition_office_core::drawingml::preset_color_ooxml(name) }),
+        ),
         ColorBase::System { name, last } => {
             ("a:sysClr", A::new().a("val", if name.is_empty() { "windowText" } else { name }).a("lastClr", hex(*last)))
         }

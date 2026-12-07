@@ -52,7 +52,7 @@ fn check(p: &SlideFile, custom: &str) {
         assert_eq!(point.format.separator.as_deref(), Some(separator));
         assert!(point.value && point.format.category);
         assert_eq!(point.format.number_format.as_deref(), Some("0.00"));
-        assert_eq!(point.format.text.props.size, Some(12.0));
+        assert_eq!(point.format.text.props.font_size, Some(12.0));
     }
 }
 

@@ -469,7 +469,7 @@ impl SlideDocument {
                 kition_slide_model::walk(kition_slide_engine::shapes_of(&st.doc, &st.selection), &mut |shape, _| {
                     if ids.shape(&holder, shape.id).is_some_and(|id| id.as_str() == object) {
                         let x = xfrm_of(&st.doc, &st.selection, shape);
-                        out.push(rect(x.x, x.y, x.w, x.h));
+                        out.push(rect(x.x, x.y, x.width, x.height));
                     }
                 });
                 out

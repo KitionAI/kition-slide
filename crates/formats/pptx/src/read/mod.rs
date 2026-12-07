@@ -733,7 +733,6 @@ pub fn tags(imp: &Imp, part: &Part, list: Option<&El>) -> Vec<kition_slide_model
 /// `p:clrMap` (or a slide's `a:overrideClrMapping`): which scheme colour each mapped slot stands
 /// for; an attribute this build does not know or a slot it cannot name keeps the default.
 pub fn color_map(cm: &El) -> kition_slide_model::ColorMap {
-    use kition_slide_color::SchemeSlot;
     let mut map = kition_slide_model::ColorMap::default();
     for (k, v) in &cm.attrs {
         let Some(to) = kition_office_core::drawingml::scheme_slot_from_ooxml(v) else { continue };

@@ -231,7 +231,7 @@ mod tests {
         .unwrap();
         let st = inks(&mut s);
         assert_eq!(st.len(), 2);
-        assert_eq!((st[0].width, st[0].color.clone()), (2.0, Some(dm::Color::rgb(dm::Rgb(0xC0, 0, 0)))));
+        assert_eq!((st[0].width, st[0].color.clone()), (2.0, Some(dm::Color::rgb(kition_slide_color::Rgb(0xC0, 0, 0)))));
         assert_eq!(st[0].points[1], [200.0, 100.0, 0.8], "pressure kept");
         assert_eq!((st[1].tool, st[1].width), (InkTool::Highlighter, 3.0), "the current pen's width");
         // One step each; the eraser takes the stroke its path crosses, and only it.
@@ -251,7 +251,7 @@ mod tests {
         let reopened = inks(&mut back);
         assert_eq!(reopened.len(), 2, "the strokes reopen as ink, not as a group of shapes");
         let pen = reopened.iter().find(|x| x.tool == InkTool::Pen).unwrap();
-        assert_eq!((pen.width, pen.color.clone()), (2.0, Some(dm::Color::rgb(dm::Rgb(0xC0, 0, 0)))));
+        assert_eq!((pen.width, pen.color.clone()), (2.0, Some(dm::Color::rgb(kition_slide_color::Rgb(0xC0, 0, 0)))));
         assert!((pen.points[0][0] - 100.0).abs() < 0.05 && (pen.points[1][0] - 200.0).abs() < 0.05, "{:?}", pen.points);
         assert!(reopened.iter().any(|x| x.tool == InkTool::Highlighter));
     }

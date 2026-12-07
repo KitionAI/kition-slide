@@ -66,10 +66,10 @@ const list = [
       for (let step = 1; step <= steps; step += 1) await page.mouse.move(a.x + ((b.x - a.x) * step) / steps, a.y + ((b.y - a.y) * step) / steps)
       await page.mouse.up()
     }
-    const placeholder = (kind) => (shape) => shape.placeholder === kind || (kind === 'body' && shape.placeholder && !['title', 'ctrTitle'].includes(shape.placeholder))
+    const placeholder = (kind) => (shape) => shape.placeholder === kind || (kind === 'body' && shape.placeholder && !['title', 'centerTitle'].includes(shape.placeholder))
 
     console.log('1 title slide')
-    await act('click the title placeholder', async () => click(await centre((shape) => ['title', 'ctrTitle'].includes(shape.placeholder))))
+    await act('click the title placeholder', async () => click(await centre((shape) => ['title', 'centerTitle'].includes(shape.placeholder))))
     await act('type the title', () => type('Valley Walk'))
     await act('click the subtitle placeholder', async () => click(await centre(placeholder('body'))))
     await act('type the subtitle', () => type('Spring 2027'))

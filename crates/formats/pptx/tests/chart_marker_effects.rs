@@ -90,7 +90,7 @@ fn effects_only_series_marker_and_empty_point_override_are_exported() {
     first.marker = None;
     first.marker_size = None;
     first.marker_fill = None;
-    first.marker_line = None;
+    first.marker_stroke = None;
     first.vals_mut()[0] = Some(8.0);
     let roundtrip = kition_slide_pptx::import(&kition_slide_pptx::export(&presentation).unwrap()).unwrap();
     check_presence(chart(&roundtrip));

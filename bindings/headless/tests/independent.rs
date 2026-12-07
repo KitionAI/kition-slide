@@ -301,7 +301,7 @@ async fn new_slide_holds_its_layout_placeholder_text_style() {
         placeholder.text.as_mut().unwrap().list_style.set(
             0,
             kition_slide_model::text::LevelStyle {
-                run: kition_slide_model::text::RunProps { size: Some(37.0), ..Default::default() },
+                run: kition_slide_model::text::RunProps { font_size: Some(37.0), ..Default::default() },
                 ..Default::default()
             },
         );

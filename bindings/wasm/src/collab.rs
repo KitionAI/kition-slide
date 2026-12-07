@@ -645,7 +645,9 @@ mod tests {
     #[test]
     fn a_drafts_preview_is_what_merging_it_gives_its_repair_included() {
         let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
-        let shape = doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 300, "y": 300, "width": 60, "height": 60} })).unwrap()["id"].clone();
+        let shape =
+            doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 300, "y": 300, "width": 60, "height": 60} })).unwrap()["id"]
+                .clone();
         let base = doc.version().unwrap();
         let mut draft = SlideDocument::open_with_replica("Slide.kslide", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
         draft.execute("animation.add", json!({ "ids": [shape.clone()], "effect": "fade" })).unwrap();
@@ -688,7 +690,9 @@ mod tests {
     fn a_draft_its_repair_takes_back_entirely_merges_as_no_step() {
         use kition_kit::kdm::UndoScope;
         let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
-        let shape = doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 300, "y": 300, "width": 60, "height": 60} })).unwrap()["id"].clone();
+        let shape =
+            doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 300, "y": 300, "width": 60, "height": 60} })).unwrap()["id"]
+                .clone();
         let base = doc.version().unwrap();
         let mut draft = SlideDocument::open_with_replica("Slide.kslide", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
         draft.execute("animation.add", json!({ "ids": [shape.clone()], "effect": "fade" })).unwrap();

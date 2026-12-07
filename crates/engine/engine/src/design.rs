@@ -121,8 +121,9 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
                 bounds = t.bounds;
             }
             let (cx, cy) = (x.x + x.width / 2.0, x.y + x.height / 2.0);
-            t.behind =
-                solid.or_else(|| panels.iter().rev().find(|(p, _)| cx >= p.x && cx <= p.x + p.width && cy >= p.y && cy <= p.y + p.height).map(|(_, c)| *c));
+            t.behind = solid.or_else(|| {
+                panels.iter().rev().find(|(p, _)| cx >= p.x && cx <= p.x + p.width && cy >= p.y && cy <= p.y + p.height).map(|(_, c)| *c)
+            });
             texts.push(t);
         }
         if let Some(c) = solid {
@@ -343,7 +344,7 @@ mod tests {
     fn text_box(s: &mut Session, frame: Value, size: f64, text: &str) -> Value {
         s.execute(
             "drawing.insert",
-            &json!({ "kind": "textBox", "frame": frame, "paragraphs": [{ "runs": [{ "text": text, "size": size, "color": "#222222" }] }] }),
+            &json!({ "kind": "textBox", "frame": frame, "paragraphs": [{ "runs": [{ "text": text, "fontSize": size, "color": "#222222" }] }] }),
         )
         .unwrap()
     }
@@ -356,14 +357,14 @@ mod tests {
         let mut s = Session::with_new();
         s.execute("slide.new", &json!({ "layout": "blank" })).unwrap();
         s.execute("slide.background", &json!({ "color": "#F8FAFC" })).unwrap();
-        s.execute("drawing.insert", &json!({ "kind": "shape", "geometry": { "preset": "roundRect" }, "frame": { "x": 360, "y": 180, "w": 240, "h": 260 }, "fill": "#0F172A" }))
+        s.execute("drawing.insert", &json!({ "kind": "shape", "geometry": { "preset": "roundRect" }, "frame": { "x": 360, "y": 180, "width": 240, "height": 260 }, "fill": "#0F172A" }))
             .unwrap();
         let on_card = s
-            .execute("drawing.insert", &json!({ "kind": "textBox", "frame": { "x": 376, "y": 250, "w": 208, "h": 60 }, "paragraphs": [{ "runs": [{ "text": "$12", "size": 40, "color": "#E2E8F0" }] }] }))
+            .execute("drawing.insert", &json!({ "kind": "textBox", "frame": { "x": 376, "y": 250, "width": 208, "height": 60 }, "paragraphs": [{ "runs": [{ "text": "$12", "fontSize": 40, "color": "#E2E8F0" }] }] }))
             .unwrap()["id"]
             .clone();
         let off_card = s
-            .execute("drawing.insert", &json!({ "kind": "textBox", "frame": { "x": 60, "y": 470, "w": 280, "h": 30 }, "paragraphs": [{ "runs": [{ "text": "Footnote", "size": 18, "color": "#E2E8F0" }] }] }))
+            .execute("drawing.insert", &json!({ "kind": "textBox", "frame": { "x": 60, "y": 470, "width": 280, "height": 30 }, "paragraphs": [{ "runs": [{ "text": "Footnote", "fontSize": 18, "color": "#E2E8F0" }] }] }))
             .unwrap()["id"]
             .clone();
         let advice = s.execute("slide.inspect", &json!({})).unwrap()["design"].clone();
@@ -381,9 +382,9 @@ mod tests {
     fn a_plain_slide_gets_advice_and_a_designed_one_none() {
         let mut s = Session::with_new();
         s.execute("slide.new", &json!({ "layout": "blank" })).unwrap();
-        let title = text_box(&mut s, json!({ "x": 60, "y": 40, "w": 600, "h": 40 }), 24.0, "Quarterly review");
+        let title = text_box(&mut s, json!({ "x": 60, "y": 40, "width": 600, "height": 40 }), 24.0, "Quarterly review");
         assert!(codes(&title["design"]).contains(&"design.small-title".to_string()), "{title}");
-        text_box(&mut s, json!({ "x": 64, "y": 90, "w": 600, "h": 40 }), 12.0, "Revenue grew in every region");
+        text_box(&mut s, json!({ "x": 64, "y": 90, "width": 600, "height": 40 }), 12.0, "Revenue grew in every region");
         let advice = &s.execute("slide.inspect", &json!({})).unwrap()["design"];
         for code in ["design.small-title", "design.small-text", "design.empty-space", "design.plain-slide", "design.near-alignment"] {
             assert!(codes(advice).contains(&code.to_string()), "{code}: {advice}");
@@ -394,18 +395,18 @@ mod tests {
         s.execute("slide.background", &json!({ "gradient": { "stops": [[0, "#ffffff"], [1, "#e8ecf4"]] } })).unwrap();
         s.execute(
             "drawing.insert",
-            &json!({ "kind": "shape", "geometry": { "preset": "rect" }, "frame": { "x": 0, "y": 0, "w": 12, "h": 540 }, "fill": "#5645D4" }),
+            &json!({ "kind": "shape", "geometry": { "preset": "rect" }, "frame": { "x": 0, "y": 0, "width": 12, "height": 540 }, "fill": "#5645D4" }),
         )
         .unwrap();
         let title = s
             .execute(
                 "drawing.insert",
-                &json!({ "kind": "textBox", "frame": { "x": 60, "y": 60, "w": 840, "h": 70 }, "paragraphs": [{ "runs": [{ "text": "Quarterly review", "size": 40, "bold": true, "color": "#222222" }] }] }),
+                &json!({ "kind": "textBox", "frame": { "x": 60, "y": 60, "width": 840, "height": 70 }, "paragraphs": [{ "runs": [{ "text": "Quarterly review", "fontSize": 40, "bold": true, "color": "#222222" }] }] }),
             )
             .unwrap();
         assert!(codes(&title["design"]).is_empty(), "{title}");
-        text_box(&mut s, json!({ "x": 60, "y": 170, "w": 840, "h": 300 }), 20.0, "Revenue grew in every region\nMargins held");
-        s.execute("drawing.insert", &json!({ "kind": "chart", "frame": { "x": 500, "y": 200, "w": 400, "h": 300 } })).unwrap();
+        text_box(&mut s, json!({ "x": 60, "y": 170, "width": 840, "height": 300 }), 20.0, "Revenue grew in every region\nMargins held");
+        s.execute("drawing.insert", &json!({ "kind": "chart", "frame": { "x": 500, "y": 200, "width": 400, "height": 300 } })).unwrap();
         let advice = &s.execute("slide.inspect", &json!({})).unwrap()["design"];
         assert!(codes(advice).is_empty(), "{advice}");
     }

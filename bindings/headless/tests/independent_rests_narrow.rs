@@ -20,8 +20,12 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let mut doc = SlideDocument::create(FILE, 960, 540).unwrap();
-        let a = doc.execute("shape.insert", json!({"preset":"rect", "frame":{"x": 60, "y": 300, "width": 120, "height": 80}, "text":"A"})).unwrap()["id"].clone();
-        let b = doc.execute("shape.insert", json!({"preset":"rect", "frame":{"x": 400, "y": 300, "width": 120, "height": 80}, "text":"B"})).unwrap()["id"].clone();
+        let a =
+            doc.execute("shape.insert", json!({"preset":"rect", "frame":{"x": 60, "y": 300, "width": 120, "height": 80}, "text":"A"})).unwrap()["id"]
+                .clone();
+        let b = doc.execute("shape.insert", json!({"preset":"rect", "frame":{"x": 400, "y": 300, "width": 120, "height": 80}, "text":"B"})).unwrap()
+            ["id"]
+            .clone();
         doc.execute("shape.connect", json!({"from":a,"to":b})).unwrap();
         doc.execute("table.insert", json!({"rows":2,"cols":2,"frame":{"x": 60, "y": 420, "width": 240, "height": 80}})).unwrap();
         doc.execute("slide.new", json!({"layout":"blank"})).unwrap();
@@ -206,7 +210,7 @@ async fn geometry_and_table_insertions_ignore_stack_moves_but_hold_result_inputs
                         if command == "drawing.text" {
                             shape.text = Some(kition_slide_model::TextBody::plain("Colleague"));
                         } else {
-                            shape.xfrm.as_mut().unwrap().w += 20.0;
+                            shape.xfrm.as_mut().unwrap().width += 20.0;
                         }
                     }
                 } else {

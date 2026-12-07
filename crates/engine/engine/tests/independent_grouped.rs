@@ -7,7 +7,11 @@ use kition_slide_model::{PhType, Placeholder, ShapeId, ShapeKind, find_shape_mut
 use serde_json::json;
 
 fn insert(session: &mut Session, x: f64) -> ShapeId {
-    ShapeId(session.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": x, "y": 40, "width": 100, "height": 60}})).unwrap()["id"].as_u64().unwrap() as u32)
+    ShapeId(
+        session.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": x, "y": 40, "width": 100, "height": 60}})).unwrap()["id"]
+            .as_u64()
+            .unwrap() as u32,
+    )
 }
 
 fn fixture() -> (Session, ShapeId) {
@@ -24,14 +28,14 @@ fn horizontal_box(session: &Session, id: ShapeId) -> (f64, f64) {
     for shape in state.shapes() {
         if shape.id == id {
             let x = shape.xfrm.unwrap();
-            return (x.x, x.w);
+            return (x.x, x.width);
         }
         if let ShapeKind::Group { children, child } = &shape.kind
             && let Some(member) = children.iter().find(|shape| shape.id == id)
         {
             let outer = shape.xfrm.unwrap();
             let x = member.xfrm.unwrap();
-            return (outer.x + (x.x - child.x) * outer.w / child.w, x.w * outer.w / child.w);
+            return (outer.x + (x.x - child.x) * outer.width / child.width, x.width * outer.width / child.width);
         }
     }
     panic!("missing shape {id}")

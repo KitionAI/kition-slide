@@ -85,6 +85,9 @@ mod ids;
 pub mod kslide;
 mod list;
 mod look;
+/// A shape's member fields: every member but its id, identity, name, kind, frame, text, children,
+/// table and chart, and an ink layer's strokes.
+pub use look::MEMBERS as SHAPE_MEMBERS;
 mod members;
 mod patch;
 mod pieces;

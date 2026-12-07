@@ -232,7 +232,7 @@ async fn resize_of_a_group_member_holds_its_sibling() {
         if !related {
             let deck = f.deck();
             assert!(named(&deck.slides[1].shapes, "Colleague group").is_some());
-            assert!((named(&deck.slides[1].shapes, "GA").unwrap().xfrm.unwrap().w - 100.0).abs() < 0.5);
+            assert!((named(&deck.slides[1].shapes, "GA").unwrap().xfrm.unwrap().width - 100.0).abs() < 0.5);
         }
         f.kits.shutdown().await;
     }
@@ -302,13 +302,18 @@ async fn text_box_insert_holds_the_default_text_style() {
         f.rewrite(|deck| {
             if related {
                 let mut level = kition_slide_model::text::LevelStyle::default();
-                level.run.size = Some(40.0);
+                level.run.font_size = Some(40.0);
                 deck.default_text_style.levels = vec![Some(level)];
             } else {
                 deck.first_slide_number = 7;
             }
         });
-        f.run(&basis, json!([{"command": "textBox.insert", "params": {"frame": {"x": 10, "y": 10, "width": 200, "height": 40}, "text": "Hi"}}]), related).await;
+        f.run(
+            &basis,
+            json!([{"command": "textBox.insert", "params": {"frame": {"x": 10, "y": 10, "width": 200, "height": 40}, "text": "Hi"}}]),
+            related,
+        )
+        .await;
         if !related {
             let deck = f.deck();
             assert_eq!(deck.first_slide_number, 7);
@@ -338,7 +343,12 @@ async fn picture_insert_holds_the_media_it_reuses() {
                 named_mut(&mut slide2(deck).shapes, "Pic").descr = "Colleague alt text".into();
             }
         });
-        f.run(&basis, json!([{"command": "image.insert", "params": {"name": "red.png", "data": RED, "frame": {"x": 10, "y": 10, "width": 50, "height": 50}}}]), related).await;
+        f.run(
+            &basis,
+            json!([{"command": "image.insert", "params": {"name": "red.png", "data": RED, "frame": {"x": 10, "y": 10, "width": 50, "height": 50}}}]),
+            related,
+        )
+        .await;
         if !related {
             let deck = f.deck();
             let pictures: Vec<_> = deck
@@ -357,7 +367,7 @@ async fn picture_insert_holds_the_media_it_reuses() {
     }
 }
 
-// LESS: the named target's field the write replaces whole (a video's clip, `look.clip`).
+// LESS: the named target's field the write replaces whole (a video's clip, `clip`).
 #[tokio::test(flavor = "multi_thread")]
 async fn poster_frame_holds_the_whole_clip() {
     for related in [true, false] {

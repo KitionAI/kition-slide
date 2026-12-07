@@ -6,7 +6,7 @@
 use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::{DrawingError, DrawingOp, FrameChange};
 use kition_slide_color::SchemeSlot;
-use kition_slide_model::text::{Align, VerticalAlign, Autofit, Paragraph, Run, RunProps, TextBody};
+use kition_slide_model::text::{Align, Paragraph, Run, RunProps, TextBody, VerticalAlign};
 use kition_slide_model::{Fill, Geom, Line, Shape, ShapeId, ShapeKind};
 use serde_json::{Value, json};
 
@@ -713,11 +713,7 @@ fn text_of(t: &TextBody) -> dm::TextBody {
         },
         insets: b.resolved_insets(),
         wrap: b.wrap.unwrap_or(true),
-        autofit: match b.autofit {
-            Some(Autofit::Shrink { .. }) => dm::Autofit::Shrink,
-            Some(Autofit::Resize) => dm::Autofit::Resize,
-            _ => dm::Autofit::None,
-        },
+        autofit: b.autofit.unwrap_or_default(),
         warp: b.warp.clone().filter(|w| w.preset != "textPlain"),
     }
 }
@@ -742,11 +738,7 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
         body.wrap = Some(t.wrap);
     }
     if t.autofit != before.autofit {
-        body.autofit = Some(match t.autofit {
-            dm::Autofit::None => Autofit::None,
-            dm::Autofit::Shrink => Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 },
-            dm::Autofit::Resize => Autofit::Resize,
-        });
+        body.autofit = Some(t.autofit);
     }
     if t.warp != before.warp {
         body.warp.clone_from(&t.warp);
@@ -833,8 +825,8 @@ mod tests {
     #[test]
     fn text_takes_body_alone_and_the_described_text_object() {
         let mut s = session();
-        let given = json!({ "kind": "textBox", "frame": { "x": 80, "y": 190, "w": 800, "h": 90 }, "text": {
-            "paragraphs": [{ "runs": [{ "text": "Q3 review", "size": 48, "bold": true }] }],
+        let given = json!({ "kind": "textBox", "frame": { "x": 80, "y": 190, "width": 800, "height": 90 }, "text": {
+            "paragraphs": [{ "runs": [{ "text": "Q3 review", "fontSize": 48, "bold": true }] }],
         } });
         let id = s.execute("drawing.insert", &given).unwrap()["id"].as_str().unwrap().to_string();
         let described = |s: &mut Session| -> DrawingObject {
@@ -851,11 +843,13 @@ mod tests {
     fn absolute_frame_matches_the_resolved_numeric_or_persistent_shape() {
         for numeric in [true, false] {
             let mut s = session();
-            let tool =
-                s.execute("drawing.insert", &json!({ "frame": { "x": 10, "y": 20, "w": 30, "h": 40 } })).unwrap()["id"].as_str().unwrap().to_string();
+            let tool = s.execute("drawing.insert", &json!({ "frame": { "x": 10, "y": 20, "width": 30, "height": 40 } })).unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_string();
             let local = sid(&s, &tool);
             let address = if numeric { json!(local.0) } else { json!(tool) };
-            s.execute("drawing.transform", &json!({ "id": address, "frame": { "x": 100, "y": 120, "w": 130, "h": 140 } })).unwrap();
+            s.execute("drawing.transform", &json!({ "id": address, "frame": { "x": 100, "y": 120, "width": 130, "height": 140 } })).unwrap();
             let frame = s.doc().unwrap().shape(local).unwrap().xfrm.unwrap();
             assert_eq!((frame.x, frame.y, frame.width, frame.height), (100.0, 120.0, 130.0, 140.0), "address={address}");
             s.execute("edit.undo", &json!({})).unwrap();
@@ -870,14 +864,14 @@ mod tests {
         let r = s
             .execute(
                 "drawing.insert",
-                &json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 80, "w": 200, "h": 100 }, "fill": { "color": "#5645D4" }, "stroke": { "color": "accent2", "width": 3 }, "text": "Q3" }),
+                &json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 80, "width": 200, "height": 100 }, "fill": { "color": "#5645D4" }, "stroke": { "color": "accent2", "width": 3 }, "text": "Q3" }),
             )
             .unwrap();
         let id = r["id"].as_str().unwrap().to_string();
         let d = s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap();
         let o: DrawingObject = serde_json::from_value(d["objects"][0].clone()).unwrap();
         assert_eq!(o.geometry, dm::Geometry::preset("ellipse"));
-        assert_eq!(o.fill, Some(dm::Fill::Solid(dm::Color::rgb(dm::Rgb(0x56, 0x45, 0xD4)))));
+        assert_eq!(o.fill, Some(dm::Fill::Solid(dm::Color::rgb(kition_slide_color::Rgb(0x56, 0x45, 0xD4)))));
         assert_eq!(o.stroke.as_ref().unwrap().width, Some(3.0));
         assert_eq!(o.text.as_ref().unwrap().text(), "Q3");
 
@@ -924,7 +918,8 @@ mod tests {
     fn objects_move_in_the_slides_stack_in_one_step_and_reopen() {
         let mut s = session();
         let ins = |s: &mut Session, preset: &str| -> String {
-            s.execute("drawing.insert", &json!({ "geometry": { "preset": preset }, "frame": { "x": 100, "y": 80, "w": 80, "h": 60 } })).unwrap()["id"]
+            s.execute("drawing.insert", &json!({ "geometry": { "preset": preset }, "frame": { "x": 100, "y": 80, "width": 80, "height": 60 } }))
+                .unwrap()["id"]
                 .as_str()
                 .unwrap()
                 .to_string()
@@ -963,7 +958,8 @@ mod tests {
     fn objects_group_move_together_ungroup_and_reopen() {
         let mut s = session();
         let ins = |s: &mut Session, preset: &str, x: f64| -> String {
-            s.execute("drawing.insert", &json!({ "geometry": { "preset": preset }, "frame": { "x": x, "y": 80, "w": 80, "h": 60 } })).unwrap()["id"]
+            s.execute("drawing.insert", &json!({ "geometry": { "preset": preset }, "frame": { "x": x, "y": 80, "width": 80, "height": 60 } }))
+                .unwrap()["id"]
                 .as_str()
                 .unwrap()
                 .to_string()
@@ -1008,7 +1004,7 @@ mod tests {
     fn gradient_fills_format_describe_and_reopen() {
         let mut s = session();
         let id = s
-            .execute("drawing.insert", &json!({ "geometry": { "preset": "rect" }, "frame": { "x": 100, "y": 80, "w": 200, "h": 100 } }))
+            .execute("drawing.insert", &json!({ "geometry": { "preset": "rect" }, "frame": { "x": 100, "y": 80, "width": 200, "height": 100 } }))
             .unwrap()["id"]
             .as_str()
             .unwrap()
@@ -1044,7 +1040,7 @@ mod tests {
     fn shadows_and_glows_format_describe_and_reopen() {
         let mut s = session();
         let id = s
-            .execute("drawing.insert", &json!({ "geometry": { "preset": "rect" }, "frame": { "x": 100, "y": 80, "w": 200, "h": 100 } }))
+            .execute("drawing.insert", &json!({ "geometry": { "preset": "rect" }, "frame": { "x": 100, "y": 80, "width": 200, "height": 100 } }))
             .unwrap()["id"]
             .as_str()
             .unwrap()
@@ -1085,13 +1081,16 @@ mod tests {
     fn shape_text_takes_runs_and_alignment_and_reopens() {
         let mut s = session();
         let id = s
-            .execute("drawing.insert", &json!({ "geometry": { "preset": "rect" }, "frame": { "x": 100, "y": 80, "w": 240, "h": 120 }, "text": "x" }))
+            .execute(
+                "drawing.insert",
+                &json!({ "geometry": { "preset": "rect" }, "frame": { "x": 100, "y": 80, "width": 240, "height": 120 }, "text": "x" }),
+            )
             .unwrap()["id"]
             .as_str()
             .unwrap()
             .to_string();
         let paragraphs = json!([
-            { "align": "center", "runs": [{ "text": "Q3 " }, { "text": "results", "bold": true, "size": 18, "color": "#C00000" }] },
+            { "align": "center", "runs": [{ "text": "Q3 " }, { "text": "results", "bold": true, "fontSize": 18, "color": "#C00000" }] },
             { "runs": [{ "text": "up 12%", "italic": true, "underline": true, "font": "Arial" }] }
         ]);
         s.execute("drawing.text", &json!({ "id": id, "paragraphs": paragraphs })).unwrap();
@@ -1099,7 +1098,7 @@ mod tests {
             assert_eq!(t.text(), "Q3 results\nup 12%");
             assert_eq!(t.paragraphs[0].align, Some(dm::Align::Center));
             let r = &t.paragraphs[0].runs[1];
-            assert_eq!((r.bold, r.font_size, r.color.clone()), (Some(true), Some(18.0), Some(dm::Color::rgb(dm::Rgb(0xC0, 0, 0)))));
+            assert_eq!((r.bold, r.font_size, r.color.clone()), (Some(true), Some(18.0), Some(dm::Color::rgb(kition_slide_color::Rgb(0xC0, 0, 0)))));
             let r = &t.paragraphs[1].runs[0];
             assert_eq!((r.italic, r.underline, r.font_family.as_deref()), (Some(true), Some(true), Some("Arial")));
         };
@@ -1126,7 +1125,8 @@ mod tests {
     fn a_connector_joins_two_shapes_follows_them_and_reopens() {
         let mut s = session();
         let ins = |s: &mut Session, x: f64, y: f64| -> String {
-            s.execute("drawing.insert", &json!({ "geometry": { "preset": "rect" }, "frame": { "x": x, "y": y, "w": 100, "h": 50 } })).unwrap()["id"]
+            s.execute("drawing.insert", &json!({ "geometry": { "preset": "rect" }, "frame": { "x": x, "y": y, "width": 100, "height": 50 } }))
+                .unwrap()["id"]
                 .as_str()
                 .unwrap()
                 .to_string()
@@ -1172,7 +1172,7 @@ mod tests {
         let r = s
             .execute(
                 "drawing.insert",
-                &json!({ "kind": "chart", "frame": { "x": 60, "y": 40, "w": 480, "h": 300 }, "chart": { "kind": "line", "title": "Trend" } }),
+                &json!({ "kind": "chart", "frame": { "x": 60, "y": 40, "width": 480, "height": 300 }, "chart": { "kind": "line", "title": "Trend" } }),
             )
             .unwrap();
         let id = r["id"].as_str().unwrap().to_string();
@@ -1191,7 +1191,7 @@ mod tests {
         .unwrap();
         let c = describe(&mut s, &id).chart.unwrap();
         assert_eq!((c.categories.len(), c.series.len(), c.legend), (2, 1, None));
-        assert_eq!(c.series[0].color, Some(dm::Color::rgb(dm::Rgb(255, 0, 0))));
+        assert_eq!(c.series[0].color, Some(dm::Color::rgb(kition_slide_color::Rgb(255, 0, 0))));
         // One step: undo takes the whole change back.
         s.execute("edit.undo", &json!({})).unwrap();
         assert_eq!(describe(&mut s, &id).chart.unwrap().kind, kition_office_core::chart::ChartKind::Line);
@@ -1320,7 +1320,7 @@ mod tests {
     fn replacing_text_keeps_the_runs_look() {
         let mut s = session();
         let id = s
-            .execute("drawing.insert", &json!({ "kind": "textBox", "paragraphs": [{ "runs": [{ "text": "Big", "size": 40, "bold": true }] }] }))
+            .execute("drawing.insert", &json!({ "kind": "textBox", "paragraphs": [{ "runs": [{ "text": "Big", "fontSize": 40, "bold": true }] }] }))
             .unwrap()["id"]
             .as_str()
             .unwrap()
@@ -1337,7 +1337,8 @@ mod tests {
     fn reconnect_moves_an_end_to_another_shape_and_glues_a_plain_line() {
         let mut s = session();
         let ins = |s: &mut Session, preset: &str, x: f64, y: f64| -> String {
-            s.execute("drawing.insert", &json!({ "geometry": { "preset": preset }, "frame": { "x": x, "y": y, "w": 100, "h": 50 } })).unwrap()["id"]
+            s.execute("drawing.insert", &json!({ "geometry": { "preset": preset }, "frame": { "x": x, "y": y, "width": 100, "height": 50 } }))
+                .unwrap()["id"]
                 .as_str()
                 .unwrap()
                 .to_string()
@@ -1410,8 +1411,14 @@ mod tests {
     #[test]
     fn many_objects_move_in_one_step_and_failures_change_nothing() {
         let mut s = session();
-        let a = s.execute("drawing.insert", &json!({ "frame": { "x": 0, "y": 0, "w": 10, "h": 10 } })).unwrap()["id"].as_str().unwrap().to_string();
-        let b = s.execute("drawing.insert", &json!({ "frame": { "x": 50, "y": 0, "w": 10, "h": 10 } })).unwrap()["id"].as_str().unwrap().to_string();
+        let a = s.execute("drawing.insert", &json!({ "frame": { "x": 0, "y": 0, "width": 10, "height": 10 } })).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let b = s.execute("drawing.insert", &json!({ "frame": { "x": 50, "y": 0, "width": 10, "height": 10 } })).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
         let undo = s.doc().unwrap().history.undo.len();
         s.execute("drawing.transform", &json!({ "ids": [a, b], "dy": 5 })).unwrap();
         assert_eq!(s.doc().unwrap().history.undo.len(), undo + 1);

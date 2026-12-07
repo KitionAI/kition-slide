@@ -1,8 +1,8 @@
 //! Measured page compositions. Only ordinary DrawingML objects leave this module.
-use kition_slide_color::SchemeSlot::{self, Accent1, Accent2, Accent3, Bg1, Bg2, Tx1};
+use kition_slide_color::SchemeSlot::{self, Accent1, Accent2, Accent3, Background1, Background2, Text1};
 use kition_slide_geom::Xfrm;
 use kition_slide_model::resolve::Ctx;
-use kition_slide_model::text::{Align, VerticalAlign, Autofit, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, TextBody};
+use kition_slide_model::text::{Align, Autofit, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, TextBody, VerticalAlign};
 use kition_slide_model::{Color, Fill, Geom, LayoutId, LayoutType, Line, Shape, ShapeId, ShapeKind, SlideFile, Table};
 use serde::Deserialize;
 use serde_json::Value;
@@ -201,7 +201,7 @@ impl Canvas<'_> {
             name: name.into(),
             text: Some(body),
             text_box: !panel,
-            fill: Some(if panel { Fill::solid(Color::theme(Bg2)) } else { Fill::None }),
+            fill: Some(if panel { Fill::solid(Color::theme(Background2)) } else { Fill::None }),
             line: Some(if panel { Line::solid(Color::theme(Accent2), self.unit) } else { Line::none() }),
             ..Default::default()
         };
@@ -311,8 +311,11 @@ impl Canvas<'_> {
     fn connect(&mut self, a: usize, b: usize, vertical: bool) {
         let f = self.shapes[a].xfrm.unwrap_or_default();
         let g = self.shapes[b].xfrm.unwrap_or_default();
-        let (x, y, w, h, start, end) =
-            if vertical { (f.x + f.width / 2., f.y + f.height, 0., g.y - f.y - f.height, 2, 0) } else { (f.x + f.width, f.y + f.height / 2., g.x - f.x - f.width, 0., 3, 1) };
+        let (x, y, w, h, start, end) = if vertical {
+            (f.x + f.width / 2., f.y + f.height, 0., g.y - f.y - f.height, 2, 0)
+        } else {
+            (f.x + f.width, f.y + f.height / 2., g.x - f.x - f.width, 0., 3, 1)
+        };
         let mut line = Line::solid(Color::theme(Accent1), 1.8 * self.unit);
         line.tail = Some(kition_slide_model::style::LineEnd { kind: kition_slide_model::style::LineEndKind::Triangle, ..Default::default() });
         self.place(
@@ -349,7 +352,7 @@ impl Canvas<'_> {
         let label = if item.label.trim().is_empty() { &number } else { &item.label };
         let mut paras = vec![
             self.paragraph(label, style.label, Accent1, true, style.gap),
-            self.paragraph(&item.title, style.title, Tx1, true, if item.body.is_empty() { 0. } else { style.gap }),
+            self.paragraph(&item.title, style.title, Text1, true, if item.body.is_empty() { 0. } else { style.gap }),
         ];
         if !item.body.is_empty() {
             paras.push(self.paragraph(&item.body, style.body, Accent3, false, 0.));
@@ -363,7 +366,7 @@ impl Canvas<'_> {
         if !p.eyebrow.is_empty() {
             paras.push(self.paragraph(&p.eyebrow, 15., Accent1, true, 10.));
         }
-        paras.push(self.paragraph(&p.title, size, Tx1, true, if subtitle.trim().is_empty() { 0. } else { 8. }));
+        paras.push(self.paragraph(&p.title, size, Text1, true, if subtitle.trim().is_empty() { 0. } else { 8. }));
         if !subtitle.trim().is_empty() {
             paras.push(self.paragraph(subtitle, 20., Accent3, false, 0.));
         }
@@ -466,7 +469,7 @@ impl Canvas<'_> {
         let mut table = Table::new(p.rows.len(), cols, width * self.unit, 1.);
         for (r, values) in p.rows.iter().enumerate() {
             for (c, value) in values.iter().enumerate() {
-                let (ink, surface) = if r == 0 { (Bg1, Accent1) } else { (Tx1, Bg2) };
+                let (ink, surface) = if r == 0 { (Background1, Accent1) } else { (Text1, Background2) };
                 let mut cell_text = self.block("Cell", width / cols as f64 - 24., vec![self.paragraph(value, 18., ink, r == 0, 0.)], 0.);
                 self.preserve_line_endings(&mut cell_text);
                 let row = &mut table.rows[r];
@@ -537,7 +540,7 @@ impl Canvas<'_> {
                     }
                     paras.push(self.paragraph(&p.value, 82., Accent1, true, 10.));
                 }
-                paras.push(self.paragraph(&p.title, if matches!(p.component, Component::Kpi) { 36. } else { 48. }, Tx1, true, 10.));
+                paras.push(self.paragraph(&p.title, if matches!(p.component, Component::Kpi) { 36. } else { 48. }, Text1, true, 10.));
                 if !p.body.trim().is_empty() {
                     paras.push(self.paragraph(&p.body, 22., Accent3, false, 12.));
                 }

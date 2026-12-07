@@ -7,14 +7,14 @@ use pinned as _;
 //
 // Shared paths (read in the engine):
 // - edit_shapes (cmd/mod.rs): `ids`/`id` else the selection, local numbers in the current tree;
-//   a target without its own `xfrm` (the placeholders `$Title`, `$Body`) gets the box it inherits
-//   from its layout placeholder (matched by `look.ph`) written into `xfrm`; a group member's box
-//   goes through its group's `xfrm` and child space (`look.child`).
+//   a target without its own `frame` (the placeholders `$Title`, `$Body`) gets the box it inherits
+//   from its layout placeholder (matched by `ph`) written into `frame`; a group member's box
+//   goes through its group's `frame` and child space (`child`).
 // - Session::edit: groups whose members' boxes changed are refit to their members' union (reads
-//   every member's `xfrm`, writes the group's `xfrm` and child space); connectors glued to a shape
+//   every member's `frame`, writes the group's `frame` and child space); connectors glued to a shape
 //   whose box or geometry changed are rerouted from both ends' sites (reads the connector's
-//   `look.start` and `look.end` (glue), `look.geom` (elbow or not), `xfrm`, the ends' `look.geom` and `xfrm`;
-//   rewrites the connector's `xfrm`, drops glue to a shape that is gone); shrink-to-fit bodies whose
+//   `start` and `end` (glue), `geometry` (elbow or not), `frame`, the ends' `geometry` and `frame`;
+//   rewrites the connector's `frame`, drops glue to a shape that is gone); shrink-to-fit bodies whose
 //   box, geometry or text changed are refit (reads the layout and master placeholders' body and
 //   list styles, the master's list styles and theme fonts, the deck's default text style; writes
 //   the body's autofit).
@@ -31,7 +31,12 @@ pub const ROWS: &[Rest] = &[
     r("shape.insert", r##"{"preset": "rect", "frame": {"x": 10, "y": 10, "width": 50, "height": 50}}"##, "part", &[("$S2", "~shapeCount", "-")]),
     r("shape.insert", r##"{"preset": "ellipse"}"##, "part", &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")]),
     r("shape.insert", r##"{"preset": "line", "frame": {"x": 10, "y": 10, "width": 50, "height": 0}}"##, "part", &[("$S2", "~shapeCount", "-")]),
-    r("shape.insert", r##"{"preset": "rect", "frame": {"x": 10, "y": 10, "width": 50, "height": 50}, "onSlide": 3}"##, "", &[("$S3", "~shapeCount", "*")]),
+    r(
+        "shape.insert",
+        r##"{"preset": "rect", "frame": {"x": 10, "y": 10, "width": 50, "height": 50}, "onSlide": 3}"##,
+        "",
+        &[("$S3", "~shapeCount", "*")],
+    ),
     // textBox.insert: appends a text box named by shape count, then fits its box to the text
     // (layout -> master theme fonts, default text style); no rect: centred on the slide size.
     r(
@@ -53,7 +58,7 @@ pub const ROWS: &[Rest] = &[
         &[("$S3", "layout,~shapeCount", "*"), ("$Master", "theme.fonts", "-"), ("root", "defaultTextStyle", "-")],
     ),
     // image.insert: a selected empty picture/content/body placeholder takes the picture (reads
-    // the selection's `look.ph` and text, the placeholder's inherited box; replaces its kind,
+    // the selection's `ph` and text, the placeholder's inherited box; replaces its kind,
     // frame, placeholder kind, text, alt text, media); else a new picture named by shape count, no
     // rect: fitted to and centred on the slide size. RED reuses $Media:red.png.
     r(
@@ -90,9 +95,19 @@ pub const ROWS: &[Rest] = &[
         &[("$S3", "~shapeCount", "*")],
     ),
     // table.insert: a new table named by shape count; no rect: 80 % of the slide width.
-    r("table.insert", r##"{"rows": 2, "cols": 3, "frame": {"x": 10, "y": 10, "width": 300, "height": 80}, "data": [["x", "y"]]}"##, "part", &[("$S2", "~shapeCount", "-")]),
+    r(
+        "table.insert",
+        r##"{"rows": 2, "cols": 3, "frame": {"x": 10, "y": 10, "width": 300, "height": 80}, "data": [["x", "y"]]}"##,
+        "part",
+        &[("$S2", "~shapeCount", "-")],
+    ),
     r("table.insert", r##"{"rows": 2, "cols": 3}"##, "part", &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")]),
-    r("table.insert", r##"{"rows": 2, "cols": 2, "frame": {"x": 10, "y": 10, "width": 300, "height": 80}, "onSlide": 3}"##, "", &[("$S3", "~shapeCount", "*")]),
+    r(
+        "table.insert",
+        r##"{"rows": 2, "cols": 2, "frame": {"x": 10, "y": 10, "width": 300, "height": 80}, "onSlide": 3}"##,
+        "",
+        &[("$S3", "~shapeCount", "*")],
+    ),
     // chart.insert: a new chart from the values, named by shape count; no rect: 70 % of the slide.
     r(
         "chart.insert",
@@ -101,10 +116,20 @@ pub const ROWS: &[Rest] = &[
         &[("$S2", "~shapeCount", "-")],
     ),
     r("chart.insert", r##"{"kind": "line"}"##, "part", &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")]),
-    r("chart.insert", r##"{"kind": "column", "frame": {"x": 10, "y": 10, "width": 200, "height": 150}, "onSlide": 3}"##, "", &[("$S3", "~shapeCount", "*")]),
+    r(
+        "chart.insert",
+        r##"{"kind": "column", "frame": {"x": 10, "y": 10, "width": 200, "height": 150}, "onSlide": 3}"##,
+        "",
+        &[("$S3", "~shapeCount", "*")],
+    ),
     // audio.insert: new media and a clip named by shape count; no rect: a 48 pt box centred on
     // the slide size.
-    r("audio.insert", r##"{"name": "a.mp3", "data": "SUQzAwAAAAAAAA==", "frame": {"x": 10, "y": 10, "width": 48, "height": 48}}"##, "part", &[("$S2", "~shapeCount", "-")]),
+    r(
+        "audio.insert",
+        r##"{"name": "a.mp3", "data": "SUQzAwAAAAAAAA==", "frame": {"x": 10, "y": 10, "width": 48, "height": 48}}"##,
+        "part",
+        &[("$S2", "~shapeCount", "-")],
+    ),
     r("audio.insert", r##"{"name": "a.mp3", "data": "SUQzAwAAAAAAAA=="}"##, "part", &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")]),
     r(
         "audio.insert",
@@ -215,7 +240,12 @@ pub const ROWS: &[Rest] = &[
     // varies colours with one series, else per series (line types also colour the line).
     // normalized after review: a chart member is an entry of its Chart object's `parts` map, which the
     // change sets name `chart.parts.<member>` on the shape (kdm-model src/charts.rs:56).
-    pinned(r("chart.options", r##"{"id": "$Chart", "title": "T", "legend": "bottom"}"##, "", &[("$Chart", "chart.parts.legend,chart.parts.title", "-")])),
+    pinned(r(
+        "chart.options",
+        r##"{"id": "$Chart", "title": "T", "legend": "bottom"}"##,
+        "",
+        &[("$Chart", "chart.parts.legend,chart.parts.title", "-")],
+    )),
     // normalized after review: a chart member is an entry of its Chart object's `parts` map, which the
     // change sets name `chart.parts.<member>` on the shape (kdm-model src/charts.rs:56).
     pinned(r(
@@ -262,7 +292,12 @@ pub const ROWS: &[Rest] = &[
     ),
     // actionButton.insert: a preset button with its relative-slide action, named by shape count;
     // no rect: a 48 pt box centred on the slide size.
-    r("actionButton.insert", r##"{"kind": "forward", "frame": {"x": 10, "y": 10, "width": 48, "height": 48}}"##, "part", &[("$S2", "~shapeCount", "-")]),
+    r(
+        "actionButton.insert",
+        r##"{"kind": "forward", "frame": {"x": 10, "y": 10, "width": 48, "height": 48}}"##,
+        "part",
+        &[("$S2", "~shapeCount", "-")],
+    ),
     r("actionButton.insert", r##"{"kind": "home"}"##, "part", &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")]),
     // shape.connect: the ends' sites (their geometry and box; a placeholder's inherited box);
     // without id a new connector named by shape count; with id it rewrites that line's box and
@@ -327,19 +362,9 @@ pub const ROWS: &[Rest] = &[
         "shape.move",
         r##"{"ids": [263], "onSlide": 2, "dx": 10}"##,
         "",
-        &[
-            ("$S2", "-", "*"),
-            ("$Rect", "geometry,frame", "address"),
-            ("$Line", "end,geometry,start,frame", "-"),
-            ("$Oval", "geometry,frame", "-"),
-        ],
+        &[("$S2", "-", "*"), ("$Rect", "geometry,frame", "address"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
-    r(
-        "shape.move",
-        r##"{"ids": ["$GA"], "x": 610}"##,
-        "",
-        &[("$GA", "frame", "-"), ("$Group", "children,child,frame", "-"), ("$GB", "frame", "-")],
-    ),
+    r("shape.move", r##"{"ids": ["$GA"], "x": 610}"##, "", &[("$GA", "frame", "-"), ("$Group", "children,child,frame", "-"), ("$GB", "frame", "-")]),
     r("shape.move", r##"{"ids": ["$Group"], "dy": 20}"##, "", &[("$Group", "frame", "-")]),
     r(
         "shape.move",
@@ -432,12 +457,7 @@ pub const ROWS: &[Rest] = &[
         "shape.delete",
         r##"{"ids": [264], "onSlide": 2}"##,
         "",
-        &[
-            ("$S2", "animations", "*"),
-            ("$Oval", "*", "address"),
-            ("$Line", "end,geometry,start,frame", "-"),
-            ("$Rect", "geometry,frame", "-"),
-        ],
+        &[("$S2", "animations", "*"), ("$Oval", "*", "address"), ("$Line", "end,geometry,start,frame", "-"), ("$Rect", "geometry,frame", "-")],
     ),
     r("shape.delete", r##"{"id": "$Star"}"##, "", &[("$Star", "*", "-"), ("$S3", "animations", "-")]),
     // shape.setBounds: edit_shapes; omitted x/y/w/h keep the box's; reroutes, refits, refits a
@@ -605,12 +625,7 @@ pub const ROWS: &[Rest] = &[
     // current value (a width gives a missing colour tx1); reset clears it.
     r("shape.line", r##"{"ids": ["$Rect"], "width": 3}"##, "", &[("$Rect", "stroke", "-")]),
     r("shape.line", r##"{"color": "#0000ff", "dash": "dash"}"##, "part,selection", &[("$Rect", "stroke", "-")]),
-    r(
-        "shape.line",
-        r##"{"ids": ["$Group"], "none": true}"##,
-        "",
-        &[("$Group", "children", "-"), ("$GA", "stroke", "-"), ("$GB", "stroke", "-")],
-    ),
+    r("shape.line", r##"{"ids": ["$Group"], "none": true}"##, "", &[("$Group", "children", "-"), ("$GA", "stroke", "-"), ("$GB", "stroke", "-")]),
     r("shape.line", r##"{"ids": ["$Line"], "head": "oval", "tail": "none"}"##, "", &[("$Line", "stroke", "-")]),
     // shape.effects: edit_shapes on each target (a group's members); edits the effects from their
     // current value; reset clears them.
@@ -630,11 +645,7 @@ pub const ROWS: &[Rest] = &[
         "shape.quickStyle",
         r##"{"ids": ["$Group"], "index": 20}"##,
         "",
-        &[
-            ("$Group", "children", "-"),
-            ("$GA", "text,effects,fill,stroke,style", "-"),
-            ("$GB", "text,effects,fill,stroke,style", "-"),
-        ],
+        &[("$Group", "children", "-"), ("$GA", "text,effects,fill,stroke,style", "-"), ("$GB", "text,effects,fill,stroke,style", "-")],
     ),
     // shape.rename: edit_shapes (id or ids, else the selection); writes the name.
     r("shape.rename", r##"{"id": "$Rect", "name": "Box"}"##, "", &[("$Rect", "name", "-")]),

@@ -5,7 +5,7 @@ use pinned as _;
 
 pub const ROWS: &[Rest] = &[
     // image.crop: edit_shapes on ids/id (local_id on the slide) else the selection; edits the crop
-    // entries of a picture's fill (look.picture) from their current values; a non-picture is left
+    // entries of a picture's fill (picture) from their current values; a non-picture is left
     // alone, but a placeholder without a frame gets its layout placeholder's frame written first.
     r("image.crop", r##"{"ids": ["$Pic"], "left": 0.1}"##, "", &[("$Pic", "picture", "-")]),
     r("image.crop", r##"{"ids": [273], "onSlide": 2, "top": 0.2}"##, "", &[("$Pic", "picture", "address"), ("$S2", "-", "*")]),
@@ -18,13 +18,13 @@ pub const ROWS: &[Rest] = &[
         "",
         &[("$Title", "ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-"), ("$S2", "layout", "-")],
     ),
-    // image.adjust: as image.crop; edits fill.adjust and fill.adjust.alpha (look.picture) from their values.
+    // image.adjust: as image.crop; edits fill.adjust and fill.adjust.opacity (picture) from their values.
     r("image.adjust", r##"{"ids": ["$Pic"], "brightness": 0.2, "opacity": 0.5}"##, "", &[("$Pic", "picture", "-")]),
     r("image.adjust", r##"{"ids": ["$Pic"], "reset": true, "grayscale": true}"##, "", &[("$Pic", "picture", "-")]),
     r("image.adjust", r##"{"ids": [273], "onSlide": 2, "contrast": 0.3}"##, "", &[("$Pic", "picture", "address"), ("$S2", "-", "*")]),
     rs(r##"[["edit.select", {"ids": ["$Pic"]}]]"##, "image.adjust", r##"{"saturation": 2}"##, "part,selection", &[("$Pic", "picture", "-")]),
     r("image.adjust", r##"{"brightness": 0.2}"##, "part,selection", &[("$Rect", "-", "-")]),
-    // image.reset: as image.crop; resets a picture's adjust/crop (look.picture, fill.media
+    // image.reset: as image.crop; resets a picture's adjust/crop (picture, fill.media
     // kept) and, for ANY target, replaces its effects and outline with none.
     r("image.reset", r##"{"ids": ["$Pic"]}"##, "", &[("$Pic", "effects,stroke,picture", "-")]),
     r("image.reset", r##"{"ids": [273], "onSlide": 2}"##, "", &[("$Pic", "effects,stroke,picture", "address"), ("$S2", "-", "*")]),
@@ -40,7 +40,7 @@ pub const ROWS: &[Rest] = &[
         &[("$Title", "ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-"), ("$S2", "layout", "-")],
     )),
     // image.change: adds the bytes as a media item (reusing one with the same bytes), then on the
-    // targets sets fill.media and clears the crop (look.picture, keeping adjust) and the media ref.
+    // targets sets fill.media and clears the crop (picture, keeping adjust) and the media ref.
     r("image.change", r##"{"ids": ["$Pic"], "data": "AAAA", "name": "x.png"}"##, "", &[("$Pic", "picture,media", "-")]),
     r(
         "image.change",
@@ -49,15 +49,9 @@ pub const ROWS: &[Rest] = &[
         &[("$Pic", "picture,media", "-"), ("$Media:red.png", "blob", "-")],
     ),
     r("image.change", r##"{"ids": [273], "onSlide": 2, "data": "AAAA"}"##, "", &[("$Pic", "picture,media", "address"), ("$S2", "-", "*")]),
-    rs(
-        r##"[["edit.select", {"ids": ["$Pic"]}]]"##,
-        "image.change",
-        r##"{"data": "AAAA"}"##,
-        "part,selection",
-        &[("$Pic", "picture,media", "-")],
-    ),
+    rs(r##"[["edit.select", {"ids": ["$Pic"]}]]"##, "image.change", r##"{"data": "AAAA"}"##, "part,selection", &[("$Pic", "picture,media", "-")]),
     r("image.change", r##"{"data": "AAAA"}"##, "part,selection", &[("$Rect", "-", "-")]),
-    // media.options: edit_shapes; edits the given playback members of a media clip (look.clip) from
+    // media.options: edit_shapes; edits the given playback members of a media clip (clip) from
     // its current options; other kinds are left alone.
     r("media.options", r##"{"ids": ["$Video"], "loop": true, "volume": 0.5}"##, "", &[("$Video", "clip", "-")]),
     r("media.options", r##"{"ids": [276], "onSlide": 2, "autoplay": true}"##, "", &[("$Video", "clip", "address"), ("$S2", "-", "*")]),
@@ -67,7 +61,7 @@ pub const ROWS: &[Rest] = &[
     // slide's top-level shapes; without a frame it is placed from the slide size.
     r(
         "drawing.insert",
-        r##"{"geometry": {"preset": "rect"}, "frame": {"x": 10, "y": 10, "w": 50, "h": 50}}"##,
+        r##"{"geometry": {"preset": "rect"}, "frame": {"x": 10, "y": 10, "width": 50, "height": 50}}"##,
         "part",
         &[("$S2", "~shapeCount", "-")],
     ),
@@ -80,7 +74,7 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "drawing.insert",
-        r##"{"onSlide": 3, "geometry": {"preset": "ellipse"}, "frame": {"x": 10, "y": 10, "w": 50, "h": 50}}"##,
+        r##"{"onSlide": 3, "geometry": {"preset": "ellipse"}, "frame": {"x": 10, "y": 10, "width": 50, "height": 50}}"##,
         "",
         &[("$S3", "~shapeCount", "-")],
     ),
@@ -117,7 +111,7 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "drawing.transform",
-        r##"{"id": "$Rect", "frame": {"x": 0, "y": 0, "w": 100, "h": 100}}"##,
+        r##"{"id": "$Rect", "frame": {"x": 0, "y": 0, "width": 100, "height": 100}}"##,
         "",
         &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
@@ -180,7 +174,7 @@ pub const ROWS: &[Rest] = &[
     r("drawing.arrange", r##"{"ids": ["$Rect"], "order": "forward"}"##, "", &[("$Rect", "-", "*"), ("$Oval", "-", "*")]),
     r("drawing.arrange", r##"{"ids": ["$Rect"], "order": "backward"}"##, "", &[("$Rect", "-", "*"), ("$Body", "-", "*")]),
     r("drawing.arrange", r##"{"ids": [263], "onSlide": 2, "order": "front"}"##, "", &[("$Rect", "-", "*"), ("$S2", "-", "*")]),
-    // drawing.reconnect: one connector's end glued to `to` at `site` (look.start or look.end) or left free (moved
+    // drawing.reconnect: one connector's end glued to `to` at `site` (start or end) or left free (moved
     // to `point`); reroute then routes the connector (xfrm) from its glued ends' sites.
     r(
         "drawing.reconnect",
@@ -249,12 +243,7 @@ pub const ROWS: &[Rest] = &[
         "drawing.group",
         r##"{"ids": ["$Rect", "$Oval"]}"##,
         "",
-        &[
-            ("$Rect", "ph,frame", "*"),
-            ("$Oval", "ph,frame", "*"),
-            ("$S2", "~shapeCount", "-"),
-            ("$Line", "end,geometry,start,frame", "-"),
-        ],
+        &[("$Rect", "ph,frame", "*"), ("$Oval", "ph,frame", "*"), ("$S2", "~shapeCount", "-"), ("$Line", "end,geometry,start,frame", "-")],
     ),
     r(
         "drawing.group",
@@ -336,12 +325,7 @@ pub const ROWS: &[Rest] = &[
         "arrange.group",
         r##"{"ids": ["$Rect", "$Oval"]}"##,
         "",
-        &[
-            ("$Rect", "ph,frame", "*"),
-            ("$Oval", "ph,frame", "*"),
-            ("$S2", "~shapeCount", "-"),
-            ("$Line", "end,geometry,start,frame", "-"),
-        ],
+        &[("$Rect", "ph,frame", "*"), ("$Oval", "ph,frame", "*"), ("$S2", "~shapeCount", "-"), ("$Line", "end,geometry,start,frame", "-")],
     ),
     rs(
         r##"[["edit.select", {"ids": ["$Text", "$Pic"]}]]"##,
@@ -458,12 +442,7 @@ pub const ROWS: &[Rest] = &[
         "arrange.distribute",
         r##"{"direction": "vertical", "to": "selection", "ids": ["$Rect", "$Oval", "$Text"]}"##,
         "",
-        &[
-            ("$Rect", "geometry,frame", "-"),
-            ("$Oval", "geometry,frame", "-"),
-            ("$Text", "frame", "-"),
-            ("$Line", "end,geometry,start,frame", "-"),
-        ],
+        &[("$Rect", "geometry,frame", "-"), ("$Oval", "geometry,frame", "-"), ("$Text", "frame", "-"), ("$Line", "end,geometry,start,frame", "-")],
     ),
     r(
         "arrange.distribute",

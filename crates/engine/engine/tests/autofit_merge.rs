@@ -22,7 +22,7 @@ fn layout(s: &Session) -> TextLayout {
     let shape: &Shape = slide.shapes.last().unwrap();
     let ctx = Ctx::for_slide(doc, slide).unwrap();
     let x = resolve::xfrm(&ctx, shape);
-    let geometry = kition_slide_render::shape_geometry(shape, x.w, x.h);
+    let geometry = kition_slide_render::shape_geometry(shape, x.width, x.height);
     kition_slide_text::layout(
         &ctx,
         shape,
@@ -57,7 +57,10 @@ fn assert_holds(s: &Session, what: &str) {
 /// unshrunk), its id.
 fn three_lines() -> (Session, u64) {
     let mut a = Session::with_new();
-    let id = a.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 150, "height": 100}, "text": "Base"})).unwrap()["id"].as_u64().unwrap();
+    let id = a.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 150, "height": 100}, "text": "Base"})).unwrap()
+        ["id"]
+        .as_u64()
+        .unwrap();
     a.execute("format.fontName", &json!({"fontFamily": "Inter"})).unwrap();
     a.execute("format.fontSize", &json!({"fontSize": 20})).unwrap();
     a.execute("text.edit", &json!({"id": id, "end": true})).unwrap();
@@ -89,7 +92,7 @@ fn a_merged_draft_turning_shrink_on_for_text_resized_meanwhile_is_reflowed_in_it
     assert!(!layout(&a).overflow, "the merged fit is reflowed");
     let fitted = scale(&last_shape(&a)).unwrap();
     assert!(fitted < 1.0, "shrunk to the lower box: {fitted}");
-    assert_eq!(last_shape(&a).xfrm.unwrap().h, 40.0, "the person's resize stays");
+    assert_eq!(last_shape(&a).xfrm.unwrap().height, 40.0, "the person's resize stays");
     assert_eq!(text(&a), before_text);
     assert_holds(&a, "after the merge");
     // One step, the merge and its reflow: the reflow joined the merge's replica undo step

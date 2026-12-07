@@ -10,10 +10,10 @@ type Run = (command: string, params?: Record<string, unknown>) => Promise<unknow
 
 type SlideShape = { id: number; kind?: string; placeholder?: string; text?: string; hidden?: boolean }
 
-/** The placeholder types a picture goes into: content (`obj`) and picture (`pic`). */
-const TAKES_PICTURES = new Set(['obj', 'pic'])
+/** The placeholder roles a picture goes into: content (`object`) and picture (`picture`). */
+const TAKES_PICTURES = new Set(['object', 'picture'])
 /** The ones a selected empty placeholder takes a picture in (the engine's): a text one too. */
-const ALL_PLACEHOLDERS = new Set(['obj', 'pic', 'body'])
+const ALL_PLACEHOLDERS = new Set(['object', 'picture', 'body'])
 
 const isEmpty = (shape: SlideShape, types: Set<string>) => shape.kind === 'placeholder' && types.has(shape.placeholder ?? '') && !shape.text && !shape.hidden
 

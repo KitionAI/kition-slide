@@ -46,7 +46,8 @@ fn basic() -> SlideDocument {
     let mut slides = SlideDocument::create("Deck.kslide", 960, 540).expect("slides");
     run(&mut slides, "edit.selectAll", json!({}));
     run(&mut slides, "edit.delete", json!({}));
-    let title = id(&run(&mut slides, "textBox.insert", json!({ "frame": {"x": 60, "y": 60, "width": 600, "height": 80}, "text": "Quarterly review" })));
+    let title =
+        id(&run(&mut slides, "textBox.insert", json!({ "frame": {"x": 60, "y": 60, "width": 600, "height": 80}, "text": "Quarterly review" })));
     let rect = id(&run(&mut slides, "shape.insert", json!({ "preset": "rect", "frame": {"x": 60, "y": 180, "width": 240, "height": 140} })));
     run(&mut slides, "format.fontName", json!({ "ids": [title, rect], "fontFamily": "Inter" }));
     slides
@@ -57,7 +58,11 @@ fn edit() -> Value {
 }
 
 fn picture(slides: &mut SlideDocument, alt: Option<&str>) -> u64 {
-    let picture = id(&run(slides, "image.insert", json!({ "data": PNG_BASE64, "name": "chart.png", "frame": {"x": 400, "y": 60, "width": 160, "height": 120} })));
+    let picture = id(&run(
+        slides,
+        "image.insert",
+        json!({ "data": PNG_BASE64, "name": "chart.png", "frame": {"x": 400, "y": 60, "width": 160, "height": 120} }),
+    ));
     if let Some(text) = alt {
         run(slides, "shape.altText", json!({ "ids": [picture], "text": text }));
     }
@@ -87,7 +92,7 @@ fn fixture(code: &str) -> SlideDocument {
             let slide = Arc::make_mut(&mut file.slides[0]);
             for shape in &mut slide.shapes {
                 if u64::from(shape.id.0) == tiny {
-                    shape.xfrm = shape.xfrm.map(|xfrm| kition_slide_geom::Xfrm { h: 30.0, ..xfrm });
+                    shape.xfrm = shape.xfrm.map(|xfrm| kition_slide_geom::Xfrm { height: 30.0, ..xfrm });
                 }
             }
         }
@@ -108,7 +113,8 @@ fn fixture(code: &str) -> SlideDocument {
             }
         }
         "slide.font-substituted" => {
-            let note = id(&run(&mut slides, "textBox.insert", json!({ "frame": {"x": 60, "y": 360, "width": 400, "height": 40}, "text": "Speaker note" })));
+            let note =
+                id(&run(&mut slides, "textBox.insert", json!({ "frame": {"x": 60, "y": 360, "width": 400, "height": 40}, "text": "Speaker note" })));
             run(&mut slides, "format.fontName", json!({ "ids": [note], "fontFamily": "Nowhere Sans Pro" }));
         }
         "slide.off-slide" => {

@@ -64,7 +64,7 @@ fn sampled_shape_creations_default_to_an_ordinary_shape() {
                 &mut doc,
                 &json!({"ops": [{
                     "op": "create", "type": "Shape", "in": format!("{}.shapes", first.as_str().unwrap()),
-                    "fields": {"name": "Overview", "frame": {"x": 10, "y": 10, "w": 100, "h": 50}}
+                    "fields": {"name": "Overview", "frame": {"x": 10, "y": 10, "width": 100, "height": 50}}
                 }]}),
                 false,
             )
@@ -216,7 +216,10 @@ fn unused_font_face_metadata_survives_saving() {
 #[test]
 fn an_unrelated_text_edit_keeps_a_connectors_imported_route() {
     let mut doc = SlideDocument::create("Deck.pptx", 960, 540).unwrap();
-    let box_id = doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 120, "height": 80}, "text": "Box"})).unwrap()["id"].clone();
+    let box_id = doc
+        .execute("shape.insert", json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 120, "height": 80}, "text": "Box"}))
+        .unwrap()["id"]
+        .clone();
     let connector = doc.execute("shape.connect", json!({"from": box_id, "to": box_id})).unwrap()["id"].clone();
     let mut file = kition_slide_engine::cmd::file::open_slide_file("Deck.kslide", &doc.save(Some("Deck.kslide")).unwrap()).unwrap();
     let slide = std::sync::Arc::make_mut(&mut file.slides[0]);

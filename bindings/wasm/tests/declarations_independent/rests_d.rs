@@ -1808,7 +1808,12 @@ pub const ROWS: &[Rest] = &[
     ),
     rs(r#"[["text.edit", {"id": "$Rect"}]]"#, "format.direction", r#"{"direction": "vertical"}"#, "part,selection", &[("$Rect", "text.props", "-")]),
     // normalized after review: `onSlide` names the slide by its number (bindings/wasm/src/lib.rs:1100-1105, take_tool_ids): where the slide is decides which shape the address names
-    pinned(r("format.direction", r#"{"direction": "vertical", "ids": [263], "onSlide": 2}"#, "", &[("$Rect", "text.props", "address"), ("$S2", "-", "*")])),
+    pinned(r(
+        "format.direction",
+        r#"{"direction": "vertical", "ids": [263], "onSlide": 2}"#,
+        "",
+        &[("$Rect", "text.props", "address"), ("$S2", "-", "*")],
+    )),
     // format.columns: format_body: ids selected for the call, else the shape being edited (not notes), else the selection; each target's (group members') body props edited from their current value; edit_shapes materialises an inherited box; fit_text_box; shrink refit. columns
     r("format.columns", r#"{"count": 2, "spacing": 12, "ids": ["$Rect"]}"#, "", &[("$Rect", "text.props", "-")]),
     r("format.columns", r#"{"count": 2, "spacing": 12}"#, "part,selection", &[("$Rect", "text.props", "-")]),
@@ -2017,13 +2022,7 @@ pub const ROWS: &[Rest] = &[
             ("$S2", "layout", "-"),
         ],
     ),
-    rs(
-        r#"[["format.painter", {}]]"#,
-        "format.painterApply",
-        r#"{"ids": ["$Group"]}"#,
-        "",
-        &[("$Group", "fill,stroke,effects,style,text", "-")],
-    ),
+    rs(r#"[["format.painter", {}]]"#, "format.painterApply", r#"{"ids": ["$Group"]}"#, "", &[("$Group", "fill,stroke,effects,style,text", "-")]),
     rs(
         r#"[["format.painter", {}], ["text.edit", {"id": "$Title"}], ["text.select", {"anchor": [0, 0], "caret": [0, 3]}]]"#,
         "format.painterApply",

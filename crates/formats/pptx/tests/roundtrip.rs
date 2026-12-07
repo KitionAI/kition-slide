@@ -11,7 +11,7 @@ use kition_slide_model::style::{
 };
 use kition_slide_model::table::Table;
 use kition_slide_model::text::{
-    Action, Align, VerticalAlign, Autofit, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, RunProps, Spacing, Strikethrough, TextBody,
+    Action, Align, Autofit, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, RunProps, Spacing, Strikethrough, TextBody, VerticalAlign,
 };
 use kition_slide_model::{
     Background, Comment, CustomPath, CustomShow, Geom, MediaClip, Section, Shape, ShapeId, ShapeKind, Slide, SlideFile, SlideId, defaults,
@@ -56,18 +56,18 @@ pub fn rich_slide_file() -> SlideFile {
         t.text = Some(TextBody {
             paragraphs: vec![Paragraph {
                 runs: vec![
-                    Run::with("Bold ", RunProps { bold: Some(true), size: Some(40.0), ..Default::default() }),
+                    Run::with("Bold ", RunProps { bold: Some(true), font_size: Some(40.0), ..Default::default() }),
                     Run::with(
                         "red italic",
                         RunProps {
                             italic: Some(true),
                             fill: Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0)))),
                             underline: Some(kition_slide_model::text::Underline::Single),
-                            strike: Some(Strikethrough::Single),
+                            strikethrough: Some(Strikethrough::Single),
                             caps: Some(Caps::Small),
                             spacing: Some(1.5),
                             baseline: Some(0.3),
-                            font: Some("Lato".into()),
+                            font_family: Some("Lato".into()),
                             lang: Some("en-GB".into()),
                             ..Default::default()
                         },
@@ -136,12 +136,12 @@ pub fn rich_slide_file() -> SlideFile {
         soft_edge: Some(2.0),
         ..Default::default()
     });
-    a.xfrm = Some(Xfrm { rot: 30.0, flip_h: true, ..Xfrm::new(100.0, 120.0, 150.0, 150.0) });
+    a.xfrm = Some(Xfrm { rotation: 30.0, flip_h: true, ..Xfrm::new(100.0, 120.0, 150.0, 150.0) });
     let mut b = shape(&mut p, "Pattern Box", 300.0, 120.0, 120.0, 80.0);
     b.geom = kition_slide_model::preset_with("roundRect", &[30000.0]);
     b.fill = Some(Fill::Pattern(PatternFill { preset: "dkDnDiag".into(), fg: Color::theme(SchemeSlot::Accent3), bg: Color::from(Rgba::WHITE) }));
     b.text = Some(TextBody {
-        anchor: Some(VerticalAlign::Bottom),
+        vertical_align: Some(VerticalAlign::Bottom),
         insets: [Some(10.0), None, None, None],
         wrap: Some(false),
         autofit: Some(Autofit::Resize),
@@ -183,8 +183,8 @@ pub fn rich_slide_file() -> SlideFile {
     cx.line = Some(Line {
         tail: Some(LineEnd {
             kind: kition_slide_model::style::LineEndKind::Triangle,
-            w: kition_slide_model::style::LineEndSize::Medium,
-            len: kition_slide_model::style::LineEndSize::Large,
+            width: kition_slide_model::style::LineEndSize::Medium,
+            length: kition_slide_model::style::LineEndSize::Large,
         }),
         ..Line::solid(Color::theme(SchemeSlot::Text1), 2.0)
     });
@@ -240,7 +240,7 @@ pub fn rich_slide_file() -> SlideFile {
             rotate_with_shape: false,
             crop: [0.1, 0.05, 0.2, 0.0],
             mode: PictureMode::Stretch { fill_rect: [0.0; 4] },
-            adjust: PictureAdjust { brightness: 0.2, contrast: -0.1, grayscale: true, alpha: 0.5, ..Default::default() },
+            adjust: PictureAdjust { brightness: 0.2, contrast: -0.1, grayscale: true, opacity: 0.5, ..Default::default() },
             ..kition_slide_model::style::picture_fill(img)
         },
     };
@@ -295,7 +295,7 @@ pub fn rich_slide_file() -> SlideFile {
     if let Some(cell) = t.cell_mut(0, 2) {
         cell.fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 255, 0))));
         cell.margins = Some([5.0, 5.0, 2.0, 2.0]);
-        cell.anchor = Some(VerticalAlign::Center);
+        cell.vertical_align = Some(VerticalAlign::Center);
         cell.borders[3] = Some(Line::solid(Color::from(Rgba::BLACK), 2.0));
     }
     let mut ts = shape(&mut p, "Table 1", 100.0, 120.0, 450.0, 90.0);
@@ -477,7 +477,7 @@ fn shapes_fills_lines_effects_round_trip() {
         assert_eq!(a.xfrm, b.xfrm, "{name}");
     }
     let g = by_name(&q.slides[1], "Group");
-    assert!(matches!(&g.kind, ShapeKind::Group { children, child } if children.len() == 2 && child.w == 110.0));
+    assert!(matches!(&g.kind, ShapeKind::Group { children, child } if children.len() == 2 && child.width == 110.0));
     let c = by_name(&q.slides[1], "Connector");
     let (c1, c2) = (by_name(&q.slides[1], "Child 1").id, by_name(&q.slides[1], "Child 2").id);
     assert!(
@@ -498,7 +498,7 @@ fn pictures_media_and_ink_round_trip() {
     let (ShapeKind::Picture { fill: fa }, ShapeKind::Picture { fill: fb }) = (&a.kind, &b.kind) else { panic!("not pictures") };
     assert!(!fa.rotate_with_shape && !fb.rotate_with_shape);
     assert_eq!(fa.crop, fb.crop);
-    assert_eq!(fa.adjust.alpha, fb.adjust.alpha);
+    assert_eq!(fa.adjust.opacity, fb.adjust.opacity);
     assert_eq!(fa.adjust, fb.adjust);
     let media = kition_slide_model::style::picture_media;
     assert_eq!(p.media(media(fa)).map(|m| m.data.clone()), q.media(media(fb)).map(|m| m.data.clone()));
@@ -729,10 +729,10 @@ fn bisect_slide_variants() {
 fn rtl_paragraphs_script_fonts_and_just_low_round_trip() {
     let mut p = rich_slide_file();
     let fonts = &mut Arc::make_mut(&mut p.masters[0]).theme.fonts;
-    fonts.minor.cs = "Noto Naskh Arabic".into();
+    fonts.minor.complex_script = "Noto Naskh Arabic".into();
     fonts.minor.scripts = vec![
-        kition_slide_model::theme::ScriptFont { script: "Arab".into(), typeface: "Noto Naskh Arabic".into() },
-        kition_slide_model::theme::ScriptFont { script: "Hebr".into(), typeface: "Noto Sans Hebrew".into() },
+        kition_slide_model::theme::ScriptFont { script: "Arab".into(), font_family: "Noto Naskh Arabic".into() },
+        kition_slide_model::theme::ScriptFont { script: "Hebr".into(), font_family: "Noto Sans Hebrew".into() },
     ];
     let slide = Arc::make_mut(&mut p.slides[0]);
     let sh = slide.shapes.iter_mut().find(|s| s.text.is_some()).expect("a text shape");
@@ -767,8 +767,8 @@ fn date_fields_keep_their_type_and_saved_text() {
     for name in ["Auto date", "Fixed date"] {
         let mut back = by_name(&q.slides[0], name).text.clone().expect("text");
         // The middle anchor these shapes show with is written out (a file without one means top).
-        assert_eq!(back.anchor, Some(kition_slide_model::text::VerticalAlign::Center), "{name}");
-        back.anchor = None;
+        assert_eq!(back.vertical_align, Some(kition_slide_model::text::VerticalAlign::Center), "{name}");
+        back.vertical_align = None;
         assert_eq!(Some(back), by_name(&p.slides[0], name).text, "{name}");
     }
 }
@@ -804,14 +804,14 @@ fn a_notes_master_keeps_its_own_content_without_notes() {
     let mut header = shape(&mut p, "Header Placeholder 1", 0.0, 0.0, 200.0, 40.0);
     header.text = Some(TextBody::plain("Quarterly review"));
     let mut style = kition_slide_model::text::ListStyle::default();
-    style.set(0, kition_slide_model::text::LevelStyle { run: RunProps { size: Some(14.0), ..Default::default() }, ..Default::default() });
+    style.set(0, kition_slide_model::text::LevelStyle { run: RunProps { font_size: Some(14.0), ..Default::default() }, ..Default::default() });
     p.notes_master = Some(Arc::new(kition_slide_model::Master {
         name: "Notes Master".into(),
         theme,
         shapes: vec![header],
         background: Some(Background::Fill { fill: Fill::solid(Color::from(Rgba::rgb(250, 240, 230))) }),
         body_style: style.clone(),
-        color_map: kition_slide_model::ColorMap { bg1: SchemeSlot::Dark1, tx1: SchemeSlot::Light1, ..Default::default() },
+        color_map: kition_slide_model::ColorMap { background1: SchemeSlot::Dark1, text1: SchemeSlot::Light1, ..Default::default() },
         ..Default::default()
     }));
     let q = round(&p);
@@ -820,8 +820,8 @@ fn a_notes_master_keeps_its_own_content_without_notes() {
     assert_eq!(m.shapes.len(), 1);
     assert_eq!(m.shapes[0].text.as_ref().map(TextBody::text).as_deref(), Some("Quarterly review"));
     assert_eq!(m.background, Some(Background::Fill { fill: Fill::solid(Color::from(Rgba::rgb(250, 240, 230))) }));
-    assert_eq!(m.body_style.level(0).and_then(|l| l.run.size), Some(14.0));
-    assert_eq!(m.color_map.bg1, SchemeSlot::Dark1);
+    assert_eq!(m.body_style.level(0).and_then(|l| l.run.font_size), Some(14.0));
+    assert_eq!(m.color_map.background1, SchemeSlot::Dark1);
 }
 
 #[test]
@@ -829,10 +829,10 @@ fn an_empty_theme_latin_font_stays_empty() {
     let mut p = SlideFile::default();
     let theme = &mut Arc::make_mut(&mut p.masters[0]).theme;
     theme.fonts.major.latin.clear();
-    theme.fonts.minor.ea = "SimSun".into();
+    theme.fonts.minor.east_asian = "SimSun".into();
     let q = round(&p);
     assert_eq!(q.masters[0].theme.fonts.major.latin, "");
-    assert_eq!(q.masters[0].theme.fonts.minor.ea, "SimSun");
+    assert_eq!(q.masters[0].theme.fonts.minor.east_asian, "SimSun");
 }
 
 #[test]
@@ -1120,11 +1120,11 @@ fn typefaces_keep_their_face_attributes() {
     ];
     let mut sh = shape(&mut p, "Faces", 10.0, 10.0, 300.0, 80.0);
     let mut body = TextBody::plain("text");
-    body.paragraphs[0].props.bullet_font = Some("Test Symbols".into());
+    body.paragraphs[0].props.bullet_font_family = Some("Test Symbols".into());
     for r in &mut body.paragraphs[0].runs {
-        r.props.font = Some("Test Sans".into());
-        r.props.font_ea = Some("Test Hei".into());
-        r.props.font_cs = Some("Test Sans".into());
+        r.props.font_family = Some("Test Sans".into());
+        r.props.font_family_east_asian = Some("Test Hei".into());
+        r.props.font_family_complex_script = Some("Test Sans".into());
     }
     sh.text = Some(body);
     Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
@@ -1577,7 +1577,7 @@ fn the_extended_properties_give_the_slide_file_statistics() {
     let mut p = SlideFile::default();
     let mut sh = shape(&mut p, "Words", 10.0, 10.0, 200.0, 50.0);
     let mut body = TextBody::plain("three small words");
-    body.paragraphs[0].runs[0].props.font = Some("Test Serif".into());
+    body.paragraphs[0].runs[0].props.font_family = Some("Test Serif".into());
     sh.text = Some(body);
     Arc::make_mut(&mut p.slides[0]).shapes.push(sh);
     let app = part_text(&kition_slide_pptx::export(&p).expect("export"), "docProps/app.xml");

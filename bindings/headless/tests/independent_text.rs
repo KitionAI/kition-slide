@@ -22,9 +22,13 @@ struct Fixture {
 impl Fixture {
     fn new(placeholder: bool, grouped: bool) -> Self {
         let mut doc = SlideDocument::create("Text.pptx", 960, 540).unwrap();
-        let target = doc.execute("textBox.insert", json!({"text": "Before", "frame": {"x": 60, "y": 60, "width": 240, "height": 80}})).unwrap()["id"].as_u64().unwrap();
+        let target = doc.execute("textBox.insert", json!({"text": "Before", "frame": {"x": 60, "y": 60, "width": 240, "height": 80}})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
         if grouped {
-            let neighbour = doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 320, "y": 60, "width": 40, "height": 80}})).unwrap()["id"].clone();
+            let neighbour = doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 320, "y": 60, "width": 40, "height": 80}})).unwrap()
+                ["id"]
+                .clone();
             doc.execute("arrange.group", json!({"ids": [target, neighbour]})).unwrap();
         }
         doc.execute("slide.new", json!({"layout": "blank"})).unwrap();
@@ -40,7 +44,8 @@ impl Fixture {
         shape.ph = placeholder.then_some(Placeholder { kind: PhType::Body, idx: 1, ..Default::default() });
         shape.text_box = !placeholder;
         shape.text = Some(TextBody::plain("Before"));
-        shape.text.as_mut().unwrap().autofit = Some(if grouped { Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 } } else { Autofit::Resize });
+        shape.text.as_mut().unwrap().autofit =
+            Some(if grouped { Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 } } else { Autofit::Resize });
         if grouped {
             shape.text.as_mut().unwrap().direction = Some(TextDirection::EastAsianVertical);
         }
@@ -57,7 +62,7 @@ impl Fixture {
                 .as_mut()
                 .unwrap()
                 .list_style
-                .set(0, LevelStyle { run: RunProps { size: Some(18.0), ..Default::default() }, ..Default::default() });
+                .set(0, LevelStyle { run: RunProps { font_size: Some(18.0), ..Default::default() }, ..Default::default() });
         }
         std::fs::write(&path, kition_slide_engine::cmd::file::save_bytes(&deck, "pptx").unwrap()).unwrap();
         let definition = KitDefinition::from_manifest_text(include_str!("../../../kit.json")).unwrap();
@@ -146,7 +151,7 @@ async fn layout_placeholder_text_style_is_held_but_another_slides_name_is_not() 
                     .as_mut()
                     .unwrap()
                     .list_style
-                    .set(0, LevelStyle { run: RunProps { size: Some(37.0), ..Default::default() }, ..Default::default() });
+                    .set(0, LevelStyle { run: RunProps { font_size: Some(37.0), ..Default::default() }, ..Default::default() });
             } else {
                 Arc::make_mut(&mut deck.slides[1]).name = "Unrelated".into();
             }
@@ -199,7 +204,7 @@ async fn default_text_style_is_held_but_other_slides_name_is_not() {
         let basis = f.basis().await;
         f.rewrite(|deck| {
             if related {
-                deck.default_text_style.set(0, LevelStyle { run: RunProps { size: Some(37.0), ..Default::default() }, ..Default::default() });
+                deck.default_text_style.set(0, LevelStyle { run: RunProps { font_size: Some(37.0), ..Default::default() }, ..Default::default() });
             } else {
                 Arc::make_mut(&mut deck.slides[1]).name = "Unrelated".into();
             }
@@ -217,7 +222,7 @@ async fn ancestor_group_frame_is_held_but_another_slides_name_is_not() {
         f.rewrite(|deck| {
             if related {
                 let group = Arc::make_mut(&mut deck.slides[0]).shapes.iter_mut().find(|shape| shape.is_group()).unwrap();
-                group.xfrm.as_mut().unwrap().rot = 90.0;
+                group.xfrm.as_mut().unwrap().rotation = 90.0;
             } else {
                 Arc::make_mut(&mut deck.slides[1]).name = "Unrelated".into();
             }

@@ -18,7 +18,7 @@ const INK: &str = "inkStrokes";
 
 /// A shape's member fields (every member of a shape but its id, identity, name, kind, frame, text,
 /// children, table and chart, and an ink layer's strokes), as the schema declares them.
-pub(crate) const MEMBERS: [&str; 28] = [
+pub const MEMBERS: [&str; 28] = [
     "geometry",
     "ph",
     "fill",

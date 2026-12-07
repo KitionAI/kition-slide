@@ -15,7 +15,12 @@ pub fn sites(doc: &SlideFile, sel: &Selection, s: &Shape) -> Vec<Point> {
     let x = xfrm_of(doc, sel, s);
     let mut local = kition_slide_render::shape_geometry(s, x.width, x.height).sites;
     if local.is_empty() {
-        local = vec![Point::new(x.width / 2.0, 0.0), Point::new(0.0, x.height / 2.0), Point::new(x.width / 2.0, x.height), Point::new(x.width, x.height / 2.0)];
+        local = vec![
+            Point::new(x.width / 2.0, 0.0),
+            Point::new(0.0, x.height / 2.0),
+            Point::new(x.width / 2.0, x.height),
+            Point::new(x.width, x.height / 2.0),
+        ];
     }
     let a = x.affine();
     local.into_iter().map(|p| a * p).collect()
@@ -190,7 +195,7 @@ pub fn connector_xfrm(p0: Point, p1: Point, vertical_first: bool) -> Xfrm {
     let (w, h) = (straight.height, straight.width);
     let mut best: Option<(f64, Xfrm)> = None;
     for (flip_h, flip_v) in [(false, false), (true, false), (false, true), (true, true)] {
-        let x = Xfrm { x: cx - w / 2.0, y: cy - h / 2.0, width, height, rotation: 90.0, flip_h, flip_v };
+        let x = Xfrm { x: cx - w / 2.0, y: cy - h / 2.0, width: w, height: h, rotation: 90.0, flip_h, flip_v };
         let (q0, q1) = endpoints(&x);
         let err = (q0 - p0).hypot() + (q1 - p1).hypot();
         if best.is_none_or(|b| err < b.0) {

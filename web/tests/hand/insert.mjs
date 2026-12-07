@@ -199,14 +199,14 @@ const list = [
   // proportions, in its middle; the placeholder's prompt goes; one Cmd+Z brings the placeholder back.
   ['picture-placeholder', async (e) => {
     await fresh(e, 'titleAndContent')
-    const content = (await shapesOn(e)).find((shape) => shape.placeholder === 'obj')
+    const content = (await shapesOn(e)).find((shape) => shape.placeholder === 'object')
     assert(content, 'an empty content placeholder')
     assert(await pastePicture(e, 480, 320), 'the editor took the paste')
     assert(await e.until(async () => (await shapesOn(e)).some((shape) => shape.kind === 'picture')), 'a picture')
     const shapes = await shapesOn(e)
     const picture = shapes.find((shape) => shape.kind === 'picture')
     assert.equal(picture.id, content.id, 'the placeholder became the picture')
-    assert(!shapes.some((shape) => shape.kind === 'placeholder' && shape.placeholder === 'obj'), 'no empty content placeholder (no prompt) is left')
+    assert(!shapes.some((shape) => shape.kind === 'placeholder' && shape.placeholder === 'object'), 'no empty content placeholder (no prompt) is left')
     const [x, y, w, h] = picture.box
     const [px, py, pw, ph] = content.box
     near(w / h, 1.5, 0.01, 'its proportions')

@@ -287,7 +287,7 @@ fn legacy(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition
         if let Some(owner_id) = owner_id {
             hold(found, owner_id, ["~shapeCount"]);
         }
-        let frame_missing = if command == "drawing.insert" { params.get("frame").is_none() } else { params.get("rect").is_none() };
+        let frame_missing = params.get("frame").is_none_or(Value::is_null);
         if frame_missing && !matches!(command, "shape.freeform" | "shape.connect" | "drawing.connect") {
             hold(found, "slide-file", ["props.slideSize"]);
         }

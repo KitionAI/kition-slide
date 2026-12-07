@@ -7,8 +7,8 @@ use kition_slide_model::style::{
     PictureFill, PictureMode, Reflection, Shadow,
 };
 use kition_slide_model::text::{
-    Action, Align, VerticalAlign, Autofit, Bullet, Caps, Hyperlink, LevelStyle, ListStyle, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, Strikethrough,
-    TabAlign, TabStop, TextBody, TextDirection, Underline, Warp,
+    Action, Align, Autofit, Bullet, Caps, Hyperlink, LevelStyle, ListStyle, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, Strikethrough,
+    TabAlign, TabStop, TextBody, TextDirection, Underline, VerticalAlign, Warp,
 };
 
 use super::{Imp, Part};
@@ -857,18 +857,18 @@ mod tests {
         );
         assert_eq!(p.runs.len(), 4);
         for run in &p.runs {
-            assert_eq!(run.props.font.as_deref(), Some("Inter"));
+            assert_eq!(run.props.font_family.as_deref(), Some("Inter"));
             assert_eq!(run.props.lang.as_deref(), Some("en-US"));
             assert_eq!(run.props.fill, Some(Fill::solid(Color::from(Rgba::rgb(86, 69, 212)))));
         }
-        assert_eq!(p.runs[0].props.size, Some(28.0));
-        assert_eq!(p.runs[1].props.size, Some(28.0));
-        assert_eq!(p.runs[2].props.size, Some(28.0));
-        assert_eq!(p.runs[3].props.size, Some(16.0));
+        assert_eq!(p.runs[0].props.font_size, Some(28.0));
+        assert_eq!(p.runs[1].props.font_size, Some(28.0));
+        assert_eq!(p.runs[2].props.font_size, Some(28.0));
+        assert_eq!(p.runs[3].props.font_size, Some(16.0));
         assert_eq!(p.runs[0].props.bold, Some(true));
         assert_eq!(p.runs[2].props.bold, Some(false));
         assert_eq!(p.runs[3].props.bold, Some(false));
-        assert_eq!(p.end_props.size, Some(20.0));
+        assert_eq!(p.end_props.font_size, Some(20.0));
         assert_eq!(p.end_props.bold, Some(true));
     }
 
@@ -880,8 +880,8 @@ mod tests {
             <m:sSup><m:e><m:r><m:t>y</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>
             </m:oMath></a14:m></a:p>"#,
         );
-        assert_eq!(p.runs[0].props.font.as_deref(), Some("Inter"));
-        assert_eq!(p.runs[0].props.size, Some(24.0));
+        assert_eq!(p.runs[0].props.font_family.as_deref(), Some("Inter"));
+        assert_eq!(p.runs[0].props.font_size, Some(24.0));
         assert_eq!(p.runs[0].text, "xy2");
         assert!(matches!(&p.runs[0].kind, RunKind::Math(m) if m.omml.contains("m:sSup")));
     }
@@ -941,7 +941,7 @@ mod tests {
     fn empty_paragraph_keeps_default_font_size() {
         let p = read_paragraph(r#"<a:p><a:pPr><a:defRPr sz="3200"/></a:pPr></a:p>"#);
         assert!(p.runs.is_empty());
-        assert_eq!(p.end_props.size, Some(32.0));
+        assert_eq!(p.end_props.font_size, Some(32.0));
     }
 
     #[test]
@@ -950,7 +950,7 @@ mod tests {
         let part = Part { name: "body.xml".into(), rels: Default::default(), ns: d.ns_decls() };
         let b = body_pr(&part, &d.root);
         assert_eq!(b.insets[0], Some(7.2));
-        assert_eq!(b.anchor, Some(VerticalAlign::Center));
+        assert_eq!(b.vertical_align, Some(VerticalAlign::Center));
         assert_eq!(b.wrap, Some(false));
         assert_eq!(b.direction, Some(TextDirection::Vertical270));
         assert_eq!(b.columns, Some(2));

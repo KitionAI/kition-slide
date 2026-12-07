@@ -14,8 +14,8 @@ fn chart(p: &SlideFile) -> &Chart {
 
 #[test]
 fn regenerated_chart_keeps_group_and_point_label_layouts_in_their_schema_locations() {
-    let point_layout = ManualLayout { x: Some(0.25), y: Some(-0.1), w: Some(0.15), h: Some(0.08), x_edge: true, ..Default::default() };
-    let group_layout = ManualLayout { x: Some(0.05), y: Some(0.1), w: Some(0.12), h: Some(0.06), ..Default::default() };
+    let point_layout = ManualLayout { x: Some(0.25), y: Some(-0.1), width: Some(0.15), height: Some(0.08), x_edge: true, ..Default::default() };
+    let group_layout = ManualLayout { x: Some(0.05), y: Some(0.1), width: Some(0.12), height: Some(0.06), ..Default::default() };
     let mut c = kition_slide_model::chart::sample(PlotKind::Line);
     c.set_group_labels(Some(DataLabels {
         value: true,

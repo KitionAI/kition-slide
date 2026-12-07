@@ -42,7 +42,7 @@ const SLIDE: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"#;
 
 fn anchor_of(p: &SlideFile, name: &str) -> Option<VerticalAlign> {
-    p.slides[0].shapes.iter().find(|s| s.name == name).and_then(|s| s.text.as_ref()).and_then(|t| t.anchor)
+    p.slides[0].shapes.iter().find(|s| s.name == name).and_then(|s| s.text.as_ref()).and_then(|t| t.vertical_align)
 }
 
 #[test]

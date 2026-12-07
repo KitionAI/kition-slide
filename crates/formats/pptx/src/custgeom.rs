@@ -491,7 +491,7 @@ mod tests {
         let mut w = W::frag();
         write_cust_geom(&mut w, std::slice::from_ref(&p));
         let back = read_cust_geom(&parse(w.s.as_bytes()).unwrap().root, 1.0, 1.0);
-        assert_eq!(back[0].w, 100_000.0);
+        assert_eq!(back[0].width, 100_000.0);
         assert_eq!(back[0].d, "M 0 0 L 100000 0 C 100000 10000 90000 50000 50000 50000 Q 0 50000 500 0 Z");
     }
 

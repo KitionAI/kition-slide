@@ -30,7 +30,7 @@ fn sample_slide_file_round_trips() {
             assert_eq!(sa.kind_name(), sb.kind_name(), "{}", sa.name);
             assert_eq!(sa.text.as_ref().map(|t| t.text()), sb.text.as_ref().map(|t| t.text()), "{}", sa.name);
             if let (Some(x), Some(y)) = (sa.xfrm, sb.xfrm) {
-                assert!((x.x - y.x).abs() < 0.01 && (x.w - y.w).abs() < 0.01, "{}: {x:?} vs {y:?}", sa.name);
+                assert!((x.x - y.x).abs() < 0.01 && (x.width - y.width).abs() < 0.01, "{}: {x:?} vs {y:?}", sa.name);
             }
             if let (ShapeKind::Table(ta), ShapeKind::Table(tb)) = (&sa.kind, &sb.kind) {
                 assert_eq!(ta.style, tb.style);

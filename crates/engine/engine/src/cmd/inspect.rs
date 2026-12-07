@@ -33,7 +33,7 @@ fn document(s: &mut Session, _p: &Value) -> Result<Value> {
         "title": st.title(),
         "path": st.path,
         "dirty": st.is_dirty(),
-        "slideSize": [d.slide_size.width, d.slide_size.height],
+        "slideSize": {"width": d.slide_size.width, "height": d.slide_size.height},
         // The document properties as the file stores them (`KitCommon` CM-P2).
         "properties": serde_json::to_value(&d.props).unwrap_or_default(),
         "slides": slides,
@@ -42,7 +42,7 @@ fn document(s: &mut Session, _p: &Value) -> Result<Value> {
         "fonts": m.map(|m| json!({"major": m.theme.fonts.major.latin, "minor": m.theme.fonts.minor.latin})),
         "layouts": m.map(|m| m.layouts.iter().map(|l| json!({"id": l.id, "name": l.name})).collect::<Vec<_>>()),
         "selection": serde_json::to_value(&st.selection).unwrap_or_default(),
-        "media": d.media.iter().map(|x| json!({"id": x.id, "name": x.name, "type": x.content_type, "bytes": x.data.len()})).collect::<Vec<_>>(),
+        "media": d.media.iter().map(|x| json!({"id": x.id, "name": x.name, "contentType": x.content_type, "bytes": x.data.len()})).collect::<Vec<_>>(),
         "undo": st.history.undo.last().map(|e| e.label.clone()),
         "redo": st.history.redo.last().map(|e| e.label.clone()),
     }))
@@ -73,7 +73,8 @@ fn summary_at(ctx: Option<&Ctx>, sh: &Shape, x: kition_slide_geom::Xfrm, depth: 
     });
     if let Some(o) = v.as_object_mut() {
         if let Some(p) = &sh.ph {
-            o.insert("placeholder".into(), json!(p.kind.xml()));
+            // The placeholder's role as stored (`centerTitle`, `slideNumber`).
+            o.insert("placeholder".into(), serde_json::to_value(p.kind).unwrap_or_default());
         }
         if let Some(n) = sh.geom.preset_name()
             && matches!(sh.kind, ShapeKind::Shape | ShapeKind::Connector { .. })
@@ -101,7 +102,7 @@ fn summary_at(ctx: Option<&Ctx>, sh: &Shape, x: kition_slide_geom::Xfrm, depth: 
             ShapeKind::Chart(c) => {
                 use kition_slide_model::chart::{ChartExt, SeriesExt};
                 let series: Vec<Value> = c.series.iter().map(|s| json!({"name": s.title(), "values": s.vals()})).collect();
-                o.insert("chart".into(), json!({"type": c.plot().label(), "title": c.title, "categories": c.categories, "series": series}));
+                o.insert("chart".into(), json!({"kind": c.plot().word(), "title": c.title, "categories": c.categories, "series": series}));
             }
             ShapeKind::Group { children, child } if depth < 8 => {
                 let list = children

@@ -184,7 +184,7 @@ fn steps(file: &SlideFile) -> Vec<(String, Step)> {
         add(
             "batch set xfrm",
             Step::Batch(json!({ "origin": { "kind": "agent", "principal": "agent" }, "ops": [
-                { "op": "set", "target": id, "field": "frame", "value": { "x": 10.123456, "y": 20.654321, "w": 100.0001, "h": 50.4999, "rot": 0.0, "flipH": false, "flipV": false } }
+                { "op": "set", "target": id, "field": "frame", "value": { "x": 10.123456, "y": 20.654321, "width": 100.0001, "height": 50.4999, "rotation": 0.0, "flipH": false, "flipV": false } }
             ] })),
         );
     }
@@ -207,8 +207,17 @@ fn steps(file: &SlideFile) -> Vec<(String, Step)> {
         }
     }
     add("slide.notes", Step::Command("slide.notes", json!({ "text": "Speak slowly", "index": 0 })));
-    add("textBox.insert", Step::Command("textBox.insert", json!({ "frame": {"x": 33.3, "y": 44.4, "width": 155.55, "height": 66.66}, "text": "New box" })));
-    add("shape.insert", Step::Command("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 300.1, "y": 200.2, "width": 120.3, "height": 80.4}, "text": "Oval" })));
+    add(
+        "textBox.insert",
+        Step::Command("textBox.insert", json!({ "frame": {"x": 33.3, "y": 44.4, "width": 155.55, "height": 66.66}, "text": "New box" })),
+    );
+    add(
+        "shape.insert",
+        Step::Command(
+            "shape.insert",
+            json!({ "preset": "ellipse", "frame": {"x": 300.1, "y": 200.2, "width": 120.3, "height": 80.4}, "text": "Oval" }),
+        ),
+    );
     add(
         "table.insert",
         Step::Command(
@@ -290,13 +299,27 @@ const RED: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4w
 fn mixed() -> Vec<u8> {
     let mut doc = SlideDocument::create(NAME, 960, 540).unwrap();
     doc.execute("slide.new", json!({ "layout": "titleAndContent", "title": "Mixed", "body": "One\nTwo\nThree" })).unwrap();
-    doc.execute("table.insert", json!({ "rows": 2, "cols": 2, "frame": {"x": 500, "y": 60, "width": 300, "height": 120}, "data": [["a", "b"], ["c", "d"]] })).unwrap();
+    doc.execute(
+        "table.insert",
+        json!({ "rows": 2, "cols": 2, "frame": {"x": 500, "y": 60, "width": 300, "height": 120}, "data": [["a", "b"], ["c", "d"]] }),
+    )
+    .unwrap();
     doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
-    let a = doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 120, "height": 80}, "text": "A" })).unwrap()["id"].clone();
-    let b = doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 400, "y": 100, "width": 120, "height": 80}, "text": "B" })).unwrap()["id"].clone();
+    let a = doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 120, "height": 80}, "text": "A" })).unwrap()
+        ["id"]
+        .clone();
+    let b = doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 400, "y": 100, "width": 120, "height": 80}, "text": "B" })).unwrap()
+        ["id"]
+        .clone();
     doc.execute("arrange.group", json!({ "ids": [a, b] })).unwrap();
-    let c = doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 100, "y": 300, "width": 120, "height": 80}, "text": "C" })).unwrap()["id"].clone();
-    let d = doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 400, "y": 300, "width": 120, "height": 80}, "text": "D" })).unwrap()["id"].clone();
+    let c = doc
+        .execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 100, "y": 300, "width": 120, "height": 80}, "text": "C" }))
+        .unwrap()["id"]
+        .clone();
+    let d = doc
+        .execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 400, "y": 300, "width": 120, "height": 80}, "text": "D" }))
+        .unwrap()["id"]
+        .clone();
     let _ = doc.execute("shape.connect", json!({ "from": c, "to": d }));
     let _ = doc.execute("animation.add", json!({ "ids": [c], "effect": "fade" }));
     let _ = doc.execute("chart.insert", json!({ "kind": "column" }));
