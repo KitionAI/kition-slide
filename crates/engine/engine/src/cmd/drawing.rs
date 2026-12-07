@@ -1324,7 +1324,10 @@ mod tests {
     fn replacing_text_keeps_the_runs_look() {
         let mut s = session();
         let id = s
-            .execute("drawing.insert", &json!({ "kind": "textBox", "paragraphs": [{ "runs": [{ "text": "Big", "fontSize": 40, "bold": true }] }] }))
+            .execute(
+                "drawing.insert",
+                &json!({ "kind": "textBox", "text": {"paragraphs": [{ "runs": [{ "text": "Big", "fontSize": 40, "bold": true }] }] }}),
+            )
             .unwrap()["id"]
             .as_str()
             .unwrap()

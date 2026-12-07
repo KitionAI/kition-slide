@@ -344,7 +344,7 @@ mod tests {
     fn text_box(s: &mut Session, frame: Value, size: f64, text: &str) -> Value {
         s.execute(
             "drawing.insert",
-            &json!({ "kind": "textBox", "frame": frame, "paragraphs": [{ "runs": [{ "text": text, "fontSize": size, "color": "#222222" }] }] }),
+            &json!({ "kind": "textBox", "frame": frame, "text": {"paragraphs": [{ "runs": [{ "text": text, "fontSize": size, "color": "#222222" }] }] }}),
         )
         .unwrap()
     }
@@ -360,11 +360,11 @@ mod tests {
         s.execute("drawing.insert", &json!({ "kind": "shape", "geometry": { "preset": "roundRect" }, "frame": { "x": 360, "y": 180, "width": 240, "height": 260 }, "fill": "#0F172A" }))
             .unwrap();
         let on_card = s
-            .execute("drawing.insert", &json!({ "kind": "textBox", "frame": { "x": 376, "y": 250, "width": 208, "height": 60 }, "paragraphs": [{ "runs": [{ "text": "$12", "fontSize": 40, "color": "#E2E8F0" }] }] }))
+            .execute("drawing.insert", &json!({ "kind": "textBox", "frame": { "x": 376, "y": 250, "width": 208, "height": 60 }, "text": {"paragraphs": [{ "runs": [{ "text": "$12", "fontSize": 40, "color": "#E2E8F0" }] }] }}))
             .unwrap()["id"]
             .clone();
         let off_card = s
-            .execute("drawing.insert", &json!({ "kind": "textBox", "frame": { "x": 60, "y": 470, "width": 280, "height": 30 }, "paragraphs": [{ "runs": [{ "text": "Footnote", "fontSize": 18, "color": "#E2E8F0" }] }] }))
+            .execute("drawing.insert", &json!({ "kind": "textBox", "frame": { "x": 60, "y": 470, "width": 280, "height": 30 }, "text": {"paragraphs": [{ "runs": [{ "text": "Footnote", "fontSize": 18, "color": "#E2E8F0" }] }] }}))
             .unwrap()["id"]
             .clone();
         let advice = s.execute("slide.inspect", &json!({})).unwrap()["design"].clone();
@@ -401,7 +401,7 @@ mod tests {
         let title = s
             .execute(
                 "drawing.insert",
-                &json!({ "kind": "textBox", "frame": { "x": 60, "y": 60, "width": 840, "height": 70 }, "paragraphs": [{ "runs": [{ "text": "Quarterly review", "fontSize": 40, "bold": true, "color": "#222222" }] }] }),
+                &json!({ "kind": "textBox", "frame": { "x": 60, "y": 60, "width": 840, "height": 70 }, "text": {"paragraphs": [{ "runs": [{ "text": "Quarterly review", "fontSize": 40, "bold": true, "color": "#222222" }] }] }}),
             )
             .unwrap();
         assert!(codes(&title["design"]).is_empty(), "{title}");

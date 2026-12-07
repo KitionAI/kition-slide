@@ -18,7 +18,7 @@ fn handmade_body_use_measures_the_comparison_between_heading_and_footer() {
             doc.execute(
                 "drawing.insert",
                 json!({"kind":"textBox", "frame":{"x":40,"y":y,"width":880,"height":height},
-                "paragraphs":[{"runs":[{"text":text}]}]}),
+                "text": {"paragraphs":[{"runs":[{"text":text}]}]}}),
             )
             .unwrap();
         }

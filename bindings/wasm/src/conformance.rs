@@ -140,7 +140,7 @@ fn fixture(code: &str) -> SlideDocument {
                 &mut slides,
                 "drawing.insert",
                 json!({"kind":"shape","fill":"#EEEEEE","frame":{"x":48,"y":125,"width":360,"height":260},
-                "paragraphs":[{"align":"center","runs":[{"text":"Review question","fontSize":22}]},{"align":"center","runs":[{"text":"Read the evidence.","fontSize":18}]}]}),
+                "text": {"paragraphs":[{"align":"center","runs":[{"text":"Review question","fontSize":22}]},{"align":"center","runs":[{"text":"Read the evidence.","fontSize":18}]}]}}),
             );
         }
         "slide.footer-position" => {
@@ -174,8 +174,8 @@ fn fixture(code: &str) -> SlideDocument {
                 &mut slides,
                 "drawing.insert",
                 json!({"kind":"textBox","frame":{"x":60,"y":340,"width":840,"height":120},
-                "paragraphs":[{"runs":[{"text":if code == "slide.overcrowded" {"Detailed findings ".repeat(35)} else {"Source".into()},
-                "fontSize":if code == "slide.small-text" {10} else {18},"color":if code == "slide.low-contrast" {"#FFFFFF"} else {"#112233"}}]}]}),
+                "text": {"paragraphs":[{"runs":[{"text":if code == "slide.overcrowded" {"Detailed findings ".repeat(35)} else {"Source".into()},
+                "fontSize":if code == "slide.small-text" {10} else {18},"color":if code == "slide.low-contrast" {"#FFFFFF"} else {"#112233"}}]}]}}),
             );
         }
         other => panic!("no fixture for {other}"),

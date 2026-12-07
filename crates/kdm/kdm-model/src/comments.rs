@@ -125,7 +125,7 @@ fn comment_fields(c: &Comment, reply: bool) -> KdmResult<Map<String, Value>> {
     let author = if c.author_id.is_empty() { c.author.clone() } else { c.author_id.clone() };
     fields.insert("author".into(), Value::String(author));
     fields.insert("name".into(), if c.author.is_empty() { Value::Null } else { Value::String(c.author.clone()) });
-    fields.insert("created".into(), Value::String(c.date.clone()));
+    fields.insert("created".into(), if c.date.is_empty() { Value::Null } else { Value::String(c.date.clone()) });
     fields.insert("initials".into(), if c.initials.is_empty() { Value::Null } else { Value::String(c.initials.clone()) });
     let props = CommentProps { kept: c.kept.clone(), x: (reply && c.x != 0.0).then_some(c.x), y: (reply && c.y != 0.0).then_some(c.y) };
     let props =

@@ -94,7 +94,7 @@ fn check_composition() {
             doc.execute(
                 "drawing.insert",
                 json!({"kind":"textBox","frame":{"x":50,"y":y,"width":800,"height":60},
-                "paragraphs":[{"runs":[{"text":text,"fontSize":12,"color":"#EEEEEE"}]}]}),
+                "text": {"paragraphs":[{"runs":[{"text":text,"fontSize":12,"color":"#EEEEEE"}]}]}}),
             )
             .unwrap();
         }
