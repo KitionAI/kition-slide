@@ -670,7 +670,7 @@ tool id `slide:` + `slideId`.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `*` | object: `text`, `fill`, `borders`, `diagDown`, `diagUp`, `margins`, `verticalAlign`, `gridSpan` and 4 more |  | required | A cell, keyed `<row object id>:<column object id>`. |
+| `*` | object: `text`, `fill`, `borders`, `diagonalDown`, `diagonalUp`, `margins`, `verticalAlign`, `gridSpan` and 4 more |  | required | A cell, keyed `<row object id>:<column object id>`. |
 
 `Table.cells.*` members:
 
@@ -679,8 +679,8 @@ tool id `slide:` + `slideId`.
 | `text` | string |  |  | The cell's `TextBody`, by its object id. |
 | `fill` | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) |  |  |  |
 | `borders` | object: `left`, `right`, `top`, `bottom` |  |  | The borders set; one left out: the table style's. |
-| `diagDown` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | A line from the top left corner to the bottom right. |
-| `diagUp` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | A line from the bottom left corner to the top right. |
+| `diagonalDown` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | A line from the top left corner to the bottom right. |
+| `diagonalUp` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | A line from the bottom left corner to the top right. |
 | `margins` | object: `left`, `right`, `top`, `bottom` |  |  | The margins inside the cell; left out: 7.2 left and right, 3.6 top and bottom. |
 | `verticalAlign` | one of `top`, `center`, `bottom`, `justified`, `distributed` |  |  |  |
 | `gridSpan` | integer |  | required | The columns the cell spans. |

@@ -566,7 +566,7 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
     match command {
         "shape.setDefault" => {}
         "shape.move" if given("toSlide") => move_to_slide(&scope, &mut holds, params),
-        "shape.move" | "shape.resize" | "shape.setBounds" | "shape.rotate" | "shape.flip" | "shape.adjust" | "shape.change" => {
+        "shape.move" | "shape.resize" | "shape.setFrame" | "shape.rotate" | "shape.flip" | "shape.adjust" | "shape.change" => {
             let targets = scope.targets(params);
             let boxed = !matches!(command, "shape.adjust" | "shape.change");
             let mut moved = Vec::new();

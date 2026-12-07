@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: string | {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads), paragraphs? (instead of text), warp?, chart?: {kind?, title?, categories?, series?: [{name, values, color?}], legend?, dataLabels?, gridlines?, xTitle?, yTitle?}}",
+            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: string | {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads), warp?, effects?: {shadow?, glow?} (as drawing.describe reads them), chart?: {kind?, title?, categories?, series?: [{name, values, color?}], legend?, dataLabels?, gridlines?, xTitle?, yTitle?}}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(insert(s, p), p);

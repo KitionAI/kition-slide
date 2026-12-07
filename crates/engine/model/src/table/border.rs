@@ -13,13 +13,17 @@ pub struct BorderEdges {
     /// Lines between the range's rows / columns.
     pub inside_h: bool,
     pub inside_v: bool,
-    pub diag_down: bool,
-    pub diag_up: bool,
+    pub diagonal_down: bool,
+    pub diagonal_up: bool,
 }
 
 impl BorderEdges {
-    /// `all`, `outside`, `inside`, `top`, `bottom`, `left`, `right`, `insideH`, `insideV`,
-    /// `diagDown`, `diagUp`.
+    /// The edge names [`BorderEdges::parse`] takes.
+    pub const NAMES: &[&str] =
+        &["all", "outside", "inside", "top", "bottom", "left", "right", "insideHorizontal", "insideVertical", "diagonalDown", "diagonalUp"];
+
+    /// `all`, `outside`, `inside`, `top`, `bottom`, `left`, `right`, `insideHorizontal`, `insideVertical`,
+    /// `diagonalDown`, `diagonalUp`.
     pub fn parse(name: &str) -> Option<Self> {
         let none = Self::default();
         Some(match name {
@@ -30,10 +34,10 @@ impl BorderEdges {
             "bottom" => Self { bottom: true, ..none },
             "left" => Self { left: true, ..none },
             "right" => Self { right: true, ..none },
-            "insideH" => Self { inside_h: true, ..none },
-            "insideV" => Self { inside_v: true, ..none },
-            "diagDown" => Self { diag_down: true, ..none },
-            "diagUp" => Self { diag_up: true, ..none },
+            "insideHorizontal" => Self { inside_h: true, ..none },
+            "insideVertical" => Self { inside_v: true, ..none },
+            "diagonalDown" => Self { diagonal_down: true, ..none },
+            "diagonalUp" => Self { diagonal_up: true, ..none },
             _ => return None,
         })
     }
@@ -124,18 +128,18 @@ impl Table {
                 *b = Some(line.clone());
             }
         }
-        if edges.diag_down || edges.diag_up {
+        if edges.diagonal_down || edges.diagonal_up {
             for r in r0..=r1 {
                 for c in c0..=c1 {
                     if self.cell_owner(r, c) != Some((r, c)) {
                         continue;
                     }
                     if let Some(cell) = self.cell_mut(r, c) {
-                        if edges.diag_down {
-                            cell.diag_down = Some(line.clone());
+                        if edges.diagonal_down {
+                            cell.diagonal_down = Some(line.clone());
                         }
-                        if edges.diag_up {
-                            cell.diag_up = Some(line.clone());
+                        if edges.diagonal_up {
+                            cell.diagonal_up = Some(line.clone());
                         }
                     }
                 }
@@ -209,8 +213,8 @@ mod tests {
     #[test]
     fn diagonals_and_removal() {
         let mut t = Table::new(2, 2, 200.0, 30.0);
-        t.set_borders((0, 0), (0, 0), BorderEdges::parse("diagDown").unwrap(), &red());
-        assert!(t.cell(0, 0).unwrap().diag_down.is_some());
+        t.set_borders((0, 0), (0, 0), BorderEdges::parse("diagonalDown").unwrap(), &red());
+        assert!(t.cell(0, 0).unwrap().diagonal_down.is_some());
         let none = Line { fill: Some(Fill::None), ..Default::default() };
         t.set_borders((0, 0), (1, 1), BorderEdges::parse("all").unwrap(), &none);
         assert!(t.rows.iter().flat_map(|r| &r.cells).all(|c| c.borders.iter().all(|b| b.as_ref().is_some_and(|l| l.fill == Some(Fill::None)))));

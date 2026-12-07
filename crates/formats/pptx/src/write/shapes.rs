@@ -573,8 +573,8 @@ fn table(w: &mut W, x: &mut Exp, o: &mut Out, t: &Table) {
                 ("a:lnR", &c.borders[1]),
                 ("a:lnT", &c.borders[2]),
                 ("a:lnB", &c.borders[3]),
-                ("a:lnTlToBr", &c.diag_down),
-                ("a:lnBlToTr", &c.diag_up),
+                ("a:lnTlToBr", &c.diagonal_down),
+                ("a:lnBlToTr", &c.diagonal_up),
             ] {
                 if let Some(l) = l {
                     dml::line(w, x, o, tag, l);

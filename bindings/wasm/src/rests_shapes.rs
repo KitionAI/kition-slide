@@ -149,7 +149,7 @@ fn legacy(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition
         command,
         "shape.move"
             | "shape.resize"
-            | "shape.setBounds"
+            | "shape.setFrame"
             | "shape.rotate"
             | "shape.flip"
             | "arrange.align"

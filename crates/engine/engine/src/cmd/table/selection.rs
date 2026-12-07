@@ -170,7 +170,8 @@ pub(super) fn cell_format(s: &mut Session, p: &Value) -> Result<Value> {
 fn border_change(p: &Value, edges: &str, cmd: &str) -> Result<(BorderEdges, Line)> {
     // `none` alone (the old `border: none`) clears every line of the range.
     let (edges, remove) = if edges == "none" { ("all", true) } else { (edges, bool_or(p, "none", false)) };
-    let edges = BorderEdges::parse(edges).ok_or_else(|| bad(cmd, format!("unknown border edges `{edges}`")))?;
+    let edges = BorderEdges::parse(edges)
+        .ok_or_else(|| bad(cmd, format!("unknown border edges `{edges}`: give one of {} (or `none`)", BorderEdges::NAMES.join(", "))))?;
     if remove {
         return Ok((edges, Line { fill: Some(Fill::None), ..Default::default() }));
     }

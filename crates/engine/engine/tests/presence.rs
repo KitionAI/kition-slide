@@ -43,7 +43,10 @@ fn the_selection_travels_as_object_ids_that_a_peer_places_on_its_slide() {
     let placed = placed.as_array().unwrap();
     assert_eq!(placed.len(), 1, "{placed:?}");
     assert_eq!(placed[0]["id"], selected[0]);
-    assert_eq!((placed[0]["x"].as_f64(), placed[0]["y"].as_f64(), placed[0]["width"].as_f64()), (Some(100.0), Some(100.0), Some(100.0)));
+    assert_eq!(
+        (placed[0]["area"]["x"].as_f64(), placed[0]["area"]["y"].as_f64(), placed[0]["area"]["width"].as_f64()),
+        (Some(100.0), Some(100.0), Some(100.0))
+    );
 
     // On another slide, nothing of it is placed.
     b.execute("slide.go", &json!({"index": 0})).unwrap();

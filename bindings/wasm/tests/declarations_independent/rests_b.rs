@@ -460,28 +460,28 @@ pub const ROWS: &[Rest] = &[
         &[("$S2", "animations", "*"), ("$Oval", "*", "address"), ("$Line", "end,geometry,start,frame", "-"), ("$Rect", "geometry,frame", "-")],
     ),
     r("shape.delete", r##"{"id": "$Star"}"##, "", &[("$Star", "*", "-"), ("$S3", "animations", "-")]),
-    // shape.setBounds: edit_shapes; omitted x/y/w/h keep the box's; reroutes, refits, refits a
+    // shape.setFrame: edit_shapes; omitted x/y/w/h keep the box's; reroutes, refits, refits a
     // shrink-to-fit placeholder's text.
     r(
-        "shape.setBounds",
+        "shape.setFrame",
         r##"{"ids": ["$Rect"], "frame": {"x": 50, "y": 60, "width": 100, "height": 70}}"##,
         "",
         &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
-        "shape.setBounds",
+        "shape.setFrame",
         r##"{"frame": {"x": 50}}"##,
         "part,selection",
         &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
-        "shape.setBounds",
+        "shape.setFrame",
         r##"{"ids": ["$GA"], "frame": {"x": 590, "y": 90, "width": 80, "height": 60}}"##,
         "",
         &[("$GA", "frame", "-"), ("$Group", "children,child,frame", "-"), ("$GB", "frame", "-")],
     ),
     r(
-        "shape.setBounds",
+        "shape.setFrame",
         r##"{"ids": ["$Title"], "frame": {"x": 60, "y": 20, "width": 400, "height": 80}}"##,
         "",
         &[

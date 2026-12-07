@@ -27,7 +27,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Borders",
             ["Table Design", "Draw Borders"],
             None,
-            "{edges: all|outside|inside|top|bottom|left|right|insideH|insideV|diagDown|diagUp, color?, width?: pt (0.25–24), none?: bool, from?: [r,c], to?: [r,c], id?} (default range: selected cells, else the whole table)",
+            "{edges: all|outside|inside|top|bottom|left|right|insideHorizontal|insideVertical|diagonalDown|diagonalUp, color?, width?: pt (0.25–24), none?: bool, from?: [r,c], to?: [r,c], id?} (default range: selected cells, else the whole table)",
             has_table,
             border
         ),

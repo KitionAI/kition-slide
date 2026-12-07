@@ -306,7 +306,7 @@ Useful commands:
 | Replace a shape's text | `text.set {id, text, onSlide}` (keeps the first run's formatting) |
 | Text box | `textBox.insert {rect: [x, y, w, h], text}` |
 | Shape | `shape.insert {preset: rect\|ellipse\|…, rect: [x, y, w, h]}` |
-| Move or size shapes | `shape.move {ids, x, y, onSlide}` (absolute) or `{ids, dx, dy}`; `shape.setBounds {ids, x, y, w, h}` |
+| Move or size shapes | `shape.move {ids, x, y, onSlide}` (absolute) or `{ids, dx, dy}`; `shape.setFrame {ids, frame: {x, y, width, height}}` |
 | Font, size, colour, bold | `format.fontName {ids, family}`, `format.fontSize {ids, size}`, `format.color {ids, color}`, `format.bold {ids, on}` |
 | Fill | `shape.fill {ids, color}` |
 | Delete shapes | `shape.delete {ids, onSlide}` |

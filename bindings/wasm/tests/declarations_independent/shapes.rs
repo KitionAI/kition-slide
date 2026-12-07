@@ -100,7 +100,7 @@ pub(super) const ROWS: &[Row] = &[
         ]
     ),
     row!(
-        "shape.setBounds",
+        "shape.setFrame",
         Some("ids"),
         &["id"],
         &[],

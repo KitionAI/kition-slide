@@ -5,7 +5,7 @@ import { useSlides } from './slides'
 import { MediaPlayer } from './MediaPlayer'
 import { DesignIdeas } from './DesignIdeas'
 
-type Item = { id?: number; index?: number; slide?: number; shape?: number; name?: string; text?: string; word?: string; issue?: string; effect?: string; hidden?: boolean }
+type Item = { id?: number; index?: number; slide?: number; shape?: number; name?: string; kind?: string; text?: string; word?: string; issue?: string; effect?: string; hidden?: boolean }
 
 export function TaskPane() {
   const { view, query, run, session, t, ask } = useSlides()
@@ -30,7 +30,7 @@ export function TaskPane() {
     {pane === 'media' ? <MediaPlayer /> : pane === 'designer' ? <DesignIdeas /> : pane === 'format' || pane === 'background' ? <CommandTab menu={pane === 'format' ? 'Format Shape' : 'Format Background'} extra={pane === 'format' ? ['Shape Format', 'Arrange', 'Format'] : ['Design']} /> : <>
       {!items.length ? <p>{t(pane === 'spelling' || pane === 'accessibility' ? 'noIssues' : 'empty')}</p> : null}
       {items.map((item, index) => <div className="slides-pane-item" key={item.id ?? index}>
-        <strong>{item.name ?? item.effect ?? item.word ?? item.issue}</strong>
+        <strong>{item.name ?? item.effect ?? item.word ?? item.issue ?? item.kind}</strong>
         {item.text ? <p>{item.text}</p> : null}
         {item.issue && item.name ? <p>{item.issue}</p> : null}
         <div className="slides-pane-actions">

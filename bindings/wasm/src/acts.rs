@@ -42,7 +42,7 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "chart.options"
         | "shape.move"
         | "shape.resize"
-        | "shape.setBounds"
+        | "shape.setFrame"
         | "shape.rotate"
         | "shape.flip"
         | "shape.adjust"

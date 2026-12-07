@@ -26,7 +26,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Locate Objects",
             [],
             None,
-            "{ids: [object]} → [{id, x, y, width, height}] (the shapes of the current slide among ids, in slide points)",
+            "{ids: [object]} → [{id, area: {x, y, width, height}}] (the shapes of the current slide among ids, where each is drawn, in slide points; read only)",
             has_doc,
             locate
         ),
@@ -69,7 +69,7 @@ fn locate(s: &mut Session, p: &Value) -> Result<Value> {
             return;
         }
         let x = xfrm_of(&st.doc, &st.selection, shape);
-        out.push(json!({ "id": object.as_str(), "x": x.x, "y": x.y, "width": x.width, "height": x.height }));
+        out.push(json!({ "id": object.as_str(), "area": { "x": x.x, "y": x.y, "width": x.width, "height": x.height } }));
     });
     Ok(Value::Array(out))
 }

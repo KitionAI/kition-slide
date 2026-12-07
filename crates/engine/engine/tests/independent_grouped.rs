@@ -19,7 +19,7 @@ fn fixture() -> (Session, ShapeId) {
     let a = insert(&mut session, 100.0);
     let b = insert(&mut session, 200.0);
     let group = session.execute("arrange.group", &json!({"ids": [a.0, b.0]})).unwrap()["id"].as_u64().unwrap();
-    session.execute("shape.setBounds", &json!({"ids": [group], "frame": {"x": 400, "width": 400}})).unwrap();
+    session.execute("shape.setFrame", &json!({"ids": [group], "frame": {"x": 400, "width": 400}})).unwrap();
     (session, a)
 }
 

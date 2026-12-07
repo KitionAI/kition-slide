@@ -22,9 +22,9 @@ pub struct Cell {
     #[serde(with = "sides::borders", skip_serializing_if = "sides::no_borders")]
     pub borders: [Option<Line>; 4],
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub diag_down: Option<Line>,
+    pub diagonal_down: Option<Line>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub diag_up: Option<Line>,
+    pub diagonal_up: Option<Line>,
     /// Margins (l, r, t, b) in points; `None` = defaults (7.2, 7.2, 3.6, 3.6). Written as
     /// `{"left", "right", "top", "bottom"}`.
     #[serde(with = "sides::margins", skip_serializing_if = "Option::is_none")]

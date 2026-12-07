@@ -34,7 +34,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             print
         ),
-        cmd!(query "file.render", "Render Slide", [], None, "{target?: {slide?, slideId?}, slide?: index, scale?, maxSize?, edit?: bool} → {png: base64, width, height, slide, slideId, scale}", has_doc, render),
+        cmd!(query "file.render", "Render Slide", [], None, "{target?: {slide?, slideId?}, slide?: index, scale?, maxSize?, edit?: bool} → {png: base64, pixelWidth, pixelHeight, slide, slideId, scale}", has_doc, render),
         cmd!(noundo "file.close", "Close", ["File"], Some("Cmd+W"), "{}", has_doc, close),
         cmd!(
             "file.properties",
@@ -490,7 +490,7 @@ fn render(s: &mut Session, p: &Value) -> Result<Value> {
     );
     let slide_id = doc.slides.get(index).map(|slide| slide.id);
     Ok(
-        json!({"png": base64_encode(&img.to_png()), "width": img.width, "height": img.height, "slide": index + 1, "slideId": slide_id, "scale": scale}),
+        json!({"png": base64_encode(&img.to_png()), "pixelWidth": img.width, "pixelHeight": img.height, "slide": index + 1, "slideId": slide_id, "scale": scale}),
     )
 }
 

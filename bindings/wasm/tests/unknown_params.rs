@@ -40,7 +40,7 @@ fn keys_commands_read_are_in_their_schemas() {
         ("slide.background", &["pattern"]),
         ("slide.size", &["width", "height"]),
         ("show.setup", &["range"]),
-        ("shape.insert", &["adj"]),
+        ("shape.insert", &["adjust"]),
         ("table.insert", &["data"]),
         ("chart.insert", &["title"]),
         ("animation.set", &["start", "duration", "delay"]),

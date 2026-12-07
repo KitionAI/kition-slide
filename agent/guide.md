@@ -354,7 +354,7 @@ Clipboard/painter buffers, last-used styling, preferences, history and media clo
 in the editor snapshot. Group reparenting can change ancestry without changing a held ancestor
 frame. Default styles, inherited style JSON, group children, animation lists and section
 membership still have broad holds that can refuse independent edits. Within the shared
-ancestor-body helper, the narrowing to ancestor `text.props` is limited to reviewed clipboard paths. `shape.resize`, `shape.setBounds`, `shape.adjust`
+ancestor-body helper, the narrowing to ancestor `text.props` is limited to reviewed clipboard paths. `shape.resize`, `shape.setFrame`, `shape.adjust`
 and `shape.change` retain their matrix's conservative whole ancestor-body holds. Deletion
 protects whole removed objects. The 802 structural paths do not provide complete
 outside-file behavior coverage or prove every conceivable call path. The mixed table
@@ -407,7 +407,7 @@ slide_batch {"path":"Review.pptx","basis":"<revision>","ops":[
 | Text box | [`textBox.insert`](/kits/slide/commands/textBox.insert/) `{frame: {x, y, width, height}, text}` |
 | Shape | [`shape.insert`](/kits/slide/commands/shape.insert/) `{preset: rect\|ellipse\|…, frame: {x, y, width, height}}` |
 | Move shapes | [`shape.move`](/kits/slide/commands/shape.move/) `{ids, x, y, onSlide}` (absolute), `{ids, dx, dy}`, or `{ids, toSlide: "slide:262"}` across slides |
-| Size shapes | [`shape.setBounds`](/kits/slide/commands/shape.setBounds/) `{ids, frame: {x, y, width, height}}` (the members given) |
+| Size shapes | [`shape.setFrame`](/kits/slide/commands/shape.setFrame/) `{ids, frame: {x, y, width, height}}` (the members given) |
 | Font | [`format.fontName`](/kits/slide/commands/format.fontName/) `{ids, fontFamily}` |
 | Size | [`format.fontSize`](/kits/slide/commands/format.fontSize/) `{ids, fontSize}` |
 | Colour | [`format.color`](/kits/slide/commands/format.color/) `{ids, color}` |

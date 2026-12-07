@@ -1482,7 +1482,7 @@ impl Session {
     }
 
     fn set_xfrm_cmd(&mut self, id: ShapeId, x: Xfrm) -> Result<Value> {
-        self.execute("shape.setBounds", &json!({"id": id, "frame": {"x": x.x, "y": x.y, "width": x.width, "height": x.height}}))?;
+        self.execute("shape.setFrame", &json!({"id": id, "frame": {"x": x.x, "y": x.y, "width": x.width, "height": x.height}}))?;
         if x.flip_h || x.flip_v {
             self.edit(|doc, sel| {
                 if let Some(sh) = crate::shapes_mut(doc, sel).and_then(|l| kition_slide_model::find_shape_mut(l, id))

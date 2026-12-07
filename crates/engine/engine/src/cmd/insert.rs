@@ -18,7 +18,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shapes",
             ["Insert", "Illustrations"],
             None,
-            "{preset: str (a preset name: rect, roundRect, ellipse, triangle, rightArrow, star5, …; see shape.presets), frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool} (rotation clockwise), text?: str, adj?: [number] (the preset's adjust values, file units)}",
+            "{preset: str (a preset name: rect, roundRect, ellipse, triangle, rightArrow, star5, …; see shape.presets), frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool} (rotation clockwise), text?: str, adjust? (the preset's adjust values by guide name, as geometry.adjust reads them)}",
             has_slide,
             insert_shape
         ),
@@ -193,10 +193,13 @@ fn insert_shape(s: &mut Session, p: &Value) -> Result<Value> {
     let info = kition_slide_geom::preset::info(preset).ok_or_else(|| bad("shape.insert", format!("unknown preset `{preset}`")))?;
     let line_like = kition_slide_geom::preset::is_line_like(preset);
     let rect = frame_param(p, "shape.insert")?.unwrap_or_else(|| default_rect(s, 72.0, if line_like { 0.0 } else { 72.0 }));
-    let adj: Vec<f64> = p.get("adj").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
+    let mut geom = kition_slide_model::preset_with(info.name, &[]);
+    if let Some(given) = p.get("adjust").filter(|v| !v.is_null()) {
+        set_adjust_values(&mut geom, info.name, info.defaults.len(), given)?;
+    }
     let mut shape = Shape {
         xfrm: Some(rect),
-        geom: kition_slide_model::preset_with(info.name, &adj),
+        geom,
         style: Some(if line_like {
             kition_slide_model::style::line_style(SchemeSlot::Accent1)
         } else {
@@ -228,6 +231,31 @@ fn insert_shape(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let id = add_shape(s, shape, true)?;
     Ok(json!({"id": id}))
+}
+
+/// `shape.insert`'s `adjust`: the preset's adjust values by guide name, in the form a shape's
+/// `geometry.adjust` reads (`{"adj": 16667}`, `{"adj1": 25000, "adj2": 50000}`), in the guide's own units.
+fn set_adjust_values(geom: &mut kition_slide_model::Geom, preset: &str, count: usize, given: &Value) -> Result<()> {
+    const C: &str = "shape.insert";
+    let names: Vec<String> = (0..count).map(|i| kition_slide_model::guide_name(preset, i)).collect();
+    let example = names.first().map_or_else(|| "{}".to_owned(), |n| format!("{{\"{n}\": 25000}}"));
+    let Some(values) = given.as_object() else {
+        return Err(bad(
+            C,
+            format!("`adjust` is {given}: give the adjust values by guide name, as `geometry.adjust` reads them, for example {example}"),
+        ));
+    };
+    for (name, value) in values {
+        let Some(index) = names.iter().position(|n| n == name) else {
+            let known = if names.is_empty() { format!("`{preset}` has no adjust values") } else { format!("`{preset}` takes {}", names.join(", ")) };
+            return Err(bad(C, format!("`adjust.{name}` is not an adjust value of the preset: {known}")));
+        };
+        let Some(v) = value.as_f64().filter(|v| v.is_finite()) else {
+            return Err(bad(C, format!("`adjust.{name}` is {value}: give a number in the guide's units, for example {example}")));
+        };
+        kition_slide_model::set_adjust(geom, index, v);
+    }
+    Ok(())
 }
 
 fn presets(_s: &mut Session, _p: &Value) -> Result<Value> {

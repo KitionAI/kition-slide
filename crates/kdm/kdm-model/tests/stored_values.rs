@@ -692,8 +692,8 @@ fn every_stored_value() -> SlideFile {
     let mut table = Table::new(2, 2, 200.0, 30.0);
     if let Some(cell) = table.cell_mut(0, 0) {
         cell.grid_span = 2;
-        cell.diag_down = Some(Line::solid(Color::rgb(Rgb(0, 0, 0)), 0.5));
-        cell.diag_up = Some(Line::solid(Color::rgb(Rgb(0, 0, 0)), 0.5));
+        cell.diagonal_down = Some(Line::solid(Color::rgb(Rgb(0, 0, 0)), 0.5));
+        cell.diagonal_up = Some(Line::solid(Color::rgb(Rgb(0, 0, 0)), 0.5));
         cell.vertical_align = Some(VerticalAlign::Center);
         cell.vertical = Some(TextDirection::Vertical);
     }

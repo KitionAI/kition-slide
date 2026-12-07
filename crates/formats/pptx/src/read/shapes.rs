@@ -606,8 +606,8 @@ fn cell(imp: &mut Imp, part: &Part, tc: &El) -> Cell {
                 *b = Some(dml::line(imp, part, ln));
             }
         }
-        c.diag_down = pr.child("lnTlToBr").map(|l| dml::line(imp, part, l));
-        c.diag_up = pr.child("lnBlToTr").map(|l| dml::line(imp, part, l));
+        c.diagonal_down = pr.child("lnTlToBr").map(|l| dml::line(imp, part, l));
+        c.diagonal_up = pr.child("lnBlToTr").map(|l| dml::line(imp, part, l));
         c.fill = dml::fill_of(imp, part, pr);
     }
     c

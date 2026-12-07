@@ -230,7 +230,12 @@ fn the_render_is_a_function_of_the_deck_and_the_view_the_call_gives() {
     let render = |doc: &mut SlideDocument, params: Value| doc.execute_as("file.render", params, &agent).unwrap();
     doc.execute("text.edit", json!({ "id": a })).unwrap();
     let first = render(&mut doc, json!({ "target": { "slide": 3 }, "scale": 0.5 }));
-    assert_eq!((first["slide"].clone(), first["width"].clone(), first["height"].clone()), (json!(3), json!(480), json!(270)), "{}", first["slide"]);
+    assert_eq!(
+        (first["slide"].clone(), first["pixelWidth"].clone(), first["pixelHeight"].clone()),
+        (json!(3), json!(480), json!(270)),
+        "{}",
+        first["slide"]
+    );
     assert_eq!(render(&mut doc, json!({ "target": { "slide": 3 }, "scale": 0.5 }))["png"], first["png"], "the same call, the same bytes");
     person_on_slide_three(&mut doc);
     assert_eq!(render(&mut doc, json!({ "target": { "slide": 3 }, "scale": 0.5 }))["png"], first["png"], "the current slide changes nothing");
@@ -243,7 +248,7 @@ fn the_render_is_a_function_of_the_deck_and_the_view_the_call_gives() {
     assert_eq!(default["png"], render(&mut doc, json!({ "target": { "slide": 1 }, "scale": 0.5 }))["png"]);
     // maxSize brings it down to fit.
     let small = render(&mut doc, json!({ "target": { "slide": 1 }, "scale": 2, "maxSize": 96 }));
-    assert_eq!((small["width"].clone(), small["height"].clone()), (json!(96), json!(54)));
+    assert_eq!((small["pixelWidth"].clone(), small["pixelHeight"].clone()), (json!(96), json!(54)));
     for (bad, says) in [
         (json!({ "target": { "slide": 4 } }), "counted from 1"),
         (json!({ "target": { "slide": 0 } }), "counted from 1"),

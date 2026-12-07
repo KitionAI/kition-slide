@@ -546,7 +546,7 @@ fn table_cell_diagonals_are_drawn() {
         width: Some(4.0),
         ..Default::default()
     };
-    t.cell_mut(0, 0).unwrap().diag_down = Some(red);
+    t.cell_mut(0, 0).unwrap().diagonal_down = Some(red);
     let tbl = Shape { id: ShapeId(1), xfrm: Some(Xfrm::new(100.0, 100.0, 100.0, 100.0)), kind: ShapeKind::Table(t), ..Default::default() };
     let img = render_slide(&slide_file_with(vec![tbl]), 0, &RenderOpts { scale: 1.0, ..Default::default() });
     let on = img.pixel(150, 150);

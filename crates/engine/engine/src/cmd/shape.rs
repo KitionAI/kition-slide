@@ -52,13 +52,13 @@ pub fn specs() -> Vec<CommandSpec> {
             delete_shapes
         ),
         cmd!(
-            "shape.setBounds",
+            "shape.setFrame",
             "Position and Size",
             [],
             None,
             "{frame: {x?: pt, y?: pt, width?: pt, height?: pt, rotation?: deg, flipH?: bool, flipV?: bool} (the members given), ids?}",
             has_selection,
-            set_bounds
+            set_frame
         ),
         cmd!(
             "shape.rotate",
@@ -313,14 +313,25 @@ fn resize(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-fn set_bounds(s: &mut Session, p: &Value) -> Result<Value> {
-    const CMD: &str = "shape.setBounds";
+fn set_frame(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "shape.setFrame";
     let frame = p
         .get("frame")
         .and_then(Value::as_object)
         .ok_or_else(|| bad(CMD, "give `frame`: {x?, y?, width?, height?, rotation?, flipH?, flipV?} in points"))?;
     if let Some(k) = frame.keys().find(|k| !matches!(k.as_str(), "x" | "y" | "width" | "height" | "rotation" | "flipH" | "flipV")) {
         return Err(bad(CMD, format!("`frame.{k}` is not a member of a frame (x, y, width, height, rotation, flipH, flipV)")));
+    }
+    for (k, v) in frame {
+        let flag = matches!(k.as_str(), "flipH" | "flipV");
+        let fits = if flag { v.is_boolean() } else { v.as_f64().is_some_and(f64::is_finite) };
+        if !fits {
+            let want = if flag { "true or false" } else { "a number of points" };
+            return Err(bad(
+                CMD,
+                format!("`frame.{k}` is {v}: give {want}, for example {{\"frame\": {{\"x\": 72, \"y\": 72, \"width\": 240, \"height\": 120}}}}"),
+            ));
+        }
     }
     let num = |k: &str| frame.get(k).and_then(Value::as_f64).filter(|v| v.is_finite());
     let flag = |k: &str| frame.get(k).and_then(Value::as_bool);

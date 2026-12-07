@@ -216,7 +216,7 @@ fn shapes_survive_save_and_reopen() {
         json!({ "preset": "roundRect", "frame": {"x": 80, "y": 80, "width": 240, "height": 120}, "text": "Card" }),
     ));
     let arrow = id_of(&exec(&mut doc, "shape.insert", json!({ "preset": "rightArrow", "frame": {"x": 360, "y": 110, "width": 160, "height": 60} })));
-    exec(&mut doc, "shape.setBounds", json!({ "ids": [card], "frame": {"x": 100, "y": 90, "width": 260, "height": 140}}));
+    exec(&mut doc, "shape.setFrame", json!({ "ids": [card], "frame": {"x": 100, "y": 90, "width": 260, "height": 140}}));
     exec(&mut doc, "shape.rotate", json!({ "ids": [arrow], "rotation": 30 }));
     let card_now = exec(&mut doc, "shape.inspect", json!({ "id": card, "onSlide": 1 }));
     assert_eq!(card_now["shape"]["frame"], json!({ "x": 100.0, "y": 90.0, "width": 260.0, "height": 140.0 }), "{card_now}");

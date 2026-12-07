@@ -565,8 +565,8 @@
                   "description": "The borders set; one left out: the table style's.",
                   "optional": true
                 },
-                "diagDown": { "type": "office.Line", "description": "A line from the top left corner to the bottom right.", "optional": true },
-                "diagUp": { "type": "office.Line", "description": "A line from the bottom left corner to the top right.", "optional": true },
+                "diagonalDown": { "type": "office.Line", "description": "A line from the top left corner to the bottom right.", "optional": true },
+                "diagonalUp": { "type": "office.Line", "description": "A line from the bottom left corner to the top right.", "optional": true },
                 "margins": {
                   "members": {
                     "left": { "kind": "number", "unit": "pt", "optional": true },
@@ -883,8 +883,8 @@
                           "description": "The borders set; one left out: the table style's.",
                           "optional": true
                         },
-                        "diagDown": { "type": "office.Line", "description": "A line from the top left corner to the bottom right.", "optional": true },
-                        "diagUp": { "type": "office.Line", "description": "A line from the bottom left corner to the top right.", "optional": true },
+                        "diagonalDown": { "type": "office.Line", "description": "A line from the top left corner to the bottom right.", "optional": true },
+                        "diagonalUp": { "type": "office.Line", "description": "A line from the bottom left corner to the top right.", "optional": true },
                         "margins": {
                           "members": {
                             "left": { "kind": "number", "unit": "pt", "optional": true },

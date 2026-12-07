@@ -62,11 +62,14 @@ fn summary_at(sh: &Shape, x: kition_slide_geom::Xfrm, depth: usize) -> Value {
     let fill = sh.fill.as_ref().and_then(super::shape::fill_read);
     let mut v = json!({
         "id": sh.id,
-        "name": sh.name,
         "kind": sh.kind_name(),
         "frame": frame_json(&x),
     });
     if let Some(o) = v.as_object_mut() {
+        // The name a person gave the shape; a shape without one has none (no display label).
+        if !sh.name.is_empty() {
+            o.insert("name".into(), json!(sh.name));
+        }
         if let Some(p) = &sh.ph {
             // The placeholder's role as stored (`centerTitle`, `slideNumber`).
             o.insert("placeholder".into(), serde_json::to_value(p.kind).unwrap_or_default());

@@ -21,7 +21,7 @@ type TableState = {
   options: Record<string, boolean>
 }
 
-const BORDER_EDGES = ['all', 'outside', 'inside', 'top', 'bottom', 'left', 'right', 'insideH', 'insideV', 'diagDown', 'diagUp'] as const
+const BORDER_EDGES = ['all', 'outside', 'inside', 'top', 'bottom', 'left', 'right', 'insideHorizontal', 'insideVertical', 'diagonalDown', 'diagonalUp'] as const
 const PEN_WEIGHTS = [0.25, 0.5, 0.75, 1, 1.5, 2.25, 3, 4.5, 6]
 
 /** Native table controls use the engine's selection, including merged-cell ownership. */

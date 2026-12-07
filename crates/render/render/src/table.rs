@@ -226,7 +226,9 @@ pub fn draw(ctx: &mut RenderContext, pres: &SlideFile, rctx: &Ctx, t: &Table, m:
             crate::stroke::paint(ctx, &p);
         }
         // Diagonal lines are only ever explicit.
-        for (line, from, to) in [(&cell.diag_down, (rect.x0, rect.y0), (rect.x1, rect.y1)), (&cell.diag_up, (rect.x0, rect.y1), (rect.x1, rect.y0))] {
+        for (line, from, to) in
+            [(&cell.diagonal_down, (rect.x0, rect.y0), (rect.x1, rect.y1)), (&cell.diagonal_up, (rect.x0, rect.y1), (rect.x1, rect.y0))]
+        {
             let Some(Line { fill: Some(Fill::Solid(cc)), width, .. }) = line else { continue };
             let mut p = BezPath::new();
             p.move_to(from);
