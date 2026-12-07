@@ -335,22 +335,20 @@
         "stroke": { "kind": "json", "type": "office.Line", "description": "Left out: inherited.", "optional": true },
         "effects": { "kind": "json", "type": "office.Effects", "description": "Left out: inherited.", "optional": true },
         "style": { "kind": "json", "type": "office.ShapeStyle", "optional": true },
-        "hidden": { "kind": "json", "valueKind": "boolean", "default": false, "optional": true },
-        "locked": { "kind": "json", "valueKind": "boolean", "default": false, "optional": true },
+        "hidden": { "kind": "json", "valueKind": "boolean", "description": "Hidden in a slide show. Left out: false.", "optional": true },
+        "locked": { "kind": "json", "valueKind": "boolean", "description": "Locked against selection and edits. Left out: false.", "optional": true },
         "textBox": {
           "kind": "json",
           "valueKind": "boolean",
-          "description": "Read as a text box though it is not a plain shape.",
-          "default": false,
+          "description": "Read as a text box though it is not a plain shape. Left out: false.",
           "optional": true
         },
-        "descr": { "kind": "json", "valueKind": "string", "description": "Its alternative text.", "default": "", "optional": true },
-        "title": { "kind": "json", "valueKind": "string", "description": "Its alternative text's title.", "default": "", "optional": true },
+        "descr": { "kind": "json", "valueKind": "string", "description": "Its alternative text. Left out: none.", "optional": true },
+        "title": { "kind": "json", "valueKind": "string", "description": "Its alternative text's title. Left out: none.", "optional": true },
         "decorative": {
           "kind": "json",
           "valueKind": "boolean",
-          "description": "Decorative: it needs no alternative text.",
-          "default": false,
+          "description": "Decorative: it needs no alternative text. Left out: false.",
           "optional": true
         },
         "click": { "kind": "json", "type": "office.Hyperlink", "description": "What a click on the shape does in a slide show.", "optional": true },

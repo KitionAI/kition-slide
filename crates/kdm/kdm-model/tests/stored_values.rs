@@ -183,10 +183,10 @@ fn a_shape_stores_the_shared_types_as_their_pages_write_them() {
     let theme = &master["theme"];
     assert_eq!(theme["colors"]["accent1"], json!("#2E6FD8"));
     assert_eq!(theme["fonts"]["major"], json!({ "latin": "Inter" }));
-    assert_eq!(theme["format"]["fills"][0], json!({ "color": { "theme": "phClr" } }));
+    assert_eq!(theme["format"]["fills"][0], json!({ "color": { "theme": "placeholder" } }));
     assert_eq!(
         theme["format"]["effects"][2],
-        json!({ "shadow": { "color": { "rgb": "#000000", "alpha": 0.4 }, "blur": 6, "distance": 3, "angle": 90, "align": "t", "rotateWithShape": false } })
+        json!({ "shadow": { "color": { "rgb": "#000000", "alpha": 0.4 }, "blur": 6, "distance": 3, "angle": 90, "align": "top", "rotateWithShape": false } })
     );
     assert!(master.get("colorMap").is_none(), "the default colour map is left out: {master}");
 }
@@ -225,7 +225,7 @@ fn a_chart_stores_the_shared_chart_member_by_member() {
             "title": "Chart Title",
             "categories": ["Q1", "Q2", "Q3", "Q4"],
             "series": [
-                { "name": "Series 1", "values": [4.2, 2.8, 3.6, 4.7], "axes": [1, 2], "labels": { "value": true, "position": "outEnd" },
+                { "name": "Series 1", "values": [4.2, 2.8, 3.6, 4.7], "axes": [1, 2], "labels": { "value": true, "position": "outsideEnd" },
                   "points": [{ "index": 1, "fill": { "color": { "theme": "accent2" } } }] },
                 { "name": "Series 2", "values": [2.6, null, 1.9, 3] }
             ],
@@ -237,7 +237,7 @@ fn a_chart_stores_the_shared_chart_member_by_member() {
                 { "id": 2, "kind": "value", "position": "left", "hidden": true, "major": 1, "crossAxis": 1 }
             ],
             "gapWidth": 1.5,
-            "text": { "size": 12, "color": { "rgb": "#C00000" } },
+            "text": { "fontSize": 12, "color": { "rgb": "#C00000" } },
             "kept": { "xml": "<c:chartSpace/>" }
         })
     );
@@ -332,17 +332,15 @@ fn a_text_body_stores_the_shared_frame_paragraph_and_run_marks() {
     assert_eq!(
         body["props"],
         json!({
-            "anchor": "middle",
+            "verticalAlign": "center",
             "insets": { "left": 7.2, "right": 7.2 },
             "wrap": true,
-            "autofit": "shrink",
-            "fontScale": 0.9,
-            "lineReduction": 0.1,
+            "autofit": { "kind": "shrink", "fontScale": 0.9, "lineSpacingReduction": 0.1 },
             "warp": { "preset": "textArchUp", "adjust": { "adj": 10800000 } },
-            "direction": "eaVertical",
+            "direction": "eastAsianVertical",
             "columns": 2,
             "columnSpacing": 9,
-            "listStyle": { "levels": { "1": { "para": { "align": "left" }, "run": { "size": 18 } } } }
+            "listStyle": { "levels": { "1": { "para": { "align": "left" }, "run": { "fontSize": 18 } } } }
         })
     );
     let paragraph = &content["objects"][body["paragraphs"][0].as_str().unwrap_or_else(|| panic!("a paragraph: {body}"))];
@@ -356,14 +354,14 @@ fn a_text_body_stores_the_shared_frame_paragraph_and_run_marks() {
             "spaceAfter": { "kind": "points", "value": 6 },
             "bullet": { "kind": "char", "char": "•" },
             "level": 1,
-            "endProps": { "size": 18 }
+            "endProps": { "fontSize": 18 }
         })
     );
     assert_eq!(
         paragraph["text"],
         json!([
-            { "insert": "Revenue ", "attributes": { "size": 18, "bold": true, "color": { "theme": "accent1" } } },
-            { "insert": "up 12%", "attributes": { "italic": true, "underline": true, "underlineStyle": "dbl" } },
+            { "insert": "Revenue ", "attributes": { "fontSize": 18, "bold": true, "color": { "theme": "accent1" } } },
+            { "insert": "up 12%", "attributes": { "italic": true, "underline": true, "underlineStyle": "double" } },
             { "insert": "\u{fffc}", "attributes": { "inline": { "text": "3", "kind": "field", "field": "slidenum" } } },
             { "insert": "\u{b}", "attributes": { "lang": "en-US" } },
             { "insert": "Q3", "attributes": { "lang": "en-US", "link": { "kind": "url", "url": "https://kition.ai", "tooltip": "Kition" } } }
@@ -517,7 +515,7 @@ fn a_presentation_using_every_feature_stores_no_null_no_snake_case_and_no_file_u
     assert_eq!(root["properties"], json!({ "title": "Every feature", "custom": { "Project": "Shared types" } }));
     // A changed colour map is written as the entries that differ.
     let master = objects(&content, "Master").into_iter().map(|(_, o)| o).next().unwrap_or_else(|| panic!("a master"));
-    assert_eq!(master["colorMap"], json!({ "bg1": "dk1", "tx1": "lt1" }));
+    assert_eq!(master["colorMap"], json!({ "background1": "dark1", "text1": "light1" }));
     let text_box = object_named(&content, "Shape", "Text box");
     assert_eq!(text_box["kind"], json!("textBox"));
 }
