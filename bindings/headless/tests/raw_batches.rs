@@ -78,7 +78,7 @@ async fn positional_raw_edits_without_a_basis_apply() {
         let shape = text_box(&seen);
         let shapes = f.call("query", json!({"follow": "slides.0.shapes", "fields": []})).await.unwrap();
         let at = shapes["objects"].as_array().unwrap().iter().position(|object| object["id"] == shape).unwrap();
-        let loaded = f.call("query", json!({"follow": format!("slides.0.shapes.{at}.body"), "fields": []})).await.unwrap();
+        let loaded = f.call("query", json!({"follow": format!("slides.0.shapes.{at}.text"), "fields": []})).await.unwrap();
         let body = loaded["objects"][0]["id"].as_str().unwrap().to_owned();
         let ops = match operation {
             "create" => {
@@ -115,7 +115,7 @@ async fn a_paragraph_named_by_id_after_an_outside_insertion_is_the_same_paragrap
     let shape = text_box(&seen);
     let shapes = f.call("query", json!({"follow": "slides.0.shapes", "fields": []})).await.unwrap();
     let at = shapes["objects"].as_array().unwrap().iter().position(|object| object["id"] == json!(shape)).unwrap();
-    let paragraphs = f.call("query", json!({"follow": format!("slides.0.shapes.{at}.body.paragraphs"), "fields": []})).await.unwrap();
+    let paragraphs = f.call("query", json!({"follow": format!("slides.0.shapes.{at}.text.paragraphs"), "fields": []})).await.unwrap();
     let paragraph = paragraphs["objects"][1]["id"].as_str().unwrap_or_else(|| panic!("the second paragraph: {paragraphs}")).to_owned();
     f.colleague_inserts_a_paragraph();
     f.call("batch", json!({"basis": seen["revision"], "ops": [{"op": "set", "target": paragraph, "field": "props", "value": {"level": 1}}]}))

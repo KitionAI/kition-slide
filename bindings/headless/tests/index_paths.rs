@@ -130,7 +130,7 @@ async fn model_indexes_hold_the_gap_and_allow_later_insertions() {
                 let shape = shapes[0]["toolId"].as_str().unwrap();
                 let table = shapes.iter().find(|s| s["kind"] == "table").unwrap()["toolId"].as_str().unwrap();
                 let (target, field, ty, fields) = match family {
-                    "paragraph" => (format!("{shape}.body"), "paragraphs", "Paragraph", json!({"props": {"level": 0}})),
+                    "paragraph" => (format!("{shape}.text"), "paragraphs", "Paragraph", json!({"props": {"level": 0}})),
                     "run" => (shape.to_owned(), "text.paragraphs.0.text", "", json!({})),
                     "row" => (format!("{table}.table"), "rows", "Row", json!({"height": 30})),
                     _ => (format!("{table}.table"), "cols", "Col", json!({"width": 50})),

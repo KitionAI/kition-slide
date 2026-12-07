@@ -39,7 +39,7 @@ fn keys_commands_read_are_in_their_schemas() {
         ("format.paragraph", &["lineSpacing"]),
         ("slide.background", &["pattern"]),
         ("slide.size", &["width", "height"]),
-        ("show.setup", &["all"]),
+        ("show.setup", &["range"]),
         ("shape.insert", &["adj"]),
         ("table.insert", &["data"]),
         ("chart.insert", &["title"]),

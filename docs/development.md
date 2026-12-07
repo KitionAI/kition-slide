@@ -50,6 +50,22 @@ other tests ([quality.md](quality.md)); `cargo xtask --help`
 lists the other tasks. `cargo xtask parity` recomputes the summary of
 [parity/parity-checklist.md](parity/parity-checklist.md).
 
+### Rewrite the committed presentations
+
+The committed `.kslide` files are written by the kit's own code, so a change to what a presentation
+file holds is followed by writing them again (from the repository root). Set
+`KITION_REPRODUCIBLE_IDS` (a number, the seed: `KITION_REPRODUCIBLE_IDS=1794182400`) for each
+command: the writers then count the document id, actors and object ids from it, and two runs write
+the same bytes:
+
+1. `KITION_WRITE_CONFORMANCE=1 cargo test -p kition-slide-kit conformance`: the conformance
+   presentations, their expected previews and `agent/checks.json` (`conformance/`);
+2. `KITION_WRITE_CASE_INPUTS=1 cargo test -p kition-slide-kit conformance`: the `.kslide` inputs of
+   the `slide.agent.*` cases (`cases/slide.agent.*/*/input/`);
+3. `cargo run -p kition-slide-kit --example sample -- web/public/sample/Sample.kslide`: the editor's
+   sample (the native twin of `web/scripts/sample.mjs`, which writes the same presentation from a
+   WebAssembly build, with ids drawn at random).
+
 ### The headless kit for an agent
 
 `kition mcp`, a command of `kition` (the Kition SDK's command line, `npm install -g @kition/cli`),

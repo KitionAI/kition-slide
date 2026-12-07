@@ -17,4 +17,5 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 sha2 = { workspace = true }
-uuid = { version = "1", features = ["v4", "js"] }
+# New member identities are kition-kdm object ids (counted in a reproducible build).
+kition-kdm = { workspace = true }

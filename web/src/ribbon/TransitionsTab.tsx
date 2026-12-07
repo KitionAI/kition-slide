@@ -7,7 +7,7 @@ import { transitionIcon } from './motionIcons'
 import { RibbonGallery } from './RibbonGallery'
 
 type Transition = { id: string; label: string; category: string; duration: number; options: string[] }
-type Current = { kind?: string; durationMs?: number; advanceOnClick?: boolean; advanceAfterMs?: number | null }
+type Current = { kind?: string; duration?: number; advanceOnClick?: boolean; advanceAfter?: number | null }
 
 /** The transition gallery for the current slide, its duration, and Apply To All. */
 export function TransitionsTab() {
@@ -41,9 +41,9 @@ export function TransitionsTab() {
       <RibbonGroup label={t('group.timing')} icon={Timer}>
         {/* The duration keeps hundredths typed (0.1 s arrows); After keeps them too (0.25 s arrows). */}
         <RibbonStack>
-          <RibbonNumber label={t('duration')} value={current?.kind && current.kind !== 'none' && current.durationMs != null ? current.durationMs / 1000 : null} min={0.1} max={59} step={0.1} precision={2} width={120} disabled={!current?.kind || current.kind === 'none'} onCommit={(seconds) => void run('transition.timing', { duration: Math.round(seconds * 1000) })} />
+          <RibbonNumber label={t('duration')} value={current?.kind && current.kind !== 'none' && current.duration != null ? current.duration / 1000 : null} min={0.1} max={59} step={0.1} precision={2} width={120} disabled={!current?.kind || current.kind === 'none'} onCommit={(seconds) => void run('transition.timing', { duration: Math.round(seconds * 1000) })} />
           <Checkbox label={t('onClick')} checked={current?.advanceOnClick ?? true} onChange={(checked) => void run('transition.timing', { onClick: checked })} />
-          <RibbonNumber label={t('after')} value={(current?.advanceAfterMs ?? 0) / 1000} min={0} max={86400} step={0.25} precision={2} width={120} onCommit={(seconds) => void run('transition.timing', { after: Math.round(seconds * 1000) || null })} />
+          <RibbonNumber label={t('after')} value={(current?.advanceAfter ?? 0) / 1000} min={0} max={86400} step={0.25} precision={2} width={120} onCommit={(seconds) => void run('transition.timing', { after: Math.round(seconds * 1000) || null })} />
         </RibbonStack>
         <CommandButton command="transition.applyAll" icon={CopyCheck} label={t('applyAll')} size="large" params={{}} />
       </RibbonGroup>

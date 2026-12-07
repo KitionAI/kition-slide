@@ -25,6 +25,10 @@ kition-slide-color = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+# The conformance writer (`KITION_WRITE_CONFORMANCE=1 cargo test -p kition-slide-kit conformance`)
+# counts the ids a .kslide names (document id, actors, object ids) from KITION_REPRODUCIBLE_IDS, so
+# every run writes the same bytes (kition-kdm `reproducible-ids`, never in [dependencies]).
+kition-kit = { workspace = true, features = ["session", "reproducible-ids"] }
 # The kit suite's performance mode (`tests/perf.rs`), on the same kition-sdk revision.
 kition-convergence = { workspace = true }
 # The showcase sample builder (examples/showcase.rs) saves its thumbnails.

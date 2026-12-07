@@ -213,7 +213,7 @@ fn legacy(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition
             inherited_geometry(&state.doc, &selection, shape, ids, found);
         }
         if command == "shape.fill"
-            && params.get("transparency").is_some()
+            && params.get("opacity").is_some()
             && !params.get("none").and_then(Value::as_bool).unwrap_or(false)
             && !params.get("reset").and_then(Value::as_bool).unwrap_or(false)
             && !["color", "gradient", "pattern", "picture"].iter().any(|name| params.get(*name).is_some_and(|value| !value.is_null()))

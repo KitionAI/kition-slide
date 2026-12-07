@@ -1513,8 +1513,8 @@ fn charts_refuse_unknown_types_and_draw_waterfall_funnel_treemap_and_combo() {
     assert!(s.execute("chart.insert", &json!({"kind": "sankey"})).is_err());
     let data = json!({"categories": ["A", "B", "C", "D"], "series": [{"name": "Cash", "values": [100, -30, 50, 120], "totals": [3]}]});
     let mut p = data.clone();
-    p["type"] = json!("waterfall");
-    p["rect"] = json!([40, 40, 400, 300]);
+    p["kind"] = json!("waterfall");
+    p["frame"] = json!({"x": 40, "y": 40, "width": 400, "height": 300});
     let w = s.execute("chart.insert", &p).unwrap()["id"].as_u64().unwrap();
     assert!(s.execute("chart.type", &json!({"id": w, "kind": "pyramid3d"})).is_err());
     assert!(s.execute("chart.options", &json!({"id": w, "palette": "rainbow"})).is_err());
@@ -1560,8 +1560,8 @@ fn charts_refuse_unknown_types_and_draw_waterfall_funnel_treemap_and_combo() {
     for kind in ["funnel", "treemap"] {
         let mut p = data.clone();
         p["series"][0]["values"] = json!([400, 300, 150, 60]);
-        p["type"] = json!(kind);
-        p["rect"] = json!([40, 40, 400, 300]);
+        p["kind"] = json!(kind);
+        p["frame"] = json!({"x": 40, "y": 40, "width": 400, "height": 300});
         let id = s.execute("chart.insert", &p).unwrap()["id"].as_u64().unwrap();
         let img = render_current(&s, 1.0);
         let filled: usize = colours_in(&img, [40, 40, 440, 340]).iter().filter(|(c, _)| c[0] < 200 || c[1] < 200 || c[2] < 200).map(|(_, n)| n).sum();

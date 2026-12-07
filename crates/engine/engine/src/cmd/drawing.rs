@@ -487,12 +487,16 @@ fn with_design(s: &Session, answer: Result<Value>, id: Option<&Value>) -> Result
 fn with_font_notes(answer: Result<Value>, p: &Value) -> Result<Value> {
     let answer = answer?;
     let mut families: Vec<&str> = Vec::new();
-    for paragraph in p.get("paragraphs").and_then(Value::as_array).into_iter().flatten() {
+    // The paragraphs are given beside the frame or inside the text object (`text.paragraphs`).
+    let paragraphs = p.get("paragraphs").or_else(|| p.get("text").and_then(|text| text.get("paragraphs")));
+    for paragraph in paragraphs.and_then(Value::as_array).into_iter().flatten() {
         for run in paragraph.get("runs").and_then(Value::as_array).into_iter().flatten() {
-            if let Some(font) = run.get("font").and_then(Value::as_str)
-                && !families.contains(&font)
-            {
-                families.push(font);
+            for key in ["fontFamily", "fontFamilyEastAsian", "fontFamilyComplexScript", "fontFamilySymbol"] {
+                if let Some(font) = run.get(key).and_then(Value::as_str)
+                    && !families.contains(&font)
+                {
+                    families.push(font);
+                }
             }
         }
     }
@@ -1255,7 +1259,7 @@ mod tests {
                 "yAxis": { "min": 0, "max": 10, "major": 2, "numberFormat": "0.0" },
                 "xAxis": { "hidden": true },
                 "dataLabels": true,
-                "dataLabelPosition": "t",
+                "dataLabelPosition": "top",
                 "seriesFormat": [{ "index": 0, "lineWidth": 3, "marker": "diamond" }, { "index": 1, "smooth": true }]
             }),
         )
@@ -1264,7 +1268,7 @@ mod tests {
         let c = chart(&mut s);
         assert_eq!((c.y_axis.min, c.y_axis.max, c.y_axis.major, c.y_axis.number_format.as_deref()), (Some(0.0), Some(10.0), Some(2.0), Some("0.0")));
         assert!(c.x_axis.hidden);
-        assert_eq!(c.data_label_position.as_deref(), Some("t"));
+        assert_eq!(c.data_label_position.as_deref(), Some("top"));
         assert_eq!((c.series[0].line_width, c.series[0].marker.as_deref(), c.series[1].smooth), (Some(3.0), Some("diamond"), true));
         // Drawn with its axes: the value axis the renderer finds has the scale.
         let st = s.doc().unwrap();

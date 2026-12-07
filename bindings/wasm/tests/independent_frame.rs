@@ -24,8 +24,8 @@ fn absolute_drawing_frame_survives_numeric_tool_and_scoped_addresses_and_save() 
             let frame = doc.execute("drawing.describe", json!({"ids": [id]})).unwrap()["objects"][0]["frame"].clone();
             assert_eq!(frame["x"], 100.0, "{name} {spelling}: {frame}");
             assert_eq!(frame["y"], 120.0);
-            assert_eq!(frame["w"], 130.0);
-            assert_eq!(frame["h"], 140.0);
+            assert_eq!(frame["width"], 130.0);
+            assert_eq!(frame["height"], 140.0);
             let mut reopened = SlideDocument::open(name, &doc.save(Some(name)).unwrap()).unwrap();
             let saved = reopened.execute("drawing.describe", json!({"ids": [id], "onSlide": 1})).unwrap()["objects"][0]["frame"].clone();
             assert_eq!(saved, frame, "{name} {spelling}");

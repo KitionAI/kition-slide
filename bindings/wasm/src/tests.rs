@@ -413,7 +413,7 @@ fn a_text_selecting_drag_repaints_only_when_the_caret_moves() {
 /// bottom): the drawn letters lie within the caret's height.
 #[test]
 fn the_caret_lines_up_with_the_text_at_every_vertical_anchor() {
-    for anchor in ["top", "middle", "bottom"] {
+    for anchor in ["top", "center", "bottom"] {
         let mut doc = SlideDocument::create("Caret.kslide", 0, 0).unwrap();
         doc.set_single(true);
         doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 300, "height": 200} })).unwrap();

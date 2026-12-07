@@ -29,8 +29,7 @@ mod tests {
 
     /// Parameters whose names read like files but are not: animation paths, directions, ink
     /// strokes, shape geometry.
-    const NOT_FILES: &[(&str, &str)] =
-        &[("drawing.erase", "path"), ("arrange.distribute", "dir"), ("text.delete", "dir"), ("format.direction", "dir")];
+    const NOT_FILES: &[(&str, &str)] = &[("drawing.erase", "path"), ("text.delete", "dir")];
 
     #[test]
     fn every_file_parameter_is_declared() {

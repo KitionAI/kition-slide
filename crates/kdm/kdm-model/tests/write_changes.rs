@@ -43,7 +43,11 @@ fn editing_one_shapes_text_writes_only_that_text() {
     assert_eq!(replica.take_changed(), BTreeSet::from([paragraph.clone()]), "only the edited paragraph changed");
     assert_eq!(fields(&replica), untouched, "the shape's other fields are as they were");
     assert_eq!(replica.text(&paragraph, "text").unwrap_or_else(|error| panic!("text: {error}")), "Edited");
-    assert!(replica.schema().field("Shape", "text").is_err(), "a shape's text lives in its body only");
+    let text = replica.schema().field("Shape", "text").unwrap_or_else(|error| panic!("Shape.text: {error}"));
+    assert!(
+        matches!(text.kind, kition_kit::kdm::FieldKind::Ref) && text.of.as_deref() == Some("TextBody"),
+        "a shape's text lives in its text body only"
+    );
 
     // Nothing more to write.
     let wrote =

@@ -257,7 +257,7 @@ pub fn held(
                 let entry = ids.entry(owner.into()).or_insert_with(|| ("-".into(), "-".into()));
                 if entry.0 != "*" {
                     for field in fields {
-                        let path = format!("body.{field}");
+                        let path = format!("text.{field}");
                         entry.0 = if entry.0 == "-" { path } else { format!("{},{path}", entry.0) };
                     }
                 }

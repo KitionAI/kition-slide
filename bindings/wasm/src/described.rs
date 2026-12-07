@@ -737,7 +737,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("comment.anchor", "y") => r#"{"type":"number","description":"a point on the slide, in points from its top"}"#,
         ("comment.place", "anchors") => r#"{"type":"array","description":"comment anchors: {ids, range?}"}"#,
         ("show.setup", "range") => {
-            r#"{"oneOf":[{"type":"array","items":{"type":"integer","minimum":1},"minItems":2,"maxItems":2},{"type":"null"}],"description":"[first, last] slide numbers from 1, or null for every slide"}"#
+            r#"{"oneOf":[{"type":"array","items":{"type":"integer","minimum":1}},{"type":"null"}],"description":"[first, last] slide numbers from 1, or null for every slide"}"#
         }
         ("command.list", "filter") => r#"{"type":"string","description":"a substring of the ids and labels"}"#,
         ("media.seek", "time") => r#"{"type":"number","description":"milliseconds from the start"}"#,

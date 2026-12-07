@@ -223,7 +223,7 @@ mod tests {
         let i = s.execute("media.info", &json!({})).expect("info");
         assert_eq!(i["probe"]["audio"]["sampleRate"], 8000);
         assert_eq!(i["probe"]["container"], "wav");
-        assert_eq!(i["status"]["positionMs"], 250);
+        assert_eq!(i["status"]["position"], 250);
         assert_eq!(i["status"]["state"], "playing");
         assert!(s.execute("media.posterFrame", &json!({})).is_err(), "audio has no poster frame");
     }

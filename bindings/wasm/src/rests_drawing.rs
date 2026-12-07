@@ -613,25 +613,30 @@ fn aligned(part: &Part, command: &str, params: &Value, targets: &[&Shape], holds
         } else {
             boxes.iter().map(|b| b.1).reduce(|a, b| a.union(b))
         };
-        let edge = params.get("edge").and_then(Value::as_str).unwrap_or("left");
+        let horizontal = params.get("horizontal").and_then(Value::as_str);
+        let vertical = params.get("vertical").and_then(Value::as_str);
         for (id, b, member) in &boxes {
             let Some(r) = reference else { continue };
-            let still = match edge {
-                "left" => near(r.x0, b.x0),
-                "center" => near(r.center().x, b.center().x),
-                "right" => near(r.x1, b.x1),
-                "top" => near(r.y0, b.y0),
-                "middle" => near(r.center().y, b.center().y),
-                "bottom" => near(r.y1, b.y1),
+            let across = match horizontal {
+                Some("left") => near(r.x0, b.x0),
+                Some("center") => near(r.center().x, b.center().x),
+                Some("right") => near(r.x1, b.x1),
                 _ => true,
             };
+            let down = match vertical {
+                Some("top") => near(r.y0, b.y0),
+                Some("center") => near(r.center().y, b.center().y),
+                Some("bottom") => near(r.y1, b.y1),
+                _ => true,
+            };
+            let still = across && down;
             if *member || !still {
                 out.push(*id);
             }
         }
         return out;
     }
-    let horizontal = !params.get("dir").and_then(Value::as_str).unwrap_or("horizontal").starts_with('v');
+    let horizontal = !params.get("direction").and_then(Value::as_str).unwrap_or("horizontal").starts_with('v');
     let to_slide = to == Some("slide") || boxes.len() < 3;
     if to_slide {
         holds.fields("slide-file", ["props.slideSize"]);

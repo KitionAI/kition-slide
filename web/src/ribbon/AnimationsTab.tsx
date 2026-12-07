@@ -10,7 +10,7 @@ import { RibbonGallery } from './RibbonGallery'
 const GALLERY = ['appear', 'fade', 'fly', 'float', 'split', 'wipe', 'zoom', 'pulse', 'spin', 'growShrink', 'fadeOut', 'flyOut', 'lines']
 
 type Effect = { id: string; label: string; class: string; options: string[] }
-type Animation = { shape: number; effect: string; start: string; durationMs: number; delayMs: number }
+type Animation = { shape: number; effect: string; start: string; duration: number; delay: number }
 
 export function AnimationsTab() {
   const { run, query, session, enabled, facts, view, t } = useSlides()
@@ -51,7 +51,7 @@ export function AnimationsTab() {
     {/* Duration and delay keep hundredths typed, apart from their 0.25 s arrows. */}
     <RibbonGroup label={t('group.timing')} icon={Timer}><RibbonStack>
       <Choice label={t('start')} disabled={!current} value={current?.start ?? 'onClick'} onChange={(start) => void run('animation.timing', { start })} choices={['onClick', 'withPrevious', 'afterPrevious'].map((value) => [value, t(value)] as const)} />
-      {(['durationMs', 'delayMs'] as const).map((field) => <RibbonNumber key={field} label={t(field === 'durationMs' ? 'duration' : 'delay')} value={(current?.[field] ?? 0) / 1000} min={0} max={600} step={0.25} precision={2} width={120} disabled={!current} onCommit={(seconds) => void run('animation.timing', { [field === 'durationMs' ? 'duration' : 'delay']: Math.round(seconds * 1000) })} />)}
+      {(['duration', 'delay'] as const).map((field) => <RibbonNumber key={field} label={t(field)} value={(current?.[field] ?? 0) / 1000} min={0} max={600} step={0.25} precision={2} width={120} disabled={!current} onCommit={(seconds) => void run('animation.timing', { [field]: Math.round(seconds * 1000) })} />)}
     </RibbonStack>
     {/* Reorder: the selected shape's first animation one place earlier or later on the slide. */}
     <RibbonStack>

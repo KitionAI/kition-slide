@@ -224,7 +224,7 @@ fn poster_frame(doc: &SlideDocument, scope: &Scope<'_>, holds: &mut Holds, param
         return;
     }
     let ms = params
-        .get("ms")
+        .get("time")
         .and_then(Value::as_f64)
         .filter(|ms| ms.is_finite() && *ms >= 0.0)
         .map(|ms| ms as u64)

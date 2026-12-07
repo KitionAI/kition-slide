@@ -73,7 +73,7 @@ fn table_edits_survive_pptx_reopen_and_remain_editable() {
     reopened.execute("text.edit", json!({"id": id, "cell": [0, 2]})).unwrap();
     let state = reopened.execute("table.state", json!({})).unwrap();
     assert_eq!(state["from"], json!([0, 0]));
-    assert_eq!(state["anchor"], "center");
+    assert_eq!(state["verticalAlign"], "center");
     assert_eq!(state["canSplit"], true);
     reopened.execute("text.insert", json!({"text": " updated"})).unwrap();
     reopened.execute("table.split", json!({})).unwrap();

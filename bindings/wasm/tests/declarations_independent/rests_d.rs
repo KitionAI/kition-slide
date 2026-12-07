@@ -1858,7 +1858,7 @@ pub const ROWS: &[Rest] = &[
     // format.autofit: format_body: ids selected for the call, else the shape being edited (not notes), else the selection; each target's (group members') body props edited from their current value; edit_shapes materialises an inherited box; fit_text_box; shrink refit. autofit mode; resize fits the box to its text
     r(
         "format.autofit",
-        r#"{"mode": "resize", "ids": ["$Rect"]}"#,
+        r#"{"kind": "resize", "ids": ["$Rect"]}"#,
         "",
         &[
             ("$Rect", "frame,text.paragraphs,text.props,geometry,style", "-"),
@@ -1870,7 +1870,7 @@ pub const ROWS: &[Rest] = &[
     r("format.autofit", r#"{"kind": "none"}"#, "part,selection", &[("$Rect", "text.props", "-")]),
     r(
         "format.autofit",
-        r#"{"mode": "resize", "ids": ["$Title"]}"#,
+        r#"{"kind": "resize", "ids": ["$Title"]}"#,
         "",
         &[
             ("$Title", "frame,text.paragraphs,text.props,ph,geometry,style", "-"),
@@ -1883,13 +1883,13 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "format.autofit",
-        r#"{"mode": "resize", "ids": ["$Group"]}"#,
+        r#"{"kind": "resize", "ids": ["$Group"]}"#,
         "",
         &[("$Group", "children", "-"), ("$GA", "text.props", "-"), ("$GB", "text.props", "-")],
     ),
     r(
         "format.autofit",
-        r#"{"mode": "resize", "ids": ["$Text"]}"#,
+        r#"{"kind": "resize", "ids": ["$Text"]}"#,
         "",
         &[
             ("$Text", "frame,text.paragraphs,text.props,geometry,style", "-"),
@@ -1901,7 +1901,7 @@ pub const ROWS: &[Rest] = &[
     rs(
         r#"[["text.edit", {"id": "$Rect"}]]"#,
         "format.autofit",
-        r#"{"mode": "resize"}"#,
+        r#"{"kind": "resize"}"#,
         "part,selection",
         &[
             ("$Rect", "frame,text.paragraphs,text.props,geometry,style", "-"),
@@ -1912,7 +1912,7 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "format.autofit",
-        r#"{"mode": "resize", "ids": ["$Oval"]}"#,
+        r#"{"kind": "resize", "ids": ["$Oval"]}"#,
         "",
         &[
             ("$Oval", "frame,text.paragraphs,text.props,geometry,style", "-"),

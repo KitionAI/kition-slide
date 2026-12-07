@@ -114,18 +114,18 @@ async fn anchor_content_is_unrelated_but_anchor_existence_and_slide_place_are_ne
 
 #[tokio::test(flavor = "multi_thread")]
 async fn show_members_hold_only_the_settings_supplied_by_the_call() {
-    for setting in ["type", "range", "loop", "noNarration", "noAnimation", "useTimings", "all"] {
+    for setting in ["kind", "range", "loopUntilEsc", "withoutNarration", "withoutAnimation", "useTimings", "all"] {
         for related in [false, true] {
             let f = Fixture::new();
             let basis = f.basis().await;
             f.rewrite(|deck| {
                 if related {
                     match setting {
-                        "type" => deck.show.show_type = "browsed".into(),
+                        "kind" => deck.show.show_type = "browsed".into(),
                         "range" | "all" => deck.show.range = Some((2, 2)),
-                        "loop" => deck.show.loop_until_esc = !deck.show.loop_until_esc,
-                        "noNarration" => deck.show.without_narration = !deck.show.without_narration,
-                        "noAnimation" => deck.show.without_animation = !deck.show.without_animation,
+                        "loopUntilEsc" => deck.show.loop_until_esc = !deck.show.loop_until_esc,
+                        "withoutNarration" => deck.show.without_narration = !deck.show.without_narration,
+                        "withoutAnimation" => deck.show.without_animation = !deck.show.without_animation,
                         _ => deck.show.use_timings = !deck.show.use_timings,
                     }
                 } else if matches!(setting, "range" | "all") {
@@ -135,8 +135,9 @@ async fn show_members_hold_only_the_settings_supplied_by_the_call() {
                 }
             });
             let params = match setting {
-                "type" => json!({"type":"kiosk"}),
-                "range" => json!({"from":1,"to":1}),
+                "kind" => json!({"kind":"kiosk"}),
+                "range" => json!({"range":[1,1]}),
+                "all" => json!({"range":null}),
                 _ => json!({setting:true}),
             };
             f.run(&basis, json!([{"command":"show.setup","params":params}]), related).await;
@@ -147,7 +148,7 @@ async fn show_members_hold_only_the_settings_supplied_by_the_call() {
                     assert_eq!(show.range, if setting == "all" { None } else { Some((1, 1)) });
                 } else {
                     assert_eq!(show.range, Some((1, 1)));
-                    if setting == "type" {
+                    if setting == "kind" {
                         assert_eq!(show.show_type, "kiosk");
                         assert!(show.loop_until_esc);
                     }

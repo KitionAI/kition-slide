@@ -598,7 +598,7 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
                 _ => &["text", "effects", "fill", "stroke", "style"],
             };
             let alpha_only = command == "shape.fill"
-                && given("transparency")
+                && given("opacity")
                 && !params.get("none").and_then(Value::as_bool).unwrap_or(false)
                 && !params.get("reset").and_then(Value::as_bool).unwrap_or(false)
                 && !["color", "gradient", "pattern", "picture"].iter().any(|name| given(name));

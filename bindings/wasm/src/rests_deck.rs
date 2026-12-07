@@ -864,26 +864,24 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
         "show.setup" => {
             // cmd/review.rs:425-450 replaces these members separately. The returned show
             // object is receipt data; unrelated settings do not determine the stored result.
-            if let Some(kind) = params.get("type").and_then(Value::as_str) {
+            if let Some(kind) = params.get("kind").and_then(Value::as_str) {
                 holds.read(ROOT, &["show.kind"]);
                 if kind == "kiosk" {
                     holds.read(ROOT, &["show.loopUntilEsc"]);
                 }
             }
             for (param, field) in [
-                ("loop", "show.loopUntilEsc"),
-                ("noNarration", "show.withoutNarration"),
-                ("noAnimation", "show.withoutAnimation"),
+                ("loopUntilEsc", "show.loopUntilEsc"),
+                ("withoutNarration", "show.withoutNarration"),
+                ("withoutAnimation", "show.withoutAnimation"),
                 ("useTimings", "show.useTimings"),
             ] {
                 if params.get(param).and_then(Value::as_bool).is_some() {
                     holds.read(ROOT, &[field]);
                 }
             }
-            match (params.get("from").and_then(Value::as_u64), params.get("to").and_then(Value::as_u64)) {
-                (Some(_), Some(_)) => holds.read(ROOT, &["show.range"]),
-                (None, None) if params.get("all").is_some() => holds.read(ROOT, &["show.range"]),
-                _ => {}
+            if params.get("range").is_some() {
+                holds.read(ROOT, &["show.range"]);
             }
         }
         "show.customShow" => {
