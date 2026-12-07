@@ -290,7 +290,7 @@
           "optional": true,
           "members": {
             "kind": { "kind": "string", "description": "The effect: `none`, `fade`, `push`, `wipe`, `morph`, …." },
-            "option": { "kind": "string", "description": "The effect's option, such as a direction (`l`, `r`, `u`, `d`)." },
+            "option": { "kind": "string", "description": "The effect's option, a word from the transition's list (`transition.list`), such as a direction (`left`, `right`, `up`, `down`)." },
             "duration": { "kind": "integer", "unit": "ms", "minimum": 0, "maximum": 4294967295, "multipleOf": 1 },
             "advanceOnClick": { "kind": "boolean" },
             "advanceAfter": { "kind": "integer", "unit": "ms", "description": "Advances after this time.", "optional": true },
@@ -619,7 +619,7 @@
             "shape": { "kind": "string", "description": "The animated shape, by its object id." },
             "class": { "values": ["entrance", "emphasis", "exit", "path", "media"] },
             "effect": { "kind": "string", "description": "The effect (`fade`, `fly`, `zoom`, `spin`, `pulse`, …)." },
-            "option": { "kind": "string", "description": "The effect's option, such as a direction." },
+            "option": { "kind": "string", "description": "The effect's option, a word from the effect's list (`animation.list`), such as a direction (`left`, `bottomRight`)." },
             "start": { "values": ["onClick", "withPrevious", "afterPrevious"] },
             "duration": { "unit": "ms", "minimum": 0, "maximum": 4294967295, "multipleOf": 1, "kind": "integer" },
             "delay": { "unit": "ms", "minimum": 0, "maximum": 4294967295, "multipleOf": 1, "kind": "integer" },

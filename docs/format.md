@@ -46,7 +46,7 @@ and every word value lower camel case (`KitModel` M28); a member that is not set
 A slide's **transition** (`Slide.transition`):
 
 ```json
-{ "kind": "push", "option": "l", "durationMs": 750, "advanceOnClick": false, "advanceAfterMs": 5000 }
+{ "kind": "push", "option": "left", "duration": 750, "advanceOnClick": false, "advanceAfter": 5000 }
 ```
 
 An **animation** (`Animation.props`), one entry of the slide's animation list in play order; the
@@ -54,7 +54,7 @@ shape it animates and the shape a click on which starts it are named by their ob
 
 ```json
 { "shape": "<object id>", "class": "entrance", "effect": "fade", "option": "", "start": "onClick",
-  "durationMs": 500, "delayMs": 0, "repeat": 1, "rewind": false, "textBuild": "asOne",
+  "duration": 500, "delay": 0, "repeat": 1, "rewind": false, "textBuild": "asOne",
   "smoothStart": 0, "smoothEnd": 0, "bounceEnd": 0, "autoReverse": false }
 ```
 
@@ -101,7 +101,7 @@ keyed by the slide's object id (`<id>#2` for a custom show's second listing of o
 its place; members read in order of place, then key.
 
 **Text.** A `Paragraph`'s `props` is the shared paragraph (`office.Paragraph`) without its runs;
-its `text` field holds the runs, each run property a mark of the shared run marks (`size`,
+its `text` field holds the runs, each run property a mark of the shared run marks (`fontSize`,
 `bold`, `color`, `link`, …). The kit adds three marks: `inline` on a U+FFFC that stands for a run
 that is not plain text (a field, an equation, a break that has text, an empty run), holding that
 run without its properties; `seg`, `1` on a text run whose marks are the same as the run before
@@ -127,9 +127,10 @@ named no object when it was written (a file's dangling reference) is kept as the
 The `KitModel` M29 units: a length, a position and a size are in points (a slide is 960 × 540
 points unless the file says otherwise), an angle in degrees clockwise, a ratio (an opacity, a
 volume, a crop, a scale) a fraction with 1 for 100%, and a duration or a time in whole
-milliseconds (the members ending in `Ms`). The kit's own other units:
+milliseconds (a transition's and an animation's `duration`, `delay` and `advanceAfter`, a clip's
+trims and fades). The kit's own other units:
 
-- a video's `width` and `height` (`clip`) are pixels, as probed; 0 when not known;
+- a video's `pixelWidth` and `pixelHeight` (`clip`) are pixels, as probed; 0 when not known;
 - a motion path (`Animation.props.path`) is in fractions of the slide's width and height;
 - an animation's `amount` is in the effect's own unit: degrees for a spin, a scale for a grow or
   shrink, a fraction for a transparency;
@@ -295,7 +296,7 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `shape` | string |  | required | The animated shape, by its object id. |
 | `class` | one of `entrance`, `emphasis`, `exit`, `path`, `media` |  | required |  |
 | `effect` | string |  | required | The effect (`fade`, `fly`, `zoom`, `spin`, `pulse`, …). |
-| `option` | string |  | required | The effect's option, such as a direction. |
+| `option` | string |  | required | The effect's option, a word from the effect's list (`animation.list`), such as a direction (`left`, `bottomRight`). |
 | `start` | one of `onClick`, `withPrevious`, `afterPrevious` |  | required |  |
 | `duration` | integer (≥ 0, ≤ 4294967295, multiple of 1) | milliseconds | required |  |
 | `delay` | integer (≥ 0, ≤ 4294967295, multiple of 1) | milliseconds | required |  |
@@ -648,7 +649,7 @@ tool id `slide:` + `slideId`.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `kind` | string |  | required | The effect: `none`, `fade`, `push`, `wipe`, `morph`, …. |
-| `option` | string |  | required | The effect's option, such as a direction (`l`, `r`, `u`, `d`). |
+| `option` | string |  | required | The effect's option, a word from the transition's list (`transition.list`), such as a direction (`left`, `right`, `up`, `down`). |
 | `duration` | integer (≥ 0, ≤ 4294967295, multiple of 1) | milliseconds | required |  |
 | `advanceOnClick` | boolean |  | required |  |
 | `advanceAfter` | integer | milliseconds |  | Advances after this time. |

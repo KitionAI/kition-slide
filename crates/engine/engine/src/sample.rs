@@ -37,7 +37,7 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
         "text.set",
         json!({"id": body, "text": "The science: solar wind meets the magnetosphere\nWhere and when to see it\n\tHigh latitudes, dark skies, long winter nights\n\tKp index and space-weather forecasts\nPhotographing the aurora\nSafety and etiquette in the field"}),
     )?;
-    run(s, "transition.set", json!({"kind": "push", "option": "u"}))?;
+    run(s, "transition.set", json!({"kind": "push", "option": "up"}))?;
     run(s, "edit.select", json!({"ids": [body]}))?;
     run(s, "animation.set", json!({"effect": "fade", "class": "entrance"}))?;
     run(s, "animation.options", json!({"textBuild": "byParagraph"}))?;
@@ -49,7 +49,7 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
     let ids: Vec<u64> = st.current_slide().map(|x| x.shapes.iter().map(|s| s.id.0 as u64).collect()).unwrap_or_default();
     run(s, "edit.select", json!({"ids": ids}))?;
     run(s, "format.color", json!({"color": "#FFFFFF"}))?;
-    run(s, "transition.set", json!({"kind": "wipe", "option": "r"}))?;
+    run(s, "transition.set", json!({"kind": "wipe", "option": "right"}))?;
 
     // Process diagram from shapes.
     run(s, "slide.new", json!({"layout": "titleOnly", "title": "From the Sun to your sky"}))?;
@@ -105,7 +105,7 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
         "table.insert",
         json!({"rows": 5, "cols": 3, "frame": {"x": 100, "y": 150, "width": 760, "height": 260}, "data": [["Setting", "Faint aurora", "Bright, active aurora"], ["Aperture", "f/1.4 – f/2.8", "f/2.8"], ["Shutter", "8 – 15 s", "1 – 4 s"], ["ISO", "1600 – 3200", "800 – 1600"], ["Focus", "Manual, on a bright star", "Manual, on a bright star"]]}),
     )?;
-    run(s, "transition.set", json!({"kind": "cover", "option": "l"}))?;
+    run(s, "transition.set", json!({"kind": "cover", "option": "left"}))?;
 
     // Two content: comparison with shapes.
     run(s, "slide.new", json!({"layout": "twoContent", "title": "Field checklist"}))?;

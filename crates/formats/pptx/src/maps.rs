@@ -14,8 +14,37 @@ pub fn transition_from_xml(e: &El) -> Option<(String, String)> {
     let (k, o) = transition_from_xml_raw(e)?;
     // Kinds without options keep none.
     let has_opts = kition_slide_model::anim::TRANSITIONS.iter().find(|t| t.0 == k).is_none_or(|t| !t.4.is_empty());
-    Some((k, if has_opts { o } else { String::new() }))
+    Some((k, if has_opts { option_word(&o).to_string() } else { String::new() }))
 }
+
+/// A transition option's word for the code PresentationML writes it with (`l` is `left`, `lu`
+/// `upLeft`, `horz` `horizontal`, `vertOut` `verticalOut`); a word that is no code stays.
+fn option_word(code: &str) -> &str {
+    OPTION_CODES.iter().find(|(c, _)| *c == code).map_or(code, |(_, word)| word)
+}
+
+/// The PresentationML code of a transition option word ([`option_word`] backwards).
+fn option_code(word: &str) -> &str {
+    OPTION_CODES.iter().find(|(_, w)| *w == word).map_or(word, |(code, _)| code)
+}
+
+/// (PresentationML code, the option's word) for the transition options PresentationML abbreviates.
+const OPTION_CODES: &[(&str, &str)] = &[
+    ("l", "left"),
+    ("r", "right"),
+    ("u", "up"),
+    ("d", "down"),
+    ("lu", "upLeft"),
+    ("ru", "upRight"),
+    ("ld", "downLeft"),
+    ("rd", "downRight"),
+    ("horz", "horizontal"),
+    ("vert", "vertical"),
+    ("horzIn", "horizontalIn"),
+    ("horzOut", "horizontalOut"),
+    ("vertIn", "verticalIn"),
+    ("vertOut", "verticalOut"),
+];
 
 fn transition_from_xml_raw(e: &El) -> Option<(String, String)> {
     let dir = |d: &str| e.attr("dir").unwrap_or(d).to_string();
@@ -99,6 +128,7 @@ fn transition_from_xml_raw(e: &El) -> Option<(String, String)> {
 /// Write the effect element for a transition. Returns the namespace prefix it needs
 /// (`p`, `p14`, `p15`, `p159`), or `None` when the kind is unknown.
 pub fn transition_to_xml(w: &mut W, kind: &str, option: &str) -> Option<&'static str> {
+    let option = option_code(option);
     let lr = |d: &'static str| match option {
         "l" | "r" => option.to_string(),
         _ => d.to_string(),
@@ -243,7 +273,7 @@ const SUBTYPES: &[(&str, &[(&str, u32)])] = &[
     ("peek", DIR4),
     ("wipe", DIR4),
     ("wipeOut", DIR4),
-    ("strips", &[("lu", 9), ("ru", 3), ("ld", 12), ("rd", 6)]),
+    ("strips", &[("upLeft", 9), ("upRight", 3), ("downLeft", 12), ("downRight", 6)]),
     ("split", SPLIT),
     ("splitOut", SPLIT),
     ("zoom", INOUT),
@@ -259,8 +289,8 @@ const SUBTYPES: &[(&str, &[(&str, u32)])] = &[
     ("checkerboard", &[("across", 10), ("down", 5)]),
     ("wheel", WHEEL),
     ("wheelOut", WHEEL),
-    ("float", &[("u", 0), ("d", 4)]),
-    ("floatOut", &[("u", 0), ("d", 4)]),
+    ("float", &[("up", 0), ("down", 4)]),
+    ("floatOut", &[("up", 0), ("down", 4)]),
     (
         "shape",
         &[("circleIn", 16), ("circleOut", 32), ("boxIn", 16), ("boxOut", 32), ("diamondIn", 16), ("diamondOut", 32), ("plusIn", 16), ("plusOut", 32)],
@@ -270,12 +300,13 @@ const SUBTYPES: &[(&str, &[(&str, u32)])] = &[
     ("arcs", &[("down", 4), ("up", 1), ("right", 2), ("left", 8)]),
     ("turns", &[("down", 4), ("up", 1), ("right", 2), ("left", 8)]),
 ];
-const DIR8: &[(&str, u32)] = &[("b", 4), ("lb", 12), ("l", 8), ("lt", 9), ("t", 1), ("rt", 3), ("r", 2), ("rb", 6)];
-const DIR4: &[(&str, u32)] = &[("b", 4), ("l", 8), ("t", 1), ("r", 2)];
-const SPLIT: &[(&str, u32)] = &[("horzIn", 21), ("horzOut", 42), ("vertIn", 26), ("vertOut", 37)];
+const DIR8: &[(&str, u32)] =
+    &[("bottom", 4), ("bottomLeft", 12), ("left", 8), ("topLeft", 9), ("top", 1), ("topRight", 3), ("right", 2), ("bottomRight", 6)];
+const DIR4: &[(&str, u32)] = &[("bottom", 4), ("left", 8), ("top", 1), ("right", 2)];
+const SPLIT: &[(&str, u32)] = &[("horizontalIn", 21), ("horizontalOut", 42), ("verticalIn", 26), ("verticalOut", 37)];
 const INOUT: &[(&str, u32)] = &[("in", 16), ("out", 32)];
 const INOUT_SHAPE: &[(&str, u32)] = &[("circleIn", 16), ("circleOut", 32)];
-const HV: &[(&str, u32)] = &[("horz", 10), ("vert", 5)];
+const HV: &[(&str, u32)] = &[("horizontal", 10), ("vertical", 5)];
 const WHEEL: &[(&str, u32)] = &[("1", 1), ("2", 2), ("3", 3), ("4", 4), ("8", 8)];
 
 pub fn option_from_subtype(effect: &str, sub: u32) -> String {

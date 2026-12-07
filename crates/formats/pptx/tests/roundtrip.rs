@@ -199,8 +199,8 @@ pub fn rich_slide_file() -> SlideFile {
     s.transition = Some(Transition { kind: "morph".into(), option: "words".into(), duration_ms: 2000, ..Default::default() });
     let ids: Vec<ShapeId> = s.shapes.iter().map(|x| x.id).collect();
     s.animations = vec![
-        Animation { shape: ids[1], effect: "fly".into(), option: "l".into(), duration_ms: 750, ..Default::default() },
-        Animation { shape: ids[2], effect: "wipe".into(), option: "t".into(), start: AnimStart::WithPrevious, delay_ms: 250, ..Default::default() },
+        Animation { shape: ids[1], effect: "fly".into(), option: "left".into(), duration_ms: 750, ..Default::default() },
+        Animation { shape: ids[2], effect: "wipe".into(), option: "top".into(), start: AnimStart::WithPrevious, delay_ms: 250, ..Default::default() },
         Animation {
             shape: ids[3],
             class: AnimClass::Emphasis,
@@ -276,7 +276,7 @@ pub fn rich_slide_file() -> SlideFile {
         )],
     };
     s.shapes.extend([pic, tiled, vid, ink]);
-    s.transition = Some(Transition { kind: "vortex".into(), option: "r".into(), duration_ms: 3000, ..Default::default() });
+    s.transition = Some(Transition { kind: "vortex".into(), option: "right".into(), duration_ms: 3000, ..Default::default() });
     s.hidden = true;
     p.slides.push(Arc::new(s));
 
@@ -303,7 +303,7 @@ pub fn rich_slide_file() -> SlideFile {
     s.shapes.push(ts);
     s.transition = Some(Transition {
         kind: "split".into(),
-        option: "vertIn".into(),
+        option: "verticalIn".into(),
         duration_ms: 1500,
         advance_on_click: false,
         advance_after_ms: Some(2000),

@@ -715,7 +715,7 @@ fn every_stored_value() -> SlideFile {
         s.background = Some(Background::Ref { idx: 1002, color: Color::theme(SchemeSlot::Accent3) });
         s.transition = Some(Transition {
             kind: "push".into(),
-            option: "l".into(),
+            option: "left".into(),
             duration_ms: 750,
             advance_on_click: false,
             advance_after_ms: Some(5000),

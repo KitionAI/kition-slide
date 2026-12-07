@@ -194,26 +194,26 @@ fn anim_prop(w: &mut W, ids: &mut Ids, e: &Eff, dur: u32, attr: &str, from: &str
 fn filter_for(effect: &str, option: &str) -> &'static str {
     match effect {
         "wipe" | "wipeOut" => match option {
-            "t" => "wipe(down)",
-            "l" => "wipe(right)",
-            "r" => "wipe(left)",
+            "top" => "wipe(down)",
+            "left" => "wipe(right)",
+            "right" => "wipe(left)",
             _ => "wipe(up)",
         },
         "split" | "splitOut" => match option {
-            "horzOut" => "barn(outHorizontal)",
-            "vertIn" => "barn(inVertical)",
-            "vertOut" => "barn(outVertical)",
+            "horizontalOut" => "barn(outHorizontal)",
+            "verticalIn" => "barn(inVertical)",
+            "verticalOut" => "barn(outVertical)",
             _ => "barn(inHorizontal)",
         },
         "randomBars" | "randomBarsOut" => {
-            if option == "vert" {
+            if option == "vertical" {
                 "randombar(vertical)"
             } else {
                 "randombar(horizontal)"
             }
         }
         "blinds" => {
-            if option == "vert" {
+            if option == "vertical" {
                 "blinds(vertical)"
             } else {
                 "blinds(horizontal)"
@@ -266,35 +266,33 @@ fn filter_for(effect: &str, option: &str) -> &'static str {
             _ => "wheel(1)",
         },
         "strips" => match option {
-            "ru" => "strips(upRight)",
-            "ld" => "strips(downLeft)",
-            "rd" => "strips(downRight)",
+            "upRight" => "strips(upRight)",
+            "downLeft" => "strips(downLeft)",
+            "downRight" => "strips(downRight)",
             _ => "strips(upLeft)",
         },
         "peek" => match option {
-            "t" => "slide(fromTop)",
-            "l" => "slide(fromLeft)",
-            "r" => "slide(fromRight)",
+            "top" => "slide(fromTop)",
+            "left" => "slide(fromLeft)",
+            "right" => "slide(fromRight)",
             _ => "slide(fromBottom)",
         },
         _ => "fade",
     }
 }
 
+/// Where a fly starts, from its option (`bottom`, `bottomLeft`, `left`, `topLeft`, `top`,
+/// `topRight`, `right`, `bottomRight`; none is `bottom`).
 fn fly_from(option: &str) -> (&'static str, &'static str) {
-    let x = if option.contains('l') {
-        "0-#ppt_w/2"
-    } else if option.contains('r') {
-        "1+#ppt_w/2"
-    } else {
-        "#ppt_x"
+    let x = match option {
+        "left" | "topLeft" | "bottomLeft" => "0-#ppt_w/2",
+        "right" | "topRight" | "bottomRight" => "1+#ppt_w/2",
+        _ => "#ppt_x",
     };
-    let y = if option.contains('t') {
-        "0-#ppt_h/2"
-    } else if option.contains('b') || option.is_empty() {
-        "1+#ppt_h/2"
-    } else {
-        "#ppt_y"
+    let y = match option {
+        "top" | "topLeft" | "topRight" => "0-#ppt_h/2",
+        "left" | "right" => "#ppt_y",
+        _ => "1+#ppt_h/2",
     };
     (x, y)
 }
@@ -318,7 +316,7 @@ fn behaviors(w: &mut W, ids: &mut Ids, e: &Eff) {
                     anim_effect(w, ids, e, dur, "fade", false);
                 }
                 "float" | "rise" => {
-                    anim_prop(w, ids, e, dur, "ppt_y", if a.option == "d" { "#ppt_y-.1" } else { "#ppt_y+.1" }, "#ppt_y");
+                    anim_prop(w, ids, e, dur, "ppt_y", if a.option == "down" { "#ppt_y-.1" } else { "#ppt_y+.1" }, "#ppt_y");
                     anim_effect(w, ids, e, dur, "fade", false);
                 }
                 other => anim_effect(w, ids, e, dur, filter_for(other, &a.option), false),
@@ -375,8 +373,8 @@ fn behaviors(w: &mut W, ids: &mut Ids, e: &Eff) {
             _ => {
                 let s = a.amount.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(if a.effect == "growShrink" { 1.5 } else { 1.1 });
                 let (sx, sy) = match a.option.as_str() {
-                    "horz" => (s, 1.0),
-                    "vert" => (1.0, s),
+                    "horizontal" => (s, 1.0),
+                    "vertical" => (1.0, s),
                     _ => (s, s),
                 };
                 w.open0("p:animScale");

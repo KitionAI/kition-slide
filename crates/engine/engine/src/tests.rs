@@ -3237,3 +3237,37 @@ fn a_commenter_edits_only_their_own_comments() {
     let t = comment_threads(&mut s, json!({})).remove(0);
     assert_eq!((t["comments"][0]["body"].as_str(), t["comments"][1]["body"].as_str()), (Some("Ann's"), Some("Bob's, edited")));
 }
+
+#[test]
+fn a_transition_read_by_slide_inspect_writes_back_unchanged() {
+    let mut s = session();
+    s.execute("slide.new", &json!({})).unwrap();
+    s.execute("transition.set", &json!({"kind": "push", "option": "left", "duration": 750, "index": 0})).unwrap();
+    s.execute("transition.timing", &json!({"advanceOnClick": false, "advanceAfter": 5000, "index": 0})).unwrap();
+    let read = s.execute("slide.inspect", &json!({"index": 0})).unwrap()["transition"].clone();
+    assert_eq!(
+        (&read["kind"], &read["option"], &read["duration"], &read["advanceOnClick"], &read["advanceAfter"]),
+        (&json!("push"), &json!("left"), &json!(750), &json!(false), &json!(5000))
+    );
+    // The read's members are the parameters transition.set and transition.timing take.
+    s.execute("transition.set", &json!({"kind": read["kind"], "option": read["option"], "duration": read["duration"], "index": 1})).unwrap();
+    s.execute("transition.timing", &json!({"advanceOnClick": read["advanceOnClick"], "advanceAfter": read["advanceAfter"], "index": 1})).unwrap();
+    assert_eq!(s.execute("slide.inspect", &json!({"index": 1})).unwrap()["transition"], read);
+}
+
+#[test]
+fn transition_and_animation_options_are_words() {
+    // The .pptx codes are the codec's; an option is the word for one.
+    const CODES: &[&str] =
+        &["b", "l", "t", "r", "u", "d", "lb", "lt", "rt", "rb", "lu", "ru", "ld", "rd", "horz", "vert", "horzIn", "horzOut", "vertIn", "vertOut"];
+    for (kind, _, _, _, options) in kition_slide_model::anim::TRANSITIONS {
+        for option in *options {
+            assert!(!CODES.contains(option), "transition {kind}: {option}");
+        }
+    }
+    for (effect, _, _, _, _, options) in kition_slide_model::anim::ANIMATIONS {
+        for option in *options {
+            assert!(!CODES.contains(option), "animation {effect}: {option}");
+        }
+    }
+}
