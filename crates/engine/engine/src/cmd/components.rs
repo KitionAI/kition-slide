@@ -28,7 +28,7 @@ enum Component {
 struct Item {
     title: String,
     #[serde(default)]
-    body: String,
+    text: String,
     #[serde(default)]
     label: String,
 }
@@ -352,10 +352,10 @@ impl Canvas<'_> {
         let label = if item.label.trim().is_empty() { &number } else { &item.label };
         let mut paras = vec![
             self.paragraph(label, style.label, Accent1, true, style.gap),
-            self.paragraph(&item.title, style.title, Text1, true, if item.body.is_empty() { 0. } else { style.gap }),
+            self.paragraph(&item.title, style.title, Text1, true, if item.text.is_empty() { 0. } else { style.gap }),
         ];
-        if !item.body.is_empty() {
-            paras.push(self.paragraph(&item.body, style.body, Accent3, false, 0.));
+        if !item.text.is_empty() {
+            paras.push(self.paragraph(&item.text, style.body, Accent3, false, 0.));
         }
         // Larger candidates must fit as a row at the proposed type size.
         // Only the compact fallback can adjust individual paragraphs.
@@ -688,10 +688,10 @@ mod tests {
         let mut doc = defaults::new_slide_file(None);
         let layout_id = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
         let page = json!({"component":"flow","title":"工作流程","items":[
-            {"title":"描述目标","body":"给出主题、受众\n与交付格式"},
-            {"title":"创建与修改","body":"组织内容\n编辑文字和图形"},
-            {"title":"预览与检查","body":"查看版面\n发现溢出和缺失"},
-            {"title":"确认与交付","body":"继续迭代\n保存或导出文件"}
+            {"title":"描述目标","text":"给出主题、受众\n与交付格式"},
+            {"title":"创建与修改","text":"组织内容\n编辑文字和图形"},
+            {"title":"预览与检查","text":"查看版面\n发现溢出和缺失"},
+            {"title":"确认与交付","text":"继续迭代\n保存或导出文件"}
         ]});
         let shapes = compose(&mut doc, layout_id, &page, 0).unwrap();
         let (master, layout) = doc.layout(layout_id).unwrap();
@@ -714,7 +714,7 @@ mod tests {
         let mut doc = defaults::new_slide_file(None);
         let layout = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
         let page = json!({"component":"comparison","title":"Study","items":[
-            {"title":"Brief"},{"title":"Methods","body":"Observe the inlet\nMeasure the tide\nRecord the depth\nCompare the readings"}
+            {"title":"Brief"},{"title":"Methods","text":"Observe the inlet\nMeasure the tide\nRecord the depth\nCompare the readings"}
         ]});
         let shapes = compose(&mut doc, layout, &page, 0).unwrap();
         let cards: Vec<_> = shapes.iter().filter(|s| s.name == "Item").collect();
@@ -787,7 +787,7 @@ mod tests {
         let mut doc = defaults::new_slide_file(None);
         let layout_id = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
         for (component, count) in [("flow", 4), ("flow", 3), ("cards", 3), ("cards", 4), ("comparison", 2)] {
-            let items = vec![json!({"title":"Observe","body":"Read the tide."}); count];
+            let items = vec![json!({"title":"Observe","text":"Read the tide."}); count];
             let page = json!({"component":component,"title":"Field study","items":items});
             let shapes = compose(&mut doc, layout_id, &page, 0).unwrap();
             let cards: Vec<_> = shapes.iter().filter(|s| s.name == "Item").collect();
@@ -820,15 +820,15 @@ mod tests {
     fn component_body_fill_keeps_dense_copy_at_the_fitted_size() {
         let mut doc = defaults::new_slide_file(None);
         let layout = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
-        let mut items = vec![json!({"title":"Observe","body":"Read the tide."}); 4];
-        items[0]["body"] = json!("Pier ".repeat(50));
+        let mut items = vec![json!({"title":"Observe","text":"Read the tide."}); 4];
+        items[0]["text"] = json!("Pier ".repeat(50));
         let mut page = json!({"component":"flow","title":"Field study","items":items});
         let shapes = compose(&mut doc, layout, &page, 0).unwrap();
         for card in shapes.iter().filter(|s| s.name == "Item") {
             let body = &card.text.as_ref().unwrap().paragraphs[2];
             assert_eq!(body.runs[0].props.font_size, Some(18.));
         }
-        page["items"][0]["body"] = json!("Pier ".repeat(200));
+        page["items"][0]["text"] = json!("Pier ".repeat(200));
         assert!(compose(&mut doc, layout, &page, 0).is_err());
     }
 
@@ -837,7 +837,7 @@ mod tests {
         let mut doc = defaults::new_slide_file(None);
         let layout_id = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
         let page = json!({"component":"cards","title":"交付","items":[
-            {"title":"预览成果","body":"查看结构与画面，确认内容和版式。"},{"title":"检查"},{"title":"发布"}
+            {"title":"预览成果","text":"查看结构与画面，确认内容和版式。"},{"title":"检查"},{"title":"发布"}
         ]});
         let shapes = compose(&mut doc, layout_id, &page, 0).unwrap();
         let card = shapes.iter().find(|s| s.name == "Item").unwrap();
@@ -859,7 +859,7 @@ mod tests {
         let mut doc = defaults::new_slide_file(None);
         let layout_id = defaults::layout_of_kind(&doc, LayoutType::Blank).unwrap();
         let page = json!({"component":"cards","title":"交付","items":[
-            {"label":"开始前","title":"说清交付要求","body":"明确用途、受众、篇幅与风格"},{"title":"检查"},{"title":"发布"}
+            {"label":"开始前","title":"说清交付要求","text":"明确用途、受众、篇幅与风格"},{"title":"检查"},{"title":"发布"}
         ]});
         let gothic = "BIZ UDPGothic";
         let droid = kition_slide_fonts::CJK_FALLBACK_FAMILY;
@@ -894,7 +894,7 @@ mod tests {
             let footer = shapes.iter().rfind(|s| s.name == "Rule").unwrap().xfrm.unwrap();
             assert!(((frame.y - head.y - head.height) - (footer.y - frame.y - frame.height)).abs() <= 3.1);
         }
-        let page = json!({"component":"closing","title":"Next","action":"Visit the pier","items":[{"title":"Field visit","body":"Meet at noon"}]});
+        let page = json!({"component":"closing","title":"Next","action":"Visit the pier","items":[{"title":"Field visit","text":"Meet at noon"}]});
         let shapes = compose(&mut doc, layout, &page, 1).unwrap();
         let title = shapes.iter().find(|s| s.name == "Page · closing").unwrap().xfrm.unwrap();
         let card = shapes.iter().find(|s| s.name == "Item").unwrap().xfrm.unwrap();

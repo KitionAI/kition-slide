@@ -22,7 +22,7 @@ fn detect_card_defects() {
 fn editable_component_pages() {
     let mut doc = SlideDocument::create("Review.pptx", 960, 540).unwrap();
     doc.execute("theme.set", json!({"name":"Soundings"})).unwrap();
-    let pair = json!([{"label":"IN","title":"Field notes","body":"Gather observations at the dock."},{"label":"OUT","title":"Tide report","body":"Share the next safe crossing."}]);
+    let pair = json!([{"label":"IN","title":"Field notes","text":"Gather observations at the dock."},{"label":"OUT","title":"Tide report","text":"Share the next safe crossing."}]);
     for (i, kind) in ["hero", "section", "cards", "flow", "comparison", "table", "kpi", "quote", "closing"].iter().enumerate() {
         let mut page = json!({"component":kind,"title":"Reading the tide","brand":"Estuary Lab","eyebrow":"FIELD STUDY","body":"A clearer window for the next crossing."});
         match *kind {
@@ -32,7 +32,7 @@ fn editable_component_pages() {
             "quote" => page["attribution"] = json!("Field team"),
             "closing" => {
                 page["action"] = json!("Record the next reading");
-                page["items"] = json!([{"title":"North inlet","body":"Meet at the tide gauge."}]);
+                page["items"] = json!([{"title":"North inlet","text":"Meet at the tide gauge."}]);
             }
             _ => (),
         }
@@ -72,7 +72,7 @@ fn editable_component_pages_in_linen_keep_their_font_and_layout_identity() {
     let mut doc = SlideDocument::create("Estuary.pptx", 960, 540).unwrap();
     doc.execute("theme.set", json!({"name":"Linen"})).unwrap();
     for (i, count) in [2, 3, 4].into_iter().enumerate() {
-        let items = vec![json!({"title":"Tide gauge","body":"Read the level at noon."}); count];
+        let items = vec![json!({"title":"Tide gauge","text":"Read the level at noon."}); count];
         doc.execute("slide.new", json!({"at":i+1,"layout":"blank","page":{"component":"cards","title":"Field log","items":items}})).unwrap();
     }
     let reopened = SlideDocument::open("Estuary.pptx", &doc.save(None).unwrap()).unwrap();

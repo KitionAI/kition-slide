@@ -163,6 +163,12 @@ pub fn animations(ctx: &IdCtx, timing: &El, _shapes: &[Shape]) -> Vec<Animation>
         if let Some(clr) = c.find("animClr").and_then(|x| x.child("to")) {
             a.color = dml::color(clr);
         }
+        // An effect repeated over each word or letter of the text.
+        a.text_build = match c.child("iterate").and_then(|i| i.attr("type")) {
+            Some("wd") => TextBuild::ByWord,
+            Some("lt") => TextBuild::ByLetter,
+            _ => TextBuild::AsOne,
+        };
         let grp = c.attr("grpId").unwrap_or("0").to_string();
         // Collapse a paragraph-by-paragraph build into one animation.
         if paragraph.is_some() && by_para.iter().any(|(s, g)| *s == file_id && *g == grp) {

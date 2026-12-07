@@ -130,7 +130,7 @@ for the left footer; repeat it on each slide). Give adjacent slides different co
 | `quote` | The quotation in `title` and its source in `attribution`. |
 | `closing` | The closing message in `title` and a concrete next step in `action`. Supply one optional entry in `items` for an action card on the right. |
 
-An item is `{"title":"…","body":"…","label":"…"}`. Body and label are optional. Without a label the
+An item is `{"title":"…","text":"…","label":"…"}`. Text and label are optional. Without a label the
 kit numbers the items. After creation the first slide already exists: compose it with
 `slide.layout` on slide 0, and add later slides with `slide.new`:
 

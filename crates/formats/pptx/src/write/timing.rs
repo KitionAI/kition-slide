@@ -459,6 +459,18 @@ fn effect_par(w: &mut W, ids: &mut Ids, e: &Eff, first_in_click: bool) {
     w.open0("p:stCondLst");
     w.empty("p:cond", A::new().a("delay", a.delay_ms.min(3_600_000)));
     w.close("p:stCondLst");
+    // Text animated word by word or letter by letter: the effect repeats over each, each starting
+    // a tenth of the effect's time after the one before.
+    let iterate = match a.text_build {
+        TextBuild::ByWord => Some("wd"),
+        TextBuild::ByLetter => Some("lt"),
+        TextBuild::AsOne | TextBuild::ByParagraph => None,
+    };
+    if let Some(kind) = iterate {
+        w.open("p:iterate", A::new().a("type", kind));
+        w.empty("p:tmPct", A::new().a("val", 10_000));
+        w.close("p:iterate");
+    }
     w.open0("p:childTnLst");
     behaviors(w, ids, e);
     w.close("p:childTnLst");

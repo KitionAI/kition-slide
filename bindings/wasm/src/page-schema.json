@@ -10,7 +10,8 @@
       "type": "string"
     },
     "body": {
-      "type": "string"
+      "type": "string",
+      "description": "The page's supporting sentence (the text in the body placeholder's role)."
     },
     "brand": {
       "type": "string"
@@ -51,8 +52,9 @@
           "label": {
             "type": "string"
           },
-          "body": {
-            "type": "string"
+          "text": {
+            "type": "string",
+            "description": "The text under the item's title."
           }
         },
         "additionalProperties": false
