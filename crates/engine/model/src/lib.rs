@@ -106,15 +106,19 @@ pub enum ModelError {
 
 pub type Result<T> = std::result::Result<T, ModelError>;
 
-/// Placeholder types.
+/// Placeholder types, stored as plain words (`centerTitle`, `object`, `slideNumber`); the
+/// DrawingML names are [`PhType::xml`]'s.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PhType {
     Title,
+    #[serde(rename = "centerTitle")]
     CtrTitle,
+    #[serde(rename = "subtitle")]
     SubTitle,
     #[default]
     Body,
+    #[serde(rename = "object")]
     Obj,
     Chart,
     Table,
@@ -124,6 +128,7 @@ pub enum PhType {
     Picture,
     Date,
     Footer,
+    #[serde(rename = "slideNumber")]
     SlideNum,
     Header,
     SlideImage,
@@ -327,13 +332,14 @@ pub fn shapes_fingerprint(shapes: &[Shape], media: &[MediaItem]) -> u64 {
     hash(v.to_string().bytes())
 }
 
-/// How a file describes a typeface where it names it in one slot (`latin`, `ea`, `cs`, `sym` or
-/// `buFont`): its PANOSE number, character set and pitch and family, so a saved file names the same
-/// face. Attributes are kept verbatim.
+/// How a file describes a font where it names it in one slot (`latin`, `eastAsian`,
+/// `complexScript`, `symbol` or `bullet`): its PANOSE number, character set and pitch and family, so
+/// a saved file names the same face. Attributes are kept verbatim.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct FontFace {
     pub slot: String,
+    #[serde(rename = "fontFamily")]
     pub typeface: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub panose: Option<String>,
@@ -343,11 +349,27 @@ pub struct FontFace {
     pub pitch_family: Option<String>,
 }
 
+impl FontFace {
+    /// The slot named by the DrawingML element that names a font (`latin`, `ea`, `cs`, `sym`,
+    /// `buFont`), as stored (`latin`, `eastAsian`, `complexScript`, `symbol`, `bullet`).
+    pub fn slot_of_element(element: &str) -> Option<&'static str> {
+        Some(match element {
+            "latin" => "latin",
+            "ea" => "eastAsian",
+            "cs" => "complexScript",
+            "sym" => "symbol",
+            "buFont" => "bullet",
+            _ => return None,
+        })
+    }
+}
+
 /// A named point in a clip (`p14:bmk`), `time_ms` from its start.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Bookmark {
     pub name: String,
+    #[serde(rename = "time")]
     pub time_ms: u32,
 }
 
@@ -363,9 +385,13 @@ pub struct MediaClip {
     /// Poster frame image.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poster: Option<MediaId>,
+    #[serde(rename = "trimStart")]
     pub trim_start_ms: u32,
+    #[serde(rename = "trimEnd")]
     pub trim_end_ms: u32,
+    #[serde(rename = "fadeIn")]
     pub fade_in_ms: u32,
+    #[serde(rename = "fadeOut")]
     pub fade_out_ms: u32,
     /// 0–1.
     pub volume: f64,
@@ -378,9 +404,12 @@ pub struct MediaClip {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub bookmarks: Vec<Bookmark>,
     /// Probed length in ms (0 = unknown).
+    #[serde(rename = "duration")]
     pub duration_ms: u32,
     /// Probed picture size of a video in pixels (0 = unknown).
+    #[serde(rename = "pixelWidth")]
     pub width: u32,
+    #[serde(rename = "pixelHeight")]
     pub height: u32,
 }
 
@@ -399,7 +428,7 @@ pub fn ink_rgba(st: &InkStroke) -> Rgba {
 
 /// A stroke of `tool` in `color`, `width` points wide, through `points` (`[x, y, pressure]`).
 pub fn ink_stroke(tool: InkTool, color: Rgba, width: f64, points: Vec<[f64; 3]>) -> InkStroke {
-    InkStroke { tool, color: Some(kition_office_core::model::Color::rgb(kition_office_core::model::Rgb(color.r, color.g, color.b))), width, points }
+    InkStroke { tool, color: Some(kition_office_core::model::Color::rgb(kition_slide_color::Rgb(color.r, color.g, color.b))), width, points }
 }
 
 /// Where a connector's end is glued: a shape and one of its connection sites.
@@ -519,14 +548,17 @@ struct ShapeOut<'a> {
     identity: &'a str,
     name: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "frame")]
     xfrm: Option<Xfrm>,
     kind: &'static str,
+    #[serde(rename = "geometry")]
     geom: &'a Geom,
     #[serde(skip_serializing_if = "Option::is_none")]
     ph: Option<&'a Placeholder>,
     #[serde(skip_serializing_if = "Option::is_none")]
     fill: Option<&'a Fill>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "stroke")]
     line: Option<&'a Line>,
     #[serde(skip_serializing_if = "Option::is_none")]
     effects: Option<&'a Effects>,
@@ -600,11 +632,14 @@ struct ShapeIn {
     id: ShapeId,
     identity: String,
     name: String,
+    #[serde(rename = "frame")]
     xfrm: Option<Xfrm>,
     kind: String,
+    #[serde(rename = "geometry")]
     geom: Option<Geom>,
     ph: Option<Placeholder>,
     fill: Option<Fill>,
+    #[serde(rename = "stroke")]
     line: Option<Line>,
     effects: Option<Effects>,
     style: Option<ShapeStyle>,
@@ -1235,7 +1270,7 @@ impl Master {
     /// Resolve `bg1`/`tx1`/`bg2`/`tx2` through the colour map.
     pub fn map_slot(&self, slot: SchemeSlot) -> SchemeSlot {
         match slot {
-            SchemeSlot::Bg1 | SchemeSlot::Tx1 | SchemeSlot::Bg2 | SchemeSlot::Tx2 => self.color_map.map(slot),
+            SchemeSlot::Background1 | SchemeSlot::Text1 | SchemeSlot::Background2 | SchemeSlot::Text2 => self.color_map.map(slot),
             other => other,
         }
     }
@@ -1266,7 +1301,8 @@ pub struct CustomShow {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ShowSettings {
-    /// `speaker`, `browsed`, `kiosk`.
+    /// `speaker`, `browsed`, `kiosk`: written `kind`.
+    #[serde(rename = "kind")]
     pub show_type: String,
     pub loop_until_esc: bool,
     pub without_narration: bool,

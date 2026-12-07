@@ -24,7 +24,7 @@ impl Fixture {
             if n > 1 {
                 doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
             }
-            doc.execute("textBox.insert", json!({ "text": format!("Body {n}"), "rect": [60, 60, 240, 80] })).unwrap();
+            doc.execute("textBox.insert", json!({ "text": format!("Body {n}"), "frame": {"x": 60, "y": 60, "width": 240, "height": 80} })).unwrap();
         }
         doc.execute("transition.set", json!({ "index": 0, "kind": "fade", "duration": 600 })).unwrap();
         doc.execute("transition.set", json!({ "index": 1, "kind": "fade", "duration": 600 })).unwrap();
@@ -161,7 +161,7 @@ async fn show_settings_hold_replaced_settings_but_allow_unrelated_title() {
                 Arc::make_mut(&mut deck.slides[2]).name = "Colleague's title".into();
             }
         });
-        f.run(&basis, json!({"command":"show.setup", "params":{"loop":false}}), related).await;
+        f.run(&basis, json!({"command":"show.setup", "params":{"loopUntilEsc":false}}), related).await;
         f.kits.shutdown().await;
     }
 }

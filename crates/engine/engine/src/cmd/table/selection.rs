@@ -3,7 +3,7 @@
 use super::*;
 use kition_slide_geom::Rect;
 use kition_slide_model::table::BorderEdges;
-use kition_slide_model::{Fill, Line, ShapeId, text::Anchor};
+use kition_slide_model::{Fill, Line, ShapeId, text::VerticalAlign};
 
 pub(super) fn has_table(s: &Session) -> std::result::Result<(), String> {
     if s.active().is_some_and(|st| {
@@ -106,7 +106,7 @@ pub(super) fn state(s: &mut Session, p: &Value) -> Result<Value> {
         // The edited (or first selected) cell's own lines, left, right, top, bottom: width in
         // points, 0 for a removed line, null where the table style draws it.
         "borders": cell.map(|c| c.borders.iter().map(|b| b.as_ref().map(|l| if matches!(l.fill, Some(Fill::None)) { 0.0 } else { l.width.unwrap_or(1.0) })).collect::<Vec<_>>()),
-        "anchor": match cell.and_then(|c| c.anchor).unwrap_or(Anchor::Top) { Anchor::Middle => "center", Anchor::Bottom => "bottom", _ => "top" },
+        "verticalAlign": match cell.and_then(|c| c.vertical_align).unwrap_or(VerticalAlign::Top) { VerticalAlign::Center => "center", VerticalAlign::Bottom => "bottom", _ => "top" },
         "options": {"headerRow": table.first_row, "totalRow": table.last_row, "bandedRows": table.band_row,
             "firstColumn": table.first_col, "lastColumn": table.last_col, "bandedColumns": table.band_col}}))
 }
@@ -116,23 +116,29 @@ pub(super) fn cell_format(s: &mut Session, p: &Value) -> Result<Value> {
     let sh = shape_of(s, id)?;
     let ShapeKind::Table(table) = &sh.kind else { return Err(bad("table.cellFormat", "not a table")) };
     let cells = target_cells(s, p, id, table)?;
-    let anchor = match str_param(p, "anchor") {
-        Some("top") => Some(Anchor::Top),
-        Some("center") => Some(Anchor::Middle),
-        Some("bottom") => Some(Anchor::Bottom),
-        Some(_) => return Err(bad("table.cellFormat", "invalid vertical alignment")),
+    let anchor = match str_param(p, "verticalAlign") {
+        Some("top") => Some(VerticalAlign::Top),
+        Some("center") => Some(VerticalAlign::Center),
+        Some("bottom") => Some(VerticalAlign::Bottom),
+        Some(_) => return Err(bad("table.cellFormat", "`verticalAlign` is top, center or bottom")),
         None => None,
     };
     let margins = p
         .get("margins")
         .map(|value| -> Result<[f64; 4]> {
-            let values = value.as_array().filter(|a| a.len() == 4).ok_or_else(|| bad("table.cellFormat", "four margins required"))?;
-            let mut result = [0.0; 4];
-            for (out, value) in result.iter_mut().zip(values) {
-                *out = value
-                    .as_f64()
-                    .filter(|n| n.is_finite() && (0.0..=1000.0).contains(n))
-                    .ok_or_else(|| bad("table.cellFormat", "invalid margin"))?;
+            // The margins as a cell stores them: `{left, right, top, bottom}` in points.
+            let sides = value
+                .as_object()
+                .filter(|o| o.keys().all(|k| matches!(k.as_str(), "left" | "right" | "top" | "bottom")))
+                .ok_or_else(|| bad("table.cellFormat", "`margins` is {left, right, top, bottom} in points"))?;
+            let mut result = [7.2, 7.2, 3.6, 3.6];
+            for (out, side) in result.iter_mut().zip(["left", "right", "top", "bottom"]) {
+                if let Some(value) = sides.get(side) {
+                    *out = value
+                        .as_f64()
+                        .filter(|n| n.is_finite() && (0.0..=1000.0).contains(n))
+                        .ok_or_else(|| bad("table.cellFormat", format!("`margins.{side}` is {value}: points, 0 to 1000")))?;
+                }
             }
             Ok(result)
         })
@@ -146,7 +152,7 @@ pub(super) fn cell_format(s: &mut Session, p: &Value) -> Result<Value> {
         for &(r, c) in &cells {
             if let Some(cell) = table.cell_mut(r, c) {
                 if let Some(anchor) = anchor {
-                    cell.anchor = Some(anchor);
+                    cell.vertical_align = Some(anchor);
                 }
                 if let Some(margins) = margins {
                     cell.margins = Some(margins);
@@ -170,7 +176,7 @@ fn border_change(p: &Value, edges: &str, cmd: &str) -> Result<(BorderEdges, Line
     }
     let color = match p.get("color") {
         Some(_) => color_param(p, "color").ok_or_else(|| bad(cmd, "invalid color"))?,
-        None => kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Tx1),
+        None => kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Text1),
     };
     let width = match p.get("width") {
         Some(w) => w.as_f64().filter(|w| w.is_finite() && (0.25..=24.0).contains(w)).ok_or_else(|| bad(cmd, "width must be 0.25–24 pt"))?,
@@ -238,15 +244,15 @@ mod vertical_text_tests {
             let mut table = Table::new(1, 1, 100.0, 200.0);
             let cell = table.cell_mut(0, 0).unwrap();
             cell.text = kition_slide_model::text::TextBody::plain(&char::from_u32(0x4e00).unwrap().to_string());
-            cell.vertical = Some(TextDirection::EaVertical);
+            cell.vertical = Some(TextDirection::EastAsianVertical);
             let mut x = Xfrm::new(100.0, 100.0, 100.0, 200.0);
             if !grouped {
-                x.rot = rotation;
+                x.rotation = rotation;
             }
             let table = Shape { id, xfrm: Some(x), kind: ShapeKind::Table(table), ..Default::default() };
             let shape = if grouped {
                 let mut group = Xfrm::new(0.0, 0.0, 300.0, 300.0);
-                group.rot = rotation;
+                group.rotation = rotation;
                 group.flip_h = true;
                 Shape {
                     id: ShapeId(78),

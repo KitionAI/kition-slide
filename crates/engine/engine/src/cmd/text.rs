@@ -115,7 +115,7 @@ pub(crate) fn fitted_box(doc: &SlideFile, sel: &Selection, id: ShapeId) -> Optio
         return None;
     }
     let x = xfrm_of(doc, sel, sh);
-    let geo = kition_slide_render::shape_geometry(sh, x.w, x.h);
+    let geo = kition_slide_render::shape_geometry(sh, x.width, x.height);
     let fields = kition_slide_text::NoFields;
     let mut nx = x;
     // Vertical text runs down the box: its lines are as long as the box is high, and the box
@@ -128,31 +128,31 @@ pub(crate) fn fitted_box(doc: &SlideFile, sel: &Selection, id: ShapeId) -> Optio
                 | TextDirection::Vertical270
                 | TextDirection::Stacked
                 | TextDirection::StackedRtl
-                | TextDirection::EaVertical
+                | TextDirection::EastAsianVertical
         )
     ) {
         if bp.wrap == Some(false) {
             // fit_width measures along the lines, which run down the box.
-            nx.h = kition_slide_text::fit_width(&ctx, sh, body, geo.text_rect, &fields).max(20.0);
+            nx.height = kition_slide_text::fit_width(&ctx, sh, body, geo.text_rect, &fields).max(20.0);
         }
-        let geo = kition_slide_render::shape_geometry(sh, nx.w, nx.h);
+        let geo = kition_slide_render::shape_geometry(sh, nx.width, nx.height);
         let need = kition_slide_text::fit_height(&ctx, sh, body, geo.text_rect, &fields);
-        let extra = (nx.w - geo.text_rect.width()).max(0.0);
-        nx.w = (need + extra).max(8.0);
+        let extra = (nx.width - geo.text_rect.width()).max(0.0);
+        nx.width = (need + extra).max(8.0);
     } else {
         if bp.wrap == Some(false) {
-            nx.w = kition_slide_text::fit_width(&ctx, sh, body, geo.text_rect, &fields).max(20.0);
+            nx.width = kition_slide_text::fit_width(&ctx, sh, body, geo.text_rect, &fields).max(20.0);
         }
-        let geo = kition_slide_render::shape_geometry(sh, nx.w, nx.h);
+        let geo = kition_slide_render::shape_geometry(sh, nx.width, nx.height);
         let need = kition_slide_text::fit_height(&ctx, sh, body, geo.text_rect, &fields);
-        let extra = (nx.h - geo.text_rect.height()).max(0.0);
-        nx.h = (need + extra).max(8.0);
+        let extra = (nx.height - geo.text_rect.height()).max(0.0);
+        nx.height = (need + extra).max(8.0);
     }
     // The box as the file stores it: a grown height of 93.59999999999998 pt is
     // saved as 93.6 pt and must be that in the model too.
-    nx.w = kition_slide_geom::stored::extent(nx.w);
-    nx.h = kition_slide_geom::stored::extent(nx.h);
-    if (nx.h - x.h).abs() < 0.01 && (nx.w - x.w).abs() < 0.01 && sh.xfrm.is_some() {
+    nx.width = kition_slide_geom::stored::extent(nx.width);
+    nx.height = kition_slide_geom::stored::extent(nx.height);
+    if (nx.height - x.height).abs() < 0.01 && (nx.width - x.width).abs() < 0.01 && sh.xfrm.is_some() {
         return None;
     }
     Some(nx)
@@ -189,9 +189,9 @@ pub(crate) fn text_shape_transform(
             return Some(parent * x.affine());
         }
         if let ShapeKind::Group { children, child } = &shape.kind {
-            let rect = kition_slide_geom::Rect::new(child.x, child.y, child.x + child.w, child.y + child.h);
+            let rect = kition_slide_geom::Rect::new(child.x, child.y, child.x + child.width, child.y + child.height);
             let unscaled =
-                (child.w.abs() < 1e-9 || (x.w / child.w - 1.0).abs() < 1e-9) && (child.h.abs() < 1e-9 || (x.h / child.h - 1.0).abs() < 1e-9);
+                (child.width.abs() < 1e-9 || (x.width / child.width - 1.0).abs() < 1e-9) && (child.height.abs() < 1e-9 || (x.height / child.height - 1.0).abs() < 1e-9);
             for child_shape in children {
                 let cx = resolve::xfrm(ctx, child_shape);
                 // Match renderer group normalization: scale the child's frame, not its text.
@@ -227,7 +227,7 @@ pub fn layout_for(st: &DocState, t: &TextSel) -> Option<kition_slide_text::TextL
     let body = sh.text.as_ref()?;
     let ctx = ctx_for(&st.doc, &st.selection)?;
     let x = xfrm_of(&st.doc, &st.selection, sh);
-    let geo = kition_slide_render::shape_geometry(sh, x.w, x.h);
+    let geo = kition_slide_render::shape_geometry(sh, x.width, x.height);
     Some(kition_slide_text::layout_with_transform(
         &ctx,
         sh,
@@ -751,8 +751,8 @@ pub(crate) fn format_run(s: &mut Session, f: &(dyn Fn(&mut RunProps) + Send + Sy
                     let mut rp = RunProps::default();
                     f(&mut rp);
                     let change = kition_slide_model::chart::ChartTextChange {
-                        font: rp.font,
-                        size: rp.size,
+                        font: rp.font_family,
+                        size: rp.font_size,
                         bold: rp.bold,
                         italic: rp.italic,
                         color: match rp.fill {
@@ -917,12 +917,12 @@ mod vertical_layout_tests {
         let state = session.doc_mut().unwrap();
         let mut doc = (*state.doc).clone();
         let mut body = TextBody::plain(&char::from_u32(0x4e00).unwrap().to_string());
-        body.direction = Some(TextDirection::EaVertical);
+        body.direction = Some(TextDirection::EastAsianVertical);
         body.autofit = Some(Autofit::None);
         let id = ShapeId(77);
         let child = Shape { id, xfrm: Some(Xfrm::new(0.0, 0.0, 100.0, 200.0)), text: Some(body), ..Default::default() };
         let mut xfrm = Xfrm::new(100.0, 100.0, 100.0, 200.0);
-        xfrm.rot = 45.0;
+        xfrm.rotation = 45.0;
         xfrm.flip_h = true;
         let group = Shape {
             id: ShapeId(78),
@@ -948,12 +948,12 @@ mod vertical_layout_tests {
         let state = session.doc_mut().unwrap();
         let mut doc = (*state.doc).clone();
         let mut body = TextBody::plain(&char::from_u32(0x4e00).unwrap().to_string());
-        body.direction = Some(TextDirection::EaVertical);
+        body.direction = Some(TextDirection::EastAsianVertical);
         body.autofit = Some(Autofit::None);
         let id = ShapeId(77);
         let child = Shape { id, xfrm: Some(Xfrm::new(0.0, 0.0, 100.0, 200.0)), text: Some(body), ..Default::default() };
         let mut inner_x = Xfrm::new(0.0, 0.0, 100.0, 200.0);
-        inner_x.rot = 315.0;
+        inner_x.rotation = 315.0;
         let inner = Shape {
             id: ShapeId(78),
             xfrm: Some(inner_x),
@@ -961,7 +961,7 @@ mod vertical_layout_tests {
             ..Default::default()
         };
         let mut outer_x = Xfrm::new(100.0, 100.0, 200.0, 200.0);
-        outer_x.rot = 45.0;
+        outer_x.rotation = 45.0;
         let outer = Shape {
             id: ShapeId(79),
             xfrm: Some(outer_x),

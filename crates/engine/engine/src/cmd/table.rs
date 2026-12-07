@@ -18,7 +18,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Cell Formatting",
             ["Table Layout", "Alignment"],
             None,
-            "{anchor?: top|center|bottom, margins?: [left,right,top,bottom], border?: none | edges of table.border, color?, width?: pt, id?}",
+            "{verticalAlign?: top|center|bottom, margins?: {left?: pt, right?: pt, top?: pt, bottom?: pt} (left out: 7.2 left and right, 3.6 top and bottom), border?: none | edges of table.border, color?, width?: pt, id?}",
             has_table,
             selection::cell_format
         ),
@@ -123,8 +123,8 @@ fn with_table(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut Table) -> R
             t.normalize();
             let (w, h) = (t.width(), t.height());
             if let Some(x) = sh.xfrm.as_mut() {
-                x.w = w;
-                x.h = h;
+                x.width = w;
+                x.height = h;
             }
             Ok(())
         }

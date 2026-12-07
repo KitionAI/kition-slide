@@ -89,8 +89,8 @@ mod tests {
 
     fn layout(rctx: &Ctx) -> TextLayout {
         let mut text = TextBody::plain("MM");
-        text.paragraphs[0].runs[0].props.font = Some("Ubuntu".into());
-        text.paragraphs[0].runs[0].props.size = Some(40.0);
+        text.paragraphs[0].runs[0].props.font_family = Some("Ubuntu".into());
+        text.paragraphs[0].runs[0].props.font_size = Some(40.0);
         text.paragraphs[0].runs[0].props.fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0))));
         let shape = Shape { text: Some(text.clone()), ..Default::default() };
         kition_slide_text::layout(
@@ -124,7 +124,7 @@ mod tests {
                 sy: 1.0,
                 kx: 0.0,
                 ky: 0.0,
-                align: Some(kition_slide_model::style::RectAlign::Ctr),
+                align: Some(kition_slide_model::style::RectAlign::Center),
                 rotate_with_shape: true,
             },
             Rgba::rgb(0, 0, 255),

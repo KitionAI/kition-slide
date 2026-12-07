@@ -36,7 +36,7 @@ use kition_slide_fonts::{FontDb, FontFace, FontSlot, ScriptTag, ShapeParams};
 use kition_slide_geom::{Affine, Point, Rect};
 use kition_slide_model::resolve::{self, Ctx};
 use kition_slide_model::text::{
-    Align, Anchor, Autofit, Bullet, Caps, ParaProps, RunKind, RunProps, RunPropsExt, Spacing, Strike, TextBody, TextDirection,
+    Align, VerticalAlign, Autofit, Bullet, Caps, ParaProps, RunKind, RunProps, RunPropsExt, Spacing, Strikethrough, TextBody, TextDirection,
 };
 use kition_slide_model::{Fill, Shape};
 use unicode_segmentation::UnicodeSegmentation;
@@ -139,7 +139,7 @@ pub struct TextLayout {
     pub content_width: f64,
     /// Autofit font scale used (1 = none).
     pub font_scale: f64,
-    pub line_reduction: f64,
+    pub line_spacing_reduction: f64,
     pub overflow: bool,
     /// Text rotation about the shape centre, degrees (vertical text = 90/270).
     pub rotation: f64,
@@ -196,7 +196,7 @@ struct Style {
     kern: Option<f64>,
     caps: Caps,
     underline: Option<Rgba>,
-    strike: Option<Strike>,
+    strike: Option<Strikethrough>,
     highlight: Option<Rgba>,
     outline: Option<(Rgba, f64)>,
     shadow: Option<(kition_slide_model::style::Shadow, Rgba)>,
@@ -298,7 +298,7 @@ fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgba>) -> Styl
     let bold = r.bold.unwrap_or(false);
     let italic = r.italic.unwrap_or(false);
     let face = FontDb::global().face(&family, style_name(bold, italic));
-    let size = (r.size.unwrap_or(18.0) * scale).clamp(0.5, 4000.0);
+    let size = (r.font_size.unwrap_or(18.0) * scale).clamp(0.5, 4000.0);
     let (mut color, alpha, mut gradient) = match &r.fill {
         // Resolved RGBA already includes the complete, ordered alpha transforms.
         Some(Fill::Solid(color)) => (ctx.color(color, None), 1.0, None),
@@ -316,16 +316,16 @@ fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgba>) -> Styl
         color = p;
         gradient = None;
     }
-    let major = r.font.as_deref().is_some_and(|f| f.starts_with("+mj"));
+    let major = r.font_family.as_deref().is_some_and(|f| f.starts_with("+mj"));
     let theme = &ctx.master.theme;
     let slot_family = |explicit: &Option<String>, theme_ref: &str| {
         let name = kition_slide_model::theme::theme_font(theme, explicit.as_deref().unwrap_or(theme_ref));
         (!name.trim().is_empty()).then_some(name)
     };
-    let ea = slot_family(&r.font_ea, if major { "+mj-ea" } else { "+mn-ea" });
-    let cs = slot_family(&r.font_cs, if major { "+mj-cs" } else { "+mn-cs" });
+    let ea = slot_family(&r.font_family_east_asian, if major { "+mj-ea" } else { "+mn-ea" });
+    let cs = slot_family(&r.font_family_complex_script, if major { "+mj-cs" } else { "+mn-cs" });
     let underline = r.underlined().then_some(()).map(|_| r.underline_color.as_ref().map(|c| ctx.color(c, None)).unwrap_or(color));
-    let outline = r.outline.as_ref().and_then(|l| match &l.fill {
+    let outline = r.stroke.as_ref().and_then(|l| match &l.fill {
         Some(Fill::Solid(c)) => Some((ctx.color(c, None), l.width.unwrap_or(0.75))),
         _ => None,
     });
@@ -341,7 +341,7 @@ fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgba>) -> Styl
         kern: r.kern,
         caps: r.caps.unwrap_or(Caps::None),
         underline,
-        strike: r.strike.filter(|s| *s != Strike::None),
+        strike: r.strikethrough.filter(|s| *s != Strikethrough::None),
         highlight: r.highlight.as_ref().map(|c| ctx.color(c, None)),
         outline,
         shadow: r.shadow().map(|s| (s.clone(), ctx.color(&s.color, None))),
@@ -582,22 +582,22 @@ fn shape_para(ctx: &Ctx, shape: &Shape, body: &TextBody, pi: usize, scale: f64, 
         match &props.bullet {
             Some(Bullet::Char { char }) => {
                 let mut rp = lead.clone();
-                if let Some(f) = &props.bullet_font {
-                    rp.font = Some(f.clone());
+                if let Some(f) = &props.bullet_font_family {
+                    rp.font_family = Some(f.clone());
                 }
                 rp.bold = Some(false);
                 rp.italic = Some(false);
                 if let Some(c) = &props.bullet_color {
                     rp.fill = Some(Fill::solid(c.clone()));
                 }
-                rp.size = Some(lead.size.unwrap_or(18.0) * props.bullet_size.unwrap_or(1.0));
+                rp.font_size = Some(lead.font_size.unwrap_or(18.0) * props.bullet_size.unwrap_or(1.0));
                 rp.underline = None;
-                rp.strike = None;
+                rp.strikethrough = None;
                 rp.highlight = None;
                 let mut st = make_style(ctx, &rp, scale, opts.prompt_color);
                 st.baseline = 0.0;
                 // Symbol fonts (Wingdings) aren't available: map common private-use bullets.
-                let ch = map_symbol_bullet(char, props.bullet_font.as_deref());
+                let ch = map_symbol_bullet(char, props.bullet_font_family.as_deref());
                 if !st.face.covers(ch.chars().next().unwrap_or('•')) {
                     st.face = db.face("Inter", "Regular");
                 }
@@ -608,7 +608,7 @@ fn shape_para(ctx: &Ctx, shape: &Shape, body: &TextBody, pi: usize, scale: f64, 
                 if let Some(c) = &props.bullet_color {
                     rp.fill = Some(Fill::solid(c.clone()));
                 }
-                rp.size = Some(lead.size.unwrap_or(18.0) * props.bullet_size.unwrap_or(1.0));
+                rp.font_size = Some(lead.font_size.unwrap_or(18.0) * props.bullet_size.unwrap_or(1.0));
                 rp.underline = None;
                 let st = make_style(ctx, &rp, scale, opts.prompt_color);
                 Some((autonum(scheme, start_at.saturating_sub(1).saturating_add(number.unwrap_or(1))), st))
@@ -1071,9 +1071,9 @@ fn upright_east_asian(ctx: &Ctx, shape: &Shape, bp: &TextBody, transform: Affine
     let x = resolve::xfrm(ctx, shape);
     let zero_rotation = |r: f64| r.is_finite() && r.rem_euclid(360.0).min((-r).rem_euclid(360.0)) < 1e-8;
     let c = transform.as_coeffs();
-    bp.direction == Some(TextDirection::EaVertical)
+    bp.direction == Some(TextDirection::EastAsianVertical)
         && zero_rotation(bp.rotation.unwrap_or(0.0))
-        && zero_rotation(x.rot)
+        && zero_rotation(x.rotation)
         && !x.flip_h
         && !x.flip_v
         && c.iter().all(|v| v.is_finite())
@@ -1097,8 +1097,8 @@ pub fn layout_with_transform(ctx: &Ctx, shape: &Shape, body: &TextBody, opts: &O
     let stale = input.as_ref().is_some_and(|input| *input != autofit_input_with_transform(ctx, shape, body, opts.rect, transform));
     let saved = saved == Some(true) && !stale;
     let stored = match autofit {
-        Autofit::Shrink { font_scale, line_reduction } if !opts.no_shrink && !stale && (saved || font_scale < 1.0 || line_reduction > 0.0) => {
-            Some((font_scale.clamp(0.01, 1.0), line_reduction.clamp(0.0, 0.9)))
+        Autofit::Shrink { font_scale, line_spacing_reduction } if !opts.no_shrink && !stale && (saved || font_scale < 1.0 || line_spacing_reduction > 0.0) => {
+            Some((font_scale.clamp(0.01, 1.0), line_spacing_reduction.clamp(0.0, 0.9)))
         }
         _ => None,
     };
@@ -1154,7 +1154,7 @@ fn layout_scaled(
     let rotation = match vert {
         TextDirection::Vertical
         | TextDirection::MongolianVertical
-        | TextDirection::EaVertical
+        | TextDirection::EastAsianVertical
         | TextDirection::Stacked
         | TextDirection::StackedRtl => 90.0,
         TextDirection::Vertical270 => 270.0,
@@ -1178,7 +1178,7 @@ fn layout_scaled(
     let col_gap = bp.column_spacing.unwrap_or(0.0).max(0.0);
     let col_w = ((inner.width() - col_gap * (ncols as f64 - 1.0)) / ncols as f64).max(1.0);
 
-    let mut out = TextLayout { inner, font_scale: scale, line_reduction: reduce, rotation, ..Default::default() };
+    let mut out = TextLayout { inner, font_scale: scale, line_spacing_reduction: reduce, rotation, ..Default::default() };
     let mut y = 0.0;
     let mut numbering: Vec<u32> = vec![0; 9];
     let mut all_lines: Vec<(LineInfo, LinePlace, f64, Option<(String, f64, f64)>)> = vec![];
@@ -1293,7 +1293,7 @@ fn layout_scaled(
             let stretch = !last_line && wrap && slack > 0.0;
             let mut kashida = vec![0.0; n];
             let mut filled = false;
-            if stretch && align == Align::JustLow {
+            if stretch && align == Align::JustifyLow {
                 let ops = kashida_opportunities(p, rl.start, rl.end);
                 if !ops.is_empty() {
                     let each = slack / ops.len() as f64;
@@ -1306,7 +1306,7 @@ fn layout_scaled(
                     filled = true;
                 }
             }
-            if stretch && !filled && matches!(align, Align::Justify | Align::JustLow) {
+            if stretch && !filled && matches!(align, Align::Justify | Align::JustifyLow) {
                 let spaces = line_cells.iter().filter(|c| c.ch == ' ').count();
                 if spaces > 0 {
                     for (a, c) in adv.iter_mut().zip(line_cells) {
@@ -1346,8 +1346,8 @@ fn layout_scaled(
                     Align::Center => box_l + (box_r - box_l - text_w) / 2.0,
                     Align::Distributed if n <= 1 => box_l + slack / 2.0,
                     // Justified lines that aren't stretched (the last one) sit at the start edge.
-                    Align::Justify | Align::JustLow | Align::Distributed if p.rtl => box_r - text_w,
-                    Align::Justify | Align::JustLow | Align::Distributed => box_l,
+                    Align::Justify | Align::JustifyLow | Align::Distributed if p.rtl => box_r - text_w,
+                    Align::Justify | Align::JustifyLow | Align::Distributed => box_l,
                 }
             };
             // Distance from the box's start edge to the text (bullets move with centred or
@@ -1444,16 +1444,16 @@ fn layout_scaled(
     }
     let used_h = if ncols > 1 { all_lines.iter().map(|(l, ..)| l.bottom).fold(0.0, f64::max) } else { total };
     out.overflow = used_h > inner.height() + 0.5 || (ncols > 1 && all_lines.last().is_some_and(|(l, ..)| l.bottom > inner.height() + 0.5));
-    let anchor = bp.anchor.unwrap_or(Anchor::Top);
+    let anchor = bp.vertical_align.unwrap_or(VerticalAlign::Top);
     let dy = match anchor {
-        Anchor::Top | Anchor::Justified | Anchor::Distributed => 0.0,
-        Anchor::Middle => (inner.height() - used_h) / 2.0,
-        Anchor::Bottom => inner.height() - used_h,
+        VerticalAlign::Top | VerticalAlign::Justified | VerticalAlign::Distributed => 0.0,
+        VerticalAlign::Center => (inner.height() - used_h) / 2.0,
+        VerticalAlign::Bottom => inner.height() - used_h,
     };
     // anchorCtr centres the occupied block after paragraph alignment. Its current left
     // edge may already be offset (centred/right-aligned paragraphs); adding half the slack
     // again would move the text off centre. Keep paragraph indents inside the block.
-    let dx = if bp.anchor_center.unwrap_or(false) && !all_lines.is_empty() {
+    let dx = if bp.horizontal_center.unwrap_or(false) && !all_lines.is_empty() {
         let (left, right) = all_lines.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(left, right), (line, ..)| {
             let margin_right = shaped_paras.get(line.para).and_then(|p| p.props.margin_right).unwrap_or(0.0).max(0.0);
             let (start_margin, end_margin) = if line.rtl { (margin_right, line.start_offset) } else { (line.start_offset, margin_right) };
@@ -1601,7 +1601,7 @@ fn layout_scaled(
                     let t = (st.size * 0.05).max(0.5);
                     let sy = line.baseline - st.size * 0.3;
                     out.decos.push(Deco { rect: Rect::new(cx, sy, cx1, sy + t), color: st.color, behind: false, para: line.para });
-                    if sk == Strike::Double {
+                    if sk == Strikethrough::Double {
                         out.decos.push(Deco { rect: Rect::new(cx, sy - t * 2.0, cx1, sy - t), color: st.color, behind: false, para: line.para });
                     }
                 }
@@ -2042,7 +2042,7 @@ pub fn fit_width(ctx: &Ctx, shape: &Shape, body: &TextBody, rect: Rect, fields: 
                 | TextDirection::Vertical270
                 | TextDirection::Stacked
                 | TextDirection::StackedRtl
-                | TextDirection::EaVertical
+                | TextDirection::EastAsianVertical
         )
     );
     // Laid out about the box's centre, so a long box grows both ways along the line.

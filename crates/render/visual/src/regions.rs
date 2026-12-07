@@ -52,10 +52,10 @@ pub fn attribute(
     if let Some(ctx) = Ctx::for_slide(pres, slide) {
         for s in slide.shapes.iter().filter(|s| !s.hidden) {
             let x = resolve::xfrm(&ctx, s);
-            let (cx, cy) = (x.x + x.w / 2.0, x.y + x.h / 2.0);
-            let (sin, cos) = x.rot.to_radians().sin_cos();
-            let hw = (x.w * cos.abs() + x.h * sin.abs()) / 2.0;
-            let hh = (x.w * sin.abs() + x.h * cos.abs()) / 2.0;
+            let (cx, cy) = (x.x + x.width / 2.0, x.y + x.height / 2.0);
+            let (sin, cos) = x.rotation.to_radians().sin_cos();
+            let hw = (x.width * cos.abs() + x.height * sin.abs()) / 2.0;
+            let hh = (x.width * sin.abs() + x.height * cos.abs()) / 2.0;
             let clamp = |v: f64, m: usize| v.max(0.0).min(m as f64) as usize;
             let (x0, x1) = (clamp(((cx - hw) * scale_x).floor(), w), clamp(((cx + hw) * scale_x).ceil(), w));
             let (y0, y1) = (clamp(((cy - hh) * scale_y).floor(), h), clamp(((cy + hh) * scale_y).ceil(), h));
@@ -122,7 +122,7 @@ pub fn features(pres: &SlideFile, slide: &Slide) -> BTreeMap<String, u64> {
         if let Some(k) = s.fill.as_ref().and_then(fill_kind) {
             add(k);
         }
-        if s.xfrm.is_some_and(|x| x.rot != 0.0) {
+        if s.xfrm.is_some_and(|x| x.rotation != 0.0) {
             add("rotated");
         }
         if let Some(t) = &s.text {
@@ -163,7 +163,7 @@ pub fn requested_fonts(pres: &SlideFile) -> BTreeSet<String> {
     let mut theme_fonts = BTreeMap::new();
     for m in &pres.masters {
         let f = &m.theme.fonts;
-        for (k, v) in [("+mj-lt", &f.major.latin), ("+mj-ea", &f.major.ea), ("+mn-lt", &f.minor.latin), ("+mn-ea", &f.minor.ea)] {
+        for (k, v) in [("+mj-lt", &f.major.latin), ("+mj-ea", &f.major.east_asian), ("+mn-lt", &f.minor.latin), ("+mn-ea", &f.minor.east_asian)] {
             if !v.is_empty() {
                 set.insert(v.clone());
                 theme_fonts.entry(k).or_insert_with(|| v.clone());
@@ -182,8 +182,8 @@ pub fn requested_fonts(pres: &SlideFile) -> BTreeSet<String> {
         kition_slide_model::walk(&s.shapes, &mut |sh, _| {
             if let Some(t) = &sh.text {
                 for r in t.paragraphs.iter().flat_map(|p| &p.runs) {
-                    take(&r.props.font);
-                    take(&r.props.font_ea);
+                    take(&r.props.font_family);
+                    take(&r.props.font_family_east_asian);
                 }
             }
             if let ShapeKind::Chart(chart) = &sh.kind {
@@ -210,9 +210,9 @@ fn chart_fonts(chart: &kition_slide_model::chart::Chart, take: &mut impl FnMut(&
         labels.extend(label.points.iter().map(|point| &point.labels.format));
     }
     for text in texts {
-        take(&text.props.font);
-        take(&text.props.font_ea);
-        take(&text.props.font_cs);
+        take(&text.props.font_family);
+        take(&text.props.font_family_east_asian);
+        take(&text.props.font_family_complex_script);
     }
 }
 
@@ -254,14 +254,14 @@ mod tests {
     fn chart_only_typefaces_are_reported_in_font_diagnostics() {
         let text = |name: &str| {
             let mut t = ChartText::default();
-            t.props.font = Some(name.into());
+            t.props.font_family = Some(name.into());
             t
         };
         let label = |name: &str| DataLabels { format: LabelFormat { text: text(name), ..Default::default() }, ..Default::default() };
         let mut chart = sample(PlotKind::Column);
         chart.text = text("Example Chart Default");
-        chart.title_format.text.props.font_ea = Some("Example Chart Title".into());
-        chart.legend_format.text.props.font_cs = Some("Example Chart Legend".into());
+        chart.title_format.text.props.font_family_east_asian = Some("Example Chart Title".into());
+        chart.legend_format.text.props.font_family_complex_script = Some("Example Chart Legend".into());
         chart.axes = vec![Axis {
             text: text("Example Chart Axis"),
             title_format: ElementFormat { text: text("Example Chart Axis Title"), ..Default::default() },

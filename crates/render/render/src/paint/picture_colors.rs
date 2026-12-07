@@ -47,7 +47,7 @@ mod tests {
         let light = kition_slide_color::apply(Rgba::WHITE, &[tx("shade", 0.75)]);
         assert_eq!(resolved.duotone, Some([Color::from(dark), Color::from(light)]));
         let placeholder =
-            PictureAdjust { duotone: Some([Color::theme(SchemeSlot::PhClr).with(tx("shade", 0.5)), Color::from(Rgba::WHITE)]), ..Default::default() };
+            PictureAdjust { duotone: Some([Color::theme(SchemeSlot::Placeholder).with(tx("shade", 0.5)), Color::from(Rgba::WHITE)]), ..Default::default() };
         assert_eq!(
             resolve(&ctx, &placeholder, Some(Rgba::rgb(40, 120, 200))).duotone.as_ref().unwrap()[0],
             Color::from(kition_slide_color::apply(Rgba::rgb(40, 120, 200), &[tx("shade", 0.5)]))
@@ -88,7 +88,7 @@ mod tests {
         let fill = PictureFill { adjust: named_adjust(), rotate_with_shape: kind != 2, ..kition_slide_model::style::picture_fill(media) };
         let mut shape = Shape {
             id: ShapeId(20),
-            xfrm: Some(Xfrm { rot: if kind == 2 { 90.0 } else { 0.0 }, ..Xfrm::new(100.0, 100.0, 80.0, 80.0) }),
+            xfrm: Some(Xfrm { rotation: if kind == 2 { 90.0 } else { 0.0 }, ..Xfrm::new(100.0, 100.0, 80.0, 80.0) }),
             geom: Geom::preset("rect"),
             line: Some(Line::none()),
             ..Default::default()

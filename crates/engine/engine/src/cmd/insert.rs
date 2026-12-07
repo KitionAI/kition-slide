@@ -18,33 +18,33 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shapes",
             ["Insert", "Illustrations"],
             None,
-            "{preset: str (a preset name: rect, roundRect, ellipse, triangle, rightArrow, star5, …; see shape.presets), rect: [number] ([x, y, w, h] in pt), text?: str, adj?: [number] (the preset's adjust values, file units), flip?: h|v|hv}",
+            "{preset: str (a preset name: rect, roundRect, ellipse, triangle, rightArrow, star5, …; see shape.presets), frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool} (rotation clockwise), text?: str, adj?: [number] (the preset's adjust values, file units), flip?: horizontal|vertical|both}",
             has_slide,
             insert_shape
         ),
         cmd!(query "shape.presets", "Shape Gallery", [], None, "{} → [{name, label, category}]", always, presets),
-        cmd!("textBox.insert", "Text Box", ["Insert", "Text"], None, "{rect?: [x,y,w,h], text?: string}", has_slide, text_box),
+        cmd!("textBox.insert", "Text Box", ["Insert", "Text"], None, "{frame?: {x: pt, y: pt, width: pt, height: pt}, text?: string}", has_slide, text_box),
         cmd!(
             "image.insert",
             "Picture from File…",
             ["Insert", "Images", "Pictures"],
             None,
-            "{path? | data: base64, name?, rect?: [x,y,w,h]}",
+            "{path? | data: base64, name?, frame?: {x: pt, y: pt, width: pt, height: pt}}",
             has_slide,
             picture
         ),
-        cmd!("table.insert", "Table…", ["Insert", "Tables"], None, "{rows, cols, rect?, data?: [[text]] (cell text, row by row)}", has_slide, table),
+        cmd!("table.insert", "Table…", ["Insert", "Tables"], None, "{rows, cols, frame?: {x: pt, y: pt, width: pt, height: pt}, data?: [[text]] (cell text, row by row)}", has_slide, table),
         cmd!(
             "chart.insert",
             "Chart…",
             ["Insert", "Illustrations"],
             None,
-            "{type?: column|stackedColumn|percentColumn|bar|stackedBar|percentBar|line|lineMarkers|stackedLine|area|stackedArea|pie|doughnut|scatter|bubble|radar|filledRadar|waterfall|funnel|histogram|pareto|treemap|sunburst|boxWhisker|stock|surface|combo, rect?, categories?: [..], series?: [{name, values, color?, type? (combo: column|line|area…), totals? (waterfall: indexes of total points)}], title?: text|null (default with series: one series' name, else none)}",
+            "{kind?: column|stackedColumn|percentColumn|bar|stackedBar|percentBar|line|lineMarkers|stackedLine|area|stackedArea|pie|doughnut|scatter|bubble|radar|filledRadar|waterfall|funnel|histogram|pareto|treemap|sunburst|boxWhisker|stock|surface|combo, frame?: {x: pt, y: pt, width: pt, height: pt}, categories?: [..], series?: [{name, values, color?, kind? (combo: column|line|area…), totals? (waterfall: indexes of total points)}], title?: text|null (default with series: one series' name, else none)}",
             has_slide,
             chart
         ),
-        cmd!("audio.insert", "Audio from File…", ["Insert", "Media", "Audio"], None, "{path? | data: base64, name?, rect?}", has_slide, audio),
-        cmd!("video.insert", "Video from File…", ["Insert", "Media", "Video"], None, "{path? | data: base64, name?, rect?}", has_slide, video),
+        cmd!("audio.insert", "Audio from File…", ["Insert", "Media", "Audio"], None, "{path? | data: base64, name?, frame?: {x: pt, y: pt, width: pt, height: pt}}", has_slide, audio),
+        cmd!("video.insert", "Video from File…", ["Insert", "Media", "Video"], None, "{path? | data: base64, name?, frame?: {x: pt, y: pt, width: pt, height: pt}}", has_slide, video),
         cmd!("artText.insert", "Art text", ["Insert", "Text"], None, "{text?, style?: 0..}", has_slide, art_text),
         cmd!("field.insertSlideNumber", "Slide Number", ["Insert", "Text"], None, "{}", has_slide, slide_number),
         cmd!("field.insertDateTime", "Date & Time", ["Insert", "Text"], None, "{format?: datetime1..}", has_slide, date_time),
@@ -63,7 +63,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Change Chart Type",
             ["Chart Design", "Type"],
             None,
-            "{type: column|stackedColumn|bar|line|area|pie|doughnut|scatter|radar|waterfall|funnel|treemap|combo|… (as chart.insert), id?}",
+            "{kind: column|stackedColumn|bar|line|area|pie|doughnut|scatter|radar|waterfall|funnel|treemap|combo|… (as chart.insert), id?}",
             has_selection,
             chart_type_cmd
         ),
@@ -72,7 +72,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Edit Data",
             ["Chart Design", "Data"],
             None,
-            "{categories?: [..], series?: [{name, values, color?, type?, totals?}], id?}",
+            "{categories?: [..], series?: [{name, values, color?, kind?, totals?}], id?}",
             has_selection,
             chart_data
         ),
@@ -81,7 +81,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Chart Elements",
             ["Chart Design", "Chart Layouts"],
             None,
-            "{title?: string|null, legend?: b|t|l|r|null, dataLabels?: bool, gridlines?: bool, palette?: colorful1..colorful4|monochrome1..monochrome13, colors?: [color] (one per series, or per point when coloured by point), gapWidth?: 0..500 (%), overlap?: -100..100 (%), id?}",
+            "{title?: string|null, legend?: top|bottom|left|right|topRight|null, dataLabels?: bool, gridlines?: bool, palette?: colorful1..colorful4|monochrome1..monochrome13, colors?: [color] (one per series, or per point when coloured by point), gapWidth?: 0..500 (%), overlap?: -100..100 (%), id?}",
             has_selection,
             chart_options
         ),
@@ -90,7 +90,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Smart graphics",
             ["Insert", "Illustrations"],
             None,
-            "{kind: list|process|cycle|hierarchy|pyramid|matrix, items: [text], rect?: [x, y, w, h]} → {id} (a group: format it, or its shapes, as a whole)",
+            "{kind: list|process|cycle|hierarchy|pyramid|matrix, items: [text], frame?: {x: pt, y: pt, width: pt, height: pt}} → {id} (a group: format it, or its shapes, as a whole)",
             has_slide,
             smart_graphic
         ),
@@ -99,7 +99,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Action Buttons",
             ["Insert", "Illustrations"],
             None,
-            "{kind: back|forward|beginning|end|home|information|return|movie|document|sound|help|custom, rect?}",
+            "{kind: back|forward|beginning|end|home|information|return|movie|document|sound|help|custom, frame?: {x: pt, y: pt, width: pt, height: pt}}",
             has_slide,
             action_button
         ),
@@ -148,7 +148,7 @@ fn insert_shape(s: &mut Session, p: &Value) -> Result<Value> {
     let preset = str_param(p, "preset").unwrap_or("rect");
     let info = kition_slide_geom::preset::info(preset).ok_or_else(|| bad("shape.insert", format!("unknown preset `{preset}`")))?;
     let line_like = kition_slide_geom::preset::is_line_like(preset);
-    let rect = rect_param(p, "rect").unwrap_or_else(|| default_rect(s, 72.0, if line_like { 0.0 } else { 72.0 }));
+    let rect = frame_param(p, "shape.insert")?.unwrap_or_else(|| default_rect(s, 72.0, if line_like { 0.0 } else { 72.0 }));
     let adj: Vec<f64> = p.get("adj").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
     let mut shape = Shape {
         xfrm: Some(rect),
@@ -160,11 +160,16 @@ fn insert_shape(s: &mut Session, p: &Value) -> Result<Value> {
         }),
         ..Default::default()
     };
-    if let Some(fl) = p.get("flip").and_then(Value::as_str)
-        && let Some(x) = shape.xfrm.as_mut()
-    {
-        x.flip_h = fl.contains('h');
-        x.flip_v = fl.contains('v');
+    if let Some(fl) = p.get("flip").filter(|v| !v.is_null()) {
+        let (h, v) = match fl.as_str() {
+            Some("horizontal") => (true, false),
+            Some("vertical") => (false, true),
+            Some("both") => (true, true),
+            _ => return Err(bad("shape.insert", format!("`flip` is {fl}: horizontal, vertical or both"))),
+        };
+        if let Some(x) = shape.xfrm.as_mut() {
+            (x.flip_h, x.flip_v) = (h, v);
+        }
     }
     if !line_like {
         shape.text = Some(TextBody { paragraphs: vec![], ..Default::default() });
@@ -207,11 +212,11 @@ pub(crate) fn new_text_box(rect: Xfrm, text: &str) -> Shape {
 
 fn text_box(s: &mut Session, p: &Value) -> Result<Value> {
     let text = str_param(p, "text").unwrap_or("");
-    let rect = rect_param(p, "rect").unwrap_or_else(|| default_rect(s, 216.0, 36.0));
+    let rect = frame_param(p, "textBox.insert")?.unwrap_or_else(|| default_rect(s, 216.0, 36.0));
     let mut shape = new_text_box(rect, text);
     // Click-to-create (no width) text boxes grow sideways without wrapping.
-    if rect.w < 1.0 {
-        shape.xfrm = Some(Xfrm { w: 100.0, ..rect });
+    if rect.width < 1.0 {
+        shape.xfrm = Some(Xfrm { width: 100.0, ..rect });
         if let Some(t) = shape.text.as_mut() {
             t.wrap = Some(false);
         }
@@ -314,10 +319,10 @@ fn fitted(s: &Session, bytes: &[u8]) -> (f64, f64) {
 
 /// A `w` × `h` picture scaled to fit inside `b`, keeping its proportions, in the middle of `b`.
 fn fit_within(b: Xfrm, w: f64, h: f64) -> Xfrm {
-    let k = (b.w / w.max(1e-9)).min(b.h / h.max(1e-9));
+    let k = (b.width / w.max(1e-9)).min(b.height / h.max(1e-9));
     let k = if k.is_finite() && k > 0.0 { k } else { 1.0 };
     let (fw, fh) = (w * k, h * k);
-    Xfrm { x: b.x + (b.w - fw) / 2.0, y: b.y + (b.h - fh) / 2.0, w: fw, h: fh, ..b }
+    Xfrm { x: b.x + (b.width - fw) / 2.0, y: b.y + (b.height - fh) / 2.0, width: fw, height: fh, ..b }
 }
 
 fn picture(s: &mut Session, p: &Value) -> Result<Value> {
@@ -341,16 +346,16 @@ fn picture(s: &mut Session, p: &Value) -> Result<Value> {
             })
             .map(|x| (x.id, xfrm_of(&d.doc, &d.selection, x), x.ph_type() == Some(kition_slide_model::PhType::Picture)))
     });
-    let rect = rect_param(p, "rect").unwrap_or_else(|| match target_ph {
+    let rect = frame_param(p, "image.insert")?.unwrap_or_else(|| match target_ph {
         // A picture placeholder is filled, the picture cropped to its aspect.
         Some((_, b, true)) => b,
         // A content (or text) placeholder holds the picture whole, as large as fits, in its middle.
         Some((_, b, false)) => fit_within(b, w, h),
         None => default_rect(s, w, h),
     });
-    let crop = match (target_ph, rect_param(p, "rect")) {
+    let crop = match (target_ph, frame_param(p, "image.insert")?) {
         (Some((_, _, true)), None) => {
-            let (ia, ba) = (w / h.max(1e-9), rect.w / rect.h.max(1e-9));
+            let (ia, ba) = (w / h.max(1e-9), rect.width / rect.height.max(1e-9));
             if ia > ba {
                 let c = (1.0 - ba / ia) / 2.0;
                 [c, 0.0, c, 0.0]
@@ -398,8 +403,8 @@ fn table(s: &mut Session, p: &Value) -> Result<Value> {
     let size = s.doc()?.doc.slide_size;
     let w = size.width * 0.8;
     let rh = 40.0;
-    let rect = rect_param(p, "rect").unwrap_or(Xfrm::new(size.width * 0.1, (size.height - rh * rows as f64).max(0.0) / 2.0, w, rh * rows as f64));
-    let mut t = Table::new(rows, cols, rect.w, rect.h / rows as f64);
+    let rect = frame_param(p, "table.insert")?.unwrap_or(Xfrm::new(size.width * 0.1, (size.height - rh * rows as f64).max(0.0) / 2.0, w, rh * rows as f64));
+    let mut t = Table::new(rows, cols, rect.width, rect.height / rows as f64);
     if let Some(data) = p.get("data").and_then(Value::as_array) {
         for (r, row) in data.iter().enumerate() {
             for (c, v) in row.as_array().map(|a| a.as_slice()).unwrap_or(&[]).iter().enumerate() {
@@ -473,7 +478,7 @@ fn series_param(p: &Value, cmd: &str) -> Result<Option<Vec<kition_slide_model::c
             x.fill =
                 Some(Fill::solid(color_value(c).ok_or_else(|| bad(cmd, format!("series color `{c}` is not a colour (#RRGGBB or a theme colour)")))?));
         }
-        if let Some(t) = sv.get("type").and_then(Value::as_str) {
+        if let Some(t) = sv.get("kind").and_then(Value::as_str) {
             x.kind = Some(chart_type(t, cmd)?.kind());
         }
         if let Some(t) = sv.get("totals").and_then(Value::as_array) {
@@ -485,7 +490,7 @@ fn series_param(p: &Value, cmd: &str) -> Result<Option<Vec<kition_slide_model::c
 }
 
 fn chart(s: &mut Session, p: &Value) -> Result<Value> {
-    let kind = chart_type(str_param(p, "type").unwrap_or("column"), "chart.insert")?;
+    let kind = chart_type(str_param(p, "kind").unwrap_or("column"), "chart.insert")?;
     let mut c = kition_slide_model::chart::sample(kind);
     if let Some(cats) = p.get("categories").and_then(Value::as_array) {
         c.categories = cats.iter().map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).collect();
@@ -507,7 +512,7 @@ fn chart(s: &mut Session, p: &Value) -> Result<Value> {
         c.title = t.as_str().map(String::from);
     }
     let size = s.doc()?.doc.slide_size;
-    let rect = rect_param(p, "rect").unwrap_or(Xfrm::new(size.width * 0.15, size.height * 0.15, size.width * 0.7, size.height * 0.7));
+    let rect = frame_param(p, "chart.insert")?.unwrap_or(Xfrm::new(size.width * 0.15, size.height * 0.15, size.width * 0.7, size.height * 0.7));
     let id = add_shape(s, Shape { xfrm: Some(rect), kind: ShapeKind::Chart(Box::new(c)), ..Default::default() }, true)?;
     Ok(json!({"id": id}))
 }
@@ -546,7 +551,7 @@ fn media(s: &mut Session, p: &Value, video: bool) -> Result<Value> {
     let decodable_video = info.as_ref().is_ok_and(|i| i.video.as_ref().is_some_and(|v| v.decodable));
     let poster_png = if video && decodable_video { super::media::poster_png(&bytes, 0) } else { None };
     let size = s.doc()?.doc.slide_size;
-    let rect = rect_param(p, "rect").unwrap_or_else(|| {
+    let rect = frame_param(p, if video { "video.insert" } else { "audio.insert" })?.unwrap_or_else(|| {
         if video {
             // Natural size (96 dpi), fitted inside 90 % of the slide and centred.
             let (w, h) =
@@ -570,7 +575,7 @@ fn media(s: &mut Session, p: &Value, video: bool) -> Result<Value> {
         s.ui_requests.push(crate::UiRequest::Message { text: w.clone() });
     }
     let mut r =
-        json!({"id": id, "contentType": ct, "durationMs": duration_ms, "width": width, "height": height, "playable": playable, "warning": warning});
+        json!({"id": id, "contentType": ct, "duration": duration_ms, "pixelWidth": width, "pixelHeight": height, "playable": playable, "warning": warning});
     if let Ok(i) = &info {
         r["probe"] = super::media::probe_json(i);
     }
@@ -593,16 +598,16 @@ fn art_text(s: &mut Session, p: &Value) -> Result<Value> {
         for para in &mut t.paragraphs {
             para.props.align = Some(kition_slide_model::text::Align::Center);
             for r in &mut para.runs {
-                r.props.size = Some(54.0);
+                r.props.font_size = Some(54.0);
                 r.props.bold = Some(style % 2 == 1);
                 r.props.fill = Some(Fill::solid(Color::theme(match style % 4 {
-                    0 => SchemeSlot::Tx1,
+                    0 => SchemeSlot::Text1,
                     1 => SchemeSlot::Accent1,
                     2 => SchemeSlot::Accent2,
                     _ => SchemeSlot::Accent4,
                 })));
                 if style % 3 == 2 {
-                    r.props.outline = Some(kition_slide_model::Line::solid(Color::theme(SchemeSlot::Bg1), 1.0));
+                    r.props.stroke = Some(kition_slide_model::Line::solid(Color::theme(SchemeSlot::Background1), 1.0));
                 }
             }
         }
@@ -678,7 +683,7 @@ fn action_button(s: &mut Session, p: &Value) -> Result<Value> {
         "help" => ("actionButtonHelp", None),
         _ => ("actionButtonBlank", None),
     };
-    let rect = rect_param(p, "rect").unwrap_or_else(|| default_rect(s, 48.0, 48.0));
+    let rect = frame_param(p, "actionButton.insert")?.unwrap_or_else(|| default_rect(s, 48.0, 48.0));
     let shape = Shape {
         xfrm: Some(rect),
         geom: Geom::preset(preset),
@@ -704,7 +709,7 @@ fn with_chart(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut Chart) -> R
 }
 
 fn chart_type_cmd(s: &mut Session, p: &Value) -> Result<Value> {
-    let k = chart_type(str_param(p, "type").ok_or_else(|| bad("chart.type", format!("missing `type`: {CHART_TYPES}")))?, "chart.type")?;
+    let k = chart_type(str_param(p, "kind").ok_or_else(|| bad("chart.type", format!("missing `kind`: {CHART_TYPES}")))?, "chart.type")?;
     with_chart(s, p, "chart.type", |c| {
         // Every series takes the new type; a combination gives them the default combination.
         if k != c.plot() {
@@ -727,7 +732,7 @@ fn chart_data(s: &mut Session, p: &Value) -> Result<Value> {
     let given: Vec<(bool, bool, bool)> = p
         .get("series")
         .and_then(Value::as_array)
-        .map(|a| a.iter().map(|sv| (sv.get("color").is_some(), sv.get("type").is_some(), sv.get("totals").is_some())).collect())
+        .map(|a| a.iter().map(|sv| (sv.get("color").is_some(), sv.get("kind").is_some(), sv.get("totals").is_some())).collect())
         .unwrap_or_default();
     with_chart(s, p, "chart.data", |c| {
         if let Some(cs) = &cats {
@@ -767,6 +772,15 @@ fn chart_options(s: &mut Session, p: &Value) -> Result<Value> {
     let palette = match str_param(p, "palette") {
         Some(name) => Some(palette(name).ok_or_else(|| bad("chart.options", format!("no colour palette `{name}`: {PALETTES}")))?),
         None => None,
+    };
+    let legend: Option<Option<LegendPos>> = match p.get("legend") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(l) => Some(Some(
+            l.as_str()
+                .and_then(legend_pos)
+                .ok_or_else(|| bad("chart.options", format!("`legend` is {l}: top, bottom, left, right, topRight or null")))?,
+        )),
     };
     let colors: Option<Vec<Color>> = match p.get("colors").filter(|v| !v.is_null()) {
         Some(v) => Some(
@@ -808,10 +822,10 @@ fn chart_options(s: &mut Session, p: &Value) -> Result<Value> {
                 let kinds: Vec<PlotKind> = c.series.iter().map(|x| c.series_plot(x)).collect();
                 for ((x, col), kind) in c.series.iter_mut().zip(list).zip(kinds) {
                     x.fill = Some(Fill::solid(col.clone()));
-                    if !x.line.is_empty()
+                    if !x.stroke.is_empty()
                         || matches!(kind, PlotKind::Line | PlotKind::LineMarkers | PlotKind::StackedLine | PlotKind::Scatter | PlotKind::Radar)
                     {
-                        x.line.fill = Some(Fill::solid(col.clone()));
+                        x.stroke.fill = Some(Fill::solid(col.clone()));
                     }
                 }
             }
@@ -819,8 +833,8 @@ fn chart_options(s: &mut Session, p: &Value) -> Result<Value> {
         if let Some(t) = p.get("title") {
             c.title = t.as_str().map(String::from);
         }
-        if let Some(l) = p.get("legend") {
-            c.legend = l.as_str().map(legend_pos);
+        if let Some(l) = &legend {
+            c.legend = *l;
         }
         if let Some(v) = bool_param(p, "dataLabels") {
             c.data_labels = v;
@@ -835,16 +849,16 @@ fn chart_options(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-/// A legend position: its word (`bottom`, `topRight`) or its DrawingML letter (`b`, `tr`).
-fn legend_pos(name: &str) -> LegendPos {
-    match name {
+/// A legend position by its word (`bottom`, `topRight`).
+fn legend_pos(name: &str) -> Option<LegendPos> {
+    Some(match name {
         "top" => LegendPos::Top,
         "bottom" => LegendPos::Bottom,
         "left" => LegendPos::Left,
         "right" => LegendPos::Right,
         "topRight" => LegendPos::TopRight,
-        other => LegendPos::from_ooxml(other),
-    }
+        _ => return None,
+    })
 }
 
 /// Smart graphics built from shapes (grouped), with our own layouts.
@@ -855,8 +869,8 @@ fn smart_graphic(s: &mut Session, p: &Value) -> Result<Value> {
     let items = if items.is_empty() { vec!["Text".to_string(); 3] } else { items };
     let n = items.len().clamp(1, 12);
     let size = s.doc()?.doc.slide_size;
-    let area = rect_param(p, "rect")
-        .filter(|r| r.w >= 1.0 && r.h >= 1.0)
+    let area = frame_param(p, "smartGraphic.insert")?
+        .filter(|r| r.width >= 1.0 && r.height >= 1.0)
         .unwrap_or_else(|| Xfrm::new(size.width * 0.1, size.height * 0.28, size.width * 0.8, size.height * 0.6));
     let slots = [SchemeSlot::Accent1, SchemeSlot::Accent2, SchemeSlot::Accent3, SchemeSlot::Accent4, SchemeSlot::Accent5, SchemeSlot::Accent6];
     let mut shapes: Vec<(String, Xfrm, usize)> = vec![];
@@ -866,11 +880,11 @@ fn smart_graphic(s: &mut Session, p: &Value) -> Result<Value> {
         "cycle" => {
             // Basic Cycle: nodes round a circle sized to the area, with an arrow between each
             // node and the next, clockwise.
-            let side = area.h.min(area.w);
+            let side = area.height.min(area.width);
             let chord = if n > 1 { 2.0 * (side * 0.38) * (std::f64::consts::PI / n as f64).sin() } else { side };
             let d = (chord * 0.62).min(side * 0.34);
             let r = (side - d) / 2.0;
-            let (cx, cy) = (area.x + area.w / 2.0, area.y + area.h / 2.0);
+            let (cx, cy) = (area.x + area.width / 2.0, area.y + area.height / 2.0);
             for i in 0..n {
                 let a = (i as f64 / n as f64 * 360.0 - 90.0).to_radians();
                 shapes.push(("ellipse".into(), Xfrm::new(cx + r * a.cos() - d / 2.0, cy + r * a.sin() - d / 2.0, d, d), i));
@@ -879,7 +893,7 @@ fn smart_graphic(s: &mut Session, p: &Value) -> Result<Value> {
                     let gap = (chord - d).max(d * 0.3);
                     let (aw, ah) = (gap * 0.55, (gap * 0.55 * 0.6).min(d * 0.3));
                     let mut x = Xfrm::new(cx + r * m.cos() - aw / 2.0, cy + r * m.sin() - ah / 2.0, aw, ah);
-                    x.rot = (m.to_degrees() + 90.0).rem_euclid(360.0);
+                    x.rotation = (m.to_degrees() + 90.0).rem_euclid(360.0);
                     links.push(("rightArrow".into(), x, i));
                 }
             }
@@ -887,29 +901,29 @@ fn smart_graphic(s: &mut Session, p: &Value) -> Result<Value> {
         "hierarchy" => {
             // A root over a row of children, joined by elbow lines (down, across, down).
             let kids = n.saturating_sub(1).max(1);
-            let slot = area.w / kids as f64;
-            let w = (slot * 0.8).min(area.w * 0.4);
-            let h = area.h * 0.3;
-            let root = Xfrm::new(area.x + area.w / 2.0 - w / 2.0, area.y, w, h);
+            let slot = area.width / kids as f64;
+            let w = (slot * 0.8).min(area.width * 0.4);
+            let h = area.height * 0.3;
+            let root = Xfrm::new(area.x + area.width / 2.0 - w / 2.0, area.y, w, h);
             shapes.push(("roundRect".into(), root, 0));
             for i in 1..n {
                 let x = area.x + (i - 1) as f64 * slot + (slot - w) / 2.0;
-                let child = Xfrm::new(x, area.y + area.h - h, w, h);
+                let child = Xfrm::new(x, area.y + area.height - h, w, h);
                 shapes.push(("roundRect".into(), child, i));
-                let from = kition_slide_geom::Point::new(root.x + root.w / 2.0, root.y + root.h);
-                let to = kition_slide_geom::Point::new(child.x + child.w / 2.0, child.y);
+                let from = kition_slide_geom::Point::new(root.x + root.width / 2.0, root.y + root.height);
+                let to = kition_slide_geom::Point::new(child.x + child.width / 2.0, child.y);
                 links.push(("bentConnector3".into(), crate::connect::connector_xfrm(from, to, true), 0));
             }
         }
         "pyramid" => {
-            let h = area.h / n as f64;
+            let h = area.height / n as f64;
             for i in 0..n {
-                let w = area.w * 0.25 + area.w * 0.75 * (i as f64 + 1.0) / n as f64;
-                shapes.push(("trapezoid".into(), Xfrm::new(area.x + (area.w - w) / 2.0, area.y + i as f64 * h, w, h * 0.95), i));
+                let w = area.width * 0.25 + area.width * 0.75 * (i as f64 + 1.0) / n as f64;
+                shapes.push(("trapezoid".into(), Xfrm::new(area.x + (area.width - w) / 2.0, area.y + i as f64 * h, w, h * 0.95), i));
             }
         }
         "matrix" => {
-            let (w, h) = (area.w / 2.0, area.h / 2.0);
+            let (w, h) = (area.width / 2.0, area.height / 2.0);
             for i in 0..n.min(4) {
                 shapes.push((
                     "roundRect".into(),
@@ -919,18 +933,18 @@ fn smart_graphic(s: &mut Session, p: &Value) -> Result<Value> {
             }
         }
         "list" => {
-            let h = area.h / n as f64;
+            let h = area.height / n as f64;
             for i in 0..n {
-                shapes.push(("roundRect".into(), Xfrm::new(area.x, area.y + i as f64 * h, area.w, h * 0.85), i));
+                shapes.push(("roundRect".into(), Xfrm::new(area.x, area.y + i as f64 * h, area.width, h * 0.85), i));
             }
         }
         _ => {
             let gap = 24.0;
-            let w = (area.w - gap * (n as f64 - 1.0)) / n as f64;
+            let w = (area.width - gap * (n as f64 - 1.0)) / n as f64;
             for i in 0..n {
                 shapes.push((
                     if i + 1 < n { "homePlate".into() } else { "roundRect".into() },
-                    Xfrm::new(area.x + i as f64 * (w + gap), area.y + area.h * 0.25, w, area.h * 0.5),
+                    Xfrm::new(area.x + i as f64 * (w + gap), area.y + area.height * 0.25, w, area.height * 0.5),
                     i,
                 ));
             }
@@ -965,7 +979,7 @@ fn smart_graphic(s: &mut Session, p: &Value) -> Result<Value> {
         ids.push(add_shape(s, sh, false)?.0);
     }
     // Text no larger than lets the longest word fit across a node, so words are not broken.
-    let narrowest = shapes.iter().map(|(preset, x, _)| if preset == "ellipse" { x.w * 0.7 } else { x.w } - 14.4).fold(f64::MAX, f64::min);
+    let narrowest = shapes.iter().map(|(preset, x, _)| if preset == "ellipse" { x.width * 0.7 } else { x.width } - 14.4).fold(f64::MAX, f64::min);
     let longest = items.iter().take(n).flat_map(|t| t.split_whitespace()).map(|w| w.chars().count()).max().unwrap_or(1).max(1);
     let text_size = (narrowest / (longest as f64 * 0.62)).clamp(8.0, 20.0).floor();
     for (preset, x, i) in shapes {
@@ -976,11 +990,11 @@ fn smart_graphic(s: &mut Session, p: &Value) -> Result<Value> {
             ..Default::default()
         };
         let mut body = TextBody::plain(items.get(i).map(String::as_str).unwrap_or(""));
-        body.autofit = Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 });
+        body.autofit = Some(Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 });
         for para in &mut body.paragraphs {
             para.props.align = Some(kition_slide_model::text::Align::Center);
             for r in &mut para.runs {
-                r.props.size = Some(text_size);
+                r.props.font_size = Some(text_size);
             }
         }
         sh.text = Some(body);

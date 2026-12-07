@@ -6,12 +6,12 @@ use kition_kit::tools::PointerButton;
 fn master_view_draws_and_edits_the_layout_instead_of_the_current_slide() {
     let mut doc = SlideDocument::create("Master.pptx", 960, 540).unwrap();
     doc.set_single(true);
-    doc.execute("shape.insert", json!({ "preset": "rect", "rect": [100, 100, 80, 80] })).unwrap();
+    doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 80, "height": 80} })).unwrap();
     doc.execute("shape.fill", json!({ "color": "#0000ff" })).unwrap();
     let before = pixel(&doc, 180.0, 180.0);
     doc.execute("view.slideMaster", json!({})).unwrap();
     assert_eq!(doc.inspect().unwrap()["target"]["kind"], "layout");
-    doc.execute("shape.insert", json!({ "preset": "rect", "rect": [100, 100, 80, 80] })).unwrap();
+    doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 80, "height": 80} })).unwrap();
     doc.execute("shape.fill", json!({ "color": "#ff0000" })).unwrap();
     let master_pixel = pixel(&doc, 180.0, 180.0);
     assert!(master_pixel[0] > 200 && master_pixel[1] < 50, "the master's rectangle is visible");
@@ -22,7 +22,7 @@ fn master_view_draws_and_edits_the_layout_instead_of_the_current_slide() {
     assert_eq!(pixel(&doc, 180.0, 180.0), before);
     doc.execute("view.slideMaster", json!({ "master": 0, "layout": null })).unwrap();
     assert_eq!(doc.inspect().unwrap()["target"]["kind"], "master");
-    doc.execute("shape.insert", json!({ "preset": "rect", "rect": [100, 100, 80, 80] })).unwrap();
+    doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 80, "height": 80} })).unwrap();
     doc.execute("shape.fill", json!({ "color": "#00ff00" })).unwrap();
     let master_pixel = pixel(&doc, 180.0, 180.0);
     assert!(master_pixel[1] > 200 && master_pixel[0] < 50);
@@ -55,7 +55,7 @@ fn the_native_pen_variants_keep_their_color_and_tool_identity() {
 fn fixture() -> Vec<u8> {
     let mut doc = SlideDocument::create("Slide.kslide", 0, 0).unwrap();
     doc.execute("slide.new", json!({})).unwrap();
-    doc.execute("shape.insert", json!({ "preset": "rect", "rect": [380, 170, 200, 200] })).unwrap();
+    doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 380, "y": 170, "width": 200, "height": 200} })).unwrap();
     doc.save(Some("Slide.kslide")).unwrap()
 }
 
@@ -81,7 +81,7 @@ fn a_missing_font_without_a_metric_twin_is_a_warning() {
 #[test]
 fn keeps_the_kit_contract() {
     check_contract::<SlideDocument>(&fixture(), "Slide.kslide", |doc| {
-        doc.execute("textBox.insert", json!({ "rect": [100, 100, 300, 80], "text": "Hello" })).map(|_| ())
+        doc.execute("textBox.insert", json!({ "frame": {"x": 100, "y": 100, "width": 300, "height": 80}, "text": "Hello" })).map(|_| ())
     })
     .unwrap();
 }
@@ -304,7 +304,7 @@ fn eviction_drops_the_least_recently_drawn_and_never_the_frame_being_drawn() {
 fn on_slide_names_the_slide_the_ids_are_on() {
     let mut doc = SlideDocument::create("Deck.kslide", 960, 540).unwrap();
     doc.execute("slide.new", json!({})).unwrap();
-    let id = doc.execute("shape.insert", json!({ "preset": "rect", "rect": [100, 100, 80, 80] })).unwrap()["id"].as_u64().unwrap();
+    let id = doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 80, "height": 80} })).unwrap()["id"].as_u64().unwrap();
     doc.execute("slide.go", json!({ "index": 0 })).unwrap();
     assert!(doc.execute("edit.delete", json!({ "ids": [id] })).is_err(), "slide 1 has no such shape");
     let error = doc.execute("edit.delete", json!({ "ids": [id], "onSlide": 9 })).unwrap_err();
@@ -338,7 +338,7 @@ fn editor_chrome_is_drawn_in_the_kits_brand() {
     assert_eq!(TEXT_SELECTION, [rgb[0], rgb[1], rgb[2], 64]);
     let mut doc = SlideDocument::create("Brand.kslide", 0, 0).unwrap();
     doc.set_single(true);
-    doc.execute("shape.insert", json!({ "preset": "rect", "rect": [100, 100, 200, 100] })).unwrap();
+    doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 200, "height": 100} })).unwrap();
     let shown = KitTools::state(&mut doc, 0.0, 0.0, ToolMods::default(), 1.0);
     assert!(shown.overlays.iter().any(|overlay| matches!(overlay, ToolOverlay::Path { color, .. } if *color == ACCENT)), "the frame");
     assert!(!shown.overlays.iter().any(|overlay| matches!(overlay,
@@ -351,7 +351,7 @@ fn editor_chrome_is_drawn_in_the_kits_brand() {
 fn text_box_doc() -> (SlideDocument, (f64, f64)) {
     let mut doc = SlideDocument::create("Cursor.kslide", 0, 0).unwrap();
     doc.set_single(true);
-    doc.execute("textBox.insert", json!({ "rect": [100, 100, 300, 80], "text": "alpha beta gamma delta" })).unwrap();
+    doc.execute("textBox.insert", json!({ "frame": {"x": 100, "y": 100, "width": 300, "height": 80}, "text": "alpha beta gamma delta" })).unwrap();
     doc.key("Escape", ToolMods::default(), 1.0).unwrap();
     click(&mut doc, MARGIN + 700.0, MARGIN + 450.0);
     assert_eq!(doc.inspect().unwrap()["selection"], 0);
@@ -367,13 +367,13 @@ fn the_pointer_is_the_text_cursor_over_editable_text_only() {
     let moved = |doc: &mut SlideDocument, (x, y): (f64, f64)| doc.pointer(&event(PointerAction::Move, x, y)).unwrap().cursor;
     assert_eq!(moved(&mut doc, at), "text", "a text box takes the caret on a click");
     assert_eq!(moved(&mut doc, (MARGIN + 700.0, MARGIN + 450.0)), "default", "the empty slide");
-    doc.execute("shape.insert", json!({ "preset": "rect", "rect": [500, 300, 100, 100] })).unwrap();
+    doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 500, "y": 300, "width": 100, "height": 100} })).unwrap();
     doc.key("Escape", ToolMods::default(), 1.0).unwrap();
     click(&mut doc, MARGIN + 700.0, MARGIN + 450.0);
     assert_eq!(moved(&mut doc, (MARGIN + 550.0, MARGIN + 350.0)), "move", "an unselected shape is selected and moved, not typed in");
     click(&mut doc, MARGIN + 550.0, MARGIN + 350.0);
     assert_eq!(moved(&mut doc, (MARGIN + 550.0, MARGIN + 350.0)), "move", "a selected shape without text has no text to point at");
-    doc.execute("shape.insert", json!({ "preset": "rect", "rect": [500, 100, 200, 100], "text": "Words" })).unwrap();
+    doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 500, "y": 100, "width": 200, "height": 100}, "text": "Words" })).unwrap();
     click(&mut doc, MARGIN + 700.0, MARGIN + 450.0);
     click(&mut doc, MARGIN + 520.0, MARGIN + 110.0);
     assert_eq!(moved(&mut doc, (MARGIN + 600.0, MARGIN + 150.0)), "text", "the words of the selected shape take the caret");
@@ -414,9 +414,9 @@ fn the_caret_lines_up_with_the_text_at_every_vertical_anchor() {
     for anchor in ["top", "middle", "bottom"] {
         let mut doc = SlideDocument::create("Caret.kslide", 0, 0).unwrap();
         doc.set_single(true);
-        doc.execute("shape.insert", json!({ "preset": "rect", "rect": [100, 100, 300, 200] })).unwrap();
+        doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 300, "height": 200} })).unwrap();
         KitTools::text(&mut doc, "HHHH", 1.0).unwrap();
-        doc.execute("format.anchor", json!({ "anchor": anchor })).unwrap();
+        doc.execute("format.anchor", json!({ "verticalAlign": anchor })).unwrap();
         let shown = KitTools::state(&mut doc, 0.0, 0.0, ToolMods::default(), 1.0);
         let (top, bottom) = shown
             .overlays
@@ -449,7 +449,7 @@ fn the_caret_lines_up_with_the_text_at_every_vertical_anchor() {
 fn a_right_click_chooses_the_menu_in_the_engine_and_opens_it_where_it_was_pressed() {
     let mut doc = SlideDocument::create("Menu.kslide", 960, 540).unwrap();
     doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
-    let id = doc.execute("shape.insert", json!({ "preset": "rect", "rect": [100, 100, 200, 100] })).unwrap()["id"].as_u64().unwrap();
+    let id = doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 200, "height": 100} })).unwrap()["id"].as_u64().unwrap();
     doc.execute("edit.deselectAll", json!({})).unwrap();
     // The slides stacked: the second one's area, below the first.
     let area = doc.area(1);
@@ -475,7 +475,7 @@ fn the_floating_toolbar_follows_the_selection() {
     let mut doc = SlideDocument::create("Bar.kslide", 960, 540).unwrap();
     doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
     let area = doc.area(1);
-    let a = doc.execute("shape.insert", json!({ "preset": "rect", "rect": [100, 100, 200, 100], "text": "Hello world" })).unwrap()["id"]
+    let a = doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 200, "height": 100}, "text": "Hello world" })).unwrap()["id"]
         .as_u64()
         .unwrap();
     assert_eq!(doc.floating_bar(), None, "one object has no bar beside it");
@@ -488,7 +488,7 @@ fn the_floating_toolbar_follows_the_selection() {
     assert!(b[0] < b[2] && b[1] < b[3], "{bar}");
     assert!(b[0] >= area.x + 100.0 && b[2] <= area.x + 300.0 && b[1] >= area.y + 100.0 && b[3] <= area.y + 200.0, "inside the shape: {bar}");
     doc.execute("edit.deselectAll", json!({})).unwrap();
-    let c = doc.execute("shape.insert", json!({ "preset": "ellipse", "rect": [400, 300, 100, 50] })).unwrap()["id"].as_u64().unwrap();
+    let c = doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 400, "y": 300, "width": 100, "height": 50} })).unwrap()["id"].as_u64().unwrap();
     doc.execute("edit.select", json!({ "ids": [a, c] })).unwrap();
     let bar = doc.floating_bar().unwrap();
     assert_eq!(bar["kind"], "objects", "{bar}");
@@ -511,7 +511,7 @@ fn a_thumbnails_stamp_changes_only_when_its_slide_does() {
     assert_eq!(first.len(), 6, "an id and a stamp per slide");
     assert_eq!(doc.slide_stamps(), first, "nothing changed, nothing to draw");
     // A shape on the current (third) slide: its stamp alone changes.
-    doc.execute("shape.insert", json!({ "preset": "rect", "rect": [100, 100, 80, 80] })).unwrap();
+    doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 80, "height": 80} })).unwrap();
     let edited = doc.slide_stamps();
     let (before, after) = (stamps_of(&first), stamps_of(&edited));
     assert_eq!((before[0], before[1]), (after[0], after[1]));
@@ -575,7 +575,7 @@ fn every_gallery_shape_is_a_tool_with_an_icon_and_shape_tools_lock() {
 fn one_shape_doc() -> (SlideDocument, (f64, f64)) {
     let mut doc = SlideDocument::create("Damage.kslide", 960, 540).unwrap();
     doc.set_single(true);
-    doc.execute("shape.insert", json!({ "preset": "rect", "rect": [380, 170, 200, 120] })).unwrap();
+    doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 380, "y": 170, "width": 200, "height": 120} })).unwrap();
     click(&mut doc, MARGIN + 900.0, MARGIN + 520.0);
     doc.take_damage();
     (doc, (MARGIN + 480.0, MARGIN + 230.0))

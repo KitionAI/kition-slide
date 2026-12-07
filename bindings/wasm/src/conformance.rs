@@ -46,18 +46,18 @@ fn basic() -> SlideDocument {
     let mut slides = SlideDocument::create("Deck.kslide", 960, 540).expect("slides");
     run(&mut slides, "edit.selectAll", json!({}));
     run(&mut slides, "edit.delete", json!({}));
-    let title = id(&run(&mut slides, "textBox.insert", json!({ "rect": [60, 60, 600, 80], "text": "Quarterly review" })));
-    let rect = id(&run(&mut slides, "shape.insert", json!({ "preset": "rect", "rect": [60, 180, 240, 140] })));
-    run(&mut slides, "format.fontName", json!({ "ids": [title, rect], "family": "Inter" }));
+    let title = id(&run(&mut slides, "textBox.insert", json!({ "frame": {"x": 60, "y": 60, "width": 600, "height": 80}, "text": "Quarterly review" })));
+    let rect = id(&run(&mut slides, "shape.insert", json!({ "preset": "rect", "frame": {"x": 60, "y": 180, "width": 240, "height": 140} })));
+    run(&mut slides, "format.fontName", json!({ "ids": [title, rect], "fontFamily": "Inter" }));
     slides
 }
 
 fn edit() -> Value {
-    json!({ "steps": [{ "command": "shape.insert", "params": { "preset": "ellipse", "rect": [360, 200, 120, 120] } }] })
+    json!({ "steps": [{ "command": "shape.insert", "params": { "preset": "ellipse", "frame": {"x": 360, "y": 200, "width": 120, "height": 120} } }] })
 }
 
 fn picture(slides: &mut SlideDocument, alt: Option<&str>) -> u64 {
-    let picture = id(&run(slides, "image.insert", json!({ "data": PNG_BASE64, "name": "chart.png", "rect": [400, 60, 160, 120] })));
+    let picture = id(&run(slides, "image.insert", json!({ "data": PNG_BASE64, "name": "chart.png", "frame": {"x": 400, "y": 60, "width": 160, "height": 120} })));
     if let Some(text) = alt {
         run(slides, "shape.altText", json!({ "ids": [picture], "text": text }));
     }
@@ -79,8 +79,8 @@ fn fixture(code: &str) -> SlideDocument {
         }
         "slide.text-overflow" => {
             let text = "This sentence is far too long for the small box it was typed into, so it runs past the bottom edge of its box. ".repeat(6);
-            let tiny = id(&run(&mut slides, "textBox.insert", json!({ "rect": [60, 360, 160, 30], "text": text })));
-            run(&mut slides, "format.fontName", json!({ "ids": [tiny], "family": "Inter" }));
+            let tiny = id(&run(&mut slides, "textBox.insert", json!({ "frame": {"x": 60, "y": 360, "width": 160, "height": 30}, "text": text })));
+            run(&mut slides, "format.fontName", json!({ "ids": [tiny], "fontFamily": "Inter" }));
             run(&mut slides, "format.autofit", json!({ "ids": [tiny], "mode": "none" }));
             // A text box grows to fit what is typed into it; a file made elsewhere keeps the small box.
             let file = file_mut(&mut slides);
@@ -92,7 +92,7 @@ fn fixture(code: &str) -> SlideDocument {
             }
         }
         "slide.effects-dropped" => {
-            let halo = id(&run(&mut slides, "shape.insert", json!({ "preset": "rect", "rect": [500, 300, 120, 80] })));
+            let halo = id(&run(&mut slides, "shape.insert", json!({ "preset": "rect", "frame": {"x": 500, "y": 300, "width": 120, "height": 80} })));
             let file = file_mut(&mut slides);
             let slide = Arc::make_mut(&mut file.slides[0]);
             for shape in &mut slide.shapes {
@@ -108,11 +108,11 @@ fn fixture(code: &str) -> SlideDocument {
             }
         }
         "slide.font-substituted" => {
-            let note = id(&run(&mut slides, "textBox.insert", json!({ "rect": [60, 360, 400, 40], "text": "Speaker note" })));
-            run(&mut slides, "format.fontName", json!({ "ids": [note], "family": "Nowhere Sans Pro" }));
+            let note = id(&run(&mut slides, "textBox.insert", json!({ "frame": {"x": 60, "y": 360, "width": 400, "height": 40}, "text": "Speaker note" })));
+            run(&mut slides, "format.fontName", json!({ "ids": [note], "fontFamily": "Nowhere Sans Pro" }));
         }
         "slide.off-slide" => {
-            run(&mut slides, "shape.insert", json!({ "preset": "rect", "rect": [2000, 60, 80, 80] }));
+            run(&mut slides, "shape.insert", json!({ "preset": "rect", "frame": {"x": 2000, "y": 60, "width": 80, "height": 80} }));
         }
         "slide.empty-placeholder" => {
             run(&mut slides, "slide.new", json!({}));
@@ -138,7 +138,7 @@ fn fixture(code: &str) -> SlideDocument {
             );
         }
         "slide.footer-position" => {
-            run(&mut slides, "textBox.insert", json!({"rect":[400,490,60,26],"text":"01"}));
+            run(&mut slides, "textBox.insert", json!({"frame":{"x": 400, "y": 490, "width": 60, "height": 26},"text":"01"}));
         }
         "slide.background-change" => {
             run(&mut slides, "slide.new", json!({"layout":"blank"}));
@@ -151,16 +151,16 @@ fn fixture(code: &str) -> SlideDocument {
         }
         "slide.body-underuse" => {
             run(&mut slides, "slide.new", json!({"layout":"blank"}));
-            run(&mut slides, "textBox.insert", json!({"rect":[48,30,840,50],"text":"Comparison"}));
+            run(&mut slides, "textBox.insert", json!({"frame":{"x": 48, "y": 30, "width": 840, "height": 50},"text":"Comparison"}));
             for x in [48, 490] {
-                run(&mut slides, "shape.insert", json!({"preset":"rect","rect":[x,120,400,160]}));
+                run(&mut slides, "shape.insert", json!({"preset":"rect","frame":{"x": x, "y": 120, "width": 400, "height": 160}}));
             }
-            run(&mut slides, "shape.insert", json!({"preset":"rect","rect":[48,480,864,2]}));
+            run(&mut slides, "shape.insert", json!({"preset":"rect","frame":{"x": 48, "y": 480, "width": 864, "height": 2}}));
         }
         "slide.empty-space" => {
             run(&mut slides, "slide.new", json!({"layout":"blank"}));
             for y in [40, 100] {
-                run(&mut slides, "textBox.insert", json!({"rect":[50,y,600,50],"text":"Key result"}));
+                run(&mut slides, "textBox.insert", json!({"frame":{"x": 50, "y": y, "width": 600, "height": 50},"text":"Key result"}));
             }
         }
         "slide.small-text" | "slide.low-contrast" | "slide.overcrowded" => {

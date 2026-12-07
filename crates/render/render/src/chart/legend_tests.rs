@@ -61,7 +61,7 @@ fn reordered_and_deleted_legend_entries_keep_their_series_paint_and_names() {
         for (i, s) in c.series.iter_mut().enumerate() {
             s.name = SeriesName::Text(format!("Series {i}"));
             s.fill = Some(Fill::solid(Color::from(colors[i])));
-            s.line = Line { fill: Some(Fill::None), ..Default::default() };
+            s.stroke = Line { fill: Some(Fill::None), ..Default::default() };
         }
         c.legend_deleted.push(1);
         let original = c.clone();

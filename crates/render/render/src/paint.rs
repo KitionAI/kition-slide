@@ -251,7 +251,7 @@ pub fn picture(ctx: &mut RenderContext, rctx: &Ctx, pf: &PictureFill, ph: Option
         }
         PictureMode::Tile { .. } => bounds,
     };
-    let alpha = pf.adjust.alpha.clamp(0.0, 1.0);
+    let alpha = pf.adjust.opacity.clamp(0.0, 1.0);
     let image = vello_cpu::Image {
         image: vello_cpu::ImageSource::Pixmap(pm.clone()),
         sampler: peniko::ImageSampler {
@@ -287,8 +287,8 @@ pub fn picture(ctx: &mut RenderContext, rctx: &Ctx, pf: &PictureFill, ph: Option
             // Tiles resample bilinearly.
             sampler: peniko::ImageSampler {
                 quality: peniko::ImageQuality::Medium,
-                x_extend: extend(matches!(flip, kition_slide_model::style::TileFlip::X | kition_slide_model::style::TileFlip::Xy)),
-                y_extend: extend(matches!(flip, kition_slide_model::style::TileFlip::Y | kition_slide_model::style::TileFlip::Xy)),
+                x_extend: extend(matches!(flip, kition_slide_model::style::TileFlip::Horizontal | kition_slide_model::style::TileFlip::Both)),
+                y_extend: extend(matches!(flip, kition_slide_model::style::TileFlip::Vertical | kition_slide_model::style::TileFlip::Both)),
                 ..Default::default()
             },
         };

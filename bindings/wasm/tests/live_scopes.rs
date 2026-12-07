@@ -44,7 +44,7 @@ fn plan(doc: &mut SlideDocument, command: &str, params: Value) -> Vec<String> {
 }
 
 fn rect(doc: &mut SlideDocument, x: i64, words: &str) -> Value {
-    let id = run(doc, "shape.insert", json!({ "preset": "rect", "rect": [x, 60, 120, 80] }))["id"].clone();
+    let id = run(doc, "shape.insert", json!({ "preset": "rect", "frame": {"x": x, "y": 60, "width": 120, "height": 80} }))["id"].clone();
     run(doc, "text.set", json!({ "id": id, "text": words }));
     run(doc, "text.exit", json!({}));
     id
@@ -85,7 +85,7 @@ fn live_scopes_an_object_edit_holds_the_object_and_text_input_holds_nothing() {
     assert!(!conflict(&fill_a, &fill_b), "edits of two shapes do not: {fill_a:?} {fill_b:?}");
     assert!(conflict(&plan(&mut doc, "shape.delete", json!({ "ids": [a] })), &fill_a), "deleting a shape holds it");
     // Adding a shape, typing, the whole text of a shape and the speaker notes merge: no lease.
-    assert_eq!(plan(&mut doc, "shape.insert", json!({ "preset": "ellipse", "rect": [10, 300, 50, 50] })), Vec::<String>::new());
+    assert_eq!(plan(&mut doc, "shape.insert", json!({ "preset": "ellipse", "frame": {"x": 10, "y": 300, "width": 50, "height": 50} })), Vec::<String>::new());
     assert_eq!(plan(&mut doc, "slide.notes", json!({ "text": "Say hello" })), Vec::<String>::new());
     assert_eq!(plan(&mut doc, "text.set", json!({ "id": a, "text": "replaced" })), Vec::<String>::new());
     run(&mut doc, "text.edit", json!({ "id": a, "at": [0, 1] }));

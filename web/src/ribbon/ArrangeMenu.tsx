@@ -82,9 +82,9 @@ export function useArrange() {
       alignChoice = { selection: key, to: value }
       redraw((n) => n + 1)
     },
-    align: (edge: string) => void run('arrange.align', { edge, to }),
+    align: (edge: string) => void run('arrange.align', ['left', 'center', 'right'].includes(edge) ? { horizontal: edge, to } : { vertical: edge === 'middle' ? 'center' : edge, to }),
     // Distribute spreads three or more over their own span; fewer, or to the slide, over the slide.
-    distribute: (dir: string) => void run('arrange.distribute', { dir, to }),
+    distribute: (dir: string) => void run('arrange.distribute', { direction: dir, to }),
     order: (command: string) => void run(command, {}),
     group: () => void run('arrange.group', {}),
     ungroup: () => void run('arrange.ungroup', {}),

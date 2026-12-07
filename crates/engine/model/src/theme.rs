@@ -16,10 +16,10 @@ pub fn theme_font(theme: &Theme, name: &str) -> String {
     match name {
         "+mj-lt" => theme.fonts.major.latin.clone(),
         "+mn-lt" => theme.fonts.minor.latin.clone(),
-        "+mj-ea" => theme.fonts.major.ea.clone(),
-        "+mn-ea" => theme.fonts.minor.ea.clone(),
-        "+mj-cs" => theme.fonts.major.cs.clone(),
-        "+mn-cs" => theme.fonts.minor.cs.clone(),
+        "+mj-ea" => theme.fonts.major.east_asian.clone(),
+        "+mn-ea" => theme.fonts.minor.east_asian.clone(),
+        "+mj-cs" => theme.fonts.major.complex_script.clone(),
+        "+mn-cs" => theme.fonts.minor.complex_script.clone(),
         other => other.to_string(),
     }
 }
@@ -33,7 +33,7 @@ fn scheme(name: &str, c: [&str; 12]) -> ColorScheme {
 }
 
 fn ph() -> Color {
-    Color::theme(SchemeSlot::PhClr)
+    Color::theme(SchemeSlot::Placeholder)
 }
 
 /// Our default format scheme: flat solid fills, a soft gradient, and a gentle shadow for "intense".
@@ -59,7 +59,7 @@ pub fn default_format() -> FormatScheme {
                     blur: 6.0,
                     distance: 3.0,
                     angle: 90.0,
-                    align: Some(RectAlign::T),
+                    align: Some(RectAlign::Top),
                     rotate_with_shape: false,
                     ..Shadow::new(Color::rgb(Rgb(0, 0, 0)).with_alpha(0.4))
                 }),
@@ -173,7 +173,7 @@ pub fn builtin_themes() -> Vec<Theme> {
 /// (`bg1`→`lt1`, `tx1`→`dk1`).
 pub fn builtin_color_map(name: &str) -> ColorMap {
     if name.eq_ignore_ascii_case("Nocturne") || name.eq_ignore_ascii_case("Soundings") {
-        ColorMap { bg1: SchemeSlot::Dk1, tx1: SchemeSlot::Lt1, bg2: SchemeSlot::Dk2, tx2: SchemeSlot::Lt2, ..ColorMap::default() }
+        ColorMap { background1: SchemeSlot::Dark1, text1: SchemeSlot::Light1, background2: SchemeSlot::Dark2, text2: SchemeSlot::Light2, ..ColorMap::default() }
     } else {
         ColorMap::default()
     }

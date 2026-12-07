@@ -132,7 +132,7 @@ fn legacy(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition
         for selected in &selection.shapes {
             if let Some(shape) = kition_slide_model::find_shape(shapes, *selected) {
                 if let Some(id) = public(shape) {
-                    hold(found, id, ["look.ph", "body"])
+                    hold(found, id, ["ph", "text"])
                 }
                 if shape.ph_type().is_some_and(|kind| {
                     matches!(kind, kition_slide_model::PhType::Picture | kition_slide_model::PhType::Obj | kition_slide_model::PhType::Body)
@@ -165,20 +165,20 @@ fn legacy(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition
             | "drawing.connect"
     );
     let member_fields: Option<&[&str]> = match command {
-        "shape.fill" => Some(&["look.fill"]),
-        "shape.line" => Some(&["look.line"]),
-        "shape.effects" => Some(&["look.effects"]),
-        "shape.quickStyle" => Some(&["look.style", "look.fill", "look.line", "look.effects", "body"]),
-        "shape.adjust" | "shape.change" => Some(&["look.geom"]),
+        "shape.fill" => Some(&["fill"]),
+        "shape.line" => Some(&["stroke"]),
+        "shape.effects" => Some(&["effects"]),
+        "shape.quickStyle" => Some(&["style", "fill", "stroke", "effects", "text"]),
+        "shape.adjust" | "shape.change" => Some(&["geometry"]),
         "shape.rename" => Some(&["name"]),
-        "shape.altText" => Some(&["look.descr", "look.decorative"]),
-        "shape.visible" => Some(&["look.hidden"]),
-        "shape.lock" => Some(&["look.locked"]),
-        "shape.setDefault" => Some(&["body", "look.fill", "look.line", "look.effects", "look.style"]),
-        "image.crop" | "image.adjust" | "image.change" | "media.options" => Some(&["kind", "look.clip", "look.picture"]),
-        "image.reset" => Some(&["kind", "look.picture", "look.line", "look.effects"]),
+        "shape.altText" => Some(&["descr", "decorative"]),
+        "shape.visible" => Some(&["hidden"]),
+        "shape.lock" => Some(&["locked"]),
+        "shape.setDefault" => Some(&["text", "fill", "stroke", "effects", "style"]),
+        "image.crop" | "image.adjust" | "image.change" | "media.options" => Some(&["kind", "clip", "picture"]),
+        "image.reset" => Some(&["kind", "picture", "stroke", "effects"]),
         "chart.type" | "chart.data" | "chart.options" | "drawing.chart" => Some(&["kind", "chart"]),
-        "link.insert" if local.get("id").is_some() || local.get("ids").is_some() => Some(&["look.click"]),
+        "link.insert" if local.get("id").is_some() || local.get("ids").is_some() => Some(&["click"]),
         _ => None,
     };
     for target in &targets {
@@ -186,7 +186,7 @@ fn legacy(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition
         if let (Some(fields), Some(id)) = (member_fields, public(shape)) {
             let mut fields: Vec<String> = fields.iter().map(|field| (*field).to_owned()).collect();
             if shape.xfrm.is_none() {
-                fields.extend(["xfrm".to_owned(), "look.ph".to_owned()]);
+                fields.extend(["frame".to_owned(), "ph".to_owned()]);
             }
             if shape.children().is_empty() || !matches!(command, "shape.fill" | "shape.line" | "shape.effects" | "shape.quickStyle") {
                 hold(found, id, fields);
@@ -225,7 +225,7 @@ fn legacy(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition
         for name in ["from", "to"] {
             if let Some(shape) = local.get(name).and_then(number).and_then(|id| kition_slide_model::find_shape(shapes, id)) {
                 if let Some(id) = public(shape) {
-                    let mut fields = vec!["kind", "xfrm", "look.geom", "look.ph"];
+                    let mut fields = vec!["kind", "frame", "geometry", "ph"];
                     if matches!(shape.kind, ShapeKind::Table(_)) {
                         fields.push("table")
                     }
@@ -247,12 +247,12 @@ fn legacy(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition
                 continue;
             }
             if let Some(id) = public(connector) {
-                hold(found, id, ["xfrm", "look.start", "look.end", "look.geom"])
+                hold(found, id, ["frame", "start", "end", "geometry"])
             }
             for c in [start, end].into_iter().flatten() {
                 if let Some(shape) = kition_slide_model::find_shape(shapes, c.shape) {
                     if let Some(id) = public(shape) {
-                        hold(found, id, ["kind", "xfrm", "look.geom", "look.ph"])
+                        hold(found, id, ["kind", "frame", "geometry", "ph"])
                     }
                     if shape.xfrm.is_none() {
                         inherited_geometry(&state.doc, &selection, shape, ids, found)
@@ -311,7 +311,7 @@ pub(super) fn ancestor_geometry(
         }
         if ancestor_geometry(shape.children(), target, public, found, depth + 1) {
             if let Some(id) = public(shape) {
-                hold(found, id, ["xfrm", "look.child"]);
+                hold(found, id, ["frame", "child"]);
             }
             return true;
         }
@@ -338,7 +338,7 @@ fn inherited_geometry(
         if let (Some(parent), Some(owner)) = (parent, owner)
             && let Some(object) = ids.shape(owner, parent.id)
         {
-            hold(found, object.as_str(), ["xfrm", "look.ph"]);
+            hold(found, object.as_str(), ["frame", "ph"]);
             if parent.xfrm.is_some() {
                 return;
             }
@@ -380,7 +380,7 @@ fn inherited_fill(
             .map(|(shape, owner)| (shape, ids.shape(owner, shape.id).map(|id| id.as_str().to_owned()))),
     ) {
         if let Some(object) = object {
-            hold(found, object, ["look.fill", "look.style", "look.ph"]);
+            hold(found, object, ["fill", "style", "ph"]);
         }
         if let Some(fill) = &source.fill {
             colors = matches!(fill, kition_slide_model::Fill::Solid(color) if matches!(color.base, kition_slide_model::ColorBase::Theme(_)));
@@ -419,9 +419,9 @@ fn hyperlink(doc: &SlideDocument, command: &str, params: &Value, selection: &kit
     // means the empty caret may consume the destination title as its display text.
     if params.get("text").is_none() && (selection.text.is_some() || (params.get("id").is_none() && params.get("ids").is_none())) {
         for shape in &slide.shapes {
-            let mut fields = vec!["look.ph"];
+            let mut fields = vec!["ph"];
             if shape.ph_type().is_some_and(kition_slide_model::PhType::is_title) {
-                fields.push("body");
+                fields.push("text");
             }
             hold(found, cmd::inspect::shape_tool_id(shape), fields);
         }

@@ -17,7 +17,7 @@ fn chart() -> Chart {
     chart.series.truncate(1);
     chart.series[0].values = NumberData::Values(vec![Some(2.0); 5]);
     chart.series[0].fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0))));
-    chart.series[0].line = Line::none();
+    chart.series[0].stroke = Line::none();
     chart.series[0].axes = vec![1, 2];
     chart.axes = vec![
         Axis { id: 1, kind: AxisKind::Category, position: AxisPos::Bottom, hidden: true, cross_axis: 2, ..Default::default() },
@@ -36,8 +36,8 @@ fn chart() -> Chart {
         inner: true,
         x: Some(100.0 / 960.0),
         y: Some(100.0 / 540.0),
-        w: Some(600.0 / 960.0),
-        h: Some(300.0 / 540.0),
+        width: Some(600.0 / 960.0),
+        height: Some(300.0 / 540.0),
         x_edge: true,
         y_edge: true,
     });

@@ -224,9 +224,9 @@ pub fn assert_replica_clean(replica: &Replica) {
         assert!(!gone(props.get("trigger")), "animation {animation}'s trigger names a deleted shape");
     }
     for shape in replica.objects_of_type("Shape") {
-        assert!(!gone(Some(&replica.get(&shape, "body").unwrap_or_default())), "shape {shape} names a deleted text body");
+        assert!(!gone(Some(&replica.get(&shape, "text").unwrap_or_default())), "shape {shape} names a deleted text body");
         for side in ["start", "end"] {
-            let end = replica.map_get(&shape, "look", side).unwrap_or_default();
+            let end = replica.get(&shape, side).unwrap_or_default();
             assert!(!gone(end.get("shape")), "connector {shape}'s {side} names a deleted shape");
         }
     }
@@ -286,3 +286,8 @@ pub fn assert_no_dangling(p: &SlideFile) {
         }
     }
 }
+
+/// A shape's member fields (every member but its id, identity, name, kind, frame, text, children,
+/// table and chart), as the schema declares them.
+#[allow(dead_code)]
+pub const SHAPE_MEMBERS: [&str; 28] = ["geometry", "ph", "fill", "stroke", "effects", "style", "hidden", "locked", "textBox", "descr", "title", "decorative", "click", "hover", "tags", "rawExt", "diagram", "prompts", "picture", "child", "start", "end", "clip", "xml", "preview", "previewAdjust", "label", "rels"];

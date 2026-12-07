@@ -22,6 +22,8 @@ kition-kits = { git = "https://github.com/KitionAI/kition-sdk", rev = "108e3509e
 # internal
 kition-slide-geom = { path = "crates/support/geom" }
 kition-office-core = { git = "https://github.com/KitionAI/kition-sdk", rev = "108e3509e1566a0ea48cb5518701f72d399af4bc" }
+# The one colour type every kit stores (kdm.Color).
+kition-kdm = { git = "https://github.com/KitionAI/kition-sdk", rev = "108e3509e1566a0ea48cb5518701f72d399af4bc" }
 # The Kition document file (KitModel M25 to M27) the `.kslide` is.
 kition-container = { git = "https://github.com/KitionAI/kition-sdk", rev = "108e3509e1566a0ea48cb5518701f72d399af4bc" }
 kition-slide-color = { path = "crates/support/color" }

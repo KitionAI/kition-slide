@@ -222,11 +222,11 @@ impl KitAdapter for SlideKit {
         let mut doc = SlideDocument::create(NAME, 0, 0)?;
         let title = text_probe(&mut doc)?.ok_or("a new slide has no title")?;
         run(&mut doc, "text.set", json!({ "id": title, "text": "Hello world\nSecond line" }))?;
-        run(&mut doc, "shape.insert", json!({ "preset": "rect", "rect": [100, 300, 120, 80], "text": "box" }))?;
-        run(&mut doc, "shape.insert", json!({ "preset": "ellipse", "rect": [300, 300, 80, 80] }))?;
+        run(&mut doc, "shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 300, "width": 120, "height": 80}, "text": "box" }))?;
+        run(&mut doc, "shape.insert", json!({ "preset": "ellipse", "frame": {"x": 300, "y": 300, "width": 80, "height": 80} }))?;
         run(&mut doc, "slide.new", json!({ "layout": "titleAndContent", "title": "Agenda", "body": "One\nTwo" }))?;
         run(&mut doc, "slide.new", json!({ "layout": "blank" }))?;
-        run(&mut doc, "shape.insert", json!({ "preset": "star5", "rect": [50, 50, 60, 60] }))?;
+        run(&mut doc, "shape.insert", json!({ "preset": "star5", "frame": {"x": 50, "y": 50, "width": 60, "height": 60} }))?;
         Ok(Host { doc, store: Blobs::new() })
     }
 
@@ -294,11 +294,11 @@ impl KitAdapter for SlideKit {
             (3, _) => ("slide.move", attempt(doc, "slide.move", json!({ "from": slide, "to": rng.below(count) }))),
             (4 | 5, _) => (
                 "shape.insert",
-                attempt(doc, "shape.insert", json!({ "preset": PRESETS[rng.below(3)], "rect": [rng.below(800), rng.below(450), 60, 40] })),
+                attempt(doc, "shape.insert", json!({ "preset": PRESETS[rng.below(3)], "frame": {"x": rng.below(800), "y": rng.below(450), "width": 60, "height": 40} })),
             ),
             (6 | 7, Some(id)) => ("shape.move", attempt(doc, "shape.move", json!({ "x": rng.below(800), "y": rng.below(450), "ids": [id] }))),
             (8, Some(id)) => {
-                ("shape.resize", attempt(doc, "shape.resize", json!({ "w": 20 + rng.below(200), "h": 20 + rng.below(100), "ids": [id] })))
+                ("shape.resize", attempt(doc, "shape.resize", json!({ "width": 20 + rng.below(200), "height": 20 + rng.below(100), "ids": [id] })))
             }
             (9 | 10, Some(id)) => ("shape.fill", attempt(doc, "shape.fill", json!({ "color": format!("#{:06x}", value * 16_000), "ids": [id] }))),
             (11, Some(id)) => ("edit.delete", attempt(doc, "edit.delete", json!({ "ids": [id] }))),
@@ -323,7 +323,7 @@ impl KitAdapter for SlideKit {
             (19, _) => ("slide.notes", attempt(doc, "slide.notes", json!({ "text": format!("note {value}"), "index": slide }))),
             (20, _) => (
                 "image.insert",
-                attempt(doc, "image.insert", json!({ "data": base64(&png(value)), "name": format!("p{value}.png"), "rect": [10, 10, 40, 40] })),
+                attempt(doc, "image.insert", json!({ "data": base64(&png(value)), "name": format!("p{value}.png"), "frame": {"x": 10, "y": 10, "width": 40, "height": 40} })),
             ),
             (21, Some(id)) => ("text.set", attempt(doc, "text.set", json!({ "id": id, "text": format!("set {value}\nline") }))),
             _ => ("none", false),
@@ -343,7 +343,7 @@ impl KitAdapter for SlideKit {
             }
             Script::Create => {
                 shapes(doc, 0)?;
-                run(doc, "shape.insert", json!({ "preset": "rect", "rect": [500, 100, 50, 50] }))?;
+                run(doc, "shape.insert", json!({ "preset": "rect", "frame": {"x": 500, "y": 100, "width": 50, "height": 50} }))?;
             }
             Script::Delete => {
                 let id = probe(doc)?.ok_or("no probe shape")?;
@@ -366,7 +366,7 @@ impl KitAdapter for SlideKit {
             Script::MergeParagraph { at } => return delete_at(doc, *at, 1),
             Script::InsertBlob { seed } => {
                 shapes(doc, 0)?;
-                run(doc, "image.insert", json!({ "data": base64(&png(*seed)), "name": format!("p{seed}.png"), "rect": [10, 10, 40, 40] }))?;
+                run(doc, "image.insert", json!({ "data": base64(&png(*seed)), "name": format!("p{seed}.png"), "frame": {"x": 10, "y": 10, "width": 40, "height": 40} }))?;
             }
             // The schema has no tree: groups are a list of children.
             _ => return Ok(false),
@@ -419,7 +419,7 @@ impl KitAdapter for SlideKit {
                     run(doc, "slide.new", json!({}))?;
                 }
                 shapes(doc, 0)?;
-                run(doc, "textBox.insert", json!({ "rect": [100, 100, 300, 80], "text": "typing" }))?;
+                run(doc, "textBox.insert", json!({ "frame": {"x": 100, "y": 100, "width": 300, "height": 80}, "text": "typing" }))?;
                 text_probe(doc)?.ok_or("no text box")?
             }
         };

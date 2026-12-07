@@ -3,7 +3,7 @@
 
 use std::io::{Read, Write};
 
-use kition_slide_model::text::Anchor;
+use kition_slide_model::text::VerticalAlign;
 use kition_slide_model::{SlideFile, defaults};
 
 fn parts(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
@@ -41,7 +41,7 @@ const SLIDE: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:sp><p:nvSpPr><p:cNvPr id="4" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Title</a:t></a:r></a:p></p:txBody></p:sp>
 </p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"#;
 
-fn anchor_of(p: &SlideFile, name: &str) -> Option<Anchor> {
+fn anchor_of(p: &SlideFile, name: &str) -> Option<VerticalAlign> {
     p.slides[0].shapes.iter().find(|s| s.name == name).and_then(|s| s.text.as_ref()).and_then(|t| t.anchor)
 }
 
@@ -50,13 +50,13 @@ fn a_shapes_own_text_without_an_anchor_is_top_anchored() {
     let bytes = kition_slide_pptx::export(&defaults::new_slide_file(None)).expect("export");
     let bytes = replace_part(&bytes, "ppt/slides/slide1.xml", SLIDE);
     let p = kition_slide_pptx::import(&bytes).expect("import");
-    assert_eq!(anchor_of(&p, "Plain"), Some(Anchor::Top));
-    assert_eq!(anchor_of(&p, "Centred"), Some(Anchor::Middle));
+    assert_eq!(anchor_of(&p, "Plain"), Some(VerticalAlign::Top));
+    assert_eq!(anchor_of(&p, "Centred"), Some(VerticalAlign::Center));
     // A placeholder keeps inheriting its anchor from the layout.
     assert_eq!(anchor_of(&p, "Title"), None);
     // Written back explicitly, the anchor survives a round trip.
     let again = kition_slide_pptx::import(&kition_slide_pptx::export(&p).expect("export")).expect("import");
-    assert_eq!(anchor_of(&again, "Plain"), Some(Anchor::Top));
+    assert_eq!(anchor_of(&again, "Plain"), Some(VerticalAlign::Top));
 }
 
 #[test]
@@ -74,5 +74,5 @@ fn kitions_middle_default_is_written_out() {
     });
     assert_eq!(anchor_of(&p, "Made here"), None);
     let back = kition_slide_pptx::import(&kition_slide_pptx::export(&p).expect("export")).expect("import");
-    assert_eq!(anchor_of(&back, "Made here"), Some(Anchor::Middle));
+    assert_eq!(anchor_of(&back, "Made here"), Some(VerticalAlign::Center));
 }

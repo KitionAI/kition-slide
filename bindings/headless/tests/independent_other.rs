@@ -90,7 +90,7 @@ async fn poster_holds_video_bytes_but_allows_unrelated_slide_title() {
         fixture.rewrite(related);
         let before = std::fs::read(fixture.file()).unwrap();
         let result = fixture
-            .call("run", json!({"basis": basis, "steps": [{"command": "media.posterFrame", "params": {"id": fixture.target, "ms": 0}}]}))
+            .call("run", json!({"basis": basis, "steps": [{"command": "media.posterFrame", "params": {"id": fixture.target, "time": 0}}]}))
             .await;
         if related {
             let error = result.unwrap_err();
@@ -111,7 +111,7 @@ async fn poster_allows_unrelated_slide_title() {
     let basis = seen["revision"].as_str().unwrap();
     fixture.rewrite(false);
     let result =
-        fixture.call("run", json!({"basis": basis, "steps": [{"command": "media.posterFrame", "params": {"id": fixture.target, "ms": 0}}]})).await;
+        fixture.call("run", json!({"basis": basis, "steps": [{"command": "media.posterFrame", "params": {"id": fixture.target, "time": 0}}]})).await;
     result.unwrap_or_else(|error| panic!("unrelated slide title refused: {error}"));
     assert_eq!(fixture.deck().slides[2].name, "Colleague's unrelated title");
     fixture.kits.shutdown().await;

@@ -5,7 +5,7 @@ use kition_slide_model::{ShapeId, ShapeKind, SlideFile, Xfrm};
 /// Chart text of `size` (when given) in `color`.
 fn text(size: Option<f64>, color: Rgba) -> ChartText {
     let mut t = ChartText::default();
-    t.props.size = size;
+    t.props.font_size = size;
     t.set_color(Some(Color::from(color)));
     t
 }
@@ -38,7 +38,7 @@ fn chart(kind: PlotKind) -> Chart {
             max: Some(4.0),
             major: Some(1.0),
             major_tick: Some(TickMark::Cross),
-            line: Some(Line { width: Some(2.0), fill: Some(Fill::solid(Color::from(Rgba::rgb(0, 200, 0)))), ..Default::default() }),
+            stroke: Some(Line { width: Some(2.0), fill: Some(Fill::solid(Color::from(Rgba::rgb(0, 200, 0)))), ..Default::default() }),
             text: text(None, Rgba::rgb(200, 0, 0)),
             title: Some("Authored axis title".into()),
             title_format: ElementFormat { text: text(Some(16.0), Rgba::rgb(0, 0, 200)), ..Default::default() },

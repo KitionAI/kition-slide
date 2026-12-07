@@ -20,9 +20,9 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let mut doc = SlideDocument::create("Shapes.pptx", 960, 540).unwrap();
-        doc.execute("shape.insert", json!({"preset": "rect", "rect": [40, 40, 100, 60], "text": "Fill target"})).unwrap();
-        let a = doc.execute("shape.insert", json!({"preset": "rect", "rect": [200, 40, 100, 60], "text": "Group one"})).unwrap()["id"].clone();
-        let b = doc.execute("shape.insert", json!({"preset": "rect", "rect": [320, 40, 100, 60], "text": "Group two"})).unwrap()["id"].clone();
+        doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 40, "y": 40, "width": 100, "height": 60}, "text": "Fill target"})).unwrap();
+        let a = doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 200, "y": 40, "width": 100, "height": 60}, "text": "Group one"})).unwrap()["id"].clone();
+        let b = doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 320, "y": 40, "width": 100, "height": 60}, "text": "Group two"})).unwrap()["id"].clone();
         doc.execute("arrange.group", json!({"ids": [a, b]})).unwrap();
         doc.execute("slide.new", json!({"layout": "titleAndContent", "title": "Destination title", "body": "Destination body"})).unwrap();
         doc.execute("slide.new", json!({"layout": "blank", "title": "Unrelated"})).unwrap();
@@ -115,7 +115,7 @@ async fn inherited_fill_holds_its_theme_color_but_not_other_theme_fonts() {
                 theme.fonts.name = "Colleague font scheme".into();
             }
         });
-        f.run(&basis, json!([{"command": "shape.fill", "params": {"ids": [target], "transparency": 0.5}}]), related).await;
+        f.run(&basis, json!([{"command": "shape.fill", "params": {"ids": [target], "opacity": 0.5}}]), related).await;
         f.kits.shutdown().await;
     }
 }
@@ -126,7 +126,7 @@ async fn inherited_fill_allows_an_unused_theme_font_change() {
     let target = f.target("Fill target");
     let basis = f.basis().await;
     f.rewrite(|deck| Arc::make_mut(&mut deck.masters[0]).theme.fonts.name = "Colleague font scheme".into());
-    f.run(&basis, json!([{"command": "shape.fill", "params": {"ids": [target], "transparency": 0.5}}]), false).await;
+    f.run(&basis, json!([{"command": "shape.fill", "params": {"ids": [target], "opacity": 0.5}}]), false).await;
     f.kits.shutdown().await;
 }
 

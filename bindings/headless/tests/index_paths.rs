@@ -21,7 +21,7 @@ fn deck() -> Vec<u8> {
         doc.execute("slide.new", json!({"layout": "blank"})).unwrap();
         for i in 0..5 {
             let made = doc
-                .execute("textBox.insert", json!({"rect": [10, 10, 200, 80], "text": format!("Paragraph {n}-{i}\nSecond\nThird\nFourth\nFifth")}))
+                .execute("textBox.insert", json!({"frame": {"x": 10, "y": 10, "width": 200, "height": 80}, "text": format!("Paragraph {n}-{i}\nSecond\nThird\nFourth\nFifth")}))
                 .unwrap();
             doc.execute("animation.add", json!({"ids": [made["id"]], "effect": "appear"})).unwrap();
         }
@@ -72,7 +72,7 @@ impl Fixture {
             doc.execute("animation.add", json!({"ids": [part["shapes"][0]["toolId"]], "effect": "fade"})).unwrap();
             doc.execute("animation.move", json!({"index": 5, "to": at})).unwrap();
         } else {
-            let made = doc.execute("textBox.insert", json!({"text": "Colleague", "rect": [10, 10, 100, 50]})).unwrap();
+            let made = doc.execute("textBox.insert", json!({"text": "Colleague", "frame": {"x": 10, "y": 10, "width": 100, "height": 50}})).unwrap();
             doc.execute("arrange.reorder", json!({"id": made["id"], "index": at})).unwrap();
         }
         std::fs::write(file, doc.save(Some(NAME)).unwrap()).unwrap();
@@ -131,7 +131,7 @@ async fn model_indexes_hold_the_gap_and_allow_later_insertions() {
                 let table = shapes.iter().find(|s| s["kind"] == "table").unwrap()["toolId"].as_str().unwrap();
                 let (target, field, ty, fields) = match family {
                     "paragraph" => (format!("{shape}.body"), "paragraphs", "Paragraph", json!({"props": {"level": 0}})),
-                    "run" => (shape.to_owned(), "body.paragraphs.0.text", "", json!({})),
+                    "run" => (shape.to_owned(), "text.paragraphs.0.text", "", json!({})),
                     "row" => (format!("{table}.table"), "rows", "Row", json!({"height": 30})),
                     _ => (format!("{table}.table"), "cols", "Col", json!({"width": 50})),
                 };

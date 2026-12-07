@@ -10,12 +10,12 @@ fn fixture(kind: PlotKind, percent: bool, lower: Vec<Option<f64>>, upper: Vec<Op
     chart.series.truncate(2);
     for (series, values) in chart.series.iter_mut().zip([lower, upper]) {
         series.values = NumberData::Values(values);
-        series.line = Line::none();
+        series.stroke = Line::none();
         series.fill = Some(Fill::None);
         series.marker = Some("none".into());
         series.axes = vec![1, 2];
     }
-    chart.series[1].error_bars = Some(ErrorBars { kind: "stdErr".into(), line: Line::solid(Color::from(Rgba::BLACK), 1.0), ..Default::default() });
+    chart.series[1].error_bars = Some(ErrorBars { kind: "stdErr".into(), stroke: Line::solid(Color::from(Rgba::BLACK), 1.0), ..Default::default() });
     if percent {
         // A stacked line or area plot is stacked to 100% by the stored member; a percent column
         // or bar says so in its kind.
@@ -25,7 +25,7 @@ fn fixture(kind: PlotKind, percent: bool, lower: Vec<Option<f64>>, upper: Vec<Op
         Axis { id: 1, kind: AxisKind::Category, cross_axis: 2, hidden: true, ..Default::default() },
         Axis { id: 2, kind: AxisKind::Value, cross_axis: 1, min: Some(-20.0), max: Some(20.0), hidden: true, ..Default::default() },
     ];
-    chart.plot_area.layout = Some(ManualLayout { inner: true, x: Some(0.1), y: Some(0.1), w: Some(0.8), h: Some(0.8), x_edge: true, y_edge: true });
+    chart.plot_area.layout = Some(ManualLayout { inner: true, x: Some(0.1), y: Some(0.1), width: Some(0.8), height: Some(0.8), x_edge: true, y_edge: true });
     chart
 }
 

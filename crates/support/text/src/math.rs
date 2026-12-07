@@ -215,11 +215,11 @@ pub(super) fn layout(_ctx: &Ctx, xml: &str, st: &Style) -> Option<BoxLayout> {
         return None;
     }
     let nodes = equations.into_iter().flat_map(omml::read).collect();
-    let color = kition_office_core::model::Rgb(st.color.r, st.color.g, st.color.b);
+    let color = kition_slide_color::Rgb(st.color.r, st.color.g, st.color.b);
     let text = Base { size: st.size as f32, color, font: st.family.clone() };
     let m = layout::layout_equation(&SlideFonts, &Math { nodes, ..Default::default() }, "", &text, display, UNBOUNDED, &MathProps::default(), &mut 0);
     let mut out = BoxLayout { width: f64::from(m.width), ascent: f64::from(m.ascent), descent: f64::from(m.descent), ..Default::default() };
-    let paint = |c: kition_office_core::model::Rgb| Rgba { r: c.0, g: c.1, b: c.2, a: st.color.a };
+    let paint = |c: kition_slide_color::Rgb| Rgba { r: c.0, g: c.1, b: c.2, a: st.color.a };
     for item in m.items.into_iter().take(MAX_ITEMS) {
         match item {
             MItem::Glyphs { face, size, color, synth_bold, synth_italic, glyphs, .. } => {
@@ -289,7 +289,7 @@ mod tests {
     }
 
     fn props() -> RunProps {
-        RunProps { size: Some(24.0), font: Some("Inter".into()), ..Default::default() }
+        RunProps { font_size: Some(24.0), font_family: Some("Inter".into()), ..Default::default() }
     }
 
     fn formula(xml: &str, plain: &str) -> TextLayout {

@@ -18,7 +18,7 @@ fn run(doc: &mut SlideDocument, command: &str, params: Value) -> Value {
 /// A slide file with a shape on its first slide, and a second replica of it.
 fn two_replicas() -> (SlideDocument, SlideDocument) {
     let mut a = SlideDocument::create(NAME, 0, 0).unwrap_or_else(|error| panic!("{error}"));
-    run(&mut a, "shape.insert", json!({ "preset": "rect", "rect": [100, 300, 120, 80], "text": "box" }));
+    run(&mut a, "shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 300, "width": 120, "height": 80}, "text": "box" }));
     let snapshot = a.snapshot().unwrap_or_else(|error| panic!("{error}"));
     let blobs = a.blobs().unwrap_or_else(|error| panic!("{error}"));
     let b = SlideDocument::open_with_replica(NAME, &[], &snapshot, &blobs).unwrap_or_else(|error| panic!("{error}"));
@@ -85,7 +85,7 @@ fn a_commenter_changes_only_comment_objects() {
     let since = b.version().unwrap_or_else(|error| panic!("{error}"));
 
     // Edits of the slides are refused, by command and by the engine tools.
-    assert!(b.execute("shape.insert", json!({ "preset": "rect", "rect": [10, 10, 40, 40] })).is_err());
+    assert!(b.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 10, "y": 10, "width": 40, "height": 40} })).is_err());
     assert!(b.execute("slide.new", json!({})).is_err());
     let press = ToolPointer {
         action: PointerAction::Down,

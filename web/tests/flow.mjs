@@ -83,7 +83,7 @@ try {
   step('writes speaker notes', (await notes()) === '说明：极光的成因', await notes())
 
   const before = await page.evaluate(() => window.devHost.changes.length)
-  const run = await page.evaluate(async () => window.devHost.connection().ai.run([{ command: 'shape.insert', params: { preset: 'ellipse', rect: [400, 60, 160, 100], text: 'Agent' } }], false))
+  const run = await page.evaluate(async () => window.devHost.connection().ai.run([{ command: 'shape.insert', params: { preset: 'ellipse', frame: { x: 400, y: 60, width: 160, height: 100 }, text: 'Agent' } }], false))
   await page.waitForTimeout(600)
   step('the agent edits the live slides', run.completed[0].changed && (await page.evaluate(() => window.devHost.changes.at(-1).by)) === 'agent')
   step('the host hears of changes', (await page.evaluate(() => window.devHost.changes.length)) > before)

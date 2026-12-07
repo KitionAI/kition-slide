@@ -54,38 +54,38 @@ pub fn fixture() -> (SlideDocument, Vec<(&'static str, String)>) {
         let id = answer["id"].as_u64().unwrap_or_else(|| panic!("no id in {answer}"));
         shapes(doc, 1).iter().find(|shape| shape["id"] == id).unwrap()["toolId"].as_str().unwrap().to_owned()
     };
-    let a = run(&mut doc, "shape.insert", json!({ "preset": "rect", "rect": [100, 300, 120, 80], "text": "Box" }));
+    let a = run(&mut doc, "shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 300, "width": 120, "height": 80}, "text": "Box" }));
     let rect = made(&mut doc, a);
-    let a = run(&mut doc, "shape.insert", json!({ "preset": "ellipse", "rect": [400, 300, 100, 100] }));
+    let a = run(&mut doc, "shape.insert", json!({ "preset": "ellipse", "frame": {"x": 400, "y": 300, "width": 100, "height": 100} }));
     let oval = made(&mut doc, a);
     let a = run(&mut doc, "shape.connect", json!({ "from": rect, "to": oval }));
     let line = made(&mut doc, a);
-    let a = run(&mut doc, "shape.insert", json!({ "preset": "rect", "rect": [600, 100, 80, 60] }));
+    let a = run(&mut doc, "shape.insert", json!({ "preset": "rect", "frame": {"x": 600, "y": 100, "width": 80, "height": 60} }));
     let ga = made(&mut doc, a);
-    let a = run(&mut doc, "shape.insert", json!({ "preset": "rect", "rect": [700, 100, 80, 60] }));
+    let a = run(&mut doc, "shape.insert", json!({ "preset": "rect", "frame": {"x": 700, "y": 100, "width": 80, "height": 60} }));
     let gb = made(&mut doc, a);
     let a = run(&mut doc, "arrange.group", json!({ "ids": [ga, gb] }));
     let group = match a["id"].as_u64() {
         Some(_) => made(&mut doc, a),
         None => shapes(&mut doc, 1).iter().find(|shape| shape["kind"] == "group").unwrap()["toolId"].as_str().unwrap().to_owned(),
     };
-    let a = run(&mut doc, "table.insert", json!({ "rows": 2, "cols": 2, "rect": [100, 120, 300, 100], "data": [["a", "b"], ["c", "d"]] }));
+    let a = run(&mut doc, "table.insert", json!({ "rows": 2, "cols": 2, "frame": {"x": 100, "y": 120, "width": 300, "height": 100}, "data": [["a", "b"], ["c", "d"]] }));
     let table = made(&mut doc, a);
     let a = run(
         &mut doc,
         "chart.insert",
-        json!({ "type": "column", "rect": [500, 200, 200, 150], "categories": ["Q1", "Q2"], "series": [{ "name": "Sales", "values": [1, 2] }] }),
+        json!({ "kind": "column", "frame": {"x": 500, "y": 200, "width": 200, "height": 150}, "categories": ["Q1", "Q2"], "series": [{ "name": "Sales", "values": [1, 2] }] }),
     );
     let chart = made(&mut doc, a);
-    let a = run(&mut doc, "textBox.insert", json!({ "rect": [100, 450, 200, 40], "text": "Note" }));
+    let a = run(&mut doc, "textBox.insert", json!({ "frame": {"x": 100, "y": 450, "width": 200, "height": 40}, "text": "Note" }));
     let text = made(&mut doc, a);
-    let a = run(&mut doc, "image.insert", json!({ "name": "red.png", "data": RED, "rect": [800, 300, 50, 50] }));
+    let a = run(&mut doc, "image.insert", json!({ "name": "red.png", "data": RED, "frame": {"x": 800, "y": 300, "width": 50, "height": 50} }));
     let pic = made(&mut doc, a);
     let video = include_bytes!("../../../../crates/media/media/tests/fixtures/clip-h264.mp4");
     let a = run(
         &mut doc,
         "video.insert",
-        json!({ "name": "clip.mp4", "data": kition_slide_engine::cmd::base64_encode(video), "rect": [800, 400, 120, 80] }),
+        json!({ "name": "clip.mp4", "data": kition_slide_engine::cmd::base64_encode(video), "frame": {"x": 800, "y": 400, "width": 120, "height": 80} }),
     );
     let clip = made(&mut doc, a);
     run(&mut doc, "animation.add", json!({ "effect": "fade", "ids": [rect] }));
@@ -112,7 +112,7 @@ pub fn fixture() -> (SlideDocument, Vec<(&'static str, String)>) {
     // Slide 3.
     run(&mut doc, "slide.new", json!({ "layout": "blank", "at": 2 }));
     run(&mut doc, "slide.go", json!({ "index": 2 }));
-    let a = run(&mut doc, "shape.insert", json!({ "preset": "star5", "rect": [300, 200, 100, 100] }));
+    let a = run(&mut doc, "shape.insert", json!({ "preset": "star5", "frame": {"x": 300, "y": 200, "width": 100, "height": 100} }));
     let star_number = a["id"].as_u64().unwrap();
     let star = shapes(&mut doc, 2).iter().find(|shape| shape["id"] == star_number).unwrap()["toolId"].as_str().unwrap().to_owned();
     roles.push(("$Star", star));
@@ -185,12 +185,12 @@ pub fn labels(doc: &mut SlideDocument) -> Vec<(String, String)> {
         }
     }
     // Canonical paths for directly held inherited body registers (the same facts as
-    // `<placeholder>.body.props`, independent of the raw TextBody UUID).
+    // `<placeholder>.text.props`, independent of the raw TextBody UUID).
     let bodies: Vec<_> = objects
         .iter()
         .filter_map(|(id, object)| {
             let (_, owner) = out.iter().find(|(known, label)| known == id && (label.starts_with("$Layout:") || label.starts_with("$Master/")))?;
-            Some((object["body"].as_str()?.to_owned(), format!("@body({owner})")))
+            Some((object["text"].as_str()?.to_owned(), format!("@body({owner})")))
         })
         .collect();
     out.extend(bodies);

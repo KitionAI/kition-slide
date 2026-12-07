@@ -550,7 +550,7 @@ impl ChartExt for Chart {
         let is_val = kind == AxisKind::Value && (!matches!(pos, AxisPos::Bottom | AxisPos::Top) || self.plot().horizontal());
         let mut text = ChartText::default();
         // Tick labels are 9 pt against the default 10 pt chart text, and follow it.
-        text.props.size = Some(self.text.props.size.map_or(9.0, |z| (z * 0.9 * 10.0).round() / 10.0));
+        text.props.font_size = Some(self.text.props.font_size.map_or(9.0, |z| (z * 0.9 * 10.0).round() / 10.0));
         Axis {
             id,
             kind,
@@ -558,7 +558,7 @@ impl ChartExt for Chart {
             major_tick: Some(TickMark::None),
             minor_tick: Some(TickMark::None),
             label_position: Some(TickLabelPos::NextTo),
-            line: Some(if is_val { Line::none() } else { Line::solid(grid.clone(), 0.75) }),
+            stroke: Some(if is_val { Line::none() } else { Line::solid(grid.clone(), 0.75) }),
             major_gridlines: (is_val && self.gridlines).then(|| Line::solid(grid, 0.75)),
             min: if is_val { self.y_axis.min } else { None },
             max: if is_val { self.y_axis.max } else { None },
@@ -644,11 +644,11 @@ impl ChartExt for Chart {
         self.labels = l.format;
     }
     fn format_text(&mut self, change: &ChartTextChange) {
-        let old_size = self.text.props.size.unwrap_or(10.0);
+        let old_size = self.text.props.font_size.unwrap_or(10.0);
         let ratio = change.size.map(|z| z / old_size.max(0.1));
         let apply = |t: &mut ChartText, base: bool| {
             if let Some(f) = &change.font {
-                t.props.font = Some(f.clone());
+                t.props.font_family = Some(f.clone());
             }
             if let Some(b) = change.bold {
                 t.props.bold = Some(b);
@@ -660,8 +660,8 @@ impl ChartExt for Chart {
                 t.set_color(Some(c.clone()));
             }
             match (base, change.size, ratio) {
-                (true, Some(z), _) => t.props.size = Some(z),
-                (false, _, Some(r)) => t.props.size = t.props.size.map(|z| (z * r).clamp(1.0, 400.0)),
+                (true, Some(z), _) => t.props.font_size = Some(z),
+                (false, _, Some(r)) => t.props.font_size = t.props.font_size.map(|z| (z * r).clamp(1.0, 400.0)),
                 _ => {}
             }
         };
@@ -784,7 +784,7 @@ pub fn spec_of(c: &Chart) -> ChartSpec {
                     _ => None,
                 },
                 kind: s.kind.as_ref().filter(|k| plot == PlotKind::Combo && **k != c.kind).cloned(),
-                line_width: s.line.width,
+                line_width: s.stroke.width,
                 // A line chart without markers is its type, not a series' choice.
                 marker: s.marker.clone().filter(|m| !(m == "none" && matches!(main, PlotKind::Line | PlotKind::StackedLine))),
                 smooth: s.smooth,
@@ -908,7 +908,7 @@ pub fn apply_spec(c: &mut Chart, before: &ChartSpec, spec: &ChartSpec) -> Result
     for (i, (want, out)) in spec.series.iter().zip(c.series.iter_mut()).enumerate() {
         let was = before.series.get(i);
         if was.map(|b| b.line_width) != Some(want.line_width) {
-            out.line.width = want.line_width;
+            out.stroke.width = want.line_width;
         }
         if was.map(|b| &b.marker) != Some(&want.marker) {
             out.marker.clone_from(&want.marker);
@@ -1625,7 +1625,8 @@ fn format_digits(v: f64, code: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kition_office_core::model::{Color, Rgb};
+    use kition_office_core::model::Color;
+    use kition_slide_color::Rgb;
 
     #[test]
     fn nice_scale_covers() {

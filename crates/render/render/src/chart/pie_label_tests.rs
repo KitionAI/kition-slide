@@ -19,26 +19,26 @@ fn inside_end_label_frames_stay_inside_the_pie_when_text_rotates() {
             inner: true,
             x: Some(280.0 / 960.0),
             y: Some(70.0 / 540.0),
-            w: Some(400.0 / 960.0),
-            h: Some(400.0 / 540.0),
+            width: Some(400.0 / 960.0),
+            height: Some(400.0 / 540.0),
             x_edge: true,
             y_edge: true,
         });
         let series = &mut chart.series[0];
         series.values = NumberData::Values(vec![Some(1.0); 2]);
         series.fill = Some(Fill::solid(Color::from(Rgba::rgb(0, 200, 220))));
-        series.line = Line::none();
+        series.stroke = Line::none();
         let mut text = ChartText { rotation: Some(rotation), ..Default::default() };
-        text.props.font = Some("Inter".into());
-        text.props.size = Some(18.0);
+        text.props.font_family = Some("Inter".into());
+        text.props.font_size = Some(18.0);
         text.set_color(Some(Color::from(Rgba::BLACK)));
         series.labels = Some(DataLabels {
-            position: Some(LabelPos::InEnd),
+            position: Some(LabelPos::InsideEnd),
             format: LabelFormat {
                 category: true,
                 text,
                 fill: Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0)))),
-                line: Line::none(),
+                stroke: Line::none(),
                 ..Default::default()
             },
             ..Default::default()

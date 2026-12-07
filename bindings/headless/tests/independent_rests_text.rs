@@ -30,12 +30,12 @@ impl Fixture {
         doc.execute("slide.new", json!({"layout": "blank"})).unwrap();
         doc.execute("slide.go", json!({"index": 0})).unwrap();
         let number = |value: Value| value["id"].as_u64().unwrap() as u32;
-        let filler = number(doc.execute("shape.insert", json!({"preset": "rect", "rect": [20, 20, 40, 40]})).unwrap());
-        let plain = number(doc.execute("shape.insert", json!({"preset": "rect", "rect": [100, 20, 200, 80]})).unwrap());
-        let a = number(doc.execute("shape.insert", json!({"preset": "rect", "rect": [100, 200, 120, 60]})).unwrap());
-        let b = number(doc.execute("shape.insert", json!({"preset": "rect", "rect": [260, 200, 120, 60]})).unwrap());
+        let filler = number(doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 20, "y": 20, "width": 40, "height": 40}})).unwrap());
+        let plain = number(doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 100, "y": 20, "width": 200, "height": 80}})).unwrap());
+        let a = number(doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 100, "y": 200, "width": 120, "height": 60}})).unwrap());
+        let b = number(doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 260, "y": 200, "width": 120, "height": 60}})).unwrap());
         doc.execute("arrange.group", json!({"ids": [a, b]})).unwrap();
-        let grid = number(doc.execute("table.insert", json!({"rows": 2, "cols": 2, "rect": [500, 300, 200, 80]})).unwrap());
+        let grid = number(doc.execute("table.insert", json!({"rows": 2, "cols": 2, "frame": {"x": 500, "y": 300, "width": 200, "height": 80}})).unwrap());
         let workspace = tempfile::tempdir().unwrap();
         let path = workspace.path().join(FILE);
         std::fs::write(&path, doc.save(Some(FILE)).unwrap()).unwrap();

@@ -57,7 +57,7 @@ const SAMPLES = 30
 const list = [
   // One redraw per pointer move, and no more questions to the engine than the move needs.
   ['drag-redraws', async (e) => {
-    const [rect] = await fresh(e, [{ preset: 'rect', rect: [200, 150, 200, 120] }])
+    const [rect] = await fresh(e, [{ preset: 'rect', frame: { x: 200, y: 150, width: 200, height: 120 } }])
     const from = await e.toScreen(300, 210)
     await e.page.mouse.move(from.x, from.y)
     await e.page.mouse.down()
@@ -82,7 +82,7 @@ const list = [
   }],
   // Selecting is drawn over the slide; the slide's pixels are not drawn again.
   ['click-no-raster', async (e) => {
-    await fresh(e, [{ preset: 'rect', rect: [200, 150, 200, 120] }, { preset: 'ellipse', rect: [500, 150, 160, 160] }])
+    await fresh(e, [{ preset: 'rect', frame: { x: 200, y: 150, width: 200, height: 120 } }, { preset: 'ellipse', frame: { x: 500, y: 150, width: 160, height: 160 } }])
     const mark = await e.work()
     await e.click(300, 210)
     await e.until(async () => (await e.state()).selected === 1)
@@ -99,7 +99,7 @@ const list = [
   }],
   // A hover only moves the pointer's shape: no pixel of the slide, no query.
   ['hover-no-raster', async (e) => {
-    const [rect] = await fresh(e, [{ preset: 'rect', rect: [200, 150, 200, 120] }])
+    const [rect] = await fresh(e, [{ preset: 'rect', frame: { x: 200, y: 150, width: 200, height: 120 } }])
     assert(rect != null)
     const from = await e.toScreen(150, 100)
     await e.page.mouse.move(from.x, from.y)
@@ -118,7 +118,7 @@ const list = [
   }],
   // A typed character draws one thumbnail again and only the text box's part of the slide.
   ['typing-one-thumbnail', async (e) => {
-    const [box] = await fresh(e, [{ textBox: true, rect: [100, 300, 300, 60], text: 'Hello' }])
+    const [box] = await fresh(e, [{ textBox: true, frame: { x: 100, y: 300, width: 300, height: 60 }, text: 'Hello' }])
     assert(box != null, 'a text box to type in')
     await e.click(130, 320)
     await e.until(async () => (await e.state()).editing)
@@ -148,8 +148,8 @@ const list = [
   // The slide shown after a drag and its release is the one a full redraw shows.
   ['release-matches-full', async (e) => {
     await fresh(e, [
-      { preset: 'rect', rect: [200, 150, 200, 120], text: 'Moved' },
-      { preset: 'ellipse', rect: [330, 200, 160, 160] },
+      { preset: 'rect', frame: { x: 200, y: 150, width: 200, height: 120 }, text: 'Moved' },
+      { preset: 'ellipse', frame: { x: 330, y: 200, width: 160, height: 160 } },
     ])
     const from = await e.toScreen(300, 160)
     await e.page.mouse.move(from.x, from.y)

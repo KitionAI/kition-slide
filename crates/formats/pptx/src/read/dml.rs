@@ -7,7 +7,7 @@ use kition_slide_model::style::{
     PictureFill, PictureMode, Reflection, Shadow,
 };
 use kition_slide_model::text::{
-    Action, Align, Anchor, Autofit, Bullet, Caps, Hyperlink, LevelStyle, ListStyle, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, Strike,
+    Action, Align, VerticalAlign, Autofit, Bullet, Caps, Hyperlink, LevelStyle, ListStyle, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, Strikethrough,
     TabAlign, TabStop, TextBody, TextDirection, Underline, Warp,
 };
 
@@ -43,12 +43,12 @@ fn rgb_attr(c: &El, name: &str) -> Option<Rgb> {
 pub fn color_el(c: &El) -> Option<Color> {
     let base = match c.local() {
         "srgbClr" => ColorBase::Rgb(rgb_attr(c, "val").unwrap_or(Rgb(0, 0, 0))),
-        "schemeClr" => ColorBase::Theme(c.attr("val").and_then(SchemeSlot::parse).unwrap_or(SchemeSlot::Tx1)),
+        "schemeClr" => ColorBase::Theme(c.attr("val").and_then(kition_office_core::drawingml::scheme_slot_from_ooxml).unwrap_or(SchemeSlot::Text1)),
         "sysClr" => ColorBase::System {
             name: c.attr("val").unwrap_or("windowText").to_string(),
             last: rgb_attr(c, "lastClr").unwrap_or(if c.attr("val") == Some("window") { Rgb(255, 255, 255) } else { Rgb(0, 0, 0) }),
         },
-        "prstClr" => ColorBase::Preset(c.attr("val").unwrap_or("black").to_string()),
+        "prstClr" => ColorBase::Preset(kition_office_core::drawingml::preset_color_from_ooxml(c.attr("val").unwrap_or("black"))),
         "scrgbClr" => {
             let f = |n: &str| lin_to_srgb(c.f64(n).unwrap_or(0.0) / 100_000.0);
             ColorBase::Rgb(Rgba::from_f64(f("r"), f("g"), f("b"), 1.0).to_rgb())
@@ -161,7 +161,7 @@ pub(crate) fn blip_fill_with_media(bf: &El, media: kition_slide_model::MediaId) 
     if let Some(b) = blip {
         pf.adjust = blip_adjust(b);
         for e in b.elements().filter(|e| e.local() == "alphaModFix") {
-            pf.adjust.alpha = pct(e, "amt").unwrap_or(1.0).clamp(0.0, 1.0);
+            pf.adjust.opacity = pct(e, "amt").unwrap_or(1.0).clamp(0.0, 1.0);
         }
     }
     if let Some(r) = bf.child("srcRect") {
@@ -175,7 +175,7 @@ pub(crate) fn blip_fill_with_media(bf: &El, media: kition_slide_model::MediaId) 
             sx: pct(t, "sx").unwrap_or(1.0),
             sy: pct(t, "sy").unwrap_or(1.0),
             flip: kition_slide_model::style::tile_flip(t.attr("flip").unwrap_or("none")),
-            align: t.attr("algn").and_then(kition_slide_model::style::rect_align).unwrap_or(kition_slide_model::style::RectAlign::Tl),
+            align: t.attr("algn").and_then(kition_slide_model::style::rect_align).unwrap_or(kition_slide_model::style::RectAlign::TopLeft),
         };
     } else {
         let r = bf.path(&["stretch", "fillRect"]);
@@ -250,7 +250,7 @@ pub fn line(imp: &mut Imp, part: &Part, ln: &El) -> Line {
     l.fill = fill_of(imp, part, ln);
     for e in ln.elements() {
         match e.local() {
-            "prstDash" => l.dash = Some(Dash::Preset(DashPreset::parse(e.attr("val").unwrap_or("solid")).unwrap_or(DashPreset::Solid))),
+            "prstDash" => l.dash = Some(Dash::Preset(DashPreset::from_ooxml(e.attr("val").unwrap_or("solid")).unwrap_or(DashPreset::Solid))),
             "custDash" => {
                 let pattern = e.children_named("ds").take(64).map(|d| [pct(d, "d").unwrap_or(1.0), pct(d, "sp").unwrap_or(1.0)]).collect();
                 l.dash = Some(Dash::Custom(pattern));
@@ -273,8 +273,8 @@ fn line_end(e: &El) -> Option<LineEnd> {
     use kition_slide_model::style::{LineEndKind, line_end_kind, line_end_size};
     Some(LineEnd {
         kind: line_end_kind(e.attr("type").unwrap_or("none")).unwrap_or(LineEndKind::None),
-        w: line_end_size(e.attr("w").unwrap_or("med")),
-        len: line_end_size(e.attr("len").unwrap_or("med")),
+        width: line_end_size(e.attr("w").unwrap_or("med")),
+        length: line_end_size(e.attr("len").unwrap_or("med")),
     })
 }
 
@@ -292,7 +292,7 @@ fn shadow(e: &El, inner: bool) -> Shadow {
         align: match e.attr("algn") {
             Some(a) => rect_align(a),
             None if inner => None,
-            None => Some(RectAlign::B),
+            None => Some(RectAlign::Bottom),
         },
         rotate_with_shape: e.bool("rotWithShape").unwrap_or(true),
     }
@@ -306,7 +306,7 @@ pub fn effects(el: &El) -> Effects {
             "outerShdw" => fx.shadow = Some(shadow(e, false)),
             "prstShdw" => {
                 let mut s = shadow(e, false);
-                s.align = Some(kition_slide_model::style::RectAlign::B);
+                s.align = Some(kition_slide_model::style::RectAlign::Bottom);
                 fx.shadow = Some(s);
             }
             "innerShdw" => fx.inner_shadow = Some(shadow(e, true)),
@@ -326,7 +326,7 @@ pub fn effects(el: &El) -> Effects {
                     fade_angle: ang(e, "fadeDir").unwrap_or(90.0),
                     kx: ang(e, "kx").unwrap_or(0.0),
                     ky: ang(e, "ky").unwrap_or(0.0),
-                    align: e.attr("algn").and_then(kition_slide_model::style::rect_align).unwrap_or(kition_slide_model::style::RectAlign::B),
+                    align: e.attr("algn").and_then(kition_slide_model::style::rect_align).unwrap_or(kition_slide_model::style::RectAlign::Bottom),
                     rotate_with_shape: e.bool("rotWithShape").unwrap_or(true),
                 })
             }
@@ -342,9 +342,9 @@ pub fn xfrm(x: &El) -> (Xfrm, Option<Xfrm>) {
     let ext = x.child("ext");
     let g = |e: Option<&El>, n: &str| e.and_then(|e| pt(e, n)).unwrap_or(0.0);
     let mut xf = Xfrm::new(g(off, "x"), g(off, "y"), g(ext, "cx").max(0.0), g(ext, "cy").max(0.0));
-    xf.rot = ang(x, "rot").unwrap_or(0.0);
-    if !xf.rot.is_finite() {
-        xf.rot = 0.0;
+    xf.rotation = ang(x, "rot").unwrap_or(0.0);
+    if !xf.rotation.is_finite() {
+        xf.rotation = 0.0;
     }
     xf.flip_h = x.bool("flipH").unwrap_or(false);
     xf.flip_v = x.bool("flipV").unwrap_or(false);
@@ -359,13 +359,13 @@ pub fn xfrm(x: &El) -> (Xfrm, Option<Xfrm>) {
 // Text
 
 /// `bodyPr/@anchor`.
-pub(crate) fn anchor(s: &str) -> Option<Anchor> {
+pub(crate) fn anchor(s: &str) -> Option<VerticalAlign> {
     Some(match s {
-        "t" => Anchor::Top,
-        "ctr" => Anchor::Middle,
-        "b" => Anchor::Bottom,
-        "just" => Anchor::Justified,
-        "dist" => Anchor::Distributed,
+        "t" => VerticalAlign::Top,
+        "ctr" => VerticalAlign::Center,
+        "b" => VerticalAlign::Bottom,
+        "just" => VerticalAlign::Justified,
+        "dist" => VerticalAlign::Distributed,
         _ => return None,
     })
 }
@@ -378,7 +378,7 @@ pub(crate) fn direction(s: &str) -> Option<TextDirection> {
         "vert270" => TextDirection::Vertical270,
         "wordArtVert" => TextDirection::Stacked,
         "wordArtVertRtl" => TextDirection::StackedRtl,
-        "eaVert" => TextDirection::EaVertical,
+        "eaVert" => TextDirection::EastAsianVertical,
         "mongolianVert" => TextDirection::MongolianVertical,
         _ => return None,
     })
@@ -391,7 +391,7 @@ fn align(s: &str) -> Option<Align> {
         "ctr" => Align::Center,
         "r" => Align::Right,
         "just" | "thaiDist" => Align::Justify,
-        "justLow" => Align::JustLow,
+        "justLow" => Align::JustifyLow,
         "dist" => Align::Distributed,
         _ => return None,
     })
@@ -412,8 +412,8 @@ fn tab_align(s: &str) -> TabAlign {
 pub fn body_pr(part: &Part, b: &El) -> TextBody {
     let mut p = TextBody {
         insets: [pt(b, "lIns"), pt(b, "tIns"), pt(b, "rIns"), pt(b, "bIns")],
-        anchor: b.attr("anchor").and_then(anchor),
-        anchor_center: b.bool("anchorCtr"),
+        vertical_align: b.attr("anchor").and_then(anchor),
+        horizontal_center: b.bool("anchorCtr"),
         wrap: b.attr("wrap").map(|w| w != "none"),
         direction: b.attr("vert").and_then(direction),
         rotation: ang(b, "rot"),
@@ -431,7 +431,7 @@ pub fn body_pr(part: &Part, b: &El) -> TextBody {
             "normAutofit" => {
                 p.autofit = Some(Autofit::Shrink {
                     font_scale: pct(e, "fontScale").unwrap_or(1.0).clamp(0.01, 1.0),
-                    line_reduction: pct(e, "lnSpcReduction").unwrap_or(0.0).clamp(0.0, 1.0),
+                    line_spacing_reduction: pct(e, "lnSpcReduction").unwrap_or(0.0).clamp(0.0, 1.0),
                 })
             }
             "spAutoFit" => p.autofit = Some(Autofit::Resize),
@@ -476,7 +476,7 @@ pub fn ppr(imp: &mut Imp, part: &Part, p: &El) -> (Option<u8>, ParaProps, Option
         margin_right: pt(p, "marR"),
         indent: pt(p, "indent"),
         rtl: p.bool("rtl"),
-        font_align: p.attr("fontAlgn").map(String::from),
+        font_align: p.attr("fontAlgn").and_then(kition_slide_model::text::FontAlign::from_ooxml),
         east_asian_line_break: p.bool("eaLnBrk"),
         latin_line_break: p.bool("latinLnBrk"),
         hanging_punct: p.bool("hangingPunct"),
@@ -505,7 +505,7 @@ pub fn ppr(imp: &mut Imp, part: &Part, p: &El) -> (Option<u8>, ParaProps, Option
             }
             "buFont" => {
                 imp.note_face("buFont", e);
-                pp.bullet_font = e.attr("typeface").map(String::from);
+                pp.bullet_font_family = e.attr("typeface").map(String::from);
             }
             "buClr" => pp.bullet_color = color(e),
             "buSzPct" => pp.bullet_size = pct(e, "val").map(|v| v.clamp(0.25, 4.0)),
@@ -569,14 +569,14 @@ pub fn hyperlink(imp: &Imp, part: &Part, h: &El) -> Option<Hyperlink> {
 pub fn rpr(imp: &mut Imp, part: &Part, r: &El) -> RunProps {
     let mut p = RunProps {
         lang: r.attr("lang").map(String::from),
-        size: r.f64("sz").map(|s| (s / 100.0).clamp(1.0, 4000.0)),
+        font_size: r.f64("sz").map(|s| (s / 100.0).clamp(1.0, 4000.0)),
         bold: r.bool("b"),
         italic: r.bool("i"),
-        underline: r.attr("u").and_then(Underline::parse),
-        strike: r.attr("strike").map(|s| match s {
-            "sngStrike" => Strike::Single,
-            "dblStrike" => Strike::Double,
-            _ => Strike::None,
+        underline: r.attr("u").and_then(Underline::from_ooxml),
+        strikethrough: r.attr("strike").map(|s| match s {
+            "sngStrike" => Strikethrough::Single,
+            "dblStrike" => Strikethrough::Double,
+            _ => Strikethrough::None,
         }),
         baseline: pct(r, "baseline").map(|b| b.clamp(-10.0, 10.0)),
         caps: r.attr("cap").map(|c| match c {
@@ -594,7 +594,7 @@ pub fn rpr(imp: &mut Imp, part: &Part, r: &El) -> RunProps {
     };
     for e in r.elements() {
         match e.local() {
-            "ln" => p.outline = Some(line(imp, part, e)),
+            "ln" => p.stroke = Some(line(imp, part, e)),
             n if FILL_NAMES.contains(&n) => p.fill = fill_el(imp, part, e),
             "effectLst" => p.effects = Some(effects(e)),
             "highlight" => p.highlight = color(e),
@@ -603,10 +603,10 @@ pub fn rpr(imp: &mut Imp, part: &Part, r: &El) -> RunProps {
                 imp.note_face(e.local(), e);
                 let f = e.attr("typeface").filter(|t| !t.is_empty()).map(String::from);
                 match e.local() {
-                    "latin" => p.font = f,
-                    "ea" => p.font_ea = f,
-                    "cs" => p.font_cs = f,
-                    _ => p.font_sym = f,
+                    "latin" => p.font_family = f,
+                    "ea" => p.font_family_east_asian = f,
+                    "cs" => p.font_family_complex_script = f,
+                    _ => p.font_family_symbol = f,
                 }
             }
             "hlinkClick" => p.link = hyperlink(imp, part, e),
@@ -950,11 +950,11 @@ mod tests {
         let part = Part { name: "body.xml".into(), rels: Default::default(), ns: d.ns_decls() };
         let b = body_pr(&part, &d.root);
         assert_eq!(b.insets[0], Some(7.2));
-        assert_eq!(b.anchor, Some(Anchor::Middle));
+        assert_eq!(b.anchor, Some(VerticalAlign::Center));
         assert_eq!(b.wrap, Some(false));
         assert_eq!(b.direction, Some(TextDirection::Vertical270));
         assert_eq!(b.columns, Some(2));
-        assert_eq!(b.autofit, Some(Autofit::Shrink { font_scale: 0.625, line_reduction: 0.2 }));
+        assert_eq!(b.autofit, Some(Autofit::Shrink { font_scale: 0.625, line_spacing_reduction: 0.2 }));
         // Generic bodies (including table cells) do not acquire shape layout state.
         assert_eq!(crate::autofit_ext::saved(&d.root), None);
     }

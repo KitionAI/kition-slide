@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 fn metrics(mut props: RunProps) -> RunProps {
     props.link = None;
     props.fill = None;
-    props.outline = None;
+    props.stroke = None;
     props.highlight = None;
     // Of the effects, only a reflection enters the receipt, as before effects were one list.
     props.effects = props
@@ -19,7 +19,7 @@ fn metrics(mut props: RunProps) -> RunProps {
         .map(|reflection| kition_slide_model::style::Effects { reflection: Some(reflection), ..Default::default() });
     props.underline = None;
     props.underline_color = None;
-    props.strike = None;
+    props.strikethrough = None;
     props.no_proof = None;
     props.alt_lang = None;
     props.dirty = None;
@@ -51,7 +51,7 @@ pub fn autofit_input(ctx: &Ctx, shape: &Shape, body: &TextBody, rect: Rect) -> S
 /// orientation; unrelated text receipts remain byte-for-byte compatible.
 pub fn autofit_input_with_transform(ctx: &Ctx, shape: &Shape, body: &TextBody, rect: Rect, transform: Affine) -> String {
     let mut bp = resolve::body(ctx, shape);
-    let orientation = (bp.direction == Some(TextDirection::EaVertical)).then(|| super::upright_east_asian(ctx, shape, &bp, transform));
+    let orientation = (bp.direction == Some(TextDirection::EastAsianVertical)).then(|| super::upright_east_asian(ctx, shape, &bp, transform));
     bp.autofit = None;
     // Kept 3-D properties affect painting, not the flat text layout measured here.
     bp.raw_scene3d = None;
@@ -77,7 +77,7 @@ pub fn autofit_input_with_transform(ctx: &Ctx, shape: &Shape, body: &TextBody, r
         .collect();
     let mut value = serde_json::json!({
         "version": 1,
-        "rect": [coordinate(rect.x0), coordinate(rect.y0), coordinate(rect.x1), coordinate(rect.y1)],
+        "frame": {"x": coordinate(rect.x0), "y": coordinate(rect.y0), "width": coordinate(rect.x1), "height": coordinate(rect.y1)},
         "body": bp,
         "paragraphs": paragraphs,
         "fonts": [ &ctx.master.theme.fonts.major, &ctx.master.theme.fonts.minor ],

@@ -87,7 +87,7 @@ fn extra_guides(name: &str) -> &'static [(&'static str, i64)] {
 
 /// A shape's size in EMU as custom geometry guides see it (the import's default without a box).
 fn guide_size(xfrm: Option<&Xfrm>) -> (f64, f64) {
-    xfrm.map(|x| (kition_slide_geom::pt_to_emu(x.w) as f64, kition_slide_geom::pt_to_emu(x.h) as f64)).unwrap_or((21600.0, 21600.0))
+    xfrm.map(|x| (kition_slide_geom::pt_to_emu(x.width) as f64, kition_slide_geom::pt_to_emu(x.height) as f64)).unwrap_or((21600.0, 21600.0))
 }
 
 pub fn geometry(w: &mut W, g: &Geom, size: (f64, f64)) {
@@ -484,9 +484,9 @@ fn sp(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, math: bool) {
     if let Some(tb) = &s.text {
         // A shape's own text with no anchor shows middle-anchored in Kition (`resolve::body`); a
         // file without the attribute means top (the schema default), so write it out.
-        if s.ph.is_none() && !s.text_box && tb.anchor.is_none() {
+        if s.ph.is_none() && !s.text_box && tb.vertical_align.is_none() {
             let mut centred = tb.clone();
-            centred.anchor = Some(kition_slide_model::text::Anchor::Middle);
+            centred.vertical_align = Some(kition_slide_model::text::VerticalAlign::Center);
             dml::text_body(w, x, o, "p:txBody", &centred, math, s.autofit_saved);
         } else {
             dml::text_body(w, x, o, "p:txBody", tb, math, s.autofit_saved);
@@ -506,7 +506,7 @@ fn frame_open(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape) {
     w.close("p:nvGraphicFramePr");
     let xf = s.xfrm.unwrap_or_default();
     let mut xf0 = xf;
-    xf0.rot = 0.0;
+    xf0.rotation = 0.0;
     xf0.flip_h = false;
     xf0.flip_v = false;
     dml::xfrm(w, "p:xfrm", &xf0, None);
@@ -562,8 +562,8 @@ fn table(w: &mut W, x: &mut Exp, o: &mut Out, t: &Table) {
             }
             a = a.o("vert", c.vertical.map(dml::direction_xml)).o(
                 "anchor",
-                c.anchor.map(|a| match a {
-                    kition_slide_model::text::Anchor::Justified | kition_slide_model::text::Anchor::Distributed => "t",
+                c.vertical_align.map(|a| match a {
+                    kition_slide_model::text::VerticalAlign::Justified | kition_slide_model::text::VerticalAlign::Distributed => "t",
                     other => dml::anchor_xml(other),
                 }),
             );
@@ -770,8 +770,8 @@ pub(crate) fn place(root: &mut crate::xml::El, xf: &Xfrm) {
                 c.set_attr("y", &emu(xf.y).to_string());
             }
             "ext" => {
-                c.set_attr("cx", &emu_pos(xf.w).to_string());
-                c.set_attr("cy", &emu_pos(xf.h).to_string());
+                c.set_attr("cx", &emu_pos(xf.width).to_string());
+                c.set_attr("cy", &emu_pos(xf.height).to_string());
             }
             _ => {}
         }

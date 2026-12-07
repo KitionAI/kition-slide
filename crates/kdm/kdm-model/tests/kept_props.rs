@@ -29,11 +29,11 @@ fn rich() -> SlideFile {
     p.pres_props = Some(r#"<p:presentationPr xmlns:p="urn:p"><p:prnPr frameSlides="1"/></p:presentationPr>"#.into());
     p.view_props = Some(r#"<p:viewPr xmlns:p="urn:p" lastView="sldSorterView"/>"#.into());
     let mut handout = Master { name: "Handout Master".into(), hf: Some(HF.into()), ..Default::default() };
-    handout.theme.system_colors = vec![SystemColor { slot: SchemeSlot::Dk1, name: "windowText".into(), last: Rgb(0, 0, 0) }];
+    handout.theme.system_colors = vec![SystemColor { slot: SchemeSlot::Dark1, name: "windowText".into(), last: Rgb(0, 0, 0) }];
     p.handout_master = Some(Arc::new(handout));
     let style = p.add_media("style1.xml", "application/vnd.ms-office.chartstyle+xml", b"<cs:chartStyle/>".to_vec());
     let m = Arc::make_mut(&mut p.masters[0]);
-    m.theme.system_colors = vec![SystemColor { slot: SchemeSlot::Lt1, name: "window".into(), last: Rgb(255, 255, 255) }];
+    m.theme.system_colors = vec![SystemColor { slot: SchemeSlot::Light1, name: "window".into(), last: Rgb(255, 255, 255) }];
     m.hf = Some(HF.into());
     m.layouts[0].hf = Some(HF.into());
     let s = Arc::make_mut(&mut p.slides[0]);

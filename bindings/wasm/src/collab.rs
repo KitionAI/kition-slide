@@ -426,7 +426,7 @@ mod tests {
 
     fn fixture() -> Vec<u8> {
         let mut doc = SlideDocument::create("Slide.kslide", 960, 540).unwrap();
-        doc.execute("shape.insert", json!({ "preset": "rect", "rect": [100, 100, 80, 80] })).unwrap();
+        doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 80, "height": 80} })).unwrap();
         doc.save(None).unwrap()
     }
 
@@ -434,14 +434,14 @@ mod tests {
     /// is its replica since S2, owner 2026-12-03).
     fn plain_fixture() -> Vec<u8> {
         let mut doc = SlideDocument::create("Slide.pptx", 960, 540).unwrap();
-        doc.execute("shape.insert", json!({ "preset": "rect", "rect": [100, 100, 80, 80] })).unwrap();
+        doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 80, "height": 80} })).unwrap();
         let mut file = kition_slide_engine::cmd::file::open_slide_file("Slide.pptx", &doc.save(Some("Slide.pptx")).unwrap()).unwrap();
         file.doc_id = None;
         kition_slide_engine::cmd::file::save_bytes(&file, "pptx").unwrap()
     }
 
     fn extra_edit(doc: &mut SlideDocument) {
-        doc.execute("shape.insert", json!({ "preset": "ellipse", "rect": [200, 200, 60, 60] })).unwrap();
+        doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 200, "y": 200, "width": 60, "height": 60} })).unwrap();
         doc.execute("shape.fill", json!({ "color": "#0000ff" })).unwrap();
     }
 
@@ -477,7 +477,7 @@ mod tests {
     fn undo_redo_report_done_and_damage() {
         let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
         assert!(!doc.can_undo());
-        doc.execute("shape.insert", json!({ "preset": "ellipse", "rect": [10, 10, 20, 20] })).unwrap();
+        doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 10, "y": 10, "width": 20, "height": 20} })).unwrap();
         assert!(doc.can_undo());
         let (done, damage) = doc.undo().unwrap();
         assert!(done);
@@ -497,7 +497,7 @@ mod tests {
     fn execute_as_records_the_given_origin() {
         let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
         let origin = Origin::person("user:agent-1");
-        doc.execute_as("shape.insert", json!({ "preset": "ellipse", "rect": [10, 10, 20, 20] }), &origin).unwrap();
+        doc.execute_as("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 10, "y": 10, "width": 20, "height": 20} }), &origin).unwrap();
         assert!(doc.can_undo());
     }
 
@@ -606,7 +606,7 @@ mod tests {
         let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
         let base = doc.version().unwrap();
         let mut draft = SlideDocument::open_with_replica("Slide.kslide", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
-        draft.execute("shape.insert", json!({ "preset": "star5", "rect": [300, 300, 50, 50] })).unwrap();
+        draft.execute("shape.insert", json!({ "preset": "star5", "frame": {"x": 300, "y": 300, "width": 50, "height": 50} })).unwrap();
         let changes = draft.export_changes(&base).unwrap();
         doc.execute("slide.rename", json!({ "name": "Meanwhile", "index": 0 })).unwrap();
         let before = shape_count(&mut doc);
@@ -645,12 +645,12 @@ mod tests {
     #[test]
     fn a_drafts_preview_is_what_merging_it_gives_its_repair_included() {
         let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
-        let shape = doc.execute("shape.insert", json!({ "preset": "ellipse", "rect": [300, 300, 60, 60] })).unwrap()["id"].clone();
+        let shape = doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 300, "y": 300, "width": 60, "height": 60} })).unwrap()["id"].clone();
         let base = doc.version().unwrap();
         let mut draft = SlideDocument::open_with_replica("Slide.kslide", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
         draft.execute("animation.add", json!({ "ids": [shape.clone()], "effect": "fade" })).unwrap();
         // Something the repair keeps, so the merge is an undo step of its own.
-        draft.execute("shape.insert", json!({ "preset": "star5", "rect": [500, 300, 50, 50] })).unwrap();
+        draft.execute("shape.insert", json!({ "preset": "star5", "frame": {"x": 500, "y": 300, "width": 50, "height": 50} })).unwrap();
         let changes = draft.export_changes(&base).unwrap();
         doc.execute("shape.delete", json!({ "ids": [shape] })).unwrap();
         let before = doc.replicated_state().unwrap();
@@ -688,7 +688,7 @@ mod tests {
     fn a_draft_its_repair_takes_back_entirely_merges_as_no_step() {
         use kition_kit::kdm::UndoScope;
         let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
-        let shape = doc.execute("shape.insert", json!({ "preset": "ellipse", "rect": [300, 300, 60, 60] })).unwrap()["id"].clone();
+        let shape = doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 300, "y": 300, "width": 60, "height": 60} })).unwrap()["id"].clone();
         let base = doc.version().unwrap();
         let mut draft = SlideDocument::open_with_replica("Slide.kslide", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
         draft.execute("animation.add", json!({ "ids": [shape.clone()], "effect": "fade" })).unwrap();
@@ -836,9 +836,9 @@ mod tests {
         let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
         let base = doc.version().unwrap();
         let mut draft = SlideDocument::open_with_replica("Slide.kslide", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
-        draft.execute("shape.insert", json!({ "preset": "star5", "rect": [300, 300, 50, 50] })).unwrap();
+        draft.execute("shape.insert", json!({ "preset": "star5", "frame": {"x": 300, "y": 300, "width": 50, "height": 50} })).unwrap();
         let changes = draft.export_changes(&base).unwrap();
-        doc.execute("shape.insert", json!({ "preset": "ellipse", "rect": [20, 20, 40, 40] })).unwrap();
+        doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 20, "y": 20, "width": 40, "height": 40} })).unwrap();
         assert_eq!(last_lefts(&doc, 2), vec![100.0, 20.0]);
         let before = exact(&mut doc);
         let agent = Origin::agent("agent:drafter");
@@ -900,7 +900,7 @@ mod tests {
         let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
         for i in 0..30 {
             doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
-            doc.execute("shape.insert", json!({ "preset": "rect", "rect": [10 + i, 10, 50, 50] })).unwrap();
+            doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 10 + i, "y": 10, "width": 50, "height": 50} })).unwrap();
         }
         let state = doc.replicated_state().unwrap();
         let objects: Vec<String> = state["objects"].as_object().unwrap().keys().cloned().collect();
@@ -1010,7 +1010,7 @@ mod tests {
         let mut b = SlideDocument::open_with_replica("Slide.kslide", &bytes, &snapshot, &blobs).unwrap();
         assert_eq!(b.version().unwrap(), a.version().unwrap(), "b starts from a's own replica");
 
-        a.execute("shape.insert", json!({ "preset": "star5", "rect": [300, 300, 50, 50] })).unwrap();
+        a.execute("shape.insert", json!({ "preset": "star5", "frame": {"x": 300, "y": 300, "width": 50, "height": 50} })).unwrap();
 
         let since = b.version().unwrap();
         let changes = a.export_changes(&since).unwrap();
@@ -1032,7 +1032,7 @@ mod tests {
     fn a_remote_shape_edit_keeps_the_other_slides() {
         let mut a = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
         a.execute("slide.new", json!({ "layout": "blank" })).unwrap();
-        a.execute("shape.insert", json!({ "preset": "star5", "rect": [50, 50, 60, 60] })).unwrap();
+        a.execute("shape.insert", json!({ "preset": "star5", "frame": {"x": 50, "y": 50, "width": 60, "height": 60} })).unwrap();
         a.execute("slide.new", json!({ "layout": "blank" })).unwrap();
         let mut b = SlideDocument::open_with_replica("Slide.kslide", &[], &a.snapshot().unwrap(), &a.blobs().unwrap()).unwrap();
         let slides = |doc: &SlideDocument| doc.session.active().unwrap().doc.slides.clone();

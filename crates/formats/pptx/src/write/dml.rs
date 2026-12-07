@@ -6,7 +6,7 @@ use kition_slide_model::style::{
     pen_align_xml, rect_align_xml, tile_flip_xml,
 };
 use kition_slide_model::text::{
-    Action, Align, Anchor, Autofit, Bullet, Caps, Hyperlink, ListStyle, ParaProps, Paragraph, RunKind, RunProps, Spacing, Strike, TabAlign, TextBody,
+    Action, Align, VerticalAlign, Autofit, Bullet, Caps, Hyperlink, ListStyle, ParaProps, Paragraph, RunKind, RunProps, Spacing, Strikethrough, TabAlign, TextBody,
     TextDirection, Underline,
 };
 
@@ -42,14 +42,23 @@ fn hex(c: kition_slide_color::Rgb) -> String {
 pub fn color(w: &mut W, c: &Color) {
     let (tag, a) = match &c.base {
         ColorBase::Rgb(rgb) => ("a:srgbClr", A::new().a("val", hex(*rgb))),
-        ColorBase::Theme(slot) => ("a:schemeClr", A::new().a("val", slot.name())),
-        ColorBase::Preset(name) => ("a:prstClr", A::new().a("val", if name.is_empty() { "black" } else { name })),
+        ColorBase::Theme(slot) => ("a:schemeClr", A::new().a("val", kition_office_core::drawingml::scheme_slot_ooxml(*slot))),
+        ColorBase::Preset(name) => ("a:prstClr", A::new().a("val", if name.is_empty() { "black".to_string() } else { kition_office_core::drawingml::preset_color_ooxml(name) })),
         ColorBase::System { name, last } => {
             ("a:sysClr", A::new().a("val", if name.is_empty() { "windowText" } else { name }).a("lastClr", hex(*last)))
         }
         // The application's colour (a word processor's or a spreadsheet's automatic colour) is
         // window text in DrawingML.
-        ColorBase::Auto => ("a:sysClr", A::new().a("val", "windowText").a("lastClr", "000000")),
+        // So are a drawing's index and layer colours, which a slide never stores.
+        ColorBase::Auto | ColorBase::Index(_) | ColorBase::ByLayer | ColorBase::ByBlock => {
+            ("a:sysClr", A::new().a("val", "windowText").a("lastClr", "000000"))
+        }
+        // Print colours DrawingML has no element for are written as the sRGB colour they show.
+        ColorBase::Cmyk(_) | ColorBase::Lab(_) | ColorBase::Spot { .. } => {
+            let plain = Color { base: c.base.clone(), alpha: None, mods: Vec::new() };
+            let rgb = kition_slide_color::resolve(&plain, &kition_slide_color::ColorScheme::default(), None).to_rgb();
+            ("a:srgbClr", A::new().a("val", hex(rgb)))
+        }
     };
     if c.mods.is_empty() && c.alpha.is_none() {
         w.empty(tag, a);
@@ -138,7 +147,7 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
         });
     w.open(tag, A::new().a("rotWithShape", if pf.rotate_with_shape { "1" } else { "0" }));
     let adj = &pf.adjust;
-    let alpha = (adj.alpha != 1.0).then_some(adj.alpha);
+    let alpha = (adj.opacity != 1.0).then_some(adj.opacity);
     let has_kids = alpha.is_some()
         || adj.brightness != 0.0
         || adj.contrast != 0.0
@@ -236,7 +245,7 @@ pub fn line(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, l: &Line) {
         }
     }
     match &l.dash {
-        Some(Dash::Preset(name)) => w.val("a:prstDash", name.name()),
+        Some(Dash::Preset(name)) => w.val("a:prstDash", name.ooxml()),
         Some(Dash::Custom(pattern)) if !pattern.is_empty() => {
             w.open0("a:custDash");
             for [d, s] in pattern.iter().take(64) {
@@ -257,7 +266,7 @@ pub fn line(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, l: &Line) {
     }
     for (t, e) in [("a:headEnd", &l.head), ("a:tailEnd", &l.tail)] {
         if let Some(e) = e {
-            w.empty(t, A::new().a("type", line_end_kind_xml(e.kind)).a("w", line_end_size_xml(e.w)).a("len", line_end_size_xml(e.len)));
+            w.empty(t, A::new().a("type", line_end_kind_xml(e.kind)).a("w", line_end_size_xml(e.width)).a("len", line_end_size_xml(e.length)));
         }
     }
     w.close(tag);
@@ -328,14 +337,14 @@ pub fn effects(w: &mut W, fx: &Effects) {
 
 pub fn xfrm(w: &mut W, tag: &str, x: &Xfrm, child: Option<&Xfrm>) {
     let x = if x.is_finite() { *x } else { Xfrm::default() };
-    let rot = ang(x.rot);
+    let rot = ang(x.rotation);
     w.open(tag, A::new().o("rot", (rot != 0).then_some(rot)).t("flipH", x.flip_h).t("flipV", x.flip_v));
     w.empty("a:off", A::new().a("x", emu(x.x)).a("y", emu(x.y)));
-    w.empty("a:ext", A::new().a("cx", emu_pos(x.w)).a("cy", emu_pos(x.h)));
+    w.empty("a:ext", A::new().a("cx", emu_pos(x.width)).a("cy", emu_pos(x.height)));
     if let Some(c) = child {
         let c = if c.is_finite() { *c } else { Xfrm::default() };
         w.empty("a:chOff", A::new().a("x", emu(c.x)).a("y", emu(c.y)));
-        w.empty("a:chExt", A::new().a("cx", emu_pos(c.w)).a("cy", emu_pos(c.h)));
+        w.empty("a:chExt", A::new().a("cx", emu_pos(c.width)).a("cy", emu_pos(c.height)));
     }
     w.close(tag);
 }
@@ -387,13 +396,13 @@ pub fn hyperlink(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, h: &Hyperlink) 
 }
 
 /// `bodyPr/@anchor`.
-pub(crate) fn anchor_xml(a: Anchor) -> &'static str {
+pub(crate) fn anchor_xml(a: VerticalAlign) -> &'static str {
     match a {
-        Anchor::Top => "t",
-        Anchor::Middle => "ctr",
-        Anchor::Bottom => "b",
-        Anchor::Justified => "just",
-        Anchor::Distributed => "dist",
+        VerticalAlign::Top => "t",
+        VerticalAlign::Center => "ctr",
+        VerticalAlign::Bottom => "b",
+        VerticalAlign::Justified => "just",
+        VerticalAlign::Distributed => "dist",
     }
 }
 
@@ -405,7 +414,7 @@ pub(crate) fn direction_xml(d: TextDirection) -> &'static str {
         TextDirection::Vertical270 => "vert270",
         TextDirection::Stacked => "wordArtVert",
         TextDirection::StackedRtl => "wordArtVertRtl",
-        TextDirection::EaVertical => "eaVert",
+        TextDirection::EastAsianVertical => "eaVert",
         TextDirection::MongolianVertical => "mongolianVert",
     }
 }
@@ -417,7 +426,7 @@ pub(crate) fn align_xml(a: Align) -> &'static str {
         Align::Center => "ctr",
         Align::Right => "r",
         Align::Justify => "just",
-        Align::JustLow => "justLow",
+        Align::JustifyLow => "justLow",
         Align::Distributed => "dist",
     }
 }
@@ -436,8 +445,8 @@ pub fn body_pr(w: &mut W, b: &TextBody, saved: Option<bool>) {
         .o("numCol", b.columns.map(|c| c.clamp(1, 16)))
         .o("spcCol", b.column_spacing.map(|v| emu(v).max(0)))
         .b("rtlCol", b.rtl_columns)
-        .o("anchor", b.anchor.map(anchor_xml))
-        .b("anchorCtr", b.anchor_center)
+        .o("anchor", b.vertical_align.map(anchor_xml))
+        .b("anchorCtr", b.horizontal_center)
         .b("upright", b.upright)
         .b("compatLnSpc", b.compat_line_spacing);
     let warp = b.warp.as_ref().filter(|w| !w.preset.is_empty() && w.preset.chars().all(|c| c.is_ascii_alphanumeric()));
@@ -465,9 +474,9 @@ pub fn body_pr(w: &mut W, b: &TextBody, saved: Option<bool>) {
     match b.autofit {
         Some(Autofit::None) => w.empty0("a:noAutofit"),
         Some(Autofit::Resize) => w.empty0("a:spAutoFit"),
-        Some(Autofit::Shrink { font_scale, line_reduction }) => {
+        Some(Autofit::Shrink { font_scale, line_spacing_reduction }) => {
             let fs = pct(font_scale.clamp(0.01, 1.0));
-            let lr = pct(line_reduction.clamp(0.0, 1.0));
+            let lr = pct(line_spacing_reduction.clamp(0.0, 1.0));
             w.empty("a:normAutofit", A::new().o("fontScale", (fs != 100_000).then_some(fs)).o("lnSpcReduction", (lr != 0).then_some(lr)));
         }
         None => {}
@@ -514,12 +523,12 @@ pub fn ppr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, level: Option<u8>, p:
         .b("eaLnBrk", p.east_asian_line_break)
         .b("latinLnBrk", p.latin_line_break)
         .b("hangingPunct", p.hanging_punct)
-        .o("fontAlgn", p.font_align.as_deref().filter(|f| matches!(*f, "auto" | "t" | "ctr" | "base" | "b")));
+        .o("fontAlgn", p.font_align.map(kition_slide_model::text::FontAlign::ooxml));
     let has_kids = p.line_spacing.is_some()
         || p.space_before.is_some()
         || p.space_after.is_some()
         || p.bullet.is_some()
-        || p.bullet_font.is_some()
+        || p.bullet_font_family.is_some()
         || p.bullet_color.is_some()
         || p.bullet_size.is_some()
         || p.tabs.is_some()
@@ -546,7 +555,7 @@ pub fn ppr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, level: Option<u8>, p:
     if let Some(s) = p.bullet_size {
         w.val("a:buSzPct", pct(s.clamp(0.25, 4.0)));
     }
-    typeface(w, x, "a:buFont", &p.bullet_font);
+    typeface(w, x, "a:buFont", &p.bullet_font_family);
     match &p.bullet {
         Some(Bullet::None) => w.empty0("a:buNone"),
         Some(Bullet::Char { char }) => w.empty("a:buChar", A::new().a("char", if char.is_empty() { "•" } else { char })),
@@ -599,16 +608,16 @@ fn typeface(w: &mut W, x: &Exp, tag: &str, f: &Option<String>) {
 pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
     let a = A::new()
         .o("lang", r.lang.as_deref().filter(|l| !l.is_empty()))
-        .o("sz", r.size.map(|s| (s.clamp(1.0, 4000.0) * 100.0).round() as i64))
+        .o("sz", r.font_size.map(|s| (s.clamp(1.0, 4000.0) * 100.0).round() as i64))
         .b("b", r.bold)
         .b("i", r.italic)
-        .o("u", r.underline.map(Underline::name))
+        .o("u", r.underline.map(Underline::ooxml))
         .o(
             "strike",
-            r.strike.map(|s| match s {
-                Strike::None => "noStrike",
-                Strike::Single => "sngStrike",
-                Strike::Double => "dblStrike",
+            r.strikethrough.map(|s| match s {
+                Strikethrough::None => "noStrike",
+                Strikethrough::Single => "sngStrike",
+                Strikethrough::Double => "dblStrike",
             }),
         )
         .o("kern", r.kern.map(|k| (k.clamp(0.0, 4000.0) * 100.0).round() as i64))
@@ -626,22 +635,22 @@ pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
         .o("altLang", r.alt_lang.as_deref().filter(|l| !l.is_empty()))
         .b("dirty", r.dirty)
         .b("smtClean", r.smt_clean);
-    let has_kids = r.outline.is_some()
+    let has_kids = r.stroke.is_some()
         || r.fill.is_some()
         || r.effects.is_some()
         || r.highlight.is_some()
         || r.underline_color.is_some()
-        || r.font.is_some()
-        || r.font_ea.is_some()
-        || r.font_cs.is_some()
-        || r.font_sym.is_some()
+        || r.font_family.is_some()
+        || r.font_family_east_asian.is_some()
+        || r.font_family_complex_script.is_some()
+        || r.font_family_symbol.is_some()
         || r.link.is_some();
     if !has_kids {
         w.empty(tag, a);
         return;
     }
     w.open(tag, a);
-    if let Some(l) = &r.outline {
+    if let Some(l) = &r.stroke {
         line(w, x, o, "a:ln", l);
     }
     if let Some(f) = &r.fill {
@@ -663,10 +672,10 @@ pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
         solid(w, c);
         w.close("a:uFill");
     }
-    typeface(w, x, "a:latin", &r.font);
-    typeface(w, x, "a:ea", &r.font_ea);
-    typeface(w, x, "a:cs", &r.font_cs);
-    typeface(w, x, "a:sym", &r.font_sym);
+    typeface(w, x, "a:latin", &r.font_family);
+    typeface(w, x, "a:ea", &r.font_family_east_asian);
+    typeface(w, x, "a:cs", &r.font_family_complex_script);
+    typeface(w, x, "a:sym", &r.font_family_symbol);
     if let Some(h) = &r.link {
         hyperlink(w, x, o, "a:hlinkClick", h);
     }

@@ -25,8 +25,8 @@ fn layout(text: &str, g: Gradient) -> TextLayout {
     let mut body = TextBody::plain(text);
     for para in &mut body.paragraphs {
         for run in &mut para.runs {
-            run.props.font = Some("Ubuntu".into());
-            run.props.size = Some(64.0);
+            run.props.font_family = Some("Ubuntu".into());
+            run.props.font_size = Some(64.0);
             run.props.fill = Some(Fill::Gradient(g.clone()));
         }
     }

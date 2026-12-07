@@ -9,7 +9,7 @@ import { open, segments } from './harness.mjs'
 
 const NOTES = 'Speak to the second slide\nThen take questions'
 /** A rectangle on the second slide, in slide points. */
-const RECT = { preset: 'rect', rect: [100, 100, 400, 120], text: 'Hello world' }
+const RECT = { preset: 'rect', frame: { x: 100, y: 100, width: 400, height: 120 }, text: 'Hello world' }
 const ON_RECT = [300, 160]
 const EMPTY = [800, 460]
 

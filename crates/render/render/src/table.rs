@@ -4,7 +4,7 @@ use kition_slide_color::{Rgba, SchemeSlot};
 use kition_slide_model::resolve::Ctx;
 use kition_slide_model::style::{Color, Fill, Line};
 use kition_slide_model::table::{Cell, Table};
-use kition_slide_model::text::{Anchor, TextBody, TextDirection};
+use kition_slide_model::text::{VerticalAlign, TextBody, TextDirection};
 use kition_slide_model::{Shape, SlideFile};
 use kition_slide_text::Fields;
 use kurbo::{Affine, BezPath, Rect, Shape as _};
@@ -27,7 +27,7 @@ fn accent(ctx: &Ctx, style: &str) -> Rgba {
         "accent4" => SchemeSlot::Accent4,
         "accent5" => SchemeSlot::Accent5,
         "accent6" => SchemeSlot::Accent6,
-        "tx1" => SchemeSlot::Tx1,
+        "tx1" => SchemeSlot::Text1,
         _ => SchemeSlot::Accent1,
     };
     ctx.color(&Color::theme(slot), None)
@@ -47,9 +47,9 @@ pub fn look(ctx: &Ctx, t: &Table, r: usize, c: usize) -> CellLook {
     // The styles name the theme's light and dark colours directly (`lt1`, `dk1`), not the text
     // and background through the master's colour map: on a dark theme the body text of a medium
     // style stays dark on its light tints.
-    let white = ctx.color(&Color::theme(SchemeSlot::Lt1), None);
-    let dk1 = ctx.color(&Color::theme(SchemeSlot::Dk1), None);
-    let dark_text = ctx.color(&Color::theme(SchemeSlot::Tx1), None);
+    let white = ctx.color(&Color::theme(SchemeSlot::Light1), None);
+    let dk1 = ctx.color(&Color::theme(SchemeSlot::Dark1), None);
+    let dark_text = ctx.color(&Color::theme(SchemeSlot::Text1), None);
     match kind {
         "none" => CellLook { fill: None, text: None, bold: false, border: None },
         "grid" => CellLook { fill: None, text: None, bold: false, border: Some((dark_text, 0.75)) },
@@ -118,7 +118,7 @@ pub fn cell_body(rctx: &Ctx, t: &Table, r: usize, c: usize, cell: &Cell) -> Text
     body.insets[2] = Some(mr);
     body.insets[1] = Some(mt);
     body.insets[3] = Some(mb);
-    body.anchor = Some(cell.anchor.unwrap_or(Anchor::Top));
+    body.vertical_align = Some(cell.vertical_align.unwrap_or(VerticalAlign::Top));
     if cell.vertical.is_some() {
         body.direction = cell.vertical;
     }

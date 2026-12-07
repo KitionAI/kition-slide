@@ -171,7 +171,7 @@ const list = [
   // 5. A shape's words: one click puts the caret where it was clicked; Enter selects all;
   // typing on the selected shape goes on where its caret last was, the words kept.
   ['s05-shape-text', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [200, 150, 400, 160], text: 'Back' }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 200, y: 150, width: 400, height: 160 }, text: 'Back' }])
     await e.click(400, 230)
     await e.wait(300)
     assert((await e.state()).editing, 'one click on the words edits them')
@@ -190,7 +190,7 @@ const list = [
   }],
   // 6. Escape leaves the text with the shape selected, Escape again lets it go; a click on the empty slide too.
   ['s06-leave-text', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [200, 150, 400, 160], text: 'Words' }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 200, y: 150, width: 400, height: 160 }, text: 'Words' }])
     await e.click(400, 230)
     assert((await e.state()).editing)
     await press(e, 'Escape')
@@ -255,7 +255,7 @@ const list = [
   }],
   // 10. Press and drag an object away: it follows the pointer, one undo step.
   ['s10-drag-object', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [200, 150, 200, 120] }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 200, y: 150, width: 200, height: 120 } }])
     const before = await boxOf(e, id)
     await drag(e, [300, 210], [450, 300])
     const after = await boxOf(e, id)
@@ -266,7 +266,7 @@ const list = [
   }],
   // 11. A dragged object snaps to another's centre and the smart guide is drawn while it is near.
   ['s11-smart-guides', async (e) => {
-    const [a, b] = await fresh(e, [{ preset: 'rect', rect: [100, 100, 80, 60] }, { preset: 'rect', rect: [400, 320, 100, 50] }])
+    const [a, b] = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 80, height: 60 } }, { preset: 'rect', frame: { x: 400, y: 320, width: 100, height: 50 } }])
     const s = await scale(e)
     let guide = false
     await drag(e, [120, 110], [120 + 308, 110], {
@@ -284,7 +284,7 @@ const list = [
   }],
   // 12. A corner handle resizes; Shift keeps the proportions; one undo step.
   ['s12-resize-keep-ratio', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [330, 200, 200, 100] }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 330, y: 200, width: 200, height: 100 } }])
     await select(e, 430, 250)
     const before = await boxOf(e, id)
     const { resize } = await handlesDrawn(e)
@@ -298,7 +298,7 @@ const list = [
   }],
   // 13. The rotation handle above the shape turns it; Shift in 15° steps.
   ['s13-rotate', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [330, 200, 300, 140] }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 330, y: 200, width: 300, height: 140 } }])
     await select(e, 480, 270)
     const middle = await e.toScreen(480, 270)
     const { rotate } = await handlesDrawn(e)
@@ -315,7 +315,7 @@ const list = [
   }],
   // 14. Arrow keys nudge: one grid step (6 pt), Cmd+arrow 10 pt; a held key is one undo step.
   ['s14-nudge', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [102, 102, 160, 100] }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 102, y: 102, width: 160, height: 100 } }])
     await select(e, 120, 120)
     const x0 = (await boxOf(e, id)).x
     await press(e, 'ArrowRight')
@@ -329,7 +329,7 @@ const list = [
   }],
   // 15. Several objects: Shift+click and Cmd+click add, a marquee, Cmd+A.
   ['s15-select-several', async (e) => {
-    await fresh(e, [{ preset: 'rect', rect: [100, 150, 120, 100] }, { preset: 'ellipse', rect: [400, 150, 120, 100] }, { preset: 'rect', rect: [700, 150, 120, 100] }])
+    await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 150, width: 120, height: 100 } }, { preset: 'ellipse', frame: { x: 400, y: 150, width: 120, height: 100 } }, { preset: 'rect', frame: { x: 700, y: 150, width: 120, height: 100 } }])
     await select(e, 160, 200)
     await shiftClick(e, 460, 200)
     assert.equal((await e.state()).selected, 2, 'Shift+click adds')
@@ -348,7 +348,7 @@ const list = [
   }],
   // 16. Align, distribute, group: the align bar over several objects, Home › Arrange, Cmd+G.
   ['s16-align-group', async (e) => {
-    const ids = await fresh(e, [{ preset: 'rect', rect: [100, 100, 120, 80] }, { preset: 'rect', rect: [300, 160, 120, 80] }, { preset: 'rect', rect: [620, 220, 120, 80] }])
+    const ids = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 120, height: 80 } }, { preset: 'rect', frame: { x: 300, y: 160, width: 120, height: 80 } }, { preset: 'rect', frame: { x: 620, y: 220, width: 120, height: 80 } }])
     await press(e, 'ControlOrMeta+a')
     const bar = e.kit.getByTestId('slides-align-bar')
     assert(await e.until(() => bar.isVisible()), 'the align bar comes up over them')
@@ -365,7 +365,7 @@ const list = [
   }],
   // 17. A copy: Cmd+D 10 pt across and down, Alt+drag a copy to the pointer.
   ['s17-duplicate', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [102, 102, 160, 100] }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 102, y: 102, width: 160, height: 100 } }])
     await select(e, 120, 120)
     await press(e, 'ControlOrMeta+d', 500)
     let shapes = await shapesOn(e)
@@ -379,7 +379,7 @@ const list = [
   }],
   // 18. Cmd+C, Cmd+V: 10 pt across and down on the same slide, in place on another.
   ['s18-copy-paste', async (e) => {
-    await fresh(e, [{ preset: 'ellipse', rect: [102, 102, 160, 100] }])
+    await fresh(e, [{ preset: 'ellipse', frame: { x: 102, y: 102, width: 160, height: 100 } }])
     await select(e, 180, 150)
     await press(e, 'ControlOrMeta+c', 400)
     await press(e, 'ControlOrMeta+v', 600)
@@ -395,7 +395,7 @@ const list = [
   }],
   // 19. Font, size, bold, colour: selected words bring the text bar; Home's size list and font colour act on them.
   ['s19-format-words', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [100, 100, 400, 120], text: 'Hello world' }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 400, height: 120 }, text: 'Hello world' }])
     const word = await e.toScreen(340, 160)
     await e.page.mouse.dblclick(word.x, word.y)
     const mini = e.kit.getByTestId('slides-mini')
@@ -405,7 +405,7 @@ const list = [
     await e.kit.getByTestId('ribbon-tab-home').click()
     await e.kit.getByTestId('slides-font-size-arrow').click()
     await e.kit.getByTestId('slides-font-size-40').click()
-    assert(await e.until(async () => (await e.ask('format.state'))?.size === 40), 'Home › size 40')
+    assert(await e.until(async () => (await e.ask('format.state'))?.fontSize === 40), 'Home › size 40')
     await e.kit.getByTestId('slides-font-color').first().click()
     await e.kit.getByTestId('slides-font-colors').locator('[data-color="accent2"]').click()
     await e.wait(400)
@@ -416,7 +416,7 @@ const list = [
   }],
   // 20. Shape Fill and Shape Outline on the shape's own tab, which comes forward by itself.
   ['s20-fill-outline', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [100, 100, 200, 100] }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 100 } }])
     await select(e, 200, 150)
     assert(await e.until(async () => (await activeTab(e)) === 'shapeFormat'), 'Shape Format comes forward')
     await e.kit.getByTestId('slides-shape-fill').first().click()
@@ -430,7 +430,7 @@ const list = [
   }],
   // 21. Format Painter: a click paints once, a double click paints until Escape.
   ['s21-format-painter', async (e) => {
-    const [a, b, c] = await fresh(e, [{ preset: 'rect', rect: [80, 100, 140, 100] }, { preset: 'rect', rect: [300, 100, 140, 100] }, { preset: 'rect', rect: [520, 100, 140, 100] }])
+    const [a, b, c] = await fresh(e, [{ preset: 'rect', frame: { x: 80, y: 100, width: 140, height: 100 } }, { preset: 'rect', frame: { x: 300, y: 100, width: 140, height: 100 } }, { preset: 'rect', frame: { x: 520, y: 100, width: 140, height: 100 } }])
     await e.agent([{ command: 'shape.fill', params: { ids: [a], color: '#FF0000' } }])
     const fill = async (id) => JSON.stringify((await e.ask('shape.inspect', { id }))?.shape?.fill)
     await select(e, 150, 150)

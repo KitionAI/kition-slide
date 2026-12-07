@@ -411,9 +411,9 @@ pub(crate) fn group_children<'a>(
     group_fill: Option<&Fill>,
 ) -> Vec<(std::borrow::Cow<'a, Shape>, Affine)> {
     use std::borrow::Cow;
-    let ch = Rect::new(child.x, child.y, child.x + child.w, child.y + child.h);
+    let ch = Rect::new(child.x, child.y, child.x + child.width, child.y + child.height);
     let scaled = kition_slide_geom::group_child_affine(x, ch);
-    let unscaled = (child.w.abs() < 1e-9 || (x.w / child.w - 1.0).abs() < 1e-9) && (child.h.abs() < 1e-9 || (x.h / child.h - 1.0).abs() < 1e-9);
+    let unscaled = (child.width.abs() < 1e-9 || (x.width / child.width - 1.0).abs() < 1e-9) && (child.height.abs() < 1e-9 || (x.height / child.height - 1.0).abs() < 1e-9);
     children
         .iter()
         .map(|c| {
@@ -487,7 +487,7 @@ pub fn geom_geometry(geom: &Geom, w: f64, h: f64) -> Geometry {
         Geom::Custom { paths, .. } => {
             let mut out = vec![];
             for p in paths {
-                let (pw, ph) = (if p.w > 0.0 { p.w } else { w.max(1e-9) }, if p.h > 0.0 { p.h } else { h.max(1e-9) });
+                let (pw, ph) = (if p.width > 0.0 { p.width } else { w.max(1e-9) }, if p.height > 0.0 { p.height } else { h.max(1e-9) });
                 let mut bp = parse_path(&p.d);
                 bp.apply_affine(Affine::scale_non_uniform(w / pw, h / ph));
                 out.push(SubPath { path: bp, fill: p.fill_mode(), stroke: p.stroked, even_odd: false });
@@ -761,7 +761,7 @@ impl Renderer {
         }
         let mut m = parent * x.affine();
         if st.offset != Vec2::ZERO || st.scale != (1.0, 1.0) || st.rotate != 0.0 {
-            let c = Point::new(x.w / 2.0, x.h / 2.0);
+            let c = Point::new(x.width / 2.0, x.height / 2.0);
             let around = Affine::translate(c.to_vec2())
                 * Affine::rotate(st.rotate.to_radians())
                 * Affine::scale_non_uniform(st.scale.0, st.scale.1)
@@ -771,7 +771,7 @@ impl Renderer {
         let layered = st.opacity < 0.999 || st.clip.is_some();
         if layered {
             ctx.set_transform(m);
-            let clip = st.clip.map(|[l, t, r, b]| Rect::new(l * x.w, t * x.h, r * x.w, b * x.h).to_path(0.1));
+            let clip = st.clip.map(|[l, t, r, b]| Rect::new(l * x.width, t * x.height, r * x.width, b * x.height).to_path(0.1));
             ctx.push_layer(clip.as_ref(), None, Some(st.opacity.clamp(0.0, 1.0) as f32), None, None);
         }
         match &s.kind {
@@ -780,8 +780,8 @@ impl Renderer {
                     self.shape(ctx, f, rctx, &c, parent * gm, depth + 1);
                 }
             }
-            ShapeKind::Table(t) => table::draw(ctx, f.pres, rctx, t, m, x.w, x.h, &f.fields),
-            ShapeKind::Chart(c) => chart::draw(ctx, rctx, c, m, x.w, x.h),
+            ShapeKind::Table(t) => table::draw(ctx, f.pres, rctx, t, m, x.width, x.height, &f.fields),
+            ShapeKind::Chart(c) => chart::draw(ctx, rctx, c, m, x.width, x.height),
             ShapeKind::Ink { strokes } => {
                 for sk in strokes {
                     let bp = kition_slide_geom::ink_centre_line(sk.points.iter().map(|&[x, y, _]| Point::new(x, y)));
@@ -792,7 +792,7 @@ impl Renderer {
                     crate::stroke::paint(ctx, &bp);
                 }
             }
-            _ => self.geometry_shape(ctx, f, rctx, s, m, x.w, x.h, &st),
+            _ => self.geometry_shape(ctx, f, rctx, s, m, x.width, x.height, &st),
         }
         if layered {
             ctx.pop_layer();
@@ -993,7 +993,7 @@ impl Renderer {
                         text_transform(m, tr, l.rotation),
                         &warp.preset,
                         &warp.adjust.iter().map(|(k, v)| (k.clone(), *v)).collect::<Vec<_>>(),
-                        bp.anchor.unwrap_or(kition_slide_model::text::Anchor::Top),
+                        bp.vertical_align.unwrap_or(kition_slide_model::text::VerticalAlign::Top),
                         &st.paras,
                     )
                 });
@@ -1492,14 +1492,14 @@ fn prompt_body(rctx: &Ctx, s: &Shape, kind: PhType) -> TextBody {
     }
     let mut t = TextBody::plain(txt);
     if matches!(kind, PhType::Picture | PhType::Chart | PhType::Table | PhType::Media | PhType::Diagram | PhType::ClipArt) {
-        t.anchor = Some(kition_slide_model::text::Anchor::Bottom);
+        t.vertical_align = Some(kition_slide_model::text::VerticalAlign::Bottom);
         if let Some(p) = t.paragraphs.first_mut() {
             p.props.align = Some(kition_slide_model::text::Align::Center);
             p.props.bullet = Some(kition_slide_model::text::Bullet::None);
             p.props.margin_left = Some(0.0);
             p.props.indent = Some(0.0);
             for r in &mut p.runs {
-                r.props.size = Some(14.0);
+                r.props.font_size = Some(14.0);
             }
         }
     }

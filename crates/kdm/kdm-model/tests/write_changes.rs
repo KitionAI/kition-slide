@@ -23,9 +23,9 @@ fn editing_one_shapes_text_writes_only_that_text() {
     let index = before.slides[0].shapes.iter().position(|s| s.name == "A").unwrap_or_else(|| panic!("shape A"));
     let object = ids.shape(&slide, before.slides[0].shapes[index].id).cloned().unwrap_or_else(|| panic!("shape"));
     let fields = |replica: &kition_kit::kdm::Replica| -> Vec<Value> {
-        let mut out: Vec<Value> = ["name", "xfrm", "kind"].iter().map(|f| replica.get(&object, f).unwrap_or(Value::Null)).collect();
+        let mut out: Vec<Value> = ["name", "frame", "kind"].iter().map(|f| replica.get(&object, f).unwrap_or(Value::Null)).collect();
         out.extend(
-            replica.map_entries(&object, "look").unwrap_or_default().into_iter().map(|(key, member)| Value::Array(vec![Value::String(key), member])),
+            common::SHAPE_MEMBERS.iter().map(|key| Value::Array(vec![Value::String((*key).into()), replica.get(&object, key).unwrap_or(Value::Null)])),
         );
         out
     };

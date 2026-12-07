@@ -340,7 +340,7 @@ fn just_low_stretches_arabic_with_kashida() {
             .sum::<usize>()
     };
     let text = "بسم الله الرحمن الرحيم نستعين به ونستغفره ونتوب إليه";
-    let (p, sh) = bidi_setup(vec![Run::new(text)], 220.0, true, Align::JustLow);
+    let (p, sh) = bidi_setup(vec![Run::new(text)], 220.0, true, Align::JustifyLow);
     let l = lay(&p, &sh, 220.0, 600.0);
     assert!(l.lines.len() >= 2);
     let first = &l.lines[0];
@@ -384,7 +384,7 @@ fn wrapped_rtl_lines_break_in_logical_order() {
 fn hostile_bidi_input_never_panics() {
     let nasty = format!("{}\t\u{b}\u{202E}abc\u{2069}{}(]))[ ١٢٣ \u{0640}\u{064E}\u{064E}\u{200D}", "\u{202B}".repeat(200), "\u{2067}".repeat(130));
     for rtl in [true, false] {
-        for align in [Align::Left, Align::Right, Align::Center, Align::Justify, Align::JustLow, Align::Distributed] {
+        for align in [Align::Left, Align::Right, Align::Center, Align::Justify, Align::JustifyLow, Align::Distributed] {
             let (p, sh) = bidi_setup(vec![Run::new(&nasty), Run::new(MIXED)], 60.0, rtl, align);
             let l = lay(&p, &sh, 60.0, 60.0);
             for line in &l.lines {
@@ -409,8 +409,8 @@ fn two_lines(family: &str, size: f64, text: &str) -> (SlideFile, Shape) {
     t.paragraphs = (0..2)
         .map(|_| {
             let mut r = Run::new(text);
-            r.props.size = Some(size);
-            r.props.font = Some(family.into());
+            r.props.font_size = Some(size);
+            r.props.font_family = Some(family.into());
             let mut para = Paragraph { runs: vec![r], ..Default::default() };
             para.props.bullet = Some(Bullet::None);
             para.props.space_before = Some(Spacing::Points { value: 0.0 });
@@ -450,7 +450,7 @@ fn single_spacing_is_one_point_two_font_sizes_in_any_face() {
 fn recorded_autofit_shrink_is_applied_as_recorded() {
     let (p, mut sh) = two_lines("Inter", 20.0, "Line");
     let t = sh.text.as_mut().unwrap();
-    t.autofit = Some(Autofit::Shrink { font_scale: 0.5, line_reduction: 0.2 });
+    t.autofit = Some(Autofit::Shrink { font_scale: 0.5, line_spacing_reduction: 0.2 });
     for para in &mut t.paragraphs {
         para.props.line_spacing = Some(Spacing::Lines { value: 1.2 });
     }
@@ -462,7 +462,7 @@ fn recorded_autofit_shrink_is_applied_as_recorded() {
     assert!((pitch(&l) - 12.0).abs() < 1e-6, "{}", pitch(&l));
     // Text far past the box at the recorded scale (edited since) shrinks further.
     let (p, mut sh) = setup(&(0..40).map(|i| format!("Line {i}")).collect::<Vec<_>>().join("\n"), 600.0, 200.0);
-    sh.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 0.9, line_reduction: 0.0 });
+    sh.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 0.9, line_spacing_reduction: 0.0 });
     let l = lay(&p, &sh, 600.0, 200.0);
     assert!(l.font_scale < 0.9, "{}", l.font_scale);
 }
@@ -521,7 +521,7 @@ fn east_asian_commas_hang_at_the_line_end() {
 fn horizontal_anchor_centres_the_block_once_after_paragraph_alignment() {
     for align in [Align::Left, Align::Center, Align::Right] {
         let (p, mut sh) = bidi_setup(vec![Run::new("Anchor")], 400.0, false, align);
-        sh.text.as_mut().unwrap().anchor_center = Some(true);
+        sh.text.as_mut().unwrap().horizontal_center = Some(true);
         let l = lay(&p, &sh, 400.0, 300.0);
         let (left, right) = l.lines[0].extent;
         assert!(((left + right) / 2.0 - l.inner.center().x).abs() < 1e-6, "{align:?}: {left}..{right}");
@@ -535,7 +535,7 @@ fn horizontal_anchor_preserves_relative_paragraph_alignment() {
     let mut second = t.paragraphs[0].clone();
     second.runs = vec![Run::new("Short")];
     t.paragraphs.push(second);
-    t.anchor_center = Some(true);
+    t.horizontal_center = Some(true);
     let l = lay(&p, &sh, 400.0, 300.0);
     assert_eq!(l.lines.len(), 2);
     let (left, right) = l.lines[0].extent;
@@ -548,7 +548,7 @@ fn horizontal_anchor_preserves_relative_paragraph_alignment() {
 fn horizontal_anchor_keeps_rtl_indents_on_the_start_edge() {
     let (p, mut sh) = bidi_setup(vec![Run::new("Anchor")], 400.0, true, Align::Right);
     let t = sh.text.as_mut().unwrap();
-    t.anchor_center = Some(true);
+    t.horizontal_center = Some(true);
     t.paragraphs[0].props.margin_left = Some(30.0);
     t.paragraphs[0].props.margin_right = Some(10.0);
     let l = lay(&p, &sh, 400.0, 300.0);
@@ -559,7 +559,7 @@ fn horizontal_anchor_keeps_rtl_indents_on_the_start_edge() {
 #[test]
 fn imported_full_size_autofit_preserves_saved_overflow() {
     let (p, mut sh) = two_lines("Inter", 20.0, "Line");
-    sh.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 });
+    sh.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 });
     sh.autofit_saved = Some(true);
     let l = lay(&p, &sh, 600.0, 40.0);
     assert!(l.overflow);
@@ -570,7 +570,7 @@ fn imported_full_size_autofit_preserves_saved_overflow() {
 #[test]
 fn invalidated_autofit_recalculates_from_full_size() {
     let (p, mut sh) = two_lines("Inter", 20.0, "Line");
-    sh.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 });
+    sh.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 });
     sh.autofit_saved = Some(false);
     let l = lay(&p, &sh, 600.0, 40.0);
     assert!(!l.overflow);
@@ -595,7 +595,7 @@ fn autofit_receipt_is_stable_across_run_splits_ids_and_paint() {
         tooltip: String::new(),
         highlight_click: false,
     });
-    body.autofit = Some(Autofit::Shrink { font_scale: 0.5, line_reduction: 0.2 });
+    body.autofit = Some(Autofit::Shrink { font_scale: 0.5, line_spacing_reduction: 0.2 });
     shape.autofit_saved = Some(true);
     shape.autofit_input = Some(receipt.clone());
     assert_eq!(autofit_input(&ctx, &shape, shape.text.as_ref().unwrap(), rect), receipt);
@@ -607,7 +607,7 @@ fn autofit_receipt_is_stable_across_run_splits_ids_and_paint() {
 #[test]
 fn stale_autofit_receipt_reflows_but_imported_result_is_authoritative() {
     let (p, mut shape) = setup("Base", 150.0, 40.0);
-    shape.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 });
+    shape.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 });
     shape.autofit_saved = Some(true);
     let ctx = Ctx::for_slide(&p, &p.slides[0]).unwrap();
     let rect = Rect::new(0.0, 0.0, 150.0, 40.0);
@@ -698,7 +698,7 @@ fn trailing_nonbreaking_spaces_and_tabs_keep_their_alignment_width() {
 
 #[test]
 fn vertical_writing_keeps_trailing_spaces_in_inline_alignment() {
-    for direction in [TextDirection::EaVertical, TextDirection::Vertical, TextDirection::Vertical270, TextDirection::Stacked] {
+    for direction in [TextDirection::EastAsianVertical, TextDirection::Vertical, TextDirection::Vertical270, TextDirection::Stacked] {
         let (p, mut shape) = setup("Tango", 100.0, 300.0);
         let body = shape.text.as_mut().unwrap();
         body.autofit = Some(Autofit::None);
@@ -753,11 +753,11 @@ fn east_asian_vertical_uses_shaped_origins_and_keeps_latin_sideways() {
     let body = shape.text.as_mut().unwrap();
     body.autofit = Some(Autofit::None);
     body.wrap = Some(false);
-    body.direction = Some(TextDirection::EaVertical);
+    body.direction = Some(TextDirection::EastAsianVertical);
     let para = &mut body.paragraphs[0];
     para.props.bullet = Some(Bullet::None);
-    para.runs[0].props.font_ea = Some(kition_slide_fonts::CJK_FALLBACK_FAMILY.into());
-    para.runs[0].props.size = Some(24.0);
+    para.runs[0].props.font_family_east_asian = Some(kition_slide_fonts::CJK_FALLBACK_FAMILY.into());
+    para.runs[0].props.font_size = Some(24.0);
     let vertical = lay(&p, &shape, 100.0, 300.0);
     let upright = vertical.runs.iter().find(|r| r.cells.iter().any(|(_, c)| *c == ideograph)).unwrap();
     assert!(upright.upright);
@@ -800,11 +800,11 @@ fn upright_superscript_and_subscript_scale_both_origin_coordinates() {
         let (p, mut shape) = setup(&text, 100.0, 300.0);
         let body = shape.text.as_mut().unwrap();
         body.autofit = Some(Autofit::None);
-        body.direction = Some(TextDirection::EaVertical);
+        body.direction = Some(TextDirection::EastAsianVertical);
         body.paragraphs[0].props.bullet = Some(Bullet::None);
         let props = &mut body.paragraphs[0].runs[0].props;
-        props.font_ea = Some(kition_slide_fonts::CJK_FALLBACK_FAMILY.into());
-        props.size = Some(40.0);
+        props.font_family_east_asian = Some(kition_slide_fonts::CJK_FALLBACK_FAMILY.into());
+        props.font_size = Some(40.0);
         props.baseline = Some(shift);
         let l = lay(&p, &shape, 100.0, 300.0);
         let run = &l.runs[0];
@@ -825,10 +825,10 @@ fn east_asian_vertical_preserves_physical_insets_and_two_glyph_column() {
     let (p, mut shape) = setup(&text, 48.0, 66.0);
     let body = shape.text.as_mut().unwrap();
     body.autofit = Some(Autofit::None);
-    body.direction = Some(TextDirection::EaVertical);
+    body.direction = Some(TextDirection::EastAsianVertical);
     body.paragraphs[0].props.bullet = Some(Bullet::None);
-    body.paragraphs[0].runs[0].props.size = Some(28.0);
-    body.paragraphs[0].runs[0].props.font_ea = Some(kition_slide_fonts::CJK_FALLBACK_FAMILY.into());
+    body.paragraphs[0].runs[0].props.font_size = Some(28.0);
+    body.paragraphs[0].runs[0].props.font_family_east_asian = Some(kition_slide_fonts::CJK_FALLBACK_FAMILY.into());
     let l = lay(&p, &shape, 48.0, 66.0);
     assert_eq!(l.lines.len(), 1);
     assert!((l.inner.width() - 58.8).abs() < 1e-8);
@@ -866,11 +866,11 @@ fn transformed_east_asian_text_retains_the_complete_legacy_layout() {
         (0.0, false, 0.0, Affine::scale_non_uniform(-1.0, 1.0)),
     ] {
         let x = shape.xfrm.as_mut().unwrap();
-        x.rot = shape_rot;
+        x.rotation = shape_rot;
         x.flip_h = flip;
         let transform = parent * x.affine();
         shape.text.as_mut().unwrap().rotation = Some(body_rot);
-        shape.text.as_mut().unwrap().direction = Some(TextDirection::EaVertical);
+        shape.text.as_mut().unwrap().direction = Some(TextDirection::EastAsianVertical);
         let actual = layout_with_transform(&ctx, &shape, shape.text.as_ref().unwrap(), &opts, transform);
         shape.text.as_mut().unwrap().direction = Some(TextDirection::Vertical);
         let legacy = layout_with_transform(&ctx, &shape, shape.text.as_ref().unwrap(), &opts, transform);
@@ -883,10 +883,10 @@ fn transformed_east_asian_text_retains_the_complete_legacy_layout() {
             assert_eq!(actual.caret(Pos { para: 0, ch }), legacy.caret(Pos { para: 0, ch }));
         }
     }
-    shape.xfrm.as_mut().unwrap().rot = 360.0;
+    shape.xfrm.as_mut().unwrap().rotation = 360.0;
     shape.xfrm.as_mut().unwrap().flip_h = false;
     shape.text.as_mut().unwrap().rotation = Some(-360.0);
-    shape.text.as_mut().unwrap().direction = Some(TextDirection::EaVertical);
+    shape.text.as_mut().unwrap().direction = Some(TextDirection::EastAsianVertical);
     let standard = layout(&ctx, &shape, shape.text.as_ref().unwrap(), &opts);
     assert!(standard.runs.iter().any(|r| r.upright), "whole turns retain upright shaping");
 }
@@ -899,7 +899,7 @@ fn autofit_receipts_include_only_effective_east_asian_orientation() {
     let receipt = |shape: &Shape, transform| autofit_input_with_transform(&ctx, shape, shape.text.as_ref().unwrap(), rect, transform);
     let original = autofit_input(&ctx, &shape, shape.text.as_ref().unwrap(), rect);
     assert_eq!(receipt(&shape, Affine::rotate(0.5)), original, "horizontal receipts stay compatible");
-    shape.text.as_mut().unwrap().direction = Some(TextDirection::EaVertical);
+    shape.text.as_mut().unwrap().direction = Some(TextDirection::EastAsianVertical);
     let upright = receipt(&shape, Affine::IDENTITY);
     assert_ne!(receipt(&shape, Affine::rotate(0.5)), upright);
     assert_ne!(receipt(&shape, Affine::scale_non_uniform(-1.0, 1.0)), upright);

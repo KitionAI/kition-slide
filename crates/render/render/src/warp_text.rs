@@ -30,7 +30,7 @@ pub(crate) fn try_draw(
     m: Affine,
     preset: &str,
     adjust: &[(String, f64)],
-    anchor: kition_slide_model::text::Anchor,
+    anchor: kition_slide_model::text::VerticalAlign,
     paras: &[(usize, crate::ParaState)],
 ) -> bool {
     let Some(paths) = follow::prepare(l, tr, preset, adjust, anchor) else { return false };
@@ -102,7 +102,7 @@ mod tests {
 
     fn render_aligned(warp: Option<&str>, align: Option<kition_slide_model::text::Align>) -> crate::Image {
         let mut t = TextBody::plain("WAVE");
-        t.paragraphs[0].runs[0].props.size = Some(40.0);
+        t.paragraphs[0].runs[0].props.font_size = Some(40.0);
         t.paragraphs[0].props.align = align;
         t.warp = warp.map(|preset| kition_slide_model::text::Warp { preset: preset.into(), adjust: Default::default() });
         let sh = Shape { id: ShapeId(700), xfrm: Some(Xfrm::new(100.0, 100.0, 400.0, 200.0)), text_box: true, text: Some(t), ..Default::default() };

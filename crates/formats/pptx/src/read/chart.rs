@@ -45,7 +45,7 @@ fn simple_line(sp: Option<&El>) -> Option<kition_slide_model::Line> {
     });
     for e in ln.elements() {
         match e.local() {
-            "prstDash" => l.dash = Some(Dash::Preset(DashPreset::parse(e.attr("val").unwrap_or("solid")).unwrap_or(DashPreset::Solid))),
+            "prstDash" => l.dash = Some(Dash::Preset(DashPreset::from_ooxml(e.attr("val").unwrap_or("solid")).unwrap_or(DashPreset::Solid))),
             "round" => l.join = Some(LineJoin::Round),
             "bevel" => l.join = Some(LineJoin::Bevel),
             "miter" => l.join = Some(LineJoin::Miter),
@@ -53,8 +53,8 @@ fn simple_line(sp: Option<&El>) -> Option<kition_slide_model::Line> {
                 use kition_slide_model::style::{LineEndKind, line_end_kind, line_end_size};
                 let end = kition_slide_model::style::LineEnd {
                     kind: line_end_kind(e.attr("type").unwrap_or("none")).unwrap_or(LineEndKind::None),
-                    w: line_end_size(e.attr("w").unwrap_or("med")),
-                    len: line_end_size(e.attr("len").unwrap_or("med")),
+                    width: line_end_size(e.attr("w").unwrap_or("med")),
+                    length: line_end_size(e.attr("len").unwrap_or("med")),
                 };
                 if e.is("headEnd") { l.head = Some(end) } else { l.tail = Some(end) }
             }
@@ -80,7 +80,7 @@ fn err_bars(e: &El) -> (bool, ErrorBars) {
             _ => BarType::Both,
         },
         no_end_cap: flag(e, "noEndCap").unwrap_or(false),
-        line: pen(e.child("spPr")),
+        stroke: pen(e.child("spPr")),
         plus: e.child("plus").map(numbers).and_then(stored_numbers),
         minus: e.child("minus").map(numbers).and_then(stored_numbers),
     };
@@ -96,7 +96,7 @@ fn trendline(t: &El) -> Trendline {
         forward: num("forward"),
         backward: num("backward"),
         intercept: num("intercept"),
-        line: pen(t.child("spPr")),
+        stroke: pen(t.child("spPr")),
         name: t.child("name").map(|n| n.text()).filter(|n| !n.is_empty()),
     }
 }
@@ -127,13 +127,13 @@ fn text_props(t: Option<&El>) -> ChartText {
     let run = p.and_then(|p| p.children_named("r").next()).and_then(|r| r.child("rPr"));
     let props = &mut out.props;
     for r in [rpr, run].into_iter().flatten() {
-        for (tag, font) in [("latin", &mut props.font), ("ea", &mut props.font_ea), ("cs", &mut props.font_cs)] {
+        for (tag, font) in [("latin", &mut props.font_family), ("ea", &mut props.font_family_east_asian), ("cs", &mut props.font_family_complex_script)] {
             if let Some(face) = r.child(tag).and_then(|f| f.attr("typeface")).filter(|f| !f.is_empty()) {
                 *font = Some(face.to_owned());
             }
         }
         if let Some(sz) = r.f64("sz").filter(|v| v.is_finite() && *v > 0.0) {
-            props.size = Some((sz / 100.0).clamp(1.0, 400.0));
+            props.font_size = Some((sz / 100.0).clamp(1.0, 400.0));
         }
         if let Some(spacing) = r.f64("spc").filter(|s| s.is_finite()) {
             props.spacing = Some((spacing / 100.0).clamp(-4000.0, 4000.0));
@@ -162,12 +162,12 @@ fn manual_layout(l: Option<&El>) -> Option<ManualLayout> {
         inner: m.child_val("layoutTarget") == Some("inner"),
         x: f("x"),
         y: f("y"),
-        w: f("w"),
-        h: f("h"),
+        width: f("w"),
+        height: f("h"),
         x_edge: m.child_val("xMode") == Some("edge"),
         y_edge: m.child_val("yMode") == Some("edge"),
     };
-    (out.x.is_some() || out.y.is_some() || out.w.is_some() || out.h.is_some()).then_some(out)
+    (out.x.is_some() || out.y.is_some() || out.width.is_some() || out.height.is_some()).then_some(out)
 }
 
 fn flag(e: &El, n: &str) -> Option<bool> {
@@ -179,8 +179,8 @@ fn flag(e: &El, n: &str) -> Option<bool> {
 fn label_layout(d: &El, group: bool) -> Option<ManualLayout> {
     let mut layout = manual_layout(d.child("layout")).and_then(|mut l| {
         // Standard data-label w/h are ignored; c15:layout provides their supported sizes.
-        l.w = None;
-        l.h = None;
+        l.width = None;
+        l.height = None;
         (l.x.is_some() || l.y.is_some()).then_some(l)
     });
     for ext in d
@@ -190,12 +190,12 @@ fn label_layout(d: &El, group: bool) -> Option<ManualLayout> {
         .filter(|e| e.attr("uri").is_some_and(|uri| uri.eq_ignore_ascii_case("{CE6537A1-D6FC-4f65-9D91-7224C49458BB}")))
     {
         let Some(extra) = manual_layout(ext.child("layout")) else { continue };
-        if extra.w.is_none() && extra.h.is_none() && (!group || (extra.x.is_none() && extra.y.is_none())) {
+        if extra.width.is_none() && extra.height.is_none() && (!group || (extra.x.is_none() && extra.y.is_none())) {
             continue;
         }
         let out = layout.get_or_insert_with(ManualLayout::default);
-        out.w = extra.w.or(out.w);
-        out.h = extra.h.or(out.h);
+        out.width = extra.width.or(out.width);
+        out.height = extra.height.or(out.height);
         if group {
             if extra.x.is_some() {
                 out.x = extra.x;
@@ -222,7 +222,7 @@ fn data_labels_with(d: &El, points: bool) -> DataLabels {
     let f = |n: &str| flag(d, n).unwrap_or(false);
     let mut out = DataLabels {
         value: f("showVal"),
-        position: d.child_val("dLblPos").and_then(LabelPos::parse),
+        position: d.child_val("dLblPos").and_then(LabelPos::from_ooxml),
         format: LabelFormat {
             category: f("showCatName"),
             series: f("showSerName"),
@@ -234,7 +234,7 @@ fn data_labels_with(d: &El, points: bool) -> DataLabels {
             separator: d.child("separator").map(|s| s.text()),
             text: text_props(d.child("txPr")),
             fill: simple_fill(d.child("spPr")),
-            line: pen(d.child("spPr")),
+            stroke: pen(d.child("spPr")),
             deleted: vec![],
             points: vec![],
         },
@@ -284,8 +284,8 @@ fn data_labels_with(d: &El, points: bool) -> DataLabels {
             if p.format.fill.is_none() {
                 p.format.fill = parent.fill.clone();
             }
-            if p.format.line.is_empty() {
-                p.format.line = parent.line.clone();
+            if p.format.stroke.is_empty() {
+                p.format.stroke = parent.stroke.clone();
             }
             // An explicit source-linked format clears the custom parent format.
             if l.child("numFmt").is_none() {
@@ -356,7 +356,7 @@ fn axis(a: &El) -> Axis {
             "none" => TickLabelPos::None,
             _ => TickLabelPos::NextTo,
         }),
-        line: simple_line(a.child("spPr")),
+        stroke: simple_line(a.child("spPr")),
         major_gridlines: a.child("majorGridlines").map(|g| pen(g.child("spPr"))),
         minor_gridlines: a.child("minorGridlines").map(|g| pen(g.child("spPr"))),
         text: text_props(a.child("txPr")),
@@ -383,7 +383,7 @@ fn element_format(e: &El, text: Option<&El>) -> ElementFormat {
     ElementFormat {
         text: text_props(text),
         fill: simple_fill(e.child("spPr")),
-        line: pen(e.child("spPr")),
+        stroke: pen(e.child("spPr")),
         layout: manual_layout(e.child("layout")),
         overlay: flag(e, "overlay").unwrap_or(false),
         ..Default::default()
@@ -393,8 +393,8 @@ fn element_format(e: &El, text: Option<&El>) -> ElementFormat {
 /// Formatting of the chart (layout, axes, text, borders).
 fn chart_format(c: &mut Chart, root: &El, ch: &El, pa: &El) {
     c.rounded_corners = flag(root, "roundedCorners").unwrap_or(false);
-    c.chart_area.line = pen(root.child("spPr"));
-    c.plot_area.line = pen(pa.child("spPr"));
+    c.chart_area.stroke = pen(root.child("spPr"));
+    c.plot_area.stroke = pen(pa.child("spPr"));
     c.chart_area.effects = shadow_effects(root.child("spPr"));
     c.plot_area.effects = shadow_effects(pa.child("spPr"));
     c.text = text_props(root.child("txPr"));
@@ -419,8 +419,8 @@ fn chart_format(c: &mut Chart, root: &El, ch: &El, pa: &El) {
     if let Some(v) = ch.child("view3D") {
         let num = |n: &str, d: f64| v.child(n).and_then(|x| x.f64("val")).filter(|x| x.is_finite()).unwrap_or(d);
         c.view3d = Some(View3d {
-            rot_x: num("rotX", 15.0).clamp(-90.0, 90.0),
-            rot_y: num("rotY", 20.0).rem_euclid(360.0),
+            rotation_x: num("rotX", 15.0).clamp(-90.0, 90.0),
+            rotation_y: num("rotY", 20.0).rem_euclid(360.0),
             depth: Some(num("depthPercent", 100.0).clamp(20.0, 2000.0) / 100.0),
         });
     }
@@ -450,8 +450,8 @@ fn chart_format(c: &mut Chart, root: &El, ch: &El, pa: &El) {
                 gap_width: Some(gap.clamp(0.0, 5.0)),
                 up: bars("upBars").and_then(|b| simple_fill(b.child("spPr"))),
                 down: bars("downBars").and_then(|b| simple_fill(b.child("spPr"))),
-                up_line: bars("upBars").map(|b| pen(b.child("spPr"))).unwrap_or_default(),
-                down_line: bars("downBars").map(|b| pen(b.child("spPr"))).unwrap_or_default(),
+                up_stroke: bars("upBars").map(|b| pen(b.child("spPr"))).unwrap_or_default(),
+                down_stroke: bars("downBars").map(|b| pen(b.child("spPr"))).unwrap_or_default(),
             });
         }
         if let Some(a) = g.child("firstSliceAng").and_then(|v| v.f64("val")) {
@@ -485,7 +485,7 @@ fn chart_format(c: &mut Chart, root: &El, ch: &El, pa: &El) {
             vertical: flag(t, "showVertBorder").unwrap_or(false),
             outline: flag(t, "showOutline").unwrap_or(false),
             keys: flag(t, "showKeys").unwrap_or(false),
-            line: pen(t.child("spPr")),
+            stroke: pen(t.child("spPr")),
             text: text_props(t.child("txPr")),
         });
     }
@@ -610,12 +610,12 @@ pub fn theme_override_scheme(bytes: &[u8]) -> Option<kition_slide_color::ColorSc
     let mut scheme = kition_slide_color::scheme(cs.attr("name").unwrap_or(""), [Rgb(0, 0, 0); 12]);
     let mut any = false;
     for slot in SchemeSlot::SCHEME {
-        let c = cs.child(slot.name()).and_then(super::dml::color)?;
+        let c = cs.child(kition_office_core::drawingml::scheme_slot_ooxml(slot)).and_then(super::dml::color)?;
         let rgb = match c.base {
             ColorBase::Rgb(rgb) => rgb,
             ColorBase::System { last, .. } => last,
             ColorBase::Preset(name) => kition_slide_color::preset_rgb(&name).unwrap_or(Rgb(0, 0, 0)),
-            ColorBase::Theme(_) | ColorBase::Auto => return None,
+            _ => return None,
         };
         scheme.set(slot, rgb);
         any = true;
@@ -733,7 +733,7 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
             let mut ser = Series {
                 name: SeriesName::Text(s.child("tx").map(strings).and_then(|v| v.into_iter().next()).unwrap_or_default()),
                 fill: simple_fill(s.child("spPr")),
-                line: pen(s.child("spPr")),
+                stroke: pen(s.child("spPr")),
                 // The series flag takes precedence over the scatter group's default.
                 smooth: s
                     .child("smooth")
@@ -765,7 +765,7 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
             if let Some(m) = s.child("marker") {
                 ser.marker_size = m.child("size").and_then(|v| v.f64("val")).filter(|v| v.is_finite()).map(|v| v.clamp(2.0, 72.0));
                 ser.marker_fill = simple_fill(m.child("spPr"));
-                ser.marker_line = simple_line(m.child("spPr"));
+                ser.marker_stroke = simple_line(m.child("spPr"));
                 ser.marker_effects = m.path(&["spPr", "effectLst"]).map(super::dml::effects);
             }
             for dp in s.children_named("dPt").take(10_000) {
@@ -775,10 +775,10 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
                     p.marker = marker.child_val("symbol").map(String::from);
                     p.marker_size = marker.child("size").and_then(|v| v.f64("val")).filter(|v| v.is_finite()).map(|v| v.clamp(2.0, 72.0));
                     p.marker_fill = simple_fill(marker.child("spPr"));
-                    p.marker_line = simple_line(marker.child("spPr"));
+                    p.marker_stroke = simple_line(marker.child("spPr"));
                     p.marker_effects = marker.path(&["spPr", "effectLst"]).map(super::dml::effects);
                 }
-                p.line = pen(dp.child("spPr"));
+                p.stroke = pen(dp.child("spPr"));
                 p.effects = shadow_effects(dp.child("spPr"));
                 p.explosion = dp.child("explosion").and_then(|v| v.f64("val")).map(|e| (e / 100.0).clamp(0.0, 4.0));
                 // A point's first `c:dPt` counts.
@@ -903,7 +903,7 @@ mod tests {
             assert_eq!(point.format.separator.as_deref(), Some(separator));
             assert!(point.value && point.format.category);
             assert_eq!(point.format.number_format.as_deref(), Some("0.00"));
-            assert_eq!(point.position, Some(LabelPos::InEnd));
+            assert_eq!(point.position, Some(LabelPos::InsideEnd));
             assert_eq!(point.format.text.props.size, Some(12.0));
             assert_eq!(point.format.text.props.bold, Some(true));
         }
@@ -1075,7 +1075,7 @@ mod tests {
         assert_eq!(s.axes, vec![1, 2]);
         let l = s.labels.as_ref().expect("labels");
         assert!(l.value && l.format.category && l.format.deleted == vec![1] && l.point(1).is_none() && l.point(0).is_some());
-        assert_eq!((l.position, l.format.number_format.as_deref(), l.format.separator.as_deref()), (Some(LabelPos::T), Some("0.0"), Some("; ")));
+        assert_eq!((l.position, l.format.number_format.as_deref(), l.format.separator.as_deref()), (Some(LabelPos::Top), Some("0.0"), Some("; ")));
         let trend = s.trendline.as_ref().expect("trendline");
         assert_eq!((trend.kind.as_str(), trend.order), ("poly", Some(3)));
         let eb = s.error_bars.as_ref().expect("error bars");
@@ -1106,7 +1106,7 @@ mod tests {
             <a:hlink><a:srgbClr val="304FFE"/></a:hlink><a:folHlink><a:srgbClr val="00A3F4"/></a:folHlink></a:clrScheme></a:themeOverride>"#;
         let s = theme_override_scheme(xml.as_bytes()).expect("scheme");
         assert_eq!(s.get(kition_slide_color::SchemeSlot::Accent1), Some(kition_slide_color::Rgb(0xFF, 0xB1, 0x43)));
-        assert_eq!(s.get(kition_slide_color::SchemeSlot::Lt1), Some(kition_slide_color::Rgb(0xFF, 0xFF, 0xFF)));
+        assert_eq!(s.get(kition_slide_color::SchemeSlot::Light1), Some(kition_slide_color::Rgb(0xFF, 0xFF, 0xFF)));
         // An incomplete scheme is not used.
         assert!(theme_override_scheme(b"<a:themeOverride xmlns:a=\"x\"><a:clrScheme/></a:themeOverride>").is_none());
         assert!(theme_override_scheme(b"not xml").is_none());

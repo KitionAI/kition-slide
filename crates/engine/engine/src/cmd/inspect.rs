@@ -11,7 +11,7 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(query "file.inspect", "Inspect slide", [], None, "{} → slides with titles, layouts, shape counts; selection; size; properties; theme", has_doc, document),
         cmd!(query "slide.inspect", "Inspect Slide", [], None, "{index?, select?: bool (false: a person's read leaves the current slide; an agent's read always does)} → the slide's shapes with ids, kinds, boxes, text, fills, animations, transition, notes", has_doc, slide),
-        cmd!(query "shape.inspect", "Inspect Shape", [], None, "{id} → full shape JSON plus its effective box", has_doc, shape),
+        cmd!(query "shape.inspect", "Inspect Shape", [], None, "{id} → {shape}: the shape as stored, with `frame` where it is drawn (`frameInherited`: a placeholder taking it from its layout)", has_doc, shape),
         cmd!(query "command.list", "List Commands", [], None, "{filter?: substring} → [{id, label, params, enabled}]", always, commands),
     ]
 }
@@ -69,8 +69,7 @@ fn summary_at(ctx: Option<&Ctx>, sh: &Shape, x: kition_slide_geom::Xfrm, depth: 
         "id": sh.id,
         "name": sh.name,
         "kind": sh.kind_name(),
-        "box": [round(x.x), round(x.y), round(x.w), round(x.h)],
-        "rotation": x.rot,
+        "frame": frame_json(&x),
     });
     if let Some(o) = v.as_object_mut() {
         if let Some(p) = &sh.ph {
@@ -136,6 +135,25 @@ fn add_refs(st: &crate::DocState, v: &mut Value) {
 
 fn round(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
+}
+
+/// A frame as the agent reads and writes it (`drawing.insert`'s and `shape.insert`'s `frame`):
+/// `{x, y, width, height}` in points, rounded to 1/100 point, with `rotation` (degrees clockwise),
+/// `flipH` and `flipV` when they are set.
+pub(crate) fn frame_json(x: &kition_slide_geom::Xfrm) -> Value {
+    let mut v = json!({"x": round(x.x), "y": round(x.y), "width": round(x.width), "height": round(x.height)});
+    if let Some(o) = v.as_object_mut() {
+        if x.rotation != 0.0 {
+            o.insert("rotation".into(), json!(round(x.rotation)));
+        }
+        if x.flip_h {
+            o.insert("flipH".into(), json!(true));
+        }
+        if x.flip_v {
+            o.insert("flipV".into(), json!(true));
+        }
+    }
+    v
 }
 
 fn slide(s: &mut Session, p: &Value) -> Result<Value> {
@@ -222,8 +240,14 @@ fn shape(s: &mut Session, p: &Value) -> Result<Value> {
     let sh = st.shape(id).ok_or_else(|| bad("shape.inspect", format!("no shape {id}")))?;
     let x = xfrm_of(&st.doc, &st.selection, sh);
     let mut value = serde_json::to_value(sh).unwrap_or_default();
+    // Its frame where it is drawn, under the name it is written with: a placeholder that takes its
+    // frame from its layout reads that frame, and says so.
+    if sh.xfrm.is_none() {
+        value["frameInherited"] = json!(true);
+    }
+    value["frame"] = serde_json::to_value(x).unwrap_or_default();
     value["toolId"] = json!(shape_tool_id(sh));
-    Ok(json!({"shape": value, "box": x}))
+    Ok(json!({"shape": value}))
 }
 
 fn commands(s: &mut Session, p: &Value) -> Result<Value> {

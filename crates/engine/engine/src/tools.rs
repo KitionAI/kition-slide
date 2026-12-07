@@ -91,7 +91,7 @@ pub fn handles(x: &Xfrm, px: f64) -> ([Point; 8], Point) {
     let up = if x.flip_v { 1.0 } else { -1.0 };
     let gap = ROTATE_GAP_PX * if px.is_finite() && px > 0.0 { px } else { 1.0 };
     let rot =
-        Affine::translate(Vec2::new(x.x + x.w / 2.0, x.y + x.h / 2.0)) * Affine::rotate(x.rot.to_radians()) * Point::new(0.0, up * (x.h / 2.0 + gap));
+        Affine::translate(Vec2::new(x.x + x.width / 2.0, x.y + x.height / 2.0)) * Affine::rotate(x.rotation.to_radians()) * Point::new(0.0, up * (x.height / 2.0 + gap));
     (pts, rot)
 }
 
@@ -355,14 +355,14 @@ impl Session {
                 let x = slide_xfrm_of(&st.doc, &st.selection, sh);
                 if sh.is_line() {
                     let a = x.affine();
-                    let ends = [(0u8, a * Point::new(0.0, 0.0)), (1u8, a * Point::new(x.w, x.h))];
+                    let ends = [(0u8, a * Point::new(0.0, 0.0)), (1u8, a * Point::new(x.width, x.height))];
                     if let Some((end, _)) = nearest(ends.iter().map(|(end, q)| (*end, (*q - p).hypot())), reach) {
                         return Some(Hit::LineEnd { id: *id, end });
                     }
                     continue;
                 }
                 let own = xfrm_of(&st.doc, &st.selection, sh);
-                let geo = kition_slide_render::shape_geometry(sh, own.w, own.h);
+                let geo = kition_slide_render::shape_geometry(sh, own.width, own.height);
                 let a = shape_affine(st, sh);
                 if let Some((index, _)) = nearest(geo.handles.iter().map(|hd| (hd.index, (a * hd.pos - p).hypot())), reach) {
                     return Some(Hit::Adjust { id: *id, index });
@@ -395,7 +395,7 @@ impl Session {
             }
             let x = slide_xfrm_of(&st.doc, &st.selection, sh);
             let local = x.affine().inverse() * p;
-            if local.x >= -band && local.y >= -band && local.x <= x.w + band && local.y <= x.h + band {
+            if local.x >= -band && local.y >= -band && local.x <= x.width + band && local.y <= x.height + band {
                 return Some(Hit::Shape { id: *id, text: false });
             }
         }
@@ -489,7 +489,7 @@ impl Session {
                 if matches!(sh.kind, ShapeKind::Table(_)) {
                     let x = xfrm_of(&st.doc, &st.selection, sh);
                     let local = x.affine().inverse() * p;
-                    let within = local.x >= tol && local.y >= tol && local.x <= x.w - tol && local.y <= x.h - tol;
+                    let within = local.x >= tol && local.y >= tol && local.x <= x.width - tol && local.y <= x.height - tol;
                     // A press in a cell edits it; the frame moves the table.
                     return if within && table::hit_cell(st, id, p).is_some() { Pointing::Text } else { Pointing::Move };
                 }
@@ -626,7 +626,7 @@ impl Session {
                 None => st.shape(t.shape).is_some_and(|sh| {
                     let x = xfrm_of(&st.doc, &st.selection, sh);
                     let local = shape_affine(st, sh).inverse() * p;
-                    local.x >= -tol && local.y >= -tol && local.x <= x.w + tol && local.y <= x.h + tol
+                    local.x >= -tol && local.y >= -tol && local.x <= x.width + tol && local.y <= x.height + tol
                 }),
             };
             if keep {
@@ -1010,7 +1010,7 @@ impl Session {
                 // The other selected objects scale by the same ratio, each about its own opposite
                 // handle (its centre with Cmd); a picture keeps its proportions on a corner.
                 let ratio = |now: f64, was: f64, flipped: bool| if was.abs() > 1e-9 { now / was * if flipped { -1.0 } else { 1.0 } } else { 1.0 };
-                let (kx, ky) = (ratio(nx.w, orig.w, nx.flip_h != orig.flip_h), ratio(nx.h, orig.h, nx.flip_v != orig.flip_v));
+                let (kx, ky) = (ratio(nx.width, orig.width, nx.flip_h != orig.flip_h), ratio(nx.height, orig.height, nx.flip_v != orig.flip_v));
                 for (other, o) in &others {
                     let (kx, ky) = if self.is_picture(*other) && matches!(handle, 0 | 2 | 4 | 6) {
                         let k = if (kx.abs() - 1.0).abs() >= (ky.abs() - 1.0).abs() { kx.abs() } else { ky.abs() };
@@ -1023,7 +1023,7 @@ impl Session {
             }
             Drag::LineEnd { id, end, orig } => {
                 let a = orig.affine();
-                let (p0, p1) = (a * Point::new(0.0, 0.0), a * Point::new(orig.w, orig.h));
+                let (p0, p1) = (a * Point::new(0.0, 0.0), a * Point::new(orig.width, orig.height));
                 let mut q = p;
                 let other = if end == 0 { p1 } else { p0 };
                 if mods.shift {
@@ -1034,7 +1034,7 @@ impl Session {
                     q = at;
                 }
                 let (s0, s1) = if end == 0 { (q, p1) } else { (p0, q) };
-                self.set_xfrm(id, line_xfrm(s0, s1, orig.rot))?;
+                self.set_xfrm(id, line_xfrm(s0, s1, orig.rotation))?;
                 self.edit(|doc, sel| {
                     if let Some(list) = crate::shapes_mut(doc, sel) {
                         crate::connect::set_glue(list, id, end, glue.map(|g| (g.0, g.1)));
@@ -1049,18 +1049,18 @@ impl Session {
                 // the others turn by the same amount.
                 let step = if mods.shift { ROTATE_STEP_DEG } else { 1.0 };
                 if let Some((_, first)) = origs.first() {
-                    delta = ((first.rot + delta) / step).round() * step - first.rot;
+                    delta = ((first.rotation + delta) / step).round() * step - first.rotation;
                 }
                 for (id, o) in &origs {
-                    let r = o.rot + delta;
+                    let r = o.rotation + delta;
                     let mut nx = *o;
-                    nx.rot = ((r % 360.0) + 360.0) % 360.0;
+                    nx.rotation = ((r % 360.0) + 360.0) % 360.0;
                     if ids.len() > 1 {
                         // Rotate positions around the common centre too.
                         let c = o.center();
                         let rc = Affine::translate(center.to_vec2()) * Affine::rotate(delta.to_radians()) * Affine::translate(-center.to_vec2()) * c;
-                        nx.x = rc.x - o.w / 2.0;
-                        nx.y = rc.y - o.h / 2.0;
+                        nx.x = rc.x - o.width / 2.0;
+                        nx.y = rc.y - o.height / 2.0;
                     }
                     self.set_xfrm(*id, nx)?;
                 }
@@ -1069,12 +1069,12 @@ impl Session {
                 let st = self.doc()?;
                 let Some(sh) = st.shape(id).cloned() else { return Ok(Value::Null) };
                 let local = shape_affine(st, &sh).inverse() * p;
-                let geo = kition_slide_render::shape_geometry(&sh, orig.w, orig.h);
+                let geo = kition_slide_render::shape_geometry(&sh, orig.width, orig.height);
                 let Some(h) = geo.handles.iter().find(|h| h.index == index) else { return Ok(Value::Null) };
                 let free2d = matches!(sh.geom.preset_name(), Some(n) if n.contains("Callout") && !n.contains("Arrow"));
                 let vals: Vec<(usize, f64)> = if free2d {
-                    let dx = (local.x - orig.w / 2.0) / orig.w.max(1e-6) * 1e5;
-                    let dy = (local.y - orig.h / 2.0) / orig.h.max(1e-6) * 1e5;
+                    let dx = (local.x - orig.width / 2.0) / orig.width.max(1e-6) * 1e5;
+                    let dy = (local.y - orig.height / 2.0) / orig.height.max(1e-6) * 1e5;
                     vec![(0, dx.round()), (1, dy.round())]
                 } else {
                     vec![(index, h.value_at(local))]
@@ -1243,7 +1243,7 @@ impl Session {
                             None if line => Xfrm::new(start.x, start.y, 72.0, 0.0),
                             None => Xfrm::new(start.x, start.y, 72.0, 72.0),
                         };
-                        let r = self.execute("shape.insert", &json!({"preset": preset, "rect": [rect.x, rect.y, rect.w, rect.h], "flip": format!("{}{}", if rect.flip_h { "h" } else { "" }, if rect.flip_v { "v" } else { "" })}))?;
+                        let r = self.execute("shape.insert", &json!({"preset": preset, "frame": {"x": rect.x, "y": rect.y, "width": rect.width, "height": rect.height}, "flip": format!("{}{}", if rect.flip_h { "h" } else { "" }, if rect.flip_v { "v" } else { "" })}))?;
                         if let (Some(id), Some(x)) = (r.get("id").and_then(Value::as_u64), preview.filter(|_| dragged && line)) {
                             let id = ShapeId(id as u32);
                             let _ = self.set_xfrm_cmd(id, x);
@@ -1265,8 +1265,8 @@ impl Session {
                     ToolKind::TextBox => {
                         // A click puts a 320 pt box at the press, a drag makes it as
                         // wide as the drag; one line high either way, wrapping, growing down.
-                        let (at, w) = match preview.filter(|x| dragged && x.w >= NARROWEST_DRAGGED_BOX_PT) {
-                            Some(x) => (Point::new(x.x, x.y), x.w),
+                        let (at, w) = match preview.filter(|x| dragged && x.width >= NARROWEST_DRAGGED_BOX_PT) {
+                            Some(x) => (Point::new(x.x, x.y), x.width),
                             None => (start, TEXT_BOX_WIDTH_PT),
                         };
                         self.new_text_box(at, w)?
@@ -1400,7 +1400,7 @@ impl Session {
     /// A text box `w` wide at `at` with its top left there, wrapping its text, one line high, with
     /// the caret in it; it goes if left before anything is typed in it ([`Session::drop_left_box`]).
     fn new_text_box(&mut self, at: Point, w: f64) -> Result<Value> {
-        let r = self.execute("textBox.insert", &json!({"rect": [at.x, at.y, w, 30.0]}))?;
+        let r = self.execute("textBox.insert", &json!({"frame": {"x": at.x, "y": at.y, "width": w, "height": 30.0}}))?;
         self.tool.made_box = r.get("id").and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok()).map(ShapeId);
         Ok(r)
     }
@@ -1468,10 +1468,10 @@ impl Session {
                         _ => t.rows.iter().map(|r| r.height).collect(),
                     };
                     let (tw, th) = (t.width().max(1e-6), heights.iter().map(|h| h.max(0.0)).sum::<f64>());
-                    let kx = x.w / tw;
+                    let kx = x.width / tw;
                     t.cols.iter_mut().for_each(|c| *c *= kx);
                     if th > 1e-6 {
-                        let ky = x.h / th;
+                        let ky = x.height / th;
                         t.rows.iter_mut().zip(&heights).for_each(|(r, h)| r.height = h.max(0.0) * ky);
                     }
                 }
@@ -1481,7 +1481,7 @@ impl Session {
     }
 
     fn set_xfrm_cmd(&mut self, id: ShapeId, x: Xfrm) -> Result<Value> {
-        self.execute("shape.setBounds", &json!({"id": id, "x": x.x, "y": x.y, "w": x.w, "h": x.h}))?;
+        self.execute("shape.setBounds", &json!({"id": id, "frame": {"x": x.x, "y": x.y, "width": x.width, "height": x.height}}))?;
         if x.flip_h || x.flip_v {
             self.edit(|doc, sel| {
                 if let Some(sh) = crate::shapes_mut(doc, sel).and_then(|l| kition_slide_model::find_shape_mut(l, id))
@@ -1717,7 +1717,7 @@ impl Session {
     /// slide's edge or centre) or else to the grid. `centred` (Cmd): the opposite
     /// edge moves the other way by as much, so the centre stays.
     fn snap_resize(&mut self, x: Xfrm, handle: u8, ids: &[ShapeId], centred: bool, tol: f64) -> Xfrm {
-        if x.rot != 0.0 {
+        if x.rotation != 0.0 {
             self.tool.guides.clear();
             return x;
         }
@@ -1758,16 +1758,16 @@ impl Session {
             let (dx, dw) = if side_x < 0.0 { (d, -d) } else { (0.0, d) };
             let (dx, dw) = if centred { (dx - if side_x < 0.0 { 0.0 } else { d }, dw * 2.0) } else { (dx, dw) };
             nx.x += dx;
-            nx.w += dw;
+            nx.width += dw;
         }
         if let Some((d, _)) = pulls[1] {
             let (dy, dh) = if side_y < 0.0 { (d, -d) } else { (0.0, d) };
             let (dy, dh) = if centred { (dy - if side_y < 0.0 { 0.0 } else { d }, dh * 2.0) } else { (dy, dh) };
             nx.y += dy;
-            nx.h += dh;
+            nx.height += dh;
         }
-        nx.w = nx.w.max(0.0);
-        nx.h = nx.h.max(0.0);
+        nx.width = nx.width.max(0.0);
+        nx.height = nx.height.max(0.0);
         let rr = nx.rect();
         if let Some((_, Some((pos, b)))) = pulls[0] {
             guides.push(Guide { vertical: true, pos, from: b.y0.min(rr.y0), to: b.y1.max(rr.y1) });
@@ -1808,7 +1808,7 @@ pub(crate) fn text_press(st: &crate::DocState, id: ShapeId, p: Point, tol: f64) 
     }
     let x = xfrm_of(&st.doc, &st.selection, sh);
     let local = shape_affine(st, sh).inverse() * p;
-    if !(local.x >= tol && local.y >= tol && local.x <= x.w - tol && local.y <= x.h - tol) {
+    if !(local.x >= tol && local.y >= tol && local.x <= x.width - tol && local.y <= x.height - tol) {
         return false;
     }
     let edited = st.selection.text.as_ref().is_some_and(|t| t.shape == id && !t.notes && t.cell.is_none());
@@ -1824,7 +1824,7 @@ fn context_cell(st: &crate::DocState, id: ShapeId, p: Point, tol: f64) -> Option
     }
     let x = xfrm_of(&st.doc, &st.selection, sh);
     let local = x.affine().inverse() * p;
-    if local.x < tol || local.y < tol || local.x > x.w - tol || local.y > x.h - tol {
+    if local.x < tol || local.y < tol || local.x > x.width - tol || local.y > x.height - tol {
         return None;
     }
     let (r, c) = table::hit_cell(st, id, p)?;
@@ -1863,10 +1863,10 @@ pub fn scale_box(o: &Xfrm, handle: u8, kx: f64, ky: f64, centred: bool) -> Xfrm 
         _ => (1.0, 0.5),
     };
     let (ax, ay) = if centred { (0.5, 0.5) } else { (ax, ay) };
-    let anchor = o.affine() * Point::new(ax * o.w, ay * o.h);
+    let anchor = o.affine() * Point::new(ax * o.width, ay * o.height);
     let mut n =
-        Xfrm { x: 0.0, y: 0.0, w: o.w * kx.abs(), h: o.h * ky.abs(), rot: o.rot, flip_h: o.flip_h != (kx < 0.0), flip_v: o.flip_v != (ky < 0.0) };
-    let at = n.affine() * Point::new(ax * n.w, ay * n.h);
+        Xfrm { x: 0.0, y: 0.0, width: o.width * kx.abs(), height: o.height * ky.abs(), rotation: o.rotation, flip_h: o.flip_h != (kx < 0.0), flip_v: o.flip_v != (ky < 0.0) };
+    let at = n.affine() * Point::new(ax * n.width, ay * n.height);
     n.x = anchor.x - at.x;
     n.y = anchor.y - at.y;
     n
@@ -1882,7 +1882,7 @@ fn resize_pointing(x: &Xfrm, handle: u8) -> Pointing {
     const DIRS: [(f64, f64); 8] = [(-1.0, -1.0), (0.0, -1.0), (1.0, -1.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (-1.0, 1.0), (-1.0, 0.0)];
     let Some(&(dx, dy)) = DIRS.get(usize::from(handle)) else { return Pointing::Move };
     let local = Point::new(if x.flip_h { -dx } else { dx }, if x.flip_v { -dy } else { dy });
-    let d = Affine::rotate(x.rot.to_radians()) * local;
+    let d = Affine::rotate(x.rotation.to_radians()) * local;
     let angle = d.y.atan2(d.x).to_degrees().rem_euclid(180.0);
     Pointing::Resize { angle: if angle.is_finite() { angle } else { 0.0 } }
 }
@@ -1893,7 +1893,7 @@ fn over_lines(st: &crate::DocState, sh: &Shape, p: Point, tol: f64, whole: bool)
     let t = TextSel { shape: sh.id, ..Default::default() };
     let Some(layout) = cmd::text::layout_for(st, &t) else { return false };
     let x = xfrm_of(&st.doc, &st.selection, sh);
-    let rect = kition_slide_render::shape_geometry(sh, x.w, x.h).text_rect;
+    let rect = kition_slide_render::shape_geometry(sh, x.width, x.height).text_rect;
     let local = kition_slide_render::text_transform(shape_affine(st, sh), rect, layout.rotation).inverse() * p;
     layout.lines.iter().any(|l| {
         let (x0, x1) = if whole { (layout.inner.x0, layout.inner.x1) } else { l.extent };
@@ -1931,7 +1931,7 @@ fn constrain_45(a: Point, b: Point) -> Point {
 /// A line-like shape's box for endpoints `a` → `b` (flips encode direction).
 pub fn line_xfrm(a: Point, b: Point, _rot: f64) -> Xfrm {
     let r = Rect::from_points(a, b);
-    Xfrm { x: r.x0, y: r.y0, w: r.width(), h: r.height(), rot: 0.0, flip_h: b.x < a.x, flip_v: b.y < a.y }
+    Xfrm { x: r.x0, y: r.y0, width: r.width(), height: r.height(), rotation: 0.0, flip_h: b.x < a.x, flip_v: b.y < a.y }
 }
 
 /// The frame shape `sh` is drawn in and the transform from that frame's parent space to the slide
@@ -1957,8 +1957,8 @@ fn drawn_frame(st: &crate::DocState, sh: &Shape) -> (Xfrm, Affine) {
 /// group that scales its child space scales each member's frame, not its contents.
 fn member_frames<'a>(st: &crate::DocState, group: &'a Shape, gx: Xfrm, space: Affine) -> Vec<(&'a Shape, Xfrm, Affine)> {
     let ShapeKind::Group { children, child } = &group.kind else { return vec![] };
-    let ch = Rect::new(child.x, child.y, child.x + child.w, child.y + child.h);
-    let unscaled = (child.w.abs() < 1e-9 || (gx.w / child.w - 1.0).abs() < 1e-9) && (child.h.abs() < 1e-9 || (gx.h / child.h - 1.0).abs() < 1e-9);
+    let ch = Rect::new(child.x, child.y, child.x + child.width, child.y + child.height);
+    let unscaled = (child.width.abs() < 1e-9 || (gx.width / child.width - 1.0).abs() < 1e-9) && (child.height.abs() < 1e-9 || (gx.height / child.height - 1.0).abs() < 1e-9);
     children
         .iter()
         .map(|c| {
@@ -2004,7 +2004,7 @@ fn hit_shape(st: &crate::DocState, sh: &Shape, x: Xfrm, space: Affine, p: Point,
             // A group is hit when any child is hit; the group is what gets selected.
             for (_, cx, sp) in member_frames(st, sh, x, space).into_iter().rev() {
                 let cl = (sp * cx.affine()).inverse() * p;
-                if cl.x >= -tol && cl.y >= -tol && cl.x <= cx.w + tol && cl.y <= cx.h + tol {
+                if cl.x >= -tol && cl.y >= -tol && cl.x <= cx.width + tol && cl.y <= cx.height + tol {
                     return Some(Hit::Shape { id: sh.id, text: false });
                 }
             }
@@ -2021,21 +2021,21 @@ fn hit_shape(st: &crate::DocState, sh: &Shape, x: Xfrm, space: Affine, p: Point,
         }
         _ => {
             if sh.is_line() {
-                let geo = kition_slide_render::shape_geometry(sh, x.w, x.h);
+                let geo = kition_slide_render::shape_geometry(sh, x.width, x.height);
                 let lw = sh.line.as_ref().and_then(|l| l.width).unwrap_or(1.0);
                 if kition_slide_geom::near_path(&geo.outline(), local, tol.max(lw)) {
                     return Some(Hit::Shape { id: sh.id, text: false });
                 }
                 return None;
             }
-            let inside = local.x >= -tol && local.y >= -tol && local.x <= x.w + tol && local.y <= x.h + tol;
+            let inside = local.x >= -tol && local.y >= -tol && local.x <= x.width + tol && local.y <= x.height + tol;
             if !inside {
                 return None;
             }
             let has_text = matches!(sh.kind, ShapeKind::Shape) && (sh.text.as_ref().is_some_and(|t| !t.is_empty()) || sh.ph.is_some() || sh.text_box);
             // Empty interiors of unfilled, text-less shapes don't catch clicks.
             let filled = !matches!(sh.fill, Some(kition_slide_model::Fill::None)) || sh.style.is_some();
-            let geo = kition_slide_render::shape_geometry(sh, x.w, x.h);
+            let geo = kition_slide_render::shape_geometry(sh, x.width, x.height);
             let in_geo = {
                 use kition_slide_geom::KurboShape;
                 geo.outline().winding(local) != 0 || kition_slide_geom::near_path(&geo.outline(), local, tol)
@@ -2066,7 +2066,7 @@ pub fn text_pos(st: &crate::DocState, sh: &Shape, p: Point) -> (usize, usize) {
             // The text's own transform: flips don't mirror text, vertical text is turned.
             let tr = cell
                 .and_then(|cell| cmd::table::cell_rect(st, sh.id, cell))
-                .unwrap_or_else(|| kition_slide_render::shape_geometry(sh, x.w, x.h).text_rect);
+                .unwrap_or_else(|| kition_slide_render::shape_geometry(sh, x.width, x.height).text_rect);
             let local = kition_slide_render::text_transform(shape_affine(st, sh), tr, l.rotation).inverse() * p;
             let h = l.hit(local);
             (h.para, h.ch)
@@ -2088,20 +2088,20 @@ mod tests {
     fn resize_corner_and_flip() {
         let o = Xfrm::new(100.0, 100.0, 100.0, 50.0);
         let n = resize_box(&o, 4, Vec2::new(20.0, 10.0), false, false);
-        assert!((n.x - 100.0).abs() < 1e-9 && (n.w - 120.0).abs() < 1e-9 && (n.h - 60.0).abs() < 1e-9);
+        assert!((n.x - 100.0).abs() < 1e-9 && (n.width - 120.0).abs() < 1e-9 && (n.height - 60.0).abs() < 1e-9);
         let n = resize_box(&o, 0, Vec2::new(10.0, 10.0), false, false);
-        assert!((n.x - 110.0).abs() < 1e-9 && (n.w - 90.0).abs() < 1e-9);
+        assert!((n.x - 110.0).abs() < 1e-9 && (n.width - 90.0).abs() < 1e-9);
         let n = resize_box(&o, 3, Vec2::new(-150.0, 0.0), false, false);
-        assert!(n.flip_h && (n.w - 50.0).abs() < 1e-9 && (n.x - 50.0).abs() < 1e-9);
+        assert!(n.flip_h && (n.width - 50.0).abs() < 1e-9 && (n.x - 50.0).abs() < 1e-9);
         let n = resize_box(&o, 4, Vec2::new(100.0, 0.0), true, false);
-        assert!((n.w / n.h - 2.0).abs() < 1e-9);
+        assert!((n.width / n.height - 2.0).abs() < 1e-9);
         let n = resize_box(&o, 3, Vec2::new(10.0, 0.0), false, true);
-        assert!((n.w - 120.0).abs() < 1e-9 && (n.x - 90.0).abs() < 1e-9);
+        assert!((n.width - 120.0).abs() < 1e-9 && (n.x - 90.0).abs() < 1e-9);
     }
 
     #[test]
     fn resize_rotated_keeps_opposite_corner() {
-        let o = Xfrm { x: 100.0, y: 100.0, w: 100.0, h: 50.0, rot: 90.0, ..Default::default() };
+        let o = Xfrm { x: 100.0, y: 100.0, width: 100.0, height: 50.0, rotation: 90.0, ..Default::default() };
         let anchor = o.affine() * Point::new(0.0, 0.0);
         let n = resize_box(&o, 4, Vec2::new(-10.0, 30.0), false, false);
         let anchor2 = n.affine() * Point::new(0.0, 0.0);

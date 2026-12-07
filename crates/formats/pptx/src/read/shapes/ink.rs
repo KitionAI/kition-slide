@@ -95,13 +95,13 @@ pub(super) fn read(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, content: &El) ->
         return None;
     }
     let xfrm = dml::xfrm(frame).0;
-    let path = fitted_center_line(&points, xfrm.w, xfrm.h)?;
+    let path = fitted_center_line(&points, xfrm.width, xfrm.height)?;
     // ID allocation is last: an unsupported choice must not consume its fallback's ID.
     let mut shape = base(imp, part, ctx, content.child("nvContentPartPr"));
     shape.xfrm = Some(xfrm);
     shape.geom = Geom::Custom {
         // The model's path syntax separates command letters from numbers.
-        paths: vec![CustomPath::with_fill_mode(xfrm.w, xfrm.h, &path.to_svg().replace('M', "M ").replace('L', "L "), FillMode::None, true)],
+        paths: vec![CustomPath::with_fill_mode(xfrm.width, xfrm.height, &path.to_svg().replace('M', "M ").replace('L', "L "), FillMode::None, true)],
         source: None,
     };
     shape.fill = Some(Fill::None);

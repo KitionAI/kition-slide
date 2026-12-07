@@ -3,7 +3,7 @@
 use kition_slide_color::Rgba;
 use kition_slide_model::resolve::Ctx;
 use kition_slide_model::style::{Color, Fill};
-use kition_slide_model::text::{Align, Anchor, Bullet, RunProps, Strike, TextBody};
+use kition_slide_model::text::{Align, VerticalAlign, Bullet, RunProps, Strikethrough, TextBody};
 use kition_slide_model::{Shape, SlideFile};
 use kition_slide_text::{NoFields, Opts, TextLayout};
 use kurbo::{Affine, Rect};
@@ -13,14 +13,14 @@ const RECT: Rect = Rect::new(20.0, 40.0, 280.0, 140.0);
 
 fn layout(ctx: &Ctx, text: &str, props: RunProps) -> TextLayout {
     let mut body = TextBody::plain(text);
-    body.anchor = Some(Anchor::Middle);
+    body.vertical_align = Some(VerticalAlign::Center);
     body.wrap = Some(false);
     for para in &mut body.paragraphs {
         para.props.align = Some(Align::Center);
         para.props.bullet = Some(Bullet::None);
         for run in &mut para.runs {
             run.props =
-                RunProps { font: Some("Ubuntu".into()), size: Some(40.0), fill: Some(Fill::solid(Color::from(Rgba::BLACK))), ..props.clone() };
+                RunProps { font_family: Some("Ubuntu".into()), font_size: Some(40.0), fill: Some(Fill::solid(Color::from(Rgba::BLACK))), ..props.clone() };
         }
     }
     let shape = Shape { text: Some(body.clone()), text_box: true, ..Default::default() };
@@ -29,7 +29,7 @@ fn layout(ctx: &Ctx, text: &str, props: RunProps) -> TextLayout {
 
 /// Paint ordinary text first so a declined adapter must leave existing ink and decorations intact.
 /// This deliberately does not invoke main's public dispatch or prescribe its legacy fallback.
-fn ordinary_then_declined(ctx: &Ctx, layout: &TextLayout, attempt: Option<(&str, Anchor)>) -> crate::Image {
+fn ordinary_then_declined(ctx: &Ctx, layout: &TextLayout, attempt: Option<(&str, VerticalAlign)>) -> crate::Image {
     let mut canvas = RenderContext::new_with(320, 180, vello_cpu::RenderSettings { num_threads: 0, ..Default::default() });
     canvas.set_paint(crate::color(Rgba::rgb(0, 80, 200), 1.0));
     canvas.fill_rect(&Rect::new(2.0, 2.0, 10.0, 10.0));
@@ -48,14 +48,14 @@ fn unsupported_follow_modes_decline_without_painting() {
     assert!(!line.runs.is_empty() && line.decos.is_empty());
     // Positive control: rejection assertions must not succeed because the fixture cannot shape.
     let mut canvas = RenderContext::new_with(320, 180, vello_cpu::RenderSettings { num_threads: 0, ..Default::default() });
-    assert!(super::try_draw(&mut canvas, &ctx, &line, RECT, Affine::IDENTITY, "textArchUp", &[], Anchor::Middle, &[]));
+    assert!(super::try_draw(&mut canvas, &ctx, &line, RECT, Affine::IDENTITY, "textArchUp", &[], VerticalAlign::Center, &[]));
     let image = crate::Renderer::default().finish(canvas, 320, 180);
     assert!(image.pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 0));
     let baseline = ordinary_then_declined(&ctx, &line, None);
     for preset in ["textNoShape", "textPlain", "textSpiral", "textInflate", "textArchUpPour", "textArchDownPour", "textCircle"] {
-        assert_eq!(ordinary_then_declined(&ctx, &line, Some((preset, Anchor::Middle))).pixels, baseline.pixels, "{preset}");
+        assert_eq!(ordinary_then_declined(&ctx, &line, Some((preset, VerticalAlign::Center))).pixels, baseline.pixels, "{preset}");
     }
-    for anchor in [Anchor::Justified, Anchor::Distributed] {
+    for anchor in [VerticalAlign::Justified, VerticalAlign::Distributed] {
         for preset in ["textArchUp", "textArchDown"] {
             assert_eq!(ordinary_then_declined(&ctx, &line, Some((preset, anchor))).pixels, baseline.pixels, "{preset} {anchor:?}");
         }
@@ -66,15 +66,15 @@ fn unsupported_follow_modes_decline_without_painting() {
         assert!(super::try_draw(&mut canvas, &ctx, &line, RECT, Affine::IDENTITY, "textArchUp", &[], anchor, &[]), "{anchor:?}");
         crate::Renderer::default().finish(canvas, 320, 180).pixels
     };
-    let middle = follow(Anchor::Middle);
-    for anchor in [Anchor::Top, Anchor::Bottom] {
+    let middle = follow(VerticalAlign::Center);
+    for anchor in [VerticalAlign::Top, VerticalAlign::Bottom] {
         assert_eq!(follow(anchor), middle, "{anchor:?}");
     }
     let multiline = layout(&ctx, "FIRST\nSECOND", RunProps::default());
     assert_eq!(multiline.lines.len(), 2);
     let baseline = ordinary_then_declined(&ctx, &multiline, None);
     for preset in ["textArchUp", "textArchDown"] {
-        assert_eq!(ordinary_then_declined(&ctx, &multiline, Some((preset, Anchor::Middle))).pixels, baseline.pixels, "{preset}");
+        assert_eq!(ordinary_then_declined(&ctx, &multiline, Some((preset, VerticalAlign::Center))).pixels, baseline.pixels, "{preset}");
     }
 }
 
@@ -88,7 +88,7 @@ fn visible_decoration_declines(props: RunProps) {
     let baseline = ordinary_then_declined(&ctx, &decorated, None);
     assert_ne!(baseline.pixels, ordinary_then_declined(&ctx, &plain, None).pixels, "ordinary decoration must visibly change the fixture");
     for preset in ["textArchUp", "textArchDown"] {
-        assert_eq!(ordinary_then_declined(&ctx, &decorated, Some((preset, Anchor::Middle))).pixels, baseline.pixels, "{preset}");
+        assert_eq!(ordinary_then_declined(&ctx, &decorated, Some((preset, VerticalAlign::Center))).pixels, baseline.pixels, "{preset}");
     }
 }
 
@@ -99,7 +99,7 @@ fn visible_underline_is_declined_without_painting() {
 
 #[test]
 fn visible_strike_is_declined_without_painting() {
-    visible_decoration_declines(RunProps { strike: Some(Strike::Single), ..Default::default() });
+    visible_decoration_declines(RunProps { strikethrough: Some(Strikethrough::Single), ..Default::default() });
 }
 
 #[test]

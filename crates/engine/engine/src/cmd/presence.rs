@@ -69,7 +69,7 @@ fn locate(s: &mut Session, p: &Value) -> Result<Value> {
             return;
         }
         let x = xfrm_of(&st.doc, &st.selection, shape);
-        out.push(json!({ "id": object.as_str(), "x": x.x, "y": x.y, "width": x.w, "height": x.h }));
+        out.push(json!({ "id": object.as_str(), "x": x.x, "y": x.y, "width": x.width, "height": x.height }));
     });
     Ok(Value::Array(out))
 }

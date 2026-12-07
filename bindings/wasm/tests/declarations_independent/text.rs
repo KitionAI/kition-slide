@@ -816,17 +816,17 @@ fn text_replacement_holds_typography_and_geometry_without_holding_fill() {
     use serde_json::json;
 
     let mut doc = SlideDocument::create("Reading.pptx", 960, 540).unwrap();
-    let inserted = doc.execute("textBox.insert", json!({"text": "Before", "rect": [30, 40, 220, 80]})).unwrap();
+    let inserted = doc.execute("textBox.insert", json!({"text": "Before", "frame": {"x": 30, "y": 40, "width": 220, "height": 80}})).unwrap();
     let id = doc.execute("shape.inspect", json!({"id": inserted["id"]})).unwrap()["shape"]["toolId"].clone();
     doc.version().unwrap();
     let under = doc.under("text.set", &json!({"id": id, "text": "After"})).unwrap().unwrap();
     let target = under.premises.iter().find(|premise| premise.id == id).unwrap();
     let held = target.fields.as_ref().unwrap();
-    for path in ["body.paragraphs", "body.props", "xfrm", "look.geom"] {
+    for path in ["text.paragraphs", "text.props", "frame", "geometry"] {
         assert!(held.iter().any(|held| held == path), "missing {path}: {target:?}");
     }
     assert!(
-        !held.iter().any(|held| matches!(held.as_str(), "look" | "look.fill" | "name")),
+        !held.iter().any(|held| matches!(held.as_str(), "look" | "fill" | "name")),
         "text replacement does not read the target's fill or name: {target:?}"
     );
     assert!(under.premises.iter().any(
@@ -855,7 +855,7 @@ fn selected_text_replacement_holds_the_selected_shape() {
             && premise
                 .fields
                 .as_ref()
-                .is_some_and(|paths| ["body.paragraphs", "body.props"].iter().all(|body| paths.iter().any(|path| path == body)))),
+                .is_some_and(|paths| ["text.paragraphs", "text.props"].iter().all(|body| paths.iter().any(|path| path == body)))),
         "selection is a target-content premise: {under:?}"
     );
 }
@@ -867,8 +867,8 @@ fn nested_text_holds_the_ancestor_frame_without_the_ancestor_name() {
     use serde_json::json;
 
     let mut doc = SlideDocument::create("Reading.pptx", 960, 540).unwrap();
-    let child = doc.execute("textBox.insert", json!({"text": "Before", "rect": [30, 40, 220, 80]})).unwrap()["id"].clone();
-    let neighbour = doc.execute("shape.insert", json!({"preset": "rect", "rect": [320, 40, 80, 80]})).unwrap()["id"].clone();
+    let child = doc.execute("textBox.insert", json!({"text": "Before", "frame": {"x": 30, "y": 40, "width": 220, "height": 80}})).unwrap()["id"].clone();
+    let neighbour = doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 320, "y": 40, "width": 80, "height": 80}})).unwrap()["id"].clone();
     let group = doc.execute("arrange.group", json!({"ids": [child, neighbour]})).unwrap()["id"].clone();
     let group = doc.execute("shape.inspect", json!({"id": group})).unwrap()["shape"]["toolId"].clone();
     let child = doc.execute("shape.inspect", json!({"id": child})).unwrap()["shape"]["toolId"].clone();
@@ -876,8 +876,8 @@ fn nested_text_holds_the_ancestor_frame_without_the_ancestor_name() {
     let under = doc.under("text.set", &json!({"id": child, "text": "After"})).unwrap().unwrap();
     let parent = under.premises.iter().find(|premise| premise.id == group).unwrap();
     let fields = parent.fields.as_ref().unwrap();
-    assert!(fields.iter().any(|field| field == "xfrm"), "{parent:?}");
-    assert!(fields.iter().any(|field| field == "look.child"), "{parent:?}");
+    assert!(fields.iter().any(|field| field == "frame"), "{parent:?}");
+    assert!(fields.iter().any(|field| field == "child"), "{parent:?}");
     assert!(!fields.iter().any(|field| field == "name"), "{parent:?}");
 }
 
@@ -899,7 +899,7 @@ fn persistent_text_target_switches_from_master_view_to_its_slide() {
                 && premise
                     .fields
                     .as_ref()
-                    .is_some_and(|fields| ["body.paragraphs", "body.props"].iter().all(|body| fields.iter().any(|field| field == body)))
+                    .is_some_and(|fields| ["text.paragraphs", "text.props"].iter().all(|body| fields.iter().any(|field| field == body)))
         }),
         "the persistent target belongs to the slide even while the editor shows its master: {under:?}"
     );

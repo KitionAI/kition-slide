@@ -20,7 +20,7 @@ fn deck() -> (SlideDocument, u64, u64) {
         }
         for (x, text) in [(100, "A"), (300, "B")] {
             rects.push(
-                doc.execute("shape.insert", json!({ "preset": "rect", "rect": [x, 100, 120, 80], "text": text })).unwrap()["id"].as_u64().unwrap(),
+                doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": x, "y": 100, "width": 120, "height": 80}, "text": text })).unwrap()["id"].as_u64().unwrap(),
             );
         }
     }
@@ -147,7 +147,7 @@ fn commands_given_their_targets_leave_the_current_slide_and_the_selection_as_the
     unchanged(&mut doc, "file.render {target}");
     // Inserting on a slide, as a host runs a step with `at.part`: set the context, run, put back.
     doc.set_context(&context(json!({ "part": { "slide": 2 } }))).unwrap();
-    let inserted = doc.execute_as("textBox.insert", json!({ "rect": [500, 300, 200, 60], "text": "New" }), &agent).unwrap()["id"].as_u64().unwrap();
+    let inserted = doc.execute_as("textBox.insert", json!({ "frame": {"x": 500, "y": 300, "width": 200, "height": 60}, "text": "New" }), &agent).unwrap()["id"].as_u64().unwrap();
     doc.restore_editor_state(&saved).unwrap();
     unchanged(&mut doc, "textBox.insert at slide 2");
     assert!(shape_ids(&mut doc, 1).contains(&inserted), "the text box is on slide 2");
@@ -300,7 +300,7 @@ fn commands_declare_the_parameter_that_names_what_they_act_on() {
 #[test]
 fn scoped_shape_coverage_excludes_private_text_objects_but_keeps_unknown_shape_addresses() {
     let mut doc = SlideDocument::create("Coverage.pptx", 960, 540).unwrap();
-    let made = doc.execute("textBox.insert", serde_json::json!({"text":"Body", "rect":[10,10,100,50]})).unwrap();
+    let made = doc.execute("textBox.insert", serde_json::json!({"text":"Body", "frame":{"x": 10, "y": 10, "width": 100, "height": 50}})).unwrap();
     doc.version().unwrap();
     let asks: Vec<kition_kit::CoveredAsk> = serde_json::from_value(serde_json::json!([
         {"id":"01234567-89ab-7123-8123-0123456789ab", "deleted":true, "unknown":["address"], "before":{"text":"Other"}},

@@ -15,8 +15,8 @@ fn sample(shift: f64, script_size: f64, width: f64) -> TextLayout {
     body.insets[2] = Some(0.0);
     body.paragraphs[0].props.bullet = Some(Bullet::None);
     body.paragraphs[0].props.align = Some(Align::Left);
-    let normal = RunProps { font: Some("Inter".into()), size: Some(40.0), baseline: Some(0.0), ..Default::default() };
-    let script = RunProps { size: Some(script_size), baseline: Some(shift), spacing: Some(1.5), ..normal.clone() };
+    let normal = RunProps { font_family: Some("Inter".into()), font_size: Some(40.0), baseline: Some(0.0), ..Default::default() };
+    let script = RunProps { font_size: Some(script_size), baseline: Some(shift), spacing: Some(1.5), ..normal.clone() };
     body.paragraphs[0].runs = vec![Run::with("A", normal.clone()), Run::with("12345678", script), Run::with("B", normal)];
     shape.text = Some(body);
     slide.shapes = vec![shape.clone()];

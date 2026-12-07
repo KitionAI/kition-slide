@@ -8,7 +8,7 @@ use crate::{DocState, EngineError, Result, Session};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!(noundo "file.new", "New slide", ["File"], Some("Cmd+N"), "{theme?: name, size?: [w,h] pt, blank?: bool}", always, new),
+        cmd!(noundo "file.new", "New slide", ["File"], Some("Cmd+N"), "{theme?: name, slideSize?: {width: pt, height: pt}, blank?: bool}", always, new),
         cmd!(noundo "file.open", "Open…", ["File"], Some("Cmd+O"), "{path}", always, open),
         cmd!(noundo "file.openBytes", "Open Data", [], None, "{name, data: base64}", always, open_bytes),
         cmd!(noundo "file.save", "Save", ["File"], Some("Cmd+S"), "{path?, format?: kslide|pptx}", has_doc, save),
@@ -61,9 +61,8 @@ fn theme_named(name: &str) -> Option<kition_slide_model::Theme> {
 fn new(s: &mut Session, p: &Value) -> Result<Value> {
     let theme = str_param(p, "theme").and_then(theme_named).unwrap_or_else(kition_slide_model::theme::default_theme);
     let size = p
-        .get("size")
-        .and_then(Value::as_array)
-        .and_then(|a| Some(kition_slide_geom::Size::new(a.first()?.as_f64()?, a.get(1)?.as_f64()?)))
+        .get("slideSize")
+        .and_then(|v| Some(kition_slide_geom::Size::new(v.get("width")?.as_f64()?, v.get("height")?.as_f64()?)))
         .filter(|s| s.width >= 1.0 && s.height >= 1.0 && s.width < 5000.0 && s.height < 5000.0)
         .unwrap_or(defaults::WIDE);
     let mut doc = defaults::blank_slide_file(size, theme, !bool_or(p, "blank", false));

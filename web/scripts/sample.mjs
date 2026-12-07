@@ -19,7 +19,7 @@ const shapes = [
   ['star5', 'Light!', '#2E9E6B'],
 ]
 shapes.forEach(([preset, text, color], index) => {
-  run('shape.insert', { preset, rect: [60 + index * 220, 220, 190, 120], text })
+  run('shape.insert', { preset, frame: { x: 60 + index * 220, y: 220, width: 190, height: 120 }, text })
   run('shape.fill', { color })
 })
 run('slide.go', { index: 0 })

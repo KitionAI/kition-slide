@@ -18,10 +18,10 @@ fn new_session() -> Session {
     s.prefs.snap_to_grid = false;
     s.prefs.smart_guides = false;
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 100, 80], "text": "A"})).unwrap();
-    s.execute("shape.insert", &json!({"preset": "ellipse", "rect": [300, 100, 100, 80], "text": "B"})).unwrap();
+    s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 100, "height": 80}, "text": "A"})).unwrap();
+    s.execute("shape.insert", &json!({"preset": "ellipse", "frame": {"x": 300, "y": 100, "width": 100, "height": 80}, "text": "B"})).unwrap();
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    s.execute("table.insert", &json!({"rows": 2, "cols": 2, "rect": [100.0, 100.0, 300.0, 80.0]})).unwrap();
+    s.execute("table.insert", &json!({"rows": 2, "cols": 2, "frame": {"x": 100.0, "y": 100.0, "width": 300.0, "height": 80.0}})).unwrap();
     s.execute("slide.go", &json!({"index": 1})).unwrap();
     s
 }
@@ -140,7 +140,7 @@ fn one_command_one_transaction_reproduces_in_a_peer() {
             s.execute("theme.set", &json!({"name": "Ember"})).unwrap();
         }),
         ("paste with an image", |s| {
-            s.execute("image.insert", &json!({"data": png(), "name": "red.png", "rect": [10, 10, 40, 40]})).unwrap();
+            s.execute("image.insert", &json!({"data": png(), "name": "red.png", "frame": {"x": 10, "y": 10, "width": 40, "height": 40}})).unwrap();
             s.execute("edit.copy", &json!({})).unwrap();
             s.execute("slide.go", &json!({"index": 0})).unwrap();
             s.execute("edit.paste", &json!({})).unwrap();
@@ -155,7 +155,7 @@ fn one_command_one_transaction_reproduces_in_a_peer() {
             s.execute("arrange.ungroup", &json!({})).unwrap();
         }),
         ("fit_text_box", |s| {
-            s.execute("textBox.insert", &json!({"rect": [50, 300, 120, 20], "text": "short"})).unwrap();
+            s.execute("textBox.insert", &json!({"frame": {"x": 50, "y": 300, "width": 120, "height": 20}, "text": "short"})).unwrap();
             s.type_text(" and then a much longer line of text that wraps over several lines").unwrap();
         }),
     ];
@@ -507,7 +507,7 @@ fn a_remote_deletion_of_the_selected_slide_fixes_the_selection() {
     b.execute("slide.delete", &json!({"index": 0})).unwrap();
     send(&mut b, &mut a);
     assert_eq!(doc(&a).slides[a.active().unwrap().selection.slide].id, current, "still on the same slide");
-    a.execute("shape.insert", &json!({"preset": "rect", "rect": [10, 10, 20, 20]})).unwrap();
+    a.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 20, "height": 20}})).unwrap();
     assert_holds(&a, "an edit after the import");
 }
 
@@ -565,7 +565,7 @@ fn a_redo_whose_slide_is_gone_keeps_the_replica() {
     assert_eq!(s.doc_id(), doc_id, "the same document");
     assert_holds(&s, "after the redo");
     assert!(doc(&s).slides.iter().all(|slide| slide.name != "Renamed"), "the deleted slide does not come back");
-    s.execute("shape.insert", &json!({"preset": "rect", "rect": [10, 10, 20, 20]})).unwrap();
+    s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 20, "height": 20}})).unwrap();
     assert_holds(&s, "an edit after the redo");
 }
 
@@ -658,7 +658,7 @@ fn two_sessions_that_open_the_same_kslide_save_it_unchanged_byte_for_byte() {
     let mut peer = Session::new();
     peer.open_snapshot(&snapshot, a.blobs().unwrap()).unwrap();
     kept.execute("slide.rename", &json!({"name": "Renamed"})).unwrap();
-    kept.execute("shape.insert", &json!({"preset": "rect", "rect": [500, 300, 80, 60], "text": "C"})).unwrap();
+    kept.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 500, "y": 300, "width": 80, "height": 60}, "text": "C"})).unwrap();
     send(&mut kept, &mut peer);
     assert_same(&mut kept, &mut peer, "an edit after opening with the stored replica");
 }
@@ -794,7 +794,7 @@ fn random_command(s: &mut Session, rng: &mut Rng, picture: &str) -> String {
             let table = s.active().unwrap().shapes().iter().find(|x| matches!(x.kind, ShapeKind::Table(_))).map(|x| x.id.0);
             match table {
                 Some(id) => ("table.insertRowBelow", json!({"id": id, "row": 0})),
-                None => ("table.insert", json!({"rows": 2, "cols": 2, "rect": [50.0, 300.0, 200.0, 60.0]})),
+                None => ("table.insert", json!({"rows": 2, "cols": 2, "frame": {"x": 50.0, "y": 300.0, "width": 200.0, "height": 60.0}})),
             }
         }
         4 => ("slide.move", json!({"from": rng.below(slides), "to": rng.below(slides)})),
@@ -807,7 +807,7 @@ fn random_command(s: &mut Session, rng: &mut Rng, picture: &str) -> String {
             ("theme.set", json!({ "name": name }))
         }
         7 => {
-            let _ = s.execute("image.insert", &json!({"data": picture, "name": "p.png", "rect": [rng.below(400), 20, 30, 30]}));
+            let _ = s.execute("image.insert", &json!({"data": picture, "name": "p.png", "frame": {"x": rng.below(400), "y": 20, "width": 30, "height": 30}}));
             let _ = s.execute("edit.copy", &json!({}));
             let _ = s.execute("slide.go", &json!({"index": rng.below(slides)}));
             ("edit.paste", json!({}))
@@ -823,8 +823,8 @@ fn random_command(s: &mut Session, rng: &mut Rng, picture: &str) -> String {
             }
             None => ("edit.undo", json!({})),
         },
-        10 => ("textBox.insert", json!({"rect": [rng.below(500), rng.below(300), 80, 20], "text": "Fit me to a few more words"})),
-        11 => ("shape.insert", json!({"preset": "rect", "rect": [rng.below(500), rng.below(300), 60, 40], "text": "S"})),
+        10 => ("textBox.insert", json!({"frame": {"x": rng.below(500), "y": rng.below(300), "width": 80, "height": 20}, "text": "Fit me to a few more words"})),
+        11 => ("shape.insert", json!({"preset": "rect", "frame": {"x": rng.below(500), "y": rng.below(300), "width": 60, "height": 40}, "text": "S"})),
         12 => match pick(rng) {
             Some(id) => ("edit.delete", json!({"ids": [id]})),
             None => ("slide.new", json!({})),
@@ -952,7 +952,7 @@ fn comment_threads_open_reply_resolve_delete_and_replicate() {
     let on =
         a.active().unwrap().shape(kition_slide_engine::model::ShapeId(shape as u32)).map(kition_slide_engine::cmd::inspect::shape_tool_id).unwrap();
     assert_eq!(t["anchor"]["ids"], json!([on]));
-    assert!(t["anchor"]["box"]["width"].as_f64().unwrap() > 0.0);
+    assert!(t["anchor"]["frame"]["width"].as_f64().unwrap() > 0.0);
     let people: Vec<(Value, Value, Value)> =
         t["comments"].as_array().unwrap().iter().map(|c| (c["author"].clone(), c["name"].clone(), c["body"].clone())).collect();
     assert_eq!(people, vec![(json!("user:ann"), json!("Ann"), json!("Is this right?")), (json!("user:bob"), json!("Bob"), json!("Yes."))]);
@@ -983,7 +983,7 @@ fn a_commenter_comments_but_cannot_edit_and_writes_only_comment_objects() {
     b.set_comment_only(Some("user:bob".into()));
     let before = doc(&b).clone();
     for (command, params) in [
-        ("shape.insert", json!({"preset": "rect", "rect": [10, 10, 50, 50]})),
+        ("shape.insert", json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 50, "height": 50}})),
         ("slide.new", json!({})),
         ("slide.delete", json!({"index": 0})),
         ("comment.delete", json!({"all": true})),
@@ -1041,7 +1041,7 @@ fn table_format_undo_keeps_later_cell_text_from_elsewhere_and_a_merge_from_elsew
     let mut b = peer(&mut a);
     b.execute("slide.go", &json!({"index": 2})).unwrap();
     b.execute("edit.select", &json!({"ids": [first_table(&b)]})).unwrap();
-    a.execute("table.cellFormat", &json!({"anchor": "bottom"})).unwrap();
+    a.execute("table.cellFormat", &json!({"verticalAlign": "bottom"})).unwrap();
     sync(&mut a, &mut b);
     b.execute("text.edit", &json!({"cell": [1, 1]})).unwrap();
     b.execute("text.insert", &json!({"text": "Remote content"})).unwrap();

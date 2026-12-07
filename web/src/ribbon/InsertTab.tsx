@@ -22,7 +22,7 @@ export function InsertTab() {
   // An equation is a text box holding one to edit; Symbol picks a character.
   const equation = () => {
     const command = byId.get('textBox.insert')
-    if (command) setDialog({ ...command, title: t('equation'), params: '{text}' }, { text: 'a² + b² = c²', rect: [330, 245, 300, 50] })
+    if (command) setDialog({ ...command, title: t('equation'), params: '{text}' }, { text: 'a² + b² = c²', frame: { x: 330, y: 245, width: 300, height: 50 } })
   }
   return (
     <>

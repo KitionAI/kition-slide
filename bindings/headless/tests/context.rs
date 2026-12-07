@@ -87,7 +87,7 @@ fn a_run_sets_each_steps_slide_and_selection_and_puts_the_editor_back() {
     run(&mut kit, &id, "format.bold", json!({ "on": true }), Origin::Agent);
     // Step 2: a text box on slide 3 (`at.part`).
     kit.context_set(&id, &params(json!({ "part": { "slide": 3 } }))).unwrap();
-    let boxed = run(&mut kit, &id, "textBox.insert", json!({ "rect": [40, 40, 200, 50], "text": "Added" }), Origin::Agent)["id"].clone();
+    let boxed = run(&mut kit, &id, "textBox.insert", json!({ "frame": {"x": 40, "y": 40, "width": 200, "height": 50}, "text": "Added" }), Origin::Agent)["id"].clone();
     kit.context_restore(&id, &saved).unwrap();
     assert_eq!(kit.context_get(&id).unwrap(), saved, "the editor is where the person left it");
     assert!(shapes(&mut kit, &id, 3).iter().any(|shape| shape["id"] == boxed && shape["text"] == "Added"), "the text box is on slide 3");

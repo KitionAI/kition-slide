@@ -4,7 +4,7 @@
 use kition_slide_model::edit as ed;
 use kition_slide_model::resolve;
 use kition_slide_model::text::{
-    Align, Anchor, Autofit, Bullet, Caps, ParaProps, ParagraphExt, RunExt, RunProps, RunPropsExt, Spacing, Strike, TextDirection, Underline,
+    Align, VerticalAlign, Autofit, Bullet, Caps, ParaProps, ParagraphExt, RunExt, RunProps, RunPropsExt, Spacing, Strikethrough, TextDirection, Underline,
 };
 use kition_slide_model::{Effects, Fill, Line, Shape};
 use serde_json::{Value, json};
@@ -22,7 +22,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Underline",
             ["Home", "Font"],
             Some("Cmd+U"),
-            "{on?: bool, style?: sng|dbl|heavy|dotted|dash|wavy}",
+            "{on?: bool, style?: single|double|thick|dotted|dottedThick|dashed|dashedThick|longDashed|dotDash|dotDotDash|wavy|wavyThick|wavyDouble|words}",
             has_text_or_shapes,
             underline
         ),
@@ -37,8 +37,8 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         cmd!("format.superscript", "Superscript", ["Home", "Font"], None, "{on?: bool}", has_text_or_shapes, superscript),
         cmd!("format.subscript", "Subscript", ["Home", "Font"], None, "{on?: bool}", has_text_or_shapes, subscript),
-        cmd!("format.fontName", "Font", ["Home", "Font"], None, "{family}", has_text_or_shapes, font),
-        cmd!("format.fontSize", "Font Size", ["Home", "Font"], None, "{size: pt}", has_text_or_shapes, size),
+        cmd!("format.fontName", "Font", ["Home", "Font"], None, "{fontFamily}", has_text_or_shapes, font),
+        cmd!("format.fontSize", "Font Size", ["Home", "Font"], None, "{fontSize: pt}", has_text_or_shapes, size),
         cmd!("format.increaseFontSize", "Increase Font Size", ["Home", "Font"], Some("Cmd+Shift+."), "{}", has_text_or_shapes, grow),
         cmd!("format.decreaseFontSize", "Decrease Font Size", ["Home", "Font"], Some("Cmd+Shift+,"), "{}", has_text_or_shapes, shrink),
         cmd!(
@@ -58,7 +58,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Character Spacing",
             ["Home", "Font"],
             None,
-            "{pt} (veryTight -3, tight -1.5, normal 0, loose 3, veryLoose 6)",
+            "{spacing: pt} (veryTight -3, tight -1.5, normal 0, loose 3, veryLoose 6)",
             has_text_or_shapes,
             spacing
         ),
@@ -129,7 +129,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Line Spacing",
             ["Home", "Paragraph"],
             None,
-            "{lines?: 1.0|1.5|2.0…, pt?: exactly}",
+            "{lineSpacing: number (lines: 1 single, 1.5, 2…) | {kind: lines|points, value} (as format.state reads it; points: exactly)}",
             has_text_or_shapes,
             line_spacing
         ),
@@ -138,17 +138,17 @@ pub fn specs() -> Vec<CommandSpec> {
             "Paragraph…",
             ["Format"],
             None,
-            "{ids?: [shape id], align?, indentLeft?: pt, indentFirst?: pt (negative = hanging), spaceBefore?: pt, spaceAfter?: pt, lineSpacing?: lines, lineSpacingPt?: pt (exact, instead of lineSpacing), onSlide?: int (the slide the ids are on, from 1)}",
+            "{ids?: [shape id], align?, indentLeft?: pt, indentFirst?: pt (negative = hanging), spaceBefore?: pt, spaceAfter?: pt, lineSpacing?: number (lines) | {kind: lines|points, value}, onSlide?: int (the slide the ids are on, from 1)}",
             has_text_or_shapes,
             paragraph
         ),
-        cmd!("format.anchor", "Align Text", ["Home", "Paragraph"], None, "{anchor: top|middle|bottom}", has_text_or_shapes, anchor),
+        cmd!("format.anchor", "Align Text", ["Home", "Paragraph"], None, "{verticalAlign: top|center|bottom}", has_text_or_shapes, anchor),
         cmd!(
             "format.direction",
             "Text Direction",
             ["Home", "Paragraph"],
             None,
-            "{dir: horizontal|rotate90|rotate270|stacked}",
+            "{direction: horizontal|vertical|vertical270|stacked|eastAsianVertical|mongolianVertical}",
             has_text_or_shapes,
             direction
         ),
@@ -166,7 +166,7 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         cmd!(noundo "format.painter", "Format Painter", ["Home", "Clipboard"], Some("Cmd+Shift+C"), "{sticky?: bool}", has_text_or_shapes, painter_pick),
         cmd!("format.painterApply", "Paste Formatting", [], Some("Cmd+Shift+V"), "{ids?}", has_text_or_shapes, painter_apply),
-        cmd!(query "format.state", "Formatting State", [], None, "{} → the effective formatting at the selection (font, size, bold, …)", has_doc, state),
+        cmd!(query "format.state", "Formatting State", [], None, "{} → the effective formatting at the selection (fontFamily, fontSize, bold, …)", has_doc, state),
     ]
 }
 
@@ -234,22 +234,22 @@ fn underline(s: &mut Session, p: &Value) -> Result<Value> {
         None => Underline::Single,
         Some(word) => Underline::parse(word).filter(|u| *u != Underline::None).ok_or_else(|| EngineError::BadParams {
             cmd: "format.underline".into(),
-            msg: format!("`style` is `sng` or one of {}", Underline::STYLES.join(", ")),
+            msg: format!("`style` is `single` or one of {}", Underline::STYLES.join(", ")),
         })?,
     };
     format_run(s, &move |r| r.underline = Some(if v { style } else { Underline::None }))
 }
 fn strike(s: &mut Session, p: &Value) -> Result<Value> {
-    let cur = current_run(s).strike.is_some_and(|x| x != Strike::None);
+    let cur = current_run(s).strikethrough.is_some_and(|x| x != Strikethrough::None);
     let v = on_param(p, Some(cur));
     let d = bool_or(p, "double", false);
     format_run(s, &move |r| {
-        r.strike = Some(if !v {
-            Strike::None
+        r.strikethrough = Some(if !v {
+            Strikethrough::None
         } else if d {
-            Strike::Double
+            Strikethrough::Double
         } else {
-            Strike::Single
+            Strikethrough::Single
         })
     })
 }
@@ -262,7 +262,7 @@ fn subscript(s: &mut Session, p: &Value) -> Result<Value> {
     format_run(s, &move |r| r.baseline = Some(if v { -0.25 } else { 0.0 }))
 }
 fn font(s: &mut Session, p: &Value) -> Result<Value> {
-    let f = str_param(p, "family").ok_or_else(|| bad("format.fontName", "missing `family`"))?.to_string();
+    let f = str_param(p, "fontFamily").ok_or_else(|| bad("format.fontName", "missing `fontFamily`"))?.to_string();
     // An East Asian family (PingFang SC, Microsoft YaHei, Source Han Sans…) is also the runs' East
     // Asian font: with only <a:latin>, a .pptx reader draws the Han characters in the theme's
     // East Asian font and the digits in this one. A Latin family leaves the East Asian font alone.
@@ -270,9 +270,9 @@ fn font(s: &mut Session, p: &Value) -> Result<Value> {
     let note = font_note(&f);
     let family = f.clone();
     let done = format_run(s, &move |r| {
-        r.font = Some(family.clone());
+        r.font_family = Some(family.clone());
         if east_asian {
-            r.font_ea = Some(family.clone());
+            r.font_family_east_asian = Some(family.clone());
         }
     })?;
     Ok(note.unwrap_or(done))
@@ -295,7 +295,7 @@ pub(crate) fn font_note(family: &str) -> Option<Value> {
             .filter(|f| db.has_family(f))
             .collect();
     Some(json!({
-        "family": family,
+        "fontFamily": family,
         "available": false,
         "drawnWith": drawn,
         "note": format!(
@@ -306,8 +306,8 @@ pub(crate) fn font_note(family: &str) -> Option<Value> {
     }))
 }
 fn size(s: &mut Session, p: &Value) -> Result<Value> {
-    let v = f64_param(p, "size").ok_or_else(|| bad("format.fontSize", "missing `size`"))?.clamp(1.0, 4000.0);
-    format_run(s, &move |r| r.size = Some(v))
+    let v = f64_param(p, "fontSize").ok_or_else(|| bad("format.fontSize", "missing `fontSize`"))?.clamp(1.0, 4000.0);
+    format_run(s, &move |r| r.font_size = Some(v))
 }
 
 /// The font size list (grow/shrink steps through it).
@@ -324,12 +324,12 @@ fn step(cur: f64, up: bool) -> f64 {
 fn grow_shrink(s: &mut Session, up: bool) -> Result<Value> {
     // Each run steps from its own size.
     let st = s.doc()?;
-    let ctx_sizes = current_run(s).size.unwrap_or(18.0);
+    let ctx_sizes = current_run(s).font_size.unwrap_or(18.0);
     let _ = st;
     let base = ctx_sizes;
     format_run(s, &move |r| {
-        let cur = r.size.unwrap_or(base);
-        r.size = Some(step(cur, up));
+        let cur = r.font_size.unwrap_or(base);
+        r.font_size = Some(step(cur, up));
     })
 }
 fn grow(s: &mut Session, _p: &Value) -> Result<Value> {
@@ -355,7 +355,7 @@ fn caps(s: &mut Session, p: &Value) -> Result<Value> {
     format_run(s, &move |r| r.caps = Some(c))
 }
 fn spacing(s: &mut Session, p: &Value) -> Result<Value> {
-    let v = f64_param(p, "pt").unwrap_or(0.0).clamp(-100.0, 400.0);
+    let v = f64_param(p, "spacing").unwrap_or(0.0).clamp(-100.0, 400.0);
     format_run(s, &move |r| r.spacing = Some(v))
 }
 fn clear(s: &mut Session, _p: &Value) -> Result<Value> {
@@ -386,7 +386,7 @@ fn text_shadow(s: &mut Session, p: &Value) -> Result<Value> {
 fn text_outline(s: &mut Session, p: &Value) -> Result<Value> {
     let c = color_param(p, "color");
     let w = f64_or(p, "width", 0.75);
-    format_run(s, &move |r| r.outline = c.clone().map(|c| Line::solid(c, w)))
+    format_run(s, &move |r| r.stroke = c.clone().map(|c| Line::solid(c, w)))
 }
 
 fn case(s: &mut Session, p: &Value) -> Result<Value> {
@@ -446,7 +446,7 @@ fn align(s: &mut Session, p: &Value) -> Result<Value> {
         "center" | "centre" | "ctr" => Align::Center,
         "right" | "r" => Align::Right,
         "justify" | "just" => Align::Justify,
-        "justifyLow" | "justLow" => Align::JustLow,
+        "justifyLow" | "justLow" => Align::JustifyLow,
         "distributed" | "dist" => Align::Distributed,
         _ => Align::Left,
     };
@@ -479,7 +479,7 @@ fn bullets(s: &mut Session, p: &Value) -> Result<Value> {
     format_para(s, &move |para| {
         if on {
             para.props.bullet = Some(Bullet::Char { char: ch.clone() });
-            para.props.bullet_font = if explicit_char { Some("Arial".into()) } else { para.props.bullet_font.clone() };
+            para.props.bullet_font_family = if explicit_char { Some("Arial".into()) } else { para.props.bullet_font_family.clone() };
             if col.is_some() {
                 para.props.bullet_color = col.clone();
             }
@@ -530,12 +530,24 @@ fn level(s: &mut Session, d: i32) -> Result<Value> {
 }
 
 fn line_spacing(s: &mut Session, p: &Value) -> Result<Value> {
-    let sp = if let Some(pt) = f64_param(p, "pt") {
-        Spacing::Points { value: pt.clamp(0.0, 1584.0) }
-    } else {
-        Spacing::Lines { value: f64_or(p, "lines", 1.0).clamp(0.0, 9.99) }
-    };
+    let sp = line_spacing_param(p, "format.lineSpacing")?.ok_or_else(|| bad("format.lineSpacing", "missing `lineSpacing`"))?;
     format_para(s, &move |para| para.props.line_spacing = Some(sp))
+}
+
+/// `lineSpacing`: a number of lines (1 is single), or the spacing as stored and as `format.state`
+/// reads it, `{kind: lines|points, value}`.
+fn line_spacing_param(p: &Value, cmd: &str) -> Result<Option<Spacing>> {
+    let Some(v) = p.get("lineSpacing").filter(|v| !v.is_null()) else { return Ok(None) };
+    let sp = match v.as_f64() {
+        Some(lines) => Spacing::Lines { value: lines },
+        None => serde_json::from_value::<Spacing>(v.clone())
+            .map_err(|_| bad(cmd, format!("`lineSpacing` is {v}: a number of lines, or {{kind: lines|points, value}}")))?,
+    };
+    Ok(Some(match sp {
+        Spacing::Lines { value } if value.is_finite() => Spacing::Lines { value: value.clamp(0.0, 9.99) },
+        Spacing::Points { value } if value.is_finite() => Spacing::Points { value: value.clamp(0.0, 1584.0) },
+        _ => return Err(bad(cmd, format!("`lineSpacing` is {v}: its value is a number"))),
+    }))
 }
 
 fn paragraph(s: &mut Session, p: &Value) -> Result<Value> {
@@ -550,8 +562,7 @@ fn paragraph(s: &mut Session, p: &Value) -> Result<Value> {
     let ind = f64_param(p, "indentFirst");
     let sb = f64_param(p, "spaceBefore");
     let sa = f64_param(p, "spaceAfter");
-    let ls = f64_param(p, "lineSpacing");
-    let lsp = f64_param(p, "lineSpacingPt");
+    let ls = line_spacing_param(p, "format.paragraph")?;
     format_para(s, &move |para| {
         if a.is_some() {
             para.props.align = a;
@@ -568,22 +579,20 @@ fn paragraph(s: &mut Session, p: &Value) -> Result<Value> {
         if let Some(v) = sa {
             para.props.space_after = Some(Spacing::Points { value: v.max(0.0) });
         }
-        if let Some(v) = ls {
-            para.props.line_spacing = Some(Spacing::Lines { value: v.clamp(0.0, 9.99) });
-        }
-        if let Some(v) = lsp {
-            para.props.line_spacing = Some(Spacing::Points { value: v.max(0.0) });
+        if ls.is_some() {
+            para.props.line_spacing = ls;
         }
     })
 }
 
 fn anchor(s: &mut Session, p: &Value) -> Result<Value> {
-    let a = match str_param(p, "anchor").unwrap_or("top") {
-        "middle" | "center" | "ctr" => Anchor::Middle,
-        "bottom" | "b" => Anchor::Bottom,
-        _ => Anchor::Top,
+    let a = match str_param(p, "verticalAlign") {
+        Some("top") => VerticalAlign::Top,
+        Some("center") => VerticalAlign::Center,
+        Some("bottom") => VerticalAlign::Bottom,
+        _ => return Err(bad("format.anchor", "`verticalAlign` is top, center or bottom")),
     };
-    format_body(s, &move |b| b.anchor = Some(a))
+    format_body(s, &move |b| b.vertical_align = Some(a))
 }
 /// Art text: the preset text warp (KitDrawing 1.3 DR26), as `drawing.text`'s `warp` sets it.
 fn transform(s: &mut Session, p: &Value) -> Result<Value> {
@@ -600,11 +609,11 @@ fn transform(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 fn direction(s: &mut Session, p: &Value) -> Result<Value> {
-    let d = match str_param(p, "dir").unwrap_or("horizontal") {
-        "rotate90" | "vert" => TextDirection::Vertical,
-        "rotate270" | "vert270" => TextDirection::Vertical270,
-        "stacked" => TextDirection::Stacked,
-        _ => TextDirection::Horizontal,
+    let d = match p.get("direction") {
+        None => TextDirection::Horizontal,
+        Some(v) => serde_json::from_value::<TextDirection>(v.clone()).map_err(|_| {
+            bad("format.direction", format!("`direction` is {v}: horizontal, vertical, vertical270, stacked, eastAsianVertical or mongolianVertical"))
+        })?,
     };
     format_body(s, &move |b| b.direction = Some(d))
 }
@@ -618,7 +627,7 @@ fn columns(s: &mut Session, p: &Value) -> Result<Value> {
 }
 fn autofit(s: &mut Session, p: &Value) -> Result<Value> {
     let m = match str_param(p, "mode").unwrap_or("none") {
-        "shrink" => Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 },
+        "shrink" => Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 },
         "resize" | "shape" => Autofit::Resize,
         _ => Autofit::None,
     };
@@ -715,13 +724,13 @@ fn state(s: &mut Session, _p: &Value) -> Result<Value> {
     let st = s.doc()?;
     let family = super::text::ctx_for(&st.doc, &st.selection).map(|c| resolve::font_family(&c, &r)).unwrap_or_default();
     Ok(json!({
-        "font": family,
-        "fontRef": r.font,
-        "size": r.size,
+        "fontFamily": family,
+        "fontFamilyRef": r.font_family,
+        "fontSize": r.font_size,
         "bold": r.bold.unwrap_or(false),
         "italic": r.italic.unwrap_or(false),
         "underline": r.underlined(),
-        "strike": r.strike.is_some_and(|x| x != Strike::None),
+        "strikethrough": r.strikethrough.is_some_and(|x| x != Strikethrough::None),
         "superscript": r.baseline.unwrap_or(0.0) > 0.0,
         "subscript": r.baseline.unwrap_or(0.0) < 0.0,
         "align": pp.align,

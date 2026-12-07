@@ -176,15 +176,15 @@ fn steps(file: &SlideFile) -> Vec<(String, Step)> {
     let plain = find(file, 0, |shape| has_text(shape) && matches!(shape.kind, ShapeKind::Shape));
     if let Some((_, _, id)) = &plain {
         add("text.set", Step::Command("text.set", json!({ "id": id, "text": "Mine" })));
-        add("format.fontSize", Step::Command("format.fontSize", json!({ "ids": [id], "size": 13.3 })));
+        add("format.fontSize", Step::Command("format.fontSize", json!({ "ids": [id], "fontSize": 13.3 })));
         add("format.bold", Step::Command("format.bold", json!({ "ids": [id] })));
         add("shape.move", Step::Command("shape.move", json!({ "ids": [id], "dx": 7.31, "dy": -2.17 })));
-        add("shape.resize", Step::Command("shape.resize", json!({ "ids": [id], "w": 201.337, "h": 61.111 })));
-        add("shape.rotate", Step::Command("shape.rotate", json!({ "ids": [id], "deg": 12.345 })));
+        add("shape.resize", Step::Command("shape.resize", json!({ "ids": [id], "width": 201.337, "height": 61.111 })));
+        add("shape.rotate", Step::Command("shape.rotate", json!({ "ids": [id], "rotation": 12.345 })));
         add(
             "batch set xfrm",
             Step::Batch(json!({ "origin": { "kind": "agent", "principal": "agent" }, "ops": [
-                { "op": "set", "target": id, "field": "xfrm", "value": { "x": 10.123456, "y": 20.654321, "w": 100.0001, "h": 50.4999, "rot": 0.0, "flipH": false, "flipV": false } }
+                { "op": "set", "target": id, "field": "frame", "value": { "x": 10.123456, "y": 20.654321, "w": 100.0001, "h": 50.4999, "rot": 0.0, "flipH": false, "flipV": false } }
             ] })),
         );
     }
@@ -207,13 +207,13 @@ fn steps(file: &SlideFile) -> Vec<(String, Step)> {
         }
     }
     add("slide.notes", Step::Command("slide.notes", json!({ "text": "Speak slowly", "index": 0 })));
-    add("textBox.insert", Step::Command("textBox.insert", json!({ "rect": [33.3, 44.4, 155.55, 66.66], "text": "New box" })));
-    add("shape.insert", Step::Command("shape.insert", json!({ "preset": "ellipse", "rect": [300.1, 200.2, 120.3, 80.4], "text": "Oval" })));
+    add("textBox.insert", Step::Command("textBox.insert", json!({ "frame": {"x": 33.3, "y": 44.4, "width": 155.55, "height": 66.66}, "text": "New box" })));
+    add("shape.insert", Step::Command("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 300.1, "y": 200.2, "width": 120.3, "height": 80.4}, "text": "Oval" })));
     add(
         "table.insert",
         Step::Command(
             "table.insert",
-            json!({ "rows": 2, "cols": 3, "rect": [40.5, 300.25, 333.3, 90.9], "data": [["a", "b", "c"], ["d", "e", "f"]] }),
+            json!({ "rows": 2, "cols": 3, "frame": {"x": 40.5, "y": 300.25, "width": 333.3, "height": 90.9}, "data": [["a", "b", "c"], ["d", "e", "f"]] }),
         ),
     );
     // A shape moved to another slide through the object model (as kit-env's moves do).
@@ -276,8 +276,8 @@ fn ten_slides() -> Vec<u8> {
         if n > 1 {
             doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
         }
-        doc.execute("textBox.insert", json!({ "rect": [60, 60, 400, 80], "text": format!("Title {n}") })).unwrap();
-        doc.execute("textBox.insert", json!({ "rect": [60, 300, 400, 80], "text": format!("Body {n}") })).unwrap();
+        doc.execute("textBox.insert", json!({ "frame": {"x": 60, "y": 60, "width": 400, "height": 80}, "text": format!("Title {n}") })).unwrap();
+        doc.execute("textBox.insert", json!({ "frame": {"x": 60, "y": 300, "width": 400, "height": 80}, "text": format!("Body {n}") })).unwrap();
     }
     doc.execute("image.insert", json!({ "name": "red.png", "data": RED })).unwrap();
     doc.save(Some(NAME)).unwrap()
@@ -290,13 +290,13 @@ const RED: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4w
 fn mixed() -> Vec<u8> {
     let mut doc = SlideDocument::create(NAME, 960, 540).unwrap();
     doc.execute("slide.new", json!({ "layout": "titleAndContent", "title": "Mixed", "body": "One\nTwo\nThree" })).unwrap();
-    doc.execute("table.insert", json!({ "rows": 2, "cols": 2, "rect": [500, 60, 300, 120], "data": [["a", "b"], ["c", "d"]] })).unwrap();
+    doc.execute("table.insert", json!({ "rows": 2, "cols": 2, "frame": {"x": 500, "y": 60, "width": 300, "height": 120}, "data": [["a", "b"], ["c", "d"]] })).unwrap();
     doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
-    let a = doc.execute("shape.insert", json!({ "preset": "rect", "rect": [100, 100, 120, 80], "text": "A" })).unwrap()["id"].clone();
-    let b = doc.execute("shape.insert", json!({ "preset": "rect", "rect": [400, 100, 120, 80], "text": "B" })).unwrap()["id"].clone();
+    let a = doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 120, "height": 80}, "text": "A" })).unwrap()["id"].clone();
+    let b = doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 400, "y": 100, "width": 120, "height": 80}, "text": "B" })).unwrap()["id"].clone();
     doc.execute("arrange.group", json!({ "ids": [a, b] })).unwrap();
-    let c = doc.execute("shape.insert", json!({ "preset": "ellipse", "rect": [100, 300, 120, 80], "text": "C" })).unwrap()["id"].clone();
-    let d = doc.execute("shape.insert", json!({ "preset": "ellipse", "rect": [400, 300, 120, 80], "text": "D" })).unwrap()["id"].clone();
+    let c = doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 100, "y": 300, "width": 120, "height": 80}, "text": "C" })).unwrap()["id"].clone();
+    let d = doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 400, "y": 300, "width": 120, "height": 80}, "text": "D" })).unwrap()["id"].clone();
     let _ = doc.execute("shape.connect", json!({ "from": c, "to": d }));
     let _ = doc.execute("animation.add", json!({ "ids": [c], "effect": "fade" }));
     let _ = doc.execute("chart.insert", json!({ "kind": "column" }));
@@ -333,7 +333,7 @@ fn creations_use_only_containers_the_file_can_store() {
     }
     let mut failures = Vec::new();
     for (parent, kind) in parents {
-        for member in ["children", "body"] {
+        for member in ["children", "text"] {
             let mut doc = SlideDocument::open(NAME, &bytes).unwrap();
             let before = state(&mut doc).unwrap();
             let body = before["objects"]
@@ -341,7 +341,7 @@ fn creations_use_only_containers_the_file_can_store() {
                 .unwrap()
                 .values()
                 .find(|object| object["key"] == parent.trim_start_matches("shape:"))
-                .and_then(|object| object["body"].as_str());
+                .and_then(|object| object["text"].as_str());
             let ops = if member == "children" {
                 json!([{"op": "create", "type": "Shape", "in": format!("{parent}.children"), "fields": {"name": "Child"}}])
             } else if let Some(body) = body {
@@ -354,7 +354,7 @@ fn creations_use_only_containers_the_file_can_store() {
                     {"op": "create", "type": "TextBody", "ref": "$body"},
                     {"op": "create", "type": "Paragraph", "in": "$body.paragraphs", "ref": "$paragraph"},
                     {"op": "text.insert", "target": "$paragraph", "field": "text", "index": 0, "text": "Body"},
-                    {"op": "set", "target": parent, "field": "body", "value": "$body"}
+                    {"op": "set", "target": parent, "field": "text", "value": "$body"}
                 ])
             };
             let result = Exchange::new().batch(&mut doc, &json!({"ops": ops}), false);
@@ -383,7 +383,7 @@ fn creations_in_notes_and_table_cells_survive_and_missing_anchors_are_refused() 
     let slide = objects.iter().find(|(_, v)| v["$type"] == "Slide").unwrap().0;
     let table = objects.iter().find(|(_, v)| v["$type"] == "Table").unwrap().0;
     let notes = objects[slide]["notesBody"].as_str().unwrap();
-    let cell = objects[table]["cells"].as_object().unwrap().values().next().unwrap()["body"].as_str().unwrap();
+    let cell = objects[table]["cells"].as_object().unwrap().values().next().unwrap()["text"].as_str().unwrap();
     for body in [notes, cell] {
         let mut doc = SlideDocument::open(NAME, &bytes).unwrap();
         // Local object ids change on each open, so find the same body by its stored holder.
@@ -396,7 +396,7 @@ fn creations_in_notes_and_table_cells_survive_and_missing_anchors_are_refused() 
                 .unwrap()
                 .values()
                 .next()
-                .unwrap()["body"]
+                .unwrap()["text"]
                 .clone()
         };
         Exchange::new()
@@ -417,7 +417,7 @@ fn creations_in_notes_and_table_cells_survive_and_missing_anchors_are_refused() 
         json!([{"op": "create", "type": "Animation", "in": format!("{slide}.animations"), "fields": {"props": {"shape": "missing"}}}]),
         json!([{"op": "create", "type": "Media", "in": "slide-file.media", "fields": {"props": {"name": "missing"}}}]),
         json!([{"op": "create", "type": "CommentThread", "fields": {"anchor": {"ids": ["missing"], "page": slide}}}]),
-        json!([{"op": "map.set", "target": table, "field": "cells", "key": "missing:missing", "value": {"body": "missing"}}]),
+        json!([{"op": "map.set", "target": table, "field": "cells", "key": "missing:missing", "value": {"text": "missing"}}]),
         json!([{"op": "create", "type": "TextBody"}]),
         json!([{"op": "create", "type": "Paragraph"}]),
     ] {
@@ -459,7 +459,7 @@ fn creations_reject_unstored_members_of_every_shape_kind() {
     }
     for (parent, kind) in parents {
         for (member, ty, allowed) in
-            [("children", "Shape", "group"), ("body", "TextBody", "shape"), ("table", "Table", "table"), ("chart", "Chart", "chart")]
+            [("children", "Shape", "group"), ("text", "TextBody", "shape"), ("table", "Table", "table"), ("chart", "Chart", "chart")]
         {
             if kind == allowed {
                 continue;

@@ -19,9 +19,9 @@ pub const ROWS: &[Rest] = &[
             ("$Layout:Title Slide", "shapes", "-"),
             ("$Layout:Title and Content", "shapes", "-"),
             ("$Layout:Blank", "shapes", "-"),
-            ("$Layout:Title Slide/Slide Number Placeholder", "look.ph,name", "-"),
-            ("$Layout:Title and Content/Slide Number Placeholder", "look.ph,name", "-"),
-            ("$Layout:Blank/Slide Number Placeholder", "look.ph,name", "-"),
+            ("$Layout:Title Slide/Slide Number Placeholder", "ph,name", "-"),
+            ("$Layout:Title and Content/Slide Number Placeholder", "ph,name", "-"),
+            ("$Layout:Blank/Slide Number Placeholder", "ph,name", "-"),
         ],
     ),
     // normalized after review: the edit goes through edit_text, whose fit_text_box resolves the body properties for the autofit mode (crates/engine/engine/src/cmd/text.rs:83-92) and autofit::invalidate compares them (crates/engine/engine/src/autofit.rs:10-21); the rows of text.insert read the same path
@@ -30,7 +30,7 @@ pub const ROWS: &[Rest] = &[
         "field.insertSlideNumber",
         r#"{}"#,
         "selection",
-        &[("$Rect", "body.paragraphs,body.props", "-")],
+        &[("$Rect", "text.paragraphs,text.props", "-")],
     )),
     rs(
         r#"[["text.edit", {"id": "$Table", "cell": [1, 1]}]]"#,
@@ -53,9 +53,9 @@ pub const ROWS: &[Rest] = &[
             ("$Layout:Title Slide", "shapes", "-"),
             ("$Layout:Title and Content", "shapes", "-"),
             ("$Layout:Blank", "shapes", "-"),
-            ("$Layout:Title Slide/Date Placeholder", "look.ph,name", "-"),
-            ("$Layout:Title and Content/Date Placeholder", "look.ph,name", "-"),
-            ("$Layout:Blank/Date Placeholder", "look.ph,name", "-"),
+            ("$Layout:Title Slide/Date Placeholder", "ph,name", "-"),
+            ("$Layout:Title and Content/Date Placeholder", "ph,name", "-"),
+            ("$Layout:Blank/Date Placeholder", "ph,name", "-"),
         ],
     ),
     // normalized after review: fit_text_box lays the text out to fit (crates/engine/engine/src/cmd/text.rs:83-125): `body` spelled as its two parts, plus the geometry (shape_geometry), the shape style and default text style (level_style, crates/engine/model/src/resolve.rs:264-275), the theme fonts (font_family, resolve.rs:309-313) and the slide's layout the context is found through (text.rs:138-141), as the text.insert rows read
@@ -65,14 +65,14 @@ pub const ROWS: &[Rest] = &[
         r#"{"format": "datetime2"}"#,
         "selection",
         &[
-            ("$Text", "xfrm,body.paragraphs,body.props,look.geom,look.style", "-"),
+            ("$Text", "frame,text.paragraphs,text.props,geometry,style", "-"),
             ("$Master", "theme.fonts", "-"),
             ("root", "defaultTextStyle", "-"),
             ("$S2", "layout", "-"),
         ],
     )),
     // normalized after review: the edit goes through edit_text, whose fit_text_box resolves the body properties for the autofit mode (crates/engine/engine/src/cmd/text.rs:83-92) and autofit::invalidate compares them (crates/engine/engine/src/autofit.rs:10-21); the rows of text.insert read the same path
-    pinned(rs(r#"[["text.edit", {"id": "$Rect"}]]"#, "field.insertDateTime", r#"{}"#, "selection", &[("$Rect", "body.paragraphs,body.props", "-")])),
+    pinned(rs(r#"[["text.edit", {"id": "$Rect"}]]"#, "field.insertDateTime", r#"{}"#, "selection", &[("$Rect", "text.paragraphs,text.props", "-")])),
     // symbol.insert: only while editing text; inserts the characters at the caret (selection replaced) of the edited body (shape,
     // table cell, notes). A Shrink placeholder ($Title) is refitted: body.props from its text laid out in the inherited frame,
     // body properties and list styles; an auto-size text box ($Text) is refitted (its xfrm).
@@ -82,7 +82,7 @@ pub const ROWS: &[Rest] = &[
         "symbol.insert",
         r#"{"text": "©"}"#,
         "selection",
-        &[("$Rect", "body.paragraphs,body.props", "-")],
+        &[("$Rect", "text.paragraphs,text.props", "-")],
     )),
     // normalized after review: the shrink refit lays the placeholder out (crates/engine/engine/src/autofit.rs:37-100): `body` spelled as its two parts, plus its frame, placeholder, geometry and style, the layout placeholder's style and the default text style (resolve.rs:119-139, 264-275), as the text.insert row on $Title reads
     pinned(rs(
@@ -91,10 +91,10 @@ pub const ROWS: &[Rest] = &[
         r#"{"text": "©"}"#,
         "selection",
         &[
-            ("$Title", "xfrm,body.paragraphs,body.props,look.ph,look.geom,look.style", "-"),
+            ("$Title", "frame,text.paragraphs,text.props,ph,geometry,style", "-"),
             ("$S2", "layout", "-"),
-            ("$Layout:Title and Content/Title 1", "body.props,look.ph,look.style,xfrm", "-"),
-            ("$Master/Title 1", "body.props,look.ph", "-"),
+            ("$Layout:Title and Content/Title 1", "text.props,ph,style,frame", "-"),
+            ("$Master/Title 1", "text.props,ph", "-"),
             ("$Master", "listStyles.title,theme.fonts", "-"),
             ("root", "defaultTextStyle", "-"),
         ],
@@ -106,7 +106,7 @@ pub const ROWS: &[Rest] = &[
         r#"{"text": "©"}"#,
         "selection",
         &[
-            ("$Text", "xfrm,body.paragraphs,body.props,look.geom,look.style", "-"),
+            ("$Text", "frame,text.paragraphs,text.props,geometry,style", "-"),
             ("$Master", "theme.fonts", "-"),
             ("root", "defaultTextStyle", "-"),
             ("$S2", "layout", "-"),
@@ -123,19 +123,19 @@ pub const ROWS: &[Rest] = &[
     // link.insert: with id/ids (or no text being edited: the selected shapes) sets look.click of each target, giving a
     // placeholder without its own frame the inherited one; `slide` links to the slide at that index (its id; its title is the
     // text inserted at a bare caret). Editing text with no id: links the selection or the word at the caret, else inserts the text.
-    r("link.insert", r#"{"url": "https://example.com", "ids": ["$Oval"]}"#, "", &[("$Oval", "look.click", "-")]),
-    r("link.insert", r#"{"url": "https://example.com"}"#, "selection", &[("$Rect", "look.click", "-")]),
-    r("link.insert", r#"{"slide": 2, "ids": ["$Group"]}"#, "", &[("$Group", "look.click", "-"), ("$S3", "-", "*")]),
+    r("link.insert", r#"{"url": "https://example.com", "ids": ["$Oval"]}"#, "", &[("$Oval", "click", "-")]),
+    r("link.insert", r#"{"url": "https://example.com"}"#, "selection", &[("$Rect", "click", "-")]),
+    r("link.insert", r#"{"slide": 2, "ids": ["$Group"]}"#, "", &[("$Group", "click", "-"), ("$S3", "-", "*")]),
     // normalized after review: giving the placeholder its inherited frame runs the parent lookup, which reads the target's own placeholder and the master's placeholder kinds up to its Title (crates/engine/model/src/resolve.rs:76-92)
     pinned(r(
         "link.insert",
         r#"{"url": "https://example.com", "ids": ["$Title"]}"#,
         "",
         &[
-            ("$Title", "look.click,look.ph,xfrm", "-"),
+            ("$Title", "click,ph,frame", "-"),
             ("$S2", "layout", "-"),
-            ("$Layout:Title and Content/Title 1", "look.ph,xfrm", "-"),
-            ("$Master/Title 1", "look.ph", "-"),
+            ("$Layout:Title and Content/Title 1", "ph,frame", "-"),
+            ("$Master/Title 1", "ph", "-"),
         ],
     )),
     // normalized after review: the edit goes through edit_text, whose fit_text_box resolves the body properties for the autofit mode (crates/engine/engine/src/cmd/text.rs:83-92) and autofit::invalidate compares them (crates/engine/engine/src/autofit.rs:10-21); the rows of text.insert read the same path
@@ -144,7 +144,7 @@ pub const ROWS: &[Rest] = &[
         "link.insert",
         r#"{"url": "https://example.com"}"#,
         "selection",
-        &[("$Rect", "body.paragraphs,body.props", "-")],
+        &[("$Rect", "text.paragraphs,text.props", "-")],
     )),
     // normalized after review: the edit goes through edit_text, whose fit_text_box resolves the body properties for the autofit mode (crates/engine/engine/src/cmd/text.rs:83-92) and autofit::invalidate compares them (crates/engine/engine/src/autofit.rs:10-21); the rows of text.insert read the same path
     pinned(rs(
@@ -152,21 +152,21 @@ pub const ROWS: &[Rest] = &[
         "link.insert",
         r#"{"slide": 0}"#,
         "selection",
-        &[("$Rect", "body.paragraphs,body.props", "-"), ("$S1", "shapes", "*"), ("$S1Title", "body.paragraphs,look.ph", "-")],
+        &[("$Rect", "text.paragraphs,text.props", "-"), ("$S1", "shapes", "*"), ("$S1Title", "text.paragraphs,ph", "-")],
     )),
     // table.cellFormat: the table by id or the first selected shape; cells (and the border range) from the selected cells or
     // the edited cell, else the whole table (spans via cell owners); sets anchor/margins/borders in those cells.
-    r("table.cellFormat", r#"{"id": "$Table", "anchor": "center"}"#, "selection", &[("$Table", "table.cells,table.cols,table.rows", "-")]),
+    r("table.cellFormat", r#"{"id": "$Table", "verticalAlign": "center"}"#, "selection", &[("$Table", "table.cells,table.cols,table.rows", "-")]),
     r(
         "table.cellFormat",
-        r#"{"id": 269, "onSlide": 2, "margins": [1, 1, 1, 1], "border": "all"}"#,
+        r#"{"id": 269, "onSlide": 2, "margins": {"left": 1, "right": 1, "top": 1, "bottom": 1}, "border": "all"}"#,
         "selection",
         &[("$Table", "table.cells,table.cols,table.rows", "address"), ("$S2", "-", "*")],
     ),
     rs(
         r#"[["table.selectCells", {"id": "$Table", "from": [0, 0], "to": [0, 1]}]]"#,
         "table.cellFormat",
-        r#"{"anchor": "bottom"}"#,
+        r#"{"verticalAlign": "bottom"}"#,
         "selection",
         &[("$Table", "table.cells,table.cols,table.rows", "-")],
     ),
@@ -200,64 +200,64 @@ pub const ROWS: &[Rest] = &[
     // table.insertRowAbove: the table by id, else the edited cell's table, the selected cells' table or the first selected shape;
     // the row from `row`, else the edited or selected cell, else 0; inserts a row (height copied from the row before), the
     // frame's height grows to the rows' sum.
-    r("table.insertRowAbove", r#"{"id": "$Table", "row": 1}"#, "", &[("$Table", "table.cells,table.cols,table.rows,xfrm", "-")]),
-    r("table.insertRowAbove", r#"{"id": "$Table"}"#, "selection", &[("$Table", "table.cells,table.cols,table.rows,xfrm", "-")]),
+    r("table.insertRowAbove", r#"{"id": "$Table", "row": 1}"#, "", &[("$Table", "table.cells,table.cols,table.rows,frame", "-")]),
+    r("table.insertRowAbove", r#"{"id": "$Table"}"#, "selection", &[("$Table", "table.cells,table.cols,table.rows,frame", "-")]),
     rs(
         r#"[["edit.select", {"ids": ["$Table"]}]]"#,
         "table.insertRowAbove",
         r#"{"row": 0}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows,xfrm", "-")],
+        &[("$Table", "table.cells,table.cols,table.rows,frame", "-")],
     ),
     // table.insertRowBelow: as insertRowAbove, after the row.
-    r("table.insertRowBelow", r#"{"id": "$Table", "row": 0}"#, "", &[("$Table", "table.cells,table.cols,table.rows,xfrm", "-")]),
+    r("table.insertRowBelow", r#"{"id": "$Table", "row": 0}"#, "", &[("$Table", "table.cells,table.cols,table.rows,frame", "-")]),
     r(
         "table.insertRowBelow",
         r#"{"id": 269, "onSlide": 2, "row": 1}"#,
         "",
-        &[("$Table", "table.cells,table.cols,table.rows,xfrm", "address"), ("$S2", "-", "*")],
+        &[("$Table", "table.cells,table.cols,table.rows,frame", "address"), ("$S2", "-", "*")],
     ),
     rs(
         r#"[["text.edit", {"id": "$Table", "cell": [1, 1]}]]"#,
         "table.insertRowBelow",
         r#"{}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows,xfrm", "-")],
+        &[("$Table", "table.cells,table.cols,table.rows,frame", "-")],
     ),
     // table.insertColumnLeft: as insertRowAbove for columns (`col`; width copied from the column before; the frame widens).
-    r("table.insertColumnLeft", r#"{"id": "$Table", "col": 1}"#, "", &[("$Table", "table.cells,table.cols,table.rows,xfrm", "-")]),
+    r("table.insertColumnLeft", r#"{"id": "$Table", "col": 1}"#, "", &[("$Table", "table.cells,table.cols,table.rows,frame", "-")]),
     rs(
         r#"[["table.selectCells", {"id": "$Table", "from": [0, 1], "to": [1, 1]}]]"#,
         "table.insertColumnLeft",
         r#"{}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows,xfrm", "-")],
+        &[("$Table", "table.cells,table.cols,table.rows,frame", "-")],
     ),
     // table.insertColumnRight: as insertColumnLeft, after the column.
-    r("table.insertColumnRight", r#"{"id": "$Table", "col": 0}"#, "", &[("$Table", "table.cells,table.cols,table.rows,xfrm", "-")]),
+    r("table.insertColumnRight", r#"{"id": "$Table", "col": 0}"#, "", &[("$Table", "table.cells,table.cols,table.rows,frame", "-")]),
     rs(
         r#"[["edit.select", {"ids": ["$Table"]}]]"#,
         "table.insertColumnRight",
         r#"{}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows,xfrm", "-")],
+        &[("$Table", "table.cells,table.cols,table.rows,frame", "-")],
     ),
     // table.deleteRow: the table and row as insertRowAbove; removes the row (merges adjusted), the frame shrinks.
-    r("table.deleteRow", r#"{"id": "$Table", "row": 1}"#, "", &[("$Table", "table.cells,table.cols,table.rows,xfrm", "-")]),
+    r("table.deleteRow", r#"{"id": "$Table", "row": 1}"#, "", &[("$Table", "table.cells,table.cols,table.rows,frame", "-")]),
     rs(
         r#"[["text.edit", {"id": "$Table", "cell": [0, 1]}]]"#,
         "table.deleteRow",
         r#"{}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows,xfrm", "-")],
+        &[("$Table", "table.cells,table.cols,table.rows,frame", "-")],
     ),
     // table.deleteColumn: as deleteRow for columns.
-    r("table.deleteColumn", r#"{"id": "$Table", "col": 0}"#, "", &[("$Table", "table.cells,table.cols,table.rows,xfrm", "-")]),
+    r("table.deleteColumn", r#"{"id": "$Table", "col": 0}"#, "", &[("$Table", "table.cells,table.cols,table.rows,frame", "-")]),
     r(
         "table.deleteColumn",
         r#"{"id": 269, "onSlide": 2}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows,xfrm", "address"), ("$S2", "-", "*")],
+        &[("$Table", "table.cells,table.cols,table.rows,frame", "address"), ("$S2", "-", "*")],
     ),
     // table.merge: from/to, else the selected cells of that table; merges the range (texts joined into the first cell).
     r("table.merge", r#"{"id": "$Table", "from": [0, 0], "to": [0, 1]}"#, "", &[("$Table", "table.cells,table.cols,table.rows", "-")]),
@@ -306,22 +306,22 @@ pub const ROWS: &[Rest] = &[
     r("table.distributeColumns", r#"{"id": "$Table"}"#, "", &[("$Table", "table.cols", "-")]),
     r("table.distributeColumns", r#"{"id": 269, "onSlide": 2}"#, "", &[("$Table", "table.cols", "address"), ("$S2", "-", "*")]),
     // table.columnWidth: column `col`, else the edited/selected cell's, else 0; sets its width, the frame's width := the columns' sum.
-    r("table.columnWidth", r#"{"id": "$Table", "col": 1, "width": 120}"#, "", &[("$Table", "table.cols,xfrm", "-")]),
+    r("table.columnWidth", r#"{"id": "$Table", "col": 1, "width": 120}"#, "", &[("$Table", "table.cols,frame", "-")]),
     rs(
         r#"[["text.edit", {"id": "$Table", "cell": [0, 1]}]]"#,
         "table.columnWidth",
         r#"{"width": 120}"#,
         "selection",
-        &[("$Table", "table.cols,xfrm", "-")],
+        &[("$Table", "table.cols,frame", "-")],
     ),
     // table.rowHeight: row `row`, else the edited/selected cell's, else 0; sets its height, the frame's height := the rows' sum.
-    r("table.rowHeight", r#"{"id": "$Table", "row": 1, "height": 60}"#, "", &[("$Table", "table.rows,xfrm", "-")]),
-    r("table.rowHeight", r#"{"id": "$Table", "height": 60}"#, "selection", &[("$Table", "table.rows,xfrm", "-")]),
+    r("table.rowHeight", r#"{"id": "$Table", "row": 1, "height": 60}"#, "", &[("$Table", "table.rows,frame", "-")]),
+    r("table.rowHeight", r#"{"id": "$Table", "height": 60}"#, "selection", &[("$Table", "table.rows,frame", "-")]),
     rs(
         r#"[["table.selectCells", {"id": "$Table", "from": [1, 0], "to": [1, 1]}]]"#,
         "table.rowHeight",
         r#"{"height": 60}"#,
         "selection",
-        &[("$Table", "table.rows,xfrm", "-")],
+        &[("$Table", "table.rows,frame", "-")],
     ),
 ];

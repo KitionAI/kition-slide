@@ -10,8 +10,8 @@ fn new_session() -> Session {
     s.prefs.snap_to_grid = false;
     s.prefs.smart_guides = false;
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 100, 80], "text": "A"})).unwrap();
-    s.execute("shape.insert", &json!({"preset": "ellipse", "rect": [300, 100, 100, 80], "text": "B"})).unwrap();
+    s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 100, "height": 80}, "text": "A"})).unwrap();
+    s.execute("shape.insert", &json!({"preset": "ellipse", "frame": {"x": 300, "y": 100, "width": 100, "height": 80}, "text": "B"})).unwrap();
     s
 }
 

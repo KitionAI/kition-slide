@@ -103,10 +103,10 @@ try {
   await run('slide.new', { layout: 'blank' })
   const slide = (await inspect()).slide
   await kit.getByTestId(`slides-slide-${slide}`).click()
-  const made = await run('shape.insert', { preset: 'rect', rect: [120, 120, 240, 120], text: 'Shared words' })
-  const gone = await run('shape.insert', { preset: 'rect', rect: [420, 120, 240, 120], text: 'Going away' })
-  const other = await run('shape.insert', { preset: 'rect', rect: [120, 330, 160, 100], text: 'Other' })
-  const fourth = await run('shape.insert', { preset: 'rect', rect: [320, 330, 160, 100], text: 'Fourth' })
+  const made = await run('shape.insert', { preset: 'rect', frame: { x: 120, y: 120, width: 240, height: 120 }, text: 'Shared words' })
+  const gone = await run('shape.insert', { preset: 'rect', frame: { x: 420, y: 120, width: 240, height: 120 }, text: 'Going away' })
+  const other = await run('shape.insert', { preset: 'rect', frame: { x: 120, y: 330, width: 160, height: 100 }, text: 'Other' })
+  const fourth = await run('shape.insert', { preset: 'rect', frame: { x: 320, y: 330, width: 160, height: 100 }, text: 'Fourth' })
   const leaseScopes = await scopesFor({ command: 'shape.fill', params: { ids: [made.id], color: '#ff0000' } })
   assert.equal(leaseScopes.length, 1, `restyling a shape leases it alone: ${leaseScopes}`)
   const id = JSON.parse(leaseScopes[0]).id

@@ -228,7 +228,7 @@ impl<'a> Scope<'a> {
     /// boxes, else the slide size.
     pub(in super::super) fn inherited_box(&self, holds: &mut Holds, shape: &Shape) {
         if let Some(object) = self.public(shape) {
-            holds.read(&object, &["look.ph"]);
+            holds.read(&object, &["ph"]);
         }
         let Some(ctx) = self.ctx() else { return };
         if shape.ph.is_none() {
@@ -240,7 +240,7 @@ impl<'a> Scope<'a> {
         }
         let (layout, master) = self.parents_in(holds, &ctx, shape, matches!(self.selection.target, Target::Slides), false);
         for parent in [layout, master].into_iter().flatten() {
-            holds.read(&parent.1, &["look.ph", "xfrm"]);
+            holds.read(&parent.1, &["ph", "frame"]);
             if parent.0.xfrm.is_some() {
                 return;
             }
@@ -292,7 +292,7 @@ impl<'a> Scope<'a> {
             };
             for candidate in layout.shapes.iter().take(compared) {
                 if let Some(object) = self.ids.shape(owner, candidate.id) {
-                    holds.read(object.as_str(), &["look.ph"]);
+                    holds.read(object.as_str(), &["ph"]);
                 }
             }
             out.0 = lp.and_then(|parent| Some((parent, self.ids.shape(owner, parent.id)?.as_str().to_owned())));
@@ -303,7 +303,7 @@ impl<'a> Scope<'a> {
             let compared = matched.map_or(ctx.master.shapes.len(), |at| at.saturating_add(1));
             for candidate in ctx.master.shapes.iter().take(compared) {
                 if let Some(object) = self.ids.shape(owner, candidate.id) {
-                    holds.read(object.as_str(), &["look.ph"]);
+                    holds.read(object.as_str(), &["ph"]);
                 }
             }
             out.1 = mp.and_then(|parent| Some((parent, self.ids.shape(owner, parent.id)?.as_str().to_owned())));
@@ -319,9 +319,9 @@ impl<'a> Scope<'a> {
         let Some(object) = self.public(shape) else { return };
         match resolve::body(&ctx, shape).autofit {
             Some(Autofit::Shrink { .. }) => {
-                holds.read(&object, &["body", "look.geom"]);
+                holds.read(&object, &["text", "geometry"]);
                 if shape.xfrm.is_some() {
-                    holds.read(&object, &["xfrm"]);
+                    holds.read(&object, &["frame"]);
                 }
                 if let Some(slide) = self.slide.filter(|_| matches!(self.selection.target, Target::Slides)) {
                     holds.read(&format!("slide:{}", slide.id.0), &["layout"]);
@@ -329,7 +329,7 @@ impl<'a> Scope<'a> {
                 self.shrink_inputs(holds, &ctx, shape, matches!(self.selection.target, Target::Slides), inherited_body);
             }
             Some(Autofit::Resize) if !shrink_only => {
-                holds.read(&object, &["body", "xfrm"]);
+                holds.read(&object, &["text", "frame"]);
                 self.text_fit(holds, &ctx);
             }
             _ => {}
@@ -342,13 +342,13 @@ impl<'a> Scope<'a> {
     fn shrink_inputs(&self, holds: &mut Holds, ctx: &Ctx<'a>, shape: &Shape, on_slide: bool, inherited_body: &str) {
         let (layout, master_parent) = self.parents_in(holds, ctx, shape, on_slide, true);
         if let Some((_, layout)) = layout {
-            holds.read(&layout, &[inherited_body, "look.ph", "look.style"]);
+            holds.read(&layout, &[inherited_body, "ph", "style"]);
             if shape.xfrm.is_none() {
-                holds.read(&layout, &["xfrm"]);
+                holds.read(&layout, &["frame"]);
             }
         }
         if let Some((_, parent)) = master_parent {
-            holds.read(&parent, &[inherited_body, "look.ph"]);
+            holds.read(&parent, &[inherited_body, "ph"]);
         }
         if let Some(master) = self.master(ctx) {
             holds.read(&master, &["theme.fonts"]);
@@ -370,7 +370,7 @@ impl<'a> Scope<'a> {
             let Some(ctx) = Ctx::for_slide(deck, slide) else { continue };
             kition_slide_model::walk(&slide.shapes, &mut |shape, _| {
                 if shape.ph.is_some() && matches!(resolve::body(&ctx, shape).autofit, Some(Autofit::Shrink { .. })) {
-                    self.shrink_inputs(holds, &ctx, shape, true, "body.props");
+                    self.shrink_inputs(holds, &ctx, shape, true, "text.props");
                 }
             });
         }
@@ -404,15 +404,15 @@ impl<'a> Scope<'a> {
             let Some(object) = self.public(connector) else { return };
             let staying: Vec<ShapeId> = ends.iter().copied().filter(|id| !gone.contains(id)).collect();
             if staying.is_empty() {
-                holds.read(&object, &["look.end", "look.start", "xfrm"]);
+                holds.read(&object, &["end", "start", "frame"]);
                 return;
             }
-            holds.read(&object, &["look.end", "look.geom", "look.start", "xfrm"]);
+            holds.read(&object, &["end", "geometry", "start", "frame"]);
             for id in staying {
                 if let Some(shape) = self.find(id)
                     && let Some(end) = self.public(shape)
                 {
-                    holds.read(&end, &["look.geom", "xfrm"]);
+                    holds.read(&end, &["geometry", "frame"]);
                     if shape.xfrm.is_none() {
                         self.inherited_box(holds, shape);
                     }
@@ -425,10 +425,10 @@ impl<'a> Scope<'a> {
     pub(in super::super) fn group_refit(&self, holds: &mut Holds, target: ShapeId) {
         for (group, inside) in ancestors(self.shapes, target) {
             let Some(object) = self.public(group) else { continue };
-            holds.read(&object, &["children", "look.child", "xfrm"]);
+            holds.read(&object, &["children", "child", "frame"]);
             for member in group.children().iter().filter(|member| member.id != inside) {
                 if let Some(member) = self.public(member) {
-                    holds.read(&member, &["xfrm"]);
+                    holds.read(&member, &["frame"]);
                 }
             }
         }
@@ -472,10 +472,10 @@ impl<'a> Scope<'a> {
                     holds.all(&object);
                     continue;
                 }
-                holds.read(&object, &["children", "look.child", "xfrm"]);
+                holds.read(&object, &["children", "child", "frame"]);
                 for member in group.children().iter().filter(|member| !gone.contains(&member.id)) {
                     if let Some(member) = self.public(member) {
-                        holds.read(&member, &["xfrm"]);
+                        holds.read(&member, &["frame"]);
                     }
                 }
             }
@@ -571,11 +571,11 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
             let boxed = !matches!(command, "shape.adjust" | "shape.change");
             let mut moved = Vec::new();
             for (id, addressed) in &targets {
-                let fields: &[&str] = if boxed { &["xfrm"] } else { &["look.geom"] };
+                let fields: &[&str] = if boxed { &["frame"] } else { &["geometry"] };
                 let Some((shape, object)) = scope.target(&mut holds, *id, *addressed, fields) else { continue };
                 moved.push(shape.id);
                 if shape.xfrm.is_none() {
-                    holds.read(&object, &["xfrm"]);
+                    holds.read(&object, &["frame"]);
                     scope.inherited_box(&mut holds, shape);
                 }
                 if boxed {
@@ -584,7 +584,7 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
                 if !matches!(command, "shape.move" | "shape.rotate" | "shape.flip") {
                     // Preserve the geometry matrix's existing conservative ancestor bodies.
                     // Clipboard paths have separately reviewed body.props-only expectations.
-                    scope.refit(&mut holds, shape, true, "body");
+                    scope.refit(&mut holds, shape, true, "text");
                 }
             }
             scope.reroute(&mut holds, &moved, &[]);
@@ -592,10 +592,10 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
         "shape.delete" => scope.remove(&mut holds, &scope.targets(params)),
         "shape.fill" | "shape.line" | "shape.effects" | "shape.quickStyle" => {
             let fields: &[&str] = match command {
-                "shape.fill" => &["look.fill"],
-                "shape.line" => &["look.line"],
-                "shape.effects" => &["look.effects"],
-                _ => &["body", "look.effects", "look.fill", "look.line", "look.style"],
+                "shape.fill" => &["fill"],
+                "shape.line" => &["stroke"],
+                "shape.effects" => &["effects"],
+                _ => &["text", "effects", "fill", "stroke", "style"],
             };
             let alpha_only = command == "shape.fill"
                 && given("transparency")
@@ -615,15 +615,15 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
         "shape.rename" | "shape.altText" | "shape.visible" | "shape.lock" => {
             let fields: &[&str] = match command {
                 "shape.rename" => &["name"],
-                "shape.altText" if given("decorative") => &["look.descr", "look.decorative"],
-                "shape.altText" => &["look.descr"],
-                "shape.visible" => &["look.hidden"],
-                _ => &["look.locked"],
+                "shape.altText" if given("decorative") => &["descr", "decorative"],
+                "shape.altText" => &["descr"],
+                "shape.visible" => &["hidden"],
+                _ => &["locked"],
             };
             for (id, addressed) in scope.targets(params) {
                 let Some((shape, object)) = scope.target(&mut holds, id, addressed, fields) else { continue };
                 if shape.xfrm.is_none() {
-                    holds.read(&object, &["xfrm"]);
+                    holds.read(&object, &["frame"]);
                     scope.inherited_box(&mut holds, shape);
                 }
             }
@@ -634,7 +634,7 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
                 let addressed =
                     params.get(name).is_some_and(|value| value.is_u64() || value.as_str().is_some_and(|text| text.parse::<u32>().is_ok()));
                 let Some(id) = number(value) else { continue };
-                let mut fields = vec!["look.geom", "xfrm"];
+                let mut fields = vec!["geometry", "frame"];
                 if scope.find(id).is_some_and(|shape| matches!(shape.kind, ShapeKind::Table(_))) {
                     fields.push("table");
                 }
@@ -645,7 +645,7 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
             }
             match scope.targets(params).first().filter(|_| given("id")) {
                 Some((id, addressed)) => {
-                    scope.target(&mut holds, *id, *addressed, &["look.end", "look.geom", "look.start", "xfrm"]);
+                    scope.target(&mut holds, *id, *addressed, &["end", "geometry", "start", "frame"]);
                 }
                 None => scope.create(&mut holds),
             }
@@ -716,7 +716,7 @@ fn members(scope: &Scope<'_>, holds: &mut Holds, shape: &Shape, fields: &[&str],
     }
     holds.read(&object, fields);
     if shape.xfrm.is_none() {
-        holds.read(&object, &["xfrm"]);
+        holds.read(&object, &["frame"]);
         scope.inherited_box(holds, shape);
     }
     if alpha_only {
@@ -727,7 +727,7 @@ fn members(scope: &Scope<'_>, holds: &mut Holds, shape: &Shape, fields: &[&str],
 /// Transparency on the fill a shape shows: its own, else its placeholders', else its style's
 /// theme fill, resolved through the theme colours and colour map.
 fn inherited_fill(scope: &Scope<'_>, holds: &mut Holds, shape: &Shape, object: &str) {
-    holds.read(object, &["look.style"]);
+    holds.read(object, &["style"]);
     if shape.fill.is_some() {
         return;
     }
@@ -742,7 +742,7 @@ fn inherited_fill(scope: &Scope<'_>, holds: &mut Holds, shape: &Shape, object: &
         holds.read(&format!("slide:{}", slide.id.0), &["layout"]);
     }
     for (source, id) in sources {
-        holds.read(&id, &["look.fill", "look.style"]);
+        holds.read(&id, &["fill", "style"]);
         if let Some(fill) = &source.fill {
             colors = matches!(fill, kition_slide_model::Fill::Solid(color) if matches!(color.base, kition_slide_model::ColorBase::Theme(_)));
             break;
@@ -807,14 +807,14 @@ fn insert(scope: &Scope<'_>, holds: &mut Holds, command: &str, params: &Value) {
         for selected in &scope.selection.shapes {
             let Some(shape) = scope.find(*selected) else { continue };
             let Some(object) = scope.public(shape) else { continue };
-            holds.read(&object, &["look.ph"]);
+            holds.read(&object, &["ph"]);
             let takes = shape.ph_type().is_some_and(|kind| matches!(kind, PhType::Picture | PhType::Obj | PhType::Body));
             if !takes {
                 continue;
             }
-            holds.read(&object, &["body"]);
+            holds.read(&object, &["text"]);
             if shape.text.as_ref().is_none_or(|body| body.is_empty()) {
-                holds.read(&object, &["kind", "look.descr", "look.picture", "media", "xfrm"]);
+                holds.read(&object, &["kind", "descr", "picture", "media", "frame"]);
                 if shape.xfrm.is_none() {
                     scope.inherited_box(holds, shape);
                 }

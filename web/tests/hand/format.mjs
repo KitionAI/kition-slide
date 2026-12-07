@@ -62,7 +62,7 @@ async function tabIs(e, id, why) {
 
 const list = [
   ['align-direct', async (e) => {
-    const [a, b] = await fresh(e, [{ preset: 'rect', rect: [100, 100, 160, 100] }, { preset: 'rect', rect: [400, 180, 160, 100] }])
+    const [a, b] = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 160, height: 100 } }, { preset: 'rect', frame: { x: 400, y: 180, width: 160, height: 100 } }])
     await e.click(180, 150)
     await shiftClick(e, 480, 230)
     assert.equal((await e.state()).selected, 2, 'Shift+click adds the second')
@@ -88,7 +88,7 @@ const list = [
     assert.equal(await mode(e), 'classic', 'the ribbon stays in Classic')
   }],
   ['align-one-to-slide', async (e) => {
-    const [a] = await fresh(e, [{ preset: 'rect', rect: [300, 200, 160, 100] }])
+    const [a] = await fresh(e, [{ preset: 'rect', frame: { x: 300, y: 200, width: 160, height: 100 } }])
     await e.click(380, 250)
     await tabIs(e, 'shapeFormat', 'Shape Format for the shape')
     await e.kit.getByTestId('slides-align').first().click()
@@ -103,7 +103,7 @@ const list = [
     assert(near(box.y + box.h, 540), `Align Bottom: on the slide's bottom edge (${box.y + box.h})`)
   }],
   ['distribute', async (e) => {
-    const ids = await fresh(e, [{ preset: 'rect', rect: [100, 200, 100, 80] }, { preset: 'rect', rect: [250, 200, 100, 80] }, { preset: 'rect', rect: [700, 200, 100, 80] }])
+    const ids = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 200, width: 100, height: 80 } }, { preset: 'rect', frame: { x: 250, y: 200, width: 100, height: 80 } }, { preset: 'rect', frame: { x: 700, y: 200, width: 100, height: 80 } }])
     await e.click(150, 240)
     await shiftClick(e, 300, 240)
     await shiftClick(e, 750, 240)
@@ -114,7 +114,7 @@ const list = [
     assert(near(gaps[0], gaps[1]) && near(boxes[0].x, 100) && near(boxes[2].x, 700), `the middle one sits halfway (gaps ${gaps})`)
   }],
   ['tab-switch', async (e) => {
-    await fresh(e, [{ preset: 'rect', rect: [100, 100, 200, 120] }, { picture: true, rect: [500, 100, 160, 120] }])
+    await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 120 } }, { picture: true, frame: { x: 500, y: 100, width: 160, height: 120 } }])
     assert.equal(await activeTab(e), 'home')
     await e.click(200, 160)
     await tabIs(e, 'shapeFormat', 'selecting a shape shows Shape Format')
@@ -141,7 +141,7 @@ const list = [
     assert.equal(await mode(e), 'classic')
   }],
   ['group-keys', async (e) => {
-    await fresh(e, [{ preset: 'rect', rect: [100, 100, 160, 100] }, { preset: 'ellipse', rect: [400, 100, 160, 100] }])
+    await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 160, height: 100 } }, { preset: 'ellipse', frame: { x: 400, y: 100, width: 160, height: 100 } }])
     await e.click(180, 150)
     await shiftClick(e, 480, 150)
     await press(e, 'ControlOrMeta+g', 500)
@@ -157,10 +157,10 @@ const list = [
   }],
   ['painter-sticky', async (e) => {
     const [a, b, c, d] = await fresh(e, [
-      { preset: 'rect', rect: [80, 100, 140, 100] },
-      { preset: 'rect', rect: [280, 100, 140, 100] },
-      { preset: 'rect', rect: [480, 100, 140, 100] },
-      { preset: 'rect', rect: [680, 100, 140, 100] },
+      { preset: 'rect', frame: { x: 80, y: 100, width: 140, height: 100 } },
+      { preset: 'rect', frame: { x: 280, y: 100, width: 140, height: 100 } },
+      { preset: 'rect', frame: { x: 480, y: 100, width: 140, height: 100 } },
+      { preset: 'rect', frame: { x: 680, y: 100, width: 140, height: 100 } },
     ])
     await e.agent([{ command: 'shape.fill', params: { ids: [a], color: '#FF0000' } }])
     const fill = async (id) => JSON.stringify((await e.ask('shape.inspect', { id }))?.shape?.fill)
@@ -196,7 +196,7 @@ const list = [
     assert.equal(await fill(b), green, 'and then it is put down')
   }],
   ['order-and-rotate', async (e) => {
-    const [a, b] = await fresh(e, [{ preset: 'rect', rect: [100, 100, 200, 150] }, { preset: 'ellipse', rect: [200, 150, 200, 150] }])
+    const [a, b] = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 150 } }, { preset: 'ellipse', frame: { x: 200, y: 150, width: 200, height: 150 } }])
     await e.click(130, 120)
     await tabIs(e, 'shapeFormat')
     await e.kit.getByTestId('slides-bring-forward').first().click()
@@ -214,7 +214,7 @@ const list = [
     assert.equal((await boxOf(e, a)).rot, 0, 'Rotate Left 90°')
   }],
   ['size-fields', async (e) => {
-    const [a] = await fresh(e, [{ preset: 'rect', rect: [100, 100, 200, 100] }])
+    const [a] = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 100 } }])
     await e.click(200, 150)
     await tabIs(e, 'shapeFormat')
     const width = e.kit.getByTestId('slides-size-width').locator('input')
@@ -253,7 +253,7 @@ const list = [
     assert.equal((await e.state()).selected, 1, 'and the selection too')
   }],
   ['fill-colors', async (e) => {
-    const [a] = await fresh(e, [{ preset: 'rect', rect: [100, 100, 200, 100] }])
+    const [a] = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 100 } }])
     const fill = async () => JSON.stringify((await e.ask('shape.inspect', { id: a }))?.shape?.fill ?? null)
     await e.click(200, 150)
     await tabIs(e, 'shapeFormat')
@@ -291,7 +291,7 @@ const list = [
     assert.match(JSON.stringify((await e.ask('shape.inspect', { id: a }))?.shape?.line ?? null), /"w(idth)?":\s*3\b/, 'Shape Outline › 3 pt')
   }],
   ['mode-step-down', async (e) => {
-    await fresh(e, [{ preset: 'rect', rect: [100, 100, 200, 100] }, { picture: true, rect: [500, 100, 160, 120] }])
+    await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 100 } }, { picture: true, frame: { x: 500, y: 100, width: 160, height: 120 } }])
     for (const [x, y, id] of [[200, 150, 'shapeFormat'], [580, 160, 'pictureFormat']]) {
       await e.click(x, y)
       await tabIs(e, id)
@@ -310,7 +310,7 @@ const list = [
     void e
     const zh = await open({ which: e.which, query: 'locale=zh-CN&modes=classic,menus' })
     try {
-      await fresh(zh, [{ preset: 'rect', rect: [100, 100, 200, 100] }, { picture: true, rect: [500, 100, 160, 120] }])
+      await fresh(zh, [{ preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 100 } }, { picture: true, frame: { x: 500, y: 100, width: 160, height: 120 } }])
       const english = async () => {
         const names = await zh.frame().evaluate(() =>
           [...document.querySelectorAll('[role="tabpanel"] button, [role="tabpanel"] input, [role="tabpanel"] label, .kui-popover button, .kui-popover .slides-menu-heading, .kui-popover .kui-color-menu-heading')]
@@ -351,7 +351,7 @@ const list = [
       const missing = () => zh.frame().evaluate(() => window.slidesStrings?.missing() ?? null)
       const shown = (id) => zh.kit.getByTestId(id).filter({ visible: true }).first()
       assert.deepEqual(await missing(), [], 'the page as it opens')
-      await fresh(zh, [{ preset: 'rect', rect: [100, 100, 200, 100], text: 'Box' }, { preset: 'rect', rect: [400, 300, 100, 50] }])
+      await fresh(zh, [{ preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 100 }, text: 'Box' }, { preset: 'rect', frame: { x: 400, y: 300, width: 100, height: 50 } }])
       // Two shapes of different sizes: the size fields are blank as "Mixed".
       await zh.click(200, 150)
       await zh.page.keyboard.down('Shift')

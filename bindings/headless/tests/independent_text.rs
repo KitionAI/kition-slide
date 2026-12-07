@@ -22,9 +22,9 @@ struct Fixture {
 impl Fixture {
     fn new(placeholder: bool, grouped: bool) -> Self {
         let mut doc = SlideDocument::create("Text.pptx", 960, 540).unwrap();
-        let target = doc.execute("textBox.insert", json!({"text": "Before", "rect": [60, 60, 240, 80]})).unwrap()["id"].as_u64().unwrap();
+        let target = doc.execute("textBox.insert", json!({"text": "Before", "frame": {"x": 60, "y": 60, "width": 240, "height": 80}})).unwrap()["id"].as_u64().unwrap();
         if grouped {
-            let neighbour = doc.execute("shape.insert", json!({"preset": "rect", "rect": [320, 60, 40, 80]})).unwrap()["id"].clone();
+            let neighbour = doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 320, "y": 60, "width": 40, "height": 80}})).unwrap()["id"].clone();
             doc.execute("arrange.group", json!({"ids": [target, neighbour]})).unwrap();
         }
         doc.execute("slide.new", json!({"layout": "blank"})).unwrap();
@@ -40,9 +40,9 @@ impl Fixture {
         shape.ph = placeholder.then_some(Placeholder { kind: PhType::Body, idx: 1, ..Default::default() });
         shape.text_box = !placeholder;
         shape.text = Some(TextBody::plain("Before"));
-        shape.text.as_mut().unwrap().autofit = Some(if grouped { Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 } } else { Autofit::Resize });
+        shape.text.as_mut().unwrap().autofit = Some(if grouped { Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 } } else { Autofit::Resize });
         if grouped {
-            shape.text.as_mut().unwrap().direction = Some(TextDirection::EaVertical);
+            shape.text.as_mut().unwrap().direction = Some(TextDirection::EastAsianVertical);
         }
         let target = kition_slide_engine::cmd::inspect::shape_tool_id(shape);
         if placeholder {

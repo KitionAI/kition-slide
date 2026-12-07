@@ -66,7 +66,7 @@ fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
 
 /// Whether a shape covers (nearly) the whole slide: a background panel, not content.
 fn full_slide(x: &kition_slide_geom::Xfrm, w: f64, h: f64) -> bool {
-    x.w >= w * 0.95 && x.h >= h * 0.95
+    x.width >= w * 0.95 && x.height >= h * 0.95
 }
 
 /// The colour a shape's fill shows behind its text, as drawn: its own fill or the one it takes
@@ -104,7 +104,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
     for shape in slide.shapes.iter().filter(|s| !s.hidden) {
         let x = shape.xfrm.unwrap_or_else(|| resolve::xfrm(&ctx, shape));
         let solid = fill_color(&ctx, shape);
-        if x.w <= 0.0 || x.h <= 0.0 || full_slide(&x, w, h) {
+        if x.width <= 0.0 || x.height <= 0.0 || full_slide(&x, w, h) {
             if let Some(c) = solid {
                 panels.push((x, c));
             }
@@ -115,14 +115,14 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
         }
         let laid = laid_text(&ctx, shape, &x);
         let has_text = laid.is_some();
-        let mut bounds = [x.x, x.y, x.x + x.w, x.y + x.h];
+        let mut bounds = [x.x, x.y, x.x + x.width, x.y + x.height];
         if let Some(mut t) = laid {
-            if solid.is_none() && x.rot == 0.0 {
+            if solid.is_none() && x.rotation == 0.0 {
                 bounds = t.bounds;
             }
-            let (cx, cy) = (x.x + x.w / 2.0, x.y + x.h / 2.0);
+            let (cx, cy) = (x.x + x.width / 2.0, x.y + x.height / 2.0);
             t.behind =
-                solid.or_else(|| panels.iter().rev().find(|(p, _)| cx >= p.x && cx <= p.x + p.w && cy >= p.y && cy <= p.y + p.h).map(|(_, c)| *c));
+                solid.or_else(|| panels.iter().rev().find(|(p, _)| cx >= p.x && cx <= p.x + p.width && cy >= p.y && cy <= p.y + p.height).map(|(_, c)| *c));
             texts.push(t);
         }
         if let Some(c) = solid {
@@ -293,7 +293,7 @@ fn laid_text(ctx: &Ctx, shape: &Shape, x: &kition_slide_geom::Xfrm) -> Option<Te
     if body.text().trim().is_empty() || !matches!(shape.kind, ShapeKind::Shape) {
         return None;
     }
-    let geo = kition_slide_render::shape_geometry(shape, x.w, x.h);
+    let geo = kition_slide_render::shape_geometry(shape, x.width, x.height);
     let opts = kition_slide_text::Opts {
         rect: geo.text_rect,
         fields: &kition_slide_text::NoFields,

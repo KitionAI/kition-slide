@@ -10,17 +10,17 @@ use crate::{EngineError, MediaStatus, Result, Session, UiRequest};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!(noundo "media.play", "Play", ["Playback", "Preview"], Some("Alt+P"), "{id?, from?: ms}", has_doc, play),
+        cmd!(noundo "media.play", "Play", ["Playback", "Preview"], Some("Alt+P"), "{id?, start?: ms}", has_doc, play),
         cmd!(noundo "media.pause", "Pause", ["Playback", "Preview"], None, "{id?}", has_doc, pause),
         cmd!(noundo "media.toggle", "Play/Pause", [], None, "{id?}", has_doc, toggle),
         cmd!(noundo "media.stop", "Stop", ["Playback", "Preview"], None, "{id?}", has_doc, stop),
-        cmd!(noundo "media.seek", "Seek", [], None, "{id?, ms}", has_doc, seek),
+        cmd!(noundo "media.seek", "Seek", [], None, "{id?, time: ms}", has_doc, seek),
         cmd!(
             query "media.info",
             "Media Info",
             [],
             None,
-            "{id?} → {id, name, contentType, bytes, durationMs, video, width, height, probe: {container, audio?, video?}, options, status?}",
+            "{id?} → {id, name, contentType, bytes, duration: ms, video, pixelWidth, pixelHeight, probe: {container, audio?, video?}, options, status?}",
             has_doc,
             info
         ),
@@ -29,7 +29,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Poster Frame",
             ["Video Format", "Adjust"],
             None,
-            "{id?, ms?: frame time (default: current position)}",
+            "{id?, time?: ms (default: the current position)}",
             has_doc,
             poster_frame
         ),
@@ -68,7 +68,7 @@ fn ms_param(p: &Value, key: &str) -> Option<u64> {
 }
 
 fn play(s: &mut Session, p: &Value) -> Result<Value> {
-    request(s, p, "media.play", "play", ms_param(p, "from"))
+    request(s, p, "media.play", "play", ms_param(p, "start"))
 }
 fn pause(s: &mut Session, p: &Value) -> Result<Value> {
     request(s, p, "media.pause", "pause", None)
@@ -80,17 +80,17 @@ fn stop(s: &mut Session, p: &Value) -> Result<Value> {
     request(s, p, "media.stop", "stop", None)
 }
 fn seek(s: &mut Session, p: &Value) -> Result<Value> {
-    let ms = ms_param(p, "ms").ok_or_else(|| bad("media.seek", "missing `ms`"))?;
+    let ms = ms_param(p, "time").ok_or_else(|| bad("media.seek", "missing `time`"))?;
     request(s, p, "media.seek", "seek", Some(ms))
 }
 
 pub(crate) fn probe_json(info: &kition_slide_media::MediaInfo) -> Value {
     json!({
         "container": info.container,
-        "durationMs": info.duration_ms,
+        "duration": info.duration_ms,
         "playable": info.playable(),
         "audio": info.audio.as_ref().map(|a| json!({"codec": a.codec, "sampleRate": a.sample_rate, "channels": a.channels, "decodable": a.decodable})),
-        "video": info.video.as_ref().map(|v| json!({"codec": v.codec, "width": v.width, "height": v.height, "fps": (v.fps * 1000.0).round() / 1000.0, "frames": v.frames, "decodable": v.decodable})),
+        "video": info.video.as_ref().map(|v| json!({"codec": v.codec, "pixelWidth": v.width, "pixelHeight": v.height, "fps": (v.fps * 1000.0).round() / 1000.0, "frames": v.frames, "decodable": v.decodable})),
     })
 }
 
@@ -105,9 +105,9 @@ fn info(s: &mut Session, p: &Value) -> Result<Value> {
         "contentType": item.content_type,
         "bytes": item.data.len(),
         "video": m.video,
-        "durationMs": m.duration_ms,
-        "width": m.width,
-        "height": m.height,
+        "duration": m.duration_ms,
+        "pixelWidth": m.width,
+        "pixelHeight": m.height,
         "poster": m.poster.is_some(),
         "probe": probe,
         "options": {
@@ -135,7 +135,7 @@ fn poster_frame(s: &mut Session, p: &Value) -> Result<Value> {
     if !m.video {
         return Err(bad("media.posterFrame", "only videos have poster frames"));
     }
-    let ms = ms_param(p, "ms").or_else(|| s.media_status.get(&id).map(|st: &MediaStatus| st.position_ms)).unwrap_or(0);
+    let ms = ms_param(p, "time").or_else(|| s.media_status.get(&id).map(|st: &MediaStatus| st.position_ms)).unwrap_or(0);
     let data = s.doc()?.doc.media(m.media).map(|i| i.data.clone()).ok_or_else(|| EngineError::Other("the media data is missing".into()))?;
     let png = poster_png(&data, ms).ok_or_else(|| EngineError::Other("no frame could be decoded there".into()))?;
     let name = format!("poster{id}.png");
@@ -146,7 +146,7 @@ fn poster_frame(s: &mut Session, p: &Value) -> Result<Value> {
         }
         Ok(())
     })?;
-    Ok(json!({"id": id, "ms": ms}))
+    Ok(json!({"id": id, "time": ms}))
 }
 
 /// Pause or play an animated GIF picture (`id` / `ids` / the selection, else the only one on the
@@ -214,9 +214,9 @@ mod tests {
         assert_eq!(r["playable"], true);
         let id = r["id"].as_u64().expect("id");
         s.ui_requests.clear();
-        s.execute("media.play", &json!({"from": 100})).expect("play");
+        s.execute("media.play", &json!({"start": 100})).expect("play");
         assert_eq!(s.ui_requests, vec![UiRequest::Media { action: "play".into(), shape: ShapeId(id as u32), ms: Some(100) }]);
-        s.execute("media.seek", &json!({"id": id, "ms": 250})).expect("seek");
+        s.execute("media.seek", &json!({"id": id, "time": 250})).expect("seek");
         assert!(s.execute("media.seek", &json!({"id": id})).is_err());
         // The host reports state; media.info returns it with the probe.
         s.media_status.insert(ShapeId(id as u32), MediaStatus { state: "playing".into(), position_ms: 250, duration_ms: 500, error: None });
@@ -233,7 +233,7 @@ mod tests {
         let mut s = Session::with_new();
         let _ = s.execute("slide.new", &json!({"layout": "blank"}));
         assert!(s.execute("media.play", &json!({})).is_err());
-        let sh = s.execute("shape.insert", &json!({"preset": "rect", "rect": [0, 0, 10, 10]})).expect("shape");
+        let sh = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 0, "y": 0, "width": 10, "height": 10}})).expect("shape");
         assert!(s.execute("media.play", &json!({"id": sh["id"]})).is_err());
     }
 
@@ -254,7 +254,7 @@ mod tests {
         let r = s.execute("media.gifPlay", &json!({"id": id, "play": true})).expect("play");
         assert_eq!(r["playing"], true);
         assert!(s.gif_paused.is_empty());
-        let sh = s.execute("shape.insert", &json!({"preset": "rect", "rect": [0, 0, 10, 10]})).expect("shape");
+        let sh = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 0, "y": 0, "width": 10, "height": 10}})).expect("shape");
         assert!(s.execute("media.gifPlay", &json!({"id": sh["id"]})).is_err());
     }
 

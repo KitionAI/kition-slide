@@ -197,14 +197,14 @@ fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &
         if tx.get(&shape, "kind")?.is_null() {
             tx.set(&shape, "kind", json!("shape"))?;
         }
-        if tx.map_entries(&shape, "look")?.is_empty() && tx.get(&shape, "kind")? == "shape" {
+        if crate::look::is_bare(tx, &shape)? && tx.get(&shape, "kind")? == "shape" {
             let default = Shape { kind: ShapeKind::Shape, ..Default::default() };
             let mut fields = serde_json::to_value(default).map_err(kdm_err)?.as_object().cloned().unwrap_or_default();
-            for name in ["id", "name", "xfrm", "text", "kind"] {
+            for name in ["id", "name", "frame", "text", "kind"] {
                 fields.remove(name);
             }
             for (name, value) in fields {
-                tx.map_set(&shape, "look", &name, value)?;
+                tx.set(&shape, &name, value)?;
             }
         }
     }
@@ -348,7 +348,7 @@ fn validate_placement(tx: &Tx<'_>, blobs: &BTreeMap<String, u64>, missing: &BTre
         let kind = tx.get(&shape, "kind")?;
         let kind = kind.as_str().unwrap_or("shape");
         for (field, allowed) in
-            [("children", &["group"][..]), ("body", &["shape", "textBox"][..]), ("table", &["table"][..]), ("chart", &["chart"][..])]
+            [("children", &["group"][..]), ("text", &["shape", "textBox"][..]), ("table", &["table"][..]), ("chart", &["chart"][..])]
         {
             let present = if field == "children" { !tx.list_items(&shape, field)?.is_empty() } else { !tx.get(&shape, field)?.is_null() };
             if present && !allowed.contains(&kind) {
@@ -394,7 +394,7 @@ fn validate_placement(tx: &Tx<'_>, blobs: &BTreeMap<String, u64>, missing: &BTre
             if !rows.iter().any(|row| cols.iter().any(|col| key == format!("{}:{}", row.as_str(), col.as_str()))) {
                 return Err(kdm_err("invalid placement: cell is outside its table"));
             }
-            if let Some(body) = cell.get("body").and_then(Value::as_str)
+            if let Some(body) = cell.get("text").and_then(Value::as_str)
                 && (!tx.exists(&ObjectId::from_string(body)) || tx.object_type(&ObjectId::from_string(body))? != "TextBody")
             {
                 return Err(kdm_err("invalid placement: cell text body is missing"));
@@ -449,7 +449,7 @@ fn owned(tx: &Tx<'_>, object: &ObjectId, held: &mut BTreeSet<ObjectId>, depth: u
     }
     let refs: &[&str] = match ty.as_str() {
         "Slide" => &["notesBody"],
-        "Shape" => &["body", "table", "chart"],
+        "Shape" => &["text", "table", "chart"],
         _ => &[],
     };
     for field in refs {
@@ -459,7 +459,7 @@ fn owned(tx: &Tx<'_>, object: &ObjectId, held: &mut BTreeSet<ObjectId>, depth: u
     }
     if ty == "Table" {
         for (_, cell) in tx.map_entries(object, "cells")? {
-            if let Some(id) = cell.get("body").and_then(Value::as_str) {
+            if let Some(id) = cell.get("text").and_then(Value::as_str) {
                 owned(tx, &ObjectId::from_string(id), held, depth + 1)?;
             }
         }

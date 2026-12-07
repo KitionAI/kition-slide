@@ -49,7 +49,7 @@ fn chart_of<'a>(p: &'a kition_slide_model::SlideFile, name: &str) -> &'a kition_
 }
 
 /// A chart is its own object (DR14): one person retitles a chart, then another edits its data,
-/// and both stay; the chart's members are entries of that object, not the shape's `look`.
+/// and both stay; the chart's members are entries of that object, not the shape's member fields.
 #[test]
 fn a_title_and_a_data_edit_of_one_chart_are_both_kept() {
     use kition_slide_model::chart::{LegendPos, PlotKind, sample};
@@ -72,7 +72,10 @@ fn a_title_and_a_data_edit_of_one_chart_are_both_kept() {
     let object = shape_object(&a, 0, "Chart");
     let kind = a.replica().get(&object, "kind").unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(kind, serde_json::json!("chart"));
-    assert!(a.replica().map_entries(&object, "look").unwrap_or_default().iter().all(|(key, _)| key != "kind" && key != "chart"));
+    assert!(common::SHAPE_MEMBERS.iter().all(|key| {
+        let member = a.replica().get(&object, key).unwrap_or_default();
+        member.get("series").is_none() && member.get("plots").is_none() && member.get("kind") != Some(&serde_json::json!("chart"))
+    }));
     assert!(a.replica().get(&object, "chart").is_ok_and(|v| v.is_string()));
     edit(&mut a, &blobs, |p| {
         let s = Arc::make_mut(&mut p.slides[0]);
@@ -134,7 +137,7 @@ fn a_drafted_edit_of_a_connector_to_a_shape_deleted_meanwhile_loses_that_end() {
         let s = Arc::make_mut(&mut p.slides[0]);
         let connector = s.shapes.iter_mut().find(|s| s.name == "Connector").unwrap_or_else(|| panic!("connector"));
         if let Some(x) = &mut connector.xfrm {
-            x.w += 5.0;
+            x.width += 5.0;
         }
     });
     // The document deletes A as its delete command does: with A's animation (local writes are
@@ -156,7 +159,7 @@ fn a_drafted_edit_of_a_connector_to_a_shape_deleted_meanwhile_loses_that_end() {
         }
         other => panic!("not a connector: {other:?}"),
     }
-    assert!(shape_named(p, 0, "Connector").xfrm.is_some_and(|x| x.w == 105.0), "the draft's edit is kept");
+    assert!(shape_named(p, 0, "Connector").xfrm.is_some_and(|x| x.width == 105.0), "the draft's edit is kept");
 }
 
 #[test]

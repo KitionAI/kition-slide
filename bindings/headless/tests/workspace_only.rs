@@ -285,7 +285,7 @@ fn agent_commands_reach_no_file_outside_the_workspace() {
     // The workspace: a deck that asks for that font, a picture, and decks linking outside.
     let mut deck = SlideDocument::create(DECK, 960, 540).unwrap();
     deck.execute("theme.fonts", json!({ "major": HOME_FONT, "minor": HOME_FONT })).unwrap();
-    deck.execute("textBox.insert", json!({ "rect": [60, 60, 400, 80], "text": "Title" })).unwrap();
+    deck.execute("textBox.insert", json!({ "frame": {"x": 60, "y": 60, "width": 400, "height": 80}, "text": "Title" })).unwrap();
     std::fs::write(workspace.join(DECK), deck.save(None).unwrap()).unwrap();
     std::fs::write(workspace.join("inside.png"), png(INSIDE_RGB)).unwrap();
     for (name, link) in LINKED {
@@ -301,7 +301,7 @@ fn agent_commands_reach_no_file_outside_the_workspace() {
     std::fs::write(outside.join("secret.txt"), format!("{SECRET}\n\n{SECRET} body\n")).unwrap();
     std::fs::write(outside.join("secret.md"), format!("# {SECRET}\n\n- {SECRET}\n")).unwrap();
     let mut planted = SlideDocument::create("planted.kslide", 960, 540).unwrap();
-    planted.execute("textBox.insert", json!({ "rect": [60, 60, 400, 80], "text": SECRET })).unwrap();
+    planted.execute("textBox.insert", json!({ "frame": {"x": 60, "y": 60, "width": 400, "height": 80}, "text": SECRET })).unwrap();
     std::fs::write(outside.join("planted.kslide"), planted.save(None).unwrap()).unwrap();
     std::fs::write(outside.join("sub/kept.txt"), SECRET).unwrap();
     let planted_outside = tree(&outside);

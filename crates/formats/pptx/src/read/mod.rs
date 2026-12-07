@@ -46,7 +46,8 @@ impl Imp<'_> {
         self.next
     }
     /// Note the face attributes of a typeface named by `e` (`a:latin`, `a:buFont`…).
-    pub fn note_face(&mut self, slot: &str, e: &El) {
+    pub fn note_face(&mut self, element: &str, e: &El) {
+        let Some(slot) = kition_slide_model::FontFace::slot_of_element(element) else { return };
         let Some(typeface) = e.attr("typeface").filter(|t| !t.is_empty()) else { return };
         let attrs: FaceAttrs = (e.attr("panose").map(String::from), e.attr("charset").map(String::from), e.attr("pitchFamily").map(String::from));
         let key = (slot.to_string(), typeface.to_string());
@@ -735,20 +736,20 @@ pub fn color_map(cm: &El) -> kition_slide_model::ColorMap {
     use kition_slide_color::SchemeSlot;
     let mut map = kition_slide_model::ColorMap::default();
     for (k, v) in &cm.attrs {
-        let Some(to) = SchemeSlot::parse(v) else { continue };
+        let Some(to) = kition_office_core::drawingml::scheme_slot_from_ooxml(v) else { continue };
         let field = match k.as_str() {
-            "bg1" => &mut map.bg1,
-            "tx1" => &mut map.tx1,
-            "bg2" => &mut map.bg2,
-            "tx2" => &mut map.tx2,
+            "bg1" => &mut map.background1,
+            "tx1" => &mut map.text1,
+            "bg2" => &mut map.background2,
+            "tx2" => &mut map.text2,
             "accent1" => &mut map.accent1,
             "accent2" => &mut map.accent2,
             "accent3" => &mut map.accent3,
             "accent4" => &mut map.accent4,
             "accent5" => &mut map.accent5,
             "accent6" => &mut map.accent6,
-            "hlink" => &mut map.hlink,
-            "folHlink" => &mut map.fol_hlink,
+            "hlink" => &mut map.hyperlink,
+            "folHlink" => &mut map.followed_hyperlink,
             _ => continue,
         };
         *field = to;
@@ -764,7 +765,7 @@ fn background(imp: &mut Imp, part: &Part, csld: &El) -> Option<Background> {
     let r = bg.child("bgRef")?;
     Some(Background::Ref {
         idx: r.u32("idx").unwrap_or(1001),
-        color: dml::color(r).unwrap_or(kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Bg1)),
+        color: dml::color(r).unwrap_or(kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Background1)),
     })
 }
 

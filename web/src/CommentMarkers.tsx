@@ -10,7 +10,7 @@ import { useSlides } from './slides'
  */
 
 type Box = { x: number; y: number; width: number; height: number }
-/** A thread to mark: its id, its slide (an index from 0), and its shape's box or its point, in slide points. */
+/** A thread to mark: its id, its slide (an index from 0), and its shape's frame or its point, in slide points. */
 type Mark = { id: string; slide: number | null; rect: Box | null; point: { x: number; y: number } | null }
 
 /** The threads to mark: the slides' open ones. */
@@ -19,9 +19,9 @@ function useMarks(): Mark[] {
   const own = (comments?.threads ?? [])
     .filter((thread) => !thread.resolved)
     .map((thread): Mark => {
-      const anchor = thread.anchor as { page?: string; point?: { x: number; y: number }; box?: Box }
+      const anchor = thread.anchor as { page?: string; point?: { x: number; y: number }; frame?: Box }
       const slide = anchor.page !== undefined && anchor.page !== '' && Number.isInteger(Number(anchor.page)) ? Number(anchor.page) : null
-      return { id: thread.id, slide, rect: anchor.box ?? null, point: anchor.point ?? null }
+      return { id: thread.id, slide, rect: anchor.frame ?? null, point: anchor.point ?? null }
     })
   return own
 }

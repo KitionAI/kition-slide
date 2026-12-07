@@ -612,7 +612,7 @@ impl Reader<'_> {
             };
             map.insert("identity".into(), identity);
             map.insert("name".into(), replica.get(&node.object, "name")?);
-            map.insert("xfrm".into(), replica.get(&node.object, "xfrm")?);
+            map.insert("frame".into(), replica.get(&node.object, "frame")?);
             // What the shape is: its `kind` register (a shape when it names none).
             let kind = match replica.get(&node.object, "kind")? {
                 Value::String(kind) => Value::String(kind),
@@ -622,7 +622,7 @@ impl Reader<'_> {
         }
         to_locals(&mut v, &self.locals, true);
         let mut shape: Shape = serde_json::from_value(v).map_err(kdm_err)?;
-        if let Value::String(body) = self.replica.get(&node.object, "body")?
+        if let Value::String(body) = self.replica.get(&node.object, "text")?
             && let Some((text, memo)) = self.body_with_memo(BodyOwner::Shape(node.object.clone()), &ObjectId::from_string(body))?
         {
             shape.text = Some(text);
@@ -667,7 +667,7 @@ impl Reader<'_> {
                 let cell = match cells.get(&format!("{}:{}", row.as_str(), col.as_str())) {
                     Some(v) if !v.is_null() => {
                         let mut v = v.clone();
-                        let body = v.as_object_mut().and_then(|map| map.remove("body"));
+                        let body = v.as_object_mut().and_then(|map| map.remove("text"));
                         to_locals(&mut v, &self.locals, false);
                         let mut cell: Cell = serde_json::from_value(v).map_err(kdm_err)?;
                         if let Some(Value::String(body)) = body {

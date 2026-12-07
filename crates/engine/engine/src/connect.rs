@@ -13,9 +13,9 @@ pub fn sites(doc: &SlideFile, sel: &Selection, s: &Shape) -> Vec<Point> {
         return vec![];
     }
     let x = xfrm_of(doc, sel, s);
-    let mut local = kition_slide_render::shape_geometry(s, x.w, x.h).sites;
+    let mut local = kition_slide_render::shape_geometry(s, x.width, x.height).sites;
     if local.is_empty() {
-        local = vec![Point::new(x.w / 2.0, 0.0), Point::new(0.0, x.h / 2.0), Point::new(x.w / 2.0, x.h), Point::new(x.w, x.h / 2.0)];
+        local = vec![Point::new(x.width / 2.0, 0.0), Point::new(0.0, x.height / 2.0), Point::new(x.width / 2.0, x.height), Point::new(x.width, x.height / 2.0)];
     }
     let a = x.affine();
     local.into_iter().map(|p| a * p).collect()
@@ -55,7 +55,7 @@ pub fn site_shape_at(doc: &SlideFile, sel: &Selection, shapes: &[Shape], p: Poin
 /// Line endpoints (start, end) of a line-like shape's box.
 pub fn endpoints(x: &Xfrm) -> (Point, Point) {
     let a = x.affine();
-    (a * Point::new(0.0, 0.0), a * Point::new(x.w, x.h))
+    (a * Point::new(0.0, 0.0), a * Point::new(x.width, x.height))
 }
 
 /// Move the ends of connectors glued to shapes on the edited slide to the current site positions.
@@ -119,14 +119,14 @@ pub fn reroute(doc: &mut SlideFile, sel: &Selection, before: &SlideFile) {
             && match (side(start, a), side(end, b)) {
                 (Some(v0), Some(v1)) => v0 && v1,
                 (Some(v), None) | (None, Some(v)) => v,
-                (None, None) => (x.rot.rem_euclid(180.0) - 90.0).abs() < 1.0,
+                (None, None) => (x.rotation.rem_euclid(180.0) - 90.0).abs() < 1.0,
             };
         let nx = connector_xfrm(p0, p1, vertical_first);
         let changed = (nx.x - x.x).abs() > 1e-6
             || (nx.y - x.y).abs() > 1e-6
-            || (nx.w - x.w).abs() > 1e-6
-            || (nx.h - x.h).abs() > 1e-6
-            || (nx.rot - x.rot).abs() > 1e-6
+            || (nx.width - x.width).abs() > 1e-6
+            || (nx.height - x.height).abs() > 1e-6
+            || (nx.rotation - x.rotation).abs() > 1e-6
             || nx.flip_h != x.flip_h
             || nx.flip_v != x.flip_v;
         let drop_a = start.is_some() && a.is_none();
@@ -161,7 +161,7 @@ fn site_side_vertical(doc: &SlideFile, sel: &Selection, shapes: &[Shape], id: Sh
     let a = x.affine();
     let local = a.inverse() * p;
     // The side the site sits on, in the shape's own frame, turned into slide space.
-    let (dl, dr, dt, db) = (local.x.abs(), (x.w - local.x).abs(), local.y.abs(), (x.h - local.y).abs());
+    let (dl, dr, dt, db) = (local.x.abs(), (x.width - local.x).abs(), local.y.abs(), (x.height - local.y).abs());
     let near = dl.min(dr).min(dt).min(db);
     // The outward normal of that side, in the shape's frame.
     let normal = if near == dt {
@@ -187,10 +187,10 @@ pub fn connector_xfrm(p0: Point, p1: Point, vertical_first: bool) -> Xfrm {
         return straight;
     }
     let (cx, cy) = ((p0.x + p1.x) / 2.0, (p0.y + p1.y) / 2.0);
-    let (w, h) = (straight.h, straight.w);
+    let (w, h) = (straight.height, straight.width);
     let mut best: Option<(f64, Xfrm)> = None;
     for (flip_h, flip_v) in [(false, false), (true, false), (false, true), (true, true)] {
-        let x = Xfrm { x: cx - w / 2.0, y: cy - h / 2.0, w, h, rot: 90.0, flip_h, flip_v };
+        let x = Xfrm { x: cx - w / 2.0, y: cy - h / 2.0, width, height, rotation: 90.0, flip_h, flip_v };
         let (q0, q1) = endpoints(&x);
         let err = (q0 - p0).hypot() + (q1 - p1).hypot();
         if best.is_none_or(|b| err < b.0) {

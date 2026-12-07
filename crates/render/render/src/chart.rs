@@ -15,7 +15,7 @@ use kition_slide_model::chart::{
 use kition_slide_model::chart::{ElementFormat, LabelFormat, NumberData, PointLabels, SeriesName};
 use kition_slide_model::resolve::Ctx;
 use kition_slide_model::style::{Color, ColorBase, Fill, Line, PatternFill, Shadow};
-use kition_slide_model::text::{Align, Anchor, Bullet, TextBody};
+use kition_slide_model::text::{Align, VerticalAlign, Bullet, TextBody};
 use kurbo::{Affine, BezPath, Point, Rect, Shape as _};
 use vello_common::filter_effects::{EdgeMode, Filter, FilterPrimitive};
 use vello_cpu::RenderContext;
@@ -177,10 +177,10 @@ impl Env<'_> {
     fn txt(&self, t: &ChartText, size: f64, bold: bool) -> Txt {
         let (own, d) = (&t.props, &self.c.text.props);
         Txt {
-            font: own.font.as_ref().or(d.font.as_ref()).cloned(),
-            font_ea: own.font_ea.as_ref().or(d.font_ea.as_ref()).cloned(),
-            font_cs: own.font_cs.as_ref().or(d.font_cs.as_ref()).cloned(),
-            size: own.size.unwrap_or(size),
+            font: own.font_family.as_ref().or(d.font_family.as_ref()).cloned(),
+            font_ea: own.font_family_east_asian.as_ref().or(d.font_family_east_asian.as_ref()).cloned(),
+            font_cs: own.font_family_complex_script.as_ref().or(d.font_family_complex_script.as_ref()).cloned(),
+            size: own.font_size.unwrap_or(size),
             spacing: own.spacing.or(d.spacing).filter(|s| s.is_finite()).map(|s| s.clamp(-4000.0, 4000.0)),
             bold: own.bold.or(d.bold).unwrap_or(bold),
             italic: own.italic.or(d.italic).unwrap_or(false),
@@ -199,7 +199,7 @@ fn auto_color(pal: &Pal, c: &Chart, i: usize) -> Rgba {
     let mono = palette.starts_with("monochrome");
     let first = if mono { (number("monochrome") - 1) % 7 } else { (number("colorful") - 1) % 4 };
     let slot = SLOTS.get((first + i) % 6).copied().unwrap_or(SchemeSlot::Accent1);
-    let mono_slot = SLOTS.get(first).copied().unwrap_or(SchemeSlot::Dk1);
+    let mono_slot = SLOTS.get(first).copied().unwrap_or(SchemeSlot::Dark1);
     let base = pal.col(&Color::theme(if mono { mono_slot } else { slot }));
     let round = if mono { i } else { i / 6 };
     let t = |m: &[kition_slide_color::ColorMod]| kition_slide_color::apply(base, m);
@@ -225,10 +225,10 @@ fn series_index(s: &Series, i: usize) -> usize {
 fn series_rgba(e: &Env, i: usize, s: &Series, line_kind: bool) -> Rgba {
     let auto = || auto_color(&e.pal, e.c, series_index(s, i));
     if line_kind {
-        return e.pal.line_rgba(&s.line).unwrap_or_else(auto);
+        return e.pal.line_rgba(&s.stroke).unwrap_or_else(auto);
     }
     match s.fill.as_ref() {
-        Some(Fill::None) => e.pal.line_rgba(&s.line).unwrap_or_else(auto),
+        Some(Fill::None) => e.pal.line_rgba(&s.stroke).unwrap_or_else(auto),
         Some(f) => e.pal.fill_rgba(f).unwrap_or_else(auto),
         None => auto(),
     }
@@ -241,7 +241,7 @@ fn point_fill_of(s: &Series, i: usize) -> Option<&Fill> {
 
 /// Point `i`'s own line, when it sets one.
 fn point_line_of(s: &Series, i: usize) -> Option<&Line> {
-    s.point(i).map(|p| &p.line).filter(|l| !l.is_empty())
+    s.point(i).map(|p| &p.stroke).filter(|l| !l.is_empty())
 }
 
 /// A line that sets something, else none.
@@ -300,7 +300,7 @@ fn body(text: &str, t: &Txt, align: Align, wrap: bool) -> TextBody {
     body.insets[2] = Some(0.0);
     body.insets[1] = Some(0.0);
     body.insets[3] = Some(0.0);
-    body.anchor = Some(Anchor::Middle);
+    body.vertical_align = Some(VerticalAlign::Center);
     body.wrap = Some(wrap);
     if let Some(r) = t.rot.filter(|r| r.abs() > 0.01) {
         body.rotation = Some(r);
@@ -311,10 +311,10 @@ fn body(text: &str, t: &Txt, align: Align, wrap: bool) -> TextBody {
         p.props.margin_left = Some(0.0);
         p.props.indent = Some(0.0);
         for run in &mut p.runs {
-            run.props.font = t.font.clone();
-            run.props.font_ea = t.font_ea.clone();
-            run.props.font_cs = t.font_cs.clone();
-            run.props.size = Some(t.size);
+            run.props.font_family = t.font.clone();
+            run.props.font_family_east_asian = t.font_ea.clone();
+            run.props.font_family_complex_script = t.font_cs.clone();
+            run.props.font_size = Some(t.size);
             run.props.spacing = t.spacing;
             run.props.bold = Some(t.bold);
             run.props.italic = Some(t.italic);
@@ -598,7 +598,7 @@ fn open_line_ends(ctx: &mut RenderContext, e: &Env, l: &Line, col: Rgba, w: f64,
 /// already built in increasing screen coordinates; swap decorations when that
 /// direction opposes the axis order, without reversing the shaft or its dashes.
 fn axis_line(axis: &Axis, along_x: bool) -> Option<std::borrow::Cow<'_, Line>> {
-    let line = axis.line.as_ref()?;
+    let line = axis.stroke.as_ref()?;
     if along_x != axis.reversed
         || (line.head.as_ref().is_none_or(|end| end.kind == kition_slide_model::style::LineEndKind::None)
             && line.tail.as_ref().is_none_or(|end| end.kind == kition_slide_model::style::LineEndKind::None))
@@ -804,7 +804,7 @@ const AUTO_MARKERS: [&str; 9] = ["diamond", "square", "triangle", "x", "star", "
 
 /// Whether a point has a marker of its own.
 fn has_marker(p: &DataPoint) -> bool {
-    p.marker.is_some() || p.marker_size.is_some() || p.marker_fill.is_some() || p.marker_line.is_some() || p.marker_effects.is_some()
+    p.marker.is_some() || p.marker_size.is_some() || p.marker_fill.is_some() || p.marker_stroke.is_some() || p.marker_effects.is_some()
 }
 
 /// Apply a point override without cloning the series' potentially large data arrays.
@@ -817,16 +817,16 @@ fn point_marker(series: &Series, index: usize) -> std::borrow::Cow<'_, Series> {
     effective.marker_size = marker.marker_size.or(series.marker_size);
     effective.marker_fill = marker.marker_fill.clone().or_else(|| series.marker_fill.clone());
     effective.marker_effects = marker.marker_effects.clone().or_else(|| series.marker_effects.clone());
-    effective.marker_line = marker
-        .marker_line
+    effective.marker_stroke = marker
+        .marker_stroke
         .clone()
         .map(|mut line| {
-            if let Some(base) = &series.marker_line {
+            if let Some(base) = &series.marker_stroke {
                 line.inherit(base);
             }
             line
         })
-        .or_else(|| series.marker_line.clone());
+        .or_else(|| series.marker_stroke.clone());
     std::borrow::Cow::Owned(effective)
 }
 
@@ -870,7 +870,7 @@ fn draw_marker(ctx: &mut RenderContext, e: &Env, s: &Series, col: Rgba, symbol: 
             None => solid(ctx, e, col, &path),
         }
     }
-    stroke(ctx, e, s.marker_line.as_ref(), Some(col), 0.75, &path);
+    stroke(ctx, e, s.marker_stroke.as_ref(), Some(col), 0.75, &path);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -955,11 +955,11 @@ fn data_label_rect(at: Point, direction: (f64, f64), measured: (f64, f64), layou
         v.is_none_or(|v| v.is_finite() && (lower..=1.0).contains(&v))
     };
     let valid_size = |v: Option<f64>| v.is_none_or(|v| v.is_finite() && (0.0..=1.0).contains(&v));
-    let Some(l) = layout.filter(|l| valid_coord(l.x, l.x_edge) && valid_coord(l.y, l.y_edge) && valid_size(l.w) && valid_size(l.h)) else {
+    let Some(l) = layout.filter(|l| valid_coord(l.x, l.x_edge) && valid_coord(l.y, l.y_edge) && valid_size(l.width) && valid_size(l.height)) else {
         return automatic(measured.0, measured.1);
     };
-    let bw = l.w.map_or(measured.0, |w| w * chart.0);
-    let bh = l.h.map_or(measured.1, |h| h * chart.1);
+    let bw = l.width.map_or(measured.0, |w| w * chart.0);
+    let bh = l.height.map_or(measured.1, |h| h * chart.1);
     let r = automatic(bw, bh);
     let mut x = l.x.map_or(r.x0, |v| if l.x_edge { v * chart.0 } else { r.x0 + v * chart.0 });
     let mut y = l.y.map_or(r.y0, |v| if l.y_edge { v * chart.1 } else { r.y0 + v * chart.1 });
@@ -989,12 +989,12 @@ fn label_layout_for_draw(l: &DataLabels) -> Option<ManualLayout> {
         layout.x = None;
         layout.y = None;
     }
-    (layout.x.is_some() || layout.y.is_some() || layout.w.is_some() || layout.h.is_some()).then_some(layout)
+    (layout.x.is_some() || layout.y.is_some() || layout.width.is_some() || layout.height.is_some()).then_some(layout)
 }
 
 fn label_req(e: &Env, l: &DataLabels, text: String, at: Point, dx: f64, dy: f64) -> LabelReq {
     let f = &l.format;
-    let line = (!f.line.is_empty()).then(|| f.line.clone());
+    let line = (!f.stroke.is_empty()).then(|| f.stroke.clone());
     LabelReq { text, at, dx, dy, t: e.txt(&f.text, e.base.size, false), fill: f.fill.clone(), line, layout: label_layout_for_draw(l) }
 }
 
@@ -1009,10 +1009,10 @@ pub fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, w: f64, h
     let base_col = c.text.color().map(|t| pal.col(t)).unwrap_or(TEXT);
     let d = &c.text.props;
     let base = Txt {
-        font: d.font.clone(),
-        font_ea: d.font_ea.clone(),
-        font_cs: d.font_cs.clone(),
-        size: d.size.unwrap_or(10.0),
+        font: d.font_family.clone(),
+        font_ea: d.font_family_east_asian.clone(),
+        font_cs: d.font_family_complex_script.clone(),
+        size: d.font_size.unwrap_or(10.0),
         spacing: d.spacing.filter(|s| s.is_finite()).map(|s| s.clamp(-4000.0, 4000.0)),
         bold: d.bold.unwrap_or(false),
         italic: false,
@@ -1023,7 +1023,7 @@ pub fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, w: f64, h
     // Chart area.
     let radius = if c.rounded_corners { (w.min(h) * 0.05).min(10.0) } else { 0.0 };
     // The reference draws a translucent chart border twice over (it shows darker).
-    let frame_line = Some(&c.chart_area.line).map(|l| match l.fill.as_ref().and_then(|x| e.pal.fill_rgba(x)) {
+    let frame_line = Some(&c.chart_area.stroke).map(|l| match l.fill.as_ref().and_then(|x| e.pal.fill_rgba(x)) {
         Some(col) if col.a < 255 => {
             let a = 255.0 - (255.0 - col.a as f64).powi(2) / 255.0;
             Line { fill: Some(Fill::solid(Color::from(col.with_alpha(a.round() as u8)))), ..l.clone() }
@@ -1082,7 +1082,7 @@ pub fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, w: f64, h
     let (outer, inner) = match &c.plot_area.layout {
         Some(l) => {
             let (x, y) = place(l, w, h, (area.x0, area.y0));
-            let r = Rect::new(x, y, x + l.w.map(|v| v * w).unwrap_or(area.width()), y + l.h.map(|v| v * h).unwrap_or(area.height()));
+            let r = Rect::new(x, y, x + l.width.map(|v| v * w).unwrap_or(area.width()), y + l.height.map(|v| v * h).unwrap_or(area.height()));
             if l.inner { (None, Some(r)) } else { (Some(r), None) }
         }
         None => (Some(area), None),
@@ -1095,7 +1095,7 @@ pub fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, w: f64, h
         _ => draw_xy(ctx, &e, outer, inner, Rect::new(0.0, 0.0, w, h)),
     }
     if let Some((t, tt, r)) = title_draw {
-        boxed(ctx, &e, r.inflate(2.0, 1.0), c.title_format.fill.as_ref(), Some(&c.title_format.line), 0.0);
+        boxed(ctx, &e, r.inflate(2.0, 1.0), c.title_format.fill.as_ref(), Some(&c.title_format.stroke), 0.0);
         let wrap = r.width() >= w * 0.8 - 0.5;
         draw_text(ctx, &e, &t, &tt, r.inflate(1.0, 0.0), Align::Center, wrap);
     }
@@ -1107,12 +1107,12 @@ pub fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, w: f64, h
 /// The top-left corner a manual layout gives an element (`auto`: its automatic position).
 fn place(l: &ManualLayout, w: f64, h: f64, auto: (f64, f64)) -> (f64, f64) {
     let x = match l.x {
-        Some(x) if l.x_edge || l.w.is_some() => x * w,
+        Some(x) if l.x_edge || l.width.is_some() => x * w,
         Some(x) => auto.0 + x * w,
         None => auto.0,
     };
     let y = match l.y {
-        Some(y) if l.y_edge || l.h.is_some() => y * h,
+        Some(y) if l.y_edge || l.height.is_some() => y * h,
         Some(y) => auto.1 + y * h,
         None => auto.1,
     };
@@ -1162,7 +1162,7 @@ fn legend_entries(e: &Env) -> Vec<Entry> {
             }
             let fill = point_fill_of(s, i).cloned().or_else(|| s.fill.clone().filter(|_| !c.vary_colors));
             let col = fill.as_ref().and_then(|f| e.pal.fill_rgba(f)).unwrap_or_else(|| auto_color(&e.pal, c, i));
-            let line = point_line_of(s, i).or(line_opt(&s.line)).cloned();
+            let line = point_line_of(s, i).or(line_opt(&s.stroke)).cloned();
             out.push(Entry { text: category_label(c, i), key: Key::Box, fill, col, line, series: None });
         }
         return out;
@@ -1179,7 +1179,7 @@ fn legend_entries(e: &Env) -> Vec<Entry> {
             key: if line_kind { Key::Line } else { Key::Box },
             fill: s.fill.clone(),
             col,
-            line: line_opt(&s.line).cloned(),
+            line: line_opt(&s.stroke).cloned(),
             series: Some(i),
         });
     }
@@ -1199,7 +1199,7 @@ fn legend_entries(e: &Env) -> Vec<Entry> {
             };
             let text = t.name.clone().unwrap_or_else(|| format!("{kind} ({})", s.title()));
             let col = series_rgba(e, i, s, is_line_kind(c.series_plot(s)));
-            out.push(Entry { text, key: Key::Line, fill: None, col, line: line_opt(&t.line).cloned(), series: None });
+            out.push(Entry { text, key: Key::Line, fill: None, col, line: line_opt(&t.stroke).cloned(), series: None });
         }
     }
     out
@@ -1240,7 +1240,7 @@ fn legend_layout(e: &Env, entries: &[Entry], t: &Txt, pos: &str, area: Rect, w: 
     let ins = 3.0;
     let manual = e.c.legend_format.layout.as_ref();
     if let Some(layout) = manual
-        && let (Some(lw), Some(lh)) = (layout.w.map(|v| v * w), layout.h.map(|v| v * h))
+        && let (Some(lw), Some(lh)) = (layout.width.map(|v| v * w), layout.height.map(|v| v * h))
         && lw.is_finite()
         && lh.is_finite()
         && lw > 0.0
@@ -1271,7 +1271,7 @@ fn legend_layout(e: &Env, entries: &[Entry], t: &Txt, pos: &str, area: Rect, w: 
     let rect;
     if matches!(pos, "t" | "b") {
         // Rows that fit the chart's width.
-        let max_w = manual.and_then(|l| l.w).map(|v| v * w).unwrap_or(w - 2.0 * PAD) - 2.0 * ins;
+        let max_w = manual.and_then(|l| l.width).map(|v| v * w).unwrap_or(w - 2.0 * PAD) - 2.0 * ins;
         let mut rows: Vec<Vec<usize>> = vec![vec![]];
         let mut row_w = 0.0;
         for (i, iw) in widths.iter().enumerate() {
@@ -1293,8 +1293,8 @@ fn legend_layout(e: &Env, entries: &[Entry], t: &Txt, pos: &str, area: Rect, w: 
         let lh = row_h * rows.len() as f64 + 2.0 * ins;
         let auto = ((w - lw) / 2.0, if pos == "t" { area.y0 } else { area.y1 - lh });
         let (x, y) = manual.map(|l| place(l, w, h, auto)).unwrap_or(auto);
-        let lw2 = manual.and_then(|l| l.w).map(|v| v * w).unwrap_or(lw);
-        let lh2 = manual.and_then(|l| l.h).map(|v| v * h).unwrap_or(lh);
+        let lw2 = manual.and_then(|l| l.width).map(|v| v * w).unwrap_or(lw);
+        let lh2 = manual.and_then(|l| l.height).map(|v| v * h).unwrap_or(lh);
         rect = Rect::new(x, y, x + lw2, y + lh2);
         let y0 = y + (lh2 - lh) / 2.0 + ins;
         for (ri, r) in rows.iter().enumerate() {
@@ -1317,8 +1317,8 @@ fn legend_layout(e: &Env, entries: &[Entry], t: &Txt, pos: &str, area: Rect, w: 
             _ => (area.x1 - lw, area.y0 + (area.height() - lh) / 2.0),
         };
         let (x, y) = manual.map(|l| place(l, w, h, auto)).unwrap_or(auto);
-        let lw2 = manual.and_then(|l| l.w).map(|v| v * w).unwrap_or(lw);
-        let lh2 = manual.and_then(|l| l.h).map(|v| v * h).unwrap_or(lh);
+        let lw2 = manual.and_then(|l| l.width).map(|v| v * w).unwrap_or(lw);
+        let lh2 = manual.and_then(|l| l.height).map(|v| v * h).unwrap_or(lh);
         rect = Rect::new(x, y, x + lw2, y + lh2);
         let y0 = y + (lh2 - lh) / 2.0 + ins;
         for (i, en) in entries.iter().enumerate() {
@@ -1334,7 +1334,7 @@ fn legend_layout(e: &Env, entries: &[Entry], t: &Txt, pos: &str, area: Rect, w: 
 
 fn draw_legend(ctx: &mut RenderContext, e: &Env, entries: &[Entry], lay: &LegendLayout, t: &Txt) {
     let f = &e.c.legend_format;
-    boxed(ctx, e, lay.rect, f.fill.as_ref(), Some(&f.line), 0.0);
+    boxed(ctx, e, lay.rect, f.fill.as_ref(), Some(&f.stroke), 0.0);
     for (en, (kr, tr)) in entries.iter().zip(&lay.items) {
         let cy = kr.center().y;
         match en.key {
@@ -1587,7 +1587,7 @@ fn scale_for(a: &Axis, lo: f64, hi: f64, len: f64, t: &Txt, horizontal: bool, la
 }
 
 fn axis_text(e: &Env, a: &Axis) -> Txt {
-    e.txt(&a.text, e.c.text.props.size.unwrap_or(9.0), false)
+    e.txt(&a.text, e.c.text.props.font_size.unwrap_or(9.0), false)
 }
 
 fn shows_labels(a: &Axis) -> bool {
@@ -1656,7 +1656,7 @@ fn widest(e: &Env, labels: &[(f64, String)], t: &Txt) -> (f64, f64) {
 fn axis_title(e: &Env, a: &Axis, vertical: bool) -> Option<(String, Txt, (f64, f64))> {
     // An authored title remains a separate chart element when the axis itself is hidden.
     let t = a.title.as_ref().filter(|t| !t.trim().is_empty())?;
-    let mut tt = e.txt(&a.title_format.text, e.c.text.props.size.unwrap_or(10.0), false);
+    let mut tt = e.txt(&a.title_format.text, e.c.text.props.font_size.unwrap_or(10.0), false);
     if vertical && tt.rot.is_none() {
         tt.rot = Some(-90.0);
     }
@@ -1884,7 +1884,7 @@ fn draw_xy(ctx: &mut RenderContext, e: &Env, outer: Option<Rect>, inner: Option<
         grid(ctx, g, true, &cat_ticks);
     }
     // The plot area's border lies over its gridlines.
-    boxed(ctx, e, r, None, Some(&c.plot_area.line), 0.0);
+    boxed(ctx, e, r, None, Some(&c.plot_area.stroke), 0.0);
     // Series.
     let mut labels: Vec<LabelReq> = vec![];
     if xy {
@@ -1949,7 +1949,7 @@ fn draw_xy(ctx: &mut RenderContext, e: &Env, outer: Option<Rect>, inner: Option<
                 } else {
                     seg(Point::new(val_line_at - o, p), Point::new(val_line_at + i, p))
                 };
-                stroke(ctx, e, ax.val.line.as_ref(), None, 0.75, &path);
+                stroke(ctx, e, ax.val.stroke.as_ref(), None, 0.75, &path);
             }
         }
     }
@@ -1962,7 +1962,7 @@ fn draw_xy(ctx: &mut RenderContext, e: &Env, outer: Option<Rect>, inner: Option<
                 } else {
                     seg(Point::new(*p, cat_line_at - i), Point::new(*p, cat_line_at + o))
                 };
-                stroke(ctx, e, ax.cat.line.as_ref(), fallback(&ax.cat), 0.75, &path);
+                stroke(ctx, e, ax.cat.stroke.as_ref(), fallback(&ax.cat), 0.75, &path);
             }
         }
     }
@@ -2195,7 +2195,7 @@ fn draw_series(ctx: &mut RenderContext, e: &Env, g: &Geo, ax: &Axes, vs: &Scale,
                             solid(ctx, e, if c.vary_colors && c.series.len() == 1 { auto_color(&e.pal, c, i) } else { col }, &rect.to_path(0.1))
                         }
                     }
-                    let line = point_line_of(s, i).or(line_opt(&s.line));
+                    let line = point_line_of(s, i).or(line_opt(&s.stroke));
                     if visible(line) {
                         stroke(ctx, e, line, None, 0.75, &rect.to_path(0.1));
                     }
@@ -2340,8 +2340,8 @@ fn draw_series(ctx: &mut RenderContext, e: &Env, g: &Geo, ax: &Axes, vs: &Scale,
                 Some(f) => fill_path(ctx, e, f, a, a.bounding_box()),
                 None => solid(ctx, e, *col, a),
             }
-            if visible(line_opt(&s.line)) {
-                stroke(ctx, e, line_opt(&s.line), None, 0.75, a);
+            if visible(line_opt(&s.stroke)) {
+                stroke(ctx, e, line_opt(&s.stroke), None, 0.75, a);
             }
         }
         if !area && kind == PlotKind::Stock {
@@ -2364,7 +2364,7 @@ fn draw_series(ctx: &mut RenderContext, e: &Env, g: &Geo, ax: &Axes, vs: &Scale,
                     marker_effects::below(ctx, e, &marker, *col, &sym, size, *p);
                 }
             }
-            if !area && (kind != PlotKind::Stock || visible(line_opt(&s.line))) {
+            if !area && (kind != PlotKind::Stock || visible(line_opt(&s.stroke))) {
                 stroke_polyline(ctx, e, s, *col, pts, s.smooth);
             }
             for eb in value_error_bars(s) {
@@ -2418,7 +2418,7 @@ fn point_shadow(s: &Series, i: usize) -> Option<&Shadow> {
 
 /// An error bar at data point `at` reaching `lo` and `hi` (screen points), with end caps.
 fn err_bar(ctx: &mut RenderContext, e: &Env, eb: &ErrorBars, at: Point, lo: Point, hi: Point) {
-    let line = line_opt(&eb.line).cloned();
+    let line = line_opt(&eb.stroke).cloned();
     let fallback = Some(TEXT);
     for end in [lo, hi] {
         if (end - at).hypot() < 0.01 {
@@ -2463,7 +2463,7 @@ fn trendlines(ctx: &mut RenderContext, e: &Env, s: &Series, col: Rgba, xp: &dyn 
             let p = if horiz { Point::new(yp(y), xp(x)) } else { Point::new(xp(x), yp(y)) };
             if path.elements().is_empty() { path.move_to(p) } else { path.line_to(p) }
         }
-        stroke(ctx, e, line_opt(&t.line), Some(col), 1.5, &path);
+        stroke(ctx, e, line_opt(&t.stroke), Some(col), 1.5, &path);
     }
 }
 
@@ -2503,10 +2503,10 @@ fn stroke_polyline(ctx: &mut RenderContext, e: &Env, s: &Series, col: Rgba, pts:
     if path.elements().is_empty() {
         return;
     }
-    if !line_opt(&s.line).is_some_and(|l| l.fill.as_ref().is_some_and(|f| f.is_none())) {
-        shadow(ctx, e, s.effects.shadow.as_ref(), &path, Some(line_opt(&s.line).and_then(|l| l.width).unwrap_or(2.25)));
+    if !line_opt(&s.stroke).is_some_and(|l| l.fill.as_ref().is_some_and(|f| f.is_none())) {
+        shadow(ctx, e, s.effects.shadow.as_ref(), &path, Some(line_opt(&s.stroke).and_then(|l| l.width).unwrap_or(2.25)));
     }
-    stroke(ctx, e, line_opt(&s.line), Some(col), 2.25, &path);
+    stroke(ctx, e, line_opt(&s.stroke), Some(col), 2.25, &path);
 }
 
 /// High-low lines and up/down bars of a stock or line chart group.
@@ -2531,7 +2531,7 @@ fn draw_stock(ctx: &mut RenderContext, e: &Env, series: &[Vec<Option<Point>>], b
             stroke(ctx, e, Some(hl), Some(dark), 0.75, &seg(a, b));
         }
     }
-    if let Some(UpDownBars { gap_width, up, down, up_line, down_line }) = &f.up_down_bars
+    if let Some(UpDownBars { gap_width, up, down, up_stroke: up_line, down_stroke: down_line }) = &f.up_down_bars
         && series.len() >= 2
         && let (Some(open), Some(close)) = (series.first(), series.last())
     {
@@ -2585,10 +2585,10 @@ fn draw_scatter(ctx: &mut RenderContext, e: &Env, r: Rect, ypos: &dyn Fn(f64) ->
                     Some(f) => fill_path(ctx, e, f, &circle, circle.bounding_box()),
                     None => solid(ctx, e, if c.vary_colors { auto_color(&e.pal, c, i) } else { col }, &circle),
                 }
-                stroke(ctx, e, line_opt(&s.line), None, 0.75, &circle);
+                stroke(ctx, e, line_opt(&s.stroke), None, 0.75, &circle);
             }
         } else {
-            let lines = match line_opt(&s.line) {
+            let lines = match line_opt(&s.stroke) {
                 Some(l) => l.fill.as_ref().is_none_or(|f| !f.is_none()),
                 None => matches!(style, "line" | "lineMarker" | "smooth" | "smoothMarker"),
             };
@@ -2653,7 +2653,7 @@ fn draw_scatter(ctx: &mut RenderContext, e: &Env, r: Rect, ypos: &dyn Fn(f64) ->
 fn table_key_width(c: &Chart, s: &Series, t: &Txt) -> f64 {
     let kind = c.series_plot(s);
     // Stock table keys stay compact, including an explicitly connected price series.
-    let has_line = kind != PlotKind::Stock && is_line_kind(kind) && !line_opt(&s.line).and_then(|l| l.fill.as_ref()).is_some_and(Fill::is_none);
+    let has_line = kind != PlotKind::Stock && is_line_kind(kind) && !line_opt(&s.stroke).and_then(|l| l.fill.as_ref()).is_some_and(Fill::is_none);
     key_width(if has_line { Key::Line } else { Key::Box }, t)
 }
 
@@ -2692,7 +2692,7 @@ fn draw_data_table(ctx: &mut RenderContext, e: &Env, dt: &kition_slide_model::ch
     let col_w = r.width() / ncat as f64;
     let head_w = table_head_width(e, dt, &t);
     let x0 = r.x0 - head_w;
-    let line = line_opt(&dt.line).cloned().unwrap_or_else(|| Line::solid(Color::from(GRID), 0.75));
+    let line = line_opt(&dt.stroke).cloned().unwrap_or_else(|| Line::solid(Color::from(GRID), 0.75));
     let rows = c.series.len() + 1;
     let head_h = row_h + DT_HEAD_EXTRA;
     // The top of row `k` (0: the heading row).
@@ -2730,7 +2730,7 @@ fn draw_data_table(ctx: &mut RenderContext, e: &Env, dt: &kition_slide_model::ch
             let kw = table_key_width(c, s, &t);
             let cy = y + row_h / 2.0;
             if line_kind {
-                stroke(ctx, e, line_opt(&s.line), Some(col), 2.25, &seg(Point::new(tx, cy), Point::new(tx + kw, cy)));
+                stroke(ctx, e, line_opt(&s.stroke), Some(col), 2.25, &seg(Point::new(tx, cy), Point::new(tx + kw, cy)));
                 if let Some((sym, _)) = series_marker(e, c.series_plot(s), k, s) {
                     let mc = s.marker_fill.as_ref().and_then(|f| e.pal.fill_rgba(f)).unwrap_or(col);
                     draw_marker(ctx, e, s, mc, &sym, marker_size(e, s, "").min(t.size), Point::new(tx + kw / 2.0, cy));
@@ -2951,7 +2951,7 @@ fn draw_pie(ctx: &mut RenderContext, e: &Env, outer: Option<Rect>, inner: Option
     // A 3-D pie is a tilted disc with a wall under its front half.
     let view = c.view3d.filter(|_| c.three_d && c.plot() == PlotKind::Pie);
     let (tilt, depth_k) = match view {
-        Some(View3d { rot_x: rx, .. }) => (rx.to_radians().sin().abs().max(0.05), 0.32 * rx.to_radians().cos().abs()),
+        Some(View3d { rotation_x: rx, .. }) => (rx.to_radians().sin().abs().max(0.05), 0.32 * rx.to_radians().cos().abs()),
         None => (1.0, 0.0),
     };
     // With labels placed automatically an automatic plot area keeps the pie at 7/8 of its room;
@@ -2971,7 +2971,7 @@ fn draw_pie(ctx: &mut RenderContext, e: &Env, outer: Option<Rect>, inner: Option
     let doughnut = c.plot() == PlotKind::Doughnut;
     let hole = if doughnut { c.hole().clamp(0.1, 0.9) } else { 0.0 };
     let start = match view {
-        Some(View3d { rot_y: ry, .. }) => ry + c.first_slice_angle,
+        Some(View3d { rotation_y: ry, .. }) => ry + c.first_slice_angle,
         None => c.first_slice_angle,
     };
     // Each slice: index, value, start angle, sweep, centre (exploded).
@@ -2998,7 +2998,7 @@ fn draw_pie(ctx: &mut RenderContext, e: &Env, outer: Option<Rect>, inner: Option
         }
     };
     let fill_of = |i: usize| point_fill_of(s, i).or(if c.vary_colors { None } else { s.fill.as_ref() });
-    let line_of = |i: usize| point_line_of(s, i).or(line_opt(&s.line));
+    let line_of = |i: usize| point_line_of(s, i).or(line_opt(&s.stroke));
     let default_line = |l: Option<&Line>| if c.axes.is_empty() && l.is_none() { Some(Rgba::WHITE) } else { None };
     if depth > 0.0 {
         // Walls: the part of each slice's rim facing the viewer (angles 0..π), darker.
@@ -3054,7 +3054,7 @@ fn draw_pie(ctx: &mut RenderContext, e: &Env, outer: Option<Rect>, inner: Option
                     if !doughnut && !c.three_d && l.format.layout.is_none() {
                         let t = e.txt(&l.format.text, e.base.size, false);
                         let (tw, th) = measure(e, &text, &t, None);
-                        let framed = l.format.fill.as_ref().is_some_and(|f| !f.is_none()) || visible(line_opt(&l.format.line));
+                        let framed = l.format.fill.as_ref().is_some_and(|f| !f.is_none()) || visible(line_opt(&l.format.stroke));
                         let (ix, iy) = if framed { (3.0, 1.5) } else { (1.5, 0.0) };
                         let (bw, bh) = (tw + 2.0 * ix, th + 2.0 * iy);
                         let (rw, rh) = rotated_size((bw, bh), t.rot);
@@ -3144,7 +3144,7 @@ fn draw_of_pie(ctx: &mut RenderContext, e: &Env, area: Rect) {
     let x0 = area.center().x - units * r / 2.0;
     let cen = Point::new(x0 + r, area.center().y);
     let fill_of = |i: usize| point_fill_of(s, i).or(if c.vary_colors { None } else { s.fill.as_ref() });
-    let line_of = |i: usize| point_line_of(s, i).or(line_opt(&s.line));
+    let line_of = |i: usize| point_line_of(s, i).or(line_opt(&s.stroke));
     let paint = |ctx: &mut RenderContext, i: usize, p: &BezPath| {
         match fill_of(i) {
             Some(fl) => fill_path(ctx, e, fl, p, p.bounding_box()),
@@ -3193,7 +3193,7 @@ fn draw_of_pie(ctx: &mut RenderContext, e: &Env, area: Rect) {
         Some(fl) => fill_path(ctx, e, fl, &combined, combined.bounding_box()),
         None => solid(ctx, e, auto_color(&e.pal, c, combined_i), &combined),
     }
-    stroke(ctx, e, line_opt(&s.line), None, 0.75, &combined);
+    stroke(ctx, e, line_opt(&s.stroke), None, 0.75, &combined);
     let top = Point::new(cen.x + r * (other_sweep / 2.0).cos(), cen.y - r * (other_sweep / 2.0).sin());
     let bottom = Point::new(top.x, cen.y + r * (other_sweep / 2.0).sin());
     let sx = x0 + (2.0 + gap_r) * r;
@@ -3297,7 +3297,7 @@ fn draw_radar(ctx: &mut RenderContext, e: &Env, outer: Option<Rect>, inner: Opti
     // Each radial spoke is a value axis. Category-axis grid styling does not
     // create spokes; the value axis owns their visibility and endpoint styles.
     if !ax.val.hidden
-        && let Some(line) = ax.val.line.as_ref()
+        && let Some(line) = ax.val.stroke.as_ref()
     {
         for i in 0..ncat {
             let outer = Point::new(cen.x + rad * ang(i).cos(), cen.y + rad * ang(i).sin());
@@ -3323,7 +3323,7 @@ fn draw_radar(ctx: &mut RenderContext, e: &Env, outer: Option<Rect>, inner: Opti
                 Some(f) => fill_path(ctx, e, f, &p, p.bounding_box()),
                 None => solid(ctx, e, col, &p),
             }
-            stroke(ctx, e, line_opt(&s.line), None, 0.75, &p);
+            stroke(ctx, e, line_opt(&s.stroke), None, 0.75, &p);
         } else {
             for (i, q) in pts.iter().enumerate() {
                 let Some(q) = q else { continue };
@@ -3332,7 +3332,7 @@ fn draw_radar(ctx: &mut RenderContext, e: &Env, outer: Option<Rect>, inner: Opti
                     marker_effects::below(ctx, e, &marker, col, &symbol, size, *q);
                 }
             }
-            stroke(ctx, e, line_opt(&s.line), Some(col), 2.25, &p);
+            stroke(ctx, e, line_opt(&s.stroke), Some(col), 2.25, &p);
             for (i, q) in pts.iter().enumerate() {
                 let Some(q) = q else { continue };
                 let marker = point_marker(s, i);
@@ -3416,8 +3416,8 @@ mod tests {
             inner: true,
             x: Some(100.0 / 960.0),
             y: Some(100.0 / 540.0),
-            w: Some(760.0 / 960.0),
-            h: Some(340.0 / 540.0),
+            width: Some(760.0 / 960.0),
+            height: Some(340.0 / 540.0),
             x_edge: true,
             y_edge: true,
         });
@@ -3432,7 +3432,7 @@ mod tests {
             c.categories = vec!["1".into(), "2".into(), "3".into(), "4".into()];
             c.series.truncate(1);
             c.series[0].values = NumberData::Values(vec![Some(1.0); 4]);
-            c.series[0].line = Line::solid(Color::from(Rgba::rgb(255, 0, 0)), 2.0);
+            c.series[0].stroke = Line::solid(Color::from(Rgba::rgb(255, 0, 0)), 2.0);
             c.series[0].axes = vec![1, 2];
             c.axes = vec![
                 Axis { id: 1, kind, position: AxisPos::Bottom, hidden: true, cross_axis: 2, ..Default::default() },
@@ -3567,7 +3567,7 @@ mod tests {
         c.set_plot(PlotKind::Line);
         c.plot_area.layout = None;
         c.series.truncate(1);
-        c.series[0].line = Line::solid(Color::from(Rgba::rgb(0, 128, 0)), 1.0);
+        c.series[0].stroke = Line::solid(Color::from(Rgba::rgb(0, 128, 0)), 1.0);
         c.series[0].axes = vec![1, 2];
         c.axes = vec![
             Axis { id: 1, kind: AxisKind::Category, position: AxisPos::Bottom, cross_axis: 2, ..Default::default() },
@@ -3585,7 +3585,7 @@ mod tests {
             outline: true,
             horizontal: true,
             keys: true,
-            line: Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 1.0),
+            stroke: Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 1.0),
             ..Default::default()
         });
         let image = render(c);
@@ -3620,7 +3620,7 @@ mod tests {
         c.plot_area.fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 255))));
         c.series.truncate(1);
         c.series[0].name = SeriesName::Text("M".into());
-        c.series[0].line = Line::solid(Color::from(Rgba::rgb(0, 128, 0)), 1.0);
+        c.series[0].stroke = Line::solid(Color::from(Rgba::rgb(0, 128, 0)), 1.0);
         c.series[0].axes = vec![1, 2];
         c.axes = vec![
             Axis { id: 1, kind: AxisKind::Category, position: AxisPos::Bottom, hidden: true, cross_axis: 2, ..Default::default() },
@@ -3648,13 +3648,13 @@ mod tests {
         c.set_plot(PlotKind::Line);
         let text = Txt { font: None, font_ea: None, font_cs: None, size: 10.0, spacing: None, bold: false, italic: false, color: TEXT, rot: None };
         let mut s = c.series[0].clone();
-        s.line = Line::none();
+        s.stroke = Line::none();
         s.marker = Some("circle".into());
         let marker = table_key_width(&c, &s, &text);
         s.kind = Some(PlotKind::Column.kind());
         assert_eq!(table_key_width(&c, &s, &text), marker, "an invisible line must not reserve a long line key");
         s.kind = Some(PlotKind::Line.kind());
-        s.line = Line::solid(Color::from(Rgba::rgb(0, 128, 0)), 1.0);
+        s.stroke = Line::solid(Color::from(Rgba::rgb(0, 128, 0)), 1.0);
         assert!(table_key_width(&c, &s, &text) > marker, "a visible line keeps its longer key");
         s.kind = Some(PlotKind::Stock.kind());
         assert_eq!(table_key_width(&c, &s, &text), marker, "a connected stock series retains a compact table key");
@@ -3712,7 +3712,7 @@ mod tests {
         c.series[0].fill = Some(Fill::None);
         let mut l = Line::solid(Color::from(Rgba::BLACK), 9.0);
         l.compound = Some(kition_slide_model::style::Compound::Double);
-        c.series[0].line = l;
+        c.series[0].stroke = l;
         let img = render(c);
         // Down the bar's left edge, across it: line, gap, line.
         let y = 420;
@@ -3741,7 +3741,7 @@ mod tests {
             rotate_with_shape: true,
         }));
         l.compound = Some(kition_slide_model::style::Compound::Double);
-        c.series[0].line = l;
+        c.series[0].stroke = l;
         let img = render(c);
         let row: Vec<bool> = (100..400).map(|x| img.pixel(x, 420)[0] < 100).collect();
         let runs = row.windows(2).filter(|w| w[0] != w[1]).count();
@@ -3805,7 +3805,7 @@ mod tests {
         c.title = None;
         c.legend = None;
         c.three_d = true;
-        c.view3d = Some(View3d { rot_x: 30.0, rot_y: 0.0, depth: Some(1.0) });
+        c.view3d = Some(View3d { rotation_x: 30.0, rotation_y: 0.0, depth: Some(1.0) });
         c.series.truncate(1);
         c.series[0].values = NumberData::Values(vec![Some(1.0)]);
         c.categories.truncate(1);
@@ -3916,7 +3916,7 @@ mod tests {
     #[test]
     fn manual_plot_moves_with_its_table_without_changing_its_height() {
         let mut c = placed_column();
-        c.plot_area.layout = Some(ManualLayout { inner: true, x: Some(0.2), y: Some(0.3), w: Some(0.7), h: Some(0.6), x_edge: true, y_edge: true });
+        c.plot_area.layout = Some(ManualLayout { inner: true, x: Some(0.2), y: Some(0.3), width: Some(0.7), height: Some(0.6), x_edge: true, y_edge: true });
         c.plot_area.fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 255))));
         c.axes = vec![
             Axis { id: 1, kind: AxisKind::Category, position: AxisPos::Bottom, hidden: true, cross_axis: 2, ..Default::default() },
@@ -3924,7 +3924,7 @@ mod tests {
         ];
         for series in &mut c.series {
             series.fill = Some(Fill::None);
-            series.line = Line::none();
+            series.stroke = Line::none();
             series.axes = vec![1, 2];
         }
         let small_chart = |c| {
@@ -3937,7 +3937,7 @@ mod tests {
             outline: true,
             horizontal: true,
             vertical: true,
-            line: Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 1.0),
+            stroke: Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 1.0),
             ..Default::default()
         });
         let after = small_chart(c);
@@ -3974,7 +3974,7 @@ mod tests {
     #[test]
     fn manual_plot_axis_title_follows_table_when_the_chart_has_spare_height() {
         let mut c = placed_column();
-        c.plot_area.layout.as_mut().expect("manual layout").h = Some(100.0 / 540.0);
+        c.plot_area.layout.as_mut().expect("manual layout").height = Some(100.0 / 540.0);
         c.series.truncate(1);
         c.series[0].vals_mut().clear();
         c.series[0].axes = vec![1, 2];
@@ -3993,7 +3993,7 @@ mod tests {
         c.data_table = Some(kition_slide_model::chart::DataTable {
             outline: true,
             horizontal: true,
-            line: Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 1.0),
+            stroke: Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 1.0),
             ..Default::default()
         });
         let image = render(c);
@@ -4052,7 +4052,7 @@ mod tests {
 
     #[test]
     fn manual_label_factor_offsets_survive_explicit_box_sizes() {
-        let l = ManualLayout { x: Some(0.1), y: Some(-0.1), w: Some(0.2), h: Some(0.1), ..Default::default() };
+        let l = ManualLayout { x: Some(0.1), y: Some(-0.1), width: Some(0.2), height: Some(0.1), ..Default::default() };
         let at = Point::new(400.0, 300.0);
         let r = data_label_rect(at, (0.0, 0.0), (20.0, 10.0), Some(&l), (1000.0, 500.0));
         assert_eq!(r, Rect::new(400.0, 225.0, 600.0, 275.0));
@@ -4073,11 +4073,11 @@ mod tests {
             ManualLayout { x: Some(f64::NAN), ..Default::default() },
             ManualLayout { x: Some(-0.1), x_edge: true, ..Default::default() },
             ManualLayout { y: Some(f64::INFINITY), ..Default::default() },
-            ManualLayout { w: Some(2.0), ..Default::default() },
+            ManualLayout { width: Some(2.0), ..Default::default() },
         ] {
             assert_eq!(data_label_rect(at, dir, size, Some(&l), (960.0, 540.0)), expected);
         }
-        let l = ManualLayout { x: Some(0.95), y: Some(0.95), x_edge: true, y_edge: true, w: Some(0.2), h: Some(0.2), ..Default::default() };
+        let l = ManualLayout { x: Some(0.95), y: Some(0.95), x_edge: true, y_edge: true, width: Some(0.2), height: Some(0.2), ..Default::default() };
         assert_eq!(data_label_rect(at, dir, size, Some(&l), (1000.0, 500.0)), Rect::new(800.0, 400.0, 1000.0, 500.0));
     }
 
@@ -4089,7 +4089,7 @@ mod tests {
         c.series[0].values = NumberData::Values(vec![Some(1.0)]);
         c.series[0].labels = Some(DataLabels {
             value: true,
-            position: Some(LabelPos::Ctr),
+            position: Some(LabelPos::Center),
             format: LabelFormat { text: colored(Rgba::rgb(255, 0, 0)), ..Default::default() },
         });
         let bounds = |chart| {
@@ -4128,10 +4128,10 @@ mod tests {
         let labels = c.series[0].labels.as_mut().unwrap();
         assert_eq!(labels.format.layout.as_ref(), Some(&authored));
         assert!(label_layout_for_draw(labels).is_none());
-        labels.format.layout.as_mut().unwrap().w = Some(0.2);
-        labels.format.layout.as_mut().unwrap().h = Some(0.1);
+        labels.format.layout.as_mut().unwrap().width = Some(0.2);
+        labels.format.layout.as_mut().unwrap().height = Some(0.1);
         let drawn = label_layout_for_draw(labels).unwrap();
-        assert_eq!((drawn.x, drawn.y, drawn.w, drawn.h), (None, None, Some(0.2), Some(0.1)));
+        assert_eq!((drawn.x, drawn.y, drawn.width, drawn.height), (None, None, Some(0.2), Some(0.1)));
     }
 
     #[test]
@@ -4157,7 +4157,7 @@ mod tests {
                 s.marker = Some(["star", "x", "plus", "dot", "dash", "triangle", "diamond", "square", "circle"][i % 9].into());
                 s.sizes = Some(NumberData::Values(vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0)]));
                 s.labels =
-                    Some(DataLabels { value: true, position: Some(LabelPos::OutEnd), format: LabelFormat { category: true, ..Default::default() } });
+                    Some(DataLabels { value: true, position: Some(LabelPos::OutsideEnd), format: LabelFormat { category: true, ..Default::default() } });
             }
             let img = render(c);
             assert!(img.pixels.as_chunks::<4>().0.iter().any(|p| p[0] < 200), "{k:?} drew nothing");
@@ -4170,7 +4170,7 @@ mod tests {
         }
         let mut c = kition_slide_model::chart::sample(PlotKind::Pie);
         c.three_d = true;
-        c.view3d = Some(View3d { rot_x: 30.0, rot_y: 0.0, depth: Some(1.0) });
+        c.view3d = Some(View3d { rotation_x: 30.0, rotation_y: 0.0, depth: Some(1.0) });
         render(c);
         // Degenerate input: no values, NaN and huge values, zero-size frames.
         let mut c = kition_slide_model::chart::sample(PlotKind::Column);
@@ -4184,24 +4184,24 @@ mod tests {
     #[test]
     fn point_marker_outline_inherits_unspecified_properties() {
         let mut series = Series {
-            marker_line: Some(Line {
+            marker_stroke: Some(Line {
                 width: Some(1.0),
                 fill: Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0)))),
                 dash: Some(kition_slide_model::style::Dash::Preset(kition_slide_model::style::DashPreset::parse("dash").unwrap_or_default())),
                 cap: Some(kition_slide_model::style::LineCap::Round),
                 ..Default::default()
             }),
-            points: vec![DataPoint { index: 0, marker_line: Some(Line { width: Some(3.0), ..Default::default() }), ..Default::default() }],
+            points: vec![DataPoint { index: 0, marker_stroke: Some(Line { width: Some(3.0), ..Default::default() }), ..Default::default() }],
             ..Default::default()
         };
         let effective = point_marker(&series, 0);
-        let outline = effective.marker_line.as_ref().unwrap();
+        let outline = effective.marker_stroke.as_ref().unwrap();
         assert_eq!(outline.width, Some(3.0));
-        assert_eq!(outline.fill, series.marker_line.as_ref().unwrap().fill);
-        assert_eq!(outline.dash, series.marker_line.as_ref().unwrap().dash);
-        assert_eq!(outline.cap, series.marker_line.as_ref().unwrap().cap);
-        series.points[0].marker_line = Some(Line::none());
-        assert_eq!(point_marker(&series, 0).marker_line.as_ref().unwrap().fill, Some(Fill::None));
+        assert_eq!(outline.fill, series.marker_stroke.as_ref().unwrap().fill);
+        assert_eq!(outline.dash, series.marker_stroke.as_ref().unwrap().dash);
+        assert_eq!(outline.cap, series.marker_stroke.as_ref().unwrap().cap);
+        series.points[0].marker_stroke = Some(Line::none());
+        assert_eq!(point_marker(&series, 0).marker_stroke.as_ref().unwrap().fill, Some(Fill::None));
     }
 
     #[test]
@@ -4215,11 +4215,11 @@ mod tests {
             chart.set_plot(PlotKind::Line);
             if legend {
                 chart.legend = Some(LegendPos::Bottom);
-                chart.legend_format.text.props.size = Some(9.0);
+                chart.legend_format.text.props.font_size = Some(9.0);
             }
             chart.y_axis.min = Some(0.0);
             chart.y_axis.max = Some(4.0);
-            chart.plot_area.layout.as_mut().unwrap().w = Some(600.0 / 960.0);
+            chart.plot_area.layout.as_mut().unwrap().width = Some(600.0 / 960.0);
             chart.series.truncate(1);
             let series = &mut chart.series[0];
             series.kind = Some(PlotKind::Line.kind());
@@ -4227,8 +4227,8 @@ mod tests {
             series.marker = Some("picture".into());
             series.marker_size = size;
             series.marker_fill = Some(Fill::Picture(Box::new(kition_slide_model::style::picture_fill(MediaId(901)))));
-            series.marker_line = Some(Line::none());
-            series.line = Line::none();
+            series.marker_stroke = Some(Line::none());
+            series.stroke = Line::none();
             chart.categories.truncate(1);
             if points {
                 chart.series[0].values = NumberData::Values(vec![Some(2.0); 3]);

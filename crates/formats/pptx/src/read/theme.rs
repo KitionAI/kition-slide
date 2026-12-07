@@ -12,12 +12,12 @@ fn font_set(e: Option<&El>) -> FontSet {
     let scripts = e
         .map(|e| {
             e.children_named("font")
-                .filter_map(|f| Some(ScriptFont { script: f.attr("script")?.to_string(), typeface: f.attr("typeface").unwrap_or("").to_string() }))
+                .filter_map(|f| Some(ScriptFont { script: f.attr("script")?.to_string(), font_family: f.attr("typeface").unwrap_or("").to_string() }))
                 .take(256)
                 .collect()
         })
         .unwrap_or_default();
-    FontSet { latin: tf("latin"), ea: tf("ea"), cs: tf("cs"), scripts }
+    FontSet { latin: tf("latin"), east_asian: tf("ea"), complex_script: tf("cs"), scripts }
 }
 
 pub fn read_theme(imp: &mut Imp, part: &Part, root: &El) -> Theme {
@@ -26,7 +26,7 @@ pub fn read_theme(imp: &mut Imp, part: &Part, root: &El) -> Theme {
     if let Some(cs) = te.child("clrScheme") {
         let mut scheme = ColorScheme { name: cs.attr("name").unwrap_or("").to_string(), ..t.colors.clone() };
         for slot in SchemeSlot::SCHEME {
-            if let Some(c) = cs.child(slot.name()).and_then(dml::color) {
+            if let Some(c) = cs.child(kition_office_core::drawingml::scheme_slot_ooxml(slot)).and_then(dml::color) {
                 let rgb = match c.base {
                     ColorBase::Rgb(rgb) => rgb,
                     ColorBase::System { name, last } => {
@@ -35,7 +35,7 @@ pub fn read_theme(imp: &mut Imp, part: &Part, root: &El) -> Theme {
                         last
                     }
                     ColorBase::Preset(name) => kition_slide_color::preset_rgb(&name).unwrap_or(Rgb(0, 0, 0)),
-                    ColorBase::Theme(_) | ColorBase::Auto => continue,
+                    _ => continue,
                 };
                 scheme.set(slot, rgb);
             }

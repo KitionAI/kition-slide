@@ -11,7 +11,7 @@ fn changed(old_ctx: &Ctx, old: &Shape, ctx: &Ctx, shape: &Shape) -> bool {
     let a = resolve::xfrm(old_ctx, old);
     let b = resolve::xfrm(ctx, shape);
     if old_ctx.master.theme.fonts != ctx.master.theme.fonts
-        || (a.w, a.h) != (b.w, b.h)
+        || (a.width, a.height) != (b.width, b.height)
         || old.geom != shape.geom
         || old.text != shape.text
         || (old.autofit_saved, &old.autofit_input) != (shape.autofit_saved, &shape.autofit_input)
@@ -40,7 +40,7 @@ fn collect(old_ctx: &Ctx, old_shapes: &[Shape], ctx: &Ctx, shapes: &[Shape], roo
     for shape in shapes {
         let current = resolve::body(ctx, shape);
         let (current_saved, current_input) = resolve::autofit_saved(ctx, shape);
-        let transform = if current.direction == Some(kition_slide_model::text::TextDirection::EaVertical) {
+        let transform = if current.direction == Some(kition_slide_model::text::TextDirection::EastAsianVertical) {
             crate::cmd::text::text_shape_transform(ctx, root_shapes, shape.id, kition_slide_geom::Affine::IDENTITY, 0)
                 .unwrap_or_else(|| resolve::xfrm(ctx, shape).affine())
         } else {
@@ -49,7 +49,7 @@ fn collect(old_ctx: &Ctx, old_shapes: &[Shape], ctx: &Ctx, shapes: &[Shape], roo
         let stale = || {
             current_input.as_ref().is_some_and(|input| {
                 let x = resolve::xfrm(ctx, shape);
-                let geo = kition_slide_render::shape_geometry(shape, x.w, x.h);
+                let geo = kition_slide_render::shape_geometry(shape, x.width, x.height);
                 shape
                     .text
                     .as_ref()
@@ -78,9 +78,9 @@ fn collect(old_ctx: &Ctx, old_shapes: &[Shape], ctx: &Ctx, shapes: &[Shape], roo
                 // Only the current resolved mode may request a new shrink result. A local
                 // unset mode must keep following a parent that changed to None or Shape.
                 if matches!(current.autofit, Some(Autofit::Shrink { .. })) {
-                    body.autofit = Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 });
+                    body.autofit = Some(Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 });
                     let x = resolve::xfrm(ctx, &edited);
-                    let geo = kition_slide_render::shape_geometry(&edited, x.w, x.h);
+                    let geo = kition_slide_render::shape_geometry(&edited, x.width, x.height);
                     edited.text.as_ref().map(|body| {
                         let layout = kition_slide_text::layout_with_transform(
                             ctx,
@@ -96,7 +96,7 @@ fn collect(old_ctx: &Ctx, old_shapes: &[Shape], ctx: &Ctx, shapes: &[Shape], roo
                             transform,
                         );
                         (
-                            Autofit::Shrink { font_scale: layout.font_scale, line_reduction: layout.line_reduction },
+                            Autofit::Shrink { font_scale: layout.font_scale, line_spacing_reduction: layout.line_spacing_reduction },
                             kition_slide_text::autofit_input_with_transform(ctx, &edited, body, geo.text_rect, transform),
                         )
                     })
@@ -133,9 +133,9 @@ fn apply(shapes: &mut [Shape], ids: &Fits) {
             {
                 // The scale as the file stores it.
                 body.autofit = Some(match *fit {
-                    Autofit::Shrink { font_scale, line_reduction } => Autofit::Shrink {
+                    Autofit::Shrink { font_scale, line_spacing_reduction } => Autofit::Shrink {
                         font_scale: kition_slide_geom::stored::fraction(font_scale).clamp(0.01, 1.0),
-                        line_reduction: kition_slide_geom::stored::fraction(line_reduction).clamp(0.0, 1.0),
+                        line_spacing_reduction: kition_slide_geom::stored::fraction(line_spacing_reduction).clamp(0.0, 1.0),
                     },
                     other => other,
                 });
@@ -152,14 +152,14 @@ fn apply(shapes: &mut [Shape], ids: &Fits) {
 /// The receipt a refit gives a shrink result, for `shape` as it is (no file stores receipts).
 fn receipt(ctx: &Ctx, shape: &Shape, root_shapes: &[Shape]) -> Option<String> {
     let current = resolve::body(ctx, shape);
-    let transform = if current.direction == Some(kition_slide_model::text::TextDirection::EaVertical) {
+    let transform = if current.direction == Some(kition_slide_model::text::TextDirection::EastAsianVertical) {
         crate::cmd::text::text_shape_transform(ctx, root_shapes, shape.id, kition_slide_geom::Affine::IDENTITY, 0)
             .unwrap_or_else(|| resolve::xfrm(ctx, shape).affine())
     } else {
         resolve::xfrm(ctx, shape).affine()
     };
     let x = resolve::xfrm(ctx, shape);
-    let geo = kition_slide_render::shape_geometry(shape, x.w, x.h);
+    let geo = kition_slide_render::shape_geometry(shape, x.width, x.height);
     shape.text.as_ref().map(|body| kition_slide_text::autofit_input_with_transform(ctx, shape, body, geo.text_rect, transform))
 }
 
@@ -319,14 +319,14 @@ mod vertical_tests {
         let layout = doc.masters[0].layouts[0].id;
         let mut slide = defaults::new_slide(&mut doc, layout);
         let mut body = TextBody::plain(&char::from_u32(0x4e00).unwrap().to_string().repeat(20));
-        body.direction = Some(TextDirection::EaVertical);
-        body.autofit = Some(Autofit::Shrink { font_scale: 0.83, line_reduction: 0.03 });
+        body.direction = Some(TextDirection::EastAsianVertical);
+        body.autofit = Some(Autofit::Shrink { font_scale: 0.83, line_spacing_reduction: 0.03 });
         body.insets[0] = Some(20.0);
         body.insets[2] = Some(20.0);
         body.insets[1] = Some(2.0);
         body.insets[3] = Some(2.0);
         body.paragraphs[0].props.bullet = Some(Bullet::None);
-        body.paragraphs[0].runs[0].props.size = Some(24.0);
+        body.paragraphs[0].runs[0].props.font_size = Some(24.0);
         let child = Shape {
             id: ShapeId(101),
             xfrm: Some(Xfrm::new(0.0, 0.0, 90.0, 100.0)),
@@ -349,11 +349,11 @@ mod vertical_tests {
         let ctx = Ctx::for_slide(doc, slide).unwrap();
         let mut shape = find_shape(&slide.shapes, ShapeId(101)).unwrap().clone();
         let transform = crate::cmd::text::text_shape_transform(&ctx, &slide.shapes, shape.id, Affine::IDENTITY, 0).unwrap();
-        shape.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 });
+        shape.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 });
         shape.autofit_saved = Some(false);
         shape.autofit_input = None;
         let x = resolve::xfrm(&ctx, &shape);
-        let rect = kition_slide_render::shape_geometry(&shape, x.w, x.h).text_rect;
+        let rect = kition_slide_render::shape_geometry(&shape, x.width, x.height).text_rect;
         let body = shape.text.as_ref().unwrap();
         let layout = kition_slide_text::layout_with_transform(
             &ctx,
@@ -363,7 +363,7 @@ mod vertical_tests {
             transform,
         );
         (
-            Autofit::Shrink { font_scale: layout.font_scale, line_reduction: layout.line_reduction },
+            Autofit::Shrink { font_scale: layout.font_scale, line_spacing_reduction: layout.line_spacing_reduction },
             kition_slide_text::autofit_input_with_transform(&ctx, &shape, body, rect, transform),
         )
     }
@@ -385,7 +385,7 @@ mod vertical_tests {
     #[test]
     fn edited_vertical_child_uses_its_transformed_group_layout() {
         let mut doc = document();
-        Arc::make_mut(&mut doc.slides[0]).shapes[0].xfrm.as_mut().unwrap().rot = 45.0;
+        Arc::make_mut(&mut doc.slides[0]).shapes[0].xfrm.as_mut().unwrap().rotation = 45.0;
         edit_text(&mut doc);
         assert_fresh(&doc);
         assert!(!repair(&mut doc), "computed receipt is already consistent");
@@ -401,7 +401,7 @@ mod vertical_tests {
                 if flip {
                     x.flip_h = true;
                 } else {
-                    x.rot = 45.0;
+                    x.rotation = 45.0;
                 }
             };
             let mut imported = document();

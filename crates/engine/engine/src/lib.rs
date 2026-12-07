@@ -358,7 +358,11 @@ pub enum UiRequest {
 pub struct MediaStatus {
     /// `loading`, `playing`, `paused` or `ended`.
     pub state: String,
+    /// Where playback is, in milliseconds from the start.
+    #[serde(rename = "position")]
     pub position_ms: u64,
+    /// Milliseconds.
+    #[serde(rename = "duration")]
     pub duration_ms: u64,
     /// Why the media is silent / blank, when it can't be decoded.
     pub error: Option<String>,

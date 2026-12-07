@@ -20,7 +20,7 @@ pub(super) fn divider_at(st: &crate::DocState, id: ShapeId, p: Point, tol: f64) 
     let ShapeKind::Table(table) = &sh.kind else { return None };
     let x = xfrm_of(&st.doc, &st.selection, sh);
     let local = x.affine().inverse() * p;
-    if local.x < -tol || local.y < -tol || local.x > x.w + tol || local.y > x.h + tol {
+    if local.x < -tol || local.y < -tol || local.x > x.width + tol || local.y > x.height + tol {
         return None;
     }
     let heights = table_rows(st, table);
@@ -81,7 +81,7 @@ impl Session {
         let x = xfrm_of(&st.doc, &st.selection, sh);
         let local = x.affine().inverse() * p;
         // The outer frame remains a move target; handles retain resize and rotation.
-        if local.x < tol || local.y < tol || local.x > x.w - tol || local.y > x.h - tol || mods.cmd {
+        if local.x < tol || local.y < tol || local.x > x.width - tol || local.y > x.height - tol || mods.cmd {
             return Ok(false);
         }
         if mods.shift {
@@ -132,8 +132,8 @@ impl Session {
             }
             let (w, h) = (t.width(), t.height());
             if let Some(x) = sh.xfrm.as_mut() {
-                x.w = w;
-                x.h = h;
+                x.width = w;
+                x.height = h;
             }
             Ok(())
         })
@@ -222,7 +222,7 @@ mod tests {
         let st = s.doc().unwrap();
         let frame = xfrm_of(&st.doc, &st.selection, st.shape(id).unwrap());
         assert!(after.rows[0].height > before.rows[0].height + 20.0);
-        assert!((frame.h - after.height()).abs() < 1e-6);
+        assert!((frame.height - after.height()).abs() < 1e-6);
     }
 
     #[test]

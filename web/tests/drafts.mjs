@@ -53,7 +53,7 @@ try {
   const shapesBefore = (await first()).shapes.length
 
   // The agent drafts a shape; the document does not show it.
-  await run('shape.insert', { preset: 'rect', rect: [60, 60, 200, 80], text: 'From the draft' }, { draft: true })
+  await run('shape.insert', { preset: 'rect', frame: { x: 60, y: 60, width: 200, height: 80 }, text: 'From the draft' }, { draft: true })
   assert.ok(has(await first(true), 'From the draft'), 'the draft holds the agent\'s shape')
   assert.ok(!has(await first(), 'From the draft'), 'the document does not, yet')
   // The person edits the document meanwhile.

@@ -7,7 +7,7 @@ use kition_slide_model::{PhType, Placeholder, ShapeId, ShapeKind, find_shape_mut
 use serde_json::json;
 
 fn insert(session: &mut Session, x: f64) -> ShapeId {
-    ShapeId(session.execute("shape.insert", &json!({"preset": "rect", "rect": [x, 40, 100, 60]})).unwrap()["id"].as_u64().unwrap() as u32)
+    ShapeId(session.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": x, "y": 40, "width": 100, "height": 60}})).unwrap()["id"].as_u64().unwrap() as u32)
 }
 
 fn fixture() -> (Session, ShapeId) {
@@ -15,7 +15,7 @@ fn fixture() -> (Session, ShapeId) {
     let a = insert(&mut session, 100.0);
     let b = insert(&mut session, 200.0);
     let group = session.execute("arrange.group", &json!({"ids": [a.0, b.0]})).unwrap()["id"].as_u64().unwrap();
-    session.execute("shape.setBounds", &json!({"ids": [group], "x": 400, "w": 400})).unwrap();
+    session.execute("shape.setBounds", &json!({"ids": [group], "frame": {"x": 400, "width": 400}})).unwrap();
     (session, a)
 }
 
@@ -41,7 +41,7 @@ fn horizontal_box(session: &Session, id: ShapeId) -> (f64, f64) {
 fn grouped_member_alignment_uses_slide_coordinates_for_its_reference() {
     let (mut session, child) = fixture();
     let other = insert(&mut session, 500.0);
-    session.execute("arrange.align", &json!({"ids": [child.0, other.0], "edge": "left", "to": "selection"})).unwrap();
+    session.execute("arrange.align", &json!({"ids": [child.0, other.0], "horizontal": "left", "to": "selection"})).unwrap();
     assert_eq!(horizontal_box(&session, child).0, 400.0);
     assert_eq!(horizontal_box(&session, other).0, 400.0);
 }
@@ -51,7 +51,7 @@ fn grouped_member_distribution_uses_slide_coordinates_for_its_reference() {
     let (mut session, child) = fixture();
     let middle = insert(&mut session, 500.0);
     let last = insert(&mut session, 900.0);
-    session.execute("arrange.distribute", &json!({"ids": [child.0, middle.0, last.0], "dir": "horizontal", "to": "selection"})).unwrap();
+    session.execute("arrange.distribute", &json!({"ids": [child.0, middle.0, last.0], "direction": "horizontal", "to": "selection"})).unwrap();
     let (a, aw) = horizontal_box(&session, child);
     let (b, bw) = horizontal_box(&session, middle);
     let (c, _) = horizontal_box(&session, last);

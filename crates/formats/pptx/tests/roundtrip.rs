@@ -11,7 +11,7 @@ use kition_slide_model::style::{
 };
 use kition_slide_model::table::Table;
 use kition_slide_model::text::{
-    Action, Align, Anchor, Autofit, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, RunProps, Spacing, Strike, TextBody,
+    Action, Align, VerticalAlign, Autofit, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, RunProps, Spacing, Strikethrough, TextBody,
 };
 use kition_slide_model::{
     Background, Comment, CustomPath, CustomShow, Geom, MediaClip, Section, Shape, ShapeId, ShapeKind, Slide, SlideFile, SlideId, defaults,
@@ -63,7 +63,7 @@ pub fn rich_slide_file() -> SlideFile {
                             italic: Some(true),
                             fill: Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0)))),
                             underline: Some(kition_slide_model::text::Underline::Single),
-                            strike: Some(Strike::Single),
+                            strike: Some(Strikethrough::Single),
                             caps: Some(Caps::Small),
                             spacing: Some(1.5),
                             baseline: Some(0.3),
@@ -129,7 +129,7 @@ pub fn rich_slide_file() -> SlideFile {
             sy: 1.0,
             kx: 0.0,
             ky: 0.0,
-            align: Some(kition_slide_model::style::RectAlign::B),
+            align: Some(kition_slide_model::style::RectAlign::Bottom),
             rotate_with_shape: false,
         }),
         glow: Some(Glow { color: Color::theme(SchemeSlot::Accent6), size: 8.0 }),
@@ -141,7 +141,7 @@ pub fn rich_slide_file() -> SlideFile {
     b.geom = kition_slide_model::preset_with("roundRect", &[30000.0]);
     b.fill = Some(Fill::Pattern(PatternFill { preset: "dkDnDiag".into(), fg: Color::theme(SchemeSlot::Accent3), bg: Color::from(Rgba::WHITE) }));
     b.text = Some(TextBody {
-        anchor: Some(Anchor::Bottom),
+        anchor: Some(VerticalAlign::Bottom),
         insets: [Some(10.0), None, None, None],
         wrap: Some(false),
         autofit: Some(Autofit::Resize),
@@ -183,10 +183,10 @@ pub fn rich_slide_file() -> SlideFile {
     cx.line = Some(Line {
         tail: Some(LineEnd {
             kind: kition_slide_model::style::LineEndKind::Triangle,
-            w: kition_slide_model::style::LineEndSize::Med,
-            len: kition_slide_model::style::LineEndSize::Lg,
+            w: kition_slide_model::style::LineEndSize::Medium,
+            len: kition_slide_model::style::LineEndSize::Large,
         }),
-        ..Line::solid(Color::theme(SchemeSlot::Tx1), 2.0)
+        ..Line::solid(Color::theme(SchemeSlot::Text1), 2.0)
     });
     let mut tb = shape(&mut p, "Text Box", 100.0, 400.0, 300.0, 40.0);
     tb.text_box = true;
@@ -252,7 +252,7 @@ pub fn rich_slide_file() -> SlideFile {
             sx: 0.5,
             sy: 0.5,
             flip: kition_slide_model::style::tile_flip("none"),
-            align: kition_slide_model::style::RectAlign::Tl,
+            align: kition_slide_model::style::RectAlign::TopLeft,
         },
         ..kition_slide_model::style::picture_fill(img2)
     })));
@@ -295,7 +295,7 @@ pub fn rich_slide_file() -> SlideFile {
     if let Some(cell) = t.cell_mut(0, 2) {
         cell.fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 255, 0))));
         cell.margins = Some([5.0, 5.0, 2.0, 2.0]);
-        cell.anchor = Some(Anchor::Middle);
+        cell.anchor = Some(VerticalAlign::Center);
         cell.borders[3] = Some(Line::solid(Color::from(Rgba::BLACK), 2.0));
     }
     let mut ts = shape(&mut p, "Table 1", 100.0, 120.0, 450.0, 90.0);
@@ -739,14 +739,14 @@ fn rtl_paragraphs_script_fonts_and_just_low_round_trip() {
     let body = sh.text.as_mut().expect("text");
     body.paragraphs = vec![Paragraph { runs: vec![Run::new("سنة 2024 (Retrait) فقط")], ..Default::default() }];
     body.paragraphs[0].props.rtl = Some(true);
-    body.paragraphs[0].props.align = Some(Align::JustLow);
+    body.paragraphs[0].props.align = Some(Align::JustifyLow);
     let name = sh.name.clone();
     let q = round(&p);
     assert_eq!(q.masters[0].theme.fonts.minor.scripts, p.masters[0].theme.fonts.minor.scripts);
     assert_eq!(q.masters[0].theme.fonts.minor.script("arab"), Some("Noto Naskh Arabic"));
     let para = &by_name(&q.slides[0], &name).text.as_ref().expect("text").paragraphs[0];
     assert_eq!(para.props.rtl, Some(true));
-    assert_eq!(para.props.align, Some(Align::JustLow));
+    assert_eq!(para.props.align, Some(Align::JustifyLow));
     assert_eq!(para.runs[0].text, "سنة 2024 (Retrait) فقط");
 }
 
@@ -767,7 +767,7 @@ fn date_fields_keep_their_type_and_saved_text() {
     for name in ["Auto date", "Fixed date"] {
         let mut back = by_name(&q.slides[0], name).text.clone().expect("text");
         // The middle anchor these shapes show with is written out (a file without one means top).
-        assert_eq!(back.anchor, Some(kition_slide_model::text::Anchor::Middle), "{name}");
+        assert_eq!(back.anchor, Some(kition_slide_model::text::VerticalAlign::Center), "{name}");
         back.anchor = None;
         assert_eq!(Some(back), by_name(&p.slides[0], name).text, "{name}");
     }
@@ -811,7 +811,7 @@ fn a_notes_master_keeps_its_own_content_without_notes() {
         shapes: vec![header],
         background: Some(Background::Fill { fill: Fill::solid(Color::from(Rgba::rgb(250, 240, 230))) }),
         body_style: style.clone(),
-        color_map: kition_slide_model::ColorMap { bg1: SchemeSlot::Dk1, tx1: SchemeSlot::Lt1, ..Default::default() },
+        color_map: kition_slide_model::ColorMap { bg1: SchemeSlot::Dark1, tx1: SchemeSlot::Light1, ..Default::default() },
         ..Default::default()
     }));
     let q = round(&p);
@@ -821,7 +821,7 @@ fn a_notes_master_keeps_its_own_content_without_notes() {
     assert_eq!(m.shapes[0].text.as_ref().map(TextBody::text).as_deref(), Some("Quarterly review"));
     assert_eq!(m.background, Some(Background::Fill { fill: Fill::solid(Color::from(Rgba::rgb(250, 240, 230))) }));
     assert_eq!(m.body_style.level(0).and_then(|l| l.run.size), Some(14.0));
-    assert_eq!(m.color_map.bg1, SchemeSlot::Dk1);
+    assert_eq!(m.color_map.bg1, SchemeSlot::Dark1);
 }
 
 #[test]
@@ -849,7 +849,7 @@ fn line_pen_alignment_and_miter_limit_round_trip() {
     sh.line = Some(Line {
         join: Some(kition_slide_model::style::LineJoin::Miter),
         miter_limit: Some(8.0),
-        pen_align: Some(kition_slide_model::style::PenAlign::In),
+        pen_align: Some(kition_slide_model::style::PenAlign::Inside),
         ..Line::solid(Color::theme(SchemeSlot::Accent1), 2.0)
     });
     Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
@@ -857,7 +857,7 @@ fn line_pen_alignment_and_miter_limit_round_trip() {
     let line = by_name(&q.slides[0], "Outlined").line.clone().expect("line");
     assert_eq!(
         (line.join, line.miter_limit, line.pen_align),
-        (Some(kition_slide_model::style::LineJoin::Miter), Some(8.0), Some(kition_slide_model::style::PenAlign::In))
+        (Some(kition_slide_model::style::LineJoin::Miter), Some(8.0), Some(kition_slide_model::style::PenAlign::Inside))
     );
 }
 
@@ -1114,8 +1114,8 @@ fn typefaces_keep_their_face_attributes() {
         pitch_family: pitch.map(String::from),
     };
     p.font_faces = vec![
-        face("buFont", "Test Symbols", None, Some("2"), Some("2")),
-        face("ea", "Test Hei", Some("02010600030101010101"), Some("-122"), Some("2")),
+        face("bullet", "Test Symbols", None, Some("2"), Some("2")),
+        face("eastAsian", "Test Hei", Some("02010600030101010101"), Some("-122"), Some("2")),
         face("latin", "Test Sans", Some("020B0604020202020204"), Some("0"), Some("34")),
     ];
     let mut sh = shape(&mut p, "Faces", 10.0, 10.0, 300.0, 80.0);
@@ -1343,7 +1343,7 @@ fn theme_system_colours_stay_system_colours_until_changed() {
     let bytes = patch_package(&bytes, &format!("<a:lt1>{lt1}</a:lt1>"), r#"<a:lt1><a:sysClr val="window" lastClr="FAFAFA"/></a:lt1>"#);
     let q = kition_slide_pptx::import(&bytes).expect("import");
     let t = &q.masters[0].theme;
-    assert_eq!(t.colors.get(SchemeSlot::Dk1), Some(Rgb(0x10, 0x10, 0x10)), "the colour it had resolves the slot");
+    assert_eq!(t.colors.get(SchemeSlot::Dark1), Some(Rgb(0x10, 0x10, 0x10)), "the colour it had resolves the slot");
     assert_eq!(t.system_colors.len(), 2);
     let out = part_text(&kition_slide_pptx::export(&q).expect("export"), "ppt/theme/theme1.xml");
     assert!(out.contains(r#"<a:dk1><a:sysClr val="windowText" lastClr="101010"/></a:dk1>"#), "{out}");
@@ -1351,7 +1351,7 @@ fn theme_system_colours_stay_system_colours_until_changed() {
     assert_eq!(round(&q).masters[0].theme, q.masters[0].theme);
     // A slot changed in Kition is written as its new colour; the other stays a system colour.
     let mut r = q.clone();
-    Arc::make_mut(&mut r.masters[0]).theme.colors.set(SchemeSlot::Dk1, Rgb(0x20, 0x30, 0x40));
+    Arc::make_mut(&mut r.masters[0]).theme.colors.set(SchemeSlot::Dark1, Rgb(0x20, 0x30, 0x40));
     let out = part_text(&kition_slide_pptx::export(&r).expect("export"), "ppt/theme/theme1.xml");
     assert!(out.contains(r#"<a:dk1><a:srgbClr val="203040"/></a:dk1>"#), "{out}");
     assert!(out.contains(r#"<a:sysClr val="window" lastClr="FAFAFA"/>"#), "{out}");

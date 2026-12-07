@@ -5,7 +5,7 @@
 //! ```json
 //! { "create": { "name": "x.pptx", "width": 1200, "height": 800 },
 //!   "fonts": ["/abs/DroidSansFallbackFull.ttf"],
-//!   "steps": [{ "command": "shape.insert", "params": { "preset": "rect", "rect": [100, 100, 400, 200] }, "as": "box" },
+//!   "steps": [{ "command": "shape.insert", "params": { "preset": "rect", "frame": {"x": 100, "y": 100, "width": 400, "height": 200} }, "as": "box" },
 //!             { "command": "text.set", "params": { "id": "$box.id", "text": "Hello" } }],
 //!   "save": "/abs/out/x.pptx",
 //!   "renders": [{ "file": "/abs/out/thumb.png", "max": 640, "area": null,

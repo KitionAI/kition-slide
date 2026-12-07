@@ -26,7 +26,7 @@ fn position(w: &mut W, l: &ManualLayout) {
 }
 
 fn extended_layout(w: &mut W, l: &ManualLayout, group: bool) {
-    if l.w.is_none() && l.h.is_none() && (!group || (l.x.is_none() && l.y.is_none())) {
+    if l.width.is_none() && l.height.is_none() && (!group || (l.x.is_none() && l.y.is_none())) {
         return;
     }
     w.open0("c:extLst");
@@ -40,7 +40,7 @@ fn extended_layout(w: &mut W, l: &ManualLayout, group: bool) {
             }
         }
     }
-    for (tag, value) in [("c:w", l.w), ("c:h", l.h)] {
+    for (tag, value) in [("c:w", l.width), ("c:h", l.height)] {
         if let Some(value) = value.filter(|v| v.is_finite() && (0.0..=1.0).contains(v)) {
             w.val(tag, value);
         }
@@ -82,19 +82,19 @@ fn properties(w: &mut W, x: &mut Exp, o: &mut Out, l: &DataLabels, group: bool, 
         // Point formats are resolved during import; None over a custom parent is a reset.
         w.empty("c:numFmt", A::new().a("formatCode", "General").a("sourceLinked", 1));
     }
-    if f.fill.is_some() || !f.line.is_empty() {
+    if f.fill.is_some() || !f.stroke.is_empty() {
         w.open0("c:spPr");
         if let Some(fill) = &f.fill {
             dml::fill(w, x, o, fill);
         }
-        if !f.line.is_empty() {
-            dml::line(w, x, o, "a:ln", &f.line);
+        if !f.stroke.is_empty() {
+            dml::line(w, x, o, "a:ln", &f.stroke);
         }
         w.close("c:spPr");
     }
     text(w, &f.text);
     if let Some(pos) = l.position {
-        w.val("c:dLblPos", pos.name());
+        w.val("c:dLblPos", pos.ooxml());
     }
     for (tag, value) in [
         ("c:showLegendKey", f.legend_key),
@@ -141,7 +141,7 @@ pub(super) fn paragraph(w: &mut W, chart_text: &ChartText) {
     w.open(
         "a:defRPr",
         A::new()
-            .o("sz", t.size.filter(|s| s.is_finite()).map(|s| (s.clamp(1.0, 400.0) * 100.0).round() as u32))
+            .o("sz", t.font_size.filter(|s| s.is_finite()).map(|s| (s.clamp(1.0, 400.0) * 100.0).round() as u32))
             .o("spc", t.spacing.filter(|s| s.is_finite()).map(|s| (s.clamp(-4000.0, 4000.0) * 100.0).round() as i32))
             .o("b", t.bold.map(u8::from))
             .o("i", t.italic.map(u8::from)),
@@ -153,7 +153,7 @@ pub(super) fn paragraph(w: &mut W, chart_text: &ChartText) {
         let (shadow, glow) = (chart_text.shadow().cloned(), chart_text.glow().cloned());
         dml::effects(w, &kition_slide_model::style::Effects { shadow, glow, ..Default::default() });
     }
-    for (tag, face) in [("a:latin", &t.font), ("a:ea", &t.font_ea), ("a:cs", &t.font_cs)] {
+    for (tag, face) in [("a:latin", &t.font_family), ("a:ea", &t.font_family_east_asian), ("a:cs", &t.font_family_complex_script)] {
         if let Some(face) = face {
             w.empty(tag, A::new().a("typeface", face));
         }

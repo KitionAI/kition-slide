@@ -93,7 +93,7 @@ const undo = async (e) => {
 
 const list = [
   ['cursors', async (e) => {
-    const [star, rect] = await fresh(e, [{ preset: 'star5', rect: [330, 120, 300, 300] }, { preset: 'rect', rect: [40, 380, 240, 120], text: 'Hello' }])
+    const [star, rect] = await fresh(e, [{ preset: 'star5', frame: { x: 330, y: 120, width: 300, height: 300 } }, { preset: 'rect', frame: { x: 40, y: 380, width: 240, height: 120 }, text: 'Hello' }])
     const at = (x, y) => e.toScreen(x, y)
     const blank = await at(900, 60)
     assert.equal(await cursorAt(e, blank.x, blank.y), 'default', 'the empty slide: the arrow')
@@ -116,7 +116,7 @@ const list = [
     }
     await check('upright')
     // Turned by 30°: each handle's arrow turns with it.
-    await e.ask('shape.rotate', { ids: [star], deg: 30 })
+    await e.ask('shape.rotate', { ids: [star], rotation: 30 })
     await e.click(930, 20)
     await e.page.mouse.click(middle.x, middle.y)
     await e.until(async () => (await e.state()).selected === 1)
@@ -138,7 +138,7 @@ const list = [
     assert.equal(await cursorAt(e, middle.x, middle.y), 'move', 'painted once, the pointer is back')
   }],
   ['handle-hit', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [300, 150, 300, 200] }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 300, y: 150, width: 300, height: 200 } }])
     const middle = await e.toScreen(450, 250)
     await e.page.mouse.click(middle.x, middle.y)
     await e.until(async () => (await e.state()).selected === 1)
@@ -161,7 +161,7 @@ const list = [
     assert.deepEqual(await boxOf(e, id), before, 'one undo step')
   }],
   ['rotate-handle-grab', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [330, 200, 300, 140] }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 330, y: 200, width: 300, height: 140 } }])
     const middle = await e.toScreen(480, 270)
     await e.page.mouse.click(middle.x, middle.y)
     await e.until(async () => (await e.state()).selected === 1)
@@ -199,7 +199,7 @@ const list = [
     await e.wait(300)
   }],
   ['drag-body', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'star5', rect: [330, 120, 300, 300] }])
+    const [id] = await fresh(e, [{ preset: 'star5', frame: { x: 330, y: 120, width: 300, height: 300 } }])
     const before = await boxOf(e, id)
     const from = await e.toScreen(480, 290)
     await drag(e, from, { x: from.x + 120, y: from.y })
@@ -211,7 +211,7 @@ const list = [
     assert.deepEqual(await boxOf(e, id), before, 'one undo step')
   }],
   ['shift-and-escape', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [330, 200, 200, 100] }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 330, y: 200, width: 200, height: 100 } }])
     const before = await boxOf(e, id)
     const from = await e.toScreen(430, 250)
     await drag(e, from, { x: from.x + 150, y: from.y + 40 }, { keys: ['Shift'] })
@@ -232,7 +232,7 @@ const list = [
     assert.deepEqual(await boxOf(e, id), locked, 'the cancelled drag left no step (the redo still redoes the Shift drag)')
   }],
   ['resize-corner', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [330, 200, 200, 100] }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 330, y: 200, width: 200, height: 100 } }])
     const middle = await e.toScreen(430, 250)
     await e.page.mouse.click(middle.x, middle.y)
     await e.until(async () => (await e.state()).selected === 1)
@@ -254,7 +254,7 @@ const list = [
     assert.deepEqual(await boxOf(e, id), before, 'one undo step')
   }],
   ['rotate-shift', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [330, 200, 300, 140] }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 330, y: 200, width: 300, height: 140 } }])
     const middle = await e.toScreen(480, 270)
     await e.page.mouse.click(middle.x, middle.y)
     await e.until(async () => (await e.state()).selected === 1)
@@ -269,7 +269,7 @@ const list = [
     assert.equal((await boxOf(e, id)).rot, 0, 'one undo step')
   }],
   ['shift-click', async (e) => {
-    await fresh(e, [{ preset: 'rect', rect: [200, 200, 120, 100] }, { preset: 'ellipse', rect: [600, 200, 120, 100] }])
+    await fresh(e, [{ preset: 'rect', frame: { x: 200, y: 200, width: 120, height: 100 } }, { preset: 'ellipse', frame: { x: 600, y: 200, width: 120, height: 100 } }])
     const shiftClick = async (x, y) => {
       await e.page.keyboard.down('Shift')
       await e.click(x, y)
@@ -282,7 +282,7 @@ const list = [
     assert.equal((await e.state()).selected, 1, 'Shift+click again takes it out')
   }],
   ['marquee', async (e) => {
-    await fresh(e, [{ preset: 'rect', rect: [200, 200, 120, 100] }, { preset: 'ellipse', rect: [600, 200, 120, 100] }])
+    await fresh(e, [{ preset: 'rect', frame: { x: 200, y: 200, width: 120, height: 100 } }, { preset: 'ellipse', frame: { x: 600, y: 200, width: 120, height: 100 } }])
     await drag(e, await e.toScreen(150, 150), await e.toScreen(780, 350))
     assert.equal((await e.state()).selected, 2, 'a marquee around both selects both')
   }],
@@ -299,7 +299,7 @@ const list = [
     await e.page.keyboard.press('Escape')
   }],
   ['triple-click-paragraph', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [200, 150, 560, 240], text: 'One two three\nFour five six' }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 200, y: 150, width: 560, height: 240 }, text: 'One two three\nFour five six' }])
     await e.click(480, 270)
     await e.until(async () => (await e.state()).selected === 1)
     // On the first line, three clicks.

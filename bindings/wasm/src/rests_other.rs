@@ -43,7 +43,7 @@ fn delete(scope: &Scope<'_>, holds: &mut Holds, params: &Value, inferred: bool) 
     }
     if !named && let Some((table, _, _)) = selection.cells {
         if let Some(object) = scope.find(table).and_then(|shape| scope.public(shape)) {
-            holds.read(&object, &["table", "xfrm"]);
+            holds.read(&object, &["table", "frame"]);
         }
         return;
     }
@@ -90,19 +90,19 @@ fn edited_text(scope: &Scope<'_>, holds: &mut Holds) {
     let Some(shape) = scope.find(text.shape) else { return };
     let Some(object) = scope.public(shape) else { return };
     if text.cell.is_some() {
-        holds.read(&object, &["table", "xfrm"]);
+        holds.read(&object, &["table", "frame"]);
         return;
     }
-    holds.read(&object, &["body"]);
+    holds.read(&object, &["text"]);
     // Shrink-to-fit resolves the edited shape's own placeholder/style and
     // frame before inherited values. In particular an outside fontRef edit changes the fit.
     if scope
         .ctx()
         .is_some_and(|ctx| matches!(kition_slide_model::resolve::body(&ctx, shape).autofit, Some(kition_slide_model::text::Autofit::Shrink { .. })))
     {
-        holds.read(&object, &["look.ph", "look.style", "xfrm"]);
+        holds.read(&object, &["ph", "style", "frame"]);
     }
-    scope.refit(holds, shape, false, "body.props");
+    scope.refit(holds, shape, false, "text.props");
 }
 
 /// `edit.duplicate`: the top-level targets copied in list order with their boxes (inherited for a
@@ -208,12 +208,12 @@ fn poster_frame(doc: &SlideDocument, scope: &Scope<'_>, holds: &mut Holds, param
     let Some((shape, addressed)) = target else { return };
     let ShapeKind::Media(clip) = &shape.kind else { return };
     let Some(object) = scope.public(shape) else { return };
-    holds.read(&object, &["look.clip", "media"]);
+    holds.read(&object, &["clip", "media"]);
     if addressed {
         holds.at(&object, "address");
     }
     if shape.xfrm.is_none() {
-        holds.read(&object, &["xfrm"]);
+        holds.read(&object, &["frame"]);
         scope.inherited_box(holds, shape);
     }
     let Some(item) = scope.deck().media(clip.media) else { return };

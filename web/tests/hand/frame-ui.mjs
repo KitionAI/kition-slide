@@ -25,7 +25,7 @@ const whole = (locator) => locator.evaluate((element) => element.scrollWidth <= 
 async function shapeSelected(e) {
   await e.agent([{ command: 'slide.new', params: { layout: 'Blank', at: 2 } }])
   await e.goto(2)
-  await e.ask('shape.insert', { preset: 'rect', rect: [100, 100, 200, 120], text: 'Box' })
+  await e.ask('shape.insert', { preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 120 }, text: 'Box' })
   await e.click(200, 160)
   assert(await e.until(async () => (await e.state()).selected === 1), 'the box is selected')
 }
@@ -132,7 +132,7 @@ const list = [
     const slide = (await e.state()).slide
     const shapes = (await e.ask('slide.inspect', { index: slide, select: false })).shapes
     const box = shapes[shapes.length - 1].id
-    await e.ask('shape.insert', { preset: 'ellipse', rect: [500, 300, 100, 100] })
+    await e.ask('shape.insert', { preset: 'ellipse', frame: { x: 500, y: 300, width: 100, height: 100 } })
     const other = (await e.ask('slide.inspect', { index: slide, select: false })).shapes.at(-1).id
     await e.ask('animation.add', { effect: 'fade', ids: [other] })
     await e.ask('animation.add', { effect: 'fade', ids: [box] })

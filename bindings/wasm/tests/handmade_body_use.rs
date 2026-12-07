@@ -23,7 +23,7 @@ fn handmade_body_use_measures_the_comparison_between_heading_and_footer() {
             .unwrap();
         }
         for x in [40, 500].into_iter().take(body_count) {
-            doc.execute("shape.insert", json!({"preset":"rect", "rect":[x,120,420,body_height]})).unwrap();
+            doc.execute("shape.insert", json!({"preset":"rect", "frame":{"x": x, "y": 120, "width": 420, "height": body_height}})).unwrap();
         }
     }
     let findings: Vec<_> = doc.check().into_iter().filter(|d| d.code == "slide.body-underuse").collect();

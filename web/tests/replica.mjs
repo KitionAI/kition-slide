@@ -45,7 +45,7 @@ let failures = 0
 
 /** Open `path`, edit, save; change the file outside; reopen: the stored replica is kept and used. */
 async function changedOutside(path, format) {
-  await run('shape.insert', { preset: 'rect', rect: [60, 60, 200, 80], text: 'Kept before' })
+  await run('shape.insert', { preset: 'rect', frame: { x: 60, y: 60, width: 200, height: 80 }, text: 'Kept before' })
   await save(path)
   const kept = await shapeWith('Kept before')
   assert.ok(kept, `${path}: the edit is in the document`)
@@ -53,7 +53,7 @@ async function changedOutside(path, format) {
   assert.ok(id, `${path}: the saved document has a replica`)
 
   // Another program's save: the same presentation with one more shape, at a new file version.
-  await run('shape.insert', { preset: 'ellipse', rect: [400, 60, 160, 100], text: 'Changed outside' })
+  await run('shape.insert', { preset: 'ellipse', frame: { x: 400, y: 60, width: 160, height: 100 }, text: 'Changed outside' })
   const { data } = await run('file.saveBytes', { format })
   const stored = await page.evaluate((path) => window.devHost.history.replica(path)?.fileStamp, path)
   await page.evaluate(async (data) => {
@@ -67,7 +67,7 @@ async function changedOutside(path, format) {
   assert.equal((await shapeWith('Kept before'))?.id, kept.id, `${path}: an object from before keeps its id`)
 
   // Editing and saving again continues the same replica.
-  await run('shape.insert', { preset: 'rect', rect: [60, 300, 200, 80], text: 'After the change' })
+  await run('shape.insert', { preset: 'rect', frame: { x: 60, y: 300, width: 200, height: 80 }, text: 'After the change' })
   await save(path)
   assert.equal(await docId(), id, `${path}: the next save continues the same replica`)
   assert.notEqual(await page.evaluate((path) => window.devHost.history.replica(path)?.fileStamp, path), stored, `${path}: the replica is stored with the new file`)

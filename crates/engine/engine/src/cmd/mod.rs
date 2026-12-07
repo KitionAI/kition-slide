@@ -47,6 +47,7 @@ pub struct CommandSpec {
 }
 
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CommandInfo {
     pub id: &'static str,
     pub label: &'static str,
@@ -203,11 +204,31 @@ pub(crate) fn id_or_selected(s: &mut Session, p: &Value, cmd: &str, none: &str) 
         None => s.doc()?.selection.shapes.first().copied().ok_or_else(|| bad(cmd, none)),
     }
 }
-/// `[x, y, w, h]` in points.
-pub(crate) fn rect_param(p: &Value, key: &str) -> Option<Xfrm> {
-    let a = p.get(key)?.as_array()?;
-    let f = |i: usize| a.get(i).and_then(Value::as_f64).filter(|v| v.is_finite());
-    Some(Xfrm::new(f(0)?, f(1)?, f(2)?.abs(), f(3)?.abs()))
+/// The `frame` parameter, `{x, y, width, height, rotation?, flipH?, flipV?}` in points and degrees
+/// (the frame `drawing.describe` and `slide.inspect` read): `None` when it is not given; a frame
+/// that is given but is not one is an error, never ignored.
+pub(crate) fn frame_param(p: &Value, cmd: &str) -> Result<Option<Xfrm>> {
+    let Some(v) = p.get("frame").filter(|v| !v.is_null()) else { return Ok(None) };
+    let wrong = || bad(cmd, format!("`frame` is {v}: a frame is {{x, y, width, height, rotation?, flipH?, flipV?}} in points"));
+    let o = v.as_object().ok_or_else(wrong)?;
+    if o.keys().any(|k| !matches!(k.as_str(), "x" | "y" | "width" | "height" | "rotation" | "flipH" | "flipV")) {
+        return Err(wrong());
+    }
+    let num = |k: &str| o.get(k).and_then(Value::as_f64).filter(|v| v.is_finite());
+    let (Some(x), Some(y), Some(width), Some(height)) = (num("x"), num("y"), num("width"), num("height")) else { return Err(wrong()) };
+    if width < 0.0 || height < 0.0 {
+        return Err(wrong());
+    }
+    let mut f = Xfrm::new(x, y, width, height);
+    if let Some(r) = o.get("rotation") {
+        f.rotation = r.as_f64().filter(|v| v.is_finite()).ok_or_else(wrong)?;
+    }
+    for (k, flip) in [("flipH", &mut f.flip_h), ("flipV", &mut f.flip_v)] {
+        if let Some(b) = o.get(k) {
+            *flip = b.as_bool().ok_or_else(wrong)?;
+        }
+    }
+    Ok(Some(f))
 }
 pub(crate) fn with_param(p: &Value, key: &str, v: Value) -> Value {
     let mut m = p.as_object().cloned().unwrap_or_default();
@@ -283,8 +304,8 @@ pub fn xfrm_of(doc: &kition_slide_model::SlideFile, sel: &crate::Selection, shap
     let mut x = shape.xfrm.unwrap_or_else(|| ctx_xfrm(doc, sel, shape));
     if let kition_slide_model::ShapeKind::Table(t) = &shape.kind {
         let drawn: f64 = table_drawn_heights(doc, sel, t).iter().sum();
-        if drawn.is_finite() && drawn > x.h {
-            x.h = drawn;
+        if drawn.is_finite() && drawn > x.height {
+            x.height = drawn;
         }
     }
     x

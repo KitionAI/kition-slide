@@ -254,7 +254,7 @@ const list = [
   ['redraw-one', async (e) => {
     await prepare(e)
     await e.goto(3)
-    const box = await e.ask('textBox.insert', { rect: [100, 300, 300, 60], text: 'Hello' })
+    const box = await e.ask('textBox.insert', { frame: { x: 100, y: 300, width: 300, height: 60 }, text: 'Hello' })
     assert(box?.id != null, 'a text box to type in')
     await e.wait(800)
     // Into the words, then one character.

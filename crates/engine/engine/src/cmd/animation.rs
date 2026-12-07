@@ -431,7 +431,7 @@ mod tests {
         // The Turns motion path was a straight line, and customPath had
         // no way to say where it goes.
         let mut s = Session::with_new();
-        let id = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 100, 100]})).unwrap()["id"].as_u64().unwrap();
+        let id = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 100, "height": 100}})).unwrap()["id"].as_u64().unwrap();
         for (option, end) in [("down", (0.25, 0.25)), ("up", (0.25, -0.25)), ("right", (0.25, 0.25)), ("left", (-0.25, 0.25))] {
             s.execute("animation.set", &json!({"effect": "turns", "option": option, "ids": [id]})).unwrap();
             let pts = path_points(&path_of(&s, id));
@@ -458,9 +458,9 @@ mod tests {
     fn animation_painter_copies_effects_between_shapes() {
         let mut s = Session::with_new();
         // Insert two shapes
-        let s1 = s.execute("shape.insert", &json!({"preset": "rect", "rect": [10.0, 10.0, 100.0, 100.0]})).unwrap();
+        let s1 = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10.0, "y": 10.0, "width": 100.0, "height": 100.0}})).unwrap();
         let id1 = s1.get("id").unwrap().as_u64().unwrap();
-        let s2 = s.execute("shape.insert", &json!({"preset": "ellipse", "rect": [150.0, 10.0, 100.0, 100.0]})).unwrap();
+        let s2 = s.execute("shape.insert", &json!({"preset": "ellipse", "frame": {"x": 150.0, "y": 10.0, "width": 100.0, "height": 100.0}})).unwrap();
         let id2 = s2.get("id").unwrap().as_u64().unwrap();
 
         // Add 2 animations to shape 1: fade (entrance) and spin (emphasis)
@@ -526,11 +526,11 @@ mod tests {
     #[test]
     fn animation_painter_sticky_mode() {
         let mut s = Session::with_new();
-        let s1 = s.execute("shape.insert", &json!({"preset": "rect", "rect": [10.0, 10.0, 100.0, 100.0]})).unwrap();
+        let s1 = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10.0, "y": 10.0, "width": 100.0, "height": 100.0}})).unwrap();
         let id1 = s1.get("id").unwrap().as_u64().unwrap();
-        let s2 = s.execute("shape.insert", &json!({"preset": "ellipse", "rect": [150.0, 10.0, 100.0, 100.0]})).unwrap();
+        let s2 = s.execute("shape.insert", &json!({"preset": "ellipse", "frame": {"x": 150.0, "y": 10.0, "width": 100.0, "height": 100.0}})).unwrap();
         let id2 = s2.get("id").unwrap().as_u64().unwrap();
-        let s3 = s.execute("shape.insert", &json!({"preset": "roundRect", "rect": [300.0, 10.0, 100.0, 100.0]})).unwrap();
+        let s3 = s.execute("shape.insert", &json!({"preset": "roundRect", "frame": {"x": 300.0, "y": 10.0, "width": 100.0, "height": 100.0}})).unwrap();
         let id3 = s3.get("id").unwrap().as_u64().unwrap();
 
         s.execute("animation.add", &json!({"effect": "zoom", "class": "entrance", "ids": [id1]})).unwrap();

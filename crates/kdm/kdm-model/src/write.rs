@@ -215,7 +215,7 @@ fn root_fields(p: &SlideFile, ids: &Ids) -> KdmResult<Fields> {
     ])
 }
 
-/// A notes or handout master written whole, its shapes' members stored as a shape's `look` stores
+/// A notes or handout master written whole, its shapes' members stored as a shape's member fields store
 /// them (a smart graphic's fingerprint as 16 hexadecimal digits).
 fn whole_master(mut master: Value) -> Value {
     crate::look::each_whole_shape(&mut master, &mut crate::look::fingerprint_out);
@@ -337,14 +337,14 @@ pub(crate) fn kind_name(s: &Shape) -> &'static str {
     s.kind_word()
 }
 
-/// A shape's registers but `children`, `table` and `chart`: `props` (its `look` entries) is the
+/// A shape's registers but `children`, `table` and `chart`: `props` (its member fields) is the
 /// whole shape without its id, identity, name, kind, frame and text, and without a group's
 /// children, a table's grid or a chart's members, which are objects of their own.
 fn shape_fields(s: &Shape, scope: &ObjectId, ids: &Ids) -> KdmResult<Fields> {
     let mut props = value(s)?;
     if let Some(map) = props.as_object_mut() {
         // A shape's own members of its text (`autofitSaved`, `autofitInput`) are its body's.
-        for key in ["id", "identity", "name", "xfrm", "text", "autofitSaved", "autofitInput", "children", "table", "chart"] {
+        for key in ["id", "identity", "name", "frame", "text", "autofitSaved", "autofitInput", "children", "table", "chart"] {
             map.remove(key);
         }
     }
@@ -362,7 +362,7 @@ fn shape_fields(s: &Shape, scope: &ObjectId, ids: &Ids) -> KdmResult<Fields> {
     Ok(vec![
         ("kind", json!(kind_name(s))),
         ("name", json!(s.name)),
-        ("xfrm", value(&s.xfrm)?),
+        ("frame", value(&s.xfrm)?),
         ("props", props),
         ("media", media.and_then(|m| ids.media.object(m)).map_or(Value::Null, |o| json!(o.as_str()))),
         ("key", shape_key(s, scope, ids).map_or(Value::Null, Value::String)),
@@ -817,7 +817,7 @@ impl Writer<'_, '_> {
             }
         }
         let refs: &[&str] = match ty.as_str() {
-            "Shape" => &["table", "body", "chart"],
+            "Shape" => &["table", "text", "chart"],
             "Slide" => &["notesBody"],
             _ => &[],
         };
@@ -828,7 +828,7 @@ impl Writer<'_, '_> {
         }
         if ty == "Table" {
             for (_, cell) in self.tx.map_entries(object, "cells")? {
-                if let Some(Value::String(body)) = cell.get("body") {
+                if let Some(Value::String(body)) = cell.get("text") {
                     self.delete_tree(&ObjectId::from_string(body.as_str()), keep, depth + 1)?;
                 }
             }
@@ -906,7 +906,7 @@ impl Writer<'_, '_> {
             }
             return Ok(readdressed);
         }
-        // The shape's members are entries of its `look` map (schema 5); its other fields are
+        // The shape's members are fields of their own (`crate::look`); its other fields are
         // registers.
         let split = |f: Fields| -> (Fields, Value) {
             let mut look = Value::Null;
@@ -1121,7 +1121,7 @@ impl Writer<'_, '_> {
         if let Some(map) = v.as_object_mut() {
             map.remove("text");
             if let Some(body) = body {
-                map.insert("body".into(), json!(body.as_str()));
+                map.insert("text".into(), json!(body.as_str()));
             }
         }
         Ok(refs_out(v, self.ids, Some(scope)))
@@ -1181,7 +1181,7 @@ impl Writer<'_, '_> {
                     let (w, body) = self.write_body(owner, old_text, text, &memo)?;
                     wrote |= w;
                     if old_body.as_ref() != Some(&body) {
-                        self.tx.set(object, "body", json!(body.as_str()))?;
+                        self.tx.set(object, "text", json!(body.as_str()))?;
                         wrote = true;
                     }
                 }
@@ -1189,7 +1189,7 @@ impl Writer<'_, '_> {
             None => {
                 if let Some(ids) = self.ids.bodies.remove(&owner) {
                     self.delete_tree(&ids.body, &HashSet::new(), 0)?;
-                    self.tx.set(object, "body", Value::Null)?;
+                    self.tx.set(object, "text", Value::Null)?;
                     wrote = true;
                 }
             }

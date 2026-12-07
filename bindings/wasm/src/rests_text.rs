@@ -77,7 +77,7 @@ fn toggles(command: &str, params: &Value) -> bool {
     }
 }
 
-const LOOK: [&str; 4] = ["look.fill", "look.line", "look.effects", "look.style"];
+const LOOK: [&str; 4] = ["fill", "stroke", "effects", "style"];
 const ROOT: &str = "slide-file";
 
 /// The objects a call reads and the fields of each, in the order found.
@@ -164,7 +164,7 @@ impl<'a> Reads<'a> {
             }
         }
         for id in compared {
-            self.need(id, &["look.ph"]);
+            self.need(id, &["ph"]);
         }
     }
 
@@ -187,18 +187,18 @@ impl<'a> Reads<'a> {
             && let Some(id) = ids.shape(owner, parent.id)
         {
             let id = id.to_string();
-            self.need(id.as_str(), &["body.props", "look.ph", "look.style"]);
+            self.need(id.as_str(), &["text.props", "ph", "style"]);
             if bare {
-                self.need(id, &["xfrm"]);
+                self.need(id, &["frame"]);
             }
         }
         if let (Some(owner), Some(parent)) = (master, mp)
             && let Some(id) = ids.shape(owner, parent.id)
         {
             let id = id.to_string();
-            self.need(id.as_str(), &["body.props", "look.ph"]);
+            self.need(id.as_str(), &["text.props", "ph"]);
             if bare && lp.and_then(|lp| lp.xfrm).is_none() {
-                self.need(id, &["xfrm"]);
+                self.need(id, &["frame"]);
             }
         }
         let style = match shape.ph_type() {
@@ -240,7 +240,7 @@ impl<'a> Reads<'a> {
             if let Some(group) = self.find(group)
                 && let Some(id) = self.public(group)
             {
-                self.need(id, &["xfrm", "look.child"]);
+                self.need(id, &["frame", "child"]);
             }
         }
     }
@@ -259,15 +259,15 @@ impl<'a> Reads<'a> {
         let Some(id) = self.public(shape) else { return };
         if class == Class::Edit {
             let creates = shape.text.is_none() && matches!(shape.kind, ShapeKind::Shape | ShapeKind::Connector { .. });
-            self.need(id, if creates { &["body"] } else { &[] });
+            self.need(id, if creates { &["text"] } else { &[] });
             return;
         }
         if shape.is_group() {
             match class {
-                Class::Case => self.need(id, &["body"]),
+                Class::Case => self.need(id, &["text"]),
                 Class::Painter => {
                     self.need(id.as_str(), &LOOK);
-                    self.need(id, &["body"]);
+                    self.need(id, &["text"]);
                 }
                 _ => {
                     self.need(id, &["children"]);
@@ -283,9 +283,9 @@ impl<'a> Reads<'a> {
         let own: &[&str] = match (&shape.kind, class) {
             (ShapeKind::Table(_), Class::Run | Class::Para | Class::Text) => &["table.cells"],
             (ShapeKind::Chart(_), Class::Run) => &["chart"],
-            (ShapeKind::Shape, Class::Body) => &["body.props"],
-            (ShapeKind::Shape, _) => &["body.paragraphs", "body.props"],
-            _ => &["body"],
+            (ShapeKind::Shape, Class::Body) => &["text.props"],
+            (ShapeKind::Shape, _) => &["text.paragraphs", "text.props"],
+            _ => &["text"],
         };
         self.need(id.as_str(), own);
         if class == Class::Painter {
@@ -300,11 +300,11 @@ impl<'a> Reads<'a> {
         let refit = shrink(now) || shrink(after);
         let resize = fits && after == Some(Autofit::Resize);
         if refit || resize {
-            self.need(id.as_str(), &["xfrm", "body.paragraphs", "body.props", "look.geom", "look.style"]);
+            self.need(id.as_str(), &["frame", "text.paragraphs", "text.props", "geometry", "style"]);
             self.layout_inputs(shape);
         }
         if refit && shape.ph.is_some() {
-            self.need(id, &["look.ph"]);
+            self.need(id, &["ph"]);
             self.placeholder_text(shape, true);
         }
     }
@@ -376,7 +376,7 @@ fn local_id(value: &Value) -> Option<ShapeId> {
 
 fn autofit_param(command: &str, params: &Value) -> Option<Autofit> {
     (command == "format.autofit").then(|| match params.get("mode").and_then(Value::as_str).unwrap_or("none") {
-        "shrink" => Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 },
+        "shrink" => Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 },
         "resize" | "shape" => Autofit::Resize,
         _ => Autofit::None,
     })

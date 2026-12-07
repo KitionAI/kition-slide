@@ -60,8 +60,8 @@ function boldRuns(inspected) {
 }
 
 const TWO = [
-  { preset: 'rect', rect: [100, 100, 200, 120], text: 'A' },
-  { preset: 'ellipse', rect: [400, 100, 200, 120], text: 'B' },
+  { preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 120 }, text: 'A' },
+  { preset: 'ellipse', frame: { x: 400, y: 100, width: 200, height: 120 }, text: 'B' },
 ]
 
 await segments('context-menu', [
@@ -105,8 +105,8 @@ await segments('context-menu', [
   }],
   ['bring-to-front', async (e) => {
     const [low, high] = await fresh(e, [
-      { preset: 'rect', rect: [100, 100, 200, 160] },
-      { preset: 'rect', rect: [250, 150, 200, 160] },
+      { preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 160 } },
+      { preset: 'rect', frame: { x: 250, y: 150, width: 200, height: 160 } },
     ])
     assert.deepEqual(await order(e), [low, high])
     await rightClick(e, 120, 120)
@@ -115,7 +115,7 @@ await segments('context-menu', [
     assert.ok(await e.until(async () => JSON.stringify(await order(e)) === JSON.stringify([high, low])), 'Bring to Front put it on top')
   }],
   ['text-keeps-caret', async (e) => {
-    const [box] = await fresh(e, [{ textBox: true, rect: [100, 100, 300, 60], text: 'Hello' }])
+    const [box] = await fresh(e, [{ textBox: true, frame: { x: 100, y: 100, width: 300, height: 60 }, text: 'Hello' }])
     await e.click(200, 113)
     assert.ok(await e.until(async () => (await e.state()).editing), 'a click on the words edits them')
     await e.page.keyboard.press('End')
@@ -129,7 +129,7 @@ await segments('context-menu', [
     assert.ok(await e.until(async () => (await e.ask('text.get', { id: box }))?.text === 'HelloXY'), 'the caret stayed where it was')
   }],
   ['table-insert-row', async (e) => {
-    const [table] = await fresh(e, [{ table: true, rows: 2, cols: 2, rect: [100, 100, 400, 80] }])
+    const [table] = await fresh(e, [{ table: true, rows: 2, cols: 2, frame: { x: 100, y: 100, width: 400, height: 80 } }])
     await rightClick(e, 400, 160)
     const state = await e.inspected()
     assert.equal(state.editingText, true, 'the caret is in the cell right-clicked')
@@ -174,7 +174,7 @@ await segments('context-menu', [
     assert.ok(await e.until(async () => !(await order(e)).includes(a)), 'Delete from the keyboard deleted it')
   }],
   ['mini-bold', async (e) => {
-    const [shape] = await fresh(e, [{ preset: 'rect', rect: [100, 100, 400, 120], text: 'Hello world' }])
+    const [shape] = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 400, height: 120 }, text: 'Hello world' }])
     // A double click on "world" selects it, and the text bar comes up over it.
     const at = await e.toScreen(WORLD[0], WORLD[1])
     await e.page.mouse.dblclick(at.x, at.y)
@@ -202,7 +202,7 @@ await segments('context-menu', [
     assert.ok(!boldRuns(await e.ask('shape.inspect', { id: shape })).includes('Hello'), 'the other word is not')
   }],
   ['drag-select', async (e) => {
-    await fresh(e, [{ preset: 'rect', rect: [100, 100, 400, 120], text: 'Hello world' }])
+    await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 400, height: 120 }, text: 'Hello world' }])
     // A drag through the words selects them; the bar comes up when it ends, not before.
     const from = await e.toScreen(WORLD[0] - 70, WORLD[1])
     const to = await e.toScreen(WORLD[0] + 20, WORLD[1])
@@ -217,7 +217,7 @@ await segments('context-menu', [
     // Its size list sets the size of the selection; the text keeps the keyboard.
     await e.kit.getByTestId('slides-mini-size-arrow').click()
     await e.kit.getByTestId('slides-mini-size-40').click()
-    assert.ok(await e.until(async () => (await e.ask('format.state'))?.size === 40), 'the size list sets 40 pt')
+    assert.ok(await e.until(async () => (await e.ask('format.state'))?.fontSize === 40), 'the size list sets 40 pt')
     assert.equal(await e.active(), 'textarea.kui-text-sink', 'the text still has the keyboard')
     // Escape puts the bar away and goes on to the text (its first Escape leaves the editing).
     await e.page.keyboard.press('Escape')
@@ -231,8 +231,8 @@ await segments('context-menu', [
   }],
   ['align-bar', async (e) => {
     const [a, b] = await fresh(e, [
-      { preset: 'rect', rect: [100, 100, 160, 100] },
-      { preset: 'ellipse', rect: [400, 180, 160, 100] },
+      { preset: 'rect', frame: { x: 100, y: 100, width: 160, height: 100 } },
+      { preset: 'ellipse', frame: { x: 400, y: 180, width: 160, height: 100 } },
     ])
     // One object: no bar beside it (a button column is left out).
     await e.click(180, 150)
@@ -270,7 +270,7 @@ await segments('context-menu', [
     assert.ok(await e.until(async () => !(await alignBar(e).isVisible())), 'a group alone has no bar')
   }],
   ['scroll-hides', async (e) => {
-    await fresh(e, [{ preset: 'rect', rect: [100, 100, 400, 120], text: 'Hello world' }])
+    await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 400, height: 120 }, text: 'Hello world' }])
     const at = await e.toScreen(WORLD[0], WORLD[1])
     await e.page.mouse.dblclick(at.x, at.y)
     assert.ok(await e.until(() => mini(e).isVisible()))

@@ -72,9 +72,9 @@ try {
   console.log('PASS every native View control, real view switching, notes editing, guides, master rendering and layout commands')
 
   for (const [command, params, context] of [
-    ['shape.insert', { preset: 'rect', rect: [100, 100, 150, 100] }, 'shapeFormat'],
+    ['shape.insert', { preset: 'rect', frame: { x: 100, y: 100, width: 150, height: 100 } }, 'shapeFormat'],
     ['table.insert', { rows: 2, cols: 2 }, 'tableDesign'],
-    ['chart.insert', { type: 'line' }, 'chartDesign'],
+    ['chart.insert', { kind: 'line' }, 'chartDesign'],
   ]) {
     await run(command, params)
     // The person clicks the new object (the topmost): an agent's insertion selects it only in the

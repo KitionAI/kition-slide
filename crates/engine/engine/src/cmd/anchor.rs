@@ -41,7 +41,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Place Comment Anchors",
             [],
             None,
-            "{anchors: [{ids, range?}]} → [{found, slide: index | null, rect: {x, y, width, height} | null, point: {x, y} | null}] (found: the first id still exists; slide and rect where its marker goes now, in slide points; nothing is found before the document has a replica, and placing never makes one)",
+            "{anchors: [{ids, range?}]} → [{found, slide: index | null, frame: {x, y, width, height} | null, point: {x, y} | null}] (found: the first id still exists; slide and frame where its marker goes now, in slide points; nothing is found before the document has a replica, and placing never makes one)",
             has_doc,
             place
         ),
@@ -109,7 +109,7 @@ fn place(s: &mut Session, p: &Value) -> Result<Value> {
     // never makes the replica (a viewer's session must not change; the host decides when it is made).
     let st = s.doc()?;
     let Some(kdm) = st.kdm() else {
-        return Ok(Value::Array(anchors.iter().map(|_| json!({ "found": false, "slide": null, "rect": null, "point": null })).collect()));
+        return Ok(Value::Array(anchors.iter().map(|_| json!({ "found": false, "slide": null, "frame": null, "point": null })).collect()));
     };
     let ids = kdm.model().ids();
 
@@ -130,7 +130,7 @@ fn place(s: &mut Session, p: &Value) -> Result<Value> {
         sel.slide = index;
         sel.target = Target::Slides;
         let x = xfrm_of(&st.doc, &sel, shape);
-        json!({ "x": x.x, "y": x.y, "width": x.w, "height": x.h })
+        json!({ "x": x.x, "y": x.y, "width": x.width, "height": x.height })
     };
 
     let placed = anchors
@@ -141,14 +141,14 @@ fn place(s: &mut Session, p: &Value) -> Result<Value> {
             let found = list.first().is_some_and(|first| shapes.contains_key(*first) || slides.contains_key(first));
             // The first shape that still exists, else the slide.
             if let Some((index, shape)) = list.iter().find_map(|id| shapes.get(*id)) {
-                return json!({ "found": found, "slide": index, "rect": rect_of(*index, shape), "point": null });
+                return json!({ "found": found, "slide": index, "frame": rect_of(*index, shape), "point": null });
             }
             match list.iter().find_map(|id| slides.get(id)) {
                 Some(index) => {
                     let point = list.iter().find_map(|id| parse_point(id)).map(|(x, y)| json!({ "x": x, "y": y }));
-                    json!({ "found": found, "slide": index, "rect": null, "point": point })
+                    json!({ "found": found, "slide": index, "frame": null, "point": point })
                 }
-                None => json!({ "found": false, "slide": null, "rect": null, "point": null }),
+                None => json!({ "found": false, "slide": null, "frame": null, "point": null }),
             }
         })
         .collect();

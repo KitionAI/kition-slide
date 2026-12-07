@@ -90,7 +90,7 @@ fn matches(a: &[Token], b: &[Token]) -> Vec<Option<usize>> {
 
 fn layout(ctx: &Ctx, s: &Shape, x: Xfrm, fields: &dyn Fields) -> Option<TextLayout> {
     let body = s.text.as_ref().filter(|b| !b.is_empty())?;
-    let rect = shape_geometry(s, x.w, x.h).text_rect;
+    let rect = shape_geometry(s, x.width, x.height).text_rect;
     Some(kition_slide_text::layout_with_transform(
         ctx,
         s,
@@ -140,7 +140,7 @@ pub(crate) fn draw(
                 && alpha > 0.001
             {
                 ctx.push_layer(None, None, Some(alpha as f32), None, None);
-                draw_layout_with_context(ctx, rctx, &l, shape_geometry(s, x.w, x.h).text_rect, mt, &[]);
+                draw_layout_with_context(ctx, rctx, &l, shape_geometry(s, x.width, x.height).text_rect, mt, &[]);
                 ctx.pop_layer();
             }
         }
@@ -151,7 +151,7 @@ pub(crate) fn draw(
     let (tb, loose_b) = tokens(&lb, m.chars);
     let pairs = matches(&ta, &tb);
     // Flipped boxes keep their text readable, as when drawn (see `text_transform`).
-    let (tra, trb) = (shape_geometry(a, m.from.w, m.from.h).text_rect, shape_geometry(b, m.to.w, m.to.h).text_rect);
+    let (tra, trb) = (shape_geometry(a, m.from.width, m.from.height).text_rect, shape_geometry(b, m.to.width, m.to.height).text_rect);
     let (ma, mb) = (text_transform(view * m.from.affine(), tra, 0.0), text_transform(view * m.to.affine(), trb, 0.0));
     let (mta, mtb) = (text_transform(mt, tra, 0.0), text_transform(mt, trb, 0.0));
     let c = mta.as_coeffs();

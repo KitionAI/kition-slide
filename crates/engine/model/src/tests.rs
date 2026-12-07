@@ -25,13 +25,13 @@ fn placeholder_inherits_position_and_styles() {
     let ctx = Ctx::for_slide(&p, s).unwrap();
     let title = &s.shapes[0];
     let x = resolve::xfrm(&ctx, title);
-    assert!((x.x - 120.0).abs() < 1e-9 && (x.w - 720.0).abs() < 1e-9);
+    assert!((x.x - 120.0).abs() < 1e-9 && (x.width - 720.0).abs() < 1e-9);
     let lvl = resolve::level_style(&ctx, title, 0);
-    assert_eq!(lvl.run.size, Some(60.0)); // layout overrides the master's 44
+    assert_eq!(lvl.run.font_size, Some(60.0)); // layout overrides the master's 44
     assert_eq!(lvl.para.align, Some(text::Align::Center));
     assert_eq!(resolve::font_family(&ctx, &lvl.run), "Inter");
     let body = resolve::body(&ctx, title);
-    assert_eq!(body.anchor, Some(text::Anchor::Bottom));
+    assert_eq!(body.vertical_align, Some(text::VerticalAlign::Bottom));
 }
 
 #[test]
@@ -44,8 +44,8 @@ fn body_levels_from_master() {
     assert_eq!(body.ph_type(), Some(PhType::Obj));
     let l0 = resolve::level_style(&ctx, body, 0);
     let l1 = resolve::level_style(&ctx, body, 1);
-    assert_eq!(l0.run.size, Some(28.0));
-    assert_eq!(l1.run.size, Some(24.0));
+    assert_eq!(l0.run.font_size, Some(28.0));
+    assert_eq!(l1.run.font_size, Some(24.0));
     assert!(matches!(l0.para.bullet, Some(text::Bullet::Char { .. })));
 }
 
@@ -132,7 +132,7 @@ fn four_by_three_master_scales() {
     let m = &p.masters[0];
     let title = m.shapes.iter().find(|s| s.ph_type() == Some(PhType::Title)).unwrap();
     let x = title.xfrm.unwrap();
-    assert!(x.x + x.w <= 720.0 + 1e-6);
+    assert!(x.x + x.width <= 720.0 + 1e-6);
 }
 
 #[test]
@@ -144,12 +144,12 @@ fn hyperlinked_runs_take_the_theme_hyperlink_look() {
     let title = &s.shapes[0];
     let para = Paragraph::default();
     let link = Some(Hyperlink { action: Action::Url { url: "https://example.org".into() }, tooltip: String::new(), highlight_click: false });
-    let hlink = Some(Fill::solid(Color::theme(SchemeSlot::Hlink)));
+    let hlink = Some(Fill::solid(Color::theme(SchemeSlot::Hyperlink)));
     // The title's master style colours its text tx1; a link is hlink and underlined instead.
-    assert_eq!(resolve::run(&ctx, title, &para, &RunProps::default()).fill, Some(Fill::solid(Color::theme(SchemeSlot::Tx1))));
+    assert_eq!(resolve::run(&ctx, title, &para, &RunProps::default()).fill, Some(Fill::solid(Color::theme(SchemeSlot::Text1))));
     let r = resolve::run(&ctx, title, &para, &RunProps { link: link.clone(), ..Default::default() });
     assert_eq!((r.fill, r.underline), (hlink.clone(), Some(Underline::Single)));
-    assert_eq!(ctx.color(&Color::theme(SchemeSlot::Hlink), None), p.masters[0].theme.colors.rgba(SchemeSlot::Hlink));
+    assert_eq!(ctx.color(&Color::theme(SchemeSlot::Hyperlink), None), p.masters[0].theme.colors.rgba(SchemeSlot::Hyperlink));
     // A slide link looks the same.
     let slide = Some(Hyperlink { action: crate::text::slide_action(s.id), tooltip: String::new(), highlight_click: false });
     assert_eq!(resolve::run(&ctx, title, &para, &RunProps { link: slide, ..Default::default() }).fill, hlink);

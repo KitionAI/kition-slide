@@ -12,7 +12,7 @@ pub(super) fn segment(path: &BezPath, transform: Affine, width: f64, line: &Line
         || line.dash.as_ref().is_some_and(|dash| !dash.pattern().is_empty())
         || line.head.as_ref().is_some_and(|end| end.kind != kition_slide_model::style::LineEndKind::None)
         || line.tail.as_ref().is_some_and(|end| end.kind != kition_slide_model::style::LineEndKind::None)
-        || line.pen_align.is_some_and(|align| align != kition_slide_model::style::PenAlign::Ctr)
+        || line.pen_align.is_some_and(|align| align != kition_slide_model::style::PenAlign::Center)
     {
         return None;
     }
@@ -199,20 +199,20 @@ mod tests {
             Line {
                 head: Some(LineEnd {
                     kind: kition_slide_model::style::LineEndKind::Triangle,
-                    w: kition_slide_model::style::LineEndSize::Med,
-                    len: kition_slide_model::style::LineEndSize::Med,
+                    width: kition_slide_model::style::LineEndSize::Medium,
+                    length: kition_slide_model::style::LineEndSize::Medium,
                 }),
                 ..Default::default()
             },
             Line {
                 tail: Some(LineEnd {
                     kind: kition_slide_model::style::LineEndKind::Oval,
-                    w: kition_slide_model::style::LineEndSize::Med,
-                    len: kition_slide_model::style::LineEndSize::Med,
+                    width: kition_slide_model::style::LineEndSize::Medium,
+                    length: kition_slide_model::style::LineEndSize::Medium,
                 }),
                 ..Default::default()
             },
-            Line { pen_align: Some(kition_slide_model::style::PenAlign::In), ..Default::default() },
+            Line { pen_align: Some(kition_slide_model::style::PenAlign::Inside), ..Default::default() },
         ] {
             assert!(segment(&path, Affine::IDENTITY, 0.5, &line).is_none());
         }

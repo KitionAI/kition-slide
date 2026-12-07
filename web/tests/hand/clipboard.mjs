@@ -166,7 +166,7 @@ const both = [
   ['objects-inside', async (e) => {
     const chromium = e.which === 'chromium'
     await fresh(e)
-    await e.agent([{ command: 'shape.insert', params: { preset: 'rect', rect: [100, 100, 240, 120], text: 'Bold words' } }])
+    await e.agent([{ command: 'shape.insert', params: { preset: 'rect', frame: { x: 100, y: 100, width: 240, height: 120 }, text: 'Bold words' } }])
     const [shape] = await shapesOn(e)
     await e.agent([{ command: 'format.bold', params: { ids: [shape.id], on: true } }, { command: 'shape.fill', params: { ids: [shape.id], color: '#2E75B6' } }])
     // A press on the shape away from its words selects it.
@@ -252,7 +252,7 @@ const chromiumOnly = [
   // J8c: after a shape was copied here, text another app copied since is what Cmd+V pastes.
   ['newer-outside-text-wins', async (e) => {
     await fresh(e)
-    await e.agent([{ command: 'shape.insert', params: { preset: 'ellipse', rect: [100, 100, 200, 120] } }])
+    await e.agent([{ command: 'shape.insert', params: { preset: 'ellipse', frame: { x: 100, y: 100, width: 200, height: 120 } } }])
     await e.click(200, 160)
     assert.equal((await e.state()).selected, 1, 'the shape is selected')
     await press(e, 'ControlOrMeta+c', 500)

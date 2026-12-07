@@ -23,7 +23,7 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
     run(s, "text.set", json!({"id": sub, "text": "A short tour of the aurora — where it comes from, when to look, and how to photograph it"}))?;
     run(s, "slide.notes", json!({"text": "Welcome everyone. This slide file was made in Kition Slide."}))?;
     // Decorative bands on the title slide.
-    let b = run(s, "shape.insert", json!({"preset": "rect", "rect": [0, 470, 960, 70]}))?;
+    let b = run(s, "shape.insert", json!({"preset": "rect", "frame": {"x": 0, "y": 470, "width": 960, "height": 70}}))?;
     run(s, "shape.fill", json!({"id": last_id(&b), "gradient": {"stops": [[0, "accent1"], [0.5, "accent4"], [1, "accent2"]], "angle": 0}}))?;
     run(s, "shape.line", json!({"id": last_id(&b), "none": true}))?;
     run(s, "shape.rename", json!({"id": last_id(&b), "name": "Aurora Band"}))?;
@@ -57,28 +57,28 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
     let mut prev: Option<u64> = None;
     for (i, (label, color)) in steps.iter().enumerate() {
         let x = 60.0 + i as f64 * 220.0;
-        let v = run(s, "shape.insert", json!({"preset": if i == 3 { "star5" } else { "roundRect" }, "rect": [x, 210, 190, 120], "text": label}))?;
+        let v = run(s, "shape.insert", json!({"preset": if i == 3 { "star5" } else { "roundRect" }, "frame": {"x": x, "y": 210, "width": 190, "height": 120}, "text": label}))?;
         let id = last_id(&v);
         run(s, "shape.fill", json!({"id": id, "color": color}))?;
         run(s, "shape.line", json!({"id": id, "none": true}))?;
         run(s, "shape.effects", json!({"id": id, "shadow": "bottom"}))?;
         run(s, "edit.select", json!({"ids": [id]}))?;
-        run(s, "format.fontSize", json!({"size": 17}))?;
+        run(s, "format.fontSize", json!({"fontSize": 17}))?;
         run(s, "format.bold", json!({"on": true}))?;
         run(s, "animation.add", json!({"effect": "zoom", "class": "entrance", "start": if i == 0 { "onClick" } else { "afterPrevious" }}))?;
         if let Some(p) = prev {
             let _ = p;
-            let a = run(s, "shape.insert", json!({"preset": "rightArrow", "rect": [x - 36.0, 255, 32, 30]}))?;
+            let a = run(s, "shape.insert", json!({"preset": "rightArrow", "frame": {"x": x - 36.0, "y": 255, "width": 32, "height": 30}}))?;
             run(s, "shape.fill", json!({"id": last_id(&a), "color": "tx2"}))?;
             run(s, "shape.line", json!({"id": last_id(&a), "none": true}))?;
         }
         prev = Some(id);
     }
     let cap =
-        run(s, "textBox.insert", json!({"rect": [60, 380, 840, 60], "text": "Oxygen glows green and red; nitrogen adds blue and purple fringes."}))?;
+        run(s, "textBox.insert", json!({"frame": {"x": 60, "y": 380, "width": 840, "height": 60}, "text": "Oxygen glows green and red; nitrogen adds blue and purple fringes."}))?;
     run(s, "edit.select", json!({"ids": [last_id(&cap)]}))?;
     run(s, "format.alignCenter", json!({}))?;
-    run(s, "format.fontSize", json!({"size": 20}))?;
+    run(s, "format.fontSize", json!({"fontSize": 20}))?;
     run(s, "format.italic", json!({"on": true}))?;
     run(s, "transition.set", json!({"kind": "morph"}))?;
 
@@ -87,7 +87,7 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
     run(
         s,
         "chart.insert",
-        json!({"type": "column", "rect": [80, 140, 800, 360], "title": "Average clear, dark nights per month", "categories": ["Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"], "series": [{"name": "Tromsø", "values": [6, 8, 7, 6, 7, 9, 11]}, {"name": "Fairbanks", "values": [9, 10, 8, 9, 11, 12, 13]}, {"name": "Yellowknife", "values": [8, 11, 9, 10, 12, 13, 14]}]}),
+        json!({"kind": "column", "frame": {"x": 80, "y": 140, "width": 800, "height": 360}, "title": "Average clear, dark nights per month", "categories": ["Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"], "series": [{"name": "Tromsø", "values": [6, 8, 7, 6, 7, 9, 11]}, {"name": "Fairbanks", "values": [9, 10, 8, 9, 11, 12, 13]}, {"name": "Yellowknife", "values": [8, 11, 9, 10, 12, 13, 14]}]}),
     )?;
     run(s, "transition.set", json!({"kind": "fade"}))?;
 
@@ -96,7 +96,7 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
     run(
         s,
         "table.insert",
-        json!({"rows": 5, "cols": 3, "rect": [100, 150, 760, 260], "data": [["Setting", "Faint aurora", "Bright, active aurora"], ["Aperture", "f/1.4 – f/2.8", "f/2.8"], ["Shutter", "8 – 15 s", "1 – 4 s"], ["ISO", "1600 – 3200", "800 – 1600"], ["Focus", "Manual, on a bright star", "Manual, on a bright star"]]}),
+        json!({"rows": 5, "cols": 3, "frame": {"x": 100, "y": 150, "width": 760, "height": 260}, "data": [["Setting", "Faint aurora", "Bright, active aurora"], ["Aperture", "f/1.4 – f/2.8", "f/2.8"], ["Shutter", "8 – 15 s", "1 – 4 s"], ["ISO", "1600 – 3200", "800 – 1600"], ["Focus", "Manual, on a bright star", "Manual, on a bright star"]]}),
     )?;
     run(s, "transition.set", json!({"kind": "cover", "option": "l"}))?;
 
@@ -115,7 +115,7 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
 
     // Closing.
     run(s, "slide.new", json!({"layout": "title", "title": "Clear skies!", "body": "Made with Kition Slide — free and open source"}))?;
-    let moon = run(s, "shape.insert", json!({"preset": "moon", "rect": [820, 40, 80, 120]}))?;
+    let moon = run(s, "shape.insert", json!({"preset": "moon", "frame": {"x": 820, "y": 40, "width": 80, "height": 120}}))?;
     run(s, "shape.fill", json!({"id": last_id(&moon), "color": "accent6"}))?;
     run(s, "shape.line", json!({"id": last_id(&moon), "none": true}))?;
     run(s, "shape.effects", json!({"id": last_id(&moon), "glow": {"color": "accent6", "size": 10}}))?;

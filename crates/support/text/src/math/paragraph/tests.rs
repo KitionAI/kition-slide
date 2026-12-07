@@ -11,7 +11,7 @@ fn display(properties: &str) -> String {
 fn run(xml: String) -> Run {
     Run {
         text: "12".into(),
-        props: RunProps { font: Some("Inter".into()), size: Some(24.0), ..Default::default() },
+        props: RunProps { font_family: Some("Inter".into()), font_size: Some(24.0), ..Default::default() },
         kind: RunKind::Math(Box::new(kition_slide_model::text::Math { omml: xml, ..Default::default() })),
     }
 }
@@ -168,7 +168,7 @@ fn bullets_vertical_and_inline_formulas_keep_outer_alignment() {
     for (vert, bullet) in [
         (TextDirection::Horizontal, Bullet::Char { char: "*".into() }),
         (TextDirection::Vertical, Bullet::None),
-        (TextDirection::EaVertical, Bullet::None),
+        (TextDirection::EastAsianVertical, Bullet::None),
     ] {
         let left = laid(vec![aligned_run("left")], Align::Left, vert, bullet.clone());
         let right = laid(vec![aligned_run("right")], Align::Left, vert, bullet);

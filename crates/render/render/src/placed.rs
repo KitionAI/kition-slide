@@ -65,7 +65,7 @@ fn place(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, s: &Shape, parent: 
     }
     let m = parent * x.affine();
     if let Some(link) = &s.click {
-        out.links.push(PlacedLink { rect: m.transform_rect_bbox(Rect::new(0.0, 0.0, x.w, x.h)), link: link.clone() });
+        out.links.push(PlacedLink { rect: m.transform_rect_bbox(Rect::new(0.0, 0.0, x.width, x.height)), link: link.clone() });
     }
     match &s.kind {
         ShapeKind::Group { children, child } => {
@@ -85,7 +85,7 @@ fn place(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, s: &Shape, parent: 
         ShapeKind::Chart(_) | ShapeKind::Ink { .. } => {}
         _ => {
             let Some(body) = s.text.as_ref().filter(|b| !b.is_empty()) else { return };
-            let tr = crate::geom_geometry(resolve::geom(rctx, s), x.w, x.h).text_rect;
+            let tr = crate::geom_geometry(resolve::geom(rctx, s), x.width, x.height).text_rect;
             place_text(out, rctx, fields, s, body, tr, m);
         }
     }

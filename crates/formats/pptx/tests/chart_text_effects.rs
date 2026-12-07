@@ -23,7 +23,7 @@ fn shadow() -> Shadow {
         sy: 1.0,
         kx: 0.0,
         ky: 0.0,
-        align: Some(kition_slide_model::style::RectAlign::Tl),
+        align: Some(kition_slide_model::style::RectAlign::TopLeft),
         rotate_with_shape: false,
     }
 }

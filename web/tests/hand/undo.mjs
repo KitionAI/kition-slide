@@ -83,7 +83,7 @@ const list = [
     await press(e, 'Escape')
   }],
   ['nudge-undo', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [300, 200, 160, 100] }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 300, y: 200, width: 160, height: 100 } }])
     const x = async () => (await e.ask('shape.inspect', { id }))?.box?.x
     await e.click(380, 250)
     await e.until(async () => (await e.state()).selected === 1)

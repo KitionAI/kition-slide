@@ -12,8 +12,8 @@ use vello_cpu::RenderContext;
 fn line(with_ends: bool) -> Line {
     let end = || LineEnd {
         kind: kition_slide_model::style::LineEndKind::Diamond,
-        w: kition_slide_model::style::LineEndSize::Lg,
-        len: kition_slide_model::style::LineEndSize::Lg,
+        width: kition_slide_model::style::LineEndSize::Large,
+        length: kition_slide_model::style::LineEndSize::Large,
     };
     Line { head: with_ends.then(end), tail: with_ends.then(end), ..Line::solid(Color::from(Rgba::rgb(255, 0, 0)), 2.0) }
 }
@@ -160,8 +160,8 @@ fn thin_chart_filled_ends_keep_minimum_dimensions_under_transforms() {
         let mut line = line(true);
         for end in [&mut line.head, &mut line.tail].into_iter().flatten() {
             end.kind = kind;
-            end.w = LineEndSize::Med;
-            end.len = LineEndSize::Lg;
+            end.width = LineEndSize::Medium;
+            end.length = LineEndSize::Large;
         }
         for transform in transforms {
             line.width = Some(2.0);
@@ -204,15 +204,15 @@ fn axis_decorations_reverse_without_moving_or_rephasing_the_shaft() {
     decorated.dash = Some(kition_slide_model::style::Dash::Preset(kition_slide_model::style::DashPreset::parse("dash").unwrap_or_default()));
     decorated.tail = Some(LineEnd {
         kind: kition_slide_model::style::LineEndKind::Triangle,
-        w: kition_slide_model::style::LineEndSize::Med,
-        len: kition_slide_model::style::LineEndSize::Med,
+        width: kition_slide_model::style::LineEndSize::Medium,
+        length: kition_slide_model::style::LineEndSize::Medium,
     });
     let mut vertical = BezPath::new();
     vertical.move_to((32.0, 10.0));
     vertical.line_to((32.0, 54.0));
     let plain = render(std::slice::from_ref(&vertical), &Line { tail: None, ..decorated.clone() });
     for reversed in [false, true] {
-        let axis = Axis { line: Some(decorated.clone()), reversed, ..Default::default() };
+        let axis = Axis { stroke: Some(decorated.clone()), reversed, ..Default::default() };
         let oriented = super::axis_line(&axis, false).expect("axis line exists");
         let pixels = render(std::slice::from_ref(&vertical), &oriented);
         let (arrow_y, empty_y) = if reversed { (44, 19) } else { (19, 44) };

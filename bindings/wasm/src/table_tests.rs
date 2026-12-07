@@ -4,7 +4,7 @@ use kition_kit::tools::PointerButton;
 fn table() -> (SlideDocument, Value) {
     let mut doc = SlideDocument::create("Table.pptx", 960, 540).unwrap();
     doc.set_single(true);
-    let id = doc.execute("table.insert", json!({"rows": 3, "cols": 3, "rect": [100, 100, 450, 180]})).unwrap()["id"].clone();
+    let id = doc.execute("table.insert", json!({"rows": 3, "cols": 3, "frame": {"x": 100, "y": 100, "width": 450, "height": 180}})).unwrap()["id"].clone();
     (doc, id)
 }
 
@@ -41,8 +41,8 @@ fn table_pointer_shows_caret_and_selects_cells_without_moving_the_frame() {
     let inspected = doc.execute("file.inspect", json!({})).unwrap();
     assert_eq!(inspected["selection"]["text"]["cell"], json!([0, 0]));
     let shape = doc.execute("shape.inspect", json!({"id": id})).unwrap();
-    assert_eq!(shape["box"]["x"], 100.0);
-    assert_eq!(shape["box"]["y"], 100.0);
+    assert_eq!(shape["shape"]["frame"]["x"], 100.0);
+    assert_eq!(shape["shape"]["frame"]["y"], 100.0);
 }
 
 #[test]
@@ -52,7 +52,7 @@ fn table_edits_survive_pptx_reopen_and_remain_editable() {
     doc.execute("table.selectCells", json!({"from": [0, 0], "to": [0, 1]})).unwrap();
     doc.execute("table.merge", json!({})).unwrap();
     doc.execute("table.cellFill", json!({"color": "#5645d4"})).unwrap();
-    doc.execute("table.cellFormat", json!({"anchor": "center", "margins": [8, 8, 4, 4], "border": "all", "width": 2})).unwrap();
+    doc.execute("table.cellFormat", json!({"verticalAlign": "center", "margins": {"left": 8, "right": 8, "top": 4, "bottom": 4}, "border": "all", "width": 2})).unwrap();
     doc.execute("table.insertColumnRight", json!({"col": 0})).unwrap();
     doc.execute("edit.undo", json!({})).unwrap();
     assert_eq!(doc.execute("table.state", json!({})).unwrap()["cols"], 3);

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::style::{Fill, Line};
-use crate::text::{Anchor, TextBody};
+use crate::text::{VerticalAlign, TextBody};
 
 mod border;
 mod edit;
@@ -29,7 +29,7 @@ pub struct Cell {
     #[serde(with = "sides::margins", skip_serializing_if = "Option::is_none")]
     pub margins: Option<[f64; 4]>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub anchor: Option<Anchor>,
+    pub vertical_align: Option<VerticalAlign>,
     pub grid_span: u32,
     pub row_span: u32,
     /// Covered by a merge to the left / above.

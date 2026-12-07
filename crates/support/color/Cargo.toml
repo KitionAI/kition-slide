@@ -10,5 +10,6 @@ description = "Kition Slide colour maths: RGB/HSL and the DrawingML colour trans
 workspace = true
 
 [dependencies]
+kition-kdm = { workspace = true }
 kition-office-core = { workspace = true }
 serde = { workspace = true }

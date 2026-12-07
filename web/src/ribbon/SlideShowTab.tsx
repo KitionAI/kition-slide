@@ -35,7 +35,7 @@ export function SlideShowTab() {
     </RibbonGroup>
     <RibbonGroup label={t('group.show')} icon={MonitorPlay}><RibbonStack>
       <Checkbox label={t('useTimings')} checked={timings} onChange={(checked) => { setTimings(checked); void run('show.setup', { useTimings: checked }) }} />
-      <Checkbox label={t('playNarrations')} checked={narrations} onChange={(checked) => { setNarrations(checked); void run('show.setup', { noNarration: !checked }) }} />
+      <Checkbox label={t('playNarrations')} checked={narrations} onChange={(checked) => { setNarrations(checked); void run('show.setup', { withoutNarration: !checked }) }} />
       <Checkbox label={t('mediaControls')} checked={mediaControls} onChange={setMediaControls} />
     </RibbonStack></RibbonGroup>
     </>

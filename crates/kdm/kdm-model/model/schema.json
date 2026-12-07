@@ -28,8 +28,8 @@
             "fontFaces": {
               "items": {
                 "members": {
-                  "slot": { "kind": "string", "description": "Where the file named the typeface: `latin`, `ea`, `cs`, `sym` or `buFont`." },
-                  "typeface": { "kind": "string" },
+                  "slot": { "kind": "string", "description": "Where the file named the font: `latin`, `eastAsian`, `complexScript`, `symbol` or `bullet`." },
+                  "fontFamily": { "kind": "string" },
                   "panose": { "kind": "string", "optional": true },
                   "charset": { "kind": "string", "optional": true },
                   "pitchFamily": { "kind": "string", "optional": true }
@@ -55,7 +55,7 @@
           "kind": "json",
           "optional": true,
           "members": {
-            "showType": { "values": ["speaker", "browsed", "kiosk"], "description": "How the show is presented." },
+            "kind": { "values": ["speaker", "browsed", "kiosk"], "description": "How the show is presented." },
             "loopUntilEsc": { "kind": "boolean" },
             "withoutNarration": { "kind": "boolean" },
             "withoutAnimation": { "kind": "boolean" },
@@ -66,8 +66,8 @@
               "optional": true
             },
             "customShow": { "kind": "string", "description": "The custom show shown, by name.", "optional": true },
-            "penColor": { "type": "office.Color" },
-            "laserColor": { "type": "office.Color" },
+            "penColor": { "type": "kdm.Color" },
+            "laserColor": { "type": "kdm.Color" },
             "showMediaControls": { "kind": "boolean" }
           }
         },
@@ -291,15 +291,11 @@
           "members": {
             "kind": { "kind": "string", "description": "The effect: `none`, `fade`, `push`, `wipe`, `morph`, …." },
             "option": { "kind": "string", "description": "The effect's option, such as a direction (`l`, `r`, `u`, `d`)." },
-            "durationMs": { "kind": "integer", "unit": "ms", "minimum": 0, "maximum": 4294967295, "multipleOf": 1 },
+            "duration": { "kind": "integer", "unit": "ms", "minimum": 0, "maximum": 4294967295, "multipleOf": 1 },
             "advanceOnClick": { "kind": "boolean" },
-            "advanceAfterMs": { "kind": "integer", "unit": "ms", "description": "Advances after this time.", "optional": true },
+            "advanceAfter": { "kind": "integer", "unit": "ms", "description": "Advances after this time.", "optional": true },
             "sound": { "type": "ObjectRef", "description": "The `Media` object of the sound, by its object id.", "optional": true },
-            "raw": {
-              "kind": "string",
-              "description": "Transition XML Kition does not model as read from a .pptx, written back unchanged.",
-              "optional": true
-            }
+            "raw": { "kind": "string", "description": "Transition XML Kition does not model as read from a .pptx, written back unchanged.", "optional": true }
           }
         },
         "rawExt": { "kind": "string", "optional": true, "readOnly": true },
@@ -322,64 +318,91 @@
           "sample": false
         },
         "name": { "kind": "string" },
-        "xfrm": {
+        "frame": {
           "kind": "json",
           "optional": true,
           "members": {
             "x": { "minimum": -2147483647, "maximum": 2147483647, "kind": "number", "unit": "pt", "default": 0 },
             "y": { "minimum": -2147483647, "maximum": 2147483647, "kind": "number", "unit": "pt", "default": 0 },
-            "w": { "minimum": 0, "maximum": 2147483647, "kind": "number", "unit": "pt", "default": 0 },
-            "h": { "minimum": 0, "maximum": 2147483647, "kind": "number", "unit": "pt", "default": 0 }
+            "width": { "minimum": 0, "maximum": 2147483647, "kind": "number", "unit": "pt", "default": 0 },
+            "height": { "minimum": 0, "maximum": 2147483647, "kind": "number", "unit": "pt", "default": 0 }
           },
           "type": "office.Xfrm"
         },
-        "look": {
+        "geometry": { "kind": "json", "type": "office.Geom", "description": "Its outline." },
+        "ph": { "kind": "json", "type": "Placeholder", "optional": true },
+        "fill": { "kind": "json", "type": "office.Fill", "description": "Left out: inherited.", "optional": true },
+        "stroke": { "kind": "json", "type": "office.Line", "description": "Left out: inherited.", "optional": true },
+        "effects": { "kind": "json", "type": "office.Effects", "description": "Left out: inherited.", "optional": true },
+        "style": { "kind": "json", "type": "office.ShapeStyle", "optional": true },
+        "hidden": { "kind": "json", "valueKind": "boolean", "default": false, "optional": true },
+        "locked": { "kind": "json", "valueKind": "boolean", "default": false, "optional": true },
+        "textBox": {
+          "kind": "json",
+          "valueKind": "boolean",
+          "description": "Read as a text box though it is not a plain shape.",
+          "default": false,
+          "optional": true
+        },
+        "descr": { "kind": "json", "valueKind": "string", "description": "Its alternative text.", "default": "", "optional": true },
+        "title": { "kind": "json", "valueKind": "string", "description": "Its alternative text's title.", "default": "", "optional": true },
+        "decorative": {
+          "kind": "json",
+          "valueKind": "boolean",
+          "description": "Decorative: it needs no alternative text.",
+          "default": false,
+          "optional": true
+        },
+        "click": { "kind": "json", "type": "office.Hyperlink", "description": "What a click on the shape does in a slide show.", "optional": true },
+        "hover": { "kind": "json", "type": "office.Hyperlink", "description": "What hovering over the shape does in a slide show.", "optional": true },
+        "tags": { "kind": "json", "type": "Tags", "optional": true },
+        "rawExt": {
+          "kind": "json",
+          "valueKind": "string",
+          "description": "The shape's extension XML as read from a .pptx, written back unchanged.",
+          "optional": true
+        },
+        "diagram": { "kind": "json", "type": "SmartGraphic", "optional": true },
+        "prompts": {
+          "kind": "json",
+          "members": { "*": { "kind": "string" } },
+          "description": "A smart graphic node's prompt texts, by paragraph index (`\"0\"`), shown in its empty paragraphs.",
+          "optional": true
+        },
+        "picture": { "kind": "json", "type": "office.Picture", "description": "A picture's fill.", "optional": true },
+        "child": { "kind": "json", "type": "office.Xfrm", "description": "A group's child space.", "optional": true },
+        "start": { "kind": "json", "type": "Connection", "description": "Where a connector starts.", "optional": true },
+        "end": { "kind": "json", "type": "Connection", "description": "Where a connector ends.", "optional": true },
+        "clip": { "kind": "json", "type": "MediaClip", "optional": true },
+        "xml": { "kind": "json", "valueKind": "string", "description": "An object Kition does not model, its XML as read.", "optional": true },
+        "preview": {
+          "kind": "json",
+          "type": "ObjectRef",
+          "description": "The `Media` object of an opaque object's preview picture, by its object id.",
+          "optional": true
+        },
+        "previewAdjust": { "kind": "json", "type": "office.PictureAdjust", "description": "Corrections of the preview picture.", "optional": true },
+        "label": { "kind": "json", "valueKind": "string", "description": "What an opaque object is, as the editor names it.", "optional": true },
+        "rels": {
+          "kind": "json",
+          "items": { "type": "office.Picture.KeptRel" },
+          "description": "The relationships an opaque object's XML names.",
+          "optional": true
+        },
+        "inkStrokes": {
           "kind": "map",
+          "optional": true,
           "entries": {
-            "geom": { "type": "office.Geom", "description": "Its outline." },
-            "ph": { "type": "Placeholder", "optional": true },
-            "fill": { "type": "office.Fill", "description": "Left out: inherited.", "optional": true },
-            "line": { "type": "office.Line", "description": "Left out: inherited.", "optional": true },
-            "effects": { "type": "office.Effects", "description": "Left out: inherited.", "optional": true },
-            "style": { "type": "office.ShapeStyle", "optional": true },
-            "hidden": { "kind": "boolean", "default": false },
-            "locked": { "kind": "boolean", "default": false },
-            "textBox": { "kind": "boolean", "description": "Read as a text box though it is not a plain shape.", "default": false },
-            "descr": { "kind": "string", "description": "Its alternative text.", "default": "" },
-            "title": { "kind": "string", "description": "Its alternative text's title.", "default": "" },
-            "decorative": { "kind": "boolean", "description": "Decorative: it needs no alternative text.", "default": false },
-            "click": { "type": "office.Hyperlink", "description": "What a click on the shape does in a slide show.", "optional": true },
-            "hover": { "type": "office.Hyperlink", "description": "What hovering over the shape does in a slide show.", "optional": true },
-            "tags": { "type": "Tags", "optional": true },
-            "rawExt": { "kind": "string", "description": "The shape's extension XML as read from a .pptx, written back unchanged.", "optional": true },
-            "diagram": { "type": "SmartGraphic", "optional": true },
-            "prompts": {
-              "members": { "*": { "kind": "string" } },
-              "description": "A smart graphic node's prompt texts, by paragraph index (`\"0\"`), shown in its empty paragraphs.",
-              "optional": true
-            },
-            "picture": { "type": "office.Picture", "description": "A picture's fill.", "optional": true },
-            "child": { "type": "office.Xfrm", "description": "A group's child space.", "optional": true },
-            "start": { "type": "Connection", "description": "Where a connector starts.", "optional": true },
-            "end": { "type": "Connection", "description": "Where a connector ends.", "optional": true },
-            "clip": { "type": "MediaClip", "optional": true },
-            "xml": { "kind": "string", "description": "An object Kition does not model, its XML as read.", "optional": true },
-            "preview": { "type": "ObjectRef", "description": "The `Media` object of an opaque object's preview picture, by its object id.", "optional": true },
-            "previewAdjust": { "type": "office.PictureAdjust", "description": "Corrections of the preview picture.", "optional": true },
-            "label": { "kind": "string", "description": "What an opaque object is, as the editor names it.", "optional": true },
-            "rels": { "items": { "type": "office.Picture.KeptRel" }, "description": "The relationships an opaque object's XML names.", "optional": true }
-          },
-          "prefixes": {
-            "stroke:": {
+            "*": {
               "members": {
                 "n": { "kind": "number", "description": "Its place in the order the strokes were drawn, given once and never renumbered." },
                 "stroke": { "type": "office.InkStroke" }
               },
-              "description": "An ink layer's stroke, keyed `stroke:<digest>:<n>` (16 hexadecimal digits of its content's digest, then the number of the copy), so strokes two people draw on one slide both stay."
+              "description": "An ink layer's stroke, keyed `<digest>:<n>` (16 hexadecimal digits of its content's digest, then the number of the copy), so strokes two people draw on one slide both stay."
             }
           }
         },
-        "body": { "kind": "ref", "of": "TextBody", "optional": true, "owns": true },
+        "text": { "kind": "ref", "of": "TextBody", "optional": true, "owns": true },
         "children": { "kind": "list", "of": "Shape" },
         "table": { "kind": "ref", "of": "Table", "optional": true, "owns": true },
         "media": { "kind": "ref", "of": "Media", "optional": true },
@@ -440,11 +463,11 @@
         "text": {
           "kind": "text",
           "marks": {
-            "font": { "expand": "after", "kind": "string" },
-            "fontEa": { "expand": "after", "kind": "string" },
-            "fontCs": { "expand": "after", "kind": "string" },
-            "fontSym": { "expand": "after", "kind": "string" },
-            "size": { "expand": "after", "unit": "pt" },
+            "fontFamily": { "expand": "after", "kind": "string" },
+            "fontFamilyEastAsian": { "expand": "after", "kind": "string" },
+            "fontFamilyComplexScript": { "expand": "after", "kind": "string" },
+            "fontFamilySymbol": { "expand": "after", "kind": "string" },
+            "fontSize": { "expand": "after", "unit": "pt" },
             "bold": { "expand": "after", "kind": "boolean" },
             "italic": { "expand": "after", "kind": "boolean" },
             "underline": { "expand": "after", "kind": "boolean" },
@@ -452,33 +475,33 @@
               "expand": "after",
               "values": [
                 "words",
-                "dbl",
-                "heavy",
+                "double",
+                "thick",
                 "dotted",
-                "dottedHeavy",
-                "dash",
-                "dashHeavy",
-                "dashLong",
-                "dashLongHeavy",
+                "dottedThick",
+                "dashed",
+                "dashedThick",
+                "longDashed",
+                "longDashedThick",
                 "dotDash",
-                "dotDashHeavy",
+                "dotDashThick",
                 "dotDotDash",
-                "dotDotDashHeavy",
+                "dotDotDashThick",
                 "wavy",
-                "wavyHeavy",
-                "wavyDbl"
+                "wavyThick",
+                "wavyDouble"
               ]
             },
-            "underlineColor": { "expand": "after", "type": "office.Color" },
-            "strike": { "expand": "after", "values": ["none", "single", "double"] },
+            "underlineColor": { "expand": "after", "type": "kdm.Color" },
+            "strikethrough": { "expand": "after", "values": ["none", "single", "double"] },
             "baseline": { "expand": "after", "unit": "ratio" },
             "caps": { "expand": "after", "values": ["none", "small", "all"] },
             "spacing": { "expand": "after", "unit": "pt" },
             "kern": { "expand": "after", "unit": "pt" },
-            "color": { "expand": "after", "type": "office.Color" },
+            "color": { "expand": "after", "type": "kdm.Color" },
             "fill": { "expand": "after", "type": "office.Fill" },
-            "outline": { "expand": "after", "type": "office.Line" },
-            "highlight": { "expand": "after", "type": "office.Color" },
+            "stroke": { "expand": "after", "type": "office.Line" },
+            "highlight": { "expand": "after", "type": "kdm.Color" },
             "link": { "expand": "none", "type": "office.Hyperlink" },
             "lang": { "expand": "after", "kind": "string" },
             "altLang": { "expand": "after", "kind": "string" },
@@ -532,7 +555,7 @@
           "entries": {
             "*": {
               "members": {
-                "body": { "kind": "string", "description": "The cell's `TextBody`, by its object id.", "optional": true },
+                "text": { "kind": "string", "description": "The cell's `TextBody`, by its object id.", "optional": true },
                 "fill": { "type": "office.Fill", "optional": true },
                 "borders": {
                   "members": {
@@ -556,12 +579,15 @@
                   "description": "The margins inside the cell; left out: 7.2 left and right, 3.6 top and bottom.",
                   "optional": true
                 },
-                "anchor": { "values": ["top", "middle", "bottom", "justified", "distributed"], "optional": true },
+                "verticalAlign": { "values": ["top", "center", "bottom", "justified", "distributed"], "optional": true },
                 "gridSpan": { "kind": "integer", "description": "The columns the cell spans." },
                 "rowSpan": { "kind": "integer", "description": "The rows the cell spans." },
                 "hMerge": { "kind": "boolean", "description": "Covered by a merged cell to its left." },
                 "vMerge": { "kind": "boolean", "description": "Covered by a merged cell above it." },
-                "vertical": { "values": ["horizontal", "vertical", "vertical270", "stacked", "stackedRtl", "eaVertical", "mongolianVertical"], "optional": true }
+                "vertical": {
+                  "values": ["horizontal", "vertical", "vertical270", "stacked", "stackedRtl", "eastAsianVertical", "mongolianVertical"],
+                  "optional": true
+                }
               },
               "description": "A cell, keyed `<row object id>:<column object id>`."
             }
@@ -597,8 +623,8 @@
             "effect": { "kind": "string", "description": "The effect (`fade`, `fly`, `zoom`, `spin`, `pulse`, …)." },
             "option": { "kind": "string", "description": "The effect's option, such as a direction." },
             "start": { "values": ["onClick", "withPrevious", "afterPrevious"] },
-            "durationMs": { "unit": "ms", "minimum": 0, "maximum": 4294967295, "multipleOf": 1, "kind": "integer" },
-            "delayMs": { "unit": "ms", "minimum": 0, "maximum": 4294967295, "multipleOf": 1, "kind": "integer" },
+            "duration": { "unit": "ms", "minimum": 0, "maximum": 4294967295, "multipleOf": 1, "kind": "integer" },
+            "delay": { "unit": "ms", "minimum": 0, "maximum": 4294967295, "multipleOf": 1, "kind": "integer" },
             "repeat": {
               "kind": "integer",
               "description": "How many times it plays (0 or 1: once; 4294967295: until the next click).",
@@ -612,7 +638,7 @@
             "path": { "kind": "string", "description": "A motion path, in fractions of the slide (`M 0 0 L 0.25 0 E`).", "optional": true },
             "trigger": { "kind": "string", "description": "The shape a click on which starts it, by its object id.", "optional": true },
             "amount": { "kind": "number", "description": "An emphasis amount: degrees of a spin, a scale (1.5), a transparency.", "optional": true },
-            "color": { "type": "office.Color", "description": "An emphasis colour.", "optional": true },
+            "color": { "type": "kdm.Color", "description": "An emphasis colour.", "optional": true },
             "presetId": { "kind": "integer", "optional": true },
             "presetSubtype": { "kind": "integer", "optional": true },
             "after": { "kind": "string", "description": "What happens after the animation.", "optional": true },
@@ -709,7 +735,7 @@
         "ref": {
           "members": {
             "idx": { "kind": "integer", "description": "The theme background style, 1001 to 1003." },
-            "color": { "type": "office.Color", "description": "The colour the style is drawn with." }
+            "color": { "type": "kdm.Color", "description": "The colour the style is drawn with." }
           }
         }
       }
@@ -719,10 +745,10 @@
         "kind": {
           "values": [
             "title",
-            "ctrTitle",
-            "subTitle",
+            "centerTitle",
+            "subtitle",
             "body",
-            "obj",
+            "object",
             "chart",
             "table",
             "clipArt",
@@ -731,7 +757,7 @@
             "picture",
             "date",
             "footer",
-            "slideNum",
+            "slideNumber",
             "header",
             "slideImage"
           ],
@@ -756,10 +782,10 @@
         "media": { "type": "ObjectRef", "description": "The `Media` object of the clip, by its object id." },
         "video": { "kind": "boolean", "description": "A video (else a sound)." },
         "poster": { "type": "ObjectRef", "description": "The `Media` object of the poster frame picture, by its object id.", "optional": true },
-        "trimStartMs": { "kind": "integer", "unit": "ms" },
-        "trimEndMs": { "kind": "integer", "unit": "ms" },
-        "fadeInMs": { "kind": "integer", "unit": "ms" },
-        "fadeOutMs": { "kind": "integer", "unit": "ms" },
+        "trimStart": { "kind": "integer", "unit": "ms" },
+        "trimEnd": { "kind": "integer", "unit": "ms" },
+        "fadeIn": { "kind": "integer", "unit": "ms" },
+        "fadeOut": { "kind": "integer", "unit": "ms" },
         "volume": { "kind": "number", "unit": "ratio", "description": "0 to 1." },
         "autoplay": { "kind": "boolean" },
         "loopPlay": { "kind": "boolean", "description": "Plays again until stopped." },
@@ -768,13 +794,13 @@
         "hideWhileNotPlaying": { "kind": "boolean" },
         "fullScreen": { "kind": "boolean" },
         "bookmarks": {
-          "items": { "members": { "name": { "kind": "string" }, "timeMs": { "kind": "integer", "description": "From the clip's start, in milliseconds." } } },
+          "items": { "members": { "name": { "kind": "string" }, "time": { "kind": "integer", "description": "From the clip's start.", "unit": "ms" } } },
           "description": "Named points in the clip.",
           "optional": true
         },
-        "durationMs": { "kind": "integer", "description": "The clip's length as probed; 0: not known.", "unit": "ms" },
-        "width": { "kind": "integer", "description": "The video's width in pixels as probed; 0: not known.", "unit": "px" },
-        "height": { "kind": "integer", "description": "The video's height in pixels as probed; 0: not known.", "unit": "px" }
+        "duration": { "kind": "integer", "description": "The clip's length as probed; 0: not known.", "unit": "ms" },
+        "pixelWidth": { "kind": "integer", "description": "The video's width in pixels as probed; 0: not known.", "unit": "px" },
+        "pixelHeight": { "kind": "integer", "description": "The video's height in pixels as probed; 0: not known.", "unit": "px" }
       },
       "description": "An audio or video clip."
     },
@@ -796,12 +822,12 @@
         "id": { "kind": "integer", "description": "Its id in the master." },
         "identity": { "kind": "string", "description": "Its persistent id.", "optional": true },
         "name": { "kind": "string" },
-        "xfrm": { "type": "office.Xfrm", "description": "Left out: a placeholder takes its frame from the master.", "optional": true },
+        "frame": { "type": "office.Xfrm", "description": "Left out: a placeholder takes its frame from the master.", "optional": true },
         "kind": { "values": ["shape", "textBox", "picture", "group", "connector", "table", "chart", "media", "ink", "opaque"] },
-        "geom": { "type": "office.Geom", "description": "Its outline." },
+        "geometry": { "type": "office.Geom", "description": "Its outline." },
         "ph": { "type": "Placeholder", "optional": true },
         "fill": { "type": "office.Fill", "description": "Left out: inherited.", "optional": true },
-        "line": { "type": "office.Line", "description": "Left out: inherited.", "optional": true },
+        "stroke": { "type": "office.Line", "description": "Left out: inherited.", "optional": true },
         "effects": { "type": "office.Effects", "description": "Left out: inherited.", "optional": true },
         "style": { "type": "office.ShapeStyle", "optional": true },
         "hidden": { "kind": "boolean", "default": false },
@@ -870,13 +896,13 @@
                           "description": "The margins inside the cell; left out: 7.2 left and right, 3.6 top and bottom.",
                           "optional": true
                         },
-                        "anchor": { "values": ["top", "middle", "bottom", "justified", "distributed"], "optional": true },
+                        "verticalAlign": { "values": ["top", "center", "bottom", "justified", "distributed"], "optional": true },
                         "gridSpan": { "kind": "integer", "description": "The columns the cell spans." },
                         "rowSpan": { "kind": "integer", "description": "The rows the cell spans." },
                         "hMerge": { "kind": "boolean", "description": "Covered by a merged cell to its left." },
                         "vMerge": { "kind": "boolean", "description": "Covered by a merged cell above it." },
                         "vertical": {
-                          "values": ["horizontal", "vertical", "vertical270", "stacked", "stackedRtl", "eaVertical", "mongolianVertical"],
+                          "values": ["horizontal", "vertical", "vertical270", "stacked", "stackedRtl", "eastAsianVertical", "mongolianVertical"],
                           "optional": true
                         }
                       }

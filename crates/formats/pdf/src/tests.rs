@@ -77,10 +77,10 @@ fn east_asian_vertical_text_layer_uses_each_upright_glyph_origin() {
     let shape = &mut slide.shapes[0];
     shape.text = Some(TextBody::plain(&text));
     let body = shape.text.as_mut().unwrap();
-    body.direction = Some(TextDirection::EaVertical);
+    body.direction = Some(TextDirection::EastAsianVertical);
     body.autofit = Some(Autofit::None);
     body.paragraphs[0].props.bullet = Some(Bullet::None);
-    body.paragraphs[0].runs[0].props.font_ea = Some(kition_slide_fonts::CJK_FALLBACK_FAMILY.into());
+    body.paragraphs[0].runs[0].props.font_family_east_asian = Some(kition_slide_fonts::CJK_FALLBACK_FAMILY.into());
     let placed = kition_slide_render::place_slide(&p, 0);
     let pt = placed.texts.first().unwrap();
     let glyphs: Vec<_> = pt.layout.runs.iter().filter(|r| r.upright).flat_map(|r| &r.glyphs).collect();

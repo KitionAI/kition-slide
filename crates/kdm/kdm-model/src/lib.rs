@@ -18,10 +18,11 @@
 //!   either by another writer meanwhile stays in place; each paragraph's field is written from
 //!   what it held when last read or written, so every replica reads the same runs. A shape's
 //!   `kind` (what it is, in `KitDrawing`'s words: `shape`, `textBox`, `picture`, `group`,
-//!   `connector`, `table`, `chart`, `media`, `ink`, `opaque`), `xfrm` and `name` are their own
-//!   registers; every other member of the shape, and each value its kind comes with (a picture's
-//!   `picture`, a group's `child`, a connector's `start` and `end`), is an entry of its `look` map
-//!   (`src/look.rs`), except group children
+//!   `connector`, `table`, `chart`, `media`, `ink`, `opaque`), `frame` and `name` are their own
+//!   registers; every other member of the shape (`geometry`, `fill`, `stroke`, `effects`…), and each
+//!   value its kind comes with (a picture's `picture`, a group's `child`, a connector's `start` and
+//!   `end`), is a field of its own named as the member is (`src/look.rs`); its text is the
+//!   `TextBody` its `text` names; an ink layer's strokes are entries of its `inkStrokes` map; except group children
 //!   (`children` list), a table's grid (a `Table` object: `cols`/`rows` lists, and a `cells` map
 //!   keyed `"<rowObjectId>:<colObjectId>"`, so a row or column insert adds one object and never
 //!   shifts other cells), a chart (a `Chart` object: one `parts` map entry per member,

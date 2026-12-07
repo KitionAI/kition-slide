@@ -13,7 +13,7 @@ fn fixture(fill: Fill, math: bool) -> (SlideFile, Shape) {
     body.autofit = Some(Autofit::None);
     body.paragraphs[0].props.bullet = Some(Bullet::None);
     let run = &mut body.paragraphs[0].runs[0];
-    run.props = RunProps { font: Some("Inter".into()), size: Some(24.0), fill: Some(fill), ..Default::default() };
+    run.props = RunProps { font_family: Some("Inter".into()), font_size: Some(24.0), fill: Some(fill), ..Default::default() };
     if math {
         run.kind = RunKind::Math(Box::new(kition_slide_model::text::Math { omml: r#"<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:rPr><m:sty m:val="p"/></m:rPr><m:t>AB</m:t></m:r></m:oMath>"#.into(), ..Default::default() }));
     }

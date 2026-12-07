@@ -15,7 +15,7 @@ fn visible_fill(e: &Env, fill: Option<&Fill>, fallback: Rgba) -> bool {
         Some(Fill::Solid(color)) => e.pal.col(color).a > 0,
         Some(Fill::Gradient(g)) => g.stops.iter().any(|s| e.pal.col(&s.color).a > 0),
         Some(Fill::Pattern(p)) => e.pal.col(&p.fg).a > 0 || e.pal.col(&p.bg).a > 0,
-        Some(Fill::Picture(p)) => p.adjust.alpha > 0.0,
+        Some(Fill::Picture(p)) => p.adjust.opacity > 0.0,
     }
 }
 
@@ -52,7 +52,7 @@ pub(super) fn shadow(ctx: &mut RenderContext, e: &Env, s: &Series, col: Rgba, sy
         * Affine::translate(-anchor);
     let transform = e.m * Affine::translate(offset) * local;
     let scale = crate::scale_of(e.m);
-    let width = s.marker_line.as_ref().and_then(|line| line.width).unwrap_or(0.75);
+    let width = s.marker_stroke.as_ref().and_then(|line| line.width).unwrap_or(0.75);
     let extent = if width.is_finite() { width.max(0.0) / 2.0 } else { 0.0 };
     let device_bounds = transform.transform_rect_bbox(bounds.inflate(extent, extent)).inflate(effect.blur * scale * 2.0, effect.blur * scale * 2.0);
     // Preserve the chart shadow guard against filtered layers outside vello's tile range.
@@ -93,7 +93,7 @@ pub(super) fn below(ctx: &mut RenderContext, e: &Env, s: &Series, col: Rgba, sym
     let outline_only = if !stroked && visible_fill(e, s.marker_fill.as_ref(), col) {
         None
     } else {
-        let line = s.marker_line.as_ref();
+        let line = s.marker_stroke.as_ref();
         let width = line.and_then(|l| l.width).unwrap_or(0.75);
         if !width.is_finite() || width <= 0.0 || !visible_fill(e, line.and_then(|l| l.fill.as_ref()), col) {
             return;

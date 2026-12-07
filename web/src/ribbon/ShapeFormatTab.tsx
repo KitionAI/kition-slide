@@ -78,9 +78,9 @@ export function parseAngle(text: string): number | null {
   return Number.isFinite(value) ? (((value % 360) + 360) % 360) : null
 }
 
-type Box = { x: number; y: number; w: number; h: number; rot?: number }
+type Box = { x: number; y: number; width: number; height: number; rotation?: number }
 
-/** The selected objects' boxes (slide points), read again after every change. */
+/** The selected objects' frames (slide points), read again after every change. */
 function useSelectedBoxes() {
   const { query, facts, session } = useSlides()
   const ids = facts.selection?.shapes ?? []
@@ -90,8 +90,8 @@ function useSelectedBoxes() {
   useEffect(() => {
     let stale = false
     const list = key ? key.split(',').map(Number) : []
-    void Promise.all(list.map((id) => query<{ box?: Box }>('shape.inspect', { id }))).then((answers) => {
-      if (!stale) setBoxes(answers.map((answer) => answer?.box).filter((box): box is Box => box != null))
+    void Promise.all(list.map((id) => query<{ shape?: { frame?: Box } }>('shape.inspect', { id }))).then((answers) => {
+      if (!stale) setBoxes(answers.map((answer) => answer?.shape?.frame).filter((box): box is Box => box != null))
     })
     return () => {
       stale = true
@@ -118,13 +118,13 @@ function SizeGroup({ lockByDefault }: { lockByDefault: boolean }) {
     <RibbonGroup label={t('group.size')} icon={RulerIcon}>
       <RibbonStack>
         <RibbonItem>
-          <RibbonNumber icon={MoveVerticalIcon} label={t('size.height')} {...shared(boxes, (box) => box.h)} min={0.01} max={15840} step={0.1 * CM} precision={4} format={cm} parse={parseLength} width={SIZE_WIDTH} disabled={!resizable} onCommit={(h) => void run('shape.resize', { h, lockAspect: lock })} testId="slides-size-height" />
+          <RibbonNumber icon={MoveVerticalIcon} label={t('size.height')} {...shared(boxes, (box) => box.height)} min={0.01} max={15840} step={0.1 * CM} precision={4} format={cm} parse={parseLength} width={SIZE_WIDTH} disabled={!resizable} onCommit={(height) => void run('shape.resize', { height, lockAspect: lock })} testId="slides-size-height" />
         </RibbonItem>
         <RibbonItem>
-          <RibbonNumber icon={MoveHorizontalIcon} label={t('size.width')} {...shared(boxes, (box) => box.w)} min={0.01} max={15840} step={0.1 * CM} precision={4} format={cm} parse={parseLength} width={SIZE_WIDTH} disabled={!resizable} onCommit={(w) => void run('shape.resize', { w, lockAspect: lock })} testId="slides-size-width" />
+          <RibbonNumber icon={MoveHorizontalIcon} label={t('size.width')} {...shared(boxes, (box) => box.width)} min={0.01} max={15840} step={0.1 * CM} precision={4} format={cm} parse={parseLength} width={SIZE_WIDTH} disabled={!resizable} onCommit={(width) => void run('shape.resize', { width, lockAspect: lock })} testId="slides-size-width" />
         </RibbonItem>
         <RibbonItem>
-          <RibbonNumber icon={RotateCwIcon} label={t('size.rotation')} {...shared(boxes, (box) => box.rot ?? 0)} min={-360} max={720} step={1} precision={4} format={(deg) => `${Math.round(deg * 10) / 10}°`} parse={parseAngle} width={SIZE_WIDTH} disabled={!resizable} onCommit={(deg) => void run('shape.rotate', { deg: ((deg % 360) + 360) % 360 })} testId="slides-size-rotation" />
+          <RibbonNumber icon={RotateCwIcon} label={t('size.rotation')} {...shared(boxes, (box) => box.rotation ?? 0)} min={-360} max={720} step={1} precision={4} format={(deg) => `${Math.round(deg * 10) / 10}°`} parse={parseAngle} width={SIZE_WIDTH} disabled={!resizable} onCommit={(deg) => void run('shape.rotate', { rotation: ((deg % 360) + 360) % 360 })} testId="slides-size-rotation" />
         </RibbonItem>
       </RibbonStack>
       <RibbonButton icon={lock ? LockIcon : LockOpenIcon} label={t('size.lockAspect')} size="small" pressed={lock} onClick={() => setLock((on) => !on)} data-testid="slides-size-lock" />
@@ -151,7 +151,7 @@ function ArrangeGroup() {
 }
 
 const WEIGHTS = [0.75, 1, 1.5, 2.25, 3, 4.5, 6]
-const DASHES = ['solid', 'sysDot', 'sysDash', 'dash', 'lgDash', 'dashDot']
+const DASHES = ['solid', 'shortDot', 'shortDash', 'dash', 'longDash', 'dashDot']
 
 /** An outline's color, weight and dashes (Shape Outline, Picture Border). */
 function OutlineMenu({ label, icon, testId }: { label: string; icon: IconComponent; testId: string }) {
@@ -289,7 +289,7 @@ export function PictureFormatTab() {
             {[0, 0.5, 1, 2].map((saturation) => <MenuItem key={saturation} label={`${saturation * 100}%`} onSelect={() => void run('image.adjust', { saturation })} />)}
           </RibbonMenu>
           <RibbonMenu icon={BlendIcon} label={t('picture.transparency')} size="small" disabled={!enabled('image.adjust')} testId="slides-picture-transparency">
-            {[0, 0.25, 0.5, 0.75].map((transparency) => <MenuItem key={transparency} label={`${transparency * 100}%`} onSelect={() => void run('image.adjust', { transparency })} />)}
+            {[0, 0.25, 0.5, 0.75].map((transparency) => <MenuItem key={transparency} label={`${transparency * 100}%`} onSelect={() => void run('image.adjust', { opacity: 1 - transparency })} />)}
           </RibbonMenu>
         </RibbonStack>
         <RibbonStack>

@@ -27,7 +27,7 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let mut doc = SlideDocument::create(NAME, 960, 540).unwrap();
-        doc.execute("textBox.insert", json!({ "text": "First", "rect": [60, 400, 240, 80] })).unwrap();
+        doc.execute("textBox.insert", json!({ "text": "First", "frame": {"x": 60, "y": 400, "width": 240, "height": 80} })).unwrap();
         doc.execute(
             "comment.add",
             json!({ "anchor": { "page": "0" }, "body": "Opening", "author": "reader", "name": "Reader", "created": "2026-11-13T09:00:00Z" }),
@@ -35,7 +35,7 @@ impl Fixture {
         .unwrap();
         doc.execute("slide.new", json!({ "layout": "titleAndContent", "title": "Results", "body": "One" })).unwrap();
         doc.execute("slide.go", json!({ "index": 1 })).unwrap();
-        doc.execute("textBox.insert", json!({ "text": "Box", "rect": [60, 400, 240, 80] })).unwrap();
+        doc.execute("textBox.insert", json!({ "text": "Box", "frame": {"x": 60, "y": 400, "width": 240, "height": 80} })).unwrap();
         doc.execute(
             "comment.add",
             json!({ "anchor": { "page": "1" }, "body": "Check", "author": "reader", "name": "Reader", "created": "2026-11-13T10:00:00Z" }),
@@ -43,7 +43,7 @@ impl Fixture {
         .unwrap();
         doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
         doc.execute("slide.go", json!({ "index": 2 })).unwrap();
-        doc.execute("textBox.insert", json!({ "text": "Last", "rect": [60, 60, 240, 80] })).unwrap();
+        doc.execute("textBox.insert", json!({ "text": "Last", "frame": {"x": 60, "y": 60, "width": 240, "height": 80} })).unwrap();
         doc.execute("slide.go", json!({ "index": 0 })).unwrap();
         let workspace = tempfile::tempdir().unwrap();
         std::fs::write(workspace.path().join(NAME), doc.save(Some(NAME)).unwrap()).unwrap();

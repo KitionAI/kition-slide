@@ -18,9 +18,9 @@ fn sample(mut runs: Vec<Run>, inherited: Option<Reflection>, bullet: Bullet) -> 
     body.autofit = Some(Autofit::None);
     body.paragraphs[0].props.bullet = Some(bullet);
     for run in &mut runs {
-        run.props.font = Some("Inter".into());
-        run.props.font_ea = Some(kition_slide_fonts::CJK_FALLBACK_FAMILY.into());
-        run.props.size = Some(24.0);
+        run.props.font_family = Some("Inter".into());
+        run.props.font_family_east_asian = Some(kition_slide_fonts::CJK_FALLBACK_FAMILY.into());
+        run.props.font_size = Some(24.0);
     }
     body.paragraphs[0].runs = runs;
     body.list_style.set(

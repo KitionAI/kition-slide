@@ -97,7 +97,7 @@ const list = [
   // One click selects the group, the next on a member that member, with its own
   // handles and the group's thin frame; a click on another member selects that one.
   ['click-member', async (e) => {
-    const { ids: [a, b], groups: [g] } = await fresh(e, [{ preset: 'rect', rect: [100, 100, 200, 100] }, { preset: 'rect', rect: [400, 250, 200, 100] }], [[0, 1]])
+    const { ids: [a, b], groups: [g] } = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 100 } }, { preset: 'rect', frame: { x: 400, y: 250, width: 200, height: 100 } }], [[0, 1]])
     await e.click(200, 150)
     await selectionIs(e, [g], 'the first click selects the group')
     let shapes = await drawnShapes(e)
@@ -121,7 +121,7 @@ const list = [
   // The selected member moves alone (the other member stays, the group holds both), one undo
   // step; a drag on the selected group moves the whole group.
   ['drag-member', async (e) => {
-    const { ids: [a, b], groups: [g] } = await fresh(e, [{ preset: 'rect', rect: [100, 100, 200, 100] }, { preset: 'rect', rect: [400, 250, 200, 100] }], [[0, 1]])
+    const { ids: [a, b], groups: [g] } = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 100 } }, { preset: 'rect', frame: { x: 400, y: 250, width: 200, height: 100 } }], [[0, 1]])
     await e.click(200, 150)
     await e.click(200, 150)
     await selectionIs(e, [a], 'the member is selected')
@@ -147,7 +147,7 @@ const list = [
   }],
   // A selected member is formatted alone, from the ribbon.
   ['format-member', async (e) => {
-    const { ids: [a, b] } = await fresh(e, [{ preset: 'rect', rect: [100, 100, 200, 100] }, { preset: 'rect', rect: [400, 250, 200, 100] }], [[0, 1]])
+    const { ids: [a, b] } = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 100 } }, { preset: 'rect', frame: { x: 400, y: 250, width: 200, height: 100 } }], [[0, 1]])
     const fill = async (id) => JSON.stringify((await e.ask('shape.inspect', { id }))?.shape?.fill ?? null)
     const plain = await fill(b)
     await e.click(200, 150)
@@ -164,7 +164,7 @@ const list = [
   // A double-click on a member's words edits them; Escape leaves the text with the
   // member selected, then goes back to the group, then to nothing.
   ['double-click-text', async (e) => {
-    const { ids: [a], groups: [g] } = await fresh(e, [{ preset: 'rect', rect: [100, 100, 300, 100], text: 'Hello' }, { preset: 'rect', rect: [500, 250, 200, 100] }], [[0, 1]])
+    const { ids: [a], groups: [g] } = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 300, height: 100 }, text: 'Hello' }, { preset: 'rect', frame: { x: 500, y: 250, width: 200, height: 100 } }], [[0, 1]])
     const at = await e.toScreen(250, 150)
     await e.page.mouse.dblclick(at.x, at.y)
     await e.wait(400)
@@ -183,7 +183,7 @@ const list = [
   // A handle of one of several selected objects scales them all by the same ratio, each
   // about its own opposite corner, in one undo step.
   ['multi-resize', async (e) => {
-    const { ids: [a, b] } = await fresh(e, [{ preset: 'rect', rect: [100, 100, 200, 100] }, { preset: 'rect', rect: [500, 200, 100, 150] }])
+    const { ids: [a, b] } = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 100 } }, { preset: 'rect', frame: { x: 500, y: 200, width: 100, height: 150 } }])
     await e.click(200, 150)
     await e.page.keyboard.down('Shift')
     await e.click(550, 275)
@@ -205,7 +205,7 @@ const list = [
   // A locked object's handles are grey, without a rotation handle, and a drag from one
   // changes nothing.
   ['locked-grey-handles', async (e) => {
-    const { ids: [a] } = await fresh(e, [{ preset: 'rect', rect: [300, 200, 200, 100] }])
+    const { ids: [a] } = await fresh(e, [{ preset: 'rect', frame: { x: 300, y: 200, width: 200, height: 100 } }])
     await e.click(400, 250)
     await selectionIs(e, [a], 'the shape is selected')
     await e.agent([{ command: 'shape.lock', params: { ids: [a], locked: true } }])

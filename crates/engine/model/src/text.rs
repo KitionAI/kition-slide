@@ -9,8 +9,8 @@
 
 pub use kition_office_core::math::Math;
 pub use kition_office_core::stored::{
-    Action, Align, Anchor, Autofit, Bullet, Caps, Expand, Hyperlink, LevelStyle, ListStyle, MarkValue, ParaProps, Paragraph, RUN_MARKS, Run, RunKind,
-    RunMark, RunProps, Spacing, Strike, TabAlign, TabStop, TextBody, TextDirection, Underline, Warp, run_mark,
+    Action, Align, Autofit, Bullet, Caps, Expand, Hyperlink, LevelStyle, ListStyle, MarkValue, ParaProps, Paragraph, RUN_MARKS, Run, RunKind,
+    RunMark, RunProps, FontAlign, Spacing, Strikethrough, TabAlign, TabStop, TextBody, TextDirection, Underline, VerticalAlign, Warp, run_mark,
 };
 
 use crate::style::{Glow, Reflection, Shadow};

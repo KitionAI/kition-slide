@@ -286,7 +286,7 @@ fn tiles_repeat_at_the_pictures_natural_size() {
         sx: 1.0,
         sy: 1.0,
         flip: kition_slide_model::style::tile_flip("none"),
-        align: kition_slide_model::style::RectAlign::Tl,
+        align: kition_slide_model::style::RectAlign::TopLeft,
     };
     set_background(
         &mut p,
@@ -478,7 +478,7 @@ fn inner_shadows_follow_the_authored_direction_through_shape_transforms() {
     use kition_slide_model::style::{Effects, Shadow};
     for direction in [0.0_f64, 90.0, 180.0, 270.0, 315.0] {
         for (rotation, reflected) in [(0.0, false), (90.0, true)] {
-            let xfrm = Xfrm { rot: rotation, flip_h: reflected, ..Xfrm::new(60.0, 60.0, 100.0, 100.0) };
+            let xfrm = Xfrm { rotation: rotation, flip_h: reflected, ..Xfrm::new(60.0, 60.0, 100.0, 100.0) };
             let transform = xfrm.affine();
             let shape = Shape {
                 id: ShapeId(801),

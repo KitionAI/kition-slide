@@ -29,7 +29,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Comments",
             [],
             None,
-            "{resolved?: bool, author?: principal} → [{id, anchor: {ids?, page, point, label, box?}, resolved, comments: [{id, author, name, body, created}]}]",
+            "{resolved?: bool, author?: principal} → [{id, anchor: {ids?, page, point, label, frame?}, resolved, comments: [{id, author, name, body, created}]}]",
             has_doc,
             list
         ),
@@ -51,7 +51,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set Up Slide Show…",
             ["Slide Show", "Set Up"],
             None,
-            "{type?: speaker|browsed|kiosk, loop?: bool, noNarration?, noAnimation?, useTimings?, from?, to?, all?: bool (every slide, instead of from and to)}",
+            "{kind?: speaker|browsed|kiosk, loopUntilEsc?: bool, withoutNarration?: bool, withoutAnimation?: bool, useTimings?: bool, range?: [first, last] (slide numbers from 1) | null (every slide)} → the show settings as stored",
             has_doc,
             setup
         ),
@@ -461,7 +461,7 @@ fn by(c: &Comment, author: &str) -> bool {
 
 /// Every slide's comment threads in deck order, oldest first per slide, with their anchors
 /// (KitCommon CM-C3: the shape's tool id when on a shape, the slide's index from 0 as `page`, the
-/// point on the slide in points, the label "Slide n", and the shape's box on the slide), whether
+/// point on the slide in points, the label "Slide n", and the shape's frame on the slide), whether
 /// they are resolved, and their comments. `resolved` keeps the threads in that state; `author` the
 /// threads that principal wrote in.
 fn list(s: &mut Session, p: &Value) -> Result<Value> {
@@ -496,7 +496,7 @@ fn list(s: &mut Session, p: &Value) -> Result<Value> {
                 let x = sh.xfrm.unwrap_or_else(|| {
                     kition_slide_model::resolve::Ctx::for_slide(&st.doc, slide).map(|c| kition_slide_model::resolve::xfrm(&c, sh)).unwrap_or_default()
                 });
-                map.insert("box".into(), json!({"x": x.x, "y": x.y, "width": x.w, "height": x.h}));
+                map.insert("frame".into(), super::inspect::frame_json(&x));
             }
             let head = if c.head.is_empty() { format!("{id}:0") } else { c.head.clone() };
             let mut comments = vec![comment_json(c, &head)];
@@ -671,28 +671,35 @@ fn start(s: &mut Session, from: usize) -> Result<Value> {
 fn setup(s: &mut Session, p: &Value) -> Result<Value> {
     s.edit(|doc, _| {
         let sh = &mut doc.show;
-        if let Some(t) = str_param(p, "type") {
+        if let Some(t) = str_param(p, "kind") {
+            if !matches!(t, "speaker" | "browsed" | "kiosk") {
+                return Err(bad("show.setup", format!("`kind` is `{t}`: speaker, browsed or kiosk")));
+            }
             sh.show_type = t.to_string();
             if t == "kiosk" {
                 sh.loop_until_esc = true;
             }
         }
-        if let Some(v) = bool_param(p, "loop") {
+        if let Some(v) = bool_param(p, "loopUntilEsc") {
             sh.loop_until_esc = v;
         }
-        if let Some(v) = bool_param(p, "noNarration") {
+        if let Some(v) = bool_param(p, "withoutNarration") {
             sh.without_narration = v;
         }
-        if let Some(v) = bool_param(p, "noAnimation") {
+        if let Some(v) = bool_param(p, "withoutAnimation") {
             sh.without_animation = v;
         }
         if let Some(v) = bool_param(p, "useTimings") {
             sh.use_timings = v;
         }
-        match (p.get("from").and_then(Value::as_u64), p.get("to").and_then(Value::as_u64)) {
-            (Some(a), Some(b)) => sh.range = Some((a.min(u32::MAX as u64) as u32, b.min(u32::MAX as u64) as u32)),
-            (None, None) if p.get("all").is_some() => sh.range = None,
-            _ => {}
+        match p.get("range") {
+            Some(Value::Null) => sh.range = None,
+            Some(r) => {
+                let pair = r.as_array().filter(|a| a.len() == 2).and_then(|a| Some((a[0].as_u64()?, a[1].as_u64()?)));
+                let (a, b) = pair.ok_or_else(|| bad("show.setup", format!("`range` is {r}: [first, last] slide numbers, or null")))?;
+                sh.range = Some((a.min(u32::MAX as u64) as u32, b.min(u32::MAX as u64) as u32));
+            }
+            None => {}
         }
         Ok(serde_json::to_value(&*sh).unwrap_or_default())
     })

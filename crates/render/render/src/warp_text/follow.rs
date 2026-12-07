@@ -3,7 +3,7 @@
 //! center, at their own size. Justified and distributed anchors remain deferred.
 
 use kition_office_core::warp::follow::FollowPath;
-use kition_slide_model::text::{Align, Anchor};
+use kition_slide_model::text::{Align, VerticalAlign};
 use kition_slide_text::{LineInfo, TextLayout};
 use kurbo::{Affine, BezPath, Rect, Shape as _};
 
@@ -37,8 +37,8 @@ fn cluster_transform(path: &FollowPath, line: &LineInfo, (left, right): (f64, f6
         Align::Right => slack,
         Align::Left => 0.0,
         Align::Distributed if line.end.saturating_sub(line.start) <= 1 => slack / 2.0,
-        Align::Justify | Align::JustLow | Align::Distributed if line.rtl => slack,
-        Align::Justify | Align::JustLow | Align::Distributed => 0.0,
+        Align::Justify | Align::JustifyLow | Align::Distributed if line.rtl => slack,
+        Align::Justify | Align::JustifyLow | Align::Distributed => 0.0,
     };
     let sample = path.sample(offset + center - start)?;
     let t = sample.tangent;
@@ -49,14 +49,14 @@ fn bounds(paths: &[Vec<BezPath>]) -> Option<Rect> {
     paths.iter().flatten().filter(|p| !p.is_empty()).map(|p| p.bounding_box()).reduce(|a, b| a.union(b)).filter(|r| r.is_finite())
 }
 
-pub(super) fn prepare(l: &TextLayout, tr: Rect, preset: &str, adjust: &[(String, f64)], anchor: Anchor) -> Option<Vec<Vec<BezPath>>> {
+pub(super) fn prepare(l: &TextLayout, tr: Rect, preset: &str, adjust: &[(String, f64)], anchor: VerticalAlign) -> Option<Vec<Vec<BezPath>>> {
     let path = FollowPath::from_preset(preset, adjust, tr.width(), tr.height())?;
     // Decorations, multiline, vertical text, bullets and formula runs need separate placement contracts.
     // Leave them on the existing renderer until their source-backed policy is established.
     // A single line follows the guide whatever its vertical anchor (Follow Path
     // warps place the line on the path; top, middle and bottom alike). Justified and
     // distributed anchors stay on the existing renderer.
-    if !matches!(anchor, Anchor::Middle | Anchor::Top | Anchor::Bottom)
+    if !matches!(anchor, VerticalAlign::Center | VerticalAlign::Top | VerticalAlign::Bottom)
         || !l.decos.is_empty()
         || l.lines.len() != 1
         || l.rotation != 0.0

@@ -17,7 +17,7 @@ type TableState = {
   columnWidth: number
   canMerge: boolean
   canSplit: boolean
-  anchor: string
+  verticalAlign: string
   options: Record<string, boolean>
 }
 
@@ -104,11 +104,11 @@ export function TableTab({ design = false }: { design?: boolean }) {
       {button('table.distributeColumns', Columns2, 'table.distributeColumns')}
     </RibbonStack></RibbonGroup>
     <RibbonGroup label={t('table.alignment')} icon={AlignVerticalJustifyCenter}><RibbonStack>
-      {(['top', 'center', 'bottom'] as const).map((anchor) => <RibbonButton key={anchor} icon={{ top: AlignVerticalJustifyStartIcon, center: AlignVerticalJustifyCenter, bottom: AlignVerticalJustifyEndIcon }[anchor]} label={t(`table.align.${anchor}`)} disabled={!editable} pressed={table.anchor === anchor} onClick={() => act('table.cellFormat', { anchor })} data-testid={`slides-table-align-${anchor}`} />)}
+      {(['top', 'center', 'bottom'] as const).map((anchor) => <RibbonButton key={anchor} icon={{ top: AlignVerticalJustifyStartIcon, center: AlignVerticalJustifyCenter, bottom: AlignVerticalJustifyEndIcon }[anchor]} label={t(`table.align.${anchor}`)} disabled={!editable} pressed={table.verticalAlign === anchor} onClick={() => act('table.cellFormat', { verticalAlign: anchor })} data-testid={`slides-table-align-${anchor}`} />)}
     </RibbonStack><RibbonStack>
       <RibbonMenu icon={SquareDashedIcon} label={t('table.margins')} disabled={!editable}>
-        <MenuItem label={t('table.normalMargins')} onSelect={() => act('table.cellFormat', { margins: [7.2, 7.2, 3.6, 3.6] })} />
-        <MenuItem label={t('table.noMargins')} onSelect={() => act('table.cellFormat', { margins: [0, 0, 0, 0] })} />
+        <MenuItem label={t('table.normalMargins')} onSelect={() => act('table.cellFormat', { margins: { left: 7.2, right: 7.2, top: 3.6, bottom: 3.6 } })} />
+        <MenuItem label={t('table.noMargins')} onSelect={() => act('table.cellFormat', { margins: { left: 0, right: 0, top: 0, bottom: 0 } })} />
       </RibbonMenu>
     </RibbonStack></RibbonGroup>
   </>

@@ -3,7 +3,7 @@ use kition_slide_model::text::Run;
 use kition_slide_model::{LayoutType, SlideFile, Xfrm, defaults};
 
 fn run(text: &str, kern: Option<f64>) -> Run {
-    Run::with(text, RunProps { font: Some("Inter".into()), size: Some(20.0), kern, ..Default::default() })
+    Run::with(text, RunProps { font_family: Some("Inter".into()), font_size: Some(20.0), kern, ..Default::default() })
 }
 
 fn sample(runs: Vec<Run>) -> TextLayout {

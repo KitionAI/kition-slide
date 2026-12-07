@@ -11,17 +11,17 @@ use crate::xml::{A, W};
 fn font_set(w: &mut W, tag: &str, f: &FontSet) {
     w.open0(tag);
     w.empty("a:latin", A::new().a("typeface", &f.latin));
-    w.empty("a:ea", A::new().a("typeface", &f.ea));
-    w.empty("a:cs", A::new().a("typeface", &f.cs));
+    w.empty("a:ea", A::new().a("typeface", &f.east_asian));
+    w.empty("a:cs", A::new().a("typeface", &f.complex_script));
     for sf in &f.scripts {
-        w.empty("a:font", A::new().a("script", &sf.script).a("typeface", &sf.typeface));
+        w.empty("a:font", A::new().a("script", &sf.script).a("typeface", &sf.font_family));
     }
     w.close(tag);
 }
 
 fn style_fill(f: &Fill) -> Fill {
     match f {
-        Fill::Background | Fill::Group => Fill::solid(Color::theme(SchemeSlot::PhClr)),
+        Fill::Background | Fill::Group => Fill::solid(Color::theme(SchemeSlot::Placeholder)),
         f => f.clone(),
     }
 }
@@ -33,7 +33,7 @@ pub fn theme_xml(x: &mut Exp, o: &mut Out, t: &Theme) -> Vec<u8> {
     // The scheme's own name, empty if the file left it empty (it is listed so).
     w.open("a:clrScheme", A::new().a("name", &t.colors.name));
     for slot in SchemeSlot::SCHEME {
-        let tag = format!("a:{}", slot.name());
+        let tag = format!("a:{}", kition_office_core::drawingml::scheme_slot_ooxml(slot));
         w.open0(&tag);
         match t.system_color(slot) {
             Some(sys) => w.empty("a:sysClr", A::new().a("val", &sys.name).a("lastClr", kition_slide_color::Rgba::from(sys.last).hex())),
@@ -52,7 +52,7 @@ pub fn theme_xml(x: &mut Exp, o: &mut Out, t: &Theme) -> Vec<u8> {
     let three = |v: &[Fill], d: &[Fill]| -> Vec<Fill> {
         let mut out: Vec<Fill> = v.iter().map(style_fill).collect();
         while out.len() < 3 {
-            out.push(d.get(out.len()).cloned().unwrap_or(Fill::solid(Color::theme(SchemeSlot::PhClr))));
+            out.push(d.get(out.len()).cloned().unwrap_or(Fill::solid(Color::theme(SchemeSlot::Placeholder))));
         }
         out
     };
@@ -69,7 +69,7 @@ pub fn theme_xml(x: &mut Exp, o: &mut Out, t: &Theme) -> Vec<u8> {
     for l in &lines {
         let mut l = l.clone();
         if l.fill.is_none() {
-            l.fill = Some(Fill::solid(Color::theme(SchemeSlot::PhClr)));
+            l.fill = Some(Fill::solid(Color::theme(SchemeSlot::Placeholder)));
         }
         if let Some(fl) = &l.fill {
             l.fill = Some(style_fill(fl));

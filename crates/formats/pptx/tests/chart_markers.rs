@@ -155,7 +155,7 @@ fn changing_only_marker_picture_properties_is_not_lost_to_raw_reuse() {
                         sx: 0.5,
                         sy: 0.75,
                         flip: kition_slide_model::style::tile_flip("x"),
-                        align: kition_slide_model::style::RectAlign::Ctr,
+                        align: kition_slide_model::style::RectAlign::Center,
                     }
                 }
                 _ => fill.adjust.brightness = 0.25,

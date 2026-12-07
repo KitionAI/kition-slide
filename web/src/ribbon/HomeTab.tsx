@@ -78,7 +78,7 @@ export function FormatPainterButton() {
 
 /** The fonts the font lists offer: the theme's two, the one at the selection, then common ones. */
 export function fontChoices(facts: DocumentFacts, format: FormatState) {
-  return Array.from(new Set([facts.fonts?.major, facts.fonts?.minor, format.font, 'Inter', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Courier New'].filter((font): font is string => Boolean(font))))
+  return Array.from(new Set([facts.fonts?.major, facts.fonts?.minor, format.fontFamily, 'Inter', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Courier New'].filter((font): font is string => Boolean(font))))
 }
 
 /** A font size typed into a size box: a number of points (comma or dot decimal), else null. */
@@ -99,7 +99,7 @@ export function FontBox({ width, testId }: { width: number; testId: string }) {
   const editingText = session.state?.editingText === true
   return (
     <ComboInput
-      value={format.font ?? ''}
+      value={format.fontFamily ?? ''}
       options={fontChoices(facts, format).map((font) => ({ value: font, style: { fontFamily: font } }))}
       label={t('font')}
       width={width}
@@ -108,7 +108,7 @@ export function FontBox({ width, testId }: { width: number; testId: string }) {
 
       disabled={!enabled('format.bold')}
       onCommit={(family) => {
-        if (family.trim()) void run('format.fontName', { family: family.trim() })
+        if (family.trim()) void run('format.fontName', { fontFamily: family.trim() })
       }}
       onDone={() => focusEditor(editingText)}
       testId={testId}
@@ -122,7 +122,7 @@ export function SizeBox({ width, testId }: { width: number; testId: string }) {
   const editingText = session.state?.editingText === true
   return (
     <ComboInput
-      value={format.size == null ? '' : String(format.size)}
+      value={format.fontSize == null ? '' : String(format.fontSize)}
       options={SIZES.map((size) => ({ value: String(size), testId: `${testId}-${size}` }))}
       label={t('fontSize')}
       width={width}
@@ -132,7 +132,7 @@ export function SizeBox({ width, testId }: { width: number; testId: string }) {
       disabled={!enabled('format.bold')}
       onCommit={(text) => {
         const size = typedSize(text)
-        if (size != null) void run('format.fontSize', { size })
+        if (size != null) void run('format.fontSize', { fontSize: size })
       }}
       onDone={() => focusEditor(editingText)}
       testId={testId}
@@ -206,7 +206,7 @@ export function HomeTab() {
             <CommandButton command="format.bold" icon={Bold} label={t('bold')} size="icon" pressed={format.bold} params={{}} />
             <CommandButton command="format.italic" icon={Italic} label={t('italic')} size="icon" pressed={format.italic} params={{}} />
             <CommandButton command="format.underline" icon={Underline} label={t('underline')} size="icon" pressed={format.underline} params={{}} />
-            <CommandButton command="format.strikethrough" icon={Strikethrough} label={t('strikethrough')} size="icon" pressed={format.strike} params={{}} />
+            <CommandButton command="format.strikethrough" icon={Strikethrough} label={t('strikethrough')} size="icon" pressed={format.strikethrough} params={{}} />
             <CommandButton command="format.superscript" icon={Superscript} label={t('superscript')} size="icon" pressed={format.superscript} params={{}} />
             <CommandButton command="format.subscript" icon={Subscript} label={t('subscript')} size="icon" pressed={format.subscript} params={{}} />
             <CommandButton command="format.textShadow" icon={Baseline} label={t('textShadow')} size="icon" params={{}} />
@@ -242,8 +242,8 @@ export function HomeTab() {
           </RibbonRow>
           <RibbonRow>
             <RibbonMenu icon={Columns2} label={t('columns')} size="icon" disabled={!textOn}>{[1, 2, 3].map((count) => <MenuItem key={count} label={String(count)} onSelect={() => void run('format.columns', { count })} />)}</RibbonMenu>
-            <RibbonMenu icon={TextCursorInput} label={t('textDirection')} size="icon" disabled={!textOn}>{['horizontal', 'rotate90', 'rotate270', 'stacked'].map((dir) => <MenuItem key={dir} label={dir} onSelect={() => void run('format.direction', { dir })} />)}</RibbonMenu>
-            <RibbonMenu icon={AlignVerticalJustifyCenterIcon} label={t('alignText')} size="icon" disabled={!textOn}>{['top', 'middle', 'bottom'].map((anchor) => <MenuItem key={anchor} label={anchor} onSelect={() => void run('format.anchor', { anchor })} />)}</RibbonMenu>
+            <RibbonMenu icon={TextCursorInput} label={t('textDirection')} size="icon" disabled={!textOn}>{['horizontal', 'vertical', 'vertical270', 'stacked'].map((direction) => <MenuItem key={direction} label={direction} onSelect={() => void run('format.direction', { direction })} />)}</RibbonMenu>
+            <RibbonMenu icon={AlignVerticalJustifyCenterIcon} label={t('alignText')} size="icon" disabled={!textOn}>{['top', 'center', 'bottom'].map((verticalAlign) => <MenuItem key={verticalAlign} label={verticalAlign} onSelect={() => void run('format.anchor', { verticalAlign })} />)}</RibbonMenu>
             <CommandButton command="format.rtl" icon={ArrowRightLeft} label={t('rtl')} size="icon" params={{}} />
             <CommandButton command="format.paragraph" icon={Pilcrow} label={t('paragraphDialog')} size="icon" ask />
           </RibbonRow>

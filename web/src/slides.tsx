@@ -131,12 +131,12 @@ function describe(info: KitEngineInfo): SlidesInfo {
 
 /** `format.state`: the formatting at the selection. */
 export type FormatState = {
-  font?: string
-  size?: number | null
+  fontFamily?: string
+  fontSize?: number | null
   bold?: boolean
   italic?: boolean
   underline?: boolean
-  strike?: boolean
+  strikethrough?: boolean
   superscript?: boolean
   subscript?: boolean
   bullets?: boolean

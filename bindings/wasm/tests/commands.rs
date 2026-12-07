@@ -21,7 +21,7 @@ fn sample_params(id: &str) -> Value {
         "slide.go" => json!({ "index": 0 }),
         "shape.sites" | "text.get" | "shape.inspect" => json!({ "id": 260 }),
         "text.edit" => json!({ "id": 260 }),
-        "media.seek" => json!({ "ms": 0 }),
+        "media.seek" => json!({ "time": 0 }),
         "file.export" => json!({ "format": "pdf" }),
         _ => json!({}),
     }

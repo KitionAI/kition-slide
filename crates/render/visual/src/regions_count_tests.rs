@@ -65,7 +65,7 @@ fn attribution_keeps_topmost_priority_hidden_shapes_and_duplicate_kind_merging()
     assert_eq!(map_json(&result), map_json(&scalar_attribute(&pres, &pres.slides[0], 1.0, 1.0, 12, 8, &diff, 8)));
     assert_eq!(result, BTreeMap::from([("backdrop".into(), 40), ("connector".into(), 8), ("shape".into(), 48)]));
     for angle in [0.0, 33.0, 90.0, -120.0] {
-        Arc::make_mut(&mut pres.slides[0]).shapes[0].xfrm.as_mut().unwrap().rot = angle;
+        Arc::make_mut(&mut pres.slides[0]).shapes[0].xfrm.as_mut().unwrap().rotation = angle;
         for (sx, sy) in [(1.0, 1.0), (0.5, 2.0), (0.0, 1.0)] {
             assert_eq!(attribute(&pres, &pres.slides[0], sx, sy, 12, 8, &diff, 8), scalar_attribute(&pres, &pres.slides[0], sx, sy, 12, 8, &diff, 8));
         }
@@ -88,10 +88,10 @@ fn scalar_attribute(
     if let Some(ctx) = Ctx::for_slide(pres, slide) {
         for s in slide.shapes.iter().filter(|s| !s.hidden) {
             let x = resolve::xfrm(&ctx, s);
-            let (cx, cy) = (x.x + x.w / 2.0, x.y + x.h / 2.0);
-            let (sin, cos) = x.rot.to_radians().sin_cos();
-            let hw = (x.w * cos.abs() + x.h * sin.abs()) / 2.0;
-            let hh = (x.w * sin.abs() + x.h * cos.abs()) / 2.0;
+            let (cx, cy) = (x.x + x.width / 2.0, x.y + x.height / 2.0);
+            let (sin, cos) = x.rotation.to_radians().sin_cos();
+            let hw = (x.width * cos.abs() + x.height * sin.abs()) / 2.0;
+            let hh = (x.width * sin.abs() + x.height * cos.abs()) / 2.0;
             let clamp = |v: f64, m: usize| v.max(0.0).min(m as f64) as usize;
             let (x0, x1) = (clamp(((cx - hw) * scale_x).floor(), w), clamp(((cx + hw) * scale_x).ceil(), w));
             let (y0, y1) = (clamp(((cy - hh) * scale_y).floor(), h), clamp(((cy + hh) * scale_y).ceil(), h));

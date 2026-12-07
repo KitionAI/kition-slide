@@ -4,10 +4,11 @@
 //! DrawingML names its .pptx reader and writer map their words to.
 
 pub use kition_office_core::stored::{
-    CENTRE, Color, ColorBase, ColorMod, Compound, Crop, CustomPath, Dash, DashPreset, Effects, Fill, FontCollection, FontRef, Geom, Glow, Gradient,
+    CENTRE, Compound, Crop, CustomPath, Dash, DashPreset, Effects, Fill, FontCollection, FontRef, Geom, Glow, Gradient,
     GradientPath, GradientStop, KeptRel, Line, LineCap, LineEnd, LineEndKind, LineEndSize, LineJoin, NO_CROP, PathShade, PatternFill, PenAlign,
-    PictureAdjust, PictureFill, PictureMode, RectAlign, Reflection, Rgb, Shadow, ShapeStyle, StyleRef, TileFlip,
+    PictureAdjust, PictureFill, PictureMode, RectAlign, Reflection, Shadow, ShapeStyle, StyleRef, TileFlip,
 };
+pub use kition_slide_color::{Color, ColorBase, ColorMod, Rgb};
 use kition_slide_color::{Rgba, SchemeSlot};
 
 use crate::MediaId;
@@ -52,7 +53,7 @@ pub fn accent_style(slot: SchemeSlot) -> ShapeStyle {
         line_ref: StyleRef { idx: 2, color: Color::theme(slot).with(tx("shade", 0.5)) },
         fill_ref: StyleRef { idx: 1, color: Color::theme(slot) },
         effect_ref: StyleRef { idx: 0, color: Color::theme(slot) },
-        font_ref: FontRef { idx: FontCollection::Minor, color: Some(Color::theme(SchemeSlot::Lt1)) },
+        font_ref: FontRef { idx: FontCollection::Minor, color: Some(Color::theme(SchemeSlot::Light1)) },
     }
 }
 
@@ -62,23 +63,23 @@ pub fn line_style(slot: SchemeSlot) -> ShapeStyle {
         line_ref: StyleRef { idx: 1, color: Color::theme(slot) },
         fill_ref: StyleRef { idx: 0, color: Color::theme(slot) },
         effect_ref: StyleRef { idx: 0, color: Color::theme(slot) },
-        font_ref: FontRef { idx: FontCollection::Minor, color: Some(Color::theme(SchemeSlot::Tx1)) },
+        font_ref: FontRef { idx: FontCollection::Minor, color: Some(Color::theme(SchemeSlot::Text1)) },
     }
 }
 
 /// The preset dashes in the order the outline menu lists them.
 pub const DASH_PRESETS: [DashPreset; 11] = [
     DashPreset::Solid,
-    DashPreset::SysDot,
-    DashPreset::SysDash,
+    DashPreset::ShortDot,
+    DashPreset::ShortDash,
     DashPreset::Dash,
     DashPreset::DashDot,
-    DashPreset::LgDash,
-    DashPreset::LgDashDot,
-    DashPreset::LgDashDotDot,
+    DashPreset::LongDash,
+    DashPreset::LongDashDot,
+    DashPreset::LongDashDotDot,
     DashPreset::Dot,
-    DashPreset::SysDashDot,
-    DashPreset::SysDashDotDot,
+    DashPreset::ShortDashDot,
+    DashPreset::ShortDashDotDot,
 ];
 
 /// A preset dash by its name (`sysDot`).
@@ -111,30 +112,30 @@ pub fn compound_from_xml(s: &str) -> Compound {
 /// The DrawingML name of a rectangle point (`algn`).
 pub fn rect_align_xml(a: RectAlign) -> &'static str {
     match a {
-        RectAlign::Tl => "tl",
-        RectAlign::T => "t",
-        RectAlign::Tr => "tr",
-        RectAlign::L => "l",
-        RectAlign::Ctr => "ctr",
-        RectAlign::R => "r",
-        RectAlign::Bl => "bl",
-        RectAlign::B => "b",
-        RectAlign::Br => "br",
+        RectAlign::TopLeft => "tl",
+        RectAlign::Top => "t",
+        RectAlign::TopRight => "tr",
+        RectAlign::Left => "l",
+        RectAlign::Center => "ctr",
+        RectAlign::Right => "r",
+        RectAlign::BottomLeft => "bl",
+        RectAlign::Bottom => "b",
+        RectAlign::BottomRight => "br",
     }
 }
 
 /// A rectangle point from its DrawingML name.
 pub fn rect_align(s: &str) -> Option<RectAlign> {
     Some(match s {
-        "tl" => RectAlign::Tl,
-        "t" => RectAlign::T,
-        "tr" => RectAlign::Tr,
-        "l" => RectAlign::L,
-        "ctr" => RectAlign::Ctr,
-        "r" => RectAlign::R,
-        "bl" => RectAlign::Bl,
-        "b" => RectAlign::B,
-        "br" => RectAlign::Br,
+        "tl" => RectAlign::TopLeft,
+        "t" => RectAlign::Top,
+        "tr" => RectAlign::TopRight,
+        "l" => RectAlign::Left,
+        "ctr" => RectAlign::Center,
+        "r" => RectAlign::Right,
+        "bl" => RectAlign::BottomLeft,
+        "b" => RectAlign::Bottom,
+        "br" => RectAlign::BottomRight,
         _ => return None,
     })
 }
@@ -167,34 +168,34 @@ pub fn line_end_kind(s: &str) -> Option<LineEndKind> {
 /// The DrawingML name of an arrowhead's width or length (`sm`, `med`, `lg`).
 pub fn line_end_size_xml(s: LineEndSize) -> &'static str {
     match s {
-        LineEndSize::Sm => "sm",
-        LineEndSize::Med => "med",
-        LineEndSize::Lg => "lg",
+        LineEndSize::Small => "sm",
+        LineEndSize::Medium => "med",
+        LineEndSize::Large => "lg",
     }
 }
 
 /// An arrowhead's width or length from its DrawingML name (`med` for anything else).
 pub fn line_end_size(s: &str) -> LineEndSize {
     match s {
-        "sm" => LineEndSize::Sm,
-        "lg" => LineEndSize::Lg,
-        _ => LineEndSize::Med,
+        "sm" => LineEndSize::Small,
+        "lg" => LineEndSize::Large,
+        _ => LineEndSize::Medium,
     }
 }
 
 /// The DrawingML name of a pen alignment (`a:ln/@algn`).
 pub fn pen_align_xml(a: PenAlign) -> &'static str {
     match a {
-        PenAlign::Ctr => "ctr",
-        PenAlign::In => "in",
+        PenAlign::Center => "ctr",
+        PenAlign::Inside => "in",
     }
 }
 
 /// A pen alignment from its DrawingML name.
 pub fn pen_align(s: &str) -> Option<PenAlign> {
     match s {
-        "ctr" => Some(PenAlign::Ctr),
-        "in" => Some(PenAlign::In),
+        "ctr" => Some(PenAlign::Center),
+        "in" => Some(PenAlign::Inside),
         _ => None,
     }
 }
@@ -203,18 +204,18 @@ pub fn pen_align(s: &str) -> Option<PenAlign> {
 pub fn tile_flip_xml(f: TileFlip) -> &'static str {
     match f {
         TileFlip::None => "none",
-        TileFlip::X => "x",
-        TileFlip::Y => "y",
-        TileFlip::Xy => "xy",
+        TileFlip::Horizontal => "x",
+        TileFlip::Vertical => "y",
+        TileFlip::Both => "xy",
     }
 }
 
 /// A tile mirroring from its DrawingML name (`none` for anything else).
 pub fn tile_flip(s: &str) -> TileFlip {
     match s {
-        "x" => TileFlip::X,
-        "y" => TileFlip::Y,
-        "xy" => TileFlip::Xy,
+        "x" => TileFlip::Horizontal,
+        "y" => TileFlip::Vertical,
+        "xy" => TileFlip::Both,
         _ => TileFlip::None,
     }
 }

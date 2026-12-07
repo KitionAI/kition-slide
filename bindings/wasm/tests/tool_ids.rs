@@ -27,7 +27,7 @@ fn deck() -> SlideDocument {
         }
         for (x, text) in [(100, "A"), (300, "B")] {
             rects.push(
-                doc.execute("shape.insert", json!({ "preset": "rect", "rect": [x, 100, 120, 80], "text": text })).unwrap()["id"].as_u64().unwrap(),
+                doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": x, "y": 100, "width": 120, "height": 80}, "text": text })).unwrap()["id"].as_u64().unwrap(),
             );
         }
     }

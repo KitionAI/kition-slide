@@ -37,7 +37,7 @@ fn rich() -> SlideFile {
     let a = s.shapes.iter_mut().find(|x| x.name == "A").unwrap_or_else(|| panic!("shape A"));
     a.tags = vec![tags("SHAPE")];
     a.geom = Geom::Custom {
-        paths: vec![CustomPath { w: 10.0, h: 10.0, d: "M 0 0 L 10 0 L 5 10 Z".into(), ..Default::default() }],
+        paths: vec![CustomPath { width: 10.0, height: 10.0, d: "M 0 0 L 10 0 L 5 10 Z".into(), ..Default::default() }],
         source: Some("<a:custGeom xmlns:a=\"urn:a\"><a:gdLst><a:gd name=\"g\" fmla=\"val 5\"/></a:gdLst></a:custGeom>".into()),
     };
     let b = s.shapes.iter_mut().find(|x| x.name == "B").unwrap_or_else(|| panic!("shape B"));
@@ -111,11 +111,11 @@ enum OldGeom {
 }
 
 /// What a shape is (its `kind` register) and the members an opaque object comes with (`xml`,
-/// `label`), each a `look` entry of its own.
+/// `label`), each a field of its own.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct OldShapeProps {
-    geom: OldGeom,
+    geometry: OldGeom,
     #[serde(default)]
     xml: Option<String>,
     #[serde(default)]
@@ -141,11 +141,17 @@ fn a_0_4_reader_reads_registers_with_the_new_keys() {
     for name in ["A", "B"] {
         let id = p.slides[0].shapes.iter().find(|x| x.name == name).map(|x| x.id).unwrap_or_else(|| panic!("shape {name}"));
         let object = ids.shape(&slide, id).cloned().unwrap_or_else(|| panic!("shape object"));
-        // A shape's members are its `look` map's entries since schema 5, with the same keys.
-        let props = Value::Object(replica.map_entries(&object, "look").unwrap_or_else(|error| panic!("look: {error}")).into_iter().collect());
+        // A shape's members are fields of their own, named as the shape's members are.
+        let props = Value::Object(
+            common::SHAPE_MEMBERS
+                .iter()
+                .map(|key| ((*key).to_owned(), replica.get(&object, key).unwrap_or_else(|error| panic!("{key}: {error}"))))
+                .filter(|(_, v)| !v.is_null())
+                .collect(),
+        );
         let old: OldShapeProps = serde_json::from_value(props).unwrap_or_else(|error| panic!("old shape props of {name}: {error}"));
         let kind = replica.get(&object, "kind").unwrap_or_else(|error| panic!("kind: {error}"));
-        match (name, old.geom, kind.as_str(), old.xml, old.label) {
+        match (name, old.geometry, kind.as_str(), old.xml, old.label) {
             ("A", OldGeom::Custom { paths }, ..) => assert_eq!(paths[0].d, "M 0 0 L 10 0 L 5 10 Z"),
             ("B", OldGeom::Preset {}, Some("opaque"), Some(xml), Some(label)) => {
                 assert_eq!((xml.as_str(), label.as_str()), ("<p:graphicFrame/>", "Object"))

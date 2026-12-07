@@ -333,8 +333,8 @@ fn paste_plain(s: &mut Session, text: &str) -> Result<Value> {
     // No text box being edited: a new text box with the text.
     let st = s.doc()?;
     let size = st.doc.slide_size;
-    let rect = [size.width * 0.25, size.height * 0.4, size.width * 0.5, 40.0];
-    s.execute("textBox.insert", &json!({"rect": rect, "text": text}))
+    let frame = json!({"x": size.width * 0.25, "y": size.height * 0.4, "width": size.width * 0.5, "height": 40.0});
+    s.execute("textBox.insert", &json!({"frame": frame, "text": text}))
 }
 
 fn paste_text(s: &mut Session, p: &Value) -> Result<Value> {

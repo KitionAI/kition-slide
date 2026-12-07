@@ -39,40 +39,40 @@ impl Fixture {
             run(doc, "shape.rename", json!({"id": id, "name": name}));
             id
         };
-        let a = run(&mut doc, "shape.insert", json!({"preset": "rect", "rect": [100, 300, 120, 80], "text": "Box"}));
+        let a = run(&mut doc, "shape.insert", json!({"preset": "rect", "frame": {"x": 100, "y": 300, "width": 120, "height": 80}, "text": "Box"}));
         let rect = named(&mut doc, a, "Rect");
-        let a = run(&mut doc, "shape.insert", json!({"preset": "ellipse", "rect": [400, 300, 100, 100]}));
+        let a = run(&mut doc, "shape.insert", json!({"preset": "ellipse", "frame": {"x": 400, "y": 300, "width": 100, "height": 100}}));
         let oval = named(&mut doc, a, "Oval");
         let a = run(&mut doc, "shape.connect", json!({"from": rect, "to": oval}));
         named(&mut doc, a, "Line");
-        let a = run(&mut doc, "shape.insert", json!({"preset": "rect", "rect": [600, 100, 80, 60]}));
+        let a = run(&mut doc, "shape.insert", json!({"preset": "rect", "frame": {"x": 600, "y": 100, "width": 80, "height": 60}}));
         let ga = named(&mut doc, a, "GA");
-        let a = run(&mut doc, "shape.insert", json!({"preset": "rect", "rect": [700, 100, 80, 60]}));
+        let a = run(&mut doc, "shape.insert", json!({"preset": "rect", "frame": {"x": 700, "y": 100, "width": 80, "height": 60}}));
         let gb = named(&mut doc, a, "GB");
         let a = run(&mut doc, "arrange.group", json!({"ids": [ga, gb]}));
         named(&mut doc, a, "Group");
         let a = run(
             &mut doc,
             "chart.insert",
-            json!({"type": "column", "rect": [500, 200, 200, 150], "categories": ["Q1", "Q2"], "series": [{"name": "Sales", "values": [1, 2]}]}),
+            json!({"kind": "column", "frame": {"x": 500, "y": 200, "width": 200, "height": 150}, "categories": ["Q1", "Q2"], "series": [{"name": "Sales", "values": [1, 2]}]}),
         );
         named(&mut doc, a, "Chart");
-        let a = run(&mut doc, "textBox.insert", json!({"rect": [100, 450, 200, 40], "text": "Note"}));
+        let a = run(&mut doc, "textBox.insert", json!({"frame": {"x": 100, "y": 450, "width": 200, "height": 40}, "text": "Note"}));
         named(&mut doc, a, "Text");
-        let a = run(&mut doc, "image.insert", json!({"name": "red.png", "data": RED, "rect": [800, 300, 50, 50]}));
+        let a = run(&mut doc, "image.insert", json!({"name": "red.png", "data": RED, "frame": {"x": 800, "y": 300, "width": 50, "height": 50}}));
         named(&mut doc, a, "Pic");
         let video = include_bytes!("../../../crates/media/media/tests/fixtures/clip-h264.mp4");
         let a = run(
             &mut doc,
             "video.insert",
-            json!({"name": "clip.mp4", "data": kition_slide_engine::cmd::base64_encode(video), "rect": [800, 400, 120, 80]}),
+            json!({"name": "clip.mp4", "data": kition_slide_engine::cmd::base64_encode(video), "frame": {"x": 800, "y": 400, "width": 120, "height": 80}}),
         );
         named(&mut doc, a, "Video");
         run(&mut doc, "animation.add", json!({"effect": "fade", "ids": [rect]}));
         run(&mut doc, "comment.add", json!({"anchor": {"page": "1", "ids": [rect]}, "body": "Check", "author": "colleague"}));
         run(&mut doc, "slide.new", json!({"layout": "blank", "at": 2}));
         run(&mut doc, "slide.go", json!({"index": 2}));
-        let a = run(&mut doc, "shape.insert", json!({"preset": "star5", "rect": [300, 200, 100, 100]}));
+        let a = run(&mut doc, "shape.insert", json!({"preset": "star5", "frame": {"x": 300, "y": 200, "width": 100, "height": 100}}));
         named(&mut doc, a, "Star");
         let workspace = tempfile::tempdir().unwrap();
         std::fs::write(workspace.path().join(FILE), doc.save(Some(FILE)).unwrap()).unwrap();
@@ -228,7 +228,7 @@ async fn resize_of_a_group_member_holds_its_sibling() {
                 named_mut(&mut slide2(deck).shapes, "Group").name = "Colleague group".into();
             }
         });
-        f.run(&basis, json!([{"command": "shape.resize", "params": {"ids": [ga], "w": 100}}]), related).await;
+        f.run(&basis, json!([{"command": "shape.resize", "params": {"ids": [ga], "width": 100}}]), related).await;
         if !related {
             let deck = f.deck();
             assert!(named(&deck.slides[1].shapes, "Colleague group").is_some());
@@ -280,7 +280,7 @@ async fn text_box_insert_holds_the_theme_fonts() {
                 theme.colors.accent1 = theme.colors.accent2;
             }
         });
-        let mut step = json!({"command": "textBox.insert", "params": {"rect": [10, 10, 200, 40], "text": "Hi"}});
+        let mut step = json!({"command": "textBox.insert", "params": {"frame": {"x": 10, "y": 10, "width": 200, "height": 40}, "text": "Hi"}});
         if !related {
             step["at"] = json!({"part": {"slide": 2}});
         }
@@ -308,7 +308,7 @@ async fn text_box_insert_holds_the_default_text_style() {
                 deck.first_slide_number = 7;
             }
         });
-        f.run(&basis, json!([{"command": "textBox.insert", "params": {"rect": [10, 10, 200, 40], "text": "Hi"}}]), related).await;
+        f.run(&basis, json!([{"command": "textBox.insert", "params": {"frame": {"x": 10, "y": 10, "width": 200, "height": 40}, "text": "Hi"}}]), related).await;
         if !related {
             let deck = f.deck();
             assert_eq!(deck.first_slide_number, 7);
@@ -338,7 +338,7 @@ async fn picture_insert_holds_the_media_it_reuses() {
                 named_mut(&mut slide2(deck).shapes, "Pic").descr = "Colleague alt text".into();
             }
         });
-        f.run(&basis, json!([{"command": "image.insert", "params": {"name": "red.png", "data": RED, "rect": [10, 10, 50, 50]}}]), related).await;
+        f.run(&basis, json!([{"command": "image.insert", "params": {"name": "red.png", "data": RED, "frame": {"x": 10, "y": 10, "width": 50, "height": 50}}}]), related).await;
         if !related {
             let deck = f.deck();
             let pictures: Vec<_> = deck
@@ -373,7 +373,7 @@ async fn poster_frame_holds_the_whole_clip() {
                 shape.descr = "Colleague alt text".into();
             }
         });
-        f.run(&basis, json!([{"command": "media.posterFrame", "params": {"id": video, "ms": 500}}]), related).await;
+        f.run(&basis, json!([{"command": "media.posterFrame", "params": {"id": video, "time": 500}}]), related).await;
         if !related {
             assert_eq!(named(&f.deck().slides[1].shapes, "Video").unwrap().descr, "Colleague alt text");
         }

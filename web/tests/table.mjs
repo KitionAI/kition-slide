@@ -94,7 +94,7 @@ try {
   await kit.getByTestId('slides-cmd-table.merge').click()
   await until(async () => (await state()).canSplit, 'merge selected cells')
   await kit.getByTestId('slides-table-align-center').click()
-  await until(async () => (await state()).anchor === 'center', 'cell vertical alignment')
+  await until(async () => (await state()).verticalAlign === 'center', 'cell vertical alignment')
   await tab('tableDesign')
   await kit.getByTestId('slides-table-style').selectOption('grid')
   await kit.getByTestId('slides-table-shading').click()
@@ -115,7 +115,7 @@ try {
   // own editor state, for that run (KHP C3b).
   await clickCell(0, 1)
   assert.equal((await state()).canSplit, true)
-  assert.equal((await state()).anchor, 'center')
+  assert.equal((await state()).verticalAlign, 'center')
   assert.match(await cellText(0, 0), /Editable/)
   await tab('tableLayout')
   await kit.getByTestId('slides-cmd-table.split').click()

@@ -6,7 +6,7 @@
 use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::{DrawingError, DrawingOp, FrameChange};
 use kition_slide_color::SchemeSlot;
-use kition_slide_model::text::{Align, Anchor, Autofit, Paragraph, Run, RunProps, TextBody};
+use kition_slide_model::text::{Align, VerticalAlign, Autofit, Paragraph, Run, RunProps, TextBody};
 use kition_slide_model::{Fill, Geom, Line, Shape, ShapeId, ShapeKind};
 use serde_json::{Value, json};
 
@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x,y,w,h,rot?,flipH?,flipV?}, placement?: {kind: slide}, fill?, stroke?, text?, paragraphs? (instead of text), body?, warp?, chart?: {kind?, title?, categories?, series?: [{name, values, color?}], legend?, dataLabels?, gridlines?, xTitle?, yTitle?}}",
+            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: string | {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads), paragraphs? (instead of text), body?: {verticalAlign?, insets?, wrap?, autofit?}, warp?, chart?: {kind?, title?, categories?, series?: [{name, values, color?}], legend?, dataLabels?, gridlines?, xTitle?, yTitle?}}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(insert(s, p), p);
@@ -56,7 +56,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set Drawing Object Text",
             [],
             None,
-            "{id, text? | paragraphs?, body?: {anchor, insets, wrap, autofit}, warp?: preset | null}",
+            "{id, text?: string | {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (as drawing.describe reads it) | paragraphs?, body?: {verticalAlign?, insets?, wrap?, autofit?}, warp?: preset | null}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(apply(s, "drawing.text", p), p);
@@ -83,7 +83,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Change Chart",
             [],
             None,
-            "{id, ids? (one chart, instead of id), kind?, title?: text|null, legend?: top|bottom|left|right|topRight|null, dataLabels?, dataLabelPosition?, gridlines?, xTitle?, yTitle?, xAxis?: {min?, max?, major?, numberFormat?, hidden?}, yAxis?: {min?, max?, major?, numberFormat?, hidden?}, categories?, series?: [{name, values, color?}], seriesFormat?: [{index, color?, lineWidth?, marker?, smooth?, trendline?, errorBars?}]}",
+            "{id, ids? (one chart, instead of id), kind?, title?: text|null, legend?: top|bottom|left|right|topRight|null, dataLabels?, dataLabelPosition?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, gridlines?, xTitle?, yTitle?, xAxis?: {min?, max?, major?, numberFormat?, hidden?}, yAxis?: {min?, max?, major?, numberFormat?, hidden?}, categories?, series?: [{name, values, color?}], seriesFormat?: [{index, color?, lineWidth?, marker?, smooth?, trendline?, errorBars?}]}",
             has_slide,
             |s, p| apply(s, "drawing.chart", p)
         ),
@@ -272,7 +272,7 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
         });
         if !line_like {
             let mut body = TextBody { paragraphs: vec![], ..Default::default() };
-            body.anchor = Some(Anchor::Middle);
+            body.vertical_align = Some(VerticalAlign::Center);
             shape.text = Some(body);
         }
     }
@@ -619,7 +619,7 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
             .map(|s| {
                 let stored = kition_slide_model::style::Shadow::try_from(&s).map_err(invalid)?;
                 Ok::<_, DrawingError>(kition_slide_model::style::Shadow {
-                    align: Some(kition_slide_model::style::RectAlign::Ctr),
+                    align: Some(kition_slide_model::style::RectAlign::Center),
                     rotate_with_shape: false,
                     ..stored
                 })
@@ -685,7 +685,7 @@ fn text_of(t: &TextBody) -> dm::TextBody {
                 align: p.props.align.map(|a| match a {
                     Align::Center => dm::Align::Center,
                     Align::Right => dm::Align::Right,
-                    Align::Justify | Align::JustLow | Align::Distributed => dm::Align::Justify,
+                    Align::Justify | Align::JustifyLow | Align::Distributed => dm::Align::Justify,
                     Align::Left => dm::Align::Left,
                 }),
                 runs: p
@@ -693,8 +693,8 @@ fn text_of(t: &TextBody) -> dm::TextBody {
                     .iter()
                     .map(|r| dm::Run {
                         text: r.text.clone(),
-                        font: r.props.font.clone(),
-                        size: r.props.size,
+                        font_family: r.props.font_family.clone(),
+                        font_size: r.props.font_size,
                         bold: r.props.bold,
                         italic: r.props.italic,
                         underline: r.props.underline.map(|u| u != kition_slide_model::text::Underline::None),
@@ -706,10 +706,10 @@ fn text_of(t: &TextBody) -> dm::TextBody {
                     .collect(),
             })
             .collect(),
-        anchor: match b.anchor {
-            Some(Anchor::Middle) => dm::TextAnchor::Middle,
-            Some(Anchor::Bottom) => dm::TextAnchor::Bottom,
-            _ => dm::TextAnchor::Top,
+        vertical_align: match b.vertical_align {
+            Some(VerticalAlign::Center) => dm::VerticalAlign::Center,
+            Some(VerticalAlign::Bottom) => dm::VerticalAlign::Bottom,
+            _ => dm::VerticalAlign::Top,
         },
         insets: b.resolved_insets(),
         wrap: b.wrap.unwrap_or(true),
@@ -728,11 +728,11 @@ fn text_of(t: &TextBody) -> dm::TextBody {
 fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, DrawingError> {
     let before = text_of(&old);
     let mut body = old.clone();
-    if t.anchor != before.anchor {
-        body.anchor = Some(match t.anchor {
-            dm::TextAnchor::Top => Anchor::Top,
-            dm::TextAnchor::Middle => Anchor::Middle,
-            dm::TextAnchor::Bottom => Anchor::Bottom,
+    if t.vertical_align != before.vertical_align {
+        body.vertical_align = Some(match t.vertical_align {
+            dm::VerticalAlign::Top => VerticalAlign::Top,
+            dm::VerticalAlign::Center => VerticalAlign::Center,
+            dm::VerticalAlign::Bottom => VerticalAlign::Bottom,
         });
     }
     if t.insets != before.insets {
@@ -744,7 +744,7 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
     if t.autofit != before.autofit {
         body.autofit = Some(match t.autofit {
             dm::Autofit::None => Autofit::None,
-            dm::Autofit::Shrink => Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 },
+            dm::Autofit::Shrink => Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 },
             dm::Autofit::Resize => Autofit::Resize,
         });
     }
@@ -768,15 +768,15 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
             }
             for r in &p.runs {
                 let mut props: RunProps = first.clone();
-                if let Some(font) = &r.font {
-                    props.font = Some(font.clone());
+                if let Some(font) = &r.font_family {
+                    props.font_family = Some(font.clone());
                     // An East Asian family is the run's East Asian font too (see format.fontName).
                     if !kition_slide_fonts::east_asian_substitutes(font).is_empty() {
-                        props.font_ea = Some(font.clone());
+                        props.font_family_east_asian = Some(font.clone());
                     }
                 }
-                if r.size.is_some() {
-                    props.size = r.size;
+                if r.font_size.is_some() {
+                    props.font_size = r.font_size;
                 }
                 if r.bold.is_some() {
                     props.bold = r.bold;
@@ -815,10 +815,10 @@ mod tests {
         old.raw_text3d = Some(r#"<a:sp3d extrusionH="254000"/>"#.into());
         let mut changed = text_of(&old);
         changed.paragraphs[0].runs[0].text = "After".into();
-        changed.anchor = dm::TextAnchor::Bottom;
+        changed.vertical_align = dm::VerticalAlign::Bottom;
         let updated = text_back(old.clone(), &changed).unwrap();
         assert_eq!(updated.paragraphs[0].runs[0].text, "After");
-        assert_eq!(updated.anchor, Some(Anchor::Bottom));
+        assert_eq!(updated.vertical_align, Some(VerticalAlign::Bottom));
         assert_eq!(updated.raw_scene3d, old.raw_scene3d);
         assert_eq!(updated.raw_text3d, old.raw_text3d);
     }
@@ -841,10 +841,10 @@ mod tests {
             serde_json::from_value(s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap()["objects"][0].clone()).unwrap()
         };
         let text = described(&mut s).text.unwrap();
-        assert_eq!((text.text().as_str(), text.paragraphs[0].runs[0].size), ("Q3 review", Some(48.0)));
+        assert_eq!((text.text().as_str(), text.paragraphs[0].runs[0].font_size), ("Q3 review", Some(48.0)));
         s.execute("drawing.text", &json!({ "id": id, "body": { "anchor": "middle", "wrap": false } })).unwrap();
         let text = described(&mut s).text.unwrap();
-        assert_eq!((text.text().as_str(), text.anchor, text.wrap), ("Q3 review", dm::TextAnchor::Middle, false));
+        assert_eq!((text.text().as_str(), text.vertical_align, text.wrap), ("Q3 review", dm::VerticalAlign::Center, false));
     }
 
     #[test]
@@ -857,10 +857,10 @@ mod tests {
             let address = if numeric { json!(local.0) } else { json!(tool) };
             s.execute("drawing.transform", &json!({ "id": address, "frame": { "x": 100, "y": 120, "w": 130, "h": 140 } })).unwrap();
             let frame = s.doc().unwrap().shape(local).unwrap().xfrm.unwrap();
-            assert_eq!((frame.x, frame.y, frame.w, frame.h), (100.0, 120.0, 130.0, 140.0), "address={address}");
+            assert_eq!((frame.x, frame.y, frame.width, frame.height), (100.0, 120.0, 130.0, 140.0), "address={address}");
             s.execute("edit.undo", &json!({})).unwrap();
             let original = s.doc().unwrap().shape(local).unwrap().xfrm.unwrap();
-            assert_eq!((original.x, original.y, original.w, original.h), (10.0, 20.0, 30.0, 40.0));
+            assert_eq!((original.x, original.y, original.width, original.height), (10.0, 20.0, 30.0, 40.0));
         }
     }
 
@@ -893,7 +893,7 @@ mod tests {
             to_drawing(st, st.shape(local_id(st, &id).unwrap()).unwrap())
         };
         let o = after(&s);
-        assert_eq!((o.frame.x, o.frame.rot), (110.0, 30.0));
+        assert_eq!((o.frame.x, o.frame.rotation), (110.0, 30.0));
         assert_eq!(o.geometry, dm::Geometry::Preset { preset: "roundRect".into(), adjust: [("adj".to_string(), 30000.0)].into() });
         assert_eq!(o.text.as_ref().unwrap().paragraphs.len(), 2);
 
@@ -912,7 +912,7 @@ mod tests {
             serde_json::from_value(d["objects"].as_array().unwrap().iter().find(|o| o["geometry"]["preset"] == "roundRect").unwrap().clone())
                 .unwrap();
         let id = o.id.clone();
-        assert_eq!((o.frame.x, o.frame.rot), (110.0, 30.0));
+        assert_eq!((o.frame.x, o.frame.rotation), (110.0, 30.0));
         assert_eq!(o.fill, Some(dm::Fill::Solid(dm::Color::theme("accent1"))));
         assert_eq!(o.text.as_ref().unwrap().text(), "Q4\nUp");
         back.execute("drawing.format", &json!({ "ids": [id], "stroke": { "none": true } })).unwrap();
@@ -976,7 +976,7 @@ mod tests {
         let group = obj(&mut s, &g);
         assert_eq!(group.kind, dm::ObjectKind::Group);
         assert_eq!(group.members.as_deref(), Some(&[a.clone(), b.clone()][..]), "members keep their ids");
-        assert_eq!((group.frame.x, group.frame.w), (100.0, 280.0));
+        assert_eq!((group.frame.x, group.frame.width), (100.0, 280.0));
         // A member is still described where it is.
         assert_eq!(obj(&mut s, &a).frame.x, 100.0);
         // Moving the group carries its members; its look is its members'.
@@ -1099,9 +1099,9 @@ mod tests {
             assert_eq!(t.text(), "Q3 results\nup 12%");
             assert_eq!(t.paragraphs[0].align, Some(dm::Align::Center));
             let r = &t.paragraphs[0].runs[1];
-            assert_eq!((r.bold, r.size, r.color.clone()), (Some(true), Some(18.0), Some(dm::Color::rgb(dm::Rgb(0xC0, 0, 0)))));
+            assert_eq!((r.bold, r.font_size, r.color.clone()), (Some(true), Some(18.0), Some(dm::Color::rgb(dm::Rgb(0xC0, 0, 0)))));
             let r = &t.paragraphs[1].runs[0];
-            assert_eq!((r.italic, r.underline, r.font.as_deref()), (Some(true), Some(true), Some("Arial")));
+            assert_eq!((r.italic, r.underline, r.font_family.as_deref()), (Some(true), Some(true), Some("Arial")));
         };
         let o: DrawingObject = serde_json::from_value(s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap()["objects"][0].clone()).unwrap();
         check(o.text.as_ref().unwrap());
@@ -1180,7 +1180,7 @@ mod tests {
             serde_json::from_value(s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap()["objects"][0].clone()).unwrap()
         };
         let o = describe(&mut s, &id);
-        assert_eq!((o.kind, o.frame.w), (dm::ObjectKind::Chart, 480.0));
+        assert_eq!((o.kind, o.frame.width), (dm::ObjectKind::Chart, 480.0));
         let c = o.chart.unwrap();
         assert_eq!((c.kind, c.title.as_deref()), (kition_office_core::chart::ChartKind::Line, Some("Trend")));
 
@@ -1329,7 +1329,7 @@ mod tests {
         let st = s.doc().unwrap();
         let sh = st.shape(sid(&s, &id)).unwrap();
         let run = &sh.text.as_ref().unwrap().paragraphs[0].runs[0];
-        assert_eq!((run.text.as_str(), run.props.size, run.props.bold), ("Still big", Some(40.0), Some(true)));
+        assert_eq!((run.text.as_str(), run.props.font_size, run.props.bold), ("Still big", Some(40.0), Some(true)));
         assert!(sh.text_box);
     }
 

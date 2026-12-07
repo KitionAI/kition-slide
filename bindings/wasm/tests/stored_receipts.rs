@@ -64,7 +64,7 @@ fn sampled_shape_creations_default_to_an_ordinary_shape() {
                 &mut doc,
                 &json!({"ops": [{
                     "op": "create", "type": "Shape", "in": format!("{}.shapes", first.as_str().unwrap()),
-                    "fields": {"name": "Overview", "xfrm": {"x": 10, "y": 10, "w": 100, "h": 50}}
+                    "fields": {"name": "Overview", "frame": {"x": 10, "y": 10, "w": 100, "h": 50}}
                 }]}),
                 false,
             )
@@ -85,7 +85,7 @@ fn cross_slide_moves_have_the_saved_identity_in_their_transaction() {
     let mut failures = Vec::new();
     for name in ["Deck.kslide", "Deck.pptx"] {
         let mut doc = SlideDocument::create(name, 960, 540).unwrap();
-        doc.execute("textBox.insert", json!({"text": "Moved", "rect": [10, 10, 100, 50]})).unwrap();
+        doc.execute("textBox.insert", json!({"text": "Moved", "frame": {"x": 10, "y": 10, "width": 100, "height": 50}})).unwrap();
         doc.execute("slide.new", json!({"layout": "blank"})).unwrap();
         doc = SlideDocument::open(name, &doc.save(Some(name)).unwrap()).unwrap();
         let first = doc.execute("slide.inspect", json!({"index": 0})).unwrap();
@@ -131,7 +131,7 @@ fn cross_slide_moves_have_the_saved_identity_in_their_transaction() {
 fn command_limits_are_machine_readable() {
     let doc = SlideDocument::create("Bounds.pptx", 960, 540).unwrap();
     for (id, field, minimum, maximum) in [
-        ("format.fontSize", "size", 1.0, 4000.0),
+        ("format.fontSize", "fontSize", 1.0, 4000.0),
         ("table.insert", "rows", 1.0, 75.0),
         ("animation.timing", "duration", 0.0, 600_000.0),
         ("image.adjust", "saturation", 0.0, 4.0),
@@ -159,12 +159,12 @@ fn nested_command_limits_are_machine_readable() {
 #[test]
 fn json_member_limits_are_validated_before_writing() {
     let mut doc = SlideDocument::create("Bounds.pptx", 960, 540).unwrap();
-    let id = doc.execute("textBox.insert", json!({"text": "Bounded", "rect": [0, 0, 100, 50]})).unwrap()["id"].clone();
+    let id = doc.execute("textBox.insert", json!({"text": "Bounded", "frame": {"x": 0, "y": 0, "width": 100, "height": 50}})).unwrap()["id"].clone();
     let part = doc.execute("slide.inspect", json!({"index": 0})).unwrap();
     let shape = part["shapes"].as_array().unwrap().iter().find(|shape| shape["id"] == id).unwrap()["toolId"].clone();
     let mut exchange = Exchange::new();
     let before = state(&mut doc);
-    for (field, value) in [("xfrm.w", -1.0), ("xfrm.x", 2147483648.0)] {
+    for (field, value) in [("frame.width", -1.0), ("frame.x", 2147483648.0)] {
         let error = exchange.batch(&mut doc, &json!({"ops": [{"op": "set", "target": shape, "field": field, "value": value}]}), false);
         assert!(error.is_err(), "{field} accepted {value}");
         assert_eq!(state(&mut doc), before, "invalid member set is atomic");
@@ -181,7 +181,7 @@ fn layout_names_and_numeric_limits_describe_the_resolver() {
         assert!(command.object_types.contains(&("layout", &["Layout"][..])));
     }
     for (id, field, minimum, maximum) in
-        [("format.fontSize", "size", 1.0, 4000.0), ("table.columnWidth", "width", 4.0, 4000.0), ("animation.timing", "duration", 0.0, 600_000.0)]
+        [("format.fontSize", "fontSize", 1.0, 4000.0), ("table.columnWidth", "width", 4.0, 4000.0), ("animation.timing", "duration", 0.0, 600_000.0)]
     {
         let schema = commands.iter().find(|command| command.id == id).unwrap().schema.as_ref().unwrap();
         assert_eq!(schema[field]["minimum"].as_f64(), Some(minimum));
@@ -216,7 +216,7 @@ fn unused_font_face_metadata_survives_saving() {
 #[test]
 fn an_unrelated_text_edit_keeps_a_connectors_imported_route() {
     let mut doc = SlideDocument::create("Deck.pptx", 960, 540).unwrap();
-    let box_id = doc.execute("shape.insert", json!({"preset": "rect", "rect": [100, 100, 120, 80], "text": "Box"})).unwrap()["id"].clone();
+    let box_id = doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 120, "height": 80}, "text": "Box"})).unwrap()["id"].clone();
     let connector = doc.execute("shape.connect", json!({"from": box_id, "to": box_id})).unwrap()["id"].clone();
     let mut file = kition_slide_engine::cmd::file::open_slide_file("Deck.kslide", &doc.save(Some("Deck.kslide")).unwrap()).unwrap();
     let slide = std::sync::Arc::make_mut(&mut file.slides[0]);

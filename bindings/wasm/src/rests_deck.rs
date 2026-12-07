@@ -241,7 +241,7 @@ fn master_parents(state: &DocState, master: &Master, layout: &Layout, holds: &mu
         if let (_, Some(parent)) = resolve::parents(&ctx, shape)
             && let Some(id) = part_shape(state, master_id.as_ref(), parent)
         {
-            holds.read(&id, &["body.props"]);
+            holds.read(&id, &["text.props"]);
         }
     }
     if text {
@@ -274,12 +274,12 @@ fn made_from(state: &DocState, master: &Master, layout: &Layout, holds: &mut Hol
     for shape in &layout.shapes {
         let Some(id) = part_shape(state, Some(&object), shape) else { continue };
         // The predicate is read even when the shape is no longer a placeholder.
-        holds.read(&id, &["look.ph"]);
+        holds.read(&id, &["ph"]);
         let Some(ph) = shape.ph.as_ref() else { continue };
         if ph.kind.is_footer_kind() {
-            holds.read(&id, &["look.ph"]);
+            holds.read(&id, &["ph"]);
         } else {
-            holds.read(&id, &["body.props", "look.ph", "look.style", "name", "xfrm"]);
+            holds.read(&id, &["text.props", "ph", "style", "name", "frame"]);
         }
     }
     master_parents(state, master, layout, holds);
@@ -364,9 +364,9 @@ fn refits(state: &DocState, master: usize, holds: &mut Holds) {
         let Some(ctx) = Ctx::for_slide(deck, slide) else { continue };
         for shape in slide.shapes.iter().filter(|shape| shrinks(&ctx, shape)) {
             let id = cmd::inspect::shape_tool_id(shape);
-            holds.read(&id, &["body"]);
+            holds.read(&id, &["text"]);
             if shape.xfrm.is_some() {
-                holds.read(&id, &["xfrm"]);
+                holds.read(&id, &["frame"]);
             }
         }
     }
@@ -374,7 +374,7 @@ fn refits(state: &DocState, master: usize, holds: &mut Holds) {
     let ctx = Ctx::for_master(deck, m);
     for shape in m.shapes.iter().filter(|shape| shrinks(&ctx, shape)) {
         if let Some(id) = part_shape(state, master_id.as_ref(), shape) {
-            holds.read(&id, if shape.xfrm.is_some() { &["body", "xfrm"] } else { &["body"] });
+            holds.read(&id, if shape.xfrm.is_some() { &["text", "frame"] } else { &["text"] });
         }
     }
     for layout in &m.layouts {
@@ -382,7 +382,7 @@ fn refits(state: &DocState, master: usize, holds: &mut Holds) {
         let ctx = Ctx::for_layout(deck, m, layout);
         for shape in layout.shapes.iter().filter(|shape| shrinks(&ctx, shape)) {
             if let Some(id) = part_shape(state, object.as_ref(), shape) {
-                holds.read(&id, if shape.xfrm.is_some() { &["body", "xfrm"] } else { &["body"] });
+                holds.read(&id, if shape.xfrm.is_some() { &["text", "frame"] } else { &["text"] });
             }
         }
     }
@@ -519,10 +519,10 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                     copied = true;
                     let (lp, mp) = resolve::parents(&ctx, shape);
                     if let Some(id) = lp.and_then(|parent| part_shape(state, layout.as_ref(), parent)) {
-                        holds.read(&id, &["body.props", "look.style", "xfrm"]);
+                        holds.read(&id, &["text.props", "style", "frame"]);
                     }
                     if let Some(id) = mp.and_then(|parent| part_shape(state, master.as_ref(), parent)) {
-                        holds.read(&id, &["body.props"]);
+                        holds.read(&id, &["text.props"]);
                     }
                 }
                 if copied {
@@ -645,9 +645,9 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                     holds.placed(&id);
                 }
                 let paths: &[&str] = if command == "slide.reset" {
-                    &["body", "look.effects", "look.fill", "look.geom", "look.line", "look.ph", "xfrm"]
+                    &["text", "effects", "fill", "geometry", "stroke", "ph", "frame"]
                 } else {
-                    &["body", "look.ph", "xfrm"]
+                    &["text", "ph", "frame"]
                 };
                 for shape in slide.shapes.iter().filter(|shape| shape.ph.is_some()) {
                     holds.read(&cmd::inspect::shape_tool_id(shape), paths);
@@ -763,7 +763,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             if let Some(title) = m.shapes.iter().find(|shape| shape.ph_type() == Some(kition_slide_model::PhType::Title))
                 && let Some(id) = part_shape(state, object.as_ref(), title)
             {
-                holds.read(&id, &["look", "name", "xfrm"]);
+                holds.read(&id, &["look", "name", "frame"]);
             }
         }
         "master.renameLayout" | "master.deleteLayout" => {
@@ -800,7 +800,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             holds.read(object.as_str(), &["~shapeCount"]);
             for shape in &layout.shapes {
                 if let Some(id) = part_shape(state, Some(&object), shape) {
-                    holds.read(&id, &["look.ph"]);
+                    holds.read(&id, &["ph"]);
                 }
             }
             if !given(params, "rect") {
@@ -863,7 +863,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             // cmd/review.rs:425-450 replaces these members separately. The returned show
             // object is receipt data; unrelated settings do not determine the stored result.
             if let Some(kind) = params.get("type").and_then(Value::as_str) {
-                holds.read(ROOT, &["show.showType"]);
+                holds.read(ROOT, &["show.kind"]);
                 if kind == "kiosk" {
                     holds.read(ROOT, &["show.loopUntilEsc"]);
                 }
@@ -992,14 +992,14 @@ fn slide_size(state: &DocState, params: &Value, holds: &mut Holds) {
         for shape in &slide.shapes {
             let id = cmd::inspect::shape_tool_id(shape);
             if shrinks(&ctx, shape) {
-                holds.read(&id, &["body"]);
+                holds.read(&id, &["text"]);
             }
             if scaled {
                 if shape.xfrm.is_some() {
-                    holds.read(&id, &["xfrm"]);
+                    holds.read(&id, &["frame"]);
                 }
                 if shape.text.is_some() {
-                    holds.read(&id, &["body"]);
+                    holds.read(&id, &["text"]);
                 }
             }
         }
@@ -1008,10 +1008,10 @@ fn slide_size(state: &DocState, params: &Value, holds: &mut Holds) {
 
 fn stretched(ctx: &Ctx<'_>, shape: &Shape, id: &str, holds: &mut Holds) {
     if shape.xfrm.is_some() {
-        holds.read(id, &["xfrm"]);
+        holds.read(id, &["frame"]);
     }
     if shrinks(ctx, shape) {
-        holds.read(id, &["body"]);
+        holds.read(id, &["text"]);
     }
 }
 
@@ -1050,7 +1050,7 @@ fn header_footer(state: &DocState, params: &Value, holds: &mut Holds) {
             if let Some(shape) = layout.shapes.iter().find(|shape| shape.ph_type() == Some(*kind))
                 && let Some(id) = part_shape(state, object.as_ref(), shape)
             {
-                holds.read(&id, &["look.ph", "name"]);
+                holds.read(&id, &["ph", "name"]);
             }
         }
     }

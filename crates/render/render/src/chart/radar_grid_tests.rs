@@ -18,7 +18,7 @@ fn render_grid(kind: PlotKind, category_line: Option<Line>, category_grid: Optio
             kind: AxisKind::Category,
             cross_axis: 2,
             label_position: Some(TickLabelPos::None),
-            line: category_line,
+            stroke: category_line,
             major_gridlines: category_grid,
             ..Default::default()
         },
@@ -53,8 +53,8 @@ fn render_grid(kind: PlotKind, category_line: Option<Line>, category_grid: Optio
 fn decorated_axis_line() -> Line {
     let end = LineEnd {
         kind: kition_slide_model::style::LineEndKind::Diamond,
-        w: kition_slide_model::style::LineEndSize::Lg,
-        len: kition_slide_model::style::LineEndSize::Lg,
+        width: kition_slide_model::style::LineEndSize::Large,
+        length: kition_slide_model::style::LineEndSize::Large,
     };
     Line { head: Some(end), tail: Some(end), ..Line::solid(Color::from(Rgba::rgb(255, 0, 0)), 0.25) }
 }
@@ -66,8 +66,8 @@ fn category_strokes_and_grids_do_not_create_radial_value_axes() {
         assert!(absent.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0));
         for value_axis in [
             Axis::default(),
-            Axis { line: Some(Line { fill: Some(Fill::None), ..Default::default() }), ..Default::default() },
-            Axis { line: Some(decorated_axis_line()), hidden: true, ..Default::default() },
+            Axis { stroke: Some(Line { fill: Some(Fill::None), ..Default::default() }), ..Default::default() },
+            Axis { stroke: Some(decorated_axis_line()), hidden: true, ..Default::default() },
         ] {
             let actual = render_grid(kind, Some(decorated_axis_line()), Some(decorated_axis_line()), value_axis);
             assert_eq!(actual, absent, "category styling cannot introduce hidden or absent value axes: {kind:?}");
@@ -79,7 +79,7 @@ fn category_strokes_and_grids_do_not_create_radial_value_axes() {
 fn radial_value_axes_own_the_spoke_stroke_and_endpoint_decorations() {
     for kind in [PlotKind::Radar, PlotKind::FilledRadar] {
         let line = Line::solid(Color::from(Rgba::rgb(0, 160, 0)), 1.0);
-        let axis = Axis { line: Some(line.clone()), ..Default::default() };
+        let axis = Axis { stroke: Some(line.clone()), ..Default::default() };
         let plain = render_grid(kind, None, None, axis.clone());
         for (x, y) in [(32, 16), (48, 32), (32, 48), (16, 32)] {
             assert!(plain[(y * 64 + x) * 4 + 1] > 0, "value-axis spoke at {x},{y}");
@@ -88,12 +88,12 @@ fn radial_value_axes_own_the_spoke_stroke_and_endpoint_decorations() {
         let decorated = Line {
             tail: Some(LineEnd {
                 kind: kition_slide_model::style::LineEndKind::Triangle,
-                w: kition_slide_model::style::LineEndSize::Lg,
-                len: kition_slide_model::style::LineEndSize::Lg,
+                width: kition_slide_model::style::LineEndSize::Large,
+                length: kition_slide_model::style::LineEndSize::Large,
             }),
             ..line
         };
-        let axis = Axis { line: Some(decorated), ..Default::default() };
+        let axis = Axis { stroke: Some(decorated), ..Default::default() };
         let with_ends = render_grid(kind, None, None, axis.clone());
         assert_ne!(with_ends, plain, "authored value-axis decorations remain supported");
         let reversed = render_grid(kind, None, None, Axis { reversed: true, ..axis });
@@ -106,7 +106,7 @@ fn radial_value_axes_own_the_spoke_stroke_and_endpoint_decorations() {
 fn radial_polygon_grids_remain_independent_of_value_axis_visibility() {
     let axis = Axis {
         hidden: true,
-        line: Some(decorated_axis_line()),
+        stroke: Some(decorated_axis_line()),
         major_gridlines: Some(Line::solid(Color::from(Rgba::rgb(0, 160, 0)), 1.0)),
         ..Default::default()
     };

@@ -20,7 +20,7 @@ use kition_slide_model::style::{
 };
 use kition_slide_model::table::Table;
 use kition_slide_model::text::{
-    Align, Anchor, Autofit, Bullet, Hyperlink, LevelStyle, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, TextBody, TextDirection, Underline,
+    Align, VerticalAlign, Autofit, Bullet, Hyperlink, LevelStyle, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, TextBody, TextDirection, Underline,
     Warp,
 };
 use kition_slide_model::{
@@ -60,11 +60,11 @@ fn shared_shape(p: &mut SlideFile) -> kition_slide_model::Shape {
         90.0,
     )));
     s.line = Some(Line {
-        dash: Some(Dash::Preset(DashPreset::SysDot)),
+        dash: Some(Dash::Preset(DashPreset::ShortDot)),
         cap: Some(LineCap::Round),
         join: Some(LineJoin::Miter),
         miter_limit: Some(8.0),
-        head: Some(LineEnd { kind: LineEndKind::Triangle, w: LineEndSize::Lg, ..Default::default() }),
+        head: Some(LineEnd { kind: LineEndKind::Triangle, width: LineEndSize::Large, ..Default::default() }),
         ..Line::solid(Color::theme(SchemeSlot::Accent2), 1.5)
     });
     s.effects = Some(Effects {
@@ -112,8 +112,8 @@ fn a_shape_stores_the_shared_types_as_their_pages_write_them() {
     let shape = object_named(&content, "Shape", "Shared");
     // What the shape is: its register, in KitDrawing's words; its outline is its geometry.
     assert_eq!(shape["kind"], json!("shape"));
-    let look = &shape["look"];
-    assert_eq!(look["geom"], json!({ "preset": "roundRect", "adjust": { "adj": 16667 } }));
+    let look = shape;
+    assert_eq!(look["geometry"], json!({ "preset": "roundRect", "adjust": { "adj": 16667 } }));
     assert_eq!(
         look["fill"],
         json!({ "gradient": { "angle": 90, "stops": [
@@ -122,9 +122,9 @@ fn a_shape_stores_the_shared_types_as_their_pages_write_them() {
         ] } })
     );
     assert_eq!(
-        look["line"],
-        json!({ "color": { "theme": "accent2" }, "width": 1.5, "dash": "sysDot", "cap": "round", "join": "miter",
-                "head": { "kind": "triangle", "w": "lg" }, "miterLimit": 8 })
+        look["stroke"],
+        json!({ "color": { "theme": "accent2" }, "width": 1.5, "dash": "shortDot", "cap": "round", "join": "miter",
+                "head": { "kind": "triangle", "width": "large" }, "miterLimit": 8 })
     );
     assert_eq!(
         look["effects"],
@@ -142,13 +142,13 @@ fn a_shape_stores_the_shared_types_as_their_pages_write_them() {
             "lineRef": { "idx": 2, "color": { "theme": "accent1", "mods": [["shade", 0.5]] } },
             "fillRef": { "idx": 1, "color": { "theme": "accent1" } },
             "effectRef": { "idx": 0, "color": { "theme": "accent1" } },
-            "fontRef": { "idx": "minor", "color": { "theme": "lt1" } }
+            "fontRef": { "idx": "minor", "color": { "theme": "light1" } }
         })
     );
-    assert!(look.get("kind").is_none() && look.get("textBox").is_none(), "one place says what the shape is: {look}");
+    assert!(look.get("textBox").is_none(), "one place says what the shape is: {look}");
 
     // A run's one colour is the mark `color`; any other paint the mark `fill`.
-    let body = shape["body"].as_str().unwrap_or_else(|| panic!("a text body"));
+    let body = shape["text"].as_str().unwrap_or_else(|| panic!("a text body"));
     let paragraph_id = content["objects"][body]["paragraphs"][0].as_str().unwrap_or_else(|| panic!("a paragraph"));
     let runs = content["objects"][paragraph_id]["text"].as_array().cloned().unwrap_or_default();
     let red = runs.iter().find(|r| r["insert"] == "Red").unwrap_or_else(|| panic!("the red run: {runs:?}"));
@@ -165,18 +165,18 @@ fn a_shape_stores_the_shared_types_as_their_pages_write_them() {
     let picture = object_named(&content, "Shape", "Picture");
     assert_eq!(picture["kind"], json!("picture"));
     let media_id = picture["media"].as_str().unwrap_or_else(|| panic!("the picture's media"));
-    assert_eq!(picture["look"]["picture"], json!({ "media": media_id }));
+    assert_eq!(picture["picture"], json!({ "media": media_id }));
     let media = &content["objects"][media_id];
     let hash = kition_kit::session::sha256_hex(&[0x89, b'P', b'N', b'G', 1, 2, 3, 4]);
     assert_eq!(media["blob"]["asset"], json!(format!("kition-asset:{hash}")));
     assert_eq!((&media["blob"]["mime"], &media["blob"]["name"]), (&json!("image/png"), &json!("image1.png")));
     assert!(media.get("props").is_none_or(|props| props.get("contentType").is_none() && props.get("name").is_none()), "{media}");
 
-    // A connector's ends are entries of their own, each `{shape, site}`.
+    // A connector's ends are fields of their own, each `{shape, site}`.
     let connector = object_named(&content, "Shape", "Connector");
     assert_eq!(connector["kind"], json!("connector"));
     let a = objects(&content, "Shape").into_iter().find(|(_, o)| o["name"] == "A").map(|(id, _)| id.clone()).unwrap_or_default();
-    assert_eq!(connector["look"]["start"], json!({ "shape": a, "site": 1 }));
+    assert_eq!(connector["start"], json!({ "shape": a, "site": 1 }));
 
     // The theme is kition-office-core's: its twelve colours by slot, its fonts, its style matrix.
     let master = objects(&content, "Master").into_iter().map(|(_, o)| o).next().unwrap_or_else(|| panic!("a master"));
@@ -203,14 +203,14 @@ fn a_chart_stores_the_shared_chart_member_by_member() {
     c.series.truncate(2);
     c.series[1].values = NumberData::Values(vec![Some(2.6), None, Some(1.9), Some(3.0)]);
     c.series[0].points = vec![DataPoint { index: 1, fill: Some(Fill::solid(Color::theme(SchemeSlot::Accent2))), ..Default::default() }];
-    c.series[0].labels = Some(DataLabels { value: true, position: Some(LabelPos::OutEnd), ..Default::default() });
+    c.series[0].labels = Some(DataLabels { value: true, position: Some(LabelPos::OutsideEnd), ..Default::default() });
     c.series[0].axes = vec![1, 2];
     c.axes = vec![
         Axis { id: 1, kind: AxisKind::Category, position: AxisPos::Bottom, cross_axis: 2, ..Default::default() },
         Axis { id: 2, kind: AxisKind::Value, position: AxisPos::Left, cross_axis: 1, major: Some(1.0), hidden: true, ..Default::default() },
     ];
     c.gap_width = Some(1.5);
-    c.text.props.size = Some(12.0);
+    c.text.props.font_size = Some(12.0);
     c.text.set_color(Some(Color::rgb(Rgb(0xC0, 0, 0))));
     c.kept.xml = Some("<c:chartSpace/>".into());
     chart.kind = ShapeKind::Chart(Box::new(c));
@@ -286,19 +286,19 @@ fn a_text_body_stores_the_shared_frame_paragraph_and_run_marks() {
     let mut p = slide_file();
     let mut s = shape(&mut p, "Text", 40.0);
     let mut body = TextBody {
-        anchor: Some(Anchor::Middle),
+        vertical_align: Some(VerticalAlign::Center),
         insets: [Some(7.2), None, Some(7.2), None],
         wrap: Some(true),
-        autofit: Some(Autofit::Shrink { font_scale: 0.9, line_reduction: 0.1 }),
+        autofit: Some(Autofit::Shrink { font_scale: 0.9, line_spacing_reduction: 0.1 }),
         warp: Some(Warp { preset: "textArchUp".into(), adjust: BTreeMap::from([("adj".to_string(), 10_800_000.0)]) }),
-        direction: Some(TextDirection::EaVertical),
+        direction: Some(TextDirection::EastAsianVertical),
         columns: Some(2),
         column_spacing: Some(9.0),
         ..Default::default()
     };
     body.list_style.set(
         0,
-        LevelStyle { para: ParaProps { align: Some(Align::Left), ..Default::default() }, run: RunProps { size: Some(18.0), ..Default::default() } },
+        LevelStyle { para: ParaProps { align: Some(Align::Left), ..Default::default() }, run: RunProps { font_size: Some(18.0), ..Default::default() } },
     );
     let lang = || RunProps { lang: Some("en-US".into()), ..Default::default() };
     body.paragraphs = vec![Paragraph {
@@ -315,20 +315,20 @@ fn a_text_body_stores_the_shared_frame_paragraph_and_run_marks() {
         runs: vec![
             Run::with(
                 "Revenue ",
-                RunProps { size: Some(18.0), bold: Some(true), fill: Some(Fill::solid(Color::theme(SchemeSlot::Accent1))), ..Default::default() },
+                RunProps { font_size: Some(18.0), bold: Some(true), fill: Some(Fill::solid(Color::theme(SchemeSlot::Accent1))), ..Default::default() },
             ),
             Run::with("up 12%", RunProps { italic: Some(true), underline: Some(Underline::Double), ..Default::default() }),
             Run { text: "3".into(), kind: RunKind::Field { field: "slidenum".into() }, props: RunProps::default() },
             Run { text: String::new(), kind: RunKind::Break, props: lang() },
             Run::with("Q3", RunProps { link: Some(Hyperlink { tooltip: "Kition".into(), ..Hyperlink::url("https://kition.ai") }), ..lang() }),
         ],
-        end_props: RunProps { size: Some(18.0), ..Default::default() },
+        end_props: RunProps { font_size: Some(18.0), ..Default::default() },
     }];
     s.text = Some(body);
     Arc::make_mut(&mut p.slides[0]).shapes.push(s);
     let content = content(&p);
     let shape = object_named(&content, "Shape", "Text");
-    let body = &content["objects"][shape["body"].as_str().unwrap_or_else(|| panic!("a text body: {shape}"))];
+    let body = &content["objects"][shape["text"].as_str().unwrap_or_else(|| panic!("a text body: {shape}"))];
     assert_eq!(
         body["props"],
         json!({
@@ -391,7 +391,7 @@ fn every_feature() -> SlideFile {
             highlight: Some(Color::rgb(Rgb(0xFF, 0xFF, 0))),
             underline: Some(kition_slide_model::text::Underline::Single),
             underline_color: Some(Color::theme(SchemeSlot::Accent3)),
-            outline: Some(Line::solid(Color::theme(SchemeSlot::Tx1), 0.5)),
+            stroke: Some(Line::solid(Color::theme(SchemeSlot::Text1), 0.5)),
             effects: Some(Effects {
                 shadow: Some(Shadow { blur: 1.0, ..Shadow::new(Color::rgb(Rgb(0, 0, 0))) }),
                 glow: Some(Glow { color: Color::theme(SchemeSlot::Accent4), size: 2.0 }),
@@ -436,13 +436,13 @@ fn every_feature() -> SlideFile {
     {
         let s = Arc::make_mut(&mut p.slides[0]);
         s.shapes.extend([shared, pattern, text_box, chart, percent_chart, clip, ink, group, table]);
-        s.background = Some(Background::Fill { fill: Fill::solid(Color::theme(SchemeSlot::Bg2)) });
+        s.background = Some(Background::Fill { fill: Fill::solid(Color::theme(SchemeSlot::Background2)) });
         s.transition = Some(Transition { kind: "fade".into(), ..Default::default() });
         let first = s.shapes[0].id;
         s.animations.push(Animation { shape: first, color: Some(Color::theme(SchemeSlot::Accent6)), amount: Some(1.5), ..Default::default() });
     }
     let master = Arc::make_mut(&mut p.masters[0]);
-    master.color_map = ColorMap { bg1: SchemeSlot::Dk1, tx1: SchemeSlot::Lt1, ..ColorMap::default() };
+    master.color_map = ColorMap { background1: SchemeSlot::Dark1, text1: SchemeSlot::Light1, ..ColorMap::default() };
     p.props.title = "Every feature".into();
     p.props.custom = BTreeMap::from([("Project".to_string(), PropValue::Text("Shared types".into()))]);
     p.sections = vec![Section { name: "Intro".into(), slides: vec![p.slides[0].id], ..Default::default() }];
@@ -450,7 +450,7 @@ fn every_feature() -> SlideFile {
 }
 
 /// Maps whose keys are data (object ids, names, guide names, cells), not member names.
-const DATA_MAPS: &[&str] = &["objects", "cells", "slides", "custom", "adjust", "levels", "look", "parts", "prompts"];
+const DATA_MAPS: &[&str] = &["objects", "cells", "slides", "custom", "adjust", "levels", "inkStrokes", "parts", "prompts"];
 
 /// The one place a stored value holds `null` (`KitDrawing` DR15): a missing point of a chart
 /// series' numbers (`values`, `xValues`, `sizes`, and custom error amounts `plus`, `minus`).
@@ -584,7 +584,7 @@ fn every_stored_value() -> SlideFile {
     // The master and a layout, and the notes and handout masters as whole copies of it.
     {
         let m = Arc::make_mut(&mut p.masters[0]);
-        m.background = Some(Background::Ref { idx: 1001, color: Color::theme(SchemeSlot::Bg1) });
+        m.background = Some(Background::Ref { idx: 1001, color: Color::theme(SchemeSlot::Background1) });
         m.preserve = true;
         m.tags = tags("MASTER");
         m.raw_ext = Some("<p:extLst/>".into());
@@ -601,7 +601,7 @@ fn every_stored_value() -> SlideFile {
 
     // Slide 2: text with every kind of run, every member of a shape, and the kept objects.
     let mut text = shape(&mut p, "Runs", 20.0);
-    let plain = RunProps { size: Some(20.0), ..Default::default() };
+    let plain = RunProps { font_size: Some(20.0), ..Default::default() };
     let mut body = TextBody::plain("");
     body.paragraphs[0].runs = vec![
         Run::with("Same ", plain.clone()),
@@ -688,7 +688,7 @@ fn every_stored_value() -> SlideFile {
         cell.grid_span = 2;
         cell.diag_down = Some(Line::solid(Color::rgb(Rgb(0, 0, 0)), 0.5));
         cell.diag_up = Some(Line::solid(Color::rgb(Rgb(0, 0, 0)), 0.5));
-        cell.anchor = Some(Anchor::Middle);
+        cell.vertical_align = Some(VerticalAlign::Center);
         cell.vertical = Some(TextDirection::Vertical);
     }
     if let Some(cell) = table.cell_mut(0, 1) {

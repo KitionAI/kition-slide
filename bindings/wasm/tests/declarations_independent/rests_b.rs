@@ -28,15 +28,15 @@ use pinned as _;
 pub const ROWS: &[Rest] = &[
     // shape.insert: appends to the current tree (or the slide onSlide names), named by its
     // shape count; no rect: a 72 pt box centred on the slide size. Default look is session state.
-    r("shape.insert", r##"{"preset": "rect", "rect": [10, 10, 50, 50]}"##, "part", &[("$S2", "~shapeCount", "-")]),
+    r("shape.insert", r##"{"preset": "rect", "frame": {"x": 10, "y": 10, "width": 50, "height": 50}}"##, "part", &[("$S2", "~shapeCount", "-")]),
     r("shape.insert", r##"{"preset": "ellipse"}"##, "part", &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")]),
-    r("shape.insert", r##"{"preset": "line", "rect": [10, 10, 50, 0]}"##, "part", &[("$S2", "~shapeCount", "-")]),
-    r("shape.insert", r##"{"preset": "rect", "rect": [10, 10, 50, 50], "onSlide": 3}"##, "", &[("$S3", "~shapeCount", "*")]),
+    r("shape.insert", r##"{"preset": "line", "frame": {"x": 10, "y": 10, "width": 50, "height": 0}}"##, "part", &[("$S2", "~shapeCount", "-")]),
+    r("shape.insert", r##"{"preset": "rect", "frame": {"x": 10, "y": 10, "width": 50, "height": 50}, "onSlide": 3}"##, "", &[("$S3", "~shapeCount", "*")]),
     // textBox.insert: appends a text box named by shape count, then fits its box to the text
     // (layout -> master theme fonts, default text style); no rect: centred on the slide size.
     r(
         "textBox.insert",
-        r##"{"rect": [10, 10, 200, 40], "text": "Hi"}"##,
+        r##"{"frame": {"x": 10, "y": 10, "width": 200, "height": 40}, "text": "Hi"}"##,
         "part",
         &[("$S2", "layout,~shapeCount", "-"), ("$Master", "theme.fonts", "-"), ("root", "defaultTextStyle", "-")],
     ),
@@ -48,7 +48,7 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "textBox.insert",
-        r##"{"rect": [10, 10, 200, 40], "text": "Hi", "onSlide": 3}"##,
+        r##"{"frame": {"x": 10, "y": 10, "width": 200, "height": 40}, "text": "Hi", "onSlide": 3}"##,
         "",
         &[("$S3", "layout,~shapeCount", "*"), ("$Master", "theme.fonts", "-"), ("root", "defaultTextStyle", "-")],
     ),
@@ -58,21 +58,21 @@ pub const ROWS: &[Rest] = &[
     // rect: fitted to and centred on the slide size. RED reuses $Media:red.png.
     r(
         "image.insert",
-        r##"{"name": "b.png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNgYPgPRAAFAgH/wSuWnwAAAABJRU5ErkJggg==", "rect": [10, 10, 50, 50]}"##,
+        r##"{"name": "b.png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNgYPgPRAAFAgH/wSuWnwAAAABJRU5ErkJggg==", "frame": {"x": 10, "y": 10, "width": 50, "height": 50}}"##,
         "part,selection",
-        &[("$S2", "~shapeCount", "-"), ("$Rect", "look.ph", "-")],
+        &[("$S2", "~shapeCount", "-"), ("$Rect", "ph", "-")],
     ),
     r(
         "image.insert",
         r##"{"name": "b.png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNgYPgPRAAFAgH/wSuWnwAAAABJRU5ErkJggg=="}"##,
         "part,selection",
-        &[("$S2", "~shapeCount", "-"), ("$Rect", "look.ph", "-"), ("root", "props.slideSize", "-")],
+        &[("$S2", "~shapeCount", "-"), ("$Rect", "ph", "-"), ("root", "props.slideSize", "-")],
     ),
     r(
         "image.insert",
-        r##"{"name": "red.png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4wcAAAAJcAMlDyBJGAAAAAElFTkSuQmCC", "rect": [10, 10, 50, 50]}"##,
+        r##"{"name": "red.png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4wcAAAAJcAMlDyBJGAAAAAElFTkSuQmCC", "frame": {"x": 10, "y": 10, "width": 50, "height": 50}}"##,
         "part,selection",
-        &[("$S2", "~shapeCount", "-"), ("$Rect", "look.ph", "-"), ("$Media:red.png", "blob", "-")],
+        &[("$S2", "~shapeCount", "-"), ("$Rect", "ph", "-"), ("$Media:red.png", "blob", "-")],
     ),
     // normalized after review: the setup's text.set wrote the placeholder its own box (edit_shapes), so
     // `xfrm_of` reads only that (cmd/mod.rs:293); the layout is not read.
@@ -81,34 +81,34 @@ pub const ROWS: &[Rest] = &[
         "image.insert",
         r##"{"name": "b.png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNgYPgPRAAFAgH/wSuWnwAAAABJRU5ErkJggg=="}"##,
         "part,selection",
-        &[("$Body", "body,kind,look.descr,look.ph,look.picture,media,xfrm", "-")],
+        &[("$Body", "text,kind,descr,ph,picture,media,frame", "-")],
     )),
     r(
         "image.insert",
-        r##"{"name": "b.png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNgYPgPRAAFAgH/wSuWnwAAAABJRU5ErkJggg==", "rect": [10, 10, 50, 50], "onSlide": 3}"##,
+        r##"{"name": "b.png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNgYPgPRAAFAgH/wSuWnwAAAABJRU5ErkJggg==", "frame": {"x": 10, "y": 10, "width": 50, "height": 50}, "onSlide": 3}"##,
         "",
         &[("$S3", "~shapeCount", "*")],
     ),
     // table.insert: a new table named by shape count; no rect: 80 % of the slide width.
-    r("table.insert", r##"{"rows": 2, "cols": 3, "rect": [10, 10, 300, 80], "data": [["x", "y"]]}"##, "part", &[("$S2", "~shapeCount", "-")]),
+    r("table.insert", r##"{"rows": 2, "cols": 3, "frame": {"x": 10, "y": 10, "width": 300, "height": 80}, "data": [["x", "y"]]}"##, "part", &[("$S2", "~shapeCount", "-")]),
     r("table.insert", r##"{"rows": 2, "cols": 3}"##, "part", &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")]),
-    r("table.insert", r##"{"rows": 2, "cols": 2, "rect": [10, 10, 300, 80], "onSlide": 3}"##, "", &[("$S3", "~shapeCount", "*")]),
+    r("table.insert", r##"{"rows": 2, "cols": 2, "frame": {"x": 10, "y": 10, "width": 300, "height": 80}, "onSlide": 3}"##, "", &[("$S3", "~shapeCount", "*")]),
     // chart.insert: a new chart from the values, named by shape count; no rect: 70 % of the slide.
     r(
         "chart.insert",
-        r##"{"type": "pie", "rect": [10, 10, 200, 150], "categories": ["A", "B"], "series": [{"name": "S", "values": [1, 2]}]}"##,
+        r##"{"kind": "pie", "frame": {"x": 10, "y": 10, "width": 200, "height": 150}, "categories": ["A", "B"], "series": [{"name": "S", "values": [1, 2]}]}"##,
         "part",
         &[("$S2", "~shapeCount", "-")],
     ),
-    r("chart.insert", r##"{"type": "line"}"##, "part", &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")]),
-    r("chart.insert", r##"{"type": "column", "rect": [10, 10, 200, 150], "onSlide": 3}"##, "", &[("$S3", "~shapeCount", "*")]),
+    r("chart.insert", r##"{"kind": "line"}"##, "part", &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")]),
+    r("chart.insert", r##"{"kind": "column", "frame": {"x": 10, "y": 10, "width": 200, "height": 150}, "onSlide": 3}"##, "", &[("$S3", "~shapeCount", "*")]),
     // audio.insert: new media and a clip named by shape count; no rect: a 48 pt box centred on
     // the slide size.
-    r("audio.insert", r##"{"name": "a.mp3", "data": "SUQzAwAAAAAAAA==", "rect": [10, 10, 48, 48]}"##, "part", &[("$S2", "~shapeCount", "-")]),
+    r("audio.insert", r##"{"name": "a.mp3", "data": "SUQzAwAAAAAAAA==", "frame": {"x": 10, "y": 10, "width": 48, "height": 48}}"##, "part", &[("$S2", "~shapeCount", "-")]),
     r("audio.insert", r##"{"name": "a.mp3", "data": "SUQzAwAAAAAAAA=="}"##, "part", &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")]),
     r(
         "audio.insert",
-        r##"{"name": "a.mp3", "data": "SUQzAwAAAAAAAA==", "rect": [10, 10, 48, 48], "onSlide": 3}"##,
+        r##"{"name": "a.mp3", "data": "SUQzAwAAAAAAAA==", "frame": {"x": 10, "y": 10, "width": 48, "height": 48}, "onSlide": 3}"##,
         "",
         &[("$S3", "~shapeCount", "*")],
     ),
@@ -116,7 +116,7 @@ pub const ROWS: &[Rest] = &[
     // size fitted into the slide size.
     r(
         "video.insert",
-        r##"{"name": "v.mp4", "data": "AAAAEGZ0eXBpc29tAAACAA==", "rect": [10, 10, 160, 90]}"##,
+        r##"{"name": "v.mp4", "data": "AAAAEGZ0eXBpc29tAAACAA==", "frame": {"x": 10, "y": 10, "width": 160, "height": 90}}"##,
         "part",
         &[("$S2", "~shapeCount", "-")],
     ),
@@ -128,7 +128,7 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "video.insert",
-        r##"{"name": "v.mp4", "data": "AAAAEGZ0eXBpc29tAAACAA==", "rect": [10, 10, 160, 90], "onSlide": 3}"##,
+        r##"{"name": "v.mp4", "data": "AAAAEGZ0eXBpc29tAAACAA==", "frame": {"x": 10, "y": 10, "width": 160, "height": 90}, "onSlide": 3}"##,
         "",
         &[("$S3", "~shapeCount", "*")],
     ),
@@ -152,7 +152,7 @@ pub const ROWS: &[Rest] = &[
     // change sets name `chart.parts.<member>` on the shape (kdm-model src/charts.rs:56).
     pinned(r(
         "chart.type",
-        r##"{"id": "$Chart", "type": "line"}"##,
+        r##"{"id": "$Chart", "kind": "line"}"##,
         "",
         &[("$Chart", "chart.parts.kind,chart.parts.percentStacked,chart.parts.series,chart.parts.varyColors", "-")],
     )),
@@ -161,7 +161,7 @@ pub const ROWS: &[Rest] = &[
     pinned(rs(
         r##"[["edit.select", {"ids": ["$Chart"]}]]"##,
         "chart.type",
-        r##"{"type": "combo"}"##,
+        r##"{"kind": "combo"}"##,
         "part,selection",
         &[("$Chart", "chart.parts.kind,chart.parts.percentStacked,chart.parts.series,chart.parts.varyColors", "-")],
     )),
@@ -169,7 +169,7 @@ pub const ROWS: &[Rest] = &[
     // change sets name `chart.parts.<member>` on the shape (kdm-model src/charts.rs:56).
     pinned(r(
         "chart.type",
-        r##"{"id": 270, "type": "bar"}"##,
+        r##"{"id": 270, "kind": "bar"}"##,
         "part",
         &[("$Chart", "chart.parts.kind,chart.parts.percentStacked,chart.parts.series,chart.parts.varyColors", "address")],
     )),
@@ -177,7 +177,7 @@ pub const ROWS: &[Rest] = &[
     // change sets name `chart.parts.<member>` on the shape (kdm-model src/charts.rs:56).
     pinned(r(
         "chart.type",
-        r##"{"id": 270, "onSlide": 2, "type": "bar"}"##,
+        r##"{"id": 270, "onSlide": 2, "kind": "bar"}"##,
         "",
         &[("$S2", "-", "*"), ("$Chart", "chart.parts.kind,chart.parts.percentStacked,chart.parts.series,chart.parts.varyColors", "address")],
     )),
@@ -215,7 +215,7 @@ pub const ROWS: &[Rest] = &[
     // varies colours with one series, else per series (line types also colour the line).
     // normalized after review: a chart member is an entry of its Chart object's `parts` map, which the
     // change sets name `chart.parts.<member>` on the shape (kdm-model src/charts.rs:56).
-    pinned(r("chart.options", r##"{"id": "$Chart", "title": "T", "legend": "b"}"##, "", &[("$Chart", "chart.parts.legend,chart.parts.title", "-")])),
+    pinned(r("chart.options", r##"{"id": "$Chart", "title": "T", "legend": "bottom"}"##, "", &[("$Chart", "chart.parts.legend,chart.parts.title", "-")])),
     // normalized after review: a chart member is an entry of its Chart object's `parts` map, which the
     // change sets name `chart.parts.<member>` on the shape (kdm-model src/charts.rs:56).
     pinned(r(
@@ -249,20 +249,20 @@ pub const ROWS: &[Rest] = &[
     // the slide size.
     r(
         "smartGraphic.insert",
-        r##"{"kind": "process", "items": ["A", "B", "C"], "rect": [10, 10, 400, 200]}"##,
+        r##"{"kind": "process", "items": ["A", "B", "C"], "frame": {"x": 10, "y": 10, "width": 400, "height": 200}}"##,
         "part",
         &[("$S2", "~shapeCount", "-")],
     ),
     r("smartGraphic.insert", r##"{"kind": "cycle", "items": ["A", "B"]}"##, "part", &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")]),
     r(
         "smartGraphic.insert",
-        r##"{"kind": "list", "items": ["A", "B"], "rect": [10, 10, 400, 200], "onSlide": 3}"##,
+        r##"{"kind": "list", "items": ["A", "B"], "frame": {"x": 10, "y": 10, "width": 400, "height": 200}, "onSlide": 3}"##,
         "",
         &[("$S3", "~shapeCount", "*")],
     ),
     // actionButton.insert: a preset button with its relative-slide action, named by shape count;
     // no rect: a 48 pt box centred on the slide size.
-    r("actionButton.insert", r##"{"kind": "forward", "rect": [10, 10, 48, 48]}"##, "part", &[("$S2", "~shapeCount", "-")]),
+    r("actionButton.insert", r##"{"kind": "forward", "frame": {"x": 10, "y": 10, "width": 48, "height": 48}}"##, "part", &[("$S2", "~shapeCount", "-")]),
     r("actionButton.insert", r##"{"kind": "home"}"##, "part", &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")]),
     // shape.connect: the ends' sites (their geometry and box; a placeholder's inherited box);
     // without id a new connector named by shape count; with id it rewrites that line's box and
@@ -271,25 +271,25 @@ pub const ROWS: &[Rest] = &[
         "shape.connect",
         r##"{"from": "$Rect", "to": "$Oval"}"##,
         "",
-        &[("$S2", "~shapeCount", "-"), ("$Rect", "look.geom,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$S2", "~shapeCount", "-"), ("$Rect", "geometry,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "shape.connect",
         r##"{"from": "$Rect", "to": "$Oval", "fromSite": 0, "toSite": 2, "preset": "bentConnector3"}"##,
         "",
-        &[("$S2", "~shapeCount", "-"), ("$Rect", "look.geom,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$S2", "~shapeCount", "-"), ("$Rect", "geometry,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "shape.connect",
         r##"{"from": 263, "to": 264}"##,
         "part",
-        &[("$S2", "~shapeCount", "-"), ("$Rect", "look.geom,xfrm", "address"), ("$Oval", "look.geom,xfrm", "address")],
+        &[("$S2", "~shapeCount", "-"), ("$Rect", "geometry,frame", "address"), ("$Oval", "geometry,frame", "address")],
     ),
     r(
         "shape.connect",
         r##"{"id": "$Line", "from": "$Oval", "to": "$Rect"}"##,
         "",
-        &[("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Rect", "look.geom,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Line", "end,geometry,start,frame", "-"), ("$Rect", "geometry,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "shape.connect",
@@ -297,9 +297,9 @@ pub const ROWS: &[Rest] = &[
         "",
         &[
             ("$S2", "layout,~shapeCount", "-"),
-            ("$Title", "look.geom,look.ph,xfrm", "-"),
-            ("$Layout:Title and Content/Title 1", "look.ph,xfrm", "-"),
-            ("$Oval", "look.geom,xfrm", "-"),
+            ("$Title", "geometry,ph,frame", "-"),
+            ("$Layout:Title and Content/Title 1", "ph,frame", "-"),
+            ("$Oval", "geometry,frame", "-"),
         ],
     ),
     // shape.freeform: inserts a rect (closed) or line (open) on the current tree, then sets its
@@ -315,13 +315,13 @@ pub const ROWS: &[Rest] = &[
         "shape.move",
         r##"{"ids": ["$Rect"], "dx": 10, "dy": 5}"##,
         "",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "shape.move",
         r##"{"x": 120}"##,
         "part,selection",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "shape.move",
@@ -329,25 +329,25 @@ pub const ROWS: &[Rest] = &[
         "",
         &[
             ("$S2", "-", "*"),
-            ("$Rect", "look.geom,xfrm", "address"),
-            ("$Line", "look.end,look.geom,look.start,xfrm", "-"),
-            ("$Oval", "look.geom,xfrm", "-"),
+            ("$Rect", "geometry,frame", "address"),
+            ("$Line", "end,geometry,start,frame", "-"),
+            ("$Oval", "geometry,frame", "-"),
         ],
     ),
     r(
         "shape.move",
         r##"{"ids": ["$GA"], "x": 610}"##,
         "",
-        &[("$GA", "xfrm", "-"), ("$Group", "children,look.child,xfrm", "-"), ("$GB", "xfrm", "-")],
+        &[("$GA", "frame", "-"), ("$Group", "children,child,frame", "-"), ("$GB", "frame", "-")],
     ),
-    r("shape.move", r##"{"ids": ["$Group"], "dy": 20}"##, "", &[("$Group", "xfrm", "-")]),
+    r("shape.move", r##"{"ids": ["$Group"], "dy": 20}"##, "", &[("$Group", "frame", "-")]),
     r(
         "shape.move",
         r##"{"ids": ["$Title"], "dy": 5}"##,
         "",
-        &[("$S2", "layout", "-"), ("$Title", "look.ph,xfrm", "-"), ("$Layout:Title and Content/Title 1", "look.ph,xfrm", "-")],
+        &[("$S2", "layout", "-"), ("$Title", "ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-")],
     ),
-    r("shape.move", r##"{"ids": ["$Star"], "dx": 5}"##, "", &[("$Star", "xfrm", "-")]),
+    r("shape.move", r##"{"ids": ["$Star"], "dx": 5}"##, "", &[("$Star", "frame", "-")]),
     r(
         "shape.move",
         r##"{"ids": ["$Rect"], "toSlide": "$S3"}"##,
@@ -358,37 +358,37 @@ pub const ROWS: &[Rest] = &[
     // the group; a shrink-to-fit placeholder's text is refit to the new size.
     r(
         "shape.resize",
-        r##"{"ids": ["$Rect"], "w": 150, "lockAspect": true}"##,
+        r##"{"ids": ["$Rect"], "width": 150, "lockAspect": true}"##,
         "",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "shape.resize",
-        r##"{"h": 90}"##,
+        r##"{"height": 90}"##,
         "part,selection",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "shape.resize",
-        r##"{"ids": [264], "w": 120}"##,
+        r##"{"ids": [264], "width": 120}"##,
         "part",
-        &[("$Oval", "look.geom,xfrm", "address"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Rect", "look.geom,xfrm", "-")],
+        &[("$Oval", "geometry,frame", "address"), ("$Line", "end,geometry,start,frame", "-"), ("$Rect", "geometry,frame", "-")],
     ),
     r(
         "shape.resize",
-        r##"{"ids": ["$GB"], "w": 100}"##,
+        r##"{"ids": ["$GB"], "width": 100}"##,
         "",
-        &[("$GB", "xfrm", "-"), ("$Group", "children,look.child,xfrm", "-"), ("$GA", "xfrm", "-")],
+        &[("$GB", "frame", "-"), ("$Group", "children,child,frame", "-"), ("$GA", "frame", "-")],
     ),
     r(
         "shape.resize",
-        r##"{"ids": ["$Title"], "w": 300, "h": 60}"##,
+        r##"{"ids": ["$Title"], "width": 300, "height": 60}"##,
         "",
         &[
             ("$S2", "layout", "-"),
-            ("$Title", "body,look.geom,look.ph,xfrm", "-"),
-            ("$Layout:Title and Content/Title 1", "body,look.ph,look.style,xfrm", "-"),
-            ("$Master/Title 1", "body,look.ph", "-"),
+            ("$Title", "text,geometry,ph,frame", "-"),
+            ("$Layout:Title and Content/Title 1", "text,ph,style,frame", "-"),
+            ("$Master/Title 1", "text,ph", "-"),
             ("$Master", "listStyles.title,theme.fonts", "-"),
             ("root", "defaultTextStyle", "-"),
         ],
@@ -398,15 +398,15 @@ pub const ROWS: &[Rest] = &[
     // (`master_ph`, resolve.rs:82); the title placeholders come first.
     pinned(r(
         "shape.resize",
-        r##"{"ids": ["$Body"], "h": 100}"##,
+        r##"{"ids": ["$Body"], "height": 100}"##,
         "",
         &[
             ("$S2", "layout", "-"),
-            ("$Body", "body,look.geom,look.ph,xfrm", "-"),
-            ("$Layout:Title and Content/Content Placeholder 2", "body,look.ph,look.style,xfrm", "-"),
-            ("$Master/Text Placeholder 2", "body,look.ph", "-"),
-            ("$Layout:Title and Content/Title 1", "look.ph", "-"),
-            ("$Master/Title 1", "look.ph", "-"),
+            ("$Body", "text,geometry,ph,frame", "-"),
+            ("$Layout:Title and Content/Content Placeholder 2", "text,ph,style,frame", "-"),
+            ("$Master/Text Placeholder 2", "text,ph", "-"),
+            ("$Layout:Title and Content/Title 1", "ph", "-"),
+            ("$Master/Title 1", "ph", "-"),
             ("$Master", "listStyles.body,theme.fonts", "-"),
             ("root", "defaultTextStyle", "-"),
         ],
@@ -418,14 +418,14 @@ pub const ROWS: &[Rest] = &[
         "shape.delete",
         r##"{"ids": ["$Rect"]}"##,
         "",
-        &[("$Rect", "*", "-"), ("$S2", "animations", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "*", "-"), ("$S2", "animations", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r("shape.delete", r##"{"id": "$Line"}"##, "", &[("$Line", "*", "-"), ("$S2", "animations", "-")]),
     r(
         "shape.delete",
         r##"{"ids": ["$GA"]}"##,
         "",
-        &[("$GA", "*", "-"), ("$Group", "children,look.child,xfrm", "-"), ("$GB", "xfrm", "-"), ("$S2", "animations", "-")],
+        &[("$GA", "*", "-"), ("$Group", "children,child,frame", "-"), ("$GB", "frame", "-"), ("$S2", "animations", "-")],
     ),
     r("shape.delete", r##"{"ids": ["$GA", "$GB"]}"##, "", &[("$GA", "*", "-"), ("$GB", "*", "-"), ("$Group", "*", "-"), ("$S2", "animations", "-")]),
     r(
@@ -435,8 +435,8 @@ pub const ROWS: &[Rest] = &[
         &[
             ("$S2", "animations", "*"),
             ("$Oval", "*", "address"),
-            ("$Line", "look.end,look.geom,look.start,xfrm", "-"),
-            ("$Rect", "look.geom,xfrm", "-"),
+            ("$Line", "end,geometry,start,frame", "-"),
+            ("$Rect", "geometry,frame", "-"),
         ],
     ),
     r("shape.delete", r##"{"id": "$Star"}"##, "", &[("$Star", "*", "-"), ("$S3", "animations", "-")]),
@@ -444,31 +444,31 @@ pub const ROWS: &[Rest] = &[
     // shrink-to-fit placeholder's text.
     r(
         "shape.setBounds",
-        r##"{"ids": ["$Rect"], "x": 50, "y": 60, "w": 100, "h": 70}"##,
+        r##"{"ids": ["$Rect"], "frame": {"x": 50, "y": 60, "width": 100, "height": 70}}"##,
         "",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "shape.setBounds",
-        r##"{"x": 50}"##,
+        r##"{"frame": {"x": 50}}"##,
         "part,selection",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "shape.setBounds",
-        r##"{"ids": ["$GA"], "x": 590, "y": 90, "w": 80, "h": 60}"##,
+        r##"{"ids": ["$GA"], "frame": {"x": 590, "y": 90, "width": 80, "height": 60}}"##,
         "",
-        &[("$GA", "xfrm", "-"), ("$Group", "children,look.child,xfrm", "-"), ("$GB", "xfrm", "-")],
+        &[("$GA", "frame", "-"), ("$Group", "children,child,frame", "-"), ("$GB", "frame", "-")],
     ),
     r(
         "shape.setBounds",
-        r##"{"ids": ["$Title"], "x": 60, "y": 20, "w": 400, "h": 80}"##,
+        r##"{"ids": ["$Title"], "frame": {"x": 60, "y": 20, "width": 400, "height": 80}}"##,
         "",
         &[
             ("$S2", "layout", "-"),
-            ("$Title", "body,look.geom,look.ph,xfrm", "-"),
-            ("$Layout:Title and Content/Title 1", "body,look.ph,look.style,xfrm", "-"),
-            ("$Master/Title 1", "body,look.ph", "-"),
+            ("$Title", "text,geometry,ph,frame", "-"),
+            ("$Layout:Title and Content/Title 1", "text,ph,style,frame", "-"),
+            ("$Master/Title 1", "text,ph", "-"),
             ("$Master", "listStyles.title,theme.fonts", "-"),
             ("root", "defaultTextStyle", "-"),
         ],
@@ -478,56 +478,56 @@ pub const ROWS: &[Rest] = &[
         "shape.rotate",
         r##"{"ids": ["$Rect"], "by": 15}"##,
         "",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "shape.rotate",
-        r##"{"deg": 90}"##,
+        r##"{"rotation": 90}"##,
         "part,selection",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "shape.rotate",
-        r##"{"ids": ["$GA"], "deg": 45}"##,
+        r##"{"ids": ["$GA"], "rotation": 45}"##,
         "",
-        &[("$GA", "xfrm", "-"), ("$Group", "children,look.child,xfrm", "-"), ("$GB", "xfrm", "-")],
+        &[("$GA", "frame", "-"), ("$Group", "children,child,frame", "-"), ("$GB", "frame", "-")],
     ),
     r(
         "shape.rotate",
         r##"{"ids": ["$Title"], "by": 10}"##,
         "",
-        &[("$S2", "layout", "-"), ("$Title", "look.ph,xfrm", "-"), ("$Layout:Title and Content/Title 1", "look.ph,xfrm", "-")],
+        &[("$S2", "layout", "-"), ("$Title", "ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-")],
     ),
-    r("shape.rotate", r##"{"ids": ["$Star"], "by": 10}"##, "", &[("$Star", "xfrm", "-")]),
+    r("shape.rotate", r##"{"ids": ["$Star"], "by": 10}"##, "", &[("$Star", "frame", "-")]),
     // shape.flip: edit_shapes; toggles the box's flip; the glued ends' sites move with it.
     r(
         "shape.flip",
         r##"{"ids": ["$Rect"], "axis": "horizontal"}"##,
         "",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "shape.flip",
         r##"{"axis": "vertical"}"##,
         "part,selection",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
-    r("shape.flip", r##"{"ids": ["$Group"], "axis": "horizontal"}"##, "", &[("$Group", "xfrm", "-")]),
+    r("shape.flip", r##"{"ids": ["$Group"], "axis": "horizontal"}"##, "", &[("$Group", "frame", "-")]),
     r(
         "shape.flip",
         r##"{"ids": ["$Title"], "axis": "vertical"}"##,
         "",
-        &[("$S2", "layout", "-"), ("$Title", "look.ph,xfrm", "-"), ("$Layout:Title and Content/Title 1", "look.ph,xfrm", "-")],
+        &[("$S2", "layout", "-"), ("$Title", "ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-")],
     ),
     // shape.adjust: edit_shapes; a preset's adjust values, missing ones filled with the preset's
     // defaults (an edit of the geometry); the glued connectors are rerouted; a shrink-to-fit
     // placeholder's text is refit to the new geometry.
-    r("shape.adjust", r##"{"ids": ["$Star"], "index": 0, "value": 19000}"##, "", &[("$Star", "look.geom", "-")]),
+    r("shape.adjust", r##"{"ids": ["$Star"], "index": 0, "value": 19000}"##, "", &[("$Star", "geometry", "-")]),
     r(
         "shape.adjust",
         r##"{"index": 0, "value": 10000}"##,
         "part,selection",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "shape.adjust",
@@ -535,9 +535,9 @@ pub const ROWS: &[Rest] = &[
         "",
         &[
             ("$S2", "layout", "-"),
-            ("$Title", "body,look.geom,look.ph,xfrm", "-"),
-            ("$Layout:Title and Content/Title 1", "body,look.ph,look.style,xfrm", "-"),
-            ("$Master/Title 1", "body,look.ph", "-"),
+            ("$Title", "text,geometry,ph,frame", "-"),
+            ("$Layout:Title and Content/Title 1", "text,ph,style,frame", "-"),
+            ("$Master/Title 1", "text,ph", "-"),
             ("$Master", "listStyles.title,theme.fonts", "-"),
             ("root", "defaultTextStyle", "-"),
         ],
@@ -548,13 +548,13 @@ pub const ROWS: &[Rest] = &[
         "shape.change",
         r##"{"ids": ["$Rect"], "preset": "roundRect"}"##,
         "",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "shape.change",
         r##"{"preset": "triangle"}"##,
         "part,selection",
-        &[("$Rect", "look.geom,xfrm", "-"), ("$Line", "look.end,look.geom,look.start,xfrm", "-"), ("$Oval", "look.geom,xfrm", "-")],
+        &[("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "shape.change",
@@ -562,78 +562,78 @@ pub const ROWS: &[Rest] = &[
         "",
         &[
             ("$S2", "layout", "-"),
-            ("$Title", "body,look.geom,look.ph,xfrm", "-"),
-            ("$Layout:Title and Content/Title 1", "body,look.ph,look.style,xfrm", "-"),
-            ("$Master/Title 1", "body,look.ph", "-"),
+            ("$Title", "text,geometry,ph,frame", "-"),
+            ("$Layout:Title and Content/Title 1", "text,ph,style,frame", "-"),
+            ("$Master/Title 1", "text,ph", "-"),
             ("$Master", "listStyles.title,theme.fonts", "-"),
             ("root", "defaultTextStyle", "-"),
         ],
     ),
-    r("shape.change", r##"{"ids": [278], "onSlide": 3, "preset": "star6"}"##, "", &[("$S3", "-", "*"), ("$Star", "look.geom", "address")]),
+    r("shape.change", r##"{"ids": [278], "onSlide": 3, "preset": "star6"}"##, "", &[("$S3", "-", "*"), ("$Star", "geometry", "address")]),
     // shape.fill: edit_shapes on each target, a group's members instead of the group; a value
     // replaces the fill; transparency puts alpha on the shape's fill or on its effective fill
     // (shape style -> theme format fills, theme colours, colour map) resolved to RGB; picture adds
     // media first (RED reuses $Media:red.png).
-    r("shape.fill", r##"{"ids": ["$Rect"], "color": "#ff0000"}"##, "", &[("$Rect", "look.fill", "-")]),
-    r("shape.fill", r##"{"none": true}"##, "part,selection", &[("$Rect", "look.fill", "-")]),
+    r("shape.fill", r##"{"ids": ["$Rect"], "color": "#ff0000"}"##, "", &[("$Rect", "fill", "-")]),
+    r("shape.fill", r##"{"none": true}"##, "part,selection", &[("$Rect", "fill", "-")]),
     r(
         "shape.fill",
-        r##"{"ids": ["$Rect"], "transparency": 0.5}"##,
+        r##"{"ids": ["$Rect"], "opacity": 0.5}"##,
         "",
-        &[("$S2", "layout", "-"), ("$Rect", "look.fill,look.style", "-"), ("$Master", "colorMap,theme.colors,theme.format", "-")],
+        &[("$S2", "layout", "-"), ("$Rect", "fill,style", "-"), ("$Master", "colorMap,theme.colors,theme.format", "-")],
     ),
     r(
         "shape.fill",
         r##"{"ids": ["$Group"], "gradient": {"stops": [[0, "#ffffff"], [1, "#000000"]]}}"##,
         "",
-        &[("$Group", "children", "-"), ("$GA", "look.fill", "-"), ("$GB", "look.fill", "-")],
+        &[("$Group", "children", "-"), ("$GA", "fill", "-"), ("$GB", "fill", "-")],
     ),
     r(
         "shape.fill",
         r##"{"ids": ["$Rect"], "picture": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4wcAAAAJcAMlDyBJGAAAAAElFTkSuQmCC"}"##,
         "",
-        &[("$Rect", "look.fill", "-"), ("$Media:red.png", "blob", "-")],
+        &[("$Rect", "fill", "-"), ("$Media:red.png", "blob", "-")],
     ),
     r(
         "shape.fill",
         r##"{"ids": ["$Title"], "color": "accent2"}"##,
         "",
-        &[("$S2", "layout", "-"), ("$Title", "look.fill,look.ph,xfrm", "-"), ("$Layout:Title and Content/Title 1", "look.ph,xfrm", "-")],
+        &[("$S2", "layout", "-"), ("$Title", "fill,ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-")],
     ),
-    r("shape.fill", r##"{"ids": [263], "reset": true}"##, "part", &[("$Rect", "look.fill", "address")]),
+    r("shape.fill", r##"{"ids": [263], "reset": true}"##, "part", &[("$Rect", "fill", "address")]),
     // shape.line: edit_shapes on each target (a group's members); edits the outline from its
     // current value (a width gives a missing colour tx1); reset clears it.
-    r("shape.line", r##"{"ids": ["$Rect"], "width": 3}"##, "", &[("$Rect", "look.line", "-")]),
-    r("shape.line", r##"{"color": "#0000ff", "dash": "dash"}"##, "part,selection", &[("$Rect", "look.line", "-")]),
+    r("shape.line", r##"{"ids": ["$Rect"], "width": 3}"##, "", &[("$Rect", "stroke", "-")]),
+    r("shape.line", r##"{"color": "#0000ff", "dash": "dash"}"##, "part,selection", &[("$Rect", "stroke", "-")]),
     r(
         "shape.line",
         r##"{"ids": ["$Group"], "none": true}"##,
         "",
-        &[("$Group", "children", "-"), ("$GA", "look.line", "-"), ("$GB", "look.line", "-")],
+        &[("$Group", "children", "-"), ("$GA", "stroke", "-"), ("$GB", "stroke", "-")],
     ),
-    r("shape.line", r##"{"ids": ["$Line"], "head": "oval", "tail": "none"}"##, "", &[("$Line", "look.line", "-")]),
+    r("shape.line", r##"{"ids": ["$Line"], "head": "oval", "tail": "none"}"##, "", &[("$Line", "stroke", "-")]),
     // shape.effects: edit_shapes on each target (a group's members); edits the effects from their
     // current value; reset clears them.
-    r("shape.effects", r##"{"ids": ["$Rect"], "shadow": "outer", "glow": {"color": "#ff0000", "size": 6}}"##, "", &[("$Rect", "look.effects", "-")]),
-    r("shape.effects", r##"{"reset": true}"##, "part,selection", &[("$Rect", "look.effects", "-")]),
+    r("shape.effects", r##"{"ids": ["$Rect"], "shadow": "outer", "glow": {"color": "#ff0000", "size": 6}}"##, "", &[("$Rect", "effects", "-")]),
+    r("shape.effects", r##"{"reset": true}"##, "part,selection", &[("$Rect", "effects", "-")]),
     r(
         "shape.effects",
         r##"{"ids": ["$Group"], "softEdges": 4}"##,
         "",
-        &[("$Group", "children", "-"), ("$GA", "look.effects", "-"), ("$GB", "look.effects", "-")],
+        &[("$Group", "children", "-"), ("$GA", "effects", "-"), ("$GB", "effects", "-")],
     ),
     // shape.quickStyle: edit_shapes on each target (a group's members); replaces style, fill,
     // outline and effects; clears every text run's fill (an edit of the text).
-    r("shape.quickStyle", r##"{"ids": ["$Rect"], "index": 9}"##, "", &[("$Rect", "body,look.effects,look.fill,look.line,look.style", "-")]),
-    r("shape.quickStyle", r##"{"index": 3}"##, "part,selection", &[("$Rect", "body,look.effects,look.fill,look.line,look.style", "-")]),
+    r("shape.quickStyle", r##"{"ids": ["$Rect"], "index": 9}"##, "", &[("$Rect", "text,effects,fill,stroke,style", "-")]),
+    r("shape.quickStyle", r##"{"index": 3}"##, "part,selection", &[("$Rect", "text,effects,fill,stroke,style", "-")]),
     r(
         "shape.quickStyle",
         r##"{"ids": ["$Group"], "index": 20}"##,
         "",
         &[
             ("$Group", "children", "-"),
-            ("$GA", "body,look.effects,look.fill,look.line,look.style", "-"),
-            ("$GB", "body,look.effects,look.fill,look.line,look.style", "-"),
+            ("$GA", "text,effects,fill,stroke,style", "-"),
+            ("$GB", "text,effects,fill,stroke,style", "-"),
         ],
     ),
     // shape.rename: edit_shapes (id or ids, else the selection); writes the name.
@@ -644,19 +644,19 @@ pub const ROWS: &[Rest] = &[
         "shape.rename",
         r##"{"id": "$Title", "name": "Heading"}"##,
         "",
-        &[("$S2", "layout", "-"), ("$Title", "look.ph,name,xfrm", "-"), ("$Layout:Title and Content/Title 1", "look.ph,xfrm", "-")],
+        &[("$S2", "layout", "-"), ("$Title", "ph,name,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-")],
     ),
     // shape.altText: edit_shapes; writes the alt text, and decorative when given.
-    r("shape.altText", r##"{"ids": ["$Pic"], "text": "Red", "decorative": false}"##, "", &[("$Pic", "look.decorative,look.descr", "-")]),
-    r("shape.altText", r##"{"text": "A box"}"##, "part,selection", &[("$Rect", "look.descr", "-")]),
-    r("shape.altText", r##"{"ids": ["$Group"], "text": "Pair"}"##, "", &[("$Group", "look.descr", "-")]),
+    r("shape.altText", r##"{"ids": ["$Pic"], "text": "Red", "decorative": false}"##, "", &[("$Pic", "decorative,descr", "-")]),
+    r("shape.altText", r##"{"text": "A box"}"##, "part,selection", &[("$Rect", "descr", "-")]),
+    r("shape.altText", r##"{"ids": ["$Group"], "text": "Pair"}"##, "", &[("$Group", "descr", "-")]),
     // shape.visible: edit_shapes; visible given sets hidden, else toggles it (reads it).
-    r("shape.visible", r##"{"ids": ["$Rect"], "visible": false}"##, "", &[("$Rect", "look.hidden", "-")]),
-    r("shape.visible", r##"{}"##, "part,selection", &[("$Rect", "look.hidden", "-")]),
-    r("shape.visible", r##"{"ids": [278], "onSlide": 3, "visible": true}"##, "", &[("$S3", "-", "*"), ("$Star", "look.hidden", "address")]),
+    r("shape.visible", r##"{"ids": ["$Rect"], "hidden": true}"##, "", &[("$Rect", "hidden", "-")]),
+    r("shape.visible", r##"{}"##, "part,selection", &[("$Rect", "hidden", "-")]),
+    r("shape.visible", r##"{"ids": [278], "onSlide": 3, "hidden": false}"##, "", &[("$S3", "-", "*"), ("$Star", "hidden", "address")]),
     // shape.lock: edit_shapes; locked given sets it, else toggles it (reads it).
-    r("shape.lock", r##"{"ids": ["$Oval"], "locked": true}"##, "", &[("$Oval", "look.locked", "-")]),
-    r("shape.lock", r##"{}"##, "part,selection", &[("$Rect", "look.locked", "-")]),
+    r("shape.lock", r##"{"ids": ["$Oval"], "locked": true}"##, "", &[("$Oval", "locked", "-")]),
+    r("shape.lock", r##"{}"##, "part,selection", &[("$Rect", "locked", "-")]),
     // shape.setDefault: copies the first selected shape's first run, fill, outline, effects and
     // style into the session's default look; the deck is not changed.
     r("shape.setDefault", r##"{}"##, "part,selection", &[]),

@@ -17,8 +17,8 @@ fn presentation() -> (SlideFile, PictureFill) {
 fn layout(rctx: &Ctx, fill: Fill) -> TextLayout {
     let mut body = TextBody::plain("MMMM");
     let run = &mut body.paragraphs[0].runs[0];
-    run.props.font = Some("Ubuntu".into());
-    run.props.size = Some(64.0);
+    run.props.font_family = Some("Ubuntu".into());
+    run.props.font_size = Some(64.0);
     run.props.fill = Some(fill);
     let shape = Shape { text: Some(body.clone()), ..Default::default() };
     kition_slide_text::layout(
@@ -68,7 +68,7 @@ fn picture_text_keeps_both_image_regions_and_one_frame_across_fragments() {
 #[test]
 fn picture_text_multiplies_picture_and_paragraph_alpha_once() {
     let (pres, mut picture) = presentation();
-    picture.adjust.alpha = 0.5;
+    picture.adjust.opacity = 0.5;
     let rctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
     let layout = layout(&rctx, Fill::Picture(Box::new(picture)));
     let image = render(&rctx, &layout, 0.5);
@@ -181,7 +181,7 @@ fn zero_alpha_picture_text_with_unavailable_media_keeps_only_its_outline() {
         } else {
             pres.media[0].data = std::sync::Arc::new(b"invalid image data".to_vec());
         }
-        picture.adjust.alpha = 0.0;
+        picture.adjust.opacity = 0.0;
         let rctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
         let mut layout = layout(&rctx, Fill::Picture(Box::new(picture)));
         let transparent = render(&rctx, &layout, 1.0);
@@ -276,7 +276,7 @@ fn structured_text_transforms_keep_the_glyph_clip_picture_direction_and_pattern_
 #[test]
 fn prepared_picture_uses_new_ink_shared_frame_and_single_opacity() {
     let (pres, mut picture) = presentation();
-    picture.adjust.alpha = 0.5;
+    picture.adjust.opacity = 0.5;
     let rctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
     let layout = layout(&rctx, Fill::Picture(Box::new(picture)));
     let runs = vec![layout.runs[0].clone(); 2];

@@ -1,12 +1,13 @@
 //! Kition Slide colour maths: sRGB colours with alpha as the renderer draws them, HSL, and the
 //! DrawingML colour transforms (tint, shade, luminance modulation/offset…) applied to the
 //! colours the slides store. A stored colour is kition-office-core's
-//! [`Color`](kition_office_core::stored::Color) (re-exported here with the theme slot and the
+//! [`Color`](kition_kdm::color::Color) (re-exported here with the theme slot and the
 //! colour scheme it resolves against); this crate only computes with them.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
-pub use kition_office_core::stored::{Color, ColorBase, ColorMap, ColorMod, ColorScheme, Rgb, SchemeSlot, preset_rgb};
+pub use kition_kdm::color::{Color, ColorBase, ColorMod, Rgb, SchemeSlot, preset_rgb};
+pub use kition_office_core::stored::{ColorMap, ColorScheme};
 use serde::{Deserialize, Serialize};
 
 /// An sRGB colour with straight alpha, components 0–255: what the renderer paints with. A stored
@@ -214,11 +215,11 @@ pub trait SchemeExt {
 
 fn unaliased(slot: SchemeSlot) -> SchemeSlot {
     match slot {
-        SchemeSlot::Tx1 => SchemeSlot::Dk1,
-        SchemeSlot::Bg1 => SchemeSlot::Lt1,
-        SchemeSlot::Tx2 => SchemeSlot::Dk2,
-        SchemeSlot::Bg2 => SchemeSlot::Lt2,
-        SchemeSlot::PhClr => SchemeSlot::Accent1,
+        SchemeSlot::Text1 => SchemeSlot::Dark1,
+        SchemeSlot::Background1 => SchemeSlot::Light1,
+        SchemeSlot::Text2 => SchemeSlot::Dark2,
+        SchemeSlot::Background2 => SchemeSlot::Light2,
+        SchemeSlot::Placeholder => SchemeSlot::Accent1,
         other => other,
     }
 }
@@ -253,10 +254,10 @@ pub fn map_scheme(scheme: &ColorScheme, map: &ColorMap) -> ColorScheme {
         return s;
     }
     for (alias, slot) in [
-        (SchemeSlot::Bg1, SchemeSlot::Lt1),
-        (SchemeSlot::Tx1, SchemeSlot::Dk1),
-        (SchemeSlot::Bg2, SchemeSlot::Lt2),
-        (SchemeSlot::Tx2, SchemeSlot::Dk2),
+        (SchemeSlot::Background1, SchemeSlot::Light1),
+        (SchemeSlot::Text1, SchemeSlot::Dark1),
+        (SchemeSlot::Background2, SchemeSlot::Light2),
+        (SchemeSlot::Text2, SchemeSlot::Dark2),
     ] {
         if let Some(c) = scheme.get(map.map(alias)) {
             s.set(slot, c);
@@ -268,19 +269,19 @@ pub fn map_scheme(scheme: &ColorScheme, map: &ColorMap) -> ColorScheme {
 /// The label of a slot in the colour picker.
 pub fn slot_label(slot: SchemeSlot) -> &'static str {
     match slot {
-        SchemeSlot::Dk1 | SchemeSlot::Tx1 => "Text/Background - Dark 1",
-        SchemeSlot::Lt1 | SchemeSlot::Bg1 => "Text/Background - Light 1",
-        SchemeSlot::Dk2 | SchemeSlot::Tx2 => "Text/Background - Dark 2",
-        SchemeSlot::Lt2 | SchemeSlot::Bg2 => "Text/Background - Light 2",
+        SchemeSlot::Dark1 | SchemeSlot::Text1 => "Text/Background - Dark 1",
+        SchemeSlot::Light1 | SchemeSlot::Background1 => "Text/Background - Light 1",
+        SchemeSlot::Dark2 | SchemeSlot::Text2 => "Text/Background - Dark 2",
+        SchemeSlot::Light2 | SchemeSlot::Background2 => "Text/Background - Light 2",
         SchemeSlot::Accent1 => "Accent 1",
         SchemeSlot::Accent2 => "Accent 2",
         SchemeSlot::Accent3 => "Accent 3",
         SchemeSlot::Accent4 => "Accent 4",
         SchemeSlot::Accent5 => "Accent 5",
         SchemeSlot::Accent6 => "Accent 6",
-        SchemeSlot::Hlink => "Hyperlink",
-        SchemeSlot::FolHlink => "Followed Hyperlink",
-        SchemeSlot::PhClr => "Placeholder colour",
+        SchemeSlot::Hyperlink => "Hyperlink",
+        SchemeSlot::FollowedHyperlink => "Followed Hyperlink",
+        SchemeSlot::Placeholder => "Placeholder colour",
     }
 }
 
@@ -294,18 +295,46 @@ pub fn preset(name: &str) -> Option<Rgba> {
 pub fn resolve(c: &Color, scheme: &ColorScheme, ph: Option<Rgba>) -> Rgba {
     let base = match &c.base {
         ColorBase::Rgb(rgb) => Rgba::from(*rgb),
-        ColorBase::Theme(SchemeSlot::PhClr) => ph.unwrap_or_else(|| scheme.rgba(SchemeSlot::Accent1)),
+        ColorBase::Theme(SchemeSlot::Placeholder) => ph.unwrap_or_else(|| scheme.rgba(SchemeSlot::Accent1)),
         ColorBase::Theme(slot) => scheme.rgba(*slot),
         ColorBase::Preset(name) => preset(name).unwrap_or(Rgba::BLACK),
         ColorBase::System { last, .. } => Rgba::from(*last),
         // The application's colour: the theme's dark text colour.
-        ColorBase::Auto => scheme.rgba(SchemeSlot::Dk1),
+        ColorBase::Auto => scheme.rgba(SchemeSlot::Dark1),
+        // Bases a slide never stores but the shared colour has: drawn as their plain sRGB value.
+        ColorBase::Cmyk([c, m, y, k]) => {
+            let ch = |v: f64| unit_byte((1.0 - v.clamp(0.0, 1.0)) * (1.0 - k.clamp(0.0, 1.0)));
+            Rgba::rgb(ch(*c), ch(*m), ch(*y))
+        }
+        ColorBase::Lab(lab) => lab_rgba(*lab),
+        ColorBase::Spot { fallback, .. } => resolve(fallback, scheme, ph),
+        ColorBase::Index(_) | ColorBase::ByLayer | ColorBase::ByBlock => scheme.rgba(SchemeSlot::Dark1),
     };
     let base = match c.alpha {
         Some(a) => base.with_alpha(alpha_byte(a)),
         None => base,
     };
     apply(base, &c.mods)
+}
+
+/// A 0–1 channel as a byte.
+fn unit_byte(v: f64) -> u8 {
+    if v.is_finite() { (v.clamp(0.0, 1.0) * 255.0).round() as u8 } else { 0 }
+}
+
+/// A CIE L*a*b* (D50) colour in sRGB (Bradford-adapted to D65), out-of-gamut values clipped.
+fn lab_rgba([l, a, b]: [f64; 3]) -> Rgba {
+    let fy = (l + 16.0) / 116.0;
+    let (fx, fz) = (fy + a / 500.0, fy - b / 200.0);
+    let f = |t: f64| if t > 6.0 / 29.0 { t * t * t } else { 3.0 * (6.0f64 / 29.0).powi(2) * (t - 4.0 / 29.0) };
+    let (x, y, z) = (0.964_22 * f(fx), f(fy), 0.825_21 * f(fz));
+    let lin = [
+        3.134_585_4 * x - 1.617_385_6 * y - 0.490_654_4 * z,
+        -0.978_795_6 * x + 1.916_254_1 * y + 0.033_442_9 * z,
+        0.071_955_7 * x - 0.228_976_6 * y + 1.405_386_2 * z,
+    ];
+    let gamma = |c: f64| if c <= 0.003_130_8 { 12.92 * c } else { 1.055 * c.max(0.0).powf(1.0 / 2.4) - 0.055 };
+    Rgba::rgb(unit_byte(gamma(lin[0])), unit_byte(gamma(lin[1])), unit_byte(gamma(lin[2])))
 }
 
 /// An opacity (0–1) as an alpha byte.
@@ -522,7 +551,7 @@ mod tests {
         let mut s = scheme("t", [Rgb(0, 0, 0); 12]);
         s.set_rgba(SchemeSlot::Accent3, Rgba::WHITE);
         assert_eq!(s.rgba(SchemeSlot::Accent3), Rgba::WHITE);
-        assert_eq!(s.rgba(SchemeSlot::Tx1), Rgba::BLACK);
+        assert_eq!(s.rgba(SchemeSlot::Text1), Rgba::BLACK);
         for slot in SchemeSlot::SCHEME {
             assert_eq!(SchemeSlot::parse(slot.name()), Some(slot));
         }

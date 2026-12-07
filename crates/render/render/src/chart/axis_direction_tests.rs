@@ -8,16 +8,16 @@ fn axis(kind: AxisKind, reversed: bool) -> Axis {
     Axis {
         kind,
         reversed,
-        line: Some(Line {
+        stroke: Some(Line {
             head: Some(LineEnd {
                 kind: kition_slide_model::style::LineEndKind::Diamond,
-                w: kition_slide_model::style::LineEndSize::Sm,
-                len: kition_slide_model::style::LineEndSize::Lg,
+                width: kition_slide_model::style::LineEndSize::Small,
+                length: kition_slide_model::style::LineEndSize::Large,
             }),
             tail: Some(LineEnd {
                 kind: kition_slide_model::style::LineEndKind::Triangle,
-                w: kition_slide_model::style::LineEndSize::Lg,
-                len: kition_slide_model::style::LineEndSize::Sm,
+                width: kition_slide_model::style::LineEndSize::Large,
+                length: kition_slide_model::style::LineEndSize::Small,
             }),
             ..Line::solid(Color::from(Rgba::BLACK), 1.75)
         }),
@@ -30,7 +30,7 @@ fn check(axis: &Axis, along_x: bool, first_kind: LineEndKind, last_kind: LineEnd
     assert_eq!(line.head.as_ref().unwrap().kind, first_kind);
     assert_eq!(line.tail.as_ref().unwrap().kind, last_kind);
     assert_eq!(line.width, Some(1.75));
-    assert_eq!(axis.line.as_ref().unwrap().head.as_ref().unwrap().kind, LineEndKind::Diamond, "the source axis remains immutable");
+    assert_eq!(axis.stroke.as_ref().unwrap().head.as_ref().unwrap().kind, LineEndKind::Diamond, "the source axis remains immutable");
 }
 
 #[test]
@@ -63,6 +63,6 @@ fn secondary_value_axes_use_their_own_orientation() {
 fn absent_and_undecorated_axes_do_not_gain_or_copy_a_line() {
     let mut axis = Axis::default();
     assert!(axis_line(&axis, false).is_none());
-    axis.line = Some(Line::solid(Color::from(Rgba::BLACK), 1.75));
+    axis.stroke = Some(Line::solid(Color::from(Rgba::BLACK), 1.75));
     assert!(matches!(axis_line(&axis, false), Some(std::borrow::Cow::Borrowed(_))));
 }

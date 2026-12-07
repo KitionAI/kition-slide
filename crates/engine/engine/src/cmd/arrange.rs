@@ -22,7 +22,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Align",
             ["Arrange", "Align or Distribute"],
             None,
-            "{edge: left|center|right|top|middle|bottom, to?: slide|selection (default: slide for one object), ids?}",
+            "{horizontal?: left|center|right, vertical?: top|center|bottom (one or both), to?: slide|selection (default: slide for one object), ids?}",
             has_selection,
             align
         ),
@@ -31,7 +31,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Distribute",
             ["Arrange", "Align or Distribute"],
             None,
-            "{dir: horizontal|vertical, to?: slide|selection, ids?}",
+            "{direction: horizontal|vertical, to?: slide|selection, ids?}",
             has_selection,
             distribute
         ),
@@ -176,55 +176,55 @@ fn refit_list(before: &[Shape], list: &mut [Shape], depth: usize) {
         }
         let Some(u) = union_bounds(&children.iter().filter_map(|c| c.xfrm).collect::<Vec<_>>()) else { continue };
         let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
-        if near(u.x0, child.x) && near(u.y0, child.y) && near(u.width(), child.w) && near(u.height(), child.h) {
+        if near(u.x0, child.x) && near(u.y0, child.y) && near(u.width(), child.width) && near(u.height(), child.height) {
             continue;
         }
         let Some(gx) = sh.xfrm else { continue };
-        let sx = if child.w.abs() > 1e-9 { gx.w / child.w } else { 1.0 };
-        let sy = if child.h.abs() > 1e-9 { gx.h / child.h } else { 1.0 };
-        let a = kition_slide_geom::group_child_affine(&gx, Rect::new(child.x, child.y, child.x + child.w, child.y + child.h));
+        let sx = if child.width.abs() > 1e-9 { gx.width / child.width } else { 1.0 };
+        let sy = if child.height.abs() > 1e-9 { gx.height / child.height } else { 1.0 };
+        let a = kition_slide_geom::group_child_affine(&gx, Rect::new(child.x, child.y, child.x + child.width, child.y + child.height));
         let c = a * u.center();
         let (w, h) = (u.width() * sx, u.height() * sy);
         if ![c.x, c.y, w, h].iter().all(|v| v.is_finite()) {
             continue;
         }
-        sh.xfrm = Some(Xfrm { x: c.x - w / 2.0, y: c.y - h / 2.0, w, h, ..gx });
+        sh.xfrm = Some(Xfrm { x: c.x - w / 2.0, y: c.y - h / 2.0, width, height, ..gx });
         *child = Xfrm::new(u.x0, u.y0, u.width(), u.height());
     }
 }
 
 /// A child's xfrm in slide space, given its group.
 pub(crate) fn child_to_parent(group: &Xfrm, ch: &Xfrm, c: &Xfrm) -> Xfrm {
-    let sx = if ch.w.abs() > 1e-9 { group.w / ch.w } else { 1.0 };
-    let sy = if ch.h.abs() > 1e-9 { group.h / ch.h } else { 1.0 };
-    let a = kition_slide_geom::group_child_affine(group, Rect::new(ch.x, ch.y, ch.x + ch.w, ch.y + ch.h));
-    let center = a * Point::new(c.x + c.w / 2.0, c.y + c.h / 2.0);
-    let (w, h) = (c.w * sx.abs(), c.h * sy.abs());
-    let mut rot = c.rot + group.rot;
+    let sx = if ch.width.abs() > 1e-9 { group.width / ch.width } else { 1.0 };
+    let sy = if ch.height.abs() > 1e-9 { group.height / ch.height } else { 1.0 };
+    let a = kition_slide_geom::group_child_affine(group, Rect::new(ch.x, ch.y, ch.x + ch.width, ch.y + ch.height));
+    let center = a * Point::new(c.x + c.width / 2.0, c.y + c.height / 2.0);
+    let (w, h) = (c.width * sx.abs(), c.height * sy.abs());
+    let mut rot = c.rotation + group.rotation;
     let (mut fh, mut fv) = (c.flip_h, c.flip_v);
     if group.flip_h {
         fh = !fh;
-        rot = -c.rot + group.rot;
+        rot = -c.rotation + group.rotation;
     }
     if group.flip_v {
         fv = !fv;
-        rot = -rot + 2.0 * group.rot;
+        rot = -rot + 2.0 * group.rotation;
     }
-    Xfrm { x: center.x - w / 2.0, y: center.y - h / 2.0, w, h, rot: ((rot % 360.0) + 360.0) % 360.0, flip_h: fh, flip_v: fv }
+    Xfrm { x: center.x - w / 2.0, y: center.y - h / 2.0, width, height, rotation: ((rot % 360.0) + 360.0) % 360.0, flip_h: fh, flip_v: fv }
 }
 
 /// The inverse of [`child_to_parent`]: a box on the group's parent as a box in its child space.
 pub(crate) fn parent_to_child(group: &Xfrm, ch: &Xfrm, x: &Xfrm) -> Xfrm {
-    let sx = if ch.w.abs() > 1e-9 { group.w / ch.w } else { 1.0 };
-    let sy = if ch.h.abs() > 1e-9 { group.h / ch.h } else { 1.0 };
-    let a = kition_slide_geom::group_child_affine(group, Rect::new(ch.x, ch.y, ch.x + ch.w, ch.y + ch.h));
-    let center = a.inverse() * Point::new(x.x + x.w / 2.0, x.y + x.h / 2.0);
-    let w = if sx.abs() > 1e-9 { x.w / sx.abs() } else { x.w };
-    let h = if sy.abs() > 1e-9 { x.h / sy.abs() } else { x.h };
+    let sx = if ch.width.abs() > 1e-9 { group.width / ch.width } else { 1.0 };
+    let sy = if ch.height.abs() > 1e-9 { group.height / ch.height } else { 1.0 };
+    let a = kition_slide_geom::group_child_affine(group, Rect::new(ch.x, ch.y, ch.x + ch.width, ch.y + ch.height));
+    let center = a.inverse() * Point::new(x.x + x.width / 2.0, x.y + x.height / 2.0);
+    let w = if sx.abs() > 1e-9 { x.width / sx.abs() } else { x.width };
+    let h = if sy.abs() > 1e-9 { x.height / sy.abs() } else { x.height };
     // One flip of the group mirrors the child's turn; none or both keep it.
-    let rot = if group.flip_h != group.flip_v { group.rot - x.rot } else { x.rot - group.rot };
+    let rot = if group.flip_h != group.flip_v { group.rotation - x.rotation } else { x.rotation - group.rotation };
     let (fh, fv) = (x.flip_h != group.flip_h, x.flip_v != group.flip_v);
-    Xfrm { x: center.x - w / 2.0, y: center.y - h / 2.0, w, h, rot: rot.rem_euclid(360.0), flip_h: fh, flip_v: fv }
+    Xfrm { x: center.x - w / 2.0, y: center.y - h / 2.0, width, height, rotation: rot.rem_euclid(360.0), flip_h: fh, flip_v: fv }
 }
 
 fn ungroup(s: &mut Session, p: &Value) -> Result<Value> {
@@ -272,7 +272,19 @@ fn regroup(s: &mut Session, _p: &Value) -> Result<Value> {
 }
 
 fn align(s: &mut Session, p: &Value) -> Result<Value> {
-    let edge = str_param(p, "edge").unwrap_or("left").to_string();
+    let horizontal = match str_param(p, "horizontal") {
+        None => None,
+        Some(h @ ("left" | "center" | "right")) => Some(h.to_string()),
+        Some(h) => return Err(bad("arrange.align", format!("`horizontal` is `{h}`: left, center or right"))),
+    };
+    let vertical = match str_param(p, "vertical") {
+        None => None,
+        Some(v @ ("top" | "center" | "bottom")) => Some(v.to_string()),
+        Some(v) => return Err(bad("arrange.align", format!("`vertical` is `{v}`: top, center or bottom"))),
+    };
+    if horizontal.is_none() && vertical.is_none() {
+        return Err(bad("arrange.align", "give `horizontal` (left, center, right), `vertical` (top, center, bottom) or both"));
+    }
     let ids = targets(s, p)?;
     let st = s.doc()?;
     let size = st.doc.slide_size;
@@ -290,14 +302,17 @@ fn align(s: &mut Session, p: &Value) -> Result<Value> {
     edit_shapes(s, p, "arrange.align", |sh| {
         if let Some(x) = sh.xfrm.as_mut() {
             let b = x.bounds();
-            let (dx, dy) = match edge.as_str() {
-                "left" => (reference.x0 - b.x0, 0.0),
-                "center" => (reference.center().x - b.center().x, 0.0),
-                "right" => (reference.x1 - b.x1, 0.0),
-                "top" => (0.0, reference.y0 - b.y0),
-                "middle" => (0.0, reference.center().y - b.center().y),
-                "bottom" => (0.0, reference.y1 - b.y1),
-                _ => (0.0, 0.0),
+            let dx = match horizontal.as_deref() {
+                Some("left") => reference.x0 - b.x0,
+                Some("center") => reference.center().x - b.center().x,
+                Some("right") => reference.x1 - b.x1,
+                _ => 0.0,
+            };
+            let dy = match vertical.as_deref() {
+                Some("top") => reference.y0 - b.y0,
+                Some("center") => reference.center().y - b.center().y,
+                Some("bottom") => reference.y1 - b.y1,
+                _ => 0.0,
             };
             x.x += dx;
             x.y += dy;
@@ -307,7 +322,11 @@ fn align(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn distribute(s: &mut Session, p: &Value) -> Result<Value> {
-    let horiz = !str_param(p, "dir").unwrap_or("horizontal").starts_with('v');
+    let horiz = match str_param(p, "direction") {
+        None | Some("horizontal") => true,
+        Some("vertical") => false,
+        Some(d) => return Err(bad("arrange.distribute", format!("`direction` is `{d}`: horizontal or vertical"))),
+    };
     let ids = targets(s, p)?;
     let st = s.doc()?;
     let size = st.doc.slide_size;

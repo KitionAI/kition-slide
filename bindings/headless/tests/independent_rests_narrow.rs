@@ -20,10 +20,10 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let mut doc = SlideDocument::create(FILE, 960, 540).unwrap();
-        let a = doc.execute("shape.insert", json!({"preset":"rect", "rect":[60,300,120,80], "text":"A"})).unwrap()["id"].clone();
-        let b = doc.execute("shape.insert", json!({"preset":"rect", "rect":[400,300,120,80], "text":"B"})).unwrap()["id"].clone();
+        let a = doc.execute("shape.insert", json!({"preset":"rect", "frame":{"x": 60, "y": 300, "width": 120, "height": 80}, "text":"A"})).unwrap()["id"].clone();
+        let b = doc.execute("shape.insert", json!({"preset":"rect", "frame":{"x": 400, "y": 300, "width": 120, "height": 80}, "text":"B"})).unwrap()["id"].clone();
         doc.execute("shape.connect", json!({"from":a,"to":b})).unwrap();
-        doc.execute("table.insert", json!({"rows":2,"cols":2,"rect":[60,420,240,80]})).unwrap();
+        doc.execute("table.insert", json!({"rows":2,"cols":2,"frame":{"x": 60, "y": 420, "width": 240, "height": 80}})).unwrap();
         doc.execute("slide.new", json!({"layout":"blank"})).unwrap();
         doc.execute("slide.go", json!({"index":0})).unwrap();
         let workspace = tempfile::tempdir().unwrap();
@@ -294,7 +294,7 @@ async fn generated_ids_do_not_need_an_old_selection_but_generated_names_hold_sha
             let params = if command == "shape.freeform" {
                 json!({"points":[[10,10],[40,10],[40,40]],"closed":true})
             } else {
-                json!({"kind":"list","items":["One","Two"],"rect":[600,200,200,120]})
+                json!({"kind":"list","items":["One","Two"],"frame":{"x": 600, "y": 200, "width": 200, "height": 120}})
             };
             f.run(&basis, json!([{"command":command,"at":{"part":{"slide":1}},"params":params}]), related).await;
             if !related {

@@ -426,13 +426,13 @@ pub fn describe(id: &str) -> &'static str {
         }
         "shape.inspect" => "Answers the full properties of shape `id` (on slide `onSlide`, from 1) with its effective formatting.",
         "command.list" => "Lists the kit's commands with labels, parameters and whether they are enabled, filtered by a substring.",
-        "media.play" => "Plays the audio or video `id` (else the one on the slide) in the editor, from `from` milliseconds.",
+        "media.play" => "Plays the audio or video `id` (else the one on the slide) in the editor, from `start` milliseconds.",
         "media.pause" => "Pauses the audio or video `id` (else the one on the slide) in the editor.",
         "media.toggle" => "Plays or pauses the audio or video `id` (else the one on the slide) in the editor.",
         "media.stop" => "Stops the audio or video `id` (else the one on the slide) and rewinds it.",
-        "media.seek" => "Moves the playback position of the audio or video `id` to `ms` milliseconds.",
+        "media.seek" => "Moves the playback position of the audio or video `id` to `time` milliseconds.",
         "media.info" => "Answers the audio or video `id` (else the one on the slide): name, content type, size, duration and playback options.",
-        "media.posterFrame" => "Sets the video's poster frame to the frame at `ms` (else the current position).",
+        "media.posterFrame" => "Sets the video's poster frame to the frame at `time` (else the current position).",
         "media.gifPlay" => "Plays or pauses the animated GIF `id` (else the one on the slide) in the editor.",
         "presence.selection" => "Answers the selection in the form collaborators' presence shows it (slide and objects).",
         "presence.locate" => "Answers where the objects in `ids` are drawn (x, y, width, height), for showing collaborators' cursors.",
@@ -517,7 +517,7 @@ pub fn output(id: &str) -> Option<Value> {
         }
         "animation.get" => r#"{"type":"array"}"#,
         "comment.list" => {
-            r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"anchor":{"type":"object","additionalProperties":true,"properties":{"ids":{"type":"array","items":{"type":"string"}},"page":{"type":"string"},"point":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"}}},"label":{"type":"string"},"box":{"type":"json"}}},"resolved":{"type":"boolean"},"comments":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"author":{"type":"string"},"name":{"type":"string"},"body":{"type":"string"},"created":{"type":"string"}}}}}}}"#
+            r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"anchor":{"type":"object","additionalProperties":true,"properties":{"ids":{"type":"array","items":{"type":"string"}},"page":{"type":"string"},"point":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"}}},"label":{"type":"string"},"frame":{"type":"json"}}},"resolved":{"type":"boolean"},"comments":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"author":{"type":"string"},"name":{"type":"string"},"body":{"type":"string"},"created":{"type":"string"}}}}}}}"#
         }
         "comment.goto" => r#"{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"page":{"type":"string"}}}"#,
         "comment.next" | "comment.previous" => {
@@ -536,18 +536,18 @@ pub fn output(id: &str) -> Option<Value> {
             r#"{"type":"object","additionalProperties":true,"properties":{"dirty":{"type":"boolean"},"fonts":{"type":"object","additionalProperties":true,"properties":{"major":{"type":"string"},"minor":{"type":"string"}}},"layouts":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"integer"},"name":{"type":"string"}}}},"media":{"type":"array"},"path":{"type":"json"},"properties":{"type":"json"},"redo":{"type":"json"},"sections":{"type":"array"},"selection":{"type":"object","additionalProperties":true,"properties":{"cells":{"type":"json"},"shapes":{"type":"array"},"slide":{"type":"integer"},"slides":{"type":"array"},"target":{"type":"object","additionalProperties":true,"properties":{"kind":{"type":"string"}}},"text":{"type":"json"}}},"slideSize":{"type":"array","items":{"type":"number"}},"slides":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"animations":{"type":"integer"},"hidden":{"type":"boolean"},"id":{"type":"integer"},"index":{"type":"integer"},"layout":{"type":"string"},"notes":{"type":"string"},"shapes":{"type":"integer"},"title":{"type":"string"},"transition":{"type":"json"}}}},"theme":{"type":"string"},"title":{"type":"string"},"undo":{"type":"json"}}}"#
         }
         "slide.inspect" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"animations":{"type":"array"},"background":{"type":"string"},"comments":{"type":"integer"},"hidden":{"type":"boolean"},"id":{"type":"integer"},"index":{"type":"integer"},"layout":{"type":"string"},"notes":{"type":"string"},"shapes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"box":{"type":"json"},"fill":{"type":"string"},"id":{"type":"integer"},"kind":{"type":"string"},"name":{"type":"string"},"preset":{"type":"string"},"rotation":{"type":"number"},"text":{"type":"string"}}}},"title":{"type":"string"},"transition":{"type":"json"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"animations":{"type":"array"},"background":{"type":"string"},"comments":{"type":"integer"},"hidden":{"type":"boolean"},"id":{"type":"integer"},"index":{"type":"integer"},"layout":{"type":"string"},"notes":{"type":"string"},"shapes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"fill":{"type":"string"},"frame":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"rotation":{"type":"number"},"flipH":{"type":"boolean"},"flipV":{"type":"boolean"}}},"id":{"type":"integer"},"kind":{"type":"string"},"name":{"type":"string"},"preset":{"type":"string"},"text":{"type":"string"}}}},"title":{"type":"string"},"transition":{"type":"json"}}}"#
         }
         "shape.inspect" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"box":{"type":"object","additionalProperties":true,"properties":{"h":{"type":"number"},"w":{"type":"number"},"x":{"type":"number"},"y":{"type":"number"}}},"shape":{"type":"object","additionalProperties":true,"properties":{"click":{"type":"json"},"decorative":{"type":"boolean"},"descr":{"type":"string"},"effects":{"type":"json"},"fill":{"type":"json"},"geom":{"type":"object","additionalProperties":true,"properties":{"adjust":{"type":"json"},"paths":{"type":"json"},"preset":{"type":"string"}}},"hidden":{"type":"boolean"},"hover":{"type":"json"},"id":{"type":"integer"},"kind":{"type":"string"},"line":{"type":"json"},"locked":{"type":"boolean"},"name":{"type":"string"},"ph":{"type":"json"},"style":{"type":"json"},"text":{"type":"object","additionalProperties":true,"properties":{"body":{"type":"json"},"paragraphs":{"type":"json"}}},"textBox":{"type":"boolean"},"title":{"type":"string"},"xfrm":{"type":"object","additionalProperties":true,"properties":{"h":{"type":"number"},"w":{"type":"number"},"x":{"type":"number"},"y":{"type":"number"}}}}}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"shape":{"type":"object","additionalProperties":true,"properties":{"click":{"type":"json"},"decorative":{"type":"boolean"},"descr":{"type":"string"},"effects":{"type":"json"},"fill":{"type":"json"},"frame":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"rotation":{"type":"number"},"flipH":{"type":"boolean"},"flipV":{"type":"boolean"}}},"frameInherited":{"type":"boolean"},"geometry":{"type":"object","additionalProperties":true,"properties":{"adjust":{"type":"json"},"paths":{"type":"json"},"preset":{"type":"string"}}},"hidden":{"type":"boolean"},"hover":{"type":"json"},"id":{"type":"integer"},"kind":{"type":"string"},"stroke":{"type":"json"},"locked":{"type":"boolean"},"name":{"type":"string"},"ph":{"type":"json"},"style":{"type":"json"},"text":{"type":"json"},"textBox":{"type":"boolean"},"title":{"type":"string"},"toolId":{"type":"string"}}}}}"#
         }
         "command.list" => {
-            r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"enabled":{"type":"boolean"},"id":{"type":"string"},"label":{"type":"string"},"menu":{"type":"array","items":{"type":"string"}},"params":{"type":"string"},"shortcut":{"type":"json"},"disabled_reason":{"type":"string"}}}}"#
+            r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"enabled":{"type":"boolean"},"id":{"type":"string"},"label":{"type":"string"},"menu":{"type":"array","items":{"type":"string"}},"params":{"type":"string"},"shortcut":{"type":"json"},"disabledReason":{"type":"string"}}}}"#
         }
         "presence.selection" => r#"{"type":"object","additionalProperties":true,"properties":{"objects":{"type":"array"},"slide":{"type":"json"}}}"#,
         "presence.locate" => r#"{"type":"array"}"#,
         "media.info" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"id":{"type":"integer"},"name":{"type":"string"},"contentType":{"type":"string"},"bytes":{"type":"integer"},"durationMs":{"type":"number"},"video":{"type":"boolean"},"width":{"type":"integer"},"height":{"type":"integer"},"probe":{"type":"json"},"options":{"type":"json"},"status":{"type":"json"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"id":{"type":"integer"},"name":{"type":"string"},"contentType":{"type":"string"},"bytes":{"type":"integer"},"duration":{"type":"number","description":"milliseconds"},"video":{"type":"boolean"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"probe":{"type":"json"},"options":{"type":"json"},"status":{"type":"json"}}}"#
         }
         "file.recovery.list" => {
             r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"uid":{"type":"integer","description":"the entry's uid, as file.recovery.discard takes it"},"path":{"type":"string"},"title":{"type":"string"},"saved":{"type":"json"}}}}"#
@@ -568,7 +568,6 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("shape.move", "toSlide") => {
             r#"{"oneOf":[{"type":"string"},{"type":"integer"}],"description":"destination slide id; shape identities are retained"}"#
         }
-        ("file.new", "size") => r#"{"type":"array","items":{"type":"number"},"description":"[w, h] in points"}"#,
         ("file.openBytes", "data") => r#"{"type":"string","description":"the file as base64"}"#,
         ("file.saveAs", "format") => r#"{"type":"string","description":"kslide or pptx (else from the extension)","enum":["kslide","pptx"]}"#,
         ("file.render", "target") => {
@@ -596,12 +595,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("video.insert", "data") => r#"{"type":"string","description":"the video as base64, instead of path"}"#,
         ("image.change", "data") => r#"{"type":"string","description":"the picture as base64, instead of path"}"#,
         ("table.insert", "cols") => r#"{"type":"integer","description":"number of columns"}"#,
-        ("table.insert", "rect") => r#"{"type":"array","items":{"type":"number"},"description":"[x, y, w, h] in points"}"#,
-        ("chart.insert", "rect") => r#"{"type":"array","items":{"type":"number"},"description":"[x, y, w, h] in points"}"#,
-        ("audio.insert", "rect") => r#"{"type":"array","items":{"type":"number"},"description":"[x, y, w, h] in points"}"#,
-        ("video.insert", "rect") => r#"{"type":"array","items":{"type":"number"},"description":"[x, y, w, h] in points"}"#,
-        ("actionButton.insert", "rect") => r#"{"type":"array","items":{"type":"number"},"description":"[x, y, w, h] in points"}"#,
-        ("chart.insert", "type") => {
+        ("chart.insert", "kind") => {
             r#"{"type":"string","description":"a chart type; an unknown one is refused","enum":["column","stackedColumn","percentColumn","bar","stackedBar","percentBar","line","lineMarkers","stackedLine","area","stackedArea","pie","doughnut","scatter","bubble","radar","filledRadar","waterfall","funnel","histogram","pareto","treemap","sunburst","boxWhisker","stock","surface","combo"]}"#
         }
         ("artText.insert", "style") => r#"{"type":"integer","description":"the art text gallery style, from 0"}"#,
@@ -609,9 +603,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("symbol.insert", "text") => r#"{"type":"string","description":"the character(s) to insert"}"#,
         ("link.insert", "text") => r#"{"type":"string","description":"the link text, used when nothing is selected"}"#,
         ("link.insert", "tooltip") => r#"{"type":"string","description":"the tooltip shown on hover"}"#,
-        ("chart.type", "type") => r#"{"type":"string","description":"the chart type: column, bar, line, pie, doughnut, area, scatter, …"}"#,
+        ("chart.type", "kind") => r#"{"type":"string","description":"the chart kind: column, bar, line, pie, doughnut, area, scatter, …"}"#,
         ("chart.options", "legend") => {
-            r#"{"oneOf":[{"type":"string","enum":["b","t","l","r"]},{"type":"null"}],"description":"legend position, null for none"}"#
+            r#"{"oneOf":[{"type":"string","enum":["top","bottom","left","right","topRight"]},{"type":"null"}],"description":"legend position, null for none"}"#
         }
         ("chart.options", "palette") => r#"{"type":"string","description":"a palette name"}"#,
         ("chart.options", "title") => r#"{"oneOf":[{"type":"string"},{"type":"null"}],"description":"chart title, null for none"}"#,
@@ -629,8 +623,8 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("shape.freeform", "points") => {
             r#"{"type":"array","items":{"type":"array","items":{"type":"number"}},"description":"[[x, y], …] in slide points"}"#
         }
-        ("shape.rotate", "by") => r#"{"type":"number","description":"degrees to rotate by"}"#,
-        ("shape.rotate", "deg") => r#"{"type":"number","description":"absolute rotation in degrees"}"#,
+        ("shape.rotate", "by") => r#"{"type":"number","description":"degrees to rotate by, clockwise"}"#,
+        ("shape.rotate", "rotation") => r#"{"type":"number","description":"absolute rotation in degrees, clockwise"}"#,
         ("shape.adjust", "value") => r#"{"type":"number","description":"the adjustment value in file units"}"#,
         ("shape.line", "cap") => r#"{"type":"string","description":"line cap","enum":["flat","round","square"]}"#,
         ("shape.line", "join") => r#"{"type":"string","description":"line join","enum":["round","bevel","miter"]}"#,
@@ -680,7 +674,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("shape.merge", "ids") => {
             r#"{"type":"array","items":{"oneOf":[{"type":"integer"},{"type":"string"}]},"description":"shapes in selection order; the first one's formatting is kept"}"#
         }
-        ("format.spacing", "pt") => {
+        ("format.spacing", "spacing") => {
             r#"{"type":"number","description":"character spacing in points (veryTight -3, tight -1.5, normal 0, loose 3, veryLoose 6)"}"#
         }
         ("format.transform", "preset") => {
@@ -688,12 +682,12 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         }
         ("format.bullets", "char") => r#"{"type":"string","description":"the bullet character: •, ○, ■, □, ◆, ➢, ✓, –"}"#,
         ("format.bullets", "size") => r#"{"type":"number","description":"bullet size in % of the text"}"#,
-        ("format.lineSpacing", "lines") => r#"{"type":"number","description":"line spacing in lines (1.0, 1.5, 2.0, …)"}"#,
-        ("format.lineSpacing", "pt") => r#"{"type":"number","description":"exact line spacing in points"}"#,
+        ("format.lineSpacing" | "format.paragraph", "lineSpacing") => {
+            r#"{"oneOf":[{"type":"number","description":"lines: 1 single, 1.5, 2, …"},{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["lines","points"],"required":true},"value":{"type":"number","required":true}}}],"description":"line spacing: a number of lines, or {kind: lines|points, value} as format.state reads it"}"#
+        }
         ("format.paragraph", "align") => {
             r#"{"type":"string","description":"left, center, right, justify, justifyLow or distributed","enum":["left","center","right","justify","justifyLow","distributed"]}"#
         }
-        ("format.paragraph", "lineSpacing") => r#"{"type":"number","description":"line spacing in lines"}"#,
         ("slide.size", "preset") => r#"{"type":"string","description":"widescreen, standard, a4, letter, …"}"#,
         ("slide.headerFooter", "dateText") => r#"{"type":"string","description":"fixed date text"}"#,
         ("view.slideMaster", "layout") => {
@@ -742,13 +736,12 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("comment.anchor", "x") => r#"{"type":"number","description":"a point on the slide, in points from its left"}"#,
         ("comment.anchor", "y") => r#"{"type":"number","description":"a point on the slide, in points from its top"}"#,
         ("comment.place", "anchors") => r#"{"type":"array","description":"comment anchors: {ids, range?}"}"#,
-        ("show.setup", "from") => r#"{"type":"integer","description":"first slide (from 1)"}"#,
-        ("show.setup", "to") => r#"{"type":"integer","description":"last slide (from 1)"}"#,
-        ("show.setup", "noAnimation") => r#"{"type":"boolean"}"#,
-        ("show.setup", "noNarration") => r#"{"type":"boolean"}"#,
+        ("show.setup", "range") => {
+            r#"{"oneOf":[{"type":"array","items":{"type":"integer","minimum":1},"minItems":2,"maxItems":2},{"type":"null"}],"description":"[first, last] slide numbers from 1, or null for every slide"}"#
+        }
         ("command.list", "filter") => r#"{"type":"string","description":"a substring of the ids and labels"}"#,
-        ("media.seek", "ms") => r#"{"type":"number","description":"milliseconds from the start"}"#,
-        ("media.posterFrame", "ms") => r#"{"type":"number","description":"frame time in milliseconds; default: the current position"}"#,
+        ("media.seek", "time") => r#"{"type":"number","description":"milliseconds from the start"}"#,
+        ("media.posterFrame", "time") => r#"{"type":"number","description":"frame time in milliseconds; default: the current position"}"#,
         _ => return None,
     };
     serde_json::from_str(node).ok()
@@ -786,12 +779,10 @@ pub fn type_keys(id: &str, schema: &mut Value) {
     }
     // These are the command handlers' clamps, not limits inferred from example decks.
     let limits: &[(&str, f64, f64)] = match id {
-        "format.fontSize" => &[("size", 1.0, 4000.0)],
-        "format.spacing" => &[("pt", -100.0, 400.0)],
-        "format.lineSpacing" => &[("pt", 0.0, 1584.0), ("lines", 0.0, 9.99)],
+        "format.fontSize" => &[("fontSize", 1.0, 4000.0)],
+        "format.spacing" => &[("spacing", -100.0, 400.0)],
         "format.columns" => &[("count", 1.0, 16.0)],
         "format.numbering" => &[("start", 1.0, 32767.0)],
-        "format.paragraph" => &[("lineSpacing", 0.0, 9.99)],
         "ink.pen" | "ink.pencil" | "ink.highlighter" => &[("width", 0.25, 72.0)],
         "slide.background" => &[("style", 1.0, 12.0)],
         "table.columnWidth" => &[("width", 4.0, 4000.0)],

@@ -31,13 +31,13 @@ fn explicit_reflection() -> Reflection {
         sy: -0.6,
         kx: -12.0,
         ky: 8.0,
-        align: kition_slide_model::style::RectAlign::Tr,
+        align: kition_slide_model::style::RectAlign::TopRight,
         rotate_with_shape: false,
     }
 }
 
 fn xml_default_reflection() -> Reflection {
-    Reflection { sy: 1.0, angle: 0.0, align: kition_slide_model::style::RectAlign::B, rotate_with_shape: true, ..Default::default() }
+    Reflection { sy: 1.0, angle: 0.0, align: kition_slide_model::style::RectAlign::Bottom, rotate_with_shape: true, ..Default::default() }
 }
 
 fn xml(bytes: &[u8]) -> String {

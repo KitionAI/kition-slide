@@ -272,7 +272,7 @@ async function pixelSize(image: Blob): Promise<{ width: number; height: number }
  * to fit the slide as the engine does), its middle at `at`, kept on the slide. Null when the
  * picture's size cannot be read (the engine then sizes it and puts it in the middle).
  */
-async function droppedRect(image: Blob, at: { x: number; y: number }, area: Area) {
+async function droppedFrame(image: Blob, at: { x: number; y: number }, area: Area) {
   const size = await pixelSize(image)
   if (!size) return null
   const slideWidth = area.x1 - area.x0, slideHeight = area.y1 - area.y0
@@ -283,7 +283,7 @@ async function droppedRect(image: Blob, at: { x: number; y: number }, area: Area
   const x = Math.min(Math.max(at.x - width / 2, 0), slideWidth - width)
   const y = Math.min(Math.max(at.y - height / 2, 0), slideHeight - height)
   const round = (value: number) => Math.round(value * 100) / 100
-  return [round(x), round(y), round(width), round(height)]
+  return { x: round(x), y: round(y), width: round(width), height: round(height) }
 }
 
 /**
@@ -298,12 +298,12 @@ function insertPicture(editor: ClipboardEditor, image: File, at: { x: number; y:
   return editor.inOrder(async () => {
     const data = base64(new Uint8Array(await image.arrayBuffer()))
     const area = editor.area
-    const rect = at && area ? await droppedRect(image, at, area) : null
+    const frame = at && area ? await droppedFrame(image, at, area) : null
     // A pasted picture goes into the slide's empty content or picture placeholder, if it has one;
     // a dropped one stays where it was dropped.
     if (!at) await selectEmptyPlaceholder(editor.query, (command, params) => editor.run(command, params, { inOrder: true }))
     const name = image.name && image.name !== 'image.png' ? image.name : `${editor.t('picture.pasted')}.${(image.type.split('/')[1] ?? 'png').replace('svg+xml', 'svg').replace('jpeg', 'jpg')}`
-    return editor.run('image.insert', { data, name, ...(rect ? { rect } : {}) }, { inOrder: true })
+    return editor.run('image.insert', { data, name, ...(frame ? { frame } : {}) }, { inOrder: true })
   })
 }
 

@@ -9,7 +9,7 @@ use kition_slide_color::SchemeSlot;
 use kition_slide_geom::Xfrm;
 use kition_slide_model::style::{Color, Effects, Fill};
 use kition_slide_model::table::{Cell, Row, Table};
-use kition_slide_model::text::Anchor;
+use kition_slide_model::text::VerticalAlign;
 use kition_slide_model::{Geom, MediaClip, PhType, Placeholder, Shape, ShapeId, ShapeKind, ShapeStyle};
 
 use super::{Imp, Part, dml};
@@ -194,7 +194,7 @@ fn sp_pr(imp: &mut Imp, part: &Part, s: &mut Shape, pr: &El) {
         s.geom = preset_geom(pg);
     } else if let Some(cg) = pr.child("custGeom") {
         let (w, h) =
-            s.xfrm.map(|x| (kition_slide_geom::pt_to_emu(x.w) as f64, kition_slide_geom::pt_to_emu(x.h) as f64)).unwrap_or((21600.0, 21600.0));
+            s.xfrm.map(|x| (kition_slide_geom::pt_to_emu(x.width) as f64, kition_slide_geom::pt_to_emu(x.height) as f64)).unwrap_or((21600.0, 21600.0));
         let paths = crate::custgeom::read_cust_geom(cg, w, h);
         if !paths.is_empty() {
             let source = crate::custgeom::has_more_than_paths(cg).then(|| part.keep(cg));
@@ -255,7 +255,7 @@ fn sp(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Shape {
     if s.ph.is_none()
         && let Some(t) = s.text.as_mut()
     {
-        t.anchor.get_or_insert(Anchor::Top);
+        t.vertical_align.get_or_insert(VerticalAlign::Top);
     }
     s
 }
@@ -328,7 +328,7 @@ fn grp(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> Sha
         }
     }
     let children = sp_tree(imp, part, ctx, e, depth + 1);
-    let child = child.or_else(|| s.xfrm.map(|x| Xfrm::new(x.x, x.y, x.w, x.h))).unwrap_or_default();
+    let child = child.or_else(|| s.xfrm.map(|x| Xfrm::new(x.x, x.y, x.width, x.height))).unwrap_or_default();
     s.kind = ShapeKind::Group { children, child };
     as_ink(s)
 }
@@ -341,7 +341,7 @@ fn grp(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> Sha
 fn as_ink(s: Shape) -> Shape {
     let ShapeKind::Group { children, child } = &s.kind else { return s };
     let same_space = s.xfrm.is_some_and(|x| {
-        (x.x - child.x).abs() < 0.01 && (x.y - child.y).abs() < 0.01 && (x.w - child.w).abs() < 0.01 && (x.h - child.h).abs() < 0.01
+        (x.x - child.x).abs() < 0.01 && (x.y - child.y).abs() < 0.01 && (x.width - child.width).abs() < 0.01 && (x.height - child.height).abs() < 0.01
     });
     if s.name != "Ink" || children.is_empty() || !same_space {
         return s;
@@ -353,7 +353,7 @@ fn as_ink(s: Shape) -> Shape {
         if !c.name.starts_with("Ink ") || !matches!(c.fill, Some(Fill::None)) || p.d.contains('Z') || p.d.contains('z') {
             return s;
         }
-        let (sx, sy) = (if p.w > 0.0 { xf.w / p.w } else { 1.0 }, if p.h > 0.0 { xf.h / p.h } else { 1.0 });
+        let (sx, sy) = (if p.width > 0.0 { xf.width / p.width } else { 1.0 }, if p.height > 0.0 { xf.height / p.height } else { 1.0 });
         let nums: Vec<f64> = p.d.split(|ch: char| ch.is_whitespace() || ch == ',').filter_map(|t| t.parse::<f64>().ok()).collect();
         let points: Vec<[f64; 3]> = nums.as_chunks::<2>().0.iter().map(|[px, py]| [xf.x + px * sx, xf.y + py * sy, 0.5]).collect();
         let Some(line) = &c.line else { return s };
@@ -500,7 +500,7 @@ fn smart_graphic(imp: &mut Imp, part: &Part, e: &El, gd: &El, frame: &Shape, dep
     let x = frame.xfrm.unwrap_or_default();
     // The diagram itself travels with the group, written back while its shapes are as read.
     g.diagram = kept_diagram(imp, part, e, &drawing_ref, &children);
-    g.kind = ShapeKind::Group { children, child: Xfrm::new(0.0, 0.0, x.w, x.h) };
+    g.kind = ShapeKind::Group { children, child: Xfrm::new(0.0, 0.0, x.width, x.height) };
     Some(g)
 }
 
@@ -595,7 +595,7 @@ fn cell(imp: &mut Imp, part: &Part, tc: &El) -> Cell {
                 dml::pt(pr, "marB").unwrap_or(3.6),
             ]);
         }
-        c.anchor = pr.attr("anchor").and_then(dml::anchor);
+        c.vertical_align = pr.attr("anchor").and_then(dml::anchor);
         c.vertical = pr.attr("vert").and_then(dml::direction);
         for (i, n) in ["lnL", "lnR", "lnT", "lnB"].iter().enumerate() {
             if let Some(ln) = pr.child(n)

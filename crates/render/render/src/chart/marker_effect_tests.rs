@@ -23,7 +23,7 @@ fn effect(distance: f64) -> Effects {
             sy: 1.0,
             kx: 0.0,
             ky: 0.0,
-            align: Some(kition_slide_model::style::RectAlign::Ctr),
+            align: Some(kition_slide_model::style::RectAlign::Center),
             rotate_with_shape: true,
         }),
         ..Default::default()
@@ -60,12 +60,12 @@ fn marker_chart() -> Chart {
         values: NumberData::Values(vec![Some(32.0), Some(32.0)]),
         x_values: Some(NumberData::Values(vec![Some(32.0), Some(96.0)])),
         marker: Some("circle".into()),
-        line: Line::none(),
+        stroke: Line::none(),
         ..Default::default()
     };
     series.marker_size = Some(12.0);
     series.marker_fill = Some(Fill::Solid(Color::from(Rgba::rgba(255, 0, 0, 128))));
-    series.marker_line = Some(Line::none());
+    series.marker_stroke = Some(Line::none());
     series.marker_effects = Some(effect(24.0));
     chart.series = vec![series];
     chart
@@ -80,7 +80,7 @@ fn markers(chart: &Chart) -> Vec<u8> {
 #[test]
 fn marker_shadow_precedes_the_connecting_line_and_marker_foreground() {
     let mut chart = marker_chart();
-    chart.series[0].line = Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 2.0);
+    chart.series[0].stroke = Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 2.0);
     let pixels = markers(&chart);
     assert_eq!(pixel(&pixels, 56, 32), [0, 0, 255, 255], "connecting line remains above the offset shadow");
     assert!(pixel(&pixels, 56, 36)[3] > 0, "shadow is present away from the foreground line");
@@ -155,7 +155,7 @@ fn authored_marker_glow_stays_below_the_connecting_line_and_foreground() {
     let series = &mut chart.series[0];
     series.marker_effects = Some(marker_glow(Rgba::rgba(0, 0, 255, 128), 8.0));
     series.marker_fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0))));
-    series.line = Line::solid(Color::from(Rgba::rgb(0, 255, 0)), 2.0);
+    series.stroke = Line::solid(Color::from(Rgba::rgb(0, 255, 0)), 2.0);
     let pixels = markers(&chart);
     assert_eq!(pixel(&pixels, 32, 32), [255, 0, 0, 255], "opaque marker remains foreground");
     assert_eq!(pixel(&pixels, 44, 32), [0, 255, 0, 255], "connecting line remains above marker glow");
@@ -204,7 +204,7 @@ fn marker_glow_is_suppressed_without_visible_paint_and_does_not_leak_into_legend
 fn marker_glow_keeps_open_markers_unfilled_and_rejects_unsafe_extents() {
     let mut chart = marker_chart();
     chart.series[0].marker_effects = Some(marker_glow(Rgba::rgba(0, 0, 255, 128), 1.0));
-    chart.series[0].marker_line = Some(Line::solid(Color::from(Rgba::WHITE), 1.0));
+    chart.series[0].marker_stroke = Some(Line::solid(Color::from(Rgba::WHITE), 1.0));
     let open = render_with(&chart, |ctx, env| {
         super::marker_effects::below(ctx, env, &chart.series[0], Rgba::BLACK, "plus", 32.0, Point::new(40.0, 40.0));
     });
@@ -230,14 +230,14 @@ fn shadow_only(chart: &Chart) -> Vec<u8> {
 fn filled_marker_shadow_includes_visible_outline_without_double_opacity() {
     let mut chart = marker_chart();
     chart.series[0].marker_fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 0))));
-    chart.series[0].marker_line = Some(Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 4.0));
+    chart.series[0].marker_stroke = Some(Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 4.0));
     let image = shadow_only(&chart);
     assert_eq!(pixel(&image, 56, 32), [0, 0, 0, 128], "opaque fill casts one shadow");
     assert_eq!(pixel(&image, 56, 25), [0, 0, 0, 128], "outline extends beyond the fill silhouette");
     assert_eq!(pixel(&image, 56, 26), [0, 0, 0, 128], "overlapping fill and outline are not separate shadows");
     assert_eq!(pixel(&image, 56, 23)[3], 0);
     assert_eq!(pixel(&image, 32, 32)[3], 0, "the shadow layer does not leak foreground paint");
-    chart.series[0].marker_line = Some(Line::none());
+    chart.series[0].marker_stroke = Some(Line::none());
     assert_eq!(pixel(&shadow_only(&chart), 56, 25)[3], 0, "an invisible outline does not enlarge the shadow");
 }
 
@@ -247,7 +247,7 @@ fn marker_shadow_respects_partial_fill_alpha_and_outline_only_holes() {
     let image = shadow_only(&chart);
     assert!(pixel(&image, 56, 32)[3].abs_diff(64) <= 1, "half-opacity fill times half-opacity shadow");
     chart.series[0].marker_fill = Some(Fill::None);
-    chart.series[0].marker_line = Some(Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 4.0));
+    chart.series[0].marker_stroke = Some(Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 4.0));
     let image = shadow_only(&chart);
     assert_eq!(pixel(&image, 56, 32)[3], 0, "unfilled marker center remains absent from the mask");
     assert_eq!(pixel(&image, 56, 25)[3], 128);
@@ -280,7 +280,7 @@ fn marker_shadow_keeps_compound_outline_gaps_transparent() {
     use kition_slide_model::style::Compound;
     let mut chart = marker_chart();
     chart.series[0].marker_fill = Some(Fill::None);
-    chart.series[0].marker_line = Some(Line { compound: Some(Compound::ThinThick), ..Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 10.0) });
+    chart.series[0].marker_stroke = Some(Line { compound: Some(Compound::ThinThick), ..Line::solid(Color::from(Rgba::rgb(0, 0, 255)), 10.0) });
     // A 24pt marker leaves a valid inner contour at this 10pt stroke width.
     let center = Point::new(32.0, 32.0);
     let (path, _) = super::marker_path("square", center, 24.0);

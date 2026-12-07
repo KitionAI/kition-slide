@@ -33,8 +33,8 @@ fn ratio(now: f64, own: f64) -> f64 {
 /// own sizes (so the alignment does not change while the box grows), then scaled into the box.
 /// With a [`Fade`] per sub-path.
 pub(crate) fn geometry(pm: &PathMorph, s: &Shape, w: f64, h: f64) -> (Geometry, Vec<Fade>) {
-    let a = shape_geometry(&Shape { geom: pm.from.clone(), ..Shape::default() }, pm.from_box.w, pm.from_box.h);
-    let b = shape_geometry(s, pm.to_box.w, pm.to_box.h);
-    let scale = |x: Xfrm| Vec2::new(ratio(w, x.w), ratio(h, x.h));
+    let a = shape_geometry(&Shape { geom: pm.from.clone(), ..Shape::default() }, pm.from_box.width, pm.from_box.height);
+    let b = shape_geometry(s, pm.to_box.width, pm.to_box.height);
+    let scale = |x: Xfrm| Vec2::new(ratio(w, x.width), ratio(h, x.height));
     GeometryMorph::new(&a, &b).at(pm.t, scale(pm.from_box), scale(pm.to_box))
 }

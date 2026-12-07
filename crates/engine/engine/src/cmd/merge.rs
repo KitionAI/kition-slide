@@ -33,7 +33,7 @@ pub fn specs() -> Vec<CommandSpec> {
 /// The filled outline of `s` in slide points (curves flattened).
 fn area_of(doc: &kition_slide_model::SlideFile, sel: &crate::Selection, s: &Shape) -> Area {
     let x = xfrm_of(doc, sel, s);
-    let geo = kition_slide_render::shape_geometry(s, x.w, x.h);
+    let geo = kition_slide_render::shape_geometry(s, x.width, x.height);
     let a = x.affine();
     let mut out: Area = vec![];
     for sp in geo.paths.iter().filter(|p| p.fill != kition_slide_geom::preset::FillMode::None) {

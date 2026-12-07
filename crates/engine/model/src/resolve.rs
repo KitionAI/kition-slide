@@ -5,7 +5,7 @@ use kition_slide_color::{ColorScheme, Rgba, SchemeSlot};
 use kition_slide_geom::Xfrm;
 
 use crate::style::{Color, ColorBase, Effects, Fill, FontCollection, Line};
-use crate::text::{Anchor, Autofit, LevelStyle, ListStyle, ParaProps, RunProps, TextBody, Underline};
+use crate::text::{VerticalAlign, Autofit, LevelStyle, ListStyle, ParaProps, RunProps, TextBody, Underline};
 use crate::{Background, Layout, Master, PhType, Shape, Slide, SlideFile};
 
 /// Where a shape lives, for resolving inherited values.
@@ -37,7 +37,7 @@ impl<'a> Ctx<'a> {
     }
     pub fn color(&self, c: &Color, ph: Option<Rgba>) -> Rgba {
         let c = match &c.base {
-            ColorBase::Theme(slot) if matches!(slot, SchemeSlot::Bg1 | SchemeSlot::Tx1 | SchemeSlot::Bg2 | SchemeSlot::Tx2) => {
+            ColorBase::Theme(slot) if matches!(slot, SchemeSlot::Background1 | SchemeSlot::Text1 | SchemeSlot::Background2 | SchemeSlot::Text2) => {
                 Color { base: ColorBase::Theme(self.master.map_slot(*slot)), ..c.clone() }
             }
             _ => c.clone(),
@@ -216,12 +216,12 @@ pub fn body(ctx: &Ctx, shape: &Shape) -> TextBody {
     }
     b.inherit(&TextBody {
         insets: TextBody::DEFAULT_INSETS.map(Some),
-        anchor: Some(if shape.ph.is_none() && !shape.text_box && !matches!(shape.kind, crate::ShapeKind::Table(_)) {
-            Anchor::Middle
+        vertical_align: Some(if shape.ph.is_none() && !shape.text_box && !matches!(shape.kind, crate::ShapeKind::Table(_)) {
+            VerticalAlign::Center
         } else {
-            Anchor::Top
+            VerticalAlign::Top
         }),
-        anchor_center: Some(false),
+        horizontal_center: Some(false),
         wrap: Some(true),
         autofit: Some(if shape.text_box { Autofit::Resize } else { Autofit::None }),
         direction: Some(crate::text::TextDirection::Horizontal),
@@ -278,13 +278,13 @@ pub fn level_style(ctx: &Ctx, shape: &Shape, level: u8) -> LevelStyle {
             FontCollection::Minor => Some("+mn-lt".to_string()),
             FontCollection::None => None,
         };
-        let r = RunProps { font, fill: st.font_ref.color.clone().map(Fill::solid), ..Default::default() };
+        let r = RunProps { font_family: font, fill: st.font_ref.color.clone().map(Fill::solid), ..Default::default() };
         out.run.inherit(&r);
     }
     add(&mut out, master_list_style(ctx, shape).level(level));
     add(&mut out, ctx.pres.default_text_style.level(level));
     // Last resort.
-    out.run.inherit(&RunProps { size: Some(18.0), font: Some("+mn-lt".into()), bold: Some(false), italic: Some(false), ..Default::default() });
+    out.run.inherit(&RunProps { font_size: Some(18.0), font_family: Some("+mn-lt".into()), bold: Some(false), italic: Some(false), ..Default::default() });
     out.para.inherit(&ParaProps { margin_left: Some(0.0), indent: Some(0.0), align: Some(crate::text::Align::Left), ..Default::default() });
     out
 }
@@ -299,7 +299,7 @@ pub fn run(ctx: &Ctx, shape: &Shape, para: &crate::text::Paragraph, run: &RunPro
     // (`u="none"` removes it). Colours and underlines from list styles don't count.
     if r.link.is_some() {
         if run.fill.is_none() {
-            r.fill = Some(Fill::solid(Color::theme(SchemeSlot::Hlink)));
+            r.fill = Some(Fill::solid(Color::theme(SchemeSlot::Hyperlink)));
         }
         if run.underline.is_none() {
             r.underline = Some(Underline::Single);
@@ -317,7 +317,7 @@ pub fn para(ctx: &Ctx, shape: &Shape, para: &crate::text::Paragraph) -> ParaProp
 
 /// Concrete font family for a run (theme references resolved).
 pub fn font_family(ctx: &Ctx, r: &RunProps) -> String {
-    let f = r.font.as_deref().unwrap_or("+mn-lt");
+    let f = r.font_family.as_deref().unwrap_or("+mn-lt");
     let name = crate::theme::theme_font(&ctx.master.theme, f);
     if name.is_empty() { ctx.master.theme.fonts.minor.latin.clone() } else { name }
 }
@@ -328,7 +328,7 @@ pub fn text_color(ctx: &Ctx, r: &RunProps) -> Rgba {
         Some(Fill::Solid(color)) => ctx.color(color, None),
         Some(Fill::Gradient(g)) => g.stops.first().map(|s| ctx.color(&s.color, None)).unwrap_or(Rgba::BLACK),
         Some(Fill::None) => Rgba::TRANSPARENT,
-        _ => ctx.color(&Color::theme(SchemeSlot::Tx1), None),
+        _ => ctx.color(&Color::theme(SchemeSlot::Text1), None),
     }
 }
 
@@ -346,7 +346,7 @@ pub fn background(ctx: &Ctx, slide: Option<&Slide>) -> (Fill, Option<Rgba>) {
             };
             (f.unwrap_or(Fill::solid(Color::from(ph))), Some(ph))
         }
-        None => (Fill::solid(Color::theme(SchemeSlot::Bg1)), None),
+        None => (Fill::solid(Color::theme(SchemeSlot::Background1)), None),
     }
 }
 

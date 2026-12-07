@@ -213,9 +213,10 @@ impl Exp<'_> {
         let part = self.media_part(id)?;
         Some(o.rels.add(kind, &opc::relative(&o.name, &part), false))
     }
-    /// The face attributes of a typeface in a slot (`latin`, `buFont`…), if the slide knows them.
-    pub fn font_face(&self, slot: &str, typeface: &str) -> Option<&kition_slide_model::FontFace> {
-        self.faces.get(&(slot, typeface)).copied()
+    /// The face attributes of a typeface where the DrawingML element `element` (`latin`, `buFont`…)
+    /// names it, if the slide knows them.
+    pub fn font_face(&self, element: &str, typeface: &str) -> Option<&kition_slide_model::FontFace> {
+        self.faces.get(&(kition_slide_model::FontFace::slot_of_element(element)?, typeface)).copied()
     }
     /// A tiny transparent PNG for pictures whose image is missing.
     pub fn placeholder_rel(&mut self, o: &mut Out) -> String {
@@ -502,7 +503,7 @@ fn clr_map(w: &mut W, map: &kition_slide_model::ColorMap) {
     use kition_slide_color::SchemeSlot;
     let mut a = A::new();
     for (k, d) in CLR_KEYS {
-        let v = SchemeSlot::parse(k).map(|from| map.map(from)).filter(|to| SchemeSlot::SCHEME.contains(to)).map_or(d, |to| to.name());
+        let v = kition_office_core::drawingml::scheme_slot_from_ooxml(k).map(|from| map.map(from)).filter(|to| SchemeSlot::SCHEME.contains(to)).map_or(d, kition_office_core::drawingml::scheme_slot_ooxml);
         a = a.a(k, v);
     }
     w.empty("p:clrMap", a);
@@ -573,9 +574,9 @@ fn notes_style() -> kition_slide_model::text::ListStyle {
                     ..Default::default()
                 },
                 run: kition_slide_model::text::RunProps {
-                    size: Some(12.0),
-                    font: Some("+mn-lt".into()),
-                    fill: Some(kition_slide_model::Fill::solid(kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Tx1))),
+                    font_size: Some(12.0),
+                    font_family: Some("+mn-lt".into()),
+                    fill: Some(kition_slide_model::Fill::solid(kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Text1))),
                     ..Default::default()
                 },
             },
@@ -713,7 +714,7 @@ pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
         let own = p.notes_master.as_deref();
         let bg = own
             .and_then(|m| m.background.clone())
-            .unwrap_or(Background::Ref { idx: 1001, color: kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Bg1) });
+            .unwrap_or(Background::Ref { idx: 1001, color: kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Background1) });
         let shapes = own.map(|m| m.shapes.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| notes_master_shapes(p.notes_size));
         csld(&mut w, &mut x, &mut no, "", Some(&bg), &shapes, &[]);
         clr_map(&mut w, &own.map(|m| m.color_map).unwrap_or_default());
@@ -744,7 +745,7 @@ pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
         let bg = m
             .background
             .clone()
-            .unwrap_or(Background::Ref { idx: 1001, color: kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Bg1) });
+            .unwrap_or(Background::Ref { idx: 1001, color: kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Background1) });
         csld(&mut w, &mut x, &mut ho, "", Some(&bg), &m.shapes, &[]);
         clr_map(&mut w, &m.color_map);
         if let Some(hf) = m.hf.as_deref() {
@@ -1541,7 +1542,7 @@ impl AppStats {
                         st.words += text.split_whitespace().count();
                     }
                     for r in &para.runs {
-                        if let Some(f) = r.props.font.as_deref() {
+                        if let Some(f) = r.props.font_family.as_deref() {
                             font(&mut st, f);
                         }
                     }

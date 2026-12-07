@@ -151,7 +151,7 @@ mod tests {
             legend_layout(&env, &entries, &base, "r", Rect::new(0.0, 0.0, 240.0, 160.0), 240.0, 160.0)
         };
         let positioned = ManualLayout { x: Some(0.2), y: Some(0.1), x_edge: true, y_edge: true, ..Default::default() };
-        let wide = layout(Some(ManualLayout { w: Some(0.5), h: Some(0.2), ..positioned.clone() }));
+        let wide = layout(Some(ManualLayout { width: Some(0.5), height: Some(0.2), ..positioned.clone() }));
         assert_eq!(wide.rect, Rect::new(48.0, 16.0, 168.0, 48.0));
         assert!(wide.items.iter().all(|item| item.0.y0 == wide.items[0].0.y0));
         for control in [layout(None), layout(Some(positioned.clone()))] {
@@ -169,7 +169,7 @@ mod tests {
         // Legacy side legends use a common key/text column. Authored height only
         // shifts the packed block; authored width does not reposition those columns.
         for (width, height) in dimensions {
-            let result = layout(Some(ManualLayout { w: width, h: height, ..positioned.clone() }));
+            let result = layout(Some(ManualLayout { width: width, height: height, ..positioned.clone() }));
             let height = height.map(|v| v * 160.0).unwrap_or(legacy.rect.height());
             let shift_y = (height - legacy.rect.height()) / 2.0;
             same(result.rect.x1, legacy.rect.x0 + width.map(|v| v * 240.0).unwrap_or(legacy.rect.width()));

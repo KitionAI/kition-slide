@@ -2,7 +2,7 @@
 use kition_slide_color::SchemeSlot::{self, Accent1, Accent2, Accent3, Bg1, Bg2, Tx1};
 use kition_slide_geom::Xfrm;
 use kition_slide_model::resolve::Ctx;
-use kition_slide_model::text::{Align, Anchor, Autofit, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, TextBody};
+use kition_slide_model::text::{Align, VerticalAlign, Autofit, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, TextBody};
 use kition_slide_model::{Color, Fill, Geom, LayoutId, LayoutType, Line, Shape, ShapeId, ShapeKind, SlideFile, Table};
 use serde::Deserialize;
 use serde_json::Value;
@@ -109,7 +109,7 @@ fn orphan_margin(para: &Paragraph, lines: &[kition_slide_text::LineInfo]) -> Opt
         let text = &chars[tail.start..tail.end];
         if let Some(letters) = short_cjk_line(text) {
             let difference = (prev.extent.1 - prev.extent.0) - (tail.extent.1 - tail.extent.0);
-            return Some((difference / lines.len() as f64).clamp(0., (4 - letters) as f64 * run.props.size.unwrap_or_default()));
+            return Some((difference / lines.len() as f64).clamp(0., (4 - letters) as f64 * run.props.font_size.unwrap_or_default()));
         }
     }
     None
@@ -162,9 +162,9 @@ impl Canvas<'_> {
     fn paragraph(&self, text: &str, size: f64, slot: SchemeSlot, bold: bool, gap: f64) -> Paragraph {
         let fonts = &self.ctx.master.theme.fonts;
         let props = RunProps {
-            size: Some(size * self.unit),
+            font_size: Some(size * self.unit),
             bold: Some(bold),
-            font: Some(if size >= 32. { fonts.major.latin.clone() } else { fonts.minor.latin.clone() }),
+            font_family: Some(if size >= 32. { fonts.major.latin.clone() } else { fonts.minor.latin.clone() }),
             fill: Some(Fill::solid(Color::theme(slot))),
             ..Default::default()
         };
@@ -191,7 +191,7 @@ impl Canvas<'_> {
         let pad = padding * self.unit;
         let body = TextBody {
             insets: [Some(pad); 4],
-            anchor: Some(Anchor::Top),
+            vertical_align: Some(VerticalAlign::Top),
             wrap: Some(true),
             autofit: Some(Autofit::None),
             paragraphs: paras,
@@ -226,7 +226,7 @@ impl Canvas<'_> {
                             para.props.margin_right = Some(margin);
                             changed = true;
                         } else if panel
-                            && let Some(size) = &mut para.runs[0].props.size
+                            && let Some(size) = &mut para.runs[0].props.font_size
                             && *size > 12. * self.unit
                         {
                             // A single margin may not balance multiple explicit lines.
@@ -253,7 +253,7 @@ impl Canvas<'_> {
     fn preserve_line_endings(&self, shape: &mut Shape) {
         let Some(body) = &shape.text else { return };
         let frame = shape.xfrm.unwrap_or_default();
-        let rect = kition_slide_render::shape_geometry(shape, frame.w, frame.h).text_rect;
+        let rect = kition_slide_render::shape_geometry(shape, frame.width, frame.height).text_rect;
         let opts = kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
         let greedy = kition_slide_text::greedy_component_layout(&self.ctx, shape, body, &opts);
         let affected: Vec<_> = body
@@ -312,7 +312,7 @@ impl Canvas<'_> {
         let f = self.shapes[a].xfrm.unwrap_or_default();
         let g = self.shapes[b].xfrm.unwrap_or_default();
         let (x, y, w, h, start, end) =
-            if vertical { (f.x + f.w / 2., f.y + f.h, 0., g.y - f.y - f.h, 2, 0) } else { (f.x + f.w, f.y + f.h / 2., g.x - f.x - f.w, 0., 3, 1) };
+            if vertical { (f.x + f.width / 2., f.y + f.height, 0., g.y - f.y - f.height, 2, 0) } else { (f.x + f.width, f.y + f.height / 2., g.x - f.x - f.width, 0., 3, 1) };
         let mut line = Line::solid(Color::theme(Accent1), 1.8 * self.unit);
         line.tail = Some(kition_slide_model::style::LineEnd { kind: kition_slide_model::style::LineEndKind::Triangle, ..Default::default() });
         self.place(
@@ -332,7 +332,7 @@ impl Canvas<'_> {
         );
     }
     fn height_of(&self, sh: &Shape) -> f64 {
-        sh.xfrm.unwrap_or_default().h / self.unit
+        sh.xfrm.unwrap_or_default().height / self.unit
     }
     fn remaining(&self, top: f64, h: f64) -> Result<f64> {
         let remaining = self.height - 66. - top - h;
@@ -386,7 +386,7 @@ impl Canvas<'_> {
     }
     fn card_wrap(&self, card: &Shape) -> CardWrap {
         let frame = card.xfrm.unwrap_or_default();
-        let rect = kition_slide_render::shape_geometry(card, frame.w, frame.h).text_rect;
+        let rect = kition_slide_render::shape_geometry(card, frame.width, frame.height).text_rect;
         let opts = kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
         let Some(body) = &card.text else { return CardWrap::default() };
         let layout = kition_slide_text::layout(&self.ctx, card, body, &opts);
@@ -412,8 +412,8 @@ impl Canvas<'_> {
             for (index, card) in cards.iter_mut().enumerate() {
                 let h = heights[index / cols].min(1.35 * self.height_of(card));
                 if let Some(frame) = card.xfrm.as_mut() {
-                    frame.h = h * self.unit;
-                    card.geom = self.panel_geometry(frame.w, frame.h);
+                    frame.height = h * self.unit;
+                    card.geom = self.panel_geometry(frame.width, frame.height);
                 }
             }
             (cards, heights, total)
@@ -671,7 +671,7 @@ mod tests {
         let (master, layout) = doc.layout(layout_id).unwrap();
         for card in shapes.iter().filter(|s| s.name == "Item") {
             let frame = card.xfrm.unwrap();
-            let rect = kition_slide_render::shape_geometry(card, frame.w, frame.h).text_rect;
+            let rect = kition_slide_render::shape_geometry(card, frame.width, frame.height).text_rect;
             let opts =
                 kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
             let body = card.text.as_ref().unwrap();
@@ -694,7 +694,7 @@ mod tests {
         let (master, layout) = doc.layout(layout_id).unwrap();
         for card in shapes.iter().filter(|s| s.name == "Item") {
             let frame = card.xfrm.unwrap();
-            let rect = kition_slide_render::shape_geometry(card, frame.w, frame.h).text_rect;
+            let rect = kition_slide_render::shape_geometry(card, frame.width, frame.height).text_rect;
             let opts =
                 kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
             let body = card.text.as_ref().unwrap();
@@ -719,19 +719,19 @@ mod tests {
         let second = cards[1].xfrm.unwrap();
         let heading = shapes[0].xfrm.unwrap();
         let footer = shapes.iter().rfind(|s| s.name == "Rule").unwrap().xfrm.unwrap();
-        assert!(first.h < second.h);
-        assert!(((second.y - heading.y - heading.h) - (footer.y - second.y - second.h)).abs() < 4.);
+        assert!(first.height < second.height);
+        assert!(((second.y - heading.y - heading.height) - (footer.y - second.y - second.height)).abs() < 4.);
         for card in cards {
             let frame = card.xfrm.unwrap();
             let body = card.text.as_ref().unwrap();
             assert!(body.paragraphs.iter().all(|p| p.props.space_before.is_none()));
-            let rect = kition_slide_render::shape_geometry(card, frame.w, frame.h).text_rect;
+            let rect = kition_slide_render::shape_geometry(card, frame.width, frame.height).text_rect;
             let (master, layout) = doc.layout(layout).unwrap();
             let opts =
                 kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
             let measured = kition_slide_text::layout(&Ctx::for_layout(&doc, master, layout), card, body, &opts);
-            let natural = measured.content_height + body.insets[1].unwrap() + body.insets[3].unwrap() + frame.h - (rect.y1 - rect.y0) + 3.;
-            assert!(frame.h <= 1.35 * natural);
+            let natural = measured.content_height + body.insets[1].unwrap() + body.insets[3].unwrap() + frame.height - (rect.y1 - rect.y0) + 3.;
+            assert!(frame.height <= 1.35 * natural);
         }
     }
 
@@ -768,7 +768,7 @@ mod tests {
             let head = shapes.iter().find(|s| s.name.starts_with("Page · ")).unwrap();
             let body = head.text.as_ref().unwrap();
             let frame = head.xfrm.unwrap();
-            let rect = kition_slide_render::shape_geometry(head, frame.w, frame.h).text_rect;
+            let rect = kition_slide_render::shape_geometry(head, frame.width, frame.height).text_rect;
             let (master, layout) = doc.layout(layout_id).unwrap();
             let opts =
                 kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
@@ -793,22 +793,22 @@ mod tests {
             let last = cards[count - 1].xfrm.unwrap();
             let footer = shapes.iter().rfind(|s| s.name == "Rule").unwrap().xfrm.unwrap();
             let head = shapes[0].xfrm.unwrap();
-            let gap = footer.y - (last.y + last.h);
-            assert!(gap > 0. && (gap - (first.y - head.y - head.h)).abs() <= 3.1, "{component}({count}) footer gap {gap}");
+            let gap = footer.y - (last.y + last.height);
+            assert!(gap > 0. && (gap - (first.y - head.y - head.height)).abs() <= 3.1, "{component}({count}) footer gap {gap}");
             for card in cards {
                 let text = card.text.as_ref().unwrap();
                 let frame = card.xfrm.unwrap();
-                let rect = kition_slide_render::shape_geometry(card, frame.w, frame.h).text_rect;
+                let rect = kition_slide_render::shape_geometry(card, frame.width, frame.height).text_rect;
                 let (master, layout) = doc.layout(layout_id).unwrap();
                 let opts =
                     kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
                 let measured = kition_slide_text::layout(&Ctx::for_layout(&doc, master, layout), card, text, &opts);
                 let label_top = measured.lines.first().unwrap().top;
                 let body_bottom = measured.lines.last().unwrap().bottom;
-                assert!(label_top >= 12. && label_top < frame.h * 0.2);
-                assert!(body_bottom > frame.h * 0.75 && body_bottom <= frame.h - 12.);
-                assert!(text.paragraphs[1].runs[0].props.size.unwrap() > 25.);
-                assert!(text.paragraphs[2].runs[0].props.size.unwrap() > 18.);
+                assert!(label_top >= 12. && label_top < frame.height * 0.2);
+                assert!(body_bottom > frame.height * 0.75 && body_bottom <= frame.height - 12.);
+                assert!(text.paragraphs[1].runs[0].props.font_size.unwrap() > 25.);
+                assert!(text.paragraphs[2].runs[0].props.font_size.unwrap() > 18.);
             }
         }
     }
@@ -823,7 +823,7 @@ mod tests {
         let shapes = compose(&mut doc, layout, &page, 0).unwrap();
         for card in shapes.iter().filter(|s| s.name == "Item") {
             let body = &card.text.as_ref().unwrap().paragraphs[2];
-            assert_eq!(body.runs[0].props.size, Some(18.));
+            assert_eq!(body.runs[0].props.font_size, Some(18.));
         }
         page["items"][0]["body"] = json!("Pier ".repeat(200));
         assert!(compose(&mut doc, layout, &page, 0).is_err());
@@ -840,7 +840,7 @@ mod tests {
         let card = shapes.iter().find(|s| s.name == "Item").unwrap();
         let text = card.text.as_ref().unwrap();
         let frame = card.xfrm.unwrap();
-        let rect = kition_slide_render::shape_geometry(card, frame.w, frame.h).text_rect;
+        let rect = kition_slide_render::shape_geometry(card, frame.width, frame.height).text_rect;
         let (master, layout) = doc.layout(layout_id).unwrap();
         let opts = kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
         let measured = kition_slide_text::layout(&Ctx::for_layout(&doc, master, layout), card, text, &opts);
@@ -861,19 +861,19 @@ mod tests {
         let gothic = "BIZ UDPGothic";
         let droid = kition_slide_fonts::CJK_FALLBACK_FAMILY;
         for (family, fallback) in [(gothic, droid), (droid, gothic)] {
-            std::sync::Arc::make_mut(&mut doc.masters[0]).theme.fonts.minor.ea = family.into();
+            std::sync::Arc::make_mut(&mut doc.masters[0]).theme.fonts.minor.east_asian = family.into();
             let shapes = compose(&mut doc, layout_id, &page, 0).unwrap();
             let card = shapes.iter().find(|s| s.name == "Item").unwrap();
             let frame = card.xfrm.unwrap();
-            let rect = kition_slide_render::shape_geometry(card, frame.w, frame.h).text_rect;
+            let rect = kition_slide_render::shape_geometry(card, frame.width, frame.height).text_rect;
             let text = card.text.as_ref().unwrap();
             // Reflow the saved paragraph margins and spacing using the exporter's face.
-            std::sync::Arc::make_mut(&mut doc.masters[0]).theme.fonts.minor.ea = fallback.into();
+            std::sync::Arc::make_mut(&mut doc.masters[0]).theme.fonts.minor.east_asian = fallback.into();
             let (master, layout) = doc.layout(layout_id).unwrap();
             let opts =
                 kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
             let measured = kition_slide_text::layout(&Ctx::for_layout(&doc, master, layout), card, text, &opts);
-            let clearance = frame.h - measured.lines.last().unwrap().bottom;
+            let clearance = frame.height - measured.lines.last().unwrap().bottom;
             assert!(clearance >= text.insets[3].unwrap(), "{family} to {fallback} leaves {clearance} pt");
         }
     }
@@ -889,13 +889,13 @@ mod tests {
             assert!(matches!(card.fill, Some(Fill::Solid(_))));
             let frame = card.xfrm.unwrap();
             let footer = shapes.iter().rfind(|s| s.name == "Rule").unwrap().xfrm.unwrap();
-            assert!(((frame.y - head.y - head.h) - (footer.y - frame.y - frame.h)).abs() <= 3.1);
+            assert!(((frame.y - head.y - head.height) - (footer.y - frame.y - frame.height)).abs() <= 3.1);
         }
         let page = json!({"component":"closing","title":"Next","action":"Visit the pier","items":[{"title":"Field visit","body":"Meet at noon"}]});
         let shapes = compose(&mut doc, layout, &page, 1).unwrap();
         let title = shapes.iter().find(|s| s.name == "Page · closing").unwrap().xfrm.unwrap();
         let card = shapes.iter().find(|s| s.name == "Item").unwrap().xfrm.unwrap();
         assert_eq!(title.x, head.x);
-        assert!(card.x >= title.x + title.w);
+        assert!(card.x >= title.x + title.width);
     }
 }

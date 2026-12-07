@@ -9,7 +9,7 @@ fn detect_card_defects() {
     doc.execute("slide.new", json!({"layout":"blank"})).unwrap();
     doc.execute("slide.background", json!({"color":"#222222"})).unwrap();
     doc.execute("drawing.insert",json!({"kind":"shape","fill":"#FFFFFF","frame":{"x":50,"y":130,"w":350,"h":260},"paragraphs":[{"align":"center","runs":[{"text":"One short line","size":18}]},{"align":"center","runs":[{"text":"Another line","size":18}]}]})).unwrap();
-    doc.execute("textBox.insert", json!({"rect":[48,490,864,26],"text":"Estuary Lab                  /  02"})).unwrap();
+    doc.execute("textBox.insert", json!({"frame":{"x": 48, "y": 490, "width": 864, "height": 26},"text":"Estuary Lab                  /  02"})).unwrap();
     let findings = doc.check();
     assert!(findings.iter().any(|d| d.code == "slide.card-empty-fill" && d.message.contains("card is mostly empty")));
     for code in ["card-empty-fill", "card-centered-body", "footer-position", "background-change"] {

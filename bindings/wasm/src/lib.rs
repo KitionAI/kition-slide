@@ -735,7 +735,7 @@ impl SlideDocument {
                     .as_ref()?
                     .iter()
                     .filter_map(|field| {
-                        field.strip_prefix("body.props").filter(|rest| rest.is_empty() || rest.starts_with('.')).map(|rest| format!("props{rest}"))
+                        field.strip_prefix("text.props").filter(|rest| rest.is_empty() || rest.starts_with('.')).map(|rest| format!("props{rest}"))
                     })
                     .collect();
                 (!fields.is_empty()).then(|| (json!(body.body.as_str()), fields))

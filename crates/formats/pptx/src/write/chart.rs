@@ -185,7 +185,7 @@ fn series(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, s: &Series, i: usize, 
     w.open0("c:tx");
     str_cache(w, &format!("Sheet1!${}$1", col(i + 1)), &[s.title().to_string()]);
     w.close("c:tx");
-    sp_pr(w, s.fill.as_ref(), (!s.line.is_empty()).then_some(&s.line));
+    sp_pr(w, s.fill.as_ref(), (!s.stroke.is_empty()).then_some(&s.stroke));
     if g == Group::Bar {
         w.val("c:invertIfNegative", 0);
     }
@@ -196,9 +196,9 @@ fn series(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, s: &Series, i: usize, 
             (_, PlotKind::Scatter) => None,
             _ => Some("none"),
         };
-        marker(w, x, o, sym, s.marker_size, s.marker_fill.as_ref(), s.marker_line.as_ref(), s.marker_effects.as_ref());
+        marker(w, x, o, sym, s.marker_size, s.marker_fill.as_ref(), s.marker_stroke.as_ref(), s.marker_effects.as_ref());
         let with_marker = s.points.iter().filter(|p| {
-            p.marker.is_some() || p.marker_size.is_some() || p.marker_fill.is_some() || p.marker_line.is_some() || p.marker_effects.is_some()
+            p.marker.is_some() || p.marker_size.is_some() || p.marker_fill.is_some() || p.marker_stroke.is_some() || p.marker_effects.is_some()
         });
         for point in with_marker.take(1000) {
             w.open0("c:dPt");
@@ -210,7 +210,7 @@ fn series(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, s: &Series, i: usize, 
                 point.marker.as_deref(),
                 point.marker_size,
                 point.marker_fill.as_ref(),
-                point.marker_line.as_ref(),
+                point.marker_stroke.as_ref(),
                 point.marker_effects.as_ref(),
             );
             w.close("c:dPt");

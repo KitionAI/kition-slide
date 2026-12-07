@@ -65,9 +65,10 @@ pub struct Transition {
     pub kind: String,
     /// Effect option, e.g. direction `l`, `r`, `u`, `d`, `horz`, `vert`, `in`, `out`.
     pub option: String,
+    #[serde(rename = "duration")]
     pub duration_ms: u32,
     pub advance_on_click: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "advanceAfter", skip_serializing_if = "Option::is_none")]
     pub advance_after_ms: Option<u32>,
     /// Embedded sound media.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -206,7 +207,9 @@ pub struct Animation {
     /// Effect option (direction etc.).
     pub option: String,
     pub start: AnimStart,
+    #[serde(rename = "duration")]
     pub duration_ms: u32,
+    #[serde(rename = "delay")]
     pub delay_ms: u32,
     /// Repeat count (0/1 = once); `u32::MAX` = until next click.
     pub repeat: u32,

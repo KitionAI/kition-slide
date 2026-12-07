@@ -25,7 +25,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("star5", "Light!", "#2E9E6B"),
     ];
     for (index, (preset, text, color)) in shapes.into_iter().enumerate() {
-        run("shape.insert", json!({ "preset": preset, "rect": [60 + index * 220, 220, 190, 120], "text": text }));
+        run("shape.insert", json!({ "preset": preset, "frame": {"x": 60 + index * 220, "y": 220, "width": 190, "height": 120}, "text": text }));
         run("shape.fill", json!({ "color": color }));
     }
     run("slide.go", json!({ "index": 0 }));

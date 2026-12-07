@@ -164,15 +164,15 @@ fn slides_and_layouts_survive_save_and_reopen() {
 #[test]
 fn text_and_character_formatting_survive_save_and_reopen() {
     let mut doc = new_deck();
-    let bold = id_of(&exec(&mut doc, "textBox.insert", json!({ "rect": [60, 60, 400, 60], "text": "Bold and large" })));
-    let italic = id_of(&exec(&mut doc, "textBox.insert", json!({ "rect": [60, 140, 400, 60], "text": "Italic, underlined, red" })));
-    let font = id_of(&exec(&mut doc, "textBox.insert", json!({ "rect": [60, 220, 400, 60], "text": "A serif font" })));
+    let bold = id_of(&exec(&mut doc, "textBox.insert", json!({ "frame": {"x": 60, "y": 60, "width": 400, "height": 60}, "text": "Bold and large" })));
+    let italic = id_of(&exec(&mut doc, "textBox.insert", json!({ "frame": {"x": 60, "y": 140, "width": 400, "height": 60}, "text": "Italic, underlined, red" })));
+    let font = id_of(&exec(&mut doc, "textBox.insert", json!({ "frame": {"x": 60, "y": 220, "width": 400, "height": 60}, "text": "A serif font" })));
     exec(&mut doc, "format.bold", json!({ "ids": [bold], "on": true }));
-    exec(&mut doc, "format.fontSize", json!({ "ids": [bold], "size": 36 }));
+    exec(&mut doc, "format.fontSize", json!({ "ids": [bold], "fontSize": 36 }));
     exec(&mut doc, "format.italic", json!({ "ids": [italic], "on": true }));
-    exec(&mut doc, "format.underline", json!({ "ids": [italic], "on": true, "style": "sng" }));
+    exec(&mut doc, "format.underline", json!({ "ids": [italic], "on": true, "style": "single" }));
     exec(&mut doc, "format.color", json!({ "ids": [italic], "color": "#C00000" }));
-    exec(&mut doc, "format.fontName", json!({ "ids": [font], "family": "Georgia" }));
+    exec(&mut doc, "format.fontName", json!({ "ids": [font], "fontFamily": "Georgia" }));
     exec(&mut doc, "text.set", json!({ "id": font, "text": "A serif font, retyped" }));
     let text = shape_text(&mut doc, &bold, 1).to_string();
     assert!(text.contains("\"bold\":true") && text.contains("36"), "{text}");
@@ -186,8 +186,8 @@ fn text_and_character_formatting_survive_save_and_reopen() {
 #[test]
 fn paragraph_formatting_survives_save_and_reopen() {
     let mut doc = new_deck();
-    let centred = id_of(&exec(&mut doc, "textBox.insert", json!({ "rect": [60, 60, 600, 60], "text": "A centred line" })));
-    let list = id_of(&exec(&mut doc, "textBox.insert", json!({ "rect": [60, 160, 600, 160], "text": "First\nSecond\nThird" })));
+    let centred = id_of(&exec(&mut doc, "textBox.insert", json!({ "frame": {"x": 60, "y": 60, "width": 600, "height": 60}, "text": "A centred line" })));
+    let list = id_of(&exec(&mut doc, "textBox.insert", json!({ "frame": {"x": 60, "y": 160, "width": 600, "height": 160}, "text": "First\nSecond\nThird" })));
     exec(&mut doc, "format.alignCenter", json!({ "ids": [centred] }));
     exec(&mut doc, "format.bullets", json!({ "ids": [list], "on": true }));
     exec(&mut doc, "format.indent", json!({ "ids": [list] }));
@@ -201,13 +201,13 @@ fn paragraph_formatting_survives_save_and_reopen() {
 #[test]
 fn shapes_survive_save_and_reopen() {
     let mut doc = new_deck();
-    let card = id_of(&exec(&mut doc, "shape.insert", json!({ "preset": "roundRect", "rect": [80, 80, 240, 120], "text": "Card" })));
-    let arrow = id_of(&exec(&mut doc, "shape.insert", json!({ "preset": "rightArrow", "rect": [360, 110, 160, 60] })));
-    exec(&mut doc, "shape.setBounds", json!({ "ids": [card], "x": 100, "y": 90, "w": 260, "h": 140 }));
-    exec(&mut doc, "shape.rotate", json!({ "ids": [arrow], "deg": 30 }));
+    let card = id_of(&exec(&mut doc, "shape.insert", json!({ "preset": "roundRect", "frame": {"x": 80, "y": 80, "width": 240, "height": 120}, "text": "Card" })));
+    let arrow = id_of(&exec(&mut doc, "shape.insert", json!({ "preset": "rightArrow", "frame": {"x": 360, "y": 110, "width": 160, "height": 60} })));
+    exec(&mut doc, "shape.setBounds", json!({ "ids": [card], "frame": {"x": 100, "y": 90, "width": 260, "height": 140}}));
+    exec(&mut doc, "shape.rotate", json!({ "ids": [arrow], "rotation": 30 }));
     let card_now = exec(&mut doc, "shape.inspect", json!({ "id": card, "onSlide": 1 }));
-    assert_eq!(card_now["box"], json!({ "x": 100.0, "y": 90.0, "w": 260.0, "h": 140.0 }), "{card_now}");
-    assert_eq!(card_now["shape"]["geom"]["preset"], json!("roundRect"), "{card_now}");
+    assert_eq!(card_now["shape"]["frame"], json!({ "x": 100.0, "y": 90.0, "width": 260.0, "height": 140.0 }), "{card_now}");
+    assert_eq!(card_now["shape"]["geometry"]["preset"], json!("roundRect"), "{card_now}");
     let arrow_now = exec(&mut doc, "shape.inspect", json!({ "id": arrow, "onSlide": 1 }));
     assert!(arrow_now.to_string().contains("30"), "{arrow_now}");
     assert_survives_save_and_reopen(&mut doc);
@@ -216,7 +216,7 @@ fn shapes_survive_save_and_reopen() {
 #[test]
 fn tables_survive_save_and_reopen() {
     let mut doc = new_deck();
-    let table = id_of(&exec(&mut doc, "table.insert", json!({ "rows": 2, "cols": 2, "rect": [100, 100, 500, 120] })));
+    let table = id_of(&exec(&mut doc, "table.insert", json!({ "rows": 2, "cols": 2, "frame": {"x": 100, "y": 100, "width": 500, "height": 120} })));
     for (row, col, text) in [(0, 0, "Item"), (0, 1, "Price"), (1, 0, "Tea"), (1, 1, "3.50")] {
         exec(&mut doc, "text.set", json!({ "id": table, "cell": [row, col], "text": text }));
     }
@@ -235,7 +235,7 @@ fn tables_survive_save_and_reopen() {
 fn transitions_and_animations_survive_save_and_reopen() {
     let mut doc = new_deck();
     exec(&mut doc, "slide.new", json!({ "title": "Moving parts", "body": "Fades in" }));
-    let box_id = id_of(&exec(&mut doc, "textBox.insert", json!({ "rect": [100, 400, 300, 60], "text": "Appears" })));
+    let box_id = id_of(&exec(&mut doc, "textBox.insert", json!({ "frame": {"x": 100, "y": 400, "width": 300, "height": 60}, "text": "Appears" })));
     exec(&mut doc, "transition.set", json!({ "index": 1, "kind": "fade", "duration": 700 }));
     exec(&mut doc, "animation.add", json!({ "ids": [box_id], "onSlide": 2, "class": "entrance", "effect": "fade" }));
     let slide = exec(&mut doc, "slide.inspect", json!({ "index": 1 }));

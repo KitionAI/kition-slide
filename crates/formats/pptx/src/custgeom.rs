@@ -375,7 +375,7 @@ pub fn write_cust_geom(w: &mut W, paths: &[CustomPath]) {
     w.empty("a:rect", A::new().a("l", "l").a("t", "t").a("r", "r").a("b", "b"));
     w.open0("a:pathLst");
     for p in paths {
-        let (pw, ph) = (finite(p.w).abs(), finite(p.h).abs());
+        let (pw, ph) = (finite(p.width).abs(), finite(p.height).abs());
         let m = pw.max(ph);
         let integral = [pw, ph].into_iter().chain(parse_path(&p.d).into_iter().flat_map(|(_, v)| v)).all(|v| v.fract() == 0.0);
         let k = if m > 0.0 && m < 20_000.0 && !integral { 100_000.0 / m } else { 1.0 };

@@ -8,7 +8,7 @@ pub(super) fn fixed(bounds: Rect, outline: &BezPath, to_device: Affine, shape: &
         return None;
     }
     // Preserve unrotated images byte-for-byte, including their crop, tile and flip behavior.
-    if shape.rot % 360.0 == 0.0 {
+    if shape.rotation % 360.0 == 0.0 {
         return Some((bounds, to_device));
     }
     let local = shape.affine();
@@ -46,7 +46,7 @@ mod tests {
             let parent = Affine::translate((300.0, 200.0)) * Affine::rotate(group_angle.to_radians()) * Affine::scale_non_uniform(2.0, 3.0);
             for flip_h in [false, true] {
                 for flip_v in [false, true] {
-                    let shape = Xfrm { rot: 90.0, flip_h, flip_v, ..Xfrm::new(20.0, 40.0, 120.0, 60.0) };
+                    let shape = Xfrm { rotation: 90.0, flip_h, flip_v, ..Xfrm::new(20.0, 40.0, 120.0, 60.0) };
                     let (region, paint) = fixed(bounds, &bounds.to_path(0.01), parent * shape.affine(), &shape).unwrap();
                     // A quarter turn exchanges the dimensions about the authored center (80,70).
                     for (actual, expected) in [(region.x0, 50.0), (region.y0, 10.0), (region.x1, 110.0), (region.y1, 130.0)] {
@@ -62,7 +62,7 @@ mod tests {
     #[test]
     fn rotated_curved_outlines_use_analytic_silhouette_extents() {
         let bounds = Rect::new(0.0, 0.0, 120.0, 60.0);
-        let shape = Xfrm { rot: 45.0, ..Xfrm::new(20.0, 40.0, 120.0, 60.0) };
+        let shape = Xfrm { rotation: 45.0, ..Xfrm::new(20.0, 40.0, 120.0, 60.0) };
         let round_rect = kurbo::RoundedRect::new(0.0, 0.0, 120.0, 60.0, 20.0).to_path(1e-8);
         let ellipse = kurbo::Ellipse::new(Point::new(60.0, 30.0), (60.0, 30.0), 0.0).to_path(1e-8);
         // Rounded rectangle: straight spans projected on the axis, plus the corner diameter.
@@ -79,7 +79,7 @@ mod tests {
     #[test]
     fn concave_and_multiple_subpaths_share_one_actual_geometry_region() {
         let bounds = Rect::new(0.0, 0.0, 120.0, 60.0);
-        let shape = Xfrm { rot: 45.0, ..Xfrm::new(20.0, 40.0, 120.0, 60.0) };
+        let shape = Xfrm { rotation: 45.0, ..Xfrm::new(20.0, 40.0, 120.0, 60.0) };
         let mut outline = BezPath::new();
         outline.move_to((0.0, 0.0));
         for point in [(120.0, 0.0), (120.0, 20.0), (20.0, 20.0), (20.0, 60.0), (0.0, 60.0)] {
@@ -99,11 +99,11 @@ mod tests {
         let shape = Xfrm { flip_h: true, ..Xfrm::new(20.0, 40.0, 120.0, 60.0) };
         let transform = Affine::rotate(0.7) * shape.affine();
         assert_eq!(fixed(bounds, &bounds.to_path(0.01), transform, &shape), Some((bounds, transform)));
-        let rotated = Xfrm { rot: 45.0, ..shape };
+        let rotated = Xfrm { rotation: 45.0, ..shape };
         for bad in [Affine::scale(0.0), Affine::scale(f64::INFINITY), Affine::new([1.0, 1.0, 1.0, 1.0, 0.0, 0.0])] {
             assert!(fixed(bounds, &bounds.to_path(0.01), bad, &rotated).is_none());
         }
-        assert!(fixed(bounds, &bounds.to_path(0.01), Affine::IDENTITY, &Xfrm { rot: f64::NAN, ..rotated }).is_none());
+        assert!(fixed(bounds, &bounds.to_path(0.01), Affine::IDENTITY, &Xfrm { rotation: f64::NAN, ..rotated }).is_none());
     }
 
     fn picture_deck(
@@ -132,7 +132,7 @@ mod tests {
         let mut shape = Shape {
             id: ShapeId(20),
             geom: Geom::preset("rect"),
-            xfrm: Some(Xfrm { rot: 90.0, flip_h, flip_v, ..Xfrm::new(100.0, 100.0, 160.0, 80.0) }),
+            xfrm: Some(Xfrm { rotation: 90.0, flip_h, flip_v, ..Xfrm::new(100.0, 100.0, 160.0, 80.0) }),
             line: Some(Line { fill: Some(Fill::None), ..Default::default() }),
             ..Default::default()
         };
@@ -171,7 +171,7 @@ mod tests {
         let children = std::mem::take(&mut std::sync::Arc::make_mut(&mut pres.slides[0]).shapes);
         let group = Shape {
             id: ShapeId(21),
-            xfrm: Some(Xfrm { rot: 90.0, ..Xfrm::new(0.0, 0.0, 400.0, 400.0) }),
+            xfrm: Some(Xfrm { rotation: 90.0, ..Xfrm::new(0.0, 0.0, 400.0, 400.0) }),
             kind: ShapeKind::Group { children, child: Xfrm::new(0.0, 0.0, 400.0, 400.0) },
             ..Default::default()
         };
@@ -197,7 +197,7 @@ mod tests {
             sx: 1.0,
             sy: 1.0,
             flip: kition_slide_model::style::TileFlip::None,
-            align: kition_slide_model::style::RectAlign::Tl,
+            align: kition_slide_model::style::RectAlign::TopLeft,
         };
         let tiled = raster(&picture_deck(false, false, false, false, mode, [0.0; 4]));
         assert_eq!(tiled.pixel(146, 66), [255, 0, 0, 255]);

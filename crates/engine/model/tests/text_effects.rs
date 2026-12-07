@@ -22,7 +22,7 @@ fn parent() -> RunProps {
             sy: 1.0,
             kx: 0.0,
             ky: 0.0,
-            align: Some(RectAlign::Ctr),
+            align: Some(RectAlign::Center),
             rotate_with_shape: true,
         }),
         Some(Glow { color: Color::from(Rgba::BLACK), size: 4.0 }),
@@ -103,7 +103,7 @@ fn legacy_reflection_native_defaults_preserve_original_placement() {
     assert_eq!(reflection.sy, -1.0);
     assert_eq!(reflection.angle, 90.0);
     assert_eq!(reflection.fade_angle, 90.0);
-    assert_eq!(reflection.align, RectAlign::Bl);
+    assert_eq!(reflection.align, RectAlign::BottomLeft);
     assert!(!reflection.rotate_with_shape);
     let absent: RunProps = serde_json::from_str("{}").unwrap();
     assert!(absent.reflection().is_none());
@@ -119,7 +119,7 @@ fn legacy_reflection_native_defaults_preserve_original_placement() {
             fade_angle: 100.0,
             kx: -12.0,
             ky: 8.0,
-            align: RectAlign::Tr,
+            align: RectAlign::TopRight,
             rotate_with_shape: true,
             ..Default::default()
         }),

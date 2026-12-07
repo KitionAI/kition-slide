@@ -39,7 +39,7 @@ fn shape_fill_uses_theme_accent() {
 fn text_draws_ink() {
     let mut sh = Shape { id: ShapeId(501), xfrm: Some(Xfrm::new(0.0, 0.0, 960.0, 540.0)), text_box: true, ..Default::default() };
     let mut t = TextBody::plain("HELLO WORLD");
-    t.paragraphs[0].runs[0].props.size = Some(120.0);
+    t.paragraphs[0].runs[0].props.font_size = Some(120.0);
     sh.text = Some(t);
     let p = slide_file_with(vec![sh]);
     let img = render_slide(&p, 0, &RenderOpts { scale: 0.5, ..Default::default() });
@@ -219,7 +219,7 @@ fn text_shape(id: u32, text: &str, x: f64, y: f64) -> Shape {
     let mut t = TextBody::plain(text);
     for p in &mut t.paragraphs {
         for r in &mut p.runs {
-            r.props.size = Some(40.0);
+            r.props.font_size = Some(40.0);
         }
     }
     Shape { id: ShapeId(id), xfrm: Some(Xfrm::new(x, y, 600.0, 120.0)), text_box: true, text: Some(t), ..Default::default() }
@@ -374,7 +374,7 @@ fn morph_path_ends_match_the_slides() {
     let o = RenderOpts { scale: 0.5, ..Default::default() };
     let frame = |t: f64| {
         let lerp = |a: f64, b: f64| a + (b - a) * t;
-        let x = Xfrm::new(lerp(from.x, to.x), lerp(from.y, to.y), lerp(from.w, to.w), lerp(from.h, to.h));
+        let x = Xfrm::new(lerp(from.x, to.x), lerp(from.y, to.y), lerp(from.width, to.width), lerp(from.height, to.height));
         let pm = PathMorph { id: ShapeId(10), from: Geom::preset("ellipse"), from_box: from, to_box: to, t };
         render_blend(&p, 0, 1, t, &[(form(10, "star5", x), false)], &[], &[pm], &o)
     };
@@ -439,7 +439,7 @@ fn text_transform_unmirrors_flips() {
     assert!(near(at(v, Point::new(40.0, 50.0)), Point::new(10.0, 0.0)));
     // Both flips: the same as a 180° turn.
     let hv = Xfrm { flip_h: true, flip_v: true, ..base };
-    let turned = Xfrm { rot: 180.0, ..base };
+    let turned = Xfrm { rotation: 180.0, ..base };
     for p in [Point::new(10.0, 0.0), Point::new(40.0, 50.0), Point::new(25.0, 10.0)] {
         assert!(near(at(hv, p), at(turned, p)));
     }
@@ -474,7 +474,7 @@ fn flipped_shapes_draw_readable_text() {
     let plain = flipped_text(base, None);
     // Warm up: faces load lazily, so the first render may still fall back.
     let plain = if differing(&plain, &flipped_text(base, None)) > 0 { flipped_text(base, None) } else { plain };
-    let turned = flipped_text(Xfrm { rot: 180.0, ..base }, None);
+    let turned = flipped_text(Xfrm { rotation: 180.0, ..base }, None);
     assert!(differing(&plain, &turned) > 200, "the comparisons below must mean something");
     // flipH: text as unflipped (the text box is symmetric). flipV and both: turned 180°.
     let d = differing(&plain, &flipped_text(Xfrm { flip_h: true, ..base }, None));
@@ -484,7 +484,7 @@ fn flipped_shapes_draw_readable_text() {
     let d = differing(&turned, &flipped_text(Xfrm { flip_h: true, flip_v: true, ..base }, None));
     assert!(d < 40, "flipH+flipV: {d}");
     // Rotation then flipH: still the rotated text, not its mirror image.
-    let rot = Xfrm { rot: 30.0, ..base };
+    let rot = Xfrm { rotation: 30.0, ..base };
     let d = differing(&flipped_text(rot, None), &flipped_text(Xfrm { flip_h: true, ..rot }, None));
     assert!(d < 40, "rotated flipH: {d}");
     // Groups: a flipped group's text isn't mirrored; a flipped child in a flipped group neither.
@@ -501,7 +501,7 @@ fn flipped_shapes_draw_readable_text() {
 fn run_slide_file(props: kition_slide_model::RunProps) -> SlideFile {
     let mut sh = text_shape(1, "Linked text", 40.0, 40.0);
     if let Some(run) = sh.text.as_mut().and_then(|t| t.paragraphs[0].runs.first_mut()) {
-        run.props = kition_slide_model::RunProps { size: Some(40.0), ..props };
+        run.props = kition_slide_model::RunProps { font_size: Some(40.0), ..props };
     }
     slide_file_with(vec![sh])
 }
@@ -514,7 +514,7 @@ fn hyperlinks_draw_in_the_hyperlink_colour_underlined() {
     let px = |p: &SlideFile| render_slide(p, 0, &o);
     let diff = |a: &Image, b: &Image| a.pixels.iter().zip(&b.pixels).filter(|(x, y)| x.abs_diff(**y) > 64).count();
     let link = Some(Hyperlink { action: Action::Url { url: "https://example.org".into() }, tooltip: String::new(), highlight_click: false });
-    let hlink = Some(Fill::solid(Color::theme(kition_slide_color::SchemeSlot::Hlink)));
+    let hlink = Some(Fill::solid(Color::theme(kition_slide_color::SchemeSlot::Hyperlink)));
     let red = Some(Fill::solid(Color::from(Rgba::rgb(200, 0, 0))));
     let _ = px(&run_slide_file(RunProps::default())); // faces load lazily
     let linked = px(&run_slide_file(RunProps { link: link.clone(), ..Default::default() }));
@@ -560,7 +560,7 @@ fn empty_smart_graphic_paragraphs_show_their_prompts_in_their_formatting() {
     // A node with an empty first paragraph and a filled second: only the empty one shows its prompt,
     // in the paragraph's end formatting; a prompt beyond the paragraphs gets a paragraph like the last.
     use kition_slide_model::text::{Paragraph, Run, RunProps};
-    let props = RunProps { size: Some(20.0), ..Default::default() };
+    let props = RunProps { font_size: Some(20.0), ..Default::default() };
     let body = TextBody {
         paragraphs: vec![
             Paragraph { end_props: props.clone(), ..Default::default() },
@@ -571,6 +571,6 @@ fn empty_smart_graphic_paragraphs_show_their_prompts_in_their_formatting() {
     let shown = with_prompts(&body, &[Some("[Text]".into()), Some("[Other]".into()), Some("[More]".into())]).expect("prompts show");
     let texts: Vec<String> = shown.paragraphs.iter().map(|p| p.runs.iter().map(|r| r.text.as_str()).collect()).collect();
     assert_eq!(texts, ["[Text]", "Kept", "[More]"]);
-    assert_eq!(shown.paragraphs[0].runs[0].props.size, Some(20.0));
+    assert_eq!(shown.paragraphs[0].runs[0].props.font_size, Some(20.0));
     assert!(with_prompts(&body, &[None]).is_none() && with_prompts(&body, &[]).is_none());
 }

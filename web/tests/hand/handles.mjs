@@ -28,7 +28,7 @@ const list = [
   ['handles-visible', async (e) => {
     const { agent, until, click, drawn, wait } = e
     // A star has an adjust handle as well.
-    await agent([{ command: 'slide.new', params: { layout: 'Blank', at: 2 } }, { command: 'shape.insert', params: { preset: 'star5', rect: [330, 120, 300, 300] } }])
+    await agent([{ command: 'slide.new', params: { layout: 'Blank', at: 2 } }, { command: 'shape.insert', params: { preset: 'star5', frame: { x: 330, y: 120, width: 300, height: 300 } } }])
     await e.goto(2)
     await click(480, 280)
     assert(await until(async () => (await e.state()).selected === 1), 'the shape is selected')

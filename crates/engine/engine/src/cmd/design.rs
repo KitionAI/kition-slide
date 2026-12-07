@@ -41,7 +41,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Slide Size",
             ["Design", "Customize"],
             None,
-            "{preset?: widescreen|standard|…, w?: pt, h?: pt (w and h instead of preset), scale?: maximize|ensureFit|none}",
+            "{preset?: widescreen|standard|…, width?: pt, height?: pt (width and height instead of preset), scale?: maximize|ensureFit|none}",
             has_doc,
             slide_size
         ),
@@ -64,7 +64,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Placeholder",
             ["Slide Master", "Master Layout"],
             None,
-            "{kind: content|text|picture|chart|table|media, rect?: [x,y,w,h]}",
+            "{kind: content|text|picture|chart|table|media, frame?: {x: pt, y: pt, width: pt, height: pt}}",
             has_doc,
             insert_placeholder
         ),
@@ -174,7 +174,7 @@ fn fonts(s: &mut Session, p: &Value) -> Result<Value> {
         let set = |mut f: kition_slide_model::theme::FontSet, family: &str| {
             f.latin = family.into();
             if !kition_slide_fonts::east_asian_substitutes(family).is_empty() {
-                f.ea = family.into();
+                f.east_asian = family.into();
             }
             f
         };
@@ -198,15 +198,15 @@ fn background(s: &mut Session, p: &Value) -> Result<Value> {
     } else if let Some(i) = usize_param(p, "style") {
         // Background styles: 3 theme bg fills × 4 colours (bg1, bg2, tx1, tx2).
         let slots = [
-            kition_slide_color::SchemeSlot::Bg1,
-            kition_slide_color::SchemeSlot::Bg2,
-            kition_slide_color::SchemeSlot::Tx2,
-            kition_slide_color::SchemeSlot::Tx1,
+            kition_slide_color::SchemeSlot::Background1,
+            kition_slide_color::SchemeSlot::Background2,
+            kition_slide_color::SchemeSlot::Text2,
+            kition_slide_color::SchemeSlot::Text1,
         ];
         let i = i.clamp(1, 12) - 1;
         Some(Background::Ref {
             idx: 1001 + (i / 4) as u32,
-            color: kition_slide_model::Color::theme(slots.get(i % 4).copied().unwrap_or(kition_slide_color::SchemeSlot::Bg1)),
+            color: kition_slide_model::Color::theme(slots.get(i % 4).copied().unwrap_or(kition_slide_color::SchemeSlot::Background1)),
         })
     } else if let Some(g) = p.get("gradient") {
         let mut g = super::shape::gradient_param(g).ok_or_else(|| bad("slide.background", "gradient needs two or more `stops`"))?;
@@ -217,7 +217,7 @@ fn background(s: &mut Session, p: &Value) -> Result<Value> {
             fill: Fill::Pattern(kition_slide_model::style::PatternFill {
                 preset: pt.get("preset").and_then(Value::as_str).unwrap_or("pct50").to_string(),
                 fg: pt.get("fg").and_then(color_value).unwrap_or(kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Accent1)),
-                bg: pt.get("bg").and_then(color_value).unwrap_or(kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Bg1)),
+                bg: pt.get("bg").and_then(color_value).unwrap_or(kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Background1)),
             }),
         })
     } else if p.get("picture").is_some() {
@@ -289,12 +289,12 @@ fn scale_shapes(shapes: &mut [Shape], sx: f64, sy: f64, k: f64, ox: f64, oy: f64
         if let Some(x) = sh.xfrm.as_mut() {
             x.x = x.x * sx + ox;
             x.y = x.y * sy + oy;
-            x.w *= sx;
-            x.h *= sy;
+            x.width *= sx;
+            x.height *= sy;
         }
         if let Some(t) = sh.text.as_mut() {
             kition_slide_model::edit::format_all(t, &|r| {
-                if let Some(sz) = r.size.as_mut() {
+                if let Some(sz) = r.font_size.as_mut() {
                     *sz = (*sz * k).max(1.0);
                 }
             });
@@ -310,8 +310,8 @@ fn slide_size(s: &mut Session, p: &Value) -> Result<Value> {
         Size::new(*w, *h)
     } else {
         Size::new(
-            f64_param(p, "w").ok_or_else(|| bad("slide.size", "missing `w`"))?.clamp(72.0, 4032.0),
-            f64_param(p, "h").ok_or_else(|| bad("slide.size", "missing `h`"))?.clamp(72.0, 4032.0),
+            f64_param(p, "width").ok_or_else(|| bad("slide.size", "missing `width`"))?.clamp(72.0, 4032.0),
+            f64_param(p, "height").ok_or_else(|| bad("slide.size", "missing `height`"))?.clamp(72.0, 4032.0),
         )
     };
     let mode = str_param(p, "scale").unwrap_or("ensureFit").to_string();
@@ -616,7 +616,7 @@ fn insert_placeholder(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let size = s.doc()?.doc.slide_size;
     let rect =
-        rect_param(p, "rect").unwrap_or(kition_slide_geom::Xfrm::new(size.width * 0.25, size.height * 0.3, size.width * 0.5, size.height * 0.4));
+        frame_param(p, "master.insertPlaceholder")?.unwrap_or(kition_slide_geom::Xfrm::new(size.width * 0.25, size.height * 0.3, size.width * 0.5, size.height * 0.4));
     let idx = s.doc()?.shapes().iter().filter_map(|x| x.ph.as_ref().map(|p| p.idx)).max().unwrap_or(0) + 1;
     let shape = Shape {
         xfrm: Some(rect),

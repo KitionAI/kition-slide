@@ -13,8 +13,8 @@ fn session() -> Session {
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
     s.execute("slide.go", &json!({"index": 1})).unwrap();
-    s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 200, 80], "text": "Northern lights"})).unwrap();
-    s.execute("shape.insert", &json!({"preset": "ellipse", "rect": [400, 100, 100, 80]})).unwrap();
+    s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 200, "height": 80}, "text": "Northern lights"})).unwrap();
+    s.execute("shape.insert", &json!({"preset": "ellipse", "frame": {"x": 400, "y": 100, "width": 100, "height": 80}})).unwrap();
     s
 }
 
@@ -49,7 +49,7 @@ fn a_shape_anchor_follows_its_shape_through_reorder_and_move() {
 
     let at = place(&mut s, &anchor);
     assert_eq!((at["found"].as_bool(), at["slide"].as_u64()), (Some(true), Some(1)), "{at}");
-    assert_eq!((at["rect"]["x"].as_f64(), at["rect"]["y"].as_f64(), at["rect"]["width"].as_f64()), (Some(100.0), Some(100.0), Some(200.0)));
+    assert_eq!((at["frame"]["x"].as_f64(), at["frame"]["y"].as_f64(), at["frame"]["width"].as_f64()), (Some(100.0), Some(100.0), Some(200.0)));
 
     // The slide moves to the end: the anchor goes with it.
     s.execute("slide.move", &json!({"from": 1, "to": 2})).unwrap();
@@ -61,12 +61,12 @@ fn a_shape_anchor_follows_its_shape_through_reorder_and_move() {
     let rect = shape_with(&mut s, Some("Northern lights"));
     s.execute("shape.move", &json!({"ids": [rect], "dx": 50, "dy": 30})).unwrap();
     let at = place(&mut s, &anchor);
-    assert_eq!((at["rect"]["x"].as_f64(), at["rect"]["y"].as_f64()), (Some(150.0), Some(130.0)), "{at}");
+    assert_eq!((at["frame"]["x"].as_f64(), at["frame"]["y"].as_f64()), (Some(150.0), Some(130.0)), "{at}");
 
     // Placed from any slide, not only the current one.
     s.execute("slide.go", &json!({"index": 0})).unwrap();
     let at = place(&mut s, &anchor);
-    assert_eq!((at["slide"].as_u64(), at["rect"]["x"].as_f64()), (Some(2), Some(150.0)), "{at}");
+    assert_eq!((at["slide"].as_u64(), at["frame"]["x"].as_f64()), (Some(2), Some(150.0)), "{at}");
 }
 
 #[test]
@@ -79,11 +79,11 @@ fn a_deleted_shape_leaves_its_thread_on_the_slide_and_undo_brings_it_back() {
     s.execute("edit.delete", &json!({"ids": [rect]})).unwrap();
     let at = place(&mut s, &anchor);
     assert_eq!(at["found"], false, "the commented shape is gone: {at}");
-    assert_eq!((at["slide"].as_u64(), at["rect"].is_null()), (Some(1), true), "the thread stays on its slide: {at}");
+    assert_eq!((at["slide"].as_u64(), at["frame"].is_null()), (Some(1), true), "the thread stays on its slide: {at}");
 
     s.execute("edit.undo", &json!({})).unwrap();
     let at = place(&mut s, &anchor);
-    assert_eq!((at["found"].as_bool(), at["slide"].as_u64(), at["rect"]["x"].as_f64()), (Some(true), Some(1), Some(100.0)), "{at}");
+    assert_eq!((at["found"].as_bool(), at["slide"].as_u64(), at["frame"]["x"].as_f64()), (Some(true), Some(1), Some(100.0)), "{at}");
 
     // The slide goes: nothing is left to mark.
     s.execute("slide.delete", &json!({"index": 1})).unwrap();
@@ -100,7 +100,7 @@ fn several_shapes_mark_at_the_first_that_still_exists() {
     let first = shape_with(&mut s, Some("Northern lights"));
     s.execute("edit.delete", &json!({"ids": [first]})).unwrap();
     let at = place(&mut s, &anchor);
-    assert_eq!((at["slide"].as_u64(), at["rect"]["x"].as_f64()), (Some(1), Some(400.0)), "the ellipse: {at}");
+    assert_eq!((at["slide"].as_u64(), at["frame"]["x"].as_f64()), (Some(1), Some(400.0)), "the ellipse: {at}");
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn selected_text_is_a_range_and_a_quote_in_its_shape() {
     assert_eq!(anchor["quote"], "lights");
     assert_eq!(ids(&anchor).len(), 2, "{anchor}");
     let at = place(&mut s, &anchor);
-    assert_eq!((at["found"].as_bool(), at["rect"]["x"].as_f64()), (Some(true), Some(100.0)), "{at}");
+    assert_eq!((at["found"].as_bool(), at["frame"]["x"].as_f64()), (Some(true), Some(100.0)), "{at}");
 }
 
 #[test]
@@ -146,7 +146,7 @@ fn another_persons_replica_places_the_same_anchor() {
     b.open_snapshot(&a.snapshot().unwrap(), blobs).unwrap();
     b.execute("slide.move", &json!({"from": 1, "to": 0})).unwrap();
     let at = place(&mut b, &anchor);
-    assert_eq!((at["found"].as_bool(), at["slide"].as_u64(), at["rect"]["x"].as_f64()), (Some(true), Some(0), Some(100.0)), "{at}");
+    assert_eq!((at["found"].as_bool(), at["slide"].as_u64(), at["frame"]["x"].as_f64()), (Some(true), Some(0), Some(100.0)), "{at}");
 }
 
 #[test]

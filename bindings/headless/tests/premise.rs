@@ -37,9 +37,9 @@ fn deck() -> Vec<u8> {
         if n > 1 {
             doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
         }
-        let made = doc.execute("textBox.insert", json!({ "rect": [60, 60, 400, 80], "text": format!("Slide {n}") })).unwrap();
+        let made = doc.execute("textBox.insert", json!({ "frame": {"x": 60, "y": 60, "width": 400, "height": 80}, "text": format!("Slide {n}") })).unwrap();
         boxes.push(made["id"].as_u64().unwrap());
-        doc.execute("textBox.insert", json!({ "rect": [60, 300, 400, 80], "text": format!("Note {n}") })).unwrap();
+        doc.execute("textBox.insert", json!({ "frame": {"x": 60, "y": 300, "width": 400, "height": 80}, "text": format!("Note {n}") })).unwrap();
     }
     let mut file = kition_slide_engine::cmd::file::open_slide_file("Deck.pptx", &doc.save(Some("Deck.pptx")).unwrap()).unwrap();
     let fifth = std::sync::Arc::make_mut(&mut file.slides[4]);
@@ -178,7 +178,7 @@ async fn scattered_shape_shifts_have_an_ids_footprint() {
             assert_eq!(prints[0]["ids"], json!(targets), "{ran}");
             let edits = prints[0]["edits"].as_array().unwrap();
             assert_eq!(edits.len(), 2, "{ran}");
-            for (field, by) in [("xfrm.x", 12.0), ("xfrm.y", 7.0)] {
+            for (field, by) in [("frame.x", 12.0), ("frame.y", 7.0)] {
                 assert!(edits.iter().any(|edit| edit["field"] == field && edit["by"].as_f64() == Some(by)), "{ran}");
             }
             assert!(ids(&changes["changed"]).is_empty(), "the footprint carries every change: {ran}");
@@ -218,14 +218,14 @@ async fn a_receipt_names_the_shapes_and_slides_a_run_changed_by_the_ids_inspect_
     let ran = f.ok("run", json!({ "steps": [fill(&target, "#C00000")] })).await;
     assert_eq!(ids(&ran["changes"]["changed"]), std::slice::from_ref(&target), "{ran}");
     let edit = &ran["changes"]["changed"][0]["edits"][0];
-    assert_eq!((edit["field"].clone(), edit["before"].clone()), (json!("look.fill"), Value::Null), "{ran}");
+    assert_eq!((edit["field"].clone(), edit["before"].clone()), (json!("fill"), Value::Null), "{ran}");
     assert_eq!(edit["after"]["color"]["rgb"], json!("#C00000"), "{ran}");
     assert!(!mentions(&ran["changes"], &neighbour), "slide 1's shape with the same number is not named: {ran}");
     // Its text: the shape, at the path to its text, before → after; no shape of slide 1.
     let ran = f.ok("run", json!({ "steps": [{ "command": "text.set", "params": { "id": target, "text": "Results" } }] })).await;
     assert_eq!(
         ran["changes"]["changed"],
-        json!([{ "id": target, "type": "Shape", "fields": ["body.paragraphs.0.text"], "edits": [{ "field": "body.paragraphs.0.text", "before": "Slide 5", "after": "Results" }] }]),
+        json!([{ "id": target, "type": "Shape", "fields": ["text.paragraphs.0.text"], "edits": [{ "field": "text.paragraphs.0.text", "before": "Slide 5", "after": "Results" }] }]),
         "{ran}"
     );
     assert!(!mentions(&ran["changes"], &neighbour), "{ran}");
@@ -233,7 +233,7 @@ async fn a_receipt_names_the_shapes_and_slides_a_run_changed_by_the_ids_inspect_
     let ran = f
         .ok(
             "run",
-            json!({ "target": { "slide": 5 }, "steps": [{ "command": "textBox.insert", "params": { "rect": [500, 60, 200, 60], "text": "New" } }] }),
+            json!({ "target": { "slide": 5 }, "steps": [{ "command": "textBox.insert", "params": { "frame": {"x": 500, "y": 60, "width": 200, "height": 60}, "text": "New" } }] }),
         )
         .await;
     let (fifth, _) = f.inspect(5).await;
@@ -352,7 +352,7 @@ async fn d_another_authors_text_edit_inside_the_target_refuses_and_inside_anothe
     let ran = f.ok("run", json!({ "basis": basis, "steps": [fill(&target, "#C00000")] })).await;
     assert_eq!(
         ran["others"]["changed"],
-        json!([{ "id": theirs, "type": "Shape", "fields": ["body.paragraphs.0.text"], "edits": [{ "field": "body.paragraphs.0.text", "before": "Slide 1", "after": "Elsewhere" }] }]),
+        json!([{ "id": theirs, "type": "Shape", "fields": ["text.paragraphs.0.text"], "edits": [{ "field": "text.paragraphs.0.text", "before": "Slide 1", "after": "Elsewhere" }] }]),
         "{ran}"
     );
     assert_eq!(ids(&ran["changes"]["changed"]), [target], "{ran}");
@@ -440,7 +440,7 @@ async fn a_change_made_in_the_file_to_another_shape_lets_a_write_with_basis_appl
     assert_eq!(ids(&ran["changes"]["changed"]), [tool_id(&fifth, "Note 5")], "{ran}");
     assert_eq!(ran["others"]["by"], json!(["outside"]), "{ran}");
     let told = ran["others"]["changed"].as_array().unwrap().iter().find(|object| object["id"] == theirs.as_str()).unwrap_or_else(|| panic!("{ran}"));
-    assert_eq!(told["edits"][0]["field"], "look.fill", "{ran}");
+    assert_eq!(told["edits"][0]["field"], "fill", "{ran}");
     assert_eq!(told["edits"][0]["after"]["color"]["rgb"], json!("#0000C0"), "{ran}");
     assert_eq!(ids(&ran["others"]["changed"]), [theirs], "{ran}");
     for list in ["created", "moved", "deleted"] {

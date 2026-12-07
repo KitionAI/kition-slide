@@ -7,8 +7,8 @@ use kition_slide_model::style::{Color, Gradient, GradientStop, LineEnd};
 fn ends(kind: &str) -> Line {
     let end = LineEnd {
         kind: kition_slide_model::style::line_end_kind(kind).unwrap(),
-        w: kition_slide_model::style::LineEndSize::Lg,
-        len: kition_slide_model::style::LineEndSize::Lg,
+        width: kition_slide_model::style::LineEndSize::Large,
+        length: kition_slide_model::style::LineEndSize::Large,
     };
     Line { width: Some(8.0), head: Some(end), tail: Some(end), ..Default::default() }
 }

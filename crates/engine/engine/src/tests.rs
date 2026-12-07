@@ -28,16 +28,16 @@ fn new_slide_file_and_slides() {
 #[test]
 fn insert_shape_and_format() {
     let mut s = session();
-    let r = s.execute("shape.insert", &json!({"preset": "roundRect", "rect": [100, 100, 200, 100], "text": "Hi"})).unwrap();
+    let r = s.execute("shape.insert", &json!({"preset": "roundRect", "frame": {"x": 100, "y": 100, "width": 200, "height": 100}, "text": "Hi"})).unwrap();
     let id = r["id"].as_u64().unwrap();
     s.execute("shape.fill", &json!({"color": "#ff0000"})).unwrap();
     s.execute("shape.line", &json!({"width": 3, "color": "accent2", "dash": "dash"})).unwrap();
-    s.execute("shape.rotate", &json!({"deg": 30})).unwrap();
+    s.execute("shape.rotate", &json!({"rotation": 30})).unwrap();
     s.execute("shape.move", &json!({"dx": 10, "dy": -5})).unwrap();
     s.execute("format.bold", &json!({})).unwrap();
     let v = s.execute("shape.inspect", &json!({"id": id})).unwrap();
-    assert_eq!(v["box"]["x"], 110.0);
-    assert_eq!(v["box"]["rot"], 30.0);
+    assert_eq!(v["shape"]["frame"]["x"], 110.0);
+    assert_eq!(v["shape"]["frame"]["rotation"], 30.0);
     let runs = &v["shape"]["text"]["paragraphs"][0]["runs"][0];
     assert_eq!(runs["bold"], true);
     // Undo restores step by step.
@@ -71,13 +71,13 @@ fn imported_autofit_survives_roundtrip_and_reflows_after_edits() {
     use model::text::Autofit;
     let mut original = session();
     let id =
-        original.execute("shape.insert", &json!({"preset": "rect", "rect": [10, 10, 240, 35], "text": "First line\nSecond line"})).unwrap()["id"]
+        original.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 240, "height": 35}, "text": "First line\nSecond line"})).unwrap()["id"]
             .as_u64()
             .unwrap();
     // A file can store a full-size result even when local font metrics overflow it.
     let mut source = (*original.doc().unwrap().doc).clone();
     let shape = model::find_shape_mut(&mut std::sync::Arc::make_mut(&mut source.slides[0]).shapes, ShapeId(id as u32)).unwrap();
-    shape.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 });
+    shape.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 });
     let repeated = shape.clone();
     // PPTX ids are part-local: an edit must not refit matching ids in another owner.
     let mut other = (*source.slides[0]).clone();
@@ -93,7 +93,7 @@ fn imported_autofit_survives_roundtrip_and_reflows_after_edits() {
     let saved = model::find_shape(&imported.slides[0].shapes, id).unwrap();
     let body = saved.text.as_ref().unwrap();
     assert_eq!(saved.autofit_saved, Some(true));
-    assert_eq!(body.autofit, Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 }));
+    assert_eq!(body.autofit, Some(Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 }));
     let again = kition_slide_pptx::import(&kition_slide_pptx::export(&imported).unwrap()).unwrap();
     let again_shape = model::find_shape(&again.slides[0].shapes, id).unwrap();
     assert_eq!((again_shape.text.as_ref().unwrap().frame(), again_shape.autofit_saved), (body.frame(), saved.autofit_saved));
@@ -107,7 +107,7 @@ fn imported_autofit_survives_roundtrip_and_reflows_after_edits() {
     assert_eq!((copy.text.as_ref().unwrap().frame(), copy.autofit_saved), (body.frame(), saved.autofit_saved));
 
     for (command, params) in [
-        ("shape.resize", json!({"w": 120})),
+        ("shape.resize", json!({"width": 120})),
         ("text.set", json!({"text": "First modified line\nSecond modified line\nThird modified line"})),
         ("format.bold", json!({})),
     ] {
@@ -122,20 +122,20 @@ fn imported_autofit_survives_roundtrip_and_reflows_after_edits() {
         let edited_shape = s.doc().unwrap().shape(id).unwrap();
         let edited = edited_shape.text.as_ref().unwrap();
         assert_eq!(edited_shape.autofit_saved, Some(true), "{command}");
-        let Some(Autofit::Shrink { font_scale, line_reduction }) = edited.autofit else { panic!("missing shrink result") };
+        let Some(Autofit::Shrink { font_scale, line_spacing_reduction }) = edited.autofit else { panic!("missing shrink result") };
         assert!(font_scale < 1.0, "{command}: {font_scale}");
         let reopened = kition_slide_pptx::import(&kition_slide_pptx::export(&s.doc().unwrap().doc).unwrap()).unwrap();
-        let Some(Autofit::Shrink { font_scale: saved_scale, line_reduction: saved_reduction }) =
+        let Some(Autofit::Shrink { font_scale: saved_scale, line_spacing_reduction: saved_reduction }) =
             model::find_shape(&reopened.slides[0].shapes, id).unwrap().text.as_ref().unwrap().autofit
         else {
             panic!("missing saved shrink result")
         };
         assert!((saved_scale - font_scale).abs() < 0.00001);
-        assert!((saved_reduction - line_reduction).abs() < 0.00001);
-        s.execute("shape.resize", &json!({"w": 800, "h": 500})).unwrap();
+        assert!((saved_reduction - line_spacing_reduction).abs() < 0.00001);
+        s.execute("shape.resize", &json!({"width": 800, "height": 500})).unwrap();
         assert_eq!(
             s.doc().unwrap().shape(id).unwrap().text.as_ref().unwrap().autofit,
-            Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 }),
+            Some(Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 }),
             "{command}: grow back to full size"
         );
         s.execute("edit.undo", &json!({})).unwrap();
@@ -196,9 +196,9 @@ fn authored_autofit_and_duplicate_keep_their_scale_on_reopen() {
 fn autocorrect_recalculates_saved_autofit() {
     use model::text::Autofit;
     let mut s = session();
-    let id = s.execute("shape.insert", &json!({"preset": "rect", "rect": [10, 10, 45, 40], "text": "(tm)"})).unwrap()["id"].as_u64().unwrap();
-    s.execute("format.fontName", &json!({"family": "Inter"})).unwrap();
-    s.execute("format.fontSize", &json!({"size": 20})).unwrap();
+    let id = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 45, "height": 40}, "text": "(tm)"})).unwrap()["id"].as_u64().unwrap();
+    s.execute("format.fontName", &json!({"fontFamily": "Inter"})).unwrap();
+    s.execute("format.fontSize", &json!({"fontSize": 20})).unwrap();
     s.execute("format.autofit", &json!({"mode": "shrink"})).unwrap();
     let before = s.doc().unwrap().shape(ShapeId(id as u32)).unwrap().text.as_ref().unwrap().autofit;
     assert!(matches!(before, Some(Autofit::Shrink { font_scale, .. }) if font_scale < 1.0));
@@ -207,7 +207,7 @@ fn autocorrect_recalculates_saved_autofit() {
     let typed = s.doc().unwrap().shape(ShapeId(id as u32)).unwrap();
     let text = typed.text.as_ref().unwrap();
     assert_eq!(text.text(), "™ ");
-    assert_eq!(text.autofit, Some(Autofit::Shrink { font_scale: 1.0, line_reduction: 0.0 }));
+    assert_eq!(text.autofit, Some(Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 }));
     assert_eq!(typed.autofit_saved, Some(true));
     let reopened = kition_slide_pptx::import(&kition_slide_pptx::export(&s.doc().unwrap().doc).unwrap()).unwrap();
     let shape = model::find_shape(&reopened.slides[0].shapes, ShapeId(id as u32)).unwrap();
@@ -229,7 +229,7 @@ fn smart_quotes_and_autocorrect() {
 #[test]
 fn clipboard_copy_paste_shapes_and_slides() {
     let mut s = session();
-    s.execute("shape.insert", &json!({"preset": "ellipse", "rect": [10, 10, 50, 50]})).unwrap();
+    s.execute("shape.insert", &json!({"preset": "ellipse", "frame": {"x": 10, "y": 10, "width": 50, "height": 50}})).unwrap();
     s.execute("edit.copy", &json!({})).unwrap();
     s.execute("edit.paste", &json!({})).unwrap();
     s.execute("edit.paste", &json!({})).unwrap();
@@ -244,14 +244,14 @@ fn clipboard_copy_paste_shapes_and_slides() {
 #[test]
 fn group_ungroup_roundtrip_positions() {
     let mut s = session();
-    let a = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 50, 50]})).unwrap()["id"].as_u64().unwrap();
-    let b = s.execute("shape.insert", &json!({"preset": "rect", "rect": [300, 200, 50, 50]})).unwrap()["id"].as_u64().unwrap();
+    let a = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 50, "height": 50}})).unwrap()["id"].as_u64().unwrap();
+    let b = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 300, "y": 200, "width": 50, "height": 50}})).unwrap()["id"].as_u64().unwrap();
     s.execute("edit.select", &json!({"ids": [a, b]})).unwrap();
     let g = s.execute("arrange.group", &json!({})).unwrap()["id"].as_u64().unwrap();
     s.execute("shape.move", &json!({"id": g, "dx": 10})).unwrap();
     s.execute("arrange.ungroup", &json!({"ids": [g]})).unwrap();
     let v = s.execute("shape.inspect", &json!({"id": b})).unwrap();
-    assert!((v["box"]["x"].as_f64().unwrap() - 310.0).abs() < 1e-6, "{v}");
+    assert!((v["shape"]["frame"]["x"].as_f64().unwrap() - 310.0).abs() < 1e-6, "{v}");
 }
 
 #[test]
@@ -259,14 +259,14 @@ fn align_and_distribute() {
     let mut s = session();
     let mut ids = vec![];
     for (x, y) in [(10.0, 10.0), (200.0, 50.0), (500.0, 90.0)] {
-        ids.push(s.execute("shape.insert", &json!({"preset": "rect", "rect": [x, y, 40, 40]})).unwrap()["id"].as_u64().unwrap());
+        ids.push(s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": x, "y": y, "width": 40, "height": 40}})).unwrap()["id"].as_u64().unwrap());
     }
     s.execute("edit.select", &json!({"ids": ids})).unwrap();
-    s.execute("arrange.align", &json!({"edge": "top"})).unwrap();
-    s.execute("arrange.distribute", &json!({"dir": "horizontal"})).unwrap();
-    let ys: Vec<f64> = ids.iter().map(|i| s.execute("shape.inspect", &json!({"id": i})).unwrap()["box"]["y"].as_f64().unwrap()).collect();
+    s.execute("arrange.align", &json!({"vertical": "top"})).unwrap();
+    s.execute("arrange.distribute", &json!({"direction": "horizontal"})).unwrap();
+    let ys: Vec<f64> = ids.iter().map(|i| s.execute("shape.inspect", &json!({"id": i})).unwrap()["shape"]["frame"]["y"].as_f64().unwrap()).collect();
     assert!(ys.iter().all(|y| (*y - 10.0).abs() < 1e-6));
-    let x1 = s.execute("shape.inspect", &json!({"id": ids[1]})).unwrap()["box"]["x"].as_f64().unwrap();
+    let x1 = s.execute("shape.inspect", &json!({"id": ids[1]})).unwrap()["shape"]["frame"]["x"].as_f64().unwrap();
     assert!((x1 - 255.0).abs() < 1e-6, "{x1}");
 }
 
@@ -287,19 +287,19 @@ fn pointer_draw_move_resize() {
     s.pointer(ev(PointerKind::Drag, 170.0, 150.0)).unwrap();
     s.pointer(ev(PointerKind::Up, 170.0, 150.0)).unwrap();
     let v = s.execute("shape.inspect", &json!({"id": id})).unwrap();
-    assert_eq!(v["box"]["x"], 120.0);
-    assert_eq!(v["box"]["y"], 110.0);
+    assert_eq!(v["shape"]["frame"]["x"], 120.0);
+    assert_eq!(v["shape"]["frame"]["y"], 110.0);
     // One undo step per gesture.
     s.execute("edit.undo", &json!({})).unwrap();
     let v = s.execute("shape.inspect", &json!({"id": id})).unwrap();
-    assert_eq!(v["box"]["x"], 100.0);
+    assert_eq!(v["shape"]["frame"]["x"], 100.0);
     // Resize from the SE handle.
     s.execute("edit.select", &json!({"ids": [id]})).unwrap();
     s.pointer(ev(PointerKind::Down, 200.0, 180.0)).unwrap();
     s.pointer(ev(PointerKind::Drag, 250.0, 200.0)).unwrap();
     s.pointer(ev(PointerKind::Up, 250.0, 200.0)).unwrap();
     let v = s.execute("shape.inspect", &json!({"id": id})).unwrap();
-    assert_eq!(v["box"]["w"], 150.0);
+    assert_eq!(v["shape"]["frame"]["width"], 150.0);
 }
 
 #[test]
@@ -529,7 +529,7 @@ fn every_command_survives_empty_and_hostile_params() {
         json!({}),
         json!(null),
         json!([1, 2]),
-        json!({"index": 99999, "ids": [999999], "id": -1, "text": "x", "rect": "bad", "color": 5, "size": 1e308}),
+        json!({"index": 99999, "ids": [999999], "id": -1, "text": "x", "frame": "bad", "color": 5, "fontSize": 1e308}),
     ] {
         for id in &ids {
             let _ = s.execute(id, &p);
@@ -581,8 +581,8 @@ fn line_ends(s: &Session, id: u64) -> (kition_slide_geom::Point, kition_slide_ge
 #[test]
 fn connectors_follow_glued_shapes() {
     let mut s = session();
-    let a = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 100, 50]})).unwrap()["id"].as_u64().unwrap();
-    let b = s.execute("shape.insert", &json!({"preset": "rect", "rect": [400, 300, 100, 50]})).unwrap()["id"].as_u64().unwrap();
+    let a = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 100, "height": 50}})).unwrap()["id"].as_u64().unwrap();
+    let b = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 400, "y": 300, "width": 100, "height": 50}})).unwrap()["id"].as_u64().unwrap();
     let r = s.execute("shape.connect", &json!({"from": a, "to": b, "preset": "bentConnector3"})).unwrap();
     let c = r["id"].as_u64().unwrap();
     let (p0, p1) = line_ends(&s, c);
@@ -609,8 +609,8 @@ fn connectors_follow_glued_shapes() {
 #[test]
 fn drawing_a_line_between_shapes_glues_it() {
     let mut s = session();
-    let a = s.execute("shape.insert", &json!({"preset": "ellipse", "rect": [100, 100, 100, 100]})).unwrap()["id"].as_u64().unwrap();
-    let b = s.execute("shape.insert", &json!({"preset": "rect", "rect": [400, 100, 100, 100]})).unwrap()["id"].as_u64().unwrap();
+    let a = s.execute("shape.insert", &json!({"preset": "ellipse", "frame": {"x": 100, "y": 100, "width": 100, "height": 100}})).unwrap()["id"].as_u64().unwrap();
+    let b = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 400, "y": 100, "width": 100, "height": 100}})).unwrap()["id"].as_u64().unwrap();
     s.execute("edit.deselectAll", &json!({})).unwrap();
     s.tool.kind = tools::ToolKind::Shape { preset: "straightConnector1".into() };
     let ev = |kind, x: f64, y: f64| tools::PointerEvent { kind, x, y, mods: Default::default(), tol: 4.0 };
@@ -665,7 +665,7 @@ fn freeform_tools_and_command() {
         g => panic!("{g:?}"),
     }
     let x = sh.xfrm.unwrap();
-    assert_eq!((x.x, x.y, x.w, x.h), (300.0, 300.0, 100.0, 100.0));
+    assert_eq!((x.x, x.y, x.width, x.height), (300.0, 300.0, 100.0, 100.0));
 
     // Scribble: one drag, open path.
     s.set_tool(tools::ToolKind::Shape { preset: "scribble".into() });
@@ -697,7 +697,7 @@ fn double_click_in_table_uses_grown_row_heights() {
     // Rows stored 4 pt tall are drawn tall enough for their text, so 6 pt down is still row 0.
     let mut s = session();
     let data = json!([["a", "b"], ["c", "d"], ["e", "f"]]);
-    let id = s.execute("table.insert", &json!({"rows": 3, "cols": 2, "rect": [100.0, 100.0, 400.0, 120.0], "data": data})).unwrap()["id"].clone();
+    let id = s.execute("table.insert", &json!({"rows": 3, "cols": 2, "frame": {"x": 100.0, "y": 100.0, "width": 400.0, "height": 120.0}, "data": data})).unwrap()["id"].clone();
     for row in 0..3 {
         s.execute("table.rowHeight", &json!({"id": id, "row": row, "height": 4.0})).unwrap();
     }
@@ -711,7 +711,7 @@ fn grown_table_frame_covers_its_drawn_rows() {
     // Rows stored 4 pt tall are drawn taller: the box, its handles and hit tests follow the drawn rows.
     let mut s = session();
     let data = json!([["a", "b"], ["c", "d"], ["e", "f"]]);
-    let id = s.execute("table.insert", &json!({"rows": 3, "cols": 2, "rect": [100.0, 100.0, 400.0, 120.0], "data": data})).unwrap()["id"].clone();
+    let id = s.execute("table.insert", &json!({"rows": 3, "cols": 2, "frame": {"x": 100.0, "y": 100.0, "width": 400.0, "height": 120.0}, "data": data})).unwrap()["id"].clone();
     for row in 0..3 {
         s.execute("table.rowHeight", &json!({"id": id, "row": row, "height": 4.0})).unwrap();
     }
@@ -721,7 +721,7 @@ fn grown_table_frame_covers_its_drawn_rows() {
     let drawn: f64 = tools::table_rows(st, t).iter().sum();
     assert!(drawn > 12.0, "rows should grow: {drawn}");
     let x = cmd::xfrm_of(&st.doc, &st.selection, &sh);
-    assert!((x.h - drawn).abs() < 1e-6, "frame {} vs drawn {drawn}", x.h);
+    assert!((x.height - drawn).abs() < 1e-6, "frame {} vs drawn {drawn}", x.height);
     let below_stored = kition_slide_geom::Point::new(120.0, 100.0 + drawn - 2.0);
     assert!(matches!(s.hit_test(below_stored, 1.0), Some(tools::Hit::Shape { .. })));
 }
@@ -738,11 +738,11 @@ fn right_to_left_paragraphs() {
     // Left (the default) becomes right: the text stays at its start edge.
     assert_eq!(para(&s).align, Some(kition_slide_model::text::Align::Right));
     s.execute("format.align", &json!({"align": "justifyLow"})).unwrap();
-    assert_eq!(para(&s).align, Some(kition_slide_model::text::Align::JustLow));
+    assert_eq!(para(&s).align, Some(kition_slide_model::text::Align::JustifyLow));
     // Toggling back keeps a justified alignment.
     s.execute("format.rtl", &json!({})).unwrap();
     assert_eq!(para(&s).rtl, Some(false));
-    assert_eq!(para(&s).align, Some(kition_slide_model::text::Align::JustLow));
+    assert_eq!(para(&s).align, Some(kition_slide_model::text::Align::JustifyLow));
     s.execute("format.rtl", &json!({"on": true})).unwrap();
     s.execute("format.alignLeft", &json!({})).unwrap();
     s.execute("format.rtl", &json!({"on": false})).unwrap();
@@ -833,7 +833,7 @@ fn hyperlink_on_a_word_or_shape_links_it() {
 fn clicks_in_flipped_shapes_hit_the_text_where_it_is_drawn() {
     // Flips don't mirror text, so a click lands on the character drawn under it.
     let mut s = session();
-    let r = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 400, 100], "text": "Hello flipped world"})).unwrap();
+    let r = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 400, "height": 100}, "text": "Hello flipped world"})).unwrap();
     let id = kition_slide_model::ShapeId(r["id"].as_u64().unwrap() as u32);
     let pos = |s: &Session, x: f64, y: f64| {
         let st = s.doc().unwrap();
@@ -897,7 +897,7 @@ fn inherited_autofit_mode_changes_do_not_create_local_shrink() {
                 model::find_shape_mut(&mut master.layouts[layout_index].shapes, layout_shape_id).unwrap()
             };
             let parent_id = parent.id;
-            parent.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 0.8, line_reduction: 0.1 });
+            parent.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 0.8, line_spacing_reduction: 0.1 });
             parent.autofit_saved = Some(true);
             let ctx = Ctx::for_slide(&doc, &doc.slides[0]).unwrap();
             assert!(matches!(resolve::body(&ctx, model::find_shape(&doc.slides[0].shapes, slide_id).unwrap()).autofit, Some(Autofit::Shrink { .. })));
@@ -1068,7 +1068,7 @@ fn connector_corners(s: &Session, id: u64) -> Vec<kition_slide_geom::Point> {
     let st = s.doc().unwrap();
     let sh = st.shape(kition_slide_model::ShapeId(id as u32)).unwrap();
     let x = cmd::xfrm_of(&st.doc, &st.selection, sh);
-    let g = kition_slide_render::shape_geometry(sh, x.w, x.h);
+    let g = kition_slide_render::shape_geometry(sh, x.width, x.height);
     let a = x.affine();
     let mut out = vec![];
     for el in g.paths[0].path.elements() {
@@ -1085,8 +1085,8 @@ fn an_elbow_from_a_bottom_site_to_a_top_site_leaves_downward() {
     // bentConnector3 from a bottom site to a top site went sideways first,
     // along the box edges. It turns a quarter turn: down, across, down.
     let mut s = session();
-    let a = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 200, 80]})).unwrap()["id"].as_u64().unwrap();
-    let b = s.execute("shape.insert", &json!({"preset": "rect", "rect": [400, 300, 200, 80]})).unwrap()["id"].as_u64().unwrap();
+    let a = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 200, "height": 80}})).unwrap()["id"].as_u64().unwrap();
+    let b = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 400, "y": 300, "width": 200, "height": 80}})).unwrap()["id"].as_u64().unwrap();
     fn sites(s: &mut Session, id: u64) -> Vec<Vec<f64>> {
         serde_json::from_value(s.execute("shape.sites", &json!({"id": id})).unwrap()).unwrap()
     }
@@ -1110,7 +1110,7 @@ fn an_elbow_from_a_bottom_site_to_a_top_site_leaves_downward() {
     assert!((pts[1].x - 200.0).abs() < 1e-6 && pts[1].y > 181.0, "{pts:?}");
     // Right site to left site still goes across first.
     let right = sites(&mut s, a).iter().position(|q| (q[0] - 300.0).abs() < 1e-6).unwrap();
-    let d = s.execute("shape.insert", &json!({"preset": "rect", "rect": [500, 500, 100, 60]})).unwrap()["id"].as_u64().unwrap();
+    let d = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 500, "y": 500, "width": 100, "height": 60}})).unwrap()["id"].as_u64().unwrap();
     let left = sites(&mut s, d).iter().position(|q| (q[0] - 500.0).abs() < 1e-6).unwrap();
     let r = s.execute("shape.connect", &json!({"from": a, "to": d, "fromSite": right, "toSite": left, "preset": "bentConnector3"})).unwrap();
     let pts = connector_corners(&s, r["id"].as_u64().unwrap());
@@ -1127,7 +1127,7 @@ fn a_glow_leaves_a_donuts_hole_empty_and_the_shadow_shows() {
     let mut s = session();
     s.execute("slide.layout", &json!({"layout": "blank"})).unwrap();
     // A glow rings a donut inside and out; its hole stays the background.
-    let d = s.execute("shape.insert", &json!({"preset": "donut", "rect": [100, 100, 200, 200]})).unwrap()["id"].as_u64().unwrap();
+    let d = s.execute("shape.insert", &json!({"preset": "donut", "frame": {"x": 100, "y": 100, "width": 200, "height": 200}})).unwrap()["id"].as_u64().unwrap();
     s.execute("shape.effects", &json!({"ids": [d], "glow": {"color": "#ff0000", "size": 10}})).unwrap();
     let img = render_current(&s, 1.0);
     assert_eq!(img.pixel(200, 200), [255, 255, 255, 255], "the hole is filled");
@@ -1135,7 +1135,7 @@ fn a_glow_leaves_a_donuts_hole_empty_and_the_shadow_shows() {
     assert!(rim[0] > 200 && rim[1] < 230, "the glow rings the hole: {rim:?}");
     // The Outer shadow preset (Offset: Bottom Right) is
     // a 40 % black shadow 3 pt down and right, blurred 4 pt.
-    let r = s.execute("shape.insert", &json!({"preset": "rect", "rect": [500, 100, 200, 100]})).unwrap()["id"].as_u64().unwrap();
+    let r = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 500, "y": 100, "width": 200, "height": 100}})).unwrap()["id"].as_u64().unwrap();
     s.execute("shape.fill", &json!({"ids": [r], "color": "#ffffff"})).unwrap();
     s.execute("shape.line", &json!({"ids": [r], "none": true})).unwrap();
     s.execute("shape.effects", &json!({"ids": [r], "shadow": "outer"})).unwrap();
@@ -1158,8 +1158,8 @@ fn inspect_follows_a_resized_group_and_a_moved_child() {
     // old boxes; moving a child left the group's box stale; theme.colors answered null.
     let mut s = session();
     s.execute("slide.layout", &json!({"layout": "blank"})).unwrap();
-    let a = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 100, 50]})).unwrap()["id"].as_u64().unwrap();
-    let b = s.execute("shape.insert", &json!({"preset": "rect", "rect": [300, 200, 100, 50]})).unwrap()["id"].as_u64().unwrap();
+    let a = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 100, "height": 50}})).unwrap()["id"].as_u64().unwrap();
+    let b = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 300, "y": 200, "width": 100, "height": 50}})).unwrap()["id"].as_u64().unwrap();
     let g = s.execute("arrange.group", &json!({"ids": [a, b]})).unwrap()["id"].as_u64().unwrap();
     let find = |v: &serde_json::Value, id: u64| -> serde_json::Value {
         let shapes = v["shapes"].as_array().unwrap();
@@ -1169,31 +1169,31 @@ fn inspect_follows_a_resized_group_and_a_moved_child() {
         }
         group["children"].as_array().unwrap().iter().find(|x| x["id"] == id).unwrap().clone()
     };
-    s.execute("shape.setBounds", &json!({"id": g, "x": 50, "y": 50, "w": 600, "h": 300})).unwrap();
+    s.execute("shape.setBounds", &json!({"id": g, "frame": {"x": 50, "y": 50, "width": 600, "height": 300}})).unwrap();
     let v = s.execute("slide.inspect", &json!({})).unwrap();
-    assert_eq!(find(&v, g)["box"], json!([50.0, 50.0, 600.0, 300.0]));
-    assert_eq!(find(&v, a)["box"], json!([50.0, 50.0, 200.0, 100.0]), "{v}");
-    assert_eq!(find(&v, b)["box"], json!([450.0, 250.0, 200.0, 100.0]), "{v}");
+    assert_eq!(find(&v, g)["frame"], json!({"x": 50.0, "y": 50.0, "width": 600.0, "height": 300.0}));
+    assert_eq!(find(&v, a)["frame"], json!({"x": 50.0, "y": 50.0, "width": 200.0, "height": 100.0}), "{v}");
+    assert_eq!(find(&v, b)["frame"], json!({"x": 450.0, "y": 250.0, "width": 200.0, "height": 100.0}), "{v}");
     // Moving a child grows the group's box to hold it; the other child stays where it is drawn.
     s.execute("shape.move", &json!({"ids": [b], "dx": 100, "dy": 50})).unwrap();
     let v = s.execute("slide.inspect", &json!({})).unwrap();
-    let gb: Vec<f64> = serde_json::from_value(find(&v, g)["box"].clone()).unwrap();
-    let ab: Vec<f64> = serde_json::from_value(find(&v, a)["box"].clone()).unwrap();
-    let bb: Vec<f64> = serde_json::from_value(find(&v, b)["box"].clone()).unwrap();
+    let gb: Vec<f64> = ["x", "y", "width", "height"].iter().map(|k| find(&v, g)["frame"][*k].as_f64().unwrap()).collect();
+    let ab: Vec<f64> = ["x", "y", "width", "height"].iter().map(|k| find(&v, a)["frame"][*k].as_f64().unwrap()).collect();
+    let bb: Vec<f64> = ["x", "y", "width", "height"].iter().map(|k| find(&v, b)["frame"][*k].as_f64().unwrap()).collect();
     assert_eq!(ab, vec![50.0, 50.0, 200.0, 100.0], "{v}");
     // The move is in slide points, as the boxes are listed.
     assert_eq!(bb, vec![550.0, 300.0, 200.0, 100.0], "{v}");
     assert_eq!(gb, vec![50.0, 50.0, 700.0, 350.0], "{v}");
     // A child's bounds are set in slide points too.
-    s.execute("shape.setBounds", &json!({"ids": [a], "x": 100, "y": 100, "w": 100, "h": 50})).unwrap();
+    s.execute("shape.setBounds", &json!({"ids": [a], "frame": {"x": 100, "y": 100, "width": 100, "height": 50}})).unwrap();
     let v = s.execute("slide.inspect", &json!({})).unwrap();
-    assert_eq!(find(&v, a)["box"], json!([100.0, 100.0, 100.0, 50.0]), "{v}");
-    assert_eq!(find(&v, b)["box"], json!([550.0, 300.0, 200.0, 100.0]), "{v}");
-    assert_eq!(find(&v, g)["box"], json!([100.0, 100.0, 650.0, 300.0]), "{v}");
+    assert_eq!(find(&v, a)["frame"], json!({"x": 100.0, "y": 100.0, "width": 100.0, "height": 50.0}), "{v}");
+    assert_eq!(find(&v, b)["frame"], json!({"x": 550.0, "y": 300.0, "width": 200.0, "height": 100.0}), "{v}");
+    assert_eq!(find(&v, g)["frame"], json!({"x": 100.0, "y": 100.0, "width": 650.0, "height": 300.0}), "{v}");
     // Formatting a member's text leaves the boxes exactly as they were (a smart graphic's frame larger
     // than its shapes is not shrunk to them).
     let before = s.doc().unwrap().shape(kition_slide_model::ShapeId(g as u32)).unwrap().clone();
-    s.execute("format.fontSize", &json!({"ids": [a], "size": 30})).unwrap();
+    s.execute("format.fontSize", &json!({"ids": [a], "fontSize": 30})).unwrap();
     let after = s.doc().unwrap().shape(kition_slide_model::ShapeId(g as u32)).unwrap().clone();
     assert_eq!(after.xfrm, before.xfrm);
     let boxes = |sh: &kition_slide_model::Shape| match &sh.kind {
@@ -1227,22 +1227,22 @@ fn contrast_backgrounds_for_all_and_a_dark_theme() {
     s.execute("slide.layout", &json!({"layout": "blank"})).unwrap();
     // White text on a shape filled by its style (no fill of its own), on a gradient and on a
     // filled shape with a glow is measured against that fill, not the white slide.
-    let styled = s.execute("shape.insert", &json!({"preset": "roundRect", "rect": [40, 40, 260, 120], "text": "Styled card"})).unwrap()["id"]
+    let styled = s.execute("shape.insert", &json!({"preset": "roundRect", "frame": {"x": 40, "y": 40, "width": 260, "height": 120}, "text": "Styled card"})).unwrap()["id"]
         .as_u64()
         .unwrap();
     let grad =
-        s.execute("shape.insert", &json!({"preset": "rect", "rect": [340, 40, 260, 120], "text": "Gradient card"})).unwrap()["id"].as_u64().unwrap();
+        s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 340, "y": 40, "width": 260, "height": 120}, "text": "Gradient card"})).unwrap()["id"].as_u64().unwrap();
     s.execute("shape.fill", &json!({"ids": [grad], "gradient": {"stops": [[0, "#0F172A"], [1, "#1E3A8A"]]}})).unwrap();
     let glow =
-        s.execute("shape.insert", &json!({"preset": "ellipse", "rect": [640, 40, 260, 120], "text": "Glowing"})).unwrap()["id"].as_u64().unwrap();
+        s.execute("shape.insert", &json!({"preset": "ellipse", "frame": {"x": 640, "y": 40, "width": 260, "height": 120}, "text": "Glowing"})).unwrap()["id"].as_u64().unwrap();
     s.execute("shape.fill", &json!({"ids": [glow], "color": "#1E3A8A"})).unwrap();
     s.execute("shape.effects", &json!({"ids": [glow], "glow": {"color": "#60A5FA", "size": 12}})).unwrap();
     // A text box on the styled card is measured against the card too.
-    let over = s.execute("textBox.insert", &json!({"rect": [60, 120, 200, 30], "text": "On the card"})).unwrap()["id"].as_u64().unwrap();
+    let over = s.execute("textBox.insert", &json!({"frame": {"x": 60, "y": 120, "width": 200, "height": 30}, "text": "On the card"})).unwrap()["id"].as_u64().unwrap();
     s.execute("format.color", &json!({"ids": [styled, grad, glow, over], "color": "#FFFFFF"})).unwrap();
     assert_eq!(low_contrast(&mut s), Vec::<u64>::new());
     // White text straight on the white slide still is low contrast.
-    let bare = s.execute("textBox.insert", &json!({"rect": [40, 300, 300, 40], "text": "On the slide"})).unwrap()["id"].as_u64().unwrap();
+    let bare = s.execute("textBox.insert", &json!({"frame": {"x": 40, "y": 300, "width": 300, "height": 40}, "text": "On the slide"})).unwrap()["id"].as_u64().unwrap();
     s.execute("format.color", &json!({"ids": [bare], "color": "#FFFFFF"})).unwrap();
     assert_eq!(low_contrast(&mut s), vec![bare]);
 
@@ -1266,12 +1266,12 @@ fn contrast_backgrounds_for_all_and_a_dark_theme() {
     s.execute("text.set", &json!({"id": title, "text": "Running order"})).unwrap();
     assert_eq!(low_contrast(&mut s), Vec::<u64>::new(), "the title is light on the dark slide");
     let t = s
-        .execute("table.insert", &json!({"rows": 3, "cols": 2, "rect": [60, 150, 840, 180], "data": [["Time", "Session"], ["MMMMMMMM", "MMMMMMMM"], ["MMMMMMMM", "MMMMMMMM"]]}))
+        .execute("table.insert", &json!({"rows": 3, "cols": 2, "frame": {"x": 60, "y": 150, "width": 840, "height": 180}, "data": [["Time", "Session"], ["MMMMMMMM", "MMMMMMMM"], ["MMMMMMMM", "MMMMMMMM"]]}))
         .unwrap()["id"]
         .as_u64()
         .unwrap();
     s.execute("table.style", &json!({"id": t, "style": "medium2-accent1"})).unwrap();
-    s.execute("format.fontSize", &json!({"ids": [t], "size": 28})).unwrap();
+    s.execute("format.fontSize", &json!({"ids": [t], "fontSize": 28})).unwrap();
     let img = render_current(&s, 1.0);
     // The darkest pixel in the first body row: dark text, not the tint.
     let mut darkest = u32::MAX;
@@ -1297,25 +1297,25 @@ fn smart_art_takes_a_rect_draws_its_links_and_is_formatted_as_a_group() {
     };
     // `rect` places it.
     let g = s
-        .execute("smartGraphic.insert", &json!({"kind": "hierarchy", "items": ["CEO", "Sales", "Product", "Finance"], "rect": [100, 80, 600, 300]}))
+        .execute("smartGraphic.insert", &json!({"kind": "hierarchy", "items": ["CEO", "Sales", "Product", "Finance"], "frame": {"x": 100, "y": 80, "width": 600, "height": 300}}))
         .unwrap()["id"]
         .as_u64()
         .unwrap();
     let v = s.execute("shape.inspect", &json!({"id": g})).unwrap();
-    let b = &v["box"];
+    let b = &v["shape"]["frame"];
     assert!((b["x"].as_f64().unwrap() - 100.0).abs() < 1.0 && (b["y"].as_f64().unwrap() - 80.0).abs() < 1.0, "{b}");
-    assert!((b["w"].as_f64().unwrap() - 600.0).abs() < 1.0 && (b["h"].as_f64().unwrap() - 300.0).abs() < 1.0, "{b}");
+    assert!((b["width"].as_f64().unwrap() - 600.0).abs() < 1.0 && (b["height"].as_f64().unwrap() - 300.0).abs() < 1.0, "{b}");
     // The hierarchy joins the root to each child.
     let kids = group_shapes(&s, g);
     assert_eq!(kids.iter().filter(|c| c.is_line()).count(), 3, "lines from the root to its three children");
     // Formatting the group formats its shapes.
     s.execute("shape.fill", &json!({"ids": [g], "color": "#123456"})).unwrap();
-    s.execute("format.fontSize", &json!({"ids": [g], "size": 30})).unwrap();
+    s.execute("format.fontSize", &json!({"ids": [g], "fontSize": 30})).unwrap();
     s.execute("format.color", &json!({"ids": [g], "color": "#FFEE00"})).unwrap();
     for c in group_shapes(&s, g).iter().filter(|c| !c.is_line()) {
         assert_eq!(c.fill, Some(kition_slide_model::Fill::solid(kition_slide_model::Color::from(kition_slide_color::Rgba::rgb(0x12, 0x34, 0x56)))));
         let run = &c.text.as_ref().unwrap().paragraphs[0].runs[0].props;
-        assert_eq!(run.size, Some(30.0), "{}", c.name);
+        assert_eq!(run.font_size, Some(30.0), "{}", c.name);
         assert!(run.fill.is_some());
     }
     let st = s.doc().unwrap();
@@ -1323,16 +1323,16 @@ fn smart_art_takes_a_rect_draws_its_links_and_is_formatted_as_a_group() {
     // A cycle sizes its nodes to the area, draws an arrow between each node and the next, and
     // sets text no wider than its nodes.
     let small = s
-        .execute("smartGraphic.insert", &json!({"kind": "cycle", "items": ["Plan", "Build", "Measure", "Learn"], "rect": [0, 0, 200, 200]}))
+        .execute("smartGraphic.insert", &json!({"kind": "cycle", "items": ["Plan", "Build", "Measure", "Learn"], "frame": {"x": 0, "y": 0, "width": 200, "height": 200}}))
         .unwrap()["id"]
         .as_u64()
         .unwrap();
     let big = s
-        .execute("smartGraphic.insert", &json!({"kind": "cycle", "items": ["Plan", "Build", "Measure", "Learn"], "rect": [300, 0, 500, 500]}))
+        .execute("smartGraphic.insert", &json!({"kind": "cycle", "items": ["Plan", "Build", "Measure", "Learn"], "frame": {"x": 300, "y": 0, "width": 500, "height": 500}}))
         .unwrap()["id"]
         .as_u64()
         .unwrap();
-    let node = |id| group_shapes(&s, id).into_iter().find(|c| c.geom.preset_name() == Some("ellipse")).unwrap().xfrm.unwrap().w;
+    let node = |id| group_shapes(&s, id).into_iter().find(|c| c.geom.preset_name() == Some("ellipse")).unwrap().xfrm.unwrap().width;
     assert!(node(big) > node(small) * 2.0, "{} vs {}", node(big), node(small));
     let shapes = group_shapes(&s, big);
     assert_eq!(shapes.iter().filter(|c| c.geom.preset_name() == Some("rightArrow")).count(), 4);
@@ -1340,7 +1340,7 @@ fn smart_art_takes_a_rect_draws_its_links_and_is_formatted_as_a_group() {
     let sizes: Vec<f64> = group_shapes(&s, small)
         .iter()
         .filter(|c| c.geom.preset_name() == Some("ellipse"))
-        .map(|c| c.text.as_ref().unwrap().paragraphs[0].runs[0].props.size.unwrap())
+        .map(|c| c.text.as_ref().unwrap().paragraphs[0].runs[0].props.font_size.unwrap())
         .collect();
     assert!(sizes.iter().all(|z| *z < 20.0 && *z >= 8.0), "{sizes:?}");
 }
@@ -1357,26 +1357,26 @@ fn vertical_text_runs_down_its_box_and_an_arch_keeps_its_size() {
     s.execute("slide.layout", &json!({"layout": "blank"})).unwrap();
     // A resizing text box turned vertical keeps its height, its line runs down it, and its
     // width fits the one column.
-    let t = s.execute("textBox.insert", &json!({"rect": [240, 40, 300, 40], "text": "Vertical caption text"})).unwrap()["id"].as_u64().unwrap();
-    s.execute("shape.setBounds", &json!({"ids": [t], "w": 40, "h": 300})).unwrap();
-    s.execute("format.direction", &json!({"ids": [t], "dir": "rotate90"})).unwrap();
-    let b = s.execute("shape.inspect", &json!({"id": t})).unwrap()["box"].clone();
-    assert_eq!(b["h"], 300.0, "{b}");
-    assert!(b["w"].as_f64().unwrap() < 45.0 && b["w"].as_f64().unwrap() > 20.0, "{b}");
+    let t = s.execute("textBox.insert", &json!({"frame": {"x": 240, "y": 40, "width": 300, "height": 40}, "text": "Vertical caption text"})).unwrap()["id"].as_u64().unwrap();
+    s.execute("shape.setBounds", &json!({"ids": [t], "frame": {"width": 40, "height": 300}})).unwrap();
+    s.execute("format.direction", &json!({"ids": [t], "direction": "vertical"})).unwrap();
+    let b = s.execute("shape.inspect", &json!({"id": t})).unwrap()["shape"]["frame"].clone();
+    assert_eq!(b["height"], 300.0, "{b}");
+    assert!(b["width"].as_f64().unwrap() < 45.0 && b["width"].as_f64().unwrap() > 20.0, "{b}");
     let st = s.doc().unwrap();
     let sh = st.shape(kition_slide_model::ShapeId(t as u32)).unwrap().clone();
     let ctx = cmd::text::ctx_for(&st.doc, &st.selection).unwrap();
     let x = cmd::xfrm_of(&st.doc, &st.selection, &sh);
-    let rect = kition_slide_render::shape_geometry(&sh, x.w, x.h).text_rect;
+    let rect = kition_slide_render::shape_geometry(&sh, x.width, x.height).text_rect;
     let opts = kition_slide_text::Opts { rect, fields: &kition_slide_text::NoFields, prompt_color: None, no_shrink: true, empty_bullets: false };
     let laid = kition_slide_text::layout(&ctx, &sh, sh.text.as_ref().unwrap(), &opts);
     assert_eq!(laid.lines.len(), 1, "one column down the box");
     assert!(!laid.overflow);
     // A tall narrow shape with vertical text that fits down it does not overflow.
-    let r = s.execute("shape.insert", &json!({"preset": "rect", "rect": [40, 40, 60, 400], "text": "Quarterly results overview"})).unwrap()["id"]
+    let r = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 40, "y": 40, "width": 60, "height": 400}, "text": "Quarterly results overview"})).unwrap()["id"]
         .as_u64()
         .unwrap();
-    s.execute("format.direction", &json!({"ids": [r], "dir": "rotate90"})).unwrap();
+    s.execute("format.direction", &json!({"ids": [r], "direction": "vertical"})).unwrap();
     let st = s.doc().unwrap();
     let sh = st.shape(kition_slide_model::ShapeId(r as u32)).unwrap().clone();
     let rect = kition_slide_render::shape_geometry(&sh, 60.0, 400.0).text_rect;
@@ -1389,10 +1389,10 @@ fn vertical_text_runs_down_its_box_and_an_arch_keeps_its_size() {
     let arch = |size: f64| {
         let mut s = session();
         s.execute("slide.layout", &json!({"layout": "blank"})).unwrap();
-        let w = s.execute("textBox.insert", &json!({"rect": [100, 100, 600, 200], "text": "Arch over the top"})).unwrap()["id"].as_u64().unwrap();
+        let w = s.execute("textBox.insert", &json!({"frame": {"x": 100, "y": 100, "width": 600, "height": 200}, "text": "Arch over the top"})).unwrap()["id"].as_u64().unwrap();
         s.execute("format.autofit", &json!({"ids": [w], "mode": "none"})).unwrap();
-        s.execute("shape.setBounds", &json!({"ids": [w], "x": 100, "y": 100, "w": 600, "h": 200})).unwrap();
-        s.execute("format.fontSize", &json!({"ids": [w], "size": size})).unwrap();
+        s.execute("shape.setBounds", &json!({"ids": [w], "frame": {"x": 100, "y": 100, "width": 600, "height": 200}})).unwrap();
+        s.execute("format.fontSize", &json!({"ids": [w], "fontSize": size})).unwrap();
         s.execute("format.align", &json!({"ids": [w], "align": "center"})).unwrap();
         s.execute("format.transform", &json!({"ids": [w], "preset": "textArchUp"})).unwrap();
         let img = render_current(&s, 1.0);
@@ -1428,13 +1428,13 @@ fn charts_refuse_unknown_types_and_draw_waterfall_funnel_treemap_and_combo() {
     let mut s = session();
     s.execute("slide.layout", &json!({"layout": "blank"})).unwrap();
     // Unknown chart types and palettes are refused.
-    assert!(s.execute("chart.insert", &json!({"type": "sankey"})).is_err());
+    assert!(s.execute("chart.insert", &json!({"kind": "sankey"})).is_err());
     let data = json!({"categories": ["A", "B", "C", "D"], "series": [{"name": "Cash", "values": [100, -30, 50, 120], "totals": [3]}]});
     let mut p = data.clone();
     p["type"] = json!("waterfall");
     p["rect"] = json!([40, 40, 400, 300]);
     let w = s.execute("chart.insert", &p).unwrap()["id"].as_u64().unwrap();
-    assert!(s.execute("chart.type", &json!({"id": w, "type": "pyramid3d"})).is_err());
+    assert!(s.execute("chart.type", &json!({"id": w, "kind": "pyramid3d"})).is_err());
     assert!(s.execute("chart.options", &json!({"id": w, "palette": "rainbow"})).is_err());
     s.execute("chart.options", &json!({"id": w, "palette": "colorful2", "gapWidth": 50})).unwrap();
     let c = chart_of(&s, w);
@@ -1443,7 +1443,7 @@ fn charts_refuse_unknown_types_and_draw_waterfall_funnel_treemap_and_combo() {
     // it is a waterfall, funnel or treemap.
     assert_eq!(c.title, None);
     let one = s
-        .execute("chart.insert", &json!({"type": "column", "series": [{"name": "Revenue", "values": [1, 2]}], "rect": [500, 400, 100, 100]}))
+        .execute("chart.insert", &json!({"kind": "column", "series": [{"name": "Revenue", "values": [1, 2]}], "frame": {"x": 500, "y": 400, "width": 100, "height": 100}}))
         .unwrap()["id"]
         .as_u64()
         .unwrap();
@@ -1488,7 +1488,7 @@ fn charts_refuse_unknown_types_and_draw_waterfall_funnel_treemap_and_combo() {
     let combo = s
         .execute(
             "chart.insert",
-            &json!({"type": "combo", "categories": ["A", "B"], "series": [{"name": "Units", "values": [3, 4]}, {"name": "Share", "values": [1, 2]}]}),
+            &json!({"kind": "combo", "categories": ["A", "B"], "series": [{"name": "Units", "values": [3, 4]}, {"name": "Share", "values": [1, 2]}]}),
         )
         .unwrap()["id"]
         .as_u64()
@@ -1497,12 +1497,12 @@ fn charts_refuse_unknown_types_and_draw_waterfall_funnel_treemap_and_combo() {
     assert_eq!(kinds, vec![Some(kition_office_core::chart::ChartKind::Column), Some(kition_office_core::chart::ChartKind::Line)]);
 
     // Chart text takes the text formatting commands; series take colours.
-    s.execute("format.fontSize", &json!({"ids": [combo], "size": 16})).unwrap();
+    s.execute("format.fontSize", &json!({"ids": [combo], "fontSize": 16})).unwrap();
     s.execute("format.color", &json!({"ids": [combo], "color": "#AA0000"})).unwrap();
     s.execute("format.bold", &json!({"ids": [combo]})).unwrap();
     s.execute("chart.options", &json!({"id": combo, "colors": ["#112233", "#445566"]})).unwrap();
     let c = chart_of(&s, combo);
-    assert_eq!(c.text.props.size, Some(16.0));
+    assert_eq!(c.text.props.font_size, Some(16.0));
     assert_eq!(c.text.props.bold, Some(true));
     assert_eq!(c.text.props.fill, Some(kition_slide_model::Fill::solid(kition_slide_model::Color::from(kition_slide_color::Rgba::rgb(0xAA, 0, 0)))));
     assert_eq!(
@@ -1522,7 +1522,7 @@ fn handles_reach_seven_pixels_and_a_near_miss_keeps_the_selection() {
     s.prefs.snap_to_grid = false;
     s.prefs.smart_guides = false;
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let id = s.execute("shape.insert", &json!({"preset": "rect", "rect": [200, 100, 200, 100]})).unwrap()["id"].as_u64().unwrap();
+    let id = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 200, "y": 100, "width": 200, "height": 100}})).unwrap()["id"].as_u64().unwrap();
     let shape = kition_slide_model::ShapeId(id as u32);
     s.execute("edit.select", &json!({"ids": [id]})).unwrap();
     for zoom in [1.0, 2.0, 0.5] {
@@ -1548,8 +1548,8 @@ fn handles_reach_seven_pixels_and_a_near_miss_keeps_the_selection() {
     s.pointer(ev(PointerKind::Drag, 446.0, 150.0)).unwrap();
     s.pointer(ev(PointerKind::Up, 446.0, 150.0)).unwrap();
     let v = s.execute("shape.inspect", &json!({"id": id})).unwrap();
-    assert_eq!(v["box"]["w"], 240.0, "{v}");
-    assert_eq!(v["box"]["x"], 200.0, "{v}");
+    assert_eq!(v["shape"]["frame"]["width"], 240.0, "{v}");
+    assert_eq!(v["shape"]["frame"]["x"], 200.0, "{v}");
 }
 
 /// Case regressions/issue-pointer-cursors: what the pointer would do,
@@ -1562,8 +1562,8 @@ fn pointing_follows_what_a_press_would_do() {
     let tol = TOL_PX;
     let p = |x: f64, y: f64| Some(Point::new(x, y));
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let star = s.execute("shape.insert", &json!({"preset": "star5", "rect": [100, 100, 200, 200]})).unwrap()["id"].as_u64().unwrap();
-    let rect = s.execute("shape.insert", &json!({"preset": "rect", "rect": [500, 100, 200, 100], "text": "Hello"})).unwrap()["id"].as_u64().unwrap();
+    let star = s.execute("shape.insert", &json!({"preset": "star5", "frame": {"x": 100, "y": 100, "width": 200, "height": 200}})).unwrap()["id"].as_u64().unwrap();
+    let rect = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 500, "y": 100, "width": 200, "height": 100}, "text": "Hello"})).unwrap()["id"].as_u64().unwrap();
     s.execute("edit.deselectAll", &json!({})).unwrap();
     assert_eq!(s.pointing(p(20.0, 400.0), tol), Pointing::Default, "the empty slide");
     assert_eq!(s.pointing(p(200.0, 200.0), tol), Pointing::Move, "an unselected shape moves");
@@ -1573,12 +1573,12 @@ fn pointing_follows_what_a_press_would_do() {
     assert_eq!(s.pointing(p(300.0, 300.0), tol), Pointing::Resize { angle: 45.0 }, "SE handle");
     assert_eq!(s.pointing(p(200.0, 100.0 - 18.0), tol), Pointing::Rotate);
     // Turned by 30°: the E handle pulls at 30°.
-    s.execute("shape.rotate", &json!({"ids": [star], "deg": 30})).unwrap();
+    s.execute("shape.rotate", &json!({"ids": [star], "rotation": 30})).unwrap();
     let turned = {
         let st = s.doc().unwrap();
         crate::cmd::xfrm_of(&st.doc, &st.selection, st.shape(kition_slide_model::ShapeId(star as u32)).unwrap())
     };
-    assert!((turned.rot - 30.0).abs() < 1e-6, "{turned:?}");
+    assert!((turned.rotation - 30.0).abs() < 1e-6, "{turned:?}");
     let (handles, rotate) = crate::tools::handles(&turned, 1.0);
     match s.pointing(p(handles[3].x, handles[3].y), tol) {
         Pointing::Resize { angle } => assert!((angle - 30.0).abs() < 1e-6, "{angle}"),
@@ -1623,7 +1623,7 @@ fn shift_drag_keeps_its_axis_against_the_snap() {
     let mut s = session();
     s.prefs.snap_to_grid = true;
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let id = s.execute("shape.insert", &json!({"preset": "rect", "rect": [331, 201, 200, 100]})).unwrap()["id"].as_u64().unwrap();
+    let id = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 331, "y": 201, "width": 200, "height": 100}})).unwrap()["id"].as_u64().unwrap();
     s.execute("edit.deselectAll", &json!({})).unwrap();
     let shift = Mods { shift: true, ..Mods::default() };
     let ev = |kind, x, y| PointerEvent { kind, x, y, mods: shift, tol: 4.0 };
@@ -1632,8 +1632,8 @@ fn shift_drag_keeps_its_axis_against_the_snap() {
     s.pointer(ev(PointerKind::Drag, 580.0, 280.0)).unwrap();
     s.pointer(ev(PointerKind::Up, 580.0, 280.0)).unwrap();
     let v = s.execute("shape.inspect", &json!({"id": id})).unwrap();
-    assert_eq!(v["box"]["y"], 201.0, "{v}");
-    assert!(v["box"]["x"].as_f64().unwrap() > 400.0, "{v}");
+    assert_eq!(v["shape"]["frame"]["y"], 201.0, "{v}");
+    assert!(v["shape"]["frame"]["x"].as_f64().unwrap() > 400.0, "{v}");
 }
 
 /// Case regressions/issue-align-direct: Cmd+G groups and
@@ -1643,8 +1643,8 @@ fn shift_drag_keeps_its_axis_against_the_snap() {
 fn group_keys_and_a_kept_painter_put_down_by_escape() {
     let mut s = session();
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let a = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 100, 80]})).unwrap()["id"].as_u64().unwrap();
-    let b = s.execute("shape.insert", &json!({"preset": "rect", "rect": [300, 100, 100, 80]})).unwrap()["id"].as_u64().unwrap();
+    let a = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 100, "height": 80}})).unwrap()["id"].as_u64().unwrap();
+    let b = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 300, "y": 100, "width": 100, "height": 80}})).unwrap()["id"].as_u64().unwrap();
     s.execute("edit.select", &json!({"ids": [a, b]})).unwrap();
     let cmd = Mods { cmd: true, ..Mods::default() };
     s.key("g", cmd).unwrap();
@@ -1655,7 +1655,7 @@ fn group_keys_and_a_kept_painter_put_down_by_escape() {
     s.key("g", Mods { alt: true, ..cmd }).unwrap();
     assert_eq!(top(&s), 2, "Cmd+Alt+G is no longer Group");
 
-    let c = s.execute("shape.insert", &json!({"preset": "rect", "rect": [500, 100, 100, 80]})).unwrap()["id"].as_u64().unwrap();
+    let c = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 500, "y": 100, "width": 100, "height": 80}})).unwrap()["id"].as_u64().unwrap();
     s.execute("edit.select", &json!({"ids": [a]})).unwrap();
     s.execute("shape.fill", &json!({"color": "#FF0000"})).unwrap();
     s.execute("format.painter", &json!({"sticky": true})).unwrap();
@@ -1691,7 +1691,7 @@ fn group_keys_and_a_kept_painter_put_down_by_escape() {
 /// answers the box's id.
 fn typing_box(s: &mut Session) -> u64 {
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    s.execute("textBox.insert", &json!({"rect": [100, 100, 400, 40]})).unwrap()["id"].as_u64().unwrap()
+    s.execute("textBox.insert", &json!({"frame": {"x": 100, "y": 100, "width": 400, "height": 40}})).unwrap()["id"].as_u64().unwrap()
 }
 
 /// Types `text` one key at a time, as the editor's text sink sends it.
@@ -1853,7 +1853,7 @@ fn leaving_the_text_or_going_to_another_shape_ends_the_run() {
     s.execute("text.edit", &json!({"id": id})).unwrap();
     type_keys(&mut s, "ef");
     // Another shape, and back.
-    let other = s.execute("textBox.insert", &json!({"rect": [100, 300, 400, 40]})).unwrap()["id"].as_u64().unwrap();
+    let other = s.execute("textBox.insert", &json!({"frame": {"x": 100, "y": 300, "width": 400, "height": 40}})).unwrap()["id"].as_u64().unwrap();
     type_keys(&mut s, "x");
     s.execute("text.edit", &json!({"id": id})).unwrap();
     type_keys(&mut s, "gh");
@@ -1917,9 +1917,9 @@ fn held_arrow_keys_nudge_in_one_step() {
     // Snap to grid on: an arrow key moves one 6 pt grid step.
     s.prefs.snap_to_grid = true;
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let a = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 100, 80]})).unwrap()["id"].as_u64().unwrap();
-    let b = s.execute("shape.insert", &json!({"preset": "rect", "rect": [400, 100, 100, 80]})).unwrap()["id"].as_u64().unwrap();
-    let x = |s: &mut Session, id: u64| s.execute("shape.inspect", &json!({"id": id})).unwrap()["box"]["x"].as_f64().unwrap();
+    let a = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 100, "height": 80}})).unwrap()["id"].as_u64().unwrap();
+    let b = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 400, "y": 100, "width": 100, "height": 80}})).unwrap()["id"].as_u64().unwrap();
+    let x = |s: &mut Session, id: u64| s.execute("shape.inspect", &json!({"id": id})).unwrap()["shape"]["frame"]["x"].as_f64().unwrap();
     s.execute("edit.select", &json!({"ids": [a]})).unwrap();
     let steps = undo_steps(&s);
     for _ in 0..10 {
@@ -1939,7 +1939,7 @@ fn held_arrow_keys_nudge_in_one_step() {
     undo(&mut s);
     assert_eq!(x(&mut s, a), 154.0);
     undo(&mut s);
-    assert_eq!(s.execute("shape.inspect", &json!({"id": b})).unwrap()["box"]["y"].as_f64(), Some(100.0));
+    assert_eq!(s.execute("shape.inspect", &json!({"id": b})).unwrap()["shape"]["frame"]["y"].as_f64(), Some(100.0));
     undo(&mut s);
     assert_eq!(x(&mut s, a), 100.0, "one undo takes all the first run's nudges back");
 }
@@ -1992,8 +1992,8 @@ fn a_press_on_text_edits_and_elsewhere_takes_the_object() {
     s.prefs.snap_to_grid = false;
     s.prefs.smart_guides = false;
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let rect = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 300, 100], "text": "Hello"})).unwrap()["id"].as_u64().unwrap();
-    let boxed = s.execute("textBox.insert", &json!({"rect": [100, 300, 400, 40], "text": "Drag over these words"})).unwrap()["id"].as_u64().unwrap();
+    let rect = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 300, "height": 100}, "text": "Hello"})).unwrap()["id"].as_u64().unwrap();
+    let boxed = s.execute("textBox.insert", &json!({"frame": {"x": 100, "y": 300, "width": 400, "height": 40}, "text": "Drag over these words"})).unwrap()["id"].as_u64().unwrap();
     s.execute("edit.deselectAll", &json!({})).unwrap();
     let ev = |kind, x, y| PointerEvent { kind, x, y, mods: Mods::default(), tol: TOL_PX };
     let click = |s: &mut Session, x: f64, y: f64| {
@@ -2013,7 +2013,7 @@ fn a_press_on_text_edits_and_elsewhere_takes_the_object() {
     assert_eq!(s.doc().unwrap().selection.shapes, vec![model::ShapeId(rect as u32)]);
     // A drag on an unselected text box's words selects them and leaves the box where it is.
     s.execute("edit.deselectAll", &json!({})).unwrap();
-    let before = s.execute("shape.inspect", &json!({"id": boxed})).unwrap()["box"].clone();
+    let before = s.execute("shape.inspect", &json!({"id": boxed})).unwrap()["shape"]["frame"].clone();
     s.pointer(ev(PointerKind::Down, 112.0, 320.0)).unwrap();
     s.pointer(ev(PointerKind::Drag, 180.0, 320.0)).unwrap();
     s.pointer(ev(PointerKind::Drag, 250.0, 320.0)).unwrap();
@@ -2021,14 +2021,14 @@ fn a_press_on_text_edits_and_elsewhere_takes_the_object() {
     let t = s.doc().unwrap().selection.text.clone().unwrap();
     assert_eq!(t.shape.0 as u64, boxed);
     assert!(t.is_range(), "a drag on the words selects them: {t:?}");
-    assert_eq!(s.execute("shape.inspect", &json!({"id": boxed})).unwrap()["box"], before, "and moves nothing");
+    assert_eq!(s.execute("shape.inspect", &json!({"id": boxed})).unwrap()["shape"]["frame"], before, "and moves nothing");
     // While it is edited, the band along its frame takes the box: a drag there moves it.
     assert_eq!(s.pointing(p(200.0, 302.0), TOL_PX), Pointing::Move, "the frame's band (its top edge, away from the handles): move");
     s.pointer(ev(PointerKind::Down, 200.0, 302.0)).unwrap();
     s.pointer(ev(PointerKind::Drag, 230.0, 312.0)).unwrap();
     s.pointer(ev(PointerKind::Drag, 250.0, 322.0)).unwrap();
     s.pointer(ev(PointerKind::Up, 250.0, 322.0)).unwrap();
-    let after = s.execute("shape.inspect", &json!({"id": boxed})).unwrap()["box"].clone();
+    let after = s.execute("shape.inspect", &json!({"id": boxed})).unwrap()["shape"]["frame"].clone();
     assert_eq!(after["x"].as_f64(), Some(150.0), "{after}");
     assert_eq!(after["y"].as_f64(), Some(320.0), "{after}");
     assert_eq!(editing(&s), None, "the box is selected as an object");
@@ -2042,7 +2042,7 @@ fn a_press_on_text_edits_and_elsewhere_takes_the_object() {
 fn enter_selects_all_and_typing_goes_on_at_the_last_caret() {
     let mut s = session();
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let a = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 300, 100], "text": "Back"})).unwrap()["id"].as_u64().unwrap();
+    let a = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 300, "height": 100}, "text": "Back"})).unwrap()["id"].as_u64().unwrap();
     s.execute("edit.select", &json!({"ids": [a]})).unwrap();
     s.type_text("H").unwrap();
     s.type_text("i").unwrap();
@@ -2064,7 +2064,7 @@ fn enter_selects_all_and_typing_goes_on_at_the_last_caret() {
     assert_eq!(s.doc().unwrap().selection.text.clone().unwrap().ordered(), ((0, 0), (0, 1)), "F2 as Enter");
     // A selected picture or line takes no typing: the keys stay the editor's.
     s.key("Escape", Mods::default()).unwrap();
-    let line = s.execute("shape.insert", &json!({"preset": "line", "rect": [100, 300, 200, 0]})).unwrap()["id"].as_u64().unwrap();
+    let line = s.execute("shape.insert", &json!({"preset": "line", "frame": {"x": 100, "y": 300, "width": 200, "height": 0}})).unwrap()["id"].as_u64().unwrap();
     s.execute("edit.select", &json!({"ids": [line]})).unwrap();
     assert!(s.doc().unwrap().typing_target().is_none());
     assert_eq!(s.type_text("q").unwrap()["handled"], false);
@@ -2076,7 +2076,7 @@ fn enter_selects_all_and_typing_goes_on_at_the_last_caret() {
 fn an_empty_text_box_left_goes_without_a_step() {
     let mut s = session();
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let kept = s.execute("shape.insert", &json!({"preset": "rect", "rect": [600, 100, 100, 100]})).unwrap()["id"].as_u64().unwrap();
+    let kept = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 600, "y": 100, "width": 100, "height": 100}})).unwrap()["id"].as_u64().unwrap();
     s.execute("edit.deselectAll", &json!({})).unwrap();
     let shapes = |s: &Session| s.doc().unwrap().shapes().len();
     let (n, steps) = (shapes(&s), undo_steps(&s));
@@ -2253,9 +2253,9 @@ fn composing_on_a_selected_shape_edits_its_text_and_with_nothing_to_type_into_sh
 fn context_slide() -> (Session, u64, u64, u64) {
     let mut s = session();
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let a = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 200, 100], "text": "A"})).unwrap()["id"].as_u64().unwrap();
-    let b = s.execute("shape.insert", &json!({"preset": "rect", "rect": [400, 100, 200, 100], "text": "B"})).unwrap()["id"].as_u64().unwrap();
-    let t = s.execute("table.insert", &json!({"rows": 2, "cols": 2, "rect": [100, 300, 200, 80]})).unwrap()["id"].as_u64().unwrap();
+    let a = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 200, "height": 100}, "text": "A"})).unwrap()["id"].as_u64().unwrap();
+    let b = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 400, "y": 100, "width": 200, "height": 100}, "text": "B"})).unwrap()["id"].as_u64().unwrap();
+    let t = s.execute("table.insert", &json!({"rows": 2, "cols": 2, "frame": {"x": 100, "y": 300, "width": 200, "height": 80}})).unwrap()["id"].as_u64().unwrap();
     s.execute("edit.deselectAll", &json!({})).unwrap();
     (s, a, b, t)
 }
@@ -2418,9 +2418,9 @@ fn gesture(s: &mut Session, mods: Mods, points: &[(f64, f64)]) {
 }
 
 fn box_of(s: &mut Session, id: u64) -> [f64; 5] {
-    let b = s.execute("shape.inspect", &json!({"id": id})).unwrap()["box"].clone();
+    let b = s.execute("shape.inspect", &json!({"id": id})).unwrap()["shape"]["frame"].clone();
     let f = |k: &str| b[k].as_f64().unwrap_or(0.0);
-    [f("x"), f("y"), f("w"), f("h"), f("rot")]
+    [f("x"), f("y"), f("width"), f("height"), f("rotation")]
 }
 
 /// Case regressions/issue-snap-not-sticky: on a
@@ -2729,8 +2729,8 @@ fn a_click_on_a_member_of_the_selected_group_selects_that_member() {
     s.prefs.snap_to_grid = false;
     s.prefs.smart_guides = false;
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let a = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 100, 50]})).unwrap()["id"].as_u64().unwrap();
-    let b = s.execute("shape.insert", &json!({"preset": "rect", "rect": [300, 200, 100, 50]})).unwrap()["id"].as_u64().unwrap();
+    let a = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 100, "height": 50}})).unwrap()["id"].as_u64().unwrap();
+    let b = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 300, "y": 200, "width": 100, "height": 50}})).unwrap()["id"].as_u64().unwrap();
     let g = s.execute("arrange.group", &json!({"ids": [a, b]})).unwrap()["id"].as_u64().unwrap();
     s.execute("edit.deselectAll", &json!({})).unwrap();
     let ev = |kind, x, y| PointerEvent { kind, x, y, mods: Mods::default(), tol: crate::tools::TOL_PX };
@@ -2753,8 +2753,8 @@ fn a_click_on_a_member_of_the_selected_group_selects_that_member() {
     // The member has its own handles: its corner resizes it, not the group.
     let steps = s.doc().unwrap().history.undo.len();
     drag(&mut s, (400.0, 250.0), (20.0, 10.0));
-    assert_eq!(on_slide(&s, b).w, 120.0, "the member's corner handle resizes the member");
-    assert_eq!(on_slide(&s, a).w, 100.0, "and nothing else");
+    assert_eq!(on_slide(&s, b).width, 120.0, "the member's corner handle resizes the member");
+    assert_eq!(on_slide(&s, a).width, 100.0, "and nothing else");
     s.execute("edit.undo", &json!({})).unwrap();
     assert_eq!(s.doc().unwrap().history.undo.len(), steps, "one undo step");
     // A drag moves the member alone; the group grows to hold it.
@@ -2763,7 +2763,7 @@ fn a_click_on_a_member_of_the_selected_group_selects_that_member() {
     assert_eq!((moved.x, moved.y), (340.0, 220.0), "the member moves");
     assert_eq!((on_slide(&s, a).x, on_slide(&s, a).y), (100.0, 100.0), "the other member stays");
     let gb = on_slide(&s, g);
-    assert_eq!((gb.x, gb.y, gb.w, gb.h), (100.0, 100.0, 340.0, 170.0), "the group holds both");
+    assert_eq!((gb.x, gb.y, gb.width, gb.height), (100.0, 100.0, 340.0, 170.0), "the group holds both");
     assert_eq!(selected(&s), vec![b], "the member stays selected");
     s.execute("edit.undo", &json!({})).unwrap();
     assert_eq!((on_slide(&s, b).x, on_slide(&s, b).y), (300.0, 200.0), "one undo puts it back");
@@ -2788,13 +2788,13 @@ fn a_member_of_a_scaled_group_moves_where_it_is_drawn() {
     s.prefs.snap_to_grid = false;
     s.prefs.smart_guides = false;
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let a = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 100, 50]})).unwrap()["id"].as_u64().unwrap();
-    let b = s.execute("shape.insert", &json!({"preset": "rect", "rect": [300, 200, 100, 50]})).unwrap()["id"].as_u64().unwrap();
+    let a = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 100, "height": 50}})).unwrap()["id"].as_u64().unwrap();
+    let b = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 300, "y": 200, "width": 100, "height": 50}})).unwrap()["id"].as_u64().unwrap();
     let g = s.execute("arrange.group", &json!({"ids": [a, b]})).unwrap()["id"].as_u64().unwrap();
     // Twice as large: a is drawn at (100, 100) 200 × 100, b at (500, 300) 200 × 100.
-    s.execute("shape.setBounds", &json!({"id": g, "x": 100, "y": 100, "w": 600, "h": 300})).unwrap();
+    s.execute("shape.setBounds", &json!({"id": g, "frame": {"x": 100, "y": 100, "width": 600, "height": 300}})).unwrap();
     let drawn = on_slide(&s, b);
-    assert_eq!((drawn.x, drawn.y, drawn.w, drawn.h), (500.0, 300.0, 200.0, 100.0));
+    assert_eq!((drawn.x, drawn.y, drawn.width, drawn.height), (500.0, 300.0, 200.0, 100.0));
     s.execute("edit.deselectAll", &json!({})).unwrap();
     let ev = |kind, x, y| PointerEvent { kind, x, y, mods: Mods::default(), tol: crate::tools::TOL_PX };
     for kind in [PointerKind::Down, PointerKind::Up, PointerKind::Down, PointerKind::Up] {
@@ -2807,14 +2807,14 @@ fn a_member_of_a_scaled_group_moves_where_it_is_drawn() {
     s.pointer(ev(PointerKind::Up, 620.0, 360.0)).unwrap();
     let moved = on_slide(&s, b);
     assert!((moved.x - 520.0).abs() < 1e-6 && (moved.y - 310.0).abs() < 1e-6, "moved as far as the pointer on the slide: {moved:?}");
-    assert!((moved.w - 200.0).abs() < 1e-6, "at its drawn size: {moved:?}");
+    assert!((moved.width - 200.0).abs() < 1e-6, "at its drawn size: {moved:?}");
     // Its own corner handle, where it is drawn.
     s.pointer(ev(PointerKind::Down, 720.0, 410.0)).unwrap();
     s.pointer(ev(PointerKind::Drag, 730.0, 420.0)).unwrap();
     s.pointer(ev(PointerKind::Drag, 740.0, 430.0)).unwrap();
     s.pointer(ev(PointerKind::Up, 740.0, 430.0)).unwrap();
     let sized = on_slide(&s, b);
-    assert!((sized.w - 220.0).abs() < 1e-6 && (sized.h - 120.0).abs() < 1e-6, "its corner follows the pointer: {sized:?}");
+    assert!((sized.width - 220.0).abs() < 1e-6 && (sized.height - 120.0).abs() < 1e-6, "its corner follows the pointer: {sized:?}");
     assert!((sized.x - 520.0).abs() < 1e-6, "the opposite corner stays: {sized:?}");
 }
 
@@ -2825,8 +2825,8 @@ fn a_member_of_a_scaled_group_moves_where_it_is_drawn() {
 fn a_double_click_on_a_members_words_edits_its_text() {
     let mut s = session();
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let a = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 300, 100], "text": "Hello"})).unwrap()["id"].as_u64().unwrap();
-    let b = s.execute("shape.insert", &json!({"preset": "rect", "rect": [500, 100, 100, 100]})).unwrap()["id"].as_u64().unwrap();
+    let a = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 300, "height": 100}, "text": "Hello"})).unwrap()["id"].as_u64().unwrap();
+    let b = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 500, "y": 100, "width": 100, "height": 100}})).unwrap()["id"].as_u64().unwrap();
     let g = s.execute("arrange.group", &json!({"ids": [a, b]})).unwrap()["id"].as_u64().unwrap();
     s.execute("edit.deselectAll", &json!({})).unwrap();
     let ev = |kind| PointerEvent { kind, x: 250.0, y: 150.0, mods: Mods::default(), tol: crate::tools::TOL_PX };
@@ -2858,8 +2858,8 @@ fn dragging_a_handle_of_several_selected_scales_them_all() {
     s.prefs.snap_to_grid = false;
     s.prefs.smart_guides = false;
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let a = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 100, 50]})).unwrap()["id"].as_u64().unwrap();
-    let b = s.execute("shape.insert", &json!({"preset": "rect", "rect": [400, 200, 60, 120]})).unwrap()["id"].as_u64().unwrap();
+    let a = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 100, "height": 50}})).unwrap()["id"].as_u64().unwrap();
+    let b = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 400, "y": 200, "width": 60, "height": 120}})).unwrap()["id"].as_u64().unwrap();
     s.execute("edit.select", &json!({"ids": [a, b]})).unwrap();
     let steps = s.doc().unwrap().history.undo.len();
     let gesture = |s: &mut Session, mods: Mods, from: (f64, f64), to: (f64, f64)| {
@@ -2872,24 +2872,24 @@ fn dragging_a_handle_of_several_selected_scales_them_all() {
     // a's SE corner by (50, 25): a grows 1.5 ×; b too, its top left staying.
     gesture(&mut s, Mods::default(), (200.0, 150.0), (250.0, 175.0));
     let (na, nb) = (on_slide(&s, a), on_slide(&s, b));
-    assert_eq!((na.x, na.y, na.w, na.h), (100.0, 100.0, 150.0, 75.0));
-    assert_eq!((nb.x, nb.y, nb.w, nb.h), (400.0, 200.0, 90.0, 180.0), "the other scales by the same ratio");
+    assert_eq!((na.x, na.y, na.width, na.height), (100.0, 100.0, 150.0, 75.0));
+    assert_eq!((nb.x, nb.y, nb.width, nb.height), (400.0, 200.0, 90.0, 180.0), "the other scales by the same ratio");
     assert_eq!(selected(&s), vec![a, b], "both stay selected");
     s.execute("edit.undo", &json!({})).unwrap();
     assert_eq!(s.doc().unwrap().history.undo.len(), steps, "one undo step");
     let nb = on_slide(&s, b);
-    assert_eq!((nb.x, nb.y, nb.w, nb.h), (400.0, 200.0, 60.0, 120.0), "undone for both");
+    assert_eq!((nb.x, nb.y, nb.width, nb.height), (400.0, 200.0, 60.0, 120.0), "undone for both");
     // The W edge by -50 (a 1.5 × wider): b keeps its right edge; Cmd keeps each centre.
     s.execute("edit.select", &json!({"ids": [a, b]})).unwrap();
     gesture(&mut s, Mods::default(), (100.0, 125.0), (50.0, 125.0));
     let nb = on_slide(&s, b);
-    assert_eq!((nb.x, nb.w, nb.h), (370.0, 90.0, 120.0), "an edge scales one way, about the other edge");
+    assert_eq!((nb.x, nb.width, nb.height), (370.0, 90.0, 120.0), "an edge scales one way, about the other edge");
     s.execute("edit.undo", &json!({})).unwrap();
     s.execute("edit.select", &json!({"ids": [a, b]})).unwrap();
     gesture(&mut s, Mods { cmd: true, ..Default::default() }, (200.0, 150.0), (250.0, 175.0));
     let nb = on_slide(&s, b);
-    assert!((nb.x + nb.w / 2.0 - 430.0).abs() < 1e-6 && (nb.y + nb.h / 2.0 - 260.0).abs() < 1e-6, "Cmd: about each centre ({nb:?})");
-    assert!((nb.w - 120.0).abs() < 1e-6 && (nb.h - 240.0).abs() < 1e-6, "twice the size, as a is ({nb:?})");
+    assert!((nb.x + nb.width / 2.0 - 430.0).abs() < 1e-6 && (nb.y + nb.height / 2.0 - 260.0).abs() < 1e-6, "Cmd: about each centre ({nb:?})");
+    assert!((nb.width - 120.0).abs() < 1e-6 && (nb.height - 240.0).abs() < 1e-6, "twice the size, as a is ({nb:?})");
 }
 
 /// A locked object's handles are grey and take no press.
@@ -2899,7 +2899,7 @@ fn a_locked_objects_handles_take_no_press() {
     s.prefs.snap_to_grid = false;
     s.prefs.smart_guides = false;
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let a = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 100, 50]})).unwrap()["id"].as_u64().unwrap();
+    let a = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 100, "height": 50}})).unwrap()["id"].as_u64().unwrap();
     s.execute("shape.lock", &json!({"ids": [a], "locked": true})).unwrap();
     s.execute("edit.select", &json!({"ids": [a]})).unwrap();
     assert_eq!(s.hit_test(kition_slide_geom::Point::new(200.0, 150.0), crate::tools::TOL_PX), None, "its corner handle is not hit");
@@ -2908,7 +2908,7 @@ fn a_locked_objects_handles_take_no_press() {
     s.pointer(ev(PointerKind::Drag, 230.0, 170.0)).unwrap();
     s.pointer(ev(PointerKind::Up, 230.0, 170.0)).unwrap();
     let x = on_slide(&s, a);
-    assert_eq!((x.w, x.h), (100.0, 50.0), "a drag from it changes nothing");
+    assert_eq!((x.width, x.height), (100.0, 50.0), "a drag from it changes nothing");
 }
 
 /// An Alt drag on a selected member leaves it and drags a copy of it, made in
@@ -2919,8 +2919,8 @@ fn an_alt_drag_on_a_member_copies_it_into_its_group() {
     s.prefs.snap_to_grid = false;
     s.prefs.smart_guides = false;
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let a = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 100, 50]})).unwrap()["id"].as_u64().unwrap();
-    let b = s.execute("shape.insert", &json!({"preset": "rect", "rect": [300, 200, 100, 50]})).unwrap()["id"].as_u64().unwrap();
+    let a = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 100, "height": 50}})).unwrap()["id"].as_u64().unwrap();
+    let b = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 300, "y": 200, "width": 100, "height": 50}})).unwrap()["id"].as_u64().unwrap();
     let g = s.execute("arrange.group", &json!({"ids": [a, b]})).unwrap()["id"].as_u64().unwrap();
     s.execute("edit.select", &json!({"ids": [a]})).unwrap();
     let steps = s.doc().unwrap().history.undo.len();
@@ -2980,7 +2980,7 @@ fn comment_threads_follow_the_common_commands() {
     assert_eq!(on_shape["anchor"]["ids"], json!([tool]));
     assert_eq!(on_shape["anchor"]["point"], json!({"x": 40.0, "y": 30.0}));
     assert_eq!(on_shape["anchor"]["label"], "Slide 2");
-    assert!(on_shape["anchor"]["box"]["width"].as_f64().unwrap() > 0.0);
+    assert!(on_shape["anchor"]["frame"]["width"].as_f64().unwrap() > 0.0);
     assert_eq!(
         on_shape["comments"][0],
         json!({"id": head, "author": "user:ann", "name": "Ann", "body": "On the shape", "created": on_shape["comments"][0]["created"]})

@@ -122,7 +122,7 @@ fn fill(doc: &mut SlideDocument, slide: usize, id: &Value) -> String {
 }
 
 fn rect(doc: &mut SlideDocument, x: i64, y: i64, words: &str) -> Value {
-    let id = run(doc, "shape.insert", json!({ "preset": "rect", "rect": [x, y, 120, 80] }))["id"].clone();
+    let id = run(doc, "shape.insert", json!({ "preset": "rect", "frame": {"x": x, "y": y, "width": 120, "height": 80} }))["id"].clone();
     run(doc, "text.set", json!({ "id": id, "text": words }));
     run(doc, "text.exit", json!({}));
     id
@@ -166,7 +166,7 @@ fn live_editing_two_writers_keep_their_edits_of_different_shapes() {
     for doc in &mut docs {
         assert!(fill(doc, 0, &first).contains("ff0000"), "the first writer's fill: {}", fill(doc, 0, &first));
         assert!(fill(doc, 0, &second).contains("0000ff"), "the second writer's fill: {}", fill(doc, 0, &second));
-        assert_eq!(shape(doc, 0, &second)["box"][0].as_f64(), Some(315.0), "the second writer's move");
+        assert_eq!(shape(doc, 0, &second)["frame"]["x"].as_f64(), Some(315.0), "the second writer's move");
     }
 }
 
@@ -293,7 +293,7 @@ fn live_editing_three_writers_late_join_soak_and_cold_reopen() {
                 run(doc, "shape.move", json!({ "ids": [id], "dx": (seed % 7) as i64 - 3, "dy": 1 }));
             }
             3 => {
-                run(doc, "shape.insert", json!({ "preset": "ellipse", "rect": [20 + (round % 9) * 40, 400, 30, 30] }));
+                run(doc, "shape.insert", json!({ "preset": "ellipse", "frame": {"x": 20 + (round % 9) * 40, "y": 400, "width": 30, "height": 30} }));
             }
             4 => {
                 run(doc, "slide.new", json!({ "layout": "blank" }));

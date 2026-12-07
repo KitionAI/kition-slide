@@ -42,9 +42,9 @@ fn deck() -> Vec<u8> {
         if n > 1 {
             doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
         }
-        let made = doc.execute("textBox.insert", json!({ "rect": [60, 60, 400, 80], "text": format!("Title {n}") })).unwrap();
+        let made = doc.execute("textBox.insert", json!({ "frame": {"x": 60, "y": 60, "width": 400, "height": 80}, "text": format!("Title {n}") })).unwrap();
         titles.push(made["id"].as_u64().unwrap());
-        doc.execute("textBox.insert", json!({ "rect": [60, 300, 400, 80], "text": format!("Body {n}") })).unwrap();
+        doc.execute("textBox.insert", json!({ "frame": {"x": 60, "y": 300, "width": 400, "height": 80}, "text": format!("Body {n}") })).unwrap();
     }
     doc.execute("image.insert", json!({ "name": "red.png", "data": RED })).unwrap();
     let mut file = kition_slide_engine::cmd::file::open_slide_file("Deck.pptx", &doc.save(Some("Deck.pptx")).unwrap()).unwrap();
@@ -165,8 +165,8 @@ fn text_edit(id: &str, before: &str, after: &str) -> Value {
     json!({
         "id": id,
         "type": "Shape",
-        "fields": ["body.paragraphs.0.text"],
-        "edits": [{ "field": "body.paragraphs.0.text", "before": before, "after": after }],
+        "fields": ["text.paragraphs.0.text"],
+        "edits": [{ "field": "text.paragraphs.0.text", "before": before, "after": after }],
     })
 }
 
@@ -621,7 +621,7 @@ async fn j_a_slide_duplicated_by_another_program_relocates_slide_numbers_and_is_
 #[tokio::test(flavor = "multi_thread")]
 async fn k_a_colleagues_cell_edit_is_one_edit_under_the_table_and_refuses_a_step_on_the_table() {
     let f = Fixture::new();
-    let table = json!({ "rows": 2, "cols": 2, "rect": [500, 60, 300, 120], "data": [["a", "b"], ["c", "d"]] });
+    let table = json!({ "rows": 2, "cols": 2, "frame": {"x": 500, "y": 60, "width": 300, "height": 120}, "data": [["a", "b"], ["c", "d"]] });
     f.ok("run", json!({ "target": { "slide": 4 }, "steps": [{ "command": "table.insert", "params": table }] })).await;
     let (fourth, basis) = f.inspect(4).await;
     let table = fourth["shapes"].as_array().unwrap().iter().find(|shape| shape["kind"] == "table").unwrap()["toolId"].as_str().unwrap().to_owned();
@@ -636,7 +636,7 @@ async fn k_a_colleagues_cell_edit_is_one_edit_under_the_table_and_refuses_a_step
     assert_eq!(ids(&others["changed"]), std::slice::from_ref(&table), "the table alone: {refused}");
     let told = told(others, &table);
     let field = told["fields"][0].as_str().unwrap_or_else(|| panic!("{refused}"));
-    let key = field.strip_prefix("table.cells.").and_then(|rest| rest.strip_suffix(".body.paragraphs.0.text"));
+    let key = field.strip_prefix("table.cells.").and_then(|rest| rest.strip_suffix(".text.paragraphs.0.text"));
     assert!(key.is_some_and(|key| key.split(':').count() == 2), "{field}");
     assert_eq!(told["fields"], json!([field]), "{refused}");
     assert_eq!(told["edits"], json!([{ "field": field, "before": "b", "after": "B!" }]), "{refused}");

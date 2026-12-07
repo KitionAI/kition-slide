@@ -9,8 +9,8 @@ fn slide_file() -> SlideFile {
     let mut p = SlideFile::default();
     let mut text = TextBody::plain("MOM");
     let props = &mut text.paragraphs[0].runs[0].props;
-    props.font = Some("Ubuntu".into());
-    props.size = Some(64.0);
+    props.font_family = Some("Ubuntu".into());
+    props.font_size = Some(64.0);
     props.fill = Some(Fill::solid(Color::from(Rgba::BLACK)));
     Arc::make_mut(&mut p.slides[0]).shapes =
         vec![Shape { id: ShapeId(42), xfrm: Some(Xfrm::new(40.0, 40.0, 400.0, 160.0)), text: Some(text), ..Default::default() }];
@@ -35,7 +35,7 @@ fn shadow() -> Shadow {
         sy: 1.0,
         kx: 0.0,
         ky: 0.0,
-        align: Some(kition_slide_model::style::RectAlign::Ctr),
+        align: Some(kition_slide_model::style::RectAlign::Center),
         rotate_with_shape: true,
     }
 }
@@ -113,7 +113,7 @@ fn coincident_same_color_shadow_does_not_strengthen_antialiased_edges() {
                 ..Default::default()
             }),
         ] {
-            props(&mut p).outline = outline;
+            props(&mut p).stroke = outline;
             assert_eq!(render(&p).pixels, before.pixels);
         }
     }
@@ -138,7 +138,7 @@ fn transparent_text_outline_does_not_enlarge_glow_or_shadow() {
             props(&mut p).effects.get_or_insert_default().shadow = Some(Shadow { blur: 4.0, ..shadow() });
         }
         let before = render(&p);
-        props(&mut p).outline = Some(kition_slide_model::style::Line {
+        props(&mut p).stroke = Some(kition_slide_model::style::Line {
             width: Some(20.0),
             fill: Some(Fill::solid(Color::from(Rgba::TRANSPARENT))),
             ..Default::default()

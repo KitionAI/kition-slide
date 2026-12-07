@@ -1,22 +1,56 @@
-//! A shape's members other than its frame, name, text and children as entries of its `look` map,
-//! one per member written only where it changed, so a draft and the document changing two different
-//! ones of one shape (its fill and its outline, a connector's end and its line) both keep theirs
-//! (`KitDrawing 1.0` DR14; data model 6.6, rule D4). What a shape is (its `kind`) is a register of
-//! its own; the values its kind comes with are entries of their own beside the others (a picture's
-//! `picture`, a group's `child`, a connector's `start` and `end`, an object's `xml`…). An ink
-//! layer's strokes are entries of their own, so strokes a draft and the document draw on one slide
-//! both stay.
+//! A shape's members other than its frame, name, text and children, each a field of its own on the
+//! `Shape` object (`geometry`, `fill`, `stroke`, `effects`…), written only where it changed, so a
+//! draft and the document changing two different ones of one shape (its fill and its outline, a
+//! connector's end and its line) both keep theirs (`KitDrawing 1.0` DR14; data model 6.6, rule D4).
+//! The field is named as the member is (read name = write name: `shape:….fill` is what
+//! `drawing.describe` calls `fill`). What a shape is (its `kind`) is a register of its own; the
+//! values its kind comes with are fields of their own beside the others (a picture's `picture`, a
+//! group's `child`, a connector's `start` and `end`, an object's `xml`…). An ink layer's strokes are
+//! entries of its `inkStrokes` map, so strokes a draft and the document draw on one slide both stay.
 
 use kition_kit::kdm::{ObjectId, Replica, Tx};
 use serde_json::{Map, Value};
 
 use crate::KdmResult;
 
-/// The prefix of an ink layer's stroke entries in its `look`.
-const STROKE: &str = "stroke:";
+/// The map holding an ink layer's strokes.
+const INK: &str = "inkStrokes";
 
-/// Writes `after`'s members into `object`'s `look`: those that differ from `before` (every one
-/// for a new shape). An ink layer's strokes are entries of their own (see [`write_strokes`]).
+/// A shape's member fields (every member of a shape but its id, identity, name, kind, frame, text,
+/// children, table and chart, and an ink layer's strokes), as the schema declares them.
+pub(crate) const MEMBERS: [&str; 28] = [
+    "geometry",
+    "ph",
+    "fill",
+    "stroke",
+    "effects",
+    "style",
+    "hidden",
+    "locked",
+    "textBox",
+    "descr",
+    "title",
+    "decorative",
+    "click",
+    "hover",
+    "tags",
+    "rawExt",
+    "diagram",
+    "prompts",
+    "picture",
+    "child",
+    "start",
+    "end",
+    "clip",
+    "xml",
+    "preview",
+    "previewAdjust",
+    "label",
+    "rels",
+];
+
+/// Writes `after`'s members into `object`'s member fields: those that differ from `before` (every
+/// one for a new shape). An ink layer's strokes are entries of their own (see [`write_strokes`]).
 pub(crate) fn write(tx: &mut Tx<'_>, object: &ObjectId, before: Option<&Value>, after: &Value) -> KdmResult<bool> {
     let before = before.map(|b| without_strokes(b).0);
     let (after, strokes) = without_strokes(after);
@@ -24,28 +58,30 @@ pub(crate) fn write(tx: &mut Tx<'_>, object: &ObjectId, before: Option<&Value>, 
     let (was, now) = (before.as_ref().and_then(Value::as_object), after.as_object());
     for (k, v) in now.into_iter().flatten() {
         if was.and_then(|w| w.get(k)) != Some(v) {
-            tx.map_set(object, "look", k, v.clone())?;
+            tx.set(object, k, v.clone())?;
             wrote = true;
         }
     }
     for k in was.into_iter().flatten().map(|(k, _)| k).filter(|k| now.is_none_or(|n| !n.contains_key(*k))) {
-        tx.map_delete(object, "look", k)?;
+        tx.set(object, k, Value::Null)?;
         wrote = true;
     }
     Ok(wrote)
 }
 
-/// `object`'s members: its `look` entries.
+/// `object`'s members: its member fields that are set, and an ink layer's `strokes`.
 pub(crate) fn of(replica: &Replica, object: &ObjectId) -> KdmResult<Value> {
     let mut v: Map<String, Value> = Map::new();
-    let mut strokes: Vec<(f64, String, Value)> = Vec::new();
-    for (k, x) in replica.map_entries(object, "look").unwrap_or_default() {
-        if k.starts_with(STROKE) {
-            let n = x.get("n").and_then(Value::as_f64).unwrap_or(0.0);
-            strokes.push((n, k, x.get("stroke").cloned().unwrap_or(Value::Null)));
-        } else {
-            v.insert(k, x);
+    for name in MEMBERS {
+        let x = replica.get(object, name)?;
+        if !x.is_null() {
+            v.insert(name.into(), x);
         }
+    }
+    let mut strokes: Vec<(f64, String, Value)> = Vec::new();
+    for (k, x) in replica.map_entries(object, INK).unwrap_or_default() {
+        let n = x.get("n").and_then(Value::as_f64).unwrap_or(0.0);
+        strokes.push((n, k, x.get("stroke").cloned().unwrap_or(Value::Null)));
     }
     // An ink layer's strokes, in the order they were drawn (ties: by key).
     if !strokes.is_empty() {
@@ -55,6 +91,16 @@ pub(crate) fn of(replica: &Replica, object: &ObjectId) -> KdmResult<Value> {
     Ok(Value::Object(v))
 }
 
+/// Whether `object` has none of a shape's members set (a shape made by an object-model `create`).
+pub(crate) fn is_bare(tx: &Tx<'_>, object: &ObjectId) -> KdmResult<bool> {
+    for name in MEMBERS {
+        if !tx.get(object, name)?.is_null() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// `v` (a shape's members) without an ink layer's strokes, and those strokes.
 fn without_strokes(v: &Value) -> (Value, Option<Vec<Value>>) {
     let mut v = v.clone();
@@ -62,13 +108,13 @@ fn without_strokes(v: &Value) -> (Value, Option<Vec<Value>>) {
     (v, strokes)
 }
 
-/// Makes `object`'s stroke entries hold `strokes` (none for a shape that is not an ink layer):
-/// each stroke one entry keyed by its content, so a draft and the document drawing on one slide
-/// both keep their strokes, and an erased stroke's entry is deleted. An entry's `n` orders the strokes;
-/// it is given once, past every entry there, and never rewritten (renumbering would bring an
-/// erased stroke back when one person erased it while another renumbered it).
+/// Makes `object`'s ink entries hold `strokes` (none for a shape that is not an ink layer): each
+/// stroke one entry keyed by its content, so a draft and the document drawing on one slide both
+/// keep their strokes, and an erased stroke's entry is deleted. An entry's `n` orders the strokes;
+/// it is given once, past every entry there, and never rewritten (renumbering would bring an erased
+/// stroke back when one person erased it while another renumbered it).
 fn write_strokes(tx: &mut Tx<'_>, object: &ObjectId, strokes: &[Value]) -> KdmResult<bool> {
-    let have: Map<String, Value> = tx.map_entries(object, "look").unwrap_or_default().into_iter().filter(|(k, _)| k.starts_with(STROKE)).collect();
+    let have: Map<String, Value> = tx.map_entries(object, INK).unwrap_or_default().into_iter().collect();
     let mut next = have.values().filter_map(|x| x.get("n").and_then(Value::as_f64)).fold(0.0, f64::max) + 1.0;
     let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     let mut keep = std::collections::HashSet::new();
@@ -76,25 +122,20 @@ fn write_strokes(tx: &mut Tx<'_>, object: &ObjectId, strokes: &[Value]) -> KdmRe
     for stroke in strokes {
         let hash = kition_kit::session::sha256_hex(stroke.to_string().as_bytes());
         let copy = seen.entry(hash.clone()).or_default();
-        let key = format!("{STROKE}{}:{copy}", &hash[..16]);
+        let key = format!("{}:{copy}", &hash[..16]);
         *copy += 1;
         if !have.contains_key(&key) {
-            tx.map_set(object, "look", &key, serde_json::json!({ "n": next, "stroke": stroke }))?;
+            tx.map_set(object, INK, &key, serde_json::json!({ "n": next, "stroke": stroke }))?;
             next += 1.0;
             wrote = true;
         }
         keep.insert(key);
     }
     for key in have.keys().filter(|k| !keep.contains(*k)) {
-        tx.map_delete(object, "look", key)?;
+        tx.map_delete(object, INK, key)?;
         wrote = true;
     }
     Ok(wrote)
-}
-
-/// One member of `object` in a transaction: its `look` entry.
-pub(crate) fn member(tx: &Tx<'_>, object: &ObjectId, key: &str) -> KdmResult<Value> {
-    tx.map_get(object, "look", key)
 }
 
 /// A smart graphic's `diagram.fingerprint` in `shape` (its members), a 64-bit digest, as stored:

@@ -92,7 +92,7 @@ const pretend = (e, platform) =>
 
 const list = [
   ['click-shape-text', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [200, 150, 560, 150], text: 'Hello world' }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 200, y: 150, width: 560, height: 150 }, text: 'Hello world' }])
     const word = await e.toScreen(480, 225)
     const corner = await e.toScreen(215, 165)
     assert.equal(await cursorAt(e, word.x, word.y), 'text', 'an unselected shape’s words: the text cursor')
@@ -111,7 +111,7 @@ const list = [
     assert.equal(await textOf(e, id), 'Hello world')
   }],
   ['drag-on-text-selects', async (e) => {
-    const [id] = await fresh(e, [{ textBox: true, rect: [200, 300, 560, 40], text: 'Drag across these words' }])
+    const [id] = await fresh(e, [{ textBox: true, frame: { x: 200, y: 300, width: 560, height: 40 }, text: 'Drag across these words' }])
     const before = await boxOf(e, id)
     await drag(e, await e.toScreen(212, 314), await e.toScreen(330, 314))
     assert((await e.state()).editing, 'a drag on the words of an unselected text box edits it')
@@ -120,7 +120,7 @@ const list = [
     assert.deepEqual(await boxOf(e, id), before, 'the box did not move')
   }],
   ['drag-frame-while-editing', async (e) => {
-    const [id] = await fresh(e, [{ textBox: true, rect: [200, 300, 560, 40], text: 'Move me by my frame' }])
+    const [id] = await fresh(e, [{ textBox: true, frame: { x: 200, y: 300, width: 560, height: 40 }, text: 'Move me by my frame' }])
     await e.click(230, 314)
     assert((await e.state()).editing, 'editing the box')
     const before = await boxOf(e, id)
@@ -136,7 +136,7 @@ const list = [
     assert.deepEqual(await boxOf(e, id), before, 'one undo step')
   }],
   ['enter-selects-all', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [200, 150, 560, 150], text: 'Replace me' }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 200, y: 150, width: 560, height: 150 }, text: 'Replace me' }])
     await e.click(215, 165)
     await e.until(async () => (await e.state()).selected === 1)
     await press(e, 'Enter')
@@ -151,7 +151,7 @@ const list = [
     await press(e, 'Escape')
   }],
   ['typing-at-last-caret', async (e) => {
-    const [id] = await fresh(e, [{ preset: 'rect', rect: [200, 150, 560, 150], text: 'Hello world' }])
+    const [id] = await fresh(e, [{ preset: 'rect', frame: { x: 200, y: 150, width: 560, height: 150 }, text: 'Hello world' }])
     // A click in the middle of the first word, Escape, then typing: the letter goes where the caret was.
     await e.click(452, 225)
     assert((await e.state()).editing)
@@ -165,7 +165,7 @@ const list = [
     assert(at >= 1 && at <= 4, `typed inside the word clicked (${text})`)
     await press(e, 'Escape')
     // A shape never edited: at the end of its text.
-    const [other] = await fresh(e, [{ preset: 'rect', rect: [200, 150, 560, 150], text: 'Back' }])
+    const [other] = await fresh(e, [{ preset: 'rect', frame: { x: 200, y: 150, width: 560, height: 150 }, text: 'Back' }])
     await e.click(215, 165)
     await e.until(async () => (await e.state()).selected === 1)
     await e.page.keyboard.type('Hi')
@@ -174,7 +174,7 @@ const list = [
     await press(e, 'Escape')
   }],
   ['cmd-arrows', async (e) => {
-    const [id] = await fresh(e, [{ textBox: true, rect: [200, 300, 560, 40], text: 'one two three' }])
+    const [id] = await fresh(e, [{ textBox: true, frame: { x: 200, y: 300, width: 560, height: 40 }, text: 'one two three' }])
     await e.click(330, 314)
     assert((await e.state()).editing)
     // Windows' and Linux's keys: Ctrl+Left by word, Ctrl+Home and Ctrl+End to the text's ends,
@@ -264,7 +264,7 @@ const list = [
     assert.equal((await shapesOn(e)).length, 1, 'a box typed in stays')
   }],
   ['caret-blinks', async (e) => {
-    await fresh(e, [{ textBox: true, rect: [200, 300, 560, 40], text: 'Blinking' }])
+    await fresh(e, [{ textBox: true, frame: { x: 200, y: 300, width: 560, height: 40 }, text: 'Blinking' }])
     await e.click(230, 314)
     assert((await e.state()).editing)
     await e.page.mouse.move(5, 5)

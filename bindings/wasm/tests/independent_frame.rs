@@ -10,7 +10,7 @@ fn absolute_drawing_frame_survives_numeric_tool_and_scoped_addresses_and_save() 
     for name in ["Frame.pptx", "Frame.kslide"] {
         for spelling in ["numeric", "tool", "scoped"] {
             let mut doc = SlideDocument::create(name, 960, 540).unwrap();
-            let inserted = doc.execute("shape.insert", json!({"preset": "rect", "rect": [10, 20, 30, 40]})).unwrap();
+            let inserted = doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 10, "y": 20, "width": 30, "height": 40}})).unwrap();
             let slide = doc.execute("slide.inspect", json!({"index": 0})).unwrap();
             let shape = slide["shapes"].as_array().unwrap().iter().find(|shape| shape["id"] == inserted["id"]).unwrap();
             let id = shape["toolId"].clone();

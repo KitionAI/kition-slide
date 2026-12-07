@@ -269,20 +269,20 @@ fn animation(tx: &mut Tx<'_>, animation: &ObjectId) -> KdmResult<bool> {
     Ok(false)
 }
 
-/// Clears connector ends at deleted shapes, and a shape's table, media and body refs to deleted
+/// Clears connector ends at deleted shapes, and a shape's table, media and text refs to deleted
 /// objects.
 fn shape(tx: &mut Tx<'_>, shape: &ObjectId) -> KdmResult<bool> {
     let mut wrote = false;
     if tx.get(shape, "kind")?.as_str() == Some("connector") {
         for side in ["start", "end"] {
-            let end = crate::look::member(tx, shape, side)?;
+            let end = tx.get(shape, side)?;
             if gone(tx, end.get("shape")) {
-                tx.map_delete(shape, "look", side)?;
+                tx.set(shape, side, Value::Null)?;
                 wrote = true;
             }
         }
     }
-    for field in ["table", "media", "body"] {
+    for field in ["table", "media", "text"] {
         let value = tx.get(shape, field)?;
         if gone(tx, Some(&value)) {
             tx.set(shape, field, Value::Null)?;

@@ -18,7 +18,7 @@ fn sample(text: &str, latin_break: Option<bool>, width: f64) -> (TextLayout, Par
     para.props.margin_left = Some(0.0);
     para.props.indent = Some(0.0);
     para.props.latin_line_break = latin_break;
-    para.runs[0].props = RunProps { font: Some("Inter".into()), size: Some(24.0), ..Default::default() };
+    para.runs[0].props = RunProps { font_family: Some("Inter".into()), font_size: Some(24.0), ..Default::default() };
     shape.text = Some(body);
     slide.shapes = vec![shape.clone()];
     pres.slides = vec![Arc::new(slide)];

@@ -39,7 +39,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_selection,
             move_by
         ),
-        cmd!("shape.resize", "Size", ["Shape Format", "Size"], None, "{w?, h?: pt, lockAspect?: bool, ids?}", has_selection, resize),
+        cmd!("shape.resize", "Size", ["Shape Format", "Size"], None, "{width?: pt, height?: pt, lockAspect?: bool, ids?}", has_selection, resize),
         // The name agents reach for next to shape.insert and shape.resize (agents asked for it in
         // generation runs); edit.delete with the shapes named, never the selection.
         cmd!(
@@ -51,8 +51,16 @@ pub fn specs() -> Vec<CommandSpec> {
             has_slide,
             delete_shapes
         ),
-        cmd!("shape.setBounds", "Position and Size", [], None, "{x, y, w, h, ids?}", has_selection, set_bounds),
-        cmd!("shape.rotate", "Rotation", ["Shape Format", "Arrange", "Rotate"], None, "{deg?: absolute, by?: relative, ids?}", has_selection, rotate),
+        cmd!(
+            "shape.setBounds",
+            "Position and Size",
+            [],
+            None,
+            "{frame: {x?: pt, y?: pt, width?: pt, height?: pt, rotation?: deg, flipH?: bool, flipV?: bool} (the members given), ids?}",
+            has_selection,
+            set_bounds
+        ),
+        cmd!("shape.rotate", "Rotation", ["Shape Format", "Arrange", "Rotate"], None, "{rotation?: deg (absolute, clockwise), by?: deg (relative), ids?}", has_selection, rotate),
         cmd!("shape.flip", "Flip", ["Shape Format", "Arrange", "Rotate"], None, "{axis: horizontal|vertical, ids?}", has_selection, flip),
         cmd!("shape.adjust", "Adjust Shape", [], None, "{index, value (file units), ids?}", has_selection, adjust),
         cmd!("shape.change", "Change Shape", ["Shape Format", "Insert Shapes", "Edit Shape"], None, "{preset, ids?}", has_selection, change),
@@ -61,7 +69,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shape Fill",
             ["Shape Format", "Shape Styles"],
             None,
-            "{color? | none?: true | gradient?: {stops: [[pos, color]], angle?, kind?: linear|radial} | picture?: base64 | pattern?: {preset, fg, bg} | transparency?: 0..1 | reset?: true, ids?}",
+            "{color? | none?: true | gradient?: {stops: [[pos, color]], angle?, kind?: linear|radial} | picture?: base64 | pattern?: {preset, fg, bg} | opacity?: 0..1 (1 = opaque) | reset?: true, ids?}",
             has_selection,
             fill
         ),
@@ -70,7 +78,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shape Outline",
             ["Shape Format", "Shape Styles"],
             None,
-            "{color?, none?, width?: pt, dash?: solid|dot|dash|lgDash|dashDot|sysDot|sysDash, cap?, join?, head?: none|triangle|stealth|diamond|oval|arrow, tail?, reset?, ids?}",
+            "{color?, none?, width?: pt, dash?: solid|dot|dash|longDash|dashDot|longDashDot|longDashDotDot|shortDash|shortDot|shortDashDot|shortDashDotDot, cap?, join?, head?: none|triangle|stealth|diamond|oval|arrow, tail?, reset?, ids?}",
             has_selection,
             line
         ),
@@ -94,7 +102,7 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         cmd!("shape.rename", "Rename", ["Selection Pane"], None, "{name, id?}", has_selection, rename),
         cmd!("shape.altText", "Alt Text", ["Shape Format", "Accessibility"], None, "{text, decorative?: bool, ids?}", has_selection, alt_text),
-        cmd!("shape.visible", "Show/Hide", ["Selection Pane"], None, "{visible?: bool, ids?}", has_selection, visible),
+        cmd!("shape.visible", "Show/Hide", ["Selection Pane"], None, "{hidden?: bool (left out: toggles), ids?}", has_selection, visible),
         cmd!("shape.lock", "Lock", [], None, "{locked?: bool, ids?}", has_selection, lock),
         cmd!("shape.setDefault", "Set as Default Shape", [], None, "{}", has_selection, set_default),
         cmd!("image.crop", "Crop", ["Picture Format", "Size"], None, "{left?, top?, right?, bottom?: fraction 0..1, ids?}", has_selection, crop),
@@ -103,7 +111,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Corrections",
             ["Picture Format", "Adjust"],
             None,
-            "{brightness?: -1..1, contrast?: -1..1, saturation?: 0..4, grayscale?: bool, transparency?: 0..1, reset?: bool, ids?}",
+            "{brightness?: -1..1, contrast?: -1..1, saturation?: 0..4, grayscale?: bool, opacity?: 0..1 (1 = opaque), reset?: bool, ids?}",
             has_selection,
             picture_adjust
         ),
@@ -259,30 +267,30 @@ fn move_to_slide(s: &mut Session, p: &Value, to: &Value) -> Result<Value> {
 }
 
 fn resize(s: &mut Session, p: &Value) -> Result<Value> {
-    let (w, h) = (f64_param(p, "w").map(|v| v.max(0.0)), f64_param(p, "h").map(|v| v.max(0.0)));
+    let (w, h) = (f64_param(p, "width").map(|v| v.max(0.0)), f64_param(p, "height").map(|v| v.max(0.0)));
     let lock = bool_or(p, "lockAspect", false);
     edit_shapes(s, p, "shape.resize", |sh| {
         if let Some(x) = sh.xfrm.as_mut() {
-            let ar = if x.h > 0.0 { x.w / x.h } else { 1.0 };
-            let (cx, cy) = (x.x + x.w / 2.0, x.y + x.h / 2.0);
+            let ar = if x.height > 0.0 { x.width / x.height } else { 1.0 };
+            let (cx, cy) = (x.x + x.width / 2.0, x.y + x.height / 2.0);
             match (w, h, lock) {
                 (Some(w), _, true) => {
-                    x.w = w;
-                    x.h = if ar > 0.0 { w / ar } else { x.h };
+                    x.width = w;
+                    x.height = if ar > 0.0 { w / ar } else { x.height };
                 }
                 (None, Some(h), true) => {
-                    x.h = h;
-                    x.w = h * ar;
+                    x.height = h;
+                    x.width = h * ar;
                 }
                 _ => {
-                    x.w = w.unwrap_or(x.w);
-                    x.h = h.unwrap_or(x.h);
+                    x.width = w.unwrap_or(x.width);
+                    x.height = h.unwrap_or(x.height);
                 }
             }
             // Rotated shapes resize about their centre; others keep the top-left.
-            if x.rot != 0.0 {
-                x.x = cx - x.w / 2.0;
-                x.y = cy - x.h / 2.0;
+            if x.rotation != 0.0 {
+                x.x = cx - x.width / 2.0;
+                x.y = cy - x.height / 2.0;
             }
         }
         Ok(())
@@ -290,23 +298,33 @@ fn resize(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn set_bounds(s: &mut Session, p: &Value) -> Result<Value> {
-    edit_shapes(s, p, "shape.setBounds", |sh| {
+    const CMD: &str = "shape.setBounds";
+    let frame = p.get("frame").and_then(Value::as_object).ok_or_else(|| bad(CMD, "give `frame`: {x?, y?, width?, height?, rotation?, flipH?, flipV?} in points"))?;
+    if let Some(k) = frame.keys().find(|k| !matches!(k.as_str(), "x" | "y" | "width" | "height" | "rotation" | "flipH" | "flipV")) {
+        return Err(bad(CMD, format!("`frame.{k}` is not a member of a frame (x, y, width, height, rotation, flipH, flipV)")));
+    }
+    let num = |k: &str| frame.get(k).and_then(Value::as_f64).filter(|v| v.is_finite());
+    let flag = |k: &str| frame.get(k).and_then(Value::as_bool);
+    edit_shapes(s, p, CMD, |sh| {
         if let Some(x) = sh.xfrm.as_mut() {
-            x.x = f64_param(p, "x").unwrap_or(x.x);
-            x.y = f64_param(p, "y").unwrap_or(x.y);
-            x.w = f64_param(p, "w").unwrap_or(x.w).max(0.0);
-            x.h = f64_param(p, "h").unwrap_or(x.h).max(0.0);
+            x.x = num("x").unwrap_or(x.x);
+            x.y = num("y").unwrap_or(x.y);
+            x.width = num("width").unwrap_or(x.width).max(0.0);
+            x.height = num("height").unwrap_or(x.height).max(0.0);
+            x.rotation = num("rotation").map_or(x.rotation, |r| r.rem_euclid(360.0));
+            x.flip_h = flag("flipH").unwrap_or(x.flip_h);
+            x.flip_v = flag("flipV").unwrap_or(x.flip_v);
         }
         Ok(())
     })
 }
 
 fn rotate(s: &mut Session, p: &Value) -> Result<Value> {
-    let (abs, by) = (f64_param(p, "deg"), f64_param(p, "by"));
+    let (abs, by) = (f64_param(p, "rotation"), f64_param(p, "by"));
     edit_shapes(s, p, "shape.rotate", |sh| {
         if let Some(x) = sh.xfrm.as_mut() {
-            let r = abs.unwrap_or(x.rot) + by.unwrap_or(0.0);
-            x.rot = ((r % 360.0) + 360.0) % 360.0;
+            let r = abs.unwrap_or(x.rotation) + by.unwrap_or(0.0);
+            x.rotation = ((r % 360.0) + 360.0) % 360.0;
         }
         Ok(())
     })
@@ -395,7 +413,7 @@ fn fill(s: &mut Session, p: &Value) -> Result<Value> {
         Some(Some(Fill::Pattern(PatternFill {
             preset: pt.get("preset").and_then(Value::as_str).unwrap_or("pct50").to_string(),
             fg: pt.get("fg").and_then(color_value).unwrap_or(Color::theme(SchemeSlot::Accent1)),
-            bg: pt.get("bg").and_then(color_value).unwrap_or(Color::theme(SchemeSlot::Bg1)),
+            bg: pt.get("bg").and_then(color_value).unwrap_or(Color::theme(SchemeSlot::Background1)),
         })))
     } else if p.get("picture").is_some() {
         let picture = with_param(p, "data", p.get("picture").cloned().unwrap_or_default());
@@ -410,9 +428,9 @@ fn fill(s: &mut Session, p: &Value) -> Result<Value> {
     } else {
         None
     };
-    let transparency = f64_param(p, "transparency");
-    if new_fill.is_none() && transparency.is_none() {
-        return Err(bad("shape.fill", "give `color`, `none`, `gradient`, `pattern`, `picture`, `transparency` or `reset`"));
+    let opacity = f64_param(p, "opacity");
+    if new_fill.is_none() && opacity.is_none() {
+        return Err(bad("shape.fill", "give `color`, `none`, `gradient`, `pattern`, `picture`, `opacity` or `reset`"));
     }
     // Transparency on an inherited (style) fill needs the effective colour.
     let st = s.doc()?;
@@ -450,12 +468,12 @@ fn fill(s: &mut Session, p: &Value) -> Result<Value> {
             if let Some(f) = &new_fill {
                 sh.fill.clone_from(f);
             }
-            if let Some(t) = transparency {
+            if let Some(o) = opacity {
                 let base = sh.fill.clone().or_else(|| ctx_fill.iter().find(|(i, _)| *i == sh.id).and_then(|(_, f)| f.clone()));
                 if let Some(Fill::Solid(mut color)) = base {
                     color.alpha = None;
-                    if t > 0.0 {
-                        color = color.with_alpha(1.0 - t.clamp(0.0, 1.0));
+                    if o < 1.0 {
+                        color = color.with_alpha(o.clamp(0.0, 1.0));
                     }
                     sh.fill = Some(Fill::Solid(color));
                 }
@@ -507,7 +525,7 @@ fn line(s: &mut Session, p: &Value) -> Result<Value> {
             if width.is_some() {
                 l.width = width;
                 if l.fill.is_none() || matches!(l.fill, Some(Fill::None)) && !none {
-                    l.fill = Some(Fill::solid(Color::theme(SchemeSlot::Tx1)));
+                    l.fill = Some(Fill::solid(Color::theme(SchemeSlot::Text1)));
                 }
             }
             if dash.is_some() {
@@ -538,7 +556,7 @@ fn shadow_preset(v: &Value) -> Option<Option<(Shadow, bool)>> {
         blur: 4.0,
         distance: 3.0,
         angle: 45.0,
-        align: Some(kition_slide_model::style::RectAlign::Tl),
+        align: Some(kition_slide_model::style::RectAlign::TopLeft),
         rotate_with_shape: false,
         ..Shadow::new(black(0.4))
     };
@@ -547,7 +565,7 @@ fn shadow_preset(v: &Value) -> Option<Option<(Shadow, bool)>> {
             "none" => None,
             "inner" => Some((base, true)),
             "perspective" => Some((
-                Shadow { sy: 0.23, kx: -20.0, angle: 90.0, distance: 0.0, blur: 6.0, align: Some(kition_slide_model::style::RectAlign::Bl), ..base },
+                Shadow { sy: 0.23, kx: -20.0, angle: 90.0, distance: 0.0, blur: 6.0, align: Some(kition_slide_model::style::RectAlign::BottomLeft), ..base },
                 false,
             )),
             "bottom" => Some((Shadow { angle: 90.0, ..base }, false)),
@@ -632,7 +650,7 @@ fn effects(s: &mut Session, p: &Value) -> Result<Value> {
 /// Theme quick styles: 7 rows (outline only, solid fill variants, intense…) × 6 accents.
 pub fn quick_style_for(index: usize) -> (ShapeStyle, Option<Fill>, Option<Line>) {
     let slots = [
-        SchemeSlot::Dk1,
+        SchemeSlot::Dark1,
         SchemeSlot::Accent1,
         SchemeSlot::Accent2,
         SchemeSlot::Accent3,
@@ -647,9 +665,9 @@ pub fn quick_style_for(index: usize) -> (ShapeStyle, Option<Fill>, Option<Line>)
     match row {
         0 => {
             // Colored outline, light fill.
-            st.fill_ref = kition_slide_model::style::StyleRef { idx: 1, color: Color::theme(SchemeSlot::Lt1) };
+            st.fill_ref = kition_slide_model::style::StyleRef { idx: 1, color: Color::theme(SchemeSlot::Light1) };
             st.line_ref = kition_slide_model::style::StyleRef { idx: 2, color: c };
-            st.font_ref.color = Some(Color::theme(SchemeSlot::Dk1));
+            st.font_ref.color = Some(Color::theme(SchemeSlot::Dark1));
             (st, None, None)
         }
         1 => (st, None, None),
@@ -673,7 +691,7 @@ pub fn quick_style_for(index: usize) -> (ShapeStyle, Option<Fill>, Option<Line>)
         }
         _ => {
             st.fill_ref = kition_slide_model::style::StyleRef { idx: 1, color: c.clone().with(kition_slide_color::transform("lumMod", 0.75)) };
-            st.line_ref = kition_slide_model::style::StyleRef { idx: 1, color: Color::theme(SchemeSlot::Lt1) };
+            st.line_ref = kition_slide_model::style::StyleRef { idx: 1, color: Color::theme(SchemeSlot::Light1) };
             (st, None, None)
         }
     }
@@ -717,9 +735,9 @@ fn alt_text(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn visible(s: &mut Session, p: &Value) -> Result<Value> {
-    let v = bool_param(p, "visible");
+    let v = bool_param(p, "hidden");
     edit_shapes(s, p, "shape.visible", |sh| {
-        sh.hidden = !v.unwrap_or(sh.hidden);
+        sh.hidden = v.unwrap_or(!sh.hidden);
         Ok(())
     })
 }
@@ -780,8 +798,8 @@ fn picture_adjust(s: &mut Session, p: &Value) -> Result<Value> {
             if let Some(v) = bool_param(p, "grayscale") {
                 a.grayscale = v;
             }
-            if let Some(v) = f64_param(p, "transparency") {
-                fill.adjust.alpha = (1.0 - v).clamp(0.0, 1.0);
+            if let Some(v) = f64_param(p, "opacity") {
+                fill.adjust.opacity = v.clamp(0.0, 1.0);
             }
         }
         Ok(())
@@ -902,7 +920,7 @@ fn connect(s: &mut Session, p: &Value) -> Result<Value> {
         Some(id) => id,
         None => {
             let preset = str_param(p, "preset").unwrap_or("straightConnector1");
-            let r = s.execute("shape.insert", &json!({"preset": preset, "rect": [p0.x, p0.y, 1.0, 1.0]}))?;
+            let r = s.execute("shape.insert", &json!({"preset": preset, "frame": {"x": p0.x, "y": p0.y, "width": 1.0, "height": 1.0}}))?;
             kition_slide_model::ShapeId(r.get("id").and_then(Value::as_u64).ok_or_else(|| bad("shape.connect", "insert failed"))? as u32)
         }
     };
@@ -981,7 +999,7 @@ fn freeform(s: &mut Session, p: &Value) -> Result<Value> {
     let local: Vec<kition_slide_geom::Point> = pts.iter().map(|q| kition_slide_geom::Point::new(q.x - bb.x0, q.y - bb.y0)).collect();
     let d = freeform_path(&local, closed, smooth, 2);
     // Closed shapes take the default shape style, open paths the line style.
-    let r = s.execute("shape.insert", &json!({"preset": if closed { "rect" } else { "line" }, "rect": [bb.x0, bb.y0, w, h]}))?;
+    let r = s.execute("shape.insert", &json!({"preset": if closed { "rect" } else { "line" }, "frame": {"x": bb.x0, "y": bb.y0, "width": w, "height": h}}))?;
     let id = kition_slide_model::ShapeId(r.get("id").and_then(Value::as_u64).ok_or_else(|| bad("shape.freeform", "insert failed"))? as u32);
     s.edit(|doc, sel| {
         let list = crate::shapes_mut(doc, sel).ok_or_else(|| bad("shape.freeform", "no slide"))?;
