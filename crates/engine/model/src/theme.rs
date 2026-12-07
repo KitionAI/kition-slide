@@ -173,7 +173,13 @@ pub fn builtin_themes() -> Vec<Theme> {
 /// (`bg1`→`lt1`, `tx1`→`dk1`).
 pub fn builtin_color_map(name: &str) -> ColorMap {
     if name.eq_ignore_ascii_case("Nocturne") || name.eq_ignore_ascii_case("Soundings") {
-        ColorMap { background1: SchemeSlot::Dark1, text1: SchemeSlot::Light1, background2: SchemeSlot::Dark2, text2: SchemeSlot::Light2, ..ColorMap::default() }
+        ColorMap {
+            background1: SchemeSlot::Dark1,
+            text1: SchemeSlot::Light1,
+            background2: SchemeSlot::Dark2,
+            text2: SchemeSlot::Light2,
+            ..ColorMap::default()
+        }
     } else {
         ColorMap::default()
     }

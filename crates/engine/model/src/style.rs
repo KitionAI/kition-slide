@@ -4,9 +4,9 @@
 //! DrawingML names its .pptx reader and writer map their words to.
 
 pub use kition_office_core::stored::{
-    CENTRE, Compound, Crop, CustomPath, Dash, DashPreset, Effects, Fill, FontCollection, FontRef, Geom, Glow, Gradient,
-    GradientPath, GradientStop, KeptRel, Line, LineCap, LineEnd, LineEndKind, LineEndSize, LineJoin, NO_CROP, PathShade, PatternFill, PenAlign,
-    PictureAdjust, PictureFill, PictureMode, RectAlign, Reflection, Shadow, ShapeStyle, StyleRef, TileFlip,
+    CENTRE, Compound, Crop, CustomPath, Dash, DashPreset, Effects, Fill, FontCollection, FontRef, Geom, Glow, Gradient, GradientPath, GradientStop,
+    KeptRel, Line, LineCap, LineEnd, LineEndKind, LineEndSize, LineJoin, NO_CROP, PathShade, PatternFill, PenAlign, PictureAdjust, PictureFill,
+    PictureMode, RectAlign, Reflection, Shadow, ShapeStyle, StyleRef, TileFlip,
 };
 pub use kition_slide_color::{Color, ColorBase, ColorMod, Rgb};
 use kition_slide_color::{Rgba, SchemeSlot};

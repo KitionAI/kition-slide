@@ -18,7 +18,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shapes",
             ["Insert", "Illustrations"],
             None,
-            "{preset: str (a preset name: rect, roundRect, ellipse, triangle, rightArrow, star5, …; see shape.presets), frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool} (rotation clockwise), text?: str, adj?: [number] (the preset's adjust values, file units), flip?: horizontal|vertical|both}",
+            "{preset: str (a preset name: rect, roundRect, ellipse, triangle, rightArrow, star5, …; see shape.presets), frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool} (rotation clockwise), text?: str, adj?: [number] (the preset's adjust values, file units)}",
             has_slide,
             insert_shape
         ),
@@ -192,17 +192,6 @@ fn insert_shape(s: &mut Session, p: &Value) -> Result<Value> {
         }),
         ..Default::default()
     };
-    if let Some(fl) = p.get("flip").filter(|v| !v.is_null()) {
-        let (h, v) = match fl.as_str() {
-            Some("horizontal") => (true, false),
-            Some("vertical") => (false, true),
-            Some("both") => (true, true),
-            _ => return Err(bad("shape.insert", format!("`flip` is {fl}: horizontal, vertical or both"))),
-        };
-        if let Some(x) = shape.xfrm.as_mut() {
-            (x.flip_h, x.flip_v) = (h, v);
-        }
-    }
     if !line_like {
         shape.text = Some(TextBody { paragraphs: vec![], ..Default::default() });
         if let Some(t) = str_param(p, "text") {

@@ -503,7 +503,10 @@ fn clr_map(w: &mut W, map: &kition_slide_model::ColorMap) {
     use kition_slide_color::SchemeSlot;
     let mut a = A::new();
     for (k, d) in CLR_KEYS {
-        let v = kition_office_core::drawingml::scheme_slot_from_ooxml(k).map(|from| map.map(from)).filter(|to| SchemeSlot::SCHEME.contains(to)).map_or(d, kition_office_core::drawingml::scheme_slot_ooxml);
+        let v = kition_office_core::drawingml::scheme_slot_from_ooxml(k)
+            .map(|from| map.map(from))
+            .filter(|to| SchemeSlot::SCHEME.contains(to))
+            .map_or(d, kition_office_core::drawingml::scheme_slot_ooxml);
         a = a.a(k, v);
     }
     w.empty("p:clrMap", a);

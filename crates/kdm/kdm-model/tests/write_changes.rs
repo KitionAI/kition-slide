@@ -25,7 +25,9 @@ fn editing_one_shapes_text_writes_only_that_text() {
     let fields = |replica: &kition_kit::kdm::Replica| -> Vec<Value> {
         let mut out: Vec<Value> = ["name", "frame", "kind"].iter().map(|f| replica.get(&object, f).unwrap_or(Value::Null)).collect();
         out.extend(
-            common::SHAPE_MEMBERS.iter().map(|key| Value::Array(vec![Value::String((*key).into()), replica.get(&object, key).unwrap_or(Value::Null)])),
+            common::SHAPE_MEMBERS
+                .iter()
+                .map(|key| Value::Array(vec![Value::String((*key).into()), replica.get(&object, key).unwrap_or(Value::Null)])),
         );
         out
     };

@@ -34,7 +34,7 @@ For a request to convert `Review.pptx` to PDF in DeepSeek Harness, call the unif
 
 If the subject or audience is genuinely ambiguous (for example, a product and a place share a name), ask one structured question covering the subject, audience and desired length before drafting. Otherwise start drafting directly.
 
-A presentation the person asks for (a deck, slides, a PPT, a PowerPoint) is a `.pptx` file: make it
+A presentation the person asks for (slides, a PPT, a PowerPoint) is a `.pptx` file: make it
 with `slide_create {"path": "Review.pptx"}` and edit it with the other tools, which save it as
 `.pptx`. Make a `.kslide` (Kition's own format) only when the person asks for one by name. Never
 write a presentation with another program or library: the tools make, edit, check and save it.

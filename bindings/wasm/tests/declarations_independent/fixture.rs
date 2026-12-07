@@ -69,7 +69,11 @@ pub fn fixture() -> (SlideDocument, Vec<(&'static str, String)>) {
         Some(_) => made(&mut doc, a),
         None => shapes(&mut doc, 1).iter().find(|shape| shape["kind"] == "group").unwrap()["toolId"].as_str().unwrap().to_owned(),
     };
-    let a = run(&mut doc, "table.insert", json!({ "rows": 2, "cols": 2, "frame": {"x": 100, "y": 120, "width": 300, "height": 100}, "data": [["a", "b"], ["c", "d"]] }));
+    let a = run(
+        &mut doc,
+        "table.insert",
+        json!({ "rows": 2, "cols": 2, "frame": {"x": 100, "y": 120, "width": 300, "height": 100}, "data": [["a", "b"], ["c", "d"]] }),
+    );
     let table = made(&mut doc, a);
     let a = run(
         &mut doc,

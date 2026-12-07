@@ -26,7 +26,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use kition_slide_geom::{Xfrm, stored};
-use kition_slide_model::text::{VerticalAlign, Autofit, Paragraph, TextBody};
+use kition_slide_model::text::{Autofit, Paragraph, TextBody, VerticalAlign};
 use kition_slide_model::{Shape, ShapeKind, Slide, SlideFile};
 
 /// Settles `doc` to what its file stores: every slide, master and layout `old` does not share

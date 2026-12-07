@@ -294,7 +294,11 @@ impl KitAdapter for SlideKit {
             (3, _) => ("slide.move", attempt(doc, "slide.move", json!({ "from": slide, "to": rng.below(count) }))),
             (4 | 5, _) => (
                 "shape.insert",
-                attempt(doc, "shape.insert", json!({ "preset": PRESETS[rng.below(3)], "frame": {"x": rng.below(800), "y": rng.below(450), "width": 60, "height": 40} })),
+                attempt(
+                    doc,
+                    "shape.insert",
+                    json!({ "preset": PRESETS[rng.below(3)], "frame": {"x": rng.below(800), "y": rng.below(450), "width": 60, "height": 40} }),
+                ),
             ),
             (6 | 7, Some(id)) => ("shape.move", attempt(doc, "shape.move", json!({ "x": rng.below(800), "y": rng.below(450), "ids": [id] }))),
             (8, Some(id)) => {
@@ -323,7 +327,11 @@ impl KitAdapter for SlideKit {
             (19, _) => ("slide.notes", attempt(doc, "slide.notes", json!({ "text": format!("note {value}"), "index": slide }))),
             (20, _) => (
                 "image.insert",
-                attempt(doc, "image.insert", json!({ "data": base64(&png(value)), "name": format!("p{value}.png"), "frame": {"x": 10, "y": 10, "width": 40, "height": 40} })),
+                attempt(
+                    doc,
+                    "image.insert",
+                    json!({ "data": base64(&png(value)), "name": format!("p{value}.png"), "frame": {"x": 10, "y": 10, "width": 40, "height": 40} }),
+                ),
             ),
             (21, Some(id)) => ("text.set", attempt(doc, "text.set", json!({ "id": id, "text": format!("set {value}\nline") }))),
             _ => ("none", false),
@@ -366,7 +374,11 @@ impl KitAdapter for SlideKit {
             Script::MergeParagraph { at } => return delete_at(doc, *at, 1),
             Script::InsertBlob { seed } => {
                 shapes(doc, 0)?;
-                run(doc, "image.insert", json!({ "data": base64(&png(*seed)), "name": format!("p{seed}.png"), "frame": {"x": 10, "y": 10, "width": 40, "height": 40} }))?;
+                run(
+                    doc,
+                    "image.insert",
+                    json!({ "data": base64(&png(*seed)), "name": format!("p{seed}.png"), "frame": {"x": 10, "y": 10, "width": 40, "height": 40} }),
+                )?;
             }
             // The schema has no tree: groups are a list of children.
             _ => return Ok(false),

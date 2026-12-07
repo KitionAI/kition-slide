@@ -2,9 +2,9 @@ format: 1
 id: regressions/issue-drawing-text-body
 feature: slide.agent.act
 intent: >-
-  `drawing.text` with only `body` lays the text out and keeps it, and `drawing.insert` takes `text`
-  as the text object `drawing.describe` returns; both were refused with "give `text` or
-  `paragraphs`".
+  `drawing.text` with a text object without `paragraphs` lays the text out and keeps it, and
+  `drawing.insert` takes `text` as the text object `drawing.describe` returns; both were refused
+  with "give `text` or `paragraphs`".
 layer: gate
 source:
   kind: probe
@@ -14,7 +14,7 @@ input: []
 steps:
   - cargo-test:
       package: kition-slide-engine
-      filter: text_takes_body_alone_and_the_described_text_object
+      filter: text_takes_a_layout_only_text_object_and_the_described_text_object
 expected:
   - actual: out:exit
     compare: exit

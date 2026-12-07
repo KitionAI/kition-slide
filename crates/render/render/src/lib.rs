@@ -413,7 +413,8 @@ pub(crate) fn group_children<'a>(
     use std::borrow::Cow;
     let ch = Rect::new(child.x, child.y, child.x + child.width, child.y + child.height);
     let scaled = kition_slide_geom::group_child_affine(x, ch);
-    let unscaled = (child.width.abs() < 1e-9 || (x.width / child.width - 1.0).abs() < 1e-9) && (child.height.abs() < 1e-9 || (x.height / child.height - 1.0).abs() < 1e-9);
+    let unscaled = (child.width.abs() < 1e-9 || (x.width / child.width - 1.0).abs() < 1e-9)
+        && (child.height.abs() < 1e-9 || (x.height / child.height - 1.0).abs() < 1e-9);
     children
         .iter()
         .map(|c| {

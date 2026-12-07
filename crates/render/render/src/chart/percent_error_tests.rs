@@ -25,7 +25,8 @@ fn fixture(kind: PlotKind, percent: bool, lower: Vec<Option<f64>>, upper: Vec<Op
         Axis { id: 1, kind: AxisKind::Category, cross_axis: 2, hidden: true, ..Default::default() },
         Axis { id: 2, kind: AxisKind::Value, cross_axis: 1, min: Some(-20.0), max: Some(20.0), hidden: true, ..Default::default() },
     ];
-    chart.plot_area.layout = Some(ManualLayout { inner: true, x: Some(0.1), y: Some(0.1), width: Some(0.8), height: Some(0.8), x_edge: true, y_edge: true });
+    chart.plot_area.layout =
+        Some(ManualLayout { inner: true, x: Some(0.1), y: Some(0.1), width: Some(0.8), height: Some(0.8), x_edge: true, y_edge: true });
     chart
 }
 

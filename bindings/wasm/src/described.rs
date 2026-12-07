@@ -185,7 +185,7 @@ pub fn describe(id: &str) -> &'static str {
             "Crops pictures by fractions (0..1) of each edge. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
         }
         "image.adjust" => {
-            "Sets picture brightness, contrast, saturation, grayscale, transparency or recolor. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
+            "Sets picture brightness, contrast, saturation, grayscale, opacity or recolor. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
         }
         "image.reset" => {
             "Removes the crop and corrections from pictures. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
@@ -789,7 +789,7 @@ pub fn type_keys(id: &str, schema: &mut Value) {
         "table.rowHeight" => &[("height", 4.0, 4000.0)],
         "table.insert" => &[("rows", 1.0, 75.0), ("cols", 1.0, 75.0)],
         "shape.line" => &[("width", 0.0, 1584.0)],
-        "image.adjust" => &[("brightness", -1.0, 1.0), ("contrast", -1.0, 1.0), ("saturation", 0.0, 4.0), ("transparency", 0.0, 1.0)],
+        "image.adjust" => &[("brightness", -1.0, 1.0), ("contrast", -1.0, 1.0), ("saturation", 0.0, 4.0), ("opacity", 0.0, 1.0)],
         "image.crop" => &[("left", -10.0, 0.95), ("top", -10.0, 0.95), ("right", -10.0, 0.95), ("bottom", -10.0, 0.95)],
         "media.options" => &[("volume", 0.0, 1.0)],
         "animation.set" | "animation.add" | "animation.timing" => {
@@ -797,7 +797,7 @@ pub fn type_keys(id: &str, schema: &mut Value) {
         }
         "transition.set" => &[("duration", 0.0, 59_000.0)],
         "transition.timing" => &[("duration", 0.0, 59_000.0)],
-        "slide.size" => &[("w", 72.0, 4032.0), ("h", 72.0, 4032.0)],
+        "slide.size" => &[("width", 72.0, 4032.0), ("height", 72.0, 4032.0)],
         _ => &[],
     };
     for (field, minimum, maximum) in limits {

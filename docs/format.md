@@ -544,7 +544,7 @@ tool id `shape:` + `key`.
 | `end` | json | [`Connection`](#connection) | optional, Where a connector ends. |
 | `fill` | json | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) | optional, Left out: inherited. |
 | `frame` | json | [`office.Xfrm`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officexfrm); members `x`, `y`, `width`, `height` | optional |
-| `geometry` | json | [`office.Geom`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom) | Its outline. |
+| `geometry` | json | [`office.Geom`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom) | optional, Its outline. Left out: a rectangle. |
 | `hidden` | json | boolean | optional, Hidden in a slide show. Left out: false. |
 | `hover` | json | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) | optional, What hovering over the shape does in a slide show. |
 | `identity` | string |  | optional, read-only |

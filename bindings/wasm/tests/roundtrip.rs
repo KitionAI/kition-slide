@@ -165,7 +165,11 @@ fn slides_and_layouts_survive_save_and_reopen() {
 fn text_and_character_formatting_survive_save_and_reopen() {
     let mut doc = new_deck();
     let bold = id_of(&exec(&mut doc, "textBox.insert", json!({ "frame": {"x": 60, "y": 60, "width": 400, "height": 60}, "text": "Bold and large" })));
-    let italic = id_of(&exec(&mut doc, "textBox.insert", json!({ "frame": {"x": 60, "y": 140, "width": 400, "height": 60}, "text": "Italic, underlined, red" })));
+    let italic = id_of(&exec(
+        &mut doc,
+        "textBox.insert",
+        json!({ "frame": {"x": 60, "y": 140, "width": 400, "height": 60}, "text": "Italic, underlined, red" }),
+    ));
     let font = id_of(&exec(&mut doc, "textBox.insert", json!({ "frame": {"x": 60, "y": 220, "width": 400, "height": 60}, "text": "A serif font" })));
     exec(&mut doc, "format.bold", json!({ "ids": [bold], "on": true }));
     exec(&mut doc, "format.fontSize", json!({ "ids": [bold], "fontSize": 36 }));
@@ -186,8 +190,13 @@ fn text_and_character_formatting_survive_save_and_reopen() {
 #[test]
 fn paragraph_formatting_survives_save_and_reopen() {
     let mut doc = new_deck();
-    let centred = id_of(&exec(&mut doc, "textBox.insert", json!({ "frame": {"x": 60, "y": 60, "width": 600, "height": 60}, "text": "A centred line" })));
-    let list = id_of(&exec(&mut doc, "textBox.insert", json!({ "frame": {"x": 60, "y": 160, "width": 600, "height": 160}, "text": "First\nSecond\nThird" })));
+    let centred =
+        id_of(&exec(&mut doc, "textBox.insert", json!({ "frame": {"x": 60, "y": 60, "width": 600, "height": 60}, "text": "A centred line" })));
+    let list = id_of(&exec(
+        &mut doc,
+        "textBox.insert",
+        json!({ "frame": {"x": 60, "y": 160, "width": 600, "height": 160}, "text": "First\nSecond\nThird" }),
+    ));
     exec(&mut doc, "format.alignCenter", json!({ "ids": [centred] }));
     exec(&mut doc, "format.bullets", json!({ "ids": [list], "on": true }));
     exec(&mut doc, "format.indent", json!({ "ids": [list] }));
@@ -201,7 +210,11 @@ fn paragraph_formatting_survives_save_and_reopen() {
 #[test]
 fn shapes_survive_save_and_reopen() {
     let mut doc = new_deck();
-    let card = id_of(&exec(&mut doc, "shape.insert", json!({ "preset": "roundRect", "frame": {"x": 80, "y": 80, "width": 240, "height": 120}, "text": "Card" })));
+    let card = id_of(&exec(
+        &mut doc,
+        "shape.insert",
+        json!({ "preset": "roundRect", "frame": {"x": 80, "y": 80, "width": 240, "height": 120}, "text": "Card" }),
+    ));
     let arrow = id_of(&exec(&mut doc, "shape.insert", json!({ "preset": "rightArrow", "frame": {"x": 360, "y": 110, "width": 160, "height": 60} })));
     exec(&mut doc, "shape.setBounds", json!({ "ids": [card], "frame": {"x": 100, "y": 90, "width": 260, "height": 140}}));
     exec(&mut doc, "shape.rotate", json!({ "ids": [arrow], "rotation": 30 }));

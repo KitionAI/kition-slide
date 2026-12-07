@@ -2531,7 +2531,14 @@ fn slides_copied_together_paste_in_deck_order() {
 fn blank_slide_with(rects: &[[f64; 4]]) -> (Session, Vec<u64>) {
     let mut s = session();
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let ids = rects.iter().map(|r| s.execute("shape.insert", &json!({"preset": "rect", "rect": r})).unwrap()["id"].as_u64().unwrap()).collect();
+    let ids = rects
+        .iter()
+        .map(|r| {
+            s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": r[0], "y": r[1], "width": r[2], "height": r[3]}})).unwrap()["id"]
+                .as_u64()
+                .unwrap()
+        })
+        .collect();
     s.execute("edit.deselectAll", &json!({})).unwrap();
     (s, ids)
 }

@@ -190,8 +190,8 @@ pub(crate) fn text_shape_transform(
         }
         if let ShapeKind::Group { children, child } = &shape.kind {
             let rect = kition_slide_geom::Rect::new(child.x, child.y, child.x + child.width, child.y + child.height);
-            let unscaled =
-                (child.width.abs() < 1e-9 || (x.width / child.width - 1.0).abs() < 1e-9) && (child.height.abs() < 1e-9 || (x.height / child.height - 1.0).abs() < 1e-9);
+            let unscaled = (child.width.abs() < 1e-9 || (x.width / child.width - 1.0).abs() < 1e-9)
+                && (child.height.abs() < 1e-9 || (x.height / child.height - 1.0).abs() < 1e-9);
             for child_shape in children {
                 let cx = resolve::xfrm(ctx, child_shape);
                 // Match renderer group normalization: scale the child's frame, not its text.

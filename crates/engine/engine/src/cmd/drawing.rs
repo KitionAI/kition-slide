@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: string | {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads), paragraphs? (instead of text), body?: {verticalAlign?, insets?, wrap?, autofit?}, warp?, chart?: {kind?, title?, categories?, series?: [{name, values, color?}], legend?, dataLabels?, gridlines?, xTitle?, yTitle?}}",
+            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: string | {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads), paragraphs? (instead of text), warp?, chart?: {kind?, title?, categories?, series?: [{name, values, color?}], legend?, dataLabels?, gridlines?, xTitle?, yTitle?}}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(insert(s, p), p);
@@ -56,7 +56,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set Drawing Object Text",
             [],
             None,
-            "{id, text?: string | {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (as drawing.describe reads it) | paragraphs?, body?: {verticalAlign?, insets?, wrap?, autofit?}, warp?: preset | null}",
+            "{id, text?: string | {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs) | paragraphs?, warp?: preset | null}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(apply(s, "drawing.text", p), p);
@@ -820,10 +820,10 @@ mod tests {
         local_id(s.doc().unwrap(), id).unwrap()
     }
 
-    /// `drawing.text` with only `body`, and `text` given as the text object
-    /// `drawing.describe` returns, were refused with "give `text` or `paragraphs`".
+    /// `drawing.text` with a text object that only lays the text out keeps the paragraphs, and
+    /// `text` given as the text object `drawing.describe` returns is taken.
     #[test]
-    fn text_takes_body_alone_and_the_described_text_object() {
+    fn text_takes_a_layout_only_text_object_and_the_described_text_object() {
         let mut s = session();
         let given = json!({ "kind": "textBox", "frame": { "x": 80, "y": 190, "width": 800, "height": 90 }, "text": {
             "paragraphs": [{ "runs": [{ "text": "Q3 review", "fontSize": 48, "bold": true }] }],
@@ -834,7 +834,7 @@ mod tests {
         };
         let text = described(&mut s).text.unwrap();
         assert_eq!((text.text().as_str(), text.paragraphs[0].runs[0].font_size), ("Q3 review", Some(48.0)));
-        s.execute("drawing.text", &json!({ "id": id, "body": { "verticalAlign": "center", "wrap": false } })).unwrap();
+        s.execute("drawing.text", &json!({ "id": id, "text": { "verticalAlign": "center", "wrap": false } })).unwrap();
         let text = described(&mut s).text.unwrap();
         assert_eq!((text.text().as_str(), text.vertical_align, text.wrap), ("Q3 review", dm::VerticalAlign::Center, false));
     }
@@ -1091,7 +1091,7 @@ mod tests {
             .to_string();
         let paragraphs = json!([
             { "align": "center", "runs": [{ "text": "Q3 " }, { "text": "results", "bold": true, "fontSize": 18, "color": "#C00000" }] },
-            { "runs": [{ "text": "up 12%", "italic": true, "underline": true, "font": "Arial" }] }
+            { "runs": [{ "text": "up 12%", "italic": true, "underline": true, "fontFamily": "Arial" }] }
         ]);
         s.execute("drawing.text", &json!({ "id": id, "paragraphs": paragraphs })).unwrap();
         let check = |t: &dm::TextBody| {
@@ -1454,7 +1454,7 @@ mod tests {
         let layouts_before = st.doc.masters.clone();
         let id = object_id(st, title);
         let inherited = s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap()["objects"][0]["frame"].clone();
-        assert!(inherited["w"].as_f64().unwrap() > 0.0, "the layout's box: {inherited}");
+        assert!(inherited["width"].as_f64().unwrap() > 0.0, "the layout's box: {inherited}");
         // Moving it and giving it a theme fill change only this slide's shape.
         s.execute("drawing.transform", &json!({ "ids": [id], "dy": 20 })).unwrap();
         s.execute("drawing.format", &json!({ "ids": [id], "fill": { "color": "accent2" } })).unwrap();

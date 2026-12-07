@@ -35,7 +35,8 @@ impl Fixture {
         let a = number(doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 100, "y": 200, "width": 120, "height": 60}})).unwrap());
         let b = number(doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 260, "y": 200, "width": 120, "height": 60}})).unwrap());
         doc.execute("arrange.group", json!({"ids": [a, b]})).unwrap();
-        let grid = number(doc.execute("table.insert", json!({"rows": 2, "cols": 2, "frame": {"x": 500, "y": 300, "width": 200, "height": 80}})).unwrap());
+        let grid =
+            number(doc.execute("table.insert", json!({"rows": 2, "cols": 2, "frame": {"x": 500, "y": 300, "width": 200, "height": 80}})).unwrap());
         let workspace = tempfile::tempdir().unwrap();
         let path = workspace.path().join(FILE);
         std::fs::write(&path, doc.save(Some(FILE)).unwrap()).unwrap();

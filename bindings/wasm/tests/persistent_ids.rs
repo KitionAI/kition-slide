@@ -131,7 +131,8 @@ fn group_moves_keep_endpoint_animation_and_comment_targets() {
         let mut doc = fixture(name);
         doc.execute("slide.go", json!({"index": 0})).unwrap();
         let a = held(&mut doc, 0);
-        let b = doc.execute("textBox.insert", json!({"text": "Second", "frame": {"x": 150, "y": 10, "width": 100, "height": 50}})).unwrap()["id"].clone();
+        let b =
+            doc.execute("textBox.insert", json!({"text": "Second", "frame": {"x": 150, "y": 10, "width": 100, "height": 50}})).unwrap()["id"].clone();
         let line = doc.execute("shape.connect", json!({"from": a["id"], "to": b, "onSlide": 1})).unwrap()["id"].clone();
         let group = doc.execute("arrange.group", json!({"ids": [a["id"], b, line], "onSlide": 1})).unwrap()["id"].clone();
         let mut file = kition_slide_engine::cmd::file::open_slide_file(name, &doc.save(Some(name)).unwrap()).unwrap();

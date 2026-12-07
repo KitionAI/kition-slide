@@ -5,7 +5,7 @@ use kition_slide_color::{ColorScheme, Rgba, SchemeSlot};
 use kition_slide_geom::Xfrm;
 
 use crate::style::{Color, ColorBase, Effects, Fill, FontCollection, Line};
-use crate::text::{VerticalAlign, Autofit, LevelStyle, ListStyle, ParaProps, RunProps, TextBody, Underline};
+use crate::text::{Autofit, LevelStyle, ListStyle, ParaProps, RunProps, TextBody, Underline, VerticalAlign};
 use crate::{Background, Layout, Master, PhType, Shape, Slide, SlideFile};
 
 /// Where a shape lives, for resolving inherited values.
@@ -284,7 +284,13 @@ pub fn level_style(ctx: &Ctx, shape: &Shape, level: u8) -> LevelStyle {
     add(&mut out, master_list_style(ctx, shape).level(level));
     add(&mut out, ctx.pres.default_text_style.level(level));
     // Last resort.
-    out.run.inherit(&RunProps { font_size: Some(18.0), font_family: Some("+mn-lt".into()), bold: Some(false), italic: Some(false), ..Default::default() });
+    out.run.inherit(&RunProps {
+        font_size: Some(18.0),
+        font_family: Some("+mn-lt".into()),
+        bold: Some(false),
+        italic: Some(false),
+        ..Default::default()
+    });
     out.para.inherit(&ParaProps { margin_left: Some(0.0), indent: Some(0.0), align: Some(crate::text::Align::Left), ..Default::default() });
     out
 }

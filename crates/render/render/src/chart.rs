@@ -15,7 +15,7 @@ use kition_slide_model::chart::{
 use kition_slide_model::chart::{ElementFormat, LabelFormat, NumberData, PointLabels, SeriesName};
 use kition_slide_model::resolve::Ctx;
 use kition_slide_model::style::{Color, ColorBase, Fill, Line, PatternFill, Shadow};
-use kition_slide_model::text::{Align, VerticalAlign, Bullet, TextBody};
+use kition_slide_model::text::{Align, Bullet, TextBody, VerticalAlign};
 use kurbo::{Affine, BezPath, Point, Rect, Shape as _};
 use vello_common::filter_effects::{EdgeMode, Filter, FilterPrimitive};
 use vello_cpu::RenderContext;
@@ -2207,10 +2207,10 @@ fn draw_series(ctx: &mut RenderContext, e: &Env, g: &Geo, ax: &Axes, vs: &Scale,
                         let grows = if horiz { v1 >= v0 } else { v1 <= v0 };
                         let sign = if grows { 1.0 } else { -1.0 };
                         // Outside the bar's end a label sits 3.5 pt further than inside labels.
-                        let (at, d) = match l.position.map(LabelPos::name).unwrap_or(if stacked { "ctr" } else { "outEnd" }) {
-                            "inEnd" => (v1, -sign),
-                            "ctr" => ((v0 + v1) / 2.0, 0.0),
-                            "inBase" => (v0, sign),
+                        let (at, d) = match l.position.unwrap_or(if stacked { LabelPos::Center } else { LabelPos::OutsideEnd }) {
+                            LabelPos::InsideEnd => (v1, -sign),
+                            LabelPos::Center => ((v0 + v1) / 2.0, 0.0),
+                            LabelPos::InsideBase => (v0, sign),
                             _ => (v1 + if horiz { 3.5 } else { -3.5 } * sign, sign),
                         };
                         let mid = (p0 + p1) / 2.0;
@@ -2308,11 +2308,11 @@ fn draw_series(ctx: &mut RenderContext, e: &Env, g: &Geo, ax: &Axes, vs: &Scale,
                     };
                     let raw = s.vals().get(i).copied().flatten().unwrap_or(0.0);
                     let text = label_text(c, s, l, i, raw, Some(raw / total(i)));
-                    let (dx, dy) = match l.position.map(LabelPos::name).unwrap_or(if area { "ctr" } else { "r" }) {
-                        "t" => (0.0, -1.0),
-                        "b" => (0.0, 1.0),
-                        "l" => (-1.0, 0.0),
-                        "ctr" => (0.0, 0.0),
+                    let (dx, dy) = match l.position.unwrap_or(if area { LabelPos::Center } else { LabelPos::Right }) {
+                        LabelPos::Top => (0.0, -1.0),
+                        LabelPos::Bottom => (0.0, 1.0),
+                        LabelPos::Left => (-1.0, 0.0),
+                        LabelPos::Center => (0.0, 0.0),
                         _ => (1.0, 0.0),
                     };
                     let at = if area && dx == 0.0 && dy == 0.0 {
@@ -2636,11 +2636,11 @@ fn draw_scatter(ctx: &mut RenderContext, e: &Env, r: Rect, ypos: &dyn Fn(f64) ->
                 let Some(p) = p else { continue };
                 let Some(l) = sl.point(i) else { continue };
                 let text = label_text(c, s, l, i, s.vals().get(i).copied().flatten().unwrap_or(0.0), None);
-                let (dx, dy) = match l.position.map(LabelPos::name).unwrap_or(if bubble { "ctr" } else { "r" }) {
-                    "t" => (0.0, -1.0),
-                    "b" => (0.0, 1.0),
-                    "l" => (-1.0, 0.0),
-                    "ctr" => (0.0, 0.0),
+                let (dx, dy) = match l.position.unwrap_or(if bubble { LabelPos::Center } else { LabelPos::Right }) {
+                    LabelPos::Top => (0.0, -1.0),
+                    LabelPos::Bottom => (0.0, 1.0),
+                    LabelPos::Left => (-1.0, 0.0),
+                    LabelPos::Center => (0.0, 0.0),
                     _ => (1.0, 0.0),
                 };
                 labels.push(label_req(e, l, text, *p, dx, dy));
@@ -2930,7 +2930,7 @@ fn draw_pie(ctx: &mut RenderContext, e: &Env, outer: Option<Rect>, inner: Option
         return;
     }
     let lbl = series_labels(c, s);
-    let outside = lbl.as_ref().is_some_and(|l| matches!(l.position.map(LabelPos::name), Some("outEnd" | "bestFit")));
+    let outside = lbl.as_ref().is_some_and(|l| matches!(l.position, Some(LabelPos::OutsideEnd | LabelPos::BestFit)));
     let area = inner.or(outer).unwrap_or(Rect::ZERO);
     let margin = match (&lbl, outside && inner.is_none()) {
         // Outside labels: the pie leaves room for the tallest one.
@@ -2957,7 +2957,7 @@ fn draw_pie(ctx: &mut RenderContext, e: &Env, outer: Option<Rect>, inner: Option
     // With labels placed automatically an automatic plot area keeps the pie at 7/8 of its room;
     // labels outside shrink it to fit them.
     // Exploded slices use that room first.
-    let best_fit = lbl.as_ref().is_some_and(|l| matches!(l.position.map(LabelPos::name), None | Some("bestFit")));
+    let best_fit = lbl.as_ref().is_some_and(|l| matches!(l.position, None | Some(LabelPos::BestFit)));
     let fit = if c.plot_area.layout.is_none() && best_fit { PIE_FIT } else { 1.0 };
     let half = (area.width() / 2.0).min(area.height() / (2.0 * tilt + depth_k));
     let rad = if view.is_some() {
@@ -3047,9 +3047,9 @@ fn draw_pie(ctx: &mut RenderContext, e: &Env, outer: Option<Rect>, inner: Option
         if let Some(l) = lbl.as_ref().and_then(|l| l.point(i)) {
             let text = label_text(c, s, l, i, s.vals().get(i).copied().flatten().unwrap_or(0.0), Some(v / total));
             let ring = if doughnut { (1.0 + hole) / 2.0 } else { 0.0 };
-            let (at, dx, dy) = match l.position.map(LabelPos::name) {
-                Some("outEnd") => (on(cc, 1.0, mid), mid.cos(), mid.sin()),
-                Some("inEnd") => {
+            let (at, dx, dy) = match l.position {
+                Some(LabelPos::OutsideEnd) => (on(cc, 1.0, mid), mid.cos(), mid.sin()),
+                Some(LabelPos::InsideEnd) => {
                     let mut fraction = if doughnut { ring } else { 0.75 };
                     if !doughnut && !c.three_d && l.format.layout.is_none() {
                         let t = e.txt(&l.format.text, e.base.size, false);
@@ -3067,7 +3067,7 @@ fn draw_pie(ctx: &mut RenderContext, e: &Env, outer: Option<Rect>, inner: Option
                     }
                     (on(cc, fraction, mid), 0.0, 0.0)
                 }
-                Some("ctr") => (on(cc, if doughnut { ring } else { 0.5 }, mid), 0.0, 0.0),
+                Some(LabelPos::Center) => (on(cc, if doughnut { ring } else { 0.5 }, mid), 0.0, 0.0),
                 _ => (on(cc, if doughnut { ring } else { 0.65 }, mid), 0.0, 0.0),
             };
             reqs.push(label_req(e, l, text, at, dx, dy));
@@ -3179,9 +3179,9 @@ fn draw_of_pie(ctx: &mut RenderContext, e: &Env, area: Rect) {
         shadow(ctx, e, point_shadow(s, i), &p, None);
         paint(ctx, i, &p);
         let mid = a + sweep / 2.0;
-        let pos = lbl.as_ref().and_then(|l| l.point(i)).and_then(|l| l.position.map(LabelPos::name));
+        let pos = lbl.as_ref().and_then(|l| l.point(i)).and_then(|l| l.position);
         match pos {
-            Some("outEnd") => label(i, Point::new(cen.x + r * mid.cos(), cen.y + r * mid.sin()), mid.cos(), mid.sin()),
+            Some(LabelPos::OutsideEnd) => label(i, Point::new(cen.x + r * mid.cos(), cen.y + r * mid.sin()), mid.cos(), mid.sin()),
             _ => label(i, Point::new(cen.x + r * 0.65 * mid.cos(), cen.y + r * 0.65 * mid.sin()), 0.0, 0.0),
         }
         a += sweep;
@@ -3209,9 +3209,9 @@ fn draw_of_pie(ctx: &mut RenderContext, e: &Env, area: Rect) {
             let bh = v / other * h;
             let rect = snap_rect(e.m, Rect::new(sx, y, sx + r2, y + bh));
             paint(ctx, i, &rect.to_path(0.1));
-            let pos = lbl.as_ref().and_then(|l| l.point(i)).and_then(|l| l.position.map(LabelPos::name));
+            let pos = lbl.as_ref().and_then(|l| l.point(i)).and_then(|l| l.position);
             match pos {
-                Some("outEnd") | Some("bestFit") | None => label(i, Point::new(sx + r2, y + bh / 2.0), 1.0, 0.0),
+                Some(LabelPos::OutsideEnd | LabelPos::BestFit) | None => label(i, Point::new(sx + r2, y + bh / 2.0), 1.0, 0.0),
                 _ => label(i, Point::new(sx + r2 / 2.0, y + bh / 2.0), 0.0, 0.0),
             }
             y += bh;
@@ -3916,7 +3916,8 @@ mod tests {
     #[test]
     fn manual_plot_moves_with_its_table_without_changing_its_height() {
         let mut c = placed_column();
-        c.plot_area.layout = Some(ManualLayout { inner: true, x: Some(0.2), y: Some(0.3), width: Some(0.7), height: Some(0.6), x_edge: true, y_edge: true });
+        c.plot_area.layout =
+            Some(ManualLayout { inner: true, x: Some(0.2), y: Some(0.3), width: Some(0.7), height: Some(0.6), x_edge: true, y_edge: true });
         c.plot_area.fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 0, 255))));
         c.axes = vec![
             Axis { id: 1, kind: AxisKind::Category, position: AxisPos::Bottom, hidden: true, cross_axis: 2, ..Default::default() },
@@ -4106,7 +4107,7 @@ mod tests {
             assert!(!pixels.is_empty());
             (pixels.iter().map(|p| p.0).min().unwrap(), pixels.iter().map(|p| p.1).min().unwrap())
         };
-        for position in ["ctr", "outEnd"] {
+        for position in ["center", "outsideEnd"] {
             let labels = c.series[0].labels.as_mut().unwrap();
             labels.position = LabelPos::parse(position);
             labels.format.layout = None;
@@ -4156,8 +4157,11 @@ mod tests {
             for (i, s) in c.series.iter_mut().enumerate() {
                 s.marker = Some(["star", "x", "plus", "dot", "dash", "triangle", "diamond", "square", "circle"][i % 9].into());
                 s.sizes = Some(NumberData::Values(vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0)]));
-                s.labels =
-                    Some(DataLabels { value: true, position: Some(LabelPos::OutsideEnd), format: LabelFormat { category: true, ..Default::default() } });
+                s.labels = Some(DataLabels {
+                    value: true,
+                    position: Some(LabelPos::OutsideEnd),
+                    format: LabelFormat { category: true, ..Default::default() },
+                });
             }
             let img = render(c);
             assert!(img.pixels.as_chunks::<4>().0.iter().any(|p| p[0] < 200), "{k:?} drew nothing");

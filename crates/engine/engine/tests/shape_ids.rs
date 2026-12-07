@@ -122,7 +122,7 @@ fn a_kitdrawing_run_font_this_machine_lacks_is_said() {
         .execute(
             "drawing.insert",
             &json!({"kind": "textBox", "frame": {"x": 10, "y": 10, "width": 300, "height": 60},
-        "paragraphs": [{"runs": [{"text": "Hi", "font": "No Such Family 123"}]}]}),
+        "paragraphs": [{"runs": [{"text": "Hi", "fontFamily": "No Such Family 123"}]}]}),
         )
         .unwrap();
     assert_eq!(answer["fonts"][0]["available"], false, "{answer}");

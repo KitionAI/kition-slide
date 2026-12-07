@@ -7,7 +7,7 @@ use kition_slide_color::SchemeSlot;
 use kition_slide_geom::{Size, Xfrm};
 
 use crate::style::Color;
-use crate::text::{VerticalAlign, Autofit, Bullet, LevelStyle, ListStyle, ParaProps, RunProps, Spacing, TextBody, TextDirection};
+use crate::text::{Autofit, Bullet, LevelStyle, ListStyle, ParaProps, RunProps, Spacing, TextBody, TextDirection, VerticalAlign};
 use crate::theme::Theme;
 use crate::{
     Background, Fill, HeaderFooter, Layout, LayoutId, LayoutType, Master, MasterId, PhType, Placeholder, Shape, ShapeId, ShapeKind, Slide, SlideFile,

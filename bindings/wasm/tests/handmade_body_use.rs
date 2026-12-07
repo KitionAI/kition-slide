@@ -11,13 +11,13 @@ fn handmade_body_use_measures_the_comparison_between_heading_and_footer() {
     // Each slide has the same furniture. Only the body frames change.
     for (body_count, body_height) in [(2, 160), (2, 240), (1, 120), (0, 0)] {
         doc.execute("slide.new", json!({"layout":"blank"})).unwrap();
-        for rect in [[0, 0, 960, 540], [40, 480, 880, 2], [1100, 360, 200, 100]] {
-            doc.execute("shape.insert", json!({"preset":"rect", "rect":rect})).unwrap();
+        for [x, y, width, height] in [[0, 0, 960, 540], [40, 480, 880, 2], [1100, 360, 200, 100]] {
+            doc.execute("shape.insert", json!({"preset":"rect", "frame":{"x":x, "y":y, "width":width, "height":height}})).unwrap();
         }
         for (y, height, text) in [(40, 40, "Two approaches"), (490, 30, "Review | 02")] {
             doc.execute(
                 "drawing.insert",
-                json!({"kind":"textBox", "frame":{"x":40,"y":y,"w":880,"h":height},
+                json!({"kind":"textBox", "frame":{"x":40,"y":y,"width":880,"height":height},
                 "paragraphs":[{"runs":[{"text":text}]}]}),
             )
             .unwrap();

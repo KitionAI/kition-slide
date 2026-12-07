@@ -36,7 +36,7 @@ use kition_slide_fonts::{FontDb, FontFace, FontSlot, ScriptTag, ShapeParams};
 use kition_slide_geom::{Affine, Point, Rect};
 use kition_slide_model::resolve::{self, Ctx};
 use kition_slide_model::text::{
-    Align, VerticalAlign, Autofit, Bullet, Caps, ParaProps, RunKind, RunProps, RunPropsExt, Spacing, Strikethrough, TextBody, TextDirection,
+    Align, Autofit, Bullet, Caps, ParaProps, RunKind, RunProps, RunPropsExt, Spacing, Strikethrough, TextBody, TextDirection, VerticalAlign,
 };
 use kition_slide_model::{Fill, Shape};
 use unicode_segmentation::UnicodeSegmentation;
@@ -1097,7 +1097,9 @@ pub fn layout_with_transform(ctx: &Ctx, shape: &Shape, body: &TextBody, opts: &O
     let stale = input.as_ref().is_some_and(|input| *input != autofit_input_with_transform(ctx, shape, body, opts.rect, transform));
     let saved = saved == Some(true) && !stale;
     let stored = match autofit {
-        Autofit::Shrink { font_scale, line_spacing_reduction } if !opts.no_shrink && !stale && (saved || font_scale < 1.0 || line_spacing_reduction > 0.0) => {
+        Autofit::Shrink { font_scale, line_spacing_reduction }
+            if !opts.no_shrink && !stale && (saved || font_scale < 1.0 || line_spacing_reduction > 0.0) =>
+        {
             Some((font_scale.clamp(0.01, 1.0), line_spacing_reduction.clamp(0.0, 0.9)))
         }
         _ => None,

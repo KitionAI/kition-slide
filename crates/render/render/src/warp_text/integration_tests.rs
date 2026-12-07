@@ -3,7 +3,7 @@
 use kition_slide_color::Rgba;
 use kition_slide_model::resolve::Ctx;
 use kition_slide_model::style::{Color, Fill};
-use kition_slide_model::text::{Align, VerticalAlign, Bullet, RunProps, Strikethrough, TextBody};
+use kition_slide_model::text::{Align, Bullet, RunProps, Strikethrough, TextBody, VerticalAlign};
 use kition_slide_model::{Shape, SlideFile};
 use kition_slide_text::{NoFields, Opts, TextLayout};
 use kurbo::{Affine, Rect};
@@ -19,8 +19,12 @@ fn layout(ctx: &Ctx, text: &str, props: RunProps) -> TextLayout {
         para.props.align = Some(Align::Center);
         para.props.bullet = Some(Bullet::None);
         for run in &mut para.runs {
-            run.props =
-                RunProps { font_family: Some("Ubuntu".into()), font_size: Some(40.0), fill: Some(Fill::solid(Color::from(Rgba::BLACK))), ..props.clone() };
+            run.props = RunProps {
+                font_family: Some("Ubuntu".into()),
+                font_size: Some(40.0),
+                fill: Some(Fill::solid(Color::from(Rgba::BLACK))),
+                ..props.clone()
+            };
         }
     }
     let shape = Shape { text: Some(body.clone()), text_box: true, ..Default::default() };

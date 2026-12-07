@@ -329,7 +329,7 @@
           },
           "type": "office.Xfrm"
         },
-        "geometry": { "kind": "json", "type": "office.Geom", "description": "Its outline." },
+        "geometry": { "kind": "json", "type": "office.Geom", "description": "Its outline. Left out: a rectangle.", "optional": true },
         "ph": { "kind": "json", "type": "Placeholder", "optional": true },
         "fill": { "kind": "json", "type": "office.Fill", "description": "Left out: inherited.", "optional": true },
         "stroke": { "kind": "json", "type": "office.Line", "description": "Left out: inherited.", "optional": true },

@@ -60,7 +60,15 @@ pub fn specs() -> Vec<CommandSpec> {
             has_selection,
             set_bounds
         ),
-        cmd!("shape.rotate", "Rotation", ["Shape Format", "Arrange", "Rotate"], None, "{rotation?: deg (absolute, clockwise), by?: deg (relative), ids?}", has_selection, rotate),
+        cmd!(
+            "shape.rotate",
+            "Rotation",
+            ["Shape Format", "Arrange", "Rotate"],
+            None,
+            "{rotation?: deg (absolute, clockwise), by?: deg (relative), ids?}",
+            has_selection,
+            rotate
+        ),
         cmd!("shape.flip", "Flip", ["Shape Format", "Arrange", "Rotate"], None, "{axis: horizontal|vertical, ids?}", has_selection, flip),
         cmd!("shape.adjust", "Adjust Shape", [], None, "{index, value (file units), ids?}", has_selection, adjust),
         cmd!("shape.change", "Change Shape", ["Shape Format", "Insert Shapes", "Edit Shape"], None, "{preset, ids?}", has_selection, change),
@@ -111,7 +119,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Corrections",
             ["Picture Format", "Adjust"],
             None,
-            "{brightness?: -1..1, contrast?: -1..1, saturation?: 0..4, grayscale?: bool, opacity?: 0..1 (1 = opaque), reset?: bool, ids?}",
+            "{brightness?: -1..1, contrast?: -1..1, saturation?: 0.0..4.0, grayscale?: bool, opacity?: 0..1 (1 = opaque), reset?: bool, ids?}",
             has_selection,
             picture_adjust
         ),
@@ -299,7 +307,10 @@ fn resize(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn set_bounds(s: &mut Session, p: &Value) -> Result<Value> {
     const CMD: &str = "shape.setBounds";
-    let frame = p.get("frame").and_then(Value::as_object).ok_or_else(|| bad(CMD, "give `frame`: {x?, y?, width?, height?, rotation?, flipH?, flipV?} in points"))?;
+    let frame = p
+        .get("frame")
+        .and_then(Value::as_object)
+        .ok_or_else(|| bad(CMD, "give `frame`: {x?, y?, width?, height?, rotation?, flipH?, flipV?} in points"))?;
     if let Some(k) = frame.keys().find(|k| !matches!(k.as_str(), "x" | "y" | "width" | "height" | "rotation" | "flipH" | "flipV")) {
         return Err(bad(CMD, format!("`frame.{k}` is not a member of a frame (x, y, width, height, rotation, flipH, flipV)")));
     }
@@ -565,7 +576,15 @@ fn shadow_preset(v: &Value) -> Option<Option<(Shadow, bool)>> {
             "none" => None,
             "inner" => Some((base, true)),
             "perspective" => Some((
-                Shadow { sy: 0.23, kx: -20.0, angle: 90.0, distance: 0.0, blur: 6.0, align: Some(kition_slide_model::style::RectAlign::BottomLeft), ..base },
+                Shadow {
+                    sy: 0.23,
+                    kx: -20.0,
+                    angle: 90.0,
+                    distance: 0.0,
+                    blur: 6.0,
+                    align: Some(kition_slide_model::style::RectAlign::BottomLeft),
+                    ..base
+                },
                 false,
             )),
             "bottom" => Some((Shadow { angle: 90.0, ..base }, false)),
@@ -999,7 +1018,10 @@ fn freeform(s: &mut Session, p: &Value) -> Result<Value> {
     let local: Vec<kition_slide_geom::Point> = pts.iter().map(|q| kition_slide_geom::Point::new(q.x - bb.x0, q.y - bb.y0)).collect();
     let d = freeform_path(&local, closed, smooth, 2);
     // Closed shapes take the default shape style, open paths the line style.
-    let r = s.execute("shape.insert", &json!({"preset": if closed { "rect" } else { "line" }, "frame": {"x": bb.x0, "y": bb.y0, "width": w, "height": h}}))?;
+    let r = s.execute(
+        "shape.insert",
+        &json!({"preset": if closed { "rect" } else { "line" }, "frame": {"x": bb.x0, "y": bb.y0, "width": w, "height": h}}),
+    )?;
     let id = kition_slide_model::ShapeId(r.get("id").and_then(Value::as_u64).ok_or_else(|| bad("shape.freeform", "insert failed"))? as u32);
     s.edit(|doc, sel| {
         let list = crate::shapes_mut(doc, sel).ok_or_else(|| bad("shape.freeform", "no slide"))?;

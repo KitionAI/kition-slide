@@ -20,8 +20,8 @@ use kition_slide_model::style::{
 };
 use kition_slide_model::table::Table;
 use kition_slide_model::text::{
-    Align, VerticalAlign, Autofit, Bullet, Hyperlink, LevelStyle, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, TextBody, TextDirection, Underline,
-    Warp,
+    Align, Autofit, Bullet, Hyperlink, LevelStyle, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, TextBody, TextDirection, Underline,
+    VerticalAlign, Warp,
 };
 use kition_slide_model::{
     Background, Bookmark, ColorMap, InkTool, MediaClip, PropValue, Rgb, Rgba, SchemeSlot, Section, ShapeKind, SlideFile, Xfrm, ink_stroke,
@@ -298,7 +298,10 @@ fn a_text_body_stores_the_shared_frame_paragraph_and_run_marks() {
     };
     body.list_style.set(
         0,
-        LevelStyle { para: ParaProps { align: Some(Align::Left), ..Default::default() }, run: RunProps { font_size: Some(18.0), ..Default::default() } },
+        LevelStyle {
+            para: ParaProps { align: Some(Align::Left), ..Default::default() },
+            run: RunProps { font_size: Some(18.0), ..Default::default() },
+        },
     );
     let lang = || RunProps { lang: Some("en-US".into()), ..Default::default() };
     body.paragraphs = vec![Paragraph {
@@ -315,7 +318,12 @@ fn a_text_body_stores_the_shared_frame_paragraph_and_run_marks() {
         runs: vec![
             Run::with(
                 "Revenue ",
-                RunProps { font_size: Some(18.0), bold: Some(true), fill: Some(Fill::solid(Color::theme(SchemeSlot::Accent1))), ..Default::default() },
+                RunProps {
+                    font_size: Some(18.0),
+                    bold: Some(true),
+                    fill: Some(Fill::solid(Color::theme(SchemeSlot::Accent1))),
+                    ..Default::default()
+                },
             ),
             Run::with("up 12%", RunProps { italic: Some(true), underline: Some(Underline::Double), ..Default::default() }),
             Run { text: "3".into(), kind: RunKind::Field { field: "slidenum".into() }, props: RunProps::default() },

@@ -46,8 +46,10 @@ mod tests {
         let dark = kition_slide_color::apply(Rgba::rgb(200, 80, 40), &[tx("shade", 0.5)]);
         let light = kition_slide_color::apply(Rgba::WHITE, &[tx("shade", 0.75)]);
         assert_eq!(resolved.duotone, Some([Color::from(dark), Color::from(light)]));
-        let placeholder =
-            PictureAdjust { duotone: Some([Color::theme(SchemeSlot::Placeholder).with(tx("shade", 0.5)), Color::from(Rgba::WHITE)]), ..Default::default() };
+        let placeholder = PictureAdjust {
+            duotone: Some([Color::theme(SchemeSlot::Placeholder).with(tx("shade", 0.5)), Color::from(Rgba::WHITE)]),
+            ..Default::default()
+        };
         assert_eq!(
             resolve(&ctx, &placeholder, Some(Rgba::rgb(40, 120, 200))).duotone.as_ref().unwrap()[0],
             Color::from(kition_slide_color::apply(Rgba::rgb(40, 120, 200), &[tx("shade", 0.5)]))

@@ -90,8 +90,9 @@ pub fn handles(x: &Xfrm, px: f64) -> ([Point; 8], Point) {
     let (pts, _) = box_handles(x);
     let up = if x.flip_v { 1.0 } else { -1.0 };
     let gap = ROTATE_GAP_PX * if px.is_finite() && px > 0.0 { px } else { 1.0 };
-    let rot =
-        Affine::translate(Vec2::new(x.x + x.width / 2.0, x.y + x.height / 2.0)) * Affine::rotate(x.rotation.to_radians()) * Point::new(0.0, up * (x.height / 2.0 + gap));
+    let rot = Affine::translate(Vec2::new(x.x + x.width / 2.0, x.y + x.height / 2.0))
+        * Affine::rotate(x.rotation.to_radians())
+        * Point::new(0.0, up * (x.height / 2.0 + gap));
     (pts, rot)
 }
 
@@ -1243,7 +1244,7 @@ impl Session {
                             None if line => Xfrm::new(start.x, start.y, 72.0, 0.0),
                             None => Xfrm::new(start.x, start.y, 72.0, 72.0),
                         };
-                        let r = self.execute("shape.insert", &json!({"preset": preset, "frame": {"x": rect.x, "y": rect.y, "width": rect.width, "height": rect.height}, "flip": format!("{}{}", if rect.flip_h { "h" } else { "" }, if rect.flip_v { "v" } else { "" })}))?;
+                        let r = self.execute("shape.insert", &json!({"preset": preset, "frame": {"x": rect.x, "y": rect.y, "width": rect.width, "height": rect.height, "flipH": rect.flip_h, "flipV": rect.flip_v}}))?;
                         if let (Some(id), Some(x)) = (r.get("id").and_then(Value::as_u64), preview.filter(|_| dragged && line)) {
                             let id = ShapeId(id as u32);
                             let _ = self.set_xfrm_cmd(id, x);
@@ -1864,8 +1865,15 @@ pub fn scale_box(o: &Xfrm, handle: u8, kx: f64, ky: f64, centred: bool) -> Xfrm 
     };
     let (ax, ay) = if centred { (0.5, 0.5) } else { (ax, ay) };
     let anchor = o.affine() * Point::new(ax * o.width, ay * o.height);
-    let mut n =
-        Xfrm { x: 0.0, y: 0.0, width: o.width * kx.abs(), height: o.height * ky.abs(), rotation: o.rotation, flip_h: o.flip_h != (kx < 0.0), flip_v: o.flip_v != (ky < 0.0) };
+    let mut n = Xfrm {
+        x: 0.0,
+        y: 0.0,
+        width: o.width * kx.abs(),
+        height: o.height * ky.abs(),
+        rotation: o.rotation,
+        flip_h: o.flip_h != (kx < 0.0),
+        flip_v: o.flip_v != (ky < 0.0),
+    };
     let at = n.affine() * Point::new(ax * n.width, ay * n.height);
     n.x = anchor.x - at.x;
     n.y = anchor.y - at.y;
@@ -1958,7 +1966,8 @@ fn drawn_frame(st: &crate::DocState, sh: &Shape) -> (Xfrm, Affine) {
 fn member_frames<'a>(st: &crate::DocState, group: &'a Shape, gx: Xfrm, space: Affine) -> Vec<(&'a Shape, Xfrm, Affine)> {
     let ShapeKind::Group { children, child } = &group.kind else { return vec![] };
     let ch = Rect::new(child.x, child.y, child.x + child.width, child.y + child.height);
-    let unscaled = (child.width.abs() < 1e-9 || (gx.width / child.width - 1.0).abs() < 1e-9) && (child.height.abs() < 1e-9 || (gx.height / child.height - 1.0).abs() < 1e-9);
+    let unscaled = (child.width.abs() < 1e-9 || (gx.width / child.width - 1.0).abs() < 1e-9)
+        && (child.height.abs() < 1e-9 || (gx.height / child.height - 1.0).abs() < 1e-9);
     children
         .iter()
         .map(|c| {

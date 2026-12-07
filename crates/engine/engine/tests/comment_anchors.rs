@@ -13,7 +13,8 @@ fn session() -> Session {
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
     s.execute("slide.go", &json!({"index": 1})).unwrap();
-    s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 200, "height": 80}, "text": "Northern lights"})).unwrap();
+    s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 200, "height": 80}, "text": "Northern lights"}))
+        .unwrap();
     s.execute("shape.insert", &json!({"preset": "ellipse", "frame": {"x": 400, "y": 100, "width": 100, "height": 80}})).unwrap();
     s
 }

@@ -93,8 +93,8 @@ fn check_composition() {
         for (y, text) in [(40, "Findings".into()), (100, "阅读".repeat(150))] {
             doc.execute(
                 "drawing.insert",
-                json!({"kind":"textBox","frame":{"x":50,"y":y,"w":800,"h":60},
-                "paragraphs":[{"runs":[{"text":text,"size":12,"color":"#EEEEEE"}]}]}),
+                json!({"kind":"textBox","frame":{"x":50,"y":y,"width":800,"height":60},
+                "paragraphs":[{"runs":[{"text":text,"fontSize":12,"color":"#EEEEEE"}]}]}),
             )
             .unwrap();
         }
@@ -107,6 +107,6 @@ fn check_composition() {
             assert!(d.target.path.is_some());
         }
     }
-    doc.execute("drawing.insert", json!({"kind":"chart","frame":{"x":300,"y":220,"w":500,"h":250}})).unwrap();
+    doc.execute("drawing.insert", json!({"kind":"chart","frame":{"x":300,"y":220,"width":500,"height":250}})).unwrap();
     assert!(doc.check().iter().all(|d| d.code != "slide.repeated-layout"));
 }

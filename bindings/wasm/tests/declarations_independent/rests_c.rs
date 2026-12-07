@@ -144,10 +144,11 @@ pub const ROWS: &[Rest] = &[
     ),
     r("drawing.format", r##"{"ids": [271], "onSlide": 2, "fill": "#FF0000"}"##, "", &[("$Text", "fill", "address"), ("$S2", "-", "*")]),
     // drawing.text: one object; new paragraphs over the old body (each takes the old paragraph's
-    // props and first run's props), or body props (anchor, insets, wrap, autofit, warp); then a body
-    // that autofits its shape (a text box by default) re-fits the frame from the text's layout.
+    // props and first run's props), or a text object without paragraphs (verticalAlign, insets,
+    // wrap, autofit, warp) that lays the text out; then a body that autofits its shape (a text box
+    // by default) re-fits the frame from the text's layout.
     r("drawing.text", r##"{"id": "$Rect", "text": "Hi"}"##, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
-    r("drawing.text", r##"{"id": "$Rect", "body": {"anchor": "top"}}"##, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
+    r("drawing.text", r##"{"id": "$Rect", "text": {"verticalAlign": "top"}}"##, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
     r("drawing.text", r##"{"id": "$Rect", "warp": "textArchUp"}"##, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
     r(
         "drawing.text",

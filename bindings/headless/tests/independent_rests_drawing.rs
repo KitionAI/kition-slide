@@ -28,11 +28,19 @@ impl Fixture {
     fn new() -> Self {
         let mut doc = SlideDocument::create(FILE, 960, 540).unwrap();
         let id = |answer: Value| answer["id"].clone();
-        let a = id(doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 100, "y": 300, "width": 120, "height": 80}, "text": "A"})).unwrap());
-        let b = id(doc.execute("shape.insert", json!({"preset": "ellipse", "frame": {"x": 400, "y": 300, "width": 100, "height": 100}, "text": "B"})).unwrap());
+        let a = id(doc
+            .execute("shape.insert", json!({"preset": "rect", "frame": {"x": 100, "y": 300, "width": 120, "height": 80}, "text": "A"}))
+            .unwrap());
+        let b = id(doc
+            .execute("shape.insert", json!({"preset": "ellipse", "frame": {"x": 400, "y": 300, "width": 100, "height": 100}, "text": "B"}))
+            .unwrap());
         doc.execute("shape.connect", json!({"from": a, "to": b})).unwrap();
-        let g1 = id(doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 600, "y": 100, "width": 80, "height": 60}, "text": "G1"})).unwrap());
-        let g2 = id(doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 700, "y": 100, "width": 80, "height": 60}, "text": "G2"})).unwrap());
+        let g1 = id(doc
+            .execute("shape.insert", json!({"preset": "rect", "frame": {"x": 600, "y": 100, "width": 80, "height": 60}, "text": "G1"}))
+            .unwrap());
+        let g2 = id(doc
+            .execute("shape.insert", json!({"preset": "rect", "frame": {"x": 700, "y": 100, "width": 80, "height": 60}, "text": "G2"}))
+            .unwrap());
         doc.execute("arrange.group", json!({"ids": [g1, g2]})).unwrap();
         doc.execute("textBox.insert", json!({"frame": {"x": 100, "y": 450, "width": 200, "height": 40}, "text": "Note"})).unwrap();
         doc.execute("image.insert", json!({"name": "red.png", "data": RED, "frame": {"x": 800, "y": 300, "width": 50, "height": 50}})).unwrap();

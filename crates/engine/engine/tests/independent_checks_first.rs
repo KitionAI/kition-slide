@@ -47,9 +47,15 @@ fn a_one_item_diagram_is_refused_without_a_stray_shape() {
 #[test]
 fn picture_reset_leaves_a_selected_rectangle_alone() {
     let mut session = deck();
-    let rect = session.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 100, "height": 50}})).unwrap()["id"].as_u64().unwrap();
+    let rect = session.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 100, "height": 50}})).unwrap()["id"]
+        .as_u64()
+        .unwrap();
     session.execute("shape.line", &json!({"ids": [rect], "color": "#FF0000", "width": 3})).unwrap();
-    let pic = session.execute("image.insert", &json!({"data": RED, "name": "red.png", "frame": {"x": 200, "y": 10, "width": 50, "height": 50}})).unwrap()["id"].as_u64().unwrap();
+    let pic = session
+        .execute("image.insert", &json!({"data": RED, "name": "red.png", "frame": {"x": 200, "y": 10, "width": 50, "height": 50}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
     let line = |session: &Session| session.active().unwrap().doc.slides[1].shapes.iter().find(|s| u64::from(s.id.0) == rect).unwrap().line.clone();
     let before = line(&session);
     session.execute("image.reset", &json!({"ids": [rect, pic]})).unwrap();
@@ -61,7 +67,9 @@ fn picture_reset_leaves_a_selected_rectangle_alone() {
 #[test]
 fn a_comment_anchored_on_a_shape_its_slide_lacks_is_refused() {
     let mut session = deck();
-    let rect = session.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 100, "height": 50}})).unwrap()["id"].as_u64().unwrap();
+    let rect = session.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 100, "height": 50}})).unwrap()["id"]
+        .as_u64()
+        .unwrap();
     let before: usize = session.active().unwrap().doc.slides.iter().map(|slide| slide.comments.len()).sum();
     // The rectangle is on slide index 1; slide index 0 has no shape with its number.
     assert!(
