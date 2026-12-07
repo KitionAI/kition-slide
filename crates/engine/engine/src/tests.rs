@@ -892,16 +892,16 @@ fn inserted_hyperlinks_look_like_links() {
     s.execute("text.edit", &json!({"id": title})).unwrap();
     s.execute("text.insert", &json!({"text": "Read the docs"})).unwrap();
     s.execute("text.move", &json!({"to": "wordLeft", "extend": true})).unwrap();
-    assert_eq!(s.execute("format.state", &json!({})).unwrap()["underline"], false);
+    assert_eq!(s.execute("format.state", &json!({})).unwrap()["effective"]["underline"], false);
     s.execute("link.insert", &json!({"url": "https://example.org"})).unwrap();
     // Underlined (and hlink-coloured: same resolution as files) without touching the run's own props.
-    assert_eq!(s.execute("format.state", &json!({})).unwrap()["underline"], true);
+    assert_eq!(s.execute("format.state", &json!({})).unwrap()["effective"]["underline"], true);
     let body = s.doc().unwrap().current_slide().unwrap().shapes[0].text.clone().unwrap();
     let run = body.paragraphs[0].runs.iter().find(|r| r.props.link.is_some()).unwrap();
     assert!(run.props.fill.is_none() && run.props.underline.is_none(), "{run:?}");
     // Underline off is the run's own u="none".
     s.execute("format.underline", &json!({})).unwrap();
-    assert_eq!(s.execute("format.state", &json!({})).unwrap()["underline"], false);
+    assert_eq!(s.execute("format.state", &json!({})).unwrap()["effective"]["underline"], false);
 }
 
 #[test]
@@ -1023,7 +1023,7 @@ fn borders_apply_to_edges_of_the_selection_and_round_trip_through_pptx() {
     let id = s.execute("table.insert", &json!({"rows": 3, "cols": 3})).unwrap()["id"].clone();
     s.execute("table.selectCells", &json!({"id": id, "from": [1, 1], "to": [1, 1]})).unwrap();
     s.execute("table.border", &json!({"edges": "outside", "color": "#FF0000", "width": 3.0})).unwrap();
-    s.execute("table.border", &json!({"id": id, "edges": "diagDown", "from": [0, 0]})).unwrap();
+    s.execute("table.border", &json!({"id": id, "edges": "diagonalDown", "from": [0, 0]})).unwrap();
     assert!(s.execute("table.border", &json!({"id": id, "edges": "sideways"})).is_err());
     assert!(s.execute("table.border", &json!({"id": id, "edges": "top", "width": 99.0})).is_err());
     let raw = cmd::file::save_bytes(&s.doc().unwrap().doc, "pptx").unwrap();
@@ -1044,7 +1044,7 @@ fn borders_apply_to_edges_of_the_selection_and_round_trip_through_pptx() {
     let center = t.cell(1, 1).unwrap();
     assert!(center.borders.iter().all(red), "{:?}", center.borders);
     assert!(red(&t.cell(0, 1).unwrap().borders[3]), "the cell above shares the top line");
-    assert!(t.cell(0, 0).unwrap().diag_down.is_some());
+    assert!(t.cell(0, 0).unwrap().diagonal_down.is_some());
     assert!(t.cell(2, 2).unwrap().borders.iter().all(Option::is_none));
 }
 
@@ -1199,7 +1199,7 @@ fn a_glow_leaves_a_donuts_hole_empty_and_the_shadow_shows() {
 
 #[test]
 fn inspect_follows_a_resized_group_and_a_moved_child() {
-    // After shape.setBounds on a group, slide.inspect kept the children's
+    // After shape.setFrame on a group, slide.inspect kept the children's
     // old boxes; moving a child left the group's box stale; theme.colors answered null.
     let mut s = session();
     s.execute("slide.layout", &json!({"layout": "blank"})).unwrap();
@@ -1218,7 +1218,7 @@ fn inspect_follows_a_resized_group_and_a_moved_child() {
         }
         group["children"].as_array().unwrap().iter().find(|x| x["id"] == id).unwrap().clone()
     };
-    s.execute("shape.setBounds", &json!({"id": g, "frame": {"x": 50, "y": 50, "width": 600, "height": 300}})).unwrap();
+    s.execute("shape.setFrame", &json!({"id": g, "frame": {"x": 50, "y": 50, "width": 600, "height": 300}})).unwrap();
     let v = s.execute("slide.inspect", &json!({})).unwrap();
     assert_eq!(find(&v, g)["frame"], json!({"x": 50.0, "y": 50.0, "width": 600.0, "height": 300.0}));
     assert_eq!(find(&v, a)["frame"], json!({"x": 50.0, "y": 50.0, "width": 200.0, "height": 100.0}), "{v}");
@@ -1234,7 +1234,7 @@ fn inspect_follows_a_resized_group_and_a_moved_child() {
     assert_eq!(bb, vec![550.0, 300.0, 200.0, 100.0], "{v}");
     assert_eq!(gb, vec![50.0, 50.0, 700.0, 350.0], "{v}");
     // A child's bounds are set in slide points too.
-    s.execute("shape.setBounds", &json!({"ids": [a], "frame": {"x": 100, "y": 100, "width": 100, "height": 50}})).unwrap();
+    s.execute("shape.setFrame", &json!({"ids": [a], "frame": {"x": 100, "y": 100, "width": 100, "height": 50}})).unwrap();
     let v = s.execute("slide.inspect", &json!({})).unwrap();
     assert_eq!(find(&v, a)["frame"], json!({"x": 100.0, "y": 100.0, "width": 100.0, "height": 50.0}), "{v}");
     assert_eq!(find(&v, b)["frame"], json!({"x": 550.0, "y": 300.0, "width": 200.0, "height": 100.0}), "{v}");
@@ -1448,7 +1448,7 @@ fn vertical_text_runs_down_its_box_and_an_arch_keeps_its_size() {
         ["id"]
         .as_u64()
         .unwrap();
-    s.execute("shape.setBounds", &json!({"ids": [t], "frame": {"width": 40, "height": 300}})).unwrap();
+    s.execute("shape.setFrame", &json!({"ids": [t], "frame": {"width": 40, "height": 300}})).unwrap();
     s.execute("format.direction", &json!({"ids": [t], "direction": "vertical"})).unwrap();
     let b = s.execute("shape.inspect", &json!({"id": t})).unwrap()["shape"]["frame"].clone();
     assert_eq!(b["height"], 300.0, "{b}");
@@ -1490,7 +1490,7 @@ fn vertical_text_runs_down_its_box_and_an_arch_keeps_its_size() {
             .as_u64()
             .unwrap();
         s.execute("format.autofit", &json!({"ids": [w], "kind": "none"})).unwrap();
-        s.execute("shape.setBounds", &json!({"ids": [w], "frame": {"x": 100, "y": 100, "width": 600, "height": 200}})).unwrap();
+        s.execute("shape.setFrame", &json!({"ids": [w], "frame": {"x": 100, "y": 100, "width": 600, "height": 200}})).unwrap();
         s.execute("format.fontSize", &json!({"ids": [w], "fontSize": size})).unwrap();
         s.execute("format.align", &json!({"ids": [w], "align": "center"})).unwrap();
         s.execute("format.transform", &json!({"ids": [w], "preset": "textArchUp"})).unwrap();
@@ -2953,7 +2953,7 @@ fn a_member_of_a_scaled_group_moves_where_it_is_drawn() {
         .unwrap();
     let g = s.execute("arrange.group", &json!({"ids": [a, b]})).unwrap()["id"].as_u64().unwrap();
     // Twice as large: a is drawn at (100, 100) 200 × 100, b at (500, 300) 200 × 100.
-    s.execute("shape.setBounds", &json!({"id": g, "frame": {"x": 100, "y": 100, "width": 600, "height": 300}})).unwrap();
+    s.execute("shape.setFrame", &json!({"id": g, "frame": {"x": 100, "y": 100, "width": 600, "height": 300}})).unwrap();
     let drawn = on_slide(&s, b);
     assert_eq!((drawn.x, drawn.y, drawn.width, drawn.height), (500.0, 300.0, 200.0, 100.0));
     s.execute("edit.deselectAll", &json!({})).unwrap();

@@ -129,7 +129,10 @@ function describe(info: KitEngineInfo): SlidesInfo {
   }
 }
 
-/** `format.state`: the formatting at the selection. */
+/** `format.state`: the formatting at the selection, as set (`null`: inherited) and, under `effective`, in effect. */
+export type FormatStateRead = { painter?: boolean; effective?: FormatState }
+
+/** The formatting in effect at the selection, as the ribbon shows it (`format.state`'s `effective`). */
 export type FormatState = {
   fontFamily?: string
   fontSize?: number | null
@@ -208,12 +211,12 @@ function useSlidesState(host: HostConnection, t: Strings) {
     let stale = false
     void (async () => {
       const [state, inspected, slide] = await Promise.all([
-        query<FormatState>('format.state'),
+        query<FormatStateRead>('format.state'),
         query<DocumentFacts>('file.inspect'),
         query<{ notes?: string }>('slide.inspect', { index: current, select: false }),
       ])
       if (stale) return
-      keep(setFormat, state ?? {})
+      keep(setFormat, state ? { ...state.effective, painter: state.painter } : {})
       if (inspected) keep(setFacts, { layouts: inspected.layouts ?? [], slides: inspected.slides ?? [], sections: inspected.sections ?? [], fonts: inspected.fonts, theme: inspected.theme, selection: inspected.selection })
       setNotes(slide?.notes ?? '')
     })()
@@ -254,8 +257,8 @@ function useSlidesState(host: HostConnection, t: Strings) {
     }
     if (gesture) return
     let stale = false
-    void query<Array<PresenceRect & { id: string }>>('presence.locate', { ids: wanted }).then((placed) => {
-      if (!stale) setBoxes(new Map((Array.isArray(placed) ? placed : []).map(({ id, ...rect }) => [id, rect])))
+    void query<Array<{ id: string; area: PresenceRect }>>('presence.locate', { ids: wanted }).then((placed) => {
+      if (!stale) setBoxes(new Map((Array.isArray(placed) ? placed : []).map(({ id, area }) => [id, area])))
     })
     return () => {
       stale = true

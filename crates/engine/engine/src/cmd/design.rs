@@ -111,12 +111,10 @@ fn themes(_s: &mut Session, _p: &Value) -> Result<Value> {
 
 fn colors(s: &mut Session, p: &Value) -> Result<Value> {
     let scheme = if let Some(name) = str_param(p, "name") {
-        Some(
-            builtin_color_schemes()
-                .into_iter()
-                .find(|c| c.name.eq_ignore_ascii_case(name))
-                .ok_or_else(|| bad("theme.colors", format!("no colour scheme `{name}`")))?,
-        )
+        Some(builtin_color_schemes().into_iter().find(|c| c.name.eq_ignore_ascii_case(name)).ok_or_else(|| {
+            let names: Vec<String> = builtin_color_schemes().into_iter().map(|c| c.name).collect();
+            bad("theme.colors", format!("no colour scheme `{name}`: give one of {} (theme.list lists them)", names.join(", ")))
+        })?)
     } else {
         None
     };
@@ -131,11 +129,17 @@ fn colors(s: &mut Session, p: &Value) -> Result<Value> {
                         format!("no colour slot `{k}`: dark1, light1, dark2, light2, accent1 … accent6, hyperlink, followedHyperlink"),
                     )
                 })?;
-            let rgb = v
-                .as_str()
-                .and_then(kition_slide_color::Rgba::from_hex)
-                .ok_or_else(|| bad("theme.colors", format!("`{k}` is not a #RRGGBB colour: {v}")))?;
+            let rgb = v.as_str().and_then(kition_slide_color::Rgba::from_hex).ok_or_else(|| {
+                bad("theme.colors", format!("`colors.{k}` is {v}: give a colour as \"#RRGGBB\", for example {{\"{k}\": \"#1F6F54\"}}"))
+            })?;
             custom.push((slot, rgb));
+        }
+    }
+    // A colour the scheme already has is no change: the scheme `theme.colors` reads goes back as it is.
+    if scheme.is_none() {
+        let st = s.doc()?;
+        if let Some(m) = st.doc.masters.get(master_index(&st.doc, &st.selection)) {
+            custom.retain(|(slot, rgb)| kition_slide_color::SchemeExt::rgba(&m.theme.colors, *slot).to_rgb() != rgb.to_rgb());
         }
     }
     if scheme.is_some() || !custom.is_empty() {

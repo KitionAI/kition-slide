@@ -41,7 +41,7 @@ pub fn describe(id: &str) -> &'static str {
             "Answers the slides to print as one PDF in base64 `data` for the host's print: `pages` (\"1-3,5\", from 1; else every slide shown), `copies` times over, as slides, notes pages or handouts."
         }
         "file.render" => {
-            "Answers one slide as a PNG (base64) with its size, the agent's preview: `target.slide` (from 1) or `target.slideId`, or `slide` (an index from 0), else the first slide, never the current one; `scale` pixels per point (default 1, at most 16), brought down so the longest side is at most `maxSize` pixels; date fields show 2000-01-01, so the same call answers the same bytes. `edit: true` draws placeholder prompts as the editor does."
+            "Answers one slide as a PNG (base64) with its size in pixels (`pixelWidth`, `pixelHeight`), the agent's preview: `target.slide` (from 1) or `target.slideId`, or `slide` (an index from 0), else the first slide, never the current one; `scale` pixels per point (default 1, at most 16), brought down so the longest side is at most `maxSize` pixels; date fields show 2000-01-01, so the same call answers the same bytes. `edit: true` draws placeholder prompts as the editor does."
         }
         "file.close" => "Closes the presentation in this session.",
         "file.properties" => {
@@ -104,12 +104,14 @@ pub fn describe(id: &str) -> &'static str {
         "section.move" => "Moves section `index` with its slides to section position `to`.",
         "slide.fromOutline" => "Adds slides from an outline `text`: each top-level line becomes a slide title and indented lines its bullets.",
         "shape.insert" => {
-            "Inserts a preset shape (rect, roundRect, ellipse, rightArrow, star5, …; see `shape.presets`) on the current slide at `rect` [x, y, w, h] in points, with optional text, and selects it."
+            "Inserts a preset shape (rect, roundRect, ellipse, rightArrow, star5, …; see `shape.presets`) on the current slide at `frame` {x, y, width, height} in points, with optional text and the preset's `adjust` values (as `geometry.adjust` reads them), selects it and answers its id."
         }
         "shape.presets" => "Lists the preset shapes `shape.insert` and `shape.change` take, with label and category.",
-        "textBox.insert" => "Inserts a text box at `rect` [x, y, w, h] points on the current slide with optional `text`, and selects it.",
-        "image.insert" => "Inserts a picture from a workspace file or base64 `data` on the current slide, at `rect` or fitted to the slide.",
-        "table.insert" => "Inserts a table of `rows` × `cols` on the current slide, at `rect` or centered.",
+        "textBox.insert" => {
+            "Inserts a text box at `frame` {x, y, width, height} in points on the current slide with optional `text`, selects it and answers its id."
+        }
+        "image.insert" => "Inserts a picture from a workspace file or base64 `data` on the current slide, at `frame` or fitted to the slide.",
+        "table.insert" => "Inserts a table of `rows` × `cols` on the current slide, at `frame` or centered.",
         "chart.insert" => {
             "Inserts a chart (column, bar, line, pie, waterfall, funnel, treemap, combo, …) with categories and series (each with an optional color, combo type and waterfall totals) on the current slide; format.fontSize, format.color, format.bold and format.fontName on it format its text."
         }
@@ -132,7 +134,7 @@ pub fn describe(id: &str) -> &'static str {
             "Sets which chart elements show (title, legend position, data labels, gridlines), the colour palette (colorful1–4, monochrome1–13; others are refused), series colours, gap width and overlap of the selected or named chart."
         }
         "smartGraphic.insert" => {
-            "Inserts a smart graphic (list, process, cycle with arrows, hierarchy with connecting lines, pyramid, matrix) built from `items` in `rect` (else the lower slide) on the current slide, as a group: shape.fill, shape.line, shape.effects and format.* on the group format all its shapes."
+            "Inserts a smart graphic (list, process, cycle with arrows, hierarchy with connecting lines, pyramid, matrix) built from `items` in `frame` (else the lower slide) on the current slide, as a group: shape.fill, shape.line, shape.effects and format.* on the group format all its shapes."
         }
         "actionButton.insert" => "Inserts an action button (back, forward, home, …) that moves through the slide show when clicked.",
         "shape.connect" => {
@@ -147,11 +149,11 @@ pub fn describe(id: &str) -> &'static str {
             "Sets the width and/or height in points, optionally keeping the aspect ratio. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
         }
         "shape.delete" => "Deletes the shapes in `ids` (on slide `onSlide`, from 1).",
-        "shape.setBounds" => {
-            "Sets position and size exactly (`x`, `y`, `w`, `h` in slide points, as slide.inspect lists boxes, a group member's too). Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
+        "shape.setFrame" => {
+            "Sets position and size exactly: the members of `frame` given ({x, y, width, height, rotation, flipH, flipV} in slide points and degrees, as slide.inspect reads a shape's `frame`, a group member's too). Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
         }
         "shape.rotate" => {
-            "Rotates to `deg` degrees, or by `by` degrees. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
+            "Rotates to `rotation` degrees clockwise, or by `by` degrees. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
         }
         "shape.flip" => "Flips horizontally or vertically. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection.",
         "shape.adjust" => {
@@ -321,7 +323,7 @@ pub fn describe(id: &str) -> &'static str {
         }
         "format.painterApply" => "Applies the formatting picked up by `format.painter` to the shapes in `ids` or the selection.",
         "format.state" => {
-            "Answers the effective formatting at the selection (font, size, bold, italic, alignment, bullets, …), as the ribbon shows it."
+            "Answers the formatting at the selection: at the top level the values the text has set (`null` when inherited), which format.fontName, format.fontSize, format.bold, format.align and format.paragraph take back as they are; under `effective` the values in effect after inheritance (font, size, bold, italic, alignment, bullets, …), read only, as the ribbon shows them."
         }
         "theme.set" => "Applies a theme by name (see `theme.list`) to the whole presentation.",
         "theme.list" => "Lists the themes, color schemes and font schemes the design commands take.",
@@ -441,7 +443,9 @@ pub fn describe(id: &str) -> &'static str {
         "media.posterFrame" => "Sets the video's poster frame to the frame at `time` (else the current position).",
         "media.gifPlay" => "Plays or pauses the animated GIF `id` (else the one on the slide) in the editor.",
         "presence.selection" => "Answers the selection in the form collaborators' presence shows it (slide and objects).",
-        "presence.locate" => "Answers where the objects in `ids` are drawn (x, y, width, height), for showing collaborators' cursors.",
+        "presence.locate" => {
+            "Answers where the objects in `ids` are drawn, as `{id, area: {x, y, width, height}}` in slide points (read only), for showing collaborators' cursors."
+        }
         _ => "",
     }
 }
@@ -463,7 +467,7 @@ pub fn output(id: &str) -> Option<Value> {
             r#"{"type":"object","additionalProperties":true,"properties":{"facts":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"label":{"type":"string"},"value":{"type":"string"}}}},"metadata":{"type":"object","additionalProperties":true,"properties":{"title":{"type":"string"},"subject":{"type":"string"},"author":{"type":"string"},"keywords":{"type":"string"},"description":{"type":"string"},"category":{"type":"string"},"company":{"type":"string"}}}}}"#
         }
         "file.render" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"height":{"type":"integer"},"png":{"type":"string"},"scale":{"type":"number"},"slide":{"type":"integer"},"slideId":{"type":"integer"},"width":{"type":"integer"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"pixelHeight":{"type":"integer"},"png":{"type":"string"},"scale":{"type":"number"},"slide":{"type":"integer"},"slideId":{"type":"integer"},"pixelWidth":{"type":"integer"}}}"#
         }
         "edit.copy" => r#"{"type":"object","additionalProperties":true,"properties":{"text":{"type":"string"}}}"#,
         "edit.selectAll" => r#"{"type":"object","additionalProperties":true,"properties":{"ids":{"type":"array","items":{"type":"integer"}}}}"#,
@@ -507,7 +511,7 @@ pub fn output(id: &str) -> Option<Value> {
         }
         "format.painter" => r#"{"type":"object","additionalProperties":true,"properties":{"armed":{"type":"boolean"}}}"#,
         "format.state" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"align":{"type":"string"},"bold":{"type":"boolean"},"bullets":{"type":"boolean"},"fontFamily":{"type":"string"},"fontFamilyRef":{"type":"string"},"fontSize":{"type":"number"},"italic":{"type":"boolean"},"lineSpacing":{"type":"json"},"numbering":{"type":"boolean"},"painter":{"type":"boolean"},"strikethrough":{"type":"boolean"},"subscript":{"type":"boolean"},"superscript":{"type":"boolean"},"underline":{"type":"boolean"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"align":{"oneOf":[{"type":"string"},{"type":"null"}]},"bold":{"oneOf":[{"type":"boolean"},{"type":"null"}]},"effective":{"type":"object","additionalProperties":true,"properties":{"align":{"type":"string"},"bold":{"type":"boolean"},"bullets":{"type":"boolean"},"fontFamily":{"type":"string"},"fontSize":{"type":"number"},"italic":{"type":"boolean"},"lineSpacing":{"type":"json"},"numbering":{"type":"boolean"},"strikethrough":{"type":"boolean"},"subscript":{"type":"boolean"},"superscript":{"type":"boolean"},"underline":{"type":"boolean"}}},"fontFamily":{"oneOf":[{"type":"string"},{"type":"null"}]},"fontSize":{"oneOf":[{"type":"number"},{"type":"null"}]},"italic":{"oneOf":[{"type":"boolean"},{"type":"null"}]},"lineSpacing":{"type":"json"},"painter":{"type":"boolean"},"strikethrough":{"oneOf":[{"type":"boolean"},{"type":"null"}]},"subscript":{"oneOf":[{"type":"boolean"},{"type":"null"}]},"superscript":{"oneOf":[{"type":"boolean"},{"type":"null"}]},"underline":{"oneOf":[{"type":"boolean"},{"type":"null"}]}}}"#
         }
         "theme.list" => {
             r#"{"type":"object","additionalProperties":true,"properties":{"colorSchemes":{"type":"array","items":{"type":"string"}},"fontSchemes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"major":{"type":"string"},"minor":{"type":"string"},"name":{"type":"string"}}}},"themes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"colors":{"type":"json"},"major":{"type":"string"},"minor":{"type":"string"},"name":{"type":"string"}}}}}}"#
@@ -578,6 +582,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("file.saveAs", "format") => r#"{"type":"string","description":"kslide or pptx (else from the extension)","enum":["kslide","pptx"]}"#,
         ("file.render", "target") => {
             r#"{"type":"object","description":"the slide to draw: `slide` counted from 1, or `slideId` as slide_inspect lists it","properties":{"slide":{"type":"integer","description":"the slide, counted from 1"},"slideId":{"type":"integer","description":"the slide's id"}},"additionalProperties":false}"#
+        }
+        ("shape.insert", "adjust") => {
+            r#"{"type":"object","additionalProperties":true,"description":"the preset's adjust values by guide name, in the guide's units, as a shape's geometry.adjust reads them: {\"adj\": 16667} for a preset with one, {\"adj1\": 25000, \"adj2\": 50000} for more"}"#
         }
         ("file.render", "slide") => r#"{"type":"integer","description":"the slide, an index counted from 0 (target.slide counts from 1)"}"#,
         ("file.render", "scale") => r#"{"type":"number","description":"pixels per point, more than 0 and at most 16 (default 1)"}"#,
@@ -762,6 +769,7 @@ const TYPED_OBJECTS: &[(&str, &str)] = &[
     ("slide.new", "page"),
     ("slide.layout", "page"),
     ("file.render", "target"),
+    ("shape.insert", "adjust"),
     ("shape.effects", "shadow"),
     ("shape.effects", "glow"),
     ("shape.effects", "softEdges"),

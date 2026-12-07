@@ -183,7 +183,7 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         cmd!(noundo "format.painter", "Format Painter", ["Home", "Clipboard"], Some("Cmd+Shift+C"), "{sticky?: bool, id? (the shape whose look is picked up; else the text being edited or the selected shape)}", has_text_or_shapes, painter_pick),
         cmd!("format.painterApply", "Paste Formatting", [], Some("Cmd+Shift+V"), "{ids?}", has_text_or_shapes, painter_apply),
-        cmd!(query "format.state", "Formatting State", [], None, "{} → the effective formatting at the selection (fontFamily, fontSize, bold, …)", has_doc, state),
+        cmd!(query "format.state", "Formatting State", [], None, "{} → {fontFamily, fontSize, bold, italic, underline, strikethrough, superscript, subscript, align, lineSpacing, painter, effective} (the values set at the selection, null when inherited, which format.* take back; effective: the values in effect, read only, with bullets and numbering)", has_doc, state),
     ]
 }
 
@@ -193,6 +193,12 @@ fn on_param(p: &Value, current: Option<bool>) -> bool {
 
 /// The effective run props at the selection (first selected run).
 fn current_run(s: &Session) -> RunProps {
+    run_at_selection(s, true)
+}
+
+/// The run properties at the selection: as the text has them set (`resolved: false`), or in effect
+/// after the paragraph, shape, layout, master and theme (`resolved: true`).
+fn run_at_selection(s: &Session, resolved: bool) -> RunProps {
     let Ok(st) = s.doc() else { return RunProps::default() };
     let ctx = super::text::ctx_for(&st.doc, &st.selection);
     let (shape, para, run) = match &st.selection.text {
@@ -211,12 +217,17 @@ fn current_run(s: &Session) -> RunProps {
         }
     };
     match ctx {
-        Some(c) => resolve::run(&c, &shape, &para, &run),
-        None => run,
+        Some(c) if resolved => resolve::run(&c, &shape, &para, &run),
+        _ => run,
     }
 }
 
 fn current_para(s: &Session) -> ParaProps {
+    para_at_selection(s, true)
+}
+
+/// The paragraph properties at the selection, as set or in effect (see [`run_at_selection`]).
+fn para_at_selection(s: &Session, resolved: bool) -> ParaProps {
     let Ok(st) = s.doc() else { return ParaProps::default() };
     let ctx = super::text::ctx_for(&st.doc, &st.selection);
     let (shape, para) = match &st.selection.text {
@@ -231,8 +242,8 @@ fn current_para(s: &Session) -> ParaProps {
         }
     };
     match ctx {
-        Some(c) => resolve::para(&c, &shape, &para),
-        None => para.props,
+        Some(c) if resolved => resolve::para(&c, &shape, &para),
+        _ => para.props,
     }
 }
 
@@ -752,26 +763,40 @@ fn painter_apply(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
+/// The formatting at the selection: at the top level the values the text has set, which the
+/// format commands take back as they are (`null`: not set here, inherited); under `effective`
+/// the values in effect after inheritance, read only.
 fn state(s: &mut Session, _p: &Value) -> Result<Value> {
-    let r = current_run(s);
-    let pp = current_para(s);
+    let (direct, para) = (run_at_selection(s, false), para_at_selection(s, false));
+    let (r, pp) = (current_run(s), current_para(s));
     let st = s.doc()?;
     let family = super::text::ctx_for(&st.doc, &st.selection).map(|c| resolve::font_family(&c, &r)).unwrap_or_default();
     Ok(json!({
-        "fontFamily": family,
-        "fontFamilyRef": r.font_family,
-        "fontSize": r.font_size,
-        "bold": r.bold.unwrap_or(false),
-        "italic": r.italic.unwrap_or(false),
-        "underline": r.underlined(),
-        "strikethrough": r.strikethrough.is_some_and(|x| x != Strikethrough::None),
-        "superscript": r.baseline.unwrap_or(0.0) > 0.0,
-        "subscript": r.baseline.unwrap_or(0.0) < 0.0,
-        "align": pp.align,
-        "bullets": matches!(pp.bullet, Some(Bullet::Char { .. })),
-        "numbering": matches!(pp.bullet, Some(Bullet::AutoNum { .. })),
-        "lineSpacing": serde_json::to_value(pp.line_spacing).unwrap_or_default(),
+        "fontFamily": direct.font_family,
+        "fontSize": direct.font_size,
+        "bold": direct.bold,
+        "italic": direct.italic,
+        "underline": direct.underline.map(|u| u != Underline::None),
+        "strikethrough": direct.strikethrough.map(|x| x != Strikethrough::None),
+        "superscript": direct.baseline.map(|b| b > 0.0),
+        "subscript": direct.baseline.map(|b| b < 0.0),
+        "align": para.align,
+        "lineSpacing": para.line_spacing,
         "painter": s.painter.is_some(),
+        "effective": {
+            "fontFamily": family,
+            "fontSize": r.font_size,
+            "bold": r.bold.unwrap_or(false),
+            "italic": r.italic.unwrap_or(false),
+            "underline": r.underlined(),
+            "strikethrough": r.strikethrough.is_some_and(|x| x != Strikethrough::None),
+            "superscript": r.baseline.unwrap_or(0.0) > 0.0,
+            "subscript": r.baseline.unwrap_or(0.0) < 0.0,
+            "align": pp.align,
+            "bullets": matches!(pp.bullet, Some(Bullet::Char { .. })),
+            "numbering": matches!(pp.bullet, Some(Bullet::AutoNum { .. })),
+            "lineSpacing": pp.line_spacing,
+        },
     }))
 }
 
