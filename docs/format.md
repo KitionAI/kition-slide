@@ -337,7 +337,7 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | --- | --- | --- | --- |
 | `author` | string |  |  |
 | `body` | text | plain text |  |
-| `created` | string |  |  |
+| `created` | string |  | optional |
 | `initials` | string |  | optional |
 | `name` | string |  | optional |
 | `props` | json | members `kept`, `kept.tz`, `x`, `y` | optional |
