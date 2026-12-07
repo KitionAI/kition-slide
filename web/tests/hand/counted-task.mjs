@@ -54,7 +54,7 @@ const list = [
     const centre = async (pick) => {
       const shape = (await shapes()).find(pick)
       assert(shape, 'the shape to click is there')
-      return e.toScreen(shape.box[0] + shape.box[2] / 2, shape.box[1] + shape.box[3] / 2)
+      return e.toScreen(shape.frame.x + shape.frame.width / 2, shape.frame.y + shape.frame.height / 2)
     }
     const click = async (at) => page.mouse.click(at.x, at.y)
     const type = (text) => page.keyboard.type(text)
@@ -120,7 +120,7 @@ const list = [
     })
     check(await e.until(() => kit.getByTestId('slides-align-bar').isVisible()), 'the align bar comes up over the two')
     await act('Align Top on the align bar', () => kit.getByTestId('slides-align-bar-top').click(), 500)
-    const tops = (await shapes()).filter((shape) => shape.kind === 'shape').map((shape) => shape.box[1])
+    const tops = (await shapes()).filter((shape) => shape.kind === 'shape').map((shape) => shape.frame.y)
     check(tops.length === 2 && tops[0] === tops[1], `the tops line up (${tops})`)
 
     console.log('4 the third slide before the second')
@@ -166,10 +166,10 @@ const list = [
     const third = await slide(2)
     assert.equal(third.find(placeholder('title'))?.text, 'The bridge')
     assert.equal(third.filter((shape) => shape.kind === 'picture').length, 1, 'one picture')
-    const rectangles = third.filter((shape) => shape.kind === 'shape' && shape.preset === 'rect')
+    const rectangles = third.filter((shape) => shape.kind === 'shape' && shape.geometry?.preset === 'rect')
     assert.equal(rectangles.length, 2, 'two rectangles')
-    assert.equal(rectangles[0].box[1], rectangles[1].box[1], 'their tops aligned')
-    assert(rectangles.every((shape) => Math.abs(shape.box[2] - 140) < 1.5 && Math.abs(shape.box[3] - 90) < 1.5), `as large as dragged (${rectangles.map((shape) => shape.box)})`)
+    assert.equal(rectangles[0].frame.y, rectangles[1].frame.y, 'their tops aligned')
+    assert(rectangles.every((shape) => Math.abs(shape.frame.width - 140) < 1.5 && Math.abs(shape.frame.height - 90) < 1.5), `as large as dragged (${JSON.stringify(rectangles.map((shape) => shape.frame))})`)
     assert((await version()) > startVersion, 'saved')
   }],
 ]

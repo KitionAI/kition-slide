@@ -80,7 +80,7 @@ try {
     // The person clicks the new object (the topmost): an agent's insertion selects it only in the
     // agent's own editor state (KHP C3b), and the contextual tab follows the person's selection.
     const shapes = (await run('slide.inspect')).shapes
-    const [x, y, w, h] = shapes[shapes.length - 1].box
+    const { x, y, width: w, height: h } = shapes[shapes.length - 1].frame
     const bounds = await kit.getByTestId('kit-canvas-surface').boundingBox()
     const zoom = Number((await kit.getByTestId('kit-zoom').inputValue()).replace('%', '')) / 100
     await page.mouse.click(bounds.x + bounds.width / 2 + (x + w / 2 - 480) * zoom, bounds.y + bounds.height / 2 + (y + h / 2 - 270) * zoom)
@@ -98,7 +98,7 @@ try {
   await visible('ribbon-tab-chartDesign')
   await kit.getByTestId('slides-chart-type').click()
   await kit.getByTestId('slides-chart-type-pie').click()
-  await until(async () => (await run('slide.inspect')).shapes.some((shape) => shape.chart?.type?.toLowerCase().includes('pie')))
+  await until(async () => (await run('slide.inspect')).shapes.some((shape) => shape.chart?.kind?.toLowerCase().includes('pie')))
   console.log('PASS object-specific Shape, Table and Chart contextual menus expose engine commands')
 
   await tab('review')

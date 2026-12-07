@@ -39,8 +39,8 @@ const boxOf = async (e, id) => {
     }
     return null
   }
-  const [x, y, w, h] = find(shapes)?.box ?? []
-  return { x, y, w, h }
+  const { x, y, width, height } = find(shapes)?.frame ?? {}
+  return { x, y, width, height }
 }
 const childrenOf = async (e, id) => {
   const shapes = (await e.ask('slide.inspect', { index: (await e.state()).slide, select: false }))?.shapes ?? []
@@ -193,10 +193,10 @@ const list = [
     const s = await scale(e)
     await drag(e, await e.toScreen(300, 200), 100 * s, 50 * s)
     const [afterA, afterB] = [await boxOf(e, a), await boxOf(e, b)]
-    const kx = afterA.w / beforeA.w
-    const ky = afterA.h / beforeA.h
+    const kx = afterA.width / beforeA.width
+    const ky = afterA.height / beforeA.height
     assert(kx > 1.3 && ky > 1.3, `the handle's object grew (${kx} × ${ky})`)
-    assert(near(afterB.w / beforeB.w, kx, 0.01) && near(afterB.h / beforeB.h, ky, 0.01), `the other by the same ratio (${afterB.w / beforeB.w} × ${afterB.h / beforeB.h})`)
+    assert(near(afterB.width / beforeB.width, kx, 0.01) && near(afterB.height / beforeB.height, ky, 0.01), `the other by the same ratio (${afterB.width / beforeB.width} × ${afterB.height / beforeB.height})`)
     assert.equal(afterB.x, beforeB.x, "its own top left stays")
     assert.equal(afterB.y, beforeB.y, 'on both axes')
     await undo(e)

@@ -24,7 +24,7 @@ async function fresh(e, shapes) {
   await e.goto(1)
   const ids = []
   for (const shape of shapes) {
-    const answer = shape.picture ? await e.ask('image.insert', { data: PNG, name: 'test.png', rect: shape.rect }) : await e.ask('shape.insert', shape)
+    const answer = shape.picture ? await e.ask('image.insert', { data: PNG, name: 'test.png', frame: shape.frame }) : await e.ask('shape.insert', shape)
     ids.push(answer?.id)
   }
   await e.click(930, 20)
@@ -32,10 +32,10 @@ async function fresh(e, shapes) {
   return ids
 }
 
-/** Shape `id`'s box in slide points, `rot` 0 when upright. */
+/** Shape `id`'s frame in slide points, `rotation` 0 when upright. */
 const boxOf = async (e, id) => {
-  const box = (await e.ask('shape.inspect', { id }))?.box
-  return box ? { ...box, rot: box.rot ?? 0 } : box
+  const frame = (await e.ask('shape.inspect', { id }))?.shape?.frame
+  return frame ? { ...frame, rotation: frame.rotation ?? 0 } : frame
 }
 const shapesOn = async (e) => (await e.ask('slide.inspect', { index: (await e.state()).slide, select: false }))?.shapes ?? []
 
@@ -83,7 +83,7 @@ const list = [
     await e.wait(200)
     await choose(e, 'slides-arrange', 'slides-arrange-align-bottom')
     const [ba, bb] = [await boxOf(e, a), await boxOf(e, b)]
-    assert(near(ba.y + ba.h, bb.y + bb.h) && near(ba.y + ba.h, 200), `Home › Arrange › Align Bottom (${ba.y + ba.h}, ${bb.y + bb.h})`)
+    assert(near(ba.y + ba.height, bb.y + bb.height) && near(ba.y + ba.height, 200), `Home › Arrange › Align Bottom (${ba.y + ba.height}, ${bb.y + bb.height})`)
     assert.equal(await forms(e), 0, 'no form from Home either')
     assert.equal(await mode(e), 'classic', 'the ribbon stays in Classic')
   }],
@@ -100,7 +100,7 @@ const list = [
     assert.equal((await boxOf(e, a)).x, 0, 'Align Left puts it on the slide\'s left edge')
     await choose(e, 'slides-align', 'slides-align-bottom')
     const box = await boxOf(e, a)
-    assert(near(box.y + box.h, 540), `Align Bottom: on the slide's bottom edge (${box.y + box.h})`)
+    assert(near(box.y + box.height, 540), `Align Bottom: on the slide's bottom edge (${box.y + box.height})`)
   }],
   ['distribute', async (e) => {
     const ids = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 200, width: 100, height: 80 } }, { preset: 'rect', frame: { x: 250, y: 200, width: 100, height: 80 } }, { preset: 'rect', frame: { x: 700, y: 200, width: 100, height: 80 } }])
@@ -110,7 +110,7 @@ const list = [
     assert.equal((await e.state()).selected, 3)
     await choose(e, 'slides-align', 'slides-distribute-horizontal')
     const boxes = await Promise.all(ids.map((id) => boxOf(e, id)))
-    const gaps = [boxes[1].x - (boxes[0].x + boxes[0].w), boxes[2].x - (boxes[1].x + boxes[1].w)]
+    const gaps = [boxes[1].x - (boxes[0].x + boxes[0].width), boxes[2].x - (boxes[1].x + boxes[1].width)]
     assert(near(gaps[0], gaps[1]) && near(boxes[0].x, 100) && near(boxes[2].x, 700), `the middle one sits halfway (gaps ${gaps})`)
   }],
   ['tab-switch', async (e) => {
@@ -209,9 +209,9 @@ const list = [
     order = (await shapesOn(e)).map((shape) => shape.id)
     assert.deepEqual(order, [a, b], 'Send Backward puts it back')
     await choose(e, 'slides-rotate', 'slides-rotate-right')
-    assert.equal((await boxOf(e, a)).rot, 90, 'Rotate Right 90°')
+    assert.equal((await boxOf(e, a)).rotation, 90, 'Rotate Right 90°')
     await choose(e, 'slides-rotate', 'slides-rotate-left')
-    assert.equal((await boxOf(e, a)).rot, 0, 'Rotate Left 90°')
+    assert.equal((await boxOf(e, a)).rotation, 0, 'Rotate Left 90°')
   }],
   ['size-fields', async (e) => {
     const [a] = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 100 } }])
@@ -224,8 +224,8 @@ const list = [
     await width.click()
     await e.page.keyboard.type('5')
     await press(e, 'Enter', 400)
-    assert(near((await boxOf(e, a)).w, 5 * CM, 0.01), `typing 5 makes it 5 cm wide (${(await boxOf(e, a)).w})`)
-    assert.equal((await boxOf(e, a)).h, 100, 'the height stays')
+    assert(near((await boxOf(e, a)).width, 5 * CM, 0.01), `typing 5 makes it 5 cm wide (${(await boxOf(e, a)).width})`)
+    assert.equal((await boxOf(e, a)).height, 100, 'the height stays')
     // Enter gave the keyboard back: an arrow key nudges the shape.
     const x = (await boxOf(e, a)).x
     await press(e, 'ArrowRight')
@@ -233,23 +233,23 @@ const list = [
     await height.click()
     await e.page.keyboard.type('150 pt')
     await press(e, 'Enter', 400)
-    assert.equal((await boxOf(e, a)).h, 150, 'a value with its unit: 150 pt')
+    assert.equal((await boxOf(e, a)).height, 150, 'a value with its unit: 150 pt')
     await e.kit.getByTestId('slides-size-lock').click()
     await width.click()
     await e.page.keyboard.type('10')
     await press(e, 'Enter', 400)
     const locked = await boxOf(e, a)
-    assert(near(locked.w, 10 * CM, 0.01) && near(locked.h, 150 * 2, 0.01), `with the ratio locked the height follows (${locked.w} × ${locked.h})`)
+    assert(near(locked.width, 10 * CM, 0.01) && near(locked.height, 150 * 2, 0.01), `with the ratio locked the height follows (${locked.width} × ${locked.height})`)
     const rotation = e.kit.getByTestId('slides-size-rotation').locator('input')
     await rotation.click()
     await e.page.keyboard.type('30')
     await press(e, 'Enter', 400)
-    assert.equal((await boxOf(e, a)).rot, 30, 'typing 30 turns it 30°')
+    assert.equal((await boxOf(e, a)).rotation, 30, 'typing 30 turns it 30°')
     // Escape puts the shown value back.
     await width.click()
     await e.page.keyboard.type('2')
     await press(e, 'Escape', 300)
-    assert(near((await boxOf(e, a)).w, 10 * CM, 0.01), `Escape leaves the width as it was (${JSON.stringify(await boxOf(e, a))})`)
+    assert(near((await boxOf(e, a)).width, 10 * CM, 0.01), `Escape leaves the width as it was (${JSON.stringify(await boxOf(e, a))})`)
     assert.equal((await e.state()).selected, 1, 'and the selection too')
   }],
   ['fill-colors', async (e) => {
@@ -281,14 +281,14 @@ const list = [
     assert.equal(await hex.getAttribute('aria-invalid'), null, 'an empty field is not marked')
     await e.page.keyboard.type('336699')
     await press(e, 'Enter', 400)
-    const typed = JSON.parse(await fill())?.color?.base?.rgb
-    assert.deepEqual(typed && [typed.r, typed.g, typed.b], [0x33, 0x66, 0x99], `a typed code fills it (${await fill()})`)
+    const typed = JSON.parse(await fill())?.color?.rgb
+    assert.equal(typed, '#336699', `a typed code fills it (${await fill()})`)
     assert.equal(await e.kit.locator('.kui-popover').count(), 0, 'and the menu closes')
     await e.kit.getByTestId('slides-shape-outline').first().click()
     await e.wait(200)
     await e.kit.getByTestId('slides-shape-outline-weight-3').click()
     await e.wait(400)
-    assert.match(JSON.stringify((await e.ask('shape.inspect', { id: a }))?.shape?.line ?? null), /"w(idth)?":\s*3\b/, 'Shape Outline › 3 pt')
+    assert.match(JSON.stringify((await e.ask('shape.inspect', { id: a }))?.shape?.stroke ?? null), /"w(idth)?":\s*3\b/, 'Shape Outline › 3 pt')
   }],
   ['mode-step-down', async (e) => {
     await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 100 } }, { picture: true, frame: { x: 500, y: 100, width: 160, height: 120 } }])

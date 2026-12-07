@@ -25,7 +25,7 @@ async function fresh(e, shapes = [], layout = 'Blank') {
 
 const shapesOn = async (e) => (await e.ask('slide.inspect', { index: (await e.state()).slide, select: false }))?.shapes ?? []
 const textOf = async (e, id) => (await e.ask('text.get', { id }))?.text
-const boxOf = async (e, id) => (await e.ask('shape.inspect', { id }))?.box
+const boxOf = async (e, id) => (await e.ask('shape.inspect', { id }))?.shape?.frame
 /** Waits until shape `id`'s text is `want`; answers the text it has then. */
 async function textBecomes(e, id, want) {
   await e.until(async () => (await textOf(e, id)) === want, 30)

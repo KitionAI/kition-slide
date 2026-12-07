@@ -27,7 +27,7 @@ const clickCell = async (r, c, shift = false) => {
   const table = (await tables())[0]
   const bounds = await kit.getByTestId('kit-canvas-surface').boundingBox()
   const zoom = Number((await kit.getByTestId('kit-zoom').inputValue()).replace('%', '')) / 100
-  const [x, y, w, h] = table.box
+  const { x, y, width: w, height: h } = table.frame
   const point = {
     x: bounds.x + bounds.width / 2 + (x + (c + 0.4) * w / table.table.cols - 480) * zoom,
     y: bounds.y + bounds.height / 2 + (y + (r + 0.4) * h / table.table.rows - 270) * zoom,
@@ -128,7 +128,7 @@ try {
   const surface = await kit.getByTestId('kit-canvas-surface').boundingBox()
   const scale = Number((await kit.getByTestId('kit-zoom').inputValue()).replace('%', '')) / 100
   const toScreen = (x, y) => ({ x: surface.x + surface.width / 2 + (x - 480) * scale, y: surface.y + surface.height / 2 + (y - 270) * scale })
-  const line = toScreen(before.box[0] + before.table.widths[0], before.box[1] + before.box[3] - 6)
+  const line = toScreen(before.frame.x + before.table.widths[0], before.frame.y + before.frame.height - 6)
   await page.mouse.move(line.x, line.y)
   await until(async () => (await kit.getByTestId('kit-canvas-surface').evaluate((element) => element.style.cursor)) === 'ew-resize', 'column line shows a resize cursor')
   await page.mouse.down()

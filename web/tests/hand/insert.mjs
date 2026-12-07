@@ -76,8 +76,8 @@ const list = [
     await drag(e, [200, 150], [380, 300])
     let made = await added(e, before)
     assert.equal(made.length, 1, 'one shape')
-    assert.equal(made[0].preset, 'heart', 'a heart')
-    const [x, y, w, h] = made[0].box
+    assert.equal(made[0].geometry?.preset, 'heart', 'a heart')
+    const { x, y, width: w, height: h } = made[0].frame
     near(x, 200, 1.5, 'x')
     near(y, 150, 1.5, 'y')
     near(w, 180, 1.5, 'the dragged width')
@@ -94,10 +94,10 @@ const list = [
     await e.click(600, 120)
     await e.wait(300)
     made = await added(e, before)
-    assert.equal(made[0]?.preset, 'flowChartDecision')
-    near(made[0].box[0], 600, 1.5, 'its left at the click')
-    near(made[0].box[1], 120, 1.5, 'its top at the click')
-    assert.deepEqual(made[0].box.slice(2), [72, 72], 'a click: 72 × 72 pt')
+    assert.equal(made[0]?.geometry?.preset, 'flowChartDecision')
+    near(made[0].frame.x, 600, 1.5, 'its left at the click')
+    near(made[0].frame.y, 120, 1.5, 'its top at the click')
+    assert.deepEqual([made[0].frame.width, made[0].frame.height], [72, 72], 'a click: 72 × 72 pt')
   }],
   // The gallery: nine groups, every shape an icon drawn from its geometry, named in the tooltip.
   ['gallery-groups', async (e) => {
@@ -132,7 +132,7 @@ const list = [
     await e.click(500, 120)
     const made = await added(e, before)
     assert.equal(made.length, 3, `three ovals with the tool locked (${made.length})`)
-    assert(made.every((shape) => shape.preset === 'ellipse'))
+    assert(made.every((shape) => shape.geometry?.preset === 'ellipse'))
     await press(e, 'Escape', 300)
     before = await shapesOn(e)
     await e.click(930, 20)
@@ -151,10 +151,10 @@ const list = [
     await e.wait(400)
     let box = (await shapesOn(e)).find((shape) => shape.kind === 'textBox')
     assert(box, 'a text box')
-    near(box.box[0], 100, 1.5, 'its left at the click')
-    near(box.box[1], 100, 1.5, 'its top at the click')
-    assert.equal(box.box[2], 320, 'exactly 320 pt wide')
-    assert(box.box[3] > 40, `the text wraps and the box grows down (${box.box[3]})`)
+    near(box.frame.x, 100, 1.5, 'its left at the click')
+    near(box.frame.y, 100, 1.5, 'its top at the click')
+    assert.equal(box.frame.width, 320, 'exactly 320 pt wide')
+    assert(box.frame.height > 40, `the text wraps and the box grows down (${box.frame.height})`)
     await press(e, 'Escape')
     await press(e, 'Escape')
     await e.kit.getByTestId('ribbon-tab-insert').click()
@@ -164,8 +164,8 @@ const list = [
     await e.page.keyboard.type('Narrow')
     await e.wait(300)
     box = (await added(e, before))[0]
-    near(box?.box[2] ?? 0, 130, 1.5, 'the dragged width')
-    assert(box.box[3] < 40, `one line high (${box.box[3]})`)
+    near(box?.frame.width ?? 0, 130, 1.5, 'the dragged width')
+    assert(box.frame.height < 40, `one line high (${box.frame.height})`)
     await press(e, 'Escape')
     await press(e, 'Escape')
     // Chosen and put down with Escape: a click makes nothing.
@@ -189,9 +189,9 @@ const list = [
     const made = await added(e, before)
     assert.equal(made.length, 1)
     assert.equal(made[0].text, 'Two clicks')
-    near(made[0].box[0], 240, 1.5, 'its left at the double-click')
-    near(made[0].box[1], 380, 1.5, 'its top at the double-click')
-    assert.equal(made[0].box[2], 320, 'exactly 320 pt wide')
+    near(made[0].frame.x, 240, 1.5, 'its left at the double-click')
+    near(made[0].frame.y, 380, 1.5, 'its top at the double-click')
+    assert.equal(made[0].frame.width, 320, 'exactly 320 pt wide')
     await press(e, 'Escape')
     await press(e, 'Escape')
   }],
@@ -207,8 +207,8 @@ const list = [
     const picture = shapes.find((shape) => shape.kind === 'picture')
     assert.equal(picture.id, content.id, 'the placeholder became the picture')
     assert(!shapes.some((shape) => shape.kind === 'placeholder' && shape.placeholder === 'object'), 'no empty content placeholder (no prompt) is left')
-    const [x, y, w, h] = picture.box
-    const [px, py, pw, ph] = content.box
+    const { x, y, width: w, height: h } = picture.frame
+    const { x: px, y: py, width: pw, height: ph } = content.frame
     near(w / h, 1.5, 0.01, 'its proportions')
     assert(w <= pw + 0.5 && h <= ph + 0.5, 'inside the placeholder')
     assert(Math.abs(w - pw) < 0.5 || Math.abs(h - ph) < 0.5, 'as large as fits')

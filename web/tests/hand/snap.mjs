@@ -11,7 +11,7 @@ async function fresh(e, rects) {
   await e.agent([{ command: 'slide.new', params: { layout: 'Blank', at: 1 } }])
   await e.goto(1)
   const ids = []
-  for (const rect of rects) ids.push((await e.ask('shape.insert', { preset: 'rect', rect }))?.id)
+  for (const rect of rects) ids.push((await e.ask('shape.insert', { preset: 'rect', frame: { x: rect[0], y: rect[1], width: rect[2], height: rect[3] } }))?.id)
   await e.click(930, 20)
   await e.until(async () => (await e.state()).selected === 0)
   return ids
@@ -19,8 +19,8 @@ async function fresh(e, rects) {
 
 /** Shape `id`'s frame in slide points. */
 const boxOf = async (e, id) => {
-  const box = (await e.ask('shape.inspect', { id }))?.box
-  return box ? { ...box, rot: box.rot ?? 0 } : box
+  const frame = (await e.ask('shape.inspect', { id }))?.shape?.frame
+  return frame ? { ...frame, rotation: frame.rotation ?? 0 } : frame
 }
 const scale = async (e) => (await e.zoom()) / 100
 const shapesOn = async (e) => (await e.ask('slide.inspect', { index: (await e.state()).slide, select: false }))?.shapes ?? []
@@ -83,8 +83,8 @@ const list = [
     const se = await e.toScreen(460, 300)
     await drag(e, se, 40, 40, { keys: ['Meta'] })
     const after = await boxOf(e, id)
-    assert(after.w > before.w + 40 && after.h > before.h + 40, `both sides grew (${after.w} × ${after.h})`)
-    assert(near(after.x + after.w / 2, 380, 0.01) && near(after.y + after.h / 2, 250, 0.01), `the centre stays (${after.x + after.w / 2}, ${after.y + after.h / 2})`)
+    assert(after.width > before.width + 40 && after.height > before.height + 40, `both sides grew (${after.width} × ${after.height})`)
+    assert(near(after.x + after.width / 2, 380, 0.01) && near(after.y + after.height / 2, 250, 0.01), `the centre stays (${after.x + after.width / 2}, ${after.y + after.height / 2})`)
     await undo(e)
     assert.deepEqual(await boxOf(e, id), before, 'one undo step')
   }],
@@ -97,7 +97,7 @@ const list = [
     await drag(e, se, 19, 11, { keys: ['Alt'] })
     const after = await boxOf(e, id)
     const s = await scale(e)
-    assert(near(after.w - before.w, 19 / s, 0.5) && near(after.h - before.h, 11 / s, 0.5), `the size follows the pointer (${after.w - before.w} × ${after.h - before.h} pt for ${19 / s} × ${11 / s})`)
+    assert(near(after.width - before.width, 19 / s, 0.5) && near(after.height - before.height, 11 / s, 0.5), `the size follows the pointer (${after.width - before.width} × ${after.height - before.height} pt for ${19 / s} × ${11 / s})`)
     assert.equal(after.x, before.x, 'the opposite corner stays')
     assert.equal(after.y, before.y, 'on both axes')
   }],
@@ -113,7 +113,7 @@ const list = [
     await e.page.keyboard.down('Meta')
     await e.wait(300)
     const centred = await boxOf(e, id)
-    assert(near(centred.x + centred.w / 2, 380, 0.01), `Cmd pressed mid-drag: the centre stays (${centred.x + centred.w / 2})`)
+    assert(near(centred.x + centred.width / 2, 380, 0.01), `Cmd pressed mid-drag: the centre stays (${centred.x + centred.width / 2})`)
     await e.page.keyboard.up('Meta')
     await e.wait(300)
     const cornered = await boxOf(e, id)
@@ -190,7 +190,7 @@ const list = [
     await drag(e, from, 308 * s, 0, { during: async () => { drawn = await guideAt(e, 450) } })
     assert(drawn, 'the centre line is drawn while the shape is near it')
     const moved = await boxOf(e, a)
-    assert(near(moved.x + moved.w / 2, 450, 0.01), `the centres line up (${moved.x + moved.w / 2})`)
+    assert(near(moved.x + moved.width / 2, 450, 0.01), `the centres line up (${moved.x + moved.width / 2})`)
     assert.deepEqual((await boxOf(e, b)).x, 400, 'the other shape stays')
     await gridSettings(e, { snapToGrid: true })
   }],
@@ -225,8 +225,8 @@ const list = [
     assert.equal(shapes.length, 2, 'a copy')
     assert.deepEqual(await boxOf(e, id), before, 'the original stays')
     const copy = shapes.find((shape) => shape.id !== id)
-    assert(near(copy.box[0] - before.x, Math.round(37 * s) / s, 0.5), `the copy is where the pointer put it (${copy.box[0] - before.x} pt)`)
-    assert.equal(copy.box[1], before.y, 'and not pulled onto the grid')
+    assert(near(copy.frame.x - before.x, Math.round(37 * s) / s, 0.5), `the copy is where the pointer put it (${copy.frame.x - before.x} pt)`)
+    assert.equal(copy.frame.y, before.y, 'and not pulled onto the grid')
   }],
   // Arrow keys with snap to grid on (the default): one grid step, Shift and Alt the same, Cmd 10 pt.
   ['arrow-steps', async (e) => {
@@ -250,18 +250,18 @@ const list = [
     await press(e, 'ControlOrMeta+v', 600)
     assert(await e.until(async () => (await shapesOn(e)).length === 2), 'pasted')
     const pasted = (await shapesOn(e)).at(-1)
-    assert.deepEqual(pasted.box.slice(0, 2), [112, 112], 'a paste lands 10 pt across and down')
+    assert.deepEqual([pasted.frame.x, pasted.frame.y], [112, 112], 'a paste lands 10 pt across and down')
     await undo(e)
     await select(e, 120, 120)
     await press(e, 'ControlOrMeta+d', 500)
     const first = (await shapesOn(e)).at(-1)
-    assert.deepEqual(first.box.slice(0, 2), [112, 112], 'Cmd+D: 10 pt across and down')
+    assert.deepEqual([first.frame.x, first.frame.y], [112, 112], 'Cmd+D: 10 pt across and down')
     for (let index = 0; index < 5; index += 1) await press(e, 'ArrowRight', 150)
     await press(e, 'ControlOrMeta+d', 500)
     await press(e, 'ControlOrMeta+d', 500)
     const shapes = await shapesOn(e)
     assert.equal(shapes.length, 4)
-    const [, moved, second, third] = shapes.map((shape) => shape.box)
+    const [, moved, second, third] = shapes.map((shape) => [shape.frame.x, shape.frame.y])
     assert.deepEqual([second[0] - moved[0], second[1] - moved[1]], [40, 10], 'the next Cmd+D repeats the copy\'s offset')
     assert.deepEqual([third[0] - second[0], third[1] - second[1]], [40, 10], 'and the one after')
     assert.equal(id, shapes[0].id)
@@ -276,7 +276,7 @@ const list = [
     const r = centre.y - rotate.y
     const angle = (23.4 * Math.PI) / 180
     await drag(e, rotate, r * Math.sin(angle), r - r * Math.cos(angle))
-    const turned = (await boxOf(e, id)).rot
+    const turned = (await boxOf(e, id)).rotation
     assert(Number.isInteger(turned) && near(turned, 23, 2), `a whole degree (${turned}°)`)
   }],
 ]

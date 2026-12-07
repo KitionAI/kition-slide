@@ -243,14 +243,14 @@ const chromiumOnly = [
     // Enter, the arrows and Backspace while composing: no line break, nothing moves or goes.
     await ime.compose('ni hao')
     await e.until(async () => (await underline(e)) != null, 30)
-    const placed = (await shapesOn(e)).find((shape) => shape.id === id)?.box
+    const placed = (await shapesOn(e)).find((shape) => shape.id === id)?.frame
     for (const key of ['Enter', 'ArrowLeft', 'ArrowUp', 'Backspace', 'Delete']) await ime.key(key)
     await e.wait(300)
     assert.equal(await textOf(e, id), 'ab', 'no key while composing changed the text')
     assert((await e.state()).editing, 'nor ended the editing')
     const after = await shapesOn(e)
     assert.equal(after.length, shapes, 'nor deleted the text box')
-    assert.deepEqual(after.find((shape) => shape.id === id)?.box, placed, 'nor moved it')
+    assert.deepEqual(after.find((shape) => shape.id === id)?.frame, placed, 'nor moved it')
     await ime.compose('')
     await e.until(async () => (await underline(e)) == null, 30)
     // The compositions left no undo step: one Cmd+Z takes back the typing.

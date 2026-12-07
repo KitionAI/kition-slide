@@ -65,10 +65,10 @@ async function fresh(e, shapes) {
   return ids
 }
 
-/** Shape `id`'s frame, in slide points (`rot` 0 when upright). */
+/** Shape `id`'s frame, in slide points (`rotation` 0 when upright). */
 const boxOf = async (e, id) => {
-  const box = (await e.ask('shape.inspect', { id }))?.box
-  return box ? { ...box, rot: box.rot ?? 0 } : box
+  const frame = (await e.ask('shape.inspect', { id }))?.shape?.frame
+  return frame ? { ...frame, rotation: frame.rotation ?? 0 } : frame
 }
 const scale = async (e) => (await e.zoom()) / 100
 
@@ -155,7 +155,7 @@ const list = [
     await drag(e, { x: east.x, y: east.y + 6 }, { x: east.x + 40, y: east.y + 6 })
     const after = await boxOf(e, id)
     const grown = 40 / (await scale(e))
-    assert(near(after.w - before.w, grown, 7), `the width grew by ${after.w - before.w} pt, about ${grown}`)
+    assert(near(after.width - before.width, grown, 7), `the width grew by ${after.width - before.width} pt, about ${grown}`)
     assert.equal(after.x, before.x, 'the left edge stays')
     await undo(e)
     assert.deepEqual(await boxOf(e, id), before, 'one undo step')
@@ -186,14 +186,14 @@ const list = [
       const frame = await boxOf(e, id)
       const s = await scale(e)
       // The frame's centre on screen, from the rotation handle straight below it.
-      const c = { x: rotate.x, y: rotate.y + 18 + (frame.h / 2) * s }
+      const c = { x: rotate.x, y: rotate.y + 18 + (frame.height / 2) * s }
       const radius = c.y - rotate.y
       const turn = (deg) => ({ x: c.x + radius * Math.sin((deg * Math.PI) / 180), y: c.y - radius * Math.cos((deg * Math.PI) / 180) })
       await drag(e, rotate, turn(50))
       const turned = await boxOf(e, id)
-      assert(near(turned.rot, 50, 3), `${label}: dragging the drawn rotation handle turns the shape (${turned.rot}°)`)
+      assert(near(turned.rotation, 50, 3), `${label}: dragging the drawn rotation handle turns the shape (${turned.rotation}°)`)
       await undo(e)
-      assert.equal((await boxOf(e, id)).rot, 0, `${label}: one undo step`)
+      assert.equal((await boxOf(e, id)).rotation, 0, `${label}: one undo step`)
     }
     await e.page.keyboard.press('ControlOrMeta+0')
     await e.wait(300)
@@ -242,14 +242,14 @@ const list = [
     const se = resize.reduce((a, b) => (b.x + b.y > a.x + a.y ? b : a))
     await drag(e, se, { x: se.x + 60, y: se.y + 10 }, { keys: ['Shift'] })
     const kept = await boxOf(e, id)
-    assert(kept.w > before.w + 20 && near(kept.w / kept.h, 2, 0.05), `Shift keeps the proportions (${kept.w} × ${kept.h})`)
+    assert(kept.width > before.width + 20 && near(kept.width / kept.height, 2, 0.05), `Shift keeps the proportions (${kept.width} × ${kept.height})`)
     assert.equal(kept.x, before.x, 'the opposite corner stays')
     await undo(e)
     assert.deepEqual(await boxOf(e, id), before, 'one undo step')
     await e.wait(200)
     await drag(e, se, { x: se.x + 60, y: se.y + 30 })
     const free = await boxOf(e, id)
-    assert(free.w > before.w + 20 && free.h > before.h + 10, `a corner changes both sides (${free.w} × ${free.h})`)
+    assert(free.width > before.width + 20 && free.height > before.height + 10, `a corner changes both sides (${free.width} × ${free.height})`)
     await undo(e)
     assert.deepEqual(await boxOf(e, id), before, 'one undo step')
   }],
@@ -263,10 +263,10 @@ const list = [
     const radius = middle.y - rotate.y
     const turn = (deg) => ({ x: middle.x + radius * Math.sin((deg * Math.PI) / 180), y: middle.y - radius * Math.cos((deg * Math.PI) / 180) })
     await drag(e, rotate, turn(37), { keys: ['Shift'] })
-    const stepped = (await boxOf(e, id)).rot
+    const stepped = (await boxOf(e, id)).rotation
     assert(near(stepped, 30, 0.01), `Shift turns in 15° steps (${stepped}°)`)
     await undo(e)
-    assert.equal((await boxOf(e, id)).rot, 0, 'one undo step')
+    assert.equal((await boxOf(e, id)).rotation, 0, 'one undo step')
   }],
   ['shift-click', async (e) => {
     await fresh(e, [{ preset: 'rect', frame: { x: 200, y: 200, width: 120, height: 100 } }, { preset: 'ellipse', frame: { x: 600, y: 200, width: 120, height: 100 } }])

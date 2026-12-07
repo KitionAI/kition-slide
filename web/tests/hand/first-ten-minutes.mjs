@@ -32,8 +32,8 @@ async function fresh(e, shapes = [], layout = 'Blank') {
 const shapesOn = async (e) => (await e.ask('slide.inspect', { index: (await e.state()).slide, select: false }))?.shapes ?? []
 const added = async (e, before) => (await shapesOn(e)).filter((shape) => !before.some((old) => old.id === shape.id))
 const boxOf = async (e, id) => {
-  const box = (await e.ask('shape.inspect', { id }))?.box
-  return box ? { ...box, rot: box.rot ?? 0 } : box
+  const frame = (await e.ask('shape.inspect', { id }))?.shape?.frame
+  return frame ? { ...frame, rotation: frame.rotation ?? 0 } : frame
 }
 const textOf = async (e, id) => (await e.ask('text.get', { id }))?.text
 const textBecomes = async (e, id, want) => (await e.until(async () => (await textOf(e, id)) === want, 40)) && want
@@ -163,7 +163,7 @@ const list = [
     await fresh(e, [], 'titleAndContent')
     const title = (await shapesOn(e)).find((shape) => shape.placeholder === 'title')
     assert(title, 'an empty title placeholder')
-    await e.click(title.box[0] + title.box[2] / 2, title.box[1] + title.box[3] / 2)
+    await e.click(title.frame.x + title.frame.width / 2, title.frame.y + title.frame.height / 2)
     assert((await e.state()).editing, 'one click: the caret')
     await e.page.keyboard.type('Valley Walk')
     assert.equal(await textBecomes(e, title.id, 'Valley Walk'), 'Valley Walk')
@@ -215,7 +215,7 @@ const list = [
     const [box] = await added(e, before)
     assert(box && box.kind === 'textBox', 'a text box')
     // The slide point is found from the zoom shown (a whole percent): within 1.5 pt.
-    assert(near(box.box[0], 120, 1.5) && near(box.box[1], 380, 1.5) && box.box[2] === 320, `at the click, exactly 320 pt wide (${box.box})`)
+    assert(near(box.frame.x, 120, 1.5) && near(box.frame.y, 380, 1.5) && box.frame.width === 320, `at the click, exactly 320 pt wide (${JSON.stringify(box.frame)})`)
     await press(e, 'Escape')
     await press(e, 'Escape')
   }],
@@ -226,13 +226,13 @@ const list = [
     await (await gallery(e, 'insert')).getByTestId('slides-shape-rect').click()
     await drag(e, [100, 100], [300, 220])
     const [rect] = await added(e, before)
-    assert(rect && [100, 100, 200, 120].every((want, index) => near(rect.box[index], want, 1.5)), `as large as the drag (${rect?.box})`)
+    assert(rect && [100, 100, 200, 120].every((want, index) => near([rect.frame.x, rect.frame.y, rect.frame.width, rect.frame.height][index], want, 1.5)), `as large as the drag (${JSON.stringify(rect?.frame)})`)
     assert.equal((await e.state()).selected, 1, 'the new rectangle selected')
     before = await shapesOn(e)
     await (await gallery(e)).getByTestId('slides-shape-rect').click()
     await drag(e, [400, 100], [560, 200], { keys: ['Shift'] })
     const [square] = await added(e, before)
-    assert(square && near(square.box[2], square.box[3], 0.5), `Shift: a square (${square?.box})`)
+    assert(square && near(square.frame.width, square.frame.height, 0.5), `Shift: a square (${JSON.stringify(square?.frame)})`)
     before = await shapesOn(e)
     await drag(e, [700, 380], [800, 460])
     assert.equal((await added(e, before)).length, 0, 'the tool is Select again')
@@ -279,7 +279,7 @@ const list = [
     })
     assert(guide, 'the centre guide is drawn during the drag')
     const moved = await boxOf(e, a)
-    assert(near(moved.x + moved.w / 2, 450, 0.01), `the centres line up (${moved.x + moved.w / 2})`)
+    assert(near(moved.x + moved.width / 2, 450, 0.01), `the centres line up (${moved.x + moved.width / 2})`)
     assert.equal((await boxOf(e, b)).x, 400)
   }],
   // 12. A corner handle resizes; Shift keeps the proportions; one undo step.
@@ -292,7 +292,7 @@ const list = [
     const corner = resize.reduce((a, b) => (b.x + b.y > a.x + a.y ? b : a))
     await dragPage(e, corner, { x: corner.x + 80, y: corner.y + 12 }, { keys: ['Shift'] })
     const after = await boxOf(e, id)
-    assert(after.w > before.w + 30 && near(after.w / after.h, 2, 0.05), `Shift keeps 2 : 1 (${after.w} × ${after.h})`)
+    assert(after.width > before.width + 30 && near(after.width / after.height, 2, 0.05), `Shift keeps 2 : 1 (${after.width} × ${after.height})`)
     await undo(e)
     assert.deepEqual(await boxOf(e, id), before, 'one undo step')
   }],
@@ -306,11 +306,11 @@ const list = [
     const r = middle.y - rotate.y
     const turn = (deg) => ({ x: middle.x + r * Math.sin((deg * Math.PI) / 180), y: middle.y - r * Math.cos((deg * Math.PI) / 180) })
     await dragPage(e, rotate, turn(37), { keys: ['Shift'] })
-    assert.equal((await boxOf(e, id)).rot, 30, 'Shift: a 15° step')
+    assert.equal((await boxOf(e, id)).rotation, 30, 'Shift: a 15° step')
     await undo(e)
     await e.wait(200)
     await dragPage(e, rotate, turn(23.4))
-    const free = (await boxOf(e, id)).rot
+    const free = (await boxOf(e, id)).rotation
     assert(Number.isInteger(free) && near(free, 23, 2), `a free turn lands on a whole degree (${free}°)`)
   }],
   // 14. Arrow keys nudge: one grid step (6 pt), Cmd+arrow 10 pt; a held key is one undo step.
@@ -370,7 +370,7 @@ const list = [
     await press(e, 'ControlOrMeta+d', 500)
     let shapes = await shapesOn(e)
     assert.equal(shapes.length, 2, 'Cmd+D: a copy')
-    assert.deepEqual(shapes[1].box.slice(0, 2), [112, 112], '10 pt across and down')
+    assert.deepEqual([shapes[1].frame.x, shapes[1].frame.y], [112, 112], '10 pt across and down')
     await e.click(930, 20)
     await drag(e, [130, 190], [530, 190], { keys: ['Alt'] })
     shapes = await shapesOn(e)
@@ -384,13 +384,14 @@ const list = [
     await press(e, 'ControlOrMeta+c', 400)
     await press(e, 'ControlOrMeta+v', 600)
     assert(await e.until(async () => (await shapesOn(e)).length === 2), 'pasted')
-    assert.deepEqual((await shapesOn(e))[1].box.slice(0, 2), [112, 112], 'on the same slide: 10 pt across and down')
+    const copy = (await shapesOn(e))[1]
+    assert.deepEqual([copy.frame.x, copy.frame.y], [112, 112], 'on the same slide: 10 pt across and down')
     await e.goto(0)
     await e.click(930, 20)
     const before = await shapesOn(e)
     await press(e, 'ControlOrMeta+v', 600)
     const [pasted] = await added(e, before)
-    assert.deepEqual(pasted?.box.slice(0, 2), [102, 102], 'on another slide: in place')
+    assert.deepEqual([pasted?.frame.x, pasted?.frame.y], [102, 102], 'on another slide: in place')
     await undo(e)
   }],
   // 19. Font, size, bold, colour: selected words bring the text bar; Home's size list and font colour act on them.
@@ -426,7 +427,7 @@ const list = [
     await e.kit.getByTestId('slides-shape-outline').first().click()
     await e.kit.getByTestId('slides-shape-outline-weight-3').click()
     await e.wait(400)
-    assert.match(JSON.stringify((await e.ask('shape.inspect', { id }))?.shape?.line), /"w(idth)?":\s*3\b/, 'Shape Outline › 3 pt')
+    assert.match(JSON.stringify((await e.ask('shape.inspect', { id }))?.shape?.stroke), /"w(idth)?":\s*3\b/, 'Shape Outline › 3 pt')
   }],
   // 21. Format Painter: a click paints once, a double click paints until Escape.
   ['s21-format-painter', async (e) => {
@@ -452,7 +453,7 @@ const list = [
     await e.goto(1)
     const body = (await shapesOn(e)).find((shape) => shape.placeholder === 'object' || (shape.placeholder && shape.placeholder !== 'title'))
     assert(body, 'a body placeholder')
-    await e.click(body.box[0] + body.box[2] / 2, body.box[1] + body.box[3] / 2)
+    await e.click(body.frame.x + body.frame.width / 2, body.frame.y + body.frame.height / 2)
     assert((await e.state()).editing)
     for (const key of ['The river', 'Enter', 'Tab', 'Built of stone', 'Enter', 'Shift+Tab', 'The mill']) {
       if (key === 'Enter' || key === 'Tab' || key === 'Shift+Tab') await press(e, key, 200)
@@ -523,7 +524,7 @@ const list = [
     assert(await e.until(async () => (await shapesOn(e)).some((shape) => shape.kind === 'table')), 'a table')
     const table = (await shapesOn(e)).find((shape) => shape.kind === 'table')
     assert.deepEqual([table.table.rows, table.table.cols], [2, 3])
-    const [x, y, w, h] = table.box
+    const { x, y, width: w, height: h } = table.frame
     await e.click(930, 20)
     await e.click(x + w / 6, y + h / 4)
     await e.page.keyboard.type('Day')

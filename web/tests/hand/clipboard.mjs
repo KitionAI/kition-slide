@@ -174,7 +174,7 @@ const both = [
     assert.equal((await e.state()).selected, 1, 'the shape is selected')
     await press(e, 'ControlOrMeta+d', 500)
     const duplicate = (await shapesOn(e)).at(-1)
-    const offset = [duplicate.box[0] - shape.box[0], duplicate.box[1] - shape.box[1]]
+    const offset = [duplicate.frame.x - shape.frame.x, duplicate.frame.y - shape.frame.y]
     await press(e, 'ControlOrMeta+z', 500)
     await e.click(112, 108)
     if (chromium) await putText(e, 'before')
@@ -184,9 +184,9 @@ const both = [
     assert(await e.until(async () => (await shapesOn(e)).length === 2), 'Cmd+V pasted a shape')
     const pasted = (await shapesOn(e)).at(-1)
     assert.notEqual(pasted.id, shape.id, 'a new shape')
-    near(pasted.box[0] - shape.box[0], offset[0], 'pasted as far right as Duplicate puts it')
-    near(pasted.box[1] - shape.box[1], offset[1], 'and as far down')
-    near(pasted.box[2], shape.box[2], 'as wide')
+    near(pasted.frame.x - shape.frame.x, offset[0], 'pasted as far right as Duplicate puts it')
+    near(pasted.frame.y - shape.frame.y, offset[1], 'and as far down')
+    near(pasted.frame.width, shape.frame.width, 'as wide')
     const [original, copy] = await Promise.all([e.ask('shape.inspect', { id: shape.id }), e.ask('shape.inspect', { id: pasted.id })])
     assert.deepEqual(copy.shape.fill, original.shape.fill, 'with the fill')
     assert.equal(await textOf(e, pasted.id), 'Bold words', 'and the text')
@@ -206,7 +206,7 @@ const both = [
     }
     assert(await e.until(async () => (await shapesOn(e)).some(isPicture)), 'the paste inserted a picture')
     const picture = (await shapesOn(e)).find(isPicture)
-    assert.deepEqual(picture.box.map((value) => Math.round(value)), [300, 150, 360, 240], '480 × 320 pixels: 360 × 240 pt in the middle of the slide')
+    assert.deepEqual([picture.frame.x, picture.frame.y, picture.frame.width, picture.frame.height].map((value) => Math.round(value)), [300, 150, 360, 240], '480 × 320 pixels: 360 × 240 pt in the middle of the slide')
     await press(e, 'ControlOrMeta+z', 500)
     assert(!(await shapesOn(e)).some(isPicture), 'one Cmd+Z takes the picture back')
   }],
@@ -237,12 +237,12 @@ const both = [
     assert(dropped, 'the slide took the drop')
     assert(await e.until(async () => (await shapesOn(e)).some(isPicture)), 'the drop inserted a picture')
     const picture = (await shapesOn(e)).find(isPicture)
-    const box = picture.box
-    near(box[2], 150, '200 pixels wide: 150 pt')
-    near(box[3], 75, '100 pixels high: 75 pt')
+    const box = picture.frame
+    near(box.width, 150, '200 pixels wide: 150 pt')
+    near(box.height, 75, '100 pixels high: 75 pt')
     // Where the drop was aimed comes from the zoom the status bar shows (a whole percent): within 2 pt.
-    near(box[0] + box[2] / 2, 600, 'its middle where it was dropped (x)', 2)
-    near(box[1] + box[3] / 2, 300, 'and (y)', 2)
+    near(box.x + box.width / 2, 600, 'its middle where it was dropped (x)', 2)
+    near(box.y + box.height / 2, 300, 'and (y)', 2)
     await press(e, 'ControlOrMeta+z', 500)
     assert(!(await shapesOn(e)).some(isPicture), 'one Cmd+Z takes the dropped picture back')
   }],

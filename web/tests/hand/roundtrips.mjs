@@ -71,7 +71,7 @@ const list = [
     const during = await since(e, mark)
     await e.page.mouse.up()
     await e.wait(500)
-    const moved = (await e.ask('shape.inspect', { id: rect }))?.box
+    const moved = (await e.ask('shape.inspect', { id: rect }))?.shape?.frame
     assert(moved && moved.x > 300, `the rectangle moved (${JSON.stringify(moved)})`)
     const pointer = during.sent.filter((item) => item.startsWith('tool:pointer')).length
     assert(pointer >= 1 && pointer <= SAMPLES, `the moves went to the engine (${pointer})`)

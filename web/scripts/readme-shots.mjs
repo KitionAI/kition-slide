@@ -35,13 +35,13 @@ async function shapes(page) {
 }
 
 /**
- * The page point at (`fx`, `fy`) of a shape's box, in slide points (960 × 540): the slide is centred
+ * The page point at (`fx`, `fy`) of a shape's frame, in slide points (960 × 540): the slide is centred
  * in the canvas at the zoom the status bar shows.
  */
-async function point(page, kit, box, fx = 0.5, fy = 0.5) {
+async function point(page, kit, frame, fx = 0.5, fy = 0.5) {
   const bounds = await kit.getByTestId('kit-canvas-surface').boundingBox()
   const zoom = Number((await kit.getByTestId('kit-zoom').textContent()).replace('%', '')) / 100
-  const [x, y, w, h] = box
+  const { x, y, width: w, height: h } = frame
   return { x: bounds.x + bounds.width / 2 + (x + fx * w - 480) * zoom, y: bounds.y + bounds.height / 2 + (y + fy * h - 270) * zoom }
 }
 
@@ -77,7 +77,7 @@ await takeShots({
       name: 'table',
       steps: async (page, { kit }) => {
         const table = (await shapes(page)).find((shape) => shape.kind === 'table')
-        const cell = await point(page, kit, table.box, 0.1, 0.3)
+        const cell = await point(page, kit, table.frame, 0.1, 0.3)
         await page.mouse.click(cell.x, cell.y)
         await page.waitForTimeout(500)
         await kit.getByTestId('ribbon-tab-tableDesign').click()
@@ -98,9 +98,9 @@ await takeShots({
       steps: async (page, { kit }) => {
         await slide(page, kit, 1)
         const cards = (await shapes(page)).filter((shape) => shape.kind === 'shape')
-        const middle = (shape) => Math.abs(shape.box[0] + shape.box[2] / 2 - 480)
+        const middle = (shape) => Math.abs(shape.frame.x + shape.frame.width / 2 - 480)
         const card = cards.sort((a, b) => middle(a) - middle(b))[0]
-        const at = await point(page, kit, card.box, 0.5, 0.9)
+        const at = await point(page, kit, card.frame, 0.5, 0.9)
         await page.mouse.click(at.x, at.y)
       },
     },

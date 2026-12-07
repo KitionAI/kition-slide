@@ -159,7 +159,8 @@ try {
   await page.mouse.move(p.x + 40, p.y + 20, { steps: 4 })
   await page.mouse.up()
   await notified('dragging a held shape')
-  assert.deepEqual((await shapeOf(slide, made.id)).box, [120, 120, 240, 120], 'the refused drag moved nothing')
+  const refused = (await shapeOf(slide, made.id)).frame
+  assert.deepEqual(['x', 'y', 'width', 'height'].map((key) => refused[key]), [120, 120, 240, 120], 'the refused drag moved nothing')
   await clearMessages()
   await page.mouse.click(p.x, p.y)
   await page.keyboard.press('Delete')
@@ -254,7 +255,7 @@ try {
   await remote('shape.fill', { ids: [gone.id], color: '#112233' })
   await page.mouse.move(start.x + 60, start.y + 20, { steps: 4 })
   await page.mouse.up()
-  assert((await shapeOf(slide, made.id)).box[0] > 150, 'the drag commits after the remote change')
+  assert((await shapeOf(slide, made.id)).frame.x > 150, 'the drag commits after the remote change')
 
   // The shape being typed in is deleted by the other person: the edit ends cleanly and says so.
   const q = await toScreen(540, 180)

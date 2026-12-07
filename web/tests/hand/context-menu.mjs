@@ -251,7 +251,7 @@ await segments('context-menu', [
       assert.ok(await e.kit.getByTestId(`slides-align-bar-${id}`).isVisible(), `the bar has ${id}`)
     }
     await e.kit.getByTestId('slides-align-bar-top').click()
-    const tops = async () => (await Promise.all([a, b].map((id) => e.ask('shape.inspect', { id })))).map((item) => item?.shape?.box?.[1] ?? item?.box?.[1])
+    const tops = async () => (await Promise.all([a, b].map((id) => e.ask('shape.inspect', { id })))).map((item) => item?.shape?.frame?.y)
     assert.ok(await e.until(async () => { const [ya, yb] = await tops(); return ya === yb }), `Align Top lined their tops up (${await tops()})`)
     assert.ok(await e.until(() => alignBar(e).isVisible()), 'the bar stays for the same objects')
     // A key puts it away; the nudge it makes does not bring it back.
