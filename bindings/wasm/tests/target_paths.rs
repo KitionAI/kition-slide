@@ -41,6 +41,8 @@ fn deck() -> SlideDocument {
     doc.execute("slide.layout", json!({"index": 0, "layout": "blank"})).unwrap();
     doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 2000, "y": 40, "width": 100, "height": 80}, "text": "Away"})).unwrap();
     doc.execute("image.insert", json!({"name": "red.png", "data": RED, "frame": {"x": 100, "y": 100, "width": 50, "height": 50}})).unwrap();
+    // The picture's alt text is the file name it was inserted with: clear it.
+    doc.execute("shape.altText", json!({"text": ""})).unwrap();
     doc
 }
 
@@ -68,7 +70,7 @@ fn the_paths_a_check_names_are_written_by_set() {
 
 /// Every value field `query` answers of a shape, a picture and a slide, written back as read with
 /// `set`, leaves the slides as they were; container and owning fields are changed by their own
-/// operations and are left out.
+/// operations, and fields the schema declares read-only are not written: both are left out.
 #[test]
 fn the_fields_query_answers_are_written_back_by_set() {
     let mut doc = deck();
@@ -87,7 +89,7 @@ fn the_fields_query_answers_are_written_back_by_set() {
     for (id, ty) in &objects {
         for (field, value) in load(&mut doc, id, None) {
             let Ok(def) = schema.field(ty, &field) else { continue };
-            if def.kind.is_container() || def.owning() {
+            if def.kind.is_container() || def.owning() || def.read_only {
                 continue;
             }
             if let Err(e) = write_back(&mut doc, id, &field, &value) {
