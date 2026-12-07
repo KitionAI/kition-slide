@@ -288,7 +288,7 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
             sel.slide = (at + new_ids.len()).saturating_sub(1).min(doc.slides.len().saturating_sub(1));
             sel.slides = new_ids.clone();
             sel.shapes.clear();
-            Ok(json!({"slides": new_ids.len()}))
+            Ok(json!({"ids": new_ids}))
         });
     }
     if !clip.shapes.is_empty() {

@@ -263,3 +263,54 @@ fn comparing_unordered_media_keeps_each_items_bytes() {
         assert_eq!(item.data, original.data, "{}", item.name);
     }
 }
+
+/// Each path a receipt names is one `set` writes: the values before, written at those paths,
+/// give back the document as it was, and the values after give the edit again. Checked for a
+/// shape's fill, a paragraph's text, a slide's transition and a table cell.
+#[test]
+fn the_paths_a_receipt_names_are_written_by_set() {
+    let mut doc = SlideDocument::create("Deck.kslide", 960, 540).unwrap();
+    let frame = json!({"x": 40, "y": 40, "width": 300, "height": 120});
+    let shape = doc.execute("shape.insert", json!({"preset": "rect", "frame": frame, "text": "Hello"})).unwrap()["id"].clone();
+    let table =
+        doc.execute("table.insert", json!({"rows": 2, "cols": 2, "frame": {"x": 40, "y": 240, "width": 400, "height": 120}})).unwrap()["id"].clone();
+    let steps = [
+        ("shape.fill", json!({"ids": [shape], "color": "accent2"})),
+        ("text.set", json!({"id": shape, "text": "Results"})),
+        ("transition.set", json!({"kind": "push", "option": "left"})),
+        ("table.cellFill", json!({"id": table, "cells": [[0, 1]], "color": "#C00000"})),
+    ];
+    let schema = doc.model_schema();
+    for (command, params) in steps {
+        let mut exchange = Exchange::new();
+        let version = exchange.replica(&mut doc).unwrap().version();
+        let before = state(&mut doc);
+        doc.execute(command, params.clone()).unwrap();
+        let after = state(&mut doc);
+        let receipt = exchange.replica(&mut doc).unwrap().changes_since(&version).unwrap().to_json();
+        let changed = receipt["changed"].as_array().cloned().unwrap_or_default();
+        assert!(!changed.is_empty(), "{command}: {receipt}");
+        let writes = |side: &str| -> Value {
+            let ops: Vec<Value> = changed
+                .iter()
+                .flat_map(|object| {
+                    object["edits"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(move |edit| json!({"op": "set", "target": object["id"], "field": edit["field"], "value": edit[side]}))
+                })
+                .collect();
+            json!({ "ops": ops })
+        };
+        for (side, expected) in [("before", &before), ("after", &after)] {
+            let ops = writes(side);
+            exchange.batch(&mut doc, &ops, false).unwrap_or_else(|e| panic!("{command}: {side} written at the receipt's paths: {e:?}\n{ops}"));
+            let difference = reread::diff_paired(&schema, expected, &state(&mut doc)).to_json();
+            for list in ["created", "changed", "moved", "deleted"] {
+                assert_eq!(difference[list], json!([]), "{command}: the {side} values at {ops} leave {difference}");
+            }
+        }
+    }
+}

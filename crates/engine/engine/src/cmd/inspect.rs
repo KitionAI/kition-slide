@@ -50,13 +50,13 @@ fn document(s: &mut Session, _p: &Value) -> Result<Value> {
 
 pub fn shape_summary(ctx: Option<&Ctx>, sh: &Shape, depth: usize) -> Value {
     let x = ctx.map(|c| resolve::xfrm(c, sh)).or(sh.xfrm).unwrap_or_default();
-    summary_at(ctx, sh, x, depth)
+    summary_at(sh, x, depth)
 }
 
 /// [`shape_summary`] with the shape's box `x` on the slide: a group's children are listed with
 /// their boxes on the slide (mapped through the group's child space), so they follow the group
 /// when it is moved or resized.
-fn summary_at(ctx: Option<&Ctx>, sh: &Shape, x: kition_slide_geom::Xfrm, depth: usize) -> Value {
+fn summary_at(sh: &Shape, x: kition_slide_geom::Xfrm, depth: usize) -> Value {
     // The fill as stored, in the form `shape.fill` takes back (a theme colour stays a theme colour);
     // a shape that takes its fill from its style or its layout has none of its own.
     let fill = sh.fill.as_ref().and_then(super::shape::fill_read);
@@ -102,7 +102,7 @@ fn summary_at(ctx: Option<&Ctx>, sh: &Shape, x: kition_slide_geom::Xfrm, depth: 
             ShapeKind::Group { children, child } if depth < 8 => {
                 let list = children
                     .iter()
-                    .map(|c| summary_at(ctx, c, super::arrange::child_to_parent(&x, child, &c.xfrm.unwrap_or_default()), depth + 1))
+                    .map(|c| summary_at(c, super::arrange::child_to_parent(&x, child, &c.xfrm.unwrap_or_default()), depth + 1))
                     .collect();
                 o.insert("children".into(), Value::Array(list));
             }

@@ -16,7 +16,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "New Slide",
             ["Home", "Slides"],
             Some("Cmd+Shift+N"),
-            "{layout?: layout name or kind (title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption), at?: index, title?: text, body?: text, page?: object}",
+            "{layout?: layout name or kind (title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption), at?: index, title?: text (the title placeholder's text), body?: text (the text of the layout's first other placeholder, the body role), page?: object} → {index, id}",
             has_doc,
             new
         ),
@@ -634,7 +634,9 @@ fn section_add(s: &mut Session, p: &Value) -> Result<Value> {
             doc.sections.insert(si + 1, Section { identity: kition_slide_model::identity::fresh(), name, slides: tail });
             doc.sections.retain(|x| !x.slides.is_empty() || x.name != "Default Section");
         }
-        Ok(json!({"sections": doc.sections.len()}))
+        // The new section's index (section.rename, section.remove and section.move take it).
+        let index = ids.get(at).and_then(|start| doc.section_of(*start)).unwrap_or(doc.sections.len().saturating_sub(1));
+        Ok(json!({"index": index, "sections": doc.sections.len()}))
     })
 }
 

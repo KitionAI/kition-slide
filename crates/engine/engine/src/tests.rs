@@ -3458,3 +3458,49 @@ fn a_wheels_spokes_are_a_number() {
     let wheel = s.execute("animation.list", &json!({})).unwrap().as_array().unwrap().iter().find(|e| e["id"] == "wheel").cloned().unwrap();
     assert_eq!((wheel["spokes"].clone(), wheel["options"].clone(), wheel["class"].clone()), (json!([1, 2, 3, 4, 8]), json!([]), json!("entrance")));
 }
+
+/// Each command that makes an object answers the new object's id (or ids, or a section's index),
+/// and that id names the object it made.
+#[test]
+fn create_commands_answer_the_new_objects_id() {
+    let mut s = session();
+    let slide = s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+    let new_slide = slide["id"].as_u64().unwrap();
+    assert_eq!(s.doc().unwrap().doc.slides[slide["index"].as_u64().unwrap() as usize].id.0 as u64, new_slide, "{slide}");
+    let ids = s.execute("slide.duplicate", &json!({})).unwrap()["ids"].clone();
+    assert_eq!(ids.as_array().map(Vec::len), Some(1), "{ids}");
+    s.execute("edit.copy", &json!({"scope": "slides"})).unwrap();
+    let pasted = s.execute("edit.paste", &json!({"scope": "slides"})).unwrap();
+    let pasted = pasted["ids"].as_array().unwrap_or_else(|| panic!("slides pasted: {pasted}")).clone();
+    for id in &pasted {
+        assert!(s.doc().unwrap().doc.slides.iter().any(|sl| sl.id.0 as u64 == id.as_u64().unwrap()), "{id}");
+    }
+    let section = s.execute("section.add", &json!({"name": "Later", "at": 1})).unwrap();
+    let index = section["index"].as_u64().unwrap() as usize;
+    assert_eq!(s.doc().unwrap().doc.sections[index].name, "Later", "{section}");
+
+    let frame = json!({"x": 40, "y": 40, "width": 200, "height": 100});
+    let shape_id = |answer: &serde_json::Value| answer["id"].as_u64().unwrap_or_else(|| panic!("no id: {answer}"));
+    let made = [
+        s.execute("shape.insert", &json!({"preset": "rect", "frame": frame})).unwrap(),
+        s.execute("textBox.insert", &json!({"frame": frame, "text": "A"})).unwrap(),
+        s.execute("table.insert", &json!({"rows": 2, "cols": 2, "frame": frame})).unwrap(),
+        s.execute("chart.insert", &json!({"frame": frame})).unwrap(),
+    ];
+    for answer in &made {
+        let id = shape_id(answer);
+        assert!(s.doc().unwrap().shape(kition_slide_model::ShapeId(id as u32)).is_some(), "{answer}");
+    }
+    let a = s.execute("drawing.insert", &json!({"kind": "shape", "frame": frame})).unwrap()["id"].clone();
+    let b = s.execute("drawing.insert", &json!({"kind": "shape", "frame": {"x": 400, "y": 40, "width": 100, "height": 100}})).unwrap()["id"].clone();
+    assert!(a.is_string() && b.is_string(), "{a} {b}");
+    assert!(s.execute("drawing.connect", &json!({"from": a, "to": b})).unwrap()["id"].is_string());
+    assert!(s.execute("drawing.group", &json!({"ids": [a, b]})).unwrap()["id"].is_string());
+    let copies = s.execute("edit.duplicate", &json!({"ids": [shape_id(&made[0])]})).unwrap()["ids"].clone();
+    assert_eq!(copies.as_array().map(Vec::len), Some(1), "{copies}");
+    let comment = s.execute("comment.add", &json!({"body": "Check this"})).unwrap();
+    assert!(comment["id"].is_string() || comment["id"].is_u64(), "{comment}");
+    let layout = s.execute("master.insertLayout", &json!({"name": "Mine"})).unwrap();
+    let layout = layout["id"].as_u64().unwrap_or_else(|| panic!("{layout}"));
+    assert!(s.doc().unwrap().doc.masters[0].layouts.iter().any(|l| l.id.0 as u64 == layout && l.name == "Mine"));
+}
