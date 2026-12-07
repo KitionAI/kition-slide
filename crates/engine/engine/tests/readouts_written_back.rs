@@ -26,7 +26,7 @@ fn described(s: &mut Session, id: &Value) -> Value {
 #[test]
 fn a_shapes_frame_and_fill_as_slide_inspect_reads_them_are_written_back_unchanged() {
     let mut s = deck();
-    let frame = json!({"x": 10.25, "y": 20.5, "width": 100.75, "height": 40.125, "rotation": 30, "flipH": true});
+    let frame = json!({"x": 10.25, "y": 20.5, "width": 100.75, "height": 40.125, "rotation": 30.0, "flipH": true});
     let id = s.execute("shape.insert", &json!({"preset": "roundRect", "frame": frame, "adjust": {"adj": 25000}})).unwrap()["id"].clone();
     let gradient = json!({"stops": [{"pos": 0, "color": {"rgb": "#336699", "alpha": 0.3}}, {"pos": 0.7, "color": "accent2"}], "angle": 45});
     s.execute("shape.fill", &json!({"ids": [id], "gradient": gradient})).unwrap();
@@ -77,11 +77,12 @@ fn the_formatting_format_state_reads_is_written_back_unchanged() {
     s.execute("format.fontName", &json!({"fontFamily": "Georgia"})).unwrap();
     s.execute("format.fontSize", &json!({"fontSize": 22.5})).unwrap();
     s.execute("format.bold", &json!({"on": true})).unwrap();
-    s.execute("format.paragraph", &json!({"lineSpacing": 1.25, "align": "center"})).unwrap();
+    let spacing = json!({"kind": "lines", "value": 1.25});
+    s.execute("format.paragraph", &json!({"lineSpacing": spacing, "align": "center"})).unwrap();
     let before = s.execute("format.state", &json!({})).unwrap();
     assert_eq!(
         (&before["fontFamily"], &before["fontSize"], &before["bold"], &before["lineSpacing"], &before["align"]),
-        (&json!("Georgia"), &json!(22.5), &json!(true), &json!(1.25), &json!("center")),
+        (&json!("Georgia"), &json!(22.5), &json!(true), &spacing, &json!("center")),
         "values written read back as written: {before}"
     );
     let all = shapes(&mut s);
