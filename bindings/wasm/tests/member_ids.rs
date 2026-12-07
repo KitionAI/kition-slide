@@ -19,7 +19,7 @@ fn equal_table_members_keep_identity_across_insert_delete_and_reopen() {
         let table = &table["table"];
         (
             table["rows"].as_array().unwrap().iter().map(|row| row["identity"].as_str().unwrap_or("").to_owned()).collect::<Vec<_>>(),
-            table["colIds"].as_array().cloned().unwrap_or_default(),
+            table["columnIds"].as_array().cloned().unwrap_or_default(),
         )
     };
     let (rows, cols) = pick(&before);
