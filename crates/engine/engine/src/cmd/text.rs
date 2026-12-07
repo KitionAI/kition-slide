@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Delete Text",
             [],
             Some("Backspace"),
-            "{dir?: backward|forward|wordBackward|wordForward|lineBackward|lineForward} (line: to the line's start or end)",
+            "{direction?: backward|forward|wordBackward|wordForward|lineBackward|lineForward} (line: to the line's start or end)",
             has_text,
             delete
         ),
@@ -523,7 +523,7 @@ fn shows_bullet(st: &DocState, t: &TextSel) -> bool {
 }
 
 fn delete(s: &mut Session, p: &Value) -> Result<Value> {
-    delete_dir(s, str_param(p, "dir").unwrap_or("backward"))
+    delete_dir(s, str_param(p, "direction").unwrap_or("backward"))
 }
 
 fn move_caret(s: &mut Session, p: &Value) -> Result<Value> {

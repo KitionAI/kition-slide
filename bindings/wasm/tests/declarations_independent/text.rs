@@ -215,7 +215,7 @@ pub(super) const ROWS: &[Row] = &[
         &["selection", "part"],
         false,
         [
-            "selected text body/cell/notes: delete range else character/word by dir; backward at indented paragraph start outdents; read character bounds and paragraph/run formatting, preserve joined text and set caret",
+            "selected text body/cell/notes: delete range else character/word by direction; backward at indented paragraph start outdents; read character bounds and paragraph/run formatting, preserve joined text and set caret",
             FIT
         ]
     ),

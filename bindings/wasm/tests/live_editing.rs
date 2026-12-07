@@ -388,7 +388,7 @@ fn live_editing_typing_in_paragraphs_another_writer_merges_keeps_every_character
         // Backspace at the second paragraph's start; meanwhile one writer types at its end and in
         // it, another at the end of the first.
         run(&mut docs[0], "text.edit", json!({ "id": id, "at": [1, 0] }));
-        run(&mut docs[0], "text.delete", json!({ "dir": "backward" }));
+        run(&mut docs[0], "text.delete", json!({ "direction": "backward" }));
         type_at(&mut docs[1], &id, [1, 5], "!");
         run(&mut docs[1], "text.select", json!({ "anchor": [1, 2], "caret": [1, 2] }));
         run(&mut docs[1], "text.insert", json!({ "text": "-" }));

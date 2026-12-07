@@ -77,7 +77,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shape Fill",
             ["Shape Format", "Shape Styles"],
             None,
-            "{color? | none?: true | gradient?: {stops: [[pos, color]], angle?, kind?: linear|radial} | picture?: base64 | pattern?: {preset, fg, bg} | opacity?: 0..1 (1 = opaque) | reset?: true, ids?}",
+            "{color? | none?: true | gradient?: {stops: [[pos, color]], kind?: linear|radial|rectangular|path, angle?} | picture?: base64 | pattern?: {preset, fg, bg} | opacity?: 0..1 (1 = opaque) | reset?: true, ids?}",
             has_selection,
             fill
         ),
@@ -376,10 +376,12 @@ fn change(s: &mut Session, p: &Value) -> Result<Value> {
 /// `{stops: [[pos 0–1, color], …], kind?: linear|radial|rectangular|path, angle?: deg (linear),
 /// focus?: [l, t, r, b] fractions (radial/rectangular/path: where the first stop sits),
 /// rotateWithShape?}`.
-pub(crate) fn gradient_param(v: &Value) -> Option<Gradient> {
+pub(crate) fn gradient_param(v: &Value, cmd: &str) -> Result<Gradient> {
+    let two_stops = || bad(cmd, "a gradient needs at least two `stops`: [[0, \"#fff\"], [1, \"#000\"]]");
     let stops: Vec<GradientStop> = v
-        .get("stops")?
-        .as_array()?
+        .get("stops")
+        .and_then(Value::as_array)
+        .ok_or_else(two_stops)?
         .iter()
         .filter_map(|s| {
             let a = s.as_array()?;
@@ -387,7 +389,7 @@ pub(crate) fn gradient_param(v: &Value) -> Option<Gradient> {
         })
         .collect();
     if stops.len() < 2 {
-        return None;
+        return Err(two_stops());
     }
     let focus = v
         .get("focus")
@@ -400,13 +402,20 @@ pub(crate) fn gradient_param(v: &Value) -> Option<Gradient> {
     let mut stops = stops;
     stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
     let path = |p: GradientPath| Gradient { focus, ..Gradient::along(stops.clone(), p) };
-    let g = match v.get("kind").and_then(Value::as_str) {
-        Some("radial" | "circle") => path(GradientPath::Circle),
-        Some("rectangular" | "rect") => path(GradientPath::Rect),
-        Some("path" | "shape") => path(GradientPath::Shape),
-        _ => Gradient::linear(stops.clone(), v.get("angle").and_then(Value::as_f64).filter(|a| a.is_finite()).unwrap_or(90.0).rem_euclid(360.0)),
+    let kind = match v.get("kind") {
+        None | Some(Value::Null) => None,
+        Some(kind) => Some(kind.as_str().ok_or_else(|| bad(cmd, "a gradient's `kind` is one of linear, radial, rectangular, path"))?),
     };
-    Some(Gradient { rotate_with_shape: v.get("rotateWithShape").and_then(Value::as_bool).unwrap_or(true), ..g })
+    let g = match kind {
+        None | Some("linear") => {
+            Gradient::linear(stops.clone(), v.get("angle").and_then(Value::as_f64).filter(|a| a.is_finite()).unwrap_or(90.0).rem_euclid(360.0))
+        }
+        Some("radial") => path(GradientPath::Circle),
+        Some("rectangular") => path(GradientPath::Rect),
+        Some("path") => path(GradientPath::Shape),
+        Some(other) => return Err(bad(cmd, format!("unknown gradient `kind` \"{other}\": one of linear, radial, rectangular, path"))),
+    };
+    Ok(Gradient { rotate_with_shape: v.get("rotateWithShape").and_then(Value::as_bool).unwrap_or(true), ..g })
 }
 
 fn fill(s: &mut Session, p: &Value) -> Result<Value> {
@@ -417,9 +426,7 @@ fn fill(s: &mut Session, p: &Value) -> Result<Value> {
     } else if let Some(c) = color_param(p, "color") {
         Some(Some(Fill::solid(c)))
     } else if let Some(g) = p.get("gradient") {
-        Some(Some(Fill::Gradient(
-            gradient_param(g).ok_or_else(|| bad("shape.fill", "gradient needs at least two `stops`: [[0, \"#fff\"], [1, \"#000\"]]"))?,
-        )))
+        Some(Some(Fill::Gradient(gradient_param(g, "shape.fill")?)))
     } else if let Some(pt) = p.get("pattern") {
         Some(Some(Fill::Pattern(PatternFill {
             preset: pt.get("preset").and_then(Value::as_str).unwrap_or("pct50").to_string(),

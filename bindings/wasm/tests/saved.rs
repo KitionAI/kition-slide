@@ -590,7 +590,8 @@ fn media_creations_require_available_part_bytes() {
 #[test]
 fn media_creations_validation_keeps_unedited_imported_missing_images() {
     let mut file = kition_slide_engine::cmd::file::open_slide_file(NAME, &mixed()).unwrap();
-    let media = file.media.first_mut().unwrap();
+    // The picture's item (a chart's embedded workbook is a media item too, and read before it).
+    let media = file.media.iter_mut().find(|media| media.content_type.starts_with("image/")).unwrap();
     media.name = "missing.emf".to_owned();
     media.content_type = "image/x-emf".to_owned();
     media.data = Default::default();

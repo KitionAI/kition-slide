@@ -58,19 +58,19 @@ pub const ROWS: &[Rest] = &[
         &[("$Table", "table.cells", "-")],
     ),
     rs(r#"[["text.edit", {"notes": true}]]"#, "text.insert", r#"{"text": "X"}"#, "part,selection", &[("$S2", "notesBody", "-")]),
-    // text.delete: the text selection -> edit_text: deletes the range, else a char/word by dir from the caret; backward at the start of an indented paragraph lowers its level; then fit / shrink refit as text.insert.
+    // text.delete: the text selection -> edit_text: deletes the range, else a char/word by direction from the caret; backward at the start of an indented paragraph lowers its level; then fit / shrink refit as text.insert.
     rs(r#"[["text.edit", {"id": "$Rect"}]]"#, "text.delete", r#"{}"#, "part,selection", &[("$Rect", "text.paragraphs,text.props", "-")]),
     rs(
         r#"[["text.edit", {"id": "$Rect", "at": [0, 0]}]]"#,
         "text.delete",
-        r#"{"dir": "forward"}"#,
+        r#"{"direction": "forward"}"#,
         "part,selection",
         &[("$Rect", "text.paragraphs,text.props", "-")],
     ),
     rs(
         r#"[["text.edit", {"id": "$Title"}]]"#,
         "text.delete",
-        r#"{"dir": "wordBackward"}"#,
+        r#"{"direction": "wordBackward"}"#,
         "part,selection",
         &[
             ("$Title", "frame,text.paragraphs,text.props,ph,geometry,style", "-"),

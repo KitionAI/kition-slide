@@ -549,7 +549,7 @@ pub(super) const ROWS: &[Row] = &[
         position_independent: false,
         blind: true,
         paths: &[
-            "index zero-based slide else selected slide ids/current; create default transition when absent; merge supplied duration/onClick/after preserving other fields; write transitions",
+            "index zero-based slide else selected slide ids/current; create default transition when absent; merge supplied duration/advanceOnClick/advanceAfter preserving other fields; write transitions",
         ],
     },
     Row {

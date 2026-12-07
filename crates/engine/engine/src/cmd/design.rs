@@ -213,7 +213,7 @@ fn background(s: &mut Session, p: &Value) -> Result<Value> {
             color: kition_slide_model::Color::theme(slots.get(i % 4).copied().unwrap_or(kition_slide_color::SchemeSlot::Background1)),
         })
     } else if let Some(g) = p.get("gradient") {
-        let mut g = super::shape::gradient_param(g).ok_or_else(|| bad("slide.background", "gradient needs two or more `stops`"))?;
+        let mut g = super::shape::gradient_param(g, "slide.background")?;
         g.rotate_with_shape = false;
         Some(Background::Fill { fill: Fill::Gradient(g) })
     } else if let Some(pt) = p.get("pattern") {

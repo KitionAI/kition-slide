@@ -193,8 +193,8 @@ impl Session {
                 "down" => Some(self.execute("text.move", &json!({"to": if mods.alt { "paraEnd" } else { "down" }, "extend": mods.shift}))),
                 "home" => Some(self.execute("text.move", &json!({"to": "lineStart", "extend": mods.shift}))),
                 "end" => Some(self.execute("text.move", &json!({"to": "lineEnd", "extend": mods.shift}))),
-                "backspace" => Some(self.execute("text.delete", &json!({"dir": if mods.alt { "wordBackward" } else { "backward" }}))),
-                "delete" => Some(self.execute("text.delete", &json!({"dir": if mods.alt { "wordForward" } else { "forward" }}))),
+                "backspace" => Some(self.execute("text.delete", &json!({"direction": if mods.alt { "wordBackward" } else { "backward" }}))),
+                "delete" => Some(self.execute("text.delete", &json!({"direction": if mods.alt { "wordForward" } else { "forward" }}))),
                 "enter" | "return" => Some(self.execute("text.insert", &json!({"text": if mods.shift { "\u{b}" } else { "\n" }}))),
                 "escape" | "esc" => Some(self.execute("text.exit", &json!({}))),
                 "tab" => {
@@ -230,8 +230,8 @@ impl Session {
             };
             let r = match (to, k) {
                 (Some(to), _) => Some(self.execute("text.move", &json!({"to": to, "extend": mods.shift}))),
-                (None, "backspace") if !mods.shift => Some(self.execute("text.delete", &json!({"dir": "lineBackward"}))),
-                (None, "delete") if !mods.shift => Some(self.execute("text.delete", &json!({"dir": "lineForward"}))),
+                (None, "backspace") if !mods.shift => Some(self.execute("text.delete", &json!({"direction": "lineBackward"}))),
+                (None, "delete") if !mods.shift => Some(self.execute("text.delete", &json!({"direction": "lineForward"}))),
                 _ => None,
             };
             if let Some(r) = r {

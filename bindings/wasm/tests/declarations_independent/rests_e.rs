@@ -639,8 +639,8 @@ pub const ROWS: &[Rest] = &[
         &[("$S1", "transition", "-"), ("$S2", "transition", "-")],
     ),
     // transition.timing: the slides as transition.set; edits duration/advance of the transition (made if none).
-    r("transition.timing", r##"{"duration": 1000, "after": 2000}"##, "part,selection", &[("$S2", "transition", "-")]),
-    r("transition.timing", r##"{"onClick": false, "index": 2}"##, "", &[("$S3", "transition", "*")]),
+    r("transition.timing", r##"{"duration": 1000, "advanceAfter": 2000}"##, "part,selection", &[("$S2", "transition", "-")]),
+    r("transition.timing", r##"{"advanceOnClick": false, "index": 2}"##, "", &[("$S3", "transition", "*")]),
     // transition.applyAll: the current slide's transition copied over every slide's.
     // normalized after review: the handler walks the deck's slide list (crates/engine/engine/src/cmd/transition.rs:114); the fields it reads of each slide are held on the slide, and `slides` would hold every slide's content: the list is `~slideOrder`
     pinned(r(

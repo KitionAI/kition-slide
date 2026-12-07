@@ -351,7 +351,7 @@ impl SlideDocument {
                 let identity = format!("{path}.identity");
                 mapped.insert(object.to_string(), (holder.into(), path.clone(), identity.clone()));
                 if let Some(body) = ids.body(&kdm_model::BodyOwner::Shape(object.clone())) {
-                    mapped.insert(body.body.to_string(), (holder.into(), format!("{path}.body"), identity));
+                    mapped.insert(body.body.to_string(), (holder.into(), format!("{path}.text"), identity));
                 }
                 if !shape.children().is_empty() {
                     paths(ids, owner, shape.children(), &format!("{path}.children"), holder, mapped, depth + 1);

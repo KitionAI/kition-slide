@@ -69,7 +69,7 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
     const { index: at, slides: count, screen: blank } = latest.current
     if (blank) return setScreen(null)
     if (at >= count) return end()
-    if (options.rehearse) void run('transition.timing', { index: at, after: Math.round(performance.now() - entered.current) })
+    if (options.rehearse) void run('transition.timing', { index: at, advanceAfter: Math.round(performance.now() - entered.current) })
     entered.current = performance.now()
     setIndex(at + 1)
   }, [end, options.rehearse, run])

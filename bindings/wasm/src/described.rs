@@ -705,7 +705,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         }
         ("transition.set", "option") => r#"{"type":"string","description":"an effect option the transition offers (transition.list)"}"#,
         ("transition.options", "option") => r#"{"type":"string","description":"an effect option the transition offers (transition.list)"}"#,
-        ("transition.timing", "after") => {
+        ("transition.timing", "advanceAfter") => {
             r#"{"oneOf":[{"type":"integer","minimum":0,"maximum":86400000},{"type":"null"}],"description":"advance automatically after this many milliseconds; null for never"}"#
         }
         ("animation.set", "class") => r#"{"type":"string","description":"animation class","enum":["entrance","emphasis","exit","path"]}"#,

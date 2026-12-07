@@ -58,7 +58,7 @@ fn text_editing_flow() {
     s.execute("text.move", &json!({"to": "wordLeft", "extend": true})).unwrap();
     s.execute("format.italic", &json!({})).unwrap();
     s.execute("text.move", &json!({"to": "end"})).unwrap();
-    s.execute("text.delete", &json!({"dir": "backward"})).unwrap();
+    s.execute("text.delete", &json!({"direction": "backward"})).unwrap();
     s.execute("text.insert", &json!({"text": "D\nSecond"})).unwrap();
     let t = s.execute("text.get", &json!({"id": title})).unwrap();
     assert_eq!(t["text"], "Hello worlD\nSecond");

@@ -583,7 +583,7 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
                 }
                 if !matches!(command, "shape.move" | "shape.rotate" | "shape.flip") {
                     // Preserve the geometry matrix's existing conservative ancestor bodies.
-                    // Clipboard paths have separately reviewed body.props-only expectations.
+                    // Clipboard paths have separately reviewed text.props-only expectations.
                     scope.refit(&mut holds, shape, true, "text");
                 }
             }

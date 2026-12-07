@@ -26,7 +26,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Timing",
             ["Transitions", "Timing"],
             None,
-            "{duration?: ms, onClick?: bool, after?: ms | null, index?}",
+            "{duration?: ms, advanceOnClick?: bool, advanceAfter?: ms | null, index?}",
             has_slide,
             timing
         ),
@@ -93,10 +93,10 @@ fn timing(s: &mut Session, p: &Value) -> Result<Value> {
                 if let Some(d) = p.get("duration").and_then(Value::as_u64) {
                     t.duration_ms = d.min(59_000) as u32;
                 }
-                if let Some(c) = bool_param(p, "onClick") {
+                if let Some(c) = bool_param(p, "advanceOnClick") {
                     t.advance_on_click = c;
                 }
-                match p.get("after") {
+                match p.get("advanceAfter") {
                     Some(Value::Null) => t.advance_after_ms = None,
                     Some(v) => t.advance_after_ms = v.as_u64().map(|x| x.min(86_400_000) as u32),
                     None => {}

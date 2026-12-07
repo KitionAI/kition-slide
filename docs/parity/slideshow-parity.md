@@ -55,7 +55,7 @@ transitions or animations yet. Its keys, menu and controls are feature `slide.ed
 |---|---|---|
 | Rehearse Timings, keep timings | yes | yes: Rehearse Timings records each slide's time (`transition.timing`) as the show goes on |
 | Record Slide Show (narration, ink, laser, camera; Cameo) | yes | no (the Record buttons are disabled) |
-| Clear timing / narration | yes | timings only (`transition.timing` with `after: null`) |
+| Clear timing / narration | yes | timings only (`transition.timing` with `advanceAfter: null`) |
 | Export the recorded show to video | yes | no (see [file-format-parity.md](file-format-parity.md)) |
 
 ## Reading View

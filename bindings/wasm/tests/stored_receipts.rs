@@ -153,7 +153,7 @@ fn nested_command_limits_are_machine_readable() {
     assert_eq!(effects["glow"]["oneOf"][1]["properties"]["size"]["maximum"], json!(150));
     assert_eq!(effects["softEdges"]["maximum"], json!(100));
     let timing = commands.iter().find(|c| c.id == "transition.timing").unwrap().schema.as_ref().unwrap();
-    assert_eq!(timing["after"]["oneOf"][0]["maximum"], json!(86400000));
+    assert_eq!(timing["advanceAfter"]["oneOf"][0]["maximum"], json!(86400000));
 }
 
 #[test]
