@@ -1732,11 +1732,11 @@ pub const ROWS: &[Rest] = &[
         "part,selection",
         &[("$Table", "table.cells", "-")],
     ),
-    // format.anchor: format_body: ids selected for the call, else the shape being edited (not notes), else the selection; each target's (group members') body props edited from their current value; edit_shapes materialises an inherited box; fit_text_box; shrink refit. vertical anchor
-    r("format.anchor", r#"{"verticalAlign": "center", "ids": ["$Rect"]}"#, "", &[("$Rect", "text.props", "-")]),
-    r("format.anchor", r#"{"verticalAlign": "center"}"#, "part,selection", &[("$Rect", "text.props", "-")]),
+    // format.verticalAlign: format_body: ids selected for the call, else the shape being edited (not notes), else the selection; each target's (group members') body props edited from their current value; edit_shapes materialises an inherited box; fit_text_box; shrink refit. vertical anchor
+    r("format.verticalAlign", r#"{"verticalAlign": "center", "ids": ["$Rect"]}"#, "", &[("$Rect", "text.props", "-")]),
+    r("format.verticalAlign", r#"{"verticalAlign": "center"}"#, "part,selection", &[("$Rect", "text.props", "-")]),
     r(
-        "format.anchor",
+        "format.verticalAlign",
         r#"{"verticalAlign": "center", "ids": ["$Title"]}"#,
         "",
         &[
@@ -1749,13 +1749,13 @@ pub const ROWS: &[Rest] = &[
         ],
     ),
     r(
-        "format.anchor",
+        "format.verticalAlign",
         r#"{"verticalAlign": "center", "ids": ["$Group"]}"#,
         "",
         &[("$Group", "children", "-"), ("$GA", "text.props", "-"), ("$GB", "text.props", "-")],
     ),
     r(
-        "format.anchor",
+        "format.verticalAlign",
         r#"{"verticalAlign": "center", "ids": ["$Text"]}"#,
         "",
         &[
@@ -1765,10 +1765,16 @@ pub const ROWS: &[Rest] = &[
             ("$S2", "layout", "-"),
         ],
     ),
-    rs(r#"[["text.edit", {"id": "$Rect"}]]"#, "format.anchor", r#"{"verticalAlign": "center"}"#, "part,selection", &[("$Rect", "text.props", "-")]),
+    rs(
+        r#"[["text.edit", {"id": "$Rect"}]]"#,
+        "format.verticalAlign",
+        r#"{"verticalAlign": "center"}"#,
+        "part,selection",
+        &[("$Rect", "text.props", "-")],
+    ),
     rs(
         r#"[["text.edit", {"id": "$Table", "cell": [0, 0]}], ["text.select", {"anchor": [0, 0], "caret": [0, 1]}]]"#,
-        "format.anchor",
+        "format.verticalAlign",
         r#"{"verticalAlign": "center"}"#,
         "part,selection",
         &[("$Table", "text", "-")],

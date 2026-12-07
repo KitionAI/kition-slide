@@ -72,6 +72,40 @@ impl PlotKind {
         PlotKind::Histogram,
         PlotKind::Treemap,
     ];
+    /// Every plot, in the order `chart.insert` lists them.
+    pub const ALL: [PlotKind; 27] = [
+        PlotKind::Column,
+        PlotKind::StackedColumn,
+        PlotKind::PercentColumn,
+        PlotKind::Bar,
+        PlotKind::StackedBar,
+        PlotKind::PercentBar,
+        PlotKind::Line,
+        PlotKind::LineMarkers,
+        PlotKind::StackedLine,
+        PlotKind::Area,
+        PlotKind::StackedArea,
+        PlotKind::Pie,
+        PlotKind::Doughnut,
+        PlotKind::Scatter,
+        PlotKind::Bubble,
+        PlotKind::Radar,
+        PlotKind::FilledRadar,
+        PlotKind::Waterfall,
+        PlotKind::Funnel,
+        PlotKind::Histogram,
+        PlotKind::Pareto,
+        PlotKind::Treemap,
+        PlotKind::Sunburst,
+        PlotKind::BoxWhisker,
+        PlotKind::Stock,
+        PlotKind::Surface,
+        PlotKind::Combo,
+    ];
+    /// The plot whose [`PlotKind::word`] is `word`.
+    pub fn from_word(word: &str) -> Option<PlotKind> {
+        PlotKind::ALL.into_iter().find(|k| k.word() == word)
+    }
     /// The word `chart.insert`'s and `chart.type`'s `kind` takes and `slide.inspect` reads
     /// (`column`, `stackedColumn`, `boxWhisker`).
     pub fn word(self) -> &'static str {

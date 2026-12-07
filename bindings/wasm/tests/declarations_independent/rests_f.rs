@@ -285,7 +285,7 @@ pub const ROWS: &[Rest] = &[
     ),
     // table.style: replaces the style in the table's props (with the options).
     r("table.style", r#"{"id": "$Table", "style": "grid"}"#, "", &[("$Table", "table.props", "-")]),
-    rs(r#"[["edit.select", {"ids": ["$Table"]}]]"#, "table.style", r#"{"style": "light1-accent2"}"#, "selection", &[("$Table", "table.props", "-")]),
+    rs(r#"[["edit.select", {"ids": ["$Table"]}]]"#, "table.style", r#"{"style": "light1Accent2"}"#, "selection", &[("$Table", "table.props", "-")]),
     // table.options: sets the given style options in the table's props, keeping the others.
     r("table.options", r#"{"id": "$Table", "headerRow": false, "bandedColumns": true}"#, "", &[("$Table", "table.props", "-")]),
     r("table.options", r#"{"id": 269, "onSlide": 2, "totalRow": true}"#, "", &[("$Table", "table.props", "address"), ("$S2", "-", "*")]),

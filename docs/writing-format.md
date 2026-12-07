@@ -204,8 +204,7 @@ schema says which.
 | Parameter | Values | Used by |
 | --- | --- | --- |
 | `align` | `left`, `center`, `right`, `justify`, `justifyLow`, `distributed` | `format.align`, `format.paragraph` |
-| `anchor` | `top`, `middle`, `bottom` | `format.anchor` |
-| `anchor` | `top`, `center`, `bottom` | `table.cellFormat` |
+| `verticalAlign` | `top`, `center`, `bottom` | `format.verticalAlign`, `table.cellFormat` |
 | `cap` | `flat`, `round`, `square` | `shape.line` |
 | `caps` | `none`, `small`, `all` | `format.caps` |
 | `format` | `kslide`, `pptx` | `file.save`, `file.saveAs`, `file.saveBytes` |
@@ -320,7 +319,7 @@ part in its own shape. A run's `color` (or, for a gradient or a pattern, `fill`)
 object model's text marks is accepted but not drawn or saved: use `format.color {ids}` on a shape
 instead.
 
-A `color` parameter is `"#RRGGBB"`, a theme colour's name (`"accent1"`, `"tx1"`), or a colour as
+A `color` parameter is `"#RRGGBB"`, a theme colour's name (`"accent1"`, `"text1"`), or a colour as
 the slides store it (kition-office-core's `Color`): `{"rgb": "#C00000"}` or
 `{"theme": "accent1", "mods": [["lumMod", 0.75]], "alpha": 0.5}`, each transform's amount a
 fraction (0.75 is 75%; degrees for `hueOff`) and the opacity `alpha` from 0 to 1. A custom shadow

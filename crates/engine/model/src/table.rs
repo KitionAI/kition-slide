@@ -2,8 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::SchemeSlot;
 use crate::style::{Fill, Line};
-use crate::text::{VerticalAlign, TextBody};
+use crate::text::{TextBody, VerticalAlign};
 
 mod border;
 mod edit;
@@ -135,7 +136,7 @@ impl Default for Table {
             cols: vec![],
             col_ids: vec![],
             rows: vec![],
-            style: "medium2-accent1".into(),
+            style: "medium2Accent1".into(),
             first_row: true,
             first_col: false,
             last_row: false,
@@ -281,22 +282,53 @@ impl Table {
     }
 }
 
-/// Built-in table styles: (id, label). Styles are generated from the theme accents.
+/// The families of the built-in table styles and their labels.
+const STYLE_FAMILIES: [(&str, &str); 5] = [
+    ("light1", "Light Style 1"),
+    ("light2", "Light Style 2"),
+    ("medium2", "Medium Style 2"),
+    ("medium4", "Medium Style 4"),
+    ("dark1", "Dark Style 1"),
+];
+
+/// The theme colours a built-in table style is drawn in, as the last word of its id.
+const STYLE_COLORS: [(&str, SchemeSlot); 7] = [
+    ("Text1", SchemeSlot::Text1),
+    ("Accent1", SchemeSlot::Accent1),
+    ("Accent2", SchemeSlot::Accent2),
+    ("Accent3", SchemeSlot::Accent3),
+    ("Accent4", SchemeSlot::Accent4),
+    ("Accent5", SchemeSlot::Accent5),
+    ("Accent6", SchemeSlot::Accent6),
+];
+
+/// Built-in table styles: (id, label). An id is one camelCase word, the family and the theme
+/// colour (`medium2Accent1`, `dark1Text1`), or `none` and `grid`. Styles are generated from the
+/// theme colours.
 pub fn table_styles() -> Vec<(String, String)> {
     let mut v = vec![("none".to_string(), "No Style, No Grid".to_string()), ("grid".to_string(), "No Style, Table Grid".to_string())];
-    for (kind, label) in [
-        ("light1", "Light Style 1"),
-        ("light2", "Light Style 2"),
-        ("medium2", "Medium Style 2"),
-        ("medium4", "Medium Style 4"),
-        ("dark1", "Dark Style 1"),
-    ] {
-        v.push((format!("{kind}-tx1"), label.to_string()));
+    for (family, label) in STYLE_FAMILIES {
+        v.push((format!("{family}Text1"), label.to_string()));
         for a in 1..=6 {
-            v.push((format!("{kind}-accent{a}"), format!("{label} - Accent {a}")));
+            v.push((format!("{family}Accent{a}"), format!("{label} - Accent {a}")));
         }
     }
     v
+}
+
+/// A built-in table style id's family and theme colour: `medium2Accent1` is the family `medium2`
+/// drawn in `accent1`; `none` and `grid` have no colour. `None` for an id that is not a built-in
+/// style (a style GUID kept from a file).
+pub fn style_parts(id: &str) -> Option<(&'static str, Option<SchemeSlot>)> {
+    match id {
+        "none" => return Some(("none", None)),
+        "grid" => return Some(("grid", None)),
+        _ => {}
+    }
+    STYLE_FAMILIES.iter().find_map(|(family, _)| {
+        let colour = id.strip_prefix(family)?;
+        STYLE_COLORS.iter().find(|(word, _)| *word == colour).map(|(_, slot)| (*family, Some(*slot)))
+    })
 }
 
 #[cfg(test)]
@@ -322,5 +354,11 @@ mod tests {
         let mut one = Table::new(1, 1, 10.0, 10.0);
         assert!(!one.delete_row(0) && !one.delete_col(0));
         assert!(table_styles().len() > 30);
+        for (id, _) in table_styles() {
+            assert!(style_parts(&id).is_some(), "{id}");
+        }
+        assert_eq!(style_parts("medium2Accent1"), Some(("medium2", Some(SchemeSlot::Accent1))));
+        assert_eq!(style_parts("dark1Text1"), Some(("dark1", Some(SchemeSlot::Text1))));
+        assert_eq!(style_parts("medium2-accent1"), None);
     }
 }

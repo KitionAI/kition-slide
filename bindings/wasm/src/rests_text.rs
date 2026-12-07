@@ -51,7 +51,7 @@ fn class(command: &str) -> Option<Class> {
         | "format.textOutline" => Class::Run,
         "format.align" | "format.rtl" | "format.alignLeft" | "format.alignCenter" | "format.alignRight" | "format.justify" | "format.bullets"
         | "format.numbering" | "format.indent" | "format.outdent" | "format.lineSpacing" | "format.paragraph" => Class::Para,
-        "format.transform" | "format.anchor" | "format.direction" | "format.columns" | "format.autofit" | "format.wrap" | "format.margins" => {
+        "format.transform" | "format.verticalAlign" | "format.direction" | "format.columns" | "format.autofit" | "format.wrap" | "format.margins" => {
             Class::Body
         }
         _ => return None,

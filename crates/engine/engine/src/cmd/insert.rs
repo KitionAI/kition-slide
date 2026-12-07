@@ -23,7 +23,15 @@ pub fn specs() -> Vec<CommandSpec> {
             insert_shape
         ),
         cmd!(query "shape.presets", "Shape Gallery", [], None, "{} → [{name, label, category}]", always, presets),
-        cmd!("textBox.insert", "Text Box", ["Insert", "Text"], None, "{frame?: {x: pt, y: pt, width: pt, height: pt}, text?: string}", has_slide, text_box),
+        cmd!(
+            "textBox.insert",
+            "Text Box",
+            ["Insert", "Text"],
+            None,
+            "{frame?: {x: pt, y: pt, width: pt, height: pt}, text?: string}",
+            has_slide,
+            text_box
+        ),
         cmd!(
             "image.insert",
             "Picture from File…",
@@ -33,7 +41,15 @@ pub fn specs() -> Vec<CommandSpec> {
             has_slide,
             picture
         ),
-        cmd!("table.insert", "Table…", ["Insert", "Tables"], None, "{rows, cols, frame?: {x: pt, y: pt, width: pt, height: pt}, data?: [[text]] (cell text, row by row)}", has_slide, table),
+        cmd!(
+            "table.insert",
+            "Table…",
+            ["Insert", "Tables"],
+            None,
+            "{rows, cols, frame?: {x: pt, y: pt, width: pt, height: pt}, data?: [[text]] (cell text, row by row)}",
+            has_slide,
+            table
+        ),
         cmd!(
             "chart.insert",
             "Chart…",
@@ -43,8 +59,24 @@ pub fn specs() -> Vec<CommandSpec> {
             has_slide,
             chart
         ),
-        cmd!("audio.insert", "Audio from File…", ["Insert", "Media", "Audio"], None, "{path? | data: base64, name?, frame?: {x: pt, y: pt, width: pt, height: pt}}", has_slide, audio),
-        cmd!("video.insert", "Video from File…", ["Insert", "Media", "Video"], None, "{path? | data: base64, name?, frame?: {x: pt, y: pt, width: pt, height: pt}}", has_slide, video),
+        cmd!(
+            "audio.insert",
+            "Audio from File…",
+            ["Insert", "Media", "Audio"],
+            None,
+            "{path? | data: base64, name?, frame?: {x: pt, y: pt, width: pt, height: pt}}",
+            has_slide,
+            audio
+        ),
+        cmd!(
+            "video.insert",
+            "Video from File…",
+            ["Insert", "Media", "Video"],
+            None,
+            "{path? | data: base64, name?, frame?: {x: pt, y: pt, width: pt, height: pt}}",
+            has_slide,
+            video
+        ),
         cmd!("artText.insert", "Art text", ["Insert", "Text"], None, "{text?, style?: 0..}", has_slide, art_text),
         cmd!("field.insertSlideNumber", "Slide Number", ["Insert", "Text"], None, "{}", has_slide, slide_number),
         cmd!("field.insertDateTime", "Date & Time", ["Insert", "Text"], None, "{format?: datetime1..}", has_slide, date_time),
@@ -403,7 +435,8 @@ fn table(s: &mut Session, p: &Value) -> Result<Value> {
     let size = s.doc()?.doc.slide_size;
     let w = size.width * 0.8;
     let rh = 40.0;
-    let rect = frame_param(p, "table.insert")?.unwrap_or(Xfrm::new(size.width * 0.1, (size.height - rh * rows as f64).max(0.0) / 2.0, w, rh * rows as f64));
+    let rect =
+        frame_param(p, "table.insert")?.unwrap_or(Xfrm::new(size.width * 0.1, (size.height - rh * rows as f64).max(0.0) / 2.0, w, rh * rows as f64));
     let mut t = Table::new(rows, cols, rect.width, rect.height / rows as f64);
     if let Some(data) = p.get("data").and_then(Value::as_array) {
         for (r, row) in data.iter().enumerate() {
@@ -418,41 +451,15 @@ fn table(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"id": id}))
 }
 
-/// The chart types `chart.insert` and `chart.type` take.
-pub const CHART_TYPES: &str = "column, stackedColumn, percentColumn, bar, stackedBar, percentBar, line, lineMarkers, stackedLine, area, stackedArea, pie, doughnut, scatter, bubble, radar, filledRadar, waterfall, funnel, histogram, pareto, treemap, sunburst, boxWhisker, stock, surface, combo";
+/// The chart types `chart.insert` and `chart.type` take, each as one word.
+pub fn chart_types() -> String {
+    PlotKind::ALL.map(PlotKind::word).join(", ")
+}
 
-/// The chart type named `name`; an unknown name is refused with the names there are.
+/// The chart type named `name`, written as [`PlotKind::word`] writes it; any other name is
+/// refused with the names there are.
 pub fn chart_type(name: &str, cmd: &str) -> Result<PlotKind> {
-    Ok(match name.to_ascii_lowercase().replace(['-', '_', ' '], "").as_str() {
-        "column" | "clusteredcolumn" => PlotKind::Column,
-        "bar" | "clusteredbar" => PlotKind::Bar,
-        "stackedbar" => PlotKind::StackedBar,
-        "percentbar" => PlotKind::PercentBar,
-        "line" => PlotKind::Line,
-        "linemarkers" | "linewithmarkers" => PlotKind::LineMarkers,
-        "stackedline" => PlotKind::StackedLine,
-        "area" => PlotKind::Area,
-        "stackedarea" => PlotKind::StackedArea,
-        "pie" => PlotKind::Pie,
-        "doughnut" | "donut" => PlotKind::Doughnut,
-        "scatter" | "xy" => PlotKind::Scatter,
-        "bubble" => PlotKind::Bubble,
-        "radar" => PlotKind::Radar,
-        "filledradar" => PlotKind::FilledRadar,
-        "stackedcolumn" => PlotKind::StackedColumn,
-        "percentcolumn" => PlotKind::PercentColumn,
-        "waterfall" => PlotKind::Waterfall,
-        "funnel" => PlotKind::Funnel,
-        "histogram" => PlotKind::Histogram,
-        "pareto" => PlotKind::Pareto,
-        "treemap" => PlotKind::Treemap,
-        "sunburst" => PlotKind::Sunburst,
-        "boxwhisker" | "box" => PlotKind::BoxWhisker,
-        "stock" => PlotKind::Stock,
-        "surface" => PlotKind::Surface,
-        "combo" => PlotKind::Combo,
-        _ => return Err(bad(cmd, format!("no chart type `{name}`: {CHART_TYPES}"))),
-    })
+    PlotKind::from_word(name).ok_or_else(|| bad(cmd, format!("no chart type `{name}`: one of {}", chart_types())))
 }
 
 /// The colour palettes `chart.options` takes (Chart Design ▸ Change Colors).
@@ -574,8 +581,7 @@ fn media(s: &mut Session, p: &Value, video: bool) -> Result<Value> {
     if let Some(w) = &warning {
         s.ui_requests.push(crate::UiRequest::Message { text: w.clone() });
     }
-    let mut r =
-        json!({"id": id, "contentType": ct, "duration": duration_ms, "pixelWidth": width, "pixelHeight": height, "playable": playable, "warning": warning});
+    let mut r = json!({"id": id, "contentType": ct, "duration": duration_ms, "pixelWidth": width, "pixelHeight": height, "playable": playable, "warning": warning});
     if let Ok(i) = &info {
         r["probe"] = super::media::probe_json(i);
     }
@@ -709,7 +715,7 @@ fn with_chart(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut Chart) -> R
 }
 
 fn chart_type_cmd(s: &mut Session, p: &Value) -> Result<Value> {
-    let k = chart_type(str_param(p, "kind").ok_or_else(|| bad("chart.type", format!("missing `kind`: {CHART_TYPES}")))?, "chart.type")?;
+    let k = chart_type(str_param(p, "kind").ok_or_else(|| bad("chart.type", format!("missing `kind`: one of {}", chart_types())))?, "chart.type")?;
     with_chart(s, p, "chart.type", |c| {
         // Every series takes the new type; a combination gives them the default combination.
         if k != c.plot() {

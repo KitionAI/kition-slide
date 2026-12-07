@@ -243,7 +243,7 @@ export function HomeTab() {
           <RibbonRow>
             <RibbonMenu icon={Columns2} label={t('columns')} size="icon" disabled={!textOn}>{[1, 2, 3].map((count) => <MenuItem key={count} label={String(count)} onSelect={() => void run('format.columns', { count })} />)}</RibbonMenu>
             <RibbonMenu icon={TextCursorInput} label={t('textDirection')} size="icon" disabled={!textOn}>{['horizontal', 'vertical', 'vertical270', 'stacked'].map((direction) => <MenuItem key={direction} label={direction} onSelect={() => void run('format.direction', { direction })} />)}</RibbonMenu>
-            <RibbonMenu icon={AlignVerticalJustifyCenterIcon} label={t('alignText')} size="icon" disabled={!textOn}>{['top', 'center', 'bottom'].map((verticalAlign) => <MenuItem key={verticalAlign} label={verticalAlign} onSelect={() => void run('format.anchor', { verticalAlign })} />)}</RibbonMenu>
+            <RibbonMenu icon={AlignVerticalJustifyCenterIcon} label={t('alignText')} size="icon" disabled={!textOn}>{['top', 'center', 'bottom'].map((verticalAlign) => <MenuItem key={verticalAlign} label={verticalAlign} onSelect={() => void run('format.verticalAlign', { verticalAlign })} />)}</RibbonMenu>
             <CommandButton command="format.rtl" icon={ArrowRightLeft} label={t('rtl')} size="icon" params={{}} />
             <CommandButton command="format.paragraph" icon={Pilcrow} label={t('paragraphDialog')} size="icon" ask />
           </RibbonRow>

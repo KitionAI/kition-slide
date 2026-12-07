@@ -55,7 +55,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Table Styles",
             ["Table Design", "Table Styles"],
             None,
-            "{style: medium2-accent1|light1-accent2|dark1-tx1|grid|none…, id?}",
+            "{style: medium2Accent1|light1Accent2|dark1Text1|grid|none…, id?}",
             has_table,
             style
         ),
@@ -206,6 +206,11 @@ fn split(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn style(s: &mut Session, p: &Value) -> Result<Value> {
     let st = str_param(p, "style").ok_or_else(|| bad("table.style", "missing `style`"))?.to_string();
+    // A built-in style's id, or a style GUID a .pptx brought (`{5C22544A-…}`).
+    if kition_slide_model::table::style_parts(&st).is_none() && !st.starts_with('{') {
+        let ids: Vec<String> = kition_slide_model::table::table_styles().into_iter().map(|(id, _)| id).collect();
+        return Err(bad("table.style", format!("unknown table style `{st}`: one of {}", ids.join(", "))));
+    }
     with_table(s, p, "table.style", move |t| {
         t.style = st.clone();
         Ok(())

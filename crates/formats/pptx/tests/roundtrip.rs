@@ -291,7 +291,7 @@ pub fn rich_slide_file() -> SlideFile {
         }
     }
     t.merge(1, 0, 2, 1);
-    t.style = "light2-accent3".into();
+    t.style = "light2Accent3".into();
     if let Some(cell) = t.cell_mut(0, 2) {
         cell.fill = Some(Fill::solid(Color::from(Rgba::rgb(255, 255, 0))));
         cell.margins = Some([5.0, 5.0, 2.0, 2.0]);

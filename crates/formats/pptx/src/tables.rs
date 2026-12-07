@@ -3,22 +3,23 @@
 
 use crate::opc::NS_A;
 use crate::xml::{A, W};
+use kition_slide_model::SchemeSlot;
 
 /// Well-known built-in table style GUIDs (format identifiers) and our equivalent ids.
 const KNOWN: &[(&str, &str)] = &[
     ("{2D5ABB26-0587-4C30-8999-92F81FD0307C}", "none"),
     ("{5940675A-B579-460E-94D1-54222C63F5DA}", "grid"),
-    ("{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}", "medium2-accent1"),
-    ("{073A0DAA-6AF3-43AB-8588-CEC1D06C72B9}", "medium2-tx1"),
-    ("{21E4AEA4-8DFA-4A89-87EB-49C32662AFE8}", "medium2-accent2"),
-    ("{F5AB1C69-6EDB-4FF4-983F-18BD219EF322}", "medium2-accent3"),
-    ("{00A15C55-8517-42AA-B614-E9B94910E393}", "medium2-accent4"),
-    ("{7DF18680-E054-41AD-8BC1-D1AEF772440D}", "medium2-accent5"),
-    ("{93296810-A885-4BE3-A3E7-6D5BEEA58F35}", "medium2-accent6"),
+    ("{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}", "medium2Accent1"),
+    ("{073A0DAA-6AF3-43AB-8588-CEC1D06C72B9}", "medium2Text1"),
+    ("{21E4AEA4-8DFA-4A89-87EB-49C32662AFE8}", "medium2Accent2"),
+    ("{F5AB1C69-6EDB-4FF4-983F-18BD219EF322}", "medium2Accent3"),
+    ("{00A15C55-8517-42AA-B614-E9B94910E393}", "medium2Accent4"),
+    ("{7DF18680-E054-41AD-8BC1-D1AEF772440D}", "medium2Accent5"),
+    ("{93296810-A885-4BE3-A3E7-6D5BEEA58F35}", "medium2Accent6"),
 ];
 
 /// GUIDs we write as built-in references (no definition needed).
-const BUILTIN_WRITE: [&str; 3] = ["none", "grid", "medium2-accent1"];
+const BUILTIN_WRITE: [&str; 3] = ["none", "grid", "medium2Accent1"];
 
 fn fnv(s: &str, seed: u64) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64 ^ seed;
@@ -125,13 +126,13 @@ fn txt(w: &mut W, bold: bool, color: Option<&str>) {
 
 /// Write one `a:tblStyle` for our style id.
 fn style_def(w: &mut W, id: &str, name: &str) {
-    let kind = id.split('-').next().unwrap_or("medium2");
-    let acc = match id.rsplit('-').next().unwrap_or("accent1") {
-        "tx1" => "dk1",
-        a if a.starts_with("accent") => a,
-        _ => "accent1",
+    let (kind, slot) = kition_slide_model::table::style_parts(id).unwrap_or(("medium2", None));
+    // The style names the theme's colours in the file's words: `text1` is `dk1`.
+    let acc = match slot {
+        Some(SchemeSlot::Text1) => "dk1",
+        Some(slot) => slot.name(),
+        None => "accent1",
     };
-    let acc: &str = acc;
     w.open("a:tblStyle", A::new().a("styleId", own_guid(id)).a("styleName", name));
     let part =
         |w: &mut W, tag: &str, bold: bool, text: Option<&str>, fill: Option<(&str, &[(&str, i32)])>, bdr: Option<(&str, &[(&str, i32)], i32)>| {
@@ -248,7 +249,7 @@ mod tests {
             assert_eq!(style_from_guid(&g), id, "{id} via {g}");
             assert_eq!(g.len(), 38);
         }
-        assert_eq!(style_from_guid("{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"), "medium2-accent1");
+        assert_eq!(style_from_guid("{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"), "medium2Accent1");
         assert_eq!(style_from_guid("{ABCDEF00-0000-0000-0000-000000000000}"), "{ABCDEF00-0000-0000-0000-000000000000}");
     }
 }

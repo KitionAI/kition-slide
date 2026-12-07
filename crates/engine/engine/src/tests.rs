@@ -1315,7 +1315,7 @@ fn contrast_backgrounds_for_all_and_a_dark_theme() {
     assert_eq!(s.execute("slide.inspect", &json!({"index": 0})).unwrap()["background"], json!({"color": {"rgb": "#102030"}}));
 
     // Nocturne keeps dark in dark1 and light in light1 and maps the background to the dark ones, so a
-    // medium2-accent1 table draws dark text on its light body tints.
+    // medium2Accent1 table draws dark text on its light body tints.
     let mut s = session();
     s.execute("theme.set", &json!({"name": "Nocturne"})).unwrap();
     let c = s.execute("theme.colors", &json!({})).unwrap();
@@ -1331,7 +1331,7 @@ fn contrast_backgrounds_for_all_and_a_dark_theme() {
         .unwrap()["id"]
         .as_u64()
         .unwrap();
-    s.execute("table.style", &json!({"id": t, "style": "medium2-accent1"})).unwrap();
+    s.execute("table.style", &json!({"id": t, "style": "medium2Accent1"})).unwrap();
     s.execute("format.fontSize", &json!({"ids": [t], "fontSize": 28})).unwrap();
     let img = render_current(&s, 1.0);
     // The darkest pixel in the first body row: dark text, not the tint.

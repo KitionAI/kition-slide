@@ -117,7 +117,7 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "format.outdent"
         | "format.lineSpacing"
         | "format.paragraph"
-        | "format.anchor"
+        | "format.verticalAlign"
         | "format.direction"
         | "format.columns"
         | "format.autofit"

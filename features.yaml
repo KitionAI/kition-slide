@@ -389,7 +389,7 @@ features:
     dimension: [function, fidelity]
     priority: P0
     status: has
-    commands: [format.align, format.rtl, format.alignLeft, format.alignCenter, format.alignRight, format.justify, format.bullets, format.numbering, format.indent, format.outdent, format.lineSpacing, format.paragraph, format.anchor, format.direction, format.columns, format.autofit, format.wrap, format.margins]
+    commands: [format.align, format.rtl, format.alignLeft, format.alignCenter, format.alignRight, format.justify, format.bullets, format.numbering, format.indent, format.outdent, format.lineSpacing, format.paragraph, format.verticalAlign, format.direction, format.columns, format.autofit, format.wrap, format.margins]
     paths: [crates/engine/engine/src/cmd/format.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/keys.rs, bindings/wasm/src/check.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for centring, bullets and list level; the feature's other commands are covered by engine tests only.

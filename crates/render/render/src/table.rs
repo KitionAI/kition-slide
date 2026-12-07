@@ -4,7 +4,7 @@ use kition_slide_color::{Rgba, SchemeSlot};
 use kition_slide_model::resolve::Ctx;
 use kition_slide_model::style::{Color, Fill, Line};
 use kition_slide_model::table::{Cell, Table};
-use kition_slide_model::text::{VerticalAlign, TextBody, TextDirection};
+use kition_slide_model::text::{TextBody, TextDirection, VerticalAlign};
 use kition_slide_model::{Shape, SlideFile};
 use kition_slide_text::Fields;
 use kurbo::{Affine, BezPath, Rect, Shape as _};
@@ -21,21 +21,13 @@ pub struct CellLook {
 }
 
 fn accent(ctx: &Ctx, style: &str) -> Rgba {
-    let slot = match style.rsplit('-').next().unwrap_or("accent1") {
-        "accent2" => SchemeSlot::Accent2,
-        "accent3" => SchemeSlot::Accent3,
-        "accent4" => SchemeSlot::Accent4,
-        "accent5" => SchemeSlot::Accent5,
-        "accent6" => SchemeSlot::Accent6,
-        "tx1" => SchemeSlot::Text1,
-        _ => SchemeSlot::Accent1,
-    };
+    let slot = kition_slide_model::table::style_parts(style).and_then(|(_, slot)| slot).unwrap_or(SchemeSlot::Accent1);
     ctx.color(&Color::theme(slot), None)
 }
 
 pub fn look(ctx: &Ctx, t: &Table, r: usize, c: usize) -> CellLook {
     let a = accent(ctx, &t.style);
-    let kind = t.style.split('-').next().unwrap_or("medium2");
+    let kind = kition_slide_model::table::style_parts(&t.style).map_or("medium2", |(kind, _)| kind);
     let header = t.first_row && r == 0;
     let total = t.last_row && r + 1 == t.rows.len();
     let first_col = t.first_col && c == 0;

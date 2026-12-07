@@ -143,7 +143,15 @@ pub fn specs() -> Vec<CommandSpec> {
             has_text_or_shapes,
             paragraph
         ),
-        cmd!("format.anchor", "Align Text", ["Home", "Paragraph"], None, "{verticalAlign: top|center|bottom}", has_text_or_shapes, anchor),
+        cmd!(
+            "format.verticalAlign",
+            "Align Text",
+            ["Home", "Paragraph"],
+            None,
+            "{verticalAlign: top|center|bottom}",
+            has_text_or_shapes,
+            vertical_align
+        ),
         cmd!(
             "format.direction",
             "Text Direction",
@@ -594,12 +602,12 @@ fn paragraph(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-fn anchor(s: &mut Session, p: &Value) -> Result<Value> {
+fn vertical_align(s: &mut Session, p: &Value) -> Result<Value> {
     let a = match str_param(p, "verticalAlign") {
         Some("top") => VerticalAlign::Top,
         Some("center") => VerticalAlign::Center,
         Some("bottom") => VerticalAlign::Bottom,
-        _ => return Err(bad("format.anchor", "`verticalAlign` is top, center or bottom")),
+        _ => return Err(bad("format.verticalAlign", "`verticalAlign` is top, center or bottom")),
     };
     format_body(s, &move |b| b.vertical_align = Some(a))
 }

@@ -539,7 +539,7 @@ pub(super) const ROWS: &[Row] = &[
         false,
         [ADDRESS, PARA, EDIT, FIT, "set supplied alignment/indents/space before-after/line spacing; unspecified props retained"]
     ),
-    row!("format.anchor", Some("ids"), &["id"], &[], &["selection", "part"], false, [ADDRESS, BODY, EDIT, FIT, "set body vertical anchor"]),
+    row!("format.verticalAlign", Some("ids"), &["id"], &[], &["selection", "part"], false, [ADDRESS, BODY, EDIT, FIT, "set body vertical anchor"]),
     row!("format.direction", Some("ids"), &["id"], &[], &["selection", "part"], false, [ADDRESS, BODY, EDIT, FIT, "set text direction enum"]),
     row!(
         "format.columns",
@@ -867,8 +867,10 @@ fn nested_text_holds_the_ancestor_frame_without_the_ancestor_name() {
     use serde_json::json;
 
     let mut doc = SlideDocument::create("Reading.pptx", 960, 540).unwrap();
-    let child = doc.execute("textBox.insert", json!({"text": "Before", "frame": {"x": 30, "y": 40, "width": 220, "height": 80}})).unwrap()["id"].clone();
-    let neighbour = doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 320, "y": 40, "width": 80, "height": 80}})).unwrap()["id"].clone();
+    let child =
+        doc.execute("textBox.insert", json!({"text": "Before", "frame": {"x": 30, "y": 40, "width": 220, "height": 80}})).unwrap()["id"].clone();
+    let neighbour =
+        doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 320, "y": 40, "width": 80, "height": 80}})).unwrap()["id"].clone();
     let group = doc.execute("arrange.group", json!({"ids": [child, neighbour]})).unwrap()["id"].clone();
     let group = doc.execute("shape.inspect", json!({"id": group})).unwrap()["shape"]["toolId"].clone();
     let child = doc.execute("shape.inspect", json!({"id": child})).unwrap()["shape"]["toolId"].clone();

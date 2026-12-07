@@ -35,17 +35,90 @@ For a request to convert `Review.pptx` to PDF in DeepSeek Harness, call the unif
 If the subject or audience is genuinely ambiguous (for example, a product and a place share a name), ask one structured question covering the subject, audience and desired length before drafting. Otherwise start drafting directly.
 
 A presentation the person asks for (a deck, slides, a PPT, a PowerPoint) is a `.pptx` file: make it
-with `slide_create {"path": "Deck.pptx"}` and edit it with the other tools, which save it as
+with `slide_create {"path": "Review.pptx"}` and edit it with the other tools, which save it as
 `.pptx`. Make a `.kslide` (Kition's own format) only when the person asks for one by name. Never
 write a presentation with another program or library: the tools make, edit, check and save it.
 
-## Designing a new deck
+## Designing a new presentation
 
-Choose one deck style with `theme.set`: **Soundings** has a deep blue-green background, pale ink and mint accents. **Linen** uses warm paper, forest ink and serif headlines. Keep that theme throughout. Before writing, sketch a short page plan with one message per page, its component and its final copy. Give adjacent pages different components.
+Build each slide from a few building blocks and compose the look from them; do not look for a
+command per visual. Every block takes the same members: `frame` (`{x, y, width, height}` in
+points), `fill`, `stroke`, `text`, `geometry` and `effects`, and `drawing.describe` reads an object
+back in the same words, so what you read can be written again as it is.
 
-Build each page in **one** `slide_run` with the latest `basis`. The kit measures text, sizes and pads the cards, aligns columns and adds a footer and a live page-number field. Use concise copy. Choose an optional short `brand` for the left footer and repeat it on each page. Each `page` needs a `component` and a `title`, with optional `eyebrow`, `body` and `brand`.
+| Building block | Command | What one step can give |
+|---|---|---|
+| Slide background | `slide.background` | A colour or a gradient |
+| Shape (card, band, pill, circle, line) | `drawing.insert {kind: "shape"}` | Its geometry, frame, fill, stroke, effects and text |
+| Text box | `drawing.insert {kind: "textBox"}` | The same, without a fill |
+| Connector | `drawing.connect` | The two shapes it joins and its geometry |
+| Chart | `drawing.insert {kind: "chart"}`, then `drawing.chart` | Its kind, data, series colours, labels and axes |
+| Table | `table.insert` | Its rows, columns, frame and cell text |
+| Picture | `image.insert` | The file and its frame |
+| Change | `drawing.transform`, `drawing.format`, `drawing.text`, `drawing.chart` | The same members as when it was made |
+| Read | `drawing.describe` | The same members as when it was made |
+| Arrange | `arrange.align`, `arrange.distribute`, `drawing.group` | Alignment, even spacing, grouping |
 
-| Component | What goes on the page |
+A shape's `text` is a string, or an object of paragraphs and their runs with the text's layout:
+`{"verticalAlign": "top", "insets": [20, 20, 20, 20], "wrap": true, "autofit": {"kind": "shrink"},
+"paragraphs": [{"align": "left", "runs": [{"text": "ARR", "fontSize": 15, "bold": true, "color":
+{"rgb": "#6B6B6B"}}]}]}`. A fill is a colour (`"#1F6F54"`, a theme colour's name such as
+`"accent1"`, or a colour object such as `{"rgb": "#1F6F54"}`), `{"gradient": …}` or
+`{"none": true}`; a stroke is `{"color": {"rgb": "#E2DED5"}, "width": 1}`.
+
+Common visuals are a few steps each:
+
+| Visual | How to compose it |
+|---|---|
+| Metric card | A rounded rectangle whose text has three paragraphs (label, large number, note), and a pill shape for the change (green, grey or red) |
+| Pricing plans | Three cards side by side; the recommended one filled with the accent colour, with a `RECOMMENDED` pill on its top edge |
+| Timeline | A line, a numbered circle per step with a short text under each, and connectors between the circles |
+| Decision slide | A dark panel on the left with the conclusion and the deadline, numbered rows on the right |
+| Issue list | Cards, each with a thin red rectangle on its left edge and its key number in bold |
+| Chart with a conclusion | A chart (the series or point that matters in the accent colour, the others grey) and a conclusion panel beside it |
+| Comparison table | A table with a bold header row, banded rows and the recommended column filled with a light accent |
+
+One slide in one call, here a metric card with its pill on slide 3:
+
+```json
+slide_run {"path": "Review.pptx", "basis": "qx7", "target": {"slide": 3}, "steps": [
+  {"command": "slide.background", "params": {"color": "#F7F5F0"}},
+  {"command": "drawing.insert", "params": {"kind": "shape", "geometry": {"preset": "roundRect", "adjust": {"adj": 6000}},
+    "frame": {"x": 48, "y": 150, "width": 276, "height": 220}, "fill": "#FFFFFF", "stroke": {"color": {"rgb": "#E2DED5"}, "width": 1},
+    "text": {"verticalAlign": "top", "insets": [20, 20, 20, 20], "paragraphs": [
+      {"align": "left", "runs": [{"text": "ARR", "fontSize": 15, "bold": true, "color": {"rgb": "#6B6B6B"}}]},
+      {"align": "left", "runs": [{"text": "$1.24", "fontSize": 48, "bold": true, "color": {"rgb": "#1B2A24"}}, {"text": "M", "fontSize": 24, "color": {"rgb": "#1B2A24"}}]}]}}},
+  {"command": "drawing.insert", "params": {"kind": "shape", "geometry": {"preset": "roundRect", "adjust": {"adj": 50000}},
+    "frame": {"x": 68, "y": 318, "width": 72, "height": 26}, "fill": "#DDF1E6",
+    "text": {"paragraphs": [{"align": "center", "runs": [{"text": "+31%", "fontSize": 14, "bold": true, "color": {"rgb": "#1F6F54"}}]}]}}}
+]}
+```
+
+Each `drawing.insert` answers the new object's `id`; a later call names it there (`drawing.connect
+{from, to}`, `arrange.distribute {ids, direction}`), since a step cannot use an earlier step's
+answer in the same call.
+
+The way to work:
+
+1. Set the tone first: a palette (a dark colour, a light one, one accent and, when needed, a warning
+   colour), three text sizes and the fonts; or choose a theme with `theme.set` (**Soundings**: a
+   deep blue-green background, pale ink and mint accents; **Linen**: warm paper, forest ink and serif
+   headlines) and keep it throughout. Sketch the slides first, one message per slide.
+2. Build each slide in **one** `slide_run` with the latest `basis`. Use concise copy.
+3. Look at it with `slide_inspect {path, target: {slide: N}, preview: true}` and fix what is off
+   with `drawing.transform`, `drawing.format` and `drawing.text`, written as when it was made.
+4. When every slide is done, run `slide_check` and fix what it reports (text fit, alignment,
+   consistency) before you hand it over.
+
+### Whole-slide components
+
+For a quick slide of a common shape, `slide.new` and `slide.layout` also take a `page`: the kit
+measures the text, sizes and pads the cards, aligns columns and adds a footer and a live
+slide-number field. The result is ordinary shapes, text and tables, edited like any other. Each
+`page` needs a `component` and a `title`, with optional `eyebrow`, `body` and `brand` (a short name
+for the left footer; repeat it on each slide). Give adjacent slides different components.
+
+| Component | What goes on the slide |
 |---|---|
 | `hero` | Title and promise on the left. Two `items` on the right show an input and its result, joined by an arrow. |
 | `section` | A short section headline and optional supporting sentence. |
@@ -57,24 +130,17 @@ Build each page in **one** `slide_run` with the latest `basis`. The kit measures
 | `quote` | The quotation in `title` and its source in `attribution`. |
 | `closing` | The closing message in `title` and a concrete next step in `action`. Supply one optional entry in `items` for an action card on the right. |
 
-An item is `{"title":"…","body":"…","label":"…"}`. Body and label are optional. Without a label the kit numbers the items. Choose the component that expresses the message. Use tables for comparable facts and flows for sequences.
-
-After creation the first slide already exists. Set the theme once. Compose the cover with `slide.layout` on the empty first slide. For example:
+An item is `{"title":"…","body":"…","label":"…"}`. Body and label are optional. Without a label the
+kit numbers the items. After creation the first slide already exists: compose it with
+`slide.layout` on slide 0, and add later slides with `slide.new`:
 
 ```json
 {"path":"Tide review.pptx","basis":"qx7","steps":[
   {"command":"theme.set","params":{"name":"Soundings"}},
-  {"command":"slide.layout","params":{"index":0,"layout":"blank","page":{"component":"hero","brand":"Estuary Lab","title":"Choose a crossing window","body":"A field briefing for the morning crew.","items":[{"label":"INPUT","title":"Dock observations"},{"label":"RESULT","title":"A tide forecast"}]}}}
+  {"command":"slide.layout","params":{"index":0,"layout":"blank","page":{"component":"hero","brand":"Estuary Lab","title":"Choose a crossing window","body":"A field briefing for the morning crew.","items":[{"label":"INPUT","title":"Dock observations"},{"label":"RESULT","title":"A tide forecast"}]}}},
+  {"command":"slide.new","params":{"at":1,"layout":"blank","page":{"component":"table","brand":"Estuary Lab","title":"Two routes open at different times","rows":[["Route","Window"],["East inlet","Morning"],["North pier","Afternoon"]]}}}
 ]}
 ```
-
-For each later page, send one step such as:
-
-```json
-{"command":"slide.new","params":{"at":1,"layout":"blank","page":{"component":"table","brand":"Estuary Lab","title":"Two routes open at different times","rows":[["Route","Window"],["East inlet","Morning"],["North pier","Afternoon"]]}}}
-```
-
-Read back the page with `slide_inspect {path,target:{slide:N}}`. Edit the resulting text, shapes or table by their tool ids for follow-up requests. Run `slide_check` and correct reported text fit, alignment and consistency issues before delivery.
 
 ## Addressing and coordinates
 
@@ -97,9 +163,9 @@ Most failed calls come from addressing a shape on the wrong slide. The rules:
 - **One id space: use the `toolId`s slide_inspect lists.** `slide_inspect {path, target: {slide:
   N}}` lists each shape with `toolId` (`"shape:<identity>"`, a 32-digit lowercase creation GUID) beside its
   number on the slide (`id`, `263`), and the slide with `toolId` (`"slide:257"`) beside its `id`.
-  A tool id names one shape in the whole deck and stays the same when the file is saved and opened
+  A tool id names one shape in the whole presentation and stays the same when the file is saved and opened
   again, across moves to another slide, grouping and ungrouping. Copies get fresh identities.
-  Decks without identities get deterministic ones on open, persisted on their first save in
+  Presentations without identities get deterministic ones on open, persisted on their first save in
   DrawingML `a16:creationId`. The number means something only on its own
   slide (the same number on another slide is another shape, or none). Every tool takes tool ids:
   command params `id` and `ids`, a step's `on`, `slide_query` and `slide_batch`; results, receipts,
@@ -146,7 +212,7 @@ Most failed calls come from addressing a shape on the wrong slide. The rules:
   media too. Receipts, `others` and `conflicts` name a change inside a shape by the shape's tool id.
 - **Sections have tool ids** (`section:<guid>`): each section is an object with its `name` and its
   member `slides`, one entry per slide, so a section rename and moves of slides in or out of it are
-  separate changes. Custom shows are objects too (`name`, `slides`), listed by the deck.
+  separate changes. Custom shows are objects too (`name`, `slides`), listed by the presentation.
 
 ## What a call changed, and what others changed
 
@@ -184,8 +250,8 @@ Most failed calls come from addressing a shape on the wrong slide. The rules:
   unchanged is no change. If another program numbers shapes again while preserving their stored
   identities, writes through those identities still reach the same shapes. A stale positional
   address is refused; inspect the slide to obtain its current address or persistent tool id.
-  Decks of any size are compared object by object (on a deck of a thousand slides a write after a
-  change made in the file takes some seconds longer). What your own writes leave in the deck is
+  Presentations of any size are compared object by object (on one of a thousand slides a write after a
+  change made in the file takes some seconds longer). What your own writes leave in the presentation is
   what its saved file holds (sizes, rotations and shrink-to-fit scales as the file rounds them), so
   your own edits never come back as changes by others. Known exceptions, which name shapes you did
   not touch in `others` after a change made in the file: some imported chart/media relationships,
@@ -227,7 +293,7 @@ not counted as blind readings. This comparison does not prove every conceivable 
 
 What writes hold depends on the call path:
 
-- File replacement and history commands hold the deck whole; properties hold only replaced
+- File replacement and history commands hold the presentation whole; properties hold only replaced
   properties. Slide creation/copy/deletion holds the shapes, threads, layouts and section
   membership it consumes; indexed slide operations hold their addressed places. Slide-list
   traversal uses `~slideOrder`, independently of slide names/content.
@@ -276,7 +342,7 @@ later text edit applies. A section move whose position shifted refuses `relocate
 applies after another writer changed only an unrelated chart part (its title). A raw `list.move`
 takes its `to` in pre-removal coordinates, as its guard and the platform describe. A raw
 positional `list.remove` of a paragraph without `basis` applies: an object a batch takes out of
-every container (and inserts nowhere else) leaves the deck with what it owns, while an object a
+every container (and inserts nowhere else) leaves the presentation with what it owns, while an object a
 batch creates and places nowhere is still refused.
 
 Still open: command table and animation operations can refuse unrelated later edits. A history
@@ -368,27 +434,27 @@ presentation's facts and metadata; it changes metadata only with `set`.
 
 The kit reads and writes files only in the workspace, through the host: `image.insert`,
 `image.change`, `audio.insert` and `video.insert` take a `path` in the workspace (relative to the
-deck's folder) or base64 `data`; a path outside the workspace is refused. The host opens, saves and
-exports decks. Use `kit_export` with `path` and `to` for a PDF or PNG. For a picture of one
+presentation's folder) or base64 `data`; a path outside the workspace is refused. The host opens, saves and
+exports presentations. Use `kit_export` with `path` and `to` for a PDF or PNG. For a picture of one
 slide, pass its number from 1 in `options`, for example `{"pages":"2"}`.
-A picture a deck links (rather than holds) is never read.
+A picture a presentation links (rather than holds) is never read.
 
 The kit draws text only with its own fonts, whatever this machine has installed: a family it lacks
 is drawn with a substitute, which `slide_check` reports as `slide.font-substituted`.
 
 ## Example 1: add a results slide and colour its title
 
-Start from a one-slide file `Deck.kslide`.
+Start from a one-slide file `Review.kslide`.
 
 ```json
-slide_run {"path": "Deck.kslide", "steps": [
+slide_run {"path": "Review.kslide", "steps": [
   {"command": "slide.new", "params": {"layout": "titleAndContent", "title": "Results", "body": "Revenue up 12%\nCosts down 3%"}}]}
 ```
 
 → `completed[0].result` is `{"id": 262, "index": 1}`: the slide's id and its index, counted from 0.
 
 ```json
-slide_inspect {"path": "Deck.kslide", "target": {"slide": 2}}
+slide_inspect {"path": "Review.kslide", "target": {"slide": 2}}
 ```
 
 → `part.toolId` is `"slide:262"`; `part.shapes`: `{"toolId": "shape:6a4063de16985dbea293b1b9f1dfdf5a", "id": 263, "name":
@@ -398,7 +464,7 @@ slide_inspect {"path": "Deck.kslide", "target": {"slide": 2}}
 The tool id names the shape on slide 2 whatever slide is current by now:
 
 ```json
-slide_run {"path": "Deck.kslide", "basis": "qx7", "steps": [
+slide_run {"path": "Review.kslide", "basis": "qx7", "steps": [
   {"command": "format.color", "params": {"ids": ["shape:6a4063de16985dbea293b1b9f1dfdf5a"], "color": "#C00000"}}]}
 ```
 
@@ -407,21 +473,21 @@ slide_run {"path": "Deck.kslide", "basis": "qx7", "steps": [
 With the number instead, `onSlide` puts the edit on slide 2:
 
 ```json
-slide_run {"path": "Deck.kslide", "steps": [
+slide_run {"path": "Review.kslide", "steps": [
   {"command": "format.color", "params": {"ids": [263], "onSlide": 2, "color": "#C00000"}}]}
-slide_check {"path": "Deck.kslide"}
+slide_check {"path": "Review.kslide"}
 ```
 
 → `{"diagnostics": []}`.
 
 ## Example 2: format three shapes on slide 5 with `on`
 
-`slide_inspect {"path": "Deck.kslide", "target": {"slide": 5}}` listed the three text boxes
+`slide_inspect {"path": "Review.kslide", "target": {"slide": 5}}` listed the three text boxes
 `{"id": 4}`, `{"id": 5}` and `{"id": 6}` on slide 5. [`format.color`](/kits/slide/commands/format.color/)
 colours the selected shapes' text, so `on` selects them for the step:
 
 ```json
-slide_run {"path": "Deck.kslide", "steps": [
+slide_run {"path": "Review.kslide", "steps": [
   {"command": "format.color", "on": [4, 5, 6], "at": {"part": {"slide": 5}}, "params": {"color": "#C00000"}}]}
 ```
 
@@ -431,11 +497,11 @@ refused: `on` needs the slide its ids are on.
 
 ## Example 3: edit shapes on two slides in one run
 
-In `Deck.pptx`, saved by another program, slides 2 and 3 both have a title with id `263`. Each
+In `Review.pptx`, saved by another program, slides 2 and 3 both have a title with id `263`. Each
 step names its own slide:
 
 ```json
-slide_run {"path": "Deck.pptx", "steps": [
+slide_run {"path": "Review.pptx", "steps": [
   {"command": "text.set", "at": {"part": {"slide": 2}}, "params": {"id": 263, "text": "Results"}},
   {"command": "text.set", "at": {"part": {"slide": 3}}, "params": {"id": 263, "text": "Next steps"}},
   {"command": "format.bold", "on": [263], "at": {"part": {"slide": 3}}, "params": {"on": true}}]}

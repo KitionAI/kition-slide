@@ -418,7 +418,7 @@ fn the_caret_lines_up_with_the_text_at_every_vertical_anchor() {
         doc.set_single(true);
         doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 300, "height": 200} })).unwrap();
         KitTools::text(&mut doc, "HHHH", 1.0).unwrap();
-        doc.execute("format.anchor", json!({ "verticalAlign": anchor })).unwrap();
+        doc.execute("format.verticalAlign", json!({ "verticalAlign": anchor })).unwrap();
         let shown = KitTools::state(&mut doc, 0.0, 0.0, ToolMods::default(), 1.0);
         let (top, bottom) = shown
             .overlays
