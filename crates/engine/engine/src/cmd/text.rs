@@ -565,7 +565,14 @@ fn move_caret(s: &mut Session, p: &Value) -> Result<Value> {
                 _ => (caret.0, body.paragraphs.get(caret.0).map(|x| x.char_len()).unwrap_or(0)),
             },
         },
-        other => return Err(bad("text.move", format!("unknown direction `{other}`"))),
+        other => {
+            return Err(bad(
+                "text.move",
+                format!(
+                    "unknown direction `{other}`: give one of left, right, up, down, wordLeft, wordRight, lineStart, lineEnd, paraStart, paraEnd, start, end"
+                ),
+            ));
+        }
     };
     let new = (new.0.min(body.paragraphs.len().saturating_sub(1)), new.1.min(body.paragraphs.get(new.0).map(|x| x.char_len()).unwrap_or(0)));
     s.select(|_, sel| {

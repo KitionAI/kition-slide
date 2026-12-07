@@ -124,7 +124,15 @@ fn build(p: &Value, slide: (f64, f64)) -> Result<Animation> {
         Some(c) => animation_info(effect, c),
         None => ANIMATIONS.iter().find(|a| a.0 == effect),
     }
-    .ok_or_else(|| bad("animation", format!("unknown effect `{effect}`")))?;
+    .ok_or_else(|| {
+        bad(
+            "animation",
+            format!(
+                "unknown effect `{effect}`: give one of {} (animation.list)",
+                ANIMATIONS.iter().map(|a| a.0).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(", ")
+            ),
+        )
+    })?;
     let mut a = Animation {
         class: info.2,
         effect: info.0.to_string(),

@@ -18,7 +18,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shapes",
             ["Insert", "Illustrations"],
             None,
-            "{preset: str (a preset name: rect, roundRect, ellipse, triangle, rightArrow, star5, …; see shape.presets), frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool} (rotation clockwise), text?: str, adjust? (the preset's adjust values by guide name, as geometry.adjust reads them)}",
+            "{preset: str (a preset name: rect, roundRect, ellipse, triangle, rightArrow, star5, …; see shape.presets), frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool} (rotation clockwise), text?: str, adjust? (the preset's adjust values by guide name, as geometry.adjust reads them)} → {id}",
             has_slide,
             insert_shape
         ),
@@ -28,7 +28,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Text Box",
             ["Insert", "Text"],
             None,
-            "{frame?: {x: pt, y: pt, width: pt, height: pt}, text?: string}",
+            "{frame?: {x: pt, y: pt, width: pt, height: pt}, text?: string} → {id}",
             has_slide,
             text_box
         ),
@@ -37,7 +37,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Picture from File…",
             ["Insert", "Images", "Pictures"],
             None,
-            "{path? | data: base64, name?, frame?: {x: pt, y: pt, width: pt, height: pt}}",
+            "{path? | data: base64, name?, frame?: {x: pt, y: pt, width: pt, height: pt}} → {id}",
             has_slide,
             picture
         ),
@@ -46,7 +46,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Table…",
             ["Insert", "Tables"],
             None,
-            "{rows, cols, frame?: {x: pt, y: pt, width: pt, height: pt}, data?: [[text]] (cell text, row by row)}",
+            "{rows, cols, frame?: {x: pt, y: pt, width: pt, height: pt}, data?: [[text]] (cell text, row by row)} → {id}",
             has_slide,
             table
         ),
@@ -55,7 +55,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Chart…",
             ["Insert", "Illustrations"],
             None,
-            "{kind?: column|stackedColumn|percentColumn|bar|stackedBar|percentBar|line|lineMarkers|stackedLine|area|stackedArea|pie|doughnut|scatter|bubble|radar|filledRadar|waterfall|funnel|histogram|pareto|treemap|sunburst|boxWhisker|stock|surface|combo, frame?: {x: pt, y: pt, width: pt, height: pt}, categories?: [..], series?: [{name, values, color?, kind? (combo: column|line|area…), totals? (waterfall: indexes of total points)}], title?: text|null (default with series: one series' name, else none)}",
+            "{kind?: column|stackedColumn|percentColumn|bar|stackedBar|percentBar|line|lineMarkers|stackedLine|area|stackedArea|pie|doughnut|scatter|bubble|radar|filledRadar|waterfall|funnel|histogram|pareto|treemap|sunburst|boxWhisker|stock|surface|combo, frame?: {x: pt, y: pt, width: pt, height: pt}, categories?: [..], series?: [{name, values, color?, kind? (combo: column|line|area…), totals? (waterfall: indexes of total points)}], title?: text|null (default with series: one series' name, else none)} → {id}",
             has_slide,
             chart
         ),
@@ -64,7 +64,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Audio from File…",
             ["Insert", "Media", "Audio"],
             None,
-            "{path? | data: base64, name?, frame?: {x: pt, y: pt, width: pt, height: pt}}",
+            "{path? | data: base64, name?, frame?: {x: pt, y: pt, width: pt, height: pt}} → {id, contentType, duration: ms, pixelWidth, pixelHeight, playable, warning}",
             has_slide,
             audio
         ),
@@ -73,11 +73,11 @@ pub fn specs() -> Vec<CommandSpec> {
             "Video from File…",
             ["Insert", "Media", "Video"],
             None,
-            "{path? | data: base64, name?, frame?: {x: pt, y: pt, width: pt, height: pt}}",
+            "{path? | data: base64, name?, frame?: {x: pt, y: pt, width: pt, height: pt}} → {id, contentType, duration: ms, pixelWidth, pixelHeight, playable, warning}",
             has_slide,
             video
         ),
-        cmd!("artText.insert", "Art text", ["Insert", "Text"], None, "{text?, style?: 0..}", has_slide, art_text),
+        cmd!("artText.insert", "Art text", ["Insert", "Text"], None, "{text?, style?: 0..} → {id}", has_slide, art_text),
         cmd!("field.insertSlideNumber", "Slide Number", ["Insert", "Text"], None, "{}", has_slide, slide_number),
         cmd!("field.insertDateTime", "Date & Time", ["Insert", "Text"], None, "{format?: datetime1..}", has_slide, date_time),
         cmd!("symbol.insert", "Symbol", ["Insert", "Symbols"], None, "{text: character(s)}", has_slide, symbol),
@@ -131,7 +131,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Action Buttons",
             ["Insert", "Illustrations"],
             None,
-            "{kind: back|forward|beginning|end|home|information|return|movie|document|sound|help|custom, frame?: {x: pt, y: pt, width: pt, height: pt}}",
+            "{kind: back|forward|beginning|end|home|information|return|movie|document|sound|help|custom, frame?: {x: pt, y: pt, width: pt, height: pt}} → {id}",
             has_slide,
             action_button
         ),
@@ -190,7 +190,12 @@ pub(crate) fn add_shape_on(s: &mut Session, mut shape: Shape, select: bool, on: 
 
 fn insert_shape(s: &mut Session, p: &Value) -> Result<Value> {
     let preset = str_param(p, "preset").unwrap_or("rect");
-    let info = kition_slide_geom::preset::info(preset).ok_or_else(|| bad("shape.insert", format!("unknown preset `{preset}`")))?;
+    let info = kition_slide_geom::preset::info(preset).ok_or_else(|| {
+        bad(
+            "shape.insert",
+            format!("unknown preset `{preset}`: give a name shape.presets lists, such as rect, roundRect, ellipse, triangle, rightArrow, star5"),
+        )
+    })?;
     let line_like = kition_slide_geom::preset::is_line_like(preset);
     let rect = frame_param(p, "shape.insert")?.unwrap_or_else(|| default_rect(s, 72.0, if line_like { 0.0 } else { 72.0 }));
     let mut geom = kition_slide_model::preset_with(info.name, &[]);

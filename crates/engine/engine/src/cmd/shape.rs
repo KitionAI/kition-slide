@@ -86,7 +86,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shape Outline",
             ["Shape Format", "Shape Styles"],
             None,
-            "{color?, none?, width?: pt, dash?: solid|dot|dash|longDash|dashDot|longDashDot|longDashDotDot|shortDash|shortDot|shortDashDot|shortDashDotDot, cap?, join?, head?: none|triangle|stealth|diamond|oval|arrow, tail?, reset?, ids?}",
+            "{color?, none?, width?: pt, dash?: solid|dot|dash|longDash|dashDot|longDashDot|longDashDotDot|shortDash|shortDot|shortDashDot|shortDashDotDot, head?: none|triangle|stealth|diamond|oval|arrow, tail?: none|triangle|stealth|diamond|oval|arrow, cap?: flat|round|square, join?: round|bevel|miter, reset?, ids?}",
             has_selection,
             line
         ),
@@ -385,7 +385,12 @@ fn adjust(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn change(s: &mut Session, p: &Value) -> Result<Value> {
     let name = str_param(p, "preset").ok_or_else(|| bad("shape.change", "missing `preset`"))?;
-    let info = kition_slide_geom::preset::info(name).ok_or_else(|| bad("shape.change", format!("unknown preset `{name}`")))?;
+    let info = kition_slide_geom::preset::info(name).ok_or_else(|| {
+        bad(
+            "shape.change",
+            format!("unknown preset `{name}`: give a name shape.presets lists, such as rect, roundRect, ellipse, triangle, rightArrow, star5"),
+        )
+    })?;
     edit_shapes(s, p, "shape.change", |sh| {
         sh.geom = Geom::preset(info.name);
         Ok(())
@@ -590,21 +595,42 @@ fn line(s: &mut Session, p: &Value) -> Result<Value> {
     let none = bool_or(p, "none", false);
     let color = color_param(p, "color");
     let width = f64_param(p, "width").map(|w| w.clamp(0.0, 1584.0));
+    use kition_slide_model::style::{LineCap, LineJoin};
+    const C: &str = "shape.line";
     let dash = str_param(p, "dash")
-        .map(|d| kition_slide_model::style::dash(d).ok_or_else(|| bad("shape.line", format!("`{d}` is not a preset dash"))))
+        .map(|d| {
+            kition_slide_model::style::dash(d).ok_or_else(|| {
+                let names: Vec<&str> = kition_slide_model::style::DashPreset::ALL.iter().map(|d| d.name()).collect();
+                bad(C, format!("`dash` is `{d}`: give one of {}", names.join(", ")))
+            })
+        })
         .transpose()?;
-    let head = str_param(p, "head").map(line_end);
-    let tail = str_param(p, "tail").map(line_end);
-    let cap = str_param(p, "cap").map(|c| match c {
-        "round" => kition_slide_model::style::LineCap::Round,
-        "square" => kition_slide_model::style::LineCap::Square,
-        _ => kition_slide_model::style::LineCap::Flat,
-    });
-    let join = str_param(p, "join").map(|c| match c {
-        "bevel" => kition_slide_model::style::LineJoin::Bevel,
-        "miter" => kition_slide_model::style::LineJoin::Miter,
-        _ => kition_slide_model::style::LineJoin::Round,
-    });
+    const ENDS: &str = "none, triangle, stealth, diamond, oval, arrow";
+    let end = |key: &str| -> Result<Option<Option<LineEnd>>> {
+        str_param(p, key)
+            .map(|v| match kition_slide_model::style::line_end_kind(v) {
+                Some(_) => Ok(line_end(v)),
+                None => Err(bad(C, format!("`{key}` is `{v}`: give one of {ENDS}"))),
+            })
+            .transpose()
+    };
+    let (head, tail) = (end("head")?, end("tail")?);
+    let cap = str_param(p, "cap")
+        .map(|c| match c {
+            "flat" => Ok(LineCap::Flat),
+            "round" => Ok(LineCap::Round),
+            "square" => Ok(LineCap::Square),
+            other => Err(bad(C, format!("`cap` is `{other}`: give one of flat, round, square"))),
+        })
+        .transpose()?;
+    let join = str_param(p, "join")
+        .map(|c| match c {
+            "round" => Ok(LineJoin::Round),
+            "bevel" => Ok(LineJoin::Bevel),
+            "miter" => Ok(LineJoin::Miter),
+            other => Err(bad(C, format!("`join` is `{other}`: give one of round, bevel, miter"))),
+        })
+        .transpose()?;
     edit_shapes(s, p, "shape.line", |sh| {
         members(sh, &|sh| {
             if reset {

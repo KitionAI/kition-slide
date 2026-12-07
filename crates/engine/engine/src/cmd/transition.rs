@@ -62,8 +62,12 @@ fn slide_indices(s: &Session, p: &Value) -> Result<Vec<usize>> {
 
 fn set(s: &mut Session, p: &Value) -> Result<Value> {
     let kind = str_param(p, "kind").ok_or_else(|| bad("transition.set", "missing `kind`"))?;
-    let info =
-        TRANSITIONS.iter().find(|t| t.0.eq_ignore_ascii_case(kind)).ok_or_else(|| bad("transition.set", format!("unknown transition `{kind}`")))?;
+    let info = TRANSITIONS.iter().find(|t| t.0.eq_ignore_ascii_case(kind)).ok_or_else(|| {
+        bad(
+            "transition.set",
+            format!("unknown transition `{kind}`: give one of {} (transition.list)", TRANSITIONS.iter().map(|t| t.0).collect::<Vec<_>>().join(", ")),
+        )
+    })?;
     let option = match p.get("option").filter(|v| !v.is_null()) {
         None => info.4.first().map(|o| o.to_string()).unwrap_or_default(),
         Some(o) => {

@@ -338,7 +338,15 @@ fn slide_size(s: &mut Session, p: &Value) -> Result<Value> {
     let size = if let Some(pre) = str_param(p, "preset") {
         let k = pre.to_ascii_lowercase();
         let found = defaults::SLIDE_SIZES.iter().find(|(l, _, _)| l.to_ascii_lowercase().starts_with(&k) || l.to_ascii_lowercase().contains(&k));
-        let (_, w, h) = found.ok_or_else(|| bad("slide.size", format!("unknown preset `{pre}`")))?;
+        let (_, w, h) = found.ok_or_else(|| {
+            bad(
+                "slide.size",
+                format!(
+                    "unknown preset `{pre}`: give one of {}, or `width` and `height`",
+                    defaults::SLIDE_SIZES.iter().map(|(l, _, _)| *l).collect::<Vec<_>>().join(", ")
+                ),
+            )
+        })?;
         Size::new(*w, *h)
     } else {
         Size::new(
