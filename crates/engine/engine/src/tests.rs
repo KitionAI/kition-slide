@@ -1270,6 +1270,18 @@ fn low_contrast(s: &mut Session) -> Vec<u64> {
         .collect()
 }
 
+/// The colour slide `index`'s background is drawn with (its own, its layout's or its master's,
+/// with theme colours resolved), as `#RRGGBB`.
+fn drawn_background(s: &Session, index: usize) -> String {
+    let st = s.doc().unwrap();
+    let slide: &kition_slide_model::Slide = &st.doc.slides[index];
+    let ctx = kition_slide_model::resolve::Ctx::for_slide(&st.doc, slide).unwrap();
+    match kition_slide_model::resolve::background(&ctx, Some(slide)) {
+        (kition_slide_model::Fill::Solid(color), ph) => format!("#{}", ctx.color(&color, ph).hex()),
+        (other, _) => panic!("not a solid background: {other:?}"),
+    }
+}
+
 #[test]
 fn contrast_backgrounds_for_all_and_a_dark_theme() {
     let mut s = session();
@@ -1286,7 +1298,11 @@ fn contrast_backgrounds_for_all_and_a_dark_theme() {
         .unwrap()["id"]
         .as_u64()
         .unwrap();
-    s.execute("shape.fill", &json!({"ids": [grad], "gradient": {"stops": [[0, "#0F172A"], [1, "#1E3A8A"]]}})).unwrap();
+    s.execute(
+        "shape.fill",
+        &json!({"ids": [grad], "gradient": {"stops": [{"pos": 0, "color": "#0F172A"}, {"pos": 1, "color": "#1E3A8A"}], "angle": 90}}),
+    )
+    .unwrap();
     let glow = s
         .execute("shape.insert", &json!({"preset": "ellipse", "frame": {"x": 640, "y": 40, "width": 260, "height": 120}, "text": "Glowing"}))
         .unwrap()["id"]
@@ -1311,8 +1327,9 @@ fn contrast_backgrounds_for_all_and_a_dark_theme() {
     s.execute("slide.background", &json!({"color": "#102030", "all": true})).unwrap();
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
     let v = s.execute("slide.inspect", &json!({})).unwrap();
-    assert_eq!(v["background"], json!({"color": {"rgb": "#102030"}}), "{v}");
-    assert_eq!(s.execute("slide.inspect", &json!({"index": 0})).unwrap()["background"], json!({"color": {"rgb": "#102030"}}));
+    assert_eq!(drawn_background(&s, 1), "#102030", "{v}");
+    assert_eq!(drawn_background(&s, 0), "#102030");
+    assert!(v["background"].is_null(), "the new slide has no background of its own: {v}");
 
     // Nocturne keeps dark in dark1 and light in light1 and maps the background to the dark ones, so a
     // medium2Accent1 table draws dark text on its light body tints.
@@ -1322,7 +1339,7 @@ fn contrast_backgrounds_for_all_and_a_dark_theme() {
     assert_eq!((c["colors"]["dark1"].as_str(), c["colors"]["light1"].as_str()), (Some("#121826"), Some("#FFFFFF")));
     s.execute("slide.new", &json!({"layout": "titleOnly"})).unwrap();
     let v = s.execute("slide.inspect", &json!({})).unwrap();
-    assert_eq!(v["background"], json!({"color": {"rgb": "#121826"}}), "{v}");
+    assert_eq!(drawn_background(&s, s.doc().unwrap().selection.slide), "#121826", "{v}");
     let title = v["shapes"][0]["id"].as_u64().unwrap();
     s.execute("text.set", &json!({"id": title, "text": "Running order"})).unwrap();
     assert_eq!(low_contrast(&mut s), Vec::<u64>::new(), "the title is light on the dark slide");
@@ -3270,4 +3287,174 @@ fn transition_and_animation_options_are_words() {
             assert!(!CODES.contains(option), "animation {effect}: {option}");
         }
     }
+}
+
+/// The fill a shape stores and the background a slide stores, each read by slide.inspect and
+/// written back unchanged by shape.fill or slide.background: the read is the same and the stored
+/// value does not change (a theme colour stays a theme colour, with its transforms and alpha).
+#[test]
+fn inspected_fills_and_backgrounds_write_back_unchanged() {
+    let mut s = session();
+    s.execute("slide.layout", &json!({"layout": "blank"})).unwrap();
+    let id = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 40, "y": 40, "width": 200, "height": 100}})).unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let read = |s: &mut Session| -> serde_json::Value {
+        let v = s.execute("slide.inspect", &json!({})).unwrap();
+        v["shapes"].as_array().unwrap().iter().find(|shape| shape["id"] == id).unwrap()["fill"].clone()
+    };
+    let stored = |s: &Session| serde_json::to_value(&s.doc().unwrap().shape(kition_slide_model::ShapeId(id as u32)).unwrap().fill).unwrap();
+    // A shape that takes its fill from its style has none of its own.
+    assert!(read(&mut s).is_null(), "{}", read(&mut s));
+    let fills = [
+        json!({"color": {"theme": "accent1", "alpha": 0.5, "mods": [["lumMod", 0.75]]}}),
+        json!({"color": "#1F6F54"}),
+        json!({"color": "accent2"}),
+        json!({"none": true}),
+        json!({"gradient": {"stops": [{"pos": 0, "color": "accent1"}, {"pos": 1, "color": {"rgb": "#102030"}}], "angle": 45}}),
+        json!({"gradient": {"stops": [{"pos": 0, "color": "#FFFFFF"}, {"pos": 0.4, "color": "accent4"}, {"pos": 1, "color": "#000000"}], "path": "circle", "focus": [0.2, 0.2, 0.8, 0.8], "rotateWithShape": false}}),
+        json!({"pattern": {"preset": "dkDnDiag", "fg": "accent1", "bg": "#FFFFFF"}}),
+        json!({"group": true}),
+        json!({"background": true}),
+    ];
+    for fill in fills {
+        let mut params = fill.clone();
+        params["ids"] = json!([id]);
+        s.execute("shape.fill", &params).unwrap();
+        let first = read(&mut s);
+        assert!(first.is_object(), "{fill} reads {first}");
+        if let Some(theme) = fill.pointer("/color/theme") {
+            assert_eq!(first.pointer("/color/theme"), Some(theme), "a theme colour reads as one: {first}");
+        }
+        let before = stored(&s);
+        let mut again = first.clone();
+        again["ids"] = json!([id]);
+        s.execute("shape.fill", &again).unwrap();
+        assert_eq!(read(&mut s), first, "{fill}");
+        assert_eq!(stored(&s), before, "{fill}: writing the read back changes nothing");
+    }
+
+    let background = |s: &mut Session| s.execute("slide.inspect", &json!({})).unwrap()["background"].clone();
+    let own = |s: &Session| {
+        let st = s.doc().unwrap();
+        serde_json::to_value(&st.doc.slides[st.selection.slide].background).unwrap()
+    };
+    // A slide that takes its background from its layout has none of its own.
+    assert!(background(&mut s).is_null(), "{}", background(&mut s));
+    let backgrounds = [
+        json!({"color": {"theme": "background2", "mods": [["lumMod", 0.9]]}}),
+        json!({"color": "#F7F5F0"}),
+        json!({"none": true}),
+        json!({"gradient": {"stops": [{"pos": 0, "color": "#FFFFFF"}, {"pos": 1, "color": "accent1"}], "angle": 90}}),
+        json!({"pattern": {"preset": "smCheck", "fg": "text1", "bg": "background1"}}),
+        json!({"style": 7}),
+    ];
+    for bg in backgrounds {
+        s.execute("slide.background", &bg).unwrap();
+        let first = background(&mut s);
+        assert!(first.is_object(), "{bg} reads {first}");
+        let before = own(&s);
+        s.execute("slide.background", &first).unwrap();
+        assert_eq!(background(&mut s), first, "{bg}");
+        assert_eq!(own(&s), before, "{bg}: writing the read back changes nothing");
+    }
+    assert_eq!(background(&mut s), json!({"style": 7}));
+}
+
+/// A gradient is written as it is stored; another shape of it is refused with the members it has.
+#[test]
+fn a_gradient_in_another_shape_is_refused_with_its_members() {
+    let mut s = session();
+    let id = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 40, "y": 40, "width": 200, "height": 100}})).unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let e = s.execute("shape.fill", &json!({"ids": [id], "gradient": {"stops": [[0, "#FFFFFF"], [1, "#000000"]]}})).unwrap_err().to_string();
+    assert!(e.contains("gradient.stops.0") && e.contains("pos"), "{e}");
+    let e = s
+        .execute(
+            "shape.fill",
+            &json!({"ids": [id], "gradient": {"stops": [{"pos": 0, "color": "#FFFFFF"}, {"pos": 1, "color": "#000000"}], "kind": "radial"}}),
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("`kind`") && e.contains("path") && e.contains("circle"), "{e}");
+    let e = s
+        .execute(
+            "slide.background",
+            &json!({"gradient": {"stops": [{"pos": 0, "color": "#FFFFFF"}, {"pos": 1, "color": "#000000"}], "path": "radial"}}),
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("circle, rect, shape"), "{e}");
+    let e = s.execute("shape.fill", &json!({"ids": [id], "color": "notAColour"})).unwrap_err().to_string();
+    assert!(e.contains("`color`") && e.contains("#RRGGBB"), "{e}");
+    let e = s.execute("slide.background", &json!({"style": 13})).unwrap_err().to_string();
+    assert!(e.contains("1 to 12"), "{e}");
+}
+
+/// An option, a text build, a class or a start an effect does not take is refused with the
+/// parameter, what it got and the words it takes; nothing is changed.
+#[test]
+fn animation_and_transition_options_outside_their_lists_are_refused() {
+    let mut s = session();
+    let id =
+        s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 40, "y": 40, "width": 200, "height": 100}, "text": "A"})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+    s.execute("animation.set", &json!({"effect": "fly", "option": "left", "ids": [id]})).unwrap();
+    let before = s.execute("animation.get", &json!({})).unwrap();
+    let refused = |s: &mut Session, cmd: &str, p: serde_json::Value, words: &[&str]| {
+        let e = s.execute(cmd, &p).unwrap_err().to_string();
+        for w in words {
+            assert!(e.contains(w), "{cmd} {p}: `{w}` not in {e}");
+        }
+    };
+    refused(
+        &mut s,
+        "animation.options",
+        json!({"ids": [id], "textBuild": "byLine"}),
+        &["textBuild", "byLine", "asOne, byParagraph, byWord, byLetter"],
+    );
+    refused(&mut s, "animation.options", json!({"ids": [id], "option": "fromLeft"}), &["option", "fromLeft", "bottom, bottomLeft, left"]);
+    refused(&mut s, "animation.set", json!({"effect": "fly", "option": "l", "ids": [id]}), &["option", "\"l\"", "bottomRight"]);
+    refused(&mut s, "animation.set", json!({"effect": "fade", "option": "left", "ids": [id]}), &["option", "takes no option"]);
+    refused(&mut s, "animation.set", json!({"effect": "fly", "class": "entr", "ids": [id]}), &["class", "entrance, emphasis, exit, path, media"]);
+    refused(&mut s, "animation.timing", json!({"ids": [id], "start": "with"}), &["start", "onClick, withPrevious, afterPrevious"]);
+    assert_eq!(s.execute("animation.get", &json!({})).unwrap(), before, "a refused call changes nothing");
+    // The words in the lists are taken.
+    s.execute("animation.options", &json!({"ids": [id], "option": "topRight", "textBuild": "byWord"})).unwrap();
+    let a = &s.execute("animation.get", &json!({})).unwrap()[0];
+    assert_eq!((a["option"].as_str(), a["textBuild"].as_str()), (Some("topRight"), Some("byWord")), "{a}");
+
+    s.execute("transition.set", &json!({"kind": "push", "option": "left"})).unwrap();
+    let before = s.execute("slide.inspect", &json!({})).unwrap()["transition"].clone();
+    refused(&mut s, "transition.options", json!({"option": "fromLeft"}), &["option", "fromLeft", "up, down, left, right"]);
+    refused(&mut s, "transition.set", json!({"kind": "push", "option": "l"}), &["option", "\"l\"", "up, down, left, right"]);
+    refused(&mut s, "transition.set", json!({"kind": "flash", "option": "left"}), &["option", "takes no option"]);
+    assert_eq!(s.execute("slide.inspect", &json!({})).unwrap()["transition"], before, "a refused call changes nothing");
+    s.execute("transition.options", &json!({"option": "down"})).unwrap();
+    assert_eq!(s.execute("slide.inspect", &json!({})).unwrap()["transition"]["option"], "down");
+}
+
+/// A Wheel's spokes are a number: written, read and changed as one, and refused for another
+/// effect or a number the Wheel does not take.
+#[test]
+fn a_wheels_spokes_are_a_number() {
+    let mut s = session();
+    let id = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 40, "y": 40, "width": 200, "height": 100}})).unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    s.execute("animation.set", &json!({"effect": "wheel", "spokes": 4, "ids": [id]})).unwrap();
+    let a = s.execute("animation.get", &json!({})).unwrap()[0].clone();
+    assert_eq!((a["spokes"].clone(), a["option"].clone()), (json!(4), json!("")), "{a}");
+    s.execute("animation.options", &json!({"ids": [id], "spokes": 8})).unwrap();
+    assert_eq!(s.execute("animation.get", &json!({})).unwrap()[0]["spokes"], json!(8));
+    let e = s.execute("animation.options", &json!({"ids": [id], "spokes": 5})).unwrap_err().to_string();
+    assert!(e.contains("spokes") && e.contains("1, 2, 3, 4, 8"), "{e}");
+    let e = s.execute("animation.options", &json!({"ids": [id], "spokes": "4"})).unwrap_err().to_string();
+    assert!(e.contains("spokes") && e.contains("1, 2, 3, 4, 8"), "{e}");
+    let e = s.execute("animation.set", &json!({"effect": "fly", "spokes": 4, "ids": [id]})).unwrap_err().to_string();
+    assert!(e.contains("spokes") && e.contains("wheel"), "{e}");
+    let wheel = s.execute("animation.list", &json!({})).unwrap().as_array().unwrap().iter().find(|e| e["id"] == "wheel").cloned().unwrap();
+    assert_eq!((wheel["spokes"].clone(), wheel["options"].clone(), wheel["class"].clone()), (json!([1, 2, 3, 4, 8]), json!([]), json!("entrance")));
 }

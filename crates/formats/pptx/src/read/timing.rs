@@ -140,6 +140,10 @@ pub fn animations(ctx: &IdCtx, timing: &El, _shapes: &[Shape]) -> Vec<Animation>
             smooth_end: c.f64("decel").map(|v| v / 100_000.0).unwrap_or(0.0),
             ..Default::default()
         };
+        // A Wheel's spokes are its subtype.
+        if kition_slide_model::anim::has_spokes(effect) {
+            a.spokes = kition_slide_model::anim::WHEEL_SPOKES.contains(&sub).then_some(sub);
+        }
         a.repeat = match c.attr("repeatCount") {
             Some("indefinite") => u32::MAX,
             Some(v) => v.parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| (v / 1000.0).round().clamp(1.0, 10_000.0) as u32).unwrap_or(1),

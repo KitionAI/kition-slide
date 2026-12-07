@@ -636,6 +636,7 @@
             "path": { "kind": "string", "description": "A motion path, in fractions of the slide (`M 0 0 L 0.25 0 E`).", "optional": true },
             "trigger": { "kind": "string", "description": "The shape a click on which starts it, by its object id.", "optional": true },
             "amount": { "kind": "number", "description": "An emphasis amount: degrees of a spin, a scale (1.5), a transparency.", "optional": true },
+            "spokes": { "kind": "integer", "description": "The Wheel effect's number of spokes: 1, 2, 3, 4 or 8.", "minimum": 1, "maximum": 8, "multipleOf": 1, "optional": true },
             "color": { "type": "kdm.Color", "description": "An emphasis colour.", "optional": true },
             "presetId": { "kind": "integer", "optional": true },
             "presetSubtype": { "kind": "integer", "optional": true },

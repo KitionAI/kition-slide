@@ -359,11 +359,15 @@ pub fn describe(id: &str) -> &'static str {
         "animation.timing" => {
             "Sets start (on click, with or after previous), duration and delay of animation `index` or the selected shapes' animations. Appear and Disappear happen at once and take no duration, as a .pptx stores none for them: a duration given to them stays 0."
         }
-        "animation.options" => "Sets an animation's effect option and text build (as one, by paragraph, word or letter).",
+        "animation.options" => {
+            "Sets an animation's effect option (a word from its effect's options), text build (as one, by paragraph, word or letter) or a Wheel's spokes; a value the effect does not take is refused."
+        }
         "animation.clear" => "Removes every animation from slide `index` or the current slide.",
         "animation.painter" => "Picks up the animations of a shape for `animation.painterApply`.",
         "animation.painterApply" => "Applies the animations picked up by `animation.painter` to shapes in `ids` or the selection.",
-        "animation.list" => "Lists the animation effects the animation commands take, with class (entrance, emphasis, exit, path) and options.",
+        "animation.list" => {
+            "Lists the animation effects the animation commands take, with class (entrance, emphasis, exit, path, media), options and a Wheel's spokes."
+        }
         "animation.get" => "Answers the animations on slide `slide` (from 0, else the current slide) in playing order.",
         "table.state" => "Answers the selected or named table's selected cells, rows, columns and style options, or null when no table is selected.",
         "table.cellFormat" => "Sets cell anchor, margins and borders of the selected (or given) cells of a table.",
@@ -513,7 +517,7 @@ pub fn output(id: &str) -> Option<Value> {
             r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"category":{"type":"string"},"duration":{"type":"integer"},"id":{"type":"string"},"label":{"type":"string"},"options":{"type":"array","items":{"type":"string"}}}}}"#
         }
         "animation.list" => {
-            r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"class":{"type":"string"},"id":{"type":"string"},"label":{"type":"string"},"options":{"type":"array","items":{"type":"string"}}}}}"#
+            r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"class":{"type":"string"},"id":{"type":"string"},"label":{"type":"string"},"options":{"type":"array","items":{"type":"string"}},"spokes":{"type":"array","items":{"type":"integer"}}}}}"#
         }
         "animation.get" => r#"{"type":"array"}"#,
         "comment.list" => {
@@ -708,8 +712,8 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("transition.timing", "advanceAfter") => {
             r#"{"oneOf":[{"type":"integer","minimum":0,"maximum":86400000},{"type":"null"}],"description":"advance automatically after this many milliseconds; null for never"}"#
         }
-        ("animation.set", "class") => r#"{"type":"string","description":"animation class","enum":["entrance","emphasis","exit","path"]}"#,
-        ("animation.add", "class") => r#"{"type":"string","description":"animation class","enum":["entrance","emphasis","exit","path"]}"#,
+        ("animation.set", "class") => r#"{"type":"string","description":"animation class","enum":["entrance","emphasis","exit","path","media"]}"#,
+        ("animation.add", "class") => r#"{"type":"string","description":"animation class","enum":["entrance","emphasis","exit","path","media"]}"#,
         ("animation.set", "effect") => {
             r#"{"type":"string","description":"an effect id from animation.list: fade, fly, zoom, wipe, appear, spin, pulse, …"}"#
         }

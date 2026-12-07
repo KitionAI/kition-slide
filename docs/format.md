@@ -287,7 +287,7 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `props` | json | members `shape`, `class`, `effect`, `option`, `start`, `duration`, `delay`, `repeat` and 15 more | optional |
+| `props` | json | members `shape`, `class`, `effect`, `option`, `start`, `duration`, `delay`, `repeat` and 16 more | optional |
 
 `Animation.props` members:
 
@@ -307,6 +307,7 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `path` | string |  |  | A motion path, in fractions of the slide (`M 0 0 L 0.25 0 E`). |
 | `trigger` | string |  |  | The shape a click on which starts it, by its object id. |
 | `amount` | number |  |  | An emphasis amount: degrees of a spin, a scale (1.5), a transparency. |
+| `spokes` | integer (≥ 1, ≤ 8, multiple of 1) |  |  | The Wheel effect's number of spokes: 1, 2, 3, 4 or 8. |
 | `color` | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |  | An emphasis colour. |
 | `presetId` | integer |  |  |  |
 | `presetSubtype` | integer |  |  |  |

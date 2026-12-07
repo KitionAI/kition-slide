@@ -24,7 +24,11 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
     run(s, "slide.notes", json!({"text": "Welcome everyone. This slide file was made in Kition Slide."}))?;
     // Decorative bands on the title slide.
     let b = run(s, "shape.insert", json!({"preset": "rect", "frame": {"x": 0, "y": 470, "width": 960, "height": 70}}))?;
-    run(s, "shape.fill", json!({"id": last_id(&b), "gradient": {"stops": [[0, "accent1"], [0.5, "accent4"], [1, "accent2"]], "angle": 0}}))?;
+    run(
+        s,
+        "shape.fill",
+        json!({"id": last_id(&b), "gradient": {"stops": [{"pos": 0, "color": "accent1"}, {"pos": 0.5, "color": "accent4"}, {"pos": 1, "color": "accent2"}], "angle": 0}}),
+    )?;
     run(s, "shape.line", json!({"id": last_id(&b), "none": true}))?;
     run(s, "shape.rename", json!({"id": last_id(&b), "name": "Aurora Band"}))?;
     run(s, "transition.set", json!({"kind": "fade"}))?;

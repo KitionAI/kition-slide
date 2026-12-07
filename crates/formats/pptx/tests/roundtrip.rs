@@ -671,6 +671,28 @@ fn every_animation_effect_survives() {
     }
 }
 
+/// A Wheel's spokes are a number in the model and its subtype and filter in the file: each number
+/// reads back as written, and no spokes reads back as none.
+#[test]
+fn wheel_spokes_survive_as_numbers() {
+    let mut p = defaults::new_slide_file(None);
+    let mut s = p.slides[0].as_ref().clone();
+    let sh = shape(&mut p, "Target", 100.0, 100.0, 100.0, 100.0);
+    let id = sh.id;
+    s.shapes.push(sh);
+    let spokes = [Some(1), Some(2), Some(3), Some(4), Some(8), None];
+    for (k, n) in spokes.iter().enumerate() {
+        let (class, effect) = if k % 2 == 0 { (AnimClass::Entrance, "wheel") } else { (AnimClass::Exit, "wheelOut") };
+        s.animations.push(Animation { shape: id, class, effect: effect.into(), spokes: *n, duration_ms: 2000, ..Default::default() });
+    }
+    p.slides[0] = Arc::new(s);
+    let bytes = kition_slide_pptx::export(&p).expect("export");
+    let q = kition_slide_pptx::import(&bytes).expect("import");
+    let read: Vec<Option<u32>> = q.slides[0].animations.iter().map(|a| a.spokes).collect();
+    assert_eq!(read, [Some(1), Some(2), Some(3), Some(4), Some(8), Some(1)]);
+    assert!(q.slides[0].animations.iter().all(|a| a.option.is_empty()), "a Wheel has no option word");
+}
+
 /// Writes bisection variants of the rich slide to `KITION_SLIDE_PPTX_BISECT` (manual checks).
 #[test]
 fn bisect_variants() {

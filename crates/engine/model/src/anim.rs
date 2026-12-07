@@ -228,6 +228,9 @@ pub struct Animation {
     /// Emphasis amount: spin degrees, grow/shrink scale (1.5 = 150%), transparency…
     #[serde(skip_serializing_if = "Option::is_none")]
     pub amount: Option<f64>,
+    /// The Wheel effect's number of spokes, one of [`WHEEL_SPOKES`] (`None`: one).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spokes: Option<u32>,
     /// Emphasis colour (fill/line/font colour change).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<crate::style::Color>,
@@ -264,6 +267,7 @@ impl Default for Animation {
             path: None,
             trigger: None,
             amount: None,
+            spokes: None,
             color: None,
             preset_id: None,
             preset_subtype: None,
@@ -277,6 +281,14 @@ impl Default for Animation {
     }
 }
 
+/// The numbers of spokes the Wheel effects (`wheel`, `wheelOut`) take.
+pub const WHEEL_SPOKES: [u32; 5] = [1, 2, 3, 4, 8];
+
+/// Whether `effect` is a Wheel effect, which takes [`Animation::spokes`].
+pub fn has_spokes(effect: &str) -> bool {
+    matches!(effect, "wheel" | "wheelOut")
+}
+
 /// (id, label, class, file preset id, default duration ms, options)
 pub static ANIMATIONS: &[(&str, &str, AnimClass, u32, u32, &[&str])] = &[
     ("appear", "Appear", AnimClass::Entrance, 1, 0, &[]),
@@ -286,7 +298,7 @@ pub static ANIMATIONS: &[(&str, &str, AnimClass, u32, u32, &[&str])] = &[
     ("split", "Split", AnimClass::Entrance, 16, 500, &["horizontalIn", "horizontalOut", "verticalIn", "verticalOut"]),
     ("wipe", "Wipe", AnimClass::Entrance, 22, 500, &["bottom", "left", "top", "right"]),
     ("shape", "Shape", AnimClass::Entrance, 6, 2000, &["circleIn", "circleOut", "boxIn", "boxOut", "diamondIn", "diamondOut", "plusIn", "plusOut"]),
-    ("wheel", "Wheel", AnimClass::Entrance, 21, 2000, &["1", "2", "3", "4", "8"]),
+    ("wheel", "Wheel", AnimClass::Entrance, 21, 2000, &[]),
     ("randomBars", "Random Bars", AnimClass::Entrance, 14, 500, &["horizontal", "vertical"]),
     ("grow", "Grow & Turn", AnimClass::Entrance, 31, 500, &[]),
     ("zoom", "Zoom", AnimClass::Entrance, 53, 500, &["in", "out"]),
@@ -327,7 +339,7 @@ pub static ANIMATIONS: &[(&str, &str, AnimClass, u32, u32, &[&str])] = &[
     ("splitOut", "Split", AnimClass::Exit, 16, 500, &["horizontalIn", "horizontalOut", "verticalIn", "verticalOut"]),
     ("wipeOut", "Wipe", AnimClass::Exit, 22, 500, &["bottom", "left", "top", "right"]),
     ("shapeOut", "Shape", AnimClass::Exit, 6, 2000, &["circleIn", "circleOut"]),
-    ("wheelOut", "Wheel", AnimClass::Exit, 21, 2000, &["1", "2", "3", "4", "8"]),
+    ("wheelOut", "Wheel", AnimClass::Exit, 21, 2000, &[]),
     ("randomBarsOut", "Random Bars", AnimClass::Exit, 14, 500, &["horizontal", "vertical"]),
     ("shrinkTurn", "Shrink & Turn", AnimClass::Exit, 31, 500, &[]),
     ("zoomOut", "Zoom", AnimClass::Exit, 53, 500, &["in", "out"]),

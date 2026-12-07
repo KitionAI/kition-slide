@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use kition_slide_model::anim::{ANIMATIONS, AnimClass, AnimStart, Animation, TextBuild, animation_info};
+use kition_slide_model::anim::{ANIMATIONS, AnimClass, AnimStart, Animation, TextBuild, WHEEL_SPOKES, animation_info, has_spokes};
 use serde_json::{Value, json};
 
 use super::*;
@@ -15,7 +15,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Animation Styles",
             ["Animations", "Animation"],
             None,
-            "{effect: fade|fly|zoom|wipe|appear|spin|pulse|fadeOut|lines|… (animation.list), class?: entrance|emphasis|exit|path, option?, start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, points?: [[dx, dy]] (customPath: where the path goes, in points from the shape's place), smooth?: bool (customPath: a curve through the points), closed?: bool (customPath: back to the start), ids?, onSlide?: int (the slide the ids are on, from 1)} — replaces the shapes' animations",
+            "{effect: fade|fly|zoom|wipe|appear|spin|pulse|fadeOut|lines|… (animation.list), class?: entrance|emphasis|exit|path|media, option? (a word from the effect's options in animation.list), spokes?: 1|2|3|4|8 (wheel, wheelOut), start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, points?: [[dx, dy]] (customPath: where the path goes, in points from the shape's place), smooth?: bool (customPath: a curve through the points), closed?: bool (customPath: back to the start), ids?, onSlide?: int (the slide the ids are on, from 1)} — replaces the shapes' animations",
             has_selection,
             set
         ),
@@ -24,7 +24,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Add Animation",
             ["Animations", "Advanced Animation"],
             None,
-            "{effect, class?, option?, start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, points?: [[dx, dy]] (customPath: where the path goes, in points from the shape's place), smooth?: bool, closed?: bool, ids?}",
+            "{effect, class?, option?, spokes?: 1|2|3|4|8 (wheel, wheelOut), start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, points?: [[dx, dy]] (customPath: where the path goes, in points from the shape's place), smooth?: bool, closed?: bool, ids?}",
             has_selection,
             add
         ),
@@ -44,7 +44,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Effect Options",
             ["Animations", "Animation"],
             None,
-            "{option?, textBuild?: asOne|byParagraph|byWord|byLetter, index?}",
+            "{option? (a word from the effect's options in animation.list), textBuild?: asOne|byParagraph|byWord|byLetter, spokes?: 1|2|3|4|8 (wheel, wheelOut), index?}",
             has_slide,
             options
         ),
@@ -59,32 +59,67 @@ pub fn specs() -> Vec<CommandSpec> {
             painter_pick
         ),
         cmd!("animation.painterApply", "Apply Animation", [], Some("Alt+Shift+V"), "{ids?}", has_selection, painter_apply),
-        cmd!(query "animation.list", "Animation Gallery", [], None, "{} → [{id, label, class, options}]", always, list),
+        cmd!(query "animation.list", "Animation Gallery", [], None, "{} → [{id, label, class, options, spokes? (wheel, wheelOut)}]", always, list),
         cmd!(query "animation.get", "Animations on Slide", [], None, "{slide?} → [animation]", has_slide, get),
     ]
 }
 
-fn class_of(s: Option<&str>) -> Option<AnimClass> {
-    s.map(|c| match c {
-        "emphasis" | "emph" => AnimClass::Emphasis,
-        "exit" => AnimClass::Exit,
-        "path" | "motion" | "motionPath" => AnimClass::Path,
-        "media" => AnimClass::Media,
-        _ => AnimClass::Entrance,
-    })
+/// The word `value` names among `words` (a stored enum's serde words), or an error that names
+/// the parameter, what it got and the words it takes.
+fn word<T: serde::de::DeserializeOwned>(cmd: &str, key: &str, value: &Value, words: &[&str]) -> Result<T> {
+    value
+        .as_str()
+        .filter(|w| words.contains(w))
+        .and_then(|w| serde_json::from_value(json!(w)).ok())
+        .ok_or_else(|| bad(cmd, format!("`{key}` is {value}: one of {}", words.join(", "))))
 }
 
-fn start_of(s: &str) -> AnimStart {
-    match s {
-        "withPrevious" | "with" => AnimStart::WithPrevious,
-        "afterPrevious" | "after" => AnimStart::AfterPrevious,
-        _ => AnimStart::OnClick,
+const CLASSES: [&str; 5] = ["entrance", "emphasis", "exit", "path", "media"];
+const STARTS: [&str; 3] = ["onClick", "withPrevious", "afterPrevious"];
+const TEXT_BUILDS: [&str; 4] = ["asOne", "byParagraph", "byWord", "byLetter"];
+
+fn class_of(cmd: &str, p: &Value) -> Result<Option<AnimClass>> {
+    p.get("class").filter(|v| !v.is_null()).map(|v| word(cmd, "class", v, &CLASSES)).transpose()
+}
+
+fn start_of(cmd: &str, p: &Value) -> Result<Option<AnimStart>> {
+    p.get("start").filter(|v| !v.is_null()).map(|v| word(cmd, "start", v, &STARTS)).transpose()
+}
+
+/// `option` checked against the options effect `effect` lists (`animation.list`); an effect
+/// without options takes none (an empty option reads as none).
+fn checked_option(cmd: &str, effect: &str, class: AnimClass, option: &str) -> Result<()> {
+    let options: &[&str] = animation_info(effect, class).map_or(&[], |info| info.5);
+    if option.is_empty() || options.contains(&option) {
+        return Ok(());
     }
+    Err(bad(
+        cmd,
+        if options.is_empty() {
+            format!("`option` is \"{option}\": the {effect} effect takes no option")
+        } else {
+            format!("`option` is \"{option}\": the {effect} effect takes one of {}", options.join(", "))
+        },
+    ))
+}
+
+/// `spokes` (a Wheel effect's number of spokes) checked for `effect`.
+fn spokes_of(cmd: &str, effect: &str, p: &Value) -> Result<Option<u32>> {
+    let Some(v) = p.get("spokes").filter(|v| !v.is_null()) else { return Ok(None) };
+    let list = || WHEEL_SPOKES.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
+    if !has_spokes(effect) {
+        return Err(bad(cmd, format!("`spokes` is for the wheel and wheelOut effects, not {effect}")));
+    }
+    v.as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|n| WHEEL_SPOKES.contains(n))
+        .map(Some)
+        .ok_or_else(|| bad(cmd, format!("`spokes` is {v}: one of {}", list())))
 }
 
 fn build(p: &Value, slide: (f64, f64)) -> Result<Animation> {
     let effect = str_param(p, "effect").ok_or_else(|| bad("animation", "missing `effect`"))?;
-    let class = class_of(str_param(p, "class"));
+    let class = class_of("animation", p)?;
     let info = match class {
         Some(c) => animation_info(effect, c),
         None => ANIMATIONS.iter().find(|a| a.0 == effect),
@@ -99,8 +134,10 @@ fn build(p: &Value, slide: (f64, f64)) -> Result<Animation> {
         preset_id: Some(info.3),
         ..Default::default()
     };
-    if let Some(st) = str_param(p, "start") {
-        a.start = start_of(st);
+    checked_option("animation", info.0, info.2, &a.option)?;
+    a.spokes = spokes_of("animation", info.0, p)?;
+    if let Some(st) = start_of("animation", p)? {
+        a.start = st;
     }
     let points = p.get("points").filter(|v| !v.is_null());
     if a.effect == "customPath" {
@@ -269,7 +306,7 @@ fn move_anim(s: &mut Session, p: &Value) -> Result<Value> {
     ok()
 }
 
-fn each_target(s: &mut Session, p: &Value, f: impl Fn(&mut Animation)) -> Result<Value> {
+fn each_target(s: &mut Session, p: &Value, f: impl Fn(&mut Animation) -> Result<()>) -> Result<Value> {
     let index = usize_param(p, "index");
     let ids = if index.is_none() { targets(s, p)? } else { vec![] };
     s.edit(|doc, sel| {
@@ -277,7 +314,7 @@ fn each_target(s: &mut Session, p: &Value, f: impl Fn(&mut Animation)) -> Result
         let mut n = 0;
         for (k, a) in sl.animations.iter_mut().enumerate() {
             if index == Some(k) || (index.is_none() && ids.contains(&a.shape)) {
-                f(a);
+                f(a)?;
                 n += 1;
             }
         }
@@ -289,7 +326,7 @@ fn each_target(s: &mut Session, p: &Value, f: impl Fn(&mut Animation)) -> Result
 }
 
 fn timing(s: &mut Session, p: &Value) -> Result<Value> {
-    let start = str_param(p, "start").map(start_of);
+    let start = start_of("animation.timing", p)?;
     let dur = p.get("duration").and_then(Value::as_u64).map(|v| v.min(600_000) as u32);
     let delay = p.get("delay").and_then(Value::as_u64).map(|v| v.min(600_000) as u32);
     let repeat = p.get("repeat").and_then(Value::as_u64).map(|v| v.min(u32::MAX as u64) as u32);
@@ -314,27 +351,38 @@ fn timing(s: &mut Session, p: &Value) -> Result<Value> {
         if let Some(t) = trigger {
             a.trigger = t;
         }
+        Ok(())
     })
 }
 
 fn options(s: &mut Session, p: &Value) -> Result<Value> {
-    let option = str_param(p, "option").map(String::from);
-    let build_mode = str_param(p, "textBuild").map(|b| match b {
-        "byParagraph" => TextBuild::ByParagraph,
-        "byWord" => TextBuild::ByWord,
-        "byLetter" => TextBuild::ByLetter,
-        _ => TextBuild::AsOne,
-    });
+    const CMD: &str = "animation.options";
+    let option = match p.get("option").filter(|v| !v.is_null()) {
+        None => None,
+        Some(o) => {
+            Some(o.as_str().ok_or_else(|| bad(CMD, format!("`option` is {o}: a word from the effect's options (animation.list)")))?.to_string())
+        }
+    };
+    let build_mode: Option<TextBuild> = p.get("textBuild").filter(|v| !v.is_null()).map(|v| word(CMD, "textBuild", v, &TEXT_BUILDS)).transpose()?;
+    let spokes = p.get("spokes").filter(|v| !v.is_null()).cloned();
+    if option.is_none() && build_mode.is_none() && spokes.is_none() {
+        return Err(bad(CMD, "give `option`, `textBuild` or `spokes`"));
+    }
     each_target(s, p, |a| {
         if let Some(o) = &option {
+            checked_option(CMD, &a.effect, a.class, o)?;
             a.option = o.clone();
             if a.class == AnimClass::Path && a.effect != "customPath" {
                 a.path = Some(default_path(&a.effect, o));
             }
         }
+        if let Some(v) = &spokes {
+            a.spokes = spokes_of(CMD, &a.effect, &json!({ "spokes": v }))?;
+        }
         if let Some(b) = build_mode {
             a.text_build = b;
         }
+        Ok(())
     })
 }
 
@@ -350,7 +398,18 @@ fn clear(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn list(_s: &mut Session, _p: &Value) -> Result<Value> {
-    Ok(Value::Array(ANIMATIONS.iter().map(|a| json!({"id": a.0, "label": a.1, "class": a.2.xml(), "options": a.5})).collect()))
+    Ok(Value::Array(
+        ANIMATIONS
+            .iter()
+            .map(|a| {
+                let mut v = json!({"id": a.0, "label": a.1, "class": serde_json::to_value(a.2).unwrap_or_default(), "options": a.5});
+                if has_spokes(a.0) {
+                    v["spokes"] = json!(WHEEL_SPOKES);
+                }
+                v
+            })
+            .collect(),
+    ))
 }
 
 fn get(s: &mut Session, p: &Value) -> Result<Value> {

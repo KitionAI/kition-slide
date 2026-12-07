@@ -287,8 +287,6 @@ const SUBTYPES: &[(&str, &[(&str, u32)])] = &[
     ("swivel", HV),
     ("swivelOut", HV),
     ("checkerboard", &[("across", 10), ("down", 5)]),
-    ("wheel", WHEEL),
-    ("wheelOut", WHEEL),
     ("float", &[("up", 0), ("down", 4)]),
     ("floatOut", &[("up", 0), ("down", 4)]),
     (
@@ -307,7 +305,6 @@ const SPLIT: &[(&str, u32)] = &[("horizontalIn", 21), ("horizontalOut", 42), ("v
 const INOUT: &[(&str, u32)] = &[("in", 16), ("out", 32)];
 const INOUT_SHAPE: &[(&str, u32)] = &[("circleIn", 16), ("circleOut", 32)];
 const HV: &[(&str, u32)] = &[("horizontal", 10), ("vertical", 5)];
-const WHEEL: &[(&str, u32)] = &[("1", 1), ("2", 2), ("3", 3), ("4", 4), ("8", 8)];
 
 pub fn option_from_subtype(effect: &str, sub: u32) -> String {
     SUBTYPES.iter().find(|(e, _)| *e == effect).and_then(|(_, m)| m.iter().find(|(_, s)| *s == sub)).map(|(o, _)| o.to_string()).unwrap_or_default()
@@ -380,7 +377,7 @@ mod tests {
                 }
                 assert_eq!(k, *kind, "kind for {kind}/{o}");
                 // PresentationML wipes have no diagonal directions.
-                if *kind == "wipe" && o.len() == 2 {
+                if *kind == "wipe" && matches!(o, "upLeft" | "upRight" | "downLeft" | "downRight") {
                     continue;
                 }
                 if !o.is_empty() {
@@ -392,8 +389,8 @@ mod tests {
 
     #[test]
     fn subtypes() {
-        assert_eq!(subtype_from_option("fly", "b"), Some(4));
-        assert_eq!(option_from_subtype("fly", 8), "l");
+        assert_eq!(subtype_from_option("fly", "bottom"), Some(4));
+        assert_eq!(option_from_subtype("fly", 8), "left");
         assert_eq!(option_from_subtype("fade", 0), "");
         assert_eq!(effect_for_preset(AnimClass::Entrance, 2), Some("fly"));
         assert_eq!(effect_for_preset(AnimClass::Emphasis, 8), Some("spin"));

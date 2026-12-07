@@ -77,7 +77,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shape Fill",
             ["Shape Format", "Shape Styles"],
             None,
-            "{color? | none?: true | gradient?: {stops: [[pos, color]], kind?: linear|radial|rectangular|path, angle?} | picture?: base64 | pattern?: {preset, fg, bg} | opacity?: 0..1 (1 = opaque) | reset?: true, ids?}",
+            "{color? | none?: true | gradient?: {stops: [{pos: 0..1, color}], angle?: deg, path?: circle|rect|shape, focus?, rotateWithShape?} | picture?: base64 | pattern?: {preset, fg, bg} | group?: true (the group's fill) | background?: true (the slide's background) | opacity?: 0..1 (1 = opaque) | reset?: true, ids?} (the fill slide.inspect reads is written back as it reads)",
             has_selection,
             fill
         ),
@@ -373,49 +373,98 @@ fn change(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-/// `{stops: [[pos 0–1, color], …], kind?: linear|radial|rectangular|path, angle?: deg (linear),
-/// focus?: [l, t, r, b] fractions (radial/rectangular/path: where the first stop sits),
-/// rotateWithShape?}`.
+/// The members a gradient is written with, as it is stored and as `drawing.format`'s `fill` takes it.
+const GRADIENT_KEYS: [&str; 7] = ["stops", "angle", "path", "focus", "scaled", "tileRect", "rotateWithShape"];
+
+/// A gradient as it is stored and read (`slide.inspect`'s `fill.gradient`, `drawing.describe`):
+/// `{stops: [{pos: 0–1, color}, …], angle?: deg (linear; default 0, left to right), path?:
+/// circle|rect|shape (a path gradient instead of a linear one), focus?: [left, top, right, bottom]
+/// fractions (where a path gradient's first stop sits; default the centre), scaled?, tileRect?,
+/// rotateWithShape? (default true)}`.
 pub(crate) fn gradient_param(v: &Value, cmd: &str) -> Result<Gradient> {
-    let two_stops = || bad(cmd, "a gradient needs at least two `stops`: [[0, \"#fff\"], [1, \"#000\"]]");
-    let stops: Vec<GradientStop> = v
-        .get("stops")
-        .and_then(Value::as_array)
-        .ok_or_else(two_stops)?
-        .iter()
-        .filter_map(|s| {
-            let a = s.as_array()?;
-            Some(GradientStop { pos: a.first()?.as_f64()?.clamp(0.0, 1.0), color: color_value(a.get(1)?)? })
-        })
-        .collect();
-    if stops.len() < 2 {
-        return Err(two_stops());
+    let shape = "`gradient` is {stops: [{pos: 0..1, color}, …], angle?: degrees, path?: circle|rect|shape, focus?: [l, t, r, b], scaled?, tileRect?, rotateWithShape?}";
+    let o = v.as_object().ok_or_else(|| bad(cmd, format!("{shape}; got {v}")))?;
+    if let Some(key) = o.keys().find(|k| !GRADIENT_KEYS.contains(&k.as_str())) {
+        let hint =
+            if key == "kind" { " (a path gradient names its outline with `path`: circle, rect or shape; a linear one leaves it out)" } else { "" };
+        return Err(bad(cmd, format!("a gradient has no `{key}`{hint}: its members are {}", GRADIENT_KEYS.join(", "))));
     }
-    let focus = v
-        .get("focus")
-        .and_then(Value::as_array)
-        .and_then(|a| {
-            let f = |i: usize| a.get(i).and_then(Value::as_f64).filter(|x| x.is_finite()).map(|x| x.clamp(0.0, 1.0));
-            Some([f(0)?, f(1)?, f(2)?, f(3)?])
-        })
-        .unwrap_or([0.5, 0.5, 0.5, 0.5]);
-    let mut stops = stops;
-    stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
-    let path = |p: GradientPath| Gradient { focus, ..Gradient::along(stops.clone(), p) };
-    let kind = match v.get("kind") {
-        None | Some(Value::Null) => None,
-        Some(kind) => Some(kind.as_str().ok_or_else(|| bad(cmd, "a gradient's `kind` is one of linear, radial, rectangular, path"))?),
-    };
-    let g = match kind {
-        None | Some("linear") => {
-            Gradient::linear(stops.clone(), v.get("angle").and_then(Value::as_f64).filter(|a| a.is_finite()).unwrap_or(90.0).rem_euclid(360.0))
+    let list = o.get("stops").and_then(Value::as_array).ok_or_else(|| bad(cmd, format!("`gradient.stops` is missing: {shape}")))?;
+    let mut stops = Vec::with_capacity(list.len());
+    for (i, stop) in list.iter().enumerate() {
+        let pos = stop.get("pos").and_then(Value::as_f64).filter(|p| (0.0..=1.0).contains(p));
+        let color = stop.get("color").and_then(color_value);
+        match (pos, color) {
+            (Some(pos), Some(color)) => stops.push(GradientStop { pos, color }),
+            _ => {
+                return Err(bad(
+                    cmd,
+                    format!("`gradient.stops.{i}` is {stop}: a stop is {{pos: 0..1, color: \"#RRGGBB\", a theme slot or a colour object}}"),
+                ));
+            }
         }
-        Some("radial") => path(GradientPath::Circle),
-        Some("rectangular") => path(GradientPath::Rect),
-        Some("path") => path(GradientPath::Shape),
-        Some(other) => return Err(bad(cmd, format!("unknown gradient `kind` \"{other}\": one of linear, radial, rectangular, path"))),
+    }
+    if stops.len() < 2 {
+        return Err(bad(cmd, "a gradient needs at least two `stops`: [{\"pos\": 0, \"color\": \"#FFFFFF\"}, {\"pos\": 1, \"color\": \"#000000\"}]"));
+    }
+    stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
+    let number = |key: &str| -> Result<Option<f64>> {
+        match o.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(n) => n.as_f64().filter(|n| n.is_finite()).map(Some).ok_or_else(|| bad(cmd, format!("`gradient.{key}` is {n}: a number"))),
+        }
     };
-    Ok(Gradient { rotate_with_shape: v.get("rotateWithShape").and_then(Value::as_bool).unwrap_or(true), ..g })
+    let flag = |key: &str, default: bool| -> Result<bool> {
+        match o.get(key) {
+            None | Some(Value::Null) => Ok(default),
+            Some(b) => b.as_bool().ok_or_else(|| bad(cmd, format!("`gradient.{key}` is {b}: true or false"))),
+        }
+    };
+    let insets = |key: &str| -> Result<Option<[f64; 4]>> {
+        match o.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(a) => a
+                .as_array()
+                .filter(|a| a.len() == 4)
+                .and_then(|a| {
+                    let f = |i: usize| a.get(i).and_then(Value::as_f64).filter(|x| x.is_finite());
+                    Some([f(0)?, f(1)?, f(2)?, f(3)?])
+                })
+                .map(Some)
+                .ok_or_else(|| bad(cmd, format!("`gradient.{key}` is {a}: four fractions [left, top, right, bottom]"))),
+        }
+    };
+    let path = match o.get("path") {
+        None | Some(Value::Null) => None,
+        Some(p) => Some(
+            p.as_str()
+                .and_then(GradientPath::parse)
+                .ok_or_else(|| bad(cmd, format!("`gradient.path` is {p}: one of circle, rect, shape (leave it out for a linear gradient)")))?,
+        ),
+    };
+    let focus = insets("focus")?.unwrap_or(kition_slide_model::style::CENTRE);
+    if focus.iter().any(|f| !(0.0..=1.0).contains(f)) {
+        return Err(bad(cmd, format!("`gradient.focus` is {focus:?}: four fractions from 0 to 1")));
+    }
+    Ok(Gradient {
+        stops,
+        angle: number("angle")?.unwrap_or(0.0).rem_euclid(360.0),
+        path,
+        focus,
+        scaled: flag("scaled", false)?,
+        tile_rect: insets("tileRect")?,
+        rotate_with_shape: flag("rotateWithShape", true)?,
+    })
+}
+
+/// A fill as `shape.fill` and `slide.background` take it back: the stored fill (`{color}`,
+/// `{none: true}`, `{gradient}`, `{pattern}`, `{group: true}`, `{background: true}`). A picture
+/// fill is not written this way (`picture` takes the image's bytes), so it reads as nothing.
+pub(crate) fn fill_read(fill: &Fill) -> Option<Value> {
+    match fill {
+        Fill::Picture(_) => None,
+        other => serde_json::to_value(other).ok(),
+    }
 }
 
 fn fill(s: &mut Session, p: &Value) -> Result<Value> {
@@ -423,7 +472,17 @@ fn fill(s: &mut Session, p: &Value) -> Result<Value> {
         Some(None)
     } else if bool_or(p, "none", false) {
         Some(Some(Fill::None))
-    } else if let Some(c) = color_param(p, "color") {
+    } else if bool_or(p, "group", false) {
+        Some(Some(Fill::Group))
+    } else if bool_or(p, "background", false) {
+        Some(Some(Fill::Background))
+    } else if let Some(c) = p.get("color") {
+        let c = color_value(c).ok_or_else(|| {
+            bad(
+                "shape.fill",
+                format!("`color` is {c}: \"#RRGGBB\", a theme slot such as \"accent1\" or a colour object such as {{\"rgb\": \"#1F6F54\"}}"),
+            )
+        })?;
         Some(Some(Fill::solid(c)))
     } else if let Some(g) = p.get("gradient") {
         Some(Some(Fill::Gradient(gradient_param(g, "shape.fill")?)))
@@ -448,7 +507,7 @@ fn fill(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let opacity = f64_param(p, "opacity");
     if new_fill.is_none() && opacity.is_none() {
-        return Err(bad("shape.fill", "give `color`, `none`, `gradient`, `pattern`, `picture`, `opacity` or `reset`"));
+        return Err(bad("shape.fill", "give `color`, `none`, `gradient`, `pattern`, `picture`, `group`, `background`, `opacity` or `reset`"));
     }
     // Transparency on an inherited (style) fill needs the effective colour.
     let st = s.doc()?;

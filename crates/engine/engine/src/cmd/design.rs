@@ -31,7 +31,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Format Background",
             ["Design", "Customize"],
             None,
-            "{color?, gradient?, picture?: base64, pattern?: {preset, fg, bg}, style?: 1..12, reset?, all?: bool (Apply to All: the masters and layouts take it, so new slides do too), index?} (one of color, gradient, picture, pattern, style or reset)",
+            "{color?, none?: true, gradient?: {stops: [{pos: 0..1, color}], angle?: deg, path?: circle|rect|shape, focus?}, picture?: base64, pattern?: {preset, fg, bg}, style?: 1..12, reset?, all?: bool (Apply to All: the masters and layouts take it, so new slides do too), index?} (one of color, none, gradient, picture, pattern, style or reset; the background slide.inspect reads is written back as it reads)",
             has_slide,
             background
         ),
@@ -194,28 +194,41 @@ fn fonts(s: &mut Session, p: &Value) -> Result<Value> {
     if notes.is_empty() { ok() } else { Ok(json!({ "fonts": notes })) }
 }
 
+/// The colours of the background styles: `style` 1 to 12 are the theme's three background fills
+/// (rows) times these four colours (columns).
+pub(crate) const BACKGROUND_STYLE_SLOTS: [kition_slide_color::SchemeSlot; 4] = [
+    kition_slide_color::SchemeSlot::Background1,
+    kition_slide_color::SchemeSlot::Background2,
+    kition_slide_color::SchemeSlot::Text2,
+    kition_slide_color::SchemeSlot::Text1,
+];
+
 fn background(s: &mut Session, p: &Value) -> Result<Value> {
     let bg: Option<Background> = if bool_or(p, "reset", false) {
         None
-    } else if let Some(c) = color_param(p, "color") {
+    } else if bool_or(p, "none", false) {
+        Some(Background::Fill { fill: Fill::None })
+    } else if let Some(c) = p.get("color") {
+        let c = color_value(c).ok_or_else(|| {
+            bad(
+                "slide.background",
+                format!("`color` is {c}: \"#RRGGBB\", a theme slot such as \"background1\" or a colour object such as {{\"rgb\": \"#F7F5F0\"}}"),
+            )
+        })?;
         Some(Background::Fill { fill: Fill::solid(c) })
     } else if let Some(i) = usize_param(p, "style") {
-        // Background styles: 3 theme bg fills × 4 colours (bg1, bg2, tx1, tx2).
-        let slots = [
-            kition_slide_color::SchemeSlot::Background1,
-            kition_slide_color::SchemeSlot::Background2,
-            kition_slide_color::SchemeSlot::Text2,
-            kition_slide_color::SchemeSlot::Text1,
-        ];
-        let i = i.clamp(1, 12) - 1;
+        if !(1..=12).contains(&i) {
+            return Err(bad("slide.background", format!("`style` is {i}: a background style from 1 to 12")));
+        }
+        let i = i - 1;
         Some(Background::Ref {
             idx: 1001 + (i / 4) as u32,
-            color: kition_slide_model::Color::theme(slots.get(i % 4).copied().unwrap_or(kition_slide_color::SchemeSlot::Background1)),
+            color: kition_slide_model::Color::theme(
+                BACKGROUND_STYLE_SLOTS.get(i % 4).copied().unwrap_or(kition_slide_color::SchemeSlot::Background1),
+            ),
         })
     } else if let Some(g) = p.get("gradient") {
-        let mut g = super::shape::gradient_param(g, "slide.background")?;
-        g.rotate_with_shape = false;
-        Some(Background::Fill { fill: Fill::Gradient(g) })
+        Some(Background::Fill { fill: Fill::Gradient(super::shape::gradient_param(g, "slide.background")?) })
     } else if let Some(pt) = p.get("pattern") {
         Some(Background::Fill {
             fill: Fill::Pattern(kition_slide_model::style::PatternFill {
@@ -231,7 +244,7 @@ fn background(s: &mut Session, p: &Value) -> Result<Value> {
         let media = s.edit(|doc, _| Ok(doc.add_media(&name, ct, bytes)))?;
         Some(Background::Fill { fill: Fill::Picture(Box::new(kition_slide_model::style::picture_fill(media))) })
     } else {
-        return Err(bad("slide.background", "give `color`, `gradient`, `pattern`, `picture`, `style` or `reset`"));
+        return Err(bad("slide.background", "give `color`, `none`, `gradient`, `pattern`, `picture`, `style` or `reset`"));
     };
     let all = bool_or(p, "all", false);
     let index = usize_param(p, "index");

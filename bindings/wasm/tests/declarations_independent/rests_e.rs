@@ -629,12 +629,12 @@ pub const ROWS: &[Rest] = &[
         &[("$S1", "transition", "-"), ("$S3", "transition", "-")],
     ),
     // transition.options: the slides as transition.set; sets the option of an existing transition.
-    r("transition.options", r##"{"option": "fromLeft"}"##, "part,selection", &[("$S2", "transition", "-")]),
-    r("transition.options", r##"{"option": "fromLeft", "index": 1}"##, "", &[("$S2", "transition", "*")]),
+    r("transition.options", r##"{"option": "throughBlack"}"##, "part,selection", &[("$S2", "transition", "-")]),
+    r("transition.options", r##"{"option": "throughBlack", "index": 1}"##, "", &[("$S2", "transition", "*")]),
     rs(
         r#"[["slide.selectSlides", {"indices": [0, 1]}]]"#,
         "transition.options",
-        r##"{"option": "fromLeft"}"##,
+        r##"{"option": "throughBlack"}"##,
         "selection",
         &[("$S1", "transition", "-"), ("$S2", "transition", "-")],
     ),
@@ -697,9 +697,9 @@ pub const ROWS: &[Rest] = &[
     r("animation.timing", r##"{"index": 0, "trigger": "$Oval"}"##, "", &[("$Oval", "-", "-"), ("$S2", "animations.0", "-")]),
     r("animation.timing", r##"{"index": 0, "trigger": 264}"##, "part", &[("$Oval", "-", "address"), ("$S2", "animations.0", "-")]),
     // animation.options: as animation.timing; sets option (a motion path's default path from its effect) and text build.
-    r("animation.options", r##"{"index": 1, "option": "fromLeft"}"##, "part", &[("$S2", "animations.1", "-")]),
+    r("animation.options", r##"{"index": 1, "option": "left"}"##, "part", &[("$S2", "animations.1", "-")]),
     r("animation.options", r##"{"textBuild": "byParagraph"}"##, "part,selection", &[("$Rect", "-", "-"), ("$S2", "animations.0", "-")]),
-    r("animation.options", r##"{"ids": ["$Oval"], "option": "fromTop"}"##, "", &[("$Oval", "-", "-"), ("$S2", "animations.1", "-")]),
+    r("animation.options", r##"{"ids": ["$Oval"], "option": "top"}"##, "", &[("$Oval", "-", "-"), ("$S2", "animations.1", "-")]),
     // animation.clear: slide `index`, else the current slide: its whole animation list cleared.
     r("animation.clear", r##"{}"##, "part", &[("$S2", "animations", "-")]),
     r("animation.clear", r##"{"index": 2}"##, "", &[("$S3", "animations", "*")]),

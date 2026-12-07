@@ -20,7 +20,15 @@ pub fn specs() -> Vec<CommandSpec> {
             has_slide,
             set
         ),
-        cmd!("transition.options", "Effect Options", ["Transitions", "Transition to This Slide"], None, "{option, index?}", has_slide, options),
+        cmd!(
+            "transition.options",
+            "Effect Options",
+            ["Transitions", "Transition to This Slide"],
+            None,
+            "{option (a word from the options of the slide's transition in transition.list), index?}",
+            has_slide,
+            options
+        ),
         cmd!(
             "transition.timing",
             "Timing",
@@ -48,7 +56,14 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
     let kind = str_param(p, "kind").ok_or_else(|| bad("transition.set", "missing `kind`"))?;
     let info =
         TRANSITIONS.iter().find(|t| t.0.eq_ignore_ascii_case(kind)).ok_or_else(|| bad("transition.set", format!("unknown transition `{kind}`")))?;
-    let option = str_param(p, "option").map(String::from).or_else(|| info.4.first().map(|o| o.to_string())).unwrap_or_default();
+    let option = match p.get("option").filter(|v| !v.is_null()) {
+        None => info.4.first().map(|o| o.to_string()).unwrap_or_default(),
+        Some(o) => {
+            let o = option_word("transition.set", o)?;
+            checked_option("transition.set", info.0, &o)?;
+            o
+        }
+    };
     let duration = p.get("duration").and_then(Value::as_u64).map(|v| v.min(59_000) as u32);
     let list = slide_indices(s, p)?;
     s.edit(|doc, _| {
@@ -68,14 +83,41 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"kind": info.0}))
 }
 
+/// `option` as a string, or an error naming what it got.
+fn option_word(cmd: &str, o: &Value) -> Result<String> {
+    o.as_str().map(String::from).ok_or_else(|| bad(cmd, format!("`option` is {o}: a word from the transition's options (transition.list)")))
+}
+
+/// `option` checked against the options transition `kind` lists (`transition.list`); a kind
+/// without options takes none (an empty option reads as none).
+fn checked_option(cmd: &str, kind: &str, option: &str) -> Result<()> {
+    let options: &[&str] = TRANSITIONS.iter().find(|t| t.0 == kind).map_or(&[], |t| t.4);
+    if option.is_empty() || options.contains(&option) {
+        return Ok(());
+    }
+    Err(bad(
+        cmd,
+        if options.is_empty() {
+            format!("`option` is \"{option}\": the {kind} transition takes no option")
+        } else {
+            format!("`option` is \"{option}\": the {kind} transition takes one of {}", options.join(", "))
+        },
+    ))
+}
+
 fn options(s: &mut Session, p: &Value) -> Result<Value> {
-    let option = str_param(p, "option").ok_or_else(|| bad("transition.options", "missing `option`"))?.to_string();
+    const CMD: &str = "transition.options";
+    let option = option_word(CMD, p.get("option").ok_or_else(|| bad(CMD, "missing `option`"))?)?;
     let list = slide_indices(s, p)?;
     s.edit(|doc, _| {
         for i in list {
             if let Some(sl) = doc.slides.get_mut(i)
                 && let Some(t) = Arc::make_mut(sl).transition.as_mut()
             {
+                checked_option(CMD, &t.kind, &option).map_err(|e| match e {
+                    crate::EngineError::BadParams { cmd, msg } => crate::EngineError::BadParams { cmd, msg: format!("slide {}: {msg}", i + 1) },
+                    other => other,
+                })?;
                 t.option = option.clone();
             }
         }

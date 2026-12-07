@@ -191,6 +191,15 @@ fn anim_prop(w: &mut W, ids: &mut Ids, e: &Eff, dur: u32, attr: &str, from: &str
     w.close("p:anim");
 }
 
+/// The `p:animEffect` filter of `a` drawn as `effect`: a Wheel's spokes are its filter's number.
+fn filter_of(a: &kition_slide_model::Animation, effect: &str) -> String {
+    if kition_slide_model::anim::has_spokes(effect) {
+        let spokes = a.spokes.filter(|n| kition_slide_model::anim::WHEEL_SPOKES.contains(n)).unwrap_or(1);
+        return format!("wheel({spokes})");
+    }
+    filter_for(effect, &a.option).to_string()
+}
+
 fn filter_for(effect: &str, option: &str) -> &'static str {
     match effect {
         "wipe" | "wipeOut" => match option {
@@ -258,13 +267,6 @@ fn filter_for(effect: &str, option: &str) -> &'static str {
             }
         }
         "dissolve" | "dissolveOut" => "dissolve",
-        "wheel" | "wheelOut" => match option {
-            "2" => "wheel(2)",
-            "3" => "wheel(3)",
-            "4" => "wheel(4)",
-            "8" => "wheel(8)",
-            _ => "wheel(1)",
-        },
         "strips" => match option {
             "upRight" => "strips(upRight)",
             "downLeft" => "strips(downLeft)",
@@ -319,7 +321,7 @@ fn behaviors(w: &mut W, ids: &mut Ids, e: &Eff) {
                     anim_prop(w, ids, e, dur, "ppt_y", if a.option == "down" { "#ppt_y-.1" } else { "#ppt_y+.1" }, "#ppt_y");
                     anim_effect(w, ids, e, dur, "fade", false);
                 }
-                other => anim_effect(w, ids, e, dur, filter_for(other, &a.option), false),
+                other => anim_effect(w, ids, e, dur, &filter_of(a, other), false),
             }
         }
         AnimClass::Exit => {
@@ -335,7 +337,7 @@ fn behaviors(w: &mut W, ids: &mut Ids, e: &Eff) {
                     anim_prop(w, ids, e, dur, "ppt_h", "#ppt_h", "0");
                     anim_effect(w, ids, e, dur, "fade", true);
                 }
-                other => anim_effect(w, ids, e, dur, filter_for(other, &a.option), true),
+                other => anim_effect(w, ids, e, dur, &filter_of(a, other), true),
             }
             set_vis(w, ids, e, if a.effect == "disappear" { 0 } else { dur.saturating_sub(1) }, false);
         }
@@ -426,7 +428,11 @@ fn effect_par(w: &mut W, ids: &mut Ids, e: &Eff, first_in_click: bool) {
     };
     let _ = first_in_click;
     let preset = crate::maps::preset_for(a);
-    let sub = crate::maps::subtype_from_option(&a.effect, &a.option).or(a.preset_subtype.filter(|_| a.preset_id == Some(preset))).unwrap_or(0);
+    let sub = if kition_slide_model::anim::has_spokes(&a.effect) {
+        a.spokes.unwrap_or(1)
+    } else {
+        crate::maps::subtype_from_option(&a.effect, &a.option).or(a.preset_subtype.filter(|_| a.preset_id == Some(preset))).unwrap_or(0)
+    };
     let repeat = match a.repeat {
         u32::MAX => Some("indefinite".to_string()),
         0 | 1 => None,

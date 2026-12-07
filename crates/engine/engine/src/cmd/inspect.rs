@@ -57,16 +57,9 @@ pub fn shape_summary(ctx: Option<&Ctx>, sh: &Shape, depth: usize) -> Value {
 /// their boxes on the slide (mapped through the group's child space), so they follow the group
 /// when it is moved or resized.
 fn summary_at(ctx: Option<&Ctx>, sh: &Shape, x: kition_slide_geom::Xfrm, depth: usize) -> Value {
-    let fill = ctx.map(|c| {
-        let (f, ph) = resolve::fill(c, sh);
-        match f {
-            // As `drawing.describe` reads a fill and `drawing.insert` takes it: a solid fill's colour
-            // as drawn (a theme colour resolved), no fill, or the kind of another fill.
-            Some(kition_slide_model::Fill::Solid(color)) => json!({"color": {"rgb": format!("#{}", c.color(&color, ph).hex())}}),
-            Some(kition_slide_model::Fill::None) | None => json!({"none": true}),
-            Some(other) => json!({"kind": kition_slide_model::style::fill_kind(&other)}),
-        }
-    });
+    // The fill as stored, in the form `shape.fill` takes back (a theme colour stays a theme colour);
+    // a shape that takes its fill from its style or its layout has none of its own.
+    let fill = sh.fill.as_ref().and_then(super::shape::fill_read);
     let mut v = json!({
         "id": sh.id,
         "name": sh.name,
@@ -191,12 +184,7 @@ fn slide(s: &mut Session, p: &Value) -> Result<Value> {
             add_refs(st, v);
         }
     }
-    let bg = ctx.as_ref().map(|c| match resolve::background(c, Some(sl)) {
-        // As a shape's `fill` reads.
-        (kition_slide_model::Fill::Solid(color), ph) => json!({"color": {"rgb": format!("#{}", c.color(&color, ph).hex())}}),
-        (kition_slide_model::Fill::None, _) => json!({"none": true}),
-        (f, _) => json!({"kind": kition_slide_model::style::fill_kind(&f)}),
-    });
+    let bg = sl.background.as_ref().and_then(background_read);
     Ok(json!({
         "index": i,
         "id": sl.id,
@@ -212,6 +200,20 @@ fn slide(s: &mut Session, p: &Value) -> Result<Value> {
         "hidden": sl.hidden,
         "design": crate::design::slide_advice(&st.doc, i),
     }))
+}
+
+/// A slide's own background in the form `slide.background` takes back: its fill as a shape's
+/// `fill` reads, or `{style: 1..12}` for a theme background style. A slide that takes its
+/// background from its layout or master has none of its own.
+pub(crate) fn background_read(bg: &kition_slide_model::Background) -> Option<Value> {
+    match bg {
+        kition_slide_model::Background::Fill { fill } => super::shape::fill_read(fill),
+        kition_slide_model::Background::Ref { idx, color } => {
+            let row = idx.checked_sub(1001).filter(|r| *r < 3)?;
+            let column = super::design::BACKGROUND_STYLE_SLOTS.iter().position(|slot| *color == kition_slide_model::Color::theme(*slot))?;
+            Some(json!({"style": row as usize * 4 + column + 1}))
+        }
+    }
 }
 
 /// A slide's tool id (KitObjectModel OM9): `slide:<id>`, the id the object model, receipts and the

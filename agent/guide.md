@@ -366,7 +366,10 @@ narrow scenario set does not close these gaps.
 1. `slide_inspect {path}`: the slides, layouts and size. Then `slide_inspect {path, target:
    {slide: N}}` lists that slide's shapes with `toolId`, `id`, `kind`, `frame`, `text` and `fill`; with
    `preview: true` it draws that slide (without a `target`, the first slide). Reading moves
-   nothing: name slide N again in the calls that edit it.
+   nothing: name slide N again in the calls that edit it. A shape's `fill` and the slide's
+   `background` are what the shape or slide stores (a theme colour stays `{"theme": "accent1"}`);
+   `shape.fill` and `slide.background` take them back as they read. A shape filled by its style
+   and a slide that takes its layout's background have none of their own.
 2. `slide_commands {path, query}`: find commands by keywords (`"set text"`, `"delete slide"`,
    `"font color"`, `"new slide"`). Use the exact `id` it returns and follow its parameter schema;
    never guess a command id. An unknown id fails and names the nearest commands (`slide.goto` →
