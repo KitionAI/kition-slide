@@ -478,7 +478,7 @@ fn inner_shadows_follow_the_authored_direction_through_shape_transforms() {
     use kition_slide_model::style::{Effects, Shadow};
     for direction in [0.0_f64, 90.0, 180.0, 270.0, 315.0] {
         for (rotation, reflected) in [(0.0, false), (90.0, true)] {
-            let xfrm = Xfrm { rotation: rotation, flip_h: reflected, ..Xfrm::new(60.0, 60.0, 100.0, 100.0) };
+            let xfrm = Xfrm { rotation, flip_h: reflected, ..Xfrm::new(60.0, 60.0, 100.0, 100.0) };
             let transform = xfrm.affine();
             let shape = Shape {
                 id: ShapeId(801),

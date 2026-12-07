@@ -4,7 +4,8 @@
 use kition_slide_model::edit as ed;
 use kition_slide_model::resolve;
 use kition_slide_model::text::{
-    Align, VerticalAlign, Autofit, Bullet, Caps, ParaProps, ParagraphExt, RunExt, RunProps, RunPropsExt, Spacing, Strikethrough, TextDirection, Underline,
+    Align, Autofit, Bullet, Caps, ParaProps, ParagraphExt, RunExt, RunProps, RunPropsExt, Spacing, Strikethrough, TextDirection, Underline,
+    VerticalAlign,
 };
 use kition_slide_model::{Effects, Fill, Line, Shape};
 use serde_json::{Value, json};
@@ -46,7 +47,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Font Color",
             ["Home", "Font"],
             None,
-            "{color: #RRGGBB | accent1..6 | tx1… | {rgb|theme, alpha?, mods?: [[name, amount]]}}",
+            "{color: #RRGGBB | accent1..6 | text1… | {rgb|theme, alpha?, mods?: [[name, amount]]}}",
             has_text_or_shapes,
             color
         ),
@@ -153,7 +154,15 @@ pub fn specs() -> Vec<CommandSpec> {
             direction
         ),
         cmd!("format.columns", "Columns", ["Home", "Paragraph"], None, "{count, spacing?: pt}", has_text_or_shapes, columns),
-        cmd!("format.autofit", "Autofit", ["Format Shape", "Text Box"], None, "{mode: none|shrink|resize}", has_text_or_shapes, autofit),
+        cmd!(
+            "format.autofit",
+            "Autofit",
+            ["Format Shape", "Text Box"],
+            None,
+            "{kind: none|shrink|resize} (the text body's autofit: none, shrink text on overflow, resize the shape to fit)",
+            has_text_or_shapes,
+            autofit
+        ),
         cmd!("format.wrap", "Wrap Text in Shape", ["Format Shape", "Text Box"], None, "{on: bool}", has_text_or_shapes, wrap),
         cmd!(
             "format.margins",
@@ -626,10 +635,11 @@ fn columns(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 fn autofit(s: &mut Session, p: &Value) -> Result<Value> {
-    let m = match str_param(p, "mode").unwrap_or("none") {
-        "shrink" => Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 },
-        "resize" | "shape" => Autofit::Resize,
-        _ => Autofit::None,
+    let m = match str_param(p, "kind") {
+        Some("none") => Autofit::None,
+        Some("shrink") => Autofit::SHRINK,
+        Some("resize") => Autofit::Resize,
+        _ => return Err(bad("format.autofit", "`kind` is none, shrink or resize")),
     };
     format_body(s, &move |b| b.autofit = Some(m))
 }

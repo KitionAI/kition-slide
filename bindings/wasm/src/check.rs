@@ -166,7 +166,7 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
                 found.push(
                     Diagnostic::new("slide.text-overflow", Severity::Warning, format!("The text of \"{}\" does not fit its box.", shape.name))
                         .on(on(shape))
-                        .fix("format.autofit", Some(json!({ "ids": [shape.id.0], "onSlide": number, "mode": "shrink" }))),
+                        .fix("format.autofit", Some(json!({ "ids": [shape.id.0], "onSlide": number, "kind": "shrink" }))),
                 );
             }
         });

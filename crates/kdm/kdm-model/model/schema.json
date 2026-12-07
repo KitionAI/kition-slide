@@ -925,7 +925,7 @@
         "chart": { "type": "office.Chart", "optional": true },
         "strokes": { "items": { "type": "office.InkStroke" }, "description": "An ink layer's strokes.", "optional": true }
       },
-      "description": "A shape of a notes or handout master, written whole: its frame, kind and text beside the members a slide shape keeps in its `look`."
+      "description": "A shape of a notes or handout master, written whole: its frame, kind and text beside the members a slide shape keeps as fields of their own."
     },
     "WholeMaster": {
       "members": {

@@ -81,8 +81,10 @@ Read back the page with `slide_inspect {path,target:{slide:N}}`. Edit the result
 Most failed calls come from addressing a shape on the wrong slide. The rules:
 
 - Coordinates are **points** on the slide: `x` grows right, `y` grows **down**, and `(0, 0)` is the
-  slide's top-left corner. A 16:9 slide is 960 × 540 pt. A shape's `box` is `[x, y, width, height]`.
-- Colours are `"#RRGGBB"` or theme slots (`accent1`…`accent6`, `tx1`, `bg1`, …).
+  slide's top-left corner. A 16:9 slide is 960 × 540 pt. A shape's `frame` is `{x, y, width, height}`, with `rotation`
+  (degrees, clockwise) and `flipH`/`flipV` when it has them: the same `frame` that `slide_inspect`
+  reads, the commands take and the stored shape holds.
+- Colours are `"#RRGGBB"` or theme slots (`accent1`…`accent6`, `text1`, `background1`, …).
 - **Two counting bases.** Slides named in the call count from **1**: a run's `target.slide`, a
   step's `at.part.slide`, `onSlide`, `slide_inspect`'s `target.slide`, `file.render`'s
   `target.slide`, and diagnostics' `target.slide`. Command parameters that are positions count
@@ -155,7 +157,7 @@ Most failed calls come from addressing a shape on the wrong slide. The rules:
   change. Request `changes: "all"` for each object's full before and after values. You do not need to inspect again
   to see what a run changed. A change inside a shape is listed under the shape, at the path to
   what changed: a text edit is `{"id": "shape:6a4063de16985dbea293b1b9f1dfdf5a", "type": "Shape", "fields":
-  ["body.paragraphs.0.text"], "edits": [{"field": "body.paragraphs.0.text", "before": "Title",
+  ["text.paragraphs.0.text"], "edits": [{"field": "text.paragraphs.0.text", "before": "Title",
   "after": "Results"}]}`; a slide's notes are listed under the slide (`notesBody.paragraphs.0`).
 - **Pass the latest `revision` as `basis`.** Every answer of inspect, query, run and batch has a
   short `revision`. Pass the last one you were given as `basis` on your next call: the answer then
@@ -177,7 +179,7 @@ Most failed calls come from addressing a shape on the wrong slide. The rules:
   `others` names what the other program changed and nothing else, as receipts do: a text edit by
   the shape and the path to its text, a slide it added or duplicated under `created`, a slide's
   new layout under the slide, a table cell's text as one edit under the table's shape
-  (`table.cells.<row>:<col>.body.paragraphs.0.text`; the key is not an id you can use), and a
+  (`table.cells.<row>:<col>.text.paragraphs.0.text`; the key is not an id you can use), and a
   replaced picture image counted in `unnamed` (`{"Media": {"changed": 1}}`). A file saved again
   unchanged is no change. If another program numbers shapes again while preserving their stored
   identities, writes through those identities still reach the same shapes. A stale positional
@@ -286,7 +288,7 @@ Clipboard/painter buffers, last-used styling, preferences, history and media clo
 in the editor snapshot. Group reparenting can change ancestry without changing a held ancestor
 frame. Default styles, inherited style JSON, group children, animation lists and section
 membership still have broad holds that can refuse independent edits. Within the shared
-ancestor-body helper, the narrowing to ancestor `body.props` is limited to reviewed clipboard paths. `shape.resize`, `shape.setBounds`, `shape.adjust`
+ancestor-body helper, the narrowing to ancestor `text.props` is limited to reviewed clipboard paths. `shape.resize`, `shape.setBounds`, `shape.adjust`
 and `shape.change` retain their matrix's conservative whole ancestor-body holds. Deletion
 protects whole removed objects. The 802 structural paths do not provide complete
 outside-file behavior coverage or prove every conceivable call path. The mixed table
@@ -296,7 +298,7 @@ narrow scenario set does not close these gaps.
 ## Workflow
 
 1. `slide_inspect {path}`: the slides, layouts and size. Then `slide_inspect {path, target:
-   {slide: N}}` lists that slide's shapes with `toolId`, `id`, `kind`, `box`, `text` and `fill`; with
+   {slide: N}}` lists that slide's shapes with `toolId`, `id`, `kind`, `frame`, `text` and `fill`; with
    `preview: true` it draws that slide (without a `target`, the first slide). Reading moves
    nothing: name slide N again in the calls that edit it.
 2. `slide_commands {path, query}`: find commands by keywords (`"set text"`, `"delete slide"`,
@@ -309,13 +311,13 @@ narrow scenario set does not close these gaps.
    the whole run again. A successful call saves the file. Pass the last `revision` you were given
    as `basis`, and read the answer's `changes` (what it changed) and `others` (what others changed).
 4. Run `slide_check {path}`, resolve defects and review design suggestions in context. Check again after changes.
-5. `slide_inspect {path, target: {slide: N}}` again to confirm the text and boxes.
+5. `slide_inspect {path, target: {slide: N}}` again to confirm the text and frames.
 
 ## Replace a title and keep its style
 
 For a title in its own shape, run the `text.set` **command** with the inspected shape id and new text.
 Component headers can hold an eyebrow, title and subtitle in separate paragraphs of one shape.
-Query that shape's `body.paragraphs` and use the id of the paragraph containing the old title.
+Query that shape's `text.paragraphs` and use the id of the paragraph containing the old title.
 For example, replace “June” with “July results” in one batch. Insert first so the new text takes
 the title run's formatting, then delete the four old characters at their new index. Count Unicode
 code points for both offsets.
@@ -333,23 +335,23 @@ slide_batch {"path":"Review.pptx","basis":"<revision>","ops":[
 |---|---|
 | New slide with title and body | [`slide.new`](/kits/slide/commands/slide.new/) `{layout: titleAndContent, title, body}` (`\n` in `body` starts a new paragraph) |
 | Replace a shape's text | [`text.set`](/kits/slide/commands/text.set/) `{id, text, onSlide}` (keeps the first run's formatting) |
-| Text box | [`textBox.insert`](/kits/slide/commands/textBox.insert/) `{rect: [x, y, w, h], text}` |
-| Shape | [`shape.insert`](/kits/slide/commands/shape.insert/) `{preset: rect\|ellipse\|…, rect: [x, y, w, h]}` |
+| Text box | [`textBox.insert`](/kits/slide/commands/textBox.insert/) `{frame: {x, y, width, height}, text}` |
+| Shape | [`shape.insert`](/kits/slide/commands/shape.insert/) `{preset: rect\|ellipse\|…, frame: {x, y, width, height}}` |
 | Move shapes | [`shape.move`](/kits/slide/commands/shape.move/) `{ids, x, y, onSlide}` (absolute), `{ids, dx, dy}`, or `{ids, toSlide: "slide:262"}` across slides |
-| Size shapes | [`shape.setBounds`](/kits/slide/commands/shape.setBounds/) `{ids, x, y, w, h}` |
-| Font | [`format.fontName`](/kits/slide/commands/format.fontName/) `{ids, family}` |
-| Size | [`format.fontSize`](/kits/slide/commands/format.fontSize/) `{ids, size}` |
+| Size shapes | [`shape.setBounds`](/kits/slide/commands/shape.setBounds/) `{ids, frame: {x, y, width, height}}` (the members given) |
+| Font | [`format.fontName`](/kits/slide/commands/format.fontName/) `{ids, fontFamily}` |
+| Size | [`format.fontSize`](/kits/slide/commands/format.fontSize/) `{ids, fontSize}` |
 | Colour | [`format.color`](/kits/slide/commands/format.color/) `{ids, color}` |
 | Bold | [`format.bold`](/kits/slide/commands/format.bold/) `{ids, on}` |
 | Fill | [`shape.fill`](/kits/slide/commands/shape.fill/) `{ids, color}` |
 | Delete shapes | [`shape.delete`](/kits/slide/commands/shape.delete/) `{ids, onSlide}` |
 | Delete slides | [`slide.delete`](/kits/slide/commands/slide.delete/) `{ids: [slide id, …]}` |
-| Picture | [`image.insert`](/kits/slide/commands/image.insert/) `{path}` (in the workspace) or `{data: base64, name, rect}` |
+| Picture | [`image.insert`](/kits/slide/commands/image.insert/) `{path}` (in the workspace) or `{data: base64, name, frame}` |
 | Theme | [`theme.set`](/kits/slide/commands/theme.set/) `{name}` (names from [`theme.list`](/kits/slide/commands/theme.list/)) |
 
 Formatting commands with `ids` format the whole text of those shapes; no text selection is needed.
 
-A `color` is `"#RRGGBB"`, a theme colour's name (`"accent1"`, `"tx1"`), or a colour as the slides
+A `color` is `"#RRGGBB"`, a theme colour's name (`"accent1"`, `"text1"`), or a colour as the slides
 store it: `{"rgb": "#C00000"}`, `{"theme": "accent1", "mods": [["lumMod", 0.75]], "alpha": 0.5}`.
 Transform amounts are fractions (0.75 is 75%, degrees for `hueOff`); opacity is `alpha`, 0 to 1.
 Lengths are points and angles degrees, in parameters and in what `inspect` answers alike.
@@ -391,7 +393,7 @@ slide_inspect {"path": "Deck.kslide", "target": {"slide": 2}}
 
 → `part.toolId` is `"slide:262"`; `part.shapes`: `{"toolId": "shape:6a4063de16985dbea293b1b9f1dfdf5a", "id": 263, "name":
 "Title 1", "placeholder": "title", "text": "Results"}` and `{"toolId": "shape:528612fa19b55569b1c6c6ec1858ca8d", "id": 264,
-"placeholder": "obj", "text": "Revenue up 12%\nCosts down 3%"}`; and a `revision`, say `"qx7"`.
+"placeholder": "object", "text": "Revenue up 12%\nCosts down 3%"}`; and a `revision`, say `"qx7"`.
 
 The tool id names the shape on slide 2 whatever slide is current by now:
 
@@ -495,9 +497,9 @@ only when it is what the person asked for. Every code the kit reports is on the
 |---|---|---|
 | `slide.missing-media` | error | The picture or clip has no bytes: insert it again or delete the shape |
 | `slide.unreadable-picture` | error | The bytes are not a picture: insert a PNG, JPEG, GIF, WebP, BMP, TIFF or SVG |
-| `slide.text-overflow` | warning | `fix`: [`format.autofit`](/kits/slide/commands/format.autofit/) `{ids, onSlide, mode: shrink}`; or shorten the text, or enlarge the box |
+| `slide.text-overflow` | warning | `fix`: [`format.autofit`](/kits/slide/commands/format.autofit/) `{ids, onSlide, kind: shrink}`; or shorten the text, or enlarge the box |
 | `slide.effects-dropped` | warning | Reduce the shadow, glow, soft edge or reflection size |
-| `slide.font-substituted` | warning or info | Choose an installed family with [`format.fontName`](/kits/slide/commands/format.fontName/) `{ids, family}` (info: a stand-in with the same metrics) |
+| `slide.font-substituted` | warning or info | Choose an installed family with [`format.fontName`](/kits/slide/commands/format.fontName/) `{ids, fontFamily}` (info: a stand-in with the same metrics) |
 | `slide.off-slide` | warning | `fix`: [`shape.move`](/kits/slide/commands/shape.move/) `{ids, onSlide, x, y}` puts it back on the slide; or delete it |
 | `slide.empty-placeholder` | info | Fill it with [`text.set`](/kits/slide/commands/text.set/), or `fix`: [`edit.delete`](/kits/slide/commands/edit.delete/) `{ids, onSlide}` |
 | `slide.small-text` | info | Enlarge the named text and its box |

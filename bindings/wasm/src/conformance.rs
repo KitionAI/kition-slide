@@ -86,7 +86,7 @@ fn fixture(code: &str) -> SlideDocument {
             let text = "This sentence is far too long for the small box it was typed into, so it runs past the bottom edge of its box. ".repeat(6);
             let tiny = id(&run(&mut slides, "textBox.insert", json!({ "frame": {"x": 60, "y": 360, "width": 160, "height": 30}, "text": text })));
             run(&mut slides, "format.fontName", json!({ "ids": [tiny], "fontFamily": "Inter" }));
-            run(&mut slides, "format.autofit", json!({ "ids": [tiny], "mode": "none" }));
+            run(&mut slides, "format.autofit", json!({ "ids": [tiny], "kind": "none" }));
             // A text box grows to fit what is typed into it; a file made elsewhere keeps the small box.
             let file = file_mut(&mut slides);
             let slide = Arc::make_mut(&mut file.slides[0]);

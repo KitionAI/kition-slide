@@ -834,7 +834,7 @@ mod tests {
         };
         let text = described(&mut s).text.unwrap();
         assert_eq!((text.text().as_str(), text.paragraphs[0].runs[0].font_size), ("Q3 review", Some(48.0)));
-        s.execute("drawing.text", &json!({ "id": id, "body": { "anchor": "middle", "wrap": false } })).unwrap();
+        s.execute("drawing.text", &json!({ "id": id, "body": { "verticalAlign": "center", "wrap": false } })).unwrap();
         let text = described(&mut s).text.unwrap();
         assert_eq!((text.text().as_str(), text.vertical_align, text.wrap), ("Q3 review", dm::VerticalAlign::Center, false));
     }

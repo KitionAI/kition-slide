@@ -78,7 +78,7 @@ fn a_merged_draft_turning_shrink_on_for_text_resized_meanwhile_is_reflowed_in_it
     let mut draft = Session::new();
     draft.open_snapshot(&a.snapshot().unwrap(), a.blobs().unwrap()).unwrap();
     let draft_id = last_shape(&draft).id.0;
-    draft.execute("format.autofit", &json!({"mode": "shrink", "ids": [draft_id]})).unwrap();
+    draft.execute("format.autofit", &json!({"kind": "shrink", "ids": [draft_id]})).unwrap();
     assert_eq!(scale(&last_shape(&draft)), Some(1.0), "the draft's fit, for the box it saw");
     let changes = draft.export_changes(&base).unwrap();
     // Meanwhile the person makes the box lower: the text no longer fits it, and nothing shrinks it.
@@ -133,7 +133,7 @@ fn a_commenter_shows_and_exports_text_whose_fit_is_stale_without_writing() {
     a.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 150, "height": 40}, "text": "Base"})).unwrap();
     a.execute("format.fontName", &json!({"fontFamily": "Inter"})).unwrap();
     a.execute("format.fontSize", &json!({"fontSize": 20})).unwrap();
-    a.execute("format.autofit", &json!({"mode": "shrink"})).unwrap();
+    a.execute("format.autofit", &json!({"kind": "shrink"})).unwrap();
     assert!(!layout(&a).overflow);
     // A replica whose text has grown past its fit (the fit and its receipt are the one-line
     // text's): what a commenter, who may not write the fit, can be given to open.

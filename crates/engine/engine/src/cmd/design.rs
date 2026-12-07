@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Colors",
             ["Design", "Variants"],
             None,
-            "{name?, colors?: {accent1: #RRGGBB, …} (slots dk1, lt1, dk2, lt2, accent1…accent6, hlink, folHlink)} → {name, colors} (the theme's colour scheme after the change; {} only reads it)",
+            "{name?, colors?: {accent1: #RRGGBB, …} (slots dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink)} → {name, colors} (the theme's colour scheme after the change; {} only reads it)",
             has_doc,
             colors
         ),
@@ -116,9 +116,13 @@ fn colors(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(given) = p.get("colors").filter(|v| !v.is_null()) {
         let map = given.as_object().ok_or_else(|| bad("theme.colors", "`colors` is {slot: #RRGGBB}"))?;
         for (k, v) in map {
-            let slot = kition_slide_color::SchemeSlot::parse(k)
-                .filter(|slot| kition_slide_color::SchemeSlot::SCHEME.contains(slot))
-                .ok_or_else(|| bad("theme.colors", format!("no colour slot `{k}`: dk1, lt1, dk2, lt2, accent1 … accent6, hlink, folHlink")))?;
+            let slot =
+                kition_slide_color::SchemeSlot::parse(k).filter(|slot| kition_slide_color::SchemeSlot::SCHEME.contains(slot)).ok_or_else(|| {
+                    bad(
+                        "theme.colors",
+                        format!("no colour slot `{k}`: dark1, light1, dark2, light2, accent1 … accent6, hyperlink, followedHyperlink"),
+                    )
+                })?;
             let rgb = v
                 .as_str()
                 .and_then(kition_slide_color::Rgba::from_hex)

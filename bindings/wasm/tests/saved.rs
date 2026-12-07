@@ -698,7 +698,7 @@ fn slide_insert_inherits_run() {
     assert_eq!(style["size"], 38);
     assert_eq!(style["bold"], true);
     assert_eq!(style["font"], "Inter");
-    assert_eq!(style["color"]["theme"], "tx1");
+    assert_eq!(style["color"]["theme"], "text1");
     Exchange::new()
         .batch(
             &mut doc,

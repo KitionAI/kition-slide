@@ -210,7 +210,7 @@ mod tests {
         let mut s = Session::with_new();
         let _ = s.execute("slide.new", &json!({"layout": "blank"}));
         let r = s.execute("audio.insert", &json!({"name": "tone.wav", "data": base64_encode(&wav())})).expect("insert");
-        assert_eq!(r["durationMs"], 500);
+        assert_eq!(r["duration"], 500);
         assert_eq!(r["playable"], true);
         let id = r["id"].as_u64().expect("id");
         s.ui_requests.clear();

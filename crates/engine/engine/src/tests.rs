@@ -207,7 +207,7 @@ fn autocorrect_recalculates_saved_autofit() {
             .unwrap();
     s.execute("format.fontName", &json!({"fontFamily": "Inter"})).unwrap();
     s.execute("format.fontSize", &json!({"fontSize": 20})).unwrap();
-    s.execute("format.autofit", &json!({"mode": "shrink"})).unwrap();
+    s.execute("format.autofit", &json!({"kind": "shrink"})).unwrap();
     let before = s.doc().unwrap().shape(ShapeId(id as u32)).unwrap().text.as_ref().unwrap().autofit;
     assert!(matches!(before, Some(Autofit::Shrink { font_scale, .. }) if font_scale < 1.0));
     s.execute("text.edit", &json!({"id": id, "end": true})).unwrap();
@@ -941,7 +941,7 @@ fn inherited_autofit_mode_changes_do_not_create_local_shrink() {
             let selection = &mut s.doc_mut().unwrap().selection;
             selection.target = if from_master { Target::Master { master: 0 } } else { Target::Layout { master: 0, layout: layout_index } };
             selection.shapes = vec![parent_id];
-            s.execute("format.autofit", &json!({"mode": command_mode})).unwrap();
+            s.execute("format.autofit", &json!({"kind": command_mode})).unwrap();
             let doc = &s.doc().unwrap().doc;
             let shape = model::find_shape(&doc.slides[0].shapes, slide_id).unwrap();
             let body = shape.text.as_ref().unwrap();
@@ -1311,18 +1311,18 @@ fn contrast_backgrounds_for_all_and_a_dark_theme() {
     s.execute("slide.background", &json!({"color": "#102030", "all": true})).unwrap();
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
     let v = s.execute("slide.inspect", &json!({})).unwrap();
-    assert_eq!(v["background"], "#102030", "{v}");
-    assert_eq!(s.execute("slide.inspect", &json!({"index": 0})).unwrap()["background"], "#102030");
+    assert_eq!(v["background"], json!({"color": {"rgb": "#102030"}}), "{v}");
+    assert_eq!(s.execute("slide.inspect", &json!({"index": 0})).unwrap()["background"], json!({"color": {"rgb": "#102030"}}));
 
-    // Nocturne keeps dark in dk1 and light in lt1 and maps the background to the dark ones, so a
+    // Nocturne keeps dark in dark1 and light in light1 and maps the background to the dark ones, so a
     // medium2-accent1 table draws dark text on its light body tints.
     let mut s = session();
     s.execute("theme.set", &json!({"name": "Nocturne"})).unwrap();
     let c = s.execute("theme.colors", &json!({})).unwrap();
-    assert_eq!((c["colors"]["dk1"].as_str(), c["colors"]["lt1"].as_str()), (Some("#121826"), Some("#FFFFFF")));
+    assert_eq!((c["colors"]["dark1"].as_str(), c["colors"]["light1"].as_str()), (Some("#121826"), Some("#FFFFFF")));
     s.execute("slide.new", &json!({"layout": "titleOnly"})).unwrap();
     let v = s.execute("slide.inspect", &json!({})).unwrap();
-    assert_eq!(v["background"], "#121826", "{v}");
+    assert_eq!(v["background"], json!({"color": {"rgb": "#121826"}}), "{v}");
     let title = v["shapes"][0]["id"].as_u64().unwrap();
     s.execute("text.set", &json!({"id": title, "text": "Running order"})).unwrap();
     assert_eq!(low_contrast(&mut s), Vec::<u64>::new(), "the title is light on the dark slide");
@@ -1472,7 +1472,7 @@ fn vertical_text_runs_down_its_box_and_an_arch_keeps_its_size() {
             .unwrap()["id"]
             .as_u64()
             .unwrap();
-        s.execute("format.autofit", &json!({"ids": [w], "mode": "none"})).unwrap();
+        s.execute("format.autofit", &json!({"ids": [w], "kind": "none"})).unwrap();
         s.execute("shape.setBounds", &json!({"ids": [w], "frame": {"x": 100, "y": 100, "width": 600, "height": 200}})).unwrap();
         s.execute("format.fontSize", &json!({"ids": [w], "fontSize": size})).unwrap();
         s.execute("format.align", &json!({"ids": [w], "align": "center"})).unwrap();

@@ -60,9 +60,11 @@ fn summary_at(ctx: Option<&Ctx>, sh: &Shape, x: kition_slide_geom::Xfrm, depth: 
     let fill = ctx.map(|c| {
         let (f, ph) = resolve::fill(c, sh);
         match f {
-            Some(kition_slide_model::Fill::Solid(color)) => json!(format!("#{}", c.color(&color, ph).hex())),
-            Some(kition_slide_model::Fill::None) | None => json!("none"),
-            Some(other) => json!(kition_slide_model::style::fill_kind(&other)),
+            // As `drawing.describe` reads a fill and `drawing.insert` takes it: a solid fill's colour
+            // as drawn (a theme colour resolved), no fill, or the kind of another fill.
+            Some(kition_slide_model::Fill::Solid(color)) => json!({"color": {"rgb": format!("#{}", c.color(&color, ph).hex())}}),
+            Some(kition_slide_model::Fill::None) | None => json!({"none": true}),
+            Some(other) => json!({"kind": kition_slide_model::style::fill_kind(&other)}),
         }
     });
     let mut v = json!({
@@ -79,7 +81,7 @@ fn summary_at(ctx: Option<&Ctx>, sh: &Shape, x: kition_slide_geom::Xfrm, depth: 
         if let Some(n) = sh.geom.preset_name()
             && matches!(sh.kind, ShapeKind::Shape | ShapeKind::Connector { .. })
         {
-            o.insert("preset".into(), json!(n));
+            o.insert("geometry".into(), json!({"preset": n}));
         }
         if let Some(t) = &sh.text
             && !t.is_empty()
@@ -190,8 +192,10 @@ fn slide(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     let bg = ctx.as_ref().map(|c| match resolve::background(c, Some(sl)) {
-        (kition_slide_model::Fill::Solid(color), ph) => json!(format!("#{}", c.color(&color, ph).hex())),
-        (f, _) => json!(kition_slide_model::style::fill_kind(&f)),
+        // As a shape's `fill` reads.
+        (kition_slide_model::Fill::Solid(color), ph) => json!({"color": {"rgb": format!("#{}", c.color(&color, ph).hex())}}),
+        (kition_slide_model::Fill::None, _) => json!({"none": true}),
+        (f, _) => json!({"kind": kition_slide_model::style::fill_kind(&f)}),
     });
     Ok(json!({
         "index": i,

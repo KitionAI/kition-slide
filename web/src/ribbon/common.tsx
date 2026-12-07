@@ -6,12 +6,12 @@ import { useSlides } from '../slides'
 import { releaseField } from '../focus'
 
 /** The theme's colors, in the order color menus show them (they follow theme changes); the standard colors are Tessera's. */
-const THEME_COLORS = ['tx1', 'bg1', 'tx2', 'bg2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6']
+const THEME_COLORS = ['text1', 'background1', 'text2', 'background2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6']
 
-/** The theme's scheme slot each theme color name shows (`tx1` is the scheme's `dk1`, and so on). */
-const SCHEME_SLOT: Record<string, string> = { tx1: 'dk1', bg1: 'lt1', tx2: 'dk2', bg2: 'lt2' }
+/** The theme's scheme slot each theme color name shows (`text1` is the scheme's `dark1`, and so on). */
+const SCHEME_SLOT: Record<string, string> = { text1: 'dark1', background1: 'light1', text2: 'dark2', background2: 'light2' }
 
-/** The current theme's colors by name (`tx1`, `accent1`…) as `#RRGGBB`, read again after every change. */
+/** The current theme's colors by name (`text1`, `accent1`…) as `#RRGGBB`, read again after every change. */
 export function useThemeColors() {
   const { query, session } = useSlides()
   const [colors, setColors] = useState<Record<string, string>>({})

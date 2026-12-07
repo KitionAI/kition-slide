@@ -169,7 +169,7 @@ mod tests {
         // Legacy side legends use a common key/text column. Authored height only
         // shifts the packed block; authored width does not reposition those columns.
         for (width, height) in dimensions {
-            let result = layout(Some(ManualLayout { width: width, height: height, ..positioned.clone() }));
+            let result = layout(Some(ManualLayout { width, height, ..positioned.clone() }));
             let height = height.map(|v| v * 160.0).unwrap_or(legacy.rect.height());
             let shift_y = (height - legacy.rect.height()) / 2.0;
             same(result.rect.x1, legacy.rect.x0 + width.map(|v| v * 240.0).unwrap_or(legacy.rect.width()));

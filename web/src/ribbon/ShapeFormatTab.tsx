@@ -241,7 +241,7 @@ export function ShapeFormatTab() {
           <RibbonRow>
             <DrawingWarpMenu testId="slide-drawing" disabled={!editor.enabled('format.transform')} onPick={(preset) => void editor.run('format.transform', { preset: preset ?? 'none' })} />
             <RibbonMenu icon={ScalingIcon} label={t('autofit')} size="icon" disabled={!enabled('format.autofit')} testId="slides-autofit">
-              {['none', 'shrink', 'resize'].map((mode) => <MenuItem key={mode} label={t(`autofit.${mode}`)} onSelect={() => void run('format.autofit', { mode })} />)}
+              {['none', 'shrink', 'resize'].map((kind) => <MenuItem key={kind} label={t(`autofit.${kind}`)} onSelect={() => void run('format.autofit', { kind })} />)}
             </RibbonMenu>
             <RibbonMenu icon={TextWrapIcon} label={t('wrapText')} size="icon" disabled={!enabled('format.wrap')} testId="slides-wrap">
               <MenuItem label={t('wrap.on')} onSelect={() => void run('format.wrap', { on: true })} />

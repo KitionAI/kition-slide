@@ -375,9 +375,9 @@ fn local_id(value: &Value) -> Option<ShapeId> {
 }
 
 fn autofit_param(command: &str, params: &Value) -> Option<Autofit> {
-    (command == "format.autofit").then(|| match params.get("mode").and_then(Value::as_str).unwrap_or("none") {
+    (command == "format.autofit").then(|| match params.get("kind").and_then(Value::as_str).unwrap_or("none") {
         "shrink" => Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 },
-        "resize" | "shape" => Autofit::Resize,
+        "resize" => Autofit::Resize,
         _ => Autofit::None,
     })
 }

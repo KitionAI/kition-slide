@@ -1861,7 +1861,7 @@ pub const ROWS: &[Rest] = &[
             ("$S2", "layout", "-"),
         ],
     ),
-    r("format.autofit", r#"{"mode": "none"}"#, "part,selection", &[("$Rect", "text.props", "-")]),
+    r("format.autofit", r#"{"kind": "none"}"#, "part,selection", &[("$Rect", "text.props", "-")]),
     r(
         "format.autofit",
         r#"{"mode": "resize", "ids": ["$Title"]}"#,

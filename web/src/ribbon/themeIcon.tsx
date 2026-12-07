@@ -3,7 +3,7 @@ import type { IconComponent } from '@kition/tessera/icons/react'
 /**
  * A theme's thumbnail as an icon: a slide in the theme's light background with a title bar in its
  * dark text colour and four accent swatches, so the theme gallery shows the themes rather than one
- * palette icon each. `colors` is the scheme in OOXML order: dk1, lt1, dk2, lt2, accent1–6, …
+ * palette icon each. `colors` is the scheme in OOXML order: dark1, light1, dark2, light2, accent1–6, …
  */
 const cache = new Map<string, IconComponent>()
 

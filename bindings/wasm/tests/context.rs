@@ -20,7 +20,10 @@ fn deck() -> (SlideDocument, u64, u64) {
         }
         for (x, text) in [(100, "A"), (300, "B")] {
             rects.push(
-                doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": x, "y": 100, "width": 120, "height": 80}, "text": text })).unwrap()["id"].as_u64().unwrap(),
+                doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": x, "y": 100, "width": 120, "height": 80}, "text": text }))
+                    .unwrap()["id"]
+                    .as_u64()
+                    .unwrap(),
             );
         }
     }
@@ -147,7 +150,10 @@ fn commands_given_their_targets_leave_the_current_slide_and_the_selection_as_the
     unchanged(&mut doc, "file.render {target}");
     // Inserting on a slide, as a host runs a step with `at.part`: set the context, run, put back.
     doc.set_context(&context(json!({ "part": { "slide": 2 } }))).unwrap();
-    let inserted = doc.execute_as("textBox.insert", json!({ "frame": {"x": 500, "y": 300, "width": 200, "height": 60}, "text": "New" }), &agent).unwrap()["id"].as_u64().unwrap();
+    let inserted =
+        doc.execute_as("textBox.insert", json!({ "frame": {"x": 500, "y": 300, "width": 200, "height": 60}, "text": "New" }), &agent).unwrap()["id"]
+            .as_u64()
+            .unwrap();
     doc.restore_editor_state(&saved).unwrap();
     unchanged(&mut doc, "textBox.insert at slide 2");
     assert!(shape_ids(&mut doc, 1).contains(&inserted), "the text box is on slide 2");
@@ -165,7 +171,7 @@ fn on_and_a_part_select_exactly_those_shapes_for_a_command_that_reads_the_select
     // `shape.fill` without ids fills the selection.
     doc.execute_as("shape.fill", json!({ "color": "#00A000" }), &Origin::agent("agent")).unwrap();
     doc.restore_editor_state(&saved).unwrap();
-    assert_eq!(fill_of(&mut doc, 1, a), "#00A000", "slide 2's shape {a} is filled");
+    assert_eq!(fill_of(&mut doc, 1, a), json!({"color": {"rgb": "#00A000"}}), "slide 2's shape {a} is filled");
     assert_eq!((fill_of(&mut doc, 0, a), fill_of(&mut doc, 1, b)), before, "slide 1's shape {a} and slide 2's {b} are not");
     assert_eq!(doc.editor_state(), saved);
 }
@@ -181,12 +187,12 @@ fn the_same_id_on_two_slides_is_reached_on_the_slide_each_step_names() {
         doc.execute_as("shape.fill", json!({ "color": color }), &agent).unwrap();
     }
     doc.restore_editor_state(&saved).unwrap();
-    assert_eq!(fill_of(&mut doc, 0, a), "#FF0000");
-    assert_eq!(fill_of(&mut doc, 1, a), "#0000FF");
+    assert_eq!(fill_of(&mut doc, 0, a), json!({"color": {"rgb": "#FF0000"}}));
+    assert_eq!(fill_of(&mut doc, 1, a), json!({"color": {"rgb": "#0000FF"}}));
     // The same with ids and onSlide, without any context.
     doc.execute_as("shape.fill", json!({ "ids": [a], "onSlide": 1, "color": "#00FF00" }), &agent).unwrap();
     doc.execute_as("shape.fill", json!({ "ids": [a], "onSlide": 2, "color": "#FFFF00" }), &agent).unwrap();
-    assert_eq!((fill_of(&mut doc, 0, a), fill_of(&mut doc, 1, a)), (json!("#00FF00"), json!("#FFFF00")));
+    assert_eq!((fill_of(&mut doc, 0, a), fill_of(&mut doc, 1, a)), (json!({"color": {"rgb": "#00FF00"}}), json!({"color": {"rgb": "#FFFF00"}})));
     assert_eq!(doc.editor_state(), saved);
 }
 

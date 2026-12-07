@@ -29,7 +29,7 @@ export function TableTab({ design = false }: { design?: boolean }) {
   const { run, query, session, enabled, t } = useSlides()
   const [table, setTable] = useState<TableState | null>(null)
   // The pen the Borders menu draws with, as in a table's Draw Borders group.
-  const [pen, setPen] = useState({ color: 'tx1', width: 1 })
+  const [pen, setPen] = useState({ color: 'text1', width: 1 })
   useEffect(() => {
     let stale = false
     void query<TableState>('table.state').then((state) => { if (!stale) setTable(state ?? null) })

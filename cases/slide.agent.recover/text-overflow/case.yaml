@@ -25,10 +25,10 @@ expected:
   - actual: out:after
     compare: kdm-json
     against: out:before
-    ignore: [edit, summary, dirty, canUndo, canRedo, revision, "part.shapes.*.box", part.design]
+    ignore: [edit, summary, dirty, canUndo, canRedo, revision, "part.shapes.*.frame", part.design]
     collateral: true
 solution:
   - tool: slide_run
-    args: { path: overflow.kslide, steps: [{ command: format.autofit, params: { ids: [262], mode: shrink, onSlide: 1 } }] }
+    args: { path: overflow.kslide, steps: [{ command: format.autofit, params: { ids: [262], kind: shrink, onSlide: 1 } }] }
 since: "2026-11-17"
 timeout_s: 600
