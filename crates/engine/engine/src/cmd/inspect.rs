@@ -132,20 +132,31 @@ fn add_refs(st: &crate::DocState, v: &mut Value) {
     }
 }
 
-/// A length or angle as read: to a millionth, which takes away the noise of arithmetic and keeps
-/// every value written with up to six decimals as it was written (40.125 reads 40.125).
-fn round(v: f64) -> f64 {
-    (v * 1e6).round() / 1e6
+/// A stored value as read: the shortest decimal (up to six places) that the file's grid
+/// (`stored`: lengths in EMU, angles in 60,000ths of a degree) stores as this same value, so a value
+/// written reads back as written (40.125 is stored as 509,588 EMU and reads 40.125, not 40.125039)
+/// and the value read, written back, stores the same value.
+fn shortest(v: f64, stored: fn(f64) -> f64) -> f64 {
+    let held = stored(v);
+    (0..=6)
+        .map(|places| {
+            let scale = 10f64.powi(places);
+            (v * scale).round() / scale
+        })
+        .find(|d| stored(*d) == held)
+        .unwrap_or(v)
 }
 
 /// A frame as the agent reads and writes it (`drawing.insert`'s and `shape.insert`'s `frame`):
-/// `{x, y, width, height}` in points, to a millionth of a point, with `rotation` (degrees
-/// clockwise), `flipH` and `flipV` when they are set.
+/// `{x, y, width, height}` in points, with `rotation` (degrees clockwise), `flipH` and `flipV`
+/// when they are set; each the shortest decimal the file stores as the shape's value.
 pub(crate) fn frame_json(x: &kition_slide_geom::Xfrm) -> Value {
-    let mut v = json!({"x": round(x.x), "y": round(x.y), "width": round(x.width), "height": round(x.height)});
+    use kition_slide_geom::stored::{angle, extent, length};
+    let mut v =
+        json!({"x": shortest(x.x, length), "y": shortest(x.y, length), "width": shortest(x.width, extent), "height": shortest(x.height, extent)});
     if let Some(o) = v.as_object_mut() {
         if x.rotation != 0.0 {
-            o.insert("rotation".into(), json!(round(x.rotation)));
+            o.insert("rotation".into(), json!(shortest(x.rotation, angle)));
         }
         if x.flip_h {
             o.insert("flipH".into(), json!(true));
