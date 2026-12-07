@@ -33,7 +33,7 @@ pub(super) fn divider_at(st: &crate::DocState, id: ShapeId, p: Point, tol: f64) 
         })
     };
     let mut edge = 0.0;
-    for (i, w) in table.columns.iter().enumerate().take(table.n_cols().saturating_sub(1)) {
+    for (i, w) in table.cols.iter().enumerate().take(table.n_cols().saturating_sub(1)) {
         edge += w;
         if (local.x - edge).abs() <= tol && drawn(true, edge) {
             return Some((true, i + 1));
@@ -64,7 +64,7 @@ impl Session {
         {
             let st = self.doc()?;
             let Some(ShapeKind::Table(table)) = st.shape(id).map(|sh| &sh.kind) else { return Ok(false) };
-            let (cols, rows) = (table.columns.clone(), table_rows(st, table));
+            let (cols, rows) = (table.cols.clone(), table_rows(st, table));
             self.select(|_, sel| {
                 sel.shapes = vec![id];
                 sel.text = None;
