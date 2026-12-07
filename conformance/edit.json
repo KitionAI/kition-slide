@@ -3,13 +3,13 @@
     {
       "command": "shape.insert",
       "params": {
-        "preset": "ellipse",
-        "rect": [
-          360,
-          200,
-          120,
-          120
-        ]
+        "frame": {
+          "height": 120,
+          "width": 120,
+          "x": 360,
+          "y": 200
+        },
+        "preset": "ellipse"
       }
     }
   ]
