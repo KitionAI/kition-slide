@@ -685,7 +685,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
             r#"{"type":"string","description":"a text warp preset: textArchUp, textArchDown, textCircle, textWave1, textInflate, textDeflate, …"}"#
         }
         ("format.bullets", "char") => r#"{"type":"string","description":"the bullet character: •, ○, ■, □, ◆, ➢, ✓, –"}"#,
-        ("format.bullets", "size") => r#"{"type":"number","description":"bullet size in % of the text"}"#,
+        ("format.bullets", "bulletSize") => {
+            r#"{"type":"number","unit":"ratio","minimum":0.25,"maximum":4,"description":"the bullet's size as a fraction of the text's font size"}"#
+        }
         ("format.lineSpacing" | "format.paragraph", "lineSpacing") => {
             r#"{"oneOf":[{"type":"number","description":"lines: 1 single, 1.5, 2, …"},{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["lines","points"],"required":true},"value":{"type":"number","required":true}}}],"description":"line spacing: a number of lines, or {kind: lines|points, value} as format.state reads it"}"#
         }

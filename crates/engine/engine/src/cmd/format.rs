@@ -110,7 +110,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Bullets",
             ["Home", "Paragraph"],
             None,
-            "{on?: bool, char?: •|○|■|□|◆|➢|✓|–, color?, size?: % of text}",
+            "{on?: bool, char?: •|○|■|□|◆|➢|✓|–, bulletColor?, bulletSize?: 0.25..4 (a fraction of the text's font size)}",
             has_text_or_shapes,
             bullets
         ),
@@ -490,8 +490,18 @@ fn bullets(s: &mut Session, p: &Value) -> Result<Value> {
     let cur = matches!(current_para(s).bullet, Some(Bullet::Char { .. }));
     let on = on_param(p, Some(cur));
     let ch = str_param(p, "char").unwrap_or("•").to_string();
-    let col = color_param(p, "color");
-    let size = f64_param(p, "size").map(|v| v / 100.0);
+    let col = match p.get("bulletColor").filter(|v| !v.is_null()) {
+        None => None,
+        Some(c) => {
+            Some(color_value(c).ok_or_else(|| bad("format.bullets", format!("`bulletColor` is {c}: \"#RRGGBB\", a theme slot or a colour object")))?)
+        }
+    };
+    let size = match p.get("bulletSize").filter(|v| !v.is_null()) {
+        None => None,
+        Some(v) => Some(v.as_f64().filter(|f| (0.25..=4.0).contains(f)).ok_or_else(|| {
+            bad("format.bullets", format!("`bulletSize` is {v}: a fraction of the text's font size from 0.25 to 4 (1 is the text's size)"))
+        })?),
+    };
     let explicit_char = p.get("char").is_some();
     format_para(s, &move |para| {
         if on {
