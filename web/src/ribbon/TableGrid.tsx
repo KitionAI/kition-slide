@@ -31,7 +31,7 @@ export function TableMenu() {
         labelTestId="slides-table-size"
         labelClassName="slides-menu-heading"
         label={(rows, cols) => (rows ? t('tableGrid.size', { rows, cols }) : t('table'))}
-        onPick={(rows, cols) => void run('table.insert', { rows, cols })}
+        onPick={(rows, cols) => void run('table.insert', { rows, columns: cols })}
       />
       <MenuItem icon={Table} label={t('tableGrid.insert')} onSelect={() => view.setTableDialog(true)} testId="slides-table-dialog-open" />
     </RibbonMenu>
@@ -55,7 +55,7 @@ export function TableDialog({ onClose }: { onClose: () => void }) {
   const apply = () => {
     const [r, c] = [count(rows), count(cols)]
     if (r === null || c === null) return
-    void run('table.insert', { rows: r, cols: c })
+    void run('table.insert', { rows: r, columns: c })
     close()
   }
   const field = (label: string, value: string, set: (text: string) => void, testId: string) => (

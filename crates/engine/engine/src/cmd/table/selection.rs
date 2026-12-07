@@ -99,7 +99,7 @@ pub(super) fn state(s: &mut Session, p: &Value) -> Result<Value> {
     let range = selected_range(st, id).unwrap_or(((0, 0), (0, 0)));
     let owner = table.cell_owner(range.0.0, range.0.1).unwrap_or(range.0);
     let cell = table.cell(owner.0, owner.1);
-    Ok(json!({"id": id, "rows": table.n_rows(), "cols": table.n_cols(), "from": range.0, "to": range.1,
+    Ok(json!({"id": id, "rows": table.n_rows(), "columns": table.n_cols(), "from": range.0, "to": range.1,
         "style": table.style, "styles": kition_slide_model::table::table_styles(),
         "rowHeight": table.rows.get(owner.0).map(|r| r.height), "columnWidth": table.cols.get(owner.1),
         "canMerge": range.0 != range.1, "canSplit": cell.is_some_and(|c| c.row_span > 1 || c.grid_span > 1),
@@ -124,20 +124,20 @@ pub(super) fn cell_format(s: &mut Session, p: &Value) -> Result<Value> {
         None => None,
     };
     let margins = p
-        .get("margins")
+        .get("insets")
         .map(|value| -> Result<[f64; 4]> {
-            // The margins as a cell stores them: `{left, right, top, bottom}` in points.
+            // The text's distance from the cell's edges as a cell stores it: `{left, right, top, bottom}` in points.
             let sides = value
                 .as_object()
                 .filter(|o| o.keys().all(|k| matches!(k.as_str(), "left" | "right" | "top" | "bottom")))
-                .ok_or_else(|| bad("table.cellFormat", "`margins` is {left, right, top, bottom} in points"))?;
+                .ok_or_else(|| bad("table.cellFormat", "`insets` is {left, right, top, bottom} in points, for example {\"left\": 7.2, \"right\": 7.2, \"top\": 3.6, \"bottom\": 3.6}"))?;
             let mut result = [7.2, 7.2, 3.6, 3.6];
             for (out, side) in result.iter_mut().zip(["left", "right", "top", "bottom"]) {
                 if let Some(value) = sides.get(side) {
                     *out = value
                         .as_f64()
                         .filter(|n| n.is_finite() && (0.0..=1000.0).contains(n))
-                        .ok_or_else(|| bad("table.cellFormat", format!("`margins.{side}` is {value}: points, 0 to 1000")))?;
+                        .ok_or_else(|| bad("table.cellFormat", format!("`insets.{side}` is {value}: points, 0 to 1000")))?;
                 }
             }
             Ok(result)

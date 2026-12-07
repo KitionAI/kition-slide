@@ -21,7 +21,7 @@ fn new_session() -> Session {
     s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 100, "y": 100, "width": 100, "height": 80}, "text": "A"})).unwrap();
     s.execute("shape.insert", &json!({"preset": "ellipse", "frame": {"x": 300, "y": 100, "width": 100, "height": 80}, "text": "B"})).unwrap();
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    s.execute("table.insert", &json!({"rows": 2, "cols": 2, "frame": {"x": 100.0, "y": 100.0, "width": 300.0, "height": 80.0}})).unwrap();
+    s.execute("table.insert", &json!({"rows": 2, "columns": 2, "frame": {"x": 100.0, "y": 100.0, "width": 300.0, "height": 80.0}})).unwrap();
     s.execute("slide.go", &json!({"index": 1})).unwrap();
     s
 }
@@ -794,7 +794,7 @@ fn random_command(s: &mut Session, rng: &mut Rng, picture: &str) -> String {
             let table = s.active().unwrap().shapes().iter().find(|x| matches!(x.kind, ShapeKind::Table(_))).map(|x| x.id.0);
             match table {
                 Some(id) => ("table.insertRowBelow", json!({"id": id, "row": 0})),
-                None => ("table.insert", json!({"rows": 2, "cols": 2, "frame": {"x": 50.0, "y": 300.0, "width": 200.0, "height": 60.0}})),
+                None => ("table.insert", json!({"rows": 2, "columns": 2, "frame": {"x": 50.0, "y": 300.0, "width": 200.0, "height": 60.0}})),
             }
         }
         4 => ("slide.move", json!({"from": rng.below(slides), "to": rng.below(slides)})),

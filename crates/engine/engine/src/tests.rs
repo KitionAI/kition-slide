@@ -722,7 +722,7 @@ fn double_click_in_table_uses_grown_row_heights() {
     let mut s = session();
     let data = json!([["a", "b"], ["c", "d"], ["e", "f"]]);
     let id = s
-        .execute("table.insert", &json!({"rows": 3, "cols": 2, "frame": {"x": 100.0, "y": 100.0, "width": 400.0, "height": 120.0}, "data": data}))
+        .execute("table.insert", &json!({"rows": 3, "columns": 2, "frame": {"x": 100.0, "y": 100.0, "width": 400.0, "height": 120.0}, "data": data}))
         .unwrap()["id"]
         .clone();
     for row in 0..3 {
@@ -739,7 +739,7 @@ fn grown_table_frame_covers_its_drawn_rows() {
     let mut s = session();
     let data = json!([["a", "b"], ["c", "d"], ["e", "f"]]);
     let id = s
-        .execute("table.insert", &json!({"rows": 3, "cols": 2, "frame": {"x": 100.0, "y": 100.0, "width": 400.0, "height": 120.0}, "data": data}))
+        .execute("table.insert", &json!({"rows": 3, "columns": 2, "frame": {"x": 100.0, "y": 100.0, "width": 400.0, "height": 120.0}, "data": data}))
         .unwrap()["id"]
         .clone();
     for row in 0..3 {
@@ -969,7 +969,7 @@ fn table_cell_text(s: &Session, id: &serde_json::Value, r: usize, c: usize) -> S
 fn arrow_keys_leave_a_cell_only_at_its_edge() {
     let mut s = session();
     let data = json!([["ab", "cd"], ["ef", "gh"]]);
-    let id = s.execute("table.insert", &json!({"rows": 2, "cols": 2, "data": data})).unwrap()["id"].clone();
+    let id = s.execute("table.insert", &json!({"rows": 2, "columns": 2, "data": data})).unwrap()["id"].clone();
     s.execute("text.edit", &json!({"id": id, "cell": [0, 0], "at": [0, 1]})).unwrap();
     let cell = |s: &Session| s.doc().unwrap().selection.text.as_ref().and_then(|t| t.cell);
     let caret = |s: &Session| s.doc().unwrap().selection.text.as_ref().map(|t| t.caret);
@@ -996,7 +996,7 @@ fn arrow_keys_leave_a_cell_only_at_its_edge() {
 fn delete_with_cells_selected_clears_them_instead_of_the_table() {
     let mut s = session();
     let data = json!([["a", "b"], ["c", "d"]]);
-    let id = s.execute("table.insert", &json!({"rows": 2, "cols": 2, "data": data})).unwrap()["id"].clone();
+    let id = s.execute("table.insert", &json!({"rows": 2, "columns": 2, "data": data})).unwrap()["id"].clone();
     s.execute("table.selectCells", &json!({"id": id, "from": [0, 0], "to": [0, 1]})).unwrap();
     s.key("Delete", Mods::default()).unwrap();
     assert_eq!(table_cell_text(&s, &id, 0, 0), "");
@@ -1020,7 +1020,7 @@ fn delete_with_cells_selected_clears_them_instead_of_the_table() {
 #[test]
 fn borders_apply_to_edges_of_the_selection_and_round_trip_through_pptx() {
     let mut s = session();
-    let id = s.execute("table.insert", &json!({"rows": 3, "cols": 3})).unwrap()["id"].clone();
+    let id = s.execute("table.insert", &json!({"rows": 3, "columns": 3})).unwrap()["id"].clone();
     s.execute("table.selectCells", &json!({"id": id, "from": [1, 1], "to": [1, 1]})).unwrap();
     s.execute("table.border", &json!({"edges": "outside", "color": "#FF0000", "width": 3.0})).unwrap();
     s.execute("table.border", &json!({"id": id, "edges": "diagonalDown", "from": [0, 0]})).unwrap();
@@ -1344,7 +1344,7 @@ fn contrast_backgrounds_for_all_and_a_dark_theme() {
     s.execute("text.set", &json!({"id": title, "text": "Running order"})).unwrap();
     assert_eq!(low_contrast(&mut s), Vec::<u64>::new(), "the title is light on the dark slide");
     let t = s
-        .execute("table.insert", &json!({"rows": 3, "cols": 2, "frame": {"x": 60, "y": 150, "width": 840, "height": 180}, "data": [["Time", "Session"], ["MMMMMMMM", "MMMMMMMM"], ["MMMMMMMM", "MMMMMMMM"]]}))
+        .execute("table.insert", &json!({"rows": 3, "columns": 2, "frame": {"x": 60, "y": 150, "width": 840, "height": 180}, "data": [["Time", "Session"], ["MMMMMMMM", "MMMMMMMM"], ["MMMMMMMM", "MMMMMMMM"]]}))
         .unwrap()["id"]
         .as_u64()
         .unwrap();
@@ -2399,7 +2399,7 @@ fn context_slide() -> (Session, u64, u64, u64) {
         s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 400, "y": 100, "width": 200, "height": 100}, "text": "B"})).unwrap()["id"]
             .as_u64()
             .unwrap();
-    let t = s.execute("table.insert", &json!({"rows": 2, "cols": 2, "frame": {"x": 100, "y": 300, "width": 200, "height": 80}})).unwrap()["id"]
+    let t = s.execute("table.insert", &json!({"rows": 2, "columns": 2, "frame": {"x": 100, "y": 300, "width": 200, "height": 80}})).unwrap()["id"]
         .as_u64()
         .unwrap();
     s.execute("edit.deselectAll", &json!({})).unwrap();
@@ -3484,7 +3484,7 @@ fn create_commands_answer_the_new_objects_id() {
     let made = [
         s.execute("shape.insert", &json!({"preset": "rect", "frame": frame})).unwrap(),
         s.execute("textBox.insert", &json!({"frame": frame, "text": "A"})).unwrap(),
-        s.execute("table.insert", &json!({"rows": 2, "cols": 2, "frame": frame})).unwrap(),
+        s.execute("table.insert", &json!({"rows": 2, "columns": 2, "frame": frame})).unwrap(),
         s.execute("chart.insert", &json!({"frame": frame})).unwrap(),
     ];
     for answer in &made {

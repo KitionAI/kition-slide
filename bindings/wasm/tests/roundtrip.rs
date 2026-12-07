@@ -229,7 +229,7 @@ fn shapes_survive_save_and_reopen() {
 #[test]
 fn tables_survive_save_and_reopen() {
     let mut doc = new_deck();
-    let table = id_of(&exec(&mut doc, "table.insert", json!({ "rows": 2, "cols": 2, "frame": {"x": 100, "y": 100, "width": 500, "height": 120} })));
+    let table = id_of(&exec(&mut doc, "table.insert", json!({ "rows": 2, "columns": 2, "frame": {"x": 100, "y": 100, "width": 500, "height": 120} })));
     for (row, col, text) in [(0, 0, "Item"), (0, 1, "Price"), (1, 0, "Tea"), (1, 1, "3.50")] {
         exec(&mut doc, "text.set", json!({ "id": table, "cell": [row, col], "text": text }));
     }

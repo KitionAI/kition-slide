@@ -107,7 +107,7 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
     run(
         s,
         "table.insert",
-        json!({"rows": 5, "cols": 3, "frame": {"x": 100, "y": 150, "width": 760, "height": 260}, "data": [["Setting", "Faint aurora", "Bright, active aurora"], ["Aperture", "f/1.4 – f/2.8", "f/2.8"], ["Shutter", "8 – 15 s", "1 – 4 s"], ["ISO", "1600 – 3200", "800 – 1600"], ["Focus", "Manual, on a bright star", "Manual, on a bright star"]]}),
+        json!({"rows": 5, "columns": 3, "frame": {"x": 100, "y": 150, "width": 760, "height": 260}, "data": [["Setting", "Faint aurora", "Bright, active aurora"], ["Aperture", "f/1.4 – f/2.8", "f/2.8"], ["Shutter", "8 – 15 s", "1 – 4 s"], ["ISO", "1600 – 3200", "800 – 1600"], ["Focus", "Manual, on a bright star", "Manual, on a bright star"]]}),
     )?;
     run(s, "transition.set", json!({"kind": "cover", "option": "left"}))?;
 

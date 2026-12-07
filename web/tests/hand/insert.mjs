@@ -232,7 +232,7 @@ const list = [
     await grid.locator('[data-cell="3x4"]').click()
     assert(await e.until(async () => (await added(e, before)).length === 1), 'a table')
     let table = (await added(e, before))[0]
-    assert.deepEqual([table.table?.rows, table.table?.cols], [3, 4], 'three rows, four columns')
+    assert.deepEqual([table.table?.rows, table.table?.columns], [3, 4], 'three rows, four columns')
     await e.click(930, 20)
     before = await shapesOn(e)
     await e.kit.getByTestId('ribbon-tab-insert').click()
@@ -243,7 +243,7 @@ const list = [
     await e.kit.getByTestId('slides-table-dialog-apply').click()
     assert(await e.until(async () => (await added(e, before)).length === 1), 'a table from the dialog')
     table = (await added(e, before))[0]
-    assert.deepEqual([table.table?.rows, table.table?.cols], [2, 6], 'two rows, six columns')
+    assert.deepEqual([table.table?.rows, table.table?.columns], [2, 6], 'two rows, six columns')
   }],
 ]
 

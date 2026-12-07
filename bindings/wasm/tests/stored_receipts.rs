@@ -188,7 +188,7 @@ fn layout_names_and_numeric_limits_describe_the_resolver() {
         assert_eq!(schema[field]["maximum"].as_f64(), Some(maximum));
     }
     let schema = doc.model_schema();
-    for (ty, field) in [("Col", "width"), ("Row", "height")] {
+    for (ty, field) in [("Column", "width"), ("Row", "height")] {
         let def = schema.field(ty, field).unwrap();
         assert_eq!(def.minimum.as_ref().and_then(serde_json::Number::as_f64), Some(0.0));
         assert_eq!(def.maximum.as_ref().and_then(serde_json::Number::as_f64), Some(kition_slide_geom::stored::extent(f64::MAX)));
@@ -273,7 +273,7 @@ fn the_paths_a_receipt_names_are_written_by_set() {
     let frame = json!({"x": 40, "y": 40, "width": 300, "height": 120});
     let shape = doc.execute("shape.insert", json!({"preset": "rect", "frame": frame, "text": "Hello"})).unwrap()["id"].clone();
     let table =
-        doc.execute("table.insert", json!({"rows": 2, "cols": 2, "frame": {"x": 40, "y": 240, "width": 400, "height": 120}})).unwrap()["id"].clone();
+        doc.execute("table.insert", json!({"rows": 2, "columns": 2, "frame": {"x": 40, "y": 240, "width": 400, "height": 120}})).unwrap()["id"].clone();
     let steps = [
         ("shape.fill", json!({"ids": [shape], "color": "accent2"})),
         ("text.set", json!({"id": shape, "text": "Results"})),

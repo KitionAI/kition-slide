@@ -324,7 +324,7 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | --- | --- | --- | --- |
 | `parts` | map | entries are the members of [`office.Chart`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechart) | The chart, one entry per member of the shared chart. |
 
-### `Col`
+### `Column`
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
@@ -662,15 +662,15 @@ tool id `slide:` + `slideId`.
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
 | `cells` | map | entries `*` | owns |
-| `cols` | list | `Col` |  |
-| `props` | json | members `style`, `firstRow`, `firstCol`, `lastRow`, `lastCol`, `bandRow`, `bandCol` | optional |
+| `columns` | list | `Column` |  |
+| `props` | json | members `style`, `firstRow`, `firstColumn`, `lastRow`, `lastColumn`, `bandedRows`, `bandedColumns` | optional |
 | `rows` | list | `Row` |  |
 
 `Table.cells` entries:
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `*` | object: `text`, `fill`, `borders`, `diagonalDown`, `diagonalUp`, `margins`, `verticalAlign`, `gridSpan` and 4 more |  | required | A cell, keyed `<row object id>:<column object id>`. |
+| `*` | object: `text`, `fill`, `borders`, `diagonalDown`, `diagonalUp`, `insets`, `verticalAlign`, `gridSpan` and 4 more |  | required | A cell, keyed `<row object id>:<column object id>`. |
 
 `Table.cells.*` members:
 
@@ -681,7 +681,7 @@ tool id `slide:` + `slideId`.
 | `borders` | object: `left`, `right`, `top`, `bottom` |  |  | The borders set; one left out: the table style's. |
 | `diagonalDown` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | A line from the top left corner to the bottom right. |
 | `diagonalUp` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | A line from the bottom left corner to the top right. |
-| `margins` | object: `left`, `right`, `top`, `bottom` |  |  | The margins inside the cell; left out: 7.2 left and right, 3.6 top and bottom. |
+| `insets` | object: `left`, `right`, `top`, `bottom` |  |  | The text's distance from the cell's edges; left out: 7.2 left and right, 3.6 top and bottom. |
 | `verticalAlign` | one of `top`, `center`, `bottom`, `justified`, `distributed` |  |  |  |
 | `gridSpan` | integer |  | required | The columns the cell spans. |
 | `rowSpan` | integer |  | required | The rows the cell spans. |
@@ -695,11 +695,11 @@ tool id `slide:` + `slideId`.
 | --- | --- | --- | --- | --- |
 | `style` | string |  | required | The table style: a built-in style name or a .pptx style id. |
 | `firstRow` | boolean |  | required |  |
-| `firstCol` | boolean |  | required |  |
+| `firstColumn` | boolean |  | required |  |
 | `lastRow` | boolean |  | required |  |
-| `lastCol` | boolean |  | required |  |
-| `bandRow` | boolean |  | required |  |
-| `bandCol` | boolean |  | required |  |
+| `lastColumn` | boolean |  | required |  |
+| `bandedRows` | boolean |  | required |  |
+| `bandedColumns` | boolean |  | required |  |
 
 ### `TextBody`
 
@@ -901,7 +901,7 @@ A shape of a notes or handout master, written whole: its frame, kind and text be
 | `autofitSaved` | boolean |  |  | The shrink result in its text body is a saved layout result. |
 | `autofitInput` | string |  |  | A digest of the layout inputs its shrink result was computed from. |
 | `children` | array of [`WholeShape`](#wholeshape) |  |  | A group's shapes, each in this same form. |
-| `table` | object: `cols`, `colIds`, `rows`, `style`, `firstRow`, `firstCol`, `lastRow`, `lastCol` and 2 more |  |  | A table. |
+| `table` | object: `columns`, `columnIds`, `rows`, `style`, `firstRow`, `firstColumn`, `lastRow`, `lastColumn` and 2 more |  |  | A table. |
 | `chart` | [`office.Chart`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechart) |  |  |  |
 | `strokes` | array of [`office.InkStroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeinkstroke) |  |  | An ink layer's strokes. |
 
@@ -915,16 +915,16 @@ A shape of a notes or handout master, written whole: its frame, kind and text be
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `cols` | array of number |  | required | The column widths. |
-| `colIds` | array of string |  |  | The columns' persistent ids, in the order of `cols`. |
+| `columns` | array of number |  | required | The column widths. |
+| `columnIds` | array of string |  |  | The columns' persistent ids, in the order of `columns`. |
 | `rows` | array of object: `identity`, `height`, `cells` |  | required |  |
 | `style` | string |  | required | The table style: a built-in style name or a .pptx style id. |
 | `firstRow` | boolean |  | required |  |
-| `firstCol` | boolean |  | required |  |
+| `firstColumn` | boolean |  | required |  |
 | `lastRow` | boolean |  | required |  |
-| `lastCol` | boolean |  | required |  |
-| `bandRow` | boolean |  | required |  |
-| `bandCol` | boolean |  | required |  |
+| `lastColumn` | boolean |  | required |  |
+| `bandedRows` | boolean |  | required |  |
+| `bandedColumns` | boolean |  | required |  |
 
 ## Shared types
 

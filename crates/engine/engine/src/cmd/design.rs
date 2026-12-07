@@ -354,7 +354,7 @@ fn slide_size(s: &mut Session, p: &Value) -> Result<Value> {
             f64_param(p, "height").ok_or_else(|| bad("slide.size", "missing `height`"))?.clamp(72.0, 4032.0),
         )
     };
-    let mode = str_param(p, "scale").unwrap_or("ensureFit").to_string();
+    let mode = word_param(p, "scale", "slide.size", &["maximize", "ensureFit", "none"])?.unwrap_or("ensureFit").to_string();
     s.edit(|doc, _| {
         let old = doc.slide_size;
         let (sx, sy) = (size.width / old.width.max(1.0), size.height / old.height.max(1.0));

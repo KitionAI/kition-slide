@@ -222,7 +222,7 @@ fn steps(file: &SlideFile) -> Vec<(String, Step)> {
         "table.insert",
         Step::Command(
             "table.insert",
-            json!({ "rows": 2, "cols": 3, "frame": {"x": 40.5, "y": 300.25, "width": 333.3, "height": 90.9}, "data": [["a", "b", "c"], ["d", "e", "f"]] }),
+            json!({ "rows": 2, "columns": 3, "frame": {"x": 40.5, "y": 300.25, "width": 333.3, "height": 90.9}, "data": [["a", "b", "c"], ["d", "e", "f"]] }),
         ),
     );
     // A shape moved to another slide through the object model (as kit-env's moves do).
@@ -301,7 +301,7 @@ fn mixed() -> Vec<u8> {
     doc.execute("slide.new", json!({ "layout": "titleAndContent", "title": "Mixed", "body": "One\nTwo\nThree" })).unwrap();
     doc.execute(
         "table.insert",
-        json!({ "rows": 2, "cols": 2, "frame": {"x": 500, "y": 60, "width": 300, "height": 120}, "data": [["a", "b"], ["c", "d"]] }),
+        json!({ "rows": 2, "columns": 2, "frame": {"x": 500, "y": 60, "width": 300, "height": 120}, "data": [["a", "b"], ["c", "d"]] }),
     )
     .unwrap();
     doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();

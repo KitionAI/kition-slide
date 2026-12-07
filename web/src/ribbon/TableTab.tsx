@@ -8,7 +8,7 @@ type Cell = [number, number]
 type TableState = {
   id: number
   rows: number
-  cols: number
+  columns: number
   from: Cell
   to: Cell
   style: string
@@ -73,9 +73,9 @@ export function TableTab({ design = false }: { design?: boolean }) {
     <RibbonGroup label={t('table.selection')} icon={SquareDashedMousePointerIcon}>
       <RibbonMenu icon={SquareDashedMousePointerIcon} label={t('table.select')} testId="slides-table-select">
         <MenuItem label={t('table.selectCell')} onSelect={() => select(table.from, table.from)} />
-        <MenuItem label={t('table.selectRow')} onSelect={() => select([table.from[0], 0], [table.from[0], table.cols - 1])} />
+        <MenuItem label={t('table.selectRow')} onSelect={() => select([table.from[0], 0], [table.from[0], table.columns - 1])} />
         <MenuItem label={t('table.selectColumn')} onSelect={() => select([0, table.from[1]], [table.rows - 1, table.from[1]])} />
-        <MenuItem label={t('table.selectAll')} onSelect={() => select([0, 0], [table.rows - 1, table.cols - 1])} />
+        <MenuItem label={t('table.selectAll')} onSelect={() => select([0, 0], [table.rows - 1, table.columns - 1])} />
       </RibbonMenu>
       <CommandButton command="text.edit" icon={TextCursorInput} label={t('table.editCell')} params={{ id: table.id, cell: table.from }} />
       <span data-testid="slides-table-selection">{t('table.cellPosition', { row: table.from[0] + 1, col: table.from[1] + 1 })}</span>
@@ -88,7 +88,7 @@ export function TableTab({ design = false }: { design?: boolean }) {
       {button('table.insertColumnRight', BetweenVerticalEnd, 'table.insertRight')}
     </RibbonStack><RibbonStack>
       {button('table.deleteRow', Trash2, 'table.deleteRow', table.rows <= 1)}
-      {button('table.deleteColumn', Trash2, 'table.deleteColumn', table.cols <= 1)}
+      {button('table.deleteColumn', Trash2, 'table.deleteColumn', table.columns <= 1)}
     </RibbonStack></RibbonGroup>
     <RibbonGroup label={t('table.mergeGroup')} icon={Merge}><RibbonStack>
       {button('table.merge', Merge, 'table.merge', !table.canMerge)}
@@ -107,8 +107,8 @@ export function TableTab({ design = false }: { design?: boolean }) {
       {(['top', 'center', 'bottom'] as const).map((anchor) => <RibbonButton key={anchor} icon={{ top: AlignVerticalJustifyStartIcon, center: AlignVerticalJustifyCenter, bottom: AlignVerticalJustifyEndIcon }[anchor]} label={t(`table.align.${anchor}`)} disabled={!editable} pressed={table.verticalAlign === anchor} onClick={() => act('table.cellFormat', { verticalAlign: anchor })} data-testid={`slides-table-align-${anchor}`} />)}
     </RibbonStack><RibbonStack>
       <RibbonMenu icon={SquareDashedIcon} label={t('table.margins')} disabled={!editable}>
-        <MenuItem label={t('table.normalMargins')} onSelect={() => act('table.cellFormat', { margins: { left: 7.2, right: 7.2, top: 3.6, bottom: 3.6 } })} />
-        <MenuItem label={t('table.noMargins')} onSelect={() => act('table.cellFormat', { margins: { left: 0, right: 0, top: 0, bottom: 0 } })} />
+        <MenuItem label={t('table.normalMargins')} onSelect={() => act('table.cellFormat', { insets: { left: 7.2, right: 7.2, top: 3.6, bottom: 3.6 } })} />
+        <MenuItem label={t('table.noMargins')} onSelect={() => act('table.cellFormat', { insets: { left: 0, right: 0, top: 0, bottom: 0 } })} />
       </RibbonMenu>
     </RibbonStack></RibbonGroup>
   </>

@@ -73,7 +73,7 @@ try {
 
   for (const [command, params, context] of [
     ['shape.insert', { preset: 'rect', frame: { x: 100, y: 100, width: 150, height: 100 } }, 'shapeFormat'],
-    ['table.insert', { rows: 2, cols: 2 }, 'tableDesign'],
+    ['table.insert', { rows: 2, columns: 2 }, 'tableDesign'],
     ['chart.insert', { kind: 'line' }, 'chartDesign'],
   ]) {
     await run(command, params)

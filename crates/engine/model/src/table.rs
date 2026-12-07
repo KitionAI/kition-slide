@@ -25,9 +25,9 @@ pub struct Cell {
     pub diagonal_down: Option<Line>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diagonal_up: Option<Line>,
-    /// Margins (l, r, t, b) in points; `None` = defaults (7.2, 7.2, 3.6, 3.6). Written as
-    /// `{"left", "right", "top", "bottom"}`.
-    #[serde(with = "sides::margins", skip_serializing_if = "Option::is_none")]
+    /// The text's distance from the cell's edges (l, r, t, b) in points; `None` = defaults (7.2,
+    /// 7.2, 3.6, 3.6). Written as `insets`: `{"left", "right", "top", "bottom"}`.
+    #[serde(rename = "insets", with = "sides::margins", skip_serializing_if = "Option::is_none")]
     pub margins: Option<[f64; 4]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vertical_align: Option<VerticalAlign>,
@@ -114,19 +114,24 @@ pub struct Row {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Table {
-    /// Column widths in points.
+    /// Column widths in points. Written as `columns`.
+    #[serde(rename = "columns")]
     pub cols: Vec<f64>,
-    /// Persistent column identities, in exactly the same order as `cols`.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    /// Persistent column identities, in exactly the same order as `cols`. Written as `columnIds`.
+    #[serde(rename = "columnIds", skip_serializing_if = "Vec::is_empty")]
     pub col_ids: Vec<String>,
     pub rows: Vec<Row>,
     /// Table style id (our built-in style names or a PPTX style GUID).
     pub style: String,
     pub first_row: bool,
+    #[serde(rename = "firstColumn")]
     pub first_col: bool,
     pub last_row: bool,
+    #[serde(rename = "lastColumn")]
     pub last_col: bool,
+    #[serde(rename = "bandedRows")]
     pub band_row: bool,
+    #[serde(rename = "bandedColumns")]
     pub band_col: bool,
 }
 

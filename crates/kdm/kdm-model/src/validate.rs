@@ -58,7 +58,7 @@ pub(crate) fn validate(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>) -> KdmResu
             }
             "Animation" => animation(tx, object)?,
             "Shape" => shape(tx, object)? | lists(tx, object, &["children"])?,
-            "Table" => lists(tx, object, &["rows", "cols"])?,
+            "Table" => lists(tx, object, &["rows", "columns"])?,
             "TextBody" => lists(tx, object, &["paragraphs"])?,
             _ => false,
         };
@@ -217,7 +217,7 @@ const LISTS: [(&str, &[&str]); 6] = [
     ("Layout", &["shapes"]),
     ("Slide", &["shapes", "animations"]),
     ("Shape", &["children"]),
-    ("Table", &["rows", "cols"]),
+    ("Table", &["rows", "columns"]),
     ("TextBody", &["paragraphs"]),
 ];
 

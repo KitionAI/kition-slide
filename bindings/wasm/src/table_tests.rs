@@ -5,7 +5,7 @@ fn table() -> (SlideDocument, Value) {
     let mut doc = SlideDocument::create("Table.pptx", 960, 540).unwrap();
     doc.set_single(true);
     let id =
-        doc.execute("table.insert", json!({"rows": 3, "cols": 3, "frame": {"x": 100, "y": 100, "width": 450, "height": 180}})).unwrap()["id"].clone();
+        doc.execute("table.insert", json!({"rows": 3, "columns": 3, "frame": {"x": 100, "y": 100, "width": 450, "height": 180}})).unwrap()["id"].clone();
     (doc, id)
 }
 
@@ -55,14 +55,14 @@ fn table_edits_survive_pptx_reopen_and_remain_editable() {
     doc.execute("table.cellFill", json!({"color": "#5645d4"})).unwrap();
     doc.execute(
         "table.cellFormat",
-        json!({"verticalAlign": "center", "margins": {"left": 8, "right": 8, "top": 4, "bottom": 4}, "border": "all", "width": 2}),
+        json!({"verticalAlign": "center", "insets": {"left": 8, "right": 8, "top": 4, "bottom": 4}, "border": "all", "width": 2}),
     )
     .unwrap();
-    doc.execute("table.insertColumnRight", json!({"col": 0})).unwrap();
+    doc.execute("table.insertColumnRight", json!({"column": 0})).unwrap();
     doc.execute("edit.undo", json!({})).unwrap();
-    assert_eq!(doc.execute("table.state", json!({})).unwrap()["cols"], 3);
+    assert_eq!(doc.execute("table.state", json!({})).unwrap()["columns"], 3);
     doc.execute("edit.redo", json!({})).unwrap();
-    assert_eq!(doc.execute("table.state", json!({})).unwrap()["cols"], 4);
+    assert_eq!(doc.execute("table.state", json!({})).unwrap()["columns"], 4);
     let bytes = doc.save(Some("Table.pptx")).unwrap();
     let mut reopened = SlideDocument::open("Table.pptx", &bytes).unwrap();
     let slide = reopened.execute("slide.inspect", json!({})).unwrap();

@@ -361,7 +361,7 @@ fn rotate(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn flip(s: &mut Session, p: &Value) -> Result<Value> {
-    let v = str_param(p, "axis").unwrap_or("horizontal").starts_with('v');
+    let v = word_param(p, "axis", "shape.flip", &["horizontal", "vertical"])?.unwrap_or("horizontal") == "vertical";
     edit_shapes(s, p, "shape.flip", |sh| {
         if let Some(x) = sh.xfrm.as_mut() {
             if v {
@@ -730,7 +730,7 @@ fn effects(s: &mut Session, p: &Value) -> Result<Value> {
         _ => None,
     });
     let soft = p.get("softEdges").map(|v| v.as_f64().filter(|x| *x > 0.0).map(|x| x.min(100.0)));
-    let refl = str_param(p, "reflection").map(|r| match r {
+    let refl = word_param(p, "reflection", "shape.effects", &["none", "tight", "half", "full"])?.map(|r| match r {
         "none" => None,
         "half" => Some(Reflection { blur: 0.5, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.55, distance: 4.0, sy: -1.0, ..Default::default() }),
         "full" => Some(Reflection { blur: 0.5, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.9, distance: 4.0, sy: -1.0, ..Default::default() }),

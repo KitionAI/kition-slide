@@ -1918,7 +1918,7 @@ impl KitDocument for SlideDocument {
                                 .and_then(|t| t.cell)
                                 .or_else(|| sel.cells.filter(|c| explicit.is_none_or(|id| c.0 == id)).map(|c| c.1))
                         });
-                        let at = index(if row { "row" } else { "col" })
+                        let at = index(if row { "row" } else { "column" })
                             .or(cell.map(|cell| if row { cell.0 } else { cell.1 }))
                             .unwrap_or(0)
                             .saturating_add(usize::from(command.ends_with("Below") || command.ends_with("Right")));
@@ -1933,7 +1933,7 @@ impl KitDocument for SlideDocument {
                             .ok_or_else(|| "table insertion window has no owning table".to_owned())?;
                         found.within.push(kition_kit::Within {
                             parent: json!(owner.table.as_str()),
-                            field: if row { "rows" } else { "cols" }.into(),
+                            field: if row { "rows" } else { "columns" }.into(),
                             from: at,
                             to: at,
                             ..Default::default()

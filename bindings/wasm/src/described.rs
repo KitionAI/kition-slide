@@ -111,7 +111,7 @@ pub fn describe(id: &str) -> &'static str {
             "Inserts a text box at `frame` {x, y, width, height} in points on the current slide with optional `text`, selects it and answers its id."
         }
         "image.insert" => "Inserts a picture from a workspace file or base64 `data` on the current slide, at `frame` or fitted to the slide.",
-        "table.insert" => "Inserts a table of `rows` × `cols` on the current slide, at `frame` or centered.",
+        "table.insert" => "Inserts a table of `rows` × `columns` on the current slide, at `frame` or centered.",
         "chart.insert" => {
             "Inserts a chart (column, bar, line, pie, waterfall, funnel, treemap, combo, …) with categories and series (each with an optional color, combo type and waterfall totals) on the current slide; format.fontSize, format.color, format.bold and format.fontName on it format its text."
         }
@@ -379,10 +379,10 @@ pub fn describe(id: &str) -> &'static str {
         "table.clearCells" => "Clears the text of the given (else selected) cells of a table.",
         "table.insertRowAbove" => "Inserts a row above row `row` (from 0, else the selected row) of the table `id` or the selected table.",
         "table.insertRowBelow" => "Inserts a row below row `row` (from 0, else the selected row) of the table.",
-        "table.insertColumnLeft" => "Inserts a column left of column `col` (from 0, else the selected column) of the table.",
-        "table.insertColumnRight" => "Inserts a column right of column `col` (from 0, else the selected column) of the table.",
+        "table.insertColumnLeft" => "Inserts a column left of column `column` (from 0, else the selected column) of the table.",
+        "table.insertColumnRight" => "Inserts a column right of column `column` (from 0, else the selected column) of the table.",
         "table.deleteRow" => "Deletes row `row` (from 0, else the selected rows) of the table.",
-        "table.deleteColumn" => "Deletes column `col` (from 0, else the selected columns) of the table.",
+        "table.deleteColumn" => "Deletes column `column` (from 0, else the selected columns) of the table.",
         "table.merge" => "Merges the cells from [row, col] `from` to `to` (from 0) into one cell.",
         "table.split" => "Splits a merged cell at [row, col] back into its cells.",
         "table.style" => "Applies a table style (medium2Accent1, light1Accent2, grid, none, …) to the table.",
@@ -390,7 +390,7 @@ pub fn describe(id: &str) -> &'static str {
         "table.cellFill" => "Sets the shading color (or none) of the given, selected or all cells of a table.",
         "table.distributeRows" => "Makes the table's rows the same height.",
         "table.distributeColumns" => "Makes the table's columns the same width.",
-        "table.columnWidth" => "Sets the width in points of column `col` (from 0) of the table.",
+        "table.columnWidth" => "Sets the width in points of column `column` (from 0) of the table.",
         "table.rowHeight" => "Sets the height in points of row `row` (from 0) of the table.",
         "table.selectCells" => "Selects table cells from [row, col] `from` to `to` (from 0) for cell commands.",
         "comment.add" => {
@@ -607,7 +607,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("audio.insert", "data") => r#"{"type":"string","description":"the audio as base64, instead of path"}"#,
         ("video.insert", "data") => r#"{"type":"string","description":"the video as base64, instead of path"}"#,
         ("image.change", "data") => r#"{"type":"string","description":"the picture as base64, instead of path"}"#,
-        ("table.insert", "cols") => r#"{"type":"integer","description":"number of columns"}"#,
+        ("table.insert", "columns") => r#"{"type":"integer","description":"number of columns"}"#,
         ("chart.insert", "kind") => {
             r#"{"type":"string","description":"a chart type; an unknown one is refused","enum":["column","stackedColumn","percentColumn","bar","stackedBar","percentBar","line","lineMarkers","stackedLine","area","stackedArea","pie","doughnut","scatter","bubble","radar","filledRadar","waterfall","funnel","histogram","pareto","treemap","sunburst","boxWhisker","stock","surface","combo"]}"#
         }
@@ -741,10 +741,10 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("animation.clear", "index") => r#"{"type":"integer","description":"the slide (from 0)"}"#,
         ("animation.get", "slide") => r#"{"type":"integer","description":"the slide (from 0)"}"#,
         ("table.style", "style") => r#"{"type":"string","description":"a table style: medium2Accent1, light1Accent2, dark1Text1, grid, none, …"}"#,
-        ("table.insertColumnLeft", "col") => r#"{"type":"integer","description":"column (from 0)"}"#,
-        ("table.insertColumnRight", "col") => r#"{"type":"integer","description":"column (from 0)"}"#,
-        ("table.deleteColumn", "col") => r#"{"type":"integer","description":"column (from 0)"}"#,
-        ("table.columnWidth", "col") => r#"{"type":"integer","description":"column (from 0)"}"#,
+        ("table.insertColumnLeft", "column") => r#"{"type":"integer","description":"column (from 0)"}"#,
+        ("table.insertColumnRight", "column") => r#"{"type":"integer","description":"column (from 0)"}"#,
+        ("table.deleteColumn", "column") => r#"{"type":"integer","description":"column (from 0)"}"#,
+        ("table.columnWidth", "column") => r#"{"type":"integer","description":"column (from 0)"}"#,
         ("table.options", "bandedRows") => r#"{"type":"boolean"}"#,
         ("table.options", "firstColumn") => r#"{"type":"boolean"}"#,
         ("table.options", "headerRow") => r#"{"type":"boolean"}"#,
@@ -805,7 +805,7 @@ pub fn type_keys(id: &str, schema: &mut Value) {
         "slide.background" => &[("style", 1.0, 12.0)],
         "table.columnWidth" => &[("width", 4.0, 4000.0)],
         "table.rowHeight" => &[("height", 4.0, 4000.0)],
-        "table.insert" => &[("rows", 1.0, 75.0), ("cols", 1.0, 75.0)],
+        "table.insert" => &[("rows", 1.0, 75.0), ("columns", 1.0, 75.0)],
         "shape.line" => &[("width", 0.0, 1584.0)],
         "image.adjust" => &[("brightness", -1.0, 1.0), ("contrast", -1.0, 1.0), ("saturation", 0.0, 4.0), ("opacity", 0.0, 1.0)],
         "image.crop" => &[("left", -10.0, 0.95), ("top", -10.0, 0.95), ("right", -10.0, 0.95), ("bottom", -10.0, 0.95)],

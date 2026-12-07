@@ -23,7 +23,7 @@
 //!   value its kind comes with (a picture's `picture`, a group's `child`, a connector's `start` and
 //!   `end`), is a field of its own named as the member is (`src/look.rs`); its text is the
 //!   `TextBody` its `text` names; an ink layer's strokes are entries of its `inkStrokes` map; except group children
-//!   (`children` list), a table's grid (a `Table` object: `cols`/`rows` lists, and a `cells` map
+//!   (`children` list), a table's grid (a `Table` object: `columns`/`rows` lists, and a `cells` map
 //!   keyed `"<rowObjectId>:<colObjectId>"`, so a row or column insert adds one object and never
 //!   shifts other cells), a chart (a `Chart` object: one `parts` map entry per member,
 //!   `src/charts.rs`) and media (a `Media` object: pictures, sound, video, embedded fonts and

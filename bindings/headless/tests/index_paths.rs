@@ -25,7 +25,7 @@ fn deck() -> Vec<u8> {
                 .unwrap();
             doc.execute("animation.add", json!({"ids": [made["id"]], "effect": "appear"})).unwrap();
         }
-        doc.execute("table.insert", json!({"rows": 5, "cols": 5})).unwrap();
+        doc.execute("table.insert", json!({"rows": 5, "columns": 5})).unwrap();
     }
     doc.execute("slide.delete", json!({"index": 0})).unwrap();
     doc.save(Some(NAME)).unwrap()
@@ -133,7 +133,7 @@ async fn model_indexes_hold_the_gap_and_allow_later_insertions() {
                     "paragraph" => (format!("{shape}.text"), "paragraphs", "Paragraph", json!({"props": {"level": 0}})),
                     "run" => (shape.to_owned(), "text.paragraphs.0.text", "", json!({})),
                     "row" => (format!("{table}.table"), "rows", "Row", json!({"height": 30})),
-                    _ => (format!("{table}.table"), "cols", "Col", json!({"width": 50})),
+                    _ => (format!("{table}.table"), "columns", "Column", json!({"width": 50})),
                 };
                 let insertion = |at, text: &str| {
                     if family == "run" {
@@ -355,7 +355,7 @@ async fn command_indexes_hold_the_gap_and_allow_later_insertions() {
                     _ => {
                         let row = family.contains("Row");
                         let after = family.ends_with("Below") || family.ends_with("Right");
-                        let field = if row { "row" } else { "col" };
+                        let field = if row { "row" } else { "column" };
                         let mut params = json!({"id": table});
                         params[field] = json!(if after { 1 } else { 2 });
                         let mut other = json!({"id": table});
@@ -386,7 +386,7 @@ async fn command_indexes_hold_the_gap_and_allow_later_insertions() {
                     .flat_map(|e| e["conflicts"].as_array().into_iter().flatten())
                     .filter_map(|c| c["reason"].as_str().map(str::to_owned))
                     .collect();
-                // The four table insertions hold the whole table (table.cells, table.cols,
+                // The four table insertions hold the whole table (table.cells, table.columns,
                 // table.rows, xfrm; rests_tables.rs): cmd/table.rs's handler rewrites every cell's
                 // merge flags and recomputes the frame size, so a change anywhere in the table,
                 // here a row or column after the gap, is refused `changed` and nothing else for

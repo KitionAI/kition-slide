@@ -202,7 +202,7 @@ pub fn assert_replica_clean(replica: &Replica) {
         ("Layout", &["shapes"]),
         ("Slide", &["shapes", "animations"]),
         ("Shape", &["children"]),
-        ("Table", &["rows", "cols"]),
+        ("Table", &["rows", "columns"]),
         ("TextBody", &["paragraphs"]),
     ];
     for (ty, fields) in lists {

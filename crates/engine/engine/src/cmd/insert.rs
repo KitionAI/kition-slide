@@ -46,7 +46,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Table…",
             ["Insert", "Tables"],
             None,
-            "{rows, cols, frame?: {x: pt, y: pt, width: pt, height: pt}, data?: [[text]] (cell text, row by row)} → {id}",
+            "{rows, columns, frame?: {x: pt, y: pt, width: pt, height: pt}, data?: [[text]] (cell text, row by row)} → {id}",
             has_slide,
             table
         ),
@@ -465,7 +465,7 @@ fn picture(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn table(s: &mut Session, p: &Value) -> Result<Value> {
     let rows = usize_param(p, "rows").unwrap_or(2).clamp(1, 75);
-    let cols = usize_param(p, "cols").unwrap_or(2).clamp(1, 75);
+    let cols = usize_param(p, "columns").unwrap_or(2).clamp(1, 75);
     let size = s.doc()?.doc.slide_size;
     let w = size.width * 0.8;
     let rh = 40.0;
@@ -708,10 +708,11 @@ fn hyperlink(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn action_button(s: &mut Session, p: &Value) -> Result<Value> {
     use kition_slide_model::text::{Action, Hyperlink};
-    let kind = str_param(p, "kind").unwrap_or("custom");
+    const KINDS: &[&str] = &["back", "forward", "beginning", "end", "home", "information", "return", "movie", "document", "sound", "help", "custom"];
+    let kind = word_param(p, "kind", "actionButton.insert", KINDS)?.unwrap_or("custom");
     let (preset, action) = match kind {
-        "back" | "previous" => ("actionButtonBackPrevious", Some(Action::PreviousSlide)),
-        "forward" | "next" => ("actionButtonForwardNext", Some(Action::NextSlide)),
+        "back" => ("actionButtonBackPrevious", Some(Action::PreviousSlide)),
+        "forward" => ("actionButtonForwardNext", Some(Action::NextSlide)),
         "beginning" => ("actionButtonBeginning", Some(Action::FirstSlide)),
         "end" => ("actionButtonEnd", Some(Action::LastSlide)),
         "home" => ("actionButtonHome", Some(Action::FirstSlide)),
@@ -903,7 +904,9 @@ fn legend_pos(name: &str) -> Option<LegendPos> {
 
 /// Smart graphics built from shapes (grouped), with our own layouts.
 fn smart_graphic(s: &mut Session, p: &Value) -> Result<Value> {
-    let kind = str_param(p, "kind").unwrap_or("process").to_string();
+    let kind = word_param(p, "kind", "smartGraphic.insert", &["list", "process", "cycle", "hierarchy", "pyramid", "matrix"])?
+        .unwrap_or("process")
+        .to_string();
     let items: Vec<String> =
         p.get("items").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default();
     let items = if items.is_empty() { vec!["Text".to_string(); 3] } else { items };

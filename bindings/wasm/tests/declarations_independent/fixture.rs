@@ -72,7 +72,7 @@ pub fn fixture() -> (SlideDocument, Vec<(&'static str, String)>) {
     let a = run(
         &mut doc,
         "table.insert",
-        json!({ "rows": 2, "cols": 2, "frame": {"x": 100, "y": 120, "width": 300, "height": 100}, "data": [["a", "b"], ["c", "d"]] }),
+        json!({ "rows": 2, "columns": 2, "frame": {"x": 100, "y": 120, "width": 300, "height": 100}, "data": [["a", "b"], ["c", "d"]] }),
     );
     let table = made(&mut doc, a);
     let a = run(

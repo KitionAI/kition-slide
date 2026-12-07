@@ -10,18 +10,18 @@ use kition_slide_model::{PhType, Shape, ShapeId, ShapeKind};
 fn reads(command: &str) -> Option<&'static [&'static str]> {
     Some(match command {
         "table.cellFormat" | "table.border" | "table.clearCells" | "table.merge" | "table.split" | "table.cellFill" => {
-            &["table.cells", "table.cols", "table.rows"]
+            &["table.cells", "table.columns", "table.rows"]
         }
         "table.insertRowAbove"
         | "table.insertRowBelow"
         | "table.insertColumnLeft"
         | "table.insertColumnRight"
         | "table.deleteRow"
-        | "table.deleteColumn" => &["table.cells", "table.cols", "table.rows", "frame"],
+        | "table.deleteColumn" => &["table.cells", "table.columns", "table.rows", "frame"],
         "table.style" | "table.options" => &["table.props"],
         "table.distributeRows" => &["table.rows"],
-        "table.distributeColumns" => &["table.cols"],
-        "table.columnWidth" => &["table.cols", "frame"],
+        "table.distributeColumns" => &["table.columns"],
+        "table.columnWidth" => &["table.columns", "frame"],
         "table.rowHeight" => &["table.rows", "frame"],
         _ => return None,
     })
@@ -171,7 +171,7 @@ fn fields_and_links(doc: &SlideDocument, command: &str, params: &Value, found: &
             && let Some(text) = editing.as_ref().filter(|text| text.cell.is_some())
             && let Some(shape) = state.shape(text.shape)
         {
-            put(found, &cmd::inspect::shape_tool_id(shape), &["table.cells", "table.cols", "table.rows"], Some(Vec::new()));
+            put(found, &cmd::inspect::shape_tool_id(shape), &["table.cells", "table.columns", "table.rows"], Some(Vec::new()));
         }
         return Ok(());
     }

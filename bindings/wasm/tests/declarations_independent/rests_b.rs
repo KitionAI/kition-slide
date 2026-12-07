@@ -97,14 +97,14 @@ pub const ROWS: &[Rest] = &[
     // table.insert: a new table named by shape count; no rect: 80 % of the slide width.
     r(
         "table.insert",
-        r##"{"rows": 2, "cols": 3, "frame": {"x": 10, "y": 10, "width": 300, "height": 80}, "data": [["x", "y"]]}"##,
+        r##"{"rows": 2, "columns": 3, "frame": {"x": 10, "y": 10, "width": 300, "height": 80}, "data": [["x", "y"]]}"##,
         "part",
         &[("$S2", "~shapeCount", "-")],
     ),
-    r("table.insert", r##"{"rows": 2, "cols": 3}"##, "part", &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")]),
+    r("table.insert", r##"{"rows": 2, "columns": 3}"##, "part", &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")]),
     r(
         "table.insert",
-        r##"{"rows": 2, "cols": 2, "frame": {"x": 10, "y": 10, "width": 300, "height": 80}, "onSlide": 3}"##,
+        r##"{"rows": 2, "columns": 2, "frame": {"x": 10, "y": 10, "width": 300, "height": 80}, "onSlide": 3}"##,
         "",
         &[("$S3", "~shapeCount", "*")],
     ),

@@ -375,7 +375,7 @@ fn highlight(s: &mut Session, p: &Value) -> Result<Value> {
     format_run(s, &move |r| r.highlight = c.clone())
 }
 fn caps(s: &mut Session, p: &Value) -> Result<Value> {
-    let c = match str_param(p, "caps").unwrap_or("none") {
+    let c = match word_param(p, "caps", "format.caps", &["none", "small", "all"])?.unwrap_or("none") {
         "small" => Caps::Small,
         "all" => Caps::All,
         _ => Caps::None,
@@ -418,7 +418,7 @@ fn text_outline(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn case(s: &mut Session, p: &Value) -> Result<Value> {
-    let mode = str_param(p, "mode").unwrap_or("sentence").to_string();
+    let mode = word_param(p, "mode", "format.case", &["sentence", "lower", "upper", "title", "toggle"])?.unwrap_or("sentence").to_string();
     let st = s.doc()?;
     if let Some(t) = st.selection.text.clone() {
         let (a, b) = t.ordered();
@@ -470,15 +470,22 @@ fn align_to(s: &mut Session, a: Align) -> Result<Value> {
     format_para(s, &move |p| p.props.align = Some(a))
 }
 fn align(s: &mut Session, p: &Value) -> Result<Value> {
-    let a = match str_param(p, "align").unwrap_or("left") {
-        "center" | "centre" | "ctr" => Align::Center,
-        "right" | "r" => Align::Right,
-        "justify" | "just" => Align::Justify,
-        "justifyLow" | "justLow" => Align::JustifyLow,
-        "distributed" | "dist" => Align::Distributed,
-        _ => Align::Left,
-    };
+    let a = align_word(word_param(p, "align", "format.align", ALIGNS)?.unwrap_or("left"));
     align_to(s, a)
+}
+
+/// The words a paragraph's alignment takes.
+const ALIGNS: &[&str] = &["left", "center", "right", "justify", "justifyLow", "distributed"];
+
+fn align_word(word: &str) -> Align {
+    match word {
+        "center" => Align::Center,
+        "right" => Align::Right,
+        "justify" => Align::Justify,
+        "justifyLow" => Align::JustifyLow,
+        "distributed" => Align::Distributed,
+        _ => Align::Left,
+    }
 }
 
 /// Paragraph reading direction. Switching it mirrors left and right alignment, so text that sat
@@ -589,13 +596,7 @@ fn line_spacing_param(p: &Value, cmd: &str) -> Result<Option<Spacing>> {
 }
 
 fn paragraph(s: &mut Session, p: &Value) -> Result<Value> {
-    let a = str_param(p, "align").map(|a| match a {
-        "center" => Align::Center,
-        "right" => Align::Right,
-        "justify" => Align::Justify,
-        "distributed" => Align::Distributed,
-        _ => Align::Left,
-    });
+    let a = word_param(p, "align", "format.paragraph", ALIGNS)?.map(align_word);
     let ml = f64_param(p, "indentLeft");
     let ind = f64_param(p, "indentFirst");
     let sb = f64_param(p, "spaceBefore");

@@ -19,7 +19,7 @@ const STORED_TYPES: &[&str] = &[
     "Paragraph",
     "Table",
     "Row",
-    "Col",
+    "Column",
     "Animation",
     "Media",
     "Chart",
@@ -208,7 +208,7 @@ fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &
             }
         }
     }
-    for ty in ["Row", "Col"] {
+    for ty in ["Row", "Column"] {
         for object in tx.objects_of_type(ty) {
             if tx.get(&object, "identity")?.as_str().and_then(kition_slide_model::identity::canonical).is_none() {
                 tx.set(&object, "identity", json!(kition_slide_model::identity::from_seed(&format!("{ty}:{}", object.as_str()))))?;
@@ -216,7 +216,7 @@ fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &
         }
     }
     for table in tx.objects_of_type("Table") {
-        for field in ["rows", "cols"] {
+        for field in ["rows", "columns"] {
             let mut seen = BTreeSet::new();
             for object in tx.list_items(&table, field)? {
                 let before = tx.get(&object, "identity")?;
@@ -389,7 +389,7 @@ fn validate_placement(tx: &Tx<'_>, blobs: &BTreeMap<String, u64>, missing: &BTre
     }
     for table in tx.objects_of_type("Table") {
         let rows = tx.list_items(&table, "rows")?;
-        let cols = tx.list_items(&table, "cols")?;
+        let cols = tx.list_items(&table, "columns")?;
         for (key, cell) in tx.map_entries(&table, "cells")? {
             if !rows.iter().any(|row| cols.iter().any(|col| key == format!("{}:{}", row.as_str(), col.as_str()))) {
                 return Err(kdm_err("invalid placement: cell is outside its table"));
@@ -437,7 +437,7 @@ fn owned(tx: &Tx<'_>, object: &ObjectId, held: &mut BTreeSet<ObjectId>, depth: u
         "Layout" => &["shapes"],
         "Slide" => &["shapes", "animations"],
         "Shape" => &["children"],
-        "Table" => &["rows", "cols"],
+        "Table" => &["rows", "columns"],
         "TextBody" => &["paragraphs"],
         "CommentThread" => &["comments"],
         _ => &[],

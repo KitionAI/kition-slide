@@ -37,7 +37,7 @@ pub const ROWS: &[Rest] = &[
         "field.insertSlideNumber",
         r#"{}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows", "-")],
+        &[("$Table", "table.cells,table.columns,table.rows", "-")],
     ),
     // field.insertDateTime: as field.insertSlideNumber; editing text inserts a date field (format param) at the caret, otherwise
     // slide.headerFooter {date: true} (the format is not used) adds each layout's Date placeholder to every slide.
@@ -117,7 +117,7 @@ pub const ROWS: &[Rest] = &[
         "symbol.insert",
         r#"{"text": "©"}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows", "-")],
+        &[("$Table", "table.cells,table.columns,table.rows", "-")],
     ),
     rs(r#"[["text.edit", {"notes": true}]]"#, "symbol.insert", r#"{"text": "©"}"#, "part,selection", &[("$S2", "notesBody", "-")]),
     // link.insert: with id/ids (or no text being edited: the selected shapes) sets click of each target, giving a
@@ -156,117 +156,117 @@ pub const ROWS: &[Rest] = &[
     )),
     // table.cellFormat: the table by id or the first selected shape; cells (and the border range) from the selected cells or
     // the edited cell, else the whole table (spans via cell owners); sets anchor/margins/borders in those cells.
-    r("table.cellFormat", r#"{"id": "$Table", "verticalAlign": "center"}"#, "selection", &[("$Table", "table.cells,table.cols,table.rows", "-")]),
+    r("table.cellFormat", r#"{"id": "$Table", "verticalAlign": "center"}"#, "selection", &[("$Table", "table.cells,table.columns,table.rows", "-")]),
     r(
         "table.cellFormat",
-        r#"{"id": 269, "onSlide": 2, "margins": {"left": 1, "right": 1, "top": 1, "bottom": 1}, "border": "all"}"#,
+        r#"{"id": 269, "onSlide": 2, "insets": {"left": 1, "right": 1, "top": 1, "bottom": 1}, "border": "all"}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows", "address"), ("$S2", "-", "*")],
+        &[("$Table", "table.cells,table.columns,table.rows", "address"), ("$S2", "-", "*")],
     ),
     rs(
         r#"[["table.selectCells", {"id": "$Table", "from": [0, 0], "to": [0, 1]}]]"#,
         "table.cellFormat",
         r#"{"verticalAlign": "bottom"}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows", "-")],
+        &[("$Table", "table.cells,table.columns,table.rows", "-")],
     ),
     // table.border: the table by id or the first selected shape; range from/to, else selected cells, else the whole table;
     // sets the edges' lines in the cells of the range (and their neighbours' shared edges).
-    r("table.border", r#"{"id": "$Table", "edges": "all"}"#, "selection", &[("$Table", "table.cells,table.cols,table.rows", "-")]),
+    r("table.border", r#"{"id": "$Table", "edges": "all"}"#, "selection", &[("$Table", "table.cells,table.columns,table.rows", "-")]),
     r(
         "table.border",
         r#"{"id": "$Table", "edges": "outside", "from": [0, 0], "to": [1, 0]}"#,
         "",
-        &[("$Table", "table.cells,table.cols,table.rows", "-")],
+        &[("$Table", "table.cells,table.columns,table.rows", "-")],
     ),
     rs(
         r#"[["table.selectCells", {"id": "$Table", "from": [1, 0], "to": [1, 1]}]]"#,
         "table.border",
         r#"{"edges": "bottom", "none": true}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows", "-")],
+        &[("$Table", "table.cells,table.columns,table.rows", "-")],
     ),
     // table.clearCells: the table by id or the first selected shape; the listed cells, else the selected cells, else every cell
     // (cell owners); empties their text.
-    r("table.clearCells", r#"{"id": "$Table", "cells": [[0, 1]]}"#, "", &[("$Table", "table.cells,table.cols,table.rows", "-")]),
-    r("table.clearCells", r#"{"id": "$Table"}"#, "selection", &[("$Table", "table.cells,table.cols,table.rows", "-")]),
+    r("table.clearCells", r#"{"id": "$Table", "cells": [[0, 1]]}"#, "", &[("$Table", "table.cells,table.columns,table.rows", "-")]),
+    r("table.clearCells", r#"{"id": "$Table"}"#, "selection", &[("$Table", "table.cells,table.columns,table.rows", "-")]),
     rs(
         r#"[["table.selectCells", {"id": "$Table", "from": [0, 0], "to": [1, 0]}]]"#,
         "table.clearCells",
         r#"{}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows", "-")],
+        &[("$Table", "table.cells,table.columns,table.rows", "-")],
     ),
     // table.insertRowAbove: the table by id, else the edited cell's table, the selected cells' table or the first selected shape;
     // the row from `row`, else the edited or selected cell, else 0; inserts a row (height copied from the row before), the
     // frame's height grows to the rows' sum.
-    r("table.insertRowAbove", r#"{"id": "$Table", "row": 1}"#, "", &[("$Table", "table.cells,table.cols,table.rows,frame", "-")]),
-    r("table.insertRowAbove", r#"{"id": "$Table"}"#, "selection", &[("$Table", "table.cells,table.cols,table.rows,frame", "-")]),
+    r("table.insertRowAbove", r#"{"id": "$Table", "row": 1}"#, "", &[("$Table", "table.cells,table.columns,table.rows,frame", "-")]),
+    r("table.insertRowAbove", r#"{"id": "$Table"}"#, "selection", &[("$Table", "table.cells,table.columns,table.rows,frame", "-")]),
     rs(
         r#"[["edit.select", {"ids": ["$Table"]}]]"#,
         "table.insertRowAbove",
         r#"{"row": 0}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows,frame", "-")],
+        &[("$Table", "table.cells,table.columns,table.rows,frame", "-")],
     ),
     // table.insertRowBelow: as insertRowAbove, after the row.
-    r("table.insertRowBelow", r#"{"id": "$Table", "row": 0}"#, "", &[("$Table", "table.cells,table.cols,table.rows,frame", "-")]),
+    r("table.insertRowBelow", r#"{"id": "$Table", "row": 0}"#, "", &[("$Table", "table.cells,table.columns,table.rows,frame", "-")]),
     r(
         "table.insertRowBelow",
         r#"{"id": 269, "onSlide": 2, "row": 1}"#,
         "",
-        &[("$Table", "table.cells,table.cols,table.rows,frame", "address"), ("$S2", "-", "*")],
+        &[("$Table", "table.cells,table.columns,table.rows,frame", "address"), ("$S2", "-", "*")],
     ),
     rs(
         r#"[["text.edit", {"id": "$Table", "cell": [1, 1]}]]"#,
         "table.insertRowBelow",
         r#"{}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows,frame", "-")],
+        &[("$Table", "table.cells,table.columns,table.rows,frame", "-")],
     ),
     // table.insertColumnLeft: as insertRowAbove for columns (`col`; width copied from the column before; the frame widens).
-    r("table.insertColumnLeft", r#"{"id": "$Table", "col": 1}"#, "", &[("$Table", "table.cells,table.cols,table.rows,frame", "-")]),
+    r("table.insertColumnLeft", r#"{"id": "$Table", "column": 1}"#, "", &[("$Table", "table.cells,table.columns,table.rows,frame", "-")]),
     rs(
         r#"[["table.selectCells", {"id": "$Table", "from": [0, 1], "to": [1, 1]}]]"#,
         "table.insertColumnLeft",
         r#"{}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows,frame", "-")],
+        &[("$Table", "table.cells,table.columns,table.rows,frame", "-")],
     ),
     // table.insertColumnRight: as insertColumnLeft, after the column.
-    r("table.insertColumnRight", r#"{"id": "$Table", "col": 0}"#, "", &[("$Table", "table.cells,table.cols,table.rows,frame", "-")]),
+    r("table.insertColumnRight", r#"{"id": "$Table", "column": 0}"#, "", &[("$Table", "table.cells,table.columns,table.rows,frame", "-")]),
     rs(
         r#"[["edit.select", {"ids": ["$Table"]}]]"#,
         "table.insertColumnRight",
         r#"{}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows,frame", "-")],
+        &[("$Table", "table.cells,table.columns,table.rows,frame", "-")],
     ),
     // table.deleteRow: the table and row as insertRowAbove; removes the row (merges adjusted), the frame shrinks.
-    r("table.deleteRow", r#"{"id": "$Table", "row": 1}"#, "", &[("$Table", "table.cells,table.cols,table.rows,frame", "-")]),
+    r("table.deleteRow", r#"{"id": "$Table", "row": 1}"#, "", &[("$Table", "table.cells,table.columns,table.rows,frame", "-")]),
     rs(
         r#"[["text.edit", {"id": "$Table", "cell": [0, 1]}]]"#,
         "table.deleteRow",
         r#"{}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows,frame", "-")],
+        &[("$Table", "table.cells,table.columns,table.rows,frame", "-")],
     ),
     // table.deleteColumn: as deleteRow for columns.
-    r("table.deleteColumn", r#"{"id": "$Table", "col": 0}"#, "", &[("$Table", "table.cells,table.cols,table.rows,frame", "-")]),
+    r("table.deleteColumn", r#"{"id": "$Table", "column": 0}"#, "", &[("$Table", "table.cells,table.columns,table.rows,frame", "-")]),
     r(
         "table.deleteColumn",
         r#"{"id": 269, "onSlide": 2}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows,frame", "address"), ("$S2", "-", "*")],
+        &[("$Table", "table.cells,table.columns,table.rows,frame", "address"), ("$S2", "-", "*")],
     ),
     // table.merge: from/to, else the selected cells of that table; merges the range (texts joined into the first cell).
-    r("table.merge", r#"{"id": "$Table", "from": [0, 0], "to": [0, 1]}"#, "", &[("$Table", "table.cells,table.cols,table.rows", "-")]),
+    r("table.merge", r#"{"id": "$Table", "from": [0, 0], "to": [0, 1]}"#, "", &[("$Table", "table.cells,table.columns,table.rows", "-")]),
     rs(
         r#"[["table.selectCells", {"id": "$Table", "from": [0, 0], "to": [1, 0]}]]"#,
         "table.merge",
         r#"{}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows", "-")],
+        &[("$Table", "table.cells,table.columns,table.rows", "-")],
     ),
     // table.split: `cell`, else the edited or selected cell, else (0,0); unmerges the merge that cell belongs to.
     rs(
@@ -274,14 +274,14 @@ pub const ROWS: &[Rest] = &[
         "table.split",
         r#"{"id": "$Table", "cell": [0, 0]}"#,
         "",
-        &[("$Table", "table.cells,table.cols,table.rows", "-")],
+        &[("$Table", "table.cells,table.columns,table.rows", "-")],
     ),
     rs(
         r#"[["table.merge", {"id": "$Table", "from": [0, 0], "to": [1, 0]}], ["edit.select", {"ids": ["$Table"]}]]"#,
         "table.split",
         r#"{}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows", "-")],
+        &[("$Table", "table.cells,table.columns,table.rows", "-")],
     ),
     // table.style: replaces the style in the table's props (with the options).
     r("table.style", r#"{"id": "$Table", "style": "grid"}"#, "", &[("$Table", "table.props", "-")]),
@@ -290,29 +290,29 @@ pub const ROWS: &[Rest] = &[
     r("table.options", r#"{"id": "$Table", "headerRow": false, "bandedColumns": true}"#, "", &[("$Table", "table.props", "-")]),
     r("table.options", r#"{"id": 269, "onSlide": 2, "totalRow": true}"#, "", &[("$Table", "table.props", "address"), ("$S2", "-", "*")]),
     // table.cellFill: the table by id or the first selected shape; `cells`, else selected cells, else all; sets their fill.
-    r("table.cellFill", r##"{"id": "$Table", "color": "#FF0000"}"##, "selection", &[("$Table", "table.cells,table.cols,table.rows", "-")]),
-    r("table.cellFill", r#"{"id": "$Table", "none": true, "cells": [[1, 0], [1, 1]]}"#, "", &[("$Table", "table.cells,table.cols,table.rows", "-")]),
+    r("table.cellFill", r##"{"id": "$Table", "color": "#FF0000"}"##, "selection", &[("$Table", "table.cells,table.columns,table.rows", "-")]),
+    r("table.cellFill", r#"{"id": "$Table", "none": true, "cells": [[1, 0], [1, 1]]}"#, "", &[("$Table", "table.cells,table.columns,table.rows", "-")]),
     rs(
         r#"[["table.selectCells", {"id": "$Table", "from": [1, 1], "to": [1, 1]}]]"#,
         "table.cellFill",
         r#"{"color": "accent2"}"#,
         "selection",
-        &[("$Table", "table.cells,table.cols,table.rows", "-")],
+        &[("$Table", "table.cells,table.columns,table.rows", "-")],
     ),
     // table.distributeRows: every row's height := the rows' total / count (the frame keeps its height).
     r("table.distributeRows", r#"{"id": "$Table"}"#, "", &[("$Table", "table.rows", "-")]),
     rs(r#"[["edit.select", {"ids": ["$Table"]}]]"#, "table.distributeRows", r#"{}"#, "selection", &[("$Table", "table.rows", "-")]),
     // table.distributeColumns: every column's width := the columns' total / count.
-    r("table.distributeColumns", r#"{"id": "$Table"}"#, "", &[("$Table", "table.cols", "-")]),
-    r("table.distributeColumns", r#"{"id": 269, "onSlide": 2}"#, "", &[("$Table", "table.cols", "address"), ("$S2", "-", "*")]),
+    r("table.distributeColumns", r#"{"id": "$Table"}"#, "", &[("$Table", "table.columns", "-")]),
+    r("table.distributeColumns", r#"{"id": 269, "onSlide": 2}"#, "", &[("$Table", "table.columns", "address"), ("$S2", "-", "*")]),
     // table.columnWidth: column `col`, else the edited/selected cell's, else 0; sets its width, the frame's width := the columns' sum.
-    r("table.columnWidth", r#"{"id": "$Table", "col": 1, "width": 120}"#, "", &[("$Table", "table.cols,frame", "-")]),
+    r("table.columnWidth", r#"{"id": "$Table", "column": 1, "width": 120}"#, "", &[("$Table", "table.columns,frame", "-")]),
     rs(
         r#"[["text.edit", {"id": "$Table", "cell": [0, 1]}]]"#,
         "table.columnWidth",
         r#"{"width": 120}"#,
         "selection",
-        &[("$Table", "table.cols,frame", "-")],
+        &[("$Table", "table.columns,frame", "-")],
     ),
     // table.rowHeight: row `row`, else the edited/selected cell's, else 0; sets its height, the frame's height := the rows' sum.
     r("table.rowHeight", r#"{"id": "$Table", "row": 1, "height": 60}"#, "", &[("$Table", "table.rows,frame", "-")]),

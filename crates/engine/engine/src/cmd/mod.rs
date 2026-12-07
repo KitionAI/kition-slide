@@ -179,6 +179,15 @@ pub(crate) fn bool_or(p: &Value, key: &str, default: bool) -> bool {
 pub(crate) fn str_param<'a>(p: &'a Value, key: &str) -> Option<&'a str> {
     p.get(key).and_then(Value::as_str)
 }
+/// The word parameter `key`, one of `choices` (`None` when it is not given); any other value is
+/// refused with the choices.
+pub(crate) fn word_param<'a>(p: &'a Value, key: &str, cmd: &str, choices: &[&str]) -> Result<Option<&'a str>> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(word)) if choices.contains(&word.as_str()) => Ok(Some(word.as_str())),
+        Some(other) => Err(bad(cmd, format!("`{key}` is {other}: give one of {}", choices.join(", ")))),
+    }
+}
 pub(crate) fn usize_param(p: &Value, key: &str) -> Option<usize> {
     p.get(key).and_then(Value::as_u64).and_then(|v| usize::try_from(v).ok())
 }

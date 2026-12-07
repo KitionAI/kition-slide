@@ -52,7 +52,7 @@ impl Place {
 }
 
 /// The types a slide and its contents are made of.
-const SLIDE_PARTS: &[&str] = &["Slide", "Shape", "TextBody", "Paragraph", "Table", "Row", "Col", "Animation"];
+const SLIDE_PARTS: &[&str] = &["Slide", "Shape", "TextBody", "Paragraph", "Table", "Row", "Column", "Animation"];
 
 /// Patches `model` after `changed` objects changed in `replica`. Answers `false`, leaving `model`
 /// as it was, when only a full read can say what the view is now.

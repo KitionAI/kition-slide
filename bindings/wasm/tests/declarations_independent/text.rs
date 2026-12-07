@@ -662,7 +662,7 @@ pub(super) const ROWS: &[Row] = &[
         "table.insertColumnLeft",
         Some("id"),
         &[],
-        &["col"],
+        &["column"],
         &["selection", "part"],
         true,
         [
@@ -676,7 +676,7 @@ pub(super) const ROWS: &[Row] = &[
         "table.insertColumnRight",
         Some("id"),
         &[],
-        &["col"],
+        &["column"],
         &["selection", "part"],
         true,
         [

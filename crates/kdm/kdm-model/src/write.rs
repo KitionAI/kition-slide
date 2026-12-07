@@ -398,8 +398,8 @@ fn table_props(t: &Table) -> KdmResult<Value> {
     let mut v = value(t)?;
     if let Some(map) = v.as_object_mut() {
         map.remove("rows");
-        map.remove("cols");
-        map.remove("colIds");
+        map.remove("columns");
+        map.remove("columnIds");
     }
     Ok(v)
 }
@@ -807,7 +807,7 @@ impl Writer<'_, '_> {
             "Layout" => &["shapes"],
             "Slide" => &["shapes", "animations"],
             "Shape" => &["children"],
-            "Table" => &["rows", "cols"],
+            "Table" => &["rows", "columns"],
             "TextBody" => &["paragraphs"],
             _ => &[],
         };
@@ -987,8 +987,8 @@ impl Writer<'_, '_> {
             self.tx.set(shape, "table", json!(table.as_str()))?;
             let mut ids = TableIds { table: table.clone(), rows: Vec::new(), cols: Vec::new() };
             for (c, width) in after.cols.iter().enumerate() {
-                let col = self.tx.create("Col", fields(vec![("identity", json!(after.col_ids.get(c))), ("width", json!(width))]))?;
-                self.tx.list_insert(&table, "cols", c, &col)?;
+                let col = self.tx.create("Column", fields(vec![("identity", json!(after.col_ids.get(c))), ("width", json!(width))]))?;
+                self.tx.list_insert(&table, "columns", c, &col)?;
                 ids.cols.push(col);
             }
             for (r, row) in after.rows.iter().enumerate() {
@@ -1058,7 +1058,7 @@ impl Writer<'_, '_> {
                     cols.push((col, Some(i)));
                 }
                 None => {
-                    cols.push((self.tx.create("Col", fields(vec![("identity", json!(after.col_ids.get(j))), ("width", json!(width))]))?, None));
+                    cols.push((self.tx.create("Column", fields(vec![("identity", json!(after.col_ids.get(j))), ("width", json!(width))]))?, None));
                     wrote = true;
                 }
             }
@@ -1109,7 +1109,7 @@ impl Writer<'_, '_> {
         }
         let col_objects: Vec<ObjectId> = cols.into_iter().map(|(o, _)| o).collect();
         let row_objects: Vec<ObjectId> = rows.into_iter().map(|(o, _)| o).collect();
-        wrote |= sync_list(self.tx, &table, "cols", &col_objects)? > 0;
+        wrote |= sync_list(self.tx, &table, "columns", &col_objects)? > 0;
         wrote |= sync_list(self.tx, &table, "rows", &row_objects)? > 0;
         self.ids.tables.insert(shape.clone(), TableIds { table, rows: row_objects, cols: col_objects });
         Ok(wrote)

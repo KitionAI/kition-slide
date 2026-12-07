@@ -653,7 +653,7 @@ impl Reader<'_> {
             return Ok(Table::default());
         }
         let mut table: Table = from(self.replica.get(&object, "props")?)?;
-        let cols = self.live(&object, "cols")?;
+        let cols = self.live(&object, "columns")?;
         let rows = self.live(&object, "rows")?;
         let cells: HashMap<String, Value> = self.replica.map_entries(&object, "cells")?.into_iter().collect();
         table.cols = cols.iter().map(|c| Ok(self.replica.get(c, "width")?.as_f64().unwrap_or(0.0))).collect::<KdmResult<_>>()?;

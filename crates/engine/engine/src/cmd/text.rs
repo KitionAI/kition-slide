@@ -523,7 +523,8 @@ fn shows_bullet(st: &DocState, t: &TextSel) -> bool {
 }
 
 fn delete(s: &mut Session, p: &Value) -> Result<Value> {
-    delete_dir(s, str_param(p, "direction").unwrap_or("backward"))
+    const DIRECTIONS: &[&str] = &["backward", "forward", "wordBackward", "wordForward", "lineBackward", "lineForward"];
+    delete_dir(s, word_param(p, "direction", "text.delete", DIRECTIONS)?.unwrap_or("backward"))
 }
 
 fn move_caret(s: &mut Session, p: &Value) -> Result<Value> {

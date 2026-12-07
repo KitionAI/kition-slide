@@ -523,7 +523,7 @@ const list = [
     await grid.locator('[data-cell="2x3"]').click()
     assert(await e.until(async () => (await shapesOn(e)).some((shape) => shape.kind === 'table')), 'a table')
     const table = (await shapesOn(e)).find((shape) => shape.kind === 'table')
-    assert.deepEqual([table.table.rows, table.table.cols], [2, 3])
+    assert.deepEqual([table.table.rows, table.table.columns], [2, 3])
     const { x, y, width: w, height: h } = table.frame
     await e.click(930, 20)
     await e.click(x + w / 6, y + h / 4)

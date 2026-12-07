@@ -95,7 +95,7 @@ fn summary_at(sh: &Shape, x: kition_slide_geom::Xfrm, depth: usize) -> Value {
         }
         match &sh.kind {
             ShapeKind::Table(t) => {
-                o.insert("table".into(), json!({"rows": t.n_rows(), "cols": t.n_cols(), "style": t.style, "widths": t.cols, "heights": t.rows.iter().map(|r| r.height).collect::<Vec<_>>(), "cells": t.rows.iter().map(|r| r.cells.iter().map(|c| c.text.text()).collect::<Vec<_>>()).collect::<Vec<_>>()}));
+                o.insert("table".into(), json!({"rows": t.n_rows(), "columns": t.n_cols(), "style": t.style, "widths": t.cols.iter().map(|w| shortest(*w, kition_slide_geom::stored::extent)).collect::<Vec<_>>(), "heights": t.rows.iter().map(|r| shortest(r.height, kition_slide_geom::stored::extent)).collect::<Vec<_>>(), "cells": t.rows.iter().map(|r| r.cells.iter().map(|c| c.text.text()).collect::<Vec<_>>()).collect::<Vec<_>>()}));
             }
             ShapeKind::Chart(c) => {
                 use kition_slide_model::chart::{ChartExt, SeriesExt};

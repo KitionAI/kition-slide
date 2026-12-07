@@ -27,7 +27,7 @@ impl Fixture {
             ["id"]
             .clone();
         doc.execute("shape.connect", json!({"from":a,"to":b})).unwrap();
-        doc.execute("table.insert", json!({"rows":2,"cols":2,"frame":{"x": 60, "y": 420, "width": 240, "height": 80}})).unwrap();
+        doc.execute("table.insert", json!({"rows":2,"columns": 2,"frame":{"x": 60, "y": 420, "width": 240, "height": 80}})).unwrap();
         doc.execute("slide.new", json!({"layout":"blank"})).unwrap();
         doc.execute("slide.go", json!({"index":0})).unwrap();
         let workspace = tempfile::tempdir().unwrap();
@@ -224,7 +224,7 @@ async fn geometry_and_table_insertions_ignore_stack_moves_but_hold_result_inputs
                 "drawing.reconnect" => json!({"id":connector,"end":"start","to":a_number,"site":0}),
                 "shape.connect" => json!({"id":connector,"from":a_number,"to":b_number}),
                 _ if command.contains("Row") => json!({"id":table,"row":0}),
-                _ => json!({"id":table,"col":0}),
+                _ => json!({"id":table,"column": 0}),
             };
             f.run(&basis, json!([{"command":command,"params":params}]), related).await;
             if !related && command.starts_with("table.") {

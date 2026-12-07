@@ -29,7 +29,7 @@ const clickCell = async (r, c, shift = false) => {
   const zoom = Number((await kit.getByTestId('kit-zoom').inputValue()).replace('%', '')) / 100
   const { x, y, width: w, height: h } = table.frame
   const point = {
-    x: bounds.x + bounds.width / 2 + (x + (c + 0.4) * w / table.table.cols - 480) * zoom,
+    x: bounds.x + bounds.width / 2 + (x + (c + 0.4) * w / table.table.columns - 480) * zoom,
     y: bounds.y + bounds.height / 2 + (y + (r + 0.4) * h / table.table.rows - 270) * zoom,
   }
   if (shift) await page.keyboard.down('Shift')
@@ -82,9 +82,9 @@ try {
   await kit.getByTestId('slides-redo').click()
   await until(async () => (await state()).rows === 3, 'redo row deletion')
   await kit.getByTestId('slides-cmd-table.insertColumnRight').click()
-  await until(async () => (await state()).cols === 4, 'insert column')
+  await until(async () => (await state()).columns === 4, 'insert column')
   await kit.getByTestId('slides-cmd-table.deleteColumn').click()
-  await until(async () => (await state()).cols === 3, 'delete column')
+  await until(async () => (await state()).columns === 3, 'delete column')
 
   await clickCell(0, 0)
   await page.keyboard.insertText('Editable')

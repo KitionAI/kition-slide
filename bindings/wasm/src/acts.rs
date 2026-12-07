@@ -327,7 +327,7 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
             "image.insert" | "audio.insert" | "video.insert" => &["data", "path", "onSlide"],
             "shape.fill" => &["picture", "onSlide"],
             "table.insertRowAbove" | "table.insertRowBelow" => &["row", "onSlide"],
-            "table.insertColumnLeft" | "table.insertColumnRight" => &["col", "onSlide"],
+            "table.insertColumnLeft" | "table.insertColumnRight" => &["column", "onSlide"],
             _ => &["onSlide"],
         };
     }
@@ -407,7 +407,7 @@ pub fn places(id: &str) -> &'static [&'static str] {
         "image.insert" | "audio.insert" | "video.insert" => &["data", "path"],
         "shape.fill" => &["picture"],
         "table.insertRowAbove" | "table.insertRowBelow" => &["row"],
-        "table.insertColumnLeft" | "table.insertColumnRight" => &["col"],
+        "table.insertColumnLeft" | "table.insertColumnRight" => &["column"],
         _ => &[],
     }
 }

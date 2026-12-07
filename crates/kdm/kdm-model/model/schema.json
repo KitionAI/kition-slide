@@ -538,14 +538,14 @@
           "members": {
             "style": { "kind": "string", "description": "The table style: a built-in style name or a .pptx style id." },
             "firstRow": { "kind": "boolean" },
-            "firstCol": { "kind": "boolean" },
+            "firstColumn": { "kind": "boolean" },
             "lastRow": { "kind": "boolean" },
-            "lastCol": { "kind": "boolean" },
-            "bandRow": { "kind": "boolean" },
-            "bandCol": { "kind": "boolean" }
+            "lastColumn": { "kind": "boolean" },
+            "bandedRows": { "kind": "boolean" },
+            "bandedColumns": { "kind": "boolean" }
           }
         },
-        "cols": { "kind": "list", "of": "Col" },
+        "columns": { "kind": "list", "of": "Column" },
         "rows": { "kind": "list", "of": "Row" },
         "cells": {
           "kind": "map",
@@ -567,14 +567,14 @@
                 },
                 "diagonalDown": { "type": "office.Line", "description": "A line from the top left corner to the bottom right.", "optional": true },
                 "diagonalUp": { "type": "office.Line", "description": "A line from the bottom left corner to the top right.", "optional": true },
-                "margins": {
+                "insets": {
                   "members": {
                     "left": { "kind": "number", "unit": "pt", "optional": true },
                     "right": { "kind": "number", "unit": "pt", "optional": true },
                     "top": { "kind": "number", "unit": "pt", "optional": true },
                     "bottom": { "kind": "number", "unit": "pt", "optional": true }
                   },
-                  "description": "The margins inside the cell; left out: 7.2 left and right, 3.6 top and bottom.",
+                  "description": "The text's distance from the cell's edges; left out: 7.2 left and right, 3.6 top and bottom.",
                   "optional": true
                 },
                 "verticalAlign": { "values": ["top", "center", "bottom", "justified", "distributed"], "optional": true },
@@ -593,7 +593,7 @@
         }
       }
     },
-    "Col": {
+    "Column": {
       "batchIndependent": true,
       "batchOps": { "*": { "direct": true } },
       "fields": {
@@ -861,8 +861,8 @@
         "children": { "items": { "type": "WholeShape" }, "description": "A group's shapes, each in this same form.", "optional": true },
         "table": {
           "members": {
-            "cols": { "items": { "kind": "number", "unit": "pt" }, "description": "The column widths." },
-            "colIds": { "items": { "kind": "string" }, "description": "The columns' persistent ids, in the order of `cols`.", "optional": true },
+            "columns": { "items": { "kind": "number", "unit": "pt" }, "description": "The column widths." },
+            "columnIds": { "items": { "kind": "string" }, "description": "The columns' persistent ids, in the order of `columns`.", "optional": true },
             "rows": {
               "items": {
                 "members": {
@@ -885,14 +885,14 @@
                         },
                         "diagonalDown": { "type": "office.Line", "description": "A line from the top left corner to the bottom right.", "optional": true },
                         "diagonalUp": { "type": "office.Line", "description": "A line from the bottom left corner to the top right.", "optional": true },
-                        "margins": {
+                        "insets": {
                           "members": {
                             "left": { "kind": "number", "unit": "pt", "optional": true },
                             "right": { "kind": "number", "unit": "pt", "optional": true },
                             "top": { "kind": "number", "unit": "pt", "optional": true },
                             "bottom": { "kind": "number", "unit": "pt", "optional": true }
                           },
-                          "description": "The margins inside the cell; left out: 7.2 left and right, 3.6 top and bottom.",
+                          "description": "The text's distance from the cell's edges; left out: 7.2 left and right, 3.6 top and bottom.",
                           "optional": true
                         },
                         "verticalAlign": { "values": ["top", "center", "bottom", "justified", "distributed"], "optional": true },
@@ -912,11 +912,11 @@
             },
             "style": { "kind": "string", "description": "The table style: a built-in style name or a .pptx style id." },
             "firstRow": { "kind": "boolean" },
-            "firstCol": { "kind": "boolean" },
+            "firstColumn": { "kind": "boolean" },
             "lastRow": { "kind": "boolean" },
-            "lastCol": { "kind": "boolean" },
-            "bandRow": { "kind": "boolean" },
-            "bandCol": { "kind": "boolean" }
+            "lastColumn": { "kind": "boolean" },
+            "bandedRows": { "kind": "boolean" },
+            "bandedColumns": { "kind": "boolean" }
           },
           "description": "A table.",
           "optional": true

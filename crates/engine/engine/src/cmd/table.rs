@@ -18,7 +18,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Cell Formatting",
             ["Table Layout", "Alignment"],
             None,
-            "{verticalAlign?: top|center|bottom, margins?: {left?: pt, right?: pt, top?: pt, bottom?: pt} (left out: 7.2 left and right, 3.6 top and bottom), border?: none | edges of table.border, color?, width?: pt, id?}",
+            "{verticalAlign?: top|center|bottom, insets?: {left?: pt, right?: pt, top?: pt, bottom?: pt} (the text's distance from the cell's edges; left out: 7.2 left and right, 3.6 top and bottom), border?: none | edges of table.border, color?, width?: pt, id?}",
             has_table,
             selection::cell_format
         ),
@@ -38,14 +38,14 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!("table.insertRowBelow", "Insert Below", ["Table Layout", "Rows & Columns"], None, "{row?, id?}", has_table, |s, p| rows_cols(
             s, p, "rowBelow"
         )),
-        cmd!("table.insertColumnLeft", "Insert Left", ["Table Layout", "Rows & Columns"], None, "{col?, id?}", has_table, |s, p| rows_cols(
+        cmd!("table.insertColumnLeft", "Insert Left", ["Table Layout", "Rows & Columns"], None, "{column?, id?}", has_table, |s, p| rows_cols(
             s, p, "colLeft"
         )),
-        cmd!("table.insertColumnRight", "Insert Right", ["Table Layout", "Rows & Columns"], None, "{col?, id?}", has_table, |s, p| rows_cols(
+        cmd!("table.insertColumnRight", "Insert Right", ["Table Layout", "Rows & Columns"], None, "{column?, id?}", has_table, |s, p| rows_cols(
             s, p, "colRight"
         )),
         cmd!("table.deleteRow", "Delete Rows", ["Table Layout", "Rows & Columns"], None, "{row?, id?}", has_table, |s, p| rows_cols(s, p, "delRow")),
-        cmd!("table.deleteColumn", "Delete Columns", ["Table Layout", "Rows & Columns"], None, "{col?, id?}", has_table, |s, p| rows_cols(
+        cmd!("table.deleteColumn", "Delete Columns", ["Table Layout", "Rows & Columns"], None, "{column?, id?}", has_table, |s, p| rows_cols(
             s, p, "delCol"
         )),
         cmd!("table.merge", "Merge Cells", ["Table Layout", "Merge"], None, "{from: [r, c], to: [r, c], id?}", has_table, merge),
@@ -81,7 +81,7 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!("table.distributeColumns", "Distribute Columns", ["Table Layout", "Cell Size"], None, "{id?}", has_table, |s, p| distribute(
             s, p, false
         )),
-        cmd!("table.columnWidth", "Width", ["Table Layout", "Cell Size"], None, "{col, width: pt, id?}", has_table, column_width),
+        cmd!("table.columnWidth", "Width", ["Table Layout", "Cell Size"], None, "{column, width: pt, id?}", has_table, column_width),
         cmd!("table.rowHeight", "Height", ["Table Layout", "Cell Size"], None, "{row, height: pt, id?}", has_table, row_height),
         cmd!(noundo "table.selectCells", "Select Cells", [], None, "{from: [r,c], to: [r,c], id?}", has_table, select_cells),
     ]
@@ -92,14 +92,14 @@ fn cell_param(p: &Value, key: &str) -> Option<(usize, usize)> {
     Some((usize::try_from(a.first()?.as_u64()?).ok()?, usize::try_from(a.get(1)?.as_u64()?).ok()?))
 }
 
-/// The table's row/col to act on: params, the edited cell, or the selected cells.
+/// The table's row/column to act on: params, the edited cell, or the selected cells.
 fn at(s: &Session, p: &Value) -> (usize, usize) {
     let st = s.active();
     let id = id_param(p, "id");
     let cell = st
         .and_then(|d| d.selection.text.as_ref().filter(|t| id.is_none_or(|id| t.shape == id)).and_then(|t| t.cell))
         .or_else(|| st.and_then(|d| d.selection.cells.filter(|c| id.is_none_or(|id| c.0 == id)).map(|c| c.1)));
-    (usize_param(p, "row").or(cell.map(|c| c.0)).unwrap_or(0), usize_param(p, "col").or(cell.map(|c| c.1)).unwrap_or(0))
+    (usize_param(p, "row").or(cell.map(|c| c.0)).unwrap_or(0), usize_param(p, "column").or(cell.map(|c| c.1)).unwrap_or(0))
 }
 
 fn with_table(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut Table) -> Result<()>) -> Result<Value> {

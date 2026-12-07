@@ -289,9 +289,8 @@ fn align(s: &mut Session, p: &Value) -> Result<Value> {
     let st = s.doc()?;
     let size = st.doc.slide_size;
     let boxes: Vec<(ShapeId, Xfrm)> = ids.iter().filter_map(|id| st.shape(*id).map(|x| (*id, slide_xfrm_of(&st.doc, &st.selection, x)))).collect();
-    let to_slide = match str_param(p, "to") {
-        Some("slide") => true,
-        Some(_) => false,
+    let to_slide = match word_param(p, "to", "arrange.align", &["slide", "selection"])? {
+        Some(to) => to == "slide",
         None => boxes.len() < 2,
     };
     let reference = if to_slide {

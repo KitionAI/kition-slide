@@ -129,7 +129,7 @@ await segments('context-menu', [
     assert.ok(await e.until(async () => (await e.ask('text.get', { id: box }))?.text === 'HelloXY'), 'the caret stayed where it was')
   }],
   ['table-insert-row', async (e) => {
-    const [table] = await fresh(e, [{ table: true, rows: 2, cols: 2, frame: { x: 100, y: 100, width: 400, height: 80 } }])
+    const [table] = await fresh(e, [{ table: true, rows: 2, columns: 2, frame: { x: 100, y: 100, width: 400, height: 80 } }])
     await rightClick(e, 400, 160)
     const state = await e.inspected()
     assert.equal(state.editingText, true, 'the caret is in the cell right-clicked')
