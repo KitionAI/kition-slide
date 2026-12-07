@@ -526,9 +526,13 @@ slide_check {"path": "Pitch.kslide"}
 ```json
 {"diagnostics": [{"code": "slide.off-slide", "severity": "warning",
   "message": "\"Rectangle 3\" lies entirely outside the slide, so the show never displays it.",
-  "target": {"slide": 1, "path": "shape:262"},
+  "target": {"objectId": "shape:8c1f0b5e2d7a4c3b9e6f1a2d3c4b5a69", "path": "shape:8c1f0b5e2d7a4c3b9e6f1a2d3c4b5a69.frame",
+    "slide": 1},
   "fix": {"command": "shape.move", "params": {"ids": [262], "onSlide": 1, "x": 880.0, "y": 60.0}}}]}
 ```
+
+A target's `path` is its object (`objectId`) or the field of it the finding is about,
+`<objectId>.<field>`: the field a `slide_batch` `set` writes on that object.
 
 Run the fix as it is (the person asked to clean up the slide), then check again:
 

@@ -17,6 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kition_kit::diagnostics::{Diagnostic, Severity, Target};
+use kition_slide_engine::cmd::inspect::slide_tool_id;
 use kition_slide_model::resolve::{self, Ctx};
 use kition_slide_model::text::Autofit;
 use kition_slide_model::{Background, Fill, MediaId, Shape, ShapeId, ShapeKind, SlideFile};
@@ -91,17 +92,23 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
     for (index, slide) in pres.slides.iter().enumerate() {
         let number = u32::try_from(index + 1).unwrap_or(u32::MAX);
         let object = |id: ShapeId| slide.shape(id).filter(|shape| !shape.identity.is_empty()).map(kition_slide_engine::cmd::inspect::shape_tool_id);
-        let on = |shape: &Shape| Target {
-            slide: Some(number),
-            path: Some(format!("shape:{}", shape.id.0)),
-            object_id: object(shape.id),
-            ..Target::default()
+        // A shape's target names it by its object id; `path` is the object, or the field of it the
+        // finding is about (`<object id>.<field>`), as `set` writes it.
+        let on_field = |shape: &Shape, field: Option<&str>| {
+            let object_id = object(shape.id);
+            Target { slide: Some(number), path: object_id.as_ref().map(|id| field_path(id, field)), object_id, ..Target::default() }
         };
+        let on = |shape: &Shape| on_field(shape, None);
         if let Some(Background::Fill { fill: Fill::Picture(picture) }) = &slide.background {
             media(
                 &held,
                 kition_slide_model::style::picture_media(picture),
-                Target { slide: Some(number), path: Some("background".into()), ..Target::default() },
+                Target {
+                    slide: Some(number),
+                    path: Some(field_path(&slide_tool_id(slide.id), Some("background"))),
+                    object_id: Some(slide_tool_id(slide.id)),
+                    ..Target::default()
+                },
                 &mut found,
             );
         }
@@ -117,7 +124,7 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
                         Severity::Info,
                         format!("Picture \"{}\" has no alt text for screen readers.", shape.name),
                     )
-                    .on(on(shape)),
+                    .on(on_field(shape, Some("descr"))),
                 );
             }
             // Group children are placed in their group's own coordinates: only top-level shapes
@@ -134,7 +141,7 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
                         Severity::Warning,
                         format!("\"{}\" lies entirely outside the slide, so the show never displays it.", shape.name),
                     )
-                    .on(on(shape))
+                    .on(on_field(shape, Some("frame")))
                     .fix(
                         "shape.move",
                         Some(json!({
@@ -361,10 +368,9 @@ fn composition(pres: &SlideFile, index: usize, number: u32, found: &mut Vec<Diag
         let shape = item["shapes"].get(0).and_then(|v| v.as_u64()).and_then(|id| u32::try_from(id).ok()).and_then(|id| slide.shape(ShapeId(id)));
         let target = shape.map_or_else(
             || page.clone(),
-            |s| Target {
-                path: Some(format!("shape:{}", s.id.0)),
-                object_id: Some(kition_slide_engine::cmd::inspect::shape_tool_id(s)),
-                ..page.clone()
+            |s| {
+                let object_id = (!s.identity.is_empty()).then(|| kition_slide_engine::cmd::inspect::shape_tool_id(s));
+                Target { path: object_id.as_ref().map(|id| field_path(id, None)), object_id, ..page.clone() }
             },
         );
         found.push(Diagnostic::new(code, Severity::Info, format!("Slide {number}. {message}")).on(target));
@@ -438,7 +444,12 @@ fn rendered(pres: &SlideFile, index: usize, number: u32, object: &dyn Fn(ShapeId
         });
         let (target, what) = match name {
             Some(name) => (
-                Target { slide: Some(number), path: Some(format!("shape:{}", id.0)), object_id: object(id), ..Target::default() },
+                Target {
+                    slide: Some(number),
+                    path: object(id).map(|object| field_path(&object, Some("effects"))),
+                    object_id: object(id),
+                    ..Target::default()
+                },
                 format!("\"{name}\""),
             ),
             None => (Target { slide: Some(number), ..Target::default() }, "A shape of the slide's layout or master".to_owned()),
@@ -467,6 +478,15 @@ fn media_of(shape: &Shape) -> Vec<MediaId> {
         ids.push(kition_slide_model::style::picture_media(picture));
     }
     ids
+}
+
+/// A target's path: the object `id`, or its field `field` (`<object id>.<field>`), the form `set`
+/// writes.
+fn field_path(id: &str, field: Option<&str>) -> String {
+    match field {
+        Some(field) => format!("{id}.{field}"),
+        None => id.to_owned(),
+    }
 }
 
 /// A missing media item, or a picture whose bytes are not a format the engine draws.
@@ -598,6 +618,7 @@ mod tests {
     fn picture(id: u32, media: u32) -> Shape {
         Shape {
             id: ShapeId(id),
+            identity: format!("p{id}"),
             name: format!("Picture {id}"),
             xfrm: Some(Xfrm { x: 10.0, y: 10.0, width: 100.0, height: 100.0, ..Xfrm::default() }),
             kind: ShapeKind::Picture {
@@ -645,10 +666,10 @@ mod tests {
         let errors: Vec<_> = found.iter().filter(|diagnostic| diagnostic.severity == Severity::Error).collect();
         assert_eq!(codes(&found)[..2], ["slide.missing-media", "slide.unreadable-picture"], "errors first: {found:?}");
         assert_eq!(errors[0].target.slide, Some(1));
-        assert_eq!(errors[0].target.path.as_deref(), Some("shape:2"));
+        assert_eq!(errors[0].target.path.as_deref(), Some("shape:p2"));
         let alt: Vec<_> =
             found.iter().filter(|diagnostic| diagnostic.code == "slide.missing-alt-text").map(|diagnostic| diagnostic.target.path.clone()).collect();
-        assert_eq!(alt, [Some("shape:2".to_owned()), Some("shape:4".to_owned())]);
+        assert_eq!(alt, [Some("shape:p2.descr".to_owned()), Some("shape:p4.descr".to_owned())]);
         assert!(kition_kit::diagnostics::check_diagnostics(&found).is_ok());
     }
 
@@ -690,6 +711,7 @@ mod tests {
         use kition_slide_model::style::Glow;
         let huge = Shape {
             id: ShapeId(7),
+            identity: "h7".into(),
             name: "Halo".into(),
             xfrm: Some(Xfrm::new(100.0, 100.0, 200.0, 100.0)),
             effects: Some(Effects {
@@ -708,7 +730,10 @@ mod tests {
         let found = check_slide_file(&slide_file(vec![huge, small], vec![]));
         let dropped: Vec<_> = found.iter().filter(|diagnostic| diagnostic.code == "slide.effects-dropped").collect();
         assert_eq!(dropped.len(), 1, "{found:?}");
-        assert_eq!(dropped[0].target, Target { slide: Some(1), path: Some("shape:7".into()), ..Target::default() });
+        assert_eq!(
+            dropped[0].target,
+            Target { slide: Some(1), path: Some("shape:h7.effects".into()), object_id: Some("shape:h7".into()), ..Target::default() }
+        );
         assert!(!codes(&found).contains(&"slide.render-failed"));
     }
 }

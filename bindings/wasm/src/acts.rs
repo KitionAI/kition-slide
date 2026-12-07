@@ -423,6 +423,7 @@ pub fn position_independent(id: &str) -> bool {
     matches!(
         id,
         "text.set"
+            | "shape.setDefault"
             | "shape.rename"
             | "shape.altText"
             | "shape.delete"
