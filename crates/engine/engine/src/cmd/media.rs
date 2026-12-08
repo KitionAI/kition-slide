@@ -47,7 +47,7 @@ fn target(s: &Session, p: &Value, cmd: &str) -> Result<(ShapeId, MediaClip)> {
         return Ok(found);
     }
     if !ids.is_empty() && (p.get("id").is_some() || p.get("ids").is_some()) {
-        return Err(bad(cmd, "not a media shape"));
+        return Err(bad(cmd, "the shapes in `id`/`ids` are not video or audio clips: give a media shape's id"));
     }
     let all: Vec<(ShapeId, MediaClip)> = st.shapes().iter().filter_map(|sh| media_of(sh.id)).collect();
     match all.len() {

@@ -189,8 +189,8 @@ impl Session {
             let r = match k {
                 "left" => Some(self.execute("text.move", &json!({"to": if mods.alt { "wordLeft" } else { "left" }, "extend": mods.shift}))),
                 "right" => Some(self.execute("text.move", &json!({"to": if mods.alt { "wordRight" } else { "right" }, "extend": mods.shift}))),
-                "up" => Some(self.execute("text.move", &json!({"to": if mods.alt { "paraStart" } else { "up" }, "extend": mods.shift}))),
-                "down" => Some(self.execute("text.move", &json!({"to": if mods.alt { "paraEnd" } else { "down" }, "extend": mods.shift}))),
+                "up" => Some(self.execute("text.move", &json!({"to": if mods.alt { "paragraphStart" } else { "up" }, "extend": mods.shift}))),
+                "down" => Some(self.execute("text.move", &json!({"to": if mods.alt { "paragraphEnd" } else { "down" }, "extend": mods.shift}))),
                 "home" => Some(self.execute("text.move", &json!({"to": "lineStart", "extend": mods.shift}))),
                 "end" => Some(self.execute("text.move", &json!({"to": "lineEnd", "extend": mods.shift}))),
                 "backspace" => Some(self.execute("text.delete", &json!({"direction": if mods.alt { "wordBackward" } else { "backward" }}))),

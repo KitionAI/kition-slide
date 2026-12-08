@@ -128,7 +128,7 @@ fn with_table(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut Table) -> R
             }
             Ok(())
         }
-        _ => Err(bad(cmd, "not a table")),
+        _ => Err(bad(cmd, format!("shape {} is not a table: give a table's `id`", sh.id.0))),
     })?;
     s.select(|doc, sel| {
         let table = super::current_shapes(doc, sel)
@@ -248,11 +248,14 @@ fn cell_fill(s: &mut Session, p: &Value) -> Result<Value> {
         colour_arg(p, "color", "table.cellFill")?.map(kition_slide_model::Fill::solid)
     };
     if fill.is_none() && p.get("color").is_some() {
-        return Err(bad("table.cellFill", "invalid color"));
+        return Err(bad(
+            "table.cellFill",
+            "`color` is null: give a colour object ({\"rgb\": \"#1F6F54\"}, {\"theme\": \"accent1\"}) or `none: true`",
+        ));
     }
     let id = selection::table_id(s, p)?;
     let sh = shape_of(s, id)?;
-    let ShapeKind::Table(table) = &sh.kind else { return Err(bad("table.cellFill", "not a table")) };
+    let ShapeKind::Table(table) = &sh.kind else { return Err(bad("table.cellFill", format!("shape {} is not a table: give a table's `id`", id.0))) };
     let cells = selection::target_cells(s, p, id, table)?;
     with_table(s, p, "table.cellFill", move |t| {
         for &(r, c) in &cells {
@@ -300,7 +303,9 @@ fn row_height(s: &mut Session, p: &Value) -> Result<Value> {
 fn select_cells(s: &mut Session, p: &Value) -> Result<Value> {
     let id = selection::table_id(s, p)?;
     let sh = shape_of(s, id)?;
-    let ShapeKind::Table(table) = &sh.kind else { return Err(bad("table.selectCells", "not a table")) };
+    let ShapeKind::Table(table) = &sh.kind else {
+        return Err(bad("table.selectCells", format!("shape {} is not a table: give a table's `id`", id.0)));
+    };
     let from = cell_param(p, "from").unwrap_or((0, 0));
     let to = cell_param(p, "to").unwrap_or(from);
     if table.cell(from.0, from.1).is_none() || table.cell(to.0, to.1).is_none() {

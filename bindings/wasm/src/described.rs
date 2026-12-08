@@ -705,7 +705,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("format.paragraph", "align") => {
             r#"{"type":"string","description":"left, center, right, justify, justifyLow or distributed","enum":["left","center","right","justify","justifyLow","distributed"]}"#
         }
-        ("slide.size", "preset") => r#"{"type":"string","description":"widescreen, standard, a4, letter, …"}"#,
+        ("slide.size", "preset") => {
+            r#"{"type":"string","description":"a slide size preset","enum":["widescreen","standard","onScreenShow","letter","ledger","a3","a4","b4","b5","slides35mm","overhead","banner","square","portrait"]}"#
+        }
         ("slide.headerFooter", "dateText") => r#"{"type":"string","description":"fixed date text"}"#,
         ("view.slideMaster", "layout") => {
             r#"{"oneOf":[{"type":"integer"},{"type":"null"}],"description":"the layout index from 0, or null for the master itself"}"#

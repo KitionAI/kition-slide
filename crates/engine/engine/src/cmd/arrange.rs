@@ -90,7 +90,9 @@ fn reorder(s: &mut Session, p: &Value) -> Result<Value> {
     let to = usize_param(p, "index").ok_or_else(|| bad("arrange.reorder", "missing `index`"))?;
     s.edit(|doc, sel| {
         let list = crate::shapes_mut(doc, sel).ok_or_else(|| bad("arrange.reorder", "no slide"))?;
-        let i = list.iter().position(|x| x.id == id).ok_or_else(|| bad("arrange.reorder", "not a top-level shape"))?;
+        let i = list.iter().position(|x| x.id == id).ok_or_else(|| {
+            bad("arrange.reorder", format!("`id` {} is not a shape on the slide's top level (a shape in a group moves with its group)", id.0))
+        })?;
         let sh = list.remove(i);
         list.insert(to.min(list.len()), sh);
         Ok(())

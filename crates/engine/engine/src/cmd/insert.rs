@@ -744,7 +744,7 @@ fn _kinds() -> RunKind {
 fn with_chart(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut Chart) -> Result<()>) -> Result<Value> {
     edit_shapes(s, p, cmd, |sh| match &mut sh.kind {
         ShapeKind::Chart(c) => f(c),
-        _ => Err(bad(cmd, "not a chart")),
+        _ => Err(bad(cmd, format!("shape {} is not a chart: give a chart's `id` (or `ids`)", sh.id.0))),
     })
 }
 

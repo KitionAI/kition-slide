@@ -647,7 +647,12 @@ fn transform(s: &mut Session, p: &Value) -> Result<Value> {
     let warp = match str_param(p, "preset").unwrap_or("none") {
         "none" | "textPlain" | "textNoShape" => None,
         w if kition_office_core::warp::is_warp(w) => Some(w.to_string()),
-        w => return Err(EngineError::BadParams { cmd: "format.transform".into(), msg: format!("no text warp `{w}`") }),
+        w => {
+            return Err(EngineError::BadParams {
+                cmd: "format.transform".into(),
+                msg: format!("`preset` is `{w}`: give a text warp preset (textArchUp, textArchDown, textCircle, textWave1, textInflate, …) or none"),
+            });
+        }
     };
     // A new preset starts from its own defaults.
     format_body(s, &move |b| {

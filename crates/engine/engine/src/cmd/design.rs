@@ -49,7 +49,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Slide Size",
             ["Design", "Customize"],
             None,
-            "{preset?: widescreen|standard|…, width?: pt, height?: pt (width and height instead of preset), scale?: maximize|ensureFit|none}",
+            "{preset?: widescreen|standard|onScreenShow|letter|ledger|a3|a4|b4|b5|slides35mm|overhead|banner|square|portrait, width?: pt, height?: pt (width and height instead of preset), scale?: maximize|ensureFit|none}",
             has_doc,
             slide_size
         ),
@@ -81,7 +81,15 @@ pub fn specs() -> Vec<CommandSpec> {
 
 fn theme(s: &mut Session, p: &Value) -> Result<Value> {
     let name = str_param(p, "name").ok_or_else(|| bad("theme.set", "missing `name`"))?;
-    let t = builtin_themes().into_iter().find(|t| t.name.eq_ignore_ascii_case(name)).ok_or_else(|| bad("theme.set", format!("no theme `{name}`")))?;
+    let t = builtin_themes().into_iter().find(|t| t.name.eq_ignore_ascii_case(name)).ok_or_else(|| {
+        bad(
+            "theme.set",
+            format!(
+                "`name` is `{name}`: give one of {} (theme.list)",
+                builtin_themes().iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join(", ")
+            ),
+        )
+    })?;
     s.edit(|doc, sel| {
         let mi = master_index(doc, sel);
         let m = doc.masters.get_mut(mi).ok_or_else(|| bad("theme.set", "no master"))?;
@@ -338,13 +346,12 @@ fn scale_shapes(shapes: &mut [Shape], sx: f64, sy: f64, k: f64, ox: f64, oy: f64
 
 fn slide_size(s: &mut Session, p: &Value) -> Result<Value> {
     let size = if let Some(pre) = str_param(p, "preset") {
-        let k = pre.to_ascii_lowercase();
-        let found = defaults::SLIDE_SIZES.iter().find(|(l, _, _)| l.to_ascii_lowercase().starts_with(&k) || l.to_ascii_lowercase().contains(&k));
+        let found = defaults::SLIDE_SIZES.iter().find(|(word, _, _)| *word == pre);
         let (_, w, h) = found.ok_or_else(|| {
             bad(
                 "slide.size",
                 format!(
-                    "unknown preset `{pre}`: give one of {}, or `width` and `height`",
+                    "`preset` is `{pre}`: give one of {}, or `width` and `height` in points",
                     defaults::SLIDE_SIZES.iter().map(|(l, _, _)| *l).collect::<Vec<_>>().join(", ")
                 ),
             )

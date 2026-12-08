@@ -16,23 +16,24 @@ use crate::{
 pub const WIDE: Size = Size::new(960.0, 540.0);
 pub const STANDARD: Size = Size::new(720.0, 540.0);
 
-/// Slide size presets for Design ▸ Slide Size (label, width, height in points).
+/// Slide size presets for Design ▸ Slide Size, by the word `slide.size` takes (width and height in
+/// points): widescreen 16:9, standard 4:3, on-screen show 16:10, letter 8.5x11 in, ledger 11x17 in,
+/// A3, A4, B4 and B5 (ISO) paper, 35 mm slides, overhead, banner, square 1:1 and portrait 9:16.
 pub const SLIDE_SIZES: &[(&str, f64, f64)] = &[
-    ("Widescreen (16:9)", 960.0, 540.0),
-    ("Standard (4:3)", 720.0, 540.0),
-    ("On-screen Show (16:10)", 720.0, 450.0),
-    ("Letter Paper (8.5x11 in)", 720.0, 540.0),
-    ("Ledger Paper (11x17 in)", 960.0, 720.0),
-    ("A3 Paper (297x420 mm)", 1008.0, 756.0),
-    ("A4 Paper (210x297 mm)", 780.0, 540.0),
-    ("B4 (ISO) Paper (250x353 mm)", 852.0, 639.0),
-    ("B5 (ISO) Paper (176x250 mm)", 598.0, 448.5),
-    ("35mm Slides", 810.0, 540.0),
-    ("Overhead", 720.0, 540.0),
-    ("Banner", 576.0, 72.0),
-    ("Widescreen (13.333x7.5 in)", 960.0, 540.0),
-    ("Square (1:1)", 540.0, 540.0),
-    ("Portrait (9:16)", 540.0, 960.0),
+    ("widescreen", 960.0, 540.0),
+    ("standard", 720.0, 540.0),
+    ("onScreenShow", 720.0, 450.0),
+    ("letter", 720.0, 540.0),
+    ("ledger", 960.0, 720.0),
+    ("a3", 1008.0, 756.0),
+    ("a4", 780.0, 540.0),
+    ("b4", 852.0, 639.0),
+    ("b5", 598.0, 448.5),
+    ("slides35mm", 810.0, 540.0),
+    ("overhead", 720.0, 540.0),
+    ("banner", 576.0, 72.0),
+    ("square", 540.0, 540.0),
+    ("portrait", 540.0, 960.0),
 ];
 
 fn ph(kind: PhType, idx: u32) -> Placeholder {

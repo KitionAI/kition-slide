@@ -143,9 +143,9 @@ fn area_geom(area: &Area) -> Option<(Xfrm, Geom)> {
 }
 
 fn merge(s: &mut Session, p: &Value) -> Result<Value> {
-    let op = str_param(p, "op").unwrap_or("union").to_ascii_lowercase();
+    let op = str_param(p, "op").unwrap_or("union").to_string();
     if !OPS.iter().any(|o| o.0 == op) {
-        return Err(bad("shape.merge", format!("unknown op `{op}` (union, combine, fragment, intersect, subtract)")));
+        return Err(bad("shape.merge", format!("`op` is `{op}`: one of union, combine, fragment, intersect, subtract")));
     }
     let ids = targets(s, p)?;
     let st = s.doc()?;

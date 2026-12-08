@@ -68,6 +68,21 @@ fn text_editing_flow() {
 }
 
 #[test]
+fn the_caret_moves_to_a_paragraphs_start_and_end_by_their_words() {
+    let mut s = session();
+    let title = s.doc().unwrap().current_slide().unwrap().shapes[0].id.0;
+    s.execute("text.edit", &json!({"id": title})).unwrap();
+    s.execute("text.insert", &json!({"text": "One\nTwo"})).unwrap();
+    s.execute("text.move", &json!({"to": "paragraphStart"})).unwrap();
+    s.execute("text.insert", &json!({"text": "<"})).unwrap();
+    s.execute("text.move", &json!({"to": "paragraphEnd"})).unwrap();
+    s.execute("text.insert", &json!({"text": ">"})).unwrap();
+    assert_eq!(s.execute("text.get", &json!({"id": title})).unwrap()["text"], "One\n<Two>");
+    let error = s.execute("text.move", &json!({"to": "paraStart"})).unwrap_err().to_string();
+    assert!(error.contains("`to`") && error.contains("paragraphStart"), "{error}");
+}
+
+#[test]
 fn imported_autofit_survives_roundtrip_and_reflows_after_edits() {
     use model::text::Autofit;
     let mut original = session();
@@ -586,6 +601,22 @@ fn themes_and_slide_size() {
     s.execute("slide.headerFooter", &json!({"slideNumber": true, "footer": true, "footerText": "Hello"})).unwrap();
     let v = s.execute("slide.inspect", &json!({})).unwrap();
     assert!(v["shapes"].as_array().unwrap().iter().any(|x| x["placeholder"] == "slideNumber"));
+}
+
+#[test]
+fn enum_parameters_take_one_word_and_refusals_list_the_words() {
+    let mut s = session();
+    s.execute("slide.size", &json!({"preset": "a4"})).unwrap();
+    assert_eq!((s.doc().unwrap().doc.slide_size.width, s.doc().unwrap().doc.slide_size.height), (780.0, 540.0));
+    for (cmd, params, names) in [
+        ("slide.size", json!({"preset": "A4 Paper"}), ["`preset`", "a4"]),
+        ("transition.set", json!({"kind": "Fade"}), ["`kind`", "fade"]),
+        ("shape.merge", json!({"op": "Union"}), ["`op`", "union"]),
+        ("theme.set", json!({"name": "Nope"}), ["`name`", "Ember"]),
+    ] {
+        let error = s.execute(cmd, &params).unwrap_err().to_string();
+        assert!(names.iter().all(|name| error.contains(name)), "{cmd} {params}: {error}");
+    }
 }
 
 fn line_ends(s: &Session, id: u64) -> (kition_slide_geom::Point, kition_slide_geom::Point) {

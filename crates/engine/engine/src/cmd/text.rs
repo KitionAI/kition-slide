@@ -25,7 +25,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_text,
             delete
         ),
-        cmd!(noundo "text.move", "Move Insertion Point", [], None, "{to: left|right|up|down|wordLeft|wordRight|lineStart|lineEnd|paraStart|paraEnd|start|end, extend?: bool}", has_text, move_caret),
+        cmd!(noundo "text.move", "Move Insertion Point", [], None, "{to: left|right|up|down|wordLeft|wordRight|lineStart|lineEnd|paragraphStart|paragraphEnd|start|end, extend?: bool}", has_text, move_caret),
         cmd!(noundo "text.select", "Select Text", [], None, "{anchor: [p, c], caret: [p, c]}", has_text, select),
         cmd!(noundo "text.selectAll", "Select All Text", [], None, "{}", has_text, select_all),
         cmd!(noundo "text.selectWord", "Select Word", [], None, "{at?: [p, c]}", has_text, select_word),
@@ -544,8 +544,8 @@ fn move_caret(s: &mut Session, p: &Value) -> Result<Value> {
         "right" => ed::char_move(&body, caret, true),
         "wordLeft" => ed::word_move(&body, caret, false),
         "wordRight" => ed::word_move(&body, caret, true),
-        "paraStart" => (caret.0, 0),
-        "paraEnd" => (caret.0, body.paragraphs.get(caret.0).map(|x| x.char_len()).unwrap_or(0)),
+        "paragraphStart" => (caret.0, 0),
+        "paragraphEnd" => (caret.0, body.paragraphs.get(caret.0).map(|x| x.char_len()).unwrap_or(0)),
         "start" => (0, 0),
         "end" => ed::end(&body),
         "up" | "down" | "lineStart" | "lineEnd" => match &layout {
@@ -570,7 +570,7 @@ fn move_caret(s: &mut Session, p: &Value) -> Result<Value> {
             return Err(bad(
                 "text.move",
                 format!(
-                    "unknown direction `{other}`: give one of left, right, up, down, wordLeft, wordRight, lineStart, lineEnd, paraStart, paraEnd, start, end"
+                    "`to` is `{other}`: give one of left, right, up, down, wordLeft, wordRight, lineStart, lineEnd, paragraphStart, paragraphEnd, start, end"
                 ),
             ));
         }

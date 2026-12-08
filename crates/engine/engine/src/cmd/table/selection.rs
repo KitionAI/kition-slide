@@ -114,7 +114,9 @@ pub(super) fn state(s: &mut Session, p: &Value) -> Result<Value> {
 pub(super) fn cell_format(s: &mut Session, p: &Value) -> Result<Value> {
     let id = table_id(s, p)?;
     let sh = shape_of(s, id)?;
-    let ShapeKind::Table(table) = &sh.kind else { return Err(bad("table.cellFormat", "not a table")) };
+    let ShapeKind::Table(table) = &sh.kind else {
+        return Err(bad("table.cellFormat", format!("shape {} is not a table: give a table's `id`", id.0)));
+    };
     let cells = target_cells(s, p, id, table)?;
     let anchor = match str_param(p, "verticalAlign") {
         Some("top") => Some(VerticalAlign::Top),
@@ -189,7 +191,7 @@ fn border_change(p: &Value, edges: &str, cmd: &str) -> Result<(BorderEdges, Line
 pub(super) fn border(s: &mut Session, p: &Value) -> Result<Value> {
     let id = table_id(s, p)?;
     let sh = shape_of(s, id)?;
-    let ShapeKind::Table(table) = &sh.kind else { return Err(bad("table.border", "not a table")) };
+    let ShapeKind::Table(table) = &sh.kind else { return Err(bad("table.border", format!("shape {} is not a table: give a table's `id`", id.0))) };
     let edges = str_param(p, "edges").ok_or_else(|| bad("table.border", "missing `edges`"))?;
     let (edges, line) = border_change(p, edges, "table.border")?;
     let range = target_range(s, p, id, table)?;
@@ -202,7 +204,9 @@ pub(super) fn border(s: &mut Session, p: &Value) -> Result<Value> {
 pub(super) fn clear_cells(s: &mut Session, p: &Value) -> Result<Value> {
     let id = table_id(s, p)?;
     let sh = shape_of(s, id)?;
-    let ShapeKind::Table(table) = &sh.kind else { return Err(bad("table.clearCells", "not a table")) };
+    let ShapeKind::Table(table) = &sh.kind else {
+        return Err(bad("table.clearCells", format!("shape {} is not a table: give a table's `id`", id.0)));
+    };
     let cells = target_cells(s, p, id, table)?;
     with_table(s, p, "table.clearCells", move |table| {
         for &(r, c) in &cells {
