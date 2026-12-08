@@ -686,7 +686,12 @@ fn transform(s: &mut Session, p: &Value) -> Result<Value> {
 }
 fn direction(s: &mut Session, p: &Value) -> Result<Value> {
     let d = match p.get("direction") {
-        None => TextDirection::Horizontal,
+        None => {
+            return Err(bad(
+                "format.direction",
+                "missing `direction`: horizontal, vertical, vertical270, stacked, eastAsianVertical or mongolianVertical",
+            ));
+        }
         Some(v) => serde_json::from_value::<TextDirection>(v.clone()).map_err(|_| {
             bad("format.direction", format!("`direction` is {v}: horizontal, vertical, vertical270, stacked, eastAsianVertical or mongolianVertical"))
         })?,

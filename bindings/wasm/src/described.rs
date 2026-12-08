@@ -115,7 +115,7 @@ pub fn describe(id: &str) -> &'static str {
         "image.insert" => "Inserts a picture from a workspace file or base64 `data` on the current slide, at `frame` or fitted to the slide.",
         "table.insert" => "Inserts a table of `rows` × `columns` on the current slide, at `frame` or centered.",
         "chart.insert" => {
-            "Inserts a chart (column, bar, line, pie, waterfall, funnel, treemap, combo, …) with categories and series (each with an optional color, combo type and waterfall totals) on the current slide; format.fontSize, format.color, format.bold and format.fontName on it format its text."
+            "Inserts a chart (column, bar, line, pie, waterfall, funnel, treemap, combo, …) with categories and series (each with an optional color, combo `kind` and waterfall totals) on the current slide; format.fontSize, format.color, format.bold and format.fontName on it format its text."
         }
         "audio.insert" => "Inserts an audio clip from a workspace file or base64 `data` on the current slide.",
         "video.insert" => "Inserts a video from a workspace file or base64 `data` on the current slide.",
@@ -130,7 +130,7 @@ pub fn describe(id: &str) -> &'static str {
         }
         "chart.type" => "Changes the chart `id` (else the selected chart) to another chart type, keeping its data; an unknown type is refused.",
         "chart.data" => {
-            "Replaces the categories and series values (and any series color, type or waterfall totals given) of chart `id` (else the selected chart)."
+            "Replaces the categories and series values (and any series color, `kind` or waterfall totals given) of chart `id` (else the selected chart)."
         }
         "chart.options" => {
             "Sets which chart elements show (title, legend position, data labels, gridlines), the colour palette (colorful1–4, monochrome1–13; others are refused), series colours, gap width and overlap of the selected or named chart."
@@ -243,7 +243,7 @@ pub fn describe(id: &str) -> &'static str {
         }
         "arrange.regroup" => "Groups again the shapes that were last ungrouped.",
         "arrange.align" => {
-            "Aligns shapes' left, center, right, top, middle or bottom edges to the slide or to the selection. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
+            "Aligns shapes' edges or centers, `horizontal` (left, center, right) and `vertical` (top, center, bottom), to the slide or to the selection. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
         }
         "arrange.distribute" => {
             "Spaces shapes evenly across or down the slide or the selection. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
@@ -317,7 +317,9 @@ pub fn describe(id: &str) -> &'static str {
         "format.lineSpacing" => "Sets line spacing as a multiple or exact points for the selected paragraphs or shapes in `ids`.",
         "format.paragraph" => "Sets paragraph alignment, indents and spacing before/after for the selected paragraphs or shapes in `ids`.",
         "format.verticalAlign" => "Sets the vertical alignment of text (top, center, bottom) in shapes in `ids` or the selection.",
-        "format.direction" => "Sets text direction (horizontal, rotated 90/270, stacked) in shapes in `ids` or the selection.",
+        "format.direction" => {
+            "Sets text direction (horizontal, vertical, vertical270, stacked, eastAsianVertical, mongolianVertical) in shapes in `ids` or the selection."
+        }
         "format.columns" => "Sets the number of text columns and their spacing in shapes in `ids` or the selection.",
         "format.autofit" => "Sets autofit: none, shrink text on overflow, or resize the shape to fit the text, for shapes in `ids` or the selection.",
         "format.wrap" => "Turns text wrapping inside the shape on or off for shapes in `ids` or the selection.",
@@ -380,7 +382,9 @@ pub fn describe(id: &str) -> &'static str {
         }
         "animation.get" => "Answers the animations on slide `slide` (from 0, else the current slide) in playing order.",
         "table.state" => "Answers the selected or named table's selected cells, rows, columns and style options, or null when no table is selected.",
-        "table.cellFormat" => "Sets cell anchor, margins and borders of the selected (or given) cells of a table.",
+        "table.cellFormat" => {
+            "Sets the vertical alignment (`verticalAlign`), the text insets (`insets`) and the borders of the selected (or given) cells of a table."
+        }
         "table.border" => "Sets borders on edges (all, outside, inside, top, …) of the selected or given cells of a table.",
         "table.clearCells" => "Clears the text of the given (else selected) cells of a table.",
         "table.insertRowAbove" => "Inserts a row above row `row` (from 0, else the selected row) of the table `id` or the selected table.",
@@ -410,7 +414,7 @@ pub fn describe(id: &str) -> &'static str {
         "comment.resolve" => "Marks comment thread `id` resolved, or open again with `resolved: false`.",
         "comment.move" => "Gives comment thread `id` another anchor: another slide (`page`), a shape on it (`ids`) or a point.",
         "comment.list" => {
-            "Lists every comment thread in deck order with its anchor (shape tool id, slide index from 0 as `page`, point, label, shape box), its resolved state and its comments; `resolved` and `author` filter."
+            "Lists every comment thread in deck order with its anchor (shape tool id, slide index from 0 as `page`, point, label, shape frame), its resolved state and its comments; `resolved` and `author` filter."
         }
         "comment.goto" => "Shows comment thread `id`: goes to its slide and selects its shape, and answers its slide (`page`, from 0).",
         "comment.next" => {
@@ -424,7 +428,7 @@ pub fn describe(id: &str) -> &'static str {
             "Answers the selected text, shapes, or point (`x`, `y`), else the current slide, as a comment anchor of object ids for a host that keeps comment threads."
         }
         "comment.place" => {
-            "Answers where each comment anchor in `anchors` is now: whether its object is found, its slide, and its shape's box or point (in points)."
+            "Answers where each comment anchor in `anchors` is now: whether its object is found, its slide, and its shape's frame or point (in points)."
         }
         "accessibility.check" => "Lists accessibility issues (missing slide titles, missing alt text, reading order) by slide and shape.",
         "spelling.check" => "Lists the words not in the built-in word list, by slide and shape.",
@@ -517,7 +521,7 @@ pub fn output(id: &str) -> Option<Value> {
         }
         "format.painter" => r#"{"type":"object","additionalProperties":true,"properties":{"armed":{"type":"boolean"}}}"#,
         "format.state" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"align":{"oneOf":[{"type":"string"},{"type":"null"}]},"bold":{"oneOf":[{"type":"boolean"},{"type":"null"}]},"effective":{"type":"object","additionalProperties":true,"properties":{"align":{"type":"string"},"bold":{"type":"boolean"},"bullets":{"type":"boolean"},"fontFamily":{"type":"string"},"fontSize":{"type":"number"},"italic":{"type":"boolean"},"lineSpacing":{"type":"json"},"numbering":{"type":"boolean"},"strikethrough":{"type":"boolean"},"subscript":{"type":"boolean"},"superscript":{"type":"boolean"},"underline":{"type":"boolean"}}},"fontFamily":{"oneOf":[{"type":"string"},{"type":"null"}]},"fontSize":{"oneOf":[{"type":"number"},{"type":"null"}]},"italic":{"oneOf":[{"type":"boolean"},{"type":"null"}]},"lineSpacing":{"type":"json"},"painter":{"type":"boolean"},"strikethrough":{"oneOf":[{"type":"boolean"},{"type":"null"}]},"subscript":{"oneOf":[{"type":"boolean"},{"type":"null"}]},"superscript":{"oneOf":[{"type":"boolean"},{"type":"null"}]},"underline":{"oneOf":[{"type":"boolean"},{"type":"null"}]}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"align":{"oneOf":[{"type":"string"},{"type":"null"}]},"alignLast":{"oneOf":[{"type":"string"},{"type":"null"}]},"justifyBy":{"oneOf":[{"type":"string"},{"type":"null"}]},"bold":{"oneOf":[{"type":"boolean"},{"type":"null"}]},"effective":{"type":"object","additionalProperties":true,"properties":{"align":{"type":"string"},"alignLast":{"oneOf":[{"type":"string"},{"type":"null"}]},"justifyBy":{"oneOf":[{"type":"string"},{"type":"null"}]},"bold":{"type":"boolean"},"bullets":{"type":"boolean"},"fontFamily":{"type":"string"},"fontSize":{"type":"number"},"italic":{"type":"boolean"},"lineSpacing":{"type":"json"},"numbering":{"type":"boolean"},"strikethrough":{"type":"boolean"},"subscript":{"type":"boolean"},"superscript":{"type":"boolean"},"underline":{"type":"boolean"}}},"fontFamily":{"oneOf":[{"type":"string"},{"type":"null"}]},"fontSize":{"oneOf":[{"type":"number"},{"type":"null"}]},"italic":{"oneOf":[{"type":"boolean"},{"type":"null"}]},"lineSpacing":{"type":"json"},"painter":{"type":"boolean"},"strikethrough":{"oneOf":[{"type":"boolean"},{"type":"null"}]},"subscript":{"oneOf":[{"type":"boolean"},{"type":"null"}]},"superscript":{"oneOf":[{"type":"boolean"},{"type":"null"}]},"underline":{"oneOf":[{"type":"boolean"},{"type":"null"}]}}}"#
         }
         "theme.list" => {
             r#"{"type":"object","additionalProperties":true,"properties":{"colorSchemes":{"type":"array","items":{"type":"string"}},"fontSchemes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"major":{"type":"string"},"minor":{"type":"string"},"name":{"type":"string"}}}},"themes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"colors":{"type":"json"},"major":{"type":"string"},"minor":{"type":"string"},"name":{"type":"string"}}}}}}"#
