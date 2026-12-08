@@ -171,11 +171,11 @@ fn with_roles(value: &Value, roles: &[(&str, String)]) -> Value {
             .iter()
             .find(|(role, _)| role == text)
             .map(|(_, id)| json!(id))
-            // `$S3#id`: a slide role's own id, as file.inspect lists it and link.insert takes it.
+            // `$S3#id`: a slide role's own id, the integer file.inspect lists and link.insert takes.
             .or_else(|| {
                 let role = text.strip_suffix("#id")?;
                 let (_, id) = roles.iter().find(|(name, _)| *name == role)?;
-                id.strip_prefix("slide:").map(|id| json!(id))
+                id.strip_prefix("slide:")?.parse::<u64>().ok().map(|id| json!(id))
             })
             .unwrap_or_else(|| value.clone()),
         Value::Array(items) => Value::Array(items.iter().map(|item| with_roles(item, roles)).collect()),

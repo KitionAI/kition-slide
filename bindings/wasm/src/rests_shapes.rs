@@ -403,11 +403,11 @@ fn hyperlink(doc: &SlideDocument, command: &str, params: &Value, selection: &kit
     if command != "link.insert" || params.get("url").is_some() {
         return;
     }
-    // The slide by its id (as file.inspect lists it), and where it is: the link's default text
-    // names it by its place when it has no title.
-    let Some(id) = params.get("slide").and_then(Value::as_str) else { return };
+    // The slide by its id, and where it is: the link's default text names it by its place when
+    // it has no title.
+    let Some(id) = params.get("slide").and_then(kition_slide_engine::cmd::insert::link_slide_id) else { return };
     let Some(deck) = doc.pres() else { return };
-    let Some(index) = deck.slides.iter().position(|slide| slide.id.0.to_string() == id) else { return };
+    let Some(index) = deck.slides.iter().position(|slide| slide.id.0 == id) else { return };
     let slide = &deck.slides[index];
     let id = format!("slide:{}", slide.id.0);
     found.objects.push(json!(id));

@@ -301,7 +301,7 @@ async fn slide_link_allows_the_linked_slides_name_to_change() {
     let target = f.deck().slides[1].id;
     let basis = f.basis().await;
     f.rewrite(rename_slide_2);
-    f.write(&basis, "link.insert", json!({"ids": [plain], "slide": target.0.to_string()}), false).await;
+    f.write(&basis, "link.insert", json!({"ids": [plain], "slide": target.0}), false).await;
     let mut deck = f.deck();
     assert_eq!(deck.slides[1].name, "Unrelated");
     let link = named(&mut deck, "Plain").click.clone().unwrap();
@@ -328,7 +328,7 @@ async fn shape_link_allows_a_fill_change_but_holds_the_click_action() {
                 plain.fill = Some(kition_slide_model::Fill::None);
             }
         });
-        f.write(&basis, "link.insert", json!({"ids": [f.id("Plain")], "slide": destination.0.to_string()}), related).await;
+        f.write(&basis, "link.insert", json!({"ids": [f.id("Plain")], "slide": destination.0}), related).await;
         if !related {
             let mut deck = f.deck();
             let plain = named(&mut deck, "Plain");

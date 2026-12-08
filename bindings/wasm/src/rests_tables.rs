@@ -148,10 +148,10 @@ fn fields_and_links(doc: &SlideDocument, command: &str, params: &Value, found: &
     let editing = state.selection.text.clone();
     let caret = editing.is_some() && (command != "link.insert" || named.is_empty());
     if command == "link.insert"
-        && let Some(given) = params.get("slide").and_then(Value::as_str)
-        && let Some(slide) = state.doc.slides.iter().find(|slide| slide.id.0.to_string() == given)
+        && let Some(given) = params.get("slide").and_then(kition_slide_engine::cmd::insert::link_slide_id)
+        && let Some(slide) = state.doc.slides.iter().find(|slide| slide.id.0 == given)
     {
-        // The slide is linked by its id (as file.inspect lists it).
+        // The slide is linked by its id.
         // Its title is the text a bare caret inserts: held without `ids` even when nothing is
         // edited yet, since an earlier step of the same run may enter text edit.
         let id = format!("slide:{}", slide.id.0);

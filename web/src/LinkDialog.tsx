@@ -11,6 +11,14 @@ import { returnKeyboardLater } from './focus'
 
 type Click = { kind?: string; url?: string; slide?: string }
 
+/**
+ * Whether a link's `click.slide` names the slide with integer id `id`: the shared link type
+ * (kition-office-core's Hyperlink) keeps a slide's id as a decimal string.
+ */
+function linksTo(id: number, slide: string | undefined) {
+  return String(id) === slide
+}
+
 /** The address as the link keeps it: a scheme added to a bare host name. */
 export function linkAddress(text: string) {
   const address = text.trim()
@@ -38,7 +46,7 @@ export function LinkDialog({ onClose }: { onClose: () => void }) {
         setTarget('url')
         setUrl(action.url)
       } else if (action.kind === 'slide') {
-        const index = facts.slides.findIndex((item) => item.id === action.slide)
+        const index = facts.slides.findIndex((item) => linksTo(item.id, action.slide))
         if (index >= 0) {
           setTarget('slide')
           setSlide(String(index))
@@ -59,7 +67,7 @@ export function LinkDialog({ onClose }: { onClose: () => void }) {
   const apply = () => {
     if (!ready) return
     close()
-    // A slide is linked by its id, as file.inspect lists it and the link keeps it.
+    // A slide is linked by its id (the integer file.inspect lists), not its place.
     const to = facts.slides[Number(slide)]?.id
     if (target === 'url') void run('link.insert', { url: address })
     else if (to !== undefined) void run('link.insert', { slide: to })

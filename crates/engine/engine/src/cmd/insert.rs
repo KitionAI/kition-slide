@@ -94,7 +94,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Link",
             ["Insert", "Links"],
             Some("Cmd+K"),
-            "{url? | slide?: text (the slide's id, as file.inspect lists it), tooltip?, text?: shown when nothing is selected, ids?}",
+            "{url? | slide?: id (the slide's id), tooltip?, text?: shown when nothing is selected, ids?}",
             has_slide,
             hyperlink
         ),
@@ -709,12 +709,12 @@ fn hyperlink(s: &mut Session, p: &Value) -> Result<Value> {
     let (action, display) = if let Some(u) = str_param(p, "url") {
         (Action::Url { url: u.to_string() }, u.strip_prefix("mailto:").unwrap_or(u).to_string())
     } else if let Some(given) = p.get("slide") {
-        // The slide by its id, as file.inspect lists it and a link's `click.slide` keeps it.
+        // The slide by its id (not its place), as every readout gives it.
         let slides = &s.doc()?.doc.slides;
-        let found = given.as_str().and_then(|id| slides.iter().position(|slide| slide.id.0.to_string() == id));
+        let found = link_slide_id(given).and_then(|id| slides.iter().position(|slide| slide.id.0 == id));
         let i = found.ok_or_else(|| {
-            let ids: Vec<String> = slides.iter().map(|slide| format!("\"{}\"", slide.id.0)).collect();
-            bad("link.insert", format!("`slide` is {given}: a slide's id as text, as file.inspect lists it (one of {})", ids.join(", ")))
+            let ids: Vec<String> = slides.iter().map(|slide| slide.id.0.to_string()).collect();
+            bad("link.insert", format!("`slide` is {given}: a slide's id, one of {}", ids.join(", ")))
         })?;
         let slide = &slides[i];
         let title = slide.title();
@@ -731,6 +731,17 @@ fn hyperlink(s: &mut Session, p: &Value) -> Result<Value> {
         sh.click = Some(link.clone());
         Ok(())
     })
+}
+
+/// The slide id link.insert's `slide` gives: the integer every readout lists, or the decimal
+/// string kition-office-core's shared `Hyperlink` keeps in `click.slide`, so that a link read
+/// from a shape is taken back unchanged. `None` for anything else (it names no slide).
+pub fn link_slide_id(value: &Value) -> Option<u32> {
+    match value {
+        Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()),
+        Value::String(text) if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) => text.parse().ok(),
+        _ => None,
+    }
 }
 
 fn action_button(s: &mut Session, p: &Value) -> Result<Value> {

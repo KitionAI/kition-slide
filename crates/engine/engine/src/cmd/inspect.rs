@@ -25,8 +25,7 @@ fn document(s: &mut Session, _p: &Value) -> Result<Value> {
         .enumerate()
         .map(|(i, sl)| {
             let layout = d.layout(sl.layout).map(|(_, l)| l.name.clone()).unwrap_or_default();
-            // The slide's id as text, as a link's `click.slide` keeps it and link.insert takes it.
-            json!({"index": i, "id": sl.id.0.to_string(), "toolId": slide_tool_id(sl.id), "title": sl.title(), "layout": layout, "shapes": sl.shapes.len(), "hidden": sl.hidden, "transition": sl.transition.as_ref().map(|t| t.kind.clone()), "animations": sl.animations.len(), "notes": sl.notes_text()})
+            json!({"index": i, "id": sl.id, "toolId": slide_tool_id(sl.id), "title": sl.title(), "layout": layout, "shapes": sl.shapes.len(), "hidden": sl.hidden, "transition": sl.transition.as_ref().map(|t| t.kind.clone()), "animations": sl.animations.len(), "notes": sl.notes_text()})
         })
         .collect();
     let m = d.masters.first();
