@@ -333,14 +333,14 @@ pub(super) const ROWS: &[Row] = &[
     Row {
         id: "view.slideMaster",
         targets: None,
-        objects: &[],
-        places: &["master", "layout"],
+        objects: &["layout"],
+        places: &["master"],
         reads: &["part"],
         position_independent: false,
         blind: false,
         paths: &[
             "Editor-state metadata pinned from the declaration after review: Part includes the edited view; helper selection reads and unsnapshotted session inputs are not separate Mode claims",
-            "master zero-based else selected master or current slide owner; layout null selects master, explicit zero-based layout else current slide's layout in chosen master; write target view and clear shape/text selection only",
+            "layout by id or type (its master), null selects master `master` (zero-based, else selected master or current slide owner), absent the current slide's layout; write target view and clear shape/text selection only",
         ],
     },
     Row {
@@ -367,45 +367,45 @@ pub(super) const ROWS: &[Row] = &[
         ],
     },
     Row {
-        // RIGHT: cmd/design.rs:564-580 resolves master/layout places, defaulting through the current part.
+        // RIGHT: cmd/design.rs layout_target resolves the layout id or type, defaulting through the current part.
         id: "master.renameLayout",
         targets: None,
-        objects: &[],
-        places: &["master", "layout"],
+        objects: &["layout"],
+        places: &[],
         reads: &["part"],
         position_independent: false,
         blind: false,
         paths: &[
             "Editor-state metadata pinned from the declaration after review: Part includes the edited view; helper selection reads and unsnapshotted session inputs are not separate Mode claims",
-            "master/layout zero-based indices else current selected layout, or current slide master and first layout; resolve indexed layout identity; write only layout name",
+            "layout by id, or by type in the current master; else current selected layout, or current slide master and first layout; write only layout name",
         ],
     },
     Row {
-        // RIGHT: cmd/design.rs:564-597 resolves master/layout places, defaulting through the current part.
+        // RIGHT: cmd/design.rs layout_target resolves the layout id or type, defaulting through the current part.
         id: "master.deleteLayout",
         targets: None,
-        objects: &[],
-        places: &["master", "layout"],
+        objects: &["layout"],
+        places: &[],
         reads: &["part"],
         position_independent: false,
         blind: false,
         paths: &[
             "Editor-state metadata pinned from the declaration after review: Part includes the edited view; helper selection reads and unsnapshotted session inputs are not separate Mode claims",
-            "same indexed/default target resolution as renameLayout; read all slide layout refs to reject in-use layout and master layout count; remove layout and select neighbor layout",
+            "same id/type/default target resolution as renameLayout; read all slide layout refs to reject in-use layout and master layout count; remove layout and select neighbor layout",
         ],
     },
     Row {
         // RIGHT: cmd/design.rs:603-625 requires the edited layout and appends there; no old shape selection.
         id: "master.insertPlaceholder",
         targets: None,
-        objects: &[],
-        places: &["master", "layout"],
+        objects: &["layout"],
+        places: &[],
         reads: &["part"],
         position_independent: false,
         blind: false,
         paths: &[
             "Editor-state metadata pinned from the declaration after review: Part includes the edited view; helper selection reads and unsnapshotted session inputs are not separate Mode claims",
-            "layout (master else current master) zero-based else requires layout view; rect absent reads slide size; next placeholder idx is max of selected layout's top-level ph.idx plus one; add new kind placeholder and select it; read layout placeholders/order and write shape list",
+            "layout by id or type else requires layout view; rect absent reads slide size; next placeholder idx is max of selected layout's top-level ph.idx plus one; add new kind placeholder and select it; read layout placeholders/order and write shape list",
         ],
     },
     Row {

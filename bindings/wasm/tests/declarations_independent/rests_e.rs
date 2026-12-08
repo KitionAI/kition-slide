@@ -571,21 +571,31 @@ pub const ROWS: &[Rest] = &[
             ),
         ],
     ),
-    // master.renameLayout: `master`/`layout` by index; else the edited layout in Slide Master view, else layout 0 of the current slide's
-    //   master; replaces its props.name.
-    r("master.renameLayout", r##"{"name": "N", "layout": 1}"##, "part", &[("$S2", "layout", "-"), ("$Layout:Title and Content", "props.name", "*")]),
+    // master.renameLayout: `layout` by id, or by type (the kinds up to the first of it in the current slide's master); else the
+    //   edited layout in Slide Master view, else layout 0 of the current slide's master; replaces its props.name.
+    r("master.renameLayout", r##"{"name": "N", "layout": "$Layout:Title and Content"}"##, "", &[("$Layout:Title and Content", "props.name", "*")]),
     r(
         "master.renameLayout",
-        r##"{"name": "N", "master": 0, "layout": 1}"##,
-        "",
-        &[("$Master", "-", "*"), ("$Layout:Title and Content", "props.name", "*")],
+        r##"{"name": "N", "layout": "sectionHeader"}"##,
+        "part",
+        &[
+            ("$S2", "layout", "-"),
+            ("$Layout:Title Slide", "props.kind", "-"),
+            ("$Layout:Title and Content", "props.kind", "-"),
+            ("$Layout:Section Header", "props.kind,props.name", "*"),
+        ],
     ),
     r("master.renameLayout", r##"{"name": "N"}"##, "part", &[("$S2", "layout", "-"), ("$Layout:Title Slide", "props.name", "*")]),
     rs(r#"[["view.slideMaster", {}]]"#, "master.renameLayout", r##"{"name": "N"}"##, "part", &[("$Layout:Title and Content", "props.name", "*")]),
     // master.deleteLayout: resolves the layout as master.renameLayout; removes it (refused when a slide uses it or it is the last).
-    r("master.deleteLayout", r##"{"layout": 2}"##, "part", &[("$S2", "layout", "-"), ("$Layout:Section Header", "*", "*")]),
-    r("master.deleteLayout", r##"{"master": 0, "layout": 2}"##, "", &[("$Master", "-", "*"), ("$Layout:Section Header", "*", "*")]),
-    rs(r#"[["view.slideMaster", {"layout": 2}]]"#, "master.deleteLayout", r##"{}"##, "part", &[("$Layout:Section Header", "*", "*")]),
+    r("master.deleteLayout", r##"{"layout": "$Layout:Section Header"}"##, "", &[("$Layout:Section Header", "*", "*")]),
+    rs(
+        r#"[["view.slideMaster", {"layout": "$Layout:Section Header"}]]"#,
+        "master.deleteLayout",
+        r##"{}"##,
+        "part",
+        &[("$Layout:Section Header", "*", "*")],
+    ),
     // master.insertPlaceholder: the edited layout (Slide Master view only); idx = 1 + the largest ph idx of its shapes; default rect from
     //   the slide size; the name `<preset> n` from the layout's shape count; appended and selected.
     rs(
@@ -617,10 +627,10 @@ pub const ROWS: &[Rest] = &[
             ("$Layout:Title and Content/Slide Number Placeholder", "ph", "-"),
         ],
     ),
-    // master.insertPlaceholder with `layout` (and `master`, else the current slide's master): that layout, whatever the view.
+    // master.insertPlaceholder with `layout` (its id): that layout, whatever the view.
     r(
         "master.insertPlaceholder",
-        r##"{"kind": "picture", "master": 0, "layout": 2}"##,
+        r##"{"kind": "picture", "layout": "$Layout:Section Header"}"##,
         "",
         &[
             ("$Layout:Section Header", "~shapeCount", "-"),

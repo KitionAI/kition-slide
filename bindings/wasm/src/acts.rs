@@ -273,7 +273,7 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
     let has = |name: &str| command.schema.as_ref().is_some_and(|schema| schema.get(name).is_some());
     command.objects = match command.id.as_str() {
         "shape.move" => &["toSlide"],
-        "slide.new" | "slide.layout" => &["layout"],
+        "slide.new" | "slide.layout" | "master.renameLayout" | "master.deleteLayout" | "master.insertPlaceholder" | "view.slideMaster" => &["layout"],
         "shape.connect" => &["from", "to"],
         "drawing.connect" => &["from", "to"],
         "drawing.reconnect" => &["to"],
@@ -288,8 +288,9 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
     };
     command.object_types = match command.id.as_str() {
         "shape.move" => &[("ids", SHAPE), ("toSlide", SLIDE)],
-        "slide.new" => &[("layout", LAYOUT)],
-        "slide.layout" => &[("layout", LAYOUT)],
+        "slide.new" | "slide.layout" | "master.renameLayout" | "master.deleteLayout" | "master.insertPlaceholder" | "view.slideMaster" => {
+            &[("layout", LAYOUT)]
+        }
         "shape.connect" => &[("from", SHAPE), ("to", SHAPE), ("id", SHAPE)],
         "drawing.connect" => &[("from", SHAPE), ("to", SHAPE)],
         "drawing.reconnect" => &[("id", SHAPE), ("to", SHAPE)],
@@ -311,7 +312,9 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
     };
     command.name_params = match command.id.as_str() {
         // A layout is given by its type, the stored `kind` (or by its id).
-        "slide.new" | "slide.layout" => &[("layout", "props.kind")],
+        "slide.new" | "slide.layout" | "master.renameLayout" | "master.deleteLayout" | "master.insertPlaceholder" | "view.slideMaster" => {
+            &[("layout", "props.kind")]
+        }
         _ => &[],
     };
     // `onSlide` and the shape and slide tool ids name the slide a step acts on, so such a step
@@ -398,7 +401,7 @@ pub fn places(id: &str) -> &'static [&'static str] {
         "section.move" => &["index", "to"],
         "section.rename" | "section.remove" => &["index"],
         "slide.background" => &["index"],
-        "master.renameLayout" | "master.deleteLayout" | "master.insertPlaceholder" => &["master", "layout"],
+        "view.slideMaster" => &["master"],
         "show.customShow" => &["slides"],
         "link.insert" => &["slide"],
         "drawing.erase" => &["path", "y"],

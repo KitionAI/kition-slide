@@ -84,7 +84,7 @@ export type SlidesInfo = {
   /** The slides selected in the slide panel (indexes from 0, in deck order); the current one alone unless several are. */
   selectedSlides: number[]
   target: { kind: 'slides' | 'master' | 'layout'; master?: number; layout?: number }
-  masters: Array<{ index: number; name: string; layouts: Array<{ index: number; name: string }> }>
+  masters: Array<{ index: number; name: string; layouts: Array<{ index: number; id: number; name: string }> }>
 }
 
 /**

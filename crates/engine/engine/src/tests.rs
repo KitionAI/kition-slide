@@ -642,6 +642,26 @@ fn a_layout_parameter_is_a_layout_id_or_type_word() {
     }
 }
 
+#[test]
+fn master_commands_take_a_layout_by_its_id() {
+    let mut s = session();
+    let layouts = s.execute("file.inspect", &json!({})).unwrap()["layouts"].clone();
+    let id_of = |name: &str| layouts.as_array().unwrap().iter().find(|l| l["name"] == name).unwrap()["id"].clone();
+    let (section, two) = (id_of("Section Header"), id_of("Two Content"));
+    let opened = s.execute("view.slideMaster", &json!({"layout": section})).unwrap();
+    assert_eq!((&opened["kind"], &opened["layout"]), (&json!("layout"), &section), "{opened}");
+    s.execute("view.closeMaster", &json!({})).unwrap();
+    s.execute("master.renameLayout", &json!({"name": "Divider", "layout": section})).unwrap();
+    let placed = s.execute("master.insertPlaceholder", &json!({"kind": "picture", "layout": section})).unwrap();
+    assert!(placed["id"].is_u64(), "{placed}");
+    s.execute("master.deleteLayout", &json!({"layout": two})).unwrap();
+    let names: Vec<Value> = s.execute("file.inspect", &json!({})).unwrap()["layouts"].as_array().unwrap().iter().map(|l| l["name"].clone()).collect();
+    assert!(names.contains(&json!("Divider")) && !names.contains(&json!("Two Content")), "{names:?}");
+    // A place in the master's list is not a layout's id.
+    let error = s.execute("master.renameLayout", &json!({"name": "X", "layout": 999_999})).unwrap_err().to_string();
+    assert!(error.contains("`layout`") && error.contains("titleAndContent"), "{error}");
+}
+
 fn line_ends(s: &Session, id: u64) -> (kition_slide_geom::Point, kition_slide_geom::Point) {
     let st = s.doc().unwrap();
     let sh = st.shape(kition_slide_model::ShapeId(id as u32)).unwrap();

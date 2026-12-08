@@ -346,10 +346,10 @@ pub fn describe(id: &str) -> &'static str {
         "view.slideMaster" => "Opens slide master view on a master or layout, so edits apply to it.",
         "view.closeMaster" => "Leaves slide master view and goes back to the slides.",
         "master.insertLayout" => "Adds a new layout to the current master in slide master view.",
-        "master.renameLayout" => "Renames a layout of a master.",
-        "master.deleteLayout" => "Deletes a layout from a master; slides using it move to another layout.",
+        "master.renameLayout" => "Renames the layout `layout` names (its id or type).",
+        "master.deleteLayout" => "Deletes the layout `layout` names (its id or type); refused while slides use it.",
         "master.insertPlaceholder" => {
-            "Inserts a placeholder (content, text, picture, chart, table, media) on layout `layout` of master `master` (from 0; `master` defaults to the current one), or without `layout` on the layout being edited in slide master view, and answers its id."
+            "Inserts a placeholder (content, text, picture, chart, table, media) on the layout `layout` names (its id or type), or without `layout` on the layout being edited in slide master view, and answers its id."
         }
         "transition.set" => "Sets the transition into slide `index` (from 0, else the current slide): none, morph, fade, push, wipe, …",
         "transition.options" => "Sets the transition's effect option (such as the direction) on slide `index` or the current slide.",
@@ -521,7 +521,7 @@ pub fn output(id: &str) -> Option<Value> {
             r#"{"type":"object","additionalProperties":true,"properties":{"colorSchemes":{"type":"array","items":{"type":"string"}},"fontSchemes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"major":{"type":"string"},"minor":{"type":"string"},"name":{"type":"string"}}}},"themes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"colors":{"type":"json"},"major":{"type":"string"},"minor":{"type":"string"},"name":{"type":"string"}}}}}}"#
         }
         "view.slideMaster" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"kind":{"type":"string"},"layout":{"type":"integer"},"master":{"type":"integer"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"kind":{"type":"string"},"layout":{"type":"integer","description":"the layout's id, when a layout was opened"},"master":{"type":"integer"}}}"#
         }
         "transition.list" => {
             r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"category":{"type":"string"},"duration":{"type":"integer"},"id":{"type":"string"},"label":{"type":"string"},"options":{"type":"array","items":{"type":"string"}}}}}"#
@@ -711,14 +711,15 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         }
         ("slide.headerFooter", "dateText") => r#"{"type":"string","description":"fixed date text"}"#,
         ("view.slideMaster", "layout") => {
-            r#"{"oneOf":[{"type":"integer"},{"type":"null"}],"description":"the layout index from 0, or null for the master itself"}"#
+            r#"{"oneOf":[{"type":"integer","description":"a layout's id, as file.inspect lists it"},{"type":"string","description":"a layout's id as receipts write it (layout:<identity>), or a layout type (titleAndContent, blank, …)"},{"type":"null"}],"description":"the layout to open, or null for the master itself; left out, the current slide's layout"}"#
         }
-        ("master.renameLayout", "layout") => r#"{"type":"integer","description":"layout (from 0)"}"#,
-        ("master.renameLayout", "master") => r#"{"type":"integer","description":"master (from 0)"}"#,
-        ("master.deleteLayout", "layout") => r#"{"type":"integer","description":"layout (from 0)"}"#,
-        ("master.deleteLayout", "master") => r#"{"type":"integer","description":"master (from 0)"}"#,
-        ("master.insertPlaceholder", "layout") => r#"{"type":"integer","description":"layout (from 0); else the layout open in slide master view"}"#,
-        ("master.insertPlaceholder", "master") => r#"{"type":"integer","description":"master (from 0); else the current master"}"#,
+        ("view.slideMaster", "master") => r#"{"type":"integer","description":"the master to open with layout null (from 0)"}"#,
+        ("master.renameLayout" | "master.deleteLayout", "layout") => {
+            r#"{"oneOf":[{"type":"integer","description":"a layout's id, as file.inspect lists it"},{"type":"string","description":"a layout's id as receipts write it (layout:<identity>), or a layout type: title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption, titleAndVerticalText or verticalTitleAndText"}],"description":"the layout; else the layout open in slide master view, or the current master's first"}"#
+        }
+        ("master.insertPlaceholder", "layout") => {
+            r#"{"oneOf":[{"type":"integer","description":"a layout's id, as file.inspect lists it"},{"type":"string","description":"a layout's id as receipts write it (layout:<identity>), or a layout type: title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption, titleAndVerticalText or verticalTitleAndText"}],"description":"the layout; else the layout open in slide master view"}"#
+        }
         ("master.insertPlaceholder", "kind") => {
             r#"{"type":"string","description":"placeholder kind","enum":["content","text","picture","chart","table","media"]}"#
         }

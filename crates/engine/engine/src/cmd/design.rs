@@ -62,17 +62,33 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             header_footer
         ),
-        cmd!(noundo "view.slideMaster", "Slide Master", ["View", "Master Views"], None, "{master?: index, layout?: index|null (null selects the master itself)}", has_doc, master_view),
+        cmd!(noundo "view.slideMaster", "Slide Master", ["View", "Master Views"], None, "{layout?: a layout's id or type|null (null opens the master itself; left out, the current slide's layout), master?: index (from 0; the master opened with layout null)}", has_doc, master_view),
         cmd!(noundo "view.closeMaster", "Close Master View", ["Slide Master", "Close"], None, "{}", has_doc, close_master),
         cmd!("master.insertLayout", "Insert Layout", ["Slide Master", "Edit Master"], None, "{name?}", has_doc, insert_layout),
-        cmd!("master.renameLayout", "Rename Layout", ["Slide Master", "Edit Master"], None, "{name, master?, layout?}", has_doc, rename_layout),
-        cmd!("master.deleteLayout", "Delete Layout", ["Slide Master", "Edit Master"], None, "{master?, layout?}", has_doc, delete_layout),
+        cmd!(
+            "master.renameLayout",
+            "Rename Layout",
+            ["Slide Master", "Edit Master"],
+            None,
+            "{name, layout?: a layout's id or type (else the layout open in Slide Master view, or the current master's first)}",
+            has_doc,
+            rename_layout
+        ),
+        cmd!(
+            "master.deleteLayout",
+            "Delete Layout",
+            ["Slide Master", "Edit Master"],
+            None,
+            "{layout?: a layout's id or type (else the layout open in Slide Master view, or the current master's first)}",
+            has_doc,
+            delete_layout
+        ),
         cmd!(
             "master.insertPlaceholder",
             "Insert Placeholder",
             ["Slide Master", "Master Layout"],
             None,
-            "{kind?: content|text|picture|chart|table|media (default content), frame?: {x: pt, y: pt, width: pt, height: pt}, layout?: index (from 0; else the layout open in Slide Master view), master?: index (default the current master)}",
+            "{kind?: content|text|picture|chart|table|media (default content), frame?: {x: pt, y: pt, width: pt, height: pt}, layout?: a layout's id or type (else the layout open in Slide Master view)}",
             has_doc,
             insert_placeholder
         ),
@@ -543,23 +559,30 @@ pub fn civil(z: i64) -> (i64, u32, u32) {
 
 fn master_view(s: &mut Session, p: &Value) -> Result<Value> {
     let st = s.doc()?;
-    let mi = usize_param(p, "master").unwrap_or_else(|| master_index(&st.doc, &st.selection));
+    let mut mi = usize_param(p, "master").unwrap_or_else(|| master_index(&st.doc, &st.selection));
     let layout = if p.get("layout").is_some_and(Value::is_null) {
         None
+    } else if let Some((m, l)) = layout_param(st, p, "view.slideMaster")? {
+        mi = m;
+        Some(l)
     } else {
-        usize_param(p, "layout")
-            .or_else(|| st.current_slide().and_then(|sl| st.doc.masters.get(mi).and_then(|m| m.layouts.iter().position(|l| l.id == sl.layout))))
+        st.current_slide().and_then(|sl| st.doc.masters.get(mi).and_then(|m| m.layouts.iter().position(|l| l.id == sl.layout)))
     };
     let target = match layout {
         Some(l) => Target::Layout { master: mi, layout: l },
         None => Target::Master { master: mi },
     };
+    let layout_id = layout.and_then(|l| st.doc.masters.get(mi).and_then(|m| m.layouts.get(l)).map(|l| l.id));
     s.select(|_, sel| {
         sel.target = target;
         sel.shapes.clear();
         sel.text = None;
     })?;
-    Ok(serde_json::to_value(target).unwrap_or_default())
+    // What it opened: the layout by its id, as `layout` takes it, or the master.
+    Ok(match layout_id {
+        Some(id) => json!({"kind": "layout", "master": mi, "layout": id}),
+        None => json!({"kind": "master", "master": mi}),
+    })
 }
 
 fn close_master(s: &mut Session, _p: &Value) -> Result<Value> {
@@ -612,17 +635,31 @@ fn insert_layout(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-fn layout_target(s: &Session, p: &Value) -> Result<(usize, usize)> {
+/// The layout parameter `layout` names, as (master, layout) places: a layout's id or type
+/// ([`super::slide::find_layout`]); `None` when it is not given.
+fn layout_param(st: &crate::DocState, p: &Value, cmd: &str) -> Result<Option<(usize, usize)>> {
+    let Some(key) = p.get("layout").filter(|v| !v.is_null()) else { return Ok(None) };
+    let master = master_index(&st.doc, &st.selection);
+    let id = super::slide::find_layout(&st.doc, key, master).ok_or_else(|| super::slide::no_layout(cmd, key))?;
+    let place = st.doc.masters.iter().enumerate().find_map(|(mi, m)| m.layouts.iter().position(|l| l.id == id).map(|li| (mi, li)));
+    place.map(Some).ok_or_else(|| super::slide::no_layout(cmd, key))
+}
+
+/// The layout `layout` names; without it, the layout open in Slide Master view, else the current
+/// master's first.
+fn layout_target(s: &Session, p: &Value, cmd: &str) -> Result<(usize, usize)> {
     let st = s.doc()?;
-    let (m, l) = match st.selection.target {
+    if let Some(place) = layout_param(st, p, cmd)? {
+        return Ok(place);
+    }
+    Ok(match st.selection.target {
         Target::Layout { master, layout } => (master, layout),
         _ => (master_index(&st.doc, &st.selection), 0),
-    };
-    Ok((usize_param(p, "master").unwrap_or(m), usize_param(p, "layout").unwrap_or(l)))
+    })
 }
 
 fn rename_layout(s: &mut Session, p: &Value) -> Result<Value> {
-    let (mi, li) = layout_target(s, p)?;
+    let (mi, li) = layout_target(s, p, "master.renameLayout")?;
     let name = str_param(p, "name").ok_or_else(|| bad("master.renameLayout", "missing `name`"))?.to_string();
     s.edit(|doc, _| {
         let l =
@@ -634,7 +671,7 @@ fn rename_layout(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn delete_layout(s: &mut Session, p: &Value) -> Result<Value> {
-    let (mi, li) = layout_target(s, p)?;
+    let (mi, li) = layout_target(s, p, "master.deleteLayout")?;
     s.edit(|doc, sel| {
         let id = doc.masters.get(mi).and_then(|m| m.layouts.get(li)).map(|l| l.id).ok_or_else(|| bad("master.deleteLayout", "no such layout"))?;
         if doc.slides.iter().any(|x| x.layout == id) {
@@ -666,26 +703,18 @@ fn insert_placeholder(s: &mut Session, p: &Value) -> Result<Value> {
             _ => return Err(bad(CMD, format!("`kind` is {v}: one of {}", KINDS.join(", ")))),
         },
     };
-    // The layout: `layout` (with `master`) names it; without them, the layout open in Slide
-    // Master view.
+    // The layout: `layout` names it; without it, the layout open in Slide Master view.
     let st = s.doc()?;
     let viewed = match st.selection.target {
         Target::Layout { master, layout } => Some((master, layout)),
         _ => None,
     };
-    let (mi, li) = match (usize_param(p, "master"), usize_param(p, "layout")) {
-        (master, Some(layout)) => (master.unwrap_or_else(|| master_index(&st.doc, &st.selection)), layout),
-        (Some(_), None) => return Err(bad(CMD, "`master` is given without `layout`: give the layout's index (from 0) too")),
-        (None, None) => viewed.ok_or_else(|| {
-            bad(CMD, "no layout named: give `layout` (an index from 0, with `master`), or open a layout in Slide Master view (view.slideMaster)")
+    let (mi, li) = match layout_param(st, p, CMD)? {
+        Some(place) => place,
+        None => viewed.ok_or_else(|| {
+            bad(CMD, "no layout named: give `layout` (a layout's id, as file.inspect lists them), or open a layout in Slide Master view (view.slideMaster)")
         })?,
     };
-    let Some(target) = st.doc.masters.get(mi).map(|m| m.layouts.len()) else {
-        return Err(bad(CMD, format!("`master` is {mi}: the presentation has {} masters (from 0)", st.doc.masters.len())));
-    };
-    if li >= target {
-        return Err(bad(CMD, format!("`layout` is {li}: master {mi} has {target} layouts (from 0)")));
-    }
     let size = st.doc.slide_size;
     let rect =
         frame_param(p, CMD)?.unwrap_or(kition_slide_geom::Xfrm::new(size.width * 0.25, size.height * 0.3, size.width * 0.5, size.height * 0.4));

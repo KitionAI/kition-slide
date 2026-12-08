@@ -2128,7 +2128,7 @@ impl KitDocument for SlideDocument {
             "masters": st.doc.masters.iter().enumerate().map(|(index, master)| json!({
                 "index": index,
                 "name": master.name,
-                "layouts": master.layouts.iter().enumerate().map(|(index, layout)| json!({ "index": index, "name": layout.name })).collect::<Vec<_>>()
+                "layouts": master.layouts.iter().enumerate().map(|(index, layout)| json!({ "index": index, "id": layout.id, "name": layout.name })).collect::<Vec<_>>()
             })).collect::<Vec<_>>(),
             "editingText": st.selection.text.is_some(),
             // Characters are selected in the text being edited (not only a caret): what a copy takes.

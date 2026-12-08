@@ -366,7 +366,10 @@ fn world(setup: &str, command: &str) -> (SlideDocument, Vec<(String, String)>, B
     let (mut doc, named) = super::fixture::fixture();
     let mut roles: Vec<(String, String)> = named.iter().map(|(role, id)| ((*role).to_owned(), id.clone())).collect();
     let initial = super::fixture::labels(&mut doc);
-    for (id, label) in &initial {
+    // A layout named in a call's parameters is given by its id as commands take it
+    // (`layout:<identity>`), so those come before its replica object id.
+    let tool_first = initial.iter().filter(|(id, _)| id.starts_with("layout:")).chain(initial.iter().filter(|(id, _)| !id.starts_with("layout:")));
+    for (id, label) in tool_first {
         if label.starts_with('$') {
             roles.push((label.clone(), id.clone()));
         }

@@ -285,37 +285,46 @@ fn made_from(state: &DocState, master: &Master, layout: &Layout, holds: &mut Hol
     master_parents(state, master, layout, holds);
 }
 
-fn normalized(name: &str) -> String {
-    name.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_ascii_lowercase()
-}
-
-/// What [`cmd::slide::find_layout`] reads of the master's layouts: the names up to the one whose
-/// name matches, else every name and the kinds up to the one of the kind.
+/// What [`cmd::slide::find_layout`] reads of the master's layouts: nothing for a layout's id; for
+/// a layout type, the kinds up to the first layout of it (every kind when none is).
 fn looked_up(state: &DocState, key: &Value, master: usize, found: Option<kition_slide_model::LayoutId>, holds: &mut Holds) {
-    if key.as_u64().is_some_and(|n| u32::try_from(n).ok().is_some_and(|n| state.doc.layout(kition_slide_model::LayoutId(n)).is_some())) {
-        return;
-    }
     let Some(text) = key.as_str() else { return };
-    if text.starts_with("layout:") && found.is_some() {
+    if text.starts_with("layout:") || !cmd::slide::LAYOUT_WORDS.contains(&text) {
         return;
     }
     let Some(m) = state.doc.masters.get(master).or(state.doc.masters.first()) else { return };
-    let wanted = normalized(text);
-    let by_name = m.layouts.iter().position(|layout| normalized(&layout.name) == wanted);
-    let by_kind = m.layouts.iter().position(|layout| Some(layout.id) == found);
+    let matched = m.layouts.iter().position(|layout| Some(layout.id) == found);
     for (at, layout) in m.layouts.iter().enumerate() {
-        let Some(object) = layout_object(state, layout) else { continue };
-        match by_name {
-            Some(matched) if at <= matched => holds.read(object.as_str(), &["props.name"]),
-            Some(_) => {}
-            None => {
-                holds.read(object.as_str(), &["props.name"]);
-                if by_kind.is_none_or(|matched| at <= matched) {
-                    holds.read(object.as_str(), &["props.kind"]);
-                }
-            }
+        if matched.is_some_and(|matched| at > matched) {
+            break;
+        }
+        if let Some(object) = layout_object(state, layout) {
+            holds.read(object.as_str(), &["props.kind"]);
         }
     }
+}
+
+/// The (master, layout) places a master command's `layout` names (its id or type), holding what
+/// the lookup reads; `None` when it is not given or names no layout.
+fn layout_named(state: &DocState, params: &Value, holds: &mut Holds) -> Option<(usize, usize)> {
+    let key = params.get("layout").filter(|v| !v.is_null())?;
+    let deck = &state.doc;
+    // A layout type is looked up in the master the command edits (as `master_index` finds it).
+    let typed = key.as_str().is_some_and(|text| cmd::slide::LAYOUT_WORDS.contains(&text));
+    let master = match state.selection.target {
+        Target::Master { master } | Target::Layout { master, .. } => master,
+        Target::Slides => {
+            let slide = deck.slides.get(state.selection.slide);
+            if typed && let Some(slide) = slide {
+                holds.read(&slide_id(slide), &["layout"]);
+            }
+            master_of(deck, slide)
+        }
+    };
+    let found = cmd::slide::find_layout(deck, key, master);
+    looked_up(state, key, master, found, holds);
+    let id = found?;
+    deck.masters.iter().enumerate().find_map(|(mi, m)| m.layouts.iter().position(|l| l.id == id).map(|li| (mi, li)))
 }
 
 /// What [`kition_slide_model::defaults::layout_of_kind`] reads: the first master's layout kinds up
@@ -773,22 +782,23 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             }
         }
         "master.renameLayout" | "master.deleteLayout" => {
-            let (master, layout) = match state.selection.target {
-                Target::Layout { master, layout } => (master, layout),
-                _ => (master_of(deck, deck.slides.get(state.selection.slide)), 0),
-            };
-            if let Some(chosen) = index(params, "master") {
-                if let Some(object) = deck.masters.get(chosen).and_then(|m| master_object(state, m)) {
-                    holds.read(object.as_str(), &[]);
-                    holds.placed(object.as_str());
-                }
-            } else if matches!(state.selection.target, Target::Slides)
-                && let Some(slide) = deck.slides.get(state.selection.slide)
-            {
-                holds.read(&slide_id(slide), &["layout"]);
+            // `layout` names it; else the layout Slide Master view edits, else the current
+            // slide's master's first.
+            let named = layout_named(state, params, &mut holds);
+            if named.is_none() && params.get("layout").is_some_and(|v| !v.is_null()) {
+                return Ok(());
             }
-            let master = index(params, "master").unwrap_or(master);
-            let layout = index(params, "layout").unwrap_or(layout);
+            let (master, layout) = match (named, state.selection.target) {
+                (Some(place), _) => place,
+                (None, Target::Layout { master, layout }) => (master, layout),
+                (None, _) => {
+                    let slide = deck.slides.get(state.selection.slide);
+                    if let Some(slide) = slide {
+                        holds.read(&slide_id(slide), &["layout"]);
+                    }
+                    (master_of(deck, slide), 0)
+                }
+            };
             if let Some(object) = deck.masters.get(master).and_then(|m| m.layouts.get(layout)).and_then(|layout| layout_object(state, layout)) {
                 if command == "master.renameLayout" {
                     holds.read(object.as_str(), &["props.name"]);
@@ -799,24 +809,12 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             }
         }
         "master.insertPlaceholder" => {
-            // `layout` (with `master`, else the current master) names the layout; without it, the
-            // layout Slide Master view edits.
-            let (master, layout) = match (index(params, "layout"), state.selection.target) {
-                (Some(layout), target) => {
-                    let master = match (index(params, "master"), target) {
-                        (Some(master), _) => master,
-                        (None, Target::Master { master } | Target::Layout { master, .. }) => master,
-                        (None, Target::Slides) => {
-                            let slide = deck.slides.get(state.selection.slide);
-                            if let Some(slide) = slide {
-                                holds.read(&slide_id(slide), &["layout"]);
-                            }
-                            master_of(deck, slide)
-                        }
-                    };
-                    (master, layout)
-                }
-                (None, Target::Layout { master, layout }) => (master, layout),
+            // `layout` names the layout (its id or type); without it, the layout Slide Master
+            // view edits.
+            let named = layout_named(state, params, &mut holds);
+            let (master, layout) = match (named, state.selection.target) {
+                (Some(place), _) => place,
+                (None, Target::Layout { master, layout }) if params.get("layout").is_none_or(Value::is_null) => (master, layout),
                 (None, _) => return Ok(()),
             };
             let Some(layout) = deck.masters.get(master).and_then(|m| m.layouts.get(layout)) else { return Ok(()) };
