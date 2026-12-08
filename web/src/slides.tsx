@@ -151,7 +151,8 @@ export type FormatState = {
 /** `file.inspect`: the slides' layouts, slides, sections, and fonts. */
 export type DocumentFacts = {
   layouts: Array<{ id: number; name: string }>
-  slides: Array<{ id: number; index: number; hidden: boolean; layout?: string; title?: string }>
+  /** Each slide's id is text, as a link's `click.slide` keeps it and `link.insert` takes it. */
+  slides: Array<{ id: string; index: number; hidden: boolean; layout?: string; title?: string }>
   /** The sections in deck order, each with how many slides it has. */
   sections: Array<{ name: string; slides?: number }>
   fonts?: { major: string; minor: string }

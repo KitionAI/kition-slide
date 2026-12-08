@@ -94,7 +94,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Link",
             ["Insert", "Links"],
             Some("Cmd+K"),
-            "{url? | slide?: index, tooltip?, text?: shown when nothing is selected, ids?}",
+            "{url? | slide?: text (the slide's id, as file.inspect lists it), tooltip?, text?: shown when nothing is selected, ids?}",
             has_slide,
             hyperlink
         ),
@@ -708,8 +708,15 @@ fn hyperlink(s: &mut Session, p: &Value) -> Result<Value> {
     // `display`: what a caret with nothing to link inserts, the address or the slide's title.
     let (action, display) = if let Some(u) = str_param(p, "url") {
         (Action::Url { url: u.to_string() }, u.strip_prefix("mailto:").unwrap_or(u).to_string())
-    } else if let Some(i) = usize_param(p, "slide") {
-        let slide = s.doc()?.doc.slides.get(i).ok_or_else(|| bad("link.insert", "no such slide"))?;
+    } else if let Some(given) = p.get("slide") {
+        // The slide by its id, as file.inspect lists it and a link's `click.slide` keeps it.
+        let slides = &s.doc()?.doc.slides;
+        let found = given.as_str().and_then(|id| slides.iter().position(|slide| slide.id.0.to_string() == id));
+        let i = found.ok_or_else(|| {
+            let ids: Vec<String> = slides.iter().map(|slide| format!("\"{}\"", slide.id.0)).collect();
+            bad("link.insert", format!("`slide` is {given}: a slide's id as text, as file.inspect lists it (one of {})", ids.join(", ")))
+        })?;
+        let slide = &slides[i];
         let title = slide.title();
         (kition_slide_model::text::slide_action(slide.id), if title.is_empty() { format!("Slide {}", i + 1) } else { title })
     } else {

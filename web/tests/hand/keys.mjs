@@ -145,7 +145,7 @@ const list = [
     await e.kit.getByTestId('slides-link-apply').click()
     await e.wait(400)
     const facts = await e.ask('file.inspect')
-    assert.equal((await e.ask('shape.inspect', { id }))?.shape?.click?.slide, String(facts.slides[3].id), 'the shape links to slide 4')
+    assert.equal((await e.ask('shape.inspect', { id }))?.shape?.click?.slide, facts.slides[3].id, 'the shape links to slide 4')
     // Insert › Link opens the same dialog, not the parameter form.
     await e.kit.getByTestId('ribbon-tab-insert').click()
     await e.kit.getByTestId('slides-cmd-link.insert').click()

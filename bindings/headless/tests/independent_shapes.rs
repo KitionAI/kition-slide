@@ -196,7 +196,7 @@ async fn hyperlink_holds_destination_index_but_not_unused_destination_title() {
                 find_text_mut(&mut Arc::make_mut(&mut deck.slides[1]).shapes, "Destination title").text = Some(TextBody::plain("Colleague title"));
             }
         });
-        f.run(&basis, json!([{"command": "link.insert", "params": {"ids": [target], "slide": 1}}]), related).await;
+        f.run(&basis, json!([{"command": "link.insert", "params": {"ids": [target], "slide": destination.0.to_string()}}]), related).await;
         if !related {
             let deck = f.deck();
             let action = deck.slides[0]
@@ -218,6 +218,7 @@ async fn hyperlink_default_display_holds_destination_title_after_text_edit_step(
     for related in [true, false] {
         let f = Fixture::new();
         let target = f.target("Fill target");
+        let destination = f.deck().slides[1].id;
         let basis = f.basis().await;
         f.rewrite(|deck| {
             if related {
@@ -230,7 +231,7 @@ async fn hyperlink_default_display_holds_destination_title_after_text_edit_step(
             &basis,
             json!([
                 {"command": "text.edit", "params": {"id": target, "at": [0, 0]}},
-                {"command": "link.insert", "params": {"slide": 1}}
+                {"command": "link.insert", "params": {"slide": destination.0.to_string()}}
             ]),
             related,
         )

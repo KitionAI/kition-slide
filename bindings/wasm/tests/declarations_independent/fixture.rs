@@ -128,7 +128,10 @@ pub fn fixture() -> (SlideDocument, Vec<(&'static str, String)>) {
     let objects = state["objects"].as_object().unwrap().clone();
     let slides: Vec<Value> = run(&mut doc, "file.inspect", json!({}))["slides"].as_array().cloned().unwrap_or_default();
     for (role, slide) in ["$S1", "$S2", "$S3"].into_iter().zip(&slides) {
-        roles.push((role, slide["toolId"].as_str().map(str::to_owned).unwrap_or_else(|| format!("slide:{}", slide["id"]))));
+        roles.push((
+            role,
+            slide["toolId"].as_str().map(str::to_owned).unwrap_or_else(|| format!("slide:{}", slide["id"].as_str().unwrap_or_default())),
+        ));
     }
     let find = |ty: &str, test: &dyn Fn(&Value) -> bool| -> Option<String> {
         objects.iter().find(|(_, object)| object["$type"] == ty && test(object)).map(|(id, _)| id.clone())

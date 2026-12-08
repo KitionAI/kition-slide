@@ -403,8 +403,12 @@ fn hyperlink(doc: &SlideDocument, command: &str, params: &Value, selection: &kit
     if command != "link.insert" || params.get("url").is_some() {
         return;
     }
-    let Some(index) = params.get("slide").and_then(Value::as_u64).and_then(|index| usize::try_from(index).ok()) else { return };
-    let Some(slide) = doc.pres().and_then(|deck| deck.slides.get(index)) else { return };
+    // The slide by its id (as file.inspect lists it), and where it is: the link's default text
+    // names it by its place when it has no title.
+    let Some(id) = params.get("slide").and_then(Value::as_str) else { return };
+    let Some(deck) = doc.pres() else { return };
+    let Some(index) = deck.slides.iter().position(|slide| slide.id.0.to_string() == id) else { return };
+    let slide = &deck.slides[index];
     let id = format!("slide:{}", slide.id.0);
     found.objects.push(json!(id));
     hold(found, id, Vec::<String>::new());

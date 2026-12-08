@@ -290,7 +290,7 @@ async fn slide_number_footer_holds_each_slides_shapes() {
     f.kits.shutdown().await;
 }
 
-/// A link to the slide at an index holds that slide (where it is), not its content: renaming the
+/// A link to a slide by its id holds that slide (where it is), not its content: renaming the
 /// linked slide applies. (A colleague's slide inserted before it cannot be told apart by a file
 /// rewrite: the outside journal names slides by their place, so the slide now at that index keeps
 /// the identity the link holds.)
@@ -298,11 +298,11 @@ async fn slide_number_footer_holds_each_slides_shapes() {
 async fn slide_link_allows_the_linked_slides_name_to_change() {
     let f = Fixture::new();
     let plain = f.id("Plain");
+    let target = f.deck().slides[1].id;
     let basis = f.basis().await;
     f.rewrite(rename_slide_2);
-    f.write(&basis, "link.insert", json!({"ids": [plain], "slide": 1}), false).await;
+    f.write(&basis, "link.insert", json!({"ids": [plain], "slide": target.0.to_string()}), false).await;
     let mut deck = f.deck();
-    let target = deck.slides[1].id;
     assert_eq!(deck.slides[1].name, "Unrelated");
     let link = named(&mut deck, "Plain").click.clone().unwrap();
     assert_eq!(link.action, kition_slide_model::text::slide_action(target));
@@ -314,6 +314,7 @@ async fn slide_link_allows_the_linked_slides_name_to_change() {
 async fn shape_link_allows_a_fill_change_but_holds_the_click_action() {
     for related in [true, false] {
         let f = Fixture::new();
+        let destination = f.deck().slides[1].id;
         let basis = f.basis().await;
         f.rewrite(|deck| {
             let plain = named(deck, "Plain");
@@ -327,7 +328,7 @@ async fn shape_link_allows_a_fill_change_but_holds_the_click_action() {
                 plain.fill = Some(kition_slide_model::Fill::None);
             }
         });
-        f.write(&basis, "link.insert", json!({"ids": [f.id("Plain")], "slide": 1}), related).await;
+        f.write(&basis, "link.insert", json!({"ids": [f.id("Plain")], "slide": destination.0.to_string()}), related).await;
         if !related {
             let mut deck = f.deck();
             let plain = named(&mut deck, "Plain");

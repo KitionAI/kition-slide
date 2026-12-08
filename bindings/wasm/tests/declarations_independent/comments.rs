@@ -31,9 +31,9 @@ fn projections() -> (SlideDocument, Vec<Projection>) {
     let slides = doc.execute("file.inspect", json!({})).unwrap()["slides"].clone();
     let derived = doc.derived(&[json!("slide-file")], &["commentOrder".into()]).unwrap();
     let expected_order = json!({
-        (format!("slide:{}", slides[0]["id"])): [threads[0], threads[1]],
-        (format!("slide:{}", slides[1]["id"])): [threads[2], threads[3]],
-        (format!("slide:{}", slides[2]["id"])): [threads[4], threads[5]]
+        (format!("slide:{}", slides[0]["id"].as_str().unwrap())): [threads[0], threads[1]],
+        (format!("slide:{}", slides[1]["id"].as_str().unwrap())): [threads[2], threads[3]],
+        (format!("slide:{}", slides[2]["id"].as_str().unwrap())): [threads[4], threads[5]]
     });
     assert_eq!(derived.len(), 1);
     assert_eq!(derived[0].id, json!("slide-file"));

@@ -38,7 +38,7 @@ export function LinkDialog({ onClose }: { onClose: () => void }) {
         setTarget('url')
         setUrl(action.url)
       } else if (action.kind === 'slide') {
-        const index = facts.slides.findIndex((item) => String(item.id) === action.slide)
+        const index = facts.slides.findIndex((item) => item.id === action.slide)
         if (index >= 0) {
           setTarget('slide')
           setSlide(String(index))
@@ -59,7 +59,10 @@ export function LinkDialog({ onClose }: { onClose: () => void }) {
   const apply = () => {
     if (!ready) return
     close()
-    void run('link.insert', target === 'url' ? { url: address } : { slide: Number(slide) })
+    // A slide is linked by its id, as file.inspect lists it and the link keeps it.
+    const to = facts.slides[Number(slide)]?.id
+    if (target === 'url') void run('link.insert', { url: address })
+    else if (to !== undefined) void run('link.insert', { slide: to })
   }
 
   return (

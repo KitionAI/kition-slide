@@ -167,7 +167,17 @@ pub fn rows() -> Vec<&'static Rest> {
 
 fn with_roles(value: &Value, roles: &[(&str, String)]) -> Value {
     match value {
-        Value::String(text) => roles.iter().find(|(role, _)| role == text).map_or_else(|| value.clone(), |(_, id)| json!(id)),
+        Value::String(text) => roles
+            .iter()
+            .find(|(role, _)| role == text)
+            .map(|(_, id)| json!(id))
+            // `$S3#id`: a slide role's own id, as file.inspect lists it and link.insert takes it.
+            .or_else(|| {
+                let role = text.strip_suffix("#id")?;
+                let (_, id) = roles.iter().find(|(name, _)| *name == role)?;
+                id.strip_prefix("slide:").map(|id| json!(id))
+            })
+            .unwrap_or_else(|| value.clone()),
         Value::Array(items) => Value::Array(items.iter().map(|item| with_roles(item, roles)).collect()),
         Value::Object(fields) => Value::Object(fields.iter().map(|(key, item)| (key.clone(), with_roles(item, roles))).collect()),
         _ => value.clone(),

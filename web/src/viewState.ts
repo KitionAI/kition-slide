@@ -13,7 +13,7 @@ type Options = {
   /** The open engine (a new one is a new document). */
   doc: unknown
   /** The slides, from the engine's `file.inspect`, and the place of the one shown. */
-  slides: readonly { id: number }[]
+  slides: readonly { id: string }[]
   current: number
   /** The canvas's zoom now. */
   zoom: number
