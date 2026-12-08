@@ -29,7 +29,7 @@ table editing has not been compared with PowerPoint at 99.9% visual parity.
 
 | Element | PowerPoint for Mac | Kition Slide | Gap |
 |---|---|---|---|
-| Menu-bar items with a Kition Slide equivalent | 217 app-specific items | 128 matched by name (59%, heuristic lower bound) | One parameterized command (`insert.chart {type}`) stands for many menu items, which a name match cannot see |
+| Menu-bar items with a Kition Slide equivalent | 217 app-specific items | 128 matched by name (59%, heuristic lower bound) | One parameterized command (`chart.insert {kind}`) stands for many menu items, which a name match cannot see |
 | Ribbon tabs: Home, Insert, Draw, Design, Transitions, Animations, Slide Show, Record, Review, View | 10 | 10 | Record tab is a placeholder |
 | Contextual tabs: Shape Format, Picture Format, Table Design, Table Layout, Chart Design, Chart Format, Video/Audio Format and Playback | yes | most; checklist P0 row partial | Shape Format and Picture Format are the editor's own: fill, outline and effects menus, align, order, group, rotate, typed height, width and rotation, no parameter forms, in Chinese too; selecting an object brings its tab forward and clearing the selection goes back (`web/tests/hand/format.mjs`). Chart Format, media tabs thinner |
 | Status bar: slide counter, language, notes, comments, views, zoom slider | yes | partial: the slide counter, the number of objects selected, co-editors' selections, the Notes button and the zoom (`web/tests/hand/first-ten-minutes.mjs`); no language, comments or view buttons | Zoom goes 10% at a time to multiples of 10 within 10%–400%, the percentage takes a typed value, Fit fits the slide as it opens (`web/tests/hand/zoom.mjs`) |

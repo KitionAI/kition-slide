@@ -162,7 +162,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
                 h * 0.082
             ),
             &title.into_iter().collect::<Vec<_>>(),
-            &["format.fontSize {ids, size}", "format.bold {ids}", "drawing.transform {ids, frame}"],
+            &["format.fontSize {ids, fontSize}", "format.bold {ids}", "drawing.transform {ids, frame}"],
         ));
     }
     if (largest - body).abs() >= 0.5 && largest < body * HIERARCHY {
@@ -170,7 +170,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
             "design.weak-hierarchy",
             format!("The largest text is {largest:.0} pt and the body text {body:.0} pt: too close to read as title and body. Make the title at least {HIERARCHY}× the body, or bolder."),
             &title.into_iter().collect::<Vec<_>>(),
-            &["format.fontSize {ids, size}", "format.bold {ids}"],
+            &["format.fontSize {ids, fontSize}", "format.bold {ids}"],
         ));
     }
     if let Some(t) = texts.iter().max_by(|a, b| a.largest.total_cmp(&b.largest))
@@ -199,7 +199,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
                 (h * 0.033).round()
             ),
             &small.iter().map(|t| t.id).collect::<Vec<_>>(),
-            &["format.fontSize {ids, size}"],
+            &["format.fontSize {ids, fontSize}"],
         ));
     }
     let (above, below) = (top.max(0.0), (h - bottom).max(0.0));
@@ -214,7 +214,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
                 spanned * 100.0
             ),
             &[],
-            &["drawing.transform {ids, frame}", "format.fontSize {ids, size}", "drawing.insert {kind: shape|chart, frame}"],
+            &["drawing.transform {ids, frame}", "format.fontSize {ids, fontSize}", "drawing.insert {kind: shape|chart, frame}"],
         ));
     }
     if above > h * EMPTY_SHARE || below > h * EMPTY_SHARE {
@@ -226,7 +226,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
                 share * 100.0
             ),
             &[],
-            &["drawing.transform {ids, frame}", "format.fontSize {ids, size}", "drawing.insert {kind: shape|chart, frame}"],
+            &["drawing.transform {ids, frame}", "format.fontSize {ids, fontSize}", "drawing.insert {kind: shape|chart, frame}"],
         ));
     }
     let (background, solid) = match resolve::background(&ctx, Some(slide)) {
@@ -275,7 +275,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
             "design.near-alignment",
             "Some text starts a few points left or right of the text next to it: it reads as a misalignment. Line the left edges up.".into(),
             &near,
-            &["arrange.align {edge: left, to: selection, ids}"],
+            &["arrange.align {horizontal: left, to: selection, ids}"],
         ));
     }
     out

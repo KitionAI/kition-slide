@@ -71,7 +71,7 @@ Commands by namespace (the part of the id before the first dot):
   them: "Title Slide", "Title and Content", "Blank", …). A slide holds **shapes**: text boxes,
   placeholders (title, body, …), preset shapes, pictures, tables, charts, media, groups.
 - Coordinates are **points** on the slide: `x` grows right, `y` grows **down**, `(0, 0)` is the
-  slide's top-left. A 16:9 slide is 960 × 540 pt. A shape's `box` is `[x, y, width, height]`.
+  slide's top-left. A 16:9 slide is 960 × 540 pt. A shape's `frame` is `{x, y, width, height}`.
 - Colours are colour objects: `{"rgb": "#RRGGBB"}` or a theme slot, `{"theme": "accent1"}` (`accent1`…`accent6`, `text1`, `background1`, …).
 
 ### Addressing: read this first
@@ -111,7 +111,8 @@ What a new, empty document starts with:
 
 - File name `Untitled slide.pptx`, size 960 × 540 (`kit.json`'s first `creates` entry; `.kslide` when asked for).
 
-What `slide_inspect` reports for a new document made at that size (generated from the engine; lists shortened to 20 entries):
+What `slide_inspect` reports for a new document made at that size (lists shortened to 20 entries; each layout's `id` is a
+number the document gives it, shown here as `…`):
 
 ```json
 {
@@ -123,46 +124,57 @@ What `slide_inspect` reports for a new document made at that size (generated fro
       "index": 0,
       "layouts": [
         {
+          "id": …,
           "index": 0,
           "name": "Title Slide"
         },
         {
+          "id": …,
           "index": 1,
           "name": "Title and Content"
         },
         {
+          "id": …,
           "index": 2,
           "name": "Section Header"
         },
         {
+          "id": …,
           "index": 3,
           "name": "Two Content"
         },
         {
+          "id": …,
           "index": 4,
           "name": "Comparison"
         },
         {
+          "id": …,
           "index": 5,
           "name": "Title Only"
         },
         {
+          "id": …,
           "index": 6,
           "name": "Blank"
         },
         {
+          "id": …,
           "index": 7,
           "name": "Content with Caption"
         },
         {
+          "id": …,
           "index": 8,
           "name": "Picture with Caption"
         },
         {
+          "id": …,
           "index": 9,
           "name": "Title and Vertical Text"
         },
         {
+          "id": …,
           "index": 10,
           "name": "Vertical Title and Text"
         }
@@ -218,10 +230,10 @@ schema says which.
 | `kind` | `content`, `text`, `picture`, `chart`, `table`, `media` | `master.insertPlaceholder` |
 | `mode` | `sentence`, `lower`, `upper`, `title`, `toggle` | `format.case` |
 | `layout` | `slides`, `notes`, `handouts` | `file.export`, `file.print` |
-| `mode` | `none`, `shrink`, `resize` | `format.autofit` |
+| `kind` | `none`, `shrink`, `resize` | `format.autofit` |
 | `preset` | `straightConnector1`, `bentConnector3`, `curvedConnector3` | `drawing.connect`, `shape.connect` |
-| `style` | `sng`, `dbl`, `heavy`, `dotted`, `dash`, `wavy` | `format.underline` |
-| `type` | `speaker`, `browsed`, `kiosk` | `show.setup` |
+| `style` | `single`, `double`, `thick`, `dotted`, `dottedThick`, `dashed`, `dashedThick`, `longDashed`, `dotDash`, `dotDotDash`, `wavy`, `wavyThick`, `wavyDouble`, `words` | `format.underline` |
+| `kind` | `speaker`, `browsed`, `kiosk` | `show.setup` |
 
 ## Examples
 
@@ -241,7 +253,7 @@ slide_inspect {"path": "Deck.kslide", "target": {"slide": 2}}
 ```
 
 → `part.shapes`: `{"id": 263, "name": "Title 1", "placeholder": "title", "text": "Results"}`
-and `{"id": 264, "placeholder": "obj", "text": "Revenue up 12%\nCosts down 3%"}`.
+and `{"id": 264, "placeholder": "object", "text": "Revenue up 12%\nCosts down 3%"}`.
 
 Even if another slide is current by now, `onSlide` puts the edit on slide 2:
 
@@ -287,7 +299,7 @@ inspect the right slide (`target: {slide: N}`) and pass `onSlide: N`.
 ## Workflow
 
 1. `slide_inspect {path}`: the slides, layouts and size. Then `slide_inspect {path, target:
-   {slide: N}}` lists that slide's shapes with `id`, `kind`, `box`, `text`, `fill`, and makes
+   {slide: N}}` lists that slide's shapes with `id`, `kind`, `frame`, `text`, `fill`, and makes
    it the current slide.
 2. `slide_commands {path, query}`: find commands by keywords (`"set text"`, `"delete slide"`,
    `"font color"`, `"new slide"`). Use the exact `id` returned; each comes with its parameter
@@ -298,7 +310,7 @@ inspect the right slide (`target: {slide: N}`) and pass `onSlide: N`.
    before the call and nothing is saved: read `error.index` for the failing step, fix it, and send
    the whole run again. A successful call saves the file.
 4. `slide_check {path}`: fix what it reports, then check again until it is clean.
-5. `slide_inspect {path, target: {slide: N}}` again to confirm the text and boxes.
+5. `slide_inspect {path, target: {slide: N}}` again to confirm the text and frames.
 
 Useful commands:
 
@@ -306,14 +318,14 @@ Useful commands:
 |---|---|
 | New slide with title and body | `slide.new {layout: titleAndContent, title, body}` (body `\n` = new paragraph) |
 | Replace a shape's text | `text.set {id, text, onSlide}` (keeps the first run's formatting) |
-| Text box | `textBox.insert {rect: [x, y, w, h], text}` |
-| Shape | `shape.insert {preset: rect\|ellipse\|…, rect: [x, y, w, h]}` |
+| Text box | `textBox.insert {frame: {x, y, width, height}, text}` |
+| Shape | `shape.insert {preset: rect\|ellipse\|…, frame: {x, y, width, height}}` |
 | Move or size shapes | `shape.move {ids, x, y, onSlide}` (absolute) or `{ids, dx, dy}`; `shape.setFrame {ids, frame: {x, y, width, height}}` |
-| Font, size, colour, bold | `format.fontName {ids, family}`, `format.fontSize {ids, size}`, `format.color {ids, color}`, `format.bold {ids, on}` |
+| Font, size, colour, bold | `format.fontName {ids, fontFamily}`, `format.fontSize {ids, fontSize}`, `format.color {ids, color}`, `format.bold {ids, on}` |
 | Fill | `shape.fill {ids, color}` |
 | Delete shapes | `shape.delete {ids, onSlide}` |
 | Delete slides | `slide.delete {ids: [slide id, …]}` |
-| Picture | `image.insert {data: base64, name, rect}` |
+| Picture | `image.insert {data: base64, name, frame}` |
 | Theme | `theme.set {name}` (names from `theme.list`) |
 
 Formatting commands with `ids` format the whole text of those shapes; no text selection is
@@ -335,9 +347,9 @@ and degrees, as a shape stores them.
 |---|---|---|
 | `slide.missing-media` | error | The picture or clip has no bytes: insert it again or delete the shape |
 | `slide.unreadable-picture` | error | The bytes are not a picture: insert a PNG, JPEG, GIF, WebP, BMP, TIFF or SVG |
-| `slide.text-overflow` | warning | `fix`: `format.autofit {ids, onSlide, mode: shrink}`; or shorten the text, or enlarge the box |
+| `slide.text-overflow` | warning | `fix`: `format.autofit {ids, onSlide, kind: shrink}`; or shorten the text, or enlarge the box |
 | `slide.effects-dropped` | warning | Reduce the shadow, glow, soft edge or reflection size |
-| `slide.font-substituted` | warning / info | Choose an installed family with `format.fontName {ids, family}` (info: a same-metrics stand-in) |
+| `slide.font-substituted` | warning / info | Choose an installed family with `format.fontName {ids, fontFamily}` (info: a same-metrics stand-in) |
 | `slide.off-slide` | warning | `fix`: `shape.move {ids, onSlide, x, y}` puts it back on the slide; or delete it |
 | `slide.empty-placeholder` | info | Fill it with `text.set`, or `fix`: `edit.delete {ids, onSlide}` |
 | `slide.missing-alt-text` | info | Describe the picture: `shape.altText {ids, onSlide, text}` (or `decorative: true`) |

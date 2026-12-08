@@ -385,7 +385,7 @@ fn caps(s: &mut Session, p: &Value) -> Result<Value> {
     format_run(s, &move |r| r.caps = Some(c))
 }
 fn spacing(s: &mut Session, p: &Value) -> Result<Value> {
-    let v = f64_param(p, "spacing").unwrap_or(0.0).clamp(-100.0, 400.0);
+    let v = f64_param(p, "spacing").ok_or_else(|| bad("format.spacing", "missing `spacing` (points, e.g. 3)"))?.clamp(-100.0, 400.0);
     format_run(s, &move |r| r.spacing = Some(v))
 }
 fn clear(s: &mut Session, _p: &Value) -> Result<Value> {

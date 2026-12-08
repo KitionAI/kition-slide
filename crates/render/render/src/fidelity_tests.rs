@@ -313,8 +313,8 @@ fn patterns_draw_their_cells_on_pixels() {
         assert_eq!(img.pixel(x, y), [0, 0, 0, 255], "({x}, {y})");
         assert_eq!(img.pixel(x + 1, y), [255, 255, 255, 255], "({x}, {y})");
     }
-    // The cell of `pct5`.
-    assert_eq!(paint::pattern_cell_for_tests("pct5"), [0, 0, 0, 0x10, 0, 0, 0, 0x01]);
+    // The cell of `percent5`.
+    assert_eq!(paint::pattern_cell_for_tests("percent5"), [0, 0, 0, 0x10, 0, 0, 0, 0x01]);
 }
 
 /// A shape without a fill casts its shadow from its outline, not from its whole area.

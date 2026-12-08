@@ -10,8 +10,8 @@
 //!
 //! A .pptx states some things the model leaves implicit; `equivalent` writes both sides the same
 //! way before comparing, and nothing else is forgiven:
-//! - a shape's own text with no anchor shows middle (shapes) or top (text boxes, tables) in Kition
-//!   (`resolve::body`); the .pptx writes that anchor out and reads it back explicitly
+//! - a shape's own text with no vertical alignment shows center (shapes) or top (text boxes, tables) in Kition
+//!   (`resolve::body`); the .pptx writes that alignment out and reads it back explicitly
 //!   (`write/shapes.rs`, `read/shapes.rs`);
 //! - a text body with no paragraph is written with one empty paragraph, which the schema requires;
 //! - an animation with no preset subtype is subtype 0 (`read/timing.rs`, `write/timing.rs`);
@@ -55,8 +55,8 @@ fn equivalent(value: &mut Value) {
                 let own = shape.get("ph").is_none_or(Value::is_null);
                 let top = shape["kind"] == json!("textBox") || shape["kind"] == json!("table");
                 if let Some(text) = shape.get_mut("text").and_then(Value::as_object_mut) {
-                    if own && text.get("anchor").is_none_or(Value::is_null) {
-                        text.insert("anchor".into(), json!(if top { "top" } else { "middle" }));
+                    if own && text.get("verticalAlign").is_none_or(Value::is_null) {
+                        text.insert("verticalAlign".into(), json!(if top { "top" } else { "center" }));
                     }
                     if text.get("paragraphs") == Some(&json!([])) {
                         text.insert("paragraphs".into(), json!([{ "runs": [] }]));
