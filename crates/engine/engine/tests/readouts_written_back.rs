@@ -118,10 +118,10 @@ fn theme_colours_of_every_base_read_back_as_written_and_go_back_unchanged() {
         "accent2": {"cmyk": [0.1, 0.5, 0.9, 0.2], "alpha": 0.5},
         "accent3": {"lab": [53.2, 80.1, 67.2]},
         "accent4": {"spot": "PANTONE 185 C", "fallback": {"cmyk": [0.05, 0.91, 0.76, 0.1]}},
-        "accent5": {"auto": true},
-        "accent6": {"index": 1},
-        "hyperlink": {"byLayer": true},
-        "followedHyperlink": {"byBlock": true}
+        "accent5": {"index": 1},
+        "accent6": {"rgb": "#336699", "alpha": 0.25},
+        "hyperlink": {"system": "highlight", "last": "#3399FF", "mods": [["shade", 0.5]]},
+        "followedHyperlink": {"preset": "darkBlue", "alpha": 0.8}
     });
     let written = s.execute("theme.colors", &json!({"colors": colors})).unwrap();
     assert_eq!(written["colors"], colors, "each colour reads back as written");
@@ -131,7 +131,12 @@ fn theme_colours_of_every_base_read_back_as_written_and_go_back_unchanged() {
     let again = s.execute("theme.colors", &json!({"colors": before["colors"]})).unwrap();
     assert_eq!(again, before);
     assert_eq!(s.execute("file.inspect", &json!({})).unwrap(), inspected);
-    // A scheme colour is a colour of its own: one naming a scheme slot is refused, saying so.
+    // A scheme colour is a colour of its own: one naming a scheme slot is refused, saying so, and so
+    // are the colours that stand for another's (`auto`, `byLayer`, `byBlock`).
+    for inherited in [json!({"auto": true}), json!({"byLayer": true}), json!({"byBlock": true})] {
+        let error = s.execute("theme.colors", &json!({"colors": {"accent5": inherited}})).unwrap_err().to_string();
+        assert!(error.contains("colors.accent5"), "{error}");
+    }
     let error = s.execute("theme.colors", &json!({"colors": {"accent1": {"theme": "accent2"}}})).unwrap_err().to_string();
     assert!(error.contains("colors.accent1") && error.contains("scheme slot"), "{error}");
 }

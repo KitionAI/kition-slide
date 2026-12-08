@@ -330,7 +330,7 @@ pub fn describe(id: &str) -> &'static str {
         "theme.set" => "Applies a theme by name (see `theme.list`) to the whole presentation.",
         "theme.list" => "Lists the themes, color schemes and font schemes the design commands take.",
         "theme.colors" => {
-            "Applies a color scheme by name, or sets theme colors (dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink), each a colour object {\"rgb\": \"#RRGGBB\"}, and answers the theme's scheme as {name, colors} in the same form; with no parameters it only reads it."
+            "Applies a color scheme by name, or sets theme colors (dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink), each a colour object ({\"rgb\": \"#RRGGBB\"}, a system, preset, CMYK, Lab or spot colour, with its alpha and mods; not a theme slot), and answers the theme's scheme as {name, colors}, each slot the colour object it stores; with no parameters it only reads it."
         }
         "theme.fonts" => "Applies a font scheme by name, or sets the major (heading) and minor (body) fonts; the answer says when a font is missing.",
         "slide.background" => {
