@@ -611,12 +611,17 @@ fn enum_parameters_take_one_word_and_refusals_list_the_words() {
     for (cmd, params, names) in [
         ("slide.size", json!({"preset": "A4 Paper"}), ["`preset`", "a4"]),
         ("transition.set", json!({"kind": "Fade"}), ["`kind`", "fade"]),
-        ("shape.merge", json!({"op": "Union"}), ["`op`", "union"]),
         ("theme.set", json!({"name": "Nope"}), ["`name`", "Ember"]),
     ] {
         let error = s.execute(cmd, &params).unwrap_err().to_string();
         assert!(names.iter().all(|name| error.contains(name)), "{cmd} {params}: {error}");
     }
+    let frame = |x: f64| json!({"x": x, "y": 40, "width": 100, "height": 80});
+    let a = s.execute("shape.insert", &json!({"preset": "ellipse", "frame": frame(40.0)})).unwrap()["id"].clone();
+    let b = s.execute("shape.insert", &json!({"preset": "ellipse", "frame": frame(100.0)})).unwrap()["id"].clone();
+    s.execute("edit.select", &json!({"ids": [a, b]})).unwrap();
+    let error = s.execute("shape.merge", &json!({"op": "Union", "ids": [a, b]})).unwrap_err().to_string();
+    assert!(error.contains("`op`") && error.contains("union"), "{error}");
 }
 
 fn line_ends(s: &Session, id: u64) -> (kition_slide_geom::Point, kition_slide_geom::Point) {
