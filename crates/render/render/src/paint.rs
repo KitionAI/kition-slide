@@ -103,10 +103,12 @@ pub(crate) fn fill_gradient(ctx: &mut RenderContext, g: &Gradient, mut stops: Ve
     ctx.fill_path(path);
 }
 
-/// The 8x8 cell of each preset pattern (`ST_PresetPatternVal`), top row first, most significant bit
-/// leftmost, 1 = foreground. The cells are anchored at the output's origin, one bit per pixel at
-/// 96 dpi.
+/// The 8x8 cell of each preset pattern, top row first, most significant bit leftmost, 1 =
+/// foreground. The cells are anchored at the output's origin, one bit per pixel at 96 dpi. A
+/// pattern is stored by its word (`percent50`); the table below is keyed by its DrawingML code
+/// (`ST_PresetPatternVal`).
 fn pattern_cell(preset: &str) -> [u8; 8] {
+    let preset = kition_office_core::drawingml::pattern_preset_ooxml(preset).unwrap_or(preset);
     let rep2 = |a: u8, b: u8| [a, b, a, b, a, b, a, b];
     let rep4 = |a: u8, b: u8, c: u8, d: u8| [a, b, c, d, a, b, c, d];
     match preset {

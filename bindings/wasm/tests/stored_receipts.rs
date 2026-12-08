@@ -273,12 +273,13 @@ fn the_paths_a_receipt_names_are_written_by_set() {
     let frame = json!({"x": 40, "y": 40, "width": 300, "height": 120});
     let shape = doc.execute("shape.insert", json!({"preset": "rect", "frame": frame, "text": "Hello"})).unwrap()["id"].clone();
     let table =
-        doc.execute("table.insert", json!({"rows": 2, "columns": 2, "frame": {"x": 40, "y": 240, "width": 400, "height": 120}})).unwrap()["id"].clone();
+        doc.execute("table.insert", json!({"rows": 2, "columns": 2, "frame": {"x": 40, "y": 240, "width": 400, "height": 120}})).unwrap()["id"]
+            .clone();
     let steps = [
-        ("shape.fill", json!({"ids": [shape], "color": "accent2"})),
+        ("shape.fill", json!({"ids": [shape], "color": {"theme": "accent2"}})),
         ("text.set", json!({"id": shape, "text": "Results"})),
         ("transition.set", json!({"kind": "push", "option": "left"})),
-        ("table.cellFill", json!({"id": table, "cells": [[0, 1]], "color": "#C00000"})),
+        ("table.cellFill", json!({"id": table, "cells": [[0, 1]], "color": {"rgb": "#C00000"}})),
     ];
     let schema = doc.model_schema();
     for (command, params) in steps {

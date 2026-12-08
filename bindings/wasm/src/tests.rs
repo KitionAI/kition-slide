@@ -7,12 +7,12 @@ fn master_view_draws_and_edits_the_layout_instead_of_the_current_slide() {
     let mut doc = SlideDocument::create("Master.pptx", 960, 540).unwrap();
     doc.set_single(true);
     doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 80, "height": 80} })).unwrap();
-    doc.execute("shape.fill", json!({ "color": "#0000ff" })).unwrap();
+    doc.execute("shape.fill", json!({ "color": {"rgb": "#0000ff"} })).unwrap();
     let before = pixel(&doc, 180.0, 180.0);
     doc.execute("view.slideMaster", json!({})).unwrap();
     assert_eq!(doc.inspect().unwrap()["target"]["kind"], "layout");
     doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 80, "height": 80} })).unwrap();
-    doc.execute("shape.fill", json!({ "color": "#ff0000" })).unwrap();
+    doc.execute("shape.fill", json!({ "color": {"rgb": "#ff0000"} })).unwrap();
     let master_pixel = pixel(&doc, 180.0, 180.0);
     assert!(master_pixel[0] > 200 && master_pixel[1] < 50, "the master's rectangle is visible");
     assert_eq!(doc.inspect().unwrap()["selectedKinds"][0], "shape");
@@ -23,7 +23,7 @@ fn master_view_draws_and_edits_the_layout_instead_of_the_current_slide() {
     doc.execute("view.slideMaster", json!({ "master": 0, "layout": null })).unwrap();
     assert_eq!(doc.inspect().unwrap()["target"]["kind"], "master");
     doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 80, "height": 80} })).unwrap();
-    doc.execute("shape.fill", json!({ "color": "#00ff00" })).unwrap();
+    doc.execute("shape.fill", json!({ "color": {"rgb": "#00ff00"} })).unwrap();
     let master_pixel = pixel(&doc, 180.0, 180.0);
     assert!(master_pixel[1] > 200 && master_pixel[0] < 50);
 }

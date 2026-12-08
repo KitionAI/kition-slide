@@ -2,7 +2,7 @@
 //! names and alt text.
 
 use kition_slide_color::{Rgba, SchemeSlot};
-use kition_slide_model::style::{Glow, Gradient, GradientPath, GradientStop, LineEnd, PatternFill, Reflection, Shadow};
+use kition_slide_model::style::{Glow, Gradient, GradientPath, GradientStop, LineEnd, Reflection, Shadow};
 use kition_slide_model::{Color, Effects, Fill, Geom, Line, ShapeStyle};
 use serde_json::{Value, json};
 
@@ -417,7 +417,10 @@ pub(crate) fn gradient_param(v: &Value, cmd: &str) -> Result<Gradient> {
     let mut stops = Vec::with_capacity(list.len());
     for (i, stop) in list.iter().enumerate() {
         let pos = stop.get("pos").and_then(Value::as_f64).filter(|p| (0.0..=1.0).contains(p));
-        let color = stop.get("color").and_then(color_value);
+        let color = match stop.get("color") {
+            None => None,
+            Some(c) => Some(colour(cmd, &format!("gradient.stops[{i}].color"), c)?),
+        };
         match (pos, color) {
             (Some(pos), Some(color)) => stops.push(GradientStop { pos, color }),
             _ => {
@@ -429,7 +432,10 @@ pub(crate) fn gradient_param(v: &Value, cmd: &str) -> Result<Gradient> {
         }
     }
     if stops.len() < 2 {
-        return Err(bad(cmd, "a gradient needs at least two `stops`: [{\"pos\": 0, \"color\": \"#FFFFFF\"}, {\"pos\": 1, \"color\": \"#000000\"}]"));
+        return Err(bad(
+            cmd,
+            "a gradient needs at least two `stops`: [{\"pos\": 0, \"color\": {\"rgb\": \"#FFFFFF\"}}, {\"pos\": 1, \"color\": {\"rgb\": \"#000000\"}}]",
+        ));
     }
     stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
     let number = |key: &str| -> Result<Option<f64>> {
@@ -501,21 +507,11 @@ fn fill(s: &mut Session, p: &Value) -> Result<Value> {
     } else if bool_or(p, "background", false) {
         Some(Some(Fill::Background))
     } else if let Some(c) = p.get("color") {
-        let c = color_value(c).ok_or_else(|| {
-            bad(
-                "shape.fill",
-                format!("`color` is {c}: \"#RRGGBB\", a theme slot such as \"accent1\" or a colour object such as {{\"rgb\": \"#1F6F54\"}}"),
-            )
-        })?;
-        Some(Some(Fill::solid(c)))
+        Some(Some(Fill::solid(colour("shape.fill", "color", c)?)))
     } else if let Some(g) = p.get("gradient") {
         Some(Some(Fill::Gradient(gradient_param(g, "shape.fill")?)))
     } else if let Some(pt) = p.get("pattern") {
-        Some(Some(Fill::Pattern(PatternFill {
-            preset: pt.get("preset").and_then(Value::as_str).unwrap_or("pct50").to_string(),
-            fg: pt.get("fg").and_then(color_value).unwrap_or(Color::theme(SchemeSlot::Accent1)),
-            bg: pt.get("bg").and_then(color_value).unwrap_or(Color::theme(SchemeSlot::Background1)),
-        })))
+        Some(Some(Fill::Pattern(pattern_param(pt, "shape.fill")?)))
     } else if p.get("picture").is_some() {
         let picture = with_param(p, "data", p.get("picture").cloned().unwrap_or_default());
         // The targets are checked before the picture is stored: a missing target adds no media.
@@ -593,7 +589,7 @@ fn line_end(v: &str) -> Option<LineEnd> {
 fn line(s: &mut Session, p: &Value) -> Result<Value> {
     let reset = bool_or(p, "reset", false);
     let none = bool_or(p, "none", false);
-    let color = color_param(p, "color");
+    let color = colour_arg(p, "color", "shape.line")?;
     let width = f64_param(p, "width").map(|w| w.clamp(0.0, 1584.0));
     use kition_slide_model::style::{LineCap, LineJoin};
     const C: &str = "shape.line";
@@ -704,7 +700,7 @@ fn shadow_preset(v: &Value) -> Option<Option<(Shadow, bool)>> {
         }),
         Value::Object(o) => Some(Some((
             Shadow {
-                color: o.get("color").and_then(color_value).unwrap_or(black(0.4)),
+                color: o.get("color").and_then(|c| kition_office_core::model::colour_object(c).ok()).unwrap_or(black(0.4)),
                 blur: o.get("blur").and_then(Value::as_f64).unwrap_or(4.0).clamp(0.0, 200.0),
                 distance: o.get("distance").and_then(Value::as_f64).unwrap_or(3.0).clamp(0.0, 200.0),
                 angle: o.get("angle").and_then(Value::as_f64).unwrap_or(45.0),
@@ -717,11 +713,19 @@ fn shadow_preset(v: &Value) -> Option<Option<(Shadow, bool)>> {
 }
 
 fn effects(s: &mut Session, p: &Value) -> Result<Value> {
+    for key in ["shadow", "glow"] {
+        if let Some(c) = p.get(key).and_then(|v| v.get("color")) {
+            colour("shape.effects", &format!("{key}.color"), c)?;
+        }
+    }
     let reset = bool_or(p, "reset", false);
     let shadow = p.get("shadow").and_then(shadow_preset);
     let glow: Option<Option<Glow>> = p.get("glow").map(|g| match g {
         Value::Object(o) => Some(Glow {
-            color: o.get("color").and_then(color_value).unwrap_or(Color::theme(SchemeSlot::Accent1).with_alpha(0.4)),
+            color: o
+                .get("color")
+                .and_then(|c| kition_office_core::model::colour_object(c).ok())
+                .unwrap_or(Color::theme(SchemeSlot::Accent1).with_alpha(0.4)),
             size: o.get("size").and_then(Value::as_f64).unwrap_or(8.0).clamp(0.0, 150.0),
         }),
         Value::Number(n) => {

@@ -247,7 +247,7 @@ export function ShapeFormatTab() {
               <MenuItem label={t('wrap.on')} onSelect={() => void run('format.wrap', { on: true })} />
               <MenuItem label={t('wrap.off')} onSelect={() => void run('format.wrap', { on: false })} />
             </RibbonMenu>
-            <CommandButton command="format.margins" icon={FrameIcon} label={t('textMargins')} size="icon" ask />
+            <CommandButton command="format.insets" icon={FrameIcon} label={t('textMargins')} size="icon" ask />
             <CommandButton command="format.paragraph" icon={PilcrowIcon} label={t('paragraphDialog')} size="icon" ask />
           </RibbonRow>
         </RibbonStack>

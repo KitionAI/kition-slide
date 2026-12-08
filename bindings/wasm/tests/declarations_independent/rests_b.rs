@@ -224,7 +224,7 @@ pub const ROWS: &[Rest] = &[
     pinned(rs(
         r##"[["edit.select", {"ids": ["$Chart"]}]]"##,
         "chart.data",
-        r##"{"series": [{"name": "S", "values": [3, 4], "color": "#00ff00"}]}"##,
+        r##"{"series": [{"name": "S", "values": [3, 4], "color": {"rgb": "#00ff00"}}]}"##,
         "part,selection",
         &[("$Chart", "chart.parts.percentStacked,chart.parts.series", "-")],
     )),
@@ -258,7 +258,7 @@ pub const ROWS: &[Rest] = &[
     // change sets name `chart.parts.<member>` on the shape (kdm-model src/charts.rs:56).
     pinned(r(
         "chart.options",
-        r##"{"id": "$Chart", "colors": ["#ff0000"]}"##,
+        r##"{"id": "$Chart", "colors": [{"rgb": "#ff0000"}]}"##,
         "",
         &[("$Chart", "chart.parts.kind,chart.parts.series,chart.parts.varyColors", "-")],
     )),
@@ -594,7 +594,7 @@ pub const ROWS: &[Rest] = &[
     // replaces the fill; transparency puts alpha on the shape's fill or on its effective fill
     // (shape style -> theme format fills, theme colours, colour map) resolved to RGB; picture adds
     // media first (RED reuses $Media:red.png).
-    r("shape.fill", r##"{"ids": ["$Rect"], "color": "#ff0000"}"##, "", &[("$Rect", "fill", "-")]),
+    r("shape.fill", r##"{"ids": ["$Rect"], "color": {"rgb": "#ff0000"}}"##, "", &[("$Rect", "fill", "-")]),
     r("shape.fill", r##"{"none": true}"##, "part,selection", &[("$Rect", "fill", "-")]),
     r(
         "shape.fill",
@@ -604,7 +604,7 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "shape.fill",
-        r##"{"ids": ["$Group"], "gradient": {"stops": [{"pos": 0, "color": "#ffffff"}, {"pos": 1, "color": "#000000"}], "angle": 90}}"##,
+        r##"{"ids": ["$Group"], "gradient": {"stops": [{"pos": 0, "color": {"rgb": "#ffffff"}}, {"pos": 1, "color": {"rgb": "#000000"}}], "angle": 90}}"##,
         "",
         &[("$Group", "children", "-"), ("$GA", "fill", "-"), ("$GB", "fill", "-")],
     ),
@@ -616,7 +616,7 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "shape.fill",
-        r##"{"ids": ["$Title"], "color": "accent2"}"##,
+        r##"{"ids": ["$Title"], "color": {"theme": "accent2"}}"##,
         "",
         &[("$S2", "layout", "-"), ("$Title", "fill,ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-")],
     ),
@@ -624,12 +624,17 @@ pub const ROWS: &[Rest] = &[
     // shape.line: edit_shapes on each target (a group's members); edits the outline from its
     // current value (a width gives a missing colour tx1); reset clears it.
     r("shape.line", r##"{"ids": ["$Rect"], "width": 3}"##, "", &[("$Rect", "stroke", "-")]),
-    r("shape.line", r##"{"color": "#0000ff", "dash": "dash"}"##, "part,selection", &[("$Rect", "stroke", "-")]),
+    r("shape.line", r##"{"color": {"rgb": "#0000ff"}, "dash": "dash"}"##, "part,selection", &[("$Rect", "stroke", "-")]),
     r("shape.line", r##"{"ids": ["$Group"], "none": true}"##, "", &[("$Group", "children", "-"), ("$GA", "stroke", "-"), ("$GB", "stroke", "-")]),
     r("shape.line", r##"{"ids": ["$Line"], "head": "oval", "tail": "none"}"##, "", &[("$Line", "stroke", "-")]),
     // shape.effects: edit_shapes on each target (a group's members); edits the effects from their
     // current value; reset clears them.
-    r("shape.effects", r##"{"ids": ["$Rect"], "shadow": "outer", "glow": {"color": "#ff0000", "size": 6}}"##, "", &[("$Rect", "effects", "-")]),
+    r(
+        "shape.effects",
+        r##"{"ids": ["$Rect"], "shadow": "outer", "glow": {"color": {"rgb": "#ff0000"}, "size": 6}}"##,
+        "",
+        &[("$Rect", "effects", "-")],
+    ),
     r("shape.effects", r##"{"reset": true}"##, "part,selection", &[("$Rect", "effects", "-")]),
     r(
         "shape.effects",

@@ -516,8 +516,7 @@ fn series_param(p: &Value, cmd: &str) -> Result<Option<Vec<kition_slide_model::c
             ..Default::default()
         };
         if let Some(c) = sv.get("color").filter(|v| !v.is_null()) {
-            x.fill =
-                Some(Fill::solid(color_value(c).ok_or_else(|| bad(cmd, format!("series color `{c}` is not a colour (#RRGGBB or a theme colour)")))?));
+            x.fill = Some(Fill::solid(colour(cmd, "series.color", c)?));
         }
         if let Some(t) = sv.get("kind").and_then(Value::as_str) {
             x.kind = Some(chart_type(t, cmd)?.kind());
@@ -828,7 +827,7 @@ fn chart_options(s: &mut Session, p: &Value) -> Result<Value> {
             v.as_array()
                 .ok_or_else(|| bad("chart.options", "`colors` is a list of colours, one per series (per point for a pie)"))?
                 .iter()
-                .map(|c| color_value(c).ok_or_else(|| bad("chart.options", format!("`{c}` is not a colour (#RRGGBB or a theme colour)"))))
+                .map(|c| colour("chart.options", "colors", c))
                 .collect::<Result<_>>()?,
         ),
         None => None,

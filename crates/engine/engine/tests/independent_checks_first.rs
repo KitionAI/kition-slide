@@ -50,7 +50,7 @@ fn picture_reset_leaves_a_selected_rectangle_alone() {
     let rect = session.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 100, "height": 50}})).unwrap()["id"]
         .as_u64()
         .unwrap();
-    session.execute("shape.line", &json!({"ids": [rect], "color": "#FF0000", "width": 3})).unwrap();
+    session.execute("shape.line", &json!({"ids": [rect], "color": {"rgb": "#FF0000"}, "width": 3})).unwrap();
     let pic = session
         .execute("image.insert", &json!({"data": RED, "name": "red.png", "frame": {"x": 200, "y": 10, "width": 50, "height": 50}}))
         .unwrap()["id"]

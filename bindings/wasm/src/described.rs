@@ -317,7 +317,9 @@ pub fn describe(id: &str) -> &'static str {
         "format.columns" => "Sets the number of text columns and their spacing in shapes in `ids` or the selection.",
         "format.autofit" => "Sets autofit: none, shrink text on overflow, or resize the shape to fit the text, for shapes in `ids` or the selection.",
         "format.wrap" => "Turns text wrapping inside the shape on or off for shapes in `ids` or the selection.",
-        "format.margins" => "Sets the text box margins in points for shapes in `ids` or the selection.",
+        "format.insets" => {
+            "Sets the text body's insets, the text's distance from the shape's edges in points (`left`, `top`, `right`, `bottom`), for shapes in `ids` or the selection."
+        }
         "format.painter" => {
             "Picks up the formatting of shape `id` (else of the text being edited or the selected shape) for `format.painterApply` (`sticky` keeps it for several applies)."
         }
@@ -698,7 +700,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
             r#"{"type":"number","unit":"ratio","minimum":0.25,"maximum":4,"description":"the bullet's size as a fraction of the text's font size"}"#
         }
         ("format.lineSpacing" | "format.paragraph", "lineSpacing") => {
-            r#"{"oneOf":[{"type":"number","description":"lines: 1 single, 1.5, 2, …"},{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["lines","points"],"required":true},"value":{"type":"number","required":true}}}],"description":"line spacing: a number of lines, or {kind: lines|points, value} as format.state reads it"}"#
+            r#"{"oneOf":[{"type":"number","description":"lines: 1 single, 1.5, 2, …"},{"type":"object","additionalProperties":false,"properties":{"points":{"type":"number","unit":"pt","required":true}}}],"description":"line spacing: a number of lines, or {points} exactly, as format.state reads it"}"#
         }
         ("format.paragraph", "align") => {
             r#"{"type":"string","description":"left, center, right, justify, justifyLow or distributed","enum":["left","center","right","justify","justifyLow","distributed"]}"#

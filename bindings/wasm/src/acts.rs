@@ -122,7 +122,7 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "format.columns"
         | "format.autofit"
         | "format.wrap"
-        | "format.margins"
+        | "format.insets"
         | "format.painter"
         | "format.painterApply"
         | "format.state"

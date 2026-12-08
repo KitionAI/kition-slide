@@ -171,7 +171,7 @@ async fn explicit_fill_holds_replaced_fill_but_allows_same_targets_text_change()
                 shape.text = Some(TextBody::plain("Colleague text"));
             }
         });
-        f.run(&basis, json!([{"command": "shape.fill", "params": {"ids": [target], "color": "#126E57"}}]), related).await;
+        f.run(&basis, json!([{"command": "shape.fill", "params": {"ids": [target], "color": {"rgb": "#126E57"}}}]), related).await;
         if !related {
             assert!(f.deck().slides[0].shapes.iter().any(|shape| shape.text.as_ref().is_some_and(|body| body.text() == "Colleague text")));
         }

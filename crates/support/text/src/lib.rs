@@ -463,6 +463,9 @@ fn alpha_num(n: u32, upper: bool) -> String {
 
 /// Text of an auto-number bullet: `arabicPeriod` 3 → "3.".
 pub fn autonum(scheme: &str, n: u32) -> String {
+    // A numbering style is stored as a word (`upperRomanPeriod`); the cases below read its
+    // DrawingML code (`romanUcPeriod`).
+    let scheme = kition_office_core::drawingml::numbering_style_ooxml(scheme).unwrap_or(scheme);
     let (core, upper) = if scheme.starts_with("romanUc") {
         (roman(n, true), true)
     } else if scheme.starts_with("romanLc") {

@@ -96,7 +96,12 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
         // finding is about (`<object id>.<field>`), as `set` writes it.
         let on_field = |shape: &Shape, field: Option<&str>| {
             let object_id = object(shape.id);
-            Target { slide: Some(number), path: object_id.as_ref().map(|id| field_path(id, field)), object_id, ..Target::default() }
+            Target {
+                slide: Some(number),
+                path: object_id.as_ref().map(|id| field_path(id, field)),
+                object_id: object_id.map(Into::into),
+                ..Target::default()
+            }
         };
         let on = |shape: &Shape| on_field(shape, None);
         if let Some(Background::Fill { fill: Fill::Picture(picture) }) = &slide.background {
@@ -106,7 +111,7 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
                 Target {
                     slide: Some(number),
                     path: Some(field_path(&slide_tool_id(slide.id), Some("background"))),
-                    object_id: Some(slide_tool_id(slide.id)),
+                    object_id: Some(slide_tool_id(slide.id).into()),
                     ..Target::default()
                 },
                 &mut found,
@@ -370,7 +375,7 @@ fn composition(pres: &SlideFile, index: usize, number: u32, found: &mut Vec<Diag
             || page.clone(),
             |s| {
                 let object_id = (!s.identity.is_empty()).then(|| kition_slide_engine::cmd::inspect::shape_tool_id(s));
-                Target { path: object_id.as_ref().map(|id| field_path(id, None)), object_id, ..page.clone() }
+                Target { path: object_id.as_ref().map(|id| field_path(id, None)), object_id: object_id.map(Into::into), ..page.clone() }
             },
         );
         found.push(Diagnostic::new(code, Severity::Info, format!("Slide {number}. {message}")).on(target));
@@ -447,7 +452,7 @@ fn rendered(pres: &SlideFile, index: usize, number: u32, object: &dyn Fn(ShapeId
                 Target {
                     slide: Some(number),
                     path: object(id).map(|object| field_path(&object, Some("effects"))),
-                    object_id: object(id),
+                    object_id: object(id).map(Into::into),
                     ..Target::default()
                 },
                 format!("\"{name}\""),

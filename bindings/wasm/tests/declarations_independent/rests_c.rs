@@ -127,9 +127,9 @@ pub const ROWS: &[Rest] = &[
     // drawing.format: ids required; replaces the fill or geometry, merges the stroke into the outline
     // and the shadow/glow into the effects; a placeholder's frame is materialised; a new geometry
     // moves the sites a glued connector is routed to.
-    r("drawing.format", r##"{"ids": ["$Rect"], "fill": "#FF0000"}"##, "", &[("$Rect", "fill", "-")]),
-    r("drawing.format", r##"{"ids": ["$Rect"], "stroke": {"color": "#00FF00"}}"##, "", &[("$Rect", "stroke", "-")]),
-    r("drawing.format", r##"{"id": "$Text", "effects": {"shadow": {"color": "#000000"}}}"##, "", &[("$Text", "effects", "-")]),
+    r("drawing.format", r##"{"ids": ["$Rect"], "fill": {"color": {"rgb": "#FF0000"}}}"##, "", &[("$Rect", "fill", "-")]),
+    r("drawing.format", r##"{"ids": ["$Rect"], "stroke": {"color": {"rgb": "#00FF00"}}}"##, "", &[("$Rect", "stroke", "-")]),
+    r("drawing.format", r##"{"id": "$Text", "effects": {"shadow": {"color": {"rgb": "#000000"}}}}"##, "", &[("$Text", "effects", "-")]),
     r(
         "drawing.format",
         r##"{"ids": ["$Rect"], "geometry": {"preset": "ellipse"}}"##,
@@ -138,11 +138,16 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "drawing.format",
-        r##"{"ids": ["$Title"], "fill": "#FF0000"}"##,
+        r##"{"ids": ["$Title"], "fill": {"color": {"rgb": "#FF0000"}}}"##,
         "",
         &[("$Title", "fill,ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-"), ("$S2", "layout", "-")],
     ),
-    r("drawing.format", r##"{"ids": [271], "onSlide": 2, "fill": "#FF0000"}"##, "", &[("$Text", "fill", "address"), ("$S2", "-", "*")]),
+    r(
+        "drawing.format",
+        r##"{"ids": [271], "onSlide": 2, "fill": {"color": {"rgb": "#FF0000"}}}"##,
+        "",
+        &[("$Text", "fill", "address"), ("$S2", "-", "*")],
+    ),
     // drawing.text: one object; new paragraphs over the old body (each takes the old paragraph's
     // props and first run's props), or a text object without paragraphs (verticalAlign, insets,
     // wrap, autofit, warp) that lays the text out; then a body that autofits its shape (a text box

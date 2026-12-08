@@ -175,7 +175,7 @@ fn text_and_character_formatting_survive_save_and_reopen() {
     exec(&mut doc, "format.fontSize", json!({ "ids": [bold], "fontSize": 36 }));
     exec(&mut doc, "format.italic", json!({ "ids": [italic], "on": true }));
     exec(&mut doc, "format.underline", json!({ "ids": [italic], "on": true, "style": "single" }));
-    exec(&mut doc, "format.color", json!({ "ids": [italic], "color": "#C00000" }));
+    exec(&mut doc, "format.color", json!({ "ids": [italic], "color": {"rgb": "#C00000"} }));
     exec(&mut doc, "format.fontName", json!({ "ids": [font], "fontFamily": "Georgia" }));
     exec(&mut doc, "text.set", json!({ "id": font, "text": "A serif font, retyped" }));
     let text = shape_text(&mut doc, &bold, 1).to_string();
@@ -229,7 +229,8 @@ fn shapes_survive_save_and_reopen() {
 #[test]
 fn tables_survive_save_and_reopen() {
     let mut doc = new_deck();
-    let table = id_of(&exec(&mut doc, "table.insert", json!({ "rows": 2, "columns": 2, "frame": {"x": 100, "y": 100, "width": 500, "height": 120} })));
+    let table =
+        id_of(&exec(&mut doc, "table.insert", json!({ "rows": 2, "columns": 2, "frame": {"x": 100, "y": 100, "width": 500, "height": 120} })));
     for (row, col, text) in [(0, 0, "Item"), (0, 1, "Price"), (1, 0, "Tea"), (1, 1, "3.50")] {
         exec(&mut doc, "text.set", json!({ "id": table, "cell": [row, col], "text": text }));
     }

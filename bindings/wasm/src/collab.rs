@@ -442,7 +442,7 @@ mod tests {
 
     fn extra_edit(doc: &mut SlideDocument) {
         doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 200, "y": 200, "width": 60, "height": 60} })).unwrap();
-        doc.execute("shape.fill", json!({ "color": "#0000ff" })).unwrap();
+        doc.execute("shape.fill", json!({ "color": {"rgb": "#0000ff"} })).unwrap();
     }
 
     #[test]
@@ -1046,7 +1046,7 @@ mod tests {
         let since = a.version().unwrap();
         a.execute("slide.go", json!({ "index": 1 })).unwrap();
         let star = a.execute("slide.inspect", json!({ "index": 1, "select": false })).unwrap()["shapes"][0]["id"].clone();
-        a.execute("shape.fill", json!({ "color": "#336699", "ids": [star] })).unwrap();
+        a.execute("shape.fill", json!({ "color": {"rgb": "#336699"}, "ids": [star] })).unwrap();
         b.import_changes(&a.export_changes(&since).unwrap()).unwrap();
 
         let after = slides(&b);

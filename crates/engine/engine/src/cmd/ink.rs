@@ -29,9 +29,9 @@ pub fn specs() -> Vec<CommandSpec> {
             add
         ),
         cmd!("drawing.erase", "Erase Ink", [], None, "{path: [[x, y], …] | x, y, radius?} (deletes the strokes the path touches)", has_slide, erase),
-        cmd!(query "ink.pen", "Pen", [], None, "{color?: hex, width?: pt}", has_slide, |s, p| pen(s, p, "pen")),
-        cmd!(query "ink.pencil", "Pencil", [], None, "{color?: hex, width?: pt}", has_slide, |s, p| pen(s, p, "pencil")),
-        cmd!(query "ink.highlighter", "Highlighter", [], None, "{color?: hex, width?: pt}", has_slide, |s, p| pen(s, p, "highlighter")),
+        cmd!(query "ink.pen", "Pen", [], None, "{color?: {rgb: #RRGGBB}, width?: pt} → {tool, color, width}", has_slide, |s, p| pen(s, p, "pen")),
+        cmd!(query "ink.pencil", "Pencil", [], None, "{color?: {rgb: #RRGGBB}, width?: pt} → {tool, color, width}", has_slide, |s, p| pen(s, p, "pencil")),
+        cmd!(query "ink.highlighter", "Highlighter", [], None, "{color?: {rgb: #RRGGBB}, width?: pt} → {tool, color, width}", has_slide, |s, p| pen(s, p, "highlighter")),
         cmd!(query "ink.eraser", "Eraser", [], None, "{}", has_slide, |s, _| {
             s.set_tool(ToolKind::Ink { mode: "eraser".into(), color: Rgba::BLACK, width: 2.0 });
             Ok(draw_state(s))
@@ -58,8 +58,9 @@ fn pen_defaults(mode: &str) -> (Rgba, f64) {
     }
 }
 
-fn hex(c: Rgba) -> String {
-    format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b)
+/// A pen's colour as ink.state reads it and ink.pen takes it: the colour object `{"rgb": "#RRGGBB"}`.
+fn colour_of(c: Rgba) -> Value {
+    json!({ "rgb": format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b) })
 }
 
 /// Picks up pen `mode`: the same pen keeps its look, another starts with its own.
@@ -68,9 +69,10 @@ fn pen(s: &mut Session, p: &Value, mode: &str) -> Result<Value> {
         ToolKind::Ink { mode: m, color, width } if m == mode => (*color, *width),
         _ => pen_defaults(mode),
     };
-    if let Some(c) = str_param(p, "color") {
-        let c = dm::Color::from_value(&json!(c)).ok_or_else(|| bad("ink.pen", "`color` is #RRGGBB"))?;
-        let dm::ColorBase::Rgb { rgb } = c.base else { return Err(bad("ink.pen", "`color` is #RRGGBB")) };
+    if let Some(c) = colour_arg(p, "color", "ink.pen")? {
+        let dm::ColorBase::Rgb(rgb) = c.base else {
+            return Err(bad("ink.pen", format!("`color` is {}: a pen takes an RGB colour, such as {{\"rgb\": \"#C00000\"}}", p["color"])));
+        };
         color = Rgba::rgb(rgb.0, rgb.1, rgb.2);
     }
     if let Some(w) = f64_param(p, "width") {
@@ -83,14 +85,14 @@ fn pen(s: &mut Session, p: &Value, mode: &str) -> Result<Value> {
 /// The pen in use: `{tool, color, width}` (`tool`: select, pen, pencil, highlighter or eraser).
 pub fn draw_state(s: &Session) -> Value {
     match &s.tool.kind {
-        ToolKind::Ink { mode, color, width } if mode != "eraser" => json!({ "tool": mode, "color": hex(*color), "width": width }),
+        ToolKind::Ink { mode, color, width } if mode != "eraser" => json!({ "tool": mode, "color": colour_of(*color), "width": width }),
         ToolKind::Ink { .. } => {
             let (c, w) = pen_defaults("pen");
-            json!({ "tool": "eraser", "color": hex(c), "width": w })
+            json!({ "tool": "eraser", "color": colour_of(c), "width": w })
         }
         _ => {
             let (c, w) = pen_defaults("pen");
-            json!({ "tool": "select", "color": hex(c), "width": w })
+            json!({ "tool": "select", "color": colour_of(c), "width": w })
         }
     }
 }
@@ -104,7 +106,7 @@ fn current_pen(s: &Session) -> InkStroke {
     let state = draw_state(s);
     InkStroke {
         tool: state["tool"].as_str().and_then(InkTool::parse).unwrap_or_default(),
-        color: state["color"].as_str().and_then(|c| dm::Color::from_value(&json!(c))),
+        color: kition_office_core::model::colour_object(&state["color"]).ok(),
         width: state["width"].as_f64().unwrap_or(2.0),
         points: Vec::new(),
     }
@@ -145,9 +147,12 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     let mut strokes = Vec::with_capacity(parsed.len());
     for st in &parsed {
         let color = match st.color.as_ref().map(|c| &c.base) {
-            Some(dm::ColorBase::Rgb { rgb }) => Rgba::rgb(rgb.0, rgb.1, rgb.2),
-            Some(dm::ColorBase::Theme { .. }) => {
-                return Err(fail("drawing.ink", kition_office_core::ops::DrawingError::unsupported("color", "ink takes an RGB colour")));
+            Some(dm::ColorBase::Rgb(rgb)) => Rgba::rgb(rgb.0, rgb.1, rgb.2),
+            Some(_) => {
+                return Err(fail(
+                    "drawing.ink",
+                    kition_office_core::ops::DrawingError::unsupported("color", "ink takes an RGB colour, such as {\"rgb\": \"#C00000\"}"),
+                ));
             }
             None => pen_defaults("pen").0,
         };
@@ -224,7 +229,7 @@ mod tests {
         s.execute(
             "drawing.ink",
             &json!({ "strokes": [
-                { "tool": "pen", "points": [[100, 100, 0.4], [200, 100, 0.8]], "color": "#C00000", "width": 2 },
+                { "tool": "pen", "points": [[100, 100, 0.4], [200, 100, 0.8]], "color": {"rgb": "#C00000"}, "width": 2 },
                 { "tool": "highlighter", "points": [[100, 160], [200, 160]] },
             ] }),
         )

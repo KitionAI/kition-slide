@@ -56,7 +56,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set Drawing Object Text",
             [],
             None,
-            "{id, text?: string | {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs) | paragraphs?, warp?: preset | null}",
+            "{id, text?: string | {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs), warp?: preset | null}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(apply(s, "drawing.text", p), p);
@@ -487,8 +487,8 @@ fn with_design(s: &Session, answer: Result<Value>, id: Option<&Value>) -> Result
 fn with_font_notes(answer: Result<Value>, p: &Value) -> Result<Value> {
     let answer = answer?;
     let mut families: Vec<&str> = Vec::new();
-    // The paragraphs are given beside the frame or inside the text object (`text.paragraphs`).
-    let paragraphs = p.get("paragraphs").or_else(|| p.get("text").and_then(|text| text.get("paragraphs")));
+    // The paragraphs are given inside the text object (`text.paragraphs`).
+    let paragraphs = p.get("text").and_then(|text| text.get("paragraphs"));
     for paragraph in paragraphs.and_then(Value::as_array).into_iter().flatten() {
         for run in paragraph.get("runs").and_then(Value::as_array).into_iter().flatten() {
             for key in ["fontFamily", "fontFamilyEastAsian", "fontFamilyComplexScript", "fontFamilySymbol"] {
@@ -646,7 +646,7 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
             line.fill = Some(Fill::None);
         } else {
             if let Some(c) = &stroke.color {
-                line.fill = Some(Fill::solid(kition_slide_model::Color::try_from(c).map_err(invalid)?));
+                line.fill = Some(Fill::solid(kition_office_core::stored::stored_colour(c).map_err(invalid)?));
             } else if matches!(line.fill, Some(Fill::None)) {
                 line.fill = None;
             }
@@ -703,7 +703,7 @@ fn text_of(t: &TextBody) -> dm::TextBody {
                         italic: r.props.italic,
                         underline: r.props.underline.map(|u| u != kition_slide_model::text::Underline::None),
                         color: match &r.props.fill {
-                            Some(Fill::Solid(color)) => dm::Color::try_from(color).ok(),
+                            Some(Fill::Solid(color)) => kition_office_core::stored::described_colour(color).ok(),
                             _ => None,
                         },
                     })
@@ -784,7 +784,7 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
                     props.underline = Some(if u { kition_slide_model::text::Underline::Single } else { kition_slide_model::text::Underline::None });
                 }
                 if let Some(c) = &r.color {
-                    props.fill = Some(Fill::solid(kition_slide_model::Color::try_from(c).map_err(invalid)?));
+                    props.fill = Some(Fill::solid(kition_office_core::stored::stored_colour(c).map_err(invalid)?));
                 }
                 para.runs.push(Run::with(&r.text, props));
             }
@@ -868,7 +868,7 @@ mod tests {
         let r = s
             .execute(
                 "drawing.insert",
-                &json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 80, "width": 200, "height": 100 }, "fill": { "color": "#5645D4" }, "stroke": { "color": "accent2", "width": 3 }, "text": "Q3" }),
+                &json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 80, "width": 200, "height": 100 }, "fill": { "color": {"rgb": "#5645D4"} }, "stroke": { "color": {"theme": "accent2"}, "width": 3 }, "text": "Q3" }),
             )
             .unwrap();
         let id = r["id"].as_str().unwrap().to_string();
@@ -882,7 +882,7 @@ mod tests {
         s.execute("drawing.transform", &json!({ "ids": [id], "dx": 10, "rotateBy": 30 })).unwrap();
         s.execute(
             "drawing.format",
-            &json!({ "ids": [id], "fill": { "color": "accent1" }, "geometry": { "preset": "roundRect", "adjust": { "adj": 30000 } } }),
+            &json!({ "ids": [id], "fill": { "color": {"theme": "accent1"} }, "geometry": { "preset": "roundRect", "adjust": { "adj": 30000 } } }),
         )
         .unwrap();
         s.execute("drawing.text", &json!({ "id": id, "text": "Q4\nUp" })).unwrap();
@@ -911,7 +911,7 @@ mod tests {
                 .unwrap();
         let id = o.id.clone();
         assert_eq!((o.frame.x, o.frame.rotation), (110.0, 30.0));
-        assert_eq!(o.fill, Some(dm::Fill::Solid(dm::Color::theme("accent1"))));
+        assert_eq!(o.fill, Some(dm::Fill::Solid(dm::Color::theme(kition_slide_color::SchemeSlot::Accent1))));
         assert_eq!(o.text.as_ref().unwrap().text(), "Q4\nUp");
         back.execute("drawing.format", &json!({ "ids": [id], "stroke": { "none": true } })).unwrap();
         let d = back.execute("drawing.describe", &json!({ "ids": [id] })).unwrap();
@@ -982,7 +982,7 @@ mod tests {
         // Moving the group carries its members; its look is its members'.
         s.execute("drawing.transform", &json!({ "ids": [g], "dx": 40 })).unwrap();
         assert!((obj(&mut s, &b).frame.x - 340.0).abs() < 1e-6);
-        let e = s.execute("drawing.format", &json!({ "ids": [g], "fill": { "color": "#FF0000" } })).unwrap_err();
+        let e = s.execute("drawing.format", &json!({ "ids": [g], "fill": { "color": {"rgb": "#FF0000"} } })).unwrap_err();
         assert!(e.to_string().contains("unsupported"), "{e}");
         // A member, or one object, is not grouped again.
         assert!(s.execute("drawing.group", &json!({ "ids": [a, c] })).unwrap_err().to_string().contains("unsupported"));
@@ -1013,13 +1013,12 @@ mod tests {
             .as_str()
             .unwrap()
             .to_string();
-        let gradient =
-            json!({ "gradient": { "stops": [{ "pos": 0, "color": "#5645D4" }, { "pos": 1, "color": { "theme": "accent2" } }], "angle": 90 } });
+        let gradient = json!({ "gradient": { "stops": [{ "pos": 0, "color": {"rgb": "#5645D4"} }, { "pos": 1, "color": { "theme": "accent2" } }], "angle": 90 } });
         s.execute("drawing.format", &json!({ "ids": [id], "fill": gradient })).unwrap();
         let o: DrawingObject = serde_json::from_value(s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap()["objects"][0].clone()).unwrap();
         let expected: dm::Fill = serde_json::from_value(gradient.clone()).unwrap();
         assert_eq!(o.fill.as_ref(), Some(&expected));
-        let radial = json!({ "gradient": { "stops": [{ "pos": 0, "color": "#FFFFFF" }, { "pos": 1, "color": "#000000" }], "path": "circle" } });
+        let radial = json!({ "gradient": { "stops": [{ "pos": 0, "color": {"rgb": "#FFFFFF"} }, { "pos": 1, "color": {"rgb": "#000000"} }], "path": "circle" } });
         s.execute("drawing.format", &json!({ "ids": [id], "fill": radial })).unwrap();
         s.execute("edit.undo", &json!({})).unwrap();
         // Saved and reopened, the gradient is there.
@@ -1036,7 +1035,8 @@ mod tests {
             .collect();
         assert!(fills.contains(&expected), "{fills:?}");
         assert!(
-            s.execute("drawing.format", &json!({ "ids": [id], "fill": { "gradient": { "stops": [{ "pos": 0, "color": "#000000" }] } } })).is_err()
+            s.execute("drawing.format", &json!({ "ids": [id], "fill": { "gradient": { "stops": [{ "pos": 0, "color": {"rgb": "#000000"} }] } } }))
+                .is_err()
         );
     }
 
@@ -1054,7 +1054,7 @@ mod tests {
         };
         s.execute(
             "drawing.format",
-            &json!({ "ids": [id], "effects": { "shadow": { "color": { "rgb": "#000000", "alpha": 0.4 }, "blur": 4, "distance": 3, "angle": 45 }, "glow": { "color": "#5645D4", "size": 6 } } }),
+            &json!({ "ids": [id], "effects": { "shadow": { "color": { "rgb": "#000000", "alpha": 0.4 }, "blur": 4, "distance": 3, "angle": 45 }, "glow": { "color": {"rgb": "#5645D4"}, "size": 6 } } }),
         )
         .unwrap();
         let e = obj(&mut s).effects.unwrap();
@@ -1094,10 +1094,10 @@ mod tests {
             .unwrap()
             .to_string();
         let paragraphs = json!([
-            { "align": "center", "runs": [{ "text": "Q3 " }, { "text": "results", "bold": true, "fontSize": 18, "color": "#C00000" }] },
+            { "align": "center", "runs": [{ "text": "Q3 " }, { "text": "results", "bold": true, "fontSize": 18, "color": {"rgb": "#C00000"} }] },
             { "runs": [{ "text": "up 12%", "italic": true, "underline": true, "fontFamily": "Arial" }] }
         ]);
-        s.execute("drawing.text", &json!({ "id": id, "paragraphs": paragraphs })).unwrap();
+        s.execute("drawing.text", &json!({ "id": id, "text": { "paragraphs": paragraphs } })).unwrap();
         let check = |t: &dm::TextBody| {
             assert_eq!(t.text(), "Q3 results\nup 12%");
             assert_eq!(t.paragraphs[0].align, Some(dm::Align::Center));
@@ -1190,7 +1190,7 @@ mod tests {
 
         s.execute(
             "drawing.chart",
-            &json!({ "id": id, "kind": "column", "categories": ["A", "B"], "series": [{ "name": "Sales", "values": [3, 4], "color": "#FF0000" }], "legend": null }),
+            &json!({ "id": id, "kind": "column", "categories": ["A", "B"], "series": [{ "name": "Sales", "values": [3, 4], "color": {"rgb": "#FF0000"} }], "legend": null }),
         )
         .unwrap();
         let c = describe(&mut s, &id).chart.unwrap();
@@ -1464,7 +1464,7 @@ mod tests {
         assert!(inherited["width"].as_f64().unwrap() > 0.0, "the layout's box: {inherited}");
         // Moving it and giving it a theme fill change only this slide's shape.
         s.execute("drawing.transform", &json!({ "ids": [id], "dy": 20 })).unwrap();
-        s.execute("drawing.format", &json!({ "ids": [id], "fill": { "color": "accent2" } })).unwrap();
+        s.execute("drawing.format", &json!({ "ids": [id], "fill": { "color": {"theme": "accent2"} } })).unwrap();
         let st = s.doc().unwrap();
         assert_eq!(st.doc.masters, layouts_before, "the layout and master are untouched");
         let sh = st.shape(title).unwrap();

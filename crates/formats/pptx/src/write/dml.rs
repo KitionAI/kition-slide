@@ -130,7 +130,7 @@ pub fn fill(w: &mut W, x: &mut Exp, o: &mut Out, f: &Fill) {
         }
         Fill::Picture(pf) => blip_fill(w, x, o, "a:blipFill", pf),
         Fill::Pattern(p) => {
-            w.open("a:pattFill", A::new().a("prst", if p.preset.is_empty() { "pct5" } else { &p.preset }));
+            w.open("a:pattFill", A::new().a("prst", kition_office_core::drawingml::pattern_preset_ooxml(&p.preset).unwrap_or("pct5")));
             w.open0("a:fgClr");
             color(w, &p.fg);
             w.close("a:fgClr");
@@ -567,7 +567,7 @@ pub fn ppr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, level: Option<u8>, p:
         Some(Bullet::None) => w.empty0("a:buNone"),
         Some(Bullet::Char { char }) => w.empty("a:buChar", A::new().a("char", if char.is_empty() { "•" } else { char })),
         Some(Bullet::AutoNum { scheme, start_at }) => {
-            let s = if scheme.is_empty() || !scheme.chars().all(|c| c.is_ascii_alphanumeric()) { "arabicPeriod" } else { scheme };
+            let s = kition_office_core::drawingml::numbering_style_ooxml(scheme).unwrap_or("arabicPeriod");
             w.empty("a:buAutoNum", A::new().a("type", s).o("startAt", (*start_at != 1).then_some((*start_at).clamp(1, 32767))));
         }
         Some(Bullet::Picture { media }) => match x.media_rel(o, kition_slide_model::MediaId::parse(media), "image") {

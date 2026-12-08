@@ -421,7 +421,7 @@ pub use kition_office_core::ink::{InkStroke, InkTool};
 /// refused when a stroke is made).
 pub fn ink_rgba(st: &InkStroke) -> Rgba {
     match st.color.as_ref().map(|c| &c.base) {
-        Some(kition_office_core::model::ColorBase::Rgb { rgb }) => Rgba::rgb(rgb.0, rgb.1, rgb.2),
+        Some(kition_office_core::model::ColorBase::Rgb(rgb)) => Rgba::rgb(rgb.0, rgb.1, rgb.2),
         _ => Rgba::BLACK,
     }
 }

@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Colors",
             ["Design", "Variants"],
             None,
-            "{name?, colors?: {accent1: #RRGGBB, …} (slots dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink)} → {name, colors} (the theme's colour scheme after the change; {} only reads it)",
+            "{name?, colors?: {accent1: {rgb: #RRGGBB}, …} (slots dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink)} → {name, colors} (the theme's colour scheme after the change; {} only reads it)",
             has_doc,
             colors
         ),
@@ -103,7 +103,7 @@ fn master_index(doc: &SlideFile, sel: &crate::Selection) -> usize {
 
 fn themes(_s: &mut Session, _p: &Value) -> Result<Value> {
     Ok(json!({
-        "themes": builtin_themes().iter().map(|t| json!({"name": t.name, "major": t.fonts.major.latin, "minor": t.fonts.minor.latin, "colors": kition_slide_color::SchemeExt::colors(&t.colors).iter().map(|c| c.to_string()).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+        "themes": builtin_themes().iter().map(|t| json!({"name": t.name, "major": t.fonts.major.latin, "minor": t.fonts.minor.latin, "colors": kition_slide_color::SchemeExt::colors(&t.colors).iter().map(|c| json!({"rgb": c.to_string()})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
         "colorSchemes": builtin_color_schemes().iter().map(|c| c.name.clone()).collect::<Vec<_>>(),
         "fontSchemes": builtin_font_schemes().iter().map(|f| json!({"name": f.name, "major": f.major.latin, "minor": f.minor.latin})).collect::<Vec<_>>(),
     }))
@@ -129,9 +129,16 @@ fn colors(s: &mut Session, p: &Value) -> Result<Value> {
                         format!("no colour slot `{k}`: dark1, light1, dark2, light2, accent1 … accent6, hyperlink, followedHyperlink"),
                     )
                 })?;
-            let rgb = v.as_str().and_then(kition_slide_color::Rgba::from_hex).ok_or_else(|| {
-                bad("theme.colors", format!("`colors.{k}` is {v}: give a colour as \"#RRGGBB\", for example {{\"{k}\": \"#1F6F54\"}}"))
-            })?;
+            // A scheme colour is an RGB colour object, as theme.colors reads it.
+            let rgb = match colour("theme.colors", &format!("colors.{k}"), v)?.base {
+                kition_slide_model::ColorBase::Rgb(rgb) => kition_slide_color::Rgba::rgb(rgb.0, rgb.1, rgb.2),
+                _ => {
+                    return Err(bad(
+                        "theme.colors",
+                        format!("`colors.{k}` is {v}: a scheme colour is an RGB colour, for example {{\"{k}\": {{\"rgb\": \"#1F6F54\"}}}}"),
+                    ));
+                }
+            };
             custom.push((slot, rgb));
         }
     }
@@ -163,7 +170,7 @@ fn colors(s: &mut Session, p: &Value) -> Result<Value> {
     let c = &m.theme.colors;
     let colors: serde_json::Map<String, Value> = kition_slide_color::SchemeSlot::SCHEME
         .iter()
-        .map(|slot| (slot.name().to_string(), json!(format!("#{}", kition_slide_color::SchemeExt::rgba(c, *slot).hex()))))
+        .map(|slot| (slot.name().to_string(), json!({"rgb": format!("#{}", kition_slide_color::SchemeExt::rgba(c, *slot).hex())})))
         .collect();
     Ok(json!({"name": c.name, "colors": colors}))
 }
@@ -221,13 +228,7 @@ fn background(s: &mut Session, p: &Value) -> Result<Value> {
     } else if bool_or(p, "none", false) {
         Some(Background::Fill { fill: Fill::None })
     } else if let Some(c) = p.get("color") {
-        let c = color_value(c).ok_or_else(|| {
-            bad(
-                "slide.background",
-                format!("`color` is {c}: \"#RRGGBB\", a theme slot such as \"background1\" or a colour object such as {{\"rgb\": \"#F7F5F0\"}}"),
-            )
-        })?;
-        Some(Background::Fill { fill: Fill::solid(c) })
+        Some(Background::Fill { fill: Fill::solid(colour("slide.background", "color", c)?) })
     } else if let Some(i) = usize_param(p, "style") {
         if !(1..=12).contains(&i) {
             return Err(bad("slide.background", format!("`style` is {i}: a background style from 1 to 12")));
@@ -242,13 +243,7 @@ fn background(s: &mut Session, p: &Value) -> Result<Value> {
     } else if let Some(g) = p.get("gradient") {
         Some(Background::Fill { fill: Fill::Gradient(super::shape::gradient_param(g, "slide.background")?) })
     } else if let Some(pt) = p.get("pattern") {
-        Some(Background::Fill {
-            fill: Fill::Pattern(kition_slide_model::style::PatternFill {
-                preset: pt.get("preset").and_then(Value::as_str).unwrap_or("pct50").to_string(),
-                fg: pt.get("fg").and_then(color_value).unwrap_or(kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Accent1)),
-                bg: pt.get("bg").and_then(color_value).unwrap_or(kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Background1)),
-            }),
-        })
+        Some(Background::Fill { fill: Fill::Pattern(pattern_param(pt, "slide.background")?) })
     } else if p.get("picture").is_some() {
         let picture = with_param(p, "data", p.get("picture").cloned().unwrap_or_default());
         let (name, bytes) = super::insert::media_bytes(s, &picture, "slide.background")?;

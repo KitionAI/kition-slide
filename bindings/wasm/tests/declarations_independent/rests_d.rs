@@ -642,11 +642,11 @@ pub const ROWS: &[Rest] = &[
         ],
     ),
     // format.color: format_run: ids are selected for the call, else the selection; text selection: the range or the word at the caret; else every run of each target (group members, table cells, a chart's text); edit_shapes materialises an inherited box; fit_text_box; shrink refit; solid fill (scheme colour kept symbolic)
-    r("format.color", r#"{"color": "accent2", "ids": ["$Rect"]}"#, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
-    r("format.color", r#"{"color": "accent2"}"#, "part,selection", &[("$Rect", "text.paragraphs,text.props", "-")]),
+    r("format.color", r#"{"color": {"theme": "accent2"}, "ids": ["$Rect"]}"#, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
+    r("format.color", r#"{"color": {"theme": "accent2"}}"#, "part,selection", &[("$Rect", "text.paragraphs,text.props", "-")]),
     r(
         "format.color",
-        r#"{"color": "accent2", "ids": ["$Title"]}"#,
+        r#"{"color": {"theme": "accent2"}, "ids": ["$Title"]}"#,
         "",
         &[
             ("$Title", "frame,text.paragraphs,text.props,ph,geometry,style", "-"),
@@ -659,13 +659,13 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "format.color",
-        r#"{"color": "accent2", "ids": ["$Group"]}"#,
+        r#"{"color": {"theme": "accent2"}, "ids": ["$Group"]}"#,
         "",
         &[("$Group", "children", "-"), ("$GA", "text.paragraphs,text.props", "-"), ("$GB", "text.paragraphs,text.props", "-")],
     ),
     r(
         "format.color",
-        r#"{"color": "accent2", "ids": ["$Text"]}"#,
+        r#"{"color": {"theme": "accent2"}, "ids": ["$Text"]}"#,
         "",
         &[
             ("$Text", "frame,text.paragraphs,text.props,geometry,style", "-"),
@@ -677,17 +677,17 @@ pub const ROWS: &[Rest] = &[
     rs(
         r#"[["text.edit", {"id": "$Rect"}], ["text.select", {"anchor": [0, 0], "caret": [0, 2]}]]"#,
         "format.color",
-        r#"{"color": "accent2"}"#,
+        r#"{"color": {"theme": "accent2"}}"#,
         "part,selection",
         &[("$Rect", "text.paragraphs,text.props", "-")],
     ),
-    r("format.color", r#"{"color": "accent2", "ids": ["$Chart"]}"#, "", &[("$Chart", "chart", "-")]),
+    r("format.color", r#"{"color": {"theme": "accent2"}, "ids": ["$Chart"]}"#, "", &[("$Chart", "chart", "-")]),
     // format.highlight: format_run: ids are selected for the call, else the selection; text selection: the range or the word at the caret; else every run of each target (group members, table cells, a chart's text); edit_shapes materialises an inherited box; fit_text_box; shrink refit; highlight colour or none
-    r("format.highlight", r##"{"color": "#FFFF00", "ids": ["$Rect"]}"##, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
-    r("format.highlight", r##"{"color": "#FFFF00"}"##, "part,selection", &[("$Rect", "text.paragraphs,text.props", "-")]),
+    r("format.highlight", r##"{"color": {"rgb": "#FFFF00"}, "ids": ["$Rect"]}"##, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
+    r("format.highlight", r##"{"color": {"rgb": "#FFFF00"}}"##, "part,selection", &[("$Rect", "text.paragraphs,text.props", "-")]),
     r(
         "format.highlight",
-        r##"{"color": "#FFFF00", "ids": ["$Title"]}"##,
+        r##"{"color": {"rgb": "#FFFF00"}, "ids": ["$Title"]}"##,
         "",
         &[
             ("$Title", "frame,text.paragraphs,text.props,ph,geometry,style", "-"),
@@ -700,13 +700,13 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "format.highlight",
-        r##"{"color": "#FFFF00", "ids": ["$Group"]}"##,
+        r##"{"color": {"rgb": "#FFFF00"}, "ids": ["$Group"]}"##,
         "",
         &[("$Group", "children", "-"), ("$GA", "text.paragraphs,text.props", "-"), ("$GB", "text.paragraphs,text.props", "-")],
     ),
     r(
         "format.highlight",
-        r##"{"color": "#FFFF00", "ids": ["$Text"]}"##,
+        r##"{"color": {"rgb": "#FFFF00"}, "ids": ["$Text"]}"##,
         "",
         &[
             ("$Text", "frame,text.paragraphs,text.props,geometry,style", "-"),
@@ -718,14 +718,14 @@ pub const ROWS: &[Rest] = &[
     rs(
         r#"[["text.edit", {"id": "$Rect"}], ["text.select", {"anchor": [0, 0], "caret": [0, 2]}]]"#,
         "format.highlight",
-        r##"{"color": "#FFFF00"}"##,
+        r##"{"color": {"rgb": "#FFFF00"}}"##,
         "part,selection",
         &[("$Rect", "text.paragraphs,text.props", "-")],
     ),
     rs(
         r#"[["text.edit", {"notes": true}], ["text.select", {"anchor": [0, 0], "caret": [0, 5]}]]"#,
         "format.highlight",
-        r##"{"color": "#FFFF00"}"##,
+        r##"{"color": {"rgb": "#FFFF00"}}"##,
         "part,selection",
         &[("$S2", "notesBody", "-")],
     ),
@@ -943,11 +943,11 @@ pub const ROWS: &[Rest] = &[
         &[("$Rect", "text.paragraphs,text.props", "-"), ("root", "defaultTextStyle", "-")],
     ),
     // format.textOutline: format_run: ids are selected for the call, else the selection; text selection: the range or the word at the caret; else every run of each target (group members, table cells, a chart's text); edit_shapes materialises an inherited box; fit_text_box; shrink refit; outline from color/width or none
-    r("format.textOutline", r##"{"color": "#FF0000", "width": 1, "ids": ["$Rect"]}"##, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
-    r("format.textOutline", r##"{"color": "#FF0000", "width": 1}"##, "part,selection", &[("$Rect", "text.paragraphs,text.props", "-")]),
+    r("format.textOutline", r##"{"color": {"rgb": "#FF0000"}, "width": 1, "ids": ["$Rect"]}"##, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
+    r("format.textOutline", r##"{"color": {"rgb": "#FF0000"}, "width": 1}"##, "part,selection", &[("$Rect", "text.paragraphs,text.props", "-")]),
     r(
         "format.textOutline",
-        r##"{"color": "#FF0000", "width": 1, "ids": ["$Title"]}"##,
+        r##"{"color": {"rgb": "#FF0000"}, "width": 1, "ids": ["$Title"]}"##,
         "",
         &[
             ("$Title", "frame,text.paragraphs,text.props,ph,geometry,style", "-"),
@@ -960,13 +960,13 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "format.textOutline",
-        r##"{"color": "#FF0000", "width": 1, "ids": ["$Group"]}"##,
+        r##"{"color": {"rgb": "#FF0000"}, "width": 1, "ids": ["$Group"]}"##,
         "",
         &[("$Group", "children", "-"), ("$GA", "text.paragraphs,text.props", "-"), ("$GB", "text.paragraphs,text.props", "-")],
     ),
     r(
         "format.textOutline",
-        r##"{"color": "#FF0000", "width": 1, "ids": ["$Text"]}"##,
+        r##"{"color": {"rgb": "#FF0000"}, "width": 1, "ids": ["$Text"]}"##,
         "",
         &[
             ("$Text", "frame,text.paragraphs,text.props,geometry,style", "-"),
@@ -978,11 +978,11 @@ pub const ROWS: &[Rest] = &[
     rs(
         r#"[["text.edit", {"id": "$Rect"}], ["text.select", {"anchor": [0, 0], "caret": [0, 2]}]]"#,
         "format.textOutline",
-        r##"{"color": "#FF0000", "width": 1}"##,
+        r##"{"color": {"rgb": "#FF0000"}, "width": 1}"##,
         "part,selection",
         &[("$Rect", "text.paragraphs,text.props", "-")],
     ),
-    r("format.textOutline", r##"{"color": "#FF0000", "width": 1, "ids": ["$Pic"]}"##, "", &[("$Pic", "text", "-")]),
+    r("format.textOutline", r##"{"color": {"rgb": "#FF0000"}, "width": 1, "ids": ["$Pic"]}"##, "", &[("$Pic", "text", "-")]),
     // format.transform: format_body: ids selected for the call, else the shape being edited (not notes), else the selection; each target's (group members') body props edited from their current value; edit_shapes materialises an inherited box; fit_text_box; shrink refit. warp preset (adjustments cleared when it changes)
     r("format.transform", r#"{"preset": "textInflate", "ids": ["$Rect"]}"#, "", &[("$Rect", "text.props", "-")]),
     r("format.transform", r#"{"preset": "textInflate"}"#, "part,selection", &[("$Rect", "text.props", "-")]),
@@ -1432,20 +1432,20 @@ pub const ROWS: &[Rest] = &[
     // format.numbering: format_para with current_para: `on` given or the inverted effective value of the paragraph at the caret / first paragraph of the first selected shape (resolved through list styles, placeholders, master text styles, root defaultTextStyle); format_para: ids selected for the call, else the selection; text selection: the paragraphs the range touches; else every paragraph of each target (group members, table cells; a shape without a body gets one); edit_shapes materialises an inherited box; fit_text_box; shrink refit; autonumber scheme/start, indents from each paragraph's level
     r(
         "format.numbering",
-        r#"{"scheme": "romanUcPeriod", "start": 2, "on": true, "ids": ["$Rect"]}"#,
+        r#"{"scheme": "upperRomanPeriod", "start": 2, "on": true, "ids": ["$Rect"]}"#,
         "",
         &[("$Rect", "text.paragraphs,text.props", "-")],
     ),
     r(
         "format.numbering",
-        r#"{"scheme": "romanUcPeriod", "start": 2}"#,
+        r#"{"scheme": "upperRomanPeriod", "start": 2}"#,
         "part,selection",
         &[("$Rect", "text.paragraphs,text.props", "-"), ("root", "defaultTextStyle", "-")],
     ),
     // normalized after review: find_ph and master_ph compare each placeholder before the parent they find (crates/engine/model/src/resolve.rs:60-83): the Title placeholders' kind and index are read
     pinned(r(
         "format.numbering",
-        r#"{"scheme": "romanUcPeriod", "start": 2, "ids": ["$Body"]}"#,
+        r#"{"scheme": "upperRomanPeriod", "start": 2, "ids": ["$Body"]}"#,
         "",
         &[
             ("$Body", "frame,text.paragraphs,text.props,ph,geometry,style", "-"),
@@ -1460,7 +1460,7 @@ pub const ROWS: &[Rest] = &[
     )),
     r(
         "format.numbering",
-        r#"{"scheme": "romanUcPeriod", "start": 2, "ids": ["$Group"]}"#,
+        r#"{"scheme": "upperRomanPeriod", "start": 2, "ids": ["$Group"]}"#,
         "",
         &[
             ("$Group", "children", "-"),
@@ -1471,7 +1471,7 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "format.numbering",
-        r#"{"scheme": "romanUcPeriod", "start": 2, "on": true, "ids": ["$Text"]}"#,
+        r#"{"scheme": "upperRomanPeriod", "start": 2, "on": true, "ids": ["$Text"]}"#,
         "",
         &[
             ("$Text", "frame,text.paragraphs,text.props,geometry,style", "-"),
@@ -1484,7 +1484,7 @@ pub const ROWS: &[Rest] = &[
     pinned(rs(
         r#"[["text.edit", {"id": "$Body", "at": [1, 1]}]]"#,
         "format.numbering",
-        r#"{"scheme": "romanUcPeriod", "start": 2}"#,
+        r#"{"scheme": "upperRomanPeriod", "start": 2}"#,
         "part,selection",
         &[
             ("$Body", "frame,text.paragraphs,text.props,ph,geometry,style", "-"),
@@ -1499,7 +1499,7 @@ pub const ROWS: &[Rest] = &[
     )),
     r(
         "format.numbering",
-        r#"{"scheme": "romanUcPeriod", "start": 2, "ids": ["$Table"]}"#,
+        r#"{"scheme": "upperRomanPeriod", "start": 2, "ids": ["$Table"]}"#,
         "",
         &[("$Table", "table.cells", "-"), ("root", "defaultTextStyle", "-")],
     ),
@@ -1956,11 +1956,11 @@ pub const ROWS: &[Rest] = &[
     ),
     rs(r#"[["text.edit", {"id": "$Rect"}]]"#, "format.wrap", r#"{"on": false}"#, "part,selection", &[("$Rect", "text.props", "-")]),
     r("format.wrap", r#"{"on": false, "ids": ["$Table"]}"#, "", &[("$Table", "text", "-")]),
-    // format.margins: format_body: ids selected for the call, else the shape being edited (not notes), else the selection; each target's (group members') body props edited from their current value; edit_shapes materialises an inherited box; fit_text_box; shrink refit. the given insets, others kept
-    r("format.margins", r#"{"left": 10, "top": 4, "ids": ["$Rect"]}"#, "", &[("$Rect", "text.props", "-")]),
-    r("format.margins", r#"{"left": 10, "top": 4}"#, "part,selection", &[("$Rect", "text.props", "-")]),
+    // format.insets: format_body: ids selected for the call, else the shape being edited (not notes), else the selection; each target's (group members') body props edited from their current value; edit_shapes materialises an inherited box; fit_text_box; shrink refit. the given insets, others kept
+    r("format.insets", r#"{"left": 10, "top": 4, "ids": ["$Rect"]}"#, "", &[("$Rect", "text.props", "-")]),
+    r("format.insets", r#"{"left": 10, "top": 4}"#, "part,selection", &[("$Rect", "text.props", "-")]),
     r(
-        "format.margins",
+        "format.insets",
         r#"{"left": 10, "top": 4, "ids": ["$Title"]}"#,
         "",
         &[
@@ -1973,13 +1973,13 @@ pub const ROWS: &[Rest] = &[
         ],
     ),
     r(
-        "format.margins",
+        "format.insets",
         r#"{"left": 10, "top": 4, "ids": ["$Group"]}"#,
         "",
         &[("$Group", "children", "-"), ("$GA", "text.props", "-"), ("$GB", "text.props", "-")],
     ),
     r(
-        "format.margins",
+        "format.insets",
         r#"{"left": 10, "top": 4, "ids": ["$Text"]}"#,
         "",
         &[
@@ -1989,8 +1989,8 @@ pub const ROWS: &[Rest] = &[
             ("$S2", "layout", "-"),
         ],
     ),
-    rs(r#"[["text.edit", {"id": "$Rect"}]]"#, "format.margins", r#"{"left": 10, "top": 4}"#, "part,selection", &[("$Rect", "text.props", "-")]),
-    r("format.margins", r#"{"left": 10, "top": 4, "ids": ["$Pic"]}"#, "", &[("$Pic", "text", "-")]),
+    rs(r#"[["text.edit", {"id": "$Rect"}]]"#, "format.insets", r#"{"left": 10, "top": 4}"#, "part,selection", &[("$Rect", "text.props", "-")]),
+    r("format.insets", r#"{"left": 10, "top": 4, "ids": ["$Pic"]}"#, "", &[("$Pic", "text", "-")]),
     // format.painterApply: the session's painter (picked in setup from $Rect: fill/line/effects/style and first run); a text range with no ids: run props (and paragraph props when picked from text) replaced on the range; else edit_shapes on ids/id or the selection: fill/line/effects/style replaced whole on the shape itself (a group too), every run's props replaced; no fit_text_box; shrink refit
     rs(
         r#"[["format.painter", {}]]"#,

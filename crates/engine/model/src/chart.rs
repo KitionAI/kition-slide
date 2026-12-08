@@ -787,7 +787,7 @@ pub fn sample(kind: PlotKind) -> Chart {
 /// A described colour as a stored one (the shared conversion), refused as `invalid-params` when
 /// it names something the stored form has no word for.
 fn described_color(c: &dm::Color) -> Result<Color, DrawingError> {
-    Color::try_from(c).map_err(|e| DrawingError::invalid(e.to_string()))
+    kition_office_core::stored::stored_colour(c).map_err(|e| DrawingError::invalid(e.to_string()))
 }
 
 fn number_text(v: f64) -> String {
@@ -847,7 +847,7 @@ pub fn spec_of(c: &Chart) -> ChartSpec {
                 name: s.title().to_string(),
                 values,
                 color: match &s.fill {
-                    Some(Fill::Solid(color)) => dm::Color::try_from(color).ok(),
+                    Some(Fill::Solid(color)) => kition_office_core::stored::described_colour(color).ok(),
                     _ => None,
                 },
                 kind: s.kind.as_ref().filter(|k| plot == PlotKind::Combo && **k != c.kind).cloned(),

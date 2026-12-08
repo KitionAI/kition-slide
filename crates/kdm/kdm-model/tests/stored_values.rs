@@ -358,8 +358,8 @@ fn a_text_body_stores_the_shared_frame_paragraph_and_run_marks() {
             "align": "center",
             "marginLeft": 18,
             "indent": -18,
-            "lineSpacing": { "kind": "lines", "value": 1.2 },
-            "spaceAfter": { "kind": "points", "value": 6 },
+            "lineSpacing": 1.2,
+            "spaceAfter": { "points": 6 },
             "bullet": { "kind": "char", "char": "•" },
             "level": 1,
             "endProps": { "fontSize": 18 }
@@ -383,7 +383,7 @@ fn every_feature() -> SlideFile {
     let shared = shared_shape(&mut p);
     let mut pattern = shape(&mut p, "Pattern", 200.0);
     pattern.fill = Some(Fill::Pattern(PatternFill {
-        preset: "dkDnDiag".into(),
+        preset: "darkDownwardDiagonal".into(),
         fg: Color::theme(SchemeSlot::Accent1).with(tx("hueOff", 30.0)),
         bg: Color::preset("white"),
     }));

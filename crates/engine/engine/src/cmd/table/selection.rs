@@ -176,7 +176,7 @@ fn border_change(p: &Value, edges: &str, cmd: &str) -> Result<(BorderEdges, Line
         return Ok((edges, Line { fill: Some(Fill::None), ..Default::default() }));
     }
     let color = match p.get("color") {
-        Some(_) => color_param(p, "color").ok_or_else(|| bad(cmd, "invalid color"))?,
+        Some(c) => colour(cmd, "color", c)?,
         None => kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Text1),
     };
     let width = match p.get("width") {

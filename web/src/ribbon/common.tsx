@@ -19,9 +19,9 @@ export function useThemeColors() {
   useEffect(() => {
     let stale = false
     // `theme.colors` with no values only reads the scheme.
-    void query<{ colors?: Record<string, string> }>('theme.colors', {}).then((answer) => {
+    void query<{ colors?: Record<string, { rgb?: string }> }>('theme.colors', {}).then((answer) => {
       if (stale || !answer?.colors) return
-      setColors(Object.fromEntries(THEME_COLORS.map((name) => [name, answer.colors?.[SCHEME_SLOT[name] ?? name] ?? ''])))
+      setColors(Object.fromEntries(THEME_COLORS.map((name) => [name, answer.colors?.[SCHEME_SLOT[name] ?? name]?.rgb ?? ''])))
     })
     return () => {
       stale = true
@@ -31,15 +31,21 @@ export function useThemeColors() {
 }
 
 /**
- * A colour as a command takes it: a hex or a theme colour's name, or a stored colour
- * (kition-office-core's `Color`) `{theme, mods}` whose transforms' amounts are fractions (0.75 is
- * 75%), the form the slides store it in.
+ * A colour as a command takes it: the colour object the slides store (`kdm.Color`), `{rgb}` or
+ * `{theme, mods}` whose transforms' amounts are fractions (0.75 is 75%).
  */
-export type PickedColor = string | { theme: string; mods?: Array<[string, number]> }
+export type PickedColor = { rgb: string } | { theme: string; mods?: Array<[string, number]> }
+
+/** A swatch's colour (a hex, `#RGB` or `#RRGGBB`, or a theme colour's name) as the colour object a command takes. */
+export function colorObject(color: string): PickedColor {
+  if (!color.startsWith('#')) return { theme: color }
+  const hex = color.length === 4 ? `#${[...color.slice(1)].map((digit) => digit + digit).join('')}` : color
+  return { rgb: hex.toUpperCase() }
+}
 
 /** A Tessera swatch's colour as a stored colour: its tint or shade (`lumMod`, `lumOff`, in 1/100000) as transforms with fractions. */
 export function storedColor(color: ThemeColorRef): PickedColor {
-  if (typeof color === 'string') return color
+  if (typeof color === 'string') return colorObject(color)
   const mods: Array<[string, number]> = [['lumMod', color.lumMod / 100000]]
   if (color.lumOff) mods.push(['lumOff', color.lumOff / 100000])
   return { theme: color.scheme, mods }
@@ -56,10 +62,10 @@ function useThemeSwatches(shades: boolean): ColorSwatch<ThemeColorRef>[] {
 }
 
 /** A grid of color swatches (highlight, table colors, backgrounds): the standard colors (named by their hex), then the theme's colors as they are now (each picks its name). */
-export function ColorGrid({ onPick, testId }: { onPick: (color: string) => void; testId: string }) {
+export function ColorGrid({ onPick, testId }: { onPick: (color: PickedColor, swatch: string) => void; testId: string }) {
   const theme = useThemeSwatches(false)
-  // Without shades every swatch picks a string: a hex, or a theme color's name.
-  return <SwatchGrid<ThemeColorRef> colors={[...STANDARD_COLORS, ...theme]} onPick={(color) => typeof color === 'string' && onPick(color)} testId={testId} />
+  // Without shades every swatch picks a string, a hex or a theme color's name: it goes to the command as a colour object.
+  return <SwatchGrid<ThemeColorRef> colors={[...STANDARD_COLORS, ...theme]} onPick={(color) => typeof color === 'string' && onPick(colorObject(color), color)} testId={testId} />
 }
 
 /**

@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ];
     for (index, (preset, text, color)) in shapes.into_iter().enumerate() {
         run("shape.insert", json!({ "preset": preset, "frame": {"x": 60 + index * 220, "y": 220, "width": 190, "height": 120}, "text": text }));
-        run("shape.fill", json!({ "color": color }));
+        run("shape.fill", json!({ "color": { "rgb": color } }));
     }
     run("slide.go", json!({ "index": 0 }));
     std::fs::write(&out, doc.save(None)?)?;

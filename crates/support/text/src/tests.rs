@@ -113,10 +113,10 @@ fn empty_and_hostile_bodies_never_panic() {
 #[test]
 fn autonum_formats() {
     assert_eq!(autonum("arabicPeriod", 3), "3.");
-    assert_eq!(autonum("romanUcPeriod", 4), "IV.");
-    assert_eq!(autonum("alphaLcParenR", 2), "b)");
+    assert_eq!(autonum("upperRomanPeriod", 4), "IV.");
+    assert_eq!(autonum("lowerLetterParenRight", 2), "b)");
     assert_eq!(autonum("arabicParenBoth", 1), "(1)");
-    assert_eq!(autonum("alphaUcPeriod", 27), "AA.");
+    assert_eq!(autonum("upperLetterPeriod", 27), "AA.");
 }
 
 #[test]

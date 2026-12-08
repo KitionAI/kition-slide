@@ -119,7 +119,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Numbering",
             ["Home", "Paragraph"],
             None,
-            "{on?: bool, scheme?: arabicPeriod|arabicParenR|romanUcPeriod|romanLcPeriod|alphaUcPeriod|alphaLcParenR|alphaLcPeriod, start?: n}",
+            "{on?: bool, scheme?: arabicPeriod|arabicParenRight|upperRomanPeriod|lowerRomanPeriod|upperLetterPeriod|lowerLetterParenRight|lowerLetterPeriod|… (a numbering style word), start?: n}",
             has_text_or_shapes,
             numbering
         ),
@@ -130,7 +130,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Line Spacing",
             ["Home", "Paragraph"],
             None,
-            "{lineSpacing: number (lines: 1 single, 1.5, 2…) | {kind: lines|points, value} (as format.state reads it; points: exactly)}",
+            "{lineSpacing: number (lines: 1 single, 1.5, 2…) | {points: pt} (exactly; as format.state reads it)}",
             has_text_or_shapes,
             line_spacing
         ),
@@ -139,7 +139,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Paragraph…",
             ["Format"],
             None,
-            "{ids?: [shape id], align?, indentLeft?: pt, indentFirst?: pt (negative = hanging), spaceBefore?: pt, spaceAfter?: pt, lineSpacing?: number (lines) | {kind: lines|points, value}, onSlide?: int (the slide the ids are on, from 1)}",
+            "{ids?: [shape id], align?, indentLeft?: pt, indentFirst?: pt (negative = hanging), spaceBefore?: pt, spaceAfter?: pt, lineSpacing?: number (lines) | {points: pt}, onSlide?: int (the slide the ids are on, from 1)}",
             has_text_or_shapes,
             paragraph
         ),
@@ -173,13 +173,13 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         cmd!("format.wrap", "Wrap Text in Shape", ["Format Shape", "Text Box"], None, "{on: bool}", has_text_or_shapes, wrap),
         cmd!(
-            "format.margins",
+            "format.insets",
             "Text Box Margins",
             ["Format Shape", "Text Box"],
             None,
-            "{left?, top?, right?, bottom?: pt}",
+            "{left?, top?, right?, bottom?: pt} (the text's distance from the shape's edges, the text body's insets)",
             has_text_or_shapes,
-            margins
+            insets
         ),
         cmd!(noundo "format.painter", "Format Painter", ["Home", "Clipboard"], Some("Cmd+Shift+C"), "{sticky?: bool, id? (the shape whose look is picked up; else the text being edited or the selected shape)}", has_text_or_shapes, painter_pick),
         cmd!("format.painterApply", "Paste Formatting", [], Some("Cmd+Shift+V"), "{ids?}", has_text_or_shapes, painter_apply),
@@ -367,11 +367,12 @@ fn shrink(s: &mut Session, _p: &Value) -> Result<Value> {
     grow_shrink(s, false)
 }
 fn color(s: &mut Session, p: &Value) -> Result<Value> {
-    let c = color_param(p, "color").ok_or_else(|| bad("format.color", "missing or invalid `color`"))?;
+    let c = colour_arg(p, "color", "format.color")?
+        .ok_or_else(|| bad("format.color", "give `color`, a colour object such as {\"rgb\": \"#C00000\"} or {\"theme\": \"accent1\"}"))?;
     format_run(s, &move |r| r.fill = Some(Fill::solid(c.clone())))
 }
 fn highlight(s: &mut Session, p: &Value) -> Result<Value> {
-    let c = color_param(p, "color");
+    let c = colour_arg(p, "color", "format.highlight")?;
     format_run(s, &move |r| r.highlight = c.clone())
 }
 fn caps(s: &mut Session, p: &Value) -> Result<Value> {
@@ -412,7 +413,7 @@ fn text_shadow(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 fn text_outline(s: &mut Session, p: &Value) -> Result<Value> {
-    let c = color_param(p, "color");
+    let c = colour_arg(p, "color", "format.textOutline")?;
     let w = f64_or(p, "width", 0.75);
     format_run(s, &move |r| r.stroke = c.clone().map(|c| Line::solid(c, w)))
 }
@@ -510,9 +511,7 @@ fn bullets(s: &mut Session, p: &Value) -> Result<Value> {
     let ch = str_param(p, "char").unwrap_or("•").to_string();
     let col = match p.get("bulletColor").filter(|v| !v.is_null()) {
         None => None,
-        Some(c) => {
-            Some(color_value(c).ok_or_else(|| bad("format.bullets", format!("`bulletColor` is {c}: \"#RRGGBB\", a theme slot or a colour object")))?)
-        }
+        Some(c) => Some(colour("format.bullets", "bulletColor", c)?),
     };
     let size = match p.get("bulletSize").filter(|v| !v.is_null()) {
         None => None,
@@ -546,7 +545,16 @@ fn bullets(s: &mut Session, p: &Value) -> Result<Value> {
 fn numbering(s: &mut Session, p: &Value) -> Result<Value> {
     let cur = matches!(current_para(s).bullet, Some(Bullet::AutoNum { .. }));
     let on = on_param(p, Some(cur));
-    let scheme = str_param(p, "scheme").unwrap_or("arabicPeriod").to_string();
+    const STYLES: [&str; kition_office_core::drawingml::NUMBERING_STYLES.len()] = {
+        let mut words = [""; kition_office_core::drawingml::NUMBERING_STYLES.len()];
+        let mut i = 0;
+        while i < words.len() {
+            words[i] = kition_office_core::drawingml::NUMBERING_STYLES[i].0;
+            i += 1;
+        }
+        words
+    };
+    let scheme = word_param(p, "scheme", "format.numbering", &STYLES)?.unwrap_or("arabicPeriod").to_string();
     let start = p.get("start").and_then(Value::as_u64).map(|v| v.clamp(1, 32767) as u32).unwrap_or(1);
     format_para(s, &move |para| {
         if on {
@@ -579,14 +587,14 @@ fn line_spacing(s: &mut Session, p: &Value) -> Result<Value> {
     format_para(s, &move |para| para.props.line_spacing = Some(sp))
 }
 
-/// `lineSpacing`: a number of lines (1 is single), or the spacing as stored and as `format.state`
-/// reads it, `{kind: lines|points, value}`.
+/// `lineSpacing`: a number of lines (1 is single) or `{points}` (exactly), as stored and as
+/// `format.state` reads it.
 fn line_spacing_param(p: &Value, cmd: &str) -> Result<Option<Spacing>> {
     let Some(v) = p.get("lineSpacing").filter(|v| !v.is_null()) else { return Ok(None) };
     let sp = match v.as_f64() {
         Some(lines) => Spacing::Lines { value: lines },
         None => serde_json::from_value::<Spacing>(v.clone())
-            .map_err(|_| bad(cmd, format!("`lineSpacing` is {v}: a number of lines, or {{kind: lines|points, value}}")))?,
+            .map_err(|_| bad(cmd, format!("`lineSpacing` is {v}: a number of lines (1.5) or {{\"points\": 18}}")))?,
     };
     Ok(Some(match sp {
         Spacing::Lines { value } if value.is_finite() => Spacing::Lines { value: value.clamp(0.0, 9.99) },
@@ -677,7 +685,7 @@ fn wrap(s: &mut Session, p: &Value) -> Result<Value> {
     let on = bool_or(p, "on", true);
     format_body(s, &move |b| b.wrap = Some(on))
 }
-fn margins(s: &mut Session, p: &Value) -> Result<Value> {
+fn insets(s: &mut Session, p: &Value) -> Result<Value> {
     let (l, t, r, b) = (f64_param(p, "left"), f64_param(p, "top"), f64_param(p, "right"), f64_param(p, "bottom"));
     format_body(s, &move |bp| {
         if l.is_some() {

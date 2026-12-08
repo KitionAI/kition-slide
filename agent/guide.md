@@ -82,14 +82,14 @@ One slide in one call, here a metric card with its pill on slide 3:
 
 ```json
 slide_run {"path": "Review.pptx", "basis": "qx7", "target": {"slide": 3}, "steps": [
-  {"command": "slide.background", "params": {"color": "#F7F5F0"}},
+  {"command": "slide.background", "params": {"color": {"rgb": "#F7F5F0"}}},
   {"command": "drawing.insert", "params": {"kind": "shape", "geometry": {"preset": "roundRect", "adjust": {"adj": 6000}},
-    "frame": {"x": 48, "y": 150, "width": 276, "height": 220}, "fill": "#FFFFFF", "stroke": {"color": {"rgb": "#E2DED5"}, "width": 1},
+    "frame": {"x": 48, "y": 150, "width": 276, "height": 220}, "fill": {"color": {"rgb": "#FFFFFF"}}, "stroke": {"color": {"rgb": "#E2DED5"}, "width": 1},
     "text": {"verticalAlign": "top", "insets": [20, 20, 20, 20], "paragraphs": [
       {"align": "left", "runs": [{"text": "ARR", "fontSize": 15, "bold": true, "color": {"rgb": "#6B6B6B"}}]},
       {"align": "left", "runs": [{"text": "$1.24", "fontSize": 48, "bold": true, "color": {"rgb": "#1B2A24"}}, {"text": "M", "fontSize": 24, "color": {"rgb": "#1B2A24"}}]}]}}},
   {"command": "drawing.insert", "params": {"kind": "shape", "geometry": {"preset": "roundRect", "adjust": {"adj": 50000}},
-    "frame": {"x": 68, "y": 318, "width": 72, "height": 26}, "fill": "#DDF1E6",
+    "frame": {"x": 68, "y": 318, "width": 72, "height": 26}, "fill": {"color": {"rgb": "#DDF1E6"}},
     "text": {"paragraphs": [{"align": "center", "runs": [{"text": "+31%", "fontSize": 14, "bold": true, "color": {"rgb": "#1F6F54"}}]}]}}}
 ]}
 ```
@@ -468,7 +468,7 @@ The tool id names the shape on slide 2 whatever slide is current by now:
 
 ```json
 slide_run {"path": "Review.kslide", "basis": "qx7", "steps": [
-  {"command": "format.color", "params": {"ids": ["shape:6a4063de16985dbea293b1b9f1dfdf5a"], "color": "#C00000"}}]}
+  {"command": "format.color", "params": {"ids": ["shape:6a4063de16985dbea293b1b9f1dfdf5a"], "color": {"rgb": "#C00000"}}}]}
 ```
 
 → `changes` lists what the run changed, with each field before and after, and `revision` is the
@@ -477,7 +477,7 @@ With the number instead, `onSlide` puts the edit on slide 2:
 
 ```json
 slide_run {"path": "Review.kslide", "steps": [
-  {"command": "format.color", "params": {"ids": [263], "onSlide": 2, "color": "#C00000"}}]}
+  {"command": "format.color", "params": {"ids": [263], "onSlide": 2, "color": {"rgb": "#C00000"}}}]}
 slide_check {"path": "Review.kslide"}
 ```
 
@@ -491,7 +491,7 @@ colours the selected shapes' text, so `on` selects them for the step:
 
 ```json
 slide_run {"path": "Review.kslide", "steps": [
-  {"command": "format.color", "on": [4, 5, 6], "at": {"part": {"slide": 5}}, "params": {"color": "#C00000"}}]}
+  {"command": "format.color", "on": [4, 5, 6], "at": {"part": {"slide": 5}}, "params": {"color": {"rgb": "#C00000"}}}]}
 ```
 
 → the three shapes on slide 5 are red; shapes 4, 5 and 6 of other slides, and the person's

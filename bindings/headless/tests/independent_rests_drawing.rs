@@ -366,7 +366,7 @@ async fn format_fill_allows_the_targets_text_to_change() {
     let a = f.text("A");
     let basis = f.basis().await;
     f.rewrite(|deck| named(deck, "A").text = Some(TextBody::plain("A by colleague")));
-    f.run(&basis, "drawing.format", json!({"ids": [a], "fill": "#FF0000"}), false).await;
+    f.run(&basis, "drawing.format", json!({"ids": [a], "fill": {"color": {"rgb": "#FF0000"}}}), false).await;
     let mut deck = f.deck();
     assert!(named(&mut deck, "A by colleague").fill.is_some());
     f.kits.shutdown().await;

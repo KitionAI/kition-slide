@@ -27,7 +27,7 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
     run(
         s,
         "shape.fill",
-        json!({"id": last_id(&b), "gradient": {"stops": [{"pos": 0, "color": "accent1"}, {"pos": 0.5, "color": "accent4"}, {"pos": 1, "color": "accent2"}], "angle": 0}}),
+        json!({"id": last_id(&b), "gradient": {"stops": [{"pos": 0, "color": {"theme": "accent1"}}, {"pos": 0.5, "color": {"theme": "accent4"}}, {"pos": 1, "color": {"theme": "accent2"}}], "angle": 0}}),
     )?;
     run(s, "shape.line", json!({"id": last_id(&b), "none": true}))?;
     run(s, "shape.rename", json!({"id": last_id(&b), "name": "Aurora Band"}))?;
@@ -48,11 +48,11 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
 
     // Section header.
     run(s, "slide.new", json!({"layout": "sectionHeader", "title": "The Science", "body": "Charged particles, magnetic fields and glowing gases"}))?;
-    run(s, "slide.background", json!({"color": "dark2"}))?;
+    run(s, "slide.background", json!({"color": {"theme": "dark2"}}))?;
     let st = s.doc()?;
     let ids: Vec<u64> = st.current_slide().map(|x| x.shapes.iter().map(|s| s.id.0 as u64).collect()).unwrap_or_default();
     run(s, "edit.select", json!({"ids": ids}))?;
-    run(s, "format.color", json!({"color": "#FFFFFF"}))?;
+    run(s, "format.color", json!({"color": {"rgb": "#FFFFFF"}}))?;
     run(s, "transition.set", json!({"kind": "wipe", "option": "right"}))?;
 
     // Process diagram from shapes.
@@ -67,7 +67,7 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
             json!({"preset": if i == 3 { "star5" } else { "roundRect" }, "frame": {"x": x, "y": 210, "width": 190, "height": 120}, "text": label}),
         )?;
         let id = last_id(&v);
-        run(s, "shape.fill", json!({"id": id, "color": color}))?;
+        run(s, "shape.fill", json!({"id": id, "color": {"theme": color}}))?;
         run(s, "shape.line", json!({"id": id, "none": true}))?;
         run(s, "shape.effects", json!({"id": id, "shadow": "bottom"}))?;
         run(s, "edit.select", json!({"ids": [id]}))?;
@@ -77,7 +77,7 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
         if let Some(p) = prev {
             let _ = p;
             let a = run(s, "shape.insert", json!({"preset": "rightArrow", "frame": {"x": x - 36.0, "y": 255, "width": 32, "height": 30}}))?;
-            run(s, "shape.fill", json!({"id": last_id(&a), "color": "text2"}))?;
+            run(s, "shape.fill", json!({"id": last_id(&a), "color": {"theme": "text2"}}))?;
             run(s, "shape.line", json!({"id": last_id(&a), "none": true}))?;
         }
         prev = Some(id);
@@ -127,9 +127,9 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
     // Closing.
     run(s, "slide.new", json!({"layout": "title", "title": "Clear skies!", "body": "Made with Kition Slide — free and open source"}))?;
     let moon = run(s, "shape.insert", json!({"preset": "moon", "frame": {"x": 820, "y": 40, "width": 80, "height": 120}}))?;
-    run(s, "shape.fill", json!({"id": last_id(&moon), "color": "accent6"}))?;
+    run(s, "shape.fill", json!({"id": last_id(&moon), "color": {"theme": "accent6"}}))?;
     run(s, "shape.line", json!({"id": last_id(&moon), "none": true}))?;
-    run(s, "shape.effects", json!({"id": last_id(&moon), "glow": {"color": "accent6", "size": 10}}))?;
+    run(s, "shape.effects", json!({"id": last_id(&moon), "glow": {"color": {"theme": "accent6"}, "size": 10}}))?;
     run(s, "transition.set", json!({"kind": "fade"}))?;
 
     run(s, "section.add", json!({"name": "Introduction", "at": 0}))?;

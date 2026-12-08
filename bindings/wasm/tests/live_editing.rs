@@ -150,14 +150,14 @@ fn pair() -> (Vec<SlideDocument>, [Value; 3]) {
 fn live_editing_two_writers_keep_their_edits_of_different_shapes() {
     let (mut docs, [first, second, _]) = pair();
     let mut seq = 0;
-    run(&mut docs[0], "shape.fill", json!({ "ids": [first], "color": "#ff0000" }));
+    run(&mut docs[0], "shape.fill", json!({ "ids": [first], "color": {"rgb": "#ff0000"} }));
     // The host can ask which objects a batch touched, on a replica at the batch's base.
     let batch = read(&mut docs[0], LiveRequest::Export);
     let touched: Vec<Vec<String>> = serde_json::from_slice(&read(&mut docs[1], LiveRequest::TouchedObjects(vec![batch]))).unwrap();
     run(&mut docs[0], "edit.select", json!({ "ids": [first] }));
     let object = run(&mut docs[0], "presence.selection", json!({}))["objects"][0].as_str().map(str::to_owned).expect("the shape's object id");
     assert!(touched[0].contains(&object), "the fill touched its shape: {touched:?}");
-    run(&mut docs[1], "shape.fill", json!({ "ids": [second], "color": "#0000ff" }));
+    run(&mut docs[1], "shape.fill", json!({ "ids": [second], "color": {"rgb": "#0000ff"} }));
     run(&mut docs[1], "shape.move", json!({ "ids": [second], "dx": 15, "dy": 5 }));
     // The second writer's edits are pending when the first's arrive: they are carried over them.
     submit(&mut docs, 0, &mut seq);
@@ -203,7 +203,7 @@ fn live_editing_reordering_slides_against_an_edit_keeps_both() {
     // The first writer moves the shapes' slide last; the second restyles a shape on it meanwhile.
     run(&mut docs[0], "slide.move", json!({ "from": 0, "to": 2 }));
     run(&mut docs[1], "slide.go", json!({ "index": 0 }));
-    run(&mut docs[1], "shape.fill", json!({ "ids": [first], "color": "#00ff00" }));
+    run(&mut docs[1], "shape.fill", json!({ "ids": [first], "color": {"rgb": "#00ff00"} }));
     submit(&mut docs, 1, &mut seq);
     submit(&mut docs, 0, &mut seq);
     settle(&mut docs, &mut seq);
@@ -220,14 +220,14 @@ fn live_editing_a_deleted_shape_takes_a_concurrent_edit_with_it() {
         let mut seq = 0;
         run(&mut docs[0], "shape.delete", json!({ "ids": [first] }));
         // The second writer restyles the shape and is typing in it when the deletion arrives.
-        run(&mut docs[1], "shape.fill", json!({ "ids": [first], "color": "#123456" }));
+        run(&mut docs[1], "shape.fill", json!({ "ids": [first], "color": {"rgb": "#123456"} }));
         type_at(&mut docs[1], &first, [0, 2], "z");
         if deleted_first {
             submit(&mut docs, 0, &mut seq);
             let inspected = docs[1].inspect().unwrap();
             assert_ne!(inspected["editingText"], json!(true), "the deleted shape's text is no longer being edited: {inspected}");
             // The writer goes on working.
-            run(&mut docs[1], "shape.fill", json!({ "ids": [second], "color": "#654321" }));
+            run(&mut docs[1], "shape.fill", json!({ "ids": [second], "color": {"rgb": "#654321"} }));
         }
         settle(&mut docs, &mut seq);
         for doc in &mut docs {
@@ -242,9 +242,9 @@ fn live_editing_undo_takes_back_only_ones_own_multi_shape_step() {
     let (mut docs, [first, second, third]) = pair();
     let mut seq = 0;
     let before = [fill(&mut docs[0], 0, &first), fill(&mut docs[0], 0, &second)];
-    run(&mut docs[0], "shape.fill", json!({ "ids": [first, second], "color": "#ff0000" }));
+    run(&mut docs[0], "shape.fill", json!({ "ids": [first, second], "color": {"rgb": "#ff0000"} }));
     submit(&mut docs, 0, &mut seq);
-    run(&mut docs[1], "shape.fill", json!({ "ids": [third], "color": "#0000ff" }));
+    run(&mut docs[1], "shape.fill", json!({ "ids": [third], "color": {"rgb": "#0000ff"} }));
     type_at(&mut docs[1], &first, [0, 0], ">");
     submit(&mut docs, 1, &mut seq);
     assert!(docs[0].undo().unwrap().0, "the first writer has its own step to undo");
@@ -273,7 +273,7 @@ fn live_editing_three_writers_late_join_soak_and_cold_reopen() {
     write(&mut late, LiveRequest::Start(seq));
     assert!(read(&mut late, LiveRequest::Export).is_empty(), "a late writer starts with nothing to submit");
     docs.push(late);
-    run(&mut docs[2], "shape.fill", json!({ "ids": [ids[2]], "color": "#abcdef" }));
+    run(&mut docs[2], "shape.fill", json!({ "ids": [ids[2]], "color": {"rgb": "#abcdef"} }));
     submit(&mut docs, 2, &mut seq);
     let mut seed = 2_026_u32;
     for round in 0..60 {
@@ -287,7 +287,7 @@ fn live_editing_three_writers_late_join_soak_and_cold_reopen() {
                 run(doc, "text.exit", json!({}));
             }
             1 => {
-                run(doc, "shape.fill", json!({ "ids": [id], "color": format!("#{:06x}", seed & 0xff_ffff) }));
+                run(doc, "shape.fill", json!({ "ids": [id], "color": { "rgb": format!("#{:06x}", seed & 0xff_ffff) } }));
             }
             2 => {
                 run(doc, "shape.move", json!({ "ids": [id], "dx": (seed % 7) as i64 - 3, "dy": 1 }));

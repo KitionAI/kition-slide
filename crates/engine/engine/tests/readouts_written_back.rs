@@ -29,7 +29,8 @@ fn a_shapes_frame_and_fill_as_slide_inspect_reads_them_are_written_back_unchange
     let mut s = deck();
     let frame = json!({"x": 10.25, "y": 20.5, "width": 100.75, "height": 40.125, "rotation": 30.0, "flipH": true});
     let id = s.execute("shape.insert", &json!({"preset": "roundRect", "frame": frame, "adjust": {"adj": 25000}})).unwrap()["id"].clone();
-    let gradient = json!({"stops": [{"pos": 0, "color": {"rgb": "#336699", "alpha": 0.3}}, {"pos": 0.7, "color": "accent2"}], "angle": 45});
+    let gradient =
+        json!({"stops": [{"pos": 0, "color": {"rgb": "#336699", "alpha": 0.3}}, {"pos": 0.7, "color": {"theme": "accent2"}}], "angle": 45});
     s.execute("shape.fill", &json!({"ids": [id], "gradient": gradient})).unwrap();
     let before = shapes(&mut s);
     let read = shape(&mut s, &id);
@@ -49,7 +50,7 @@ fn a_drawing_object_as_drawing_describe_reads_it_is_written_back_unchanged() {
             "drawing.insert",
             &json!({"kind": "shape", "geometry": {"preset": "roundRect", "adjust": {"adj": 20000}},
                 "frame": {"x": 40.5, "y": 60.25, "width": 200, "height": 90, "rotation": 15},
-                "fill": {"color": {"rgb": "#1F6F54", "alpha": 0.4}}, "stroke": {"color": "accent1", "width": 2.5},
+                "fill": {"color": {"rgb": "#1F6F54", "alpha": 0.4}}, "stroke": {"color": {"theme": "accent1"}, "width": 2.5},
                 "effects": {"shadow": {"color": {"rgb": "#000000", "alpha": 0.35}, "blur": 6, "distance": 3, "angle": 90}},
                 "text": {"paragraphs": [{"align": "center", "runs": [{"text": "Q3 review", "fontSize": 28, "bold": true}]}], "verticalAlign": "center"}}),
         )
@@ -78,7 +79,7 @@ fn the_formatting_format_state_reads_is_written_back_unchanged() {
     s.execute("format.fontName", &json!({"fontFamily": "Georgia"})).unwrap();
     s.execute("format.fontSize", &json!({"fontSize": 22.5})).unwrap();
     s.execute("format.bold", &json!({"on": true})).unwrap();
-    let spacing = json!({"kind": "lines", "value": 1.25});
+    let spacing = json!(1.25);
     s.execute("format.paragraph", &json!({"lineSpacing": spacing, "align": "center"})).unwrap();
     let before = s.execute("format.state", &json!({})).unwrap();
     assert_eq!(

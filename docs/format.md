@@ -92,7 +92,7 @@ is the `TextBody` its `text` names, and a border or margin left out is the table
 ```json
 { "text": "<TextBody object id>", "fill": { "color": { "theme": "accent5" } },
   "borders": { "bottom": { "color": { "rgb": "#000000" }, "width": 1 } },
-  "margins": { "left": 7.2, "right": 7.2, "top": 3.6, "bottom": 3.6 },
+  "insets": { "left": 7.2, "right": 7.2, "top": 3.6, "bottom": 3.6 },
   "gridSpan": 1, "rowSpan": 1, "hMerge": false, "vMerge": false }
 ```
 

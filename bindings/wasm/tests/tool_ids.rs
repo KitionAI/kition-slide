@@ -121,18 +121,18 @@ fn commands_and_on_take_tool_ids_which_name_their_slide() {
     doc.execute_as("text.set", json!({ "id": a2, "text": "Edited" }), &agent()).unwrap();
     assert_eq!(now(&mut doc, 1, &at(&a2))["text"], "Edited");
     assert_eq!(now(&mut doc, 0, &at(&a1))["text"], "A", "slide 1's shape with the same number is another");
-    doc.execute_as("shape.fill", json!({ "ids": [a2, b2], "color": "#00A000" }), &agent()).unwrap();
+    doc.execute_as("shape.fill", json!({ "ids": [a2, b2], "color": {"rgb": "#00A000"} }), &agent()).unwrap();
     assert_eq!(
         (now(&mut doc, 1, &at(&a2))["fill"].clone(), now(&mut doc, 1, &at(&b2))["fill"].clone()),
         (json!({"color": {"rgb": "#00A000"}}), json!({"color": {"rgb": "#00A000"}}))
     );
     assert_ne!(now(&mut doc, 0, &at(&a1))["fill"], json!({"color": {"rgb": "#00A000"}}));
     // Ids of two slides in one call, or an `onSlide` that names another slide, are refused.
-    let error = doc.execute_as("shape.fill", json!({ "ids": [a1, b2], "color": "#000000" }), &agent()).unwrap_err();
+    let error = doc.execute_as("shape.fill", json!({ "ids": [a1, b2], "color": {"rgb": "#000000"} }), &agent()).unwrap_err();
     assert!(error.contains("two slides") || error.contains("more than one slide"), "{error}");
-    let error = doc.execute_as("shape.fill", json!({ "ids": [a2], "onSlide": 1, "color": "#000000" }), &agent()).unwrap_err();
+    let error = doc.execute_as("shape.fill", json!({ "ids": [a2], "onSlide": 1, "color": {"rgb": "#000000"} }), &agent()).unwrap_err();
     assert!(error.contains("slide 2") && error.contains("onSlide"), "{error}");
-    let error = doc.execute_as("shape.fill", json!({ "ids": ["shape:999999/2"], "color": "#000000" }), &agent()).unwrap_err();
+    let error = doc.execute_as("shape.fill", json!({ "ids": ["shape:999999/2"], "color": {"rgb": "#000000"} }), &agent()).unwrap_err();
     assert!(error.contains("no slide has id 999999"), "{error}");
     // `on` for a command that reads the selection: the id names the slide, and `at.part` must agree.
     let context = |value: Value| -> CallContext { serde_json::from_value(value).unwrap() };

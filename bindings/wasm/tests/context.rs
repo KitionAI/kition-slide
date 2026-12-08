@@ -137,10 +137,10 @@ fn commands_given_their_targets_leave_the_current_slide_and_the_selection_as_the
     doc.execute_as("format.bold", json!({ "ids": [a, b], "onSlide": 1, "on": true }), &agent).unwrap();
     unchanged(&mut doc, "format.bold {ids, onSlide}");
     let title = saved["selection"]["shapes"][0].as_u64().unwrap();
-    doc.execute_as("format.color", json!({ "ids": [title], "color": "#C00000" }), &agent).unwrap();
+    doc.execute_as("format.color", json!({ "ids": [title], "color": {"rgb": "#C00000"} }), &agent).unwrap();
     unchanged(&mut doc, "format.color {ids}");
     // A shape command with ids that fails still leaves the editor as it was.
-    assert!(doc.execute_as("shape.fill", json!({ "ids": [999_999], "onSlide": 2, "color": "#00FF00" }), &agent).is_err());
+    assert!(doc.execute_as("shape.fill", json!({ "ids": [999_999], "onSlide": 2, "color": {"rgb": "#00FF00"} }), &agent).is_err());
     unchanged(&mut doc, "a failed shape.fill {ids, onSlide}");
     // Reading a slide.
     slide(&mut doc, 1);
@@ -169,7 +169,7 @@ fn on_and_a_part_select_exactly_those_shapes_for_a_command_that_reads_the_select
     let before = (fill_of(&mut doc, 0, a), fill_of(&mut doc, 1, b));
     doc.set_context(&context(json!({ "part": { "slide": 2 }, "on": [a] }))).unwrap();
     // `shape.fill` without ids fills the selection.
-    doc.execute_as("shape.fill", json!({ "color": "#00A000" }), &Origin::agent("agent")).unwrap();
+    doc.execute_as("shape.fill", json!({ "color": {"rgb": "#00A000"} }), &Origin::agent("agent")).unwrap();
     doc.restore_editor_state(&saved).unwrap();
     assert_eq!(fill_of(&mut doc, 1, a), json!({"color": {"rgb": "#00A000"}}), "slide 2's shape {a} is filled");
     assert_eq!((fill_of(&mut doc, 0, a), fill_of(&mut doc, 1, b)), before, "slide 1's shape {a} and slide 2's {b} are not");
@@ -184,14 +184,14 @@ fn the_same_id_on_two_slides_is_reached_on_the_slide_each_step_names() {
     // One run, as a host runs it: each step's `at.part` is set before it, the editor put back after.
     for (part, color) in [(json!({ "slide": 1 }), "#FF0000"), (json!({ "slide": 2 }), "#0000FF")] {
         doc.set_context(&context(json!({ "part": part, "on": [a] }))).unwrap();
-        doc.execute_as("shape.fill", json!({ "color": color }), &agent).unwrap();
+        doc.execute_as("shape.fill", json!({ "color": { "rgb": color } }), &agent).unwrap();
     }
     doc.restore_editor_state(&saved).unwrap();
     assert_eq!(fill_of(&mut doc, 0, a), json!({"color": {"rgb": "#FF0000"}}));
     assert_eq!(fill_of(&mut doc, 1, a), json!({"color": {"rgb": "#0000FF"}}));
     // The same with ids and onSlide, without any context.
-    doc.execute_as("shape.fill", json!({ "ids": [a], "onSlide": 1, "color": "#00FF00" }), &agent).unwrap();
-    doc.execute_as("shape.fill", json!({ "ids": [a], "onSlide": 2, "color": "#FFFF00" }), &agent).unwrap();
+    doc.execute_as("shape.fill", json!({ "ids": [a], "onSlide": 1, "color": {"rgb": "#00FF00"} }), &agent).unwrap();
+    doc.execute_as("shape.fill", json!({ "ids": [a], "onSlide": 2, "color": {"rgb": "#FFFF00"} }), &agent).unwrap();
     assert_eq!((fill_of(&mut doc, 0, a), fill_of(&mut doc, 1, a)), (json!({"color": {"rgb": "#00FF00"}}), json!({"color": {"rgb": "#FFFF00"}})));
     assert_eq!(doc.editor_state(), saved);
 }

@@ -284,28 +284,47 @@ pub(crate) fn ok() -> Result<Value> {
     Ok(Value::Null)
 }
 
-/// Parse a colour param: `"#RRGGBB"`, `"accent1"`…, or a stored colour (`{"theme":"accent2","mods":[["lumMod",0.75]]}`).
-pub(crate) fn color_param(p: &Value, key: &str) -> Option<kition_slide_model::Color> {
-    let v = p.get(key)?;
-    color_value(v)
+/// A colour a command takes, the colour object as it is stored and read (`{"rgb": "#C00000"}`,
+/// `{"theme": "accent1", "mods": [["lumMod", 0.75]]}`, with `alpha`); a string (`"#C00000"`,
+/// `"accent1"`) is refused, naming the object it stands for. `what` names the parameter.
+pub(crate) fn colour(cmd: &str, what: &str, v: &Value) -> Result<kition_slide_model::Color> {
+    kition_office_core::model::colour_object(v).map_err(|e| bad(cmd, format!("`{what}` is {v}: {e}")))
 }
 
-pub(crate) fn color_value(v: &Value) -> Option<kition_slide_model::Color> {
-    use kition_slide_model::Color;
-    match v {
-        Value::String(s) => {
-            if let Some(slot) = kition_slide_color::SchemeSlot::parse(s) {
-                return Some(Color::theme(slot));
-            }
-            if let Some(c) = kition_slide_color::Rgba::from_hex(s) {
-                return Some(Color::from(c));
-            }
-            kition_slide_color::preset(s).map(Color::from)
-        }
-        // A colour as it is stored (`{"rgb": "#C00000"}`, `{"theme": "accent1", "mods": [["lumMod", 0.75]]}`).
-        Value::Object(_) => serde_json::from_value(v.clone()).ok(),
-        _ => None,
+/// The colour parameter `key` ([`colour`]); `None` when it is not given.
+pub(crate) fn colour_arg(p: &Value, key: &str, cmd: &str) -> Result<Option<kition_slide_model::Color>> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => colour(cmd, key, v).map(Some),
     }
+}
+
+/// A pattern fill as a command takes it: `{preset, fg, bg}`, the preset a plain word
+/// (`percent50`, `darkDownwardDiagonal`), the colours colour objects; left out: `percent50` in
+/// accent 1 on background 1.
+pub(crate) fn pattern_param(pt: &Value, cmd: &str) -> Result<kition_slide_model::style::PatternFill> {
+    use kition_office_core::drawingml::{PATTERN_PRESETS, pattern_preset_from_ooxml};
+    use kition_slide_model::Color;
+    let preset = match pt.get("preset") {
+        None | Some(Value::Null) => "percent50".to_owned(),
+        Some(Value::String(word)) if PATTERN_PRESETS.iter().any(|(w, _)| w == word) => word.clone(),
+        Some(other) => {
+            let instead = other.as_str().and_then(pattern_preset_from_ooxml).map(|w| format!(" (write `{w}`)")).unwrap_or_default();
+            let words: Vec<&str> = PATTERN_PRESETS.iter().map(|(w, _)| *w).collect();
+            return Err(bad(cmd, format!("`pattern.preset` is {other}{instead}: give one of {}", words.join(", "))));
+        }
+    };
+    let side = |key: &str, default: kition_slide_color::SchemeSlot| -> Result<Color> {
+        match pt.get(key) {
+            None | Some(Value::Null) => Ok(Color::theme(default)),
+            Some(v) => colour(cmd, &format!("pattern.{key}"), v),
+        }
+    };
+    Ok(kition_slide_model::style::PatternFill {
+        preset,
+        fg: side("fg", kition_slide_color::SchemeSlot::Accent1)?,
+        bg: side("bg", kition_slide_color::SchemeSlot::Background1)?,
+    })
 }
 
 /// Look a shape up by id in the edited tree.

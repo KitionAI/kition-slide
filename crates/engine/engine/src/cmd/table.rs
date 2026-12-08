@@ -242,8 +242,11 @@ fn options(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn cell_fill(s: &mut Session, p: &Value) -> Result<Value> {
-    let fill =
-        if bool_or(p, "none", false) { Some(kition_slide_model::Fill::None) } else { color_param(p, "color").map(kition_slide_model::Fill::solid) };
+    let fill = if bool_or(p, "none", false) {
+        Some(kition_slide_model::Fill::None)
+    } else {
+        colour_arg(p, "color", "table.cellFill")?.map(kition_slide_model::Fill::solid)
+    };
     if fill.is_none() && p.get("color").is_some() {
         return Err(bad("table.cellFill", "invalid color"));
     }

@@ -162,7 +162,7 @@ const list = [
       { preset: 'rect', frame: { x: 480, y: 100, width: 140, height: 100 } },
       { preset: 'rect', frame: { x: 680, y: 100, width: 140, height: 100 } },
     ])
-    await e.agent([{ command: 'shape.fill', params: { ids: [a], color: '#FF0000' } }])
+    await e.agent([{ command: 'shape.fill', params: { ids: [a], color: { rgb: '#FF0000' } } }])
     const fill = async (id) => JSON.stringify((await e.ask('shape.inspect', { id }))?.shape?.fill)
     const red = await fill(a)
     const plain = await fill(d)
@@ -190,7 +190,7 @@ const list = [
     await e.wait(300)
     await e.click(750, 150)
     assert.equal(await fill(d), red, 'one click: one shape')
-    await e.agent([{ command: 'shape.fill', params: { ids: [b], color: '#00FF00' } }])
+    await e.agent([{ command: 'shape.fill', params: { ids: [b], color: { rgb: '#00FF00' } } }])
     const green = await fill(b)
     await e.click(350, 150)
     assert.equal(await fill(b), green, 'and then it is put down')

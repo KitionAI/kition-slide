@@ -107,7 +107,7 @@ try {
   const gone = await run('shape.insert', { preset: 'rect', frame: { x: 420, y: 120, width: 240, height: 120 }, text: 'Going away' })
   const other = await run('shape.insert', { preset: 'rect', frame: { x: 120, y: 330, width: 160, height: 100 }, text: 'Other' })
   const fourth = await run('shape.insert', { preset: 'rect', frame: { x: 320, y: 330, width: 160, height: 100 }, text: 'Fourth' })
-  const leaseScopes = await scopesFor({ command: 'shape.fill', params: { ids: [made.id], color: '#ff0000' } })
+  const leaseScopes = await scopesFor({ command: 'shape.fill', params: { ids: [made.id], color: { rgb: '#ff0000' } } })
   assert.equal(leaseScopes.length, 1, `restyling a shape leases it alone: ${leaseScopes}`)
   const id = JSON.parse(leaseScopes[0]).id
   assert(id && !id.startsWith('order:'), 'the shape is leased by its durable object id')
@@ -152,7 +152,7 @@ try {
   const before = await version()
   const undo = (await state()).undo
   await clearMessages()
-  await assert.rejects(run('shape.fill', { ids: [made.id], color: '#00ff00' }), /Ada/, 'an agent step on a held shape')
+  await assert.rejects(run('shape.fill', { ids: [made.id], color: { rgb: '#00ff00' } }), /Ada/, 'an agent step on a held shape')
   await clearMessages()
   await page.mouse.move(p.x, p.y)
   await page.mouse.down()
@@ -174,7 +174,7 @@ try {
   assert.deepEqual(await version(), before, 'refusals leave the replica version')
   assert.equal((await state()).undo, undo, 'refusals leave the undo history')
   // The other shapes stay editable.
-  await run('shape.fill', { ids: [other.id], color: '#336699' })
+  await run('shape.fill', { ids: [other.id], color: { rgb: '#336699' } })
   await peers(null)
   await run('edit.deselectAll')
 
@@ -183,11 +183,11 @@ try {
   await run('edit.deselectAll')
   const groupScopes = await scopesFor({ command: 'shape.move', params: { ids: [group.id], dx: 10 } })
   await peers({}, groupScopes)
-  await assert.rejects(run('shape.fill', { ids: [other.id], color: '#aa0000' }), /Ada/, 'a member of a held group')
-  const memberScopes = await scopesFor({ command: 'shape.fill', params: { ids: [fourth.id], color: '#00aa00' } })
+  await assert.rejects(run('shape.fill', { ids: [other.id], color: { rgb: '#aa0000' } }), /Ada/, 'a member of a held group')
+  const memberScopes = await scopesFor({ command: 'shape.fill', params: { ids: [fourth.id], color: { rgb: '#00aa00' } } })
   await peers({}, memberScopes)
   await assert.rejects(run('shape.move', { ids: [group.id], dx: 10 }), /Ada/, 'the group of a held member')
-  await run('shape.fill', { ids: [other.id], color: '#0000aa' })
+  await run('shape.fill', { ids: [other.id], color: { rgb: '#0000aa' } })
   await peers(null)
 
   // A second engine writes through the ordered log the editor negotiated.
@@ -229,7 +229,7 @@ try {
   await (await frame()).waitForFunction(async () => JSON.parse(await window.workerCall({ method: 'invoke', name: 'collaborationState', args: [] })).composing)
   const caretBefore = (await state()).presence.caret
   const zoom = await kit.locator('.slides-canvas-view').getAttribute('data-zoom')
-  await remote('shape.fill', { ids: [gone.id], color: '#998877' })
+  await remote('shape.fill', { ids: [gone.id], color: { rgb: '#998877' } })
   await remote('text.set', { id: other.id, text: 'Remote words' })
   assert.deepEqual((await state()).presence.caret, caretBefore, 'the caret stays')
   assert((await state()).composing, 'the composition stays')
@@ -252,7 +252,7 @@ try {
   await page.mouse.move(start.x, start.y)
   await page.mouse.down()
   await page.mouse.move(start.x + 20, start.y + 10, { steps: 4 })
-  await remote('shape.fill', { ids: [gone.id], color: '#112233' })
+  await remote('shape.fill', { ids: [gone.id], color: { rgb: '#112233' } })
   await page.mouse.move(start.x + 60, start.y + 20, { steps: 4 })
   await page.mouse.up()
   assert((await shapeOf(slide, made.id)).frame.x > 150, 'the drag commits after the remote change')

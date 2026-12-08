@@ -629,7 +629,10 @@ async fn k_a_colleagues_cell_edit_is_one_edit_under_the_table_and_refuses_a_step
     f.colleague(&[("text.set", json!({ "id": table, "cell": [0, 1], "text": "B!" }))]);
     let before = std::fs::read(f.file()).unwrap();
     let refused = f
-        .refused("run", json!({ "basis": basis, "steps": [{ "command": "table.cellFill", "on": [table], "params": { "color": "#C00000" } }] }))
+        .refused(
+            "run",
+            json!({ "basis": basis, "steps": [{ "command": "table.cellFill", "on": [table], "params": { "color": {"rgb": "#C00000"} } }] }),
+        )
         .await;
     assert_conflict(&refused, &table, "changed");
     assert_eq!(std::fs::read(f.file()).unwrap(), before, "nothing written");

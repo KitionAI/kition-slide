@@ -75,9 +75,9 @@ fn object_of(doc: &mut SlideDocument, id: &Value) -> String {
 #[test]
 fn live_scopes_an_object_edit_holds_the_object_and_text_input_holds_nothing() {
     let (mut doc, [a, b, ..]) = deck();
-    let fill_a = plan(&mut doc, "shape.fill", json!({ "ids": [a], "color": "#ff0000" }));
+    let fill_a = plan(&mut doc, "shape.fill", json!({ "ids": [a], "color": {"rgb": "#ff0000"} }));
     let move_a = plan(&mut doc, "shape.move", json!({ "ids": [a], "dx": 5 }));
-    let fill_b = plan(&mut doc, "shape.fill", json!({ "ids": [b], "color": "#00ff00" }));
+    let fill_b = plan(&mut doc, "shape.fill", json!({ "ids": [b], "color": {"rgb": "#00ff00"} }));
     assert!(!fill_a.is_empty(), "restyling a shape holds it");
     let object = object_of(&mut doc, &a);
     assert!(fill_a.iter().any(|scope| scope.contains(&object)), "the shape is held by its durable id: {fill_a:?}");
@@ -107,9 +107,9 @@ fn live_scopes_a_group_and_its_members_exclude_each_other_but_siblings_do_not() 
     let group = run(&mut doc, "arrange.group", json!({ "ids": [a, b] }))["id"].clone();
     run(&mut doc, "edit.deselectAll", json!({}));
     let move_group = plan(&mut doc, "shape.move", json!({ "ids": [group], "dx": 10 }));
-    let fill_a = plan(&mut doc, "shape.fill", json!({ "ids": [a], "color": "#ff0000" }));
-    let fill_b = plan(&mut doc, "shape.fill", json!({ "ids": [b], "color": "#0000ff" }));
-    let fill_c = plan(&mut doc, "shape.fill", json!({ "ids": [c], "color": "#0000ff" }));
+    let fill_a = plan(&mut doc, "shape.fill", json!({ "ids": [a], "color": {"rgb": "#ff0000"} }));
+    let fill_b = plan(&mut doc, "shape.fill", json!({ "ids": [b], "color": {"rgb": "#0000ff"} }));
+    let fill_c = plan(&mut doc, "shape.fill", json!({ "ids": [c], "color": {"rgb": "#0000ff"} }));
     assert!(conflict(&move_group, &fill_a), "the group excludes its member: {move_group:?} {fill_a:?}");
     assert!(conflict(&fill_b, &move_group), "and the member its group");
     assert!(!conflict(&fill_a, &fill_b), "restyling two members of one group: {fill_a:?} {fill_b:?}");
@@ -121,7 +121,7 @@ fn live_scopes_a_group_and_its_members_exclude_each_other_but_siblings_do_not() 
 #[test]
 fn live_scopes_slides_pages_order_and_properties() {
     let (mut doc, [a, b, ..]) = deck();
-    let fill_a = plan(&mut doc, "shape.fill", json!({ "ids": [a], "color": "#ff0000" }));
+    let fill_a = plan(&mut doc, "shape.fill", json!({ "ids": [a], "color": {"rgb": "#ff0000"} }));
     // Deleting a slide holds it as a page: no object on it can be edited meanwhile.
     let delete = plan(&mut doc, "slide.delete", json!({ "index": 0 }));
     assert!(conflict(&delete, &fill_a), "deleting a slide excludes edits on it: {delete:?}");
@@ -134,9 +134,9 @@ fn live_scopes_slides_pages_order_and_properties() {
     assert!(!new.is_empty() && conflict(&new, &moved) && conflict(&moved, &duplicate) && conflict(&delete_other, &new), "{new:?} {moved:?}");
     assert!(!conflict(&moved, &fill_a), "moving a slide leaves its objects editable: {moved:?}");
     // A slide's own properties: one property at a time, never its objects.
-    let background = plan(&mut doc, "slide.background", json!({ "color": "#eeeeee", "index": 0 }));
+    let background = plan(&mut doc, "slide.background", json!({ "color": {"rgb": "#eeeeee"}, "index": 0 }));
     let rename = plan(&mut doc, "slide.rename", json!({ "name": "Kept", "index": 0 }));
-    assert!(conflict(&background, &plan(&mut doc, "slide.background", json!({ "color": "#dddddd", "index": 0 }))));
+    assert!(conflict(&background, &plan(&mut doc, "slide.background", json!({ "color": {"rgb": "#dddddd"}, "index": 0 }))));
     assert!(!conflict(&background, &fill_a) && !conflict(&rename, &fill_a) && !conflict(&background, &rename));
     assert!(conflict(&background, &delete), "a deleted slide's properties");
     // Stacking order on a slide is that slide's shape order.
@@ -144,9 +144,9 @@ fn live_scopes_slides_pages_order_and_properties() {
     let back = plan(&mut doc, "arrange.sendToBack", json!({ "ids": [b] }));
     assert!(conflict(&front, &back), "two reorders of one slide: {front:?} {back:?}");
     // The theme lives on the master: it conflicts with nothing on the slides.
-    let theme = plan(&mut doc, "theme.colors", json!({ "colors": { "accent1": "#112233" } }));
+    let theme = plan(&mut doc, "theme.colors", json!({ "colors": { "accent1": {"rgb": "#112233"} } }));
     assert!(!theme.is_empty() && !conflict(&theme, &fill_a) && !conflict(&theme, &delete), "{theme:?}");
-    assert!(conflict(&theme, &plan(&mut doc, "theme.colors", json!({ "colors": { "accent2": "#445566" } }))));
+    assert!(conflict(&theme, &plan(&mut doc, "theme.colors", json!({ "colors": { "accent2": {"rgb": "#445566"} } }))));
 }
 
 #[test]
@@ -161,7 +161,7 @@ fn live_scopes_presence_and_places_name_durable_objects() {
     assert_eq!(boxed.len(), 1, "{boxed:?}");
     assert_eq!([&boxed[0]["x"], &boxed[0]["y"], &boxed[0]["width"], &boxed[0]["height"]], [&json!(40.0), &json!(60.0), &json!(120.0), &json!(80.0)]);
     // A lease scope places its object; a page scope of the slide shown places the whole slide.
-    let scope = plan(&mut doc, "shape.fill", json!({ "ids": [a], "color": "#ff0000" })).into_iter().find(|s| s.contains(&object)).unwrap();
+    let scope = plan(&mut doc, "shape.fill", json!({ "ids": [a], "color": {"rgb": "#ff0000"} })).into_iter().find(|s| s.contains(&object)).unwrap();
     assert_eq!(doc.collaboration_places(&json!(scope)), boxed);
     let page =
         plan(&mut doc, "slide.delete", json!({ "index": 0 })).into_iter().find(|s| s.contains("\"page\"") && !s.contains("\"object\"")).unwrap();

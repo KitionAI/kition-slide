@@ -245,7 +245,7 @@ Even if another slide is current by now, `onSlide` puts the edit on slide 2:
 
 ```json
 slide_run {"path": "Deck.kslide", "steps": [
-  {"command": "format.color", "params": {"ids": [263], "onSlide": 2, "color": "#C00000"}}]}
+  {"command": "format.color", "params": {"ids": [263], "onSlide": 2, "color": {"rgb": "#C00000"}}}]}
 slide_check {"path": "Deck.kslide"}
 ```
 

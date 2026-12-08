@@ -139,7 +139,11 @@ pub fn rich_slide_file() -> SlideFile {
     a.xfrm = Some(Xfrm { rotation: 30.0, flip_h: true, ..Xfrm::new(100.0, 120.0, 150.0, 150.0) });
     let mut b = shape(&mut p, "Pattern Box", 300.0, 120.0, 120.0, 80.0);
     b.geom = kition_slide_model::preset_with("roundRect", &[30000.0]);
-    b.fill = Some(Fill::Pattern(PatternFill { preset: "dkDnDiag".into(), fg: Color::theme(SchemeSlot::Accent3), bg: Color::from(Rgba::WHITE) }));
+    b.fill = Some(Fill::Pattern(PatternFill {
+        preset: "darkDownwardDiagonal".into(),
+        fg: Color::theme(SchemeSlot::Accent3),
+        bg: Color::from(Rgba::WHITE),
+    }));
     b.text = Some(TextBody {
         vertical_align: Some(VerticalAlign::Bottom),
         insets: [Some(10.0), None, None, None],
@@ -150,7 +154,7 @@ pub fn rich_slide_file() -> SlideFile {
                 align: Some(Align::Right),
                 line_spacing: Some(Spacing::Lines { value: 1.5 }),
                 space_before: Some(Spacing::Points { value: 6.0 }),
-                bullet: Some(Bullet::AutoNum { scheme: "romanUcPeriod".into(), start_at: 3 }),
+                bullet: Some(Bullet::AutoNum { scheme: "upperRomanPeriod".into(), start_at: 3 }),
                 ..Default::default()
             },
             runs: vec![Run::new("numbered")],

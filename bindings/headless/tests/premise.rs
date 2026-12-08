@@ -201,7 +201,7 @@ fn assert_conflict<'a>(refused: &'a Value, id: &str, reason: &str) -> &'a Value 
 }
 
 fn fill(id: &str, color: &str) -> Value {
-    json!({ "command": "shape.fill", "on": [id], "params": { "color": color } })
+    json!({ "command": "shape.fill", "on": [id], "params": { "color": { "rgb": color } } })
 }
 
 // ---- a. Receipts name what a call changed by the ids inspect lists ----
@@ -287,7 +287,7 @@ async fn c_a_slide_inserted_or_deleted_before_the_target_by_another_author_refus
     f.by(OTHER, "run", json!({ "target": { "slide": 1 }, "steps": [{ "command": "slide.new", "params": { "layout": "blank" } }] })).await;
     let moved = std::fs::read(f.file()).unwrap();
     assert_ne!(moved, before);
-    let refused = f.refused("run", json!({ "basis": basis, "steps": [{ "command": "shape.fill", "on": [target], "at": { "part": { "slide": 5 } }, "params": { "color": "#C00000" } }] })).await;
+    let refused = f.refused("run", json!({ "basis": basis, "steps": [{ "command": "shape.fill", "on": [target], "at": { "part": { "slide": 5 } }, "params": { "color": {"rgb": "#C00000"} } }] })).await;
     assert_eq!(refused["error"]["code"], "conflict", "{refused}");
     let conflict = &refused["conflicts"][0];
     assert_eq!((conflict["reason"].clone(), conflict["now"].clone()), (json!("relocated"), json!({ "slide": 6 })), "where it is now: {refused}");
@@ -300,7 +300,7 @@ async fn c_a_slide_inserted_or_deleted_before_the_target_by_another_author_refus
     let basis = revision(&ran);
     f.by(OTHER, "run", json!({ "steps": [{ "command": "slide.delete", "params": { "ids": [fifth["toolId"]] } }] })).await;
     let gone = std::fs::read(f.file()).unwrap();
-    let refused = f.refused("run", json!({ "basis": basis, "steps": [{ "command": "shape.fill", "on": [target], "at": { "part": { "slideId": fifth["id"] } }, "params": { "color": "#00C000" } }] })).await;
+    let refused = f.refused("run", json!({ "basis": basis, "steps": [{ "command": "shape.fill", "on": [target], "at": { "part": { "slideId": fifth["id"] } }, "params": { "color": {"rgb": "#00C000"} } }] })).await;
     assert_conflict(&refused, &target, "deleted");
     assert_conflict(&refused, fifth["toolId"].as_str().unwrap(), "deleted");
     assert_eq!(std::fs::read(f.file()).unwrap(), gone, "nothing changed in the file");
@@ -371,7 +371,7 @@ async fn e_the_agents_own_edits_and_its_own_slide_insert_never_refuse_it() {
     f.ok("run", json!({ "target": { "slide": 1 }, "steps": [{ "command": "slide.new", "params": { "layout": "blank" } }] })).await;
     // The old basis, its own insert before slide 5, its own edit of the target: it applies, with
     // the slide where its own insert put it.
-    let ran = f.ok("run", json!({ "basis": basis, "steps": [{ "command": "shape.fill", "on": [target], "at": { "part": { "slide": 6 } }, "params": { "color": "#C00000" } }] })).await;
+    let ran = f.ok("run", json!({ "basis": basis, "steps": [{ "command": "shape.fill", "on": [target], "at": { "part": { "slide": 6 } }, "params": { "color": {"rgb": "#C00000"} } }] })).await;
     assert_eq!(ids(&ran["changes"]["changed"]), [target], "{ran}");
     for list in ["created", "changed", "moved", "deleted"] {
         assert!(ids(&ran["others"][list]).is_empty(), "nothing by others: {ran}");
@@ -436,7 +436,7 @@ async fn a_change_made_in_the_file_to_another_shape_lets_a_write_with_basis_appl
     let (fifth, basis) = f.inspect(5).await;
     let (second, _) = f.inspect(2).await;
     let theirs = tool_id(&second, "Note 2");
-    f.edit_outside(&[("shape.fill", json!({ "ids": [shape(&second, "Note 2")["id"]], "onSlide": 2, "color": "#0000C0" }))]);
+    f.edit_outside(&[("shape.fill", json!({ "ids": [shape(&second, "Note 2")["id"]], "onSlide": 2, "color": {"rgb": "#0000C0"} }))]);
     let ran = f.ok("run", json!({ "basis": basis, "steps": [fill(&tool_id(&fifth, "Note 5"), "#00C000")] })).await;
     assert_eq!(ids(&ran["changes"]["changed"]), [tool_id(&fifth, "Note 5")], "{ran}");
     assert_eq!(ran["others"]["by"], json!(["outside"]), "{ran}");

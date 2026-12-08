@@ -561,7 +561,7 @@ pub(super) const ROWS: &[Row] = &[
     ),
     row!("format.wrap", Some("ids"), &["id"], &[], &["selection", "part"], false, [ADDRESS, BODY, EDIT, FIT, "set wrap boolean, then fit"]),
     row!(
-        "format.margins",
+        "format.insets",
         Some("ids"),
         &["id"],
         &[],

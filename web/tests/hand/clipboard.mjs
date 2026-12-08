@@ -168,7 +168,7 @@ const both = [
     await fresh(e)
     await e.agent([{ command: 'shape.insert', params: { preset: 'rect', frame: { x: 100, y: 100, width: 240, height: 120 }, text: 'Bold words' } }])
     const [shape] = await shapesOn(e)
-    await e.agent([{ command: 'format.bold', params: { ids: [shape.id], on: true } }, { command: 'shape.fill', params: { ids: [shape.id], color: '#2E75B6' } }])
+    await e.agent([{ command: 'format.bold', params: { ids: [shape.id], on: true } }, { command: 'shape.fill', params: { ids: [shape.id], color: { rgb: '#2E75B6' } } }])
     // A press on the shape away from its words selects it.
     await e.click(112, 108)
     assert.equal((await e.state()).selected, 1, 'the shape is selected')

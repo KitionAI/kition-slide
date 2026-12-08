@@ -31,8 +31,8 @@ fn insert_shape_and_format() {
     let r =
         s.execute("shape.insert", &json!({"preset": "roundRect", "frame": {"x": 100, "y": 100, "width": 200, "height": 100}, "text": "Hi"})).unwrap();
     let id = r["id"].as_u64().unwrap();
-    s.execute("shape.fill", &json!({"color": "#ff0000"})).unwrap();
-    s.execute("shape.line", &json!({"width": 3, "color": "accent2", "dash": "dash"})).unwrap();
+    s.execute("shape.fill", &json!({"color": {"rgb": "#ff0000"}})).unwrap();
+    s.execute("shape.line", &json!({"width": 3, "color": {"theme": "accent2"}, "dash": "dash"})).unwrap();
     s.execute("shape.rotate", &json!({"rotation": 30})).unwrap();
     s.execute("shape.move", &json!({"dx": 10, "dy": -5})).unwrap();
     s.execute("format.bold", &json!({})).unwrap();
@@ -1022,7 +1022,7 @@ fn borders_apply_to_edges_of_the_selection_and_round_trip_through_pptx() {
     let mut s = session();
     let id = s.execute("table.insert", &json!({"rows": 3, "columns": 3})).unwrap()["id"].clone();
     s.execute("table.selectCells", &json!({"id": id, "from": [1, 1], "to": [1, 1]})).unwrap();
-    s.execute("table.border", &json!({"edges": "outside", "color": "#FF0000", "width": 3.0})).unwrap();
+    s.execute("table.border", &json!({"edges": "outside", "color": {"rgb": "#FF0000"}, "width": 3.0})).unwrap();
     s.execute("table.border", &json!({"id": id, "edges": "diagonalDown", "from": [0, 0]})).unwrap();
     assert!(s.execute("table.border", &json!({"id": id, "edges": "sideways"})).is_err());
     assert!(s.execute("table.border", &json!({"id": id, "edges": "top", "width": 99.0})).is_err());
@@ -1171,7 +1171,7 @@ fn a_glow_leaves_a_donuts_hole_empty_and_the_shadow_shows() {
     let d = s.execute("shape.insert", &json!({"preset": "donut", "frame": {"x": 100, "y": 100, "width": 200, "height": 200}})).unwrap()["id"]
         .as_u64()
         .unwrap();
-    s.execute("shape.effects", &json!({"ids": [d], "glow": {"color": "#ff0000", "size": 10}})).unwrap();
+    s.execute("shape.effects", &json!({"ids": [d], "glow": {"color": {"rgb": "#ff0000"}, "size": 10}})).unwrap();
     let img = render_current(&s, 1.0);
     assert_eq!(img.pixel(200, 200), [255, 255, 255, 255], "the hole is filled");
     let rim = img.pixel(200, 151);
@@ -1181,7 +1181,7 @@ fn a_glow_leaves_a_donuts_hole_empty_and_the_shadow_shows() {
     let r = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 500, "y": 100, "width": 200, "height": 100}})).unwrap()["id"]
         .as_u64()
         .unwrap();
-    s.execute("shape.fill", &json!({"ids": [r], "color": "#ffffff"})).unwrap();
+    s.execute("shape.fill", &json!({"ids": [r], "color": {"rgb": "#ffffff"}})).unwrap();
     s.execute("shape.line", &json!({"ids": [r], "none": true})).unwrap();
     s.execute("shape.effects", &json!({"ids": [r], "shadow": "outer"})).unwrap();
     let img = render_current(&s, 4.0);
@@ -1251,8 +1251,8 @@ fn inspect_follows_a_resized_group_and_a_moved_child() {
     };
     assert_eq!(boxes(&after), boxes(&before));
     // theme.colors answers the scheme, and {} only reads it.
-    let c = s.execute("theme.colors", &json!({"colors": {"accent1": "#123456"}})).unwrap();
-    assert_eq!(c["colors"]["accent1"], "#123456");
+    let c = s.execute("theme.colors", &json!({"colors": {"accent1": {"rgb": "#123456"}}})).unwrap();
+    assert_eq!(c["colors"]["accent1"], json!({"rgb": "#123456"}));
     assert_eq!(c["name"], "Custom");
     let read = s.execute("theme.colors", &json!({})).unwrap();
     assert_eq!(read, c);
@@ -1300,7 +1300,7 @@ fn contrast_backgrounds_for_all_and_a_dark_theme() {
         .unwrap();
     s.execute(
         "shape.fill",
-        &json!({"ids": [grad], "gradient": {"stops": [{"pos": 0, "color": "#0F172A"}, {"pos": 1, "color": "#1E3A8A"}], "angle": 90}}),
+        &json!({"ids": [grad], "gradient": {"stops": [{"pos": 0, "color": {"rgb": "#0F172A"}}, {"pos": 1, "color": {"rgb": "#1E3A8A"}}], "angle": 90}}),
     )
     .unwrap();
     let glow = s
@@ -1308,23 +1308,23 @@ fn contrast_backgrounds_for_all_and_a_dark_theme() {
         .unwrap()["id"]
         .as_u64()
         .unwrap();
-    s.execute("shape.fill", &json!({"ids": [glow], "color": "#1E3A8A"})).unwrap();
-    s.execute("shape.effects", &json!({"ids": [glow], "glow": {"color": "#60A5FA", "size": 12}})).unwrap();
+    s.execute("shape.fill", &json!({"ids": [glow], "color": {"rgb": "#1E3A8A"}})).unwrap();
+    s.execute("shape.effects", &json!({"ids": [glow], "glow": {"color": {"rgb": "#60A5FA"}, "size": 12}})).unwrap();
     // A text box on the styled card is measured against the card too.
     let over = s.execute("textBox.insert", &json!({"frame": {"x": 60, "y": 120, "width": 200, "height": 30}, "text": "On the card"})).unwrap()["id"]
         .as_u64()
         .unwrap();
-    s.execute("format.color", &json!({"ids": [styled, grad, glow, over], "color": "#FFFFFF"})).unwrap();
+    s.execute("format.color", &json!({"ids": [styled, grad, glow, over], "color": {"rgb": "#FFFFFF"}})).unwrap();
     assert_eq!(low_contrast(&mut s), Vec::<u64>::new());
     // White text straight on the white slide still is low contrast.
     let bare = s.execute("textBox.insert", &json!({"frame": {"x": 40, "y": 300, "width": 300, "height": 40}, "text": "On the slide"})).unwrap()["id"]
         .as_u64()
         .unwrap();
-    s.execute("format.color", &json!({"ids": [bare], "color": "#FFFFFF"})).unwrap();
+    s.execute("format.color", &json!({"ids": [bare], "color": {"rgb": "#FFFFFF"}})).unwrap();
     assert_eq!(low_contrast(&mut s), vec![bare]);
 
     // Apply to All reaches slides added later.
-    s.execute("slide.background", &json!({"color": "#102030", "all": true})).unwrap();
+    s.execute("slide.background", &json!({"color": {"rgb": "#102030"}, "all": true})).unwrap();
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
     let v = s.execute("slide.inspect", &json!({})).unwrap();
     assert_eq!(drawn_background(&s, 1), "#102030", "{v}");
@@ -1336,7 +1336,7 @@ fn contrast_backgrounds_for_all_and_a_dark_theme() {
     let mut s = session();
     s.execute("theme.set", &json!({"name": "Nocturne"})).unwrap();
     let c = s.execute("theme.colors", &json!({})).unwrap();
-    assert_eq!((c["colors"]["dark1"].as_str(), c["colors"]["light1"].as_str()), (Some("#121826"), Some("#FFFFFF")));
+    assert_eq!((c["colors"]["dark1"]["rgb"].as_str(), c["colors"]["light1"]["rgb"].as_str()), (Some("#121826"), Some("#FFFFFF")));
     s.execute("slide.new", &json!({"layout": "titleOnly"})).unwrap();
     let v = s.execute("slide.inspect", &json!({})).unwrap();
     assert_eq!(drawn_background(&s, s.doc().unwrap().selection.slide), "#121826", "{v}");
@@ -1390,9 +1390,9 @@ fn smart_art_takes_a_rect_draws_its_links_and_is_formatted_as_a_group() {
     let kids = group_shapes(&s, g);
     assert_eq!(kids.iter().filter(|c| c.is_line()).count(), 3, "lines from the root to its three children");
     // Formatting the group formats its shapes.
-    s.execute("shape.fill", &json!({"ids": [g], "color": "#123456"})).unwrap();
+    s.execute("shape.fill", &json!({"ids": [g], "color": {"rgb": "#123456"}})).unwrap();
     s.execute("format.fontSize", &json!({"ids": [g], "fontSize": 30})).unwrap();
-    s.execute("format.color", &json!({"ids": [g], "color": "#FFEE00"})).unwrap();
+    s.execute("format.color", &json!({"ids": [g], "color": {"rgb": "#FFEE00"}})).unwrap();
     for c in group_shapes(&s, g).iter().filter(|c| !c.is_line()) {
         assert_eq!(c.fill, Some(kition_slide_model::Fill::solid(kition_slide_model::Color::from(kition_slide_color::Rgba::rgb(0x12, 0x34, 0x56)))));
         let run = &c.text.as_ref().unwrap().paragraphs[0].runs[0].props;
@@ -1600,9 +1600,9 @@ fn charts_refuse_unknown_types_and_draw_waterfall_funnel_treemap_and_combo() {
 
     // Chart text takes the text formatting commands; series take colours.
     s.execute("format.fontSize", &json!({"ids": [combo], "fontSize": 16})).unwrap();
-    s.execute("format.color", &json!({"ids": [combo], "color": "#AA0000"})).unwrap();
+    s.execute("format.color", &json!({"ids": [combo], "color": {"rgb": "#AA0000"}})).unwrap();
     s.execute("format.bold", &json!({"ids": [combo]})).unwrap();
-    s.execute("chart.options", &json!({"id": combo, "colors": ["#112233", "#445566"]})).unwrap();
+    s.execute("chart.options", &json!({"id": combo, "colors": [{"rgb": "#112233"}, {"rgb": "#445566"}]})).unwrap();
     let c = chart_of(&s, combo);
     assert_eq!(c.text.props.font_size, Some(16.0));
     assert_eq!(c.text.props.bold, Some(true));
@@ -1775,7 +1775,7 @@ fn group_keys_and_a_kept_painter_put_down_by_escape() {
         .as_u64()
         .unwrap();
     s.execute("edit.select", &json!({"ids": [a]})).unwrap();
-    s.execute("shape.fill", &json!({"color": "#FF0000"})).unwrap();
+    s.execute("shape.fill", &json!({"color": {"rgb": "#FF0000"}})).unwrap();
     s.execute("format.painter", &json!({"sticky": true})).unwrap();
     let click = |s: &mut Session, x: f64, y: f64| {
         let ev = |kind| PointerEvent { kind, x, y, mods: Mods::default(), tol: 3.0 };
@@ -1793,7 +1793,7 @@ fn group_keys_and_a_kept_painter_put_down_by_escape() {
     assert!(s.painter.is_none(), "Escape puts the painter down");
     assert_eq!(s.doc().unwrap().selection.shapes, selected, "and leaves the selection alone");
     s.execute("edit.select", &json!({"ids": [b]})).unwrap();
-    s.execute("shape.fill", &json!({"color": "#00FF00"})).unwrap();
+    s.execute("shape.fill", &json!({"color": {"rgb": "#00FF00"}})).unwrap();
     let green = fill(&mut s, b);
     s.execute("edit.deselectAll", &json!({})).unwrap();
     click(&mut s, 350.0, 140.0);
@@ -3308,12 +3308,12 @@ fn inspected_fills_and_backgrounds_write_back_unchanged() {
     assert!(read(&mut s).is_null(), "{}", read(&mut s));
     let fills = [
         json!({"color": {"theme": "accent1", "alpha": 0.5, "mods": [["lumMod", 0.75]]}}),
-        json!({"color": "#1F6F54"}),
-        json!({"color": "accent2"}),
+        json!({"color": {"rgb": "#1F6F54"}}),
+        json!({"color": {"theme": "accent2"}}),
         json!({"none": true}),
-        json!({"gradient": {"stops": [{"pos": 0, "color": "accent1"}, {"pos": 1, "color": {"rgb": "#102030"}}], "angle": 45}}),
-        json!({"gradient": {"stops": [{"pos": 0, "color": "#FFFFFF"}, {"pos": 0.4, "color": "accent4"}, {"pos": 1, "color": "#000000"}], "path": "circle", "focus": [0.2, 0.2, 0.8, 0.8], "rotateWithShape": false}}),
-        json!({"pattern": {"preset": "dkDnDiag", "fg": "accent1", "bg": "#FFFFFF"}}),
+        json!({"gradient": {"stops": [{"pos": 0, "color": {"theme": "accent1"}}, {"pos": 1, "color": {"rgb": "#102030"}}], "angle": 45}}),
+        json!({"gradient": {"stops": [{"pos": 0, "color": {"rgb": "#FFFFFF"}}, {"pos": 0.4, "color": {"theme": "accent4"}}, {"pos": 1, "color": {"rgb": "#000000"}}], "path": "circle", "focus": [0.2, 0.2, 0.8, 0.8], "rotateWithShape": false}}),
+        json!({"pattern": {"preset": "darkDownwardDiagonal", "fg": {"theme": "accent1"}, "bg": {"rgb": "#FFFFFF"}}}),
         json!({"group": true}),
         json!({"background": true}),
     ];
@@ -3343,10 +3343,10 @@ fn inspected_fills_and_backgrounds_write_back_unchanged() {
     assert!(background(&mut s).is_null(), "{}", background(&mut s));
     let backgrounds = [
         json!({"color": {"theme": "background2", "mods": [["lumMod", 0.9]]}}),
-        json!({"color": "#F7F5F0"}),
+        json!({"color": {"rgb": "#F7F5F0"}}),
         json!({"none": true}),
-        json!({"gradient": {"stops": [{"pos": 0, "color": "#FFFFFF"}, {"pos": 1, "color": "accent1"}], "angle": 90}}),
-        json!({"pattern": {"preset": "smCheck", "fg": "text1", "bg": "background1"}}),
+        json!({"gradient": {"stops": [{"pos": 0, "color": {"rgb": "#FFFFFF"}}, {"pos": 1, "color": {"theme": "accent1"}}], "angle": 90}}),
+        json!({"pattern": {"preset": "smCheck", "fg": {"theme": "text1"}, "bg": {"theme": "background1"}}}),
         json!({"style": 7}),
     ];
     for bg in backgrounds {
@@ -3373,7 +3373,7 @@ fn a_gradient_in_another_shape_is_refused_with_its_members() {
     let e = s
         .execute(
             "shape.fill",
-            &json!({"ids": [id], "gradient": {"stops": [{"pos": 0, "color": "#FFFFFF"}, {"pos": 1, "color": "#000000"}], "kind": "radial"}}),
+            &json!({"ids": [id], "gradient": {"stops": [{"pos": 0, "color": {"rgb": "#FFFFFF"}}, {"pos": 1, "color": {"rgb": "#000000"}}], "kind": "radial"}}),
         )
         .unwrap_err()
         .to_string();
@@ -3381,7 +3381,7 @@ fn a_gradient_in_another_shape_is_refused_with_its_members() {
     let e = s
         .execute(
             "slide.background",
-            &json!({"gradient": {"stops": [{"pos": 0, "color": "#FFFFFF"}, {"pos": 1, "color": "#000000"}], "path": "radial"}}),
+            &json!({"gradient": {"stops": [{"pos": 0, "color": {"rgb": "#FFFFFF"}}, {"pos": 1, "color": {"rgb": "#000000"}}], "path": "radial"}}),
         )
         .unwrap_err()
         .to_string();

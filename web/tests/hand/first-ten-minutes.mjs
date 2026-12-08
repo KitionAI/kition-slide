@@ -432,7 +432,7 @@ const list = [
   // 21. Format Painter: a click paints once, a double click paints until Escape.
   ['s21-format-painter', async (e) => {
     const [a, b, c] = await fresh(e, [{ preset: 'rect', frame: { x: 80, y: 100, width: 140, height: 100 } }, { preset: 'rect', frame: { x: 300, y: 100, width: 140, height: 100 } }, { preset: 'rect', frame: { x: 520, y: 100, width: 140, height: 100 } }])
-    await e.agent([{ command: 'shape.fill', params: { ids: [a], color: '#FF0000' } }])
+    await e.agent([{ command: 'shape.fill', params: { ids: [a], color: { rgb: '#FF0000' } } }])
     const fill = async (id) => JSON.stringify((await e.ask('shape.inspect', { id }))?.shape?.fill)
     await select(e, 150, 150)
     await e.kit.getByTestId('ribbon-tab-home').click()

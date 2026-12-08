@@ -127,7 +127,7 @@ const list = [
     for (const id of ['slides-comment-previous', 'slides-comment-next']) assert.equal(await e.kit.getByTestId(id).count(), 1, `Review has ${id}`)
     await shapeSelected(e)
     await tab(e, 'shapeFormat')
-    for (const id of ['slides-cmd-shape.altText', 'slides-cmd-format.textOutline', 'slides-cmd-format.margins', 'slides-cmd-format.paragraph', 'slides-cmd-shape.quickStyle']) assert.equal(await e.kit.getByTestId(id).count(), 1, `Shape Format has ${id}`)
+    for (const id of ['slides-cmd-shape.altText', 'slides-cmd-format.textOutline', 'slides-cmd-format.insets', 'slides-cmd-format.paragraph', 'slides-cmd-shape.quickStyle']) assert.equal(await e.kit.getByTestId(id).count(), 1, `Shape Format has ${id}`)
     // Animations › Move Earlier puts the selected shape's animation before the one ahead of it.
     const slide = (await e.state()).slide
     const shapes = (await e.ask('slide.inspect', { index: slide, select: false })).shapes

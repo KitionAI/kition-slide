@@ -94,11 +94,11 @@ pub const ROWS: &[Rest] = &[
     // theme.colors: the current slide's master; a scheme by name replaces theme.colors, slot colours edit it from its current value
     //   (and rename it Custom); `{}` only reads it (no edit). Colours do not enter the autofit inputs (fonts, frames, text), so no refit.
     r("theme.colors", r##"{"name": "Ocean"}"##, "part", &[("$Master", "theme.colors", "-"), ("$S2", "layout", "-")]),
-    r("theme.colors", r##"{"colors": {"accent1": "#FF0000"}}"##, "part", &[("$Master", "theme.colors", "-"), ("$S2", "layout", "-")]),
+    r("theme.colors", r##"{"colors": {"accent1": {"rgb": "#FF0000"}}}"##, "part", &[("$Master", "theme.colors", "-"), ("$S2", "layout", "-")]),
     rs(
         r#"[["view.slideMaster", {"layout": null}]]"#,
         "theme.colors",
-        r##"{"colors": {"accent2": "#00FF00"}}"##,
+        r##"{"colors": {"accent2": {"rgb": "#00FF00"}}}"##,
         "part",
         &[("$Master", "theme.colors", "-")],
     ),
@@ -190,8 +190,8 @@ pub const ROWS: &[Rest] = &[
     // slide.background: normal view: slide `index` or the current slide's background replaced; `all`: the masters' background
     //   (props.background) replaced, every layout's cleared, every slide's own cleared; Slide Master view: the master's or layout's.
     //   A picture is deduplicated against the deck's media by bytes (the fixture's red.png is reused).
-    r("slide.background", r##"{"color": "#336699"}"##, "part", &[("$S2", "background", "-")]),
-    r("slide.background", r##"{"color": "#336699", "index": 2}"##, "", &[("$S3", "background", "*")]),
+    r("slide.background", r##"{"color": {"rgb": "#336699"}}"##, "part", &[("$S2", "background", "-")]),
+    r("slide.background", r##"{"color": {"rgb": "#336699"}, "index": 2}"##, "", &[("$S3", "background", "*")]),
     r(
         "slide.background",
         r##"{"picture": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4wcAAAAJcAMlDyBJGAAAAAElFTkSuQmCC"}"##,
@@ -232,14 +232,14 @@ pub const ROWS: &[Rest] = &[
     rs(
         r#"[["view.slideMaster", {}]]"#,
         "slide.background",
-        r##"{"color": "#336699"}"##,
+        r##"{"color": {"rgb": "#336699"}}"##,
         "part",
         &[("$Layout:Title and Content", "props.background", "*")],
     ),
     rs(
         r#"[["view.slideMaster", {"layout": null}]]"#,
         "slide.background",
-        r##"{"color": "#336699"}"##,
+        r##"{"color": {"rgb": "#336699"}}"##,
         "part",
         &[("$Master", "props.background", "-")],
     ),

@@ -22,7 +22,9 @@ fn simple_fill(sp: Option<&El>) -> Option<Fill> {
             "pattFill" => {
                 let c = |n: &str| e.child(n).and_then(super::dml::color);
                 return Some(Fill::Pattern(PatternFill {
-                    preset: e.attr("prst").unwrap_or("pct5").to_string(),
+                    preset: kition_office_core::drawingml::pattern_preset_from_ooxml(e.attr("prst").unwrap_or("pct5"))
+                        .unwrap_or("percent5")
+                        .to_string(),
                     fg: c("fgClr").unwrap_or_else(|| kition_slide_model::Color::from(kition_slide_color::Rgba::BLACK)),
                     bg: c("bgClr").unwrap_or_else(|| kition_slide_model::Color::from(kition_slide_color::Rgba::WHITE)),
                 }));

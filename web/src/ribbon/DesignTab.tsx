@@ -6,7 +6,7 @@ import { ColorGrid, RibbonMenu } from './common'
 import { themeIcon } from './themeIcon'
 import { RibbonGallery } from './RibbonGallery'
 
-type Themes = { themes: Array<{ name: string; colors: string[] }>; colorSchemes: string[]; fontSchemes: Array<{ name: string; major: string; minor: string }> }
+type Themes = { themes: Array<{ name: string; colors: Array<{ rgb: string }> }>; colorSchemes: string[]; fontSchemes: Array<{ name: string; major: string; minor: string }> }
 
 export function DesignTab() {
   const { run, enabled, query, t, facts } = useSlides()
@@ -23,7 +23,7 @@ export function DesignTab() {
           pressed={facts.theme ?? null}
           shown={6}
           testId="slides-themes"
-          cell={(theme) => <RibbonButton key={theme.name} icon={themeIcon(theme.name, theme.colors)} label={theme.name} size="large" pressed={facts.theme === theme.name} disabled={!enabled('theme.set')} onClick={() => void run('theme.set', { name: theme.name })} data-testid={`slides-theme-${theme.name}`} />}
+          cell={(theme) => <RibbonButton key={theme.name} icon={themeIcon(theme.name, theme.colors.map((color) => color.rgb))} label={theme.name} size="large" pressed={facts.theme === theme.name} disabled={!enabled('theme.set')} onClick={() => void run('theme.set', { name: theme.name })} data-testid={`slides-theme-${theme.name}`} />}
         />
       </RibbonGroup>
       <RibbonGroup label={t('group.variants')} icon={Paintbrush}>

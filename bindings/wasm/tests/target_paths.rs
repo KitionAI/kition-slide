@@ -53,7 +53,12 @@ fn the_paths_a_check_names_are_written_by_set() {
     let mut fields = Vec::new();
     for diagnostic in &found {
         let Some(path) = diagnostic.target.path.as_deref() else { continue };
-        let id = diagnostic.target.object_id.as_deref().unwrap_or_else(|| panic!("{}: a path names an object id: {path}", diagnostic.code));
+        let id = diagnostic
+            .target
+            .object_id
+            .as_ref()
+            .and_then(|id| id.as_str())
+            .unwrap_or_else(|| panic!("{}: a path names an object id: {path}", diagnostic.code));
         assert!(path == id || path.starts_with(&format!("{id}.")), "{}: `{path}` is `{id}` or `{id}.<field>`", diagnostic.code);
         let Some(field) = path.strip_prefix(&format!("{id}.")) else {
             assert!(!load(&mut doc, id, None).is_empty(), "{}: `{id}` names an object", diagnostic.code);

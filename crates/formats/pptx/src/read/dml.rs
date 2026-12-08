@@ -99,7 +99,8 @@ pub fn fill_el(imp: &mut Imp, part: &Part, f: &El) -> Option<Fill> {
             None => Fill::None,
         },
         "pattFill" => Fill::Pattern(PatternFill {
-            preset: f.attr("prst").unwrap_or("pct5").to_string(),
+            // The stored preset is the plain word (`percent5`); an unknown code reads as the first.
+            preset: kition_office_core::drawingml::pattern_preset_from_ooxml(f.attr("prst").unwrap_or("pct5")).unwrap_or("percent5").to_string(),
             fg: f.child("fgClr").and_then(color).unwrap_or(Color::from(Rgba::BLACK)),
             bg: f.child("bgClr").and_then(color).unwrap_or(Color::from(Rgba::WHITE)),
         }),
@@ -494,7 +495,10 @@ pub fn ppr(imp: &mut Imp, part: &Part, p: &El) -> (Option<u8>, ParaProps, Option
             "buChar" => pp.bullet = Some(Bullet::Char { char: e.attr("char").unwrap_or("•").chars().take(4).collect() }),
             "buAutoNum" => {
                 pp.bullet = Some(Bullet::AutoNum {
-                    scheme: e.attr("type").unwrap_or("arabicPeriod").to_string(),
+                    // The stored style is the plain word (`upperRomanPeriod` for `romanUcPeriod`).
+                    scheme: kition_office_core::drawingml::numbering_style_from_ooxml(e.attr("type").unwrap_or("arabicPeriod"))
+                        .unwrap_or("arabicPeriod")
+                        .to_string(),
                     start_at: e.u32("startAt").unwrap_or(1).clamp(1, 32767),
                 })
             }

@@ -304,7 +304,9 @@ impl KitAdapter for SlideKit {
             (8, Some(id)) => {
                 ("shape.resize", attempt(doc, "shape.resize", json!({ "width": 20 + rng.below(200), "height": 20 + rng.below(100), "ids": [id] })))
             }
-            (9 | 10, Some(id)) => ("shape.fill", attempt(doc, "shape.fill", json!({ "color": format!("#{:06x}", value * 16_000), "ids": [id] }))),
+            (9 | 10, Some(id)) => {
+                ("shape.fill", attempt(doc, "shape.fill", json!({ "color": { "rgb": format!("#{:06x}", value * 16_000) }, "ids": [id] })))
+            }
             (11, Some(id)) => ("edit.delete", attempt(doc, "edit.delete", json!({ "ids": [id] }))),
             (12, Some(id)) => ("edit.duplicate", attempt(doc, "edit.duplicate", json!({ "ids": [id] }))),
             (13, _) if list.len() >= 2 => {
@@ -346,7 +348,7 @@ impl KitAdapter for SlideKit {
                 if *slot == 0 {
                     run(doc, "shape.move", json!({ "x": 10 + value % 700, "y": 20, "ids": [id] }))?;
                 } else {
-                    run(doc, "shape.fill", json!({ "color": format!("#{:06x}", (value * 7919) % 0xFF_FFFF), "ids": [id] }))?;
+                    run(doc, "shape.fill", json!({ "color": { "rgb": format!("#{:06x}", (value * 7919) % 0xFF_FFFF) }, "ids": [id] }))?;
                 }
             }
             Script::Create => {

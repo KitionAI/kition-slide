@@ -290,12 +290,22 @@ pub const ROWS: &[Rest] = &[
     r("table.options", r#"{"id": "$Table", "headerRow": false, "bandedColumns": true}"#, "", &[("$Table", "table.props", "-")]),
     r("table.options", r#"{"id": 269, "onSlide": 2, "totalRow": true}"#, "", &[("$Table", "table.props", "address"), ("$S2", "-", "*")]),
     // table.cellFill: the table by id or the first selected shape; `cells`, else selected cells, else all; sets their fill.
-    r("table.cellFill", r##"{"id": "$Table", "color": "#FF0000"}"##, "selection", &[("$Table", "table.cells,table.columns,table.rows", "-")]),
-    r("table.cellFill", r#"{"id": "$Table", "none": true, "cells": [[1, 0], [1, 1]]}"#, "", &[("$Table", "table.cells,table.columns,table.rows", "-")]),
+    r(
+        "table.cellFill",
+        r##"{"id": "$Table", "color": {"rgb": "#FF0000"}}"##,
+        "selection",
+        &[("$Table", "table.cells,table.columns,table.rows", "-")],
+    ),
+    r(
+        "table.cellFill",
+        r#"{"id": "$Table", "none": true, "cells": [[1, 0], [1, 1]]}"#,
+        "",
+        &[("$Table", "table.cells,table.columns,table.rows", "-")],
+    ),
     rs(
         r#"[["table.selectCells", {"id": "$Table", "from": [1, 1], "to": [1, 1]}]]"#,
         "table.cellFill",
-        r#"{"color": "accent2"}"#,
+        r#"{"color": {"theme": "accent2"}}"#,
         "selection",
         &[("$Table", "table.cells,table.columns,table.rows", "-")],
     ),

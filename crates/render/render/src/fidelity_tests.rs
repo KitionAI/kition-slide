@@ -306,7 +306,7 @@ fn tiles_repeat_at_the_pictures_natural_size() {
 #[test]
 fn patterns_draw_their_cells_on_pixels() {
     let mut p = SlideFile::default();
-    let pattern = kition_slide_model::style::PatternFill { preset: "pct50".into(), fg: Color::from(Rgba::BLACK), bg: Color::from(Rgba::WHITE) };
+    let pattern = kition_slide_model::style::PatternFill { preset: "percent50".into(), fg: Color::from(Rgba::BLACK), bg: Color::from(Rgba::WHITE) };
     set_background(&mut p, Fill::Pattern(pattern));
     let img = render_slide(&p, 0, &RenderOpts { scale: 4.0 / 3.0, ..Default::default() });
     for (x, y) in [(0, 0), (1, 1), (100, 50), (641, 359)] {

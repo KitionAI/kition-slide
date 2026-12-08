@@ -139,7 +139,7 @@ fn fixture(code: &str) -> SlideDocument {
             run(
                 &mut slides,
                 "drawing.insert",
-                json!({"kind":"shape","fill":"#EEEEEE","frame":{"x":48,"y":125,"width":360,"height":260},
+                json!({"kind":"shape","fill":{"color": {"rgb": "#EEEEEE"}},"frame":{"x":48,"y":125,"width":360,"height":260},
                 "text": {"paragraphs":[{"align":"center","runs":[{"text":"Review question","fontSize":22}]},{"align":"center","runs":[{"text":"Read the evidence.","fontSize":18}]}]}}),
             );
         }
@@ -148,7 +148,7 @@ fn fixture(code: &str) -> SlideDocument {
         }
         "slide.background-change" => {
             run(&mut slides, "slide.new", json!({"layout":"blank"}));
-            run(&mut slides, "slide.background", json!({"color":"#14262E"}));
+            run(&mut slides, "slide.background", json!({"color":{"rgb": "#14262E"}}));
         }
         "slide.repeated-layout" => {
             for _ in 0..3 {
@@ -175,7 +175,7 @@ fn fixture(code: &str) -> SlideDocument {
                 "drawing.insert",
                 json!({"kind":"textBox","frame":{"x":60,"y":340,"width":840,"height":120},
                 "text": {"paragraphs":[{"runs":[{"text":if code == "slide.overcrowded" {"Detailed findings ".repeat(35)} else {"Source".into()},
-                "fontSize":if code == "slide.small-text" {10} else {18},"color":if code == "slide.low-contrast" {"#FFFFFF"} else {"#112233"}}]}]}}),
+                "fontSize":if code == "slide.small-text" {10} else {18},"color":{"rgb": if code == "slide.low-contrast" {"#FFFFFF"} else {"#112233"}}}]}]}}),
             );
         }
         other => panic!("no fixture for {other}"),

@@ -42,6 +42,7 @@ import {
   UngroupIcon,
 } from '@kition/tessera/icons/react'
 import type { IconComponent } from '@kition/sdk/editor'
+import type { PickedColor } from './ribbon/common'
 
 /** What the engine said the menu is for (`contextMenu`): `at` is a canvas point. */
 export type ContextTarget = {
@@ -99,7 +100,7 @@ export type MenuSources = {
   /** The table whose cell the menu is for. */
   table: { id: number; canMerge: boolean; canSplit: boolean } | null
   /** The slide's backgrounds (a color grid), for Background's submenu. */
-  backgrounds: (pick: (color: string) => void) => unknown
+  backgrounds: (pick: (color: PickedColor) => void) => unknown
   /** The document is read-only: the rows that edit are left out. */
   readOnly?: boolean
 }

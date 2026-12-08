@@ -95,7 +95,7 @@ fn patterned_text_keeps_foreground_background_and_transparent_exterior() {
     let rctx = Ctx::for_slide(&pres, &pres.slides[0]).unwrap();
     let layout = layout(
         &rctx,
-        Fill::Pattern(PatternFill { preset: "pct50".into(), fg: Color::from(Rgba::rgb(255, 0, 0)), bg: Color::from(Rgba::rgb(0, 0, 255)) }),
+        Fill::Pattern(PatternFill { preset: "percent50".into(), fg: Color::from(Rgba::rgb(255, 0, 0)), bg: Color::from(Rgba::rgb(0, 0, 255)) }),
     );
     let image = render(&rctx, &layout, 1.0);
     let pixels = image.pixels.as_chunks::<4>().0;
@@ -209,7 +209,7 @@ fn structured_text_transforms_keep_the_glyph_clip_picture_direction_and_pattern_
     let readable = Affine::translate((0.0, 20.0)) * Affine::scale_non_uniform(1.25, 0.75);
     let fills = [
         Fill::Picture(Box::new(picture)),
-        Fill::Pattern(PatternFill { preset: "pct50".into(), fg: Color::from(Rgba::rgb(255, 0, 0)), bg: Color::from(Rgba::rgb(0, 0, 255)) }),
+        Fill::Pattern(PatternFill { preset: "percent50".into(), fg: Color::from(Rgba::rgb(255, 0, 0)), bg: Color::from(Rgba::rgb(0, 0, 255)) }),
     ];
     for fill in fills {
         let picture_fill = matches!(fill, Fill::Picture(_));

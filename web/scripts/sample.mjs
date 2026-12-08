@@ -20,7 +20,7 @@ const shapes = [
 ]
 shapes.forEach(([preset, text, color], index) => {
   run('shape.insert', { preset, frame: { x: 60 + index * 220, y: 220, width: 190, height: 120 }, text })
-  run('shape.fill', { color })
+  run('shape.fill', { color: { rgb: color } })
 })
 run('slide.go', { index: 0 })
 await fs.writeFile(`${web}public/sample/Sample.kslide`, doc.save())

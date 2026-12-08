@@ -266,7 +266,7 @@ async fn background_holds_the_current_slides_background_but_not_its_name() {
                 slide.name = "Colleague's name".into();
             }
         });
-        f.run(&basis, json!({ "command": "slide.background", "params": { "color": "#336699" } }), related).await;
+        f.run(&basis, json!({ "command": "slide.background", "params": { "color": {"rgb": "#336699"} } }), related).await;
         if !related {
             let deck = f.deck();
             assert_eq!(deck.slides[0].name, "Colleague's name");
