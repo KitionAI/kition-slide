@@ -765,14 +765,15 @@ fn rtl_paragraphs_script_fonts_and_just_low_round_trip() {
     let body = sh.text.as_mut().expect("text");
     body.paragraphs = vec![Paragraph { runs: vec![Run::new("سنة 2024 (Retrait) فقط")], ..Default::default() }];
     body.paragraphs[0].props.rtl = Some(true);
-    body.paragraphs[0].props.align = Some(Align::JustifyLow);
+    body.paragraphs[0].props.align = Some(Align::Justify);
+    body.paragraphs[0].props.justify_by = Some(kition_slide_model::text::JustifyBy::Kashida);
     let name = sh.name.clone();
     let q = round(&p);
     assert_eq!(q.masters[0].theme.fonts.minor.scripts, p.masters[0].theme.fonts.minor.scripts);
     assert_eq!(q.masters[0].theme.fonts.minor.script("arab"), Some("Noto Naskh Arabic"));
     let para = &by_name(&q.slides[0], &name).text.as_ref().expect("text").paragraphs[0];
     assert_eq!(para.props.rtl, Some(true));
-    assert_eq!(para.props.align, Some(Align::JustifyLow));
+    assert_eq!((para.props.align, para.props.justify_by), (Some(Align::Justify), Some(kition_slide_model::text::JustifyBy::Kashida)));
     assert_eq!(para.runs[0].text, "سنة 2024 (Retrait) فقط");
 }
 
@@ -783,8 +784,11 @@ fn date_fields_keep_their_type_and_saved_text() {
     let mut p = SlideFile::default();
     let mut auto = shape(&mut p, "Auto date", 10.0, 10.0, 200.0, 40.0);
     let mut body = TextBody::plain("");
-    body.paragraphs[0].runs =
-        vec![Run { text: "March 3, 2025".into(), props: RunProps::default(), kind: RunKind::Field { field: "datetime4".into() } }];
+    body.paragraphs[0].runs = vec![Run {
+        text: "March 3, 2025".into(),
+        props: RunProps::default(),
+        kind: RunKind::Field { field: "datetime".into(), format: Some("MMMM d, yyyy".into()) },
+    }];
     auto.text = Some(body);
     let mut fixed = shape(&mut p, "Fixed date", 10.0, 60.0, 200.0, 40.0);
     fixed.text = Some(TextBody::plain("Launch day"));

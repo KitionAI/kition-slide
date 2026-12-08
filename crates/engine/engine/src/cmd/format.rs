@@ -5,8 +5,8 @@ use kition_office_core::stored::SPACING_FORMS;
 use kition_slide_model::edit as ed;
 use kition_slide_model::resolve;
 use kition_slide_model::text::{
-    Align, Autofit, Bullet, Caps, ParaProps, ParagraphExt, RunExt, RunProps, RunPropsExt, Spacing, Strikethrough, TextDirection, Underline,
-    VerticalAlign,
+    ALIGN_LAST_WORDS, ALIGN_WORDS, Align, AlignLast, Autofit, Bullet, Caps, JUSTIFY_BY_WORDS, JustifyBy, ParaProps, ParagraphExt, RunExt, RunProps,
+    RunPropsExt, Spacing, Strikethrough, TextDirection, Underline, VerticalAlign,
 };
 use kition_slide_model::{Effects, Fill, Line, Shape};
 use serde_json::{Value, json};
@@ -89,7 +89,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Align",
             ["Home", "Paragraph"],
             None,
-            "{align: left|center|right|justify|justifyLow|distributed}",
+            "{align: auto|left|center|right|justify, alignLast?: left|center|right|justify (a justified paragraph's last line), justifyBy?: space|character|kashida, ids?: [shape id]}",
             has_text_or_shapes,
             align
         ),
@@ -140,7 +140,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Paragraph…",
             ["Format"],
             None,
-            "{ids?: [shape id], align?, indentLeft?: pt, indentFirst?: pt (negative = hanging), spaceBefore?: pt, spaceAfter?: pt, lineSpacing?: number (lines) | {points: pt} | {atLeast: pt}, onSlide?: int (the slide the ids are on, from 1)}",
+            "{ids?: [shape id], align?: auto|left|center|right|justify, alignLast?: left|center|right|justify, justifyBy?: space|character|kashida, indentLeft?: pt, indentFirst?: pt (negative = hanging), spaceBefore?: pt, spaceAfter?: pt, lineSpacing?: number (lines) | {points: pt} | {atLeast: pt}, onSlide?: int (the slide the ids are on, from 1)}",
             has_text_or_shapes,
             paragraph
         ),
@@ -469,25 +469,38 @@ fn case(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn align_to(s: &mut Session, a: Align) -> Result<Value> {
-    format_para(s, &move |p| p.props.align = Some(a))
+    set_align(s, a, None, None)
 }
+
+/// Sets a paragraph's alignment and, for a justified one, its last line and its means: the three
+/// are set together, as they are inherited together.
+fn set_align(s: &mut Session, a: Align, last: Option<AlignLast>, by: Option<JustifyBy>) -> Result<Value> {
+    format_para(s, &move |p| {
+        p.props.align = Some(a);
+        p.props.align_last = last;
+        p.props.justify_by = by;
+    })
+}
+
 fn align(s: &mut Session, p: &Value) -> Result<Value> {
-    let a = align_word(word_param(p, "align", "format.align", ALIGNS)?.unwrap_or("left"));
-    align_to(s, a)
+    let (a, last, by) = align_params(p, "format.align")?;
+    set_align(s, a.unwrap_or(Align::Left), last, by)
 }
 
-/// The words a paragraph's alignment takes.
-const ALIGNS: &[&str] = &["left", "center", "right", "justify", "justifyLow", "distributed"];
-
-fn align_word(word: &str) -> Align {
-    match word {
-        "center" => Align::Center,
-        "right" => Align::Right,
-        "justify" => Align::Justify,
-        "justifyLow" => Align::JustifyLow,
-        "distributed" => Align::Distributed,
-        _ => Align::Left,
+/// A paragraph's `align`, `alignLast` and `justifyBy` parameters, as stored; another word is
+/// refused with the words each takes.
+fn align_params(p: &Value, cmd: &str) -> Result<(Option<Align>, Option<AlignLast>, Option<JustifyBy>)> {
+    fn word<T>(p: &Value, key: &str, cmd: &str, parse: fn(&str) -> Option<T>, words: &str) -> Result<Option<T>> {
+        match p.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(v) => v.as_str().and_then(parse).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` is {v}: {words}"))),
+        }
     }
+    Ok((
+        word(p, "align", cmd, Align::parse, ALIGN_WORDS)?,
+        word(p, "alignLast", cmd, AlignLast::parse, ALIGN_LAST_WORDS)?,
+        word(p, "justifyBy", cmd, JustifyBy::parse, JUSTIFY_BY_WORDS)?,
+    ))
 }
 
 /// Paragraph reading direction. Switching it mirrors left and right alignment, so text that sat
@@ -605,15 +618,25 @@ fn line_spacing_param(p: &Value, cmd: &str) -> Result<Option<Spacing>> {
 }
 
 fn paragraph(s: &mut Session, p: &Value) -> Result<Value> {
-    let a = word_param(p, "align", "format.paragraph", ALIGNS)?.map(align_word);
+    let (a, last, by) = align_params(p, "format.paragraph")?;
     let ml = f64_param(p, "indentLeft");
     let ind = f64_param(p, "indentFirst");
     let sb = f64_param(p, "spaceBefore");
     let sa = f64_param(p, "spaceAfter");
     let ls = line_spacing_param(p, "format.paragraph")?;
     format_para(s, &move |para| {
+        // `align` sets the three together; without it, `alignLast` and `justifyBy` set their own.
         if a.is_some() {
             para.props.align = a;
+            para.props.align_last = last;
+            para.props.justify_by = by;
+        } else {
+            if last.is_some() {
+                para.props.align_last = last;
+            }
+            if by.is_some() {
+                para.props.justify_by = by;
+            }
         }
         if ml.is_some() {
             para.props.margin_left = ml.map(|v| v.max(0.0));
@@ -796,6 +819,8 @@ fn state(s: &mut Session, _p: &Value) -> Result<Value> {
         "superscript": direct.baseline.map(|b| b > 0.0),
         "subscript": direct.baseline.map(|b| b < 0.0),
         "align": para.align,
+        "alignLast": para.align_last,
+        "justifyBy": para.justify_by,
         "lineSpacing": para.line_spacing,
         "painter": s.painter.is_some(),
         "effective": {
@@ -808,6 +833,8 @@ fn state(s: &mut Session, _p: &Value) -> Result<Value> {
             "superscript": r.baseline.unwrap_or(0.0) > 0.0,
             "subscript": r.baseline.unwrap_or(0.0) < 0.0,
             "align": pp.align,
+            "alignLast": pp.align_last,
+            "justifyBy": pp.justify_by,
             "bullets": matches!(pp.bullet, Some(Bullet::Char { .. })),
             "numbering": matches!(pp.bullet, Some(Bullet::AutoNum { .. })),
             "lineSpacing": pp.line_spacing,

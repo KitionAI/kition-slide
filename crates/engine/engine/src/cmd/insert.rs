@@ -79,7 +79,15 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         cmd!("artText.insert", "Art text", ["Insert", "Text"], None, "{text?, style?: 0..} → {id}", has_slide, art_text),
         cmd!("field.insertSlideNumber", "Slide Number", ["Insert", "Text"], None, "{}", has_slide, slide_number),
-        cmd!("field.insertDateTime", "Date & Time", ["Insert", "Text"], None, "{format?: datetime1..}", has_slide, date_time),
+        cmd!(
+            "field.insertDateTime",
+            "Date & Time",
+            ["Insert", "Text"],
+            None,
+            "{format?: a Unicode date pattern (\"MMMM d, yyyy\", \"M/d/yyyy h:mm a\"; left out, the language's short date)}",
+            has_slide,
+            date_time
+        ),
         cmd!("symbol.insert", "Symbol", ["Insert", "Symbols"], None, "{text: character(s)}", has_slide, symbol),
         cmd!(
             "link.insert",
@@ -656,9 +664,9 @@ fn art_text(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"id": id}))
 }
 
-fn field_run(s: &mut Session, field: &str, text: &str) -> Result<Value> {
+fn field_run(s: &mut Session, field: &str, format: Option<&str>, text: &str) -> Result<Value> {
     if s.doc()?.selection.text.is_some() {
-        return super::text::insert_field(s, field, text);
+        return super::text::insert_field(s, field, format, text);
     }
     // Not editing: turn on the footer field for the slide (Header & Footer).
     let key = if field == "slidenum" { "slideNumber" } else { "date" };
@@ -666,12 +674,25 @@ fn field_run(s: &mut Session, field: &str, text: &str) -> Result<Value> {
 }
 
 fn slide_number(s: &mut Session, _p: &Value) -> Result<Value> {
-    field_run(s, "slidenum", "‹#›")
+    field_run(s, "slidenum", None, "‹#›")
 }
 fn date_time(s: &mut Session, p: &Value) -> Result<Value> {
-    let f = str_param(p, "format").unwrap_or("datetime1").to_string();
+    // A Unicode date pattern; left out, the language's short date.
+    let format = str_param(p, "format").map(str::to_string);
+    if let Some(pattern) = &format {
+        let sample = kition_slide_text::datetime::DateTime::new(2026, 1, 2, 3, 4, 5);
+        if kition_slide_text::datetime::field_text("datetime", Some(pattern), Some("en-US"), sample).is_none() {
+            return Err(bad(
+                "field.insertDateTime",
+                format!(
+                    "`format` is `{pattern}`: a Unicode date pattern of y (year), M (month), d (day), E (weekday), H or h (hour), m (minute), s (second) and a (AM/PM), text in single quotes, for example \"MMMM d, yyyy\" or \"M/d/yyyy h:mm a\""
+                ),
+            ));
+        }
+    }
     // Saved with the date it shows now (the text kept where the date can't be computed).
-    field_run(s, &f, &super::design::date_field_text(&f))
+    let text = super::design::date_field_text(format.as_deref());
+    field_run(s, "datetime", format.as_deref(), &text)
 }
 
 fn symbol(s: &mut Session, p: &Value) -> Result<Value> {

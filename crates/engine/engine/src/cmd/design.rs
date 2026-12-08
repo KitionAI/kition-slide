@@ -472,7 +472,7 @@ fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
                                     runs: vec![Run {
                                         text: "‹#›".into(),
                                         props: Default::default(),
-                                        kind: RunKind::Field { field: "slidenum".into() },
+                                        kind: RunKind::Field { field: "slidenum".into(), format: None },
                                     }],
                                     ..Default::default()
                                 }],
@@ -480,7 +480,11 @@ fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
                             },
                             PhType::Date if hf.date_text.is_empty() => TextBody {
                                 paragraphs: vec![kition_slide_model::Paragraph {
-                                    runs: vec![Run { text: today(), props: Default::default(), kind: RunKind::Field { field: "datetime1".into() } }],
+                                    runs: vec![Run {
+                                        text: today(),
+                                        props: Default::default(),
+                                        kind: RunKind::Field { field: "datetime".into(), format: None },
+                                    }],
                                     ..Default::default()
                                 }],
                                 ..Default::default()
@@ -519,11 +523,11 @@ fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
 /// `fixed`, at an automatic date field (one it already has keeps its format).
 fn set_date(sh: &mut Shape, fixed: &str) {
     let runs = || sh.text.iter().flat_map(|t| &t.paragraphs).flat_map(|p| &p.runs);
-    let has_field = runs().any(|r| matches!(&r.kind, RunKind::Field { field } if kition_slide_text::datetime::is_date_field(field)));
+    let has_field = runs().any(|r| matches!(&r.kind, RunKind::Field { field, .. } if kition_slide_text::datetime::is_date_field(field)));
     let props = runs().next().map(|r| r.props.clone()).unwrap_or_default();
     let (text, kind) = match fixed {
         "" if has_field => return,
-        "" => (today(), RunKind::Field { field: "datetime1".into() }),
+        "" => (today(), RunKind::Field { field: "datetime".into(), format: None }),
         _ if !has_field && sh.text.as_ref().is_some_and(|t| t.text() == fixed) => return,
         _ => (fixed.to_string(), RunKind::Text),
     };
@@ -531,16 +535,17 @@ fn set_date(sh: &mut Shape, fixed: &str) {
     sh.text = Some(TextBody { paragraphs: vec![para], ..sh.text.clone().unwrap_or_default() });
 }
 
-/// Today's local date as a `datetime1` field shows it (M/D/YYYY): the saved text of a new date
-/// field. Empty where there is no clock (wasm).
+/// Today's local date as a date field without a format shows it (the short date, M/d/yyyy):
+/// the saved text of a new date field. Empty where there is no clock (wasm).
 pub fn today() -> String {
-    date_field_text("datetime1")
+    date_field_text(None)
 }
 
-/// What date field `kind` shows now (empty if unknown or there is no clock).
-pub fn date_field_text(kind: &str) -> String {
+/// What a date field with pattern `format` shows now (empty if the pattern is not one it can
+/// write, or there is no clock).
+pub fn date_field_text(format: Option<&str>) -> String {
     use kition_slide_text::datetime::{DateTime, field_text};
-    DateTime::now_local().and_then(|now| field_text(kind, None, now)).unwrap_or_default()
+    DateTime::now_local().and_then(|now| field_text("datetime", format, None, now)).unwrap_or_default()
 }
 
 /// Days since 1970-01-01 → (year, month, day) (Howard Hinnant's algorithm).

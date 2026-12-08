@@ -356,8 +356,8 @@ mod tests {
                 Run::with("B", bold.clone()),
                 Run { text: String::new(), kind: RunKind::Break, props: bold.clone() },
                 Run::with("", bold.clone()),
-                Run { text: "3".into(), kind: RunKind::Field { field: "slidenum".into() }, props: RunProps::default() },
-                Run { text: "4".into(), kind: RunKind::Field { field: "slidenum".into() }, props: RunProps::default() },
+                Run { text: "3".into(), kind: RunKind::Field { field: "slidenum".into(), format: None }, props: RunProps::default() },
+                Run { text: "4".into(), kind: RunKind::Field { field: "slidenum".into(), format: None }, props: RunProps::default() },
                 Run::new("x\u{b}y"),
             ],
             ..Default::default()

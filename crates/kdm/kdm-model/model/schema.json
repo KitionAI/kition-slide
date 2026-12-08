@@ -81,7 +81,7 @@
             "header": { "kind": "boolean", "description": "Notes and handouts show the header." },
             "footerText": { "kind": "string" },
             "dateText": { "kind": "string", "description": "A fixed date; empty: the date is updated." },
-            "dateFormat": { "kind": "string", "description": "The format of an updated date, `datetime1` to `datetime13`." },
+            "dateFormat": { "kind": "string", "description": "The Unicode date pattern of an updated date (`MMMM d, yyyy`); empty: the short date." },
             "hideOnTitle": { "kind": "boolean", "description": "Not shown on title slides." }
           }
         },

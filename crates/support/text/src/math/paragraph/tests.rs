@@ -154,7 +154,7 @@ fn only_truly_empty_text_runs_are_ignored_for_standalone_detection() {
         Run::new(" "),
         Run::new("text"),
         Run { text: String::new(), props: Default::default(), kind: RunKind::Break },
-        Run { text: String::new(), props: Default::default(), kind: RunKind::Field { field: "unknown".into() } },
+        Run { text: String::new(), props: Default::default(), kind: RunKind::Field { field: "unknown".into(), format: None } },
         aligned_run("center"),
     ] {
         let left = laid(vec![aligned_run("left"), neighbor.clone()], Align::Left, TextDirection::Horizontal, Bullet::None);

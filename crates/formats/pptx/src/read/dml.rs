@@ -7,8 +7,8 @@ use kition_slide_model::style::{
     PictureFill, PictureMode, Reflection, Shadow,
 };
 use kition_slide_model::text::{
-    Action, Align, Autofit, Bullet, Caps, Hyperlink, LevelStyle, ListStyle, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing, Strikethrough,
-    TabAlign, TabStop, TextBody, TextDirection, Underline, VerticalAlign, Warp,
+    Action, Align, AlignLast, Autofit, Bullet, Caps, Hyperlink, JustifyBy, LevelStyle, ListStyle, ParaProps, Paragraph, Run, RunKind, RunProps,
+    Spacing, Strikethrough, TabAlign, TabStop, TextBody, TextDirection, Underline, VerticalAlign, Warp,
 };
 
 use super::{Imp, Part};
@@ -125,7 +125,7 @@ pub fn gradient(f: &El) -> Gradient {
     } else if let Some(p) = f.child("path") {
         let r = p.child("fillToRect");
         let g = |n: &str| r.and_then(|r| pct(r, n)).unwrap_or(0.0);
-        let path = p.attr("path").and_then(GradientPath::parse).unwrap_or(GradientPath::Circle);
+        let path = p.attr("path").and_then(GradientPath::from_ooxml).unwrap_or(GradientPath::Circle);
         Gradient { focus: [g("l"), g("t"), g("r"), g("b")], ..Gradient::along(stops, path) }
     } else {
         Gradient::linear(stops, 90.0)
@@ -385,17 +385,10 @@ pub(crate) fn direction(s: &str) -> Option<TextDirection> {
     })
 }
 
-/// `pPr/@algn`.
-fn align(s: &str) -> Option<Align> {
-    Some(match s {
-        "l" => Align::Left,
-        "ctr" => Align::Center,
-        "r" => Align::Right,
-        "just" | "thaiDist" => Align::Justify,
-        "justLow" => Align::JustifyLow,
-        "dist" => Align::Distributed,
-        _ => return None,
-    })
+/// `pPr/@algn`: the paragraph's `align`, `alignLast` and `justifyBy` (`thaiDist` reads as
+/// justified).
+fn align(s: &str) -> Option<(Align, Option<AlignLast>, Option<JustifyBy>)> {
+    kition_office_core::drawingml::paragraph_align_from_ooxml(s).or_else(|| (s == "thaiDist").then_some((Align::Justify, None, None)))
 }
 
 /// `tab/@algn`.
@@ -473,8 +466,11 @@ fn spacing(e: &El) -> Option<Spacing> {
 
 /// `a:pPr` / `a:lvlNpPr` → (level, paragraph props, default run props).
 pub fn ppr(imp: &mut Imp, part: &Part, p: &El) -> (Option<u8>, ParaProps, Option<RunProps>) {
+    let (align, align_last, justify_by) = p.attr("algn").and_then(align).map_or((None, None, None), |(a, l, j)| (Some(a), l, j));
     let mut pp = ParaProps {
-        align: p.attr("algn").and_then(align),
+        align,
+        align_last,
+        justify_by,
         margin_left: pt(p, "marL"),
         margin_right: pt(p, "marR"),
         indent: pt(p, "indent"),
@@ -709,7 +705,8 @@ pub fn paragraph(imp: &mut Imp, part: &Part, p: &El) -> Paragraph {
             "fld" => {
                 let props = e.child("rPr").map(|r| rpr(imp, part, r)).unwrap_or_default();
                 let text = e.child("t").map(|t| t.text()).unwrap_or_default();
-                para.runs.push(Run { text, props, kind: RunKind::Field { field: e.attr("type").unwrap_or("").to_string() } });
+                let (field, format) = kition_office_core::drawingml::field_from_ooxml(e.attr("type").unwrap_or(""), props.lang.as_deref());
+                para.runs.push(Run { text, props, kind: RunKind::Field { field, format } });
             }
             "m" => {
                 // Office Math (a14:m) — keep the OMML and its plain text.

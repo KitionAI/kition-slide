@@ -2,7 +2,7 @@
 //! names and alt text.
 
 use kition_slide_color::{Rgba, SchemeSlot};
-use kition_slide_model::style::{Glow, Gradient, GradientPath, GradientStop, LineEnd, Reflection, Shadow};
+use kition_slide_model::style::{GRADIENT_PATH_WORDS, Glow, Gradient, GradientPath, GradientStop, LineEnd, Reflection, Shadow};
 use kition_slide_model::{Color, Effects, Fill, Geom, Line, ShapeStyle};
 use serde_json::{Value, json};
 
@@ -77,7 +77,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shape Fill",
             ["Shape Format", "Shape Styles"],
             None,
-            "{color? | none?: true | gradient?: {stops: [{pos: 0..1, color}], angle?: deg, path?: circle|rect|shape, focus?, rotateWithShape?} | picture?: base64 | pattern?: {preset, fg, bg} | group?: true (the group's fill) | background?: true (the slide's background) | opacity?: 0..1 (1 = opaque) | reset?: true, ids?} (the fill slide.inspect reads is written back as it reads)",
+            "{color? | none?: true | gradient?: {stops: [{pos: 0..1, color}], angle?: deg, path?: circle|rectangle|shape, focus?, rotateWithShape?} | picture?: base64 | pattern?: {preset, fg, bg} | group?: true (the group's fill) | background?: true (the slide's background) | opacity?: 0..1 (1 = opaque) | reset?: true, ids?} (the fill slide.inspect reads is written back as it reads)",
             has_selection,
             fill
         ),
@@ -402,11 +402,11 @@ const GRADIENT_KEYS: [&str; 7] = ["stops", "angle", "path", "focus", "scaled", "
 
 /// A gradient as it is stored and read (`slide.inspect`'s `fill.gradient`, `drawing.describe`):
 /// `{stops: [{pos: 0–1, color}, …], angle?: deg (linear; default 0, left to right), path?:
-/// circle|rect|shape (a path gradient instead of a linear one), focus?: [left, top, right, bottom]
+/// circle|rectangle|shape (a path gradient instead of a linear one), focus?: [left, top, right, bottom]
 /// fractions (where a path gradient's first stop sits; default the centre), scaled?, tileRect?,
 /// rotateWithShape? (default true)}`.
 pub(crate) fn gradient_param(v: &Value, cmd: &str) -> Result<Gradient> {
-    let shape = "`gradient` is {stops: [{pos: 0..1, color}, …], angle?: degrees, path?: circle|rect|shape, focus?: [l, t, r, b], scaled?, tileRect?, rotateWithShape?}";
+    let shape = "`gradient` is {stops: [{pos: 0..1, color}, …], angle?: degrees, path?: circle|rectangle|shape, focus?: [l, t, r, b], scaled?, tileRect?, rotateWithShape?}";
     let o = v.as_object().ok_or_else(|| bad(cmd, format!("{shape}; got {v}")))?;
     if let Some(key) = o.keys().find(|k| !GRADIENT_KEYS.contains(&k.as_str())) {
         let hint =
@@ -469,7 +469,7 @@ pub(crate) fn gradient_param(v: &Value, cmd: &str) -> Result<Gradient> {
         Some(p) => Some(
             p.as_str()
                 .and_then(GradientPath::parse)
-                .ok_or_else(|| bad(cmd, format!("`gradient.path` is {p}: one of circle, rect, shape (leave it out for a linear gradient)")))?,
+                .ok_or_else(|| bad(cmd, format!("`gradient.path` is {p}: {GRADIENT_PATH_WORDS} (leave it out for a linear gradient)")))?,
         ),
     };
     let focus = insets("focus")?.unwrap_or(kition_slide_model::style::CENTRE);

@@ -268,7 +268,7 @@ fn region_checks(ctx: &Ctx, shape: &Shape, x: kition_slide_geom::Xfrm, number: u
         report("slide.card-centered-body", "Left-align the multi-line card copy.");
     }
     let copy = body.text();
-    let field = body.paragraphs.iter().flat_map(|p| &p.runs).any(|r| matches!(&r.kind,RunKind::Field{field} if field=="slidenum"));
+    let field = body.paragraphs.iter().flat_map(|p| &p.runs).any(|r| matches!(&r.kind,RunKind::Field{field, ..} if field=="slidenum"));
     let numeric = copy.rsplit(['/', '·', '|']).next().is_some_and(|last| last.trim().parse::<u32>().is_ok());
     if footer && (field || numeric || shape.ph_type() == Some(kition_slide_model::PhType::SlideNum)) && x.x + last.extent.1 < size.width * 0.88 {
         report("slide.footer-position", "Align the number to the right content margin.");

@@ -421,8 +421,9 @@ pub(crate) fn paste_body(s: &mut Session, src: &TextBody) -> Result<Value> {
     Ok(json!({"caret": [pos.0, pos.1]}))
 }
 
-pub(crate) fn insert_field(s: &mut Session, field: &str, text: &str) -> Result<Value> {
+pub(crate) fn insert_field(s: &mut Session, field: &str, format: Option<&str>, text: &str) -> Result<Value> {
     let field = field.to_string();
+    let format = format.map(str::to_string);
     let text = if text.is_empty() { "#".to_string() } else { text.to_string() };
     edit_text(s, move |body, t| {
         let (a, b) = t.ordered();
@@ -430,7 +431,7 @@ pub(crate) fn insert_field(s: &mut Session, field: &str, text: &str) -> Result<V
         let props = ed::props_at(body, at);
         let src = TextBody {
             paragraphs: vec![kition_slide_model::text::Paragraph {
-                runs: vec![Run { text: text.clone(), props, kind: RunKind::Field { field: field.clone() } }],
+                runs: vec![Run { text: text.clone(), props, kind: RunKind::Field { field: field.clone(), format: format.clone() } }],
                 ..Default::default()
             }],
             ..Default::default()

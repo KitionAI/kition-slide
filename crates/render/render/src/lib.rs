@@ -215,17 +215,17 @@ impl SlideFields {
 
 impl Fields for SlideFields {
     fn field(&self, kind: &str) -> Option<String> {
-        self.field_in(kind, None)
+        self.field_in(kind, None, None)
     }
 
-    fn field_in(&self, kind: &str, lang: Option<&str>) -> Option<String> {
+    fn field_in(&self, kind: &str, format: Option<&str>, lang: Option<&str>) -> Option<String> {
         if kind == "slidenum" {
             return Some(self.num.to_string());
         }
         if datetime::is_date_field(kind) {
-            // An automatic date: today's, in the format of its type. (A fixed date is plain text
-            // in the slide's placeholder, not a field.)
-            return self.date.clone().or_else(|| datetime::field_text(kind, lang, self.now?));
+            // An automatic date: today's, in its pattern. (A fixed date is plain text in the
+            // slide's placeholder, not a field.)
+            return self.date.clone().or_else(|| datetime::field_text(kind, format, lang, self.now?));
         }
         if kind == "footer" {
             return Some(self.footer.clone());

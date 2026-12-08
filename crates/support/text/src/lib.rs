@@ -11,7 +11,7 @@
 //! 4. per line, rules L1/L2 reorder the characters visually (L4 mirroring is done by the shaper).
 //!
 //! It then places bullets and numbers from the paragraph's start edge (the right edge for RTL
-//! paragraphs), applies indents, spacing and alignment (kashida for `justLow`), anchors the block
+//! paragraphs), applies indents, spacing and alignment (a justified line spread by spaces, characters or kashida), anchors the block
 //! in the shape's text box, and shrinks text on overflow when the body asks for it. The result is
 //! positioned glyph runs in shape-local coordinates plus per-line caret geometry for editing:
 //! bidirectional carets with affinity, logical and visual movement, and selection as the union of
@@ -36,7 +36,8 @@ use kition_slide_fonts::{FontDb, FontFace, FontSlot, ScriptTag, ShapeParams};
 use kition_slide_geom::{Affine, Point, Rect};
 use kition_slide_model::resolve::{self, Ctx};
 use kition_slide_model::text::{
-    Align, Autofit, Bullet, Caps, ParaProps, RunKind, RunProps, RunPropsExt, Spacing, Strikethrough, TextBody, TextDirection, VerticalAlign,
+    Align, AlignLast, Autofit, Bullet, Caps, JustifyBy, ParaProps, RunKind, RunProps, RunPropsExt, Spacing, Strikethrough, TextBody, TextDirection,
+    VerticalAlign,
 };
 use kition_slide_model::{Fill, Shape};
 use unicode_segmentation::UnicodeSegmentation;
@@ -116,8 +117,11 @@ pub struct LineInfo {
     pub edges: Vec<(f64, f64)>,
     /// Shaping-cluster head for each character edge, including ligature caret subdivisions.
     pub cluster_heads: Vec<usize>,
-    /// Resolved paragraph alignment for geometry consumers such as path-following text.
+    /// The line's alignment as laid out, for geometry consumers such as path-following text:
+    /// [`line_alignment`] (`justify` only for a line spread to both margins).
     pub alignment: Option<Align>,
+    /// How a spread line is spread (`None` where the paragraph leaves it out: by spaces).
+    pub justify_by: Option<JustifyBy>,
     /// Whether a caret may stand before each character start..end (grapheme boundaries).
     pub boundary: Vec<bool>,
     /// Visual extent (left, right) of the line's text.
@@ -150,13 +154,31 @@ pub struct TextLayout {
     pub boundaries: Vec<Vec<bool>>,
 }
 
-/// Values for fields (`slidenum`, `datetime…`, `footer`). `None` keeps the field's saved text.
+/// How one line of a paragraph aligned `align` is placed: `auto` follows the paragraph's
+/// direction (`rtl`: right), and a justified paragraph's last line follows `align_last` (left out:
+/// the direction's start edge). `Justify` is returned only for a line spread to both margins.
+pub fn line_alignment(align: Align, align_last: Option<AlignLast>, rtl: bool, last_line: bool) -> Align {
+    let start = if rtl { Align::Right } else { Align::Left };
+    match align {
+        Align::Auto => start,
+        Align::Justify if last_line => match align_last {
+            None => start,
+            Some(AlignLast::Left) => Align::Left,
+            Some(AlignLast::Center) => Align::Center,
+            Some(AlignLast::Right) => Align::Right,
+            Some(AlignLast::Justify) => Align::Justify,
+        },
+        other => other,
+    }
+}
+
+/// Values for fields (`slidenum`, `datetime`, `footer`). `None` keeps the field's saved text.
 pub trait Fields {
     fn field(&self, kind: &str) -> Option<String>;
-    /// The value of field `kind` in a run of language `lang` (BCP 47, e.g. `en-US`): dates are
-    /// written the language's way.
-    fn field_in(&self, kind: &str, lang: Option<&str>) -> Option<String> {
-        let _ = lang;
+    /// The value of field `kind` with date pattern `format` (a `datetime` field's) in a run of
+    /// language `lang` (BCP 47, e.g. `en-US`): dates are written the language's way.
+    fn field_in(&self, kind: &str, format: Option<&str>, lang: Option<&str>) -> Option<String> {
+        let _ = (format, lang);
         self.field(kind)
     }
 }
@@ -544,7 +566,9 @@ fn shape_para(ctx: &Ctx, shape: &Shape, body: &TextBody, pi: usize, scale: f64, 
         let mut t: String = match &run.kind {
             RunKind::Text => run.text.clone(),
             RunKind::Break => "\u{b}".into(),
-            RunKind::Field { field } => opts.fields.field_in(field, rp.lang.as_deref()).unwrap_or_else(|| run.text.clone()),
+            RunKind::Field { field, format } => {
+                opts.fields.field_in(field, format.as_deref(), rp.lang.as_deref()).unwrap_or_else(|| run.text.clone())
+            }
             RunKind::Math(_) => run.text.clone(),
         };
         if !vertical
@@ -1293,14 +1317,19 @@ fn layout_scaled(
             // equation does not fit. Centering negative slack would pull a wide
             // formula left of its authored start instead of preserving placement.
             let math_alignment = p.math_alignment.filter(|_| width.is_finite() && avail.is_finite() && width <= avail);
-            let align = math_alignment.or(props.align).unwrap_or(Align::Left);
             let last_line = li + 1 == raw.len();
+            let align = match math_alignment {
+                Some(math) => math,
+                None => line_alignment(props.align.unwrap_or(Align::Left), props.align_last, p.rtl, last_line),
+            };
+            let justify_by = props.justify_by.filter(|_| align == Align::Justify);
+            let by = justify_by.unwrap_or_default();
             let slack = (avail - width).max(0.0);
-            // Justification: kashida (justLow, Arabic), spaces, or every character.
-            let stretch = !last_line && wrap && slack > 0.0;
+            // Justification: kashida (Arabic), spaces, or every character.
+            let stretch = align == Align::Justify && wrap && slack > 0.0;
             let mut kashida = vec![0.0; n];
             let mut filled = false;
-            if stretch && align == Align::JustifyLow {
+            if stretch && by == JustifyBy::Kashida {
                 let ops = kashida_opportunities(p, rl.start, rl.end);
                 if !ops.is_empty() {
                     let each = slack / ops.len() as f64;
@@ -1313,7 +1342,7 @@ fn layout_scaled(
                     filled = true;
                 }
             }
-            if stretch && !filled && matches!(align, Align::Justify | Align::JustifyLow) {
+            if stretch && !filled && by != JustifyBy::Character {
                 let spaces = line_cells.iter().filter(|c| c.ch == ' ').count();
                 if spaces > 0 {
                     for (a, c) in adv.iter_mut().zip(line_cells) {
@@ -1324,7 +1353,7 @@ fn layout_scaled(
                     filled = true;
                 }
             }
-            if align == Align::Distributed && n > 1 {
+            if align == Align::Justify && by == JustifyBy::Character && n > 1 {
                 for a in adv.iter_mut().take(n - 1) {
                     *a += slack / (n - 1) as f64;
                 }
@@ -1351,10 +1380,11 @@ fn layout_scaled(
                     Align::Left => box_l,
                     Align::Right => box_r - text_w,
                     Align::Center => box_l + (box_r - box_l - text_w) / 2.0,
-                    Align::Distributed if n <= 1 => box_l + slack / 2.0,
-                    // Justified lines that aren't stretched (the last one) sit at the start edge.
-                    Align::Justify | Align::JustifyLow | Align::Distributed if p.rtl => box_r - text_w,
-                    Align::Justify | Align::JustifyLow | Align::Distributed => box_l,
+                    // One character spread by character sits in the middle.
+                    Align::Justify if by == JustifyBy::Character && n <= 1 => box_l + slack / 2.0,
+                    // Justified lines that aren't stretched sit at the start edge.
+                    Align::Auto | Align::Justify if p.rtl => box_r - text_w,
+                    Align::Auto | Align::Justify => box_l,
                 }
             };
             // Distance from the box's start edge to the text (bullets move with centred or
@@ -1417,6 +1447,7 @@ fn layout_scaled(
                     edges,
                     cluster_heads: line_cells.iter().map(|cell| cell.head).collect(),
                     alignment: Some(align),
+                    justify_by,
                     boundary,
                     extent: (text_left, text_left + text_w),
                     start_offset: x0,

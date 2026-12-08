@@ -302,7 +302,9 @@ pub fn describe(id: &str) -> &'static str {
         "format.textShadow" => "Turns a text shadow on or off for the selected text or shapes in `ids`.",
         "format.textOutline" => "Sets a text outline color and width (or none) for the selected text or shapes in `ids`.",
         "format.transform" => "Applies an art text warp (arch, circle, wave, inflate, …) to shapes in `ids` or the selection.",
-        "format.align" => "Sets paragraph alignment (left, center, right, justify, distributed) of the selected paragraphs or the shapes in `ids`.",
+        "format.align" => {
+            "Sets paragraph alignment (auto, left, center, right, justify; a justified paragraph's last line by `alignLast` and its spread by `justifyBy`) of the selected paragraphs or the shapes in `ids`."
+        }
         "format.rtl" => "Sets right-to-left (or left-to-right) paragraph direction for the selected paragraphs or shapes in `ids`.",
         "format.alignLeft" => "Aligns the selected paragraphs, or shapes in `ids`, left.",
         "format.alignCenter" => "Centers the selected paragraphs, or shapes in `ids`.",
@@ -615,7 +617,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
             r#"{"type":"string","description":"a chart type; an unknown one is refused","enum":["column","stackedColumn","percentColumn","bar","stackedBar","percentBar","line","lineMarkers","stackedLine","area","stackedArea","pie","doughnut","scatter","bubble","radar","filledRadar","waterfall","funnel","histogram","pareto","treemap","sunburst","boxWhisker","stock","surface","combo"]}"#
         }
         ("artText.insert", "style") => r#"{"type":"integer","description":"the art text gallery style, from 0"}"#,
-        ("field.insertDateTime", "format") => r#"{"type":"string","description":"datetime1 to datetime13, the .pptx date field types"}"#,
+        ("field.insertDateTime", "format") => {
+            r#"{"type":"string","description":"a Unicode date pattern of y, M, d, E, H, h, m, s and a, text in single quotes (\"MMMM d, yyyy\", \"M/d/yyyy h:mm a\"); left out, the language's short date"}"#
+        }
         ("symbol.insert", "text") => r#"{"type":"string","description":"the character(s) to insert"}"#,
         ("link.insert", "text") => r#"{"type":"string","description":"the link text, used when nothing is selected"}"#,
         ("link.insert", "tooltip") => r#"{"type":"string","description":"the tooltip shown on hover"}"#,
@@ -704,7 +708,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
             r#"{"oneOf":[{"type":"number","description":"lines: 1 single, 1.5, 2, …"},{"type":"object","additionalProperties":false,"properties":{"points":{"type":"number","unit":"pt","required":true}}},{"type":"object","additionalProperties":false,"properties":{"atLeast":{"type":"number","unit":"pt","required":true}}}],"description":"line spacing: a number of lines, {points} exactly or {atLeast} at least, as format.state reads it"}"#
         }
         ("format.paragraph", "align") => {
-            r#"{"type":"string","description":"left, center, right, justify, justifyLow or distributed","enum":["left","center","right","justify","justifyLow","distributed"]}"#
+            r#"{"type":"string","description":"auto (as the paragraph's direction), left, center, right or justify","enum":["auto","left","center","right","justify"]}"#
         }
         ("slide.size", "preset") => {
             r#"{"type":"string","description":"a slide size preset","enum":["widescreen","standard","onScreenShow","letter","ledger","a3","a4","b4","b5","slides35mm","overhead","banner","square","portrait"]}"#

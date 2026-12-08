@@ -686,12 +686,9 @@ fn text_of(t: &TextBody) -> dm::TextBody {
             .paragraphs
             .iter()
             .map(|p| dm::Paragraph {
-                align: p.props.align.map(|a| match a {
-                    Align::Center => dm::Align::Center,
-                    Align::Right => dm::Align::Right,
-                    Align::Justify | Align::JustifyLow | Align::Distributed => dm::Align::Justify,
-                    Align::Left => dm::Align::Left,
-                }),
+                align: p.props.align,
+                align_last: p.props.align_last,
+                justify_by: p.props.justify_by,
                 runs: p
                     .runs
                     .iter()
@@ -754,13 +751,11 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
             let base = template(i);
             let first = base.runs.first().map(|r| r.props.clone()).unwrap_or_else(|| base.end_props.clone());
             let mut para = Paragraph { level: base.level, props: base.props.clone(), runs: Vec::new(), end_props: base.end_props.clone() };
-            if let Some(a) = p.align {
-                para.props.align = Some(match a {
-                    dm::Align::Left => Align::Left,
-                    dm::Align::Center => Align::Center,
-                    dm::Align::Right => Align::Right,
-                    dm::Align::Justify => Align::Justify,
-                });
+            // The three are written together, as they are inherited together.
+            if p.align.is_some() {
+                para.props.align = p.align;
+                para.props.align_last = p.align_last;
+                para.props.justify_by = p.justify_by;
             }
             for r in &p.runs {
                 let mut props: RunProps = first.clone();

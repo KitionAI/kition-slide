@@ -326,7 +326,7 @@ fn a_text_body_stores_the_shared_frame_paragraph_and_run_marks() {
                 },
             ),
             Run::with("up 12%", RunProps { italic: Some(true), underline: Some(Underline::Double), ..Default::default() }),
-            Run { text: "3".into(), kind: RunKind::Field { field: "slidenum".into() }, props: RunProps::default() },
+            Run { text: "3".into(), kind: RunKind::Field { field: "slidenum".into(), format: None }, props: RunProps::default() },
             Run { text: String::new(), kind: RunKind::Break, props: lang() },
             Run::with("Q3", RunProps { link: Some(Hyperlink { tooltip: "Kition".into(), ..Hyperlink::url("https://kition.ai") }), ..lang() }),
         ],
@@ -562,7 +562,7 @@ fn every_stored_value() -> SlideFile {
     p.show.custom_show = Some("Short".into());
     p.header_footer.footer = true;
     p.header_footer.footer_text = "Footer".into();
-    p.header_footer.date_format = "datetime1".into();
+    p.header_footer.date_format = "MMMM d, yyyy".into();
     p.tags = tags("DECK");
     p.font_faces = vec![FontFace {
         slot: "latin".into(),
@@ -613,7 +613,7 @@ fn every_stored_value() -> SlideFile {
         Run::with("Same ", plain.clone()),
         // A run with the same properties as the one before: kept apart by a `seg` mark.
         Run::with("marks", plain.clone()),
-        Run { text: "7".into(), kind: RunKind::Field { field: "slidenum".into() }, props: RunProps::default() },
+        Run { text: "7".into(), kind: RunKind::Field { field: "slidenum".into(), format: None }, props: RunProps::default() },
         Run { text: String::new(), kind: RunKind::Break, props: RunProps::default() },
         Run::with("", RunProps::default()),
         Run::with(

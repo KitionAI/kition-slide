@@ -134,6 +134,15 @@ fn numbered_list_counts() {
 const MIXED: &str = "سنة 2024 (Retrait) فقط";
 
 /// A one-paragraph body with no bullet, `rtl` and `align` set.
+/// `setup` justified: `align` `justify`, its last line `align_last`, spread by `justify_by`.
+fn justified((p, mut sh): (SlideFile, Shape), align_last: Option<AlignLast>, justify_by: Option<JustifyBy>) -> (SlideFile, Shape) {
+    let pp = &mut sh.text.as_mut().unwrap().paragraphs[0].props;
+    pp.align = Some(Align::Justify);
+    pp.align_last = align_last;
+    pp.justify_by = justify_by;
+    (p, sh)
+}
+
 fn bidi_setup(runs: Vec<Run>, w: f64, rtl: bool, align: Align) -> (SlideFile, Shape) {
     let (p, mut sh) = setup("x", w, 300.0);
     let t = sh.text.as_mut().unwrap();
@@ -340,7 +349,7 @@ fn just_low_stretches_arabic_with_kashida() {
             .sum::<usize>()
     };
     let text = "بسم الله الرحمن الرحيم نستعين به ونستغفره ونتوب إليه";
-    let (p, sh) = bidi_setup(vec![Run::new(text)], 220.0, true, Align::JustifyLow);
+    let (p, sh) = justified(bidi_setup(vec![Run::new(text)], 220.0, true, Align::Justify), None, Some(JustifyBy::Kashida));
     let l = lay(&p, &sh, 220.0, 600.0);
     assert!(l.lines.len() >= 2);
     let first = &l.lines[0];
@@ -384,8 +393,17 @@ fn wrapped_rtl_lines_break_in_logical_order() {
 fn hostile_bidi_input_never_panics() {
     let nasty = format!("{}\t\u{b}\u{202E}abc\u{2069}{}(]))[ ١٢٣ \u{0640}\u{064E}\u{064E}\u{200D}", "\u{202B}".repeat(200), "\u{2067}".repeat(130));
     for rtl in [true, false] {
-        for align in [Align::Left, Align::Right, Align::Center, Align::Justify, Align::JustifyLow, Align::Distributed] {
+        for (align, align_last, justify_by) in [
+            (Align::Auto, None, None),
+            (Align::Left, None, None),
+            (Align::Right, None, None),
+            (Align::Center, None, None),
+            (Align::Justify, None, None),
+            (Align::Justify, None, Some(JustifyBy::Kashida)),
+            (Align::Justify, Some(AlignLast::Justify), Some(JustifyBy::Character)),
+        ] {
             let (p, sh) = bidi_setup(vec![Run::new(&nasty), Run::new(MIXED)], 60.0, rtl, align);
+            let (p, sh) = if align == Align::Justify { justified((p, sh), align_last, justify_by) } else { (p, sh) };
             let l = lay(&p, &sh, 60.0, 60.0);
             for line in &l.lines {
                 assert_eq!(line.caret_x.len(), line.end - line.start + 1);

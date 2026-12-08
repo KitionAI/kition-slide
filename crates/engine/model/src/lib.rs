@@ -1209,7 +1209,7 @@ pub struct HeaderFooter {
     pub footer_text: String,
     /// Fixed date text; empty = automatic date.
     pub date_text: String,
-    /// `datetime1`…`datetime13` format for automatic dates.
+    /// The Unicode date pattern of automatic dates (`MMMM d, yyyy`); empty: the short date.
     pub date_format: String,
     pub hide_on_title: bool,
 }

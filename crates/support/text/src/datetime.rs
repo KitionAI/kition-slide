@@ -1,12 +1,9 @@
-//! Date and time fields (`a:fld type="datetime…"`): the text each field type shows for a moment,
-//! and the local clock.
+//! Date and time fields: the text a date field (`field: "datetime"`) shows for a moment, from its
+//! `format`, a Unicode date pattern (`"MMMM d, yyyy"`), and the local clock.
 //!
-//! The field types and their formats follow ECMA-376 Part 1, §21.1.2.2.4 (`fld`): `datetime1`
-//! to `datetime13`, written as the English (United States) Date and Time list gives them.
-//! `datetime` and `datetimeFigureOut` show the language's short date. Numeric dates follow the
-//! run's language; formats with month or day names, or AM/PM, are only computed for English and
-//! Chinese, so other languages keep the text the file was
-//! saved with.
+//! A date field without a format shows the run's language's short date. Numeric parts are written
+//! the same in every language; a pattern with month or day names or AM/PM is only computed for
+//! English and Chinese, so in another language the field keeps the text it was saved with.
 
 /// A local date and time: what the clock read, or a fixed moment (tests, deterministic output).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,93 +76,109 @@ impl DateTime {
 const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-/// Is field `kind` a date/time field?
-pub fn is_date_field(kind: &str) -> bool {
-    kind.starts_with("datetime")
-}
-
-/// The text date/time field `kind` shows at `now` in a run of language `lang` (BCP 47, e.g.
-/// `en-US`). `None` when `kind` isn't a date/time type this knows, `now` isn't a real date, or
-/// the format needs names in a language other than English: the field keeps its saved text.
-pub fn field_text(kind: &str, lang: Option<&str>, now: DateTime) -> Option<String> {
-    if !now.is_valid() {
-        return None;
-    }
-    let lang = lang.map(str::trim).filter(|l| !l.is_empty()).unwrap_or("en-US").to_ascii_lowercase();
-    let english = lang == "en" || lang.starts_with("en-");
-    let month = MONTHS.get(now.month.checked_sub(1)? as usize)?;
-    let mon = month.get(..3)?;
-    let day = DAYS.get(now.weekday())?;
-    let (d, y) = (now.day, now.year);
-    let yy = y.rem_euclid(100);
-    let h12 = match now.hour % 12 {
-        0 => 12,
-        h => h,
-    };
-    let ampm = if now.hour < 12 { "AM" } else { "PM" };
-    let (mi, s) = (now.minute, now.second);
-    let short = short_date(&lang, now);
-    if lang == "zh" || lang.starts_with("zh-") {
-        return chinese(kind, now);
-    }
-    let named = |text: String| english.then_some(text);
-    match kind {
-        "datetime" | "datetimeFigureOut" | "datetime1" => Some(short),
-        "datetime2" => named(format!("{day}, {month} {d}, {y}")),
-        "datetime3" => named(format!("{d} {month} {y}")),
-        "datetime4" => named(format!("{month} {d}, {y}")),
-        "datetime5" => named(format!("{d}-{mon}-{yy:02}")),
-        "datetime6" => named(format!("{month} {yy:02}")),
-        "datetime7" => named(format!("{mon}-{yy:02}")),
-        "datetime8" => named(format!("{short} {h12}:{mi:02} {ampm}")),
-        "datetime9" => named(format!("{short} {h12}:{mi:02}:{s:02} {ampm}")),
-        "datetime10" => Some(format!("{}:{mi:02}", now.hour)),
-        "datetime11" => Some(format!("{}:{mi:02}:{s:02}", now.hour)),
-        "datetime12" => named(format!("{h12}:{mi:02} {ampm}")),
-        "datetime13" => named(format!("{h12}:{mi:02}:{s:02} {ampm}")),
-        _ => None,
-    }
-}
-
-/// Chinese date and time unit characters (year, month, day, hour, minute, second), the prefix of
-/// the weekday name and the day names that follow it, and the morning/afternoon markers.
-const ZH_YEAR: char = '\u{5E74}';
-const ZH_MONTH: char = '\u{6708}';
-const ZH_DAY: char = '\u{65E5}';
-const ZH_HOUR: char = '\u{65F6}';
-const ZH_MINUTE: char = '\u{5206}';
-const ZH_SECOND: char = '\u{79D2}';
+/// Chinese weekday names follow "星期" (Sunday first), and the morning/afternoon markers.
 const ZH_WEEK: &str = "\u{661F}\u{671F}";
 const ZH_WEEKDAYS: [char; 7] = ['\u{65E5}', '\u{4E00}', '\u{4E8C}', '\u{4E09}', '\u{56DB}', '\u{4E94}', '\u{516D}'];
+const ZH_MONTH: char = '\u{6708}';
 const ZH_AM: &str = "\u{4E0A}\u{5348}";
 const ZH_PM: &str = "\u{4E0B}\u{5348}";
 
-/// The Chinese (`zh-*`) text of date/time field `kind`, for the
-/// `datetime1`…`datetime13` list (numeric dates without leading zeros, times with them).
-fn chinese(kind: &str, t: DateTime) -> Option<String> {
-    let (y, m, d, h, mi, s) = (t.year, t.month, t.day, t.hour, t.minute, t.second);
-    let date = format!("{y}{ZH_YEAR}{m}{ZH_MONTH}{d}{ZH_DAY}");
-    let week = format!("{ZH_WEEK}{}", ZH_WEEKDAYS.get(t.weekday())?);
-    let half = if h < 12 { ZH_AM } else { ZH_PM };
+/// Is `field` a date field (`datetime`, or the `datetimeFigureOut` a file may hold)?
+pub fn is_date_field(field: &str) -> bool {
+    field == "datetime" || field == "datetimeFigureOut"
+}
+
+/// The text date field `field` with pattern `format` shows at `now` in a run of language `lang`
+/// (BCP 47, e.g. `en-US`); without a format, the language's short date. `None` when `field` isn't
+/// a date field, `now` isn't a real date, the pattern has a letter it does not know, or it needs
+/// names or AM/PM in a language other than English or Chinese: the field keeps its saved text.
+pub fn field_text(field: &str, format: Option<&str>, lang: Option<&str>, now: DateTime) -> Option<String> {
+    if !is_date_field(field) || !now.is_valid() {
+        return None;
+    }
+    let lang = lang.map(str::trim).filter(|l| !l.is_empty()).unwrap_or("en-US").to_ascii_lowercase();
+    match format {
+        None => Some(short_date(&lang, now)),
+        Some(pattern) => pattern_text(pattern, &lang, now),
+    }
+}
+
+/// `pattern` (Unicode date pattern letters `y M d E H h m s a`; text in single quotes, `''` a
+/// quote; other characters as they are) written for `now` in language `lang` (lower case).
+fn pattern_text(pattern: &str, lang: &str, now: DateTime) -> Option<String> {
+    let english = lang == "en" || lang.starts_with("en-");
+    let chinese = lang == "zh" || lang.starts_with("zh-");
+    let named = |text: String| (english || chinese).then_some(text);
+    let (y, m, d, h, mi, s) = (now.year, now.month, now.day, now.hour, now.minute, now.second);
     let h12 = match h % 12 {
         0 => 12,
         v => v,
     };
-    Some(match kind {
-        "datetime" | "datetimeFigureOut" | "datetime1" => format!("{y}-{m}-{d}"),
-        "datetime2" | "datetime4" => date,
-        "datetime3" => format!("{date}{week}"),
-        "datetime5" => format!("{y}/{m}/{d}"),
-        "datetime6" => format!("{y}{ZH_YEAR}{m}{ZH_MONTH}"),
-        "datetime7" => format!("{:02}.{m}.{d}", y.rem_euclid(100)),
-        "datetime8" => format!("{date}{h}{ZH_HOUR}{mi:02}{ZH_MINUTE}"),
-        "datetime9" => format!("{date}{week}{h}{ZH_HOUR}{mi:02}{ZH_MINUTE}{s:02}{ZH_SECOND}"),
-        "datetime10" => format!("{h}:{mi:02}"),
-        "datetime11" => format!("{h}:{mi:02}:{s:02}"),
-        "datetime12" => format!("{half}{h12}{ZH_HOUR}{mi}{ZH_MINUTE}"),
-        "datetime13" => format!("{half}{h12}{ZH_HOUR}{mi}{ZH_MINUTE}{s}{ZH_SECOND}"),
-        _ => return None,
-    })
+    let chars: Vec<char> = pattern.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while let Some(&c) = chars.get(i) {
+        if c == '\'' {
+            // Quoted text; `''` is a quote.
+            if chars.get(i + 1) == Some(&'\'') {
+                out.push('\'');
+                i += 2;
+                continue;
+            }
+            i += 1;
+            while let Some(&q) = chars.get(i) {
+                if q == '\'' {
+                    if chars.get(i + 1) == Some(&'\'') {
+                        out.push('\'');
+                        i += 2;
+                        continue;
+                    }
+                    break;
+                }
+                out.push(q);
+                i += 1;
+            }
+            i += 1;
+            continue;
+        }
+        if !c.is_ascii_alphabetic() {
+            out.push(c);
+            i += 1;
+            continue;
+        }
+        let mut n = 1;
+        while chars.get(i + n) == Some(&c) {
+            n += 1;
+        }
+        i += n;
+        let part = match (c, n) {
+            ('y', 2) => format!("{:02}", y.rem_euclid(100)),
+            ('y', _) => y.to_string(),
+            ('M', 1) => m.to_string(),
+            ('M', 2) => format!("{m:02}"),
+            ('M', _) if chinese => format!("{m}{ZH_MONTH}"),
+            ('M', 3) => named(MONTHS.get(m.checked_sub(1)? as usize)?.get(..3)?.to_string())?,
+            ('M', _) => named(MONTHS.get(m.checked_sub(1)? as usize)?.to_string())?,
+            ('d', 1) => d.to_string(),
+            ('d', 2) => format!("{d:02}"),
+            ('E', _) if chinese => format!("{ZH_WEEK}{}", ZH_WEEKDAYS.get(now.weekday())?),
+            ('E', 1..=3) => named(DAYS.get(now.weekday())?.get(..3)?.to_string())?,
+            ('E', _) => named(DAYS.get(now.weekday())?.to_string())?,
+            ('H', 1) => h.to_string(),
+            ('H', 2) => format!("{h:02}"),
+            ('h', 1) => h12.to_string(),
+            ('h', 2) => format!("{h12:02}"),
+            ('m', 1) => mi.to_string(),
+            ('m', 2) => format!("{mi:02}"),
+            ('s', 1) => s.to_string(),
+            ('s', 2) => format!("{s:02}"),
+            ('a', 1) if chinese => (if h < 12 { ZH_AM } else { ZH_PM }).to_string(),
+            ('a', 1) => named((if h < 12 { "AM" } else { "PM" }).to_string())?,
+            _ => return None,
+        };
+        out.push_str(&part);
+    }
+    Some(out)
 }
 
 /// The short (numeric) date of language `lang` (lower case), US order unless the language is
@@ -194,75 +207,88 @@ mod tests {
 
     const FRI: DateTime = DateTime { year: 2026, month: 10, day: 9, hour: 20, minute: 5, second: 7 };
 
+    /// The patterns of DrawingML's `datetime1`…`datetime13` in US English (kition-office-core
+    /// `drawingml::DATE_FORMATS_EN_US`), and what each shows.
+    const EN_US: [(&str, &str); 13] = [
+        ("M/d/yyyy", "10/9/2026"),
+        ("EEEE, MMMM d, yyyy", "Friday, October 9, 2026"),
+        ("d MMMM yyyy", "9 October 2026"),
+        ("MMMM d, yyyy", "October 9, 2026"),
+        ("d-MMM-yy", "9-Oct-26"),
+        ("MMMM yy", "October 26"),
+        ("MMM-yy", "Oct-26"),
+        ("M/d/yyyy h:mm a", "10/9/2026 8:05 PM"),
+        ("M/d/yyyy h:mm:ss a", "10/9/2026 8:05:07 PM"),
+        ("H:mm", "20:05"),
+        ("H:mm:ss", "20:05:07"),
+        ("h:mm a", "8:05 PM"),
+        ("h:mm:ss a", "8:05:07 PM"),
+    ];
+
     #[test]
-    fn english_formats_of_every_type() {
-        let f = |k: &str| field_text(k, Some("en-US"), FRI);
-        assert_eq!(f("datetime1").as_deref(), Some("10/9/2026"));
-        assert_eq!(f("datetime2").as_deref(), Some("Friday, October 9, 2026"));
-        assert_eq!(f("datetime3").as_deref(), Some("9 October 2026"));
-        assert_eq!(f("datetime4").as_deref(), Some("October 9, 2026"));
-        assert_eq!(f("datetime5").as_deref(), Some("9-Oct-26"));
-        assert_eq!(f("datetime6").as_deref(), Some("October 26"));
-        assert_eq!(f("datetime7").as_deref(), Some("Oct-26"));
-        assert_eq!(f("datetime8").as_deref(), Some("10/9/2026 8:05 PM"));
-        assert_eq!(f("datetime9").as_deref(), Some("10/9/2026 8:05:07 PM"));
-        assert_eq!(f("datetime10").as_deref(), Some("20:05"));
-        assert_eq!(f("datetime11").as_deref(), Some("20:05:07"));
-        assert_eq!(f("datetime12").as_deref(), Some("8:05 PM"));
-        assert_eq!(f("datetime13").as_deref(), Some("8:05:07 PM"));
-        assert_eq!(f("datetimeFigureOut").as_deref(), Some("10/9/2026"));
-        assert_eq!(f("datetime").as_deref(), Some("10/9/2026"));
+    fn english_patterns_of_every_drawingml_date_type() {
+        for (pattern, shown) in EN_US {
+            assert_eq!(field_text("datetime", Some(pattern), Some("en-US"), FRI).as_deref(), Some(shown), "{pattern}");
+        }
+        assert_eq!(kition_office_core::drawingml::DATE_FORMATS_EN_US, EN_US.map(|(pattern, _)| pattern));
+        assert_eq!(field_text("datetime", None, Some("en-US"), FRI).as_deref(), Some("10/9/2026"));
+        assert_eq!(field_text("datetimeFigureOut", None, Some("en-US"), FRI).as_deref(), Some("10/9/2026"));
         // No language: US English. Midnight and noon are 12 on the clock.
-        assert_eq!(field_text("datetime12", None, DateTime::new(2024, 2, 29, 0, 0, 0)).as_deref(), Some("12:00 AM"));
-        assert_eq!(field_text("datetime12", None, DateTime::new(2024, 2, 29, 12, 30, 0)).as_deref(), Some("12:30 PM"));
-        assert_eq!(field_text("datetime2", None, DateTime::new(2000, 1, 1, 0, 0, 0)).as_deref(), Some("Saturday, January 1, 2000"));
+        assert_eq!(field_text("datetime", Some("h:mm a"), None, DateTime::new(2024, 2, 29, 0, 0, 0)).as_deref(), Some("12:00 AM"));
+        assert_eq!(field_text("datetime", Some("h:mm a"), None, DateTime::new(2024, 2, 29, 12, 30, 0)).as_deref(), Some("12:30 PM"));
+        assert_eq!(
+            field_text("datetime", Some("EEEE, MMMM d, yyyy"), None, DateTime::new(2000, 1, 1, 0, 0, 0)).as_deref(),
+            Some("Saturday, January 1, 2000")
+        );
+        // Quoted text and padded parts.
+        assert_eq!(field_text("datetime", Some("'Day' dd.MM.yy HH'h'"), None, FRI).as_deref(), Some("Day 09.10.26 20h"));
     }
 
     #[test]
-    fn language_orders_numeric_dates_and_keeps_names_english_only() {
-        assert_eq!(field_text("datetime1", Some("en-GB"), FRI).as_deref(), Some("09/10/2026"));
-        assert_eq!(field_text("datetimeFigureOut", Some("de-DE"), FRI).as_deref(), Some("09.10.2026"));
-        assert_eq!(field_text("datetime1", Some("ja-JP"), FRI).as_deref(), Some("2026/10/9"));
-        assert_eq!(field_text("datetime1", Some("sv-SE"), FRI).as_deref(), Some("2026-10-09"));
-        assert_eq!(field_text("datetime10", Some("fr-FR"), FRI).as_deref(), Some("20:05"));
-        // Month names in another language: not computed (the field keeps its saved text).
-        assert_eq!(field_text("datetime2", Some("de-DE"), FRI), None);
-        assert_eq!(field_text("datetime12", Some("fr-FR"), FRI), None);
-        assert_eq!(field_text("datetime4", Some("en-GB"), FRI).as_deref(), Some("October 9, 2026"));
+    fn language_orders_the_short_date_and_keeps_names_english_or_chinese_only() {
+        assert_eq!(field_text("datetime", None, Some("en-GB"), FRI).as_deref(), Some("09/10/2026"));
+        assert_eq!(field_text("datetimeFigureOut", None, Some("de-DE"), FRI).as_deref(), Some("09.10.2026"));
+        assert_eq!(field_text("datetime", None, Some("ja-JP"), FRI).as_deref(), Some("2026/10/9"));
+        assert_eq!(field_text("datetime", None, Some("sv-SE"), FRI).as_deref(), Some("2026-10-09"));
+        assert_eq!(field_text("datetime", Some("H:mm"), Some("fr-FR"), FRI).as_deref(), Some("20:05"));
+        // Month names or AM/PM in another language: not computed (the field keeps its saved text).
+        assert_eq!(field_text("datetime", Some("EEEE, MMMM d, yyyy"), Some("de-DE"), FRI), None);
+        assert_eq!(field_text("datetime", Some("h:mm a"), Some("fr-FR"), FRI), None);
+        assert_eq!(field_text("datetime", Some("MMMM d, yyyy"), Some("en-GB"), FRI).as_deref(), Some("October 9, 2026"));
     }
 
     #[test]
-    fn chinese_formats_of_every_type() {
+    fn chinese_patterns_of_every_drawingml_date_type() {
         let t = DateTime::new(2026, 9, 20, 16, 9, 5);
-        let f = |k: &str| field_text(k, Some("zh-CN"), t);
-        let zh = |s: &str| {
-            s.replace('Y', "\u{5E74}")
-                .replace('M', "\u{6708}")
-                .replace('D', "\u{65E5}")
-                .replace('h', "\u{65F6}")
-                .replace('m', "\u{5206}")
-                .replace('s', "\u{79D2}")
-        };
-        let sunday = "\u{661F}\u{671F}\u{65E5}";
-        assert_eq!(f("datetime1").as_deref(), Some("2026-9-20"));
-        assert_eq!(f("datetime2"), Some(zh("2026Y9M20D")));
-        assert_eq!(f("datetime3"), Some(zh("2026Y9M20D") + sunday));
-        assert_eq!(f("datetime5").as_deref(), Some("2026/9/20"));
-        assert_eq!(f("datetime6"), Some(zh("2026Y9M")));
-        assert_eq!(f("datetime7").as_deref(), Some("26.9.20"));
-        assert_eq!(f("datetime8"), Some(zh("2026Y9M20D16h09m")));
-        assert_eq!(f("datetime9"), Some(zh("2026Y9M20D") + sunday + &zh("16h09m05s")));
-        assert_eq!(f("datetime10").as_deref(), Some("16:09"));
-        assert_eq!(f("datetime11").as_deref(), Some("16:09:05"));
-        assert_eq!(f("datetime12"), Some("\u{4E0B}\u{5348}".to_string() + &zh("4h9m")));
-        assert_eq!(f("datetime13"), Some("\u{4E0B}\u{5348}".to_string() + &zh("4h9m5s")));
-        assert_eq!(field_text("datetime12", Some("zh-TW"), DateTime::new(2026, 9, 20, 0, 5, 0)), Some("\u{4E0A}\u{5348}".to_string() + &zh("12h5m")));
+        let shown = [
+            "2026/9/20",
+            "2026\u{5E74}9\u{6708}20\u{65E5}\u{661F}\u{671F}\u{65E5}",
+            "2026\u{5E74}9\u{6708}20\u{65E5}",
+            "2026\u{5E74}9\u{6708}",
+            "2026-9-20",
+            "9\u{6708}20\u{65E5}",
+            "26\u{5E74}9\u{6708}",
+            "2026/9/20 16:09",
+            "2026/9/20 16:09:05",
+            "16:09",
+            "16:09:05",
+            "\u{4E0B}\u{5348}4:09",
+            "\u{4E0B}\u{5348}4:09:05",
+        ];
+        for (pattern, shown) in kition_office_core::drawingml::DATE_FORMATS_ZH.iter().zip(shown) {
+            assert_eq!(field_text("datetime", Some(pattern), Some("zh-CN"), t).as_deref(), Some(shown), "{pattern}");
+        }
+        assert_eq!(
+            field_text("datetime", Some("ah:mm"), Some("zh-TW"), DateTime::new(2026, 9, 20, 0, 5, 0)).as_deref(),
+            Some("\u{4E0A}\u{5348}12:05")
+        );
     }
 
     #[test]
-    fn unknown_types_and_impossible_dates_give_nothing() {
-        assert_eq!(field_text("slidenum", None, FRI), None);
-        assert_eq!(field_text("datetime14", None, FRI), None);
+    fn other_fields_unknown_letters_and_impossible_dates_give_nothing() {
+        assert_eq!(field_text("slidenum", None, None, FRI), None);
+        assert_eq!(field_text("datetime4", None, None, FRI), None, "a DrawingML code is not a stored field");
+        assert_eq!(field_text("datetime", Some("d Q yyyy"), None, FRI), None);
         for bad in [
             DateTime::new(2026, 0, 9, 0, 0, 0),
             DateTime::new(2026, 13, 9, 0, 0, 0),
@@ -272,15 +298,15 @@ mod tests {
             DateTime::new(i32::MIN, 1, 1, 0, 0, 0),
             DateTime::new(i32::MAX, u32::MAX, u32::MAX, u32::MAX, u32::MAX, u32::MAX),
         ] {
-            assert_eq!(field_text("datetime2", None, bad), None, "{bad:?}");
+            assert_eq!(field_text("datetime", Some("EEEE, MMMM d, yyyy"), None, bad), None, "{bad:?}");
         }
-        assert!(is_date_field("datetimeFigureOut") && !is_date_field("slidenum"));
+        assert!(is_date_field("datetimeFigureOut") && is_date_field("datetime") && !is_date_field("slidenum"));
     }
 
     #[test]
     fn the_clock_reads_a_real_date() {
         if let Some(now) = DateTime::now_local() {
-            assert!(field_text("datetime1", None, now).is_some(), "{now:?}");
+            assert!(field_text("datetime", None, None, now).is_some(), "{now:?}");
         }
     }
 }

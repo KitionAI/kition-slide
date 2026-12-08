@@ -1,6 +1,6 @@
 use super::*;
 use kition_slide_model::resolve::Ctx;
-use kition_slide_model::text::{Bullet, TextBody};
+use kition_slide_model::text::{Bullet, JustifyBy, TextBody};
 use kition_slide_model::{Shape, SlideFile, Xfrm};
 use kition_slide_text::{NoFields, Opts};
 use kurbo::Point;
@@ -234,7 +234,8 @@ fn distributed_single_character_keeps_the_layout_center_for_both_directions() {
             extent: (20.0, 45.0),
             edges: vec![(20.0, 45.0)],
             cluster_heads: vec![0],
-            alignment: Some(Align::Distributed),
+            alignment: Some(Align::Justify),
+            justify_by: Some(JustifyBy::Character),
             rtl,
             ..Default::default()
         };

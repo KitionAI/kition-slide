@@ -578,7 +578,7 @@ impl Canvas<'_> {
         self.rule(self.margin, self.height - 49., width, 1., Accent2);
         let mut page = self.paragraph(&number.to_string(), 15., Accent1, true, 0.);
         page.props.align = Some(Align::Right);
-        page.runs[0].kind = RunKind::Field { field: "slidenum".into() };
+        page.runs[0].kind = RunKind::Field { field: "slidenum".into(), format: None };
         let footer = self.block("Page number", 72., vec![page], 0.);
         self.place(footer, self.width - self.margin - 72., self.height - 38.);
         if !p.brand.is_empty() {

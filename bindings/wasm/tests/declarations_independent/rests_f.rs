@@ -43,7 +43,7 @@ pub const ROWS: &[Rest] = &[
     // slide.headerFooter {date: true} (the format is not used) adds each layout's Date placeholder to every slide.
     r(
         "field.insertDateTime",
-        r#"{"format": "datetime2"}"#,
+        r#"{"format": "EEEE, MMMM d, yyyy"}"#,
         "selection",
         &[
             ("root", "headerFooter", "-"),
@@ -62,7 +62,7 @@ pub const ROWS: &[Rest] = &[
     pinned(rs(
         r#"[["text.edit", {"id": "$Text"}]]"#,
         "field.insertDateTime",
-        r#"{"format": "datetime2"}"#,
+        r#"{"format": "EEEE, MMMM d, yyyy"}"#,
         "selection",
         &[
             ("$Text", "frame,text.paragraphs,text.props,geometry,style", "-"),

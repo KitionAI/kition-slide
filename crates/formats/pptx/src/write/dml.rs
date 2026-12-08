@@ -6,7 +6,7 @@ use kition_slide_model::style::{
     pen_align_xml, rect_align_xml, tile_flip_xml,
 };
 use kition_slide_model::text::{
-    Action, Align, Autofit, Bullet, Caps, Hyperlink, ListStyle, ParaProps, Paragraph, RunKind, RunProps, Spacing, Strikethrough, TabAlign, TextBody,
+    Action, Autofit, Bullet, Caps, Hyperlink, ListStyle, ParaProps, Paragraph, RunKind, RunProps, Spacing, Strikethrough, TabAlign, TextBody,
     TextDirection, Underline, VerticalAlign,
 };
 
@@ -118,7 +118,7 @@ pub fn fill(w: &mut W, x: &mut Exp, o: &mut Out, f: &Fill) {
                 None => w.empty("a:lin", A::new().a("ang", ang(g.angle)).a("scaled", if g.scaled { "1" } else { "0" })),
                 Some(path) => {
                     let focus = g.focus;
-                    w.open("a:path", A::new().a("path", path.name()));
+                    w.open("a:path", A::new().a("path", path.ooxml()));
                     w.empty("a:fillToRect", A::new().a("l", pct(focus[0])).a("t", pct(focus[1])).a("r", pct(focus[2])).a("b", pct(focus[3])));
                     w.close("a:path");
                 }
@@ -426,18 +426,6 @@ pub(crate) fn direction_xml(d: TextDirection) -> &'static str {
     }
 }
 
-/// `pPr/@algn`.
-pub(crate) fn align_xml(a: Align) -> &'static str {
-    match a {
-        Align::Left => "l",
-        Align::Center => "ctr",
-        Align::Right => "r",
-        Align::Justify => "just",
-        Align::JustifyLow => "justLow",
-        Align::Distributed => "dist",
-    }
-}
-
 /// `a:bodyPr` of a text body's frame; `saved`: whether its shrink result is a saved one (the
 /// shape's `autofit_saved`, `crate::autofit_ext`).
 pub fn body_pr(w: &mut W, b: &TextBody, saved: Option<bool>) {
@@ -528,7 +516,7 @@ pub fn ppr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, level: Option<u8>, p:
         .o("marR", p.margin_right.map(|v| emu(v.clamp(0.0, 4032.0))))
         .o("lvl", level.filter(|l| *l > 0).map(|l| l.min(8)))
         .o("indent", p.indent.map(|v| emu(v.clamp(-4032.0, 4032.0))))
-        .o("algn", p.align.map(align_xml))
+        .o("algn", kition_office_core::drawingml::paragraph_align_ooxml(p.align, p.align_last, p.justify_by, p.rtl.unwrap_or(false)))
         .o("defTabSz", p.default_tab.map(|v| emu(v).max(0)))
         .b("rtl", p.rtl)
         .b("eaLnBrk", p.east_asian_line_break)
@@ -759,8 +747,10 @@ pub fn paragraph(w: &mut W, x: &mut Exp, o: &mut Out, p: &Paragraph, math: bool,
                 rpr(w, x, o, "a:rPr", &r.props);
                 w.close("a:br");
             }
-            RunKind::Field { field } => {
+            RunKind::Field { field, format } => {
                 let id = crate::tables::guid(&format!("{}:{index}:{ri}:{field}", o.name));
+                // A date field is written as the DrawingML code of its pattern in the run's language.
+                let field = kition_office_core::drawingml::field_ooxml(field, format.as_deref(), r.props.lang.as_deref());
                 let ty = (!field.is_empty() && field.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then_some(field.as_str());
                 w.open("a:fld", A::new().a("id", id).o("type", ty));
                 rpr(w, x, o, "a:rPr", &r.props);

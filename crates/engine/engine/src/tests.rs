@@ -841,18 +841,49 @@ fn right_to_left_paragraphs() {
     assert_eq!(para(&s).rtl, Some(true));
     // Left (the default) becomes right: the text stays at its start edge.
     assert_eq!(para(&s).align, Some(kition_slide_model::text::Align::Right));
-    s.execute("format.align", &json!({"align": "justifyLow"})).unwrap();
-    assert_eq!(para(&s).align, Some(kition_slide_model::text::Align::JustifyLow));
+    use kition_slide_model::text::{Align, JustifyBy};
+    s.execute("format.align", &json!({"align": "justify", "justifyBy": "kashida"})).unwrap();
+    assert_eq!((para(&s).align, para(&s).justify_by), (Some(Align::Justify), Some(JustifyBy::Kashida)));
     // Toggling back keeps a justified alignment.
     s.execute("format.rtl", &json!({})).unwrap();
     assert_eq!(para(&s).rtl, Some(false));
-    assert_eq!(para(&s).align, Some(kition_slide_model::text::Align::JustifyLow));
+    assert_eq!((para(&s).align, para(&s).justify_by), (Some(Align::Justify), Some(JustifyBy::Kashida)));
     s.execute("format.rtl", &json!({"on": true})).unwrap();
     s.execute("format.alignLeft", &json!({})).unwrap();
     s.execute("format.rtl", &json!({"on": false})).unwrap();
     assert_eq!(para(&s).align, Some(kition_slide_model::text::Align::Right));
     s.execute("edit.undo", &json!({})).unwrap();
     assert_eq!(para(&s).rtl, Some(true));
+}
+
+#[test]
+fn paragraph_alignment_is_align_align_last_and_justify_by() {
+    use kition_slide_model::text::{Align, AlignLast, JustifyBy};
+    let mut s = session();
+    let title = s.doc().unwrap().current_slide().unwrap().shapes[0].id.0;
+    s.execute("text.edit", &json!({"id": title})).unwrap();
+    s.execute("text.insert", &json!({"text": "Spread"})).unwrap();
+    let para = |s: &Session| s.doc().unwrap().current_slide().unwrap().shapes[0].text.as_ref().unwrap().paragraphs[0].props.clone();
+    s.execute("format.paragraph", &json!({"align": "justify", "alignLast": "justify", "justifyBy": "character"})).unwrap();
+    let p = para(&s);
+    assert_eq!((p.align, p.align_last, p.justify_by), (Some(Align::Justify), Some(AlignLast::Justify), Some(JustifyBy::Character)));
+    // format.state reads them as stored, and they write back unchanged.
+    let state = s.execute("format.state", &json!({})).unwrap();
+    assert_eq!((&state["align"], &state["alignLast"], &state["justifyBy"]), (&json!("justify"), &json!("justify"), &json!("character")));
+    s.execute("format.paragraph", &json!({"align": state["align"], "alignLast": state["alignLast"], "justifyBy": state["justifyBy"]})).unwrap();
+    assert_eq!(s.execute("format.state", &json!({})).unwrap(), state);
+    // A button sets the alignment alone: the last line and the spread go with it.
+    s.execute("format.alignCenter", &json!({})).unwrap();
+    let p = para(&s);
+    assert_eq!((p.align, p.align_last, p.justify_by), (Some(Align::Center), None, None));
+    // A word that is not one of the stored ones is refused, with the words to write.
+    for (key, word) in [("align", "distributed"), ("align", "justifyLow"), ("alignLast", "start"), ("justifyBy", "distributed")] {
+        let mut params = json!({"align": "justify"});
+        params[key] = json!(word);
+        let error = s.execute("format.align", &params).unwrap_err().to_string();
+        assert!(error.contains(&format!("`{key}`")) && error.contains(word) && error.contains("one of"), "{error}");
+    }
+    assert_eq!(para(&s).align, Some(Align::Center));
 }
 
 #[test]
@@ -866,7 +897,7 @@ fn header_footer_fixed_date_is_the_slides_own_text() {
     let kind = |s: &Session| date(s).paragraphs[0].runs[0].kind.clone();
     // Automatic: a date field, saved with today's date.
     s.execute("slide.headerFooter", &json!({"date": true})).unwrap();
-    assert_eq!(kind(&s), RunKind::Field { field: "datetime1".into() });
+    assert_eq!(kind(&s), RunKind::Field { field: "datetime".into(), format: None });
     assert_eq!(date(&s).text().matches('/').count(), 2, "M/D/YYYY");
     // Fixed: plain text in the slide's own placeholder (other slides' fields aren't affected).
     s.execute("slide.headerFooter", &json!({"date": true, "dateText": "Launch day"})).unwrap();
@@ -877,10 +908,14 @@ fn header_footer_fixed_date_is_the_slides_own_text() {
     // A new date field is saved with the date it shows.
     s.execute("text.edit", &json!({"id": s.doc().unwrap().current_slide().unwrap().shapes[0].id.0})).unwrap();
     s.execute("text.insert", &json!({"text": "Updated "})).unwrap();
-    s.execute("field.insertDateTime", &json!({"format": "datetime10"})).unwrap();
+    s.execute("field.insertDateTime", &json!({"format": "H:mm"})).unwrap();
     let title = s.doc().unwrap().current_slide().unwrap().shapes[0].text.clone().unwrap();
     let run = title.paragraphs[0].runs.iter().find(|r| matches!(r.kind, RunKind::Field { .. })).cloned().unwrap();
+    assert_eq!(run.kind, RunKind::Field { field: "datetime".into(), format: Some("H:mm".into()) });
     assert!(run.text.contains(':'), "H:mm {run:?}");
+    // A format that is not a date pattern is refused, saying how to write one.
+    let error = s.execute("field.insertDateTime", &json!({"format": "datetime4"})).unwrap_err().to_string();
+    assert!(error.contains("`format`") && error.contains("MMMM d, yyyy"), "{error}");
 }
 
 /// (text, linked?) of each run in the first paragraph of the current slide's title.

@@ -3,7 +3,7 @@
 //! center, at their own size. Justified and distributed anchors remain deferred.
 
 use kition_office_core::warp::follow::FollowPath;
-use kition_slide_model::text::{Align, VerticalAlign};
+use kition_slide_model::text::{Align, JustifyBy, VerticalAlign};
 use kition_slide_text::{LineInfo, TextLayout};
 use kurbo::{Affine, BezPath, Rect, Shape as _};
 
@@ -36,9 +36,10 @@ fn cluster_transform(path: &FollowPath, line: &LineInfo, (left, right): (f64, f6
         Align::Center => slack / 2.0,
         Align::Right => slack,
         Align::Left => 0.0,
-        Align::Distributed if line.end.saturating_sub(line.start) <= 1 => slack / 2.0,
-        Align::Justify | Align::JustifyLow | Align::Distributed if line.rtl => slack,
-        Align::Justify | Align::JustifyLow | Align::Distributed => 0.0,
+        // One character spread by character sits in the middle.
+        Align::Justify if line.justify_by == Some(JustifyBy::Character) && line.end.saturating_sub(line.start) <= 1 => slack / 2.0,
+        Align::Auto | Align::Justify if line.rtl => slack,
+        Align::Auto | Align::Justify => 0.0,
     };
     let sample = path.sample(offset + center - start)?;
     let t = sample.tangent;
