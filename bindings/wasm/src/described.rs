@@ -330,7 +330,7 @@ pub fn describe(id: &str) -> &'static str {
         "theme.set" => "Applies a theme by name (see `theme.list`) to the whole presentation.",
         "theme.list" => "Lists the themes, color schemes and font schemes the design commands take.",
         "theme.colors" => {
-            "Applies a color scheme by name, or sets theme colors (accent1..6, dk1, lt1, …) directly, and answers the theme's scheme as {name, colors}; with no parameters it only reads it."
+            "Applies a color scheme by name, or sets theme colors (dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink), each a colour object {\"rgb\": \"#RRGGBB\"}, and answers the theme's scheme as {name, colors} in the same form; with no parameters it only reads it."
         }
         "theme.fonts" => "Applies a font scheme by name, or sets the major (heading) and minor (body) fonts; the answer says when a font is missing.",
         "slide.background" => {
@@ -488,22 +488,22 @@ pub fn output(id: &str) -> Option<Value> {
             r#"{"type":"object","additionalProperties":true,"properties":{"objects":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"frame":{"type":"json"},"geometry":{"type":"json"},"id":{"type":"string"},"kind":{"type":"string"},"placement":{"type":"json"},"text":{"type":"json"}}}},"selection":{"type":"object","additionalProperties":true,"properties":{"frame":{"type":"object","additionalProperties":true,"properties":{"mixed":{"type":"boolean"}}},"geometry":{"type":"object","additionalProperties":true,"properties":{"adjust":{"type":"json"},"preset":{"type":"string"}}},"ids":{"type":"array","items":{"type":"string"}},"kind":{"type":"object","additionalProperties":true,"properties":{"mixed":{"type":"boolean"}}},"placement":{"type":"object","additionalProperties":true,"properties":{"kind":{"type":"string"}}},"text":{"type":"object","additionalProperties":true,"properties":{"mixed":{"type":"boolean"}}}}}}}"#
         }
         "ink.pen" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"color":{"type":"string"},"tool":{"type":"string"},"width":{"type":"number"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"color":{"type":"object","additionalProperties":true,"description":"the pen's colour, an RGB colour object (rgb)"},"tool":{"type":"string"},"width":{"type":"number"}}}"#
         }
         "ink.pencil" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"color":{"type":"string"},"tool":{"type":"string"},"width":{"type":"number"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"color":{"type":"object","additionalProperties":true,"description":"the pen's colour, an RGB colour object (rgb)"},"tool":{"type":"string"},"width":{"type":"number"}}}"#
         }
         "ink.highlighter" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"color":{"type":"string"},"tool":{"type":"string"},"width":{"type":"number"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"color":{"type":"object","additionalProperties":true,"description":"the pen's colour, an RGB colour object (rgb)"},"tool":{"type":"string"},"width":{"type":"number"}}}"#
         }
         "ink.eraser" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"color":{"type":"string"},"tool":{"type":"string"},"width":{"type":"number"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"color":{"type":"object","additionalProperties":true,"description":"the pen's colour, an RGB colour object (rgb)"},"tool":{"type":"string"},"width":{"type":"number"}}}"#
         }
         "ink.select" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"color":{"type":"string"},"tool":{"type":"string"},"width":{"type":"number"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"color":{"type":"object","additionalProperties":true,"description":"the pen's colour, an RGB colour object (rgb)"},"tool":{"type":"string"},"width":{"type":"number"}}}"#
         }
         "ink.state" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"color":{"type":"string"},"tool":{"type":"string"},"width":{"type":"number"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"color":{"type":"object","additionalProperties":true,"description":"the pen's colour, an RGB colour object (rgb)"},"tool":{"type":"string"},"width":{"type":"number"}}}"#
         }
         "text.edit" => {
             r#"{"type":"object","additionalProperties":true,"properties":{"at":{"type":"array","items":{"type":"integer"}},"id":{"type":"integer"}}}"#

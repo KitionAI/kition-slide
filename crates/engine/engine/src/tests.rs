@@ -3346,7 +3346,7 @@ fn inspected_fills_and_backgrounds_write_back_unchanged() {
         json!({"color": {"rgb": "#F7F5F0"}}),
         json!({"none": true}),
         json!({"gradient": {"stops": [{"pos": 0, "color": {"rgb": "#FFFFFF"}}, {"pos": 1, "color": {"theme": "accent1"}}], "angle": 90}}),
-        json!({"pattern": {"preset": "smCheck", "fg": {"theme": "text1"}, "bg": {"theme": "background1"}}}),
+        json!({"pattern": {"preset": "smallCheck", "fg": {"theme": "text1"}, "bg": {"theme": "background1"}}}),
         json!({"style": 7}),
     ];
     for bg in backgrounds {
