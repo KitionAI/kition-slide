@@ -3494,7 +3494,7 @@ fn a_gradient_in_another_shape_is_refused_with_its_members() {
         )
         .unwrap_err()
         .to_string();
-    assert!(e.contains("circle, rect, shape"), "{e}");
+    assert!(e.contains("circle, rectangle, shape"), "{e}");
     let e = s.execute("shape.fill", &json!({"ids": [id], "color": "notAColour"})).unwrap_err().to_string();
     assert!(e.contains("`color`") && e.contains("#RRGGBB"), "{e}");
     let e = s.execute("slide.background", &json!({"style": 13})).unwrap_err().to_string();
