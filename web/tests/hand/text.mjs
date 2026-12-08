@@ -13,7 +13,7 @@ const press = async (e, key, ms = 250) => {
 }
 
 /** A new blank slide (made current) with `shapes` on it, nothing selected; answers their ids. */
-async function fresh(e, shapes = [], layout = 'Blank') {
+async function fresh(e, shapes = [], layout = 'blank') {
   await e.agent([{ command: 'slide.new', params: { layout, at: 1 } }])
   await e.goto(1)
   const ids = []

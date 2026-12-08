@@ -137,7 +137,7 @@ const list = [
     await press(e, 'Enter', 500)
     assert(!(await dialog.isVisible().catch(() => false)), 'Enter applies and closes it')
     const linked = await e.ask('shape.inspect', { id })
-    assert.equal(linked?.shape?.click?.action?.url, 'https://example.com/notes', 'the shape links to the address typed')
+    assert.equal(linked?.shape?.click?.url, 'https://example.com/notes', 'the shape links to the address typed')
     await press(e, 'ControlOrMeta+k', 500)
     assert.equal(await e.kit.getByTestId('slides-link-url').inputValue(), 'https://example.com/notes', 'the dialog shows the link the shape has')
     await e.kit.getByTestId('slides-link-to-slide').check()
@@ -145,7 +145,7 @@ const list = [
     await e.kit.getByTestId('slides-link-apply').click()
     await e.wait(400)
     const facts = await e.ask('file.inspect')
-    assert.equal((await e.ask('shape.inspect', { id }))?.shape?.click?.action?.slide, facts.slides[3].id, 'the shape links to slide 4')
+    assert.equal((await e.ask('shape.inspect', { id }))?.shape?.click?.slide, String(facts.slides[3].id), 'the shape links to slide 4')
     // Insert › Link opens the same dialog, not the parameter form.
     await e.kit.getByTestId('ribbon-tab-insert').click()
     await e.kit.getByTestId('slides-cmd-link.insert').click()

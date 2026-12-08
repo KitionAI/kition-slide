@@ -51,7 +51,7 @@ function boldRuns(inspected) {
   const walk = (node) => {
     if (Array.isArray(node)) node.forEach(walk)
     else if (node && typeof node === 'object') {
-      if (typeof node.text === 'string' && node.props?.bold === true) runs.push(node.text)
+      if (typeof node.text === 'string' && node.bold === true) runs.push(node.text)
       Object.values(node).forEach(walk)
     }
   }

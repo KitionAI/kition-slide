@@ -20,7 +20,7 @@ const undo = (e) => press(e, 'ControlOrMeta+z', 400)
 const DECK = 'Valley.pptx'
 
 /** A new slide of `layout` at 1 (made current) with `shapes` on it, nothing selected; answers their ids. */
-async function fresh(e, shapes = [], layout = 'Blank') {
+async function fresh(e, shapes = [], layout = 'blank') {
   await e.agent([{ command: 'slide.new', params: { layout, at: 1 } }])
   await e.goto(1)
   const ids = []

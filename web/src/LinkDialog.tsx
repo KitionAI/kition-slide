@@ -9,7 +9,7 @@ import { Radio, RadioGroup } from '@kition/tessera/ui'
 import { useSlides } from './slides'
 import { returnKeyboardLater } from './focus'
 
-type Click = { action?: { kind?: string; url?: string; slide?: number } }
+type Click = { kind?: string; url?: string; slide?: string }
 
 /** The address as the link keeps it: a scheme added to a bare host name. */
 export function linkAddress(text: string) {
@@ -32,13 +32,13 @@ export function LinkDialog({ onClose }: { onClose: () => void }) {
     if (shape == null) return
     let stale = false
     void query<{ shape?: { click?: Click } }>('shape.inspect', { id: shape }).then((found) => {
-      const action = found?.shape?.click?.action
+      const action = found?.shape?.click
       if (stale || !action) return
       if (action.kind === 'url' && action.url) {
         setTarget('url')
         setUrl(action.url)
       } else if (action.kind === 'slide') {
-        const index = facts.slides.findIndex((item) => item.id === action.slide)
+        const index = facts.slides.findIndex((item) => String(item.id) === action.slide)
         if (index >= 0) {
           setTarget('slide')
           setSlide(String(index))

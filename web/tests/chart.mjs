@@ -69,7 +69,7 @@ try {
   await until(async () => (await chart()).yAxis?.max === 20 && (await chart()).yAxis?.numberFormat === '0.0', 'Format Axis sets the scale')
   await kit.getByTestId('slides-chart-label-position').click()
   await kit.getByTestId('slides-chart-label-position-outEnd').click()
-  await until(async () => (await chart()).dataLabelPosition === 'outEnd', 'labels outside the bars')
+  await until(async () => (await chart()).dataLabelPosition === 'outsideEnd', 'labels outside the bars')
   await kit.getByTestId('slides-chart-format-series').click()
   assert.equal(await kit.getByTestId('slides-chart-series-marker').count(), 0, 'bars take no markers')
   await kit.getByTestId('slides-chart-series-width').fill('2')
