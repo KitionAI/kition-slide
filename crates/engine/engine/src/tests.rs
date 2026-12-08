@@ -950,7 +950,8 @@ fn hyperlink_display_text_and_targets() {
     s.execute("link.insert", &json!({"url": "mailto:a@b.org"})).unwrap();
     assert_eq!(title_runs(&s), vec![("a@b.org".into(), true)], "email links show the address without mailto:");
     s.execute("text.insert", &json!({"text": " "})).unwrap();
-    s.execute("link.insert", &json!({"slide": 0, "text": "start"})).unwrap();
+    let first = s.doc().unwrap().doc.slides[0].id.0;
+    s.execute("link.insert", &json!({"slide": first, "text": "start"})).unwrap();
     assert_eq!(title_runs(&s), vec![("a@b.org".into(), true), (" ".into(), false), ("start".into(), true)]);
 }
 

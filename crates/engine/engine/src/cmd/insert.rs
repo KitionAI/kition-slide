@@ -94,7 +94,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Link",
             ["Insert", "Links"],
             Some("Cmd+K"),
-            "{url? | slide?: id (the slide's id), tooltip?, text?: shown when nothing is selected, ids?}",
+            "{url?: url | slide?: id (the slide's id), tooltip?, text?: shown when nothing is selected, ids?}",
             has_slide,
             hyperlink
         ),
