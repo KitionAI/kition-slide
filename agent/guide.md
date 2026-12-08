@@ -150,7 +150,7 @@ Most failed calls come from addressing a shape on the wrong slide. The rules:
   slide's top-left corner. A 16:9 slide is 960 × 540 pt. A shape's `frame` is `{x, y, width, height}`, with `rotation`
   (degrees, clockwise) and `flipH`/`flipV` when it has them: the same `frame` that `slide_inspect`
   reads, the commands take and the stored shape holds.
-- Colours are `"#RRGGBB"` or theme slots (`accent1`…`accent6`, `text1`, `background1`, …).
+- Colours are colour objects: `{"rgb": "#RRGGBB"}` or a theme slot, `{"theme": "accent1"}` (`accent1`…`accent6`, `text1`, `background1`, …).
 - **Two counting bases.** Slides named in the call count from **1**: a run's `target.slide`, a
   step's `at.part.slide`, `onSlide`, `slide_inspect`'s `target.slide`, `file.render`'s
   `target.slide`, and diagnostics' `target.slide`. Command parameters that are positions count
@@ -420,8 +420,8 @@ slide_batch {"path":"Review.pptx","basis":"<revision>","ops":[
 
 Formatting commands with `ids` format the whole text of those shapes; no text selection is needed.
 
-A `color` is `"#RRGGBB"`, a theme colour's name (`"accent1"`, `"text1"`), or a colour as the slides
-store it: `{"rgb": "#C00000"}`, `{"theme": "accent1", "mods": [["lumMod", 0.75]], "alpha": 0.5}`.
+A `color` is a colour object, as the slides store it and `inspect` reads it: `{"rgb": "#C00000"}`,
+`{"theme": "accent1", "mods": [["lumMod", 0.75]], "alpha": 0.5}`.
 Transform amounts are fractions (0.75 is 75%, degrees for `hueOff`); opacity is `alpha`, 0 to 1.
 Lengths are points and angles degrees, in parameters and in what `inspect` answers alike.
 

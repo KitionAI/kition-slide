@@ -1,7 +1,7 @@
 //! Theme parts.
 
 use kition_slide_color::SchemeSlot;
-use kition_slide_model::style::{Color, Effects, Fill};
+use kition_slide_model::style::{Color, ColorBase, Effects, Fill};
 use kition_slide_model::theme::{FontSet, Theme, default_format};
 
 use super::{Exp, Out, dml};
@@ -35,9 +35,11 @@ pub fn theme_xml(x: &mut Exp, o: &mut Out, t: &Theme) -> Vec<u8> {
     for slot in SchemeSlot::SCHEME {
         let tag = format!("a:{}", kition_office_core::drawingml::scheme_slot_ooxml(slot));
         w.open0(&tag);
-        match t.system_color(slot) {
-            Some(sys) => w.empty("a:sysClr", A::new().a("val", &sys.name).a("lastClr", kition_slide_color::Rgba::from(sys.last).hex())),
-            None => w.val("a:srgbClr", kition_slide_color::SchemeExt::rgba(&t.colors, slot).hex()),
+        // Each slot's colour as stored (a system colour as `a:sysClr`); a scheme colour cannot
+        // name a scheme slot, so one that does is written as the colour it shows.
+        match t.colors.get(slot) {
+            Some(c) if !matches!(c.base, ColorBase::Theme(_)) => dml::color(&mut w, c),
+            _ => w.val("a:srgbClr", kition_slide_color::SchemeExt::rgba(&t.colors, slot).hex()),
         }
         w.close(&tag);
     }

@@ -68,7 +68,7 @@ SlideFile ─ masters ─ Master ─ layouts ─ Layout ─ shapes ─ Shape
   shrink's `fontScale` and `lineReduction`, `warp` `{preset, adjust}`, `direction`, `rotation`,
   `columns`, `columnSpacing`, `listStyle`…); a `Paragraph` object's `props` register is the
   paragraph without its runs (`Paragraph::without_runs`: `align`, `marginLeft`, `indent`,
-  `lineSpacing` (a number of lines or `{"points"}`), `bullet`, `tabs`, `level`, `endProps`…), and
+  `lineSpacing` (a number of lines, `{"points"}` or `{"atLeast"}`), `bullet`, `tabs`, `level`, `endProps`…), and
   its `text` field holds the characters with each run property as the shared mark of its name
   (`RUN_MARKS`: `font`, `size`, `bold`, `underline` and `underlineStyle`, `color` for one colour or
   `fill` for another paint, `effects`, `link`…). Slide adds only structural marks: `inline` (a

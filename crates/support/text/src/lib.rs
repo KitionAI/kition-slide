@@ -415,7 +415,7 @@ const STORED_FIT_SLACK: f64 = 1.15;
 fn spacing_pts(s: Option<Spacing>, size: f64, reduce: f64) -> f64 {
     match s {
         Some(Spacing::Lines { value: p }) => p * size * SINGLE_LINE * (1.0 - reduce),
-        Some(Spacing::Points { value: v }) => v * (1.0 - reduce),
+        Some(Spacing::Points { value: v } | Spacing::AtLeast { value: v }) => v * (1.0 - reduce),
         None => 0.0,
     }
 }
@@ -1268,6 +1268,8 @@ fn layout_scaled(
             let lh = match props.line_spacing {
                 Some(Spacing::Lines { value: f }) => natural * (f.max(0.0) - reduce).max(f.max(0.0) * 0.1),
                 Some(Spacing::Points { value: v }) => v * (1.0 - reduce),
+                // At least `v` points: the line is higher when its text needs it.
+                Some(Spacing::AtLeast { value: v }) => (v * (1.0 - reduce)).max(natural * (1.0 - reduce)),
                 None => natural * (1.0 - reduce),
             };
             let share = if asc + desc > 0.0 { asc / (asc + desc) } else { 0.8 };

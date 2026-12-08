@@ -700,7 +700,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
             r#"{"type":"number","unit":"ratio","minimum":0.25,"maximum":4,"description":"the bullet's size as a fraction of the text's font size"}"#
         }
         ("format.lineSpacing" | "format.paragraph", "lineSpacing") => {
-            r#"{"oneOf":[{"type":"number","description":"lines: 1 single, 1.5, 2, …"},{"type":"object","additionalProperties":false,"properties":{"points":{"type":"number","unit":"pt","required":true}}}],"description":"line spacing: a number of lines, or {points} exactly, as format.state reads it"}"#
+            r#"{"oneOf":[{"type":"number","description":"lines: 1 single, 1.5, 2, …"},{"type":"object","additionalProperties":false,"properties":{"points":{"type":"number","unit":"pt","required":true}}},{"type":"object","additionalProperties":false,"properties":{"atLeast":{"type":"number","unit":"pt","required":true}}}],"description":"line spacing: a number of lines, {points} exactly or {atLeast} at least, as format.state reads it"}"#
         }
         ("format.paragraph", "align") => {
             r#"{"type":"string","description":"left, center, right, justify, justifyLow or distributed","enum":["left","center","right","justify","justifyLow","distributed"]}"#

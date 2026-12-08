@@ -226,13 +226,21 @@ fn unaliased(slot: SchemeSlot) -> SchemeSlot {
 
 impl SchemeExt for ColorScheme {
     fn rgba(&self, slot: SchemeSlot) -> Rgba {
-        self.get(unaliased(slot)).map_or(Rgba::BLACK, Rgba::from)
+        match self.get(unaliased(slot)) {
+            // A scheme colour does not refer to the scheme: one that names a slot shows as the
+            // default scheme's colour of that slot, and the application's colour as the default
+            // scheme's dark 1.
+            Some(Color { base: ColorBase::Theme(_), .. }) | None => {
+                ColorScheme::default().get(unaliased(slot)).map_or(Rgba::BLACK, |c| resolve(c, &ColorScheme::default(), None))
+            }
+            Some(c) => resolve(c, &ColorScheme::default(), None),
+        }
     }
     fn set_rgba(&mut self, slot: SchemeSlot, c: Rgba) {
-        self.set(unaliased(slot), c.to_rgb());
+        self.set(unaliased(slot), Color::from(c));
     }
     fn colors(&self) -> [Rgb; 12] {
-        SchemeSlot::SCHEME.map(|slot| self.get(slot).unwrap_or(Rgb(0, 0, 0)))
+        SchemeSlot::SCHEME.map(|slot| self.rgba(slot).to_rgb())
     }
 }
 
@@ -240,7 +248,7 @@ impl SchemeExt for ColorScheme {
 pub fn scheme(name: &str, colors: [Rgb; 12]) -> ColorScheme {
     let mut s = ColorScheme { name: name.into(), ..ColorScheme::default() };
     for (slot, c) in SchemeSlot::SCHEME.into_iter().zip(colors) {
-        s.set(slot, c);
+        s.set(slot, Color::rgb(c));
     }
     s
 }
@@ -260,7 +268,7 @@ pub fn map_scheme(scheme: &ColorScheme, map: &ColorMap) -> ColorScheme {
         (SchemeSlot::Text2, SchemeSlot::Dark2),
     ] {
         if let Some(c) = scheme.get(map.map(alias)) {
-            s.set(slot, c);
+            s.set(slot, c.clone());
         }
     }
     s

@@ -230,7 +230,7 @@ export function HomeTab() {
             <CommandButton command="format.indent" icon={IndentIncrease} label={t('indent')} size="icon" params={{}} />
             <RibbonMenu icon={MoveVerticalIcon} label={t('lineSpacing')} size="icon" disabled={!enabled('format.lineSpacing')}>
               {SPACINGS.map((lines) => (
-                <MenuItem key={lines} label={lines.toFixed(lines % 1 ? 2 : 1)} onSelect={() => void run('format.lineSpacing', { lines })} />
+                <MenuItem key={lines} label={lines.toFixed(lines % 1 ? 2 : 1)} onSelect={() => void run('format.lineSpacing', { lineSpacing: lines })} />
               ))}
             </RibbonMenu>
           </RibbonRow>

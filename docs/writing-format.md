@@ -72,7 +72,7 @@ Commands by namespace (the part of the id before the first dot):
   placeholders (title, body, …), preset shapes, pictures, tables, charts, media, groups.
 - Coordinates are **points** on the slide: `x` grows right, `y` grows **down**, `(0, 0)` is the
   slide's top-left. A 16:9 slide is 960 × 540 pt. A shape's `box` is `[x, y, width, height]`.
-- Colours are `"#RRGGBB"` or theme slots (`accent1`…`accent6`, `tx1`, `bg1`, …).
+- Colours are colour objects: `{"rgb": "#RRGGBB"}` or a theme slot, `{"theme": "accent1"}` (`accent1`…`accent6`, `text1`, `background1`, …).
 
 ### Addressing: read this first
 
@@ -320,8 +320,8 @@ part in its own shape. A run's `color` (or, for a gradient or a pattern, `fill`)
 object model's text marks is accepted but not drawn or saved: use `format.color {ids}` on a shape
 instead.
 
-A `color` parameter is `"#RRGGBB"`, a theme colour's name (`"accent1"`, `"text1"`), or a colour as
-the slides store it (kition-office-core's `Color`): `{"rgb": "#C00000"}` or
+A `color` parameter is a colour object, as the slides store it and `inspect` reads it (the shared
+`Color`): `{"rgb": "#C00000"}` or
 `{"theme": "accent1", "mods": [["lumMod", 0.75]], "alpha": 0.5}`, each transform's amount a
 fraction (0.75 is 75%; degrees for `hueOff`) and the opacity `alpha` from 0 to 1. A custom shadow
 of `shape.effects` is `{color, blur, distance, angle, inner?}` and a glow `{color, size}`, in points

@@ -506,10 +506,14 @@ pub fn body_pr(w: &mut W, b: &TextBody, saved: Option<bool>) {
 
 fn spacing(w: &mut W, tag: &str, s: &Spacing) {
     w.open0(tag);
-    match s {
-        Spacing::Lines { value: v } => w.val("a:spcPct", pct(v.clamp(0.0, 132.0))),
-        Spacing::Points { value: v } => w.val("a:spcPts", (v.clamp(0.0, 1584.0) * 100.0).round() as i64),
-    }
+    // DrawingML has no least line spacing: `{"atLeast": n}` is written as exactly n points.
+    let clamped = match *s {
+        Spacing::Lines { value } => Spacing::Lines { value: value.clamp(0.0, 132.0) },
+        Spacing::Points { value } => Spacing::Points { value: value.clamp(0.0, 1584.0) },
+        Spacing::AtLeast { value } => Spacing::AtLeast { value: value.clamp(0.0, 1584.0) },
+    };
+    let (element, val) = kition_office_core::drawingml::spacing_ooxml(clamped);
+    w.val(&format!("a:{element}"), val);
     w.close(tag);
 }
 

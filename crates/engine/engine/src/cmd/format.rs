@@ -1,6 +1,7 @@
 //! Home ▸ Font and Paragraph, Format menu: character, paragraph and text box formatting, and
 //! the Format Painter.
 
+use kition_office_core::stored::SPACING_FORMS;
 use kition_slide_model::edit as ed;
 use kition_slide_model::resolve;
 use kition_slide_model::text::{
@@ -130,7 +131,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Line Spacing",
             ["Home", "Paragraph"],
             None,
-            "{lineSpacing: number (lines: 1 single, 1.5, 2…) | {points: pt} (exactly; as format.state reads it)}",
+            "{lineSpacing: number (lines: 1 single, 1.5, 2…) | {points: pt} (exactly) | {atLeast: pt} (at least; as format.state reads it)}",
             has_text_or_shapes,
             line_spacing
         ),
@@ -139,7 +140,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Paragraph…",
             ["Format"],
             None,
-            "{ids?: [shape id], align?, indentLeft?: pt, indentFirst?: pt (negative = hanging), spaceBefore?: pt, spaceAfter?: pt, lineSpacing?: number (lines) | {points: pt}, onSlide?: int (the slide the ids are on, from 1)}",
+            "{ids?: [shape id], align?, indentLeft?: pt, indentFirst?: pt (negative = hanging), spaceBefore?: pt, spaceAfter?: pt, lineSpacing?: number (lines) | {points: pt} | {atLeast: pt}, onSlide?: int (the slide the ids are on, from 1)}",
             has_text_or_shapes,
             paragraph
         ),
@@ -587,19 +588,19 @@ fn line_spacing(s: &mut Session, p: &Value) -> Result<Value> {
     format_para(s, &move |para| para.props.line_spacing = Some(sp))
 }
 
-/// `lineSpacing`: a number of lines (1 is single) or `{points}` (exactly), as stored and as
-/// `format.state` reads it.
+/// `lineSpacing`: a number of lines (1 is single), `{points}` (exactly) or `{atLeast}` (at least,
+/// higher when the text needs it), as stored and as `format.state` reads it.
 fn line_spacing_param(p: &Value, cmd: &str) -> Result<Option<Spacing>> {
     let Some(v) = p.get("lineSpacing").filter(|v| !v.is_null()) else { return Ok(None) };
     let sp = match v.as_f64() {
         Some(lines) => Spacing::Lines { value: lines },
-        None => serde_json::from_value::<Spacing>(v.clone())
-            .map_err(|_| bad(cmd, format!("`lineSpacing` is {v}: a number of lines (1.5) or {{\"points\": 18}}")))?,
+        None => serde_json::from_value::<Spacing>(v.clone()).map_err(|_| bad(cmd, format!("`lineSpacing` is {v}: {SPACING_FORMS}")))?,
     };
     Ok(Some(match sp {
         Spacing::Lines { value } if value.is_finite() => Spacing::Lines { value: value.clamp(0.0, 9.99) },
         Spacing::Points { value } if value.is_finite() => Spacing::Points { value: value.clamp(0.0, 1584.0) },
-        _ => return Err(bad(cmd, format!("`lineSpacing` is {v}: its value is a number"))),
+        Spacing::AtLeast { value } if value.is_finite() => Spacing::AtLeast { value: value.clamp(0.0, 1584.0) },
+        _ => return Err(bad(cmd, format!("`lineSpacing` is {v}: {SPACING_FORMS}"))),
     }))
 }
 

@@ -181,7 +181,7 @@ fn a_shape_stores_the_shared_types_as_their_pages_write_them() {
     // The theme is kition-office-core's: its twelve colours by slot, its fonts, its style matrix.
     let master = objects(&content, "Master").into_iter().map(|(_, o)| o).next().unwrap_or_else(|| panic!("a master"));
     let theme = &master["theme"];
-    assert_eq!(theme["colors"]["accent1"], json!("#2E6FD8"));
+    assert_eq!(theme["colors"]["accent1"], json!({ "rgb": "#2E6FD8" }));
     assert_eq!(theme["fonts"]["major"], json!({ "latin": "Inter" }));
     assert_eq!(theme["format"]["fills"][0], json!({ "color": { "theme": "placeholder" } }));
     assert_eq!(
@@ -904,4 +904,77 @@ fn the_schema_declares_the_shared_marks_and_chart_members() {
         assert!(object["parts"].get("kind").is_some(), "chart {key} stores its parts: {object}");
         assert_eq!(shared.check(&chart, &object["parts"]), [], "chart {key}: {}", object["parts"]);
     }
+}
+
+/// A theme colour of every base (a system colour in its slot, a preset, CMYK, Lab, a spot ink…, with
+/// its opacity and transforms) is stored as the colour object it is and reads back as written.
+#[test]
+fn theme_colours_of_every_base_are_stored_as_colour_objects_and_read_back() {
+    let mut p = slide_file();
+    let colours = [
+        (SchemeSlot::Dark1, Color::system("windowText", Rgb(0x10, 0x10, 0x10)), json!({ "system": "windowText", "last": "#101010" })),
+        (SchemeSlot::Light1, Color::rgb(Rgb(0xFA, 0xFA, 0xFA)).with(tx("lumMod", 0.75)), json!({ "rgb": "#FAFAFA", "mods": [["lumMod", 0.75]] })),
+        (SchemeSlot::Dark2, Color::preset("lightGray"), json!({ "preset": "lightGray" })),
+        (SchemeSlot::Light2, Color::gray(0.5), json!({ "gray": 0.5 })),
+        (SchemeSlot::Accent1, Color::rgb_float(0.25, 0.5, 1.5), json!({ "rgbFloat": [0.25, 0.5, 1.5] })),
+        (SchemeSlot::Accent2, Color::cmyk(0.1, 0.5, 0.9, 0.2).with_alpha(0.5), json!({ "cmyk": [0.1, 0.5, 0.9, 0.2], "alpha": 0.5 })),
+        (SchemeSlot::Accent3, Color::lab(53.2, 80.1, 67.2), json!({ "lab": [53.2, 80.1, 67.2] })),
+        (
+            SchemeSlot::Accent4,
+            Color::spot("PANTONE 185 C", Color::cmyk(0.05, 0.91, 0.76, 0.1)),
+            json!({ "spot": "PANTONE 185 C", "fallback": { "cmyk": [0.05, 0.91, 0.76, 0.1] } }),
+        ),
+        (SchemeSlot::Accent5, Color::auto(), json!({ "auto": true })),
+        (SchemeSlot::Accent6, Color::index(1), json!({ "index": 1 })),
+        (SchemeSlot::Hyperlink, Color::by_layer(), json!({ "byLayer": true })),
+        (SchemeSlot::FollowedHyperlink, Color::by_block(), json!({ "byBlock": true })),
+    ];
+    let m = Arc::make_mut(&mut p.masters[0]);
+    for (slot, colour, _) in &colours {
+        m.theme.colors.set(*slot, colour.clone());
+    }
+    let content = content(&p);
+    let master = objects(&content, "Master").into_iter().map(|(_, o)| o).next().unwrap_or_else(|| panic!("a master"));
+    for (slot, _, stored) in &colours {
+        assert_eq!(master["theme"]["colors"][slot.name()], *stored, "{}", slot.name());
+    }
+    assert!(master["theme"].get("systemColors").is_none(), "{}", master["theme"]);
+    let bytes = kslide::encode(&p).unwrap_or_else(|error| panic!("save: {error}"));
+    let q = kslide::decode(&bytes).unwrap_or_else(|error| panic!("load: {error}"));
+    assert_eq!(q.masters[0].theme.colors, p.masters[0].theme.colors);
+}
+
+/// A line spacing of at least n points is stored `{"atLeast": n}` beside a number of lines and
+/// `{"points": n}`, and reads back as written.
+#[test]
+fn an_at_least_line_spacing_is_stored_and_read_back() {
+    let mut p = slide_file();
+    let mut s = shape(&mut p, "Text", 40.0);
+    let para = |line_spacing: Spacing| Paragraph {
+        props: ParaProps { line_spacing: Some(line_spacing), ..Default::default() },
+        runs: vec![Run::with("Line", RunProps::default())],
+        ..Default::default()
+    };
+    s.text = Some(TextBody {
+        paragraphs: vec![para(Spacing::AtLeast { value: 14.0 }), para(Spacing::Points { value: 18.0 }), para(Spacing::Lines { value: 1.5 })],
+        ..Default::default()
+    });
+    Arc::make_mut(&mut p.slides[0]).shapes.push(s);
+    let content = content(&p);
+    let shape = object_named(&content, "Shape", "Text");
+    let body = &content["objects"][shape["text"].as_str().unwrap_or_else(|| panic!("a text body: {shape}"))];
+    let spacings: Vec<&Value> = body["paragraphs"]
+        .as_array()
+        .unwrap_or_else(|| panic!("paragraphs: {body}"))
+        .iter()
+        .map(|id| &content["objects"][id.as_str().unwrap_or_default()]["props"]["lineSpacing"])
+        .collect();
+    assert_eq!(spacings, [&json!({ "atLeast": 14 }), &json!({ "points": 18 }), &json!(1.5)], "{body}");
+    let bytes = kslide::encode(&p).unwrap_or_else(|error| panic!("save: {error}"));
+    let q = kslide::decode(&bytes).unwrap_or_else(|error| panic!("load: {error}"));
+    let body = |f: &SlideFile| f.slides[0].shapes.iter().find(|s| s.name == "Text").and_then(|s| s.text.clone());
+    assert_eq!(
+        body(&q).map(|b| b.paragraphs.iter().map(|p| p.props.line_spacing).collect::<Vec<_>>()),
+        body(&p).map(|b| b.paragraphs.iter().map(|p| p.props.line_spacing).collect::<Vec<_>>())
+    );
 }

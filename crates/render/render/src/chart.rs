@@ -3827,7 +3827,7 @@ mod tests {
     fn theme_override_colours_the_series() {
         let mut c = placed_column();
         let mut scheme = kition_slide_color::scheme("override", [kition_slide_color::Rgb(0, 0, 0); 12]);
-        scheme.set(SchemeSlot::Accent1, kition_slide_color::Rgb(0x12, 0xC0, 0x34));
+        scheme.set(SchemeSlot::Accent1, kition_slide_color::Color::rgb(kition_slide_color::Rgb(0x12, 0xC0, 0x34)));
         c.color_scheme = Some(scheme);
         c.series.truncate(1);
         let img = render(c);

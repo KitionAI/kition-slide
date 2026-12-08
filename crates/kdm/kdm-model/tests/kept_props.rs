@@ -15,8 +15,7 @@ use kdm_model::read_document;
 
 use kition_slide_model::chart::{PlotKind, sample};
 use kition_slide_model::text::{LevelStyle, RunProps};
-use kition_slide_model::theme::SystemColor;
-use kition_slide_model::{KeptRel, Master, Rgb, SchemeSlot, ShapeKind, SlideFile};
+use kition_slide_model::{Color, KeptRel, Master, Rgb, SchemeSlot, ShapeKind, SlideFile};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -29,11 +28,11 @@ fn rich() -> SlideFile {
     p.pres_props = Some(r#"<p:presentationPr xmlns:p="urn:p"><p:prnPr frameSlides="1"/></p:presentationPr>"#.into());
     p.view_props = Some(r#"<p:viewPr xmlns:p="urn:p" lastView="sldSorterView"/>"#.into());
     let mut handout = Master { name: "Handout Master".into(), hf: Some(HF.into()), ..Default::default() };
-    handout.theme.system_colors = vec![SystemColor { slot: SchemeSlot::Dark1, name: "windowText".into(), last: Rgb(0, 0, 0) }];
+    handout.theme.colors.set(SchemeSlot::Dark1, Color::system("windowText", Rgb(0, 0, 0)));
     p.handout_master = Some(Arc::new(handout));
     let style = p.add_media("style1.xml", "application/vnd.ms-office.chartstyle+xml", b"<cs:chartStyle/>".to_vec());
     let m = Arc::make_mut(&mut p.masters[0]);
-    m.theme.system_colors = vec![SystemColor { slot: SchemeSlot::Light1, name: "window".into(), last: Rgb(255, 255, 255) }];
+    m.theme.colors.set(SchemeSlot::Light1, Color::system("window", Rgb(255, 255, 255)));
     m.hf = Some(HF.into());
     m.layouts[0].hf = Some(HF.into());
     let s = Arc::make_mut(&mut p.slides[0]);
@@ -88,7 +87,7 @@ fn kept_properties_replicate_to_a_peer() {
     assert_eq!(q.view_props, None, "the peer does not get the view properties");
     assert_eq!(a.model().slide_file.view_props, r.view_props, "the view that set them keeps them");
     assert_eq!((&q.masters[0].hf, &q.masters[0].layouts[0].hf), (&r.masters[0].hf, &r.masters[0].layouts[0].hf));
-    assert_eq!(q.masters[0].theme.system_colors, r.masters[0].theme.system_colors);
+    assert_eq!(q.masters[0].theme.colors, r.masters[0].theme.colors);
     assert_eq!(q.handout_master, r.handout_master);
     assert_eq!(chart_rels(q).len(), 1);
     // A change of the view properties writes nothing; a change of another kept field does.
@@ -147,7 +146,7 @@ fn a_0_4_reader_reads_registers_with_the_new_keys() {
     let old: OldNamed = serde_json::from_value(handout.clone()).unwrap_or_else(|error| panic!("old handout master: {error}"));
     assert_eq!(old.name, "Handout Master");
     let theme = handout.get("theme").cloned().unwrap_or_else(|| panic!("theme"));
-    assert!(theme.get("systemColors").is_some(), "{theme}");
+    assert_eq!(theme["colors"]["dark1"], serde_json::json!({"system": "windowText", "last": "#000000"}), "{theme}");
     let old: OldTheme = serde_json::from_value(theme).unwrap_or_else(|error| panic!("old theme: {error}"));
     assert_eq!(old.colors.keys().filter(|k| *k != "name").count(), 12, "{}", old.name);
 }

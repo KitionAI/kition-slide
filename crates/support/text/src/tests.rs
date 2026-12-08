@@ -447,6 +447,20 @@ fn single_spacing_is_one_point_two_font_sizes_in_any_face() {
 }
 
 #[test]
+fn an_at_least_line_spacing_is_the_higher_of_its_points_and_the_text() {
+    // 20 pt text needs 24 pt lines: at least 30 points gives 30, at least 10 points keeps 24.
+    for (least, expected) in [(30.0, 30.0), (10.0, 24.0)] {
+        let (mut p, mut sh) = two_lines("Inter", 20.0, "Line");
+        for para in &mut sh.text.as_mut().unwrap().paragraphs {
+            para.props.line_spacing = Some(Spacing::AtLeast { value: least });
+        }
+        std::sync::Arc::make_mut(&mut p.slides[0]).shapes = vec![sh.clone()];
+        let l = lay(&p, &sh, 600.0, 400.0);
+        assert!((pitch(&l) - expected).abs() < 1e-6, "at least {least}: {}", pitch(&l));
+    }
+}
+
+#[test]
 fn recorded_autofit_shrink_is_applied_as_recorded() {
     let (p, mut sh) = two_lines("Inter", 20.0, "Line");
     let t = sh.text.as_mut().unwrap();

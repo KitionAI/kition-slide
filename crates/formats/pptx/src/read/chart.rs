@@ -615,13 +615,12 @@ pub fn theme_override_scheme(bytes: &[u8]) -> Option<kition_slide_color::ColorSc
     let mut any = false;
     for slot in SchemeSlot::SCHEME {
         let c = cs.child(kition_office_core::drawingml::scheme_slot_ooxml(slot)).and_then(super::dml::color)?;
-        let rgb = match c.base {
-            ColorBase::Rgb(rgb) => rgb,
-            ColorBase::System { last, .. } => last,
-            ColorBase::Preset(name) => kition_slide_color::preset_rgb(&name).unwrap_or(Rgb(0, 0, 0)),
-            _ => return None,
-        };
-        scheme.set(slot, rgb);
+        // Kept as written (an RGB, system or preset colour); one that names a scheme slot makes
+        // the override unreadable.
+        if matches!(c.base, ColorBase::Theme(_)) {
+            return None;
+        }
+        scheme.set(slot, c);
         any = true;
     }
     any.then_some(scheme)
@@ -1109,8 +1108,12 @@ mod tests {
             <a:accent4><a:srgbClr val="3787FF"/></a:accent4><a:accent5><a:srgbClr val="06BB9A"/></a:accent5><a:accent6><a:srgbClr val="8E7EF1"/></a:accent6>
             <a:hlink><a:srgbClr val="304FFE"/></a:hlink><a:folHlink><a:srgbClr val="00A3F4"/></a:folHlink></a:clrScheme></a:themeOverride>"#;
         let s = theme_override_scheme(xml.as_bytes()).expect("scheme");
-        assert_eq!(s.get(kition_slide_color::SchemeSlot::Accent1), Some(kition_slide_color::Rgb(0xFF, 0xB1, 0x43)));
-        assert_eq!(s.get(kition_slide_color::SchemeSlot::Light1), Some(kition_slide_color::Rgb(0xFF, 0xFF, 0xFF)));
+        assert_eq!(s.rgb(kition_slide_color::SchemeSlot::Accent1), Some(kition_slide_color::Rgb(0xFF, 0xB1, 0x43)));
+        assert_eq!(s.rgb(kition_slide_color::SchemeSlot::Light1), Some(kition_slide_color::Rgb(0xFF, 0xFF, 0xFF)));
+        assert_eq!(
+            s.get(kition_slide_color::SchemeSlot::Light1),
+            Some(&kition_slide_color::Color::system("window", kition_slide_color::Rgb(0xFF, 0xFF, 0xFF)))
+        );
         // An incomplete scheme is not used.
         assert!(theme_override_scheme(b"<a:themeOverride xmlns:a=\"x\"><a:clrScheme/></a:themeOverride>").is_none());
         assert!(theme_override_scheme(b"not xml").is_none());

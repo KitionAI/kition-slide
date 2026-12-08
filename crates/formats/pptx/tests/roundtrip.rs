@@ -1360,6 +1360,49 @@ const RELS_HEAD: &str =
     r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#;
 
 #[test]
+fn theme_colours_drawingml_holds_round_trip_as_written() {
+    let mut p = defaults::new_slide_file(None);
+    let colours = [
+        (SchemeSlot::Dark1, Color::system("windowText", Rgb(0x10, 0x10, 0x10))),
+        (SchemeSlot::Light1, Color::rgb(Rgb(0xFA, 0xFA, 0xFA)).with(kition_slide_model::style::tx("lumMod", 0.75))),
+        (SchemeSlot::Accent1, Color::rgb(Rgb(0x33, 0x66, 0x99)).with_alpha(0.5)),
+        (SchemeSlot::Accent2, Color::preset("lightGray")),
+    ];
+    let m = Arc::make_mut(&mut p.masters[0]);
+    for (slot, colour) in &colours {
+        m.theme.colors.set(*slot, colour.clone());
+    }
+    let q = round(&p);
+    for (slot, colour) in &colours {
+        assert_eq!(q.masters[0].theme.colors.get(*slot), Some(colour), "{}", slot.name());
+    }
+    assert_eq!(q.masters[0].theme.colors, p.masters[0].theme.colors);
+}
+
+#[test]
+fn an_at_least_line_spacing_is_written_as_exact_points() {
+    let mut p = defaults::new_slide_file(None);
+    let mut s = new_slide(&mut p, "Spacing");
+    let mut b = shape(&mut p, "Least", 100.0, 200.0, 300.0, 80.0);
+    b.text = Some(TextBody {
+        paragraphs: vec![Paragraph {
+            props: kition_slide_model::text::ParaProps { line_spacing: Some(Spacing::AtLeast { value: 14.0 }), ..Default::default() },
+            runs: vec![Run::new("at least")],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    s.shapes.push(b);
+    p.slides.push(Arc::new(s));
+    let bytes = kition_slide_pptx::export(&p).expect("export");
+    let q = kition_slide_pptx::import(&bytes).expect("import");
+    let least = by_name(q.slides.last().expect("slide"), "Least");
+    let spacing = least.text.as_ref().and_then(|t| t.paragraphs.first()).and_then(|para| para.props.line_spacing);
+    // DrawingML has no least line spacing: it is written, and so read back, as exactly 14 points.
+    assert_eq!(spacing, Some(Spacing::Points { value: 14.0 }));
+}
+
+#[test]
 fn theme_system_colours_stay_system_colours_until_changed() {
     let bytes = kition_slide_pptx::export(&SlideFile::default()).expect("export");
     let theme = part_text(&bytes, "ppt/theme/theme1.xml");
@@ -1369,15 +1412,16 @@ fn theme_system_colours_stay_system_colours_until_changed() {
     let bytes = patch_package(&bytes, &format!("<a:lt1>{lt1}</a:lt1>"), r#"<a:lt1><a:sysClr val="window" lastClr="FAFAFA"/></a:lt1>"#);
     let q = kition_slide_pptx::import(&bytes).expect("import");
     let t = &q.masters[0].theme;
-    assert_eq!(t.colors.get(SchemeSlot::Dark1), Some(Rgb(0x10, 0x10, 0x10)), "the colour it had resolves the slot");
-    assert_eq!(t.system_colors.len(), 2);
+    assert_eq!(t.colors.rgb(SchemeSlot::Dark1), Some(Rgb(0x10, 0x10, 0x10)), "the colour it had resolves the slot");
+    assert_eq!(t.colors.get(SchemeSlot::Dark1), Some(&Color::system("windowText", Rgb(0x10, 0x10, 0x10))));
+    assert_eq!(t.colors.get(SchemeSlot::Light1), Some(&Color::system("window", Rgb(0xFA, 0xFA, 0xFA))));
     let out = part_text(&kition_slide_pptx::export(&q).expect("export"), "ppt/theme/theme1.xml");
     assert!(out.contains(r#"<a:dk1><a:sysClr val="windowText" lastClr="101010"/></a:dk1>"#), "{out}");
     assert!(out.contains(r#"<a:lt1><a:sysClr val="window" lastClr="FAFAFA"/></a:lt1>"#), "{out}");
     assert_eq!(round(&q).masters[0].theme, q.masters[0].theme);
     // A slot changed in Kition is written as its new colour; the other stays a system colour.
     let mut r = q.clone();
-    Arc::make_mut(&mut r.masters[0]).theme.colors.set(SchemeSlot::Dark1, Rgb(0x20, 0x30, 0x40));
+    Arc::make_mut(&mut r.masters[0]).theme.colors.set(SchemeSlot::Dark1, Color::rgb(Rgb(0x20, 0x30, 0x40)));
     let out = part_text(&kition_slide_pptx::export(&r).expect("export"), "ppt/theme/theme1.xml");
     assert!(out.contains(r#"<a:dk1><a:srgbClr val="203040"/></a:dk1>"#), "{out}");
     assert!(out.contains(r#"<a:sysClr val="window" lastClr="FAFAFA"/>"#), "{out}");

@@ -464,9 +464,11 @@ pub fn body_pr(part: &Part, b: &El) -> TextBody {
 
 fn spacing(e: &El) -> Option<Spacing> {
     if let Some(p) = e.child("spcPct") {
-        return Some(Spacing::Lines { value: pct(p, "val").unwrap_or(1.0).clamp(0.0, 100.0) });
+        let val = p.f64("val").unwrap_or(100_000.0).clamp(0.0, 10_000_000.0);
+        return kition_office_core::drawingml::spacing_from_ooxml("spcPct", val.round() as i64);
     }
-    e.child("spcPts").map(|p| Spacing::Points { value: p.f64("val").unwrap_or(0.0).clamp(0.0, 1_000_000.0) / 100.0 })
+    let p = e.child("spcPts")?;
+    kition_office_core::drawingml::spacing_from_ooxml("spcPts", p.f64("val").unwrap_or(0.0).clamp(0.0, 1_000_000.0).round() as i64)
 }
 
 /// `a:pPr` / `a:lvlNpPr` → (level, paragraph props, default run props).

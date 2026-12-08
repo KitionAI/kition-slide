@@ -1562,7 +1562,7 @@ fn charts_refuse_unknown_types_and_draw_waterfall_funnel_treemap_and_combo() {
         [kition_slide_color::SchemeSlot::Accent2, kition_slide_color::SchemeSlot::Accent3, kition_slide_color::SchemeSlot::Accent4]
             .iter()
             .map(|slot| {
-                let c = m.get(*slot).unwrap();
+                let c = m.rgb(*slot).unwrap();
                 [c.0, c.1, c.2]
             })
             .collect()

@@ -117,7 +117,7 @@ async fn inherited_fill_holds_its_theme_color_but_not_other_theme_fonts() {
         f.rewrite(|deck| {
             let theme = &mut Arc::make_mut(&mut deck.masters[0]).theme;
             if related {
-                theme.colors.accent1 = theme.colors.accent2;
+                theme.colors.accent1 = theme.colors.accent2.clone();
             } else {
                 theme.fonts.name = "Colleague font scheme".into();
             }

@@ -277,7 +277,7 @@ async fn text_box_insert_holds_the_theme_fonts() {
             if related {
                 theme.fonts.minor.latin = "Courier New".into();
             } else {
-                theme.colors.accent1 = theme.colors.accent2;
+                theme.colors.accent1 = theme.colors.accent2.clone();
             }
         });
         let mut step = json!({"command": "textBox.insert", "params": {"frame": {"x": 10, "y": 10, "width": 200, "height": 40}, "text": "Hi"}});

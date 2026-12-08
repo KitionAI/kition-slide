@@ -107,6 +107,55 @@ fn the_colour_scheme_theme_colors_reads_is_written_back_unchanged() {
 }
 
 #[test]
+fn theme_colours_of_every_base_read_back_as_written_and_go_back_unchanged() {
+    let mut s = deck();
+    let colors = json!({
+        "dark1": {"system": "windowText", "last": "#101010"},
+        "light1": {"rgb": "#FAFAFA", "mods": [["lumMod", 0.75]]},
+        "dark2": {"preset": "lightGray"},
+        "light2": {"gray": 0.5},
+        "accent1": {"rgbFloat": [0.25, 0.5, 1.5]},
+        "accent2": {"cmyk": [0.1, 0.5, 0.9, 0.2], "alpha": 0.5},
+        "accent3": {"lab": [53.2, 80.1, 67.2]},
+        "accent4": {"spot": "PANTONE 185 C", "fallback": {"cmyk": [0.05, 0.91, 0.76, 0.1]}},
+        "accent5": {"auto": true},
+        "accent6": {"index": 1},
+        "hyperlink": {"byLayer": true},
+        "followedHyperlink": {"byBlock": true}
+    });
+    let written = s.execute("theme.colors", &json!({"colors": colors})).unwrap();
+    assert_eq!(written["colors"], colors, "each colour reads back as written");
+    let before = s.execute("theme.colors", &json!({})).unwrap();
+    assert_eq!(before, written);
+    let inspected = s.execute("file.inspect", &json!({})).unwrap();
+    let again = s.execute("theme.colors", &json!({"colors": before["colors"]})).unwrap();
+    assert_eq!(again, before);
+    assert_eq!(s.execute("file.inspect", &json!({})).unwrap(), inspected);
+    // A scheme colour is a colour of its own: one naming a scheme slot is refused, saying so.
+    let error = s.execute("theme.colors", &json!({"colors": {"accent1": {"theme": "accent2"}}})).unwrap_err().to_string();
+    assert!(error.contains("colors.accent1") && error.contains("scheme slot"), "{error}");
+}
+
+#[test]
+fn an_at_least_line_spacing_format_state_reads_is_written_back_unchanged() {
+    let mut s = deck();
+    let id = s.execute("textBox.insert", &json!({"text": "Hello", "frame": {"x": 40, "y": 40, "width": 300, "height": 60}})).unwrap()["id"].clone();
+    s.execute("edit.select", &json!({"ids": [id]})).unwrap();
+    for spacing in [json!({"atLeast": 20.0}), json!({"points": 18.0}), json!(1.5)] {
+        s.execute("format.lineSpacing", &json!({"lineSpacing": spacing})).unwrap();
+        let before = s.execute("format.state", &json!({})).unwrap();
+        assert_eq!(before["lineSpacing"], spacing, "a line spacing written reads back as written: {before}");
+        let all = shapes(&mut s);
+        s.execute("format.lineSpacing", &json!({"lineSpacing": before["lineSpacing"]})).unwrap();
+        assert_eq!(s.execute("format.state", &json!({})).unwrap(), before);
+        assert_eq!(shapes(&mut s), all);
+    }
+    // A form the command does not take is refused with the three forms listed.
+    let error = s.execute("format.lineSpacing", &json!({"lineSpacing": {"least": 20}})).unwrap_err().to_string();
+    assert!(error.contains("atLeast") && error.contains("points"), "{error}");
+}
+
+#[test]
 fn a_table_as_slide_inspect_reads_it_is_written_back_unchanged() {
     let mut s = deck();
     let frame = json!({"x": 60, "y": 120, "width": 480, "height": 120});

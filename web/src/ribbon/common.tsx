@@ -19,9 +19,17 @@ export function useThemeColors() {
   useEffect(() => {
     let stale = false
     // `theme.colors` with no values only reads the scheme.
-    void query<{ colors?: Record<string, { rgb?: string }> }>('theme.colors', {}).then((answer) => {
+    // Each slot is the colour object it stores; a system colour shows the value it was saved with.
+    void query<{ colors?: Record<string, { rgb?: string; last?: string }> }>('theme.colors', {}).then((answer) => {
       if (stale || !answer?.colors) return
-      setColors(Object.fromEntries(THEME_COLORS.map((name) => [name, answer.colors?.[SCHEME_SLOT[name] ?? name]?.rgb ?? ''])))
+      setColors(
+        Object.fromEntries(
+          THEME_COLORS.map((name) => {
+            const colour = answer.colors?.[SCHEME_SLOT[name] ?? name]
+            return [name, colour?.rgb ?? colour?.last ?? '']
+          }),
+        ),
+      )
     })
     return () => {
       stale = true

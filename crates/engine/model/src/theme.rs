@@ -1,7 +1,7 @@
 //! Themes: kition-office-core's stored `Theme` (colour scheme, font scheme, format scheme) and
 //! Slide's built-in ones.
 
-pub use kition_office_core::stored::{ColorMap, ColorScheme, FontScheme, FontSet, FormatScheme, ScriptFont, SystemColor, Theme};
+pub use kition_office_core::stored::{ColorMap, ColorScheme, FontScheme, FontSet, FormatScheme, ScriptFont, Theme};
 use kition_slide_color::{Rgb, SchemeSlot};
 
 use crate::style::{Color, Effects, Fill, Gradient, GradientStop, Line, RectAlign, Shadow, tx};
@@ -82,7 +82,6 @@ pub fn builtin_themes() -> Vec<Theme> {
         },
         format: default_format(),
         raw_extra: None,
-        system_colors: vec![],
     };
     vec![
         t(

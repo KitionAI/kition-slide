@@ -1,8 +1,8 @@
 //! Theme parts (`a:theme`).
 
-use kition_slide_color::{ColorScheme, Rgb, SchemeSlot};
+use kition_slide_color::{ColorScheme, SchemeSlot};
 use kition_slide_model::style::{ColorBase, Effects};
-use kition_slide_model::theme::{FontScheme, FontSet, FormatScheme, ScriptFont, SystemColor, Theme, default_format};
+use kition_slide_model::theme::{FontScheme, FontSet, FormatScheme, ScriptFont, Theme, default_format};
 
 use super::{Imp, Part, dml};
 use crate::xml::El;
@@ -26,18 +26,12 @@ pub fn read_theme(imp: &mut Imp, part: &Part, root: &El) -> Theme {
     if let Some(cs) = te.child("clrScheme") {
         let mut scheme = ColorScheme { name: cs.attr("name").unwrap_or("").to_string(), ..t.colors.clone() };
         for slot in SchemeSlot::SCHEME {
-            if let Some(c) = cs.child(kition_office_core::drawingml::scheme_slot_ooxml(slot)).and_then(dml::color) {
-                let rgb = match c.base {
-                    ColorBase::Rgb(rgb) => rgb,
-                    ColorBase::System { name, last } => {
-                        // Kept as the system colour it names, not only the colour it had.
-                        t.system_colors.push(SystemColor { slot, name, last });
-                        last
-                    }
-                    ColorBase::Preset(name) => kition_slide_color::preset_rgb(&name).unwrap_or(Rgb(0, 0, 0)),
-                    _ => continue,
-                };
-                scheme.set(slot, rgb);
+            // Kept as written (an RGB, system or preset colour, with its transforms); a scheme
+            // colour that names a scheme slot keeps the default.
+            if let Some(c) = cs.child(kition_office_core::drawingml::scheme_slot_ooxml(slot)).and_then(dml::color)
+                && !matches!(c.base, ColorBase::Theme(_))
+            {
+                scheme.set(slot, c);
             }
         }
         t.colors = scheme;

@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Colors",
             ["Design", "Variants"],
             None,
-            "{name?, colors?: {accent1: {rgb: #RRGGBB}, …} (slots dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink)} → {name, colors} (the theme's colour scheme after the change; {} only reads it)",
+            "{name?, colors?: {accent1: colour object ({rgb: #RRGGBB}, {system, last}, {preset}, {cmyk}…, not {theme}), …} (slots dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink)} → {name, colors} (the theme's colour scheme after the change; {} only reads it)",
             has_doc,
             colors
         ),
@@ -103,10 +103,18 @@ fn master_index(doc: &SlideFile, sel: &crate::Selection) -> usize {
 
 fn themes(_s: &mut Session, _p: &Value) -> Result<Value> {
     Ok(json!({
-        "themes": builtin_themes().iter().map(|t| json!({"name": t.name, "major": t.fonts.major.latin, "minor": t.fonts.minor.latin, "colors": kition_slide_color::SchemeExt::colors(&t.colors).iter().map(|c| json!({"rgb": c.to_string()})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+        "themes": builtin_themes().iter().map(|t| json!({"name": t.name, "major": t.fonts.major.latin, "minor": t.fonts.minor.latin, "colors": kition_slide_color::SchemeSlot::SCHEME.iter().filter_map(|slot| serde_json::to_value(t.colors.get(*slot)?).ok()).collect::<Vec<_>>()})).collect::<Vec<_>>(),
         "colorSchemes": builtin_color_schemes().iter().map(|c| c.name.clone()).collect::<Vec<_>>(),
         "fontSchemes": builtin_font_schemes().iter().map(|f| json!({"name": f.name, "major": f.major.latin, "minor": f.minor.latin})).collect::<Vec<_>>(),
     }))
+}
+
+/// The twelve colours of `scheme` by slot name, each the colour object it stores.
+fn scheme_colours(scheme: &kition_slide_color::ColorScheme) -> serde_json::Map<String, Value> {
+    kition_slide_color::SchemeSlot::SCHEME
+        .iter()
+        .filter_map(|slot| Some((slot.name().to_string(), serde_json::to_value(scheme.get(*slot)?).ok()?)))
+        .collect()
 }
 
 fn colors(s: &mut Session, p: &Value) -> Result<Value> {
@@ -120,7 +128,9 @@ fn colors(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let mut custom = vec![];
     if let Some(given) = p.get("colors").filter(|v| !v.is_null()) {
-        let map = given.as_object().ok_or_else(|| bad("theme.colors", "`colors` is {slot: #RRGGBB}"))?;
+        let map = given.as_object().ok_or_else(|| {
+            bad("theme.colors", format!("`colors` is {given}: {{slot: colour object}}, for example {{\"accent1\": {{\"rgb\": \"#1F6F54\"}}}}"))
+        })?;
         for (k, v) in map {
             let slot =
                 kition_slide_color::SchemeSlot::parse(k).filter(|slot| kition_slide_color::SchemeSlot::SCHEME.contains(slot)).ok_or_else(|| {
@@ -129,24 +139,25 @@ fn colors(s: &mut Session, p: &Value) -> Result<Value> {
                         format!("no colour slot `{k}`: dark1, light1, dark2, light2, accent1 … accent6, hyperlink, followedHyperlink"),
                     )
                 })?;
-            // A scheme colour is an RGB colour object, as theme.colors reads it.
-            let rgb = match colour("theme.colors", &format!("colors.{k}"), v)?.base {
-                kition_slide_model::ColorBase::Rgb(rgb) => kition_slide_color::Rgba::rgb(rgb.0, rgb.1, rgb.2),
-                _ => {
-                    return Err(bad(
-                        "theme.colors",
-                        format!("`colors.{k}` is {v}: a scheme colour is an RGB colour, for example {{\"{k}\": {{\"rgb\": \"#1F6F54\"}}}}"),
-                    ));
-                }
-            };
-            custom.push((slot, rgb));
+            // A scheme colour is a colour object, as theme.colors reads it (an RGB, system, preset,
+            // CMYK… colour with its opacity and transforms); it cannot name a scheme slot.
+            let c = colour("theme.colors", &format!("colors.{k}"), v)?;
+            if matches!(c.base, kition_slide_model::ColorBase::Theme(_)) {
+                return Err(bad(
+                    "theme.colors",
+                    format!(
+                        "`colors.{k}` is {v}: a scheme colour cannot name a scheme slot; give its own colour, for example {{\"{k}\": {{\"rgb\": \"#1F6F54\"}}}}"
+                    ),
+                ));
+            }
+            custom.push((slot, c));
         }
     }
     // A colour the scheme already has is no change: the scheme `theme.colors` reads goes back as it is.
     if scheme.is_none() {
         let st = s.doc()?;
         if let Some(m) = st.doc.masters.get(master_index(&st.doc, &st.selection)) {
-            custom.retain(|(slot, rgb)| kition_slide_color::SchemeExt::rgba(&m.theme.colors, *slot).to_rgb() != rgb.to_rgb());
+            custom.retain(|(slot, c)| m.theme.colors.get(*slot) != Some(c));
         }
     }
     if scheme.is_some() || !custom.is_empty() {
@@ -156,8 +167,8 @@ fn colors(s: &mut Session, p: &Value) -> Result<Value> {
             if let Some(sc) = &scheme {
                 m.theme.colors = sc.clone();
             }
-            for (slot, rgb) in &custom {
-                kition_slide_color::SchemeExt::set_rgba(&mut m.theme.colors, *slot, *rgb);
+            for (slot, c) in &custom {
+                m.theme.colors.set(*slot, c.clone());
             }
             if !custom.is_empty() {
                 m.theme.colors.name = "Custom".into();
@@ -168,11 +179,7 @@ fn colors(s: &mut Session, p: &Value) -> Result<Value> {
     let st = s.doc()?;
     let m = st.doc.masters.get(master_index(&st.doc, &st.selection)).ok_or_else(|| bad("theme.colors", "no master"))?;
     let c = &m.theme.colors;
-    let colors: serde_json::Map<String, Value> = kition_slide_color::SchemeSlot::SCHEME
-        .iter()
-        .map(|slot| (slot.name().to_string(), json!({"rgb": format!("#{}", kition_slide_color::SchemeExt::rgba(c, *slot).hex())})))
-        .collect();
-    Ok(json!({"name": c.name, "colors": colors}))
+    Ok(json!({"name": c.name, "colors": scheme_colours(c)}))
 }
 
 fn fonts(s: &mut Session, p: &Value) -> Result<Value> {
