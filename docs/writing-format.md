@@ -203,7 +203,9 @@ schema says which.
 
 | Parameter | Values | Used by |
 | --- | --- | --- |
-| `align` | `left`, `center`, `right`, `justify`, `justifyLow`, `distributed` | `format.align`, `format.paragraph` |
+| `align` | `auto`, `left`, `center`, `right`, `justify` | `format.align`, `format.paragraph` |
+| `alignLast` | `left`, `center`, `right`, `justify` | `format.align`, `format.paragraph` |
+| `justifyBy` | `space`, `character`, `kashida` | `format.align`, `format.paragraph` |
 | `verticalAlign` | `top`, `center`, `bottom` | `format.verticalAlign`, `table.cellFormat` |
 | `cap` | `flat`, `round`, `square` | `shape.line` |
 | `caps` | `none`, `small`, `all` | `format.caps` |

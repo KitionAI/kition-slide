@@ -229,7 +229,7 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `header` | boolean |  | required | Notes and handouts show the header. |
 | `footerText` | string |  | required |  |
 | `dateText` | string |  | required | A fixed date; empty: the date is updated. |
-| `dateFormat` | string |  | required | The format of an updated date, `datetime1` to `datetime13`. |
+| `dateFormat` | string |  | required | The Unicode date pattern of an updated date (`MMMM d, yyyy`); empty: the short date. |
 | `hideOnTitle` | boolean |  | required | Not shown on title slides. |
 
 `SlideFile.props` members:
