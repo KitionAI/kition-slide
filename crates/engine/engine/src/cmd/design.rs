@@ -31,7 +31,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Format Background",
             ["Design", "Customize"],
             None,
-            "{color?, none?: true, gradient?: {stops: [{pos: 0..1, color}], angle?: deg, path?: circle|rect|shape, focus?}, picture?: base64, pattern?: {preset, fg, bg}, style?: 1..12, reset?, all?: bool (Apply to All: the masters and layouts take it, so new slides do too), index?} (one of color, none, gradient, picture, pattern, style or reset; the background slide.inspect reads is written back as it reads)",
+            "{color?, none?: true, gradient?: {stops: [{pos: 0..1, color}], angle?: deg, path?: circle|rectangle|shape, focus?}, picture?: base64, pattern?: {preset, fg, bg}, style?: 1..12, reset?, all?: bool (Apply to All: the masters and layouts take it, so new slides do too), index?} (one of color, none, gradient, picture, pattern, style or reset; the background slide.inspect reads is written back as it reads)",
             has_slide,
             background
         ),

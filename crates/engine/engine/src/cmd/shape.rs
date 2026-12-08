@@ -409,8 +409,11 @@ pub(crate) fn gradient_param(v: &Value, cmd: &str) -> Result<Gradient> {
     let shape = "`gradient` is {stops: [{pos: 0..1, color}, …], angle?: degrees, path?: circle|rectangle|shape, focus?: [l, t, r, b], scaled?, tileRect?, rotateWithShape?}";
     let o = v.as_object().ok_or_else(|| bad(cmd, format!("{shape}; got {v}")))?;
     if let Some(key) = o.keys().find(|k| !GRADIENT_KEYS.contains(&k.as_str())) {
-        let hint =
-            if key == "kind" { " (a path gradient names its outline with `path`: circle, rect or shape; a linear one leaves it out)" } else { "" };
+        let hint = if key == "kind" {
+            " (a path gradient names its outline with `path`: circle, rectangle or shape; a linear one leaves it out)"
+        } else {
+            ""
+        };
         return Err(bad(cmd, format!("a gradient has no `{key}`{hint}: its members are {}", GRADIENT_KEYS.join(", "))));
     }
     let list = o.get("stops").and_then(Value::as_array).ok_or_else(|| bad(cmd, format!("`gradient.stops` is missing: {shape}")))?;
@@ -426,7 +429,7 @@ pub(crate) fn gradient_param(v: &Value, cmd: &str) -> Result<Gradient> {
             _ => {
                 return Err(bad(
                     cmd,
-                    format!("`gradient.stops.{i}` is {stop}: a stop is {{pos: 0..1, color: \"#RRGGBB\", a theme slot or a colour object}}"),
+                    format!("`gradient.stops.{i}` is {stop}: a stop is {{pos: 0..1, color: a colour object such as {{\"rgb\": \"#RRGGBB\"}}}}"),
                 ));
             }
         }

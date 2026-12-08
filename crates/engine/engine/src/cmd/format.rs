@@ -48,7 +48,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Font Color",
             ["Home", "Font"],
             None,
-            "{color: #RRGGBB | accent1..6 | text1… | {rgb|theme, alpha?, mods?: [[name, amount]]}}",
+            "{color: {rgb: #RRGGBB} | {theme: accent1..6|text1|background1…}, with alpha?, mods?: [[name, amount]] (a colour object)}",
             has_text_or_shapes,
             color
         ),
