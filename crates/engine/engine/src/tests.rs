@@ -620,8 +620,26 @@ fn enum_parameters_take_one_word_and_refusals_list_the_words() {
     let a = s.execute("shape.insert", &json!({"preset": "ellipse", "frame": frame(40.0)})).unwrap()["id"].clone();
     let b = s.execute("shape.insert", &json!({"preset": "ellipse", "frame": frame(100.0)})).unwrap()["id"].clone();
     s.execute("edit.select", &json!({"ids": [a, b]})).unwrap();
-    let error = s.execute("shape.merge", &json!({"op": "Union", "ids": [a, b]})).unwrap_err().to_string();
-    assert!(error.contains("`op`") && error.contains("union"), "{error}");
+    let error = s.execute("shape.merge", &json!({"operation": "Union", "ids": [a, b]})).unwrap_err().to_string();
+    assert!(error.contains("`operation`") && error.contains("union"), "{error}");
+}
+
+#[test]
+fn a_layout_parameter_is_a_layout_id_or_type_word() {
+    let mut s = session();
+    let layouts = s.execute("file.inspect", &json!({})).unwrap()["layouts"].clone();
+    let blank = layouts.as_array().unwrap().iter().find(|l| l["name"] == "Blank").unwrap()["id"].clone();
+    s.execute("slide.new", &json!({"layout": blank})).unwrap();
+    assert_eq!(s.execute("slide.inspect", &json!({})).unwrap()["layout"], "Blank");
+    // The type file.inspect reads goes back as the parameter.
+    let title_only = layouts.as_array().unwrap().iter().find(|l| l["name"] == "Title Only").unwrap()["kind"].clone();
+    assert_eq!(title_only, "titleOnly");
+    s.execute("slide.layout", &json!({"layout": title_only})).unwrap();
+    assert_eq!(s.execute("slide.inspect", &json!({})).unwrap()["layout"], "Title Only");
+    for word in ["Title Only", "obj", "two", "Blank", "custom"] {
+        let error = s.execute("slide.new", &json!({"layout": word})).unwrap_err().to_string();
+        assert!(error.contains("`layout`") && error.contains("titleAndContent") && error.contains("twoContent"), "{word}: {error}");
+    }
 }
 
 fn line_ends(s: &Session, id: u64) -> (kition_slide_geom::Point, kition_slide_geom::Point) {

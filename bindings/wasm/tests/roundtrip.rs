@@ -150,10 +150,10 @@ fn shape_text(doc: &mut SlideDocument, id: &Value, slide: usize) -> Value {
 fn slides_and_layouts_survive_save_and_reopen() {
     let mut doc = new_deck();
     exec(&mut doc, "slide.new", json!({ "title": "Agenda", "body": "Goals\nTimeline\nBudget" }));
-    exec(&mut doc, "slide.new", json!({ "title": "Timeline", "layout": "Title Only" }));
+    exec(&mut doc, "slide.new", json!({ "title": "Timeline", "layout": "titleOnly" }));
     exec(&mut doc, "slide.duplicate", json!({ "index": 1 }));
     exec(&mut doc, "slide.move", json!({ "from": 3, "to": 1 }));
-    exec(&mut doc, "slide.layout", json!({ "index": 3, "layout": "Section Header" }));
+    exec(&mut doc, "slide.layout", json!({ "index": 3, "layout": "sectionHeader" }));
     let deck = exec(&mut doc, "file.inspect", json!({}));
     let layouts: Vec<Value> = deck["slides"].as_array().unwrap().iter().map(|slide| slide["layout"].clone()).collect();
     // Title, Agenda, Timeline; the duplicate of Agenda goes after it; Timeline moves to second.

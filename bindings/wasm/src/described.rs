@@ -75,7 +75,7 @@ pub fn describe(id: &str) -> &'static str {
             "Selects the shapes in `ids` (on slide `onSlide`, from 1) for selection-based commands; `add`/`toggle` change the selection instead of replacing it. Answers the selection."
         }
         "slide.new" => {
-            "Adds a slide after the current one with a layout (by name or kind such as title, titleAndContent, sectionHeader) and makes it current."
+            "Adds a slide after the current one with a layout (its id, or its type such as title, titleAndContent, sectionHeader) and makes it current."
         }
         "slide.duplicate" => "Duplicates slide `index` (from 0, else the current one) right after it.",
         "slide.delete" => {
@@ -93,7 +93,9 @@ pub fn describe(id: &str) -> &'static str {
             "Selects slides by id or index (from 0) in the slide panel, for slide-scope commands such as `edit.cut {scope: \"slides\"}`. Answers the selection."
         }
         "slide.hide" => "Hides slide `index` (from 0, else the current one) from the slide show, or shows it again with `hidden: false`.",
-        "slide.layout" => "Applies a layout (name or kind) to slide `index` or the current one, keeping placeholder content.",
+        "slide.layout" => {
+            "Applies a layout (its id or its type, such as titleAndContent) to slide `index` or the current one, keeping placeholder content."
+        }
         "slide.reset" => "Resets the slide's placeholders to their layout's position, size and formatting.",
         "slide.notes" => "Sets the speaker notes of slide `index` (from 0, else the current one) to `text`.",
         "slide.rename" => "Sets the name of slide `index` (from 0, else the current one).",
@@ -545,7 +547,7 @@ pub fn output(id: &str) -> Option<Value> {
         "show.fromStart" => r#"{"type":"object","additionalProperties":true,"properties":{"from":{"type":"integer"}}}"#,
         "show.fromCurrent" => r#"{"type":"object","additionalProperties":true,"properties":{"from":{"type":"integer"}}}"#,
         "file.inspect" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"dirty":{"type":"boolean"},"fonts":{"type":"object","additionalProperties":true,"properties":{"major":{"type":"string"},"minor":{"type":"string"}}},"layouts":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"integer"},"name":{"type":"string"}}}},"media":{"type":"array"},"path":{"type":"json"},"properties":{"type":"json"},"redo":{"type":"json"},"sections":{"type":"array"},"selection":{"type":"object","additionalProperties":true,"properties":{"cells":{"type":"json"},"shapes":{"type":"array"},"slide":{"type":"integer"},"slides":{"type":"array"},"target":{"type":"object","additionalProperties":true,"properties":{"kind":{"type":"string"}}},"text":{"type":"json"}}},"slideSize":{"type":"object","additionalProperties":true,"properties":{"width":{"type":"number"},"height":{"type":"number"}}},"slides":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"animations":{"type":"integer"},"hidden":{"type":"boolean"},"id":{"type":"integer"},"index":{"type":"integer"},"layout":{"type":"string"},"notes":{"type":"string"},"shapes":{"type":"integer"},"title":{"type":"string"},"transition":{"type":"json"}}}},"theme":{"type":"string"},"title":{"type":"string"},"undo":{"type":"json"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"dirty":{"type":"boolean"},"fonts":{"type":"object","additionalProperties":true,"properties":{"major":{"type":"string"},"minor":{"type":"string"}}},"layouts":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"integer"},"kind":{"type":"string","description":"the layout type, which slide.new and slide.layout take"},"name":{"type":"string"}}}},"media":{"type":"array"},"path":{"type":"json"},"properties":{"type":"json"},"redo":{"type":"json"},"sections":{"type":"array"},"selection":{"type":"object","additionalProperties":true,"properties":{"cells":{"type":"json"},"shapes":{"type":"array"},"slide":{"type":"integer"},"slides":{"type":"array"},"target":{"type":"object","additionalProperties":true,"properties":{"kind":{"type":"string"}}},"text":{"type":"json"}}},"slideSize":{"type":"object","additionalProperties":true,"properties":{"width":{"type":"number"},"height":{"type":"number"}}},"slides":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"animations":{"type":"integer"},"hidden":{"type":"boolean"},"id":{"type":"integer"},"index":{"type":"integer"},"layout":{"type":"string"},"notes":{"type":"string"},"shapes":{"type":"integer"},"title":{"type":"string"},"transition":{"type":"json"}}}},"theme":{"type":"string"},"title":{"type":"string"},"undo":{"type":"json"}}}"#
         }
         "slide.inspect" => {
             r#"{"type":"object","additionalProperties":true,"properties":{"animations":{"type":"array"},"background":{"type":"json"},"comments":{"type":"integer"},"hidden":{"type":"boolean"},"id":{"type":"integer"},"index":{"type":"integer"},"layout":{"type":"string"},"notes":{"type":"string"},"shapes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"fill":{"type":"json"},"frame":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"rotation":{"type":"number"},"flipH":{"type":"boolean"},"flipV":{"type":"boolean"}}},"geometry":{"type":"object","additionalProperties":true,"properties":{"preset":{"type":"string"}}},"id":{"type":"integer"},"kind":{"type":"string"},"name":{"type":"string"},"text":{"type":"string"}}}},"title":{"type":"string"},"transition":{"type":"json"}}}"#
@@ -599,10 +601,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("edit.delete", "scope") => r#"{"type":"string","description":"slides: delete the selected slides","enum":["slides"]}"#,
         ("edit.paste", "text") => r#"{"type":"string","description":"plain text to paste instead of the clipboard"}"#,
         ("slide.new" | "slide.layout", "page") => include_str!("page-schema.json"),
-        ("slide.new", "layout") => {
-            r#"{"type":"string","description":"a layout name or kind: title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, …"}"#
+        ("slide.new" | "slide.layout", "layout") => {
+            r#"{"oneOf":[{"type":"integer","description":"a layout's id, as file.inspect lists it"},{"type":"string","description":"a layout type, the master's first layout of that type: title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption, titleAndVerticalText or verticalTitleAndText (or a layout's id as receipts write it, layout:<identity>)"}],"description":"the layout: its id or its type"}"#
         }
-        ("slide.layout", "layout") => r#"{"type":"string","description":"a layout name or kind"}"#,
         ("section.add", "at") => r#"{"type":"integer","description":"the slide the section starts at (from 0)"}"#,
         ("section.move", "to") => r#"{"type":"integer","description":"the section position (from 0)"}"#,
         ("image.insert", "data") => r#"{"type":"string","description":"the picture as base64, instead of path"}"#,

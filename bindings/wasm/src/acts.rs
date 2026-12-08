@@ -310,7 +310,8 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
         _ => &[],
     };
     command.name_params = match command.id.as_str() {
-        "slide.new" | "slide.layout" => &[("layout", "props.name")],
+        // A layout is given by its type, the stored `kind` (or by its id).
+        "slide.new" | "slide.layout" => &[("layout", "props.kind")],
         _ => &[],
     };
     // `onSlide` and the shape and slide tool ids name the slide a step acts on, so such a step

@@ -16,7 +16,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "New Slide",
             ["Home", "Slides"],
             Some("Cmd+Shift+N"),
-            "{layout?: layout name or kind (title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption), at?: index, title?: text (the title placeholder's text), body?: text (the text of the layout's first other placeholder, the body role), page?: object} → {index, id}",
+            "{layout?: a layout's id or type (title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption, titleAndVerticalText, verticalTitleAndText), at?: index, title?: text (the title placeholder's text), body?: text (the text of the layout's first other placeholder, the body role), page?: object} → {index, id}",
             has_doc,
             new
         ),
@@ -46,7 +46,15 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(noundo "slide.last", "Last Slide", [], Some("End"), "{}", has_slide, last),
         cmd!(noundo "slide.selectSlides", "Select Slides", [], None, "{ids?: [slide id], indices?: [index], add?: bool}", has_slide, select_slides),
         cmd!("slide.hide", "Hide Slide", ["Slide Show", "Set Up"], None, "{index?, hidden?: bool}", has_slide, hide),
-        cmd!("slide.layout", "Layout", ["Home", "Slides"], None, "{layout: name or kind, index?, page?: object}", has_slide, set_layout),
+        cmd!(
+            "slide.layout",
+            "Layout",
+            ["Home", "Slides"],
+            None,
+            "{layout: a layout's id or type (titleAndContent, blank, …), index?, page?: object}",
+            has_slide,
+            set_layout
+        ),
         cmd!("slide.reset", "Reset", ["Home", "Slides"], None, "{index?}", has_slide, reset),
         cmd!("slide.notes", "Notes", ["View"], None, "{text, index?}", has_slide, notes),
         cmd!("slide.rename", "Rename Slide", [], None, "{name, index?}", has_slide, rename),
@@ -67,36 +75,50 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-/// Resolve a layout by id, name or kind keyword.
+/// The words a layout parameter takes besides an id: the layout types, spelled out.
+pub const LAYOUT_WORDS: &[&str] = &[
+    "title",
+    "titleAndContent",
+    "sectionHeader",
+    "twoContent",
+    "comparison",
+    "titleOnly",
+    "blank",
+    "contentWithCaption",
+    "pictureWithCaption",
+    "titleAndVerticalText",
+    "verticalTitleAndText",
+];
+
+/// Resolves a layout parameter: a layout's id (`7`, or `"layout:<identity>"` as receipts write it),
+/// or one of [`LAYOUT_WORDS`], the first layout of that type in master `master`. A display name is
+/// not a layout parameter.
 pub fn find_layout(doc: &SlideFile, key: &Value, master: usize) -> Option<LayoutId> {
     if let Some(n) = key.as_u64() {
         let id = LayoutId(u32::try_from(n).ok()?);
-        if doc.layout(id).is_some() {
-            return Some(id);
-        }
+        return doc.layout(id).is_some().then_some(id);
     }
     let s = key.as_str()?;
     if let Some(identity) = s.strip_prefix("layout:") {
         return doc.masters.iter().flat_map(|master| &master.layouts).find(|layout| layout.identity == identity).map(|layout| layout.id);
     }
+    if !LAYOUT_WORDS.contains(&s) {
+        return None;
+    }
+    let kind = serde_json::from_value::<LayoutType>(Value::String(s.to_string())).ok()?;
     let m = doc.masters.get(master).or(doc.masters.first())?;
-    let norm = |x: &str| x.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_ascii_lowercase();
-    let k = norm(s);
-    let kind = match k.as_str() {
-        "title" | "titleslide" => Some(LayoutType::Title),
-        "titleandcontent" | "content" | "obj" => Some(LayoutType::TitleAndContent),
-        "sectionheader" | "section" => Some(LayoutType::SectionHeader),
-        "twocontent" | "two" => Some(LayoutType::TwoContent),
-        "comparison" => Some(LayoutType::Comparison),
-        "titleonly" => Some(LayoutType::TitleOnly),
-        "blank" => Some(LayoutType::Blank),
-        "contentwithcaption" => Some(LayoutType::ContentWithCaption),
-        "picturewithcaption" | "picture" => Some(LayoutType::PictureWithCaption),
-        "titleandverticaltext" => Some(LayoutType::TitleAndVerticalText),
-        "verticaltitleandtext" => Some(LayoutType::VerticalTitleAndText),
-        _ => None,
-    };
-    m.layouts.iter().find(|l| norm(&l.name) == k).or_else(|| kind.and_then(|kd| m.layouts.iter().find(|l| l.kind == kd))).map(|l| l.id)
+    m.layouts.iter().find(|l| l.kind == kind).map(|l| l.id)
+}
+
+/// The refusal of layout parameter `key` that names no layout: what it takes.
+pub fn no_layout(cmd: &str, key: &Value) -> crate::EngineError {
+    bad(
+        cmd,
+        format!(
+            "`layout` is {key}: give a layout's id (file.inspect lists them) or one of {} (a master without a layout of that type has none)",
+            LAYOUT_WORDS.join(", ")
+        ),
+    )
 }
 
 fn current_master(doc: &SlideFile, sel: &crate::Selection) -> usize {
@@ -107,7 +129,7 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
     s.edit(|doc, sel| {
         let master = current_master(doc, sel);
         let layout = match p.get("layout") {
-            Some(k) => find_layout(doc, k, master).ok_or_else(|| bad("slide.new", format!("no layout {k}")))?,
+            Some(k) => find_layout(doc, k, master).ok_or_else(|| no_layout("slide.new", k))?,
             None => {
                 // Title and Content after a title slide, else the current layout.
                 let cur = doc.slides.get(sel.slide).map(|x| x.layout);
@@ -529,7 +551,7 @@ fn set_layout(s: &mut Session, p: &Value) -> Result<Value> {
     };
     s.edit(|doc, sel| {
         let master = current_master(doc, sel);
-        let layout = find_layout(doc, &key, master).ok_or_else(|| bad("slide.layout", format!("no layout {key}")))?;
+        let layout = find_layout(doc, &key, master).ok_or_else(|| no_layout("slide.layout", &key))?;
         for i in &targets {
             apply_layout(doc, *i, layout)?;
             if let Some(page) = p.get("page") {

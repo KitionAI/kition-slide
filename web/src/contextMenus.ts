@@ -263,7 +263,7 @@ function editorModel(target: ContextTarget, from: MenuSources): MenuModel {
       label: t('cm.layout'),
       icon: LayoutTemplateIcon,
       disabled: !enabled('slide.layout') || from.layouts.length === 0,
-      entries: from.layouts.map((layout) => ({ kind: 'item', id: `layout-${layout.id}`, label: layout.name, run: () => run('slide.layout', { layout: layout.name }) })),
+      entries: from.layouts.map((layout) => ({ kind: 'item', id: `layout-${layout.id}`, label: layout.name, run: () => run('slide.layout', { layout: layout.id }) })),
     },
     item(action('reset', 'cm.reset', RotateCcwIcon, 'slide.reset')),
     separator,

@@ -53,7 +53,7 @@ function resizeCursor(centre, handle) {
 
 /** A new blank slide (made current) with `shapes` on it, nothing selected; answers their ids. */
 async function fresh(e, shapes) {
-  await e.agent([{ command: 'slide.new', params: { layout: 'Blank', at: 1 } }])
+  await e.agent([{ command: 'slide.new', params: { layout: 'blank', at: 1 } }])
   await e.goto(1)
   const ids = []
   for (const shape of shapes) {

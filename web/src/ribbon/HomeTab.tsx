@@ -173,7 +173,7 @@ export function HomeTab() {
         <RibbonStack>
           <RibbonMenu icon={LayoutTemplate} label={t('layout')} disabled={!enabled('slide.layout')} testId="slides-layout">
             {facts.layouts.map((layout) => (
-              <MenuItem key={layout.id} label={layout.name} onSelect={() => void run('slide.layout', { layout: layout.name })} testId={`slides-layout-${layout.id}`} />
+              <MenuItem key={layout.id} label={layout.name} onSelect={() => void run('slide.layout', { layout: layout.id })} testId={`slides-layout-${layout.id}`} />
             ))}
           </RibbonMenu>
           <CommandButton command="slide.reset" icon={RotateCcw} label={t('reset')} params={{}} />

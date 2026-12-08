@@ -65,7 +65,7 @@ export function slideMenuModel(from: SlideMenuSources): MenuModel {
       label: t('cm.layout'),
       icon: LayoutTemplateIcon,
       disabled: readOnly || !enabled('slide.layout') || from.layouts.length === 0,
-      entries: from.layouts.map((layout) => ({ kind: 'item', id: `layout-${layout.id}`, label: layout.name, run: () => run('slide.layout', { layout: layout.name, index: from.index }) })),
+      entries: from.layouts.map((layout) => ({ kind: 'item', id: `layout-${layout.id}`, label: layout.name, run: () => run('slide.layout', { layout: layout.id, index: from.index }) })),
     },
     item(action('reset', 'cm.reset', RotateCcwIcon, 'slide.reset', { index: from.index })),
   )

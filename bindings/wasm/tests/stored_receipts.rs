@@ -177,7 +177,7 @@ fn layout_names_and_numeric_limits_describe_the_resolver() {
     let commands = doc.commands();
     for id in ["slide.new", "slide.layout"] {
         let command = commands.iter().find(|command| command.id == id).unwrap();
-        assert!(command.name_params.contains(&("layout", "props.name")));
+        assert!(command.name_params.contains(&("layout", "props.kind")));
         assert!(command.object_types.contains(&("layout", &["Layout"][..])));
     }
     for (id, field, minimum, maximum) in

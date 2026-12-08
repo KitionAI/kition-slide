@@ -36,7 +36,7 @@ async function closeMenu(e) {
  */
 async function start(which) {
   const e = await open({ which, query: 'modes=classic&locale=en-US' })
-  await e.agent([{ command: 'slide.new', params: { layout: 'Blank', at: 1 } }])
+  await e.agent([{ command: 'slide.new', params: { layout: 'blank', at: 1 } }])
   await e.goto(1)
   await e.ask('shape.insert', RECT)
   await e.ask('slide.notes', { text: NOTES, index: 1 })

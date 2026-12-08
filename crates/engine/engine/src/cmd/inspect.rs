@@ -40,7 +40,7 @@ fn document(s: &mut Session, _p: &Value) -> Result<Value> {
         "sections": d.sections.iter().map(|x| json!({"name": x.name, "slides": x.slides.len()})).collect::<Vec<_>>(),
         "theme": m.map(|m| m.theme.name.clone()),
         "fonts": m.map(|m| json!({"major": m.theme.fonts.major.latin, "minor": m.theme.fonts.minor.latin})),
-        "layouts": m.map(|m| m.layouts.iter().map(|l| json!({"id": l.id, "name": l.name})).collect::<Vec<_>>()),
+        "layouts": m.map(|m| m.layouts.iter().map(|l| json!({"id": l.id, "name": l.name, "kind": l.kind})).collect::<Vec<_>>()),
         "selection": serde_json::to_value(&st.selection).unwrap_or_default(),
         "media": d.media.iter().map(|x| json!({"id": x.id, "name": x.name, "contentType": x.content_type, "bytes": x.data.len()})).collect::<Vec<_>>(),
         "undo": st.history.undo.last().map(|e| e.label.clone()),

@@ -12,7 +12,7 @@ const near = (a, b, within) => Math.abs(a - b) <= within
 
 /** A new blank slide (made current) with `shapes` on it grouped as `groups` (lists of indexes into `shapes`); nothing selected. Answers the shapes' ids and the groups'. */
 async function fresh(e, shapes, groups = []) {
-  await e.agent([{ command: 'slide.new', params: { layout: 'Blank', at: 1 } }])
+  await e.agent([{ command: 'slide.new', params: { layout: 'blank', at: 1 } }])
   await e.goto(1)
   const ids = []
   for (const shape of shapes) ids.push((await e.ask('shape.insert', shape))?.id)

@@ -109,7 +109,7 @@ async fn copied_current_transition_holds_source_but_allows_unrelated_text() {
 async fn new_slide_holds_named_layout_placeholders_but_allows_other_slide_text() {
     for related in [true, false] {
         let f = Fixture::new();
-        let layout = f.deck().masters[0].layouts.iter().find(|layout| layout.kind == LayoutType::TitleAndContent).unwrap().name.clone();
+        let layout = "titleAndContent";
         let basis = f.basis().await;
         f.rewrite(|deck| {
             if related {
@@ -273,7 +273,7 @@ async fn new_slide_allows_ordinary_layout_shape_text_to_change() {
             ..Default::default()
         });
     });
-    let layout = f.deck().masters[0].layouts.iter().find(|layout| layout.kind == LayoutType::TitleAndContent).unwrap().name.clone();
+    let layout = "titleAndContent";
     let basis = f.basis().await;
     f.rewrite(|deck| {
         let master = Arc::make_mut(&mut deck.masters[0]);

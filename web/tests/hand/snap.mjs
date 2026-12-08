@@ -8,7 +8,7 @@ const near = (a, b, within) => Math.abs(a - b) <= within
 
 /** A new blank slide (made current) with `rects` on it, nothing selected; answers their ids. */
 async function fresh(e, rects) {
-  await e.agent([{ command: 'slide.new', params: { layout: 'Blank', at: 1 } }])
+  await e.agent([{ command: 'slide.new', params: { layout: 'blank', at: 1 } }])
   await e.goto(1)
   const ids = []
   for (const rect of rects) ids.push((await e.ask('shape.insert', { preset: 'rect', frame: { x: rect[0], y: rect[1], width: rect[2], height: rect[3] } }))?.id)
