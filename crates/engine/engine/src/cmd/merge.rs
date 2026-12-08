@@ -24,7 +24,7 @@ pub fn specs() -> Vec<CommandSpec> {
         "Merge Shapes",
         ["Shape Format", "Insert Shapes", "Merge Shapes"],
         None,
-        "{op: union|combine|fragment|intersect|subtract, ids?: shapes in selection order (the first one's formatting is kept)} → {ids}",
+        "{operation: union|combine|fragment|intersect|subtract, ids?: shapes in selection order (the first one's formatting is kept)} → {ids}",
         has_two,
         merge
     )]
@@ -143,9 +143,9 @@ fn area_geom(area: &Area) -> Option<(Xfrm, Geom)> {
 }
 
 fn merge(s: &mut Session, p: &Value) -> Result<Value> {
-    let op = str_param(p, "op").unwrap_or("union").to_string();
+    let op = str_param(p, "operation").unwrap_or("union").to_string();
     if !OPS.iter().any(|o| o.0 == op) {
-        return Err(bad("shape.merge", format!("`op` is `{op}`: one of union, combine, fragment, intersect, subtract")));
+        return Err(bad("shape.merge", format!("`operation` is `{op}`: one of union, combine, fragment, intersect, subtract")));
     }
     let ids = targets(s, p)?;
     let st = s.doc()?;

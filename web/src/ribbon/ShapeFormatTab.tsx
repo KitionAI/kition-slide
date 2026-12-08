@@ -169,12 +169,12 @@ function OutlineMenu({ label, icon, testId }: { label: string; icon: IconCompone
 }
 
 /** The shapes Change Shape offers: the common ones, by name in the person's language. */
-const MERGE: Array<{ op: string; icon: IconComponent }> = [
-  { op: 'union', icon: SquaresUniteIcon },
-  { op: 'combine', icon: SquaresExcludeIcon },
-  { op: 'fragment', icon: CombineIcon },
-  { op: 'intersect', icon: SquaresIntersectIcon },
-  { op: 'subtract', icon: SquaresSubtractIcon },
+const MERGE: Array<{ operation: string; icon: IconComponent }> = [
+  { operation: 'union', icon: SquaresUniteIcon },
+  { operation: 'combine', icon: SquaresExcludeIcon },
+  { operation: 'fragment', icon: CombineIcon },
+  { operation: 'intersect', icon: SquaresIntersectIcon },
+  { operation: 'subtract', icon: SquaresSubtractIcon },
 ]
 
 /** Accessibility: the selection's alt text, through its form. */
@@ -202,7 +202,7 @@ export function ShapeFormatTab() {
             {CHANGE_TO.map((preset) => <MenuItem key={preset} label={t(`shape.${preset}`)} onSelect={() => void run('shape.change', { preset })} testId={`slides-change-shape-${preset}`} />)}
           </RibbonMenu>
           <RibbonMenu icon={CombineIcon} label={t('mergeShapes')} size="small" disabled={!enabled('shape.merge') || count < 2} testId="slides-merge-shapes">
-            {MERGE.map(({ op, icon }) => <MenuItem key={op} icon={icon} label={t(`merge.${op}`)} onSelect={() => void run('shape.merge', { op })} />)}
+            {MERGE.map(({ operation, icon }) => <MenuItem key={operation} icon={icon} label={t(`merge.${operation}`)} onSelect={() => void run('shape.merge', { operation })} />)}
           </RibbonMenu>
         </RibbonStack>
       </RibbonGroup>

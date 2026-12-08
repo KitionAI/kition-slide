@@ -570,27 +570,27 @@ pub const ROWS: &[Rest] = &[
     // first piece), take its place in the stack and replace the targets; reroute unglues $Line.
     r(
         "shape.merge",
-        r##"{"op": "union", "ids": ["$Rect", "$Oval"]}"##,
+        r##"{"operation": "union", "ids": ["$Rect", "$Oval"]}"##,
         "",
         &[("$Rect", "*", "*"), ("$Oval", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-")],
     ),
     rs(
         r##"[["edit.select", {"ids": ["$Oval", "$Rect"]}]]"##,
         "shape.merge",
-        r##"{"op": "subtract"}"##,
+        r##"{"operation": "subtract"}"##,
         "part,selection",
         &[("$Oval", "*", "*"), ("$Rect", "geometry,frame", "-"), ("$Line", "end,geometry,start,frame", "-")],
     ),
-    r("shape.merge", r##"{"op": "fragment", "ids": ["$Text", "$Pic"]}"##, "", &[("$Text", "*", "*"), ("$Pic", "geometry,frame", "-")]),
+    r("shape.merge", r##"{"operation": "fragment", "ids": ["$Text", "$Pic"]}"##, "", &[("$Text", "*", "*"), ("$Pic", "geometry,frame", "-")]),
     r(
         "shape.merge",
-        r##"{"op": "intersect", "ids": ["$Title", "$Text"]}"##,
+        r##"{"operation": "intersect", "ids": ["$Title", "$Text"]}"##,
         "",
         &[("$Title", "*", "*"), ("$Layout:Title and Content/Title 1", "ph,frame", "-"), ("$S2", "layout", "-"), ("$Text", "geometry,frame", "-")],
     ),
     r(
         "shape.merge",
-        r##"{"op": "combine", "ids": [263, 264], "onSlide": 2}"##,
+        r##"{"operation": "combine", "ids": [263, 264], "onSlide": 2}"##,
         "",
         &[("$Rect", "*", "*"), ("$Oval", "geometry,frame", "address"), ("$Line", "end,geometry,start,frame", "-"), ("$S2", "-", "*")],
     ),
