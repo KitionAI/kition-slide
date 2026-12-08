@@ -56,8 +56,8 @@ try {
   await kit.getByTestId('slides-chart-trendline-linear').click()
   await until(async () => (await chart()).series.every((s) => s.trendline?.kind === 'linear'), 'a linear trendline')
   await kit.getByTestId('slides-chart-error-bars').click()
-  await kit.getByTestId('slides-chart-error-bars-stdErr').click()
-  await until(async () => (await chart()).series.every((s) => s.errorBars?.kind === 'stdErr'), 'standard error bars')
+  await kit.getByTestId('slides-chart-error-bars-standardError').click()
+  await until(async () => (await chart()).series.every((s) => s.errorBars?.kind === 'standardError'), 'standard error bars')
   console.log('PASS a trendline and error bars from Chart Elements')
 
   // Format: the value axis's scale, where labels sit, and a series' outline.
@@ -68,7 +68,7 @@ try {
   await kit.getByTestId('slides-chart-axis-ok').click()
   await until(async () => (await chart()).yAxis?.max === 20 && (await chart()).yAxis?.numberFormat === '0.0', 'Format Axis sets the scale')
   await kit.getByTestId('slides-chart-label-position').click()
-  await kit.getByTestId('slides-chart-label-position-outEnd').click()
+  await kit.getByTestId('slides-chart-label-position-outsideEnd').click()
   await until(async () => (await chart()).dataLabelPosition === 'outsideEnd', 'labels outside the bars')
   await kit.getByTestId('slides-chart-format-series').click()
   assert.equal(await kit.getByTestId('slides-chart-series-marker').count(), 0, 'bars take no markers')

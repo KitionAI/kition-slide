@@ -225,13 +225,81 @@ fn describe(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     let mut out = json!({ "objects": objects });
+    if let Some(list) = out["objects"].as_array_mut() {
+        for object in list {
+            if let Some(series) = object.get_mut("chart").and_then(|chart| chart.get_mut("series")).and_then(Value::as_array_mut) {
+                series.iter_mut().for_each(worded_series);
+            }
+        }
+    }
     if objects.len() > 1 {
         out["selection"] = dm::describe_many(&objects);
     }
     Ok(out)
 }
 
+/// A chart's trendline and error bar kinds are words (`exponential`, `standardError`), stored and
+/// read so; the shared chart description names them by their DrawingML codes. A command's words
+/// (in `seriesFormat` of `drawing.chart`, `chart.series` of `drawing.insert`) become the codes
+/// before the description reads them; anything else is refused with the words there are.
+fn coded_chart_words(cmd: &str, p: &Value) -> Result<Value> {
+    let mut p = p.clone();
+    if let Some(list) = p.get_mut("seriesFormat").and_then(Value::as_array_mut) {
+        for (i, series) in list.iter_mut().enumerate() {
+            coded_series(cmd, series, &format!("seriesFormat[{i}]"))?;
+        }
+    }
+    if let Some(list) = p.get_mut("chart").and_then(|chart| chart.get_mut("series")).and_then(Value::as_array_mut) {
+        for (i, series) in list.iter_mut().enumerate() {
+            coded_series(cmd, series, &format!("chart.series[{i}]"))?;
+        }
+    }
+    Ok(p)
+}
+
+/// The kinds a command takes: every trendline word, and the error bar words but `custom`
+/// (amounts per point, read from files).
+fn chart_word_tables() -> [(&'static str, &'static [(&'static str, &'static str)]); 2] {
+    use kition_slide_model::chart::{ERROR_BAR_KINDS, TRENDLINE_KINDS};
+    [("trendline", &TRENDLINE_KINDS), ("errorBars", &ERROR_BAR_KINDS[..4])]
+}
+
+fn coded_series(cmd: &str, series: &mut Value, at: &str) -> Result<()> {
+    for (member, table) in chart_word_tables() {
+        let Some(value) = series.get_mut(member) else { continue };
+        let nested = value.is_object();
+        let slot = if nested {
+            match value.get_mut("kind") {
+                Some(kind) => kind,
+                None => continue,
+            }
+        } else {
+            value
+        };
+        let Some(word) = slot.as_str() else { continue };
+        let code = table.iter().find(|(w, _)| *w == word).map(|(_, code)| *code).ok_or_else(|| {
+            let name = if nested { format!("{at}.{member}.kind") } else { format!("{at}.{member}") };
+            bad(cmd, format!("`{name}` is `{word}`: one of {}", kition_slide_model::chart::kind_words(table)))
+        })?;
+        *slot = json!(code);
+    }
+    Ok(())
+}
+
+/// A described series' trendline and error bar codes, read as their words.
+fn worded_series(series: &mut Value) {
+    use kition_slide_model::chart::{error_bars_word, trendline_word};
+    for (member, word) in [("trendline", trendline_word as fn(&str) -> Option<&'static str>), ("errorBars", error_bars_word)] {
+        if let Some(kind) = series.get_mut(member).and_then(|value| value.get_mut("kind"))
+            && let Some(found) = kind.as_str().and_then(word)
+        {
+            *kind = json!(found);
+        }
+    }
+}
+
 fn insert(s: &mut Session, p: &Value) -> Result<Value> {
+    let p = &coded_chart_words("drawing.insert", p)?;
     let DrawingOp::Insert(o) = DrawingOp::parse("drawing.insert", p).map_err(|e| fail("drawing.insert", e))? else {
         return Err(bad("drawing.insert", "not an insert"));
     };
@@ -289,6 +357,13 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
+    let coded;
+    let p = if cmd == "drawing.chart" {
+        coded = coded_chart_words(cmd, p)?;
+        &coded
+    } else {
+        p
+    };
     let mut op = DrawingOp::parse(cmd, p).map_err(|e| fail(cmd, e))?;
     let st = s.doc()?;
     // Absolute frames match the drawing object's id, independent of the input address spelling.

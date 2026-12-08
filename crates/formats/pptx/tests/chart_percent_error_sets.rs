@@ -67,9 +67,9 @@ fn sets(c: &Chart) -> Vec<(String, Option<f64>, BarType)> {
 
 fn expected_sets() -> Vec<(String, Option<f64>, BarType)> {
     vec![
-        ("fixedVal".into(), Some(0.05), BarType::Both),
+        ("fixedValue".into(), Some(0.05), BarType::Both),
         ("percentage".into(), Some(20.0), BarType::Plus),
-        ("fixedVal".into(), Some(0.3), BarType::Minus),
+        ("fixedValue".into(), Some(0.3), BarType::Minus),
     ]
 }
 
@@ -94,10 +94,10 @@ fn a_percent_stacked_area_and_every_error_bar_set_read_into_the_stored_chart() {
     // The stored JSON names them.
     let json = serde_json::to_value(chart(&p)).unwrap();
     assert_eq!(json["percentStacked"], serde_json::json!(true));
-    assert_eq!(json["series"][0]["errorBars"], serde_json::json!({ "kind": "fixedVal", "value": 0.05 }));
+    assert_eq!(json["series"][0]["errorBars"], serde_json::json!({ "kind": "fixedValue", "value": 0.05 }));
     assert_eq!(
         json["series"][0]["moreErrorBars"],
-        serde_json::json!([{ "kind": "percentage", "value": 20.0, "barType": "plus" }, { "kind": "fixedVal", "value": 0.3, "barType": "minus" }])
+        serde_json::json!([{ "kind": "percentage", "value": 20.0, "barType": "plus" }, { "kind": "fixedValue", "value": 0.3, "barType": "minus" }])
     );
 }
 

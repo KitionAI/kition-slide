@@ -249,10 +249,10 @@ fn percent_area() -> kition_slide_model::chart::Chart {
     use kition_slide_model::chart::{BarType, ErrorBars};
     let mut c = sample(PlotKind::StackedArea);
     c.percent_stacked = true;
-    c.series[0].error_bars = Some(ErrorBars { kind: "fixedVal".into(), value: Some(0.05), ..Default::default() });
+    c.series[0].error_bars = Some(ErrorBars { kind: "fixedValue".into(), value: Some(0.05), ..Default::default() });
     c.series[0].more_error_bars = vec![
         ErrorBars { kind: "percentage".into(), value: Some(20.0), bar_type: BarType::Plus, ..Default::default() },
-        ErrorBars { kind: "stdDev".into(), value: Some(1.0), bar_type: BarType::Minus, ..Default::default() },
+        ErrorBars { kind: "standardDeviation".into(), value: Some(1.0), bar_type: BarType::Minus, ..Default::default() },
     ];
     c
 }
@@ -270,10 +270,10 @@ fn a_percent_stacked_chart_stores_its_grouping_and_every_error_bar_set() {
     let parts = &content["objects"][object]["parts"];
     assert_eq!(parts["kind"], json!("stackedArea"));
     assert_eq!(parts["percentStacked"], json!(true));
-    assert_eq!(parts["series"][0]["errorBars"], json!({ "kind": "fixedVal", "value": 0.05 }));
+    assert_eq!(parts["series"][0]["errorBars"], json!({ "kind": "fixedValue", "value": 0.05 }));
     assert_eq!(
         parts["series"][0]["moreErrorBars"],
-        json!([{ "kind": "percentage", "value": 20, "barType": "plus" }, { "kind": "stdDev", "value": 1, "barType": "minus" }])
+        json!([{ "kind": "percentage", "value": 20, "barType": "plus" }, { "kind": "standardDeviation", "value": 1, "barType": "minus" }])
     );
     assert!(parts["series"][1].get("moreErrorBars").is_none(), "an empty list is left out: {parts}");
 }

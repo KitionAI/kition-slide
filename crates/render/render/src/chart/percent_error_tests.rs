@@ -15,7 +15,8 @@ fn fixture(kind: PlotKind, percent: bool, lower: Vec<Option<f64>>, upper: Vec<Op
         series.marker = Some("none".into());
         series.axes = vec![1, 2];
     }
-    chart.series[1].error_bars = Some(ErrorBars { kind: "stdErr".into(), stroke: Line::solid(Color::from(Rgba::BLACK), 1.0), ..Default::default() });
+    chart.series[1].error_bars =
+        Some(ErrorBars { kind: "standardError".into(), stroke: Line::solid(Color::from(Rgba::BLACK), 1.0), ..Default::default() });
     if percent {
         // A stacked line or area plot is stacked to 100% by the stored member; a percent column
         // or bar says so in its kind.
@@ -45,7 +46,7 @@ fn matches_fixed_amount(chart: Chart, amount: f64) {
     let actual = render(chart.clone());
     let mut fixed = chart.clone();
     if let Some(bars) = fixed.series[1].error_bars.as_mut() {
-        bars.kind = "fixedVal".into();
+        bars.kind = "fixedValue".into();
         bars.value = Some(amount);
     }
     assert_eq!(actual.pixels, render(fixed).pixels, "standard error differs from expected {amount}");
@@ -104,7 +105,7 @@ fn ordinary_stacks_non_stacked_and_other_error_modes_keep_source_statistics() {
         matches_fixed_amount(fixture(kind, false, vec![Some(1.0), Some(3.0), Some(5.0)], vec![Some(1.0); 3]), 0.0);
     }
     let chart = kition_slide_model::chart::sample(PlotKind::StackedColumn);
-    for mode in ["stdDev", "fixedVal", "percentage", "cust"] {
+    for mode in ["standardDeviation", "fixedValue", "percentage", "custom"] {
         let error = ErrorBars { kind: mode.into(), ..Default::default() };
         assert_eq!(category_err_values(&chart, &chart.series[1], &error, true, &[Some(999.0)]), err_values(&chart, &chart.series[1], &error, false));
     }

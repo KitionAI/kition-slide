@@ -1190,11 +1190,11 @@ fn legend_entries(e: &Env) -> Vec<Entry> {
     for (i, s) in c.series.iter().enumerate().take(500) {
         for t in all_trendlines(s) {
             let kind = match t.kind.as_str() {
-                "exp" => "Expon.".to_string(),
-                "log" => "Log.".to_string(),
-                "poly" => "Poly.".to_string(),
+                "exponential" => "Expon.".to_string(),
+                "logarithmic" => "Log.".to_string(),
+                "polynomial" => "Poly.".to_string(),
                 "power" => "Power".to_string(),
-                "movingAvg" => format!("{} per. Mov. Avg.", t.period.unwrap_or(2)),
+                "movingAverage" => format!("{} per. Mov. Avg.", t.period.unwrap_or(2)),
                 _ => "Linear".to_string(),
             };
             let text = t.name.clone().unwrap_or_else(|| format!("{kind} ({})", s.title()));
@@ -1534,7 +1534,8 @@ fn err_extent(c: &Chart, s: &Series, x: bool) -> Option<(f64, f64)> {
     let mut out: Option<(f64, f64)> = None;
     for eb in all_error_bars(s).filter(|(along_x, _)| *along_x == x).map(|(_, b)| b) {
         // Statistical extents do not vary by point; compute them once per series.
-        let statistics = matches!(eb.kind.as_str(), "stdErr" | "stdDev").then(|| error_amounts(eb, &err_values(c, s, eb, x), 0, 0.0));
+        let statistics =
+            matches!(eb.kind.as_str(), "standardError" | "standardDeviation").then(|| error_amounts(eb, &err_values(c, s, eb, x), 0, 0.0));
         let n = s.vals().len().max(s.xs().len());
         for i in 0..n {
             let v = if x { Some(x_of(s, i)) } else { s.vals().get(i).copied().flatten() };
@@ -2402,13 +2403,13 @@ fn all_values(c: &Chart, x: bool) -> Vec<Option<f64>> {
 /// The values error bar `eb` of series `s` computes its statistics over: the series' own for
 /// standard error, every series' otherwise.
 fn err_values(c: &Chart, s: &Series, eb: &ErrorBars, x: bool) -> Vec<Option<f64>> {
-    if eb.kind == "stdErr" { if x { s.xs().to_vec() } else { s.vals().to_vec() } } else { all_values(c, x) }
+    if eb.kind == "standardError" { if x { s.xs().to_vec() } else { s.vals().to_vec() } } else { all_values(c, x) }
 }
 
 /// Percentage standard error uses normalized plotted coordinates instead of raw data units.
 /// Ordinary stacks and other error modes retain their existing source-value statistics.
 fn category_err_values(c: &Chart, s: &Series, eb: &ErrorBars, percent: bool, plotted: &[Option<f64>]) -> Vec<Option<f64>> {
-    if percent && eb.kind == "stdErr" { plotted.to_vec() } else { err_values(c, s, eb, false) }
+    if percent && eb.kind == "standardError" { plotted.to_vec() } else { err_values(c, s, eb, false) }
 }
 
 /// The shadow of point `i` of a series: its own, else the series'.
@@ -3667,7 +3668,7 @@ mod tests {
         let s = &mut c.series[0];
         s.x_values = Some(NumberData::Values(vec![Some(0.7), Some(1.8), Some(2.6)]));
         s.values = NumberData::Values(vec![Some(2.7), Some(3.2), Some(0.8)]);
-        let bar = ErrorBars { kind: "stdErr".into(), ..Default::default() };
+        let bar = ErrorBars { kind: "standardError".into(), ..Default::default() };
         (s.error_bars, s.x_error_bars) = (Some(bar.clone()), Some(bar));
         // Standard errors: y 1.266 / sqrt(3), x 0.954 / sqrt(3).
         let (_, hi) = value_range(&c, &find_axes(&c), false);
@@ -3751,9 +3752,9 @@ mod tests {
     #[test]
     fn standard_error_bars_use_their_own_series() {
         let c = kition_slide_model::chart::sample(PlotKind::Line);
-        let se = ErrorBars { kind: "stdErr".into(), ..Default::default() };
+        let se = ErrorBars { kind: "standardError".into(), ..Default::default() };
         assert_eq!(err_values(&c, &c.series[1], &se, false), c.series[1].vals());
-        let sd = ErrorBars { kind: "stdDev".into(), ..se };
+        let sd = ErrorBars { kind: "standardDeviation".into(), ..se };
         assert_eq!(err_values(&c, &c.series[1], &sd, false).len(), 12);
     }
 

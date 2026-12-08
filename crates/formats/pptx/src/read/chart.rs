@@ -71,10 +71,11 @@ fn pen(sp: Option<&El>) -> kition_slide_model::Line {
     simple_line(sp).unwrap_or_default()
 }
 
-/// Error bars, and whether they run along X (`c:errDir` `x`).
+/// Error bars, and whether they run along X (`c:errDir` `x`). Their kind is stored as its word
+/// (`stdErr` is `standardError`); a code that is none is a fixed value, the file format's default.
 fn err_bars(e: &El) -> (bool, ErrorBars) {
     let bars = ErrorBars {
-        kind: e.child_val("errValType").unwrap_or("fixedVal").to_string(),
+        kind: e.child_val("errValType").and_then(kition_slide_model::chart::error_bars_word).unwrap_or("fixedValue").to_string(),
         value: e.child("val").and_then(|v| v.f64("val")).filter(|v| v.is_finite()),
         bar_type: match e.child_val("errBarType") {
             Some("plus") => BarType::Plus,
@@ -89,10 +90,12 @@ fn err_bars(e: &El) -> (bool, ErrorBars) {
     (e.child_val("errDir") == Some("x"), bars)
 }
 
+/// A trendline, its kind stored as its word (`poly` is `polynomial`); a code that is none is
+/// linear, the file format's default.
 fn trendline(t: &El) -> Trendline {
     let num = |n: &str| t.child(n).and_then(|v| v.f64("val")).filter(|v| v.is_finite());
     Trendline {
-        kind: t.child_val("trendlineType").unwrap_or("linear").to_string(),
+        kind: t.child_val("trendlineType").and_then(kition_slide_model::chart::trendline_word).unwrap_or("linear").to_string(),
         order: t.child("order").and_then(|v| v.u32("val")),
         period: t.child("period").and_then(|v| v.u32("val")),
         forward: num("forward"),
@@ -1080,7 +1083,7 @@ mod tests {
         assert!(l.value && l.format.category && l.format.deleted == vec![1] && l.point(1).is_none() && l.point(0).is_some());
         assert_eq!((l.position, l.format.number_format.as_deref(), l.format.separator.as_deref()), (Some(LabelPos::Top), Some("0.0"), Some("; ")));
         let trend = s.trendline.as_ref().expect("trendline");
-        assert_eq!((trend.kind.as_str(), trend.order), ("poly", Some(3)));
+        assert_eq!((trend.kind.as_str(), trend.order), ("polynomial", Some(3)));
         let eb = s.error_bars.as_ref().expect("error bars");
         assert_eq!((eb.bar_type, eb.kind.as_str(), eb.value, eb.no_end_cap), (BarType::Plus, "percentage", Some(10.0), true));
     }

@@ -22,6 +22,56 @@ pub use kition_office_core::stored::{
 
 use crate::style::{Color, Effects, Fill, Glow, Line, Shadow};
 
+/// A trendline's kinds, as the stored chart keeps them and commands take and read them, each
+/// with its DrawingML code (`ST_TrendlineType`), which only the file codecs and the shared chart
+/// description write.
+pub const TRENDLINE_KINDS: [(&str, &str); 6] = [
+    ("linear", "linear"),
+    ("exponential", "exp"),
+    ("logarithmic", "log"),
+    ("polynomial", "poly"),
+    ("power", "power"),
+    ("movingAverage", "movingAvg"),
+];
+
+/// Error bars' kinds, as stored and as commands take and read them, each with its DrawingML code
+/// (`ST_ErrValType`). `custom` (amounts per point) is read from files, not given by a command.
+pub const ERROR_BAR_KINDS: [(&str, &str); 5] =
+    [("fixedValue", "fixedVal"), ("percentage", "percentage"), ("standardDeviation", "stdDev"), ("standardError", "stdErr"), ("custom", "cust")];
+
+fn coded(table: &[(&'static str, &'static str)], word: &str) -> Option<&'static str> {
+    table.iter().find(|(w, _)| *w == word).map(|(_, code)| *code)
+}
+
+fn worded(table: &[(&'static str, &'static str)], code: &str) -> Option<&'static str> {
+    table.iter().find(|(_, c)| *c == code).map(|(word, _)| *word)
+}
+
+/// The DrawingML code of trendline kind `word`; `None` for a word that is not one.
+pub fn trendline_code(word: &str) -> Option<&'static str> {
+    coded(&TRENDLINE_KINDS, word)
+}
+
+/// The trendline kind a DrawingML code names; `None` for another code.
+pub fn trendline_word(code: &str) -> Option<&'static str> {
+    worded(&TRENDLINE_KINDS, code)
+}
+
+/// The DrawingML code of error bar kind `word`; `None` for a word that is not one.
+pub fn error_bars_code(word: &str) -> Option<&'static str> {
+    coded(&ERROR_BAR_KINDS, word)
+}
+
+/// The error bar kind a DrawingML code names; `None` for another code.
+pub fn error_bars_word(code: &str) -> Option<&'static str> {
+    worded(&ERROR_BAR_KINDS, code)
+}
+
+/// The words of `table`, for a refusal that lists them.
+pub fn kind_words(table: &[(&str, &str)]) -> String {
+    table.iter().map(|(word, _)| *word).collect::<Vec<_>>().join(", ")
+}
+
 /// The plot Slide draws for a chart: its stored type (`kind`, `{"other": element}` for the types
 /// the description does not edit), a radar chart's `radarStyle`, and its series' own types (a
 /// combination). Not stored: [`ChartExt::plot`] derives it, [`ChartExt::set_plot`] writes it.
@@ -796,12 +846,13 @@ fn number_text(v: f64) -> String {
 
 /// Error bars the description has: on the values, both ways, not custom amounts.
 fn value_bars(e: &ErrorBars) -> bool {
-    e.bar_type == BarType::Both && e.kind != "cust"
+    e.bar_type == BarType::Both && e.kind != "custom"
 }
 
-/// The error amount a description gives, stored: left out, the type's default.
+/// The error amount a description gives, stored (`kind` the stored word): left out, the type's
+/// default.
 fn error_value(kind: &str, value: Option<f64>) -> Option<f64> {
-    if kind == "stdErr" { None } else { Some(value.unwrap_or(if kind == "percentage" { 5.0 } else { 1.0 })) }
+    if kind == "standardError" { None } else { Some(value.unwrap_or(if kind == "percentage" { 5.0 } else { 1.0 })) }
 }
 
 /// Axis `id`'s scale and format; a chart without axes of its own has its value axis's range only.
@@ -867,10 +918,11 @@ pub fn spec_of(c: &Chart) -> ChartSpec {
     spec
 }
 
-/// A series' trendline, described (KitDrawing 1.1 DR16b).
+/// A series' trendline, described (KitDrawing 1.1 DR16b): the description names the kind by its
+/// DrawingML code (a stored word that is no kind describes none).
 fn trendline_spec(t: &Trendline) -> dm_chart::Trendline {
     dm_chart::Trendline {
-        kind: t.kind.clone(),
+        kind: trendline_code(&t.kind).unwrap_or_default().to_owned(),
         order: t.order,
         period: t.period,
         forward: t.forward.filter(|v| *v > 0.0),
@@ -879,7 +931,8 @@ fn trendline_spec(t: &Trendline) -> dm_chart::Trendline {
 }
 
 fn error_bars_spec(e: &ErrorBars) -> dm_chart::ErrorBars {
-    dm_chart::ErrorBars { kind: e.kind.clone(), value: if e.kind == "stdErr" { None } else { Some(e.value.unwrap_or(0.0)) } }
+    let kind = error_bars_code(&e.kind).unwrap_or_default().to_owned();
+    dm_chart::ErrorBars { kind, value: if e.kind == "standardError" { None } else { Some(e.value.unwrap_or(0.0)) } }
 }
 
 /// The light grey gridlines are drawn in.
@@ -900,6 +953,25 @@ fn plot_of(k: &ChartKind) -> Option<PlotKind> {
 pub fn apply_spec(c: &mut Chart, before: &ChartSpec, spec: &ChartSpec) -> Result<(), DrawingError> {
     if spec == before {
         return Ok(());
+    }
+    // The words are checked before anything changes: an unknown one is refused with the words
+    // there are, not left out.
+    let label_position = match spec.data_label_position.as_deref() {
+        None => None,
+        Some(word) => Some(LabelPos::parse(word).ok_or_else(|| {
+            let words: Vec<&str> = LabelPos::ALL.iter().map(|p| p.name()).collect();
+            DrawingError::unsupported("dataLabelPosition", format!("label position `{word}`: one of {}", words.join(", ")))
+        })?),
+    };
+    for s in &spec.series {
+        if let Some(t) = s.trendline.as_ref().filter(|t| trendline_word(&t.kind).is_none()) {
+            let words = kind_words(&TRENDLINE_KINDS);
+            return Err(DrawingError::unsupported("trendline.kind", format!("trendline `{}`: one of {words}", t.kind)));
+        }
+        if let Some(e) = s.error_bars.as_ref().filter(|e| error_bars_word(&e.kind).is_none_or(|word| word == "custom")) {
+            let words = kind_words(&ERROR_BAR_KINDS[..4]);
+            return Err(DrawingError::unsupported("errorBars.kind", format!("error bars `{}`: one of {words}", e.kind)));
+        }
     }
     if spec.kind != before.kind && matches!(before.kind, ChartKind::Other(_)) {
         return Err(DrawingError::unsupported("chart.kind", "this chart keeps its type"));
@@ -970,7 +1042,7 @@ pub fn apply_spec(c: &mut Chart, before: &ChartSpec, spec: &ChartSpec) -> Result
         (c.y_axis.min, c.y_axis.max) = (spec.y_axis.min, spec.y_axis.max);
     }
     if spec.data_label_position != before.data_label_position {
-        c.data_label_position = spec.data_label_position.as_deref().and_then(LabelPos::parse);
+        c.data_label_position = label_position;
     }
     for (i, (want, out)) in spec.series.iter().zip(c.series.iter_mut()).enumerate() {
         let was = before.series.get(i);
@@ -989,8 +1061,9 @@ pub fn apply_spec(c: &mut Chart, before: &ChartSpec, spec: &ChartSpec) -> Result
             match &want.trendline {
                 Some(t) => {
                     let kept = out.trendline.clone().unwrap_or_default();
+                    let kind = trendline_word(&t.kind).unwrap_or_default();
                     out.trendline = Some(Trendline {
-                        kind: t.kind.clone(),
+                        kind: kind.to_owned(),
                         order: t.order,
                         period: t.period,
                         forward: t.forward.filter(|v| *v > 0.0),
@@ -1005,7 +1078,10 @@ pub fn apply_spec(c: &mut Chart, before: &ChartSpec, spec: &ChartSpec) -> Result
         }
         if was.map(|b| &b.error_bars) != Some(&want.error_bars) {
             match &want.error_bars {
-                Some(e) => out.error_bars = Some(ErrorBars { kind: e.kind.clone(), value: error_value(&e.kind, e.value), ..Default::default() }),
+                Some(e) => {
+                    let kind = error_bars_word(&e.kind).unwrap_or_default();
+                    out.error_bars = Some(ErrorBars { kind: kind.to_owned(), value: error_value(kind, e.value), ..Default::default() });
+                }
                 // Removed: the next set along the values, if any, becomes the first.
                 None if out.error_bars.as_ref().is_some_and(value_bars) => {
                     out.error_bars = if out.more_error_bars.is_empty() { None } else { Some(out.more_error_bars.remove(0)) };
@@ -1323,18 +1399,18 @@ pub fn error_amounts(e: &ErrorBars, values: &[Option<f64>], i: usize, v: f64) ->
     let val = e.value.unwrap_or(0.0);
     let (minus, plus, centre) = match e.kind.as_str() {
         "percentage" => (v.abs() * val / 100.0, v.abs() * val / 100.0, None),
-        "stdDev" => {
+        "standardDeviation" => {
             let mean = vals.iter().sum::<f64>() / n.max(1.0);
             let sd = if n > 1.0 { (vals.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0)).sqrt() } else { 0.0 };
             (sd * val, sd * val, Some(mean))
         }
         // The standard error of the mean: the sample standard deviation over sqrt(n) (callers pass the series' own values).
-        "stdErr" => {
+        "standardError" => {
             let mean = vals.iter().sum::<f64>() / n.max(1.0);
             let se = if n > 1.0 { (vals.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n * (n - 1.0))).sqrt() } else { 0.0 };
             (se, se, None)
         }
-        "cust" => {
+        "custom" => {
             let at = |d: &Option<NumberData>| d.as_ref().map(inline).and_then(|v| v.get(i).copied().flatten()).unwrap_or(0.0).abs();
             (at(&e.minus), at(&e.plus), None)
         }
@@ -1366,12 +1442,12 @@ pub fn trend_fn(t: &Trendline, pts: &[(f64, f64)]) -> Option<Box<dyn Fn(f64) -> 
         (sxx.abs() > 1e-12).then(|| (sxy / sxx, my - sxy / sxx * mx))
     };
     match t.kind.as_str() {
-        "exp" => {
+        "exponential" => {
             let lp: Vec<(f64, f64)> = pts.iter().filter(|p| p.1 > 0.0).map(|(x, y)| (*x, y.ln())).collect();
             let (a, b) = fit_linear(&lp, t.intercept.filter(|v| *v > 0.0).map(f64::ln))?;
             Some(Box::new(move |x| (b + a * x).exp()))
         }
-        "log" => {
+        "logarithmic" => {
             let lp: Vec<(f64, f64)> = pts.iter().filter(|p| p.0 > 0.0).map(|(x, y)| (x.ln(), *y)).collect();
             let (a, b) = fit_linear(&lp, None)?;
             Some(Box::new(move |x| if x > 0.0 { b + a * x.ln() } else { f64::NAN }))
@@ -1381,7 +1457,7 @@ pub fn trend_fn(t: &Trendline, pts: &[(f64, f64)]) -> Option<Box<dyn Fn(f64) -> 
             let (a, b) = fit_linear(&lp, None)?;
             Some(Box::new(move |x| if x > 0.0 { (b + a * x.ln()).exp() } else { f64::NAN }))
         }
-        "poly" => {
+        "polynomial" => {
             let k = t.order.unwrap_or(2).clamp(2, 6) as usize;
             if pts.len() <= k {
                 return None;
@@ -1416,7 +1492,7 @@ pub fn trend_fn(t: &Trendline, pts: &[(f64, f64)]) -> Option<Box<dyn Fn(f64) -> 
             let coef: Vec<f64> = (0..=k).map(|r| m[r][k + 1] / m[r][r]).collect();
             Some(Box::new(move |x| coef.iter().enumerate().map(|(p, c)| c * x.powi(p as i32)).sum()))
         }
-        "movingAvg" => None,
+        "movingAverage" => None,
         _ => {
             let (a, b) = fit_linear(pts, t.intercept)?;
             Some(Box::new(move |x| b + a * x))
@@ -1748,21 +1824,21 @@ mod tests {
         let vals = [Some(2.0), Some(4.0), Some(6.0)];
         let pct = ErrorBars { kind: "percentage".into(), bar_type: BarType::Minus, value: Some(100.0), ..Default::default() };
         assert_eq!(error_amounts(&pct, &vals, 1, 4.0), (4.0, 0.0, None));
-        let se = ErrorBars { kind: "stdErr".into(), ..Default::default() };
+        let se = ErrorBars { kind: "standardError".into(), ..Default::default() };
         let (m, p, _) = error_amounts(&se, &vals, 0, 2.0);
         // Sample standard deviation 2 over sqrt(3).
         assert!((m - 2.0 / 3.0f64.sqrt()).abs() < 1e-9 && m == p);
-        let sd = ErrorBars { kind: "stdDev".into(), value: Some(1.0), ..Default::default() };
+        let sd = ErrorBars { kind: "standardDeviation".into(), value: Some(1.0), ..Default::default() };
         let (m, _, c) = error_amounts(&sd, &vals, 0, 2.0);
         assert_eq!(c, Some(4.0));
         assert!((m - 2.0).abs() < 1e-9);
         let lin = Trendline { kind: "linear".into(), ..Default::default() };
         let f = trend_fn(&lin, &[(1.0, 3.0), (2.0, 5.0), (3.0, 7.0)]).unwrap();
         assert!((f(4.0) - 9.0).abs() < 1e-9);
-        let poly = Trendline { kind: "poly".into(), order: Some(2), ..Default::default() };
+        let poly = Trendline { kind: "polynomial".into(), order: Some(2), ..Default::default() };
         let f = trend_fn(&poly, &[(0.0, 1.0), (1.0, 2.0), (2.0, 5.0), (3.0, 10.0)]).unwrap();
         assert!((f(4.0) - 17.0).abs() < 1e-6);
-        let exp = Trendline { kind: "exp".into(), ..Default::default() };
+        let exp = Trendline { kind: "exponential".into(), ..Default::default() };
         let f = trend_fn(&exp, &[(0.0, 1.0), (1.0, std::f64::consts::E)]).unwrap();
         assert!((f(2.0) - std::f64::consts::E.powi(2)).abs() < 1e-6);
         assert!(trend_fn(&lin, &[(1.0, 1.0)]).is_none());
@@ -1871,8 +1947,8 @@ mod tests {
         next.series[0].error_bars = Some(dm_chart::ErrorBars { kind: "fixedVal".into(), value: Some(0.25) });
         apply_spec(&mut c, &spec, &next).unwrap();
         let (trend, bars) = (c.series[0].trendline.clone().unwrap_or_default(), c.series[0].error_bars.clone().unwrap_or_default());
-        assert_eq!((trend.kind.as_str(), trend.forward), ("exp", Some(2.0)));
-        assert_eq!((bars.kind.as_str(), bars.value), ("fixedVal", Some(0.25)));
+        assert_eq!((trend.kind.as_str(), trend.forward), ("exponential", Some(2.0)));
+        assert_eq!((bars.kind.as_str(), bars.value), ("fixedValue", Some(0.25)));
         assert_eq!(spec_of(&c), next);
         // Saving patches them into the kept part.
         let patched = patched_part(&raw, &was, &c).expect("the part patches");
@@ -1949,7 +2025,7 @@ mod tests {
     fn removing_the_described_error_bars_brings_up_the_next_set() {
         let mut c = sample(PlotKind::Line);
         c.series.truncate(1);
-        c.series[0].error_bars = Some(ErrorBars { kind: "fixedVal".into(), value: Some(1.0), ..Default::default() });
+        c.series[0].error_bars = Some(ErrorBars { kind: "fixedValue".into(), value: Some(1.0), ..Default::default() });
         let next = ErrorBars { kind: "percentage".into(), value: Some(5.0), ..Default::default() };
         c.series[0].more_error_bars = vec![next.clone()];
         let before = spec_of(&c);
