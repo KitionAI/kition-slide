@@ -150,7 +150,7 @@ fn backdrop(ctx: &Ctx, slide: &kition_slide_model::Slide, w: f64, h: f64) -> Opt
 /// bottom to top.
 fn behind_slide<'a>(ctx: &Ctx<'a>, slide: &kition_slide_model::Slide) -> impl Iterator<Item = &'a Shape> {
     let shown = slide.show_master_shapes;
-    let master = (shown && ctx.layout.is_none_or(|l| l.show_master_shapes)).then_some(ctx.master.shapes.as_slice()).unwrap_or(&[]);
+    let master = if shown && ctx.layout.is_none_or(|l| l.show_master_shapes) { ctx.master.shapes.as_slice() } else { &[] };
     let layout = if shown { ctx.layout.map_or(&[][..], |l| l.shapes.as_slice()) } else { &[] };
     master.iter().chain(layout).filter(|s| !s.hidden && s.ph.is_none())
 }
