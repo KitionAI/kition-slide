@@ -171,15 +171,15 @@ pub const ROWS: &[Rest] = &[
         "",
         &[("$S3", "layout,~shapeCount", "*"), ("$Master", "theme.fonts", "-"), ("root", "defaultTextStyle,props.slideSize", "-")],
     ),
-    // chart.type: id else the selection; reads the chart's type, series (their own types, their
-    // count) and varyColors; writes type, series types, varyColors.
+    // chart.type: id else the selection; reads the chart's type and grouping, series (their own
+    // types, their count) and varyColors; writes type, grouping, series types, varyColors.
     // normalized after review: a chart member is an entry of its Chart object's `parts` map, which the
     // change sets name `chart.parts.<member>` on the shape (kdm-model src/charts.rs:56).
     pinned(r(
         "chart.type",
         r##"{"id": "$Chart", "kind": "line"}"##,
         "",
-        &[("$Chart", "chart.parts.kind,chart.parts.percentStacked,chart.parts.series,chart.parts.varyColors", "-")],
+        &[("$Chart", "chart.parts.grouping,chart.parts.kind,chart.parts.series,chart.parts.varyColors", "-")],
     )),
     // normalized after review: a chart member is an entry of its Chart object's `parts` map, which the
     // change sets name `chart.parts.<member>` on the shape (kdm-model src/charts.rs:56).
@@ -188,7 +188,7 @@ pub const ROWS: &[Rest] = &[
         "chart.type",
         r##"{"kind": "combo"}"##,
         "part,selection",
-        &[("$Chart", "chart.parts.kind,chart.parts.percentStacked,chart.parts.series,chart.parts.varyColors", "-")],
+        &[("$Chart", "chart.parts.grouping,chart.parts.kind,chart.parts.series,chart.parts.varyColors", "-")],
     )),
     // normalized after review: a chart member is an entry of its Chart object's `parts` map, which the
     // change sets name `chart.parts.<member>` on the shape (kdm-model src/charts.rs:56).
@@ -196,7 +196,7 @@ pub const ROWS: &[Rest] = &[
         "chart.type",
         r##"{"id": 270, "kind": "bar"}"##,
         "part",
-        &[("$Chart", "chart.parts.kind,chart.parts.percentStacked,chart.parts.series,chart.parts.varyColors", "address")],
+        &[("$Chart", "chart.parts.grouping,chart.parts.kind,chart.parts.series,chart.parts.varyColors", "address")],
     )),
     // normalized after review: a chart member is an entry of its Chart object's `parts` map, which the
     // change sets name `chart.parts.<member>` on the shape (kdm-model src/charts.rs:56).
@@ -204,7 +204,7 @@ pub const ROWS: &[Rest] = &[
         "chart.type",
         r##"{"id": 270, "onSlide": 2, "kind": "bar"}"##,
         "",
-        &[("$S2", "-", "*"), ("$Chart", "chart.parts.kind,chart.parts.percentStacked,chart.parts.series,chart.parts.varyColors", "address")],
+        &[("$S2", "-", "*"), ("$Chart", "chart.parts.grouping,chart.parts.kind,chart.parts.series,chart.parts.varyColors", "address")],
     )),
     // chart.data: categories replaced; series replaced, each keeping the formatting of the old
     // series at its position (an edit of the series from their current value).
@@ -214,7 +214,7 @@ pub const ROWS: &[Rest] = &[
         "chart.data",
         r##"{"id": "$Chart", "categories": ["A", "B"], "series": [{"name": "S", "values": [3, 4]}]}"##,
         "",
-        &[("$Chart", "chart.parts.categories,chart.parts.percentStacked,chart.parts.series", "-")],
+        &[("$Chart", "chart.parts.categories,chart.parts.series", "-")],
     )),
     // normalized after review: a chart member is an entry of its Chart object's `parts` map, which the
     // change sets name `chart.parts.<member>` on the shape (kdm-model src/charts.rs:56).
@@ -226,7 +226,7 @@ pub const ROWS: &[Rest] = &[
         "chart.data",
         r##"{"series": [{"name": "S", "values": [3, 4], "color": {"rgb": "#00ff00"}}]}"##,
         "part,selection",
-        &[("$Chart", "chart.parts.percentStacked,chart.parts.series", "-")],
+        &[("$Chart", "chart.parts.series", "-")],
     )),
     // normalized after review: a chart member is an entry of its Chart object's `parts` map, which the
     // change sets name `chart.parts.<member>` on the shape (kdm-model src/charts.rs:56).
@@ -269,7 +269,7 @@ pub const ROWS: &[Rest] = &[
         "chart.options",
         r##"{"dataLabels": true, "gridlines": false, "palette": "colorful2"}"##,
         "part,selection",
-        &[("$Chart", "chart.parts.dataLabels,chart.parts.gridlines,chart.parts.palette", "-")],
+        &[("$Chart", "chart.parts.axes,chart.parts.labels,chart.parts.palette,chart.parts.series", "-")],
     )),
     // normalized after review: a chart member is an entry of its Chart object's `parts` map, which the
     // change sets name `chart.parts.<member>` on the shape (kdm-model src/charts.rs:56).

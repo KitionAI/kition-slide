@@ -662,14 +662,14 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
             let mut fields: Vec<&str> = Vec::new();
             let series_kind = ["chart.parts.kind", "chart.parts.series", "chart.parts.varyColors"];
             match command {
-                // A chart without a stacked line or area plot any more is not `percentStacked`.
-                "chart.type" => fields.extend(series_kind.into_iter().chain(["chart.parts.percentStacked"])),
+                // A type is the chart's type and grouping, and its series' own.
+                "chart.type" => fields.extend(series_kind.into_iter().chain(["chart.parts.grouping"])),
                 "chart.data" => {
                     if given("categories") {
                         fields.push("chart.parts.categories");
                     }
                     if params.get("series").is_some() {
-                        fields.extend(["chart.parts.series", "chart.parts.percentStacked"]);
+                        fields.push("chart.parts.series");
                     }
                 }
                 _ => {
@@ -678,8 +678,7 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
                         ("legend", "chart.parts.legend"),
                         ("gapWidth", "chart.parts.gapWidth"),
                         ("overlap", "chart.parts.overlap"),
-                        ("dataLabels", "chart.parts.dataLabels"),
-                        ("gridlines", "chart.parts.gridlines"),
+                        ("dataLabels", "chart.parts.labels"),
                         ("palette", "chart.parts.palette"),
                     ] {
                         if params.get(name).is_some() {
@@ -688,6 +687,11 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
                     }
                     if given("colors") {
                         fields.extend(series_kind);
+                    }
+                    // The value axis's gridlines: a chart without axes of its own gets them, and
+                    // its series name them.
+                    if params.get("gridlines").is_some() {
+                        fields.extend(["chart.parts.axes", "chart.parts.series"]);
                     }
                 }
             }

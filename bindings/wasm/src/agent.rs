@@ -280,8 +280,16 @@ pub(crate) fn editor_only() -> &'static [(String, String)] {
 
 /// Parameters an agent's call may not give a command that keeps them for the editor: a whole-slide
 /// `page` component (an agent builds a slide from `drawing.*` objects).
-const REPLACED_PARAMS: &[(&str, &str, &str)] =
-    &[("slide.new", "page", "build the slide from drawing.insert objects"), ("slide.layout", "page", "build the slide from drawing.insert objects")];
+const REPLACED_PARAMS: &[(&str, &str, &str)] = &[
+    ("slide.new", "page", "build the slide from drawing.insert objects"),
+    ("slide.layout", "page", "build the slide from drawing.insert objects"),
+    // chart.options keeps what drawing.chart has no member for: gapWidth, overlap and palette.
+    ("chart.options", "title", "uses drawing.chart {id, title}"),
+    ("chart.options", "legend", "uses drawing.chart {id, legend}"),
+    ("chart.options", "dataLabels", "uses drawing.chart {id, labels: {value}}"),
+    ("chart.options", "gridlines", "uses drawing.chart {id, axes: [{id, majorGridlines}]}"),
+    ("chart.options", "colors", "uses drawing.chart {id, series: [{name, values, color}]}"),
+];
 
 /// A parameter of `command` refused to an agent, naming what it does instead. A whole command the
 /// editor keeps is refused by Kition's tools from `agent.editorOnly`; a parameter is what that

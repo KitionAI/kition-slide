@@ -129,12 +129,7 @@ pub const ROWS: &[Rest] = &[
         &[("$Title", "ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-"), ("$S2", "layout", "-")],
     ),
     r("drawing.transform", r##"{"ids": ["$Group"], "dx": 10}"##, "", &[("$Group", "frame", "-")]),
-    r(
-        "drawing.transform",
-        r##"{"ids": ["$GA"], "dx": 6}"##,
-        "",
-        &[("$GA", "frame", "-"), ("$Group", "child,frame", "-"), ("$GB", "frame", "-")],
-    ),
+    r("drawing.transform", r##"{"ids": ["$GA"], "dx": 6}"##, "", &[("$GA", "frame", "-"), ("$Group", "child,frame", "-"), ("$GB", "frame", "-")]),
     r("drawing.transform", r##"{"ids": [278], "onSlide": 3, "dx": 10}"##, "", &[("$Star", "frame", "address"), ("$S3", "-", "*")]),
     // drawing.format: ids required; replaces the fill or geometry, merges the stroke into the outline
     // and the shadow/glow into the effects; a placeholder's frame is materialised; a new geometry
@@ -305,10 +300,18 @@ pub const ROWS: &[Rest] = &[
         "",
         &[("$Group", "children,child,frame", "*"), ("$GA", "frame", "*"), ("$GB", "frame", "*"), ("$S2", "-", "*")],
     ),
-    // drawing.chart: one chart; its spec changed and applied onto the chart model (chart parts).
-    r("drawing.chart", r##"{"id": "$Chart", "title": "Sales"}"##, "", &[("$Chart", "chart", "-")]),
-    r("drawing.chart", r##"{"id": "$Chart", "kind": "bar", "series": [{"name": "S", "values": [3, 4]}]}"##, "", &[("$Chart", "chart", "-")]),
-    r("drawing.chart", r##"{"id": 270, "onSlide": 2, "legend": "top"}"##, "", &[("$Chart", "chart", "address"), ("$S2", "-", "*")]),
+    // drawing.chart: one chart; its spec changed and applied onto the chart model: only the parts
+    // the change names are written (a type with the series' own types and the colours of a pie;
+    // series with their secondary axes; axes, which a chart without its own gets and its series
+    // name).
+    r("drawing.chart", r##"{"id": "$Chart", "title": "Sales"}"##, "", &[("$Chart", "chart.parts.title", "-")]),
+    r(
+        "drawing.chart",
+        r##"{"id": "$Chart", "kind": "bar", "series": [{"name": "S", "values": [3, 4]}]}"##,
+        "",
+        &[("$Chart", "chart.parts.axes,chart.parts.grouping,chart.parts.kind,chart.parts.radarStyle,chart.parts.series,chart.parts.varyColors", "-")],
+    ),
+    r("drawing.chart", r##"{"id": 270, "onSlide": 2, "legend": "top"}"##, "", &[("$Chart", "chart.parts.legend", "address"), ("$S2", "-", "*")]),
     // drawing.ink: strokes added to the slide's ink layer (the last ink shape on it), or a new
     // full-slide ink layer (slide size) when it has none (the fixture's slides have none).
     r("drawing.ink", r##"{"strokes": [{"points": [[10, 10], [50, 50]]}]}"##, "part", &[("$S2", "-", "-"), ("root", "props.slideSize", "-")]),

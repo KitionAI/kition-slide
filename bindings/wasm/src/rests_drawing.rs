@@ -323,9 +323,32 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
             }
         }
         "drawing.chart" => {
+            // Only the chart's parts a change names are written (`apply_spec` writes the members
+            // that differ), so only those are held: a colleague's change of another part, its
+            // title while this call changes the data, stands.
+            let mut parts: Vec<&str> = Vec::new();
+            if flag("kind") || flag("grouping") {
+                parts.extend(["chart.parts.kind", "chart.parts.grouping", "chart.parts.series", "chart.parts.varyColors", "chart.parts.radarStyle"]);
+            }
+            for (name, member) in [("title", "chart.parts.title"), ("legend", "chart.parts.legend"), ("labels", "chart.parts.labels")] {
+                if local.get(name).is_some() {
+                    parts.push(member);
+                }
+            }
+            if local.get("categories").is_some() {
+                parts.extend(["chart.parts.categories", "chart.parts.series"]);
+            }
+            if local.get("series").is_some() {
+                // A series' own type and grouping, its secondary axes and the colours of a pie.
+                parts.extend(["chart.parts.series", "chart.parts.kind", "chart.parts.grouping", "chart.parts.varyColors", "chart.parts.axes"]);
+            }
+            if local.get("axes").is_some() {
+                // A chart without axes of its own gets them, and its series name them.
+                parts.extend(["chart.parts.axes", "chart.parts.series"]);
+            }
             for shape in &targets {
                 if let Some(id) = part.public(shape) {
-                    holds.fields(&id, ["chart"]);
+                    holds.fields(&id, parts.iter().copied());
                 }
                 if shape.xfrm.is_none() {
                     part.frame(shape, &mut holds);

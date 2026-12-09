@@ -221,7 +221,9 @@
       "arrange.flipHorizontal": "drawing.transform {ids, flipH: true}",
       "arrange.flipVertical": "drawing.transform {ids, flipV: true}",
       "arrange.rotateLeft": "drawing.transform {ids, rotateBy: -90}",
-      "arrange.rotateRight": "drawing.transform {ids, rotateBy: 90}"
+      "arrange.rotateRight": "drawing.transform {ids, rotateBy: 90}",
+      "chart.data": "drawing.chart {id, categories, series} (as drawing.describe reads them)",
+      "chart.type": "drawing.chart {id, kind, grouping}"
     },
     "export": {
       "command": "file.export",

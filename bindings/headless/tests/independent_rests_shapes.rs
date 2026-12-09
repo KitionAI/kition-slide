@@ -423,6 +423,7 @@ async fn edit_delete_does_not_hold_its_targets_place() {
 // MORE: held fields the call does not read (a chart's other members).
 #[tokio::test(flavor = "multi_thread")]
 async fn chart_data_does_not_hold_the_chart_title() {
+    // `drawing.chart` changing the categories holds them, not the title a colleague changed.
     for related in [true, false] {
         let f = Fixture::new();
         let chart = f.id(1, "Chart");
@@ -437,7 +438,7 @@ async fn chart_data_does_not_hold_the_chart_title() {
             }
             spec.kept.xml = None;
         });
-        f.run(&basis, json!([{"command": "chart.data", "params": {"id": chart, "categories": ["A", "B"]}}]), related).await;
+        f.run(&basis, json!([{"command": "drawing.chart", "params": {"id": chart, "categories": ["A", "B"]}}]), related).await;
         if !related {
             let deck = f.deck();
             let ShapeKind::Chart(spec) = &named(&deck.slides[1].shapes, "Chart").unwrap().kind else { panic!("not a chart") };
