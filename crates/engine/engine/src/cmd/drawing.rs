@@ -25,6 +25,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_slide,
             |s, p| {
                 let answer = with_font_notes(insert(s, p), p);
+                let answer = with_fit(s, answer, None);
                 with_design(s, answer, None)
             }
         ),
@@ -40,7 +41,10 @@ pub fn specs() -> Vec<CommandSpec> {
             None,
             "{ids?, id? (one object instead of ids), frame?, dx?, dy?, rotateBy?, flipH?, flipV?} (frame sets each object's frame; dx, dy, rotateBy, flipH and flipV change it)",
             has_slide,
-            |s, p| { apply(s, "drawing.transform", p) }
+            |s, p| {
+                let answer = apply(s, "drawing.transform", p);
+                with_fit(s, answer, Some(p))
+            }
         ),
         cmd!(
             "drawing.format",
@@ -60,6 +64,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_slide,
             |s, p| {
                 let answer = with_font_notes(apply(s, "drawing.text", p), p);
+                let answer = with_fit(s, answer, Some(p));
                 with_design(s, answer, p.get("id"))
             }
         ),
@@ -362,6 +367,11 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     write_back(&mut shape, &DrawingObject { text: None, ..Default::default() }, &o).map_err(|e| fail("drawing.insert", e))?;
+    // The text's fit is stored as given (none when left out), as drawing.describe reads it: left
+    // unset, a text box would resize to its text without the box ever being fitted.
+    if let (Some(body), Some(given)) = (shape.text.as_mut(), o.text.as_ref()) {
+        body.autofit = Some(given.autofit);
+    }
     if !shape.text_box
         && let Some(t) = shape.text.as_mut()
     {
@@ -597,6 +607,49 @@ fn with_design(s: &Session, answer: Result<Value>, id: Option<&Value>) -> Result
         other => serde_json::json!({ "result": other }),
     };
     answer["design"] = Value::Array(advice);
+    Ok(answer)
+}
+
+/// `answer` with `check`: what `slide_check` reports about the object the command made (the
+/// answer's `id`) or the objects it changed (`p`'s `ids` or `id`) on the slide being edited, as
+/// it reports them: its text past the slide's edge or not fitting its box, the object off or
+/// partly off the slide ([`crate::fit`]).
+fn with_fit(s: &Session, answer: Result<Value>, p: Option<&Value>) -> Result<Value> {
+    let answer = answer?;
+    let Ok(st) = s.doc() else { return Ok(answer) };
+    if !matches!(st.selection.target, crate::Target::Slides) {
+        return Ok(answer);
+    }
+    let named: Vec<&Value> = match (answer.get("id"), p) {
+        (Some(id), _) => vec![id],
+        (None, Some(p)) => match (p.get("ids"), p.get("id")) {
+            (Some(Value::Array(ids)), _) => ids.iter().collect(),
+            (None, Some(id)) => vec![id],
+            _ => vec![],
+        },
+        (None, None) => vec![],
+    };
+    let Some(slide) = st.doc.slides.get(st.selection.slide) else { return Ok(answer) };
+    let number = u32::try_from(st.selection.slide + 1).unwrap_or(u32::MAX);
+    let mut found = Vec::new();
+    for value in named {
+        let text = match value {
+            Value::String(text) => text.clone(),
+            Value::Number(n) => n.to_string(),
+            _ => continue,
+        };
+        let Some(shape) = local_id(st, &text).and_then(|id| slide.shapes.iter().find(|shape| shape.id == id)) else { continue };
+        found.extend(crate::fit::findings(&st.doc, slide, number, shape).iter().map(crate::fit::Finding::to_json));
+    }
+    if found.is_empty() {
+        return Ok(answer);
+    }
+    let mut answer = match answer {
+        Value::Object(map) => Value::Object(map),
+        Value::Null => serde_json::json!({}),
+        other => serde_json::json!({ "result": other }),
+    };
+    answer["check"] = Value::Array(found);
     Ok(answer)
 }
 

@@ -130,6 +130,17 @@ fn fixture(code: &str) -> SlideDocument {
         "slide.off-slide" => {
             run(&mut slides, "shape.insert", json!({ "preset": "rect", "frame": {"x": 2000, "y": 60, "width": 80, "height": 80} }));
         }
+        "slide.text-off-slide" => {
+            // A text box set near the right edge: its text runs past the slide's edge.
+            run(
+                &mut slides,
+                "textBox.insert",
+                json!({ "frame": {"x": 900, "y": 360, "width": 200, "height": 40}, "text": "Text off the right edge" }),
+            );
+        }
+        "slide.partly-off-slide" => {
+            run(&mut slides, "shape.insert", json!({ "preset": "ellipse", "frame": {"x": 850, "y": 400, "width": 300, "height": 300} }));
+        }
         "slide.empty-placeholder" => {
             run(&mut slides, "slide.new", json!({}));
         }

@@ -14,6 +14,7 @@ pub mod context;
 pub mod design;
 pub mod disk;
 pub mod embedded_fonts;
+pub mod fit;
 pub mod guard;
 pub mod ime;
 pub mod kdm_bridge;

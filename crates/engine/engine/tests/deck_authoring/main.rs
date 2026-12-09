@@ -4,6 +4,7 @@ mod describe_insert_roundtrip;
 mod design_backdrop;
 mod drawing_connect_stroke;
 mod drawing_delete_any;
+mod fit_hints;
 mod layout_names;
 mod missing_shape_place;
 mod render_click;

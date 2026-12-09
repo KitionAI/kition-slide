@@ -1,6 +1,7 @@
 //! What [`KitDocument::check`](kition_kit::KitDocument::check) reports on slides (KHP
 //! A21): pictures and media the slide refers to but does not hold or cannot show, text that does not
-//! fit its box, fonts drawn with a substitute, placeholders left empty, shapes off the slide, and
+//! fit its box or is drawn past the slide's edge, fonts drawn with a substitute, placeholders left
+//! empty, shapes off or partly off the slide (measured by [`kition_slide_engine::fit`]), and
 //! pictures without alt text, slides the renderer fails on, and effects too large to draw. Shapes
 //! are named as `shape:<id>` (the ids the engine's commands take in `ids`) and, when the slide has a
 //! replica, by their object id (`model.describe`); slides count from 1.
@@ -12,14 +13,14 @@
 //!
 //! Codes: `slide.missing-media`, `slide.unreadable-picture`, `slide.render-failed`,
 //! `slide.text-overflow`, `slide.text-overlap`, `slide.effects-dropped`, `slide.font-substituted`,
-//! `slide.empty-placeholder`, `slide.off-slide`, `slide.missing-alt-text`.
+//! `slide.empty-placeholder`, `slide.off-slide`, `slide.text-off-slide`, `slide.partly-off-slide`,
+//! `slide.missing-alt-text`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use kition_kit::diagnostics::{Diagnostic, Severity, Target};
 use kition_slide_engine::cmd::inspect::slide_tool_id;
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::text::Autofit;
 use kition_slide_model::{Background, Fill, MediaId, Shape, ShapeId, ShapeKind, SlideFile};
 use serde_json::json;
 
@@ -41,7 +42,11 @@ const fn entry(code: &'static str, severity: Severity, summary: &'static str) ->
 pub const CATALOGUE: &[Entry] = &[
     entry("slide.missing-media", Severity::Error, "A picture or media clip names bytes the slide file does not hold, so it shows nothing."),
     entry("slide.unreadable-picture", Severity::Error, "A picture's bytes are not a format the slide can show, so it draws nothing."),
-    entry("slide.text-overflow", Severity::Warning, "Text does not fit its box, so it spills over the box's edge."),
+    entry(
+        "slide.text-overflow",
+        Severity::Warning,
+        "Text does not fit its box, so it spills over the box's edge; a box that grows to fit its text is reported only when it has a fill or an outline or the text runs on over another object, and slide.text-overlap and slide.text-off-slide report what else it reaches.",
+    ),
     entry("slide.text-overlap", Severity::Warning, "The laid-out lines of two text shapes on a slide overlap, so one is drawn over the other."),
     entry("slide.effects-dropped", Severity::Warning, "A shape's effects are too large to draw, so it is shown without them."),
     entry(
@@ -50,8 +55,14 @@ pub const CATALOGUE: &[Entry] = &[
         "A run's font is not available here, so its text is drawn with a substitute and may wrap differently.",
     ),
     entry("slide.off-slide", Severity::Warning, "A shape lies entirely outside the slide, so the show never displays it."),
+    entry("slide.text-off-slide", Severity::Warning, "Text is drawn past an edge of the slide, so the show cuts it off."),
     entry("slide.empty-placeholder", Severity::Info, "A placeholder holds no text: the editor shows its prompt and the show shows nothing."),
     entry("slide.missing-alt-text", Severity::Info, "A picture has no alt text for screen readers."),
+    entry(
+        "slide.partly-off-slide",
+        Severity::Info,
+        "A shape reaches past an edge of the slide, so the show cuts it there; a deliberate bleed may stay.",
+    ),
     entry("slide.small-text", Severity::Info, "Text is too small for the slide size."),
     entry("slide.low-contrast", Severity::Info, "Text has too little contrast against its backing."),
     entry("slide.empty-space", Severity::Info, "The content occupies a small part of the slide."),
@@ -140,24 +151,17 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
             }
             let Some(ctx) = &ctx else { return };
             let x = shape.xfrm.unwrap_or_else(|| resolve::xfrm(ctx, shape));
-            if x.width > 0.0 && x.height > 0.0 && (x.x + x.width <= 0.0 || x.y + x.height <= 0.0 || x.x >= slide_w || x.y >= slide_h) {
-                found.push(
-                    Diagnostic::new(
-                        "slide.off-slide",
-                        Severity::Warning,
-                        format!("\"{}\" lies entirely outside the slide, so the show never displays it.", shape.name),
-                    )
-                    .on(on_field(shape, Some("frame")))
-                    .fix(
-                        "shape.move",
-                        Some(json!({
-                            "ids": [shape.id.0],
-                            "onSlide": number,
-                            "x": x.x.clamp(0.0, (slide_w - x.width).max(0.0)),
-                            "y": x.y.clamp(0.0, (slide_h - x.height).max(0.0)),
-                        })),
-                    ),
-                );
+            let mut overflow = Vec::new();
+            for finding in kition_slide_engine::fit::findings(pres, slide, number, shape) {
+                let severity = if finding.warning { Severity::Warning } else { Severity::Info };
+                let mut diagnostic = Diagnostic::new(finding.code, severity, finding.message);
+                diagnostic =
+                    if finding.code == "slide.text-overflow" { diagnostic.on(on(shape)) } else { diagnostic.on(on_field(shape, Some("frame"))) };
+                if let Some((command, params)) = finding.fix {
+                    diagnostic = diagnostic.fix(command, Some(params));
+                }
+                // Reported after the placeholder and region checks, as before.
+                if finding.code == "slide.text-overflow" { overflow.push(diagnostic) } else { found.push(diagnostic) }
             }
             if let Some(ph) = &shape.ph
                 && !ph.kind.is_footer_kind()
@@ -175,13 +179,7 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
                 );
             }
             region_checks(ctx, shape, x, number, on(shape), &mut found);
-            if overflows(ctx, shape, x) {
-                found.push(
-                    Diagnostic::new("slide.text-overflow", Severity::Warning, format!("The text of \"{}\" does not fit its box.", shape.name))
-                        .on(on(shape))
-                        .fix("format.autofit", Some(json!({ "ids": [shape.id.0], "onSlide": number, "kind": "shrink" }))),
-                );
-            }
+            found.extend(overflow);
         });
         if index > 0 && background_appearance(pres, index) != background_appearance(pres, index - 1) {
             found.push(
@@ -545,39 +543,6 @@ fn picture_bytes(bytes: &[u8]) -> bool {
         || svg()
 }
 
-/// Whether the shape's text overflows its box as drawn: text that resizes its shape never does,
-/// and shrink-on-overflow text only when it cannot shrink enough.
-/// The boxes of the laid-out lines of a top-level text shape, on the slide (points): none for a
-/// shape that is hidden, rotated, holds no text, or whose text runs vertically.
-fn text_lines(ctx: &Ctx, shape: &Shape) -> Vec<kition_slide_geom::Rect> {
-    let Some(body) = &shape.text else { return vec![] };
-    if shape.hidden || body.text().trim().is_empty() || !matches!(shape.kind, ShapeKind::Shape) {
-        return vec![];
-    }
-    let x = shape.xfrm.unwrap_or_else(|| resolve::xfrm(ctx, shape));
-    if x.rotation.rem_euclid(360.0).abs() > 0.01 || x.width <= 0.0 || x.height <= 0.0 {
-        return vec![];
-    }
-    let geo = kition_slide_render::shape_geometry(shape, x.width, x.height);
-    let opts = kition_slide_text::Opts {
-        rect: geo.text_rect,
-        fields: &kition_slide_text::NoFields,
-        prompt_color: None,
-        no_shrink: false,
-        empty_bullets: false,
-    };
-    let layout = kition_slide_text::layout(ctx, shape, body, &opts);
-    if layout.rotation.rem_euclid(360.0).abs() > 0.01 {
-        return vec![];
-    }
-    layout
-        .lines
-        .iter()
-        .filter(|line| line.extent.1 - line.extent.0 > 0.5 && line.bottom > line.top)
-        .map(|line| kition_slide_geom::Rect::new(x.x + line.extent.0, x.y + line.top, x.x + line.extent.1, x.y + line.bottom))
-        .collect()
-}
-
 /// `slide.text-overlap`: two top-level shapes whose laid-out text lines cross on the slide (a box
 /// whose text wrapped or grew over the next one). Only text is compared with text, so text on a
 /// filled card or panel, which holds no text of its own, is never reported; nor is a hidden shape.
@@ -586,7 +551,7 @@ fn text_lines(ctx: &Ctx, shape: &Shape) -> Vec<kition_slide_geom::Rect> {
 /// above it covers whole is not shown, so it overlaps nothing.
 fn text_overlaps(ctx: &Ctx, shapes: &[Shape], number: u32, on: &dyn Fn(&Shape) -> Target, found: &mut Vec<Diagnostic>) {
     let laid: Vec<(&Shape, Vec<kition_slide_geom::Rect>)> =
-        shapes.iter().map(|shape| (shape, text_lines(ctx, shape))).filter(|(_, lines)| !lines.is_empty()).collect();
+        shapes.iter().map(|shape| (shape, kition_slide_engine::fit::text_lines(ctx, shape))).filter(|(_, lines)| !lines.is_empty()).collect();
     let covered = |lines: &[kition_slide_geom::Rect], above: &Shape| {
         let filled = matches!(resolve::fill(ctx, above).0, Some(fill) if !matches!(fill, Fill::None | Fill::Background | Fill::Group));
         let x = above.xfrm.unwrap_or_else(|| resolve::xfrm(ctx, above));
@@ -622,25 +587,6 @@ fn text_overlaps(ctx: &Ctx, shapes: &[Shape], number: u32, on: &dyn Fn(&Shape) -
             }
         }
     }
-}
-
-fn overflows(ctx: &Ctx, shape: &Shape, x: kition_slide_geom::Xfrm) -> bool {
-    let Some(body) = &shape.text else { return false };
-    if body.text().trim().is_empty() || !matches!(shape.kind, ShapeKind::Shape) {
-        return false;
-    }
-    if resolve::body(ctx, shape).autofit == Some(Autofit::Resize) {
-        return false;
-    }
-    let geo = kition_slide_render::shape_geometry(shape, x.width, x.height);
-    let opts = kition_slide_text::Opts {
-        rect: geo.text_rect,
-        fields: &kition_slide_text::NoFields,
-        prompt_color: None,
-        no_shrink: false,
-        empty_bullets: false,
-    };
-    kition_slide_text::layout(ctx, shape, body, &opts).overflow
 }
 
 /// Families and the bundled stand-ins drawn with their metrics (Kition Fonts, the Chrome OS core
