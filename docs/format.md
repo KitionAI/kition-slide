@@ -663,7 +663,7 @@ tool id `slide:` + `slideId`.
 | --- | --- | --- | --- |
 | `cells` | map | entries `*` | owns |
 | `columns` | list | `Column` |  |
-| `props` | json | members `style`, `firstRow`, `firstColumn`, `lastRow`, `lastColumn`, `bandedRows`, `bandedColumns` | optional |
+| `props` | json | members `style`, `headerRow`, `firstColumn`, `totalRow`, `lastColumn`, `bandedRows`, `bandedColumns` | optional |
 | `rows` | list | `Row` |  |
 
 `Table.cells` entries:
@@ -694,9 +694,9 @@ tool id `slide:` + `slideId`.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `style` | string |  | required | The table style: a built-in style name or a .pptx style id. |
-| `firstRow` | boolean |  | required |  |
+| `headerRow` | boolean |  | required |  |
 | `firstColumn` | boolean |  | required |  |
-| `lastRow` | boolean |  | required |  |
+| `totalRow` | boolean |  | required |  |
 | `lastColumn` | boolean |  | required |  |
 | `bandedRows` | boolean |  | required |  |
 | `bandedColumns` | boolean |  | required |  |
@@ -901,7 +901,7 @@ A shape of a notes or handout master, written whole: its frame, kind and text be
 | `autofitSaved` | boolean |  |  | The shrink result in its text body is a saved layout result. |
 | `autofitInput` | string |  |  | A digest of the layout inputs its shrink result was computed from. |
 | `children` | array of [`WholeShape`](#wholeshape) |  |  | A group's shapes, each in this same form. |
-| `table` | object: `columns`, `columnIds`, `rows`, `style`, `firstRow`, `firstColumn`, `lastRow`, `lastColumn` and 2 more |  |  | A table. |
+| `table` | object: `columns`, `columnIds`, `rows`, `style`, `headerRow`, `firstColumn`, `totalRow`, `lastColumn` and 2 more |  |  | A table. |
 | `chart` | [`office.Chart`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechart) |  |  |  |
 | `strokes` | array of [`office.InkStroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeinkstroke) |  |  | An ink layer's strokes. |
 
@@ -919,9 +919,9 @@ A shape of a notes or handout master, written whole: its frame, kind and text be
 | `columnIds` | array of string |  |  | The columns' persistent ids, in the order of `columns`. |
 | `rows` | array of object: `identity`, `height`, `cells` |  | required |  |
 | `style` | string |  | required | The table style: a built-in style name or a .pptx style id. |
-| `firstRow` | boolean |  | required |  |
+| `headerRow` | boolean |  | required |  |
 | `firstColumn` | boolean |  | required |  |
-| `lastRow` | boolean |  | required |  |
+| `totalRow` | boolean |  | required |  |
 | `lastColumn` | boolean |  | required |  |
 | `bandedRows` | boolean |  | required |  |
 | `bandedColumns` | boolean |  | required |  |

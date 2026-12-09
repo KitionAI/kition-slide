@@ -123,10 +123,10 @@ pub struct Table {
     pub rows: Vec<Row>,
     /// Table style id (our built-in style names or a PPTX style GUID).
     pub style: String,
-    pub first_row: bool,
+    pub header_row: bool,
     #[serde(rename = "firstColumn")]
     pub first_col: bool,
-    pub last_row: bool,
+    pub total_row: bool,
     #[serde(rename = "lastColumn")]
     pub last_col: bool,
     #[serde(rename = "bandedRows")]
@@ -142,9 +142,9 @@ impl Default for Table {
             col_ids: vec![],
             rows: vec![],
             style: "medium2Accent1".into(),
-            first_row: true,
+            header_row: true,
             first_col: false,
-            last_row: false,
+            total_row: false,
             last_col: false,
             band_row: true,
             band_col: false,

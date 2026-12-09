@@ -545,11 +545,11 @@ fn kept_diagram(imp: &mut Imp, part: &Part, e: &El, drawing_ref: &str, children:
 }
 
 fn table(imp: &mut Imp, part: &Part, tbl: &El) -> Table {
-    let mut t = Table { style: "none".into(), first_row: false, band_row: false, ..Default::default() };
+    let mut t = Table { style: "none".into(), header_row: false, band_row: false, ..Default::default() };
     if let Some(pr) = tbl.child("tblPr") {
-        t.first_row = pr.bool("firstRow").unwrap_or(false);
+        t.header_row = pr.bool("firstRow").unwrap_or(false);
         t.first_col = pr.bool("firstCol").unwrap_or(false);
-        t.last_row = pr.bool("lastRow").unwrap_or(false);
+        t.total_row = pr.bool("lastRow").unwrap_or(false);
         t.last_col = pr.bool("lastCol").unwrap_or(false);
         t.band_row = pr.bool("bandRow").unwrap_or(false);
         t.band_col = pr.bool("bandCol").unwrap_or(false);

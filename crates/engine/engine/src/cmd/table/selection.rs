@@ -129,7 +129,7 @@ pub(super) fn state(s: &mut Session, p: &Value) -> Result<Value> {
         // points, 0 for a removed line, null where the table style draws it.
         "borders": cell.map(|c| c.borders.iter().map(|b| b.as_ref().map(|l| if matches!(l.fill, Some(Fill::None)) { 0.0 } else { l.width.unwrap_or(1.0) })).collect::<Vec<_>>()),
         "verticalAlign": match cell.and_then(|c| c.vertical_align).unwrap_or(VerticalAlign::Top) { VerticalAlign::Center => "center", VerticalAlign::Bottom => "bottom", _ => "top" },
-        "options": {"headerRow": table.first_row, "totalRow": table.last_row, "bandedRows": table.band_row,
+        "options": {"headerRow": table.header_row, "totalRow": table.total_row, "bandedRows": table.band_row,
             "firstColumn": table.first_col, "lastColumn": table.last_col, "bandedColumns": table.band_col}}))
 }
 

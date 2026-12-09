@@ -144,7 +144,7 @@ fn members_unlike_their_default_are_kept() {
     let mut table = kition_slide_model::Shape { id: kition_slide_model::ShapeId(p.alloc_id()), name: "Table".into(), ..Default::default() };
     let mut grid = kition_slide_model::Table::new(2, 2, 200.0, 30.0);
     grid.rows[1].cells[0].text = kition_slide_model::text::TextBody::plain("cell");
-    grid.first_row = false;
+    grid.header_row = false;
     table.kind = kition_slide_model::ShapeKind::Table(grid);
     let mut group = kition_slide_model::Shape { id: kition_slide_model::ShapeId(p.alloc_id()), name: "Group".into(), ..Default::default() };
     let inner = kition_slide_model::Shape { id: kition_slide_model::ShapeId(p.alloc_id()), name: "Inner".into(), locked: true, ..Default::default() };

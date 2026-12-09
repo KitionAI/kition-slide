@@ -28,11 +28,11 @@ fn accent(ctx: &Ctx, style: &str) -> Rgba {
 pub fn look(ctx: &Ctx, t: &Table, r: usize, c: usize) -> CellLook {
     let a = accent(ctx, &t.style);
     let kind = kition_slide_model::table::style_parts(&t.style).map_or("medium2", |(kind, _)| kind);
-    let header = t.first_row && r == 0;
-    let total = t.last_row && r + 1 == t.rows.len();
+    let header = t.header_row && r == 0;
+    let total = t.total_row && r + 1 == t.rows.len();
     let first_col = t.first_col && c == 0;
     let last_col = t.last_col && c + 1 == t.cols.len();
-    let body_r = if t.first_row { r.wrapping_sub(1) } else { r };
+    let body_r = if t.header_row { r.wrapping_sub(1) } else { r };
     let band = t.band_row && !header && !total && body_r % 2 == 0;
     let band_c = t.band_col && c.is_multiple_of(2);
     let tint = |k: i32| kition_slide_color::apply(a, &[kition_slide_color::transform("tint", f64::from(k) / 100_000.0)]);

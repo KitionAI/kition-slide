@@ -529,9 +529,9 @@ fn table(w: &mut W, x: &mut Exp, o: &mut Out, t: &Table) {
     w.open(
         "a:tblPr",
         A::new()
-            .t("firstRow", t.first_row)
+            .t("firstRow", t.header_row)
             .t("firstCol", t.first_col)
-            .t("lastRow", t.last_row)
+            .t("lastRow", t.total_row)
             .t("lastCol", t.last_col)
             .t("bandRow", t.band_row)
             .t("bandCol", t.band_col),

@@ -537,9 +537,9 @@
           "optional": true,
           "members": {
             "style": { "kind": "string", "description": "The table style: a built-in style name or a .pptx style id." },
-            "firstRow": { "kind": "boolean" },
+            "headerRow": { "kind": "boolean" },
             "firstColumn": { "kind": "boolean" },
-            "lastRow": { "kind": "boolean" },
+            "totalRow": { "kind": "boolean" },
             "lastColumn": { "kind": "boolean" },
             "bandedRows": { "kind": "boolean" },
             "bandedColumns": { "kind": "boolean" }
@@ -911,9 +911,9 @@
               }
             },
             "style": { "kind": "string", "description": "The table style: a built-in style name or a .pptx style id." },
-            "firstRow": { "kind": "boolean" },
+            "headerRow": { "kind": "boolean" },
             "firstColumn": { "kind": "boolean" },
-            "lastRow": { "kind": "boolean" },
+            "totalRow": { "kind": "boolean" },
             "lastColumn": { "kind": "boolean" },
             "bandedRows": { "kind": "boolean" },
             "bandedColumns": { "kind": "boolean" }

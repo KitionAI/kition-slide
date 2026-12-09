@@ -228,10 +228,10 @@ fn style(s: &mut Session, p: &Value) -> Result<Value> {
 fn options(s: &mut Session, p: &Value) -> Result<Value> {
     with_table(s, p, "table.options", |t| {
         if let Some(v) = bool_param(p, "headerRow") {
-            t.first_row = v;
+            t.header_row = v;
         }
         if let Some(v) = bool_param(p, "totalRow") {
-            t.last_row = v;
+            t.total_row = v;
         }
         if let Some(v) = bool_param(p, "bandedRows") {
             t.band_row = v;
