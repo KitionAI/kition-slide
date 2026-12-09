@@ -667,6 +667,9 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
         let Some(body) = target else { return Err(bad("text.set", "no text here (tables need `cell`)")) };
         let keep = body.paragraphs.first().and_then(|p| p.runs.first()).map(|r| r.props.clone()).unwrap_or_default();
         let levels: Vec<(u8, kition_slide_model::text::ParaProps)> = body.paragraphs.iter().map(|p| (p.level, p.props.clone())).collect();
+        // Each paragraph's end mark keeps its properties (an empty paragraph's caret types with
+        // them, and they size the last line); a paragraph added takes the last one's.
+        let ends: Vec<RunProps> = body.paragraphs.iter().map(|p| p.end_props.clone()).collect();
         let mut nb = TextBody::plain(&text);
         for (i, para) in nb.paragraphs.iter_mut().enumerate() {
             // Leading tabs set the outline level.
@@ -682,6 +685,9 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
             }
             for r in &mut para.runs {
                 r.props = keep.clone();
+            }
+            if let Some(end) = ends.get(i).or(ends.last()) {
+                para.end_props = end.clone();
             }
         }
         body.paragraphs = nb.paragraphs;
