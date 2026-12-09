@@ -38,3 +38,55 @@ fn a_text_box_without_fill_stays_without_one() {
     let none = s.execute("drawing.insert", &json!({ "kind": "textBox", "text": "Note", "fill": {"none": true} })).unwrap()["id"].clone();
     assert_eq!(describe(&mut s, &none)["fill"], json!({"none": true}));
 }
+
+/// A chart made in one step with everything drawing.chart takes reads back in the same members,
+/// and inserting what describe read makes the same chart again.
+#[test]
+fn a_chart_with_labels_axes_and_series_colours_is_made_in_one_step() {
+    let mut s = Session::with_new();
+    let made = s
+        .execute(
+            "drawing.insert",
+            &json!({ "kind": "chart", "frame": { "x": 60, "y": 100, "width": 500, "height": 300 }, "chart": {
+                "kind": "column", "title": "Revenue", "categories": ["Jul", "Aug"],
+                "series": [{ "name": "2026", "values": [362, 371], "color": { "rgb": "#1F6F54" } }],
+                "legend": "bottom", "dataLabels": true, "dataLabelPosition": "outsideEnd", "gridlines": false,
+                "yAxis": { "min": 0, "max": 400, "numberFormat": "0" } } }),
+        )
+        .unwrap()["id"]
+        .clone();
+    let chart = describe(&mut s, &made)["chart"].clone();
+    assert_eq!(
+        (chart["dataLabelPosition"].clone(), chart["yAxis"].clone(), chart["series"][0]["color"].clone(), chart["legend"].clone()),
+        (json!("outsideEnd"), json!({ "min": 0.0, "max": 400.0, "numberFormat": "0" }), json!({ "rgb": "#1F6F54" }), json!("bottom")),
+        "{chart}"
+    );
+    let (before, after) = again(&mut s, &made);
+    assert_eq!(after, before);
+}
+
+/// A member a drawing command does not take is refused naming it and the members there are.
+#[test]
+fn an_unknown_member_is_refused_with_the_members_there_are() {
+    let mut s = Session::with_new();
+    for (params, named) in [
+        (json!({ "kind": "chart", "chart": { "type": "column" } }), "`chart` has no member `type`"),
+        (json!({ "kind": "chart", "chart": { "legend": false } }), "null for no legend"),
+        (json!({ "kind": "chart", "chart": { "dataLabels": { "position": "outsideEnd" } } }), "`chart.dataLabelPosition`"),
+        (json!({ "kind": "chart", "chart": { "yAxis": { "minimum": 0 } } }), "`chart.yAxis` has no member `minimum`"),
+        (json!({ "kind": "shape", "fill": { "colour": { "rgb": "#FFFFFF" } } }), "`fill` has no member `colour`"),
+        (json!({ "kind": "shape", "stroke": { "color": { "rgb": "#FFFFFF" }, "weight": 2 } }), "`stroke` has no member `weight`"),
+        (json!({ "kind": "shape", "geometry": { "preset": "rect", "radius": 4 } }), "`geometry` has no member `radius`"),
+        (json!({ "kind": "textBox", "text": { "paragraphs": [{ "runs": [{ "text": "a" }] }], "valign": "top" } }), "`text` has no member `valign`"),
+        (
+            json!({ "kind": "shape", "effects": { "shadow": { "color": { "rgb": "#000000" }, "spread": 2 } } }),
+            "`effects.shadow` has no member `spread`",
+        ),
+    ] {
+        let error = s.execute("drawing.insert", &params).unwrap_err().to_string();
+        assert!(error.contains(named), "{params}: {error}");
+    }
+    let made = s.execute("drawing.insert", &json!({ "kind": "chart" })).unwrap()["id"].clone();
+    let error = s.execute("drawing.chart", &json!({ "id": made, "xAxis": { "min": 0, "step": 1 } })).unwrap_err().to_string();
+    assert!(error.contains("`xAxis` has no member `step`: its members are min, max, major, numberFormat, hidden"), "{error}");
+}

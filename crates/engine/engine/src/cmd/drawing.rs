@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: string | {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads), warp?, effects?: {shadow?, glow?} (as drawing.describe reads them), chart?: {kind?, title? (left out: none), categories?, series?: [{name, values, color?}], legend? (left out: none), dataLabels?, gridlines?, xTitle?, yTitle?}}",
+            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: string | {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads), warp?, effects?: {shadow?, glow?} (as drawing.describe reads them), chart?: {kind?: column|bar|line|area|pie|…, title? (left out: none), categories?, series?: [{name, values, color?, lineWidth?, marker?, smooth?, trendline?, errorBars?, secondary?, kind?}], legend?: top|bottom|left|right|topRight (left out: none), dataLabels?: bool, dataLabelPosition?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, gridlines?, xTitle?, yTitle?, xAxis?: {min?, max?, major?, numberFormat?, hidden?}, yAxis?: {min?, max?, major?, numberFormat?, hidden?}, seriesFormat?} (the members drawing.chart takes and drawing.describe reads; any other member is refused)}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(insert(s, p), p);
@@ -310,7 +310,81 @@ fn worded_series(series: &mut Value) {
     }
 }
 
+/// The members each object a drawing command takes may hold, by where it is given (KHP K12): a
+/// member not named here is refused naming it and the ones there are, never dropped.
+const CHART_MEMBERS: &[&str] = &[
+    "kind",
+    "title",
+    "categories",
+    "series",
+    "legend",
+    "dataLabels",
+    "dataLabelPosition",
+    "gridlines",
+    "xTitle",
+    "yTitle",
+    "xAxis",
+    "yAxis",
+    "seriesFormat",
+];
+const SERIES_LOOK: &[&str] = &["color", "lineWidth", "marker", "smooth", "trendline", "errorBars", "secondary", "kind"];
+const AXIS_MEMBERS: &[&str] = &["min", "max", "major", "numberFormat", "hidden"];
+const TEXT_MEMBERS: &[&str] = &["paragraphs", "verticalAlign", "insets", "wrap", "autofit", "warp"];
+const PARAGRAPH_MEMBERS: &[&str] = &["align", "alignLast", "justifyBy", "runs"];
+
+/// `value` (given as `at`), when it is an object, holds only `allowed` members.
+fn members_of(cmd: &str, at: &str, value: Option<&Value>, allowed: &[&str]) -> Result<()> {
+    let Some(Value::Object(map)) = value else { return Ok(()) };
+    if let Some(unknown) = map.keys().find(|key| !allowed.contains(&key.as_str())) {
+        return Err(bad(cmd, format!("`{at}` has no member `{unknown}`: its members are {}", allowed.join(", "))));
+    }
+    Ok(())
+}
+
+/// Every member of `p`'s `chart`, `geometry`, `fill`, `stroke`, `text` and `effects` (and of
+/// `drawing.chart`'s own parameters) is one the command takes.
+fn known_members(cmd: &str, p: &Value) -> Result<()> {
+    let chart = if cmd == "drawing.chart" { Some(p) } else { p.get("chart") };
+    let at = |name: &str| if cmd == "drawing.chart" { name.to_owned() } else { format!("chart.{name}") };
+    if cmd != "drawing.chart" {
+        members_of(cmd, "chart", chart, CHART_MEMBERS)?;
+    }
+    if let Some(chart) = chart {
+        if let Some(Value::Bool(_)) = chart.get("legend") {
+            return Err(bad(cmd, format!("`{}` is top, bottom, left, right or topRight, or null for no legend", at("legend"))));
+        }
+        if let Some(Value::Object(_)) = chart.get("dataLabels") {
+            return Err(bad(cmd, format!("`{}` is true or false; where the labels sit is `{}`", at("dataLabels"), at("dataLabelPosition"))));
+        }
+        for axis in ["xAxis", "yAxis"] {
+            members_of(cmd, &at(axis), chart.get(axis), AXIS_MEMBERS)?;
+        }
+        let series_members: Vec<&str> = ["name", "values"].iter().chain(SERIES_LOOK).copied().collect();
+        for (i, series) in chart.get("series").and_then(Value::as_array).into_iter().flatten().enumerate() {
+            members_of(cmd, &format!("{}[{i}]", at("series")), Some(series), &series_members)?;
+        }
+        let format_members: Vec<&str> = ["index"].iter().chain(SERIES_LOOK).copied().collect();
+        for (i, look) in chart.get("seriesFormat").and_then(Value::as_array).into_iter().flatten().enumerate() {
+            members_of(cmd, &format!("{}[{i}]", at("seriesFormat")), Some(look), &format_members)?;
+        }
+    }
+    members_of(cmd, "geometry", p.get("geometry"), &["preset", "adjust", "paths"])?;
+    members_of(cmd, "fill", p.get("fill"), &["color", "gradient", "none"])?;
+    members_of(cmd, "fill.gradient", p.get("fill").and_then(|fill| fill.get("gradient")), &["stops", "angle", "path"])?;
+    members_of(cmd, "stroke", p.get("stroke"), &["color", "width", "dash", "none"])?;
+    members_of(cmd, "effects", p.get("effects"), &["shadow", "glow"])?;
+    let effects = p.get("effects");
+    members_of(cmd, "effects.shadow", effects.and_then(|e| e.get("shadow")), &["color", "blur", "distance", "angle"])?;
+    members_of(cmd, "effects.glow", effects.and_then(|e| e.get("glow")), &["color", "size"])?;
+    members_of(cmd, "text", p.get("text"), TEXT_MEMBERS)?;
+    for (i, paragraph) in p.get("text").and_then(|t| t.get("paragraphs")).and_then(Value::as_array).into_iter().flatten().enumerate() {
+        members_of(cmd, &format!("text.paragraphs[{i}]"), Some(paragraph), PARAGRAPH_MEMBERS)?;
+    }
+    Ok(())
+}
+
 fn insert(s: &mut Session, p: &Value) -> Result<Value> {
+    known_members("drawing.insert", p)?;
     let p = &coded_chart_words("drawing.insert", p)?;
     let DrawingOp::Insert(o) = DrawingOp::parse("drawing.insert", p).map_err(|e| fail("drawing.insert", e))? else {
         return Err(bad("drawing.insert", "not an insert"));
@@ -386,6 +460,7 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
+    known_members(cmd, p)?;
     let coded;
     let p = if cmd == "drawing.chart" {
         coded = coded_chart_words(cmd, p)?;
@@ -495,6 +570,7 @@ fn arrange(s: &mut Session, p: &Value) -> Result<Value> {
 /// `shape.connect` (connectors follow their ends after every edit).
 fn connect(s: &mut Session, p: &Value) -> Result<Value> {
     const CMD: &str = "drawing.connect";
+    known_members(CMD, p)?;
     let c = kition_office_core::connect::Connect::parse(p).map_err(|e| fail(CMD, e))?;
     // The connector's line and effects, as drawing.format takes them: checked before it is made.
     let mut format = serde_json::Map::new();
