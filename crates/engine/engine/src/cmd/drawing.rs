@@ -241,6 +241,9 @@ fn describe(s: &mut Session, p: &Value) -> Result<Value> {
     let mut out = json!({ "objects": described });
     if let Some(list) = out["objects"].as_array_mut() {
         for object in list {
+            if let Some(text) = object.get_mut("text") {
+                named_sides(text);
+            }
             if let Some(series) = object.get_mut("chart").and_then(|chart| chart.get_mut("series")).and_then(Value::as_array_mut) {
                 series.iter_mut().for_each(worded_series);
             }
@@ -363,7 +366,7 @@ fn members_of(cmd: &str, at: &str, value: Option<&Value>, allowed: &[&str]) -> R
 }
 
 /// Each value is written one way, the way `drawing.describe` reads it (owner, 2026-12-09): `text`
-/// is the text object (never a string), `insets` a list of four, a series' look is in its
+/// is the text object (never a string), `insets` the named sides, a series' look is in its
 /// `series[]` entry (never `seriesFormat`), and objects are named by `ids` (a list) or, where a
 /// command takes one object, by `id`.
 fn one_form(cmd: &str, p: &Value) -> Result<()> {
@@ -371,8 +374,15 @@ fn one_form(cmd: &str, p: &Value) -> Result<()> {
         let example = json!({ "paragraphs": [{ "runs": [{ "text": text }] }] });
         return Err(bad(cmd, format!("`text` is the text object drawing.describe reads, not a string: {example}")));
     }
-    if let Some(insets) = p.get("text").and_then(|text| text.get("insets")).filter(|insets| !insets.is_array()) {
-        return Err(bad(cmd, format!("`text.insets` is {insets}: it is [left, top, right, bottom] in points, as drawing.describe reads it")));
+    if let Some(insets) = p.get("text").and_then(|text| text.get("insets"))
+        && sides_list(insets).is_none()
+    {
+        return Err(bad(
+            cmd,
+            format!(
+                "`text.insets` is {insets}: it is {{\"left\": pt, \"top\": pt, \"right\": pt, \"bottom\": pt}}, the four sides named, as drawing.describe reads it"
+            ),
+        ));
     }
     if p.get("seriesFormat").is_some() || p.get("chart").and_then(|chart| chart.get("seriesFormat")).is_some() {
         return Err(bad(
@@ -388,6 +398,38 @@ fn one_form(cmd: &str, p: &Value) -> Result<()> {
         return Err(bad(cmd, "names its objects by `ids`, a list (`ids: [\"shape:…\"]`), not `id`"));
     }
     Ok(())
+}
+
+const SIDES: [&str; 4] = ["left", "top", "right", "bottom"];
+
+/// Four named sides (`{left, top, right, bottom}`, each a number) as the shared parser takes them:
+/// `[left, top, right, bottom]`. `None` for any other form.
+fn sides_list(value: &Value) -> Option<Value> {
+    let object = value.as_object()?;
+    if object.len() != 4 {
+        return None;
+    }
+    SIDES.iter().map(|side| object.get(*side).filter(|n| n.is_number()).cloned()).collect::<Option<Vec<_>>>().map(Value::Array)
+}
+
+/// `p` with its text's named `insets` as the shared parser takes them.
+fn parsed_sides(p: &Value) -> Value {
+    let mut p = p.clone();
+    if let Some(insets) = p.get_mut("text").and_then(|text| text.get_mut("insets"))
+        && let Some(list) = sides_list(insets)
+    {
+        *insets = list;
+    }
+    p
+}
+
+/// A described text's `insets` as the four sides named.
+fn named_sides(text: &mut Value) {
+    if let Some(insets) = text.get_mut("insets")
+        && let Some(list) = insets.as_array().filter(|list| list.len() == 4).cloned()
+    {
+        *insets = Value::Object(SIDES.iter().zip(list).map(|(side, n)| ((*side).to_owned(), n)).collect());
+    }
 }
 
 /// `drawing.chart`'s series as the shared chart change takes them: the look members of each
@@ -458,7 +500,7 @@ fn known_members(cmd: &str, p: &Value) -> Result<()> {
 fn insert(s: &mut Session, p: &Value) -> Result<Value> {
     one_form("drawing.insert", p)?;
     known_members("drawing.insert", p)?;
-    let p = &coded_chart_words("drawing.insert", p)?;
+    let p = &coded_chart_words("drawing.insert", &parsed_sides(p))?;
     let DrawingOp::Insert(o) = DrawingOp::parse("drawing.insert", p).map_err(|e| fail("drawing.insert", e))? else {
         return Err(bad("drawing.insert", "not an insert"));
     };
@@ -542,7 +584,8 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
         coded = coded_chart_words(cmd, &looks)?;
         &coded
     } else {
-        p
+        coded = parsed_sides(p);
+        &coded
     };
     let mut op = DrawingOp::parse(cmd, p).map_err(|e| fail(cmd, e))?;
     let st = s.doc()?;

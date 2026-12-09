@@ -18,7 +18,7 @@ fn a_text_box_without_autofit_keeps_its_frame_when_its_text_is_set() {
         .execute(
             "drawing.insert",
             &json!({ "kind": "textBox", "frame": { "x": 80, "y": 324, "width": 700, "height": 36 },
-                "text": { "insets": [0, 0, 0, 0], "paragraphs": [{ "runs": [{ "text": "Finance · December 2026", "fontSize": 22 }] }] } }),
+                "text": { "insets": { "left": 0, "top": 0, "right": 0, "bottom": 0 }, "paragraphs": [{ "runs": [{ "text": "Finance · December 2026", "fontSize": 22 }] }] } }),
         )
         .unwrap();
     assert!(made["id"].is_string());

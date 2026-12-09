@@ -16,7 +16,6 @@ The kit's prefix is `slide`. Its tools are:
 | `slide_query` | Reads objects of the presentation's object model by id, or by following fields from the root |
 | `slide_commands` | Finds commands by keywords, each with its parameter schema |
 | `slide_run` | Runs a list of command steps |
-| `slide_batch` | Runs one batch of object-model operations |
 | `slide_check` | What is wrong with the presentation, as diagnostics |
 | `slide_create` | Makes a new presentation: `.pptx` by default, `.kslide` (Kition's own format) only when asked for by name |
 | `slide_export` | Writes the presentation to a new PDF, PNG, JPEG or `.txt` (outline) file |
@@ -58,7 +57,7 @@ slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
     "text": {"paragraphs": [{"runs": [{"text": "Revenue grew 31% in Q3", "fontSize": 36, "bold": true}]}]}}},
   {"command": "drawing.insert", "as": "card", "params": {"kind": "shape", "geometry": {"preset": "roundRect"},
     "frame": {"x": 48, "y": 150, "width": 276, "height": 140}, "fill": {"color": {"rgb": "#1F6F54"}},
-    "text": {"verticalAlign": "top", "insets": [20, 20, 20, 20], "paragraphs": [
+    "text": {"verticalAlign": "top", "insets": {"left": 20, "top": 20, "right": 20, "bottom": 20}, "paragraphs": [
       {"align": "left", "runs": [{"text": "ARR $1.24M", "fontSize": 32, "bold": true, "color": {"rgb": "#FFFFFF"}}]},
       {"align": "left", "runs": [{"text": "Up from $0.95M in Q2", "fontSize": 20, "color": {"rgb": "#FFFFFF"}}]}]}}},
   {"command": "drawing.insert", "as": "chart", "params": {"kind": "chart", "frame": {"x": 372, "y": 150, "width": 540, "height": 330},
@@ -72,7 +71,7 @@ slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
 | You see | Do |
 |---|---|
 | `` `text` is the text object `` | write `{"paragraphs": [{"runs": [{"text": "…"}]}]}` |
-| a colour refused | `{"rgb": "#1F6F54"}` or `{"theme": "accent1"}`, never `"#hex"` |
+| a colour refused | `{"rgb": "#1F6F54"}` or `{"theme": "accent1"}` |
 | `has no member X: its members are …` | use a listed member |
 | `holds the number …`, `expected a string` | name the shape by its `id` from an answer |
 | `no command X; did you mean Y?` | use Y |
@@ -81,7 +80,7 @@ slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
 | `slide.empty-placeholder` | make slide 1 blank, or `drawing.delete` it |
 | `slide.text-overlap` | move one box (`drawing.transform`) |
 | `slide.low-contrast`, `slide.small-text` | darker text or lighter fill; 18 pt or more |
-| `conflict` | others changed it: read `others`, then send again with the new `revision` |
+| `conflict` | read `others`; send again with the new `revision` |
 
 ### What the checks ask
 
@@ -98,7 +97,7 @@ slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
   when it has them: what `slide_inspect` and `drawing.describe` read and the commands take.
 - **One id per object.** `slide_inspect {path, target: {slide: N}}` lists each shape and the
   slide by `id`: a shape's is `"shape:<identity>"` (32 hex digits), the slide's `"slide:<n>"`.
-  Receipts, `others`, `conflicts`, diagnostics, `slide_query` and `slide_batch` name them the same
+  Receipts, `others`, `conflicts`, diagnostics and `slide_query` name them the same
   way, and every command takes that id: `ids` on commands that act on several objects, `id` on
   those that act on one. A shape's id names its slide, stays the same across saves, moves to
   another slide, grouping and ungrouping, and needs no slide beside it. A number is no shape id.
@@ -121,7 +120,7 @@ slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
 
 ## What a call changed, and what others changed
 
-- **Receipts.** A successful `slide_run` or `slide_batch` answers `changes`: `created`, `changed`
+- **Receipts.** A successful `slide_run` answers `changes`: `created`, `changed`
   (with `edits`, each field `before` and `after`), `moved` (`from`, `to`) and `deleted` (with `at`,
   where it was), by tool ids, and `diagnostics: {new, resolved}`. Equal edits of several objects
   may be compressed as `footprint: [{ids: [...], edits: [{field, by}]}]`; `by` is the numerical
@@ -130,7 +129,7 @@ slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
   what changed: a text edit is `{"id": "shape:6a4063de16985dbea293b1b9f1dfdf5a", "type": "Shape", "fields":
   ["text.paragraphs.0.text"], "edits": [{"field": "text.paragraphs.0.text", "before": "Title",
   "after": "Results"}]}`; a slide's notes are listed under the slide (`notesBody.paragraphs.0`).
-- **Pass the latest `revision` as `basis`.** Every answer of inspect, query, run and batch has a
+- **Pass the latest `revision` as `basis`.** Every answer of inspect, query and run has a
   short `revision`. Pass the last one you were given as `basis` on your next call: the answer then
   says what others (people, other agents, changes made in the file) changed since, in `others`
   (with `by`).
@@ -217,37 +216,6 @@ What writes hold depends on the call path:
   destination title only on paths that use it. Poster extraction holds
   the referenced clip bytes.
 
-The kit reconciles a reread of its saved file: a document
-with no history takes the file as read; one with history records the file's difference outside
-both undo histories, so an agent's undo takes back only its own step. When another program
-renumbered shapes in a session with history, the reread is refused rather than pair shapes by
-number. When persisted layout identities and their order are unchanged, history rereads retain
-the local part numbers; a changed layout set or order is refused safely.
-Raw `slide_batch` operations declare their premise contract (`batchOps`), including positional
-paragraph and table creates and list edits. Without `basis` they apply under their ordinary
-validation. With `basis`, nested paragraph and table gaps refuse `relocated` when another writer
-shifted the position, and later changes apply. Table rows and columns have immutable identities
-within their table; they survive saves, edits and copies in their owning table. Sections use their
-standard saved GUID. Layout references use `layout:<identity>`, persisted in the layout's own
-extension, independently of part numbers and names. Missing or duplicated import metadata is
-repaired deterministically; continuity through an editor that strips it cannot be proven.
-A paragraph named by its id after an outside insertion still names that paragraph.
-
-Picture insertion holds the historical media selected by its bytes, even when another writer
-changed that media so it no longer matches. Inherited layout text style is held directly. A new
-slide holds layout membership and placeholder inputs without holding ordinary layout decoration
-text. Guard-only derived facts stay private in receipts while retaining their comparisons.
-An isolated premise plan can follow a raw creation before its later insertion into a slide or
-shape list; the incomplete plan cannot save, and actual batches still require stored owners.
-
-A raw text offset refuses `relocated` when another writer shifted the text before it, and a
-later text edit applies. A section move whose position shifted refuses `relocated`. A chart write
-applies after another writer changed only an unrelated chart part (its title). A raw `list.move`
-takes its `to` in pre-removal coordinates, as its guard and the platform describe. A raw
-positional `list.remove` of a paragraph without `basis` applies: an object a batch takes out of
-every container (and inserts nowhere else) leaves the presentation with what it owns, while an object a
-batch creates and places nowhere is still refused.
-
 Still open: command table and animation operations can refuse unrelated later edits. A history
 reread keeps the local number of media whose part and bytes are unchanged. Slide creation with an
 owned notes body replays. Closing returns `closed:true`, stops guarded and ordinary runs, marks
@@ -281,17 +249,8 @@ narrow scenario set does not close these gaps.
 ## Replace a title and keep its style
 
 [`drawing.text`](/kits/slide/commands/drawing.text/) `{id, text}` with runs that give only `text`
-keeps each run's look (font, size, bold, colour). For part of a paragraph, edit it in one batch:
-query the shape's `text.paragraphs` and use the paragraph's id. Insert first so the new text takes
-the run's formatting, then delete the old characters at their new index (count Unicode code
-points):
-
-```json
-slide_batch {"path":"Review.pptx","basis":"<revision>","ops":[
-  {"op":"text.insert","target":"<title paragraph id>","field":"text","index":0,"text":"July results"},
-  {"op":"text.delete","target":"<title paragraph id>","field":"text","index":12,"count":4}
-]}
-```
+keeps each run's look (font, size, bold, colour). To give part of a paragraph another look, give
+that part its own run.
 
 ## Common tasks
 
@@ -357,7 +316,7 @@ slide_check {"path": "Pitch.kslide"}
 ```
 
 A target's `path` is its object (`objectId`) or the field of it the finding is about,
-`<objectId>.<field>`: the field a `slide_batch` `set` writes on that object.
+`<objectId>.<field>`.
 
 Run the fix as it is (the person asked to clean up the slide), then check again:
 
@@ -374,8 +333,6 @@ slide_check {"path": "Pitch.kslide"}
 - **An id that names nothing:** the answer says which slide it looked on. Read the slide again with
   `slide_inspect {path, target: {slide: N}}` and use the `id`s it lists.
 - **Part of a text:** to give part of a text another look, give it its own run in `drawing.text`.
-- **Run colours through the object model:** a run's `color` set through `slide_batch` text marks is
-  accepted but neither drawn nor saved. Set it with `drawing.text` (a run's `color`).
 
 ## Checks
 
