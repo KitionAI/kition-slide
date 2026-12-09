@@ -84,7 +84,7 @@ export type MenuSources = {
   formatObject: () => void
   changePicture: (() => void) | null
   newComment: (() => void) | null
-  layouts: Array<{ id: number; name: string }>
+  layouts: Array<{ id: string; name: string }>
   format: { bullets?: boolean; numbering?: boolean }
   view: {
     ruler: boolean

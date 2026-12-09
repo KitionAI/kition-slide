@@ -189,7 +189,8 @@ async fn slide_delete_holds_its_threads() {
         let thread = &mut Arc::make_mut(&mut deck.slides[1]).comments[0];
         thread.replies.push(Comment { author: "colleague".into(), text: "Reply".into(), date: "2026-11-13T11:00:00Z".into(), ..Default::default() });
     });
-    f.run(&basis, json!({ "command": "slide.delete", "params": { "index": 1 } }), true).await;
+    let second = format!("slide:{}", f.deck().slides[1].id.0);
+    f.run(&basis, json!({ "command": "slide.delete", "params": { "ids": [second] } }), true).await;
     f.kits.shutdown().await;
 }
 
@@ -287,7 +288,8 @@ async fn slide_layout_holds_the_chosen_layouts_placeholders() {
         let title = layout.shapes.iter_mut().find(|shape| shape.ph_type().is_some_and(|kind| kind.is_title())).unwrap();
         title.name = "Colleague's placeholder".into();
     });
-    f.run(&basis, json!({ "command": "slide.layout", "params": { "index": 2, "layout": "twoContent" } }), true).await;
+    let third = format!("slide:{}", f.deck().slides[2].id.0);
+    f.run(&basis, json!({ "command": "slide.layout", "params": { "ids": [third], "layout": "twoContent" } }), true).await;
     f.kits.shutdown().await;
 }
 
@@ -313,7 +315,8 @@ async fn slide_layout_allows_a_text_box_on_the_slide_to_change() {
     let f = Fixture::new();
     let basis = f.basis(2).await;
     f.rewrite(|deck| set_text(deck, 1, "Box", "Colleague's box"));
-    f.run(&basis, json!({ "command": "slide.layout", "params": { "index": 1, "layout": "twoContent" } }), false).await;
+    let second = format!("slide:{}", f.deck().slides[1].id.0);
+    f.run(&basis, json!({ "command": "slide.layout", "params": { "ids": [second], "layout": "twoContent" } }), false).await;
     let deck = f.deck();
     text_of(&deck, 1, "Colleague's box");
     assert_eq!(deck.layout(deck.slides[1].layout).unwrap().1.kind, LayoutType::TwoContent);

@@ -2,8 +2,8 @@ format: 1
 id: regressions/issue-section-holds-its-gap
 feature: slide.agent.places
 intent: >-
-  A section starts at an insertion gap before its anchor slide. Removing a later slide
-  is unrelated, while deleting the anchor or shifting the boundary is refused.
+  A section starts before its anchor slide, named by its id. Removing another slide, before or
+  after it, is unrelated, while deleting the anchor is refused.
 layer: gate
 source:
   kind: synthetic

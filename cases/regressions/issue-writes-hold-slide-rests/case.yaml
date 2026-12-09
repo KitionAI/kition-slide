@@ -2,8 +2,8 @@ format: 1
 id: regressions/issue-writes-hold-slide-rests
 feature: slide.agent.places
 intent: >-
-  Writes hold copied transitions, indexed transition slides, notes, show settings and section
-  membership. Unrelated slide/layout text may change; unpublished parameters refuse before writes.
+  Writes hold copied transitions, the transitions of slides named by id, notes, show settings and
+  section membership. Unrelated slide/layout text may change; unpublished parameters refuse before writes.
 layer: gate
 source:
   kind: synthetic

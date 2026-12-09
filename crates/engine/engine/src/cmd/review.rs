@@ -60,7 +60,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Custom Slide Show",
             ["Slide Show", "Start Slide Show"],
             None,
-            "{name, slides: [index]} | {name, delete: true}",
+            "{name, slides: [slide id]} | {name, delete: true}",
             has_doc,
             custom_show
         ),
@@ -708,12 +708,23 @@ fn setup(s: &mut Session, p: &Value) -> Result<Value> {
 fn custom_show(s: &mut Session, p: &Value) -> Result<Value> {
     let name = str_param(p, "name").ok_or_else(|| bad("show.customShow", "missing `name`"))?.to_string();
     let delete = bool_or(p, "delete", false);
-    let idx: Vec<usize> =
-        p.get("slides").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).map(|v| v as usize).collect()).unwrap_or_default();
+    let slides: Vec<kition_slide_model::SlideId> = match p.get("slides").filter(|v| !v.is_null()) {
+        None => Vec::new(),
+        Some(Value::Array(list)) => {
+            let doc = &s.doc()?.doc;
+            list.iter()
+                .map(|v| {
+                    slide_id_of(v)
+                        .filter(|id| doc.slide_index(*id).is_some())
+                        .ok_or_else(|| bad("show.customShow", format!("`slides` holds {v}: a slide's id, \"slide:<n>\", as slide_inspect lists it")))
+                })
+                .collect::<Result<_>>()?
+        }
+        Some(v) => return Err(bad("show.customShow", format!("`slides` is {v}: a list of slide ids (\"slide:<n>\")"))),
+    };
     s.edit(|doc, _| {
         doc.custom_shows.retain(|c| c.name != name);
         if !delete {
-            let slides = idx.iter().filter_map(|i| doc.slides.get(*i).map(|x| x.id)).collect();
             doc.custom_shows.push(kition_slide_model::CustomShow { name: name.clone(), slides });
         }
         Ok(())

@@ -9,7 +9,7 @@ use crate::{Result, Session};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!(query "file.inspect", "Inspect slide", [], None, "{} → slides with titles, layouts, shape counts; selection; size; properties; theme", has_doc, document),
+        cmd!(query "file.inspect", "Inspect slide", [], None, "{} → slides with ids, titles, layouts, shape counts; sections; selection; size; properties; theme", has_doc, document),
         cmd!(query "slide.inspect", "Inspect Slide", [], None, "{index?, select?: bool (false: a person's read leaves the current slide; an agent's read always does)} → the slide's shapes with ids, kinds, boxes, text, fills, animations, transition, notes", has_doc, slide),
         cmd!(query "shape.inspect", "Inspect Shape", [], None, "{id} → {shape}: the shape as stored, with `frame` where it is drawn (`frameInherited`: a placeholder taking it from its layout)", has_doc, shape),
         cmd!(query "command.list", "List Commands", [], None, "{filter?: substring} → [{id, label, params, enabled}]", always, commands),
@@ -22,10 +22,9 @@ fn document(s: &mut Session, _p: &Value) -> Result<Value> {
     let slides: Vec<Value> = d
         .slides
         .iter()
-        .enumerate()
-        .map(|(i, sl)| {
-            let layout = d.layout(sl.layout).map(|(_, l)| l.name.clone()).unwrap_or_default();
-            json!({"index": i, "id": sl.id, "toolId": slide_tool_id(sl.id), "title": sl.title(), "layout": layout, "shapes": sl.shapes.len(), "hidden": sl.hidden, "transition": sl.transition.as_ref().map(|t| t.kind.clone()), "animations": sl.animations.len(), "notes": sl.notes_text()})
+        .map(|sl| {
+            let layout = super::slide::layout_ref(d, sl.layout);
+            json!({"id": slide_tool_id(sl.id), "title": sl.title(), "layout": layout, "shapes": sl.shapes.len(), "hidden": sl.hidden, "transition": sl.transition.as_ref().map(|t| t.kind.clone()), "animations": sl.animations.len(), "notes": sl.notes_text()})
         })
         .collect();
     let m = d.masters.first();
@@ -37,10 +36,10 @@ fn document(s: &mut Session, _p: &Value) -> Result<Value> {
         // The document properties as the file stores them (`KitCommon` CM-P2).
         "properties": serde_json::to_value(&d.props).unwrap_or_default(),
         "slides": slides,
-        "sections": d.sections.iter().map(|x| json!({"name": x.name, "slides": x.slides.len()})).collect::<Vec<_>>(),
+        "sections": d.sections.iter().map(|x| json!({"id": super::slide::section_ref(x), "name": x.name, "slides": x.slides.iter().map(|id| slide_tool_id(*id)).collect::<Vec<_>>()})).collect::<Vec<_>>(),
         "theme": m.map(|m| m.theme.name.clone()),
         "fonts": m.map(|m| json!({"major": m.theme.fonts.major.latin, "minor": m.theme.fonts.minor.latin})),
-        "layouts": m.map(|m| m.layouts.iter().map(|l| json!({"id": l.id, "name": l.name, "kind": l.kind, "ref": format!("layout:{}", l.identity)})).collect::<Vec<_>>()),
+        "layouts": m.map(|m| m.layouts.iter().map(|l| json!({"id": super::slide::layout_ref(d, l.id), "name": l.name, "kind": l.kind})).collect::<Vec<_>>()),
         "selection": serde_json::to_value(&st.selection).unwrap_or_default(),
         "media": d.media.iter().map(|x| json!({"id": x.id, "name": x.name, "contentType": x.content_type, "bytes": x.data.len()})).collect::<Vec<_>>(),
         "undo": st.history.undo.last().map(|e| e.label.clone()),
@@ -204,9 +203,8 @@ fn slide(s: &mut Session, p: &Value) -> Result<Value> {
     let bg = sl.background.as_ref().and_then(background_read);
     Ok(json!({
         "index": i,
-        "id": sl.id,
-        "toolId": slide_tool_id(sl.id),
-        "layout": st.doc.layout(sl.layout).map(|(_, l)| l.name.clone()),
+        "id": slide_tool_id(sl.id),
+        "layout": super::slide::layout_ref(&st.doc, sl.layout),
         "title": sl.title(),
         "background": bg,
         "shapes": shapes,

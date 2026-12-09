@@ -27,13 +27,26 @@ fn deck() -> Vec<u8> {
         }
         doc.execute("table.insert", json!({"rows": 5, "columns": 5})).unwrap();
     }
-    doc.execute("slide.delete", json!({"index": 0})).unwrap();
+    let first = doc.execute("file.inspect", json!({})).unwrap()["slides"][0]["id"].clone();
+    doc.execute("slide.delete", json!({"ids": [first]})).unwrap();
     doc.save(Some(NAME)).unwrap()
 }
 
 struct Fixture {
     workspace: tempfile::TempDir,
     kits: KitManager,
+}
+
+/// The ids of the slides of the file in `f`'s workspace, in order.
+fn slides_of(f: &Fixture) -> Vec<Value> {
+    let mut doc = SlideDocument::open(NAME, &std::fs::read(f.workspace.path().join(NAME)).unwrap()).unwrap();
+    doc.execute("file.inspect", json!({})).unwrap()["slides"].as_array().unwrap().iter().map(|slide| slide["id"].clone()).collect()
+}
+
+/// The ids of the sections of the file in `f`'s workspace, in order.
+fn sections_of(f: &Fixture) -> Vec<Value> {
+    let mut doc = SlideDocument::open(NAME, &std::fs::read(f.workspace.path().join(NAME)).unwrap()).unwrap();
+    doc.execute("file.inspect", json!({})).unwrap()["sections"].as_array().unwrap().iter().map(|section| section["id"].clone()).collect()
 }
 
 impl Fixture {
@@ -53,12 +66,19 @@ impl Fixture {
         }
     }
 
+    /// A colleague's edits on the saved file; `"@slide<n>"` in a step stands for the id of the slide
+    /// at `n` (from 0) in the colleague's copy.
     fn colleague(&self, steps: &[(&str, Value)]) {
         let file = self.workspace.path().join(NAME);
         let mut doc = SlideDocument::open(NAME, &std::fs::read(&file).unwrap()).unwrap();
         doc.execute("slide.go", json!({"index": 0})).unwrap();
+        let slides = doc.execute("file.inspect", json!({})).unwrap()["slides"].clone();
         for (id, params) in steps {
-            doc.execute(id, params.clone()).unwrap();
+            let text = params.to_string();
+            let text = (0..slides.as_array().map_or(0, Vec::len))
+                .rev()
+                .fold(text, |text, at| text.replace(&format!("\"@slide{at}\""), &slides[at]["id"].to_string()));
+            doc.execute(id, serde_json::from_str(&text).unwrap()).unwrap();
         }
         std::fs::write(file, doc.save(Some(NAME)).unwrap()).unwrap();
     }
@@ -181,7 +201,11 @@ async fn addressable_model_indexes_hold_the_gap_and_allow_later_insertions() {
                 let slide = family.starts_with("slide.");
                 let at = if before { 1 } else { 4 };
                 let other = if slide {
-                    if remove { ("slide.delete", json!({"index": at})) } else { ("slide.new", json!({"at": at, "layout": "blank"})) }
+                    if remove {
+                        ("slide.delete", json!({"ids": [format!("@slide{at}")]}))
+                    } else {
+                        ("slide.new", json!({"at": at + 1, "layout": "blank"}))
+                    }
                 } else if remove {
                     ("drawing.delete", json!({"ids": [shapes[at]["id"]]}))
                 } else {
@@ -234,26 +258,26 @@ async fn addressable_model_indexes_hold_the_gap_and_allow_later_insertions() {
 #[tokio::test(flavor = "multi_thread")]
 async fn section_indexes_hold_the_gap_and_allow_later_insertions() {
     let mut doc = SlideDocument::open(NAME, &deck()).unwrap();
+    let slides = doc.execute("file.inspect", json!({})).unwrap()["slides"].clone();
     for at in 0..6 {
-        doc.execute("section.add", json!({"at": at, "name": format!("Section {at}")})).unwrap();
+        doc.execute("section.add", json!({"slide": slides[at]["id"], "name": format!("Section {at}")})).unwrap();
     }
     let bytes = doc.save(Some(NAME)).unwrap();
     let mut failures = Vec::new();
-    for family in ["section.add", "section.move"] {
+    for family in ["section.move"] {
         for remove in [false, true] {
             for before in [true, false] {
                 let f = Fixture::new(&bytes);
                 let seen = f.call("inspect", json!({"target": {"slide": 1}})).await.unwrap();
                 let at = if before { 1 } else { 4 };
-                if family == "section.add" {
-                    let other = if remove { ("slide.delete", json!({"index": at})) } else { ("slide.new", json!({"at": at, "layout": "blank"})) };
-                    f.colleague(&[other]);
+                let other = if remove {
+                    ("section.remove", json!({"id": sections_of(&f)[at]}))
                 } else {
-                    let other =
-                        if remove { ("section.remove", json!({"index": at})) } else { ("section.add", json!({"at": at, "name": "Colleague"})) };
-                    f.colleague(&[other]);
-                }
-                let params = if family == "section.add" { json!({"at": 3, "name": "New"}) } else { json!({"index": 0, "to": 2}) };
+                    ("section.add", json!({"slide": format!("@slide{at}"), "name": "Colleague"}))
+                };
+                let first = sections_of(&f)[0].clone();
+                f.colleague(&[other]);
+                let params = json!({"id": first, "to": 3});
                 let answer = f.call("run", json!({"basis": seen["revision"], "steps": [{"command": family, "params": params}]})).await;
                 let reasons: Vec<String> = answer
                     .as_ref()
@@ -279,37 +303,40 @@ async fn section_indexes_hold_the_gap_and_allow_later_insertions() {
 #[tokio::test(flavor = "multi_thread")]
 async fn section_creation_holds_its_boundary_and_anchor_but_not_a_later_slide() {
     let bytes = deck();
+    // The section starts at the slide its id names: removing another slide, before or after it,
+    // is unrelated; removing that slide is refused.
     for removed in [1, 3, 4] {
         let f = Fixture::new(&bytes);
         let seen = f.call("inspect", json!({"target": {"slide": 1}})).await.unwrap();
-        f.colleague(&[("slide.delete", json!({"index": removed}))]);
+        let anchor = slides_of(&f)[3].clone();
+        f.colleague(&[("slide.delete", json!({"ids": [format!("@slide{removed}")]}))]);
         let answer = f
             .call(
                 "run",
                 json!({"basis": seen["revision"], "steps": [
-                    {"command": "section.add", "params": {"at": 3, "name": "New"}}
+                    {"command": "section.add", "params": {"slide": anchor, "name": "New"}}
                 ]}),
             )
             .await;
         f.kits.shutdown().await;
-        if removed == 4 {
-            assert!(answer.is_ok(), "removal after the section boundary is unrelated: {answer:?}");
-        } else {
+        if removed == 3 {
             let error = answer.unwrap_err();
-            let reason = "relocated";
+            let reason = "deleted";
             assert!(error["conflicts"].as_array().unwrap().iter().any(|c| c["reason"] == reason), "removed {removed}: {error}");
+        } else {
+            assert!(answer.is_ok(), "removal of another slide than the section's first is unrelated: {answer:?}");
         }
     }
 }
 
-/// Includes both directions of moves and both spellings of each table insertion.
+/// Includes both directions of moves and both spellings of each table insertion. A slide named by
+/// its id is no place (slide.duplicate names the slides it copies by id): only where slides go is.
 #[tokio::test(flavor = "multi_thread")]
 async fn command_indexes_hold_the_gap_and_allow_later_insertions() {
     let bytes = deck();
     let mut failures = Vec::new();
     for family in [
         "slide.new",
-        "slide.duplicate",
         "slide.move",
         "arrange.reorder",
         "animation.move",
@@ -329,16 +356,20 @@ async fn command_indexes_hold_the_gap_and_allow_later_insertions() {
                 let index = if before { 1 } else { 4 };
                 let (write, theirs) = match family {
                     "slide.new" => (
-                        json!({"command": family, "params": {"at": 3, "layout": "blank"}}),
-                        (if remove { "slide.delete" } else { "slide.new" }, json!({"index": index, "at": index, "layout": "blank"})),
-                    ),
-                    "slide.duplicate" => (
-                        json!({"command": family, "params": {"index": 2}}),
-                        (if remove { "slide.delete" } else { "slide.new" }, json!({"index": index, "at": index, "layout": "blank"})),
+                        json!({"command": family, "params": {"at": 4, "layout": "blank"}}),
+                        if remove {
+                            ("slide.delete", json!({"ids": [format!("@slide{index}")]}))
+                        } else {
+                            ("slide.new", json!({"at": index + 1, "layout": "blank"}))
+                        },
                     ),
                     "slide.move" => (
-                        json!({"command": family, "params": {"from": 0, "to": 2}}),
-                        (if remove { "slide.delete" } else { "slide.new" }, json!({"index": index, "at": index, "layout": "blank"})),
+                        json!({"command": family, "params": {"ids": [part["id"]], "to": 3}}),
+                        if remove {
+                            ("slide.delete", json!({"ids": [format!("@slide{index}")]}))
+                        } else {
+                            ("slide.new", json!({"at": index + 1, "layout": "blank"}))
+                        },
                     ),
                     "arrange.reorder" => (
                         json!({"command": family, "params": {"id": shape, "index": 2}}),
@@ -369,10 +400,6 @@ async fn command_indexes_hold_the_gap_and_allow_later_insertions() {
                         (json!({"command": family, "params": params}), (edit, other))
                     }
                 };
-                let mut theirs = theirs;
-                if family.starts_with("slide.") {
-                    theirs.1.as_object_mut().unwrap().retain(|key, _| if remove { key == "index" } else { key != "index" });
-                }
                 if !remove && matches!(family, "arrange.reorder" | "animation.move") {
                     f.colleague_insert_at(family == "animation.move", index);
                 } else {

@@ -12,11 +12,11 @@ import { returnKeyboardLater } from './focus'
 type Click = { kind?: string; url?: string; slide?: string }
 
 /**
- * Whether a link's `click.slide` names the slide with integer id `id`: the shared link type
- * (kition-office-core's Hyperlink) keeps a slide's id as a decimal string.
+ * Whether a link's `click.slide` names the slide with id `id` (`slide:<n>`): the shared link type
+ * (kition-office-core's Hyperlink) keeps a slide's number as a decimal string.
  */
-function linksTo(id: number, slide: string | undefined) {
-  return String(id) === slide
+function linksTo(id: string, slide: string | undefined) {
+  return id === `slide:${slide}`
 }
 
 /** The address as the link keeps it: a scheme added to a bare host name. */
@@ -67,7 +67,7 @@ export function LinkDialog({ onClose }: { onClose: () => void }) {
   const apply = () => {
     if (!ready) return
     close()
-    // A slide is linked by its id (the integer file.inspect lists), not its place.
+    // A slide is linked by its id (`slide:<n>`, as file.inspect lists it), not its place.
     const to = facts.slides[Number(slide)]?.id
     if (target === 'url') void run('link.insert', { url: address })
     else if (to !== undefined) void run('link.insert', { slide: to })

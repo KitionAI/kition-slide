@@ -41,7 +41,7 @@ pub fn describe(id: &str) -> &'static str {
             "Answers the slides to print as one PDF in base64 `data` for the host's print: `pages` (\"1-3,5\", from 1; else every slide shown), `copies` times over, as slides, notes pages or handouts."
         }
         "file.render" => {
-            "Answers one slide as a PNG (base64) with its size in pixels (`pixelWidth`, `pixelHeight`), the agent's preview: `target.slide` (from 1) or `target.slideId`, or `slide` (an index from 0), else the first slide, never the current one; `scale` pixels per point (default 1, at most 16), brought down so the longest side is at most `maxSize` pixels; date fields show 2000-01-01, so the same call answers the same bytes. `edit: true` draws placeholder prompts as the editor does. Without `click` the slide is drawn with every shape shown; `click: n` draws it as the slide show shows it after n clicks of its animations (0: as it comes up, with what starts before any click played), and `clicks` answers how many clicks the slide has."
+            "Answers one slide as a PNG (base64) with its size in pixels (`pixelWidth`, `pixelHeight`), the agent's preview: `target.slide` (from 1) or `target.slideId`, else the first slide, never the current one; `scale` pixels per point (default 1, at most 16), brought down so the longest side is at most `maxSize` pixels; date fields show 2000-01-01, so the same call answers the same bytes. `edit: true` draws placeholder prompts as the editor does. Without `click` the slide is drawn with every shape shown; `click: n` draws it as the slide show shows it after n clicks of its animations (0: as it comes up, with what starts before any click played), and `clicks` answers how many clicks the slide has."
         }
         "file.close" => "Closes the presentation in this session.",
         "file.properties" => {
@@ -73,14 +73,14 @@ pub fn describe(id: &str) -> &'static str {
             "Selects the shapes in `ids` for selection-based commands; `add`/`toggle` change the selection instead of replacing it. Answers the selection."
         }
         "slide.new" => {
-            "Adds a slide after the current one with a layout (its id, or its type such as title, titleAndContent, sectionHeader) and makes it current."
+            "Adds a slide with a layout (its type such as title, titleAndContent, blank, or a custom layout's layout:<identity>, as slide_inspect reads a slide's `layout`) at position `at` (from 1; else after the current slide), makes it current and answers its `id`."
         }
-        "slide.duplicate" => "Duplicates slide `index` (from 0, else the current one) right after it.",
-        "slide.delete" => {
-            "Deletes slide `index` (from 0, else the current one), or the slides in `ids`. To delete several slides use `ids`: indexes shift after each deletion."
+        "slide.duplicate" => {
+            "Duplicates the slides in `ids` (else the selected slides, else the current one) after the last of them and answers the copies' `ids`."
         }
+        "slide.delete" => "Deletes the slides in `ids` (else the selected slides, else the current one).",
         "slide.move" => {
-            "Moves slide `from` (from 0, else the current one) to position `to`, or the slides in `ids` together: they keep their deck order and start at position `to` of the slides that stay."
+            "Moves the slides in `ids` (else the current one) together to position `to` (from 1): they keep their deck order, and the first of them is at `to` afterwards. Answers their `ids`."
         }
         "slide.go" => "Makes slide `index` (from 0) or slide id `id` the current slide, which selection-based commands act on.",
         "slide.next" => "Makes the next slide current and answers its index.",
@@ -90,18 +90,22 @@ pub fn describe(id: &str) -> &'static str {
         "slide.selectSlides" => {
             "Selects slides by id or index (from 0) in the slide panel, for slide-scope commands such as `edit.cut {scope: \"slides\"}`. Answers the selection."
         }
-        "slide.hide" => "Hides slide `index` (from 0, else the current one) from the slide show, or shows it again with `hidden: false`.",
-        "slide.layout" => {
-            "Applies a layout (its id or its type, such as titleAndContent) to slide `index` or the current one, keeping placeholder content."
+        "slide.hide" => {
+            "Hides the slides in `ids` (else the selected slides, else the current one) from the slide show, or shows them again with `hidden: false`."
         }
-        "slide.reset" => "Resets the slide's placeholders to their layout's position, size and formatting.",
-        "slide.notes" => "Sets the speaker notes of slide `index` (from 0, else the current one) to `text`.",
-        "slide.rename" => "Sets the name of slide `index` (from 0, else the current one).",
-        "section.add" => "Adds a section starting at slide `at` (from 0, else the current slide), optionally named.",
-        "section.rename" => "Renames section `index` (from 0).",
-        "section.remove" => "Removes section `index`, keeping its slides unless `slides: true`.",
+        "slide.layout" => {
+            "Applies a layout (its type, such as titleAndContent, or a custom layout's layout:<identity>) to the slides in `ids` (else the selected slides, else the current one), keeping placeholder content."
+        }
+        "slide.reset" => "Resets the placeholders of slide `id` (else the current one) to their layout's position, size and formatting.",
+        "slide.notes" => "Sets the speaker notes of slide `id` (else the current one) to `text`.",
+        "slide.rename" => "Sets the name of slide `id` (else the current one).",
+        "section.add" => {
+            "Adds a section starting at slide `slide` (its id, else the current slide), optionally named, and answers the section's `id`."
+        }
+        "section.rename" => "Renames the section `id` names (its id, as slide_inspect lists the deck's sections) to `name`.",
+        "section.remove" => "Removes section `id`, keeping its slides unless `slides: true`.",
         "section.removeAll" => "Removes every section; the slides stay.",
-        "section.move" => "Moves section `index` with its slides to section position `to`.",
+        "section.move" => "Moves section `id` with its slides to section position `to` (from 1).",
         "slide.fromOutline" => "Adds slides from an outline `text`: each top-level line becomes a slide title and indented lines its bullets.",
         "shape.insert" => {
             "Inserts a preset shape (rect, roundRect, ellipse, rightArrow, star5, …; see `shape.presets`) on the current slide at `frame` {x, y, width, height} in points, with optional text and the preset's `adjust` values (as `geometry.adjust` reads them), selects it and answers its id."
@@ -126,7 +130,7 @@ pub fn describe(id: &str) -> &'static str {
         "field.insertDateTime" => "Inserts the date and time as a field in the text being edited (or the date placeholder), in a `format`.",
         "symbol.insert" => "Inserts `text` (special characters) at the text insertion point.",
         "link.insert" => {
-            "Adds a link to a URL or to the slide whose id is `slide` (not its place) on the selected text or on the shapes in `ids`; with nothing selected inserts `text` as a link."
+            "Adds a link to a URL or to the slide whose id is `slide` on the selected text or on the shapes in `ids`; with nothing selected inserts `text` as a link."
         }
         "chart.type" => "Changes the chart `id` (else the selected chart) to another chart type, keeping its data; an unknown type is refused.",
         "chart.data" => {
@@ -313,25 +317,31 @@ pub fn describe(id: &str) -> &'static str {
             "Embeds a TrueType or OpenType font (or collection) from a workspace file or base64 `data` in the presentation, so its text is drawn with it and a .pptx saved from it carries it; answers the family names it is embedded under (each face's family, name ID 1: the one the deck already uses, else the English one). A font whose licence forbids embedding (OS/2 fsType) is refused; one embedded already changes nothing."
         }
         "slide.background" => {
-            "Sets the background of the current slide to a color, gradient, picture or style, or resets it to the layout's; with `all` it is applied to all (Apply to All): the slide masters and layouts take it and the slides drop their own, so slides added later have it too."
+            "Sets the background of slide `id` (else the current one) to a color, gradient, picture or style, or resets it to the layout's; with `all` it is applied to all (Apply to All): the slide masters and layouts take it and the slides drop their own, so slides added later have it too."
         }
         "slide.hideBackgroundGraphics" => {
-            "Hides or shows the master's background graphics on slide `index` (from 0, else the current slide); without `hide` it toggles."
+            "Hides or shows the master's background graphics on slide `id` (else the current one); without `hidden` it toggles."
         }
         "slide.size" => "Sets the slide size by preset or width/height in points, scaling content to maximize or ensure fit.",
         "slide.headerFooter" => "Turns date, slide number and footer placeholders on or off (and sets their text) on the current or all slides.",
         "view.slideMaster" => "Opens slide master view on a master or layout, so edits apply to it.",
         "view.closeMaster" => "Leaves slide master view and goes back to the slides.",
         "master.insertLayout" => "Adds a new layout to the current master in slide master view.",
-        "master.renameLayout" => "Renames the layout `layout` names (its id or type).",
-        "master.deleteLayout" => "Deletes the layout `layout` names (its id or type); refused while slides use it.",
+        "master.renameLayout" => "Renames the layout `layout` names (its type or layout:<identity>).",
+        "master.deleteLayout" => "Deletes the layout `layout` names (its type or layout:<identity>); refused while slides use it.",
         "master.insertPlaceholder" => {
-            "Inserts a placeholder (content, text, picture, chart, table, media) on the layout `layout` names (its id or type), or without `layout` on the layout being edited in slide master view, and answers its id."
+            "Inserts a placeholder (content, text, picture, chart, table, media) on the layout `layout` names (its type or layout:<identity>), or without `layout` on the layout being edited in slide master view, and answers its id."
         }
-        "transition.set" => "Sets the transition into slide `index` (from 0, else the current slide): none, morph, fade, push, wipe, …",
-        "transition.options" => "Sets the transition's effect option (such as the direction) on slide `index` or the current slide.",
-        "transition.timing" => "Sets transition duration, advance on click and automatic advance after a time on slide `index` or the current slide.",
-        "transition.applyAll" => "Applies the transition and timing of slide `index` (from 0, else the current slide) to every slide.",
+        "transition.set" => {
+            "Sets the transition into the slides in `ids` (else the selected slides, else the current one): none, morph, fade, push, wipe, …"
+        }
+        "transition.options" => {
+            "Sets the transition's effect option (such as the direction) on the slides in `ids` (else the selected slides, else the current one)."
+        }
+        "transition.timing" => {
+            "Sets transition duration, advance on click and automatic advance after a time on the slides in `ids` (else the selected slides, else the current one)."
+        }
+        "transition.applyAll" => "Applies the transition and timing of slide `id` (else the current slide) to every slide.",
         "transition.list" => "Lists the transitions `transition.set` takes, with category, default duration and effect options.",
         "animation.set" => {
             "Replaces the animations of shapes in `ids` or the selection with one effect (see `animation.list`); a `customPath` motion path goes through `points` ([[dx, dy]] in points from the shape's place), straight or `smooth`, open or `closed`."
@@ -347,13 +357,13 @@ pub fn describe(id: &str) -> &'static str {
         "animation.options" => {
             "Sets an animation's effect option (a word from its effect's options), text build (as one, by paragraph, word or letter) or a Wheel's spokes; a value the effect does not take is refused."
         }
-        "animation.clear" => "Removes every animation from slide `index` or the current slide.",
+        "animation.clear" => "Removes every animation from slide `id` (else the current one).",
         "animation.painter" => "Picks up the animations of a shape for `animation.painterApply`.",
         "animation.painterApply" => "Applies the animations picked up by `animation.painter` to shapes in `ids` or the selection.",
         "animation.list" => {
             "Lists the animation effects the animation commands take, with class (entrance, emphasis, exit, path, media), options and a Wheel's spokes."
         }
-        "animation.get" => "Answers the animations on slide `slide` (from 0, else the current slide) in playing order.",
+        "animation.get" => "Answers the animations on slide `id` (else the current one) in playing order.",
         "table.state" => "Answers the selected or named table's selected cells, rows, columns and style options, or null when no table is selected.",
         "table.cellFormat" => {
             "Sets the vertical alignment (`verticalAlign`), the text insets (`insets`) and the borders of the selected (or given) cells of a table."
@@ -410,9 +420,9 @@ pub fn describe(id: &str) -> &'static str {
         "show.fromStart" => "Starts the slide show from the first slide.",
         "show.fromCurrent" => "Starts the slide show from the current slide.",
         "show.setup" => "Sets slide show options: presenter or kiosk mode, looping, narration, animations, timings and slide range.",
-        "show.customShow" => "Creates or replaces a custom show named `name` from slide indexes (from 0), or deletes it.",
+        "show.customShow" => "Creates or replaces a custom show named `name` from the slides in `slides` (their ids), or deletes it.",
         "file.inspect" => {
-            "Answers the presentation: slides with ids, titles, layouts and shape counts, the current slide and selection, slide size, document properties, theme and fonts. Start here."
+            "Answers the presentation: slides with ids, titles, layouts and shape counts, sections, layouts, the current slide and selection, slide size, document properties, theme and fonts. Start here."
         }
         "slide.inspect" => {
             "Answers one slide (`index` from 0, else the current one): its shapes with ids, kinds, boxes, text and fills (a group's children with their boxes on the slide), plus animations, transition, notes and comments. An agent's read leaves the current slide and the selection as they were: name the slide in later calls (the run's `target` or a step's `at.part`)."
@@ -502,7 +512,7 @@ pub fn output(id: &str) -> Option<Value> {
             r#"{"type":"object","additionalProperties":true,"properties":{"colorSchemes":{"type":"array","items":{"type":"string"}},"fontSchemes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"major":{"type":"string"},"minor":{"type":"string"},"name":{"type":"string"}}}},"themes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"colors":{"type":"json"},"major":{"type":"string"},"minor":{"type":"string"},"name":{"type":"string"}}}}}}"#
         }
         "view.slideMaster" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"kind":{"type":"string"},"layout":{"type":"integer","description":"the layout's id, when a layout was opened"},"master":{"type":"integer"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"kind":{"type":"string"},"layout":{"type":"string","description":"the layout opened, as slide.layout takes it"},"master":{"type":"integer"}}}"#
         }
         "transition.list" => {
             r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"category":{"type":"string"},"duration":{"type":"integer"},"id":{"type":"string"},"label":{"type":"string"},"options":{"type":"array","items":{"type":"string"}}}}}"#
@@ -528,10 +538,10 @@ pub fn output(id: &str) -> Option<Value> {
         "show.fromStart" => r#"{"type":"object","additionalProperties":true,"properties":{"from":{"type":"integer"}}}"#,
         "show.fromCurrent" => r#"{"type":"object","additionalProperties":true,"properties":{"from":{"type":"integer"}}}"#,
         "file.inspect" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"dirty":{"type":"boolean"},"fonts":{"type":"object","additionalProperties":true,"properties":{"major":{"type":"string"},"minor":{"type":"string"}}},"layouts":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"integer","description":"holds only while the file is open"},"ref":{"type":"string","description":"layout:<identity>, which slide.new and slide.layout take and which still holds after the file is saved and opened again"},"kind":{"type":"string","description":"the layout type, which slide.new and slide.layout take"},"name":{"type":"string"}}}},"media":{"type":"array"},"path":{"type":"json"},"properties":{"type":"json"},"redo":{"type":"json"},"sections":{"type":"array"},"selection":{"type":"object","additionalProperties":true,"properties":{"cells":{"type":"json"},"shapes":{"type":"array"},"slide":{"type":"integer"},"slides":{"type":"array"},"target":{"type":"object","additionalProperties":true,"properties":{"kind":{"type":"string"}}},"text":{"type":"json"}}},"slideSize":{"type":"object","additionalProperties":true,"properties":{"width":{"type":"number"},"height":{"type":"number"}}},"slides":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"animations":{"type":"integer"},"hidden":{"type":"boolean"},"id":{"type":"integer"},"index":{"type":"integer"},"layout":{"type":"string"},"notes":{"type":"string"},"shapes":{"type":"integer"},"title":{"type":"string"},"transition":{"type":"json"}}}},"theme":{"type":"string"},"title":{"type":"string"},"undo":{"type":"json"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"dirty":{"type":"boolean"},"fonts":{"type":"object","additionalProperties":true,"properties":{"major":{"type":"string"},"minor":{"type":"string"}}},"layouts":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string","description":"the layout as slide.new and slide.layout take it: its type, or layout:<identity> for a custom layout"},"kind":{"type":"string","description":"the layout type"},"name":{"type":"string"}}}},"media":{"type":"array"},"path":{"type":"json"},"properties":{"type":"json"},"redo":{"type":"json"},"sections":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string","description":"section:<identity>"},"name":{"type":"string"},"slides":{"type":"array","items":{"type":"string"}}}}},"selection":{"type":"object","additionalProperties":true,"properties":{"cells":{"type":"json"},"shapes":{"type":"array"},"slide":{"type":"integer"},"slides":{"type":"array"},"target":{"type":"object","additionalProperties":true,"properties":{"kind":{"type":"string"}}},"text":{"type":"json"}}},"slideSize":{"type":"object","additionalProperties":true,"properties":{"width":{"type":"number"},"height":{"type":"number"}}},"slides":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"animations":{"type":"integer"},"hidden":{"type":"boolean"},"id":{"type":"string","description":"slide:<n>"},"layout":{"type":"string","description":"as slide.layout takes it"},"notes":{"type":"string"},"shapes":{"type":"integer"},"title":{"type":"string"},"transition":{"type":"json"}}}},"theme":{"type":"string"},"title":{"type":"string"},"undo":{"type":"json"}}}"#
         }
         "slide.inspect" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"animations":{"type":"array"},"background":{"type":"json"},"comments":{"type":"integer"},"hidden":{"type":"boolean"},"id":{"type":"integer"},"index":{"type":"integer"},"layout":{"type":"string"},"notes":{"type":"string"},"shapes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"fill":{"type":"json"},"frame":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"rotation":{"type":"number"},"flipH":{"type":"boolean"},"flipV":{"type":"boolean"}}},"geometry":{"type":"object","additionalProperties":true,"properties":{"preset":{"type":"string"}}},"id":{"type":"integer"},"kind":{"type":"string"},"name":{"type":"string"},"text":{"type":"string"}}}},"title":{"type":"string"},"transition":{"type":"json"}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"animations":{"type":"array"},"background":{"type":"json"},"comments":{"type":"integer"},"hidden":{"type":"boolean"},"id":{"type":"string","description":"slide:<n>"},"index":{"type":"integer"},"layout":{"type":"string","description":"as slide.layout takes it"},"notes":{"type":"string"},"shapes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"fill":{"type":"json"},"frame":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"rotation":{"type":"number"},"flipH":{"type":"boolean"},"flipV":{"type":"boolean"}}},"geometry":{"type":"object","additionalProperties":true,"properties":{"preset":{"type":"string"}}},"id":{"type":"integer"},"kind":{"type":"string"},"name":{"type":"string"},"text":{"type":"string"}}}},"title":{"type":"string"},"transition":{"type":"json"}}}"#
         }
         "shape.inspect" => {
             r#"{"type":"object","additionalProperties":true,"properties":{"shape":{"type":"object","additionalProperties":true,"properties":{"click":{"type":"json"},"decorative":{"type":"boolean"},"altText":{"type":"string"},"effects":{"type":"json"},"fill":{"type":"json"},"frame":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"rotation":{"type":"number"},"flipH":{"type":"boolean"},"flipV":{"type":"boolean"}}},"frameInherited":{"type":"boolean"},"geometry":{"type":"object","additionalProperties":true,"properties":{"adjust":{"type":"json"},"paths":{"type":"json"},"preset":{"type":"string"}}},"hidden":{"type":"boolean"},"hover":{"type":"json"},"id":{"type":"integer"},"kind":{"type":"string"},"stroke":{"type":"json"},"locked":{"type":"boolean"},"name":{"type":"string"},"ph":{"type":"json"},"style":{"type":"json"},"text":{"type":"json"},"textBox":{"type":"boolean"},"title":{"type":"string"},"toolId":{"type":"string"}}}}}"#
@@ -571,7 +581,6 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("shape.insert", "adjust") => {
             r#"{"type":"object","additionalProperties":true,"description":"the preset's adjust values by guide name, in the guide's units, as a shape's geometry.adjust reads them: {\"adj\": 16667} for a preset with one, {\"adj1\": 25000, \"adj2\": 50000} for more"}"#
         }
-        ("file.render", "slide") => r#"{"type":"integer","description":"the slide, an index counted from 0 (target.slide counts from 1)"}"#,
         ("file.render", "scale") => r#"{"type":"number","description":"pixels per point, more than 0 and at most 16 (default 1)"}"#,
         ("file.render", "click") => {
             r#"{"type":"integer","minimum":0,"description":"draw the slide as the slide show shows it after this many clicks of its animations (0: as it comes up); at most the `clicks` a render answers"}"#
@@ -606,9 +615,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
             r#"{"type":"string","description":"a Unicode date pattern of y, M, d, E, H, h, m, s and a, text in single quotes (\"MMMM d, yyyy\", \"M/d/yyyy h:mm a\"); left out, the language's short date"}"#
         }
         ("symbol.insert", "text") => r#"{"type":"string","description":"the character(s) to insert"}"#,
-        ("link.insert", "slide") => {
-            r#"{"oneOf":[{"type":"integer"},{"type":"string"}],"description":"the slide's id, as file.inspect and slide.inspect list it (not its place); also the decimal string a link's click.slide reads, since the shared link type keeps the id as text and a link read from a shape is taken back unchanged"}"#
-        }
+        ("link.insert", "slide") => r#"{"type":"string","description":"a slide's id, \"slide:<n>\", as slide_inspect lists it"}"#,
         ("link.insert", "text") => r#"{"type":"string","description":"the link text, used when nothing is selected"}"#,
         ("link.insert", "tooltip") => r#"{"type":"string","description":"the tooltip shown on hover"}"#,
         ("chart.type", "kind") => r#"{"type":"string","description":"the chart kind: column, bar, line, pie, doughnut, area, scatter, …"}"#,
@@ -712,14 +719,14 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         }
         ("slide.headerFooter", "dateText") => r#"{"type":"string","description":"fixed date text"}"#,
         ("view.slideMaster", "layout") => {
-            r#"{"oneOf":[{"type":"integer","description":"a layout's id, as file.inspect lists it"},{"type":"string","description":"a layout's id as receipts write it (layout:<identity>), or a layout type (titleAndContent, blank, …)"},{"type":"null"}],"description":"the layout to open, or null for the master itself; left out, the current slide's layout"}"#
+            r#"{"oneOf":[{"type":"string","description":"a layout type (titleAndContent, blank, …) or a custom layout's layout:<identity>, as slide_inspect reads it"},{"type":"null"}],"description":"the layout to open, or null for the master itself; left out, the current slide's layout"}"#
         }
         ("view.slideMaster", "master") => r#"{"type":"integer","description":"the master to open with layout null (from 0)"}"#,
         ("master.renameLayout" | "master.deleteLayout", "layout") => {
-            r#"{"oneOf":[{"type":"integer","description":"a layout's id, as file.inspect lists it"},{"type":"string","description":"a layout's id as receipts write it (layout:<identity>), or a layout type: title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption, titleAndVerticalText or verticalTitleAndText"}],"description":"the layout; else the layout open in slide master view, or the current master's first"}"#
+            r#"{"type":"string","description":"a layout type (title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption, titleAndVerticalText, verticalTitleAndText) or a custom layout's layout:<identity>, as slide_inspect reads it; else the layout open in slide master view, or the current master's first"}"#
         }
         ("master.insertPlaceholder", "layout") => {
-            r#"{"oneOf":[{"type":"integer","description":"a layout's id, as file.inspect lists it"},{"type":"string","description":"a layout's id as receipts write it (layout:<identity>), or a layout type: title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption, titleAndVerticalText or verticalTitleAndText"}],"description":"the layout; else the layout open in slide master view"}"#
+            r#"{"type":"string","description":"a layout type (title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption, titleAndVerticalText, verticalTitleAndText) or a custom layout's layout:<identity>, as slide_inspect reads it; else the layout open in slide master view"}"#
         }
         ("master.insertPlaceholder", "kind") => {
             r#"{"type":"string","description":"placeholder kind","enum":["content","text","picture","chart","table","media"]}"#
@@ -745,8 +752,6 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("animation.timing", "trigger") => {
             r#"{"oneOf":[{"type":"integer"},{"type":"string"},{"type":"null"}],"description":"start on a click on this shape; null for the slide's click order"}"#
         }
-        ("animation.clear", "index") => r#"{"type":"integer","description":"the slide (from 0)"}"#,
-        ("animation.get", "slide") => r#"{"type":"integer","description":"the slide (from 0)"}"#,
         ("table.style", "style") => r#"{"type":"string","description":"a table style: medium2Accent1, light1Accent2, dark1Text1, grid, none, …"}"#,
         ("table.insertColumnLeft", "column") => r#"{"type":"integer","description":"column (from 0)"}"#,
         ("table.insertColumnRight", "column") => r#"{"type":"integer","description":"column (from 0)"}"#,
@@ -771,12 +776,16 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
     serde_json::from_str(node).ok()
 }
 
+/// What a parameter naming a slide says of it.
+const SLIDE_ID: &str = "a slide's id, \"slide:<n>\", as slide_inspect lists it";
+/// What a parameter naming a section says of it.
+const SECTION_ID: &str = "a section's id, \"section:<identity>\", as slide_inspect lists it";
+
 /// Objects whose members the command notation leaves untyped, typed whole by `key_type`.
 const TYPED_OBJECTS: &[(&str, &str)] = &[
     ("slide.new", "page"),
     ("slide.layout", "page"),
     ("file.render", "target"),
-    ("link.insert", "slide"),
     ("shape.insert", "adjust"),
     ("shape.effects", "shadow"),
     ("shape.effects", "glow"),
@@ -786,6 +795,31 @@ const TYPED_OBJECTS: &[(&str, &str)] = &[
 /// Gives the untyped keys of a command's schema their types from `key_type`, keeping `required`.
 pub fn type_keys(id: &str, schema: &mut Value) {
     let Some(properties) = schema.as_object_mut() else { return };
+    // A slide is named by its id (`slide:<n>`), a section by its (`section:<identity>`): the
+    // strings slide_inspect lists. `slide.go` and `slide.inspect` keep the forms Kition's tools
+    // call them with.
+    let named: &[(&str, &str, bool)] = match id {
+        "slide.go" | "slide.inspect" | "slide.selectSlides" => &[],
+        "section.rename" | "section.remove" | "section.move" => &[("id", SECTION_ID, false)],
+        "section.add" | "link.insert" => &[("slide", SLIDE_ID, false)],
+        "show.customShow" => &[("slides", SLIDE_ID, true)],
+        _ if crate::acts::takes_slides(id) => &[("id", SLIDE_ID, false), ("ids", SLIDE_ID, true)],
+        _ => &[],
+    };
+    for (key, description, list) in named {
+        if let Some(node) = properties.get_mut(*key) {
+            let required = node.get("required").cloned();
+            let mut typed = if *list {
+                serde_json::json!({ "type": "array", "items": { "type": "string", "description": description } })
+            } else {
+                serde_json::json!({ "type": "string", "description": description })
+            };
+            if let Some(required) = required {
+                typed["required"] = required;
+            }
+            *node = typed;
+        }
+    }
     // A list of shape or slide ids (`[shape id]`, `[slide id]`): each a number, or a string such
     // as the tool id `shape:<slideId>/<n>` slide_inspect lists.
     if let Some(items) = properties.get_mut("ids").and_then(|node| node.get_mut("items"))

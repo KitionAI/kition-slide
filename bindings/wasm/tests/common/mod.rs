@@ -284,14 +284,15 @@ impl KitAdapter for SlideKit {
             return Ok(Some("slide.new".into()));
         }
         let slide = rng.below(count);
+        let slide_id = slides(doc)?[slide]["id"].clone();
         let list = shapes(doc, slide)?;
         let shape = rng.pick(&list).map(|shape| shape["id"].clone());
         let value = rng.below(1000) as u32;
         let (label, done) = match (rng.below(22), shape) {
             (0, _) => ("slide.new", attempt(doc, "slide.new", json!({ "layout": "titleAndContent", "title": format!("S{value}") }))),
-            (1, _) => ("slide.duplicate", attempt(doc, "slide.duplicate", json!({ "index": slide }))),
-            (2, _) if count > 1 => ("slide.delete", attempt(doc, "slide.delete", json!({ "index": slide }))),
-            (3, _) => ("slide.move", attempt(doc, "slide.move", json!({ "from": slide, "to": rng.below(count) }))),
+            (1, _) => ("slide.duplicate", attempt(doc, "slide.duplicate", json!({ "ids": [slide_id] }))),
+            (2, _) if count > 1 => ("slide.delete", attempt(doc, "slide.delete", json!({ "ids": [slide_id] }))),
+            (3, _) => ("slide.move", attempt(doc, "slide.move", json!({ "ids": [slide_id], "to": rng.below(count) + 1 }))),
             (4 | 5, _) => (
                 "shape.insert",
                 attempt(
@@ -326,7 +327,7 @@ impl KitAdapter for SlideKit {
                 run(doc, "text.exit", json!({})).ok();
                 ("text.insert", typed)
             }
-            (19, _) => ("slide.notes", attempt(doc, "slide.notes", json!({ "text": format!("note {value}"), "index": slide }))),
+            (19, _) => ("slide.notes", attempt(doc, "slide.notes", json!({ "text": format!("note {value}"), "id": slide_id }))),
             (20, _) => (
                 "image.insert",
                 attempt(
@@ -368,7 +369,8 @@ impl KitAdapter for SlideKit {
                 if count < 2 {
                     return Ok(true);
                 }
-                run(doc, "slide.move", json!({ "from": usize::from(*which) % count, "to": count - 1 }))?;
+                let id = slides(doc)?[usize::from(*which) % count]["id"].clone();
+                run(doc, "slide.move", json!({ "ids": [id], "to": count }))?;
             }
             Script::InsertText { at, text } => return type_at(doc, *at, text),
             Script::DeleteText { at, len } => return delete_at(doc, *at, *len),

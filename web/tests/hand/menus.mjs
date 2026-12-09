@@ -33,7 +33,7 @@ const list = [
   ['single-line-menus', async (e) => {
     const { kit, wait, until, agent } = e
     // A shape selected, so Font Color has something to colour.
-    await agent([{ command: 'slide.new', params: { layout: 'blank', at: 2 } }, { command: 'shape.insert', params: { preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 120 }, text: 'Box' } }])
+    await agent([{ command: 'slide.new', params: { layout: 'blank', at: 3 } }, { command: 'shape.insert', params: { preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 120 }, text: 'Box' } }])
     await e.goto(2)
     await e.click(200, 160)
     assert(await until(async () => (await e.state()).selected === 1), 'the box is selected')

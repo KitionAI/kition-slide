@@ -39,7 +39,7 @@ let prepared = false
 async function prepare(e) {
   if (!prepared) {
     const have = (await e.state()).slides
-    await e.agent(Array.from({ length: 8 - have }, (_, k) => ({ command: 'slide.new', params: { at: have + k, layout: 'titleOnly', title: `Slide ${have + k + 1}` } })))
+    await e.agent(Array.from({ length: 8 - have }, (_, k) => ({ command: 'slide.new', params: { at: have + k + 1, layout: 'titleOnly', title: `Slide ${have + k + 1}` } })))
     await e.until(async () => (await e.kit.locator('.slides-slide').count()) === 8)
     prepared = true
   }
@@ -236,7 +236,7 @@ const list = [
   }],
   ['no-prompts', async (e) => {
     await prepare(e)
-    await e.agent([{ command: 'slide.new', params: { at: 8, layout: 'titleAndContent' } }])
+    await e.agent([{ command: 'slide.new', params: { at: 9, layout: 'titleAndContent' } }])
     await e.until(async () => (await e.kit.locator('.slides-slide').count()) === 9)
     await e.wait(800)
     // The new slide's placeholders are empty: its thumbnail is one color, no prompt or dashed outline.
@@ -248,7 +248,7 @@ const list = [
       return seen.size
     })
     assert.equal(colors, 1, `an empty slide's thumbnail shows no prompt (${colors} colors)`)
-    await e.agent([{ command: 'slide.delete', params: { index: 8 } }])
+    await e.agent([{ command: 'slide.delete', at: { part: { slide: 9 } } }])
     await e.until(async () => (await e.kit.locator('.slides-slide').count()) === 8)
   }],
   ['redraw-one', async (e) => {

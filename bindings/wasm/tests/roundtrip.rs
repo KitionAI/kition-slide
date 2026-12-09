@@ -151,13 +151,17 @@ fn slides_and_layouts_survive_save_and_reopen() {
     let mut doc = new_deck();
     exec(&mut doc, "slide.new", json!({ "title": "Agenda", "body": "Goals\nTimeline\nBudget" }));
     exec(&mut doc, "slide.new", json!({ "title": "Timeline", "layout": "titleOnly" }));
-    exec(&mut doc, "slide.duplicate", json!({ "index": 1 }));
-    exec(&mut doc, "slide.move", json!({ "from": 3, "to": 1 }));
-    exec(&mut doc, "slide.layout", json!({ "index": 3, "layout": "sectionHeader" }));
+    let slide_id = |doc: &mut SlideDocument, at: usize| exec(doc, "file.inspect", json!({}))["slides"][at]["id"].clone();
+    let second = slide_id(&mut doc, 1);
+    exec(&mut doc, "slide.duplicate", json!({ "ids": [second] }));
+    let fourth = slide_id(&mut doc, 3);
+    exec(&mut doc, "slide.move", json!({ "ids": [fourth], "to": 2 }));
+    let fourth = slide_id(&mut doc, 3);
+    exec(&mut doc, "slide.layout", json!({ "ids": [fourth], "layout": "sectionHeader" }));
     let deck = exec(&mut doc, "file.inspect", json!({}));
     let layouts: Vec<Value> = deck["slides"].as_array().unwrap().iter().map(|slide| slide["layout"].clone()).collect();
     // Title, Agenda, Timeline; the duplicate of Agenda goes after it; Timeline moves to second.
-    assert_eq!(layouts, [json!("Title Slide"), json!("Title Only"), json!("Title and Content"), json!("Section Header")], "{deck}");
+    assert_eq!(layouts, [json!("title"), json!("titleOnly"), json!("titleAndContent"), json!("sectionHeader")], "{deck}");
     assert_survives_save_and_reopen(&mut doc);
 }
 
@@ -250,7 +254,8 @@ fn transitions_and_animations_survive_save_and_reopen() {
     let mut doc = new_deck();
     exec(&mut doc, "slide.new", json!({ "title": "Moving parts", "body": "Fades in" }));
     let box_id = id_of(&exec(&mut doc, "textBox.insert", json!({ "frame": {"x": 100, "y": 400, "width": 300, "height": 60}, "text": "Appears" })));
-    exec(&mut doc, "transition.set", json!({ "index": 1, "kind": "fade", "duration": 700 }));
+    let second = exec(&mut doc, "file.inspect", json!({}))["slides"][1]["id"].clone();
+    exec(&mut doc, "transition.set", json!({ "ids": [second], "kind": "fade", "duration": 700 }));
     exec(&mut doc, "animation.add", json!({ "ids": [box_id], "onSlide": 2, "class": "entrance", "effect": "fade" }));
     let slide = exec(&mut doc, "slide.inspect", json!({ "index": 1 }));
     assert!(slide["animations"].as_array().is_some_and(|items| !items.is_empty()), "{slide}");

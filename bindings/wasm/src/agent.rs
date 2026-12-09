@@ -74,20 +74,25 @@ fn string_ids(spec: &mut Value) {
     object.insert("description".into(), Value::String(SHAPE_ID.into()));
 }
 
-/// The parameters (dotted paths) of each command that take shape ids, from the catalogue's
-/// object declarations (`KitCommand::object_types`).
-fn shape_params(doc: &crate::SlideDocument, command: &str) -> &'static [&'static str] {
-    static PARAMS: OnceLock<HashMap<String, Vec<&'static str>>> = OnceLock::new();
-    let params = PARAMS.get_or_init(|| {
-        kition_kit::KitDocument::commands(doc)
-            .into_iter()
-            .map(|command| {
-                let shapes = command.object_types.iter().filter(|(_, types)| types.contains(&"Shape")).map(|(param, _)| *param).collect();
-                (command.id, shapes)
-            })
-            .collect()
-    });
-    params.get(command).map(Vec::as_slice).unwrap_or_default()
+/// The parameters (dotted paths) of each command that take ids of objects of type `kind` (`Shape`,
+/// `Slide`), from the catalogue's object declarations (`KitCommand::object_types`).
+fn typed_params(doc: &crate::SlideDocument, command: &str, kind: &str) -> Vec<&'static str> {
+    static PARAMS: OnceLock<HashMap<String, Vec<(&'static str, &'static [&'static str])>>> = OnceLock::new();
+    let params = PARAMS
+        .get_or_init(|| kition_kit::KitDocument::commands(doc).into_iter().map(|command| (command.id, command.object_types.to_vec())).collect());
+    params.get(command).into_iter().flatten().filter(|(_, types)| types.contains(&kind)).map(|(param, _)| *param).collect()
+}
+
+/// Whether `text` is a slide's id as the kit lists it: `slide:` and its number.
+pub(crate) fn is_slide_id(text: &str) -> bool {
+    text.strip_prefix("slide:").is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|c| c.is_ascii_digit()))
+}
+
+/// What is wrong with `value` as a slide id given in `param`, said so an agent can write it again.
+fn not_a_slide_id(command: &str, param: &str, value: &Value) -> String {
+    format!(
+        "{command}: `{param}` holds {value}: a slide is named by its id, the string slide_inspect lists for it, such as \"slide:257\" (left out, the slide the run's `target` names)"
+    )
 }
 
 /// Whether `text` is a shape's id as the kit lists it: `shape:` and its 32 hex digits.
@@ -121,16 +126,47 @@ pub(crate) fn check_call(doc: &crate::SlideDocument, command: &str, params: &Val
             "{command}: `{ON_SLIDE}` is not a parameter: a shape's id (`shape:…`) names its slide, and the run's `target` (`{{\"slide\": n}}`) names the slide a step without ids acts on"
         ));
     }
-    for param in shape_params(doc, command) {
-        let Some(value) = at(params, param) else { continue };
-        let items = match value {
-            Value::Array(items) => items.iter().collect(),
-            Value::Null => Vec::new(),
-            other => vec![other],
-        };
-        if let Some(bad) = items.into_iter().find(|item| !item.as_str().is_some_and(is_shape_id)) {
+    let items = |param: &str| -> Vec<&Value> {
+        match at(params, param) {
+            Some(Value::Array(items)) => items.iter().collect(),
+            None | Some(Value::Null) => Vec::new(),
+            Some(other) => vec![other],
+        }
+    };
+    for param in typed_params(doc, command, "Shape") {
+        if let Some(bad) = items(param).into_iter().find(|item| !item.as_str().is_some_and(is_shape_id)) {
             return Err(not_a_shape_id(command, param, bad));
         }
+    }
+    for param in typed_params(doc, command, "Slide") {
+        if let Some(bad) = items(param).into_iter().find(|item| !item.as_str().is_some_and(is_slide_id)) {
+            return Err(not_a_slide_id(command, param, bad));
+        }
+    }
+    Ok(())
+}
+
+/// A slide or section named by its place (`index` counted from 0, a move's `from`, a section's
+/// `at`, a render's or animation read's `slide`) where the command takes it by id: refused, naming
+/// the parameter and the id's form. Every caller, editor or agent, names slides one way.
+pub(crate) fn refuse_place(command: &str, schema: &Value, params: &Value) -> Result<(), String> {
+    let section = command.starts_with("section.") && command != "section.add";
+    for key in ["index", "from", "at", "slide"] {
+        if schema.get(key).is_some() || params.get(key).is_none_or(Value::is_null) {
+            continue;
+        }
+        if !(section || crate::acts::takes_slides(command) || command == "section.add" || command == "file.render") {
+            continue;
+        }
+        let takes = ["ids", "id", "slide", "slides"].into_iter().find(|name| schema.get(*name).is_some()).unwrap_or("target");
+        let form = if section { "\"section:<identity>\"" } else { "\"slide:<n>\"" };
+        let instead = if command == "file.render" {
+            "`target` (`{slide: n}` from 1, or `{slideId}`)".to_owned()
+        } else {
+            format!("its id, `{takes}` ({form}, as slide_inspect lists it)")
+        };
+        let noun = if section { "section" } else { "slide" };
+        return Err(format!("{command}: `{key}` is not a parameter: name the {noun} by {instead}; a {noun}'s place does not name it"));
     }
     Ok(())
 }
@@ -141,6 +177,8 @@ const ANSWERS_SHAPES: &[&str] = &[
     "artText.insert",
     "audio.insert",
     "chart.insert",
+    "edit.duplicate",
+    "edit.paste",
     "edit.select",
     "edit.selectAll",
     "image.insert",
@@ -201,21 +239,18 @@ fn show_animations(st: &DocState, slide: Option<usize>, animations: &mut Value) 
 }
 
 /// `answer` as an agent reads it: every shape it names by its id, and a listed object's id
-/// once (`id`, no `toolId`). `slide` is the slide the command acted on (from 0), where the
-/// numbers it answers are.
-pub(crate) fn show(session: &Session, command: &str, answer: Value) -> Value {
+/// once (`id`, no `toolId`). `params` are the call's, with its ids as the engine took them.
+pub(crate) fn show(session: &Session, command: &str, params: &Value, answer: Value) -> Value {
     let Some(st) = session.active() else { return answer };
     let mut answer = answer;
     let current = matches!(st.selection.target, kition_slide_engine::Target::Slides).then_some(st.selection.slide);
     match command {
         "slide.inspect" => {
             let slide = answer.get("index").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
-            // The slide too is named by one id, the one receipts, conflicts and the object model
-            // name it by (`slide:<id>`).
-            if let Some(object) = answer.as_object_mut()
-                && let Some(id) = object.remove("toolId")
-            {
-                object.insert("id".into(), id);
+            // The slide is named by its id only (`slide:<n>`, as receipts, conflicts and the
+            // object model name it): its place is not how an agent names it.
+            if let Some(object) = answer.as_object_mut() {
+                object.remove("index");
             }
             if let Some(shapes) = answer.get_mut("shapes").and_then(Value::as_array_mut) {
                 shapes.iter_mut().for_each(show_listed_shape);
@@ -226,7 +261,10 @@ pub(crate) fn show(session: &Session, command: &str, answer: Value) -> Value {
             show_design(st, slide, &mut answer);
         }
         "animation.get" => {
-            let slide = current;
+            let slide = match params.get("id").and_then(kition_slide_engine::cmd::slide_id_of) {
+                Some(id) => st.doc.slide_index(id),
+                None => current,
+            };
             show_animations(st, slide, &mut answer);
         }
         "shape.inspect" => {

@@ -18,7 +18,7 @@ fn creates_assign_stored_ids_and_defaults_before_the_receipt() {
             let mut doc = SlideDocument::create(name, 960, 540).unwrap();
             doc = SlideDocument::open(name, &doc.save(Some(name)).unwrap()).unwrap();
             let mut exchange = Exchange::new();
-            let first = doc.execute("slide.inspect", json!({"index": 0})).unwrap()["toolId"].as_str().unwrap().to_owned();
+            let first = doc.execute("slide.inspect", json!({"index": 0})).unwrap()["id"].as_str().unwrap().to_owned();
             let before = state(&mut doc);
             let version = exchange.replica(&mut doc).unwrap().version();
             let (place, fields) = if ty == "Slide" {
@@ -57,7 +57,7 @@ fn sampled_shape_creations_default_to_an_ordinary_shape() {
     for name in ["Deck.kslide", "Deck.pptx"] {
         let mut doc = SlideDocument::create(name, 960, 540).unwrap();
         doc = SlideDocument::open(name, &doc.save(Some(name)).unwrap()).unwrap();
-        let first = doc.execute("slide.inspect", json!({"index": 0})).unwrap()["toolId"].clone();
+        let first = doc.execute("slide.inspect", json!({"index": 0})).unwrap()["id"].clone();
         let mut exchange = Exchange::new();
         exchange
             .batch(
@@ -99,8 +99,8 @@ fn cross_slide_moves_have_the_saved_identity_in_their_transaction() {
             .batch(
                 &mut doc,
                 &json!({"ops": [
-                    {"op": "list.remove", "target": first["toolId"], "field": "shapes", "index": index},
-                    {"op": "list.insert", "target": second["toolId"], "field": "shapes", "item": old, "index": 0}
+                    {"op": "list.remove", "target": first["id"], "field": "shapes", "index": index},
+                    {"op": "list.insert", "target": second["id"], "field": "shapes", "item": old, "index": 0}
                 ]}),
                 false,
             )

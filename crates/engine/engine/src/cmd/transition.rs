@@ -16,7 +16,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Transition",
             ["Transitions", "Transition to This Slide"],
             None,
-            "{kind: none|morph|fade|push|wipe|split|reveal|cut|randomBar|shape|uncover|cover|flash|… (transition.list), option?, duration?: ms, index?}",
+            "{kind: none|morph|fade|push|wipe|split|reveal|cut|randomBar|shape|uncover|cover|flash|… (transition.list), option?, duration?: ms, ids?: [slide id]}",
             has_slide,
             set
         ),
@@ -25,7 +25,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Effect Options",
             ["Transitions", "Transition to This Slide"],
             None,
-            "{option (a word from the options of the slide's transition in transition.list), index?}",
+            "{option (a word from the options of the slide's transition in transition.list), ids?: [slide id]}",
             has_slide,
             options
         ),
@@ -34,7 +34,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Timing",
             ["Transitions", "Timing"],
             None,
-            "{duration?: ms, advanceOnClick?: bool, advanceAfter?: ms | null, index?}",
+            "{duration?: ms, advanceOnClick?: bool, advanceAfter?: ms | null, ids?: [slide id]}",
             has_slide,
             timing
         ),
@@ -43,21 +43,12 @@ pub fn specs() -> Vec<CommandSpec> {
             "Apply To All",
             ["Transitions", "Timing"],
             None,
-            "{index?: the slide whose transition is copied (from 0; else the current one)}",
+            "{id?: the slide whose transition is copied (its id; else the current one)}",
             has_slide,
             apply_all
         ),
         cmd!(query "transition.list", "Transition Gallery", [], None, "{} → [{id, label, category, duration, options}]", always, list),
     ]
-}
-
-fn slide_indices(s: &Session, p: &Value) -> Result<Vec<usize>> {
-    let st = s.doc()?;
-    if let Some(i) = usize_param(p, "index") {
-        return Ok(vec![i]);
-    }
-    let v: Vec<usize> = st.selection.slides.iter().filter_map(|id| st.doc.slide_index(*id)).collect();
-    Ok(if v.is_empty() { vec![st.selection.slide] } else { v })
 }
 
 fn set(s: &mut Session, p: &Value) -> Result<Value> {
@@ -77,7 +68,7 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
         }
     };
     let duration = p.get("duration").and_then(Value::as_u64).map(|v| v.min(59_000) as u32);
-    let list = slide_indices(s, p)?;
+    let list = slides_param(s, p, "transition.set")?;
     s.edit(|doc, _| {
         for i in list {
             if let Some(sl) = doc.slides.get_mut(i) {
@@ -120,14 +111,15 @@ fn checked_option(cmd: &str, kind: &str, option: &str) -> Result<()> {
 fn options(s: &mut Session, p: &Value) -> Result<Value> {
     const CMD: &str = "transition.options";
     let option = option_word(CMD, p.get("option").ok_or_else(|| bad(CMD, "missing `option`"))?)?;
-    let list = slide_indices(s, p)?;
+    let list = slides_param(s, p, CMD)?;
     s.edit(|doc, _| {
         for i in list {
             if let Some(sl) = doc.slides.get_mut(i)
+                && let id = sl.id
                 && let Some(t) = Arc::make_mut(sl).transition.as_mut()
             {
                 checked_option(CMD, &t.kind, &option).map_err(|e| match e {
-                    crate::EngineError::BadParams { cmd, msg } => crate::EngineError::BadParams { cmd, msg: format!("slide {}: {msg}", i + 1) },
+                    crate::EngineError::BadParams { cmd, msg } => crate::EngineError::BadParams { cmd, msg: format!("slide:{}: {msg}", id.0) },
                     other => other,
                 })?;
                 t.option = option.clone();
@@ -139,7 +131,7 @@ fn options(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn timing(s: &mut Session, p: &Value) -> Result<Value> {
-    let list = slide_indices(s, p)?;
+    let list = slides_param(s, p, "transition.timing")?;
     s.edit(|doc, _| {
         for i in list {
             if let Some(sl) = doc.slides.get_mut(i) {
@@ -163,12 +155,9 @@ fn timing(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn apply_all(s: &mut Session, p: &Value) -> Result<Value> {
-    let index = usize_param(p, "index");
-    s.edit(|doc, sel| {
-        let count = doc.slides.len();
-        let at = index.unwrap_or(sel.slide);
-        let from =
-            doc.slides.get(at).ok_or_else(|| bad("transition.applyAll", format!("`index` is {at}: the presentation has {count} slides (from 0)")))?;
+    let at = slide_param(s, p, "transition.applyAll")?;
+    s.edit(|doc, _| {
+        let from = doc.slides.get(at).ok_or_else(|| bad("transition.applyAll", "no slide"))?;
         let t = from.transition.clone();
         for sl in &mut doc.slides {
             Arc::make_mut(sl).transition.clone_from(&t);

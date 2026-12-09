@@ -17,7 +17,7 @@ const press = async (e, key, ms = 300) => {
 
 /** A new blank slide (made current) with nothing selected. */
 async function fresh(e) {
-  await e.agent([{ command: 'slide.new', params: { layout: 'blank', at: 1 } }])
+  await e.agent([{ command: 'slide.new', params: { layout: 'blank', at: 2 } }])
   await e.goto(1)
   await e.click(930, 20)
   await e.until(async () => (await e.state()).selected === 0)

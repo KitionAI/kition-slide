@@ -6,6 +6,11 @@ fn session() -> Session {
     Session::with_new()
 }
 
+/// The id of the slide at `at` (from 0), as commands take it.
+fn slide_id(s: &Session, at: usize) -> String {
+    cmd::inspect::slide_tool_id(s.doc().unwrap().doc.slides[at].id)
+}
+
 #[test]
 fn new_slide_file_and_slides() {
     let mut s = session();
@@ -16,8 +21,8 @@ fn new_slide_file_and_slides() {
     assert_eq!(s.doc().unwrap().selection.slide, 2);
     s.execute("slide.duplicate", &json!({})).unwrap();
     assert_eq!(s.doc().unwrap().doc.slides.len(), 4);
-    s.execute("slide.move", &json!({"from": 3, "to": 0})).unwrap();
-    s.execute("slide.delete", &json!({"index": 0})).unwrap();
+    s.execute("slide.move", &json!({"ids": [slide_id(&s, 3)], "to": 1})).unwrap();
+    s.execute("slide.delete", &json!({"ids": [slide_id(&s, 0)]})).unwrap();
     assert_eq!(s.doc().unwrap().doc.slides.len(), 3);
     s.execute("edit.undo", &json!({})).unwrap();
     assert_eq!(s.doc().unwrap().doc.slides.len(), 4);
@@ -588,7 +593,7 @@ fn layout_change_keeps_text() {
     let v = s.execute("slide.inspect", &json!({})).unwrap();
     let texts: Vec<String> = v["shapes"].as_array().unwrap().iter().filter_map(|x| x["text"].as_str().map(String::from)).collect();
     assert!(texts.contains(&"T".to_string()) && texts.contains(&"B".to_string()), "{v}");
-    assert_eq!(v["layout"], "Two Content");
+    assert_eq!(v["layout"], "twoContent");
 }
 
 #[test]
@@ -625,17 +630,24 @@ fn enum_parameters_take_one_word_and_refusals_list_the_words() {
 }
 
 #[test]
-fn a_layout_parameter_is_a_layout_id_or_type_word() {
+fn a_layout_parameter_is_a_type_word_or_a_layout_identity() {
     let mut s = session();
     let layouts = s.execute("file.inspect", &json!({})).unwrap()["layouts"].clone();
     let blank = layouts.as_array().unwrap().iter().find(|l| l["name"] == "Blank").unwrap()["id"].clone();
+    assert_eq!(blank, "blank", "a built-in layout is read as its type word");
     s.execute("slide.new", &json!({"layout": blank})).unwrap();
-    assert_eq!(s.execute("slide.inspect", &json!({})).unwrap()["layout"], "Blank");
-    // The type file.inspect reads goes back as the parameter.
-    let title_only = layouts.as_array().unwrap().iter().find(|l| l["name"] == "Title Only").unwrap()["kind"].clone();
+    assert_eq!(s.execute("slide.inspect", &json!({})).unwrap()["layout"], "blank");
+    // The layout a slide reads goes back as the parameter.
+    let title_only = layouts.as_array().unwrap().iter().find(|l| l["name"] == "Title Only").unwrap()["id"].clone();
     assert_eq!(title_only, "titleOnly");
     s.execute("slide.layout", &json!({"layout": title_only})).unwrap();
-    assert_eq!(s.execute("slide.inspect", &json!({})).unwrap()["layout"], "Title Only");
+    assert_eq!(s.execute("slide.inspect", &json!({})).unwrap()["layout"], "titleOnly");
+    // A layout's number and its name are not how a layout is named.
+    let number = s.doc().unwrap().doc.masters[0].layouts[0].id.0;
+    for removed in [json!(number), json!("name:Blank")] {
+        let error = s.execute("slide.new", &json!({"layout": removed})).unwrap_err().to_string();
+        assert!(error.contains("`layout`") && error.contains("titleAndContent") && error.contains("layout:<identity>"), "{removed}: {error}");
+    }
     for word in ["Title Only", "obj", "two", "Blank", "custom"] {
         let error = s.execute("slide.new", &json!({"layout": word})).unwrap_err().to_string();
         assert!(error.contains("`layout`") && error.contains("titleAndContent") && error.contains("twoContent"), "{word}: {error}");
@@ -643,7 +655,7 @@ fn a_layout_parameter_is_a_layout_id_or_type_word() {
 }
 
 #[test]
-fn master_commands_take_a_layout_by_its_id() {
+fn master_commands_take_a_layout_as_it_is_read() {
     let mut s = session();
     let layouts = s.execute("file.inspect", &json!({})).unwrap()["layouts"].clone();
     let id_of = |name: &str| layouts.as_array().unwrap().iter().find(|l| l["name"] == name).unwrap()["id"].clone();
@@ -657,7 +669,7 @@ fn master_commands_take_a_layout_by_its_id() {
     s.execute("master.deleteLayout", &json!({"layout": two})).unwrap();
     let names: Vec<Value> = s.execute("file.inspect", &json!({})).unwrap()["layouts"].as_array().unwrap().iter().map(|l| l["name"].clone()).collect();
     assert!(names.contains(&json!("Divider")) && !names.contains(&json!("Two Content")), "{names:?}");
-    // A place in the master's list is not a layout's id.
+    // A number is not a layout.
     let error = s.execute("master.renameLayout", &json!({"name": "X", "layout": 999_999})).unwrap_err().to_string();
     assert!(error.contains("`layout`") && error.contains("titleAndContent"), "{error}");
 }
@@ -950,8 +962,7 @@ fn hyperlink_display_text_and_targets() {
     s.execute("link.insert", &json!({"url": "mailto:a@b.org"})).unwrap();
     assert_eq!(title_runs(&s), vec![("a@b.org".into(), true)], "email links show the address without mailto:");
     s.execute("text.insert", &json!({"text": " "})).unwrap();
-    let first = s.doc().unwrap().doc.slides[0].id.0;
-    s.execute("link.insert", &json!({"slide": first, "text": "start"})).unwrap();
+    s.execute("link.insert", &json!({"slide": slide_id(&s, 0), "text": "start"})).unwrap();
     assert_eq!(title_runs(&s), vec![("a@b.org".into(), true), (" ".into(), false), ("start".into(), true)]);
 }
 
@@ -2612,7 +2623,7 @@ fn titled(n: usize) -> Session {
     let mut s = session();
     let first = s.doc().unwrap().doc.slides[0].id.0;
     for k in 1..=n {
-        s.execute("slide.new", &json!({"at": k, "layout": "titleOnly", "title": k.to_string()})).unwrap();
+        s.execute("slide.new", &json!({"at": k + 1, "layout": "titleOnly", "title": k.to_string()})).unwrap();
     }
     s.execute("slide.delete", &json!({"ids": [first]})).unwrap();
     s
@@ -2625,9 +2636,9 @@ fn several_slides_move_together_in_deck_order_as_one_step() {
     assert_eq!(deck_titles(&s), ["1", "2", "3", "4", "5", "6", "7"]);
     let ids: Vec<u32> = s.doc().unwrap().doc.slides[1..4].iter().map(|slide| slide.id.0).collect();
     // Selected in another order: they stay in deck order.
-    let given = [ids[2], ids[0], ids[1]];
+    let given: Vec<String> = [ids[2], ids[0], ids[1]].iter().map(|id| format!("slide:{id}")).collect();
     s.execute("slide.go", &json!({"index": 2})).unwrap();
-    s.execute("slide.move", &json!({"ids": given, "to": 3})).unwrap();
+    s.execute("slide.move", &json!({"ids": given, "to": 4})).unwrap();
     assert_eq!(deck_titles(&s), ["1", "5", "6", "2", "3", "4", "7"]);
     let st = s.doc().unwrap();
     assert_eq!(st.selection.slide, 4, "the current slide follows its slide");
@@ -2635,11 +2646,14 @@ fn several_slides_move_together_in_deck_order_as_one_step() {
     s.execute("edit.undo", &json!({})).unwrap();
     assert_eq!(deck_titles(&s), ["1", "2", "3", "4", "5", "6", "7"], "one undo step");
     // Past the end: after the last slide.
-    s.execute("slide.move", &json!({"ids": [ids[0]], "to": 99})).unwrap();
+    let first = format!("slide:{}", ids[0]);
+    s.execute("slide.move", &json!({"ids": [first], "to": 99})).unwrap();
     assert_eq!(deck_titles(&s), ["1", "3", "4", "5", "6", "7", "2"]);
-    assert!(s.execute("slide.move", &json!({"ids": [], "to": 0})).is_err());
-    assert!(s.execute("slide.move", &json!({"ids": [999_999], "to": 0})).is_err());
-    assert!(s.execute("slide.move", &json!({"ids": [ids[0]], "from": 0, "to": 0})).is_err());
+    assert!(s.execute("slide.move", &json!({"ids": [], "to": 1})).is_err());
+    assert!(s.execute("slide.move", &json!({"ids": ["slide:999999"], "to": 1})).is_err());
+    assert!(s.execute("slide.move", &json!({"ids": [first], "from": 0, "to": 1})).is_err());
+    // A position counts from 1.
+    assert!(s.execute("slide.move", &json!({"ids": [first], "to": 0})).is_err());
 }
 
 #[test]
@@ -3369,16 +3383,18 @@ fn a_commenter_edits_only_their_own_comments() {
 fn a_transition_read_by_slide_inspect_writes_back_unchanged() {
     let mut s = session();
     s.execute("slide.new", &json!({})).unwrap();
-    s.execute("transition.set", &json!({"kind": "push", "option": "left", "duration": 750, "index": 0})).unwrap();
-    s.execute("transition.timing", &json!({"advanceOnClick": false, "advanceAfter": 5000, "index": 0})).unwrap();
+    let (first, second) = (slide_id(&s, 0), slide_id(&s, 1));
+    s.execute("transition.set", &json!({"kind": "push", "option": "left", "duration": 750, "ids": [first]})).unwrap();
+    s.execute("transition.timing", &json!({"advanceOnClick": false, "advanceAfter": 5000, "ids": [first]})).unwrap();
     let read = s.execute("slide.inspect", &json!({"index": 0})).unwrap()["transition"].clone();
     assert_eq!(
         (&read["kind"], &read["option"], &read["duration"], &read["advanceOnClick"], &read["advanceAfter"]),
         (&json!("push"), &json!("left"), &json!(750), &json!(false), &json!(5000))
     );
     // The read's members are the parameters transition.set and transition.timing take.
-    s.execute("transition.set", &json!({"kind": read["kind"], "option": read["option"], "duration": read["duration"], "index": 1})).unwrap();
-    s.execute("transition.timing", &json!({"advanceOnClick": read["advanceOnClick"], "advanceAfter": read["advanceAfter"], "index": 1})).unwrap();
+    s.execute("transition.set", &json!({"kind": read["kind"], "option": read["option"], "duration": read["duration"], "ids": [second]})).unwrap();
+    s.execute("transition.timing", &json!({"advanceOnClick": read["advanceOnClick"], "advanceAfter": read["advanceAfter"], "ids": [second]}))
+        .unwrap();
     assert_eq!(s.execute("slide.inspect", &json!({"index": 1})).unwrap()["transition"], read);
 }
 
@@ -3569,25 +3585,26 @@ fn a_wheels_spokes_are_a_number() {
     assert_eq!((wheel["spokes"].clone(), wheel["options"].clone(), wheel["class"].clone()), (json!([1, 2, 3, 4, 8]), json!([]), json!("entrance")));
 }
 
-/// Each command that makes an object answers the new object's id (or ids, or a section's index),
-/// and that id names the object it made.
+/// Each command that makes an object answers the new object's id (or ids), and that id names the
+/// object it made.
 #[test]
 fn create_commands_answer_the_new_objects_id() {
     let mut s = session();
     let slide = s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
-    let new_slide = slide["id"].as_u64().unwrap();
-    assert_eq!(s.doc().unwrap().doc.slides[slide["index"].as_u64().unwrap() as usize].id.0 as u64, new_slide, "{slide}");
+    let new_slide = slide["id"].as_str().unwrap().to_owned();
+    assert!(slide.get("index").is_none(), "a slide is answered by its id alone: {slide}");
+    assert_eq!(slide_id(&s, s.doc().unwrap().selection.slide), new_slide, "{slide}");
     let ids = s.execute("slide.duplicate", &json!({})).unwrap()["ids"].clone();
     assert_eq!(ids.as_array().map(Vec::len), Some(1), "{ids}");
     s.execute("edit.copy", &json!({"scope": "slides"})).unwrap();
     let pasted = s.execute("edit.paste", &json!({"scope": "slides"})).unwrap();
     let pasted = pasted["ids"].as_array().unwrap_or_else(|| panic!("slides pasted: {pasted}")).clone();
     for id in &pasted {
-        assert!(s.doc().unwrap().doc.slides.iter().any(|sl| sl.id.0 as u64 == id.as_u64().unwrap()), "{id}");
+        assert!(s.doc().unwrap().doc.slides.iter().any(|sl| cmd::inspect::slide_tool_id(sl.id) == id.as_str().unwrap()), "{id}");
     }
-    let section = s.execute("section.add", &json!({"name": "Later", "at": 1})).unwrap();
-    let index = section["index"].as_u64().unwrap() as usize;
-    assert_eq!(s.doc().unwrap().doc.sections[index].name, "Later", "{section}");
+    let section = s.execute("section.add", &json!({"name": "Later", "slide": slide_id(&s, 1)})).unwrap();
+    let id = section["id"].as_str().unwrap();
+    assert!(s.doc().unwrap().doc.sections.iter().any(|x| cmd::slide::section_ref(x) == id && x.name == "Later"), "{section}");
 
     let frame = json!({"x": 40, "y": 40, "width": 200, "height": 100});
     let shape_id = |answer: &serde_json::Value| answer["id"].as_u64().unwrap_or_else(|| panic!("no id: {answer}"));
@@ -3611,6 +3628,6 @@ fn create_commands_answer_the_new_objects_id() {
     let comment = s.execute("comment.add", &json!({"body": "Check this"})).unwrap();
     assert!(comment["id"].is_string() || comment["id"].is_u64(), "{comment}");
     let layout = s.execute("master.insertLayout", &json!({"name": "Mine"})).unwrap();
-    let layout = layout["id"].as_u64().unwrap_or_else(|| panic!("{layout}"));
-    assert!(s.doc().unwrap().doc.masters[0].layouts.iter().any(|l| l.id.0 as u64 == layout && l.name == "Mine"));
+    let layout = layout["id"].as_str().unwrap_or_else(|| panic!("{layout}")).to_owned();
+    assert!(s.doc().unwrap().doc.masters[0].layouts.iter().any(|l| format!("layout:{}", l.identity) == layout && l.name == "Mine"));
 }

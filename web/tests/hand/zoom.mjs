@@ -110,7 +110,7 @@ const list = [
   ['swipe-pages-once', async (e) => {
     fitted ||= await e.zoom()
     await fit(e)
-    await e.agent([{ command: 'slide.new', params: { at: 2 } }, { command: 'slide.new', params: { at: 3 } }, { command: 'slide.new', params: { at: 4 } }])
+    await e.agent([{ command: 'slide.new', params: { at: 3 } }, { command: 'slide.new', params: { at: 4 } }, { command: 'slide.new', params: { at: 5 } }])
     await e.goto(0)
     const box = await e.surface()
     await e.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)

@@ -166,12 +166,12 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "media.info"
         | "media.posterFrame"
         | "media.gifPlay"
-        | "comment.anchor" => SELECTION_AND_PART,
+        | "comment.anchor"
+        | "slide.move" => SELECTION_AND_PART,
         "file.export"
         | "comment.next"
         | "comment.previous"
         | "slide.new"
-        | "slide.move"
         | "slide.go"
         | "slide.next"
         | "slide.previous"
@@ -283,14 +283,15 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
         "comment.reply" | "comment.resolve" | "comment.goto" | "comment.next" | "comment.previous" => &["id"],
         "comment.delete" | "comment.edit" => &["id", "comment"],
         "file.render" => &["target.slideId"],
+        "section.add" | "link.insert" => &["slide"],
+        "show.customShow" => &["slides"],
         _ if has("id") && command.targets != Some("id") => &["id"],
         _ => &[],
     };
     command.object_types = match command.id.as_str() {
         "shape.move" => &[("ids", SHAPE), ("toSlide", SLIDE)],
-        "slide.new" | "slide.layout" | "master.renameLayout" | "master.deleteLayout" | "master.insertPlaceholder" | "view.slideMaster" => {
-            &[("layout", LAYOUT)]
-        }
+        "slide.layout" => &[("layout", LAYOUT), ("ids", SLIDE)],
+        "slide.new" | "master.renameLayout" | "master.deleteLayout" | "master.insertPlaceholder" | "view.slideMaster" => &[("layout", LAYOUT)],
         "shape.connect" => &[("from", SHAPE), ("to", SHAPE), ("id", SHAPE)],
         "drawing.connect" => &[("from", SHAPE), ("to", SHAPE)],
         "drawing.reconnect" => &[("id", SHAPE), ("to", SHAPE)],
@@ -300,7 +301,11 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
         "comment.reply" | "comment.resolve" | "comment.goto" | "comment.next" | "comment.previous" => &[("id", &["CommentThread"])],
         "comment.delete" | "comment.edit" => &[("id", &["CommentThread"]), ("comment", &["Comment", "CommentThread"])],
         "file.render" => &[("target.slideId", SLIDE)],
-        id if id.starts_with("slide.") => match command.targets {
+        "section.add" => &[("slide", SLIDE)],
+        "link.insert" => &[("slide", SLIDE), ("ids", SHAPE)],
+        "show.customShow" => &[("slides", SLIDE)],
+        "section.rename" | "section.remove" | "section.move" => &[("id", &["Section"])],
+        id if takes_slides(id) => match command.targets {
             Some("id") => &[("id", SLIDE)],
             Some("ids") => &[("ids", SLIDE)],
             _ => &[],
@@ -325,7 +330,7 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
     if has(crate::ON_SLIDE) {
         command.part_params = &[crate::ON_SLIDE];
         command.places = match command.id.as_str() {
-            "link.insert" => &["slide", "onSlide"],
+            "section.move" => &["to", "onSlide"],
             "animation.remove" => &["index", "onSlide"],
             "arrange.reorder" => &["index", "onSlide"],
             "image.insert" | "audio.insert" | "video.insert" => &["data", "path", "onSlide"],
@@ -335,6 +340,11 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
             _ => &["onSlide"],
         };
     }
+}
+
+/// Commands whose `id` or `ids` name slides (`"slide:<n>"`), not shapes.
+pub fn takes_slides(id: &str) -> bool {
+    id.starts_with("slide.") || id.starts_with("transition.") || matches!(id, "animation.clear" | "animation.get")
 }
 
 /// Commands whose work is moving the editor (the selection, the current slide, the text being
@@ -370,40 +380,22 @@ pub fn moves_the_editor(id: &str) -> bool {
 }
 
 /// The parameters of command `id` that name a slide or animation by its place rather than by its id
-/// (kition-sdk `KitCommand::places`): a slide's index (`index`, from 0), the
-/// slide a move takes and where it puts it (`from`, `to`), where a new slide goes (`at`). A step
-/// that gives one and no slide ids acts on whatever slide is there; with `basis`, its premise is
-/// that the slide there is the one that was ([`crate::SlideDocument`]'s `under`). A slide named by
+/// (kition-sdk `KitCommand::places`): where a move puts slides or a section (`to`) and where a new
+/// slide goes (`at`), counted from 1; a slide itself is named by its id. With `basis`, the premise
+/// of a place is the gap it names ([`crate::SlideDocument`]'s `under`). A slide named by
 /// `at.part` (`{slide: n}`) is the part premise's, and a shape's number on its slide (`id: 13`)
 /// is its id there, not a place. Animation commands' `index` names an item in the slide's animation
 /// list; its `under` premise holds that item (for a reorder, the window of that item and the gap
 /// it goes into, not any animation's content).
 pub fn places(id: &str) -> &'static [&'static str] {
     match id {
-        "slide.duplicate"
-        | "slide.delete"
-        | "slide.hide"
-        | "slide.layout"
-        | "slide.reset"
-        | "slide.notes"
-        | "slide.rename"
-        | "transition.set"
-        | "transition.options"
-        | "transition.timing"
-        | "transition.applyAll"
-        | "slide.hideBackgroundGraphics"
-        | "animation.clear" => &["index"],
-        "slide.move" => &["from", "to"],
+        // Where moved or new slides and sections go, counted from 1.
+        "slide.move" => &["to"],
         "slide.new" => &["at"],
-        "section.add" => &["at"],
         // The slide `anchor.page` names by its index (and the shape numbers `anchor.ids` give on it).
         "comment.add" => &["anchor"],
-        "section.move" => &["index", "to"],
-        "section.rename" | "section.remove" => &["index"],
-        "slide.background" => &["index"],
+        "section.move" => &["to"],
         "view.slideMaster" => &["master"],
-        "show.customShow" => &["slides"],
-        "link.insert" => &["slide"],
         "drawing.erase" => &["path", "y"],
         "animation.timing" | "animation.options" | "animation.remove" => &["index"],
         "animation.move" => &["index", "to"],
@@ -460,6 +452,20 @@ pub fn position_independent(id: &str) -> bool {
             | "table.insertColumnLeft"
             | "table.insertColumnRight"
             | "slide.delete"
+            | "slide.hide"
+            | "slide.layout"
+            | "slide.reset"
+            | "slide.notes"
+            | "slide.rename"
+            | "slide.background"
+            | "slide.hideBackgroundGraphics"
+            | "transition.set"
+            | "transition.options"
+            | "transition.timing"
+            | "transition.applyAll"
+            | "animation.clear"
+            | "section.rename"
+            | "section.remove"
             | "animation.set"
             | "animation.add"
             | "animation.remove"

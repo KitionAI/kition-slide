@@ -10,6 +10,12 @@ use kition_slide_engine::model::{ShapeKind, SlideFile};
 use kition_slide_engine::{MemoryBlobs, Mods, Origin, PointerEvent, PointerKind, Session, Version};
 use serde_json::{Value, json};
 
+/// The id of the slide at `at` (from 0), as commands take it.
+fn slide_id(s: &Session, at: impl TryInto<usize>) -> String {
+    let at: usize = at.try_into().unwrap_or(usize::MAX);
+    kition_slide_engine::cmd::inspect::slide_tool_id(s.active().unwrap().doc.slides[at].id)
+}
+
 /// A session with a three-slide slide file: a title slide, a slide with two shapes, a slide with a table.
 /// The tests' drags press on the rectangle at y 110, above its word "A" (a press on the word edits
 /// the text).
@@ -131,7 +137,7 @@ fn one_command_one_transaction_reproduces_in_a_peer() {
             s.execute("table.insertRowBelow", &json!({"id": id, "row": 0})).unwrap();
         }),
         ("slide reorder", |s| {
-            s.execute("slide.move", &json!({"from": 2, "to": 0})).unwrap();
+            s.execute("slide.move", &json!({"ids": [slide_id(&s, 2)], "to": 1})).unwrap();
         }),
         ("layout apply", |s| {
             s.execute("slide.layout", &json!({"layout": "twoContent"})).unwrap();
@@ -219,7 +225,7 @@ fn a_remote_edit_in_the_middle_of_a_drag_keeps_both() {
     let mut b = peer(&mut a);
     a.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
     a.pointer(ev(PointerKind::Drag, 170.0, 110.0)).unwrap();
-    b.execute("slide.rename", &json!({"name": "Remote", "index": 1})).unwrap();
+    b.execute("slide.rename", &json!({"name": "Remote", "id": slide_id(&b, 1)})).unwrap();
     send(&mut b, &mut a);
     assert_eq!(doc(&a).slides[1].name, "Remote");
     a.pointer(ev(PointerKind::Drag, 190.0, 110.0)).unwrap();
@@ -249,7 +255,7 @@ fn an_agents_edit_in_the_middle_of_a_drag_is_its_own_step() {
     let entries = a.active().unwrap().history.undo.len();
     a.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
     a.pointer(ev(PointerKind::Drag, 170.0, 110.0)).unwrap();
-    a.execute_as("slide.rename", &json!({"name": "Agent", "index": 1}), &agent).unwrap();
+    a.execute_as("slide.rename", &json!({"name": "Agent", "id": slide_id(&a, 1)}), &agent).unwrap();
     assert_eq!(doc(&a).slides[1].name, "Agent");
     a.pointer(ev(PointerKind::Drag, 190.0, 110.0)).unwrap();
     a.pointer(ev(PointerKind::Up, 190.0, 110.0)).unwrap();
@@ -285,7 +291,7 @@ fn a_draft_merged_in_the_middle_of_a_drag_ends_the_drag_as_its_own_step() {
     let name = doc(&a).slides[1].name.clone();
     let base = a.version().unwrap();
     let mut draft = peer(&mut a);
-    draft.execute("slide.rename", &json!({"name": "Draft", "index": 1})).unwrap();
+    draft.execute("slide.rename", &json!({"name": "Draft", "id": slide_id(&draft, 1)})).unwrap();
     let changes = draft.export_changes(&base).unwrap();
     let entries = a.active().unwrap().history.undo.len();
     a.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
@@ -339,7 +345,7 @@ fn an_agents_edit_in_the_middle_of_typing_is_its_own_step() {
     assert_eq!(a.active().unwrap().history.undo.len(), entries + 1, "one history step");
     assert_eq!(replica_steps(&a), replica + 1, "one replica step");
     assert_histories_agree(&a, "after typing");
-    a.execute_as("slide.rename", &json!({"name": "Agent", "index": 1}), &agent).unwrap();
+    a.execute_as("slide.rename", &json!({"name": "Agent", "id": slide_id(&a, 1)}), &agent).unwrap();
     type_keys(&mut a, "ef");
     assert_eq!(first_text(&a), "Abcdef");
     assert_holds(&a, "after the second run");
@@ -371,7 +377,7 @@ fn a_draft_merged_in_the_middle_of_typing_ends_the_run() {
     let name = doc(&a).slides[1].name.clone();
     let base = a.version().unwrap();
     let mut draft = peer(&mut a);
-    draft.execute("slide.rename", &json!({"name": "Draft", "index": 1})).unwrap();
+    draft.execute("slide.rename", &json!({"name": "Draft", "id": slide_id(&draft, 1)})).unwrap();
     let changes = draft.export_changes(&base).unwrap();
     let id = shape_ids(&a)[0];
     a.execute("text.edit", &json!({"id": id})).unwrap();
@@ -405,7 +411,7 @@ fn a_remote_edit_in_the_middle_of_typing_keeps_both() {
     // The typing so far reaches the collaborator (sending it changes nothing here), whose rename
     // comes in while the run is open.
     send(&mut a, &mut b);
-    b.execute("slide.rename", &json!({"name": "Remote", "index": 1})).unwrap();
+    b.execute("slide.rename", &json!({"name": "Remote", "id": slide_id(&b, 1)})).unwrap();
     send(&mut b, &mut a);
     type_keys(&mut a, "de");
     assert_eq!((first_text(&a).as_str(), doc(&a).slides[1].name.as_str()), ("Abcde", "Remote"));
@@ -492,8 +498,8 @@ fn a_remote_deletion_of_the_selected_slide_fixes_the_selection() {
     let mut b = peer(&mut a);
     a.execute("slide.go", &json!({"index": 2})).unwrap();
     a.execute("edit.select", &json!({"ids": [first_table(&a)]})).unwrap();
-    b.execute("slide.delete", &json!({"index": 2})).unwrap();
-    b.execute("slide.delete", &json!({"index": 1})).unwrap();
+    b.execute("slide.delete", &json!({"ids": [slide_id(&b, 2)]})).unwrap();
+    b.execute("slide.delete", &json!({"ids": [slide_id(&b, 1)]})).unwrap();
     send(&mut b, &mut a);
     let st = a.active().unwrap();
     assert_eq!(doc(&a).slides.len(), 1);
@@ -504,7 +510,7 @@ fn a_remote_deletion_of_the_selected_slide_fixes_the_selection() {
     let mut b = peer(&mut a);
     a.execute("slide.go", &json!({"index": 2})).unwrap();
     let current = doc(&a).slides[2].id;
-    b.execute("slide.delete", &json!({"index": 0})).unwrap();
+    b.execute("slide.delete", &json!({"ids": [slide_id(&b, 0)]})).unwrap();
     send(&mut b, &mut a);
     assert_eq!(doc(&a).slides[a.active().unwrap().selection.slide].id, current, "still on the same slide");
     a.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 20, "height": 20}})).unwrap();
@@ -559,7 +565,7 @@ fn a_redo_whose_slide_is_gone_keeps_the_replica() {
     assert!(doc_id.is_some(), "the edits made the replica");
     s.execute("slide.rename", &json!({"name": "Renamed"})).unwrap();
     s.execute("edit.undo", &json!({})).unwrap();
-    s.execute_as("slide.delete", &json!({"index": 1}), &Origin::agent("test")).unwrap();
+    s.execute_as("slide.delete", &json!({"ids": [slide_id(&s, 1)]}), &Origin::agent("test")).unwrap();
     let _ = s.execute("edit.redo", &json!({}));
     assert_eq!(s.kdm_resets(), 0, "the replica stays");
     assert_eq!(s.doc_id(), doc_id, "the same document");
@@ -577,9 +583,9 @@ fn a_redo_whose_slide_is_gone_keeps_the_replica() {
 fn an_undo_that_passes_over_a_step_takes_the_one_below_with_it() {
     let mut s = new_session();
     let original = doc(&s).slides[0].name.clone();
-    s.execute("slide.rename", &json!({"name": "D", "index": 0})).unwrap();
+    s.execute("slide.rename", &json!({"name": "D", "id": slide_id(&s, 0)})).unwrap();
     s.execute("slide.rename", &json!({"name": "E"})).unwrap();
-    s.execute_as("slide.delete", &json!({"index": 1}), &Origin::agent("test")).unwrap();
+    s.execute_as("slide.delete", &json!({"ids": [slide_id(&s, 1)]}), &Origin::agent("test")).unwrap();
     let person = |s: &Session| s.active().unwrap().history.undo.iter().filter(|e| !e.agent).count();
     let (entries, (undo, redo)) = (person(&s), s.kdm().unwrap().steps());
     s.execute("edit.undo", &json!({})).unwrap();
@@ -797,7 +803,7 @@ fn random_command(s: &mut Session, rng: &mut Rng, picture: &str) -> String {
                 None => ("table.insert", json!({"rows": 2, "columns": 2, "frame": {"x": 50.0, "y": 300.0, "width": 200.0, "height": 60.0}})),
             }
         }
-        4 => ("slide.move", json!({"from": rng.below(slides), "to": rng.below(slides)})),
+        4 => ("slide.move", json!({"ids": [slide_id(s, rng.below(slides))], "to": rng.below(slides) + 1})),
         5 => {
             let layout = ["twoContent", "blank", "titleAndContent"][rng.below(3) as usize];
             ("slide.layout", json!({ "layout": layout }))
@@ -837,7 +843,7 @@ fn random_command(s: &mut Session, rng: &mut Rng, picture: &str) -> String {
             Some(id) => ("edit.delete", json!({"ids": [id]})),
             None => ("slide.new", json!({})),
         },
-        13 if slides > 1 => ("slide.delete", json!({"index": rng.below(slides)})),
+        13 if slides > 1 => ("slide.delete", json!({"ids": [slide_id(s, rng.below(slides))]})),
         13 => ("slide.new", json!({})),
         14 => ("slide.rename", json!({"name": format!("S{}", rng.below(100))})),
         15 | 16 => ("edit.redo", json!({})),
@@ -993,7 +999,7 @@ fn a_commenter_comments_but_cannot_edit_and_writes_only_comment_objects() {
     for (command, params) in [
         ("shape.insert", json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 50, "height": 50}})),
         ("slide.new", json!({})),
-        ("slide.delete", json!({"index": 0})),
+        ("slide.delete", json!({"ids": [slide_id(&b, 0)]})),
         ("comment.delete", json!({"all": true})),
     ] {
         let refused = b.execute(command, &params).unwrap_err().to_string();
@@ -1070,7 +1076,7 @@ fn table_format_undo_keeps_later_cell_text_from_elsewhere_and_a_merge_from_elsew
 /// all deleted, or made with no slides), opened in a session of its own.
 fn opened_empty_pptx() -> Session {
     let mut maker = Session::with_new();
-    maker.execute("slide.delete", &json!({"index": 0})).unwrap();
+    maker.execute("slide.delete", &json!({"ids": [slide_id(&maker, 0)]})).unwrap();
     assert!(doc(&maker).slides.is_empty());
     let file = maker.execute("file.saveBytes", &json!({"format": "pptx"})).unwrap();
     let mut s = Session::new();

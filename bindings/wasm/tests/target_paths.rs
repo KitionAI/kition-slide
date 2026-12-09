@@ -38,7 +38,7 @@ fn write_back(doc: &mut SlideDocument, id: &str, field: &str, value: &Value) -> 
 
 fn deck() -> SlideDocument {
     let mut doc = SlideDocument::create("Deck.kslide", 960, 540).unwrap();
-    doc.execute("slide.layout", json!({"index": 0, "layout": "blank"})).unwrap();
+    doc.execute("slide.layout", json!({"layout": "blank"})).unwrap();
     doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 2000, "y": 40, "width": 100, "height": 80}, "text": "Away"})).unwrap();
     doc.execute("image.insert", json!({"name": "red.png", "data": RED, "frame": {"x": 100, "y": 100, "width": 50, "height": 50}})).unwrap();
     // The picture's alt text is the file name it was inserted with: clear it.
@@ -88,7 +88,7 @@ fn the_fields_query_answers_are_written_back_by_set() {
         .filter_map(|shape| shape["toolId"].as_str().map(|id| (id.to_owned(), "Shape")))
         .collect();
     assert!(objects.len() >= 2, "{inspected}");
-    let slide = inspected["slideId"].as_str().or_else(|| inspected["toolId"].as_str()).map(str::to_owned);
+    let slide = inspected["slideId"].as_str().or_else(|| inspected["id"].as_str()).map(str::to_owned);
     objects.extend(slide.map(|id| (id, "Slide")));
     let mut refused = Vec::new();
     for (id, ty) in &objects {

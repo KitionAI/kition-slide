@@ -105,6 +105,11 @@ fn run(doc: &mut SlideDocument, command: &str, params: Value) -> Value {
     KitDocument::execute(doc, command, params).unwrap_or_else(|error| panic!("{command}: {error}"))
 }
 
+/// The id of the slide at `at` (from 0), as commands take it.
+fn slide_id(doc: &mut SlideDocument, at: usize) -> Value {
+    run(doc, "file.inspect", json!({}))["slides"][at]["id"].clone()
+}
+
 fn shapes(doc: &mut SlideDocument, slide: usize) -> Vec<Value> {
     run(doc, "slide.inspect", json!({ "index": slide, "select": false }))["shapes"].as_array().unwrap().clone()
 }
@@ -138,7 +143,8 @@ fn type_at(doc: &mut SlideDocument, id: &Value, at: [usize; 2], words: &str) {
 fn pair() -> (Vec<SlideDocument>, [Value; 3]) {
     let mut a = SlideDocument::create(FILE, 960, 540).unwrap();
     run(&mut a, "slide.new", json!({ "layout": "blank" }));
-    run(&mut a, "slide.delete", json!({ "index": 0 }));
+    let first = slide_id(&mut a, 0);
+    run(&mut a, "slide.delete", json!({ "ids": [first] }));
     let ids = [rect(&mut a, 40, 40, "ab"), rect(&mut a, 300, 40, "cd"), rect(&mut a, 560, 40, "ef")];
     let b = checkpoint(&mut a);
     let mut docs = vec![a, b];
@@ -201,7 +207,8 @@ fn live_editing_reordering_slides_against_an_edit_keeps_both() {
     run(&mut docs[0], "slide.new", json!({ "layout": "blank" }));
     submit(&mut docs, 0, &mut seq);
     // The first writer moves the shapes' slide last; the second restyles a shape on it meanwhile.
-    run(&mut docs[0], "slide.move", json!({ "from": 0, "to": 2 }));
+    let moved = slide_id(&mut docs[0], 0);
+    run(&mut docs[0], "slide.move", json!({ "ids": [moved], "to": 3 }));
     run(&mut docs[1], "slide.go", json!({ "index": 0 }));
     run(&mut docs[1], "shape.fill", json!({ "ids": [first], "color": {"rgb": "#00ff00"} }));
     submit(&mut docs, 1, &mut seq);
@@ -300,7 +307,8 @@ fn live_editing_three_writers_late_join_soak_and_cold_reopen() {
                 run(doc, "slide.go", json!({ "index": 0 }));
             }
             5 => {
-                run(doc, "slide.rename", json!({ "index": 0, "name": format!("Round {round}") }));
+                let first = slide_id(doc, 0);
+                run(doc, "slide.rename", json!({ "id": first, "name": format!("Round {round}") }));
             }
             _ => {
                 let _ = doc.undo().unwrap();
@@ -345,7 +353,8 @@ fn live_editing_concurrent_new_slides_keep_distinct_file_ids_on_every_writer() {
 fn three(words: &str) -> (Vec<SlideDocument>, Value) {
     let mut a = SlideDocument::create(FILE, 960, 540).unwrap();
     run(&mut a, "slide.new", json!({ "layout": "blank" }));
-    run(&mut a, "slide.delete", json!({ "index": 0 }));
+    let first = slide_id(&mut a, 0);
+    run(&mut a, "slide.delete", json!({ "ids": [first] }));
     let id = rect(&mut a, 40, 40, words);
     let b = checkpoint(&mut a);
     let c = checkpoint(&mut a);

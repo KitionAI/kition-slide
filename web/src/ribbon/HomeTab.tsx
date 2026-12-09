@@ -140,11 +140,11 @@ export function SizeBox({ width, testId }: { width: number; testId: string }) {
   )
 }
 
-/** The section the current slide is in (sections are in deck order, each with its number of slides); -1 without sections. */
-export function sectionAt(sections: ReadonlyArray<{ slides?: number }>, slide: number) {
+/** The section the current slide is in (sections are in deck order, each with its slides' ids); -1 without sections. */
+export function sectionAt(sections: ReadonlyArray<{ slides?: readonly string[] }>, slide: number) {
   let end = 0
   for (let index = 0; index < sections.length; index += 1) {
-    end += typeof sections[index].slides === 'number' ? (sections[index].slides as number) : 0
+    end += sections[index].slides?.length ?? 0
     if (slide < end) return index
   }
   return sections.length ? sections.length - 1 : -1
@@ -179,9 +179,9 @@ export function HomeTab() {
           <CommandButton command="slide.reset" icon={RotateCcw} label={t('reset')} params={{}} />
           <RibbonMenu icon={Rows3} label={t('section')}>
             <MenuItem label={t('addSection')} onSelect={() => void run('section.add', {})} />
-            <MenuItem label={t('sp.renameSection')} disabled={section < 0 || !enabled('section.rename')} onSelect={() => { const command = byId.get('section.rename'); if (command) setDialog(command, { index: section, name: facts.sections[section]?.name ?? '' }) }} testId="slides-section-rename" />
+            <MenuItem label={t('sp.renameSection')} disabled={section < 0 || !enabled('section.rename')} onSelect={() => { const command = byId.get('section.rename'); if (command) setDialog(command, { id: facts.sections[section]?.id, name: facts.sections[section]?.name ?? '' }) }} testId="slides-section-rename" />
             <MenuSeparator />
-            <MenuItem label={t('removeSection')} disabled={section < 0 || !enabled('section.remove')} onSelect={() => void run('section.remove', { index: section })} testId="slides-section-remove" />
+            <MenuItem label={t('removeSection')} disabled={section < 0 || !enabled('section.remove')} onSelect={() => void run('section.remove', { id: facts.sections[section]?.id })} testId="slides-section-remove" />
             <MenuItem label={t('removeSections')} disabled={!facts.sections.length} onSelect={() => void run('section.removeAll', {})} />
           </RibbonMenu>
         </RibbonStack>

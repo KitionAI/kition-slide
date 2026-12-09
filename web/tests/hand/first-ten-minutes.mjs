@@ -21,7 +21,7 @@ const DECK = 'Valley.pptx'
 
 /** A new slide of `layout` at 1 (made current) with `shapes` on it, nothing selected; answers their ids. */
 async function fresh(e, shapes = [], layout = 'blank') {
-  await e.agent([{ command: 'slide.new', params: { layout, at: 1 } }])
+  await e.agent([{ command: 'slide.new', params: { layout, at: 2 } }])
   await e.goto(1)
   const ids = []
   for (const { textBox, table, ...shape } of shapes) ids.push((await e.ask(table ? 'table.insert' : textBox ? 'textBox.insert' : 'shape.insert', shape))?.id)
@@ -449,7 +449,7 @@ const list = [
   // 22. Levels and bullets: Tab and Shift+Tab at an item's start, Enter goes on with the list; an empty
   // item's Enter makes another empty item.
   ['s22-bullets', async (e) => {
-    await e.agent([{ command: 'slide.new', params: { layout: 'titleAndContent', at: 1, title: 'List' } }])
+    await e.agent([{ command: 'slide.new', params: { layout: 'titleAndContent', at: 2, title: 'List' } }])
     await e.goto(1)
     const body = (await shapesOn(e)).find((shape) => shape.placeholder === 'object' || (shape.placeholder && shape.placeholder !== 'title'))
     assert(body, 'a body placeholder')
@@ -545,7 +545,7 @@ const list = [
     // Setup: three slides with titles of their own at least (run alone, the deck has two).
     const have = (await e.state()).slides
     if (have < 3) {
-      await e.agent(Array.from({ length: 3 - have }, (_, k) => ({ command: 'slide.new', params: { at: have + k, layout: 'titleOnly', title: `Extra ${k + 1}` } })))
+      await e.agent(Array.from({ length: 3 - have }, (_, k) => ({ command: 'slide.new', params: { at: have + k + 1, layout: 'titleOnly', title: `Extra ${k + 1}` } })))
       await e.until(async () => (await e.kit.locator('.slides-slide').count()) === 3)
     }
     await e.kit.getByTestId('slides-slide-0').click()

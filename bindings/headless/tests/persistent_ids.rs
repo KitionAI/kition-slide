@@ -25,7 +25,7 @@ async fn moved_shapes_keep_handles_but_old_addresses_refuse_relocated() {
         let mut doc = SlideDocument::create("Identity.pptx", 960, 540).unwrap();
         doc.execute("textBox.insert", json!({"text": "Held", "frame": {"x": 10, "y": 10, "width": 100, "height": 50}})).unwrap();
         doc.execute("slide.new", json!({"layout": "blank"})).unwrap();
-        let second = doc.execute("slide.inspect", json!({"index": 1})).unwrap()["toolId"].clone();
+        let second = doc.execute("slide.inspect", json!({"index": 1})).unwrap()["id"].clone();
         std::fs::write(&path, doc.save(Some("Identity.pptx")).unwrap()).unwrap();
         let definition = KitDefinition::from_manifest_text(include_str!("../../../kit.json")).unwrap();
         let kits = KitManager::new(Some(workspace.path().to_path_buf()), vec![(definition, Some(PathBuf::from(env!("CARGO_BIN_EXE_kition-slide"))))]);

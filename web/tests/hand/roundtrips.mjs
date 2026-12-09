@@ -10,7 +10,7 @@ import { open, segments } from './harness.mjs'
 
 /** A new blank slide (made current) with `shapes` on it, nothing selected; answers their ids. */
 async function fresh(e, shapes) {
-  await e.agent([{ command: 'slide.new', params: { layout: 'blank', at: 1 } }])
+  await e.agent([{ command: 'slide.new', params: { layout: 'blank', at: 2 } }])
   await e.goto(1)
   const ids = []
   for (const shape of shapes) {
@@ -28,7 +28,7 @@ async function fresh(e, shapes) {
 /** Takes the slide away again. */
 async function done(e) {
   await e.click(930, 20)
-  await e.agent([{ command: 'slide.delete', params: { index: 1 } }])
+  await e.agent([{ command: 'slide.delete', at: { part: { slide: 2 } } }])
   await e.wait(300)
 }
 

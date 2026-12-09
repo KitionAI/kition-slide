@@ -70,10 +70,17 @@ fn ten_slides() -> Vec<u8> {
 
 /// A colleague's program: this kit's engine, its own instance, opening the file from disk, running
 /// `steps` and saving the file back, an hour earlier, so only the content tells that it changed.
+/// A colleague's edits on the file; `"@slide<n>"` in a step stands for the id of the slide at `n`
+/// (from 0) in the colleague's copy.
 fn colleague(file: &Path, steps: &[(&str, Value)]) {
     let mut doc = SlideDocument::open(NAME, &std::fs::read(file).unwrap()).unwrap();
+    let slides = doc.execute("file.inspect", json!({})).unwrap()["slides"].clone();
     for (command, params) in steps {
-        doc.execute(command, params.clone()).unwrap_or_else(|error| panic!("colleague's {command}: {error}"));
+        let text = (0..slides.as_array().map_or(0, Vec::len))
+            .rev()
+            .fold(params.to_string(), |text, at| text.replace(&format!("\"@slide{at}\""), &slides[at]["id"].to_string()));
+        let params: Value = serde_json::from_str(&text).unwrap();
+        doc.execute(command, params).unwrap_or_else(|error| panic!("colleague's {command}: {error}"));
     }
     let at = std::fs::metadata(file).unwrap().modified().unwrap() - Duration::from_secs(3600);
     std::fs::write(file, doc.save(Some(NAME)).unwrap()).unwrap();
@@ -275,11 +282,13 @@ async fn ten_writes_after_unrelated_changes_on_each_deck() {
         }
         // Receipts of a reorder, an insert and a delete of slides: their bytes, and whether a
         // footprint states a shift (slides have no `position` field: their place is their index).
-        let last = shapes.len() - 1;
+        let mut on_disk = SlideDocument::open(NAME, &std::fs::read(f.file()).unwrap()).unwrap();
+        let slides = on_disk.execute("file.inspect", json!({})).unwrap()["slides"].clone();
+        let (first, last) = (slides[0]["id"].clone(), slides[slides.as_array().unwrap().len() - 1]["id"].clone());
         for (what, step) in [
-            ("slide.move last to first", json!({ "command": "slide.move", "params": { "from": last, "to": 0 } })),
-            ("slide.new at 0", json!({ "command": "slide.new", "params": { "at": 0 } })),
-            ("slide.delete index 0", json!({ "command": "slide.delete", "params": { "index": 0 } })),
+            ("slide.move last to first", json!({ "command": "slide.move", "params": { "ids": [last], "to": 1 } })),
+            ("slide.new at 1", json!({ "command": "slide.new", "params": { "at": 1 } })),
+            ("slide.delete the first by id", json!({ "command": "slide.delete", "params": { "ids": [first] } })),
         ] {
             let ran = f.call("run", json!({ "basis": basis, "steps": [step] })).await.unwrap_or_else(|error| panic!("{deck}: {what}: {error}"));
             let changes = &ran["changes"];
@@ -438,14 +447,16 @@ async fn fifty_rounds_of_mixed_editing() {
                 let id = other["shapes"][0]["id"].as_str().unwrap().to_owned();
                 (("text.set", json!({ "id": id, "text": format!("Colleague {round}") })), false)
             }
-            Theirs::InsertBefore => (("slide.new", json!({ "layout": "blank", "at": rng.below(TARGET as usize) })), true),
-            Theirs::InsertAfter => (("slide.new", json!({ "layout": "blank", "at": TARGET as usize + rng.below(10 - TARGET as usize + 1) })), false),
+            Theirs::InsertBefore => (("slide.new", json!({ "layout": "blank", "at": rng.below(TARGET as usize) + 1 })), true),
+            Theirs::InsertAfter => {
+                (("slide.new", json!({ "layout": "blank", "at": TARGET as usize + rng.below(10 - TARGET as usize + 1) + 1 })), false)
+            }
             Theirs::DeleteOther => (("drawing.delete", json!({ "ids": [title["id"]] })), false),
             Theirs::MoveOther => (("shape.move", json!({ "ids": [title["id"]], "dx": 12, "dy": 7 })), false),
             Theirs::Duplicate => {
                 let index = rng.below(10);
                 // A copy of a slide before the target's goes in before it.
-                (("slide.duplicate", json!({ "index": index })), index < TARGET as usize - 1)
+                (("slide.duplicate", json!({ "ids": [format!("@slide{index}")] })), index < TARGET as usize - 1)
             }
         };
         colleague(&f.file(), std::slice::from_ref(&theirs));

@@ -36,6 +36,12 @@ fn ids(anchor: &Value) -> Vec<String> {
     anchor["ids"].as_array().unwrap().iter().map(|id| id.as_str().unwrap().to_owned()).collect()
 }
 
+/// The id of the slide at `at` (from 0), as commands take it.
+fn slide_id(s: &Session, at: impl TryInto<usize>) -> String {
+    let at: usize = at.try_into().unwrap_or(usize::MAX);
+    kition_slide_engine::cmd::inspect::slide_tool_id(s.active().unwrap().doc.slides[at].id)
+}
+
 #[test]
 fn a_shape_anchor_follows_its_shape_through_reorder_and_move() {
     let mut s = session();
@@ -53,7 +59,7 @@ fn a_shape_anchor_follows_its_shape_through_reorder_and_move() {
     assert_eq!((at["frame"]["x"].as_f64(), at["frame"]["y"].as_f64(), at["frame"]["width"].as_f64()), (Some(100.0), Some(100.0), Some(200.0)));
 
     // The slide moves to the end: the anchor goes with it.
-    s.execute("slide.move", &json!({"from": 1, "to": 2})).unwrap();
+    s.execute("slide.move", &json!({"ids": [slide_id(&s, 1)], "to": 3})).unwrap();
     let at = place(&mut s, &anchor);
     assert_eq!((at["found"].as_bool(), at["slide"].as_u64()), (Some(true), Some(2)), "{at}");
 
@@ -87,7 +93,7 @@ fn a_deleted_shape_leaves_its_thread_on_the_slide_and_undo_brings_it_back() {
     assert_eq!((at["found"].as_bool(), at["slide"].as_u64(), at["frame"]["x"].as_f64()), (Some(true), Some(1), Some(100.0)), "{at}");
 
     // The slide goes: nothing is left to mark.
-    s.execute("slide.delete", &json!({"index": 1})).unwrap();
+    s.execute("slide.delete", &json!({"ids": [slide_id(&s, 1)]})).unwrap();
     let at = place(&mut s, &anchor);
     assert_eq!((at["found"].as_bool(), at["slide"].is_null()), (Some(false), true), "{at}");
 }
@@ -125,7 +131,7 @@ fn a_point_on_the_slide_is_kept_with_the_slide() {
     let anchor = s.execute("comment.anchor", &json!({"x": 320.4, "y": 210})).unwrap();
     let list = ids(&anchor);
     assert_eq!(list.get(1).map(String::as_str), Some("pt:320,210"), "{anchor}");
-    s.execute("slide.move", &json!({"from": 1, "to": 0})).unwrap();
+    s.execute("slide.move", &json!({"ids": [slide_id(&s, 1)], "to": 1})).unwrap();
     let at = place(&mut s, &anchor);
     assert_eq!((at["found"].as_bool(), at["slide"].as_u64()), (Some(true), Some(0)), "{at}");
     assert_eq!(at["point"], json!({"x": 320.0, "y": 210.0}));
@@ -145,7 +151,7 @@ fn another_persons_replica_places_the_same_anchor() {
     let mut b = Session::new();
     let blobs = a.blobs().unwrap();
     b.open_snapshot(&a.snapshot().unwrap(), blobs).unwrap();
-    b.execute("slide.move", &json!({"from": 1, "to": 0})).unwrap();
+    b.execute("slide.move", &json!({"ids": [slide_id(&b, 1)], "to": 1})).unwrap();
     let at = place(&mut b, &anchor);
     assert_eq!((at["found"].as_bool(), at["slide"].as_u64(), at["frame"]["x"].as_f64()), (Some(true), Some(0), Some(100.0)), "{at}");
 }

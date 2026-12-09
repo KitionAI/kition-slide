@@ -54,7 +54,8 @@ fn rect(doc: &mut SlideDocument, x: i64, words: &str) -> Value {
 fn deck() -> (SlideDocument, [Value; 4]) {
     let mut doc = SlideDocument::create("Leases.kslide", 960, 540).unwrap();
     run(&mut doc, "slide.new", json!({ "layout": "blank" }));
-    run(&mut doc, "slide.delete", json!({ "index": 0 }));
+    let first = run(&mut doc, "file.inspect", json!({}))["slides"][0]["id"].clone();
+    run(&mut doc, "slide.delete", json!({ "ids": [first] }));
     let ids = [rect(&mut doc, 40, "one"), rect(&mut doc, 200, "two"), rect(&mut doc, 360, "three"), rect(&mut doc, 520, "four")];
     run(&mut doc, "slide.new", json!({ "layout": "blank" }));
     run(&mut doc, "slide.go", json!({ "index": 0 }));
@@ -123,20 +124,22 @@ fn live_scopes_slides_pages_order_and_properties() {
     let (mut doc, [a, b, ..]) = deck();
     let fill_a = plan(&mut doc, "shape.fill", json!({ "ids": [a], "color": {"rgb": "#ff0000"} }));
     // Deleting a slide holds it as a page: no object on it can be edited meanwhile.
-    let delete = plan(&mut doc, "slide.delete", json!({ "index": 0 }));
+    let first = run(&mut doc, "file.inspect", json!({}))["slides"][0]["id"].clone();
+    let second = run(&mut doc, "file.inspect", json!({}))["slides"][1]["id"].clone();
+    let delete = plan(&mut doc, "slide.delete", json!({ "ids": [first] }));
     assert!(conflict(&delete, &fill_a), "deleting a slide excludes edits on it: {delete:?}");
-    let delete_other = plan(&mut doc, "slide.delete", json!({ "index": 1 }));
+    let delete_other = plan(&mut doc, "slide.delete", json!({ "ids": [second] }));
     assert!(!conflict(&delete_other, &fill_a), "deleting another slide does not");
     // Adding, duplicating, moving and deleting slides take the deck's slide order.
     let new = plan(&mut doc, "slide.new", json!({ "layout": "blank" }));
-    let moved = plan(&mut doc, "slide.move", json!({ "from": 0, "to": 1 }));
-    let duplicate = plan(&mut doc, "slide.duplicate", json!({ "index": 1 }));
+    let moved = plan(&mut doc, "slide.move", json!({ "ids": [first], "to": 2 }));
+    let duplicate = plan(&mut doc, "slide.duplicate", json!({ "ids": [second] }));
     assert!(!new.is_empty() && conflict(&new, &moved) && conflict(&moved, &duplicate) && conflict(&delete_other, &new), "{new:?} {moved:?}");
     assert!(!conflict(&moved, &fill_a), "moving a slide leaves its objects editable: {moved:?}");
     // A slide's own properties: one property at a time, never its objects.
-    let background = plan(&mut doc, "slide.background", json!({ "color": {"rgb": "#eeeeee"}, "index": 0 }));
-    let rename = plan(&mut doc, "slide.rename", json!({ "name": "Kept", "index": 0 }));
-    assert!(conflict(&background, &plan(&mut doc, "slide.background", json!({ "color": {"rgb": "#dddddd"}, "index": 0 }))));
+    let background = plan(&mut doc, "slide.background", json!({ "color": {"rgb": "#eeeeee"}, "id": first }));
+    let rename = plan(&mut doc, "slide.rename", json!({ "name": "Kept", "id": first }));
+    assert!(conflict(&background, &plan(&mut doc, "slide.background", json!({ "color": {"rgb": "#dddddd"}, "id": first }))));
     assert!(!conflict(&background, &fill_a) && !conflict(&rename, &fill_a) && !conflict(&background, &rename));
     assert!(conflict(&background, &delete), "a deleted slide's properties");
     // Stacking order on a slide is that slide's shape order.
@@ -163,8 +166,9 @@ fn live_scopes_presence_and_places_name_durable_objects() {
     // A lease scope places its object; a page scope of the slide shown places the whole slide.
     let scope = plan(&mut doc, "shape.fill", json!({ "ids": [a], "color": {"rgb": "#ff0000"} })).into_iter().find(|s| s.contains(&object)).unwrap();
     assert_eq!(doc.collaboration_places(&json!(scope)), boxed);
+    let first = run(&mut doc, "file.inspect", json!({}))["slides"][0]["id"].clone();
     let page =
-        plan(&mut doc, "slide.delete", json!({ "index": 0 })).into_iter().find(|s| s.contains("\"page\"") && !s.contains("\"object\"")).unwrap();
+        plan(&mut doc, "slide.delete", json!({ "ids": [first] })).into_iter().find(|s| s.contains("\"page\"") && !s.contains("\"object\"")).unwrap();
     let whole = doc.collaboration_places(&json!(page));
     assert_eq!([&whole[0]["width"], &whole[0]["height"]], [&json!(960.0), &json!(540.0)], "{whole:?}");
     // Typing: the caret is a position in the paragraph's text, counted in Unicode scalars.

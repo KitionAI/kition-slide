@@ -113,11 +113,12 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
     if (built.current.slide === at && finish()) return
     const next = mainSteps(playback.current).find((step) => !built.current.done.includes(step))
     if (built.current.slide === at && next !== undefined) return play(next)
-    if (options.rehearse) void run('transition.timing', { index: at, advanceAfter: Math.round(performance.now() - entered.current) })
+    const id = facts.slides[at]?.id
+    if (options.rehearse && id) void run('transition.timing', { ids: [id], advanceAfter: Math.round(performance.now() - entered.current) })
     entered.current = performance.now()
     arriveBuilt.current = false
     setIndex(at + 1)
-  }, [end, finish, options.rehearse, play, run])
+  }, [end, facts.slides, finish, options.rehearse, play, run])
   const back = useCallback(() => {
     const { index: at, screen: blank } = latest.current
     if (blank) return setScreen(null)

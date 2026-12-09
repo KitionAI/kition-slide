@@ -84,7 +84,8 @@ export type SlidesInfo = {
   /** The slides selected in the slide panel (indexes from 0, in deck order); the current one alone unless several are. */
   selectedSlides: number[]
   target: { kind: 'slides' | 'master' | 'layout'; master?: number; layout?: number }
-  masters: Array<{ index: number; name: string; layouts: Array<{ index: number; id: number; name: string }> }>
+  /** Each layout by the id slide.layout takes: its type, or `layout:<identity>` for a custom one. */
+  masters: Array<{ index: number; name: string; layouts: Array<{ index: number; id: string; name: string }> }>
 }
 
 /**
@@ -150,10 +151,12 @@ export type FormatState = {
 
 /** `file.inspect`: the slides' layouts, slides, sections, and fonts. */
 export type DocumentFacts = {
-  layouts: Array<{ id: number; name: string }>
-  slides: Array<{ id: number; index: number; hidden: boolean; layout?: string; title?: string }>
-  /** The sections in deck order, each with how many slides it has. */
-  sections: Array<{ name: string; slides?: number }>
+  /** Each layout by the id slide.layout takes: its type, or `layout:<identity>` for a custom one. */
+  layouts: Array<{ id: string; name: string }>
+  /** Each slide by its id (`slide:<n>`), in deck order. */
+  slides: Array<{ id: string; hidden: boolean; layout?: string; title?: string }>
+  /** The sections in deck order, each by its id (`section:<identity>`) with its slides' ids. */
+  sections: Array<{ id: string; name: string; slides?: string[] }>
   fonts?: { major: string; minor: string }
   /** The theme's name (the current master's). */
   theme?: string | null

@@ -206,7 +206,7 @@ fn fixture(code: &str) -> SlideDocument {
 }
 
 fn render(slides: &mut SlideDocument, scale: f64) -> Vec<u8> {
-    let answer = run(slides, "file.render", json!({ "slide": 0, "scale": scale }));
+    let answer = run(slides, "file.render", json!({ "target": { "slide": 1 }, "scale": scale }));
     base64_decode(answer["png"].as_str().expect("png")).expect("base64")
 }
 

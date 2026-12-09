@@ -9,7 +9,7 @@ const SAVE_MS = 600
  * reads them as text, and a slide without notes shows no notes area at all: nothing invites typing.
  */
 export function NotesPane() {
-  const { notes, run, session, t } = useSlides()
+  const { notes, run, session, t, facts } = useSlides()
   const index = session.state?.current ?? 0
   // A viewer reads the notes; only an editor writes them.
   const readOnly = useReadOnly()
@@ -24,7 +24,8 @@ export function NotesPane() {
 
   const commit = (value: string, slide: number) => {
     window.clearTimeout(timer.current)
-    if (value !== notes) void run('slide.notes', { text: value, index: slide })
+    const id = facts.slides[slide]?.id
+    if (value !== notes && id) void run('slide.notes', { text: value, id })
   }
 
   if (readOnly) {

@@ -2,8 +2,8 @@ format: 1
 id: regressions/issue-section-insert-holds-boundary
 feature: slide.agent.premises
 intent: >-
-  A section insertion holds its slide boundary and anchor without refusing a deletion strictly
-  after that boundary when the deck previously had no sections.
+  A section insertion holds its anchor slide, named by its id, without refusing the deletion of
+  another slide when the deck previously had no sections.
 layer: gate
 source:
   kind: probe

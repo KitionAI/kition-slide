@@ -6,14 +6,17 @@ use kition_kit_server::{KitBackend, OpenRequest};
 use kition_slide_kit::SlideDocument;
 use serde_json::json;
 
+/// Slides are named by id, never by place: `transition.timing` and `show.customShow` take slide ids,
+/// published as objects of type Slide, and what they name holds no window of the slide list.
 #[test]
 fn indexed_reads_are_published_as_places_and_resolve_the_slide() {
     let folder = tempfile::tempdir().unwrap();
     let mut doc = SlideDocument::create("Deck.pptx", 960, 540).unwrap();
     doc.execute("slide.new", json!({"layout":"blank"})).unwrap();
     let expected = doc.execute("slide.inspect", json!({"index":1})).unwrap();
-    let under = doc.under("transition.timing", &json!({"index":1})).unwrap().unwrap();
-    assert_eq!(under.within.iter().map(|w| (w.field.as_str(), w.from, w.to)).collect::<Vec<_>>(), vec![("slides", 1, 2)], "{under:?}; {expected}");
+    let under = doc.under("transition.timing", &json!({"ids":[expected["id"]]})).unwrap().unwrap();
+    assert!(under.within.is_empty(), "a slide named by its id is no place: {under:?}");
+    assert!(under.premises.iter().any(|premise| premise.id == expected["id"]), "the slide is held by its id: {under:?}");
     std::fs::write(folder.path().join("Deck.pptx"), doc.save(None).unwrap()).unwrap();
     let mut kit = Headless::<SlideDocument>::with_replica_port(
         KitInfo::from_manifest(include_str!("../../../kit.json"), &[], kition_slide_kit::EDITOR_STATE).unwrap(),
@@ -22,9 +25,11 @@ fn indexed_reads_are_published_as_places_and_resolve_the_slide() {
     kit.set_host(host.host());
     let id = kit.open(OpenRequest { file: &host.file("Deck.pptx").unwrap(), read_only: false, create: None }).unwrap().id;
     let commands = kit.agent_commands(Some(&id)).unwrap();
-    for (id, parameter) in [("transition.timing", "index"), ("show.customShow", "slides")] {
+    for (id, parameter) in [("transition.timing", "ids"), ("show.customShow", "slides")] {
         let schema = &commands.iter().find(|command| command.id == id).unwrap().params;
-        assert_eq!(schema["properties"][parameter]["x-khp-role"], "place", "{id}: {schema}");
+        assert_ne!(schema["properties"][parameter]["x-khp-role"], "place", "{id}: {schema}");
+        assert_eq!(schema["properties"][parameter]["x-khp-types"], json!(["Slide"]), "{id}: {schema}");
+        assert!(schema["properties"]["index"].is_null(), "{id} takes no place: {schema}");
     }
 }
 

@@ -16,17 +16,25 @@ pub fn specs() -> Vec<CommandSpec> {
             "New Slide",
             ["Home", "Slides"],
             Some("Cmd+Shift+N"),
-            "{layout?: a layout's id, \"name:<name>\", \"layout:<identity>\" or type (title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption, titleAndVerticalText, verticalTitleAndText), at?: index, title?: text (the title placeholder's text), body?: text (the text of the layout's first other placeholder, the body role), page?: object} → {index, id}",
+            "{layout?: a layout type (title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption, titleAndVerticalText, verticalTitleAndText) or a custom layout's \"layout:<identity>\", as slide_inspect reads a slide's `layout`, at?: position (from 1; left out, after the current slide), title?: text (the title placeholder's text), body?: text (the text of the layout's first other placeholder, the body role), page?: object} → {id}",
             has_doc,
             new
         ),
-        cmd!("slide.duplicate", "Duplicate Slide", ["Insert"], None, "{index?}", has_slide, duplicate),
+        cmd!(
+            "slide.duplicate",
+            "Duplicate Slide",
+            ["Insert"],
+            None,
+            "{ids?: [slide id]} → {ids} (the copies, each after the last slide copied)",
+            has_slide,
+            duplicate
+        ),
         cmd!(
             "slide.delete",
             "Delete Slide",
             ["Edit"],
             None,
-            "{index?, ids?: [slide id]} (to delete several slides, pass their ids: indexes shift after each deletion)",
+            "{ids?: [slide id]} (left out: the selected slides, else the current one)",
             has_slide,
             delete
         ),
@@ -35,7 +43,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Move Slide",
             [],
             None,
-            "{from?: index, ids?: [slide id] (several slides at once, kept in deck order), to: index}",
+            "{ids?: [slide id] (several slides at once, kept in deck order; left out: the current slide), to: position (from 1, where the first moved slide goes in the deck it makes)} → {ids}",
             has_slide,
             move_slide
         ),
@@ -45,32 +53,40 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(noundo "slide.first", "First Slide", [], Some("Home"), "{}", has_slide, first),
         cmd!(noundo "slide.last", "Last Slide", [], Some("End"), "{}", has_slide, last),
         cmd!(noundo "slide.selectSlides", "Select Slides", [], None, "{ids?: [slide id], indices?: [index], add?: bool}", has_slide, select_slides),
-        cmd!("slide.hide", "Hide Slide", ["Slide Show", "Set Up"], None, "{index?, hidden?: bool}", has_slide, hide),
+        cmd!("slide.hide", "Hide Slide", ["Slide Show", "Set Up"], None, "{ids?: [slide id], hidden?: bool}", has_slide, hide),
         cmd!(
             "slide.layout",
             "Layout",
             ["Home", "Slides"],
             None,
-            "{layout: a layout's id, \"name:<name>\", \"layout:<identity>\" or type (titleAndContent, blank, …), index?, page?: object}",
+            "{layout: a layout type (titleAndContent, blank, …) or a custom layout's \"layout:<identity>\", as slide_inspect reads a slide's `layout`, ids?: [slide id], page?: object} → {layout}",
             has_slide,
             set_layout
         ),
-        cmd!("slide.reset", "Reset", ["Home", "Slides"], None, "{index?}", has_slide, reset),
-        cmd!("slide.notes", "Notes", ["View"], None, "{text, index?}", has_slide, notes),
-        cmd!("slide.rename", "Rename Slide", [], None, "{name, index?}", has_slide, rename),
-        cmd!("section.add", "Add Section", ["Home", "Slides", "Section"], None, "{name?, at?: slide index}", has_slide, section_add),
-        cmd!("section.rename", "Rename Section", ["Home", "Slides", "Section"], None, "{index, name}", has_slide, section_rename),
+        cmd!("slide.reset", "Reset", ["Home", "Slides"], None, "{id?: slide id}", has_slide, reset),
+        cmd!("slide.notes", "Notes", ["View"], None, "{text, id?: slide id}", has_slide, notes),
+        cmd!("slide.rename", "Rename Slide", [], None, "{name, id?: slide id}", has_slide, rename),
+        cmd!(
+            "section.add",
+            "Add Section",
+            ["Home", "Slides", "Section"],
+            None,
+            "{name?, slide?: slide id (the section starts at it; left out, the current slide)} → {id}",
+            has_slide,
+            section_add
+        ),
+        cmd!("section.rename", "Rename Section", ["Home", "Slides", "Section"], None, "{id: section id, name}", has_slide, section_rename),
         cmd!(
             "section.remove",
             "Remove Section",
             ["Home", "Slides", "Section"],
             None,
-            "{index, slides?: bool (also delete its slides)}",
+            "{id: section id, slides?: bool (also delete its slides)}",
             has_slide,
             section_remove
         ),
         cmd!("section.removeAll", "Remove All Sections", ["Home", "Slides", "Section"], None, "{}", has_slide, section_remove_all),
-        cmd!("section.move", "Move Section", [], None, "{index, to}", has_slide, section_move),
+        cmd!("section.move", "Move Section", [], None, "{id: section id, to: position (from 1, among the sections)}", has_slide, section_move),
         cmd!("slide.fromOutline", "Slides from Outline…", ["Insert", "Slides From"], None, "{text}", has_doc, from_outline),
     ]
 }
@@ -90,32 +106,13 @@ pub const LAYOUT_WORDS: &[&str] = &[
     "verticalTitleAndText",
 ];
 
-/// The layouts named `name` (as file.inspect lists it): those of the whole deck when that is one,
-/// else those of master `master`.
-fn layouts_named(doc: &SlideFile, name: &str, master: usize) -> Vec<LayoutId> {
-    let all: Vec<LayoutId> = doc.masters.iter().flat_map(|m| &m.layouts).filter(|l| l.name == name).map(|l| l.id).collect();
-    if all.len() <= 1 {
-        return all;
-    }
-    doc.masters.get(master).map(|m| m.layouts.iter().filter(|l| l.name == name).map(|l| l.id).collect()).unwrap_or_default()
-}
-
-/// Resolves a layout parameter: a layout's id (`7`, or `"layout:<identity>"` as receipts write it),
-/// one of [`LAYOUT_WORDS`] (the first layout of that type in master `master`), or `"name:<name>"`,
-/// the layout with that name as file.inspect lists it when one layout has it (in the deck, else in
-/// master `master`). A bare name is not a layout parameter: it could be read as a type.
+/// Resolves a layout parameter: one of [`LAYOUT_WORDS`], the first layout of that type in master
+/// `master` (a built-in layout), or `"layout:<identity>"` (any layout, a custom one too): the two
+/// forms [`layout_ref`] reads a layout as.
 pub fn find_layout(doc: &SlideFile, key: &Value, master: usize) -> Option<LayoutId> {
-    if let Some(n) = key.as_u64() {
-        let id = LayoutId(u32::try_from(n).ok()?);
-        return doc.layout(id).is_some().then_some(id);
-    }
     let s = key.as_str()?;
     if let Some(identity) = s.strip_prefix("layout:") {
         return doc.masters.iter().flat_map(|master| &master.layouts).find(|layout| layout.identity == identity).map(|layout| layout.id);
-    }
-    if let Some(name) = s.strip_prefix("name:") {
-        let named = layouts_named(doc, name, master);
-        return if named.len() == 1 { named.first().copied() } else { None };
     }
     if !LAYOUT_WORDS.contains(&s) {
         return None;
@@ -125,44 +122,38 @@ pub fn find_layout(doc: &SlideFile, key: &Value, master: usize) -> Option<Layout
     m.layouts.iter().find(|l| l.kind == kind).map(|l| l.id)
 }
 
-/// The refusal of layout parameter `key` that names no layout (or several): what it takes.
-pub fn no_layout(doc: &SlideFile, master: usize, cmd: &str, key: &Value) -> crate::EngineError {
-    if let Some(name) = key.as_str().and_then(|s| s.strip_prefix("name:")) {
-        let named = layouts_named(doc, name, master);
-        if named.len() > 1 {
-            let places: Vec<String> = doc
-                .masters
-                .iter()
-                .enumerate()
-                .flat_map(|(mi, m)| {
-                    m.layouts
-                        .iter()
-                        .filter(|l| named.contains(&l.id))
-                        .map(move |l| format!("id {} (\"layout:{}\") in master {}", l.id.0, l.identity, mi + 1))
-                })
-                .collect();
-            return bad(
-                cmd,
-                format!("`layout` \"{name}\" names {} layouts: {}; give one by its id or its \"layout:<identity>\"", named.len(), places.join(", ")),
-            );
-        }
-    }
+/// A layout as every read names it and every command takes it back: its type word when the
+/// layout is the first of a built-in type in its master (what [`find_layout`] finds for the word),
+/// else `"layout:<identity>"`.
+pub fn layout_ref(doc: &SlideFile, layout: LayoutId) -> Option<String> {
+    let (master, l) = doc.masters.iter().find_map(|m| m.layout(layout).map(|l| (m, l)))?;
+    let first = master.layouts.iter().find(|other| other.kind == l.kind).map(|other| other.id);
+    let word = serde_json::to_value(l.kind).ok().and_then(|v| v.as_str().map(str::to_owned)).filter(|w| LAYOUT_WORDS.contains(&w.as_str()));
+    Some(match word {
+        Some(word) if first == Some(layout) => word,
+        _ => format!("layout:{}", l.identity),
+    })
+}
+
+/// The refusal of layout parameter `key` that names no layout: what it takes.
+pub fn no_layout(_doc: &SlideFile, _master: usize, cmd: &str, key: &Value) -> crate::EngineError {
     bad(
         cmd,
         format!(
-            "`layout` is {key}: give a layout's id as file.inspect lists it, its name as \"name:<name>\", its \"layout:<identity>\" (file.inspect's `ref`), or one of {} (a master without a layout of that type has none). An id holds only while the file is open; a name, an identity and a type still hold after it is saved and opened again",
+            "`layout` is {key}: give a layout as slide_inspect reads it, a type ({}; a master without a layout of that type has none) or a custom layout's \"layout:<identity>\"",
             LAYOUT_WORDS.join(", ")
         ),
     )
 }
 
-fn current_master(doc: &SlideFile, sel: &crate::Selection) -> usize {
-    doc.slides.get(sel.slide).and_then(|s| doc.masters.iter().position(|m| m.layout(s.layout).is_some())).unwrap_or(0)
+fn current_master(doc: &SlideFile, slide: usize) -> usize {
+    doc.slides.get(slide).and_then(|s| doc.masters.iter().position(|m| m.layout(s.layout).is_some())).unwrap_or(0)
 }
 
 fn new(s: &mut Session, p: &Value) -> Result<Value> {
+    let position = position_param(p, "at", "slide.new")?;
     s.edit(|doc, sel| {
-        let master = current_master(doc, sel);
+        let master = current_master(doc, sel.slide);
         let layout = match p.get("layout") {
             Some(k) => find_layout(doc, k, master).ok_or_else(|| no_layout(doc, master, "slide.new", k))?,
             None => {
@@ -186,7 +177,7 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
         {
             sh.text = Some(TextBody::plain(b));
         }
-        let at = usize_param(p, "at").unwrap_or(if doc.slides.is_empty() { 0 } else { sel.slide + 1 }).min(doc.slides.len());
+        let at = position.unwrap_or(if doc.slides.is_empty() { 0 } else { sel.slide + 1 }).min(doc.slides.len());
         if let Some(page) = p.get("page") {
             slide.shapes = super::components::compose(doc, layout, page, at)?;
         }
@@ -212,32 +203,12 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
         sel.shapes.clear();
         sel.text = None;
         sel.target = Target::Slides;
-        Ok(json!({"index": at, "id": id}))
+        Ok(json!({"id": super::inspect::slide_tool_id(id)}))
     })
 }
 
-fn index_of(s: &Session, p: &Value) -> Result<usize> {
-    let st = s.doc()?;
-    let i = usize_param(p, "index").unwrap_or(st.selection.slide);
-    if i >= st.doc.slides.len() {
-        return Err(bad("slide", format!("no slide {i}")));
-    }
-    Ok(i)
-}
-
 fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
-    let indices: Vec<usize> = match usize_param(p, "index") {
-        Some(i) => vec![i],
-        None => {
-            let st = s.doc()?;
-            let mut v: Vec<usize> = st.selection.slides.iter().filter_map(|id| st.doc.slide_index(*id)).collect();
-            if v.is_empty() {
-                v.push(st.selection.slide);
-            }
-            v.sort_unstable();
-            v
-        }
-    };
+    let indices = slides_param(s, p, "slide.duplicate")?;
     s.edit(|doc, sel| {
         let last = *indices.last().unwrap_or(&0);
         let mut new_ids = vec![];
@@ -284,7 +255,7 @@ fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
         sel.slides = new_ids.clone();
         sel.shapes.clear();
         sel.text = None;
-        Ok(json!({"ids": new_ids}))
+        Ok(json!({"ids": new_ids.iter().map(|id| super::inspect::slide_tool_id(*id)).collect::<Vec<_>>()}))
     })
 }
 
@@ -294,26 +265,10 @@ fn src_id(doc: &SlideFile, i: usize) -> SlideId {
 
 fn delete(s: &mut Session, p: &Value) -> Result<Value> {
     let ids: Vec<SlideId> = {
+        let places = slides_param(s, p, "slide.delete")?;
         let st = s.doc()?;
-        if let Some(a) = p.get("ids").and_then(Value::as_array) {
-            a.iter().filter_map(Value::as_u64).filter_map(|v| u32::try_from(v).ok()).map(SlideId).collect()
-        } else if let Some(i) = usize_param(p, "index") {
-            st.doc.slides.get(i).map(|x| vec![x.id]).unwrap_or_default()
-        } else if !st.selection.slides.is_empty() {
-            st.selection.slides.clone()
-        } else {
-            st.current_slide().map(|x| vec![x.id]).unwrap_or_default()
-        }
+        places.iter().filter_map(|at| st.doc.slides.get(*at)).map(|x| x.id).collect()
     };
-    if ids.is_empty() {
-        if p.get("ids").and_then(Value::as_array).is_some_and(|a| a.is_empty()) {
-            return Err(bad(
-                "slide.delete",
-                "`ids` is empty: name the slides to delete by their ids (from inspect), or pass `index`; nothing was deleted",
-            ));
-        }
-        return Err(bad("slide.delete", "no such slide"));
-    }
     s.edit(|doc, sel| {
         let first = ids.iter().filter_map(|id| doc.slide_index(*id)).min().unwrap_or(0);
         doc.slides.retain(|x| !ids.contains(&x.id));
@@ -326,18 +281,6 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
         sel.text = None;
         Ok(json!({"deleted": ids.len(), "remaining": doc.slides.len()}))
     })
-}
-
-/// The slide ids `p` names in `key` (numbers, or `"slide:<n>"` strings).
-fn slide_ids(p: &Value, key: &str) -> Option<Vec<SlideId>> {
-    let list = p.get(key)?.as_array()?;
-    Some(
-        list.iter()
-            .filter_map(|v| v.as_u64().or_else(|| v.as_str().and_then(|t| t.strip_prefix("slide:").unwrap_or(t).trim().parse().ok())))
-            .filter_map(|v| u32::try_from(v).ok())
-            .map(SlideId)
-            .collect(),
-    )
 }
 
 /// Several slides moved at once (the slide panel's drag of a multiple selection): they leave the
@@ -380,47 +323,25 @@ fn move_slides(s: &mut Session, ids: Vec<SlideId>, to: usize) -> Result<Value> {
         let keep = current.filter(|id| moved.contains(id)).or_else(|| moved.first().copied());
         sel.slide = keep.and_then(|id| doc.slide_index(id)).unwrap_or(at);
         sel.slides = moved.clone();
-        Ok(json!({"index": at, "ids": moved}))
+        Ok(json!({"ids": moved.iter().map(|id| super::inspect::slide_tool_id(*id)).collect::<Vec<_>>()}))
     })
 }
 
 fn move_slide(s: &mut Session, p: &Value) -> Result<Value> {
-    let to = usize_param(p, "to").ok_or_else(|| bad("slide.move", "missing `to`"))?;
-    if let Some(ids) = slide_ids(p, "ids") {
-        if p.get("from").is_some() {
-            return Err(bad("slide.move", "give `from` or `ids`, not both"));
-        }
-        if ids.is_empty() {
-            return Err(bad("slide.move", "`ids` is empty: name the slides to move by their ids (from inspect)"));
-        }
-        return move_slides(s, ids, to);
+    if p.get("from").is_some_and(|v| !v.is_null()) {
+        return Err(bad(
+            "slide.move",
+            "`from` is not a parameter: name the slides to move by their ids, `ids` (\"slide:<n>\", as slide_inspect lists them)",
+        ));
     }
-    let from = usize_param(p, "from").unwrap_or(s.doc()?.selection.slide);
-    s.edit(|doc, sel| {
-        if from >= doc.slides.len() {
-            return Err(bad("slide.move", format!("no slide {from}")));
-        }
-        let sl = doc.slides.remove(from);
-        let to = to.min(doc.slides.len());
-        let id = sl.id;
-        doc.slides.insert(to, sl);
-        // Keep sections consistent with order: move the id into the section of its new neighbour.
-        if !doc.sections.is_empty() {
-            for sec in &mut doc.sections {
-                sec.slides.retain(|x| *x != id);
-            }
-            let neighbour = to.checked_sub(1).and_then(|i| doc.slides.get(i)).map(|x| x.id);
-            let si = neighbour.and_then(|n| doc.section_of(n)).unwrap_or(0);
-            let order: Vec<SlideId> = doc.slides.iter().map(|x| x.id).collect();
-            if let Some(sec) = doc.sections.get_mut(si) {
-                sec.slides.push(id);
-                sec.slides.sort_by_key(|x| order.iter().position(|o| o == x).unwrap_or(usize::MAX));
-            }
-        }
-        sel.slide = to;
-        sel.slides = vec![id];
-        Ok(json!({"index": to}))
-    })
+    let to =
+        position_param(p, "to", "slide.move")?.ok_or_else(|| bad("slide.move", "missing `to`: the position the slide goes to, counted from 1"))?;
+    let ids: Vec<SlideId> = {
+        let places = slides_param(s, p, "slide.move")?;
+        let st = s.doc()?;
+        places.iter().filter_map(|at| st.doc.slides.get(*at)).map(|x| x.id).collect()
+    };
+    move_slides(s, ids, to)
 }
 
 fn go_to(s: &mut Session, i: usize) -> Result<Value> {
@@ -503,14 +424,7 @@ fn select_slides(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn hide(s: &mut Session, p: &Value) -> Result<Value> {
-    let targets: Vec<usize> = match usize_param(p, "index") {
-        Some(i) => vec![i],
-        None => {
-            let st = s.doc()?;
-            let v: Vec<usize> = st.selection.slides.iter().filter_map(|id| st.doc.slide_index(*id)).collect();
-            if v.is_empty() { vec![st.selection.slide] } else { v }
-        }
-    };
+    let targets = slides_param(s, p, "slide.hide")?;
     s.edit(|doc, _| {
         let all_hidden = targets.iter().all(|i| doc.slides.get(*i).is_some_and(|x| x.hidden));
         let value = bool_param(p, "hidden").unwrap_or(!all_hidden);
@@ -576,16 +490,10 @@ pub fn apply_layout(doc: &mut SlideFile, index: usize, layout: LayoutId) -> Resu
 
 fn set_layout(s: &mut Session, p: &Value) -> Result<Value> {
     let key = p.get("layout").cloned().ok_or_else(|| bad("slide.layout", "missing `layout`"))?;
-    let targets: Vec<usize> = match usize_param(p, "index") {
-        Some(i) => vec![i],
-        None => {
-            let st = s.doc()?;
-            let v: Vec<usize> = st.selection.slides.iter().filter_map(|id| st.doc.slide_index(*id)).collect();
-            if v.is_empty() { vec![st.selection.slide] } else { v }
-        }
-    };
+    let targets = slides_param(s, p, "slide.layout")?;
     s.edit(|doc, sel| {
-        let master = current_master(doc, sel);
+        // A layout type names that type in the master of the (first) slide given.
+        let master = current_master(doc, targets.first().copied().unwrap_or(sel.slide));
         let layout = find_layout(doc, &key, master).ok_or_else(|| no_layout(doc, master, "slide.layout", &key))?;
         for i in &targets {
             apply_layout(doc, *i, layout)?;
@@ -599,12 +507,12 @@ fn set_layout(s: &mut Session, p: &Value) -> Result<Value> {
         }
         sel.shapes.clear();
         sel.text = None;
-        Ok(json!({"layout": layout}))
+        Ok(json!({"layout": layout_ref(doc, layout)}))
     })
 }
 
 fn reset(s: &mut Session, p: &Value) -> Result<Value> {
-    let i = index_of(s, p)?;
+    let i = slide_param(s, p, "slide.reset")?;
     s.edit(|doc, sel| {
         let layout = doc.slides.get(i).map(|x| x.layout).unwrap_or_default();
         apply_layout(doc, i, layout)?;
@@ -639,7 +547,7 @@ fn reset(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn notes(s: &mut Session, p: &Value) -> Result<Value> {
-    let i = index_of(s, p)?;
+    let i = slide_param(s, p, "slide.notes")?;
     let text = str_param(p, "text").unwrap_or("").to_string();
     s.edit(|doc, _| {
         if let Some(sl) = doc.slides.get_mut(i) {
@@ -651,7 +559,7 @@ fn notes(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn rename(s: &mut Session, p: &Value) -> Result<Value> {
-    let i = index_of(s, p)?;
+    let i = slide_param(s, p, "slide.rename")?;
     let name = str_param(p, "name").unwrap_or("").to_string();
     s.edit(|doc, _| {
         if let Some(sl) = doc.slides.get_mut(i) {
@@ -662,8 +570,45 @@ fn rename(s: &mut Session, p: &Value) -> Result<Value> {
     ok()
 }
 
+/// A section's id as reads list it: `section:<identity>`.
+pub fn section_ref(section: &Section) -> String {
+    format!("section:{}", section.identity)
+}
+
+/// The place (from 0) of the section `id` names (`"section:<identity>"`, as slide_inspect lists it).
+fn section_param(s: &Session, p: &Value, cmd: &str) -> Result<usize> {
+    if p.get("index").is_some_and(|v| !v.is_null()) {
+        return Err(bad(cmd, "`index` is not a parameter: name the section by its id, `id` (\"section:<identity>\", as slide_inspect lists it)"));
+    }
+    let v = p
+        .get("id")
+        .filter(|v| !v.is_null())
+        .ok_or_else(|| bad(cmd, "missing `id`: the section's id, \"section:<identity>\", as slide_inspect lists it"))?;
+    let st = s.doc()?;
+    v.as_str()
+        .and_then(|text| text.strip_prefix("section:"))
+        .and_then(|identity| st.doc.sections.iter().position(|section| !section.identity.is_empty() && section.identity == identity))
+        .ok_or_else(|| {
+            bad(cmd, format!("`id` is {v}: it names no section of this deck; a section's id is \"section:<identity>\", as slide_inspect lists it"))
+        })
+}
+
 fn section_add(s: &mut Session, p: &Value) -> Result<Value> {
-    let at = usize_param(p, "at").unwrap_or(s.doc()?.selection.slide);
+    if p.get("at").is_some_and(|v| !v.is_null()) {
+        return Err(bad("section.add", "`at` is not a parameter: name the slide the section starts at by its id, `slide` (\"slide:<n>\")"));
+    }
+    let at = match p.get("slide").filter(|v| !v.is_null()) {
+        None => s.doc()?.selection.slide,
+        Some(v) => {
+            let st = s.doc()?;
+            slide_id_of(v).and_then(|id| st.doc.slide_index(id)).ok_or_else(|| {
+                bad(
+                    "section.add",
+                    format!("`slide` is {v}: it names no slide of this deck; a slide's id is \"slide:<n>\", as slide_inspect lists it"),
+                )
+            })?
+        }
+    };
     let name = str_param(p, "name").unwrap_or("Untitled Section").to_string();
     s.edit(|doc, _| {
         let at = at.min(doc.slides.len().saturating_sub(1));
@@ -691,14 +636,14 @@ fn section_add(s: &mut Session, p: &Value) -> Result<Value> {
             doc.sections.insert(si + 1, Section { identity: kition_slide_model::identity::fresh(), name, slides: tail });
             doc.sections.retain(|x| !x.slides.is_empty() || x.name != "Default Section");
         }
-        // The new section's index (section.rename, section.remove and section.move take it).
+        // The new section's id (section.rename, section.remove and section.move take it).
         let index = ids.get(at).and_then(|start| doc.section_of(*start)).unwrap_or(doc.sections.len().saturating_sub(1));
-        Ok(json!({"index": index, "sections": doc.sections.len()}))
+        Ok(json!({"id": doc.sections.get(index).map(section_ref)}))
     })
 }
 
 fn section_rename(s: &mut Session, p: &Value) -> Result<Value> {
-    let i = usize_param(p, "index").ok_or_else(|| bad("section.rename", "missing `index`"))?;
+    let i = section_param(s, p, "section.rename")?;
     let name = str_param(p, "name").unwrap_or("").to_string();
     s.edit(|doc, _| {
         let sec = doc.sections.get_mut(i).ok_or_else(|| bad("section.rename", "no such section"))?;
@@ -709,7 +654,7 @@ fn section_rename(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn section_remove(s: &mut Session, p: &Value) -> Result<Value> {
-    let i = usize_param(p, "index").ok_or_else(|| bad("section.remove", "missing `index`"))?;
+    let i = section_param(s, p, "section.remove")?;
     let with_slides = bool_or(p, "slides", false);
     s.edit(|doc, sel| {
         if i >= doc.sections.len() {
@@ -740,8 +685,9 @@ fn section_remove_all(s: &mut Session, _p: &Value) -> Result<Value> {
 }
 
 fn section_move(s: &mut Session, p: &Value) -> Result<Value> {
-    let i = usize_param(p, "index").ok_or_else(|| bad("section.move", "missing `index`"))?;
-    let to = usize_param(p, "to").ok_or_else(|| bad("section.move", "missing `to`"))?;
+    let i = section_param(s, p, "section.move")?;
+    let to = position_param(p, "to", "section.move")?
+        .ok_or_else(|| bad("section.move", "missing `to`: the position among the sections, counted from 1"))?;
     s.edit(|doc, _| {
         if i >= doc.sections.len() {
             return Err(bad("section.move", "no such section"));

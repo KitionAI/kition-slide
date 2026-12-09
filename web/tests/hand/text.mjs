@@ -14,7 +14,7 @@ const press = async (e, key, ms = 250) => {
 
 /** A new blank slide (made current) with `shapes` on it, nothing selected; answers their ids. */
 async function fresh(e, shapes = [], layout = 'blank') {
-  await e.agent([{ command: 'slide.new', params: { layout, at: 1 } }])
+  await e.agent([{ command: 'slide.new', params: { layout, at: 2 } }])
   await e.goto(1)
   const ids = []
   for (const { textBox, ...shape } of shapes) ids.push((await e.ask(textBox ? 'textBox.insert' : 'shape.insert', shape))?.id)
@@ -217,7 +217,7 @@ const list = [
     await press(e, 'Escape')
   }],
   ['empty-bullet', async (e) => {
-    await e.agent([{ command: 'slide.new', params: { layout: 'titleAndContent', at: 1, title: 'Title', body: 'First' } }])
+    await e.agent([{ command: 'slide.new', params: { layout: 'titleAndContent', at: 2, title: 'Title', body: 'First' } }])
     await e.goto(1)
     const body = (await shapesOn(e))[1]?.id
     assert(body != null, 'a body placeholder')

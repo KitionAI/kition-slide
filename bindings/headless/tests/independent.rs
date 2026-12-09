@@ -26,8 +26,8 @@ impl Fixture {
             }
             doc.execute("textBox.insert", json!({ "text": format!("Body {n}"), "frame": {"x": 60, "y": 60, "width": 240, "height": 80} })).unwrap();
         }
-        doc.execute("transition.set", json!({ "index": 0, "kind": "fade", "duration": 600 })).unwrap();
-        doc.execute("transition.set", json!({ "index": 1, "kind": "fade", "duration": 600 })).unwrap();
+        let slides = doc.execute("file.inspect", json!({})).unwrap()["slides"].clone();
+        doc.execute("transition.set", json!({ "ids": [slides[0]["id"], slides[1]["id"]], "kind": "fade", "duration": 600 })).unwrap();
         let workspace = tempfile::tempdir().unwrap();
         std::fs::write(workspace.path().join("Independent.pptx"), doc.save(Some("Independent.pptx")).unwrap()).unwrap();
         let definition = KitDefinition::from_manifest_text(include_str!("../../../kit.json")).unwrap();
@@ -41,6 +41,11 @@ impl Fixture {
 
     fn deck(&self) -> SlideFile {
         kition_slide_engine::cmd::file::open_slide_file("Independent.pptx", &std::fs::read(self.file()).unwrap()).unwrap()
+    }
+
+    /// The id of the slide at `at` (from 0), as commands take it.
+    fn slide_id(&self, at: usize) -> String {
+        format!("slide:{}", self.deck().slides[at].id.0)
     }
 
     fn rewrite(&self, change: impl FnOnce(&mut SlideFile)) {
@@ -121,7 +126,7 @@ async fn new_slide_holds_named_layout_placeholders_but_allows_other_slide_text()
                 Arc::make_mut(&mut deck.slides[2]).name = "Unrelated".into();
             }
         });
-        f.run(&basis, json!({ "command": "slide.new", "params": { "layout": layout, "at": 1, "title": "Mine" } }), related).await;
+        f.run(&basis, json!({ "command": "slide.new", "params": { "layout": layout, "at": 2, "title": "Mine" } }), related).await;
         if !related {
             let deck = f.deck();
             assert_eq!(deck.slides.len(), 4);
@@ -136,6 +141,7 @@ async fn notes_hold_replaced_notes_but_allow_the_slides_name_to_change() {
     for related in [true, false] {
         let f = Fixture::new();
         let basis = f.basis().await;
+        let first = f.slide_id(0);
         f.rewrite(|deck| {
             let slide = Arc::make_mut(&mut deck.slides[0]);
             if related {
@@ -144,7 +150,7 @@ async fn notes_hold_replaced_notes_but_allow_the_slides_name_to_change() {
                 slide.name = "Colleague's title".into();
             }
         });
-        f.run(&basis, json!({"command":"slide.notes", "params":{"index":0, "text":"Mine"}}), related).await;
+        f.run(&basis, json!({"command":"slide.notes", "params":{"id":first, "text":"Mine"}}), related).await;
         f.kits.shutdown().await;
     }
 }
@@ -169,16 +175,19 @@ async fn show_settings_hold_replaced_settings_but_allow_unrelated_title() {
 #[tokio::test(flavor = "multi_thread")]
 async fn custom_show_holds_referenced_slide_indexes_but_allows_unrelated_title() {
     for related in [true, false] {
+        // The show names its slides by id: the slide gone is related, the slides reordered are not.
         let f = Fixture::new();
         let basis = f.basis().await;
+        let first = f.slide_id(0);
         f.rewrite(|deck| {
             if related {
-                deck.slides.swap(0, 1);
+                deck.slides.remove(0);
             } else {
+                deck.slides.swap(0, 1);
                 Arc::make_mut(&mut deck.slides[2]).name = "Colleague's title".into();
             }
         });
-        f.run(&basis, json!({"command":"show.customShow", "params":{"name":"Mine", "slides":[0]}}), related).await;
+        f.run(&basis, json!({"command":"show.customShow", "params":{"name":"Mine", "slides":[first]}}), related).await;
         f.kits.shutdown().await;
     }
 }
@@ -202,7 +211,8 @@ async fn slide_move_holds_membership_but_allows_unrelated_section_names() {
                 deck.sections[1].name = "Colleague's name".into();
             }
         });
-        f.run(&basis, json!({"command":"slide.move", "params":{"from":0,"to":1}}), related).await;
+        let first = f.slide_id(0);
+        f.run(&basis, json!({"command":"slide.move", "params":{"ids":[first],"to":2}}), related).await;
         f.kits.shutdown().await;
     }
 }
@@ -210,23 +220,30 @@ async fn slide_move_holds_membership_but_allows_unrelated_section_names() {
 #[tokio::test(flavor = "multi_thread")]
 async fn transition_timing_index_holds_slide_place_but_allows_an_unrelated_rename() {
     for related in [true, false] {
+        // The slide is named by its id: a colleague's change of its transition is related; a slide
+        // inserted before it is not (it is the same slide wherever it is).
         let f = Fixture::new();
         let basis = f.basis().await;
+        let second = f.slide_id(1);
         if related {
+            f.rewrite(|deck| Arc::make_mut(&mut deck.slides[1]).transition.as_mut().unwrap().duration_ms = 900);
+        } else {
             let path = f.file();
             let mut writer = SlideDocument::open("Independent.pptx", &std::fs::read(&path).unwrap()).unwrap();
-            writer.execute("slide.new", json!({ "layout": "blank", "at": 0 })).unwrap();
+            let third = f.slide_id(2);
+            writer.execute("slide.new", json!({ "layout": "blank", "at": 1 })).unwrap();
+            writer.execute("slide.rename", json!({ "id": third, "name": "Unrelated" })).unwrap();
             let modified = std::fs::metadata(&path).unwrap().modified().unwrap() - Duration::from_secs(3600);
             std::fs::write(&path, writer.save(Some("Independent.pptx")).unwrap()).unwrap();
             std::fs::File::options().write(true).open(&path).unwrap().set_modified(modified).unwrap();
-        } else {
-            f.rewrite(|deck| Arc::make_mut(&mut deck.slides[2]).name = "Unrelated".into());
         }
-        f.run(&basis, json!({ "command": "transition.timing", "params": { "index": 1, "duration": 1700 } }), related).await;
+        f.run(&basis, json!({ "command": "transition.timing", "params": { "ids": [second], "duration": 1700 } }), related).await;
         if !related {
             let deck = f.deck();
-            assert_eq!(deck.slides[1].transition.as_ref().unwrap().duration_ms, 1700);
-            assert_eq!(deck.slides[2].name, "Unrelated");
+            let mine = deck.slides.iter().find(|slide| format!("slide:{}", slide.id.0) == second).unwrap();
+            assert_eq!(mine.transition.as_ref().unwrap().duration_ms, 1700);
+            assert_eq!(deck.slides.len(), 4);
+            assert_eq!(deck.slides[3].name, "Unrelated");
         }
         f.kits.shutdown().await;
     }
@@ -281,7 +298,7 @@ async fn new_slide_allows_ordinary_layout_shape_text_to_change() {
         let decoration = layout.shapes.iter_mut().find(|shape| shape.name == "Ordinary layout decoration").unwrap();
         decoration.text = Some(kition_slide_model::text::TextBody::plain("Colleague's decoration"));
     });
-    f.run(&basis, json!({ "command": "slide.new", "params": { "layout": layout, "at": 1, "title": "Mine" } }), false).await;
+    f.run(&basis, json!({ "command": "slide.new", "params": { "layout": layout, "at": 2, "title": "Mine" } }), false).await;
     let deck = f.deck();
     assert_eq!(deck.slides.len(), 4);
     let layout = deck.masters[0].layouts.iter().find(|layout| layout.kind == LayoutType::TitleAndContent).unwrap();
@@ -306,7 +323,7 @@ async fn new_slide_holds_its_layout_placeholder_text_style() {
             },
         );
     });
-    f.run(&basis, json!({"command":"slide.new", "params":{"layout":"titleAndContent", "at":1, "body":"Mine"}}), true).await;
+    f.run(&basis, json!({"command":"slide.new", "params":{"layout":"titleAndContent", "at": 2, "body":"Mine"}}), true).await;
     f.kits.shutdown().await;
 }
 
@@ -319,7 +336,7 @@ async fn new_slide_holds_a_placeholder_losing_its_role() {
         layout.shapes.iter_mut().find(|shape| shape.ph.as_ref().is_some_and(|ph| !ph.kind.is_title() && !ph.kind.is_footer_kind())).unwrap().ph =
             None;
     });
-    f.run(&basis, json!({"command":"slide.new", "params":{"layout":"titleAndContent", "at":1, "body":"Mine"}}), true).await;
+    f.run(&basis, json!({"command":"slide.new", "params":{"layout":"titleAndContent", "at": 2, "body":"Mine"}}), true).await;
     f.kits.shutdown().await;
 }
 
@@ -342,7 +359,7 @@ async fn new_slide_holds_a_deleted_last_placeholder() {
         let layout = Arc::make_mut(&mut deck.masters[0]).layouts.iter_mut().find(|layout| layout.kind == LayoutType::TitleAndContent).unwrap();
         assert_eq!(layout.shapes.pop().unwrap().name, "Tail placeholder");
     });
-    f.run(&basis, json!({"command":"slide.new", "params":{"layout":"titleAndContent", "at":1, "body":"Mine"}}), true).await;
+    f.run(&basis, json!({"command":"slide.new", "params":{"layout":"titleAndContent", "at": 2, "body":"Mine"}}), true).await;
     f.kits.shutdown().await;
 }
 
@@ -360,6 +377,6 @@ async fn new_slide_holds_a_deleted_default_layout() {
     let original = f.deck().masters[0].layouts.iter().find(|layout| layout.kind == LayoutType::TitleAndContent).unwrap().name.clone();
     let basis = f.basis().await;
     f.rewrite(|deck| Arc::make_mut(&mut deck.masters[0]).layouts.retain(|layout| layout.name != original));
-    f.run(&basis, json!({"command":"slide.new", "params":{"at":1, "body":"Mine"}}), true).await;
+    f.run(&basis, json!({"command":"slide.new", "params":{"at": 2, "body":"Mine"}}), true).await;
     f.kits.shutdown().await;
 }

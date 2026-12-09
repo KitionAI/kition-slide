@@ -92,8 +92,8 @@ fn model_ids(doc: &mut SlideDocument, index: usize) -> (Vec<Value>, Vec<Value>) 
 fn inspect_and_the_object_model_name_slides_and_shapes_by_one_id() {
     let mut doc = deck();
     let (first, second) = (slide(&mut doc, 0), slide(&mut doc, 1));
-    let second_id = second["id"].as_u64().unwrap();
-    assert_eq!(second["toolId"], format!("slide:{second_id}"), "{second}");
+    assert!(second["id"].as_str().is_some_and(|id| id.starts_with("slide:")), "{second}");
+    assert!(second.get("toolId").is_none(), "a slide is listed by one id: {second}");
     let number = shape_with(&first, "A")["id"].as_u64().unwrap();
     assert_eq!(shape_with(&second, "A")["id"], number, "slides 1 and 2 share shape numbers");
     let file = kition_slide_engine::cmd::file::open_slide_file("Deck.pptx", &doc.save(Some("Deck.pptx")).unwrap()).unwrap();
@@ -103,12 +103,12 @@ fn inspect_and_the_object_model_name_slides_and_shapes_by_one_id() {
     for index in 0..3 {
         let listed = slide(&mut doc, index);
         let (slides, model) = model_ids(&mut doc, index);
-        assert_eq!(slides[index], listed["toolId"], "the object model lists slide {} by its tool id", index + 1);
+        assert_eq!(slides[index], listed["id"], "the object model lists slide {} by its tool id", index + 1);
         let inspected: Vec<Value> = listed["shapes"].as_array().unwrap().iter().map(|shape| shape["toolId"].clone()).collect();
         assert_eq!(model, inspected, "slide {}: the object model lists the ids inspect lists", index + 1);
         // An agent reads one id per object: the tool id, as `id`.
         let read = agent_slide(&mut doc, index);
-        assert_eq!(read["id"], listed["toolId"], "slide {}: {read}", index + 1);
+        assert_eq!(read["id"], listed["id"], "slide {}: {read}", index + 1);
         let ids: Vec<Value> = read["shapes"].as_array().unwrap().iter().map(|shape| shape["id"].clone()).collect();
         assert_eq!(ids, inspected, "slide {}: an agent reads the tool ids as `id`", index + 1);
         assert!(!read.to_string().contains("toolId"), "slide {}: {read}", index + 1);
@@ -156,7 +156,7 @@ fn commands_and_on_take_tool_ids_which_name_their_slide() {
     let error = doc.set_context(&context(json!({ "part": { "slide": 1 }, "on": [a2] }))).unwrap_err();
     assert!(error.contains("slide 2") && error.contains("slide 1"), "{error}");
     // Slides by their tool ids.
-    let third = slide(&mut doc, 2)["toolId"].clone();
+    let third = slide(&mut doc, 2)["id"].clone();
     doc.execute_as("slide.delete", json!({ "ids": [third] }), &agent()).unwrap();
     assert_eq!(doc.inspect().unwrap()["slides"].as_array().unwrap().len(), 2);
 }
@@ -168,7 +168,7 @@ fn tool_ids_survive_reopening_and_reordering_and_deleting_slides() {
     let ids = |slides: &[Value]| -> Vec<(Value, Vec<Value>)> {
         slides
             .iter()
-            .map(|slide| (slide["toolId"].clone(), slide["shapes"].as_array().unwrap().iter().map(|shape| shape["toolId"].clone()).collect()))
+            .map(|slide| (slide["id"].clone(), slide["shapes"].as_array().unwrap().iter().map(|shape| shape["toolId"].clone()).collect()))
             .collect()
     };
     // Saved and opened again.
@@ -180,17 +180,19 @@ fn tool_ids_survive_reopening_and_reordering_and_deleting_slides() {
         assert_eq!((slides[index].clone(), model), ids(&before)[index].clone(), "the object model after reopening");
     }
     // The last slide moved first, then a slide inserted before it: every id stays.
-    reopened.execute_as("slide.move", json!({ "from": 2, "to": 0 }), &agent()).unwrap();
+    let last = slide(&mut reopened, 2)["id"].clone();
+    reopened.execute_as("slide.move", json!({ "ids": [last], "to": 1 }), &agent()).unwrap();
     reopened.execute("slide.go", json!({ "index": 0 })).unwrap();
     reopened.execute_as("slide.new", json!({ "layout": "blank" }), &agent()).unwrap();
-    reopened.execute_as("slide.move", json!({ "from": 1, "to": 0 }), &agent()).unwrap();
+    let second = slide(&mut reopened, 1)["id"].clone();
+    reopened.execute_as("slide.move", json!({ "ids": [second], "to": 1 }), &agent()).unwrap();
     let moved: Vec<Value> = (0..4).map(|index| slide(&mut reopened, index)).collect();
     let moved_ids = ids(&moved);
     for (id, shapes) in ids(&before) {
         assert!(moved_ids.contains(&(id.clone(), shapes.clone())), "{id} keeps its shapes' ids: {moved_ids:?}");
     }
     // Deleting a slide leaves the others' ids.
-    let gone = before[0]["toolId"].clone();
+    let gone = before[0]["id"].clone();
     reopened.execute_as("slide.delete", json!({ "ids": [gone] }), &agent()).unwrap();
     let after: Vec<Value> = (0..3).map(|index| slide(&mut reopened, index)).collect();
     for kept in &ids(&before)[1..] {
@@ -231,7 +233,63 @@ fn animation_triggers_take_tool_ids_and_numeric_strings() {
     doc.set_context(&serde_json::from_value(json!({ "on": [a["toolId"]] })).unwrap()).unwrap();
     for trigger in [b["toolId"].clone(), json!(b["id"].as_u64().unwrap().to_string())] {
         doc.execute("animation.timing", json!({ "trigger": trigger })).unwrap();
-        let animations = doc.execute("animation.get", json!({ "slide": 1 })).unwrap();
+        let animations = doc.execute("animation.get", json!({ "id": second["id"] })).unwrap();
         assert_eq!(animations[0]["trigger"], b["id"], "trigger {trigger}: {animations}");
     }
+}
+
+/// A slide is named one way, by its id (`slide:<n>`): every command that takes a slide refuses its
+/// place counted from 0 (`index`, a move's `from`, a section's `at`, a render's `slide`), naming the
+/// parameter it takes, and changes nothing; an agent's number for a slide id is refused too. A
+/// section is named by its id (`section:<identity>`).
+#[test]
+fn a_slide_is_named_by_its_id_and_never_by_its_place() {
+    let mut doc = deck();
+    let second = slide(&mut doc, 1)["id"].clone();
+    let number: u64 = second.as_str().unwrap().strip_prefix("slide:").unwrap().parse().unwrap();
+    doc.execute("section.add", json!({ "slide": second, "name": "Later" })).unwrap();
+    let section = doc.execute("file.inspect", json!({})).unwrap()["sections"][1]["id"].clone();
+    assert!(section.as_str().unwrap().starts_with("section:"), "{section}");
+    let removed: &[(&str, Value, &str)] = &[
+        ("slide.notes", json!({ "index": 1, "text": "x" }), "`id`"),
+        ("slide.rename", json!({ "index": 1, "name": "x" }), "`id`"),
+        ("slide.reset", json!({ "index": 1 }), "`id`"),
+        ("slide.hide", json!({ "index": 1 }), "`ids`"),
+        ("slide.layout", json!({ "index": 1, "layout": "blank" }), "`ids`"),
+        ("slide.duplicate", json!({ "index": 1 }), "`ids`"),
+        ("slide.delete", json!({ "index": 1 }), "`ids`"),
+        ("slide.move", json!({ "from": 1, "to": 1 }), "`ids`"),
+        ("slide.background", json!({ "index": 1, "color": {"rgb": "#112233"} }), "`id`"),
+        ("slide.hideBackgroundGraphics", json!({ "index": 1 }), "`id`"),
+        ("transition.set", json!({ "index": 1, "kind": "fade" }), "`ids`"),
+        ("transition.options", json!({ "index": 1, "option": "left" }), "`ids`"),
+        ("transition.timing", json!({ "index": 1, "duration": 500 }), "`ids`"),
+        ("transition.applyAll", json!({ "index": 1 }), "`id`"),
+        ("animation.clear", json!({ "index": 1 }), "`id`"),
+        ("animation.get", json!({ "slide": 1 }), "`id`"),
+        ("section.add", json!({ "at": 1 }), "`slide`"),
+        ("section.rename", json!({ "index": 1, "name": "x" }), "section:<identity>"),
+        ("section.remove", json!({ "index": 1 }), "section:<identity>"),
+        ("section.move", json!({ "index": 1, "to": 1 }), "section:<identity>"),
+        ("file.render", json!({ "slide": 1 }), "`target`"),
+    ];
+    let before = doc.revision();
+    for (command, params, names) in removed {
+        for origin in [Origin::person("person"), agent()] {
+            let refused = doc.execute_as(command, params.clone(), &origin).unwrap_err();
+            assert!(refused.contains(names) && refused.contains("is not a parameter"), "{command} {params}: {refused}");
+        }
+    }
+    // A number where an agent names a slide is refused, saying the id's form.
+    for (command, params) in [("slide.notes", json!({ "id": number, "text": "x" })), ("slide.delete", json!({ "ids": [number] }))] {
+        let refused = doc.execute_as(command, params.clone(), &agent()).unwrap_err();
+        assert!(refused.contains("\"slide:257\""), "{command} {params}: {refused}");
+    }
+    assert_eq!(doc.revision(), before, "nothing changed");
+    // The kept forms.
+    doc.execute_as("slide.notes", json!({ "id": second, "text": "Kept" }), &agent()).unwrap();
+    doc.execute_as("section.rename", json!({ "id": section, "name": "Renamed" }), &agent()).unwrap();
+    let moved = doc.execute_as("slide.move", json!({ "ids": [second], "to": 1 }), &agent()).unwrap();
+    assert_eq!(moved["ids"], json!([second]), "{moved}");
+    assert_eq!(slide(&mut doc, 0)["notes"], "Kept");
 }

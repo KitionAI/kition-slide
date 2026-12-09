@@ -30,7 +30,8 @@ async fn call(kits: &KitManager, tool: &str, input: Value) -> Value {
 /// A workspace holding a `.pptx` with no slides (a presentation whose slides were all deleted, saved).
 fn workspace() -> tempfile::TempDir {
     let mut presentation = kition_slide_engine::Session::with_new();
-    presentation.execute("slide.delete", &json!({"index": 0})).unwrap();
+    let first = kition_slide_engine::cmd::inspect::slide_tool_id(presentation.doc().unwrap().doc.slides[0].id);
+    presentation.execute("slide.delete", &json!({"ids": [first]})).unwrap();
     let workspace = tempfile::tempdir().unwrap();
     std::fs::write(workspace.path().join(NAME), presentation.document_bytes("pptx").unwrap()).unwrap();
     workspace

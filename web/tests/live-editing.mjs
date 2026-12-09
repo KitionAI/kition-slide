@@ -170,7 +170,7 @@ try {
   await page.keyboard.press('ArrowRight')
   await notified('nudging a held shape')
   await clearMessages()
-  await assert.rejects(run('slide.delete', { index: slide }), /Ada/, 'deleting the slide a held shape is on')
+  await assert.rejects(run('slide.delete', { ids: [(await inspect()).slides[slide].id] }), /Ada/, 'deleting the slide a held shape is on')
   assert.deepEqual(await version(), before, 'refusals leave the replica version')
   assert.equal((await state()).undo, undo, 'refusals leave the undo history')
   // The other shapes stay editable.

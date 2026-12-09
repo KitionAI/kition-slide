@@ -613,7 +613,8 @@ mod tests {
         let mut draft = SlideDocument::open_with_replica("Slide.kslide", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
         draft.execute("shape.insert", json!({ "preset": "star5", "frame": {"x": 300, "y": 300, "width": 50, "height": 50} })).unwrap();
         let changes = draft.export_changes(&base).unwrap();
-        doc.execute("slide.rename", json!({ "name": "Meanwhile", "index": 0 })).unwrap();
+        let first = doc.execute("file.inspect", json!({})).unwrap()["slides"][0]["id"].clone();
+        doc.execute("slide.rename", json!({ "name": "Meanwhile", "id": first })).unwrap();
         let before = shape_count(&mut doc);
         let exactly_before = exact(&mut doc);
         let version = doc.version().unwrap();

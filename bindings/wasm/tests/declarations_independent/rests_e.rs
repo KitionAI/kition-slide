@@ -187,11 +187,11 @@ pub const ROWS: &[Rest] = &[
             ("$Layout:Vertical Title and Text/Vertical Text Placeholder 2", "text,frame", "-"),
         ],
     )),
-    // slide.background: normal view: slide `index` or the current slide's background replaced; `all`: the masters' background
+    // slide.background: normal view: slide `id` or the current slide's background replaced; `all`: the masters' background
     //   (props.background) replaced, every layout's cleared, every slide's own cleared; Slide Master view: the master's or layout's.
     //   A picture is deduplicated against the deck's media by bytes (the fixture's red.png is reused).
     r("slide.background", r##"{"color": {"rgb": "#336699"}}"##, "part", &[("$S2", "background", "-")]),
-    r("slide.background", r##"{"color": {"rgb": "#336699"}, "index": 2}"##, "", &[("$S3", "background", "*")]),
+    r("slide.background", r##"{"color": {"rgb": "#336699"}, "id": "$S3"}"##, "", &[("$S3", "background", "-")]),
     r(
         "slide.background",
         r##"{"picture": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4wcAAAAJcAMlDyBJGAAAAAElFTkSuQmCC"}"##,
@@ -247,7 +247,7 @@ pub const ROWS: &[Rest] = &[
     r("slide.hideBackgroundGraphics", r##"{"hidden": true}"##, "part", &[("$S2", "props.showMasterShapes", "-")]),
     r("slide.hideBackgroundGraphics", r##"{}"##, "part", &[("$S2", "props.showMasterShapes", "-")]),
     r("slide.hideBackgroundGraphics", r##"{"hidden": true, "onSlide": 3}"##, "", &[("$S3", "props.showMasterShapes", "*")]),
-    r("slide.hideBackgroundGraphics", r##"{"hidden": true, "index": 2}"##, "", &[("$S3", "props.showMasterShapes", "*")]),
+    r("slide.hideBackgroundGraphics", r##"{"hidden": true, "id": "$S3"}"##, "", &[("$S3", "props.showMasterShapes", "-")]),
     // slide.size: replaces props.slideSize from the old size: every master and layout shape's frame stretched; every slide's
     //   top-level shapes' frames and run sizes scaled by the mode (placeholders without a frame keep inheriting it); the connector is
     //   re-routed from its scaled ends; the changed layout frames refit the shrink-to-fit placeholders.
@@ -642,10 +642,10 @@ pub const ROWS: &[Rest] = &[
             ("$Layout:Section Header/Slide Number Placeholder", "ph", "-"),
         ],
     ),
-    // transition.set: `index`, else the selected slides, else the current slide; edits each one's transition from its current value
+    // transition.set: `ids`, else the selected slides, else the current slide; edits each one's transition from its current value
     //   (kind, option, duration replaced; advance kept).
     r("transition.set", r##"{"kind": "push"}"##, "part,selection", &[("$S2", "transition", "-")]),
-    r("transition.set", r##"{"kind": "push", "index": 2}"##, "", &[("$S3", "transition", "*")]),
+    r("transition.set", r##"{"kind": "push", "ids": ["$S3"]}"##, "", &[("$S3", "transition", "-")]),
     r("transition.set", r##"{"kind": "push", "onSlide": 3}"##, "", &[("$S3", "transition", "*")]),
     rs(
         r#"[["slide.selectSlides", {"indices": [0, 2]}]]"#,
@@ -656,7 +656,7 @@ pub const ROWS: &[Rest] = &[
     ),
     // transition.options: the slides as transition.set; sets the option of an existing transition.
     r("transition.options", r##"{"option": "throughBlack"}"##, "part,selection", &[("$S2", "transition", "-")]),
-    r("transition.options", r##"{"option": "throughBlack", "index": 1}"##, "", &[("$S2", "transition", "*")]),
+    r("transition.options", r##"{"option": "throughBlack", "ids": ["$S2"]}"##, "", &[("$S2", "transition", "-")]),
     rs(
         r#"[["slide.selectSlides", {"indices": [0, 1]}]]"#,
         "transition.options",
@@ -666,7 +666,7 @@ pub const ROWS: &[Rest] = &[
     ),
     // transition.timing: the slides as transition.set; edits duration/advance of the transition (made if none).
     r("transition.timing", r##"{"duration": 1000, "advanceAfter": 2000}"##, "part,selection", &[("$S2", "transition", "-")]),
-    r("transition.timing", r##"{"advanceOnClick": false, "index": 2}"##, "", &[("$S3", "transition", "*")]),
+    r("transition.timing", r##"{"advanceOnClick": false, "ids": ["$S3"]}"##, "", &[("$S3", "transition", "-")]),
     // transition.applyAll: the current slide's transition copied over every slide's.
     // normalized after review: the handler walks the deck's slide list (crates/engine/engine/src/cmd/transition.rs:114); the fields it reads of each slide are held on the slide, and `slides` would hold every slide's content: the list is `~slideOrder`
     pinned(r(
@@ -675,12 +675,12 @@ pub const ROWS: &[Rest] = &[
         "part",
         &[("$S1", "transition", "-"), ("$S2", "transition", "-"), ("$S3", "transition", "-"), ("root", "~slideOrder", "-")],
     )),
-    // transition.applyAll with `index`: that slide's transition, named by place, copied over every slide's.
+    // transition.applyAll with `id`: that slide's transition, named by its id, copied over every slide's.
     r(
         "transition.applyAll",
-        r##"{"index": 0}"##,
+        r##"{"id": "$S1"}"##,
         "",
-        &[("$S1", "transition", "*"), ("$S2", "transition", "-"), ("$S3", "transition", "-"), ("root", "~slideOrder", "-")],
+        &[("$S1", "transition", "-"), ("$S2", "transition", "-"), ("$S3", "transition", "-"), ("root", "~slideOrder", "-")],
     ),
     // animation.set: `ids`/`id` (on the current slide; a tool id makes its slide current), else the selection; each target's animations
     //   are replaced by one (its first keeps its place and start), others appended; customPath reads the slide size.
@@ -733,9 +733,9 @@ pub const ROWS: &[Rest] = &[
     r("animation.options", r##"{"index": 1, "option": "left"}"##, "part", &[("$S2", "animations.1", "-")]),
     r("animation.options", r##"{"textBuild": "byParagraph"}"##, "part,selection", &[("$Rect", "-", "-"), ("$S2", "animations.0", "-")]),
     r("animation.options", r##"{"ids": ["$Oval"], "option": "top"}"##, "", &[("$Oval", "-", "-"), ("$S2", "animations.1", "-")]),
-    // animation.clear: slide `index`, else the current slide: its whole animation list cleared.
+    // animation.clear: slide `id`, else the current slide: its whole animation list cleared.
     r("animation.clear", r##"{}"##, "part", &[("$S2", "animations", "-")]),
-    r("animation.clear", r##"{"index": 2}"##, "", &[("$S3", "animations", "*")]),
+    r("animation.clear", r##"{"id": "$S3"}"##, "", &[("$S3", "animations", "-")]),
     // animation.painterApply: the animations the Animation Painter picked (session state, copied at pick time) replace the targets'
     //   (ids, else the selection); a paragraph effect reads the target's paragraph count.
     rs(
@@ -796,9 +796,14 @@ pub const ROWS: &[Rest] = &[
     r("show.setup", r##"{"kind": "kiosk"}"##, "", &[("root", "show.loopUntilEsc,show.kind", "-")]),
     r("show.setup", r##"{"range": [1, 2]}"##, "", &[("root", "show.range", "-")]),
     r("show.setup", r##"{"range": null}"##, "", &[("root", "show.range", "-")]),
-    // show.customShow: the show named `name` replaced (or deleted) in root customShows; its slides are the ids of the slides at `slides`.
-    r("show.customShow", r##"{"name": "Short", "slides": [0, 1]}"##, "", &[("root", "customShows", "-"), ("$S1", "-", "*"), ("$S2", "-", "*")]),
-    r("show.customShow", r##"{"name": "New", "slides": [2]}"##, "", &[("root", "customShows", "-"), ("$S3", "-", "*")]),
+    // show.customShow: the show named `name` replaced (or deleted) in root customShows; its slides are those `slides` names by id.
+    r(
+        "show.customShow",
+        r##"{"name": "Short", "slides": ["$S1", "$S2"]}"##,
+        "",
+        &[("root", "customShows", "-"), ("$S1", "-", "-"), ("$S2", "-", "-")],
+    ),
+    r("show.customShow", r##"{"name": "New", "slides": ["$S3"]}"##, "", &[("root", "customShows", "-"), ("$S3", "-", "-")]),
     r("show.customShow", r##"{"name": "Short", "delete": true}"##, "", &[("root", "customShows", "-")]),
     // media.posterFrame: `id`, else a selected video, else the only audio/video of the slide; decodes the frame at `ms` (else the
     //   playback position, session state) from the clip's blob, adds it as media (reused when its bytes are an existing media's) and

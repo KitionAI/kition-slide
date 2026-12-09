@@ -25,7 +25,8 @@ fn deck() -> Vec<u8> {
             .unwrap();
         doc.execute("animation.add", json!({"ids": [made["id"]], "effect": "fade"})).unwrap();
     }
-    doc.execute("slide.delete", json!({"index": 0})).unwrap();
+    let first = doc.execute("file.inspect", json!({})).unwrap()["slides"][0]["id"].clone();
+    doc.execute("slide.delete", json!({"ids": [first]})).unwrap();
     doc.save(Some(NAME)).unwrap()
 }
 

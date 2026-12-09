@@ -2,7 +2,8 @@ format: 1
 id: regressions/issue-unused-slide-index
 feature: slide.agent.places
 intent: >-
-  Deleting slides by ids ignores an unused index, so a change on that indexed slide does not falsely refuse the write.
+  Deleting slides names them by ids alone: an index beside them is refused naming ids, nothing is
+  written, and the deletion by ids applies whatever a colleague changed on another slide.
 layer: gate
 source:
   kind: synthetic

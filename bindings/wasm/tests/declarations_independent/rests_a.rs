@@ -304,7 +304,7 @@ pub const ROWS: &[Rest] = &[
     // Defaults.rs:535-554 and slide.rs:95-110 consume membership/order, not descendant text.
     pinned(r(
         "slide.new",
-        r#"{"at": 3}"#,
+        r#"{"at": 4}"#,
         "part",
         &[
             ("$S2", "layout", "-"),
@@ -376,7 +376,7 @@ pub const ROWS: &[Rest] = &[
     // Defaults.rs:535-554 and slide.rs:95-110 consume membership/order, not descendant text.
     pinned(r(
         "slide.new",
-        r#"{"layout": "blank", "at": 0}"#,
+        r#"{"layout": "blank", "at": 1}"#,
         "part",
         &[
             ("$S2", "layout", "-"),
@@ -395,14 +395,14 @@ pub const ROWS: &[Rest] = &[
             ("$Section:Main", "slides", "-"),
         ],
     )),
-    // slide.duplicate: index, else selection.slides, else the current slide; the slide copied whole (shapes, animations, threads remapped), after it, into its section; the copies' placeholders checked against their layout (refit).
+    // slide.duplicate: ids, else selection.slides, else the current slide; the slide copied whole (shapes, animations, threads remapped), after it, into its section; the copies' placeholders checked against their layout (refit).
     // normalized after review: the handler reads the sections' member lists only (section_of, crates/engine/model/src/lib.rs:1145; crates/engine/engine/src/cmd/slide.rs:201-210), never their names
     pinned(r(
         "slide.duplicate",
-        r#"{"index": 1}"#,
+        r#"{"ids": ["$S2"]}"#,
         "",
         &[
-            ("$S2", "*", "*"),
+            ("$S2", "*", "-"),
             ("$Title", "*", "-"),
             ("$Body", "*", "-"),
             ("$Rect", "*", "-"),
@@ -499,32 +499,7 @@ pub const ROWS: &[Rest] = &[
             ("$Section:Main", "slides", "-"),
         ],
     )),
-    // slide.delete: ids, else index, else selection.slides, else the current slide; the slides go whole (shapes, threads) and leave their sections.
-    // normalized after review: the handler reads the sections' member lists only (section_of, crates/engine/model/src/lib.rs:1145; crates/engine/engine/src/cmd/slide.rs:249-251), never their names
-    pinned(r(
-        "slide.delete",
-        r#"{"index": 1}"#,
-        "",
-        &[
-            ("$S2", "*", "*"),
-            ("$Title", "*", "-"),
-            ("$Body", "*", "-"),
-            ("$Rect", "*", "-"),
-            ("$Oval", "*", "-"),
-            ("$Line", "*", "-"),
-            ("$Group", "*", "-"),
-            ("$GA", "*", "-"),
-            ("$GB", "*", "-"),
-            ("$Table", "*", "-"),
-            ("$Chart", "*", "-"),
-            ("$Text", "*", "-"),
-            ("$Pic", "*", "-"),
-            ("$Video", "*", "-"),
-            ("$Thread", "*", "-"),
-            ("$Section:Intro", "slides", "-"),
-            ("$Section:Main", "slides", "-"),
-        ],
-    )),
+    // slide.delete: ids, else selection.slides, else the current slide; the slides go whole (shapes, threads) and leave their sections.
     // normalized after review: the handler reads the sections' member lists only (section_of, crates/engine/model/src/lib.rs:1145; crates/engine/engine/src/cmd/slide.rs:249-251), never their names
     pinned(r(
         "slide.delete",
@@ -604,28 +579,28 @@ pub const ROWS: &[Rest] = &[
     // normalized after review: the handler reads the sections' member lists only (section_of, crates/engine/model/src/lib.rs:1145; crates/engine/engine/src/cmd/slide.rs:249-251), never their names
     pinned(r(
         "slide.delete",
-        r#"{"index": 2}"#,
+        r#"{"ids": ["$S3"]}"#,
         "",
-        &[("$S3", "*", "*"), ("$Star", "*", "-"), ("$Section:Intro", "slides", "-"), ("$Section:Main", "slides", "-")],
+        &[("$S3", "*", "-"), ("$Star", "*", "-"), ("$Section:Intro", "slides", "-"), ("$Section:Main", "slides", "-")],
     )),
-    // slide.move: the slide at `from` (else the current one) moves to `to`; it leaves every section and joins the section of the slide before it (else the first), which is resorted by deck order.
+    // slide.move: the slides `ids` name (else the current one) move to position `to` (from 1); they leave every section and join the section of the slide before them (else the first), which is resorted by deck order.
     // normalized after review: the handler reads the sections' member lists only (section_of, crates/engine/model/src/lib.rs:1145; crates/engine/engine/src/cmd/slide.rs:272-282), never their names
     pinned(r(
         "slide.move",
-        r#"{"from": 1, "to": 0}"#,
+        r#"{"ids": ["$S2"], "to": 1}"#,
         "",
-        &[("$S2", "-", "*"), ("$S1", "-", "*"), ("$Section:Intro", "slides", "-"), ("$Section:Main", "slides", "-")],
+        &[("$S2", "-", "-"), ("$S1", "-", "*"), ("$Section:Intro", "slides", "-"), ("$Section:Main", "slides", "-")],
     )),
     // normalized after review: the handler reads the sections' member lists only (section_of, crates/engine/model/src/lib.rs:1145; crates/engine/engine/src/cmd/slide.rs:272-282), never their names
     pinned(r(
         "slide.move",
-        r#"{"to": 2}"#,
-        "part",
+        r#"{"to": 3}"#,
+        "part,selection",
         &[("$S2", "-", "-"), ("$S3", "-", "*"), ("$Section:Intro", "slides", "-"), ("$Section:Main", "slides", "-")],
     )),
-    // slide.hide: index, else selection.slides, else the current slide; `hidden`, else the toggle of whether all are hidden.
-    r("slide.hide", r#"{"index": 1}"#, "", &[("$S2", "props.hidden", "*")]),
-    r("slide.hide", r#"{"index": 1, "hidden": true}"#, "", &[("$S2", "props.hidden", "*")]),
+    // slide.hide: ids, else selection.slides, else the current slide; `hidden`, else the toggle of whether all are hidden.
+    r("slide.hide", r#"{"ids": ["$S2"]}"#, "", &[("$S2", "props.hidden", "-")]),
+    r("slide.hide", r#"{"ids": ["$S2"], "hidden": true}"#, "", &[("$S2", "props.hidden", "-")]),
     r("slide.hide", r#"{}"#, "selection", &[("$S2", "props.hidden", "-")]),
     rs(
         r#"[["slide.selectSlides", {"indices": [0, 2]}]]"#,
@@ -635,13 +610,13 @@ pub const ROWS: &[Rest] = &[
         &[("$S1", "props.hidden", "-"), ("$S3", "props.hidden", "-")],
     ),
     rs(r#"[["slide.selectSlides", {"indices": []}]]"#, "slide.hide", r#"{}"#, "part", &[("$S2", "props.hidden", "-")]),
-    // slide.layout: the layout by id or kind in the CURRENT slide's master; on index, else selection.slides, else the current slide: placeholders matched by ph (frame cleared), missing ones made, empty leftovers dropped, the shape list rebuilt, layout set; the placeholders refit.
+    // slide.layout: the layout by kind or identity in the CURRENT slide's master; on ids, else selection.slides, else the current slide: placeholders matched by ph (frame cleared), missing ones made, empty leftovers dropped, the shape list rebuilt, layout set; the placeholders refit.
     r(
         "slide.layout",
-        r#"{"layout": "twoContent", "index": 1}"#,
+        r#"{"layout": "twoContent", "ids": ["$S2"]}"#,
         "part",
         &[
-            ("$S2", "layout,shapes", "*"),
+            ("$S2", "layout,shapes", "-"),
             ("$Title", "text,ph,frame", "-"),
             ("$Body", "text,ph,frame", "-"),
             ("$Layout:Title Slide", "props.kind", "-"),
@@ -686,10 +661,10 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "slide.layout",
-        r#"{"layout": "titleOnly", "index": 2}"#,
+        r#"{"layout": "titleOnly", "ids": ["$S3"]}"#,
         "part",
         &[
-            ("$S3", "layout,shapes", "*"),
+            ("$S3", "layout,shapes", "-"),
             ("$S2", "layout", "-"),
             ("$Layout:Title Slide", "props.kind", "-"),
             ("$Layout:Title and Content", "props.kind", "-"),
@@ -706,13 +681,13 @@ pub const ROWS: &[Rest] = &[
             ("root", "defaultTextStyle", "-"),
         ],
     ),
-    // slide.reset: index, else the current slide; its own layout reapplied, background cleared, placeholders' frame/look/body formatting cleared; they refit.
+    // slide.reset: id, else the current slide; its own layout reapplied, background cleared, placeholders' frame/look/body formatting cleared; they refit.
     r(
         "slide.reset",
-        r#"{"index": 1}"#,
+        r#"{"id": "$S2"}"#,
         "",
         &[
-            ("$S2", "background,layout,shapes", "*"),
+            ("$S2", "background,layout,shapes", "-"),
             ("$Title", "text,effects,fill,geometry,stroke,ph,frame", "-"),
             ("$Body", "text,effects,fill,geometry,stroke,ph,frame", "-"),
             ("$Layout:Title and Content", "@order(shapes),~shapeCount", "-"),
@@ -747,28 +722,28 @@ pub const ROWS: &[Rest] = &[
             ("root", "defaultTextStyle", "-"),
         ],
     ),
-    // slide.notes: index, else the current slide; the notes replaced.
-    r("slide.notes", r#"{"text": "Hi", "index": 1}"#, "", &[("$S2", "notesBody", "*")]),
+    // slide.notes: id, else the current slide; the notes replaced.
+    r("slide.notes", r#"{"text": "Hi", "id": "$S2"}"#, "", &[("$S2", "notesBody", "-")]),
     r("slide.notes", r#"{"text": "Hi"}"#, "part", &[("$S2", "notesBody", "-")]),
-    // slide.rename: index, else the current slide; its name replaced.
-    r("slide.rename", r#"{"name": "N", "index": 1}"#, "", &[("$S2", "props.name", "*")]),
+    // slide.rename: id, else the current slide; its name replaced.
+    r("slide.rename", r#"{"name": "N", "id": "$S2"}"#, "", &[("$S2", "props.name", "-")]),
     r("slide.rename", r#"{"name": "N"}"#, "part", &[("$S2", "props.name", "-")]),
     // Slide.rs:521-542 splits only the addressed section at its slide anchor.
-    // section.add: the slide at `at` (else the current one) starts a new section split off the one holding it (its members); with no sections, the slides before it go to a Default Section.
-    r("section.add", r#"{"name": "X", "at": 2}"#, "", &[("$S3", "-", "*"), ("$Section:Main", "slides.$S2", "-")]),
+    // section.add: the slide `slide` names (else the current one) starts a new section split off the one holding it (its members); with no sections, the slides before it go to a Default Section.
+    r("section.add", r#"{"name": "X", "slide": "$S3"}"#, "", &[("$S3", "-", "-"), ("$Section:Main", "slides.$S2", "-")]),
     r("section.add", r#"{"name": "X"}"#, "part", &[("$S2", "-", "-"), ("$Section:Main", "slides.$S2", "-")]),
-    rs(r#"[["section.removeAll", {}]]"#, "section.add", r#"{"name": "X", "at": 1}"#, "", &[("$S2", "-", "*"), ("root", "sections", "-")]),
-    // section.rename: the section at `index` (where it is): its name replaced.
-    r("section.rename", r#"{"index": 1, "name": "X"}"#, "", &[("$Section:Main", "name", "*")]),
-    // section.remove: the section at `index`; its slides join the section before (else the next), or with `slides` they are deleted whole.
-    r("section.remove", r#"{"index": 1}"#, "", &[("$Section:Intro", "slides", "-"), ("$Section:Main", "*", "*")]),
-    r("section.remove", r#"{"index": 0}"#, "", &[("$Section:Intro", "*", "*"), ("$Section:Main", "slides", "-")]),
+    rs(r#"[["section.removeAll", {}]]"#, "section.add", r#"{"name": "X", "slide": "$S2"}"#, "", &[("$S2", "-", "-"), ("root", "sections", "-")]),
+    // section.rename: the section `id` names: its name replaced.
+    r("section.rename", r#"{"id": "$Section:Main", "name": "X"}"#, "", &[("$Section:Main", "name", "-")]),
+    // section.remove: the section `id` names; its slides join the section before (else the next), or with `slides` they are deleted whole.
+    r("section.remove", r#"{"id": "$Section:Main"}"#, "", &[("$Section:Intro", "slides", "-"), ("$Section:Main", "*", "-")]),
+    r("section.remove", r#"{"id": "$Section:Intro"}"#, "", &[("$Section:Intro", "*", "-"), ("$Section:Main", "slides", "-")]),
     r(
         "section.remove",
-        r#"{"index": 1, "slides": true}"#,
+        r#"{"id": "$Section:Main", "slides": true}"#,
         "",
         &[
-            ("$Section:Main", "*", "*"),
+            ("$Section:Main", "*", "-"),
             ("$S2", "*", "-"),
             ("$S3", "*", "-"),
             ("$Star", "*", "-"),
@@ -791,8 +766,8 @@ pub const ROWS: &[Rest] = &[
     // section.removeAll: the sections cleared: the section list and every section whole.
     r("section.removeAll", r#"{}"#, "", &[("root", "sections", "-"), ("$Section:Intro", "*", "-"), ("$Section:Main", "*", "-")]),
     // Slide.rs:588-600 moves the addressed section; the sections beside its destination locate it.
-    // section.move: the section at `index` (where it is) moves to `to`; the slides are resorted by section order.
-    r("section.move", r#"{"index": 1, "to": 0}"#, "", &[("$Section:Main", "*", "*"), ("$Section:Intro", "slides.$S1", "*")]),
+    // section.move: the section `id` names moves to position `to` (from 1); the slides are resorted by section order.
+    r("section.move", r#"{"id": "$Section:Main", "to": 1}"#, "", &[("$Section:Main", "*", "-"), ("$Section:Intro", "slides.$S1", "*")]),
     // slide.fromOutline: a slide per top-level line on the first master's Title and Content layout (by kind), title and body placeholders filled; inserted after the current slide; they refit.
     r(
         "slide.fromOutline",

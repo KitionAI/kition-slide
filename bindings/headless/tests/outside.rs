@@ -61,10 +61,17 @@ fn deck() -> Vec<u8> {
 /// A colleague's program: this kit's engine, its own instance, opening the file from disk, running
 /// `steps` (commands and parameters) and saving the file back, with a modification time an hour
 /// earlier so that only the content tells the server the file changed.
+/// A colleague's edits on the file; `"@slide<n>"` in a step stands for the id of the slide at `n`
+/// (from 0) in the colleague's copy.
 fn colleague(file: &Path, steps: &[(&str, Value)]) {
     let mut doc = SlideDocument::open("Deck.pptx", &std::fs::read(file).unwrap()).unwrap();
+    let slides = doc.execute("file.inspect", json!({})).unwrap()["slides"].clone();
     for (command, params) in steps {
-        doc.execute(command, params.clone()).unwrap_or_else(|error| panic!("colleague's {command}: {error}"));
+        let text = (0..slides.as_array().map_or(0, Vec::len))
+            .rev()
+            .fold(params.to_string(), |text, at| text.replace(&format!("\"@slide{at}\""), &slides[at]["id"].to_string()));
+        let params: Value = serde_json::from_str(&text).unwrap();
+        doc.execute(command, params).unwrap_or_else(|error| panic!("colleague's {command}: {error}"));
     }
     let at = std::fs::metadata(file).unwrap().modified().unwrap() - Duration::from_secs(3600);
     std::fs::write(file, doc.save(Some("Deck.pptx")).unwrap()).unwrap();
@@ -303,7 +310,7 @@ async fn c_a_slide_inserted_before_the_target_lets_its_composite_id_apply_and_re
     let (fifth, basis) = f.inspect(5).await;
     let target = tool_id(&fifth, "Body 5");
     let number = json!(number_on_disk(&f.file(), 5, "Body 5"));
-    f.colleague(&[("slide.new", json!({ "layout": "blank", "at": 0 }))]);
+    f.colleague(&[("slide.new", json!({ "layout": "blank", "at": 1 }))]);
     let before = std::fs::read(f.file()).unwrap();
     // By slide number and the shape's per-slide number: refused, as every number for a shape is.
     let refused = f.refused("run", json!({ "basis": basis, "steps": [by_number(5, &number, "Mine")] })).await;
@@ -325,7 +332,7 @@ async fn c_a_slide_moved_before_the_target_refuses_a_slide_number_as_relocated()
     let (second, basis) = f.inspect(2).await;
     let number = json!(number_on_disk(&f.file(), 2, "Title 2"));
     let _ = &second;
-    f.colleague(&[("slide.move", json!({ "from": 8, "to": 1 }))]);
+    f.colleague(&[("slide.move", json!({ "ids": ["@slide8"], "to": 2 }))]);
     let before = std::fs::read(f.file()).unwrap();
     let refused = f.refused("run", json!({ "basis": basis, "steps": [by_number(2, &number, "Mine")] })).await;
     assert_number_refused(&refused);
@@ -482,7 +489,7 @@ async fn i_a_layout_or_media_change_lets_writes_on_untouched_slides_and_the_pict
         let (tenth, _) = f.inspect(10).await;
         let picture = picture(&tenth);
         match change {
-            "layout" => f.colleague(&[("slide.layout", json!({ "layout": "titleOnly", "index": 2 }))]),
+            "layout" => f.colleague(&[("slide.layout", json!({ "layout": "titleOnly", "ids": ["@slide2"] }))]),
             "media" => f.colleague(&[("image.change", json!({ "ids": [picture], "name": "blue.png", "data": BLUE }))]),
             _ => f.colleague(&[("text.set", json!({ "id": tool_id(&ninth, "Body 9"), "text": "Elsewhere" }))]),
         }
@@ -812,14 +819,12 @@ async fn n_a_target_named_by_id_on_a_command_that_declares_ids_is_refused_as_cha
 
 // ---- o. A slide named by its place in the deck ----
 
-/// Slide commands that name their slide by its index (`slide.notes`, `slide.hide`, `slide.rename`,
-/// `slide.layout`…) or by where a move takes it declare those parameters places, and the kit says
-/// what slide a place names now (`context.under`). The colleague inserts a slide before slide 5;
-/// a step on `{index: 4}` (slide 5 at the agent's basis) is refused as `relocated`, naming the slide
-/// now at index 4 (the new one) with the place as the step named it and `under`, and nothing is
-/// written. After an insert after slide 5, or a text edit elsewhere, the same step applies to
-/// slide 5. A step by slide number and shape number (`at.part`) after the insert is refused once,
-/// by the part premise, naming slide 5's slide alone: the place premise does not double it.
+/// Slide commands name their slide by its id (`slide.notes`, `slide.hide`, `slide.rename`,
+/// `slide.layout`…), never by its index: a step on `{index: 4}` is refused before anything runs,
+/// naming `id`, and nothing is written. The colleague inserts a slide before slide 5, after it, or
+/// edits text elsewhere; after each the same step by slide 5's id applies to slide 5. A step by
+/// slide number and shape number (`at.part`) after the insert is refused, as every number for a
+/// shape is.
 #[tokio::test(flavor = "multi_thread")]
 async fn o_a_slide_named_by_its_index_is_refused_as_relocated_after_an_insert_before_it() {
     for change in ["insert before", "insert after", "text elsewhere"] {
@@ -828,32 +833,26 @@ async fn o_a_slide_named_by_its_index_is_refused_as_relocated_after_an_insert_be
         let (ninth, _) = f.inspect(9).await;
         let number = number_on_disk(&f.file(), 5, "Body 5");
         match change {
-            "insert before" => f.colleague(&[("slide.new", json!({ "layout": "blank", "at": 1 }))]),
-            "insert after" => f.colleague(&[("slide.new", json!({ "layout": "blank", "at": 7 }))]),
+            "insert before" => f.colleague(&[("slide.new", json!({ "layout": "blank", "at": 2 }))]),
+            "insert after" => f.colleague(&[("slide.new", json!({ "layout": "blank", "at": 8 }))]),
             _ => f.colleague(&[("text.set", json!({ "id": tool_id(&ninth, "Body 9"), "text": "Elsewhere" }))]),
         }
         let before = std::fs::read(f.file()).unwrap();
-        let step = json!({ "command": "slide.notes", "params": { "index": 4, "text": "Mine" } });
-        let answer = f.call("run", json!({ "basis": basis, "steps": [step] })).await;
+        let by_index = json!({ "command": "slide.notes", "params": { "index": 4, "text": "Mine" } });
+        let refused = f.refused("run", json!({ "basis": basis, "steps": [by_index] })).await;
+        let message = refused["error"]["message"].as_str().unwrap_or_default();
+        assert!(message.contains("`index`") && message.contains("`id`"), "{change}: {refused}");
+        assert_eq!(std::fs::read(f.file()).unwrap(), before, "nothing written");
+        let step = json!({ "command": "slide.notes", "params": { "id": fifth["id"], "text": "Mine" } });
+        let ran = f.ok("run", json!({ "basis": basis, "steps": [step] })).await;
+        // Slide 5's notes (and the deck's notes master, which a deck's first notes bring).
+        let notes = ids(&ran["changes"]["changed"]);
+        assert!(notes.contains(&fifth["id"].as_str().unwrap().to_owned()), "{change}: slide 5's notes: {ran}");
+        assert!(notes.iter().all(|id| id == fifth["id"].as_str().unwrap() || id == "slide-file"), "{change}: {ran}");
         if change == "insert before" {
-            let refused = answer.expect_err("refused");
-            assert_eq!(refused["error"]["code"], "conflict", "{refused}");
-            let conflicts = refused["conflicts"].as_array().unwrap();
-            assert!(conflicts.iter().all(|conflict| conflict["reason"] == "relocated"), "{refused}");
-            let placed = conflicts.iter().find(|conflict| conflict["place"].is_object()).unwrap_or_else(|| panic!("{refused}"));
-            assert_eq!(placed["place"]["index"], 4, "{refused}");
-            assert_ne!(placed["place"]["under"], json!([fifth["id"]]), "the place names another slide now: {refused}");
-            assert_eq!(std::fs::read(f.file()).unwrap(), before, "nothing written");
-            println!("o: {change}: {}", refused["conflicts"]);
             // By slide number and shape number: refused, as every number for a shape is.
             let refused = f.refused("run", json!({ "basis": basis, "steps": [by_number(5, &json!(number), "Mine")] })).await;
             assert_number_refused(&refused);
-        } else {
-            let ran = answer.unwrap_or_else(|error| panic!("{change}: {error}"));
-            // Slide 5's notes (and the deck's notes master, which a deck's first notes bring).
-            let notes = ids(&ran["changes"]["changed"]);
-            assert!(notes.contains(&fifth["id"].as_str().unwrap().to_owned()), "{change}: slide 5's notes: {ran}");
-            assert!(notes.iter().all(|id| id == fifth["id"].as_str().unwrap() || id == "slide-file"), "{change}: {ran}");
         }
         f.shutdown().await;
     }
@@ -877,7 +876,7 @@ async fn integer_single_ids_hold_the_shape_and_the_numbered_slide() {
         let number = number_on_disk(&f.file(), 2, "Body 2");
         match change {
             "target changed" => f.colleague(&[("text.set", json!({ "id": body["id"], "text": "Colleague's" }))]),
-            "slide inserted" => f.colleague(&[("slide.new", json!({ "layout": "blank", "at": 0 }))]),
+            "slide inserted" => f.colleague(&[("slide.new", json!({ "layout": "blank", "at": 1 }))]),
             _ => f.colleague(&[("text.set", json!({ "onSlide": 9, "id": number_on_disk(&f.file(), 2, "Title 2"), "text": "Unrelated" }))]),
         }
         let before = std::fs::read(f.file()).unwrap();
@@ -902,20 +901,27 @@ async fn integer_single_ids_hold_the_shape_and_the_numbered_slide() {
     }
 }
 
-/// slide.delete's ids take precedence over index; an unused index is no premise.
+/// slide.delete names its slides by `ids` alone: a step that gives an `index` beside them is refused
+/// naming `ids`, and nothing is written; the same step without it deletes the slide, whatever a
+/// colleague changed on another slide.
 #[tokio::test(flavor = "multi_thread")]
 async fn slide_ids_take_precedence_over_unused_index() {
     let f = Fixture::new();
     let (second, basis) = f.inspect(2).await;
-    f.colleague(&[("slide.notes", json!({ "index": 4, "text": "Colleague's notes" }))]);
-    let ran = f
-        .ok(
+    f.colleague(&[("slide.notes", json!({ "id": "@slide4", "text": "Colleague's notes" }))]);
+    let before = std::fs::read(f.file()).unwrap();
+    let refused = f
+        .refused(
             "run",
             json!({ "basis": basis, "steps": [{
         "command": "slide.delete", "params": { "ids": [second["id"]], "index": 4 }
     }] }),
         )
         .await;
+    let message = refused["error"]["message"].as_str().unwrap_or_default();
+    assert!(message.contains("`index`") && message.contains("`ids`"), "{refused}");
+    assert_eq!(std::fs::read(f.file()).unwrap(), before, "nothing written");
+    let ran = f.ok("run", json!({ "basis": basis, "steps": [{ "command": "slide.delete", "params": { "ids": [second["id"]] } }] })).await;
     assert!(ids(&ran["changes"]["deleted"]).contains(&second["id"].as_str().unwrap().to_owned()), "{ran}");
     let mut saved = SlideDocument::open("Deck.pptx", &std::fs::read(f.file()).unwrap()).unwrap();
     assert_eq!(saved.execute("slide.inspect", json!({ "index": 3 })).unwrap()["notes"], "Colleague's notes");
@@ -936,7 +942,7 @@ async fn comment_anchor_uses_its_explicit_slide_index() {
         match change {
             "target changed" => f.colleague(&[("text.set", json!({"id":title["id"], "text":"Colleague's"}))]),
             "target deleted" => f.colleague(&[("shape.delete", json!({"ids":[title["id"]]}))]),
-            "slide inserted" => f.colleague(&[("slide.new", json!({"layout":"blank", "at":0}))]),
+            "slide inserted" => f.colleague(&[("slide.new", json!({"layout":"blank", "at":1}))]),
             _ => f.colleague(&[("text.set", json!({"id":number, "onSlide":9, "text":"Other slide"}))]),
         }
         let before = std::fs::read(f.file()).unwrap();
@@ -1025,7 +1031,7 @@ async fn an_animation_index_is_held_beside_its_trigger_id() {
             .await;
         if change != "other" {
             let refused = answer.expect_err("the indexed animation changed");
-            assert_conflict(&refused, second["toolId"].as_str().unwrap(), "changed");
+            assert_conflict(&refused, second["id"].as_str().unwrap(), "changed");
             assert_eq!(std::fs::read(f.file()).unwrap(), before);
         } else {
             answer.unwrap_or_else(|error| panic!("another animation changed: {error}"));
@@ -1060,7 +1066,7 @@ async fn animation_shape_ids_hold_the_animations_stored_on_the_slide() {
     }] }),
         )
         .await;
-    assert_conflict(&refused, second["toolId"].as_str().unwrap(), "changed");
+    assert_conflict(&refused, second["id"].as_str().unwrap(), "changed");
     assert_eq!(std::fs::read(f.file()).unwrap(), before);
     f.shutdown().await;
 }

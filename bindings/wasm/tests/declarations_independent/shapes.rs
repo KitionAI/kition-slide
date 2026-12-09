@@ -443,12 +443,12 @@ pub(super) const ROWS: &[Row] = &[
     row!(
         "link.insert",
         Some("ids"),
-        &["id"],
-        &["slide"],
+        &["id", "slide"],
+        &[],
         &["selection", "part"],
         true,
         &[
-            "url present: URL value wins and slide param is not resolved; otherwise slide is the destination slide's id as text (as file.inspect lists it), found by id; its place in the deck and its title are read for the default display text (title unused when explicit text given)",
+            "url present: URL value wins and slide param is not resolved; otherwise slide is the destination slide's id (`slide:<n>`, as file.inspect lists it: an object, not a place), found by id; its place in the deck and its title are read for the default display text (title unused when explicit text given)",
             "original reading: active text used caret/range and selected body even with explicit ids, so it could write another shape; the fix now gives explicit id/ids priority",
             "without explicit targets, active text inserts display text at an empty caret and formats runs with link, fitting the box; otherwise ids/id else shape selection sets click through edit_shapes, materializing inherited xfrm; no destination geometry is read",
         ]

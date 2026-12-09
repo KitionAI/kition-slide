@@ -36,10 +36,10 @@ async function closeMenu(e) {
  */
 async function start(which) {
   const e = await open({ which, query: 'modes=classic&locale=en-US' })
-  await e.agent([{ command: 'slide.new', params: { layout: 'blank', at: 1 } }])
+  await e.agent([{ command: 'slide.new', params: { layout: 'blank', at: 2 } }])
   await e.goto(1)
   await e.ask('shape.insert', RECT)
-  await e.ask('slide.notes', { text: NOTES, index: 1 })
+  await e.ask('slide.notes', { text: NOTES, id: (await e.inspected()).slides[1].id })
   assert.equal((await e.ask('slide.inspect', { index: 0, select: false }))?.notes ?? '', '', 'the first slide has no notes')
   await e.kit.getByTestId('slides-save').click()
   assert.ok(await e.until(async () => (await e.page.evaluate(() => window.devHost.files.get('Sample.kslide')?.version)) > 1), 'the slides are saved')

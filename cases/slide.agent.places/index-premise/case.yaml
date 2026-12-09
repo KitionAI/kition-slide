@@ -2,13 +2,10 @@ format: 1
 id: slide.agent.places/index-premise
 feature: slide.agent.places
 intent: >-
-  A slide command that names its slide by its place in the deck (index, a move's from and to, a new
-  slide's at) and no slide id has as premise the slide that was there at basis (context.under):
-  after a colleague inserts a slide before it, a step on that index is refused as relocated,
-  naming the slide now there with the place as the step named it and under, and nothing is
-  written; after an insert after it, or a text edit on another slide, the step applies to the same
-  slide. A step by slide number and shape number (at.part) is refused once, by the part premise,
-  not twice.
+  A slide command names its slide by its id, never by its place in the deck: a step on `index` is
+  refused before anything runs, naming `id`, and nothing is written. After a colleague inserts a
+  slide before it, after it, or edits text on another slide, the same step by the slide's id
+  applies to that slide. A step by slide number and shape number (at.part) is refused.
 layer: gate
 source:
   kind: synthetic

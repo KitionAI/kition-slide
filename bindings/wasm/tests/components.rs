@@ -36,8 +36,11 @@ fn editable_component_pages() {
             }
             _ => (),
         }
-        let (cmd, key) = if i == 0 { ("slide.layout", "index") } else { ("slide.new", "at") };
-        doc.execute(cmd, json!({"layout":"blank",key:i,"page":page})).unwrap();
+        if i == 0 {
+            doc.execute("slide.layout", json!({"layout":"blank","page":page})).unwrap();
+        } else {
+            doc.execute("slide.new", json!({"layout":"blank","at":i + 1,"page":page})).unwrap();
+        }
         doc = SlideDocument::open("Review.pptx", &doc.save(None).unwrap()).unwrap();
         let png = doc.execute("file.export", json!({"format":"png","pages":(i + 1).to_string(),"scale":1})).unwrap();
         let bytes = kition_slide_engine::cmd::base64_decode(png["data"].as_str().unwrap()).unwrap();
@@ -73,7 +76,7 @@ fn editable_component_pages_in_linen_keep_their_font_and_layout_identity() {
     doc.execute("theme.set", json!({"name":"Linen"})).unwrap();
     for (i, count) in [2, 3, 4].into_iter().enumerate() {
         let items = vec![json!({"title":"Tide gauge","text":"Read the level at noon."}); count];
-        doc.execute("slide.new", json!({"at":i+1,"layout":"blank","page":{"component":"cards","title":"Field log","items":items}})).unwrap();
+        doc.execute("slide.new", json!({"at":i+2,"layout":"blank","page":{"component":"cards","title":"Field log","items":items}})).unwrap();
     }
     let reopened = SlideDocument::open("Estuary.pptx", &doc.save(None).unwrap()).unwrap();
     let found = reopened.check();

@@ -132,9 +132,10 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
     run(s, "shape.effects", json!({"id": last_id(&moon), "glow": {"color": {"theme": "accent6"}, "size": 10}}))?;
     run(s, "transition.set", json!({"kind": "fade"}))?;
 
-    run(s, "section.add", json!({"name": "Introduction", "at": 0}))?;
-    run(s, "section.add", json!({"name": "Science", "at": 2}))?;
-    run(s, "section.add", json!({"name": "In the Field", "at": 5}))?;
+    for (name, at) in [("Introduction", 0), ("Science", 2), ("In the Field", 5)] {
+        let slide = s.doc()?.doc.slides.get(at).map(|slide| crate::cmd::inspect::slide_tool_id(slide.id));
+        run(s, "section.add", json!({"name": name, "slide": slide}))?;
+    }
     run(s, "slide.go", json!({"index": 0}))?;
     run(s, "edit.deselectAll", json!({}))?;
     run(s, "edit.deselectAll", json!({}))?;

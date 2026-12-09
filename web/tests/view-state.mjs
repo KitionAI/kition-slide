@@ -83,8 +83,8 @@ try {
   step('the view is not written into the file', (await version()) === savedVersion)
 
   // The file without that slide (as another program saved it): the slide the file opens on shows.
-  await run('slide.delete', { index: 1 })
-  await run('slide.delete', { index: 1 })
+  const slideIds = (await page.evaluate(async () => (await window.devHost.connection().ai.inspect()).details.slides)).map((slide) => slide.id)
+  await run('slide.delete', { ids: [slideIds[1], slideIds[2]] })
   step('the slides are saved without it', await save())
   await page.evaluate(() => window.devHost.reload())
   step('the slides open a third time', await opened())

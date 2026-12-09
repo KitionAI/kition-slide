@@ -34,7 +34,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             print
         ),
-        cmd!(query "file.render", "Render Slide", [], None, "{target?: {slide?, slideId?}, slide?: index, scale?, maxSize?, edit?: bool, click?: n (as the slide show shows it after n clicks)} → {png: base64, pixelWidth, pixelHeight, slide, slideId, scale, clicks}", has_doc, render),
+        cmd!(query "file.render", "Render Slide", [], None, "{target?: {slide?, slideId?}, scale?, maxSize?, edit?: bool, click?: n (as the slide show shows it after n clicks)} → {png: base64, pixelWidth, pixelHeight, slide, slideId, scale, clicks}", has_doc, render),
         cmd!(noundo "file.close", "Close", ["File"], Some("Cmd+W"), "{}", has_doc, close),
         cmd!(
             "file.properties",
@@ -430,8 +430,8 @@ fn render_index(doc: &SlideFile, p: &Value) -> Result<usize> {
         }
         Some(other) => return Err(bad(C, format!("`target` is {other}: an object, `{{slide: n}}` (from 1) or `{{slideId: id}}`"))),
     };
-    if target.is_some() && p.get("slide").is_some_and(|v| !v.is_null()) {
-        return Err(bad(C, "the slide is named twice: give `target` or `slide`, not both"));
+    if p.get("slide").is_some_and(|v| !v.is_null()) {
+        return Err(bad(C, "`slide` is not a parameter: name the slide in `target`, `{slide: n}` (from 1) or `{slideId}`"));
     }
     let numbered = |n: Option<u64>, shown: &Value| {
         n.and_then(|n| usize::try_from(n).ok()).filter(|n| (1..=count).contains(n)).map(|n| n - 1).ok_or_else(|| {
@@ -445,14 +445,7 @@ fn render_index(doc: &SlideFile, p: &Value) -> Result<usize> {
             .and_then(|id| u32::try_from(id).ok())
             .and_then(|id| doc.slide_index(kition_slide_model::SlideId(id)))
             .ok_or_else(|| bad(C, format!("no slide has id {value}: slide ids are the `id`s slide_inspect lists for the slides"))),
-        None => match p.get("slide").filter(|v| !v.is_null()) {
-            None => Ok(0),
-            Some(v) => v
-                .as_u64()
-                .and_then(|i| usize::try_from(i).ok())
-                .filter(|i| *i < count)
-                .ok_or_else(|| bad(C, format!("`slide` is {v}: an index from 0 to {}", count - 1))),
-        },
+        None => Ok(0),
     }
 }
 

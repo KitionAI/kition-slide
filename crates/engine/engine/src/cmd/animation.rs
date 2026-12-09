@@ -48,7 +48,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_slide,
             options
         ),
-        cmd!("animation.clear", "Remove All Animations", [], None, "{index?: slide}", has_slide, clear),
+        cmd!("animation.clear", "Remove All Animations", [], None, "{id?: slide id}", has_slide, clear),
         cmd!(
             noundo "animation.painter",
             "Animation Painter",
@@ -60,7 +60,7 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         cmd!("animation.painterApply", "Apply Animation", [], Some("Alt+Shift+V"), "{ids?}", has_selection, painter_apply),
         cmd!(query "animation.list", "Animation Gallery", [], None, "{} → [{id, label, class, options, spokes? (wheel, wheelOut)}]", always, list),
-        cmd!(query "animation.get", "Animations on Slide", [], None, "{slide?} → [animation]", has_slide, get),
+        cmd!(query "animation.get", "Animations on Slide", [], None, "{id?: slide id} → [animation]", has_slide, get),
     ]
 }
 
@@ -360,7 +360,7 @@ fn options(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn clear(s: &mut Session, p: &Value) -> Result<Value> {
-    let i = usize_param(p, "index").unwrap_or(s.doc()?.selection.slide);
+    let i = slide_param(s, p, "animation.clear")?;
     s.edit(|doc, _| {
         if let Some(sl) = doc.slides.get_mut(i) {
             Arc::make_mut(sl).animations.clear();
@@ -386,8 +386,8 @@ fn list(_s: &mut Session, _p: &Value) -> Result<Value> {
 }
 
 fn get(s: &mut Session, p: &Value) -> Result<Value> {
+    let i = slide_param(s, p, "animation.get")?;
     let st = s.doc()?;
-    let i = usize_param(p, "slide").unwrap_or(st.selection.slide);
     let sl = st.doc.slides.get(i).ok_or_else(|| bad("animation.get", "no such slide"))?;
     Ok(serde_json::to_value(&sl.animations).unwrap_or_default())
 }

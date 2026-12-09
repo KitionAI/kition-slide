@@ -39,7 +39,7 @@ async function prepare(e, at = 0) {
   if (await showing(e)) await press(e, 'Escape', 600)
   if (!prepared) {
     const have = (await e.state()).slides
-    await e.agent(Array.from({ length: 6 - have }, (_, k) => ({ command: 'slide.new', params: { at: have + k, layout: 'titleOnly', title: `Slide ${have + k + 1}` } })))
+    await e.agent(Array.from({ length: 6 - have }, (_, k) => ({ command: 'slide.new', params: { at: have + k + 1, layout: 'titleOnly', title: `Slide ${have + k + 1}` } })))
     await e.until(async () => (await e.kit.locator('.slides-slide').count()) === 6)
     prepared = true
   }

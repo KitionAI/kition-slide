@@ -118,7 +118,7 @@ export function SlidesPanel() {
   {
     let at = 0
     facts.sections.forEach((section, index) => {
-      const size = typeof section.slides === 'number' ? section.slides : 0
+      const size = Array.isArray(section.slides) ? section.slides.length : 0
       if (size > 0 || index === 0) starts.set(at, index)
       for (let k = 0; k < size; k += 1) sectionOf[at + k] = index
       at += size
@@ -130,7 +130,9 @@ export function SlidesPanel() {
     if (readOnly) return
     const ids = thumbs.ids.length === count ? thumbs.ids : null
     if (ids) thumbs.reorder(orderAfter(count, dragged, gap).map((at) => ids[at] ?? -1))
-    const moved = dragged.length === 1 ? act('slide.move', { from: dragged[0], to: gap }) : ids ? act('slide.move', { ids: dragged.map((at) => ids[at]), to: gap }) : Promise.resolve(null)
+    // The slides by their ids; `to` is the place (from 1) the first of them takes.
+    const idOf = (at: number) => (ids ? `slide:${ids[at]}` : facts.slides[at]?.id)
+    const moved = act('slide.move', { ids: dragged.map(idOf), to: gap + 1 })
     void moved.finally(() => thumbs.refresh())
   })
 
@@ -185,7 +187,7 @@ export function SlidesPanel() {
       if (!readOnly) void act('slide.delete')
     } else if (!command && !event.shiftKey && key === 'Enter') {
       if (sorter) open(current)
-      else if (!readOnly) void act('slide.new', { at: current + 1 })
+      else if (!readOnly) void act('slide.new', { at: current + 2 })
     } else return
     event.preventDefault()
     event.stopPropagation()
@@ -199,7 +201,8 @@ export function SlidesPanel() {
     setNaming(null)
     list.current?.focus({ preventScroll: true })
     const was = facts.sections[section]?.name
-    if (name.trim() && name !== was) void act('section.rename', { index: section, name: name.trim() })
+    const id = facts.sections[section]?.id
+    if (id && name.trim() && name !== was) void act('section.rename', { id, name: name.trim() })
   }
 
   // A new section named by the person: its name field opens once the section is there.
@@ -237,13 +240,14 @@ export function SlidesPanel() {
             run: (id, params) => void slides.run(id, params),
             readOnly,
             index: menu.index,
+            id: facts.slides[menu.index]?.id,
             several: several(menu.index),
             hidden: (several(menu.index) ? selected : [menu.index]).every((at) => facts.slides[at]?.hidden === true),
             section: facts.sections.length ? (sectionOf[menu.index] ?? null) : null,
             layouts: facts.layouts,
             addSection: () => {
               setAddedAt(menu.index)
-              void act('section.add', { at: menu.index, name: t('sp.newSection') })
+              void act('section.add', { slide: facts.slides[menu.index]?.id, name: t('sp.newSection') })
             },
             renameSection: (section) => {
               const at = [...starts].find(([, index]) => index === section)?.[0] ?? menu.index

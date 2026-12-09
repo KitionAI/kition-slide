@@ -72,6 +72,7 @@ slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
 | a colour refused | `{"rgb": "#1F6F54"}` or `{"theme": "accent1"}` |
 | `has no member X` | use a listed member |
 | `holds the number …`, `expected a string` | name the shape by its `id` from an answer |
+| `` `index` is not a parameter `` | name the slide by its `id`, `"slide:<n>"` |
 | `no command X; did you mean Y?` | use Y |
 | `slide.text-overflow` | larger `frame`, shorter text, or `text.autofit {"kind": "shrink"}` |
 | `slide.off-slide`, `slide.text-off-slide` | `drawing.transform` its `frame` inside 960 × 540 pt |
@@ -104,13 +105,16 @@ slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
   something (`drawing.insert`, `slide.background`) act there.
 - A step is `{command, params?, as?, at?}`. `as` names the step's answer; a later step of the run
   writes `"$name"` where it needs that answer's id.
-- **Two counting bases.** Slides named in a call count from **1** (`target.slide`, `at.part.slide`,
-  diagnostics' `target.slide`). Command parameters that are positions count from **0** (their schema
-  says so): `index`, `at` of `slide.new`, `from`/`to` of `slide.move`, a comment anchor's `page`
-  (a string). The one exception, [`show.setup`](/kits/slide/commands/show.setup/)'s `from` and
-  `to`, counts from 1.
-- To delete several slides, pass their ids at once, [`slide.delete`](/kits/slide/commands/slide.delete/)
-  `{ids: ["slide:262", "slide:270"]}`: indexes shift after each deletion.
+- **A slide is named by its id.** Every command that takes a slide takes its id, `"slide:<n>"` as
+  `slide_inspect` lists it: `id` (or `ids` where it acts on several), and left out, the slide the
+  run's `target` names. A section is named by `"section:<identity>"`; a layout by its type
+  (`"blank"`, `"titleAndContent"`, …) or, for a custom layout, `"layout:<identity>"`: what a slide's
+  `layout` reads. A position appears only where something goes (`at` of `slide.new`, `to` of
+  `slide.move` and `section.move`) and counts from **1**, as `target.slide` does; a comment
+  anchor's `page` is the one place counted from 0 (a string).
+- [`slide.delete`](/kits/slide/commands/slide.delete/) `{ids: ["slide:262", "slide:270"]}` deletes
+  several slides at once; [`slide.move`](/kits/slide/commands/slide.move/) `{ids, to}` moves them
+  together, the first to position `to`.
 - **Text, tables and charts are parts of their shape**: in the object model a shape's text body,
   table and chart, and their paragraphs, rows and columns, keep object ids that last only while the
   server has the file open. Receipts name a change inside a shape by the shape's id. Sections
@@ -167,12 +171,11 @@ slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
   object ids only when the completed schema marks them; a scanner checks every command.
   A parameter the command does not take is refused as `invalid-params`, naming it. A step acting
   on the slide named by `at.part` checks its own fields, including its layout; a named shape
-  holds the fields the operation consumes. A slide command
-  that names its slide by its place (`index`, a move's `from` and `to`, a new slide's `at`) has as
-  premise that the slide there is still the one that was: after others inserted, deleted or moved
-  slides before it, it is refused as `relocated`, the conflict giving `place` (the place as you
-  named it, with `under`, the slide it names now). When `slide.delete` gives `ids`, an unused
-  `index` is not a premise. `comment.add`'s `anchor.page` (counted from 0, as a string) names a slide whose place is a
+  holds the fields the operation consumes. A slide named by
+  its id is that slide wherever it is; where slides go (`slide.new`'s `at`, `slide.move`'s `to`)
+  has as premise the gap it names: after others inserted, deleted or moved slides before it, the
+  step is refused as `relocated`, the conflict giving `place` (the place as you named it, with
+  `under`, what it names now). `comment.add`'s `anchor.page` (counted from 0, as a string) names a slide whose place is a
   premise. Animation timing, options and removal by
   `index` hold that animation; reordering holds the animation list. Another animation's timing
   can change independently, but moving an animation into the addressed index is refused.
@@ -195,7 +198,7 @@ What writes hold depends on the call path:
 
 - File replacement and history commands hold the presentation whole; properties hold only replaced
   properties. Slide creation/copy/deletion holds the shapes, threads, layouts and section
-  membership it consumes; indexed slide operations hold their addressed places. Slide-list
+  membership it consumes; slides named by id are held wherever they are, and where slides go holds that gap. Slide-list
   traversal uses `~slideOrder`, independently of slide names/content.
 - Text/format writes hold the relevant body paragraphs/properties, table cells or chart member.
   Toggles and fit/refit paths add inherited defaults, placeholder search inputs, theme fonts,

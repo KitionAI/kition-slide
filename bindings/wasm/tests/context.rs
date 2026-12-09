@@ -113,7 +113,8 @@ fn setting_the_context_is_no_edit_and_restoring_puts_the_editor_back() {
         "setting the context is no edit"
     );
     assert_eq!(deck_only(&doc), deck);
-    let slide_id = slide(&mut doc, 0)["id"].clone();
+    // The run's part by id is the number of the slide's id (`slide:<n>`).
+    let slide_id: u64 = slide(&mut doc, 0)["id"].as_str().unwrap().strip_prefix("slide:").unwrap().parse().unwrap();
     doc.set_context(&context(json!({ "part": { "slideId": slide_id } }))).unwrap();
     assert_eq!(doc.editor_state()["selection"]["slide"], 0);
     assert_eq!(doc.editor_state()["selection"]["shapes"], json!([]), "a part alone selects nothing there");
@@ -241,7 +242,8 @@ fn the_render_is_a_function_of_the_deck_and_the_view_the_call_gives() {
     assert_eq!(render(&mut doc, json!({ "target": { "slide": 3 }, "scale": 0.5 }))["png"], first["png"], "the current slide changes nothing");
     let by_id = render(&mut doc, json!({ "target": { "slideId": first["slideId"] }, "scale": 0.5 }));
     assert_eq!(by_id["png"], first["png"]);
-    assert_eq!(render(&mut doc, json!({ "slide": 2, "scale": 0.5 }))["png"], first["png"], "`slide` is an index from 0");
+    let refused = doc.execute_as("file.render", json!({ "slide": 2, "scale": 0.5 }), &agent).unwrap_err();
+    assert!(refused.contains("`slide`") && refused.contains("`target`"), "a slide's place from 0 is not taken: {refused}");
     // Without a slide, the first: never the current one.
     let default = render(&mut doc, json!({ "scale": 0.5 }));
     assert_eq!(default["slide"], 1);
@@ -253,7 +255,7 @@ fn the_render_is_a_function_of_the_deck_and_the_view_the_call_gives() {
         (json!({ "target": { "slide": 4 } }), "counted from 1"),
         (json!({ "target": { "slide": 0 } }), "counted from 1"),
         (json!({ "target": { "slideId": 999_999 } }), "no slide has id"),
-        (json!({ "target": { "slide": 1 }, "slide": 0 }), "named twice"),
+        (json!({ "target": { "slide": 1 }, "slide": 0 }), "`slide` is not a parameter"),
         (json!({ "target": { "slide": 1, "slideId": 1 } }), "twice"),
         (json!({ "scale": 40 }), "at most 16"),
         (json!({ "maxSize": 4 }), "16 to 8192"),
@@ -271,7 +273,7 @@ fn the_render_command_declares_the_view_it_takes() {
     let members: Vec<&String> = schema["target"]["properties"].as_object().unwrap().keys().collect();
     assert_eq!(members, ["slide", "slideId"], "{schema}");
     assert_eq!(schema["target"]["additionalProperties"], false);
-    for key in ["scale", "maxSize", "slide"] {
+    for key in ["scale", "maxSize", "target"] {
         assert!(schema.get(key).is_some(), "{key}: {schema}");
     }
     assert!(render.reads.is_empty(), "it reads no editor state");

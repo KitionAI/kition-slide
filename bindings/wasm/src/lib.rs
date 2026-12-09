@@ -424,7 +424,10 @@ impl SlideDocument {
         static SCHEMAS: std::sync::OnceLock<std::collections::HashMap<String, Value>> = std::sync::OnceLock::new();
         let schemas = SCHEMAS.get_or_init(|| self.commands().into_iter().filter_map(|command| Some((command.id, command.schema?))).collect());
         match schemas.get(command) {
-            Some(schema) => kition_kit::schema::refuse_unknown(command, schema, params),
+            Some(schema) => {
+                agent::refuse_place(command, schema, params)?;
+                kition_kit::schema::refuse_unknown(command, schema, params)
+            }
             None => Ok(()),
         }
     }
@@ -858,7 +861,7 @@ impl SlideDocument {
         }
         let result = run(&mut self.session, &params).map_err(command_failure);
         // Before the editor is put back: the numbers an answer holds are of the slide it acted on.
-        let result = if agent { result.map(|answer| agent::show(&self.session, command, answer)) } else { result };
+        let result = if agent { result.map(|answer| agent::show(&self.session, command, &params, answer)) } else { result };
         if let Some(kept) = kept {
             // Fails only when the command closed the slide file, which leaves nothing to put back.
             let _ = self.session.restore_editor_state(&kept);
@@ -1835,8 +1838,8 @@ impl KitDocument for SlideDocument {
         let implied = self.session.take_tool_ids(&mut local).map_err(command_failure)?;
         let on = comment_slide.or(implied).or_else(|| index(ON_SLIDE).and_then(|n| n.checked_sub(1))).unwrap_or_else(|| self.current_slide());
         for key in ["id", "ids", "from", "to", "trigger"] {
-            let is_slide = command.starts_with("slide.") && matches!(key, "id" | "ids");
-            let is_shape = (!command.starts_with("slide.") && matches!(key, "id" | "ids"))
+            let is_slide = acts::takes_slides(command) && matches!(key, "id" | "ids");
+            let is_shape = (!acts::takes_slides(command) && matches!(key, "id" | "ids"))
                 || (matches!(command, "shape.connect" | "drawing.connect") && matches!(key, "from" | "to"))
                 || (command == "drawing.reconnect" && key == "to")
                 || (command == "animation.timing" && key == "trigger");
@@ -1849,7 +1852,11 @@ impl KitDocument for SlideDocument {
                 if is_shape {
                     continue;
                 }
-                let number = value.as_u64().or_else(|| value.as_str().and_then(|text| text.parse::<u64>().ok()));
+                let number = if is_slide {
+                    cmd::slide_id_of(value).map(|id| u64::from(id.0))
+                } else {
+                    value.as_u64().or_else(|| value.as_str().and_then(|text| text.parse::<u64>().ok()))
+                };
                 let Some(number) = number else { continue };
                 let id = if is_slide {
                     format!("slide:{number}")
@@ -1910,7 +1917,12 @@ impl KitDocument for SlideDocument {
         match command {
             "master.renameLayout" | "master.deleteLayout" | "show.customShow" | "drawing.erase" => {}
             "section.add" => {
-                let at = index("at").unwrap_or_else(|| self.current_slide()).min(count.saturating_sub(1));
+                let at = match params.get("slide").filter(|value| !value.is_null()) {
+                    Some(value) => cmd::slide_id_of(value)
+                        .and_then(|id| deck.slide_index(id))
+                        .ok_or_else(|| params_failure(format!("{command}: `slide` is {value}: it names no slide of this deck")))?,
+                    None => self.current_slide().min(count.saturating_sub(1)),
+                };
                 // A section starts at the boundary before this slide. A source-item window
                 // also held its right neighbour and falsely refused deletion after the boundary.
                 if deck.slides.get(at).is_none() {
@@ -2021,20 +2033,13 @@ impl KitDocument for SlideDocument {
                 }
             }
             // Slides named by id are those slides wherever they are (their premises above); where
-            // they go is the gap before the `to`-th of the slides that stay (after the last).
-            "slide.move" if params.get("ids").and_then(Value::as_array).is_some() => {
-                if let Some(to) = index("to") {
-                    let moving: Vec<u64> = params
-                        .get("ids")
-                        .and_then(Value::as_array)
-                        .map(|ids| {
-                            ids.iter()
-                                .filter_map(|id| {
-                                    id.as_u64().or_else(|| id.as_str().and_then(|text| text.strip_prefix("slide:").unwrap_or(text).parse().ok()))
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default();
+            // they go is the gap before the `to`-th (from 1) of the slides that stay (after the last).
+            "slide.move" => {
+                if let Some(to) = index("to").and_then(|to| to.checked_sub(1)) {
+                    let moving: Vec<u64> = match params.get("ids").and_then(Value::as_array) {
+                        Some(ids) => ids.iter().filter_map(|id| cmd::slide_id_of(id).map(|id| u64::from(id.0))).collect(),
+                        None => deck.slides.get(self.current_slide()).map(|slide| vec![u64::from(slide.id.0)]).unwrap_or_default(),
+                    };
                     let at = deck
                         .slides
                         .iter()
@@ -2045,18 +2050,8 @@ impl KitDocument for SlideDocument {
                     found.within.push(window(at, at));
                 }
             }
-            "slide.move" => {
-                let from = index("from").unwrap_or_else(|| self.current_slide());
-                slide_at(from, &mut found)?;
-                if let Some(to) = index("to") {
-                    // `to` is the index after the slide left `from`: before the slide now at `to`
-                    // (or `to + 1` past `from`).
-                    let at = if to >= from { to.saturating_add(1) } else { to }.min(count);
-                    found.within.push(window(at, at));
-                }
-            }
             "slide.new" => {
-                if let Some(at) = index("at") {
+                if let Some(at) = index("at").and_then(|at| at.checked_sub(1)) {
                     let at = at.min(count);
                     found.within.push(window(at, at));
                 }
@@ -2159,7 +2154,7 @@ impl KitDocument for SlideDocument {
                 let area = self.area(index);
                 // In the single-slide view only the current slide is on the canvas.
                 let area = shown.contains(&index).then(|| json!({ "x": area.x, "y": area.y, "width": area.w, "height": area.h }));
-                json!({ "index": index, "area": area })
+                json!({ "index": index, "id": st.doc.slides.get(index).map(|slide| cmd::inspect::slide_tool_id(slide.id)), "area": area })
             })
             .collect();
         Ok(json!({
@@ -2174,7 +2169,7 @@ impl KitDocument for SlideDocument {
             "masters": st.doc.masters.iter().enumerate().map(|(index, master)| json!({
                 "index": index,
                 "name": master.name,
-                "layouts": master.layouts.iter().enumerate().map(|(index, layout)| json!({ "index": index, "id": layout.id, "name": layout.name, "ref": format!("layout:{}", layout.identity) })).collect::<Vec<_>>()
+                "layouts": master.layouts.iter().enumerate().map(|(index, layout)| json!({ "index": index, "id": cmd::slide::layout_ref(&st.doc, layout.id), "name": layout.name })).collect::<Vec<_>>()
             })).collect::<Vec<_>>(),
             "editingText": st.selection.text.is_some(),
             // Characters are selected in the text being edited (not only a caret): what a copy takes.

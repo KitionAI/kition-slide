@@ -40,7 +40,8 @@ fn layout_ids_survive_part_reorder_rename_deletion_and_new_layouts() {
             .is_err()
     );
     // A history-bearing reread with a changed layout set/order is refused safely.
-    doc.execute("slide.rename", json!({"index": 0, "name": "Own edit"})).unwrap();
+    let first = doc.execute("file.inspect", json!({})).unwrap()["slides"][0]["id"].clone();
+    doc.execute("slide.rename", json!({"id": first, "name": "Own edit"})).unwrap();
     assert!(!doc.reconcile_reread(&reopened).unwrap());
 }
 
@@ -99,8 +100,10 @@ fn native_slide_commands_take_the_persisted_layout_tool_id() {
     let file = kition_slide_engine::cmd::file::open_slide_file("Layouts.pptx", &doc.save(Some("Layouts.pptx")).unwrap()).unwrap();
     let layout = file.masters.iter().flat_map(|master| &master.layouts).find(|layout| layout.name == "Owned layout").unwrap();
     let id = format!("layout:{}", layout.identity);
+    let first = doc.execute("file.inspect", json!({})).unwrap()["slides"][0]["id"].clone();
     doc.execute("slide.new", json!({"layout":id})).unwrap();
-    assert_eq!(doc.execute("slide.inspect", json!({"index":1})).unwrap()["layout"], "Owned layout");
-    doc.execute("slide.layout", json!({"index":0, "layout":id})).unwrap();
-    assert_eq!(doc.execute("slide.inspect", json!({"index":0})).unwrap()["layout"], "Owned layout");
+    // A custom layout is read as the id it is taken by.
+    assert_eq!(doc.execute("slide.inspect", json!({"index":1})).unwrap()["layout"], id.as_str());
+    doc.execute("slide.layout", json!({"ids":[first], "layout":id})).unwrap();
+    assert_eq!(doc.execute("slide.inspect", json!({"index":0})).unwrap()["layout"], id.as_str());
 }

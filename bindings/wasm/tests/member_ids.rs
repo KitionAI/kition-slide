@@ -40,15 +40,18 @@ fn equal_table_members_keep_identity_across_insert_delete_and_reopen() {
 #[test]
 fn empty_sections_keep_distinct_identity_across_rename_move_and_reopen() {
     let mut doc = SlideDocument::create("Ids.pptx", 960, 540).unwrap();
-    doc.execute("section.add", json!({"at": 0, "name": "Same"})).unwrap();
-    doc.execute("section.add", json!({"at": 0, "name": "Same"})).unwrap();
+    let slide = doc.execute("file.inspect", json!({})).unwrap()["slides"][0]["id"].clone();
+    doc.execute("section.add", json!({"slide": slide, "name": "Same"})).unwrap();
+    doc.execute("section.add", json!({"slide": slide, "name": "Same"})).unwrap();
     let before = model(&doc.save(Some("Ids.pptx")).unwrap());
     let sections = before["sections"].as_array().unwrap();
     let first = sections[0]["identity"].as_str().unwrap_or("");
     let second = sections[1]["identity"].as_str().unwrap_or("");
     assert!(!first.is_empty() && first != second, "empty sections need distinct identity: {sections:?}");
-    doc.execute("section.rename", json!({"index": 0, "name": "Renamed"})).unwrap();
-    doc.execute("section.move", json!({"index": 0, "to": 1})).unwrap();
+    let listed = doc.execute("file.inspect", json!({})).unwrap()["sections"][0]["id"].clone();
+    assert_eq!(listed, json!(format!("section:{first}")), "a section is listed by its identity");
+    doc.execute("section.rename", json!({"id": listed, "name": "Renamed"})).unwrap();
+    doc.execute("section.move", json!({"id": listed, "to": 2})).unwrap();
     let after = model(&doc.save(Some("Ids.pptx")).unwrap());
     assert_eq!(after["sections"][1]["identity"], first);
     assert_eq!(after["sections"][0]["identity"], second);

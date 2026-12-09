@@ -94,7 +94,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Link",
             ["Insert", "Links"],
             Some("Cmd+K"),
-            "{url?: url | slide?: id (the slide's id), tooltip?, text?: shown when nothing is selected, ids?}",
+            "{url?: url | slide?: slide id, tooltip?, text?: shown when nothing is selected, ids?}",
             has_slide,
             hyperlink
         ),
@@ -760,7 +760,7 @@ fn hyperlink(s: &mut Session, p: &Value) -> Result<Value> {
         let slides = &s.doc()?.doc.slides;
         let found = link_slide_id(given).and_then(|id| slides.iter().position(|slide| slide.id.0 == id));
         let i = found.ok_or_else(|| {
-            let ids: Vec<String> = slides.iter().map(|slide| slide.id.0.to_string()).collect();
+            let ids: Vec<String> = slides.iter().map(|slide| format!("\"slide:{}\"", slide.id.0)).collect();
             bad("link.insert", format!("`slide` is {given}: a slide's id, one of {}", ids.join(", ")))
         })?;
         let slide = &slides[i];
@@ -780,15 +780,10 @@ fn hyperlink(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-/// The slide id link.insert's `slide` gives: the integer every readout lists, or the decimal
-/// string kition-office-core's shared `Hyperlink` keeps in `click.slide`, so that a link read
-/// from a shape is taken back unchanged. `None` for anything else (it names no slide).
+/// The slide id link.insert's `slide` gives: `"slide:<n>"`, as every read lists it (or the number
+/// the tool interface makes of it). `None` for anything else (it names no slide).
 pub fn link_slide_id(value: &Value) -> Option<u32> {
-    match value {
-        Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()),
-        Value::String(text) if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) => text.parse().ok(),
-        _ => None,
-    }
+    super::slide_id_of(value).map(|id| id.0)
 }
 
 fn action_button(s: &mut Session, p: &Value) -> Result<Value> {

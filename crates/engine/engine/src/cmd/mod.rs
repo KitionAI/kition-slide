@@ -193,6 +193,81 @@ pub(crate) fn word_param<'a>(p: &'a Value, key: &str, cmd: &str, choices: &[&str
 pub(crate) fn usize_param(p: &Value, key: &str) -> Option<usize> {
     p.get(key).and_then(Value::as_u64).and_then(|v| usize::try_from(v).ok())
 }
+/// A slide's id as a command takes it: `"slide:<n>"`, as slide_inspect lists it (or the number the
+/// tool interface makes of that id before the command reads it).
+pub fn slide_id_of(v: &Value) -> Option<kition_slide_model::SlideId> {
+    let n = v.as_u64().or_else(|| v.as_str()?.strip_prefix("slide:")?.parse().ok())?;
+    u32::try_from(n).ok().map(kition_slide_model::SlideId)
+}
+
+/// The refusal of `key`, which names no slide of the deck.
+fn names_no_slide(cmd: &str, key: &str, v: &Value) -> EngineError {
+    bad(cmd, format!("`{key}` is {v}: it names no slide of this deck; a slide is named by its id, \"slide:<n>\", as slide_inspect lists it"))
+}
+
+/// A slide named by its place (`index`, counted from 0) is refused: a command takes the slide's id.
+fn refuse_slide_index(p: &Value, cmd: &str, key: &str) -> Result<()> {
+    match p.get("index") {
+        Some(v) if !v.is_null() => Err(bad(
+            cmd,
+            format!(
+                "`index` is not a parameter: name the slide by its id, `{key}` (\"slide:<n>\", as slide_inspect lists it); left out, the slide the run's `target` names"
+            ),
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The place in the deck (from 0) of the slide that `id` names, else of the current slide.
+pub(crate) fn slide_param(s: &Session, p: &Value, cmd: &str) -> Result<usize> {
+    refuse_slide_index(p, cmd, "id")?;
+    let st = s.doc()?;
+    match p.get("id").filter(|v| !v.is_null()) {
+        Some(v) => slide_id_of(v).and_then(|id| st.doc.slide_index(id)).ok_or_else(|| names_no_slide(cmd, "id", v)),
+        None if st.selection.slide < st.doc.slides.len() => Ok(st.selection.slide),
+        None => Err(bad(cmd, "the deck has no slides")),
+    }
+}
+
+/// The places in the deck (from 0, in deck order) of the slides that `ids` names, else of the
+/// selected slides, else of the current slide. An empty list or an id of no slide is refused.
+pub(crate) fn slides_param(s: &Session, p: &Value, cmd: &str) -> Result<Vec<usize>> {
+    refuse_slide_index(p, cmd, "ids")?;
+    let st = s.doc()?;
+    let mut found = match p.get("ids").filter(|v| !v.is_null()) {
+        Some(Value::Array(list)) if !list.is_empty() => list
+            .iter()
+            .map(|v| slide_id_of(v).and_then(|id| st.doc.slide_index(id)).ok_or_else(|| names_no_slide(cmd, "ids", v)))
+            .collect::<Result<Vec<usize>>>()?,
+        Some(v) => return Err(bad(cmd, format!("`ids` is {v}: a list of slide ids (\"slide:<n>\", as slide_inspect lists them)"))),
+        None => {
+            let selected: Vec<usize> = st.selection.slides.iter().filter_map(|id| st.doc.slide_index(*id)).collect();
+            match selected.is_empty() {
+                true if st.selection.slide < st.doc.slides.len() => vec![st.selection.slide],
+                true => return Err(bad(cmd, "the deck has no slides")),
+                false => selected,
+            }
+        }
+    };
+    found.sort_unstable();
+    found.dedup();
+    Ok(found)
+}
+
+/// A position a command puts something at, counted from 1 (`at`, `to`): `None` when it is left
+/// out; 0, or anything but a whole number, is refused.
+pub(crate) fn position_param(p: &Value, key: &str, cmd: &str) -> Result<Option<usize>> {
+    match p.get(key).filter(|v| !v.is_null()) {
+        None => Ok(None),
+        Some(v) => v
+            .as_u64()
+            .filter(|n| *n >= 1)
+            .and_then(|n| usize::try_from(n - 1).ok())
+            .map(Some)
+            .ok_or_else(|| bad(cmd, format!("`{key}` is {v}: a position, counted from 1"))),
+    }
+}
+
 /// A shape id as the schemas declare it: a number, or a string of one (`13` or `"13"`).
 fn as_id(v: &Value) -> Option<ShapeId> {
     let n = v.as_u64().or_else(|| v.as_str().and_then(|s| s.trim().parse::<u64>().ok()))?;

@@ -14,14 +14,15 @@ export type SlideMenuSources = {
   /** Runs a command with these parameters, or without any (the clipboard's commands). */
   run: (id: string, params?: Record<string, unknown>) => void
   readOnly: boolean
-  /** The slide the menu is for, and whether it is one of several selected (the rows act on all of them). */
+  /** The slide the menu is for (its place from 0 and its id), and whether it is one of several selected (the rows act on all of them). */
   index: number
+  id: string | undefined
   several: boolean
   /** Whether every slide the rows act on is hidden. */
   hidden: boolean
   /** The section the slide is in (its index), or null when the deck has none. */
   section: number | null
-  layouts: Array<{ id: number; name: string }>
+  layouts: Array<{ id: string; name: string }>
   /** A new section starts at the slide: the panel names it next. */
   addSection: () => void
   /** The slide's section gets a new name in the panel. */
@@ -31,7 +32,8 @@ export type SlideMenuSources = {
 export function slideMenuModel(from: SlideMenuSources): MenuModel {
   const { t, enabled, run, readOnly } = from
   /** The rows' parameters: the slide right-clicked, or the selected slides when it is one of several. */
-  const which = from.several ? {} : { index: from.index }
+  const which = from.several || !from.id ? {} : { ids: [from.id] }
+  const only = from.id ? { id: from.id } : {}
   const action = (id: string, key: string, icon: MenuAction['icon'], command: string, params: Record<string, unknown> | undefined, edits = true): MenuAction => ({
     id,
     label: t(key),
@@ -46,7 +48,7 @@ export function slideMenuModel(from: SlideMenuSources): MenuModel {
     action('paste', 'commonPaste', ClipboardPasteIcon, 'edit.paste', undefined),
   ]
   const entries: MenuEntry[] = [
-    item(action('new', 'sp.newSlide', PlusIcon, 'slide.new', { at: from.index + 1 })),
+    item(action('new', 'sp.newSlide', PlusIcon, 'slide.new', { at: from.index + 2 })),
     item(action('duplicate', 'sp.duplicate', CopyIcon, 'slide.duplicate', which)),
     item(action('delete', 'sp.delete', TrashIcon, 'slide.delete', which)),
     { kind: 'item', ...action('hide', 'sp.hide', EyeOffIcon, 'slide.hide', { ...which, hidden: !from.hidden }), checked: from.hidden },
@@ -65,9 +67,9 @@ export function slideMenuModel(from: SlideMenuSources): MenuModel {
       label: t('cm.layout'),
       icon: LayoutTemplateIcon,
       disabled: readOnly || !enabled('slide.layout') || from.layouts.length === 0,
-      entries: from.layouts.map((layout) => ({ kind: 'item', id: `layout-${layout.id}`, label: layout.name, run: () => run('slide.layout', { layout: layout.id, index: from.index }) })),
+      entries: from.layouts.map((layout) => ({ kind: 'item', id: `layout-${layout.id}`, label: layout.name, run: () => run('slide.layout', { layout: layout.id, ...which }) })),
     },
-    item(action('reset', 'cm.reset', RotateCcwIcon, 'slide.reset', { index: from.index })),
+    item(action('reset', 'cm.reset', RotateCcwIcon, 'slide.reset', only)),
   )
   return { bar, entries }
 }

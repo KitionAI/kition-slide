@@ -65,26 +65,9 @@ pub(super) fn derived(doc: &SlideDocument, requested: &[Value], names: &[String]
 /// The places a slide-family command names, which the guard follows (the objects there at `basis`
 /// and the windows of the lists holding them). Their premises are [`super::rests_deck::settle`]'s.
 pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition_kit::Under) -> Result<(), String> {
-    let Some(deck) = doc.pres() else { return Ok(()) };
     match command {
         "slide.new" => new_slide(doc, params, found)?,
         "comment.reply" | "comment.edit" | "comment.delete" | "comment.resolve" | "comment.move" => comment_place(doc, params, found)?,
-        "show.customShow" if params.get("delete") != Some(&json!(true)) => {
-            for at in
-                params.get("slides").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64).filter_map(|n| usize::try_from(n).ok())
-            {
-                if let Some(slide) = deck.slides.get(at) {
-                    found.objects.push(json!(format!("slide:{}", slide.id.0)));
-                    found.within.push(kition_kit::Within {
-                        parent: json!("slide-file"),
-                        field: "slides".into(),
-                        from: at,
-                        to: at.saturating_add(1),
-                        ..Default::default()
-                    });
-                }
-            }
-        }
         "slide.layout" | "slide.reset" => layout_change(doc, command, params, found)?,
         _ => {}
     }
@@ -125,10 +108,15 @@ fn index(params: &Value, key: &str) -> Option<usize> {
 }
 
 fn slide_indexes(doc: &SlideDocument, params: &Value, selected: bool) -> Result<Vec<usize>, String> {
-    if let Some(index) = index(params, "index") {
-        return Ok(vec![index]);
-    }
     let state = doc.state()?;
+    let named: Vec<&Value> = match (params.get("ids"), params.get("id")) {
+        (Some(Value::Array(ids)), _) if !ids.is_empty() => ids.iter().collect(),
+        (_, Some(id)) if !id.is_null() => vec![id],
+        _ => Vec::new(),
+    };
+    if !named.is_empty() {
+        return Ok(named.into_iter().filter_map(cmd::slide_id_of).filter_map(|id| state.doc.slide_index(id)).collect());
+    }
     let selected: Vec<_> = if selected { state.selection.slides.iter().filter_map(|id| state.doc.slide_index(*id)).collect() } else { Vec::new() };
     Ok(if selected.is_empty() { vec![state.selection.slide] } else { selected })
 }
@@ -196,6 +184,7 @@ fn new_slide(doc: &SlideDocument, params: &Value, found: &mut kition_kit::Under)
         layout_window(state, layout, found);
     }
     let at = index(params, "at")
+        .and_then(|at| at.checked_sub(1))
         .unwrap_or_else(|| if deck.slides.is_empty() { 0 } else { state.selection.slide.saturating_add(1) })
         .min(deck.slides.len());
     if params.get("at").is_none_or(Value::is_null) {

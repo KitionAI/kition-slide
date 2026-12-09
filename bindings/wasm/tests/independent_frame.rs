@@ -17,7 +17,7 @@ fn absolute_drawing_frame_survives_numeric_tool_and_scoped_addresses_and_save() 
             let address = match spelling {
                 "numeric" => shape["id"].clone(),
                 "tool" => id.clone(),
-                _ => Value::from(format!("shape:{}/{}", slide["id"], shape["id"])),
+                _ => Value::from(format!("shape:{}/{}", slide["id"].as_str().unwrap().trim_start_matches("slide:"), shape["id"])),
             };
             doc.execute("drawing.transform", json!({"ids": [address], "onSlide": 1, "frame": {"x": 100, "y": 120, "width": 130, "height": 140}}))
                 .unwrap();

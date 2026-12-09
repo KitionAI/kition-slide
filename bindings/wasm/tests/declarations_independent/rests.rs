@@ -167,17 +167,7 @@ pub fn rows() -> Vec<&'static Rest> {
 
 fn with_roles(value: &Value, roles: &[(&str, String)]) -> Value {
     match value {
-        Value::String(text) => roles
-            .iter()
-            .find(|(role, _)| role == text)
-            .map(|(_, id)| json!(id))
-            // `$S3#id`: a slide role's own id, the integer file.inspect lists and link.insert takes.
-            .or_else(|| {
-                let role = text.strip_suffix("#id")?;
-                let (_, id) = roles.iter().find(|(name, _)| *name == role)?;
-                id.strip_prefix("slide:")?.parse::<u64>().ok().map(|id| json!(id))
-            })
-            .unwrap_or_else(|| value.clone()),
+        Value::String(text) => roles.iter().find(|(role, _)| role == text).map(|(_, id)| json!(id)).unwrap_or_else(|| value.clone()),
         Value::Array(items) => Value::Array(items.iter().map(|item| with_roles(item, roles)).collect()),
         Value::Object(fields) => Value::Object(fields.iter().map(|(key, item)| (key.clone(), with_roles(item, roles))).collect()),
         _ => value.clone(),
@@ -376,9 +366,10 @@ fn world(setup: &str, command: &str) -> (SlideDocument, Vec<(String, String)>, B
     let (mut doc, named) = super::fixture::fixture();
     let mut roles: Vec<(String, String)> = named.iter().map(|(role, id)| ((*role).to_owned(), id.clone())).collect();
     let initial = super::fixture::labels(&mut doc);
-    // A layout named in a call's parameters is given by its id as commands take it
-    // (`layout:<identity>`), so those come before its replica object id.
-    let tool_first = initial.iter().filter(|(id, _)| id.starts_with("layout:")).chain(initial.iter().filter(|(id, _)| !id.starts_with("layout:")));
+    // A layout or section named in a call's parameters is given by its id as commands take it
+    // (`layout:<identity>`, `section:<identity>`), so those come before its replica object id.
+    let tool = |id: &str| id.starts_with("layout:") || id.starts_with("section:");
+    let tool_first = initial.iter().filter(|(id, _)| tool(id)).chain(initial.iter().filter(|(id, _)| !tool(id)));
     for (id, label) in tool_first {
         if label.starts_with('$') {
             roles.push((label.clone(), id.clone()));

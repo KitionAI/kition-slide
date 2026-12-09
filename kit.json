@@ -185,6 +185,8 @@
       "slide.last": "the run's `target: {\"slide\": n}`",
       "slide.next": "the run's `target: {\"slide\": n}`",
       "slide.previous": "the run's `target: {\"slide\": n}`",
+    "slide.go": "the run's `target: {\"slide\": n}`",
+    "slide.inspect": "the slide_inspect tool with `target: {\"slide\": n}`",
       "ink.pen": "drawing.ink {strokes}",
       "ink.pencil": "drawing.ink {strokes}",
       "ink.highlighter": "drawing.ink {strokes}",

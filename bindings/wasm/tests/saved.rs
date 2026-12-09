@@ -206,7 +206,10 @@ fn steps(file: &SlideFile) -> Vec<(String, Step)> {
             }
         }
     }
-    add("slide.notes", Step::Command("slide.notes", json!({ "text": "Speak slowly", "index": 0 })));
+    let slide = |at: usize| file.slides.get(at).map(|slide| format!("slide:{}", slide.id.0));
+    if let Some(first) = slide(0) {
+        add("slide.notes", Step::Command("slide.notes", json!({ "text": "Speak slowly", "id": first })));
+    }
     add(
         "textBox.insert",
         Step::Command("textBox.insert", json!({ "frame": {"x": 33.3, "y": 44.4, "width": 155.55, "height": 66.66}, "text": "New box" })),
@@ -242,12 +245,16 @@ fn steps(file: &SlideFile) -> Vec<(String, Step)> {
     if let Some((_, _, id)) = find(file, 1, has_text) {
         add("drawing.delete", Step::Command("drawing.delete", json!({ "ids": [id] })));
     }
-    add("slide.new", Step::Command("slide.new", json!({ "at": 0 })));
-    add("slide.duplicate", Step::Command("slide.duplicate", json!({ "index": 1 })));
-    if file.slides.len() > 2 {
-        add("slide.move", Step::Command("slide.move", json!({ "from": 2, "to": 0 })));
+    add("slide.new", Step::Command("slide.new", json!({ "at": 1 })));
+    if let Some(second) = slide(1) {
+        add("slide.duplicate", Step::Command("slide.duplicate", json!({ "ids": [second] })));
     }
-    add("slide.delete", Step::Command("slide.delete", json!({ "index": 1 })));
+    if let Some(third) = slide(2) {
+        add("slide.move", Step::Command("slide.move", json!({ "ids": [third], "to": 1 })));
+    }
+    if let Some(second) = slide(1) {
+        add("slide.delete", Step::Command("slide.delete", json!({ "ids": [second] })));
+    }
     out
 }
 
@@ -324,7 +331,8 @@ fn mixed() -> Vec<u8> {
     let _ = doc.execute("animation.add", json!({ "ids": [c], "effect": "fade" }));
     let _ = doc.execute("chart.insert", json!({ "kind": "column" }));
     doc.execute("image.insert", json!({ "name": "red.png", "data": RED })).unwrap();
-    doc.execute("slide.notes", json!({ "text": "Notes of slide 3", "index": 2 })).unwrap();
+    let third = doc.execute("file.inspect", json!({})).unwrap()["slides"][2]["id"].clone();
+    doc.execute("slide.notes", json!({ "text": "Notes of slide 3", "id": third })).unwrap();
     doc.save(Some(NAME)).unwrap()
 }
 
@@ -638,7 +646,7 @@ fn media_creations_validation_keeps_the_corpus_missing_images() {
 fn media_creations_and_commands_share_the_current_blob_store() {
     let bytes = SlideDocument::create(NAME, 960, 540).unwrap().save(Some(NAME)).unwrap();
     let mut doc = SlideDocument::open(NAME, &bytes).unwrap();
-    let slide = doc.execute("slide.inspect", json!({"index": 0})).unwrap()["toolId"].clone();
+    let slide = doc.execute("slide.inspect", json!({"index": 0})).unwrap()["id"].clone();
     Exchange::new()
         .batch(
             &mut doc,

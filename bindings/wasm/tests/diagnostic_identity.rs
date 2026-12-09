@@ -20,7 +20,7 @@ fn existing_media_diagnostics_keep_their_identity_after_replica_initialization()
         let mut doc = SlideDocument::open(name, bytes).unwrap();
         let before = errors(&doc);
         assert!(!before.is_empty());
-        let first = doc.execute("slide.inspect", json!({"index": 0})).unwrap()["toolId"].clone();
+        let first = doc.execute("slide.inspect", json!({"index": 0})).unwrap()["id"].clone();
         Exchange::new().batch(&mut doc, &json!({"ops": [{"op": "set", "target": first, "field": "props.name", "value": "Renamed"}]}), false).unwrap();
         assert_eq!(before, errors(&doc), "{name}: rename introduced a diagnostic");
         let again = SlideDocument::open(name, &doc.save(Some(name)).unwrap()).unwrap();

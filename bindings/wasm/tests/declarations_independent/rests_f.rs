@@ -125,7 +125,7 @@ pub const ROWS: &[Rest] = &[
     // title is the text inserted at a bare caret). Editing text with no id: links the selection or the word at the caret, else inserts the text.
     r("link.insert", r#"{"url": "https://example.com", "ids": ["$Oval"]}"#, "", &[("$Oval", "click", "-")]),
     r("link.insert", r#"{"url": "https://example.com"}"#, "selection", &[("$Rect", "click", "-")]),
-    r("link.insert", r#"{"slide": "$S3#id", "ids": ["$Group"]}"#, "", &[("$Group", "click", "-"), ("$S3", "-", "*")]),
+    r("link.insert", r#"{"slide": "$S3", "ids": ["$Group"]}"#, "", &[("$Group", "click", "-"), ("$S3", "-", "*")]),
     // normalized after review: giving the placeholder its inherited frame runs the parent lookup, which reads the target's own placeholder and the master's placeholder kinds up to its Title (crates/engine/model/src/resolve.rs:76-92)
     pinned(r(
         "link.insert",
@@ -150,7 +150,7 @@ pub const ROWS: &[Rest] = &[
     pinned(rs(
         r#"[["text.edit", {"id": "$Rect"}]]"#,
         "link.insert",
-        r#"{"slide": "$S1#id"}"#,
+        r#"{"slide": "$S1"}"#,
         "selection",
         &[("$Rect", "text.paragraphs,text.props", "-"), ("$S1", "shapes", "*"), ("$S1Title", "text.paragraphs,ph", "-")],
     )),

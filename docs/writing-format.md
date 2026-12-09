@@ -68,7 +68,7 @@ Commands by namespace (the part of the id before the first dot):
 ### The document
 
 - A file has **slides**; each slide uses a **layout** of a **master** (`slide_inspect` lists
-  them: "Title Slide", "Title and Content", "Blank", …). A slide holds **shapes**: text boxes,
+  them by type: `title`, `titleAndContent`, `blank`, …). A slide holds **shapes**: text boxes,
   placeholders (title, body, …), preset shapes, pictures, tables, charts, media, groups.
 - Coordinates are **points** on the slide: `x` grows right, `y` grows **down**, `(0, 0)` is the
   slide's top-left. A 16:9 slide is 960 × 540 pt. A shape's `frame` is `{x, y, width, height}`.
@@ -76,29 +76,19 @@ Commands by namespace (the part of the id before the first dot):
 
 ### Addressing: read this first
 
-Most failed calls come from addressing a shape on the wrong slide. The rules:
+Every object is named one way, by the id `slide_inspect` lists for it:
 
-1. **Shape ids are numbers, and only mean something on their own slide.** Read them from
-   `slide_inspect {path, target: {slide: N}}` → `part.shapes[].id`, or from the result of the
-   command that made the shape (`textBox.insert` → `{id}`). The same number on another slide is
-   another shape, or none.
-2. **Commands edit the current slide.** Three ways to make an id hit its slide; use one every
-   time you edit off the first slide:
-   - pass **`onSlide: N`** (counted from 1) in the command's params, as in
-     `text.set {id: 263, text: "…", onSlide: 2}`; every command that takes shape `ids` or `id`
-     accepts it, and it is the safest;
-   - or pass the same `target: {slide: N}` to `slide_run` that you gave `slide_inspect`;
-   - or run `slide.go {index: N-1}` as the first step.
-3. **Two counting bases.** `target.slide`, `onSlide` and diagnostics' `target.slide` count
-   from **1**. Command parameters named `index`, `at`, `from`, `to` count from **0** (the
-   schema says "a position counted from 0"). Slide 2 is `index: 1`.
-4. **Slides have ids too** (`part.id` in `slide_inspect`, `{id}` from `slide.new`). To delete
-   several slides, pass their ids at once, `slide.delete {ids: [262, 270]}`: indexes shift
-   after each deletion, so deleting by index one after another removes the wrong slides.
-5. **Object-model ids** (`slide_query`, `slide_batch`) are strings; the tools also accept the
-   shape numbers. Don't mix them into command params that the schema types as numbers.
-6. `slide_run` steps can't refer to an earlier step's result. Make the shapes in one call, read
-   their ids from `completed[].result`, then use them in the next call.
+1. **A shape's id** is `"shape:<identity>"` (32 hex digits): `slide_inspect {path, target: {slide: N}}`
+   lists it as `part.shapes[].id`, and the command that made the shape answers it. It names the
+   shape's slide too, so it needs no slide beside it, and it lasts across saves and moves.
+2. **A slide's id** is `"slide:<n>"` (`part.id`, and what `slide.new` answers). Every command that
+   takes a slide takes that id (`id`, or `ids` where it acts on several); left out, the command
+   acts on the slide the run's `target: {slide: N}` (counted from 1) names. A section's id is
+   `"section:<identity>"`; a layout is named by its type (`"blank"`, `"titleAndContent"`) or, when
+   it is a custom one, `"layout:<identity>"`, as a slide's `layout` reads.
+3. **Positions count from 1** and appear only where something goes: `at` of `slide.new`, `to` of
+   `slide.move` and `section.move`.
+4. `slide_run` steps name an earlier step's answer with `as`, and write `"$name"` for its id.
 
 ## Text writing format
 

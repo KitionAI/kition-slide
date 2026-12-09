@@ -11,6 +11,11 @@ fn run(doc: &mut SlideDocument, command: &str, params: Value) -> Value {
     doc.execute(command, params.clone()).unwrap_or_else(|error| panic!("{command} {params}: {error}"))
 }
 
+/// The id of the slide at `at` (from 0), as commands take it.
+fn slide_id(doc: &mut SlideDocument, at: usize) -> Value {
+    run(doc, "file.inspect", json!({}))["slides"][at]["id"].clone()
+}
+
 fn shapes(doc: &mut SlideDocument, index: usize) -> Vec<Value> {
     run(doc, "slide.inspect", json!({ "index": index }))["shapes"].as_array().cloned().unwrap_or_default()
 }
@@ -94,8 +99,9 @@ pub fn fixture() -> (SlideDocument, Vec<(&'static str, String)>) {
     let clip = made(&mut doc, a);
     run(&mut doc, "animation.add", json!({ "effect": "fade", "ids": [rect] }));
     run(&mut doc, "animation.add", json!({ "effect": "fly", "ids": [oval] }));
-    run(&mut doc, "transition.set", json!({ "index": 1, "kind": "fade", "duration": 600 }));
-    run(&mut doc, "slide.notes", json!({ "index": 1, "text": "Speak" }));
+    let s2 = slide_id(&mut doc, 1);
+    run(&mut doc, "transition.set", json!({ "ids": [s2], "kind": "fade", "duration": 600 }));
+    run(&mut doc, "slide.notes", json!({ "id": s2, "text": "Speak" }));
     let thread = run(&mut doc, "comment.add", json!({ "anchor": { "page": "1", "ids": [rect] }, "body": "Check", "author": "colleague" }));
     for (role, id) in [
         ("$Rect", &rect),
@@ -114,21 +120,22 @@ pub fn fixture() -> (SlideDocument, Vec<(&'static str, String)>) {
     }
     roles.push(("$Thread", thread["id"].as_str().unwrap_or_else(|| panic!("no thread in {thread}")).to_owned()));
     // Slide 3.
-    run(&mut doc, "slide.new", json!({ "layout": "blank", "at": 2 }));
+    run(&mut doc, "slide.new", json!({ "layout": "blank", "at": 3 }));
     run(&mut doc, "slide.go", json!({ "index": 2 }));
     let a = run(&mut doc, "shape.insert", json!({ "preset": "star5", "frame": {"x": 300, "y": 200, "width": 100, "height": 100} }));
     let star_number = a["id"].as_u64().unwrap();
     let star = shapes(&mut doc, 2).iter().find(|shape| shape["id"] == star_number).unwrap()["toolId"].as_str().unwrap().to_owned();
     roles.push(("$Star", star));
-    run(&mut doc, "section.add", json!({ "name": "Intro", "at": 0 }));
-    run(&mut doc, "section.add", json!({ "name": "Main", "at": 1 }));
-    run(&mut doc, "show.customShow", json!({ "name": "Short", "slides": [0, 2] }));
+    let (s1, s2, s3) = (slide_id(&mut doc, 0), slide_id(&mut doc, 1), slide_id(&mut doc, 2));
+    run(&mut doc, "section.add", json!({ "name": "Intro", "slide": s1 }));
+    run(&mut doc, "section.add", json!({ "name": "Main", "slide": s2 }));
+    run(&mut doc, "show.customShow", json!({ "name": "Short", "slides": [s1, s3] }));
     // Slides and the objects without tool ids, by the replica's ids.
     let state = Exchange::new().replica(&mut doc).unwrap().state_json().unwrap();
     let objects = state["objects"].as_object().unwrap().clone();
     let slides: Vec<Value> = run(&mut doc, "file.inspect", json!({}))["slides"].as_array().cloned().unwrap_or_default();
     for (role, slide) in ["$S1", "$S2", "$S3"].into_iter().zip(&slides) {
-        roles.push((role, slide["toolId"].as_str().map(str::to_owned).unwrap_or_else(|| format!("slide:{}", slide["id"]))));
+        roles.push((role, slide["id"].as_str().unwrap_or_else(|| panic!("a slide's id: {slide}")).to_owned()));
     }
     let find = |ty: &str, test: &dyn Fn(&Value) -> bool| -> Option<String> {
         objects.iter().find(|(_, object)| object["$type"] == ty && test(object)).map(|(id, _)| id.clone())

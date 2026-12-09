@@ -36,15 +36,15 @@ fn moves_keep_the_held_identity_and_the_saved_receipt() {
             let mut exchange = Exchange::new();
             let version = exchange.replica(&mut doc).unwrap().version();
             if command {
-                doc.execute("shape.move", json!({"ids": [id], "toSlide": second["toolId"]})).unwrap();
+                doc.execute("shape.move", json!({"ids": [id], "toSlide": second["id"]})).unwrap();
             } else {
                 let index = first["shapes"].as_array().unwrap().iter().position(|s| s["toolId"] == id).unwrap();
                 exchange
                     .batch(
                         &mut doc,
                         &json!({"ops": [
-                            {"op": "list.remove", "target": first["toolId"], "field": "shapes", "index": index},
-                            {"op": "list.insert", "target": second["toolId"], "field": "shapes", "item": id, "index": 0}
+                            {"op": "list.remove", "target": first["id"], "field": "shapes", "index": index},
+                            {"op": "list.insert", "target": second["id"], "field": "shapes", "item": id, "index": 0}
                         ]}),
                         false,
                     )
@@ -82,7 +82,8 @@ fn duplicate_shapes_and_slides_get_distinct_identities() {
     let mut doc = fixture("Identity.pptx");
     let id = held(&mut doc, 0)["toolId"].clone();
     doc.execute("edit.duplicate", json!({"ids": [id]})).unwrap();
-    doc.execute("slide.duplicate", json!({"index": 0})).unwrap();
+    let first = doc.execute("file.inspect", json!({})).unwrap()["slides"][0]["id"].clone();
+    doc.execute("slide.duplicate", json!({"ids": [first]})).unwrap();
     let mut ids = std::collections::BTreeSet::new();
     for index in 0..3 {
         let part = doc.execute("slide.inspect", json!({"index": index})).unwrap();
@@ -157,14 +158,14 @@ fn group_moves_keep_endpoint_animation_and_comment_targets() {
         let mut exchange = Exchange::new();
         let version = exchange.replica(&mut doc).unwrap().version();
         if command {
-            doc.execute("shape.move", json!({"ids": [id], "toSlide": second["toolId"]})).unwrap();
+            doc.execute("shape.move", json!({"ids": [id], "toSlide": second["id"]})).unwrap();
         } else {
             exchange
                 .batch(
                     &mut doc,
                     &json!({"ops": [
-                        {"op": "list.remove", "target": first["toolId"], "field": "shapes", "index": index},
-                        {"op": "list.insert", "target": second["toolId"], "field": "shapes", "item": id, "index": 0}
+                        {"op": "list.remove", "target": first["id"], "field": "shapes", "index": index},
+                        {"op": "list.insert", "target": second["id"], "field": "shapes", "item": id, "index": 0}
                     ]}),
                     false,
                 )

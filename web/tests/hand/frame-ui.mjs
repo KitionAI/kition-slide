@@ -23,7 +23,7 @@ const whole = (locator) => locator.evaluate((element) => element.scrollWidth <= 
 
 /** A shape on a new blank slide, selected by a click, as a person selects it. */
 async function shapeSelected(e) {
-  await e.agent([{ command: 'slide.new', params: { layout: 'blank', at: 2 } }])
+  await e.agent([{ command: 'slide.new', params: { layout: 'blank', at: 3 } }])
   await e.goto(2)
   await e.ask('shape.insert', { preset: 'rect', frame: { x: 100, y: 100, width: 200, height: 120 }, text: 'Box' })
   await e.click(200, 160)

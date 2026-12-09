@@ -257,7 +257,7 @@ async fn a_receipt_names_the_shapes_and_slides_a_run_changed_by_the_ids_inspect_
     assert_eq!(deleted.iter().map(|object| object["id"].clone()).collect::<Vec<_>>(), [json!(made)], "{ran}");
     assert_eq!(deleted[0]["at"]["parent"], fifth["id"], "{ran}");
     // Slides reordered: `moved` names the slide that moved.
-    let ran = f.ok("run", json!({ "steps": [{ "command": "slide.move", "params": { "from": 4, "to": 0 } }] })).await;
+    let ran = f.ok("run", json!({ "steps": [{ "command": "slide.move", "params": { "ids": [fifth["id"]], "to": 1 } }] })).await;
     assert_eq!(ids(&ran["changes"]["moved"]), [fifth["id"].as_str().unwrap().to_owned()], "{ran}");
     assert_eq!(
         (ran["changes"]["moved"][0]["from"]["index"].clone(), ran["changes"]["moved"][0]["to"]["index"].clone()),

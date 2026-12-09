@@ -31,7 +31,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Format Background",
             ["Design", "Customize"],
             None,
-            "{color?, none?: true, gradient?: {stops: [{pos: 0..1, color}], angle?: deg, path?: circle|rectangle|shape, focus?}, picture?: base64, pattern?: {preset, fg, bg}, style?: 1..12, reset?, all?: bool (Apply to All: the masters and layouts take it, so new slides do too), index?} (one of color, none, gradient, picture, pattern, style or reset; the background slide.inspect reads is written back as it reads)",
+            "{color?, none?: true, gradient?: {stops: [{pos: 0..1, color}], angle?: deg, path?: circle|rectangle|shape, focus?}, picture?: base64, pattern?: {preset, fg, bg}, style?: 1..12, reset?, all?: bool (Apply to All: the masters and layouts take it, so new slides do too), id?: slide id} (one of color, none, gradient, picture, pattern, style or reset; the background slide.inspect reads is written back as it reads)",
             has_slide,
             background
         ),
@@ -40,7 +40,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Hide Background Graphics",
             ["Format Background"],
             None,
-            "{hidden?: bool (else it toggles), index?: slide (from 0; else the current one)}",
+            "{hidden?: bool (else it toggles), id?: slide id (else the current one)}",
             has_slide,
             hide_bg_graphics
         ),
@@ -62,15 +62,15 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             header_footer
         ),
-        cmd!(noundo "view.slideMaster", "Slide Master", ["View", "Master Views"], None, "{layout?: a layout's id, \"name:<name>\" or type|null (null opens the master itself; left out, the current slide's layout), master?: index (from 0; the master opened with layout null)}", has_doc, master_view),
+        cmd!(noundo "view.slideMaster", "Slide Master", ["View", "Master Views"], None, "{layout?: a layout type or \"layout:<identity>\", as slide_inspect reads it|null (null opens the master itself; left out, the current slide's layout), master?: index (from 0; the master opened with layout null)}", has_doc, master_view),
         cmd!(noundo "view.closeMaster", "Close Master View", ["Slide Master", "Close"], None, "{}", has_doc, close_master),
-        cmd!("master.insertLayout", "Insert Layout", ["Slide Master", "Edit Master"], None, "{name?}", has_doc, insert_layout),
+        cmd!("master.insertLayout", "Insert Layout", ["Slide Master", "Edit Master"], None, "{name?} → {id}", has_doc, insert_layout),
         cmd!(
             "master.renameLayout",
             "Rename Layout",
             ["Slide Master", "Edit Master"],
             None,
-            "{name, layout?: a layout's id, \"name:<name>\" or type (else the layout open in Slide Master view, or the current master's first)}",
+            "{name, layout?: a layout type or \"layout:<identity>\", as slide_inspect reads it (else the layout open in Slide Master view, or the current master's first)}",
             has_doc,
             rename_layout
         ),
@@ -79,7 +79,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Delete Layout",
             ["Slide Master", "Edit Master"],
             None,
-            "{layout?: a layout's id, \"name:<name>\" or type (else the layout open in Slide Master view, or the current master's first)}",
+            "{layout?: a layout type or \"layout:<identity>\", as slide_inspect reads it (else the layout open in Slide Master view, or the current master's first)}",
             has_doc,
             delete_layout
         ),
@@ -88,7 +88,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Placeholder",
             ["Slide Master", "Master Layout"],
             None,
-            "{kind?: content|text|picture|chart|table|media (default content), frame?: {x: pt, y: pt, width: pt, height: pt}, layout?: a layout's id, \"name:<name>\" or type (else the layout open in Slide Master view)}",
+            "{kind?: content|text|picture|chart|table|media (default content), frame?: {x: pt, y: pt, width: pt, height: pt}, layout?: a layout type or \"layout:<identity>\", as slide_inspect reads it (else the layout open in Slide Master view)}",
             has_doc,
             insert_placeholder
         ),
@@ -285,7 +285,8 @@ fn background(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad("slide.background", "give `color`, `none`, `gradient`, `pattern`, `picture`, `style` or `reset`"));
     };
     let all = bool_or(p, "all", false);
-    let index = usize_param(p, "index");
+    let index =
+        if p.get("id").is_some_and(|v| !v.is_null()) || p.get("index").is_some() { Some(slide_param(s, p, "slide.background")?) } else { None };
     s.edit(|doc, sel| {
         match sel.target {
             Target::Master { master } => {
@@ -330,11 +331,9 @@ fn background(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn hide_bg_graphics(s: &mut Session, p: &Value) -> Result<Value> {
     const CMD: &str = "slide.hideBackgroundGraphics";
-    let index = usize_param(p, "index");
-    s.edit(|doc, sel| {
-        let count = doc.slides.len();
-        let at = index.unwrap_or(sel.slide);
-        let sl = doc.slides.get_mut(at).ok_or_else(|| bad(CMD, format!("`index` is {at}: the presentation has {count} slides (from 0)")))?;
+    let at = slide_param(s, p, CMD)?;
+    s.edit(|doc, _| {
+        let sl = doc.slides.get_mut(at).ok_or_else(|| bad(CMD, "no slide"))?;
         let sl = Arc::make_mut(sl);
         sl.show_master_shapes = !bool_param(p, "hidden").unwrap_or(sl.show_master_shapes);
         Ok(())
@@ -585,7 +584,7 @@ fn master_view(s: &mut Session, p: &Value) -> Result<Value> {
     })?;
     // What it opened: the layout by its id, as `layout` takes it, or the master.
     Ok(match layout_id {
-        Some(id) => json!({"kind": "layout", "master": mi, "layout": id}),
+        Some(id) => json!({"kind": "layout", "master": mi, "layout": super::slide::layout_ref(&s.doc()?.doc, id)}),
         None => json!({"kind": "master", "master": mi}),
     })
 }
@@ -636,11 +635,11 @@ fn insert_layout(s: &mut Session, p: &Value) -> Result<Value> {
             },
         );
         sel.target = Target::Layout { master: mi, layout: at.min(m.layouts.len().saturating_sub(1)) };
-        Ok(json!({"id": id}))
+        Ok(json!({"id": super::slide::layout_ref(doc, id)}))
     })
 }
 
-/// The layout parameter `layout` names, as (master, layout) places: a layout's id, \"name:<name>\" or type
+/// The layout parameter `layout` names, as (master, layout) places: a layout type or \"layout:<identity>\", as slide_inspect reads it
 /// ([`super::slide::find_layout`]); `None` when it is not given.
 fn layout_param(st: &crate::DocState, p: &Value, cmd: &str) -> Result<Option<(usize, usize)>> {
     let Some(key) = p.get("layout").filter(|v| !v.is_null()) else { return Ok(None) };

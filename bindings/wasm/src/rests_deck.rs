@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use super::*;
 use kition_slide_model::resolve::{self, Ctx};
 use kition_slide_model::text::Autofit;
-use kition_slide_model::{Layout, LayoutType, Master, Shape, ShapeId, ShapeKind, Slide};
+use kition_slide_model::{Layout, LayoutType, Master, Shape, ShapeId, ShapeKind, Slide, SlideId};
 
 /// One object's premise as it is being gathered: fields and positions, `None` for every one.
 struct Hold {
@@ -114,11 +114,19 @@ fn on_slide(params: &Value) -> Option<usize> {
     index(params, ON_SLIDE).and_then(|n| n.checked_sub(1))
 }
 
-/// The slides a slide command acts on: `index`; else (when `selected`) the selected slides; else
-/// the current slide, which `onSlide` sets. Whether they are named by place.
+/// The slides a slide command acts on: those `ids` or `id` name (by id, wherever they are); else
+/// (when `selected`) the selected slides; else the current slide, which `onSlide` sets. Whether
+/// they are named by place.
 fn slides_of(state: &DocState, params: &Value, selected: bool) -> (Vec<usize>, bool) {
-    if let Some(at) = index(params, "index") {
-        return (vec![at], true);
+    let named: Vec<&Value> = match (params.get("ids"), params.get("id")) {
+        (Some(Value::Array(ids)), _) if !ids.is_empty() => ids.iter().collect(),
+        (_, Some(id)) if !id.is_null() => vec![id],
+        _ => Vec::new(),
+    };
+    if !named.is_empty() {
+        let mut at: Vec<usize> = named.into_iter().filter_map(cmd::slide_id_of).filter_map(|id| state.doc.slide_index(id)).collect();
+        at.sort_unstable();
+        return (at, false);
     }
     if let Some(at) = on_slide(params) {
         return (vec![at], true);
@@ -130,6 +138,12 @@ fn slides_of(state: &DocState, params: &Value, selected: bool) -> (Vec<usize>, b
         chosen.push(state.selection.slide);
     }
     (chosen, false)
+}
+
+/// The place of the section `id` names (`section:<identity>`).
+fn section_named(deck: &SlideFile, params: &Value) -> Option<usize> {
+    let identity = params.get("id")?.as_str()?.strip_prefix("section:")?;
+    deck.sections.iter().position(|section| !section.identity.is_empty() && section.identity == identity)
 }
 
 /// The section at `at` by its tool id (`section:<identity>`); `None` without an identity.
@@ -156,17 +170,6 @@ fn section_start(deck: &SlideFile, at: usize, placed: bool, holds: &mut Holds) {
     }
     if placed {
         holds.placed(&id);
-    }
-}
-
-/// The section at `at`, named by its place: every field of it and where it is.
-fn section_at(deck: &SlideFile, at: usize, holds: &mut Holds) {
-    match section_id(deck, at) {
-        Some(id) => {
-            holds.whole(&id);
-            holds.placed(&id);
-        }
-        None => holds.read(ROOT, &["sections"]),
     }
 }
 
@@ -285,20 +288,11 @@ fn made_from(state: &DocState, master: &Master, layout: &Layout, holds: &mut Hol
     master_parents(state, master, layout, holds);
 }
 
-/// What [`cmd::slide::find_layout`] reads of the master's layouts: nothing for a layout's id; for
+/// What [`cmd::slide::find_layout`] reads of the master's layouts: nothing for `layout:<identity>`; for
 /// a layout type, the kinds up to the first layout of it (every kind when none is).
 fn looked_up(state: &DocState, key: &Value, master: usize, found: Option<kition_slide_model::LayoutId>, holds: &mut Holds) {
     let Some(text) = key.as_str() else { return };
     if text.starts_with("layout:") {
-        return;
-    }
-    if text.starts_with("name:") {
-        // A name: every layout's name is read to find the one that has it.
-        for layout in state.doc.masters.iter().flat_map(|m| &m.layouts) {
-            if let Some(object) = layout_object(state, layout) {
-                holds.read(object.as_str(), &["props.name"]);
-            }
-        }
         return;
     }
     if !cmd::slide::LAYOUT_WORDS.contains(&text) {
@@ -508,7 +502,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                 made_from(state, m, layout, &mut holds);
             }
             // The slide before an insertion place: its section is the new slide's.
-            if let Some(at) = index(params, "at").map(|at| at.min(deck.slides.len()))
+            if let Some(at) = index(params, "at").and_then(|at| at.checked_sub(1)).map(|at| at.min(deck.slides.len()))
                 && let Some(before) = at.checked_sub(1).and_then(|at| deck.slides.get(at))
             {
                 holds.placed(&slide_id(before));
@@ -530,7 +524,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             let (at, placed) = slides_of(state, params, true);
             let mut copied = false;
             for slide in at.iter().filter_map(|at| deck.slides.get(*at)) {
-                whole_slide(slide, placed && index(params, "index").is_some(), &mut holds);
+                whole_slide(slide, placed, &mut holds);
                 media_of(state, slide, &mut holds);
                 // The copies' placeholders are fitted against what they inherit.
                 let Some(ctx) = Ctx::for_slide(deck, slide) else { continue };
@@ -556,61 +550,24 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             memberships(deck, &mut holds);
         }
         "slide.delete" => {
-            let named: Vec<usize> = params
-                .get("ids")
-                .and_then(Value::as_array)
-                .map(|ids| {
-                    ids.iter()
-                        .filter_map(|id| {
-                            id.as_u64().or_else(|| id.as_str().and_then(|text| text.strip_prefix("slide:").unwrap_or(text).parse().ok()))
-                        })
-                        .filter_map(|id| deck.slides.iter().position(|slide| u64::from(slide.id.0) == id))
-                        .collect()
-                })
-                .unwrap_or_default();
-            // Slides named by id are those slides wherever they are.
-            let (at, placed) = if params.get("ids").is_some() { (named, false) } else { slides_of(state, params, true) };
+            let (at, placed) = slides_of(state, params, true);
             for slide in at.iter().filter_map(|at| deck.slides.get(*at)) {
                 whole_slide(slide, placed, &mut holds);
             }
             memberships(deck, &mut holds);
         }
-        // Several slides named by id: each is read wherever it is, and the slide that stays at
-        // `to` (the moved ones go before it, into its neighbour's section).
-        "slide.move" if params.get("ids").and_then(Value::as_array).is_some() => {
-            let moving: Vec<u64> = params
-                .get("ids")
-                .and_then(Value::as_array)
-                .map(|ids| {
-                    ids.iter()
-                        .filter_map(|id| {
-                            id.as_u64().or_else(|| id.as_str().and_then(|text| text.strip_prefix("slide:").unwrap_or(text).parse().ok()))
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            for slide in deck.slides.iter().filter(|slide| moving.contains(&u64::from(slide.id.0))) {
-                holds.read(&slide_id(slide), &[]);
-            }
-            if let Some(to) = index(params, "to")
-                && let Some(slide) = deck.slides.iter().filter(|slide| !moving.contains(&u64::from(slide.id.0))).nth(to)
-            {
-                holds.read(&slide_id(slide), &[]);
-                holds.placed(&slide_id(slide));
-            }
-            memberships(deck, &mut holds);
-        }
+        // The slides moved, each read wherever it is, and the slide that stays at `to` (from 1;
+        // the moved ones go before it, into its neighbour's section).
         "slide.move" => {
-            let from = index(params, "from").unwrap_or(state.selection.slide);
-            if let Some(slide) = deck.slides.get(from) {
+            let (at, _) = slides_of(state, params, true);
+            let moving: Vec<SlideId> = at.iter().filter_map(|at| deck.slides.get(*at)).map(|slide| slide.id).collect();
+            for slide in deck.slides.iter().filter(|slide| moving.contains(&slide.id)) {
                 holds.read(&slide_id(slide), &[]);
-                if given(params, "from") {
-                    holds.placed(&slide_id(slide));
-                }
             }
-            // The slide now at `to`: the moved one goes beside it, into its neighbour's section.
-            if let Some(to) = index(params, "to").filter(|to| *to != from)
-                && let Some(slide) = deck.slides.get(to)
+            // The slide that stays at `to`, or after the last of them the last that stays.
+            let staying: Vec<&Slide> = deck.slides.iter().filter(|slide| !moving.contains(&slide.id)).map(|slide| slide.as_ref()).collect();
+            if let Some(to) = index(params, "to").and_then(|to| to.checked_sub(1))
+                && let Some(slide) = staying.get(to).or(staying.last())
             {
                 holds.read(&slide_id(slide), &[]);
                 holds.placed(&slide_id(slide));
@@ -635,10 +592,6 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             }
         }
         "transition.applyAll" => {
-            // `index` names the slide whose transition is copied by place.
-            if let Some(slide) = index(params, "index").and_then(|at| deck.slides.get(at)) {
-                holds.placed(&slide_id(slide));
-            }
             for slide in deck.slides.iter() {
                 holds.read(&slide_id(slide), &["transition"]);
             }
@@ -689,7 +642,8 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             }
         }
         "section.add" => {
-            let at = index(params, "at").unwrap_or(state.selection.slide).min(deck.slides.len().saturating_sub(1));
+            let named = params.get("slide").and_then(cmd::slide_id_of).and_then(|id| deck.slide_index(id));
+            let at = named.unwrap_or(state.selection.slide).min(deck.slides.len().saturating_sub(1));
             if deck.sections.is_empty() {
                 holds.read(ROOT, &["sections"]);
             } else if let Some(slide) = deck.slides.get(at) {
@@ -698,22 +652,19 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             // The boundary and its anchor locate the split; later slides keep their edits.
             if let Some(slide) = deck.slides.get(at) {
                 holds.read(&slide_id(slide), &[]);
-                if given(params, "at") {
-                    holds.placed(&slide_id(slide));
-                }
             }
         }
         "section.rename" => {
-            if let Some(at) = index(params, "index") {
+            if let Some(at) = section_named(deck, params) {
                 section(deck, at, &["name"], &mut holds);
-                if let Some(id) = section_id(deck, at) {
-                    holds.placed(&id);
-                }
             }
         }
         "section.remove" => {
-            let Some(at) = index(params, "index") else { return Ok(()) };
-            section_at(deck, at, &mut holds);
+            let Some(at) = section_named(deck, params) else { return Ok(()) };
+            match section_id(deck, at) {
+                Some(id) => holds.whole(&id),
+                None => holds.read(ROOT, &["sections"]),
+            }
             if params.get("slides") == Some(&json!(true)) {
                 if let Some(section) = deck.sections.get(at) {
                     for slide in deck.slides.iter().filter(|slide| section.slides.contains(&slide.id)) {
@@ -735,13 +686,16 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             }
         }
         "section.move" => {
-            let from = index(params, "index").unwrap_or(0);
-            let to = index(params, "to").unwrap_or(0).min(deck.sections.len().saturating_sub(1));
+            let Some(from) = section_named(deck, params) else { return Ok(()) };
+            let to = index(params, "to").and_then(|to| to.checked_sub(1)).unwrap_or(0).min(deck.sections.len().saturating_sub(1));
             let gap = if to >= from { to.saturating_add(1) } else { to };
             if gap >= deck.sections.len() {
                 holds.read(ROOT, &["sections"]);
             } else {
-                section_at(deck, from, &mut holds);
+                match section_id(deck, from) {
+                    Some(id) => holds.whole(&id),
+                    None => holds.read(ROOT, &["sections"]),
+                }
                 for at in gap.checked_sub(1).into_iter().chain(Some(gap)) {
                     section_start(deck, at, true, &mut holds);
                 }
@@ -922,10 +876,10 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
         "show.customShow" => {
             holds.read(ROOT, &["customShows"]);
             if params.get("delete") != Some(&json!(true)) {
-                for at in params.get("slides").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64) {
-                    if let Some(slide) = usize::try_from(at).ok().and_then(|at| deck.slides.get(at)) {
+                // The slides by id, wherever they are.
+                for id in params.get("slides").and_then(Value::as_array).into_iter().flatten().filter_map(cmd::slide_id_of) {
+                    if let Some(slide) = deck.slides.iter().find(|slide| slide.id == id) {
                         holds.read(&slide_id(slide), &[]);
-                        holds.placed(&slide_id(slide));
                     }
                 }
             }
@@ -981,10 +935,10 @@ fn background(state: &DocState, params: &Value, holds: &mut Holds) {
             holds.read(ROOT, &["~slideOrder"]);
         }
         Target::Slides => {
-            let at = index(params, "index");
-            if let Some(slide) = deck.slides.get(at.unwrap_or(state.selection.slide)) {
+            let (at, placed) = slides_of(state, params, false);
+            for slide in at.iter().filter_map(|at| deck.slides.get(*at)) {
                 holds.read(&slide_id(slide), &["background"]);
-                if at.is_some() {
+                if placed {
                     holds.placed(&slide_id(slide));
                 }
             }

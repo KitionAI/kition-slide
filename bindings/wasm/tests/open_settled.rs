@@ -14,7 +14,7 @@ fn state(doc: &mut SlideDocument) -> Value {
 fn an_unrelated_write_does_not_refit_empty_placeholders() {
     let name = "check-empty-placeholder.kslide";
     let mut doc = SlideDocument::open(name, include_bytes!("../../../conformance/check-empty-placeholder.kslide")).unwrap();
-    let first = doc.execute("slide.inspect", json!({"index": 0})).unwrap()["toolId"].clone();
+    let first = doc.execute("slide.inspect", json!({"index": 0})).unwrap()["id"].clone();
     let before = state(&mut doc);
     Exchange::new().batch(&mut doc, &json!({"ops": [{"op": "set", "target": first, "field": "props.name", "value": "Renamed"}]}), false).unwrap();
     let after = state(&mut doc);
