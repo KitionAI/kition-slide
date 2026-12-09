@@ -263,7 +263,7 @@ fn underline(s: &mut Session, p: &Value) -> Result<Value> {
         None => Underline::Single,
         Some(word) => Underline::parse(word).filter(|u| *u != Underline::None).ok_or_else(|| EngineError::BadParams {
             cmd: "format.underline".into(),
-            msg: format!("`style` is `single` or one of {}", Underline::STYLES.join(", ")),
+            msg: format!("`style` is one of {}", Underline::WORDS.iter().filter(|w| **w != "none").copied().collect::<Vec<_>>().join(", ")),
         })?,
     };
     format_run(s, &move |r| r.underline = Some(if v { style } else { Underline::None }))

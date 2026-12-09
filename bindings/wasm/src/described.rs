@@ -670,15 +670,20 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
             r#"{"type":"integer","description":"the connection site of the object to glue this end to, from 0, in the order its geometry lists them (shape.sites lists each site's point): a rectangle's are 0 top, 1 left, 2 bottom, 3 right. Left out: the nearest pair of sites"}"#
         }
         ("drawing.chart", "categories") => r#"{"type":"array","items":{"type":"string"}}"#,
-        ("drawing.chart", "dataLabels") => r#"{"type":"boolean"}"#,
-        ("drawing.chart", "gridlines") => r#"{"type":"boolean"}"#,
+        ("drawing.chart", "grouping") => {
+            r#"{"type":"string","enum":["clustered","stacked","percentStacked"],"description":"how a column, bar, line or area chart's series stand"}"#
+        }
+        ("drawing.chart", "labels") => {
+            r#"{"type":"object","additionalProperties":false,"properties":{"value":{"type":"boolean"},"position":{"oneOf":[{"type":"string","enum":["bestFit","bottom","center","insideBase","insideEnd","left","outsideEnd","right","top"]},{"type":"null"}]},"numberFormat":{"oneOf":[{"type":"string"},{"type":"null"}]}},"description":"the data labels: whether they show the value, where they sit, their number format"}"#
+        }
+        ("drawing.chart", "axes") => {
+            r#"{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"integer","description":"the axis id drawing.describe gives (1 the category axis, 2 the value axis)"},"min":{"oneOf":[{"type":"number"},{"type":"null"}]},"max":{"oneOf":[{"type":"number"},{"type":"null"}]},"major":{"oneOf":[{"type":"number"},{"type":"null"}]},"numberFormat":{"oneOf":[{"type":"string"},{"type":"null"}]},"hidden":{"type":"boolean"},"title":{"oneOf":[{"type":"string"},{"type":"null"}]},"majorGridlines":{"oneOf":[{"type":"object","maxProperties":0},{"type":"null"}],"description":"{} shows them, null hides them"}},"required":["id"]},"description":"the axes changed, each named by its id"}"#
+        }
         ("drawing.chart", "kind") => r#"{"type":"string","description":"the chart kind: column, bar, line, pie, …"}"#,
         ("drawing.chart", "legend") => {
             r#"{"oneOf":[{"type":"string","enum":["top","bottom","left","right","topRight"]},{"type":"null"}],"description":"legend position, null for none"}"#
         }
         ("drawing.chart", "title") => r#"{"oneOf":[{"type":"string"},{"type":"null"}],"description":"chart title, null for none"}"#,
-        ("drawing.chart", "xTitle") => r#"{"oneOf":[{"type":"string"},{"type":"null"}],"description":"x axis title"}"#,
-        ("drawing.chart", "yTitle") => r#"{"oneOf":[{"type":"string"},{"type":"null"}],"description":"y axis title"}"#,
         ("arrange.reorder", "index") => r#"{"type":"integer","description":"position in the stack, 0 is the back"}"#,
         ("shape.merge", "ids") => {
             r#"{"type":"array","items":{"oneOf":[{"type":"integer"},{"type":"string"}]},"description":"shapes in selection order; the first one's formatting is kept"}"#

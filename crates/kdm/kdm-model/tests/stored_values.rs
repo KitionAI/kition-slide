@@ -117,8 +117,8 @@ fn a_shape_stores_the_shared_types_as_their_pages_write_them() {
     assert_eq!(
         look["fill"],
         json!({ "gradient": { "angle": 90, "stops": [
-            { "pos": 0, "color": { "theme": "accent1", "mods": [["lumMod", 0.75]] } },
-            { "pos": 1, "color": { "rgb": "#FFFFFF", "alpha": 0.5 } }
+            { "position": 0, "color": { "theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}] } },
+            { "position": 1, "color": { "rgb": "#FFFFFF", "alpha": 0.5 } }
         ] } })
     );
     assert_eq!(
@@ -133,16 +133,16 @@ fn a_shape_stores_the_shared_types_as_their_pages_write_them() {
             "innerShadow": { "color": { "rgb": "#000000" }, "blur": 2, "distance": 0, "angle": 0 },
             "glow": { "color": { "theme": "accent1", "alpha": 0.6 }, "size": 5 },
             "softEdge": 2.5,
-            "reflection": { "endPos": 0.5, "distance": 1 }
+            "reflection": { "endPosition": 0.5, "distance": 1 }
         })
     );
     assert_eq!(
         look["style"],
         json!({
-            "lineRef": { "idx": 2, "color": { "theme": "accent1", "mods": [["shade", 0.5]] } },
-            "fillRef": { "idx": 1, "color": { "theme": "accent1" } },
-            "effectRef": { "idx": 0, "color": { "theme": "accent1" } },
-            "fontRef": { "idx": "minor", "color": { "theme": "light1" } }
+            "strokeRef": { "index": 2, "color": { "theme": "accent1", "mods": [{"kind": "shade", "amount": 0.5}] } },
+            "fillRef": { "index": 1, "color": { "theme": "accent1" } },
+            "effectRef": { "index": 0, "color": { "theme": "accent1" } },
+            "fontRef": { "index": "minor", "color": { "theme": "light1" } }
         })
     );
     assert!(look.get("textBox").is_none(), "one place says what the shape is: {look}");
@@ -157,7 +157,7 @@ fn a_shape_stores_the_shared_types_as_their_pages_write_them() {
     assert_eq!(
         graded["attributes"],
         json!({ "fill": { "gradient": { "angle": 0, "stops": [
-            { "pos": 0, "color": { "theme": "accent1" } }, { "pos": 1, "color": { "theme": "accent2" } }
+            { "position": 0, "color": { "theme": "accent1" } }, { "position": 1, "color": { "theme": "accent2" } }
         ] } } })
     );
 
@@ -230,8 +230,6 @@ fn a_chart_stores_the_shared_chart_member_by_member() {
                 { "name": "Series 2", "values": [2.6, null, 1.9, 3] }
             ],
             "legend": "bottom",
-            "dataLabels": false,
-            "gridlines": true,
             "axes": [
                 { "id": 1, "kind": "category", "position": "bottom", "crossAxis": 2 },
                 { "id": 2, "kind": "value", "position": "left", "hidden": true, "major": 1, "crossAxis": 1 }
@@ -244,14 +242,14 @@ fn a_chart_stores_the_shared_chart_member_by_member() {
 }
 
 /// A 100% stacked area chart whose first series has several sets of error bars along the values
-/// (`KitDrawing` 10.9): `percentStacked` and `moreErrorBars` are entries of its parts like the rest.
+/// (`KitDrawing` 10.9): its `grouping` and `moreErrorBars` are entries of its parts like the rest.
 fn percent_area() -> kition_slide_model::chart::Chart {
     use kition_slide_model::chart::{BarType, ErrorBars};
     let mut c = sample(PlotKind::StackedArea);
-    c.percent_stacked = true;
+    c.grouping = kition_slide_model::chart::Grouping::PercentStacked;
     c.series[0].error_bars = Some(ErrorBars { kind: "fixedValue".into(), value: Some(0.05), ..Default::default() });
     c.series[0].more_error_bars = vec![
-        ErrorBars { kind: "percentage".into(), value: Some(20.0), bar_type: BarType::Plus, ..Default::default() },
+        ErrorBars { kind: "percentage".into(), value: Some(0.2), bar_type: BarType::Plus, ..Default::default() },
         ErrorBars { kind: "standardDeviation".into(), value: Some(1.0), bar_type: BarType::Minus, ..Default::default() },
     ];
     c
@@ -268,12 +266,12 @@ fn a_percent_stacked_chart_stores_its_grouping_and_every_error_bar_set() {
     let shape = object_named(&content, "Shape", "Percent area");
     let object = shape["chart"].as_str().unwrap_or_else(|| panic!("the chart's object: {shape}"));
     let parts = &content["objects"][object]["parts"];
-    assert_eq!(parts["kind"], json!("stackedArea"));
-    assert_eq!(parts["percentStacked"], json!(true));
+    assert_eq!(parts["kind"], json!("area"));
+    assert_eq!(parts["grouping"], json!("percentStacked"));
     assert_eq!(parts["series"][0]["errorBars"], json!({ "kind": "fixedValue", "value": 0.05 }));
     assert_eq!(
         parts["series"][0]["moreErrorBars"],
-        json!([{ "kind": "percentage", "value": 20, "barType": "plus" }, { "kind": "standardDeviation", "value": 1, "barType": "minus" }])
+        json!([{ "kind": "percentage", "value": 0.2, "direction": "plus" }, { "kind": "standardDeviation", "value": 1, "direction": "minus" }])
     );
     assert!(parts["series"][1].get("moreErrorBars").is_none(), "an empty list is left out: {parts}");
 }
@@ -326,7 +324,7 @@ fn a_text_body_stores_the_shared_frame_paragraph_and_run_marks() {
                 },
             ),
             Run::with("up 12%", RunProps { italic: Some(true), underline: Some(Underline::Double), ..Default::default() }),
-            Run { text: "3".into(), kind: RunKind::Field { field: "slidenum".into(), format: None }, props: RunProps::default() },
+            Run { text: "3".into(), kind: RunKind::Field { field: "slideNumber".into(), format: None }, props: RunProps::default() },
             Run { text: String::new(), kind: RunKind::Break, props: lang() },
             Run::with("Q3", RunProps { link: Some(Hyperlink { tooltip: "Kition".into(), ..Hyperlink::url("https://kition.ai") }), ..lang() }),
         ],
@@ -345,10 +343,10 @@ fn a_text_body_stores_the_shared_frame_paragraph_and_run_marks() {
             "wrap": true,
             "autofit": { "kind": "shrink", "fontScale": 0.9, "lineSpacingReduction": 0.1 },
             "warp": { "preset": "textArchUp", "adjust": { "adj": 10800000 } },
-            "direction": "eastAsianVertical",
+            "textDirection": "eastAsianVertical",
             "columns": 2,
             "columnSpacing": 9,
-            "listStyle": { "levels": { "1": { "para": { "align": "left" }, "run": { "fontSize": 18 } } } }
+            "listStyle": { "levels": { "1": { "paragraph": { "align": "left" }, "marks": { "fontSize": 18 } } } }
         })
     );
     let paragraph = &content["objects"][body["paragraphs"][0].as_str().unwrap_or_else(|| panic!("a paragraph: {body}"))];
@@ -356,23 +354,23 @@ fn a_text_body_stores_the_shared_frame_paragraph_and_run_marks() {
         paragraph["props"],
         json!({
             "align": "center",
-            "marginLeft": 18,
-            "indent": -18,
+            "indentLeft": 18,
+            "indentFirstLine": -18,
             "lineSpacing": 1.2,
             "spaceAfter": { "points": 6 },
-            "bullet": { "kind": "char", "char": "•" },
+            "bullet": { "kind": "character", "character": "•" },
             "level": 1,
-            "endProps": { "fontSize": 18 }
+            "endMarks": { "fontSize": 18 }
         })
     );
     assert_eq!(
         paragraph["text"],
         json!([
             { "insert": "Revenue ", "attributes": { "fontSize": 18, "bold": true, "color": { "theme": "accent1" } } },
-            { "insert": "up 12%", "attributes": { "italic": true, "underline": true, "underlineStyle": "double" } },
-            { "insert": "\u{fffc}", "attributes": { "inline": { "text": "3", "kind": "field", "field": "slidenum" } } },
-            { "insert": "\u{b}", "attributes": { "lang": "en-US" } },
-            { "insert": "Q3", "attributes": { "lang": "en-US", "link": { "kind": "url", "url": "https://kition.ai", "tooltip": "Kition" } } }
+            { "insert": "up 12%", "attributes": { "italic": true, "underline": "double" } },
+            { "insert": "\u{fffc}", "attributes": { "inline": { "text": "3", "kind": "field", "field": "slideNumber" } } },
+            { "insert": "\u{b}", "attributes": { "language": "en-US" } },
+            { "insert": "Q3", "attributes": { "language": "en-US", "link": { "kind": "url", "url": "https://kition.ai", "tooltip": "Kition" } } }
         ])
     );
 }
@@ -613,7 +611,7 @@ fn every_stored_value() -> SlideFile {
         Run::with("Same ", plain.clone()),
         // A run with the same properties as the one before: kept apart by a `seg` mark.
         Run::with("marks", plain.clone()),
-        Run { text: "7".into(), kind: RunKind::Field { field: "slidenum".into(), format: None }, props: RunProps::default() },
+        Run { text: "7".into(), kind: RunKind::Field { field: "slideNumber".into(), format: None }, props: RunProps::default() },
         Run { text: String::new(), kind: RunKind::Break, props: RunProps::default() },
         Run::with("", RunProps::default()),
         Run::with(
@@ -913,7 +911,11 @@ fn theme_colours_of_every_base_are_stored_as_colour_objects_and_read_back() {
     let mut p = slide_file();
     let colours = [
         (SchemeSlot::Dark1, Color::system("windowText", Rgb(0x10, 0x10, 0x10)), json!({ "system": "windowText", "last": "#101010" })),
-        (SchemeSlot::Light1, Color::rgb(Rgb(0xFA, 0xFA, 0xFA)).with(tx("lumMod", 0.75)), json!({ "rgb": "#FAFAFA", "mods": [["lumMod", 0.75]] })),
+        (
+            SchemeSlot::Light1,
+            Color::rgb(Rgb(0xFA, 0xFA, 0xFA)).with(tx("lumMod", 0.75)),
+            json!({ "rgb": "#FAFAFA", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}] }),
+        ),
         (SchemeSlot::Dark2, Color::preset("lightGray"), json!({ "preset": "lightGray" })),
         (SchemeSlot::Light2, Color::gray(0.5), json!({ "gray": 0.5 })),
         (SchemeSlot::Accent1, Color::rgb_float(0.25, 0.5, 1.5), json!({ "rgbFloat": [0.25, 0.5, 1.5] })),

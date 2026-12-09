@@ -47,7 +47,7 @@ fn keys_commands_read_are_in_their_schemas() {
         // drawing.* hand their parameters to kition-office-core's DrawingOp::parse.
         ("drawing.insert", &["placement", "warp"]),
         ("drawing.format", &["effects"]),
-        ("drawing.chart", &["xAxis", "yAxis", "dataLabelPosition"]),
+        ("drawing.chart", &["axes", "labels", "grouping"]),
     ];
     let commands = doc().commands();
     let mut missing = Vec::new();

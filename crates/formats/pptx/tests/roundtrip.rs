@@ -787,7 +787,7 @@ fn date_fields_keep_their_type_and_saved_text() {
     body.paragraphs[0].runs = vec![Run {
         text: "March 3, 2025".into(),
         props: RunProps::default(),
-        kind: RunKind::Field { field: "datetime".into(), format: Some("MMMM d, yyyy".into()) },
+        kind: RunKind::Field { field: "dateTime".into(), format: Some("MMMM d, yyyy".into()) },
     }];
     auto.text = Some(body);
     let mut fixed = shape(&mut p, "Fixed date", 10.0, 60.0, 200.0, 40.0);
@@ -1274,23 +1274,24 @@ fn an_empty_colour_scheme_name_stays_empty() {
 }
 
 #[test]
-fn proofing_state_and_alternate_language_of_runs_round_trip() {
+fn a_file_s_proofing_state_and_input_language_are_not_stored() {
+    // A run's language is stored (`language`); the file's proofing state (`dirty`, `smtClean`)
+    // and input language (`altLang`) are not run properties, and are not written back.
     let mut p = SlideFile::default();
     let mut sh = shape(&mut p, "Proofed", 10.0, 10.0, 300.0, 80.0);
-    let props =
-        RunProps { lang: Some("zh-CN".into()), alt_lang: Some("en-US".into()), dirty: Some(false), smt_clean: Some(false), ..Default::default() };
+    let props = RunProps { lang: Some("zh-CN".into()), ..Default::default() };
     let mut body = TextBody::plain("checked");
     body.paragraphs[0].runs = vec![Run::with("checked", props.clone())];
-    body.paragraphs[0].end_props = RunProps { dirty: Some(false), alt_lang: Some("en-US".into()), ..Default::default() };
     sh.text = Some(body);
     Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
     let bytes = kition_slide_pptx::export(&p).expect("export");
-    let xml = part_text(&bytes, "ppt/slides/slide1.xml");
-    assert!(xml.contains(r#"altLang="en-US""#) && xml.contains(r#"dirty="0""#) && xml.contains(r#"smtClean="0""#), "{xml}");
-    let q = kition_slide_pptx::import(&bytes).expect("import");
+    assert!(part_text(&bytes, "ppt/slides/slide1.xml").contains(r#"lang="zh-CN""#));
+    let with_state = patch_package(&bytes, r#"lang="zh-CN""#, r#"lang="zh-CN" altLang="en-US" dirty="0" smtClean="0""#);
+    let q = kition_slide_pptx::import(&with_state).expect("import");
     let text = by_name(&q.slides[0], "Proofed").text.as_ref().expect("text");
     assert_eq!(text.paragraphs[0].runs[0].props, props);
-    assert_eq!(text.paragraphs[0].end_props.dirty, Some(false));
+    let xml = part_text(&kition_slide_pptx::export(&q).expect("export"), "ppt/slides/slide1.xml");
+    assert!(xml.contains(r#"lang="zh-CN""#) && !xml.contains("altLang") && !xml.contains("smtClean") && !xml.contains("dirty="), "{xml}");
 }
 
 #[test]
@@ -1614,7 +1615,7 @@ fn presentation_and_view_properties_are_kept_around_the_show_settings() {
 }
 
 #[test]
-fn default_paragraph_styles_line_spacing_compatibility_and_header_footer_switches_round_trip() {
+fn default_paragraph_styles_and_header_footer_switches_round_trip() {
     let mut p = SlideFile::default();
     let lang = kition_slide_model::text::LevelStyle { run: RunProps { lang: Some("zh-CN".into()), ..Default::default() }, ..Default::default() };
     p.default_text_style.default_level = Some(Box::new(lang.clone()));
@@ -1625,9 +1626,7 @@ fn default_paragraph_styles_line_spacing_compatibility_and_header_footer_switche
     m.layouts[0].hf = Some(hf.into());
     m.theme.raw_extra = Some(r#"<a:extLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:ext uri="{05A4C25C-085E-4340-85A3-A5531E510DB2}"/></a:extLst>"#.into());
     let mut sh = shape(&mut p, "Compat", 10.0, 10.0, 200.0, 50.0);
-    let mut body = TextBody::plain("legacy spacing");
-    body.compat_line_spacing = Some(true);
-    sh.text = Some(body);
+    sh.text = Some(TextBody::plain("legacy spacing"));
     Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
     let bytes = kition_slide_pptx::export(&p).expect("export");
     assert!(part_text(&bytes, "ppt/presentation.xml").contains(r#"<a:defPPr><a:defRPr lang="zh-CN"/></a:defPPr><a:lvl1pPr"#));
@@ -1639,7 +1638,6 @@ fn default_paragraph_styles_line_spacing_compatibility_and_header_footer_switche
     assert_eq!(q.masters[0].body_style.default_level.as_deref(), Some(&lang));
     assert_eq!(q.masters[0].hf.as_deref().map(|h| h.contains(r#"dt="0""#)), Some(true));
     assert_eq!(q.masters[0].layouts[0].hf.as_deref().map(|h| h.contains(r#"dt="0""#)), Some(true));
-    assert_eq!(by_name(&q.slides[0], "Compat").text.as_ref().and_then(|t| t.compat_line_spacing), Some(true));
     assert_eq!(q.masters[0].theme.raw_extra, p.masters[0].theme.raw_extra);
     let r = round(&q);
     assert_eq!(r.masters, q.masters);

@@ -53,7 +53,7 @@ SlideFile ─ masters ─ Master ─ layouts ─ Layout ─ shapes ─ Shape
 
 - The values Doc, Sheet and Slide share are kition-office-core's stored types
   (`kition_office_core::stored`, the JSON `KitDrawing` describes them in), not types of this kit:
-  a colour (`Color`: `{"theme": "accent1", "mods": [["lumMod", 0.75]], "alpha": 0.5}`), a fill
+  a colour (`Color`: `{"theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}], "alpha": 0.5}`), a fill
   (`Fill`: `{"color": …}`, `{"gradient": …}`, `{"picture": …}`, `{"pattern": …}`, `{"none": true}`,
   `{"group": true}`, `{"background": true}`), a line (`Line`), effects (`Effects`), a geometry
   (`Geom`: `{"preset": "roundRect", "adjust": {"adj": 16667}}` or custom `paths`), a shape's theme

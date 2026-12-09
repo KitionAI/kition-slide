@@ -115,7 +115,6 @@ pub fn catalogue_json() -> serde_json::Value {
 pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
     let mut found = Vec::new();
     let held: BTreeMap<MediaId, &kition_slide_model::MediaItem> = pres.media.iter().map(|item| (item.id, item)).collect();
-    let (slide_w, slide_h) = (pres.slide_size.width, pres.slide_size.height);
     for (index, slide) in pres.slides.iter().enumerate() {
         let number = u32::try_from(index + 1).unwrap_or(u32::MAX);
         let object = |id: ShapeId| slide.shape(id).filter(|shape| !shape.identity.is_empty()).map(kition_slide_engine::cmd::inspect::shape_tool_id);
@@ -285,7 +284,7 @@ fn region_checks(ctx: &Ctx, shape: &Shape, x: kition_slide_geom::Xfrm, number: u
         report("slide.card-centered-body", "Left-align the multi-line card copy.");
     }
     let copy = body.text();
-    let field = body.paragraphs.iter().flat_map(|p| &p.runs).any(|r| matches!(&r.kind,RunKind::Field{field, ..} if field=="slidenum"));
+    let field = body.paragraphs.iter().flat_map(|p| &p.runs).any(|r| matches!(&r.kind,RunKind::Field{field, ..} if field=="slideNumber"));
     let numeric = copy.rsplit(['/', '·', '|']).next().is_some_and(|last| last.trim().parse::<u32>().is_ok());
     if footer && (field || numeric || shape.ph_type() == Some(kition_slide_model::PhType::SlideNum)) && x.x + last.extent.1 < size.width * 0.88 {
         report("slide.footer-position", "Align the number to the right content margin.");

@@ -604,7 +604,7 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "shape.fill",
-        r##"{"ids": ["$Group"], "gradient": {"stops": [{"pos": 0, "color": {"rgb": "#ffffff"}}, {"pos": 1, "color": {"rgb": "#000000"}}], "angle": 90}}"##,
+        r##"{"ids": ["$Group"], "gradient": {"stops": [{"position": 0, "color": {"rgb": "#ffffff"}}, {"position": 1, "color": {"rgb": "#000000"}}], "angle": 90}}"##,
         "",
         &[("$Group", "children", "-"), ("$GA", "fill", "-"), ("$GB", "fill", "-")],
     ),

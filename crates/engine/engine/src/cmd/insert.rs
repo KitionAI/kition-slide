@@ -548,7 +548,9 @@ fn series_param(p: &Value, cmd: &str) -> Result<Option<Vec<kition_slide_model::c
             x.fill = Some(Fill::solid(colour(cmd, "series.color", c)?));
         }
         if let Some(t) = sv.get("kind").and_then(Value::as_str) {
-            x.kind = Some(chart_type(t, cmd)?.kind());
+            let plot = chart_type(t, cmd)?;
+            x.kind = Some(plot.kind());
+            x.grouping = Some(plot.grouping()).filter(|g| !g.is_clustered());
         }
         if let Some(t) = sv.get("totals").and_then(Value::as_array) {
             x.totals = t.iter().filter_map(Value::as_u64).map(|i| i as usize).collect();
@@ -690,19 +692,19 @@ fn field_run(s: &mut Session, field: &str, format: Option<&str>, text: &str) -> 
         return super::text::insert_field(s, field, format, text);
     }
     // Not editing: turn on the footer field for the slide (Header & Footer).
-    let key = if field == "slidenum" { "slideNumber" } else { "date" };
+    let key = if field == "slideNumber" { "slideNumber" } else { "date" };
     s.execute("slide.headerFooter", &json!({key: true}))
 }
 
 fn slide_number(s: &mut Session, _p: &Value) -> Result<Value> {
-    field_run(s, "slidenum", None, "‹#›")
+    field_run(s, "slideNumber", None, "‹#›")
 }
 fn date_time(s: &mut Session, p: &Value) -> Result<Value> {
     // A Unicode date pattern; left out, the language's short date.
     let format = str_param(p, "format").map(str::to_string);
     if let Some(pattern) = &format {
         let sample = kition_slide_text::datetime::DateTime::new(2026, 1, 2, 3, 4, 5);
-        if kition_slide_text::datetime::field_text("datetime", Some(pattern), Some("en-US"), sample).is_none() {
+        if kition_slide_text::datetime::field_text("dateTime", Some(pattern), Some("en-US"), sample).is_none() {
             return Err(bad(
                 "field.insertDateTime",
                 format!(
@@ -713,7 +715,7 @@ fn date_time(s: &mut Session, p: &Value) -> Result<Value> {
     }
     // Saved with the date it shows now (the text kept where the date can't be computed).
     let text = super::design::date_field_text(format.as_deref());
-    field_run(s, "datetime", format.as_deref(), &text)
+    field_run(s, "dateTime", format.as_deref(), &text)
 }
 
 fn symbol(s: &mut Session, p: &Value) -> Result<Value> {
@@ -854,6 +856,7 @@ fn chart_data(s: &mut Session, p: &Value) -> Result<Value> {
                     }
                     if kind {
                         x.kind.clone_from(&n.kind);
+                        x.grouping = n.grouping;
                     }
                     if totals {
                         x.totals.clone_from(&n.totals);
@@ -861,8 +864,6 @@ fn chart_data(s: &mut Session, p: &Value) -> Result<Value> {
                     x
                 })
                 .collect();
-            // A series' own type may leave the chart without a stacked line or area plot.
-            c.percent_stacked &= c.has_stacked_line_or_area();
         }
         Ok(())
     })
@@ -937,10 +938,10 @@ fn chart_options(s: &mut Session, p: &Value) -> Result<Value> {
             c.legend = *l;
         }
         if let Some(v) = bool_param(p, "dataLabels") {
-            c.data_labels = v;
+            c.labels.value = v;
         }
         if let Some(v) = bool_param(p, "gridlines") {
-            c.gridlines = v;
+            c.set_value_gridlines(v);
         }
         if let Some(v) = &palette {
             c.palette = Some(v.clone());

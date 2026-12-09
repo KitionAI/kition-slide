@@ -30,7 +30,7 @@ fn a_shapes_frame_and_fill_as_slide_inspect_reads_them_are_written_back_unchange
     let frame = json!({"x": 10.25, "y": 20.5, "width": 100.75, "height": 40.125, "rotation": 30.0, "flipH": true});
     let id = s.execute("shape.insert", &json!({"preset": "roundRect", "frame": frame, "adjust": {"adj": 25000}})).unwrap()["id"].clone();
     let gradient =
-        json!({"stops": [{"pos": 0, "color": {"rgb": "#336699", "alpha": 0.3}}, {"pos": 0.7, "color": {"theme": "accent2"}}], "angle": 45});
+        json!({"stops": [{"position": 0, "color": {"rgb": "#336699", "alpha": 0.3}}, {"position": 0.7, "color": {"theme": "accent2"}}], "angle": 45});
     s.execute("shape.fill", &json!({"ids": [id], "gradient": gradient})).unwrap();
     let before = shapes(&mut s);
     let read = shape(&mut s, &id);
@@ -111,7 +111,7 @@ fn theme_colours_of_every_base_read_back_as_written_and_go_back_unchanged() {
     let mut s = deck();
     let colors = json!({
         "dark1": {"system": "windowText", "last": "#101010"},
-        "light1": {"rgb": "#FAFAFA", "mods": [["lumMod", 0.75]]},
+        "light1": {"rgb": "#FAFAFA", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}]},
         "dark2": {"preset": "lightGray"},
         "light2": {"gray": 0.5},
         "accent1": {"rgbFloat": [0.25, 0.5, 1.5]},
@@ -120,7 +120,7 @@ fn theme_colours_of_every_base_read_back_as_written_and_go_back_unchanged() {
         "accent4": {"spot": "PANTONE 185 C", "fallback": {"cmyk": [0.05, 0.91, 0.76, 0.1]}},
         "accent5": {"index": 1},
         "accent6": {"rgb": "#336699", "alpha": 0.25},
-        "hyperlink": {"system": "highlight", "last": "#3399FF", "mods": [["shade", 0.5]]},
+        "hyperlink": {"system": "highlight", "last": "#3399FF", "mods": [{"kind": "shade", "amount": 0.5}]},
         "followedHyperlink": {"preset": "darkBlue", "alpha": 0.8}
     });
     let written = s.execute("theme.colors", &json!({"colors": colors})).unwrap();

@@ -1,4 +1,4 @@
-//! Date and time fields: the text a date field (`field: "datetime"`) shows for a moment, from its
+//! Date and time fields: the text a date field (`field: "dateTime"`) shows for a moment, from its
 //! `format`, a Unicode date pattern (`"MMMM d, yyyy"`), and the local clock.
 //!
 //! A date field without a format shows the run's language's short date. Numeric parts are written
@@ -83,9 +83,9 @@ const ZH_MONTH: char = '\u{6708}';
 const ZH_AM: &str = "\u{4E0A}\u{5348}";
 const ZH_PM: &str = "\u{4E0B}\u{5348}";
 
-/// Is `field` a date field (`datetime`, or the `datetimeFigureOut` a file may hold)?
+/// Is `field` a date field (`dateTime`, or the `datetimeFigureOut` a file may hold)?
 pub fn is_date_field(field: &str) -> bool {
-    field == "datetime" || field == "datetimeFigureOut"
+    field == "dateTime" || field == "datetimeFigureOut"
 }
 
 /// The text date field `field` with pattern `format` shows at `now` in a run of language `lang`
@@ -228,33 +228,33 @@ mod tests {
     #[test]
     fn english_patterns_of_every_drawingml_date_type() {
         for (pattern, shown) in EN_US {
-            assert_eq!(field_text("datetime", Some(pattern), Some("en-US"), FRI).as_deref(), Some(shown), "{pattern}");
+            assert_eq!(field_text("dateTime", Some(pattern), Some("en-US"), FRI).as_deref(), Some(shown), "{pattern}");
         }
         assert_eq!(kition_office_core::drawingml::DATE_FORMATS_EN_US, EN_US.map(|(pattern, _)| pattern));
-        assert_eq!(field_text("datetime", None, Some("en-US"), FRI).as_deref(), Some("10/9/2026"));
+        assert_eq!(field_text("dateTime", None, Some("en-US"), FRI).as_deref(), Some("10/9/2026"));
         assert_eq!(field_text("datetimeFigureOut", None, Some("en-US"), FRI).as_deref(), Some("10/9/2026"));
         // No language: US English. Midnight and noon are 12 on the clock.
-        assert_eq!(field_text("datetime", Some("h:mm a"), None, DateTime::new(2024, 2, 29, 0, 0, 0)).as_deref(), Some("12:00 AM"));
-        assert_eq!(field_text("datetime", Some("h:mm a"), None, DateTime::new(2024, 2, 29, 12, 30, 0)).as_deref(), Some("12:30 PM"));
+        assert_eq!(field_text("dateTime", Some("h:mm a"), None, DateTime::new(2024, 2, 29, 0, 0, 0)).as_deref(), Some("12:00 AM"));
+        assert_eq!(field_text("dateTime", Some("h:mm a"), None, DateTime::new(2024, 2, 29, 12, 30, 0)).as_deref(), Some("12:30 PM"));
         assert_eq!(
-            field_text("datetime", Some("EEEE, MMMM d, yyyy"), None, DateTime::new(2000, 1, 1, 0, 0, 0)).as_deref(),
+            field_text("dateTime", Some("EEEE, MMMM d, yyyy"), None, DateTime::new(2000, 1, 1, 0, 0, 0)).as_deref(),
             Some("Saturday, January 1, 2000")
         );
         // Quoted text and padded parts.
-        assert_eq!(field_text("datetime", Some("'Day' dd.MM.yy HH'h'"), None, FRI).as_deref(), Some("Day 09.10.26 20h"));
+        assert_eq!(field_text("dateTime", Some("'Day' dd.MM.yy HH'h'"), None, FRI).as_deref(), Some("Day 09.10.26 20h"));
     }
 
     #[test]
     fn language_orders_the_short_date_and_keeps_names_english_or_chinese_only() {
-        assert_eq!(field_text("datetime", None, Some("en-GB"), FRI).as_deref(), Some("09/10/2026"));
+        assert_eq!(field_text("dateTime", None, Some("en-GB"), FRI).as_deref(), Some("09/10/2026"));
         assert_eq!(field_text("datetimeFigureOut", None, Some("de-DE"), FRI).as_deref(), Some("09.10.2026"));
-        assert_eq!(field_text("datetime", None, Some("ja-JP"), FRI).as_deref(), Some("2026/10/9"));
-        assert_eq!(field_text("datetime", None, Some("sv-SE"), FRI).as_deref(), Some("2026-10-09"));
-        assert_eq!(field_text("datetime", Some("H:mm"), Some("fr-FR"), FRI).as_deref(), Some("20:05"));
+        assert_eq!(field_text("dateTime", None, Some("ja-JP"), FRI).as_deref(), Some("2026/10/9"));
+        assert_eq!(field_text("dateTime", None, Some("sv-SE"), FRI).as_deref(), Some("2026-10-09"));
+        assert_eq!(field_text("dateTime", Some("H:mm"), Some("fr-FR"), FRI).as_deref(), Some("20:05"));
         // Month names or AM/PM in another language: not computed (the field keeps its saved text).
-        assert_eq!(field_text("datetime", Some("EEEE, MMMM d, yyyy"), Some("de-DE"), FRI), None);
-        assert_eq!(field_text("datetime", Some("h:mm a"), Some("fr-FR"), FRI), None);
-        assert_eq!(field_text("datetime", Some("MMMM d, yyyy"), Some("en-GB"), FRI).as_deref(), Some("October 9, 2026"));
+        assert_eq!(field_text("dateTime", Some("EEEE, MMMM d, yyyy"), Some("de-DE"), FRI), None);
+        assert_eq!(field_text("dateTime", Some("h:mm a"), Some("fr-FR"), FRI), None);
+        assert_eq!(field_text("dateTime", Some("MMMM d, yyyy"), Some("en-GB"), FRI).as_deref(), Some("October 9, 2026"));
     }
 
     #[test]
@@ -276,19 +276,19 @@ mod tests {
             "\u{4E0B}\u{5348}4:09:05",
         ];
         for (pattern, shown) in kition_office_core::drawingml::DATE_FORMATS_ZH.iter().zip(shown) {
-            assert_eq!(field_text("datetime", Some(pattern), Some("zh-CN"), t).as_deref(), Some(shown), "{pattern}");
+            assert_eq!(field_text("dateTime", Some(pattern), Some("zh-CN"), t).as_deref(), Some(shown), "{pattern}");
         }
         assert_eq!(
-            field_text("datetime", Some("ah:mm"), Some("zh-TW"), DateTime::new(2026, 9, 20, 0, 5, 0)).as_deref(),
+            field_text("dateTime", Some("ah:mm"), Some("zh-TW"), DateTime::new(2026, 9, 20, 0, 5, 0)).as_deref(),
             Some("\u{4E0A}\u{5348}12:05")
         );
     }
 
     #[test]
     fn other_fields_unknown_letters_and_impossible_dates_give_nothing() {
-        assert_eq!(field_text("slidenum", None, None, FRI), None);
+        assert_eq!(field_text("slideNumber", None, None, FRI), None);
         assert_eq!(field_text("datetime4", None, None, FRI), None, "a DrawingML code is not a stored field");
-        assert_eq!(field_text("datetime", Some("d Q yyyy"), None, FRI), None);
+        assert_eq!(field_text("dateTime", Some("d Q yyyy"), None, FRI), None);
         for bad in [
             DateTime::new(2026, 0, 9, 0, 0, 0),
             DateTime::new(2026, 13, 9, 0, 0, 0),
@@ -298,15 +298,15 @@ mod tests {
             DateTime::new(i32::MIN, 1, 1, 0, 0, 0),
             DateTime::new(i32::MAX, u32::MAX, u32::MAX, u32::MAX, u32::MAX, u32::MAX),
         ] {
-            assert_eq!(field_text("datetime", Some("EEEE, MMMM d, yyyy"), None, bad), None, "{bad:?}");
+            assert_eq!(field_text("dateTime", Some("EEEE, MMMM d, yyyy"), None, bad), None, "{bad:?}");
         }
-        assert!(is_date_field("datetimeFigureOut") && is_date_field("datetime") && !is_date_field("slidenum"));
+        assert!(is_date_field("datetimeFigureOut") && is_date_field("dateTime") && !is_date_field("slideNumber"));
     }
 
     #[test]
     fn the_clock_reads_a_real_date() {
         if let Some(now) = DateTime::now_local() {
-            assert!(field_text("datetime", None, None, now).is_some(), "{now:?}");
+            assert!(field_text("dateTime", None, None, now).is_some(), "{now:?}");
         }
     }
 }

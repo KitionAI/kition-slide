@@ -60,7 +60,7 @@ pub(super) fn text(w: &mut W, t: &ChartText) {
         "a:bodyPr",
         A::new()
             .o("rot", t.rotation.filter(|r| r.is_finite()).map(|r| (r.clamp(-360.0, 360.0) * 60_000.0).round() as i64))
-            .o("vert", t.vertical.then_some("vert")),
+            .o("vert", t.text_direction.map(crate::write::dml::direction_xml)),
     );
     w.empty0("a:lstStyle");
     w.open0("a:p");

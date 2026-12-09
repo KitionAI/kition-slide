@@ -336,7 +336,7 @@ instead.
 
 A `color` parameter is a colour object, as the slides store it and `inspect` reads it (the shared
 `Color`): `{"rgb": "#C00000"}` or
-`{"theme": "accent1", "mods": [["lumMod", 0.75]], "alpha": 0.5}`, each transform's amount a
+`{"theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}], "alpha": 0.5}`, each transform's amount a
 fraction (0.75 is 75%; degrees for `hueOff`) and the opacity `alpha` from 0 to 1. A custom shadow
 of `shape.effects` is `{color, blur, distance, angle, inner?}` and a glow `{color, size}`, in points
 and degrees, as a shape stores them.

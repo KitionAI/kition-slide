@@ -54,15 +54,21 @@ fn a_chart_with_labels_axes_and_series_colours_is_made_in_one_step() {
             &json!({ "kind": "chart", "frame": { "x": 60, "y": 100, "width": 500, "height": 300 }, "chart": {
                 "kind": "column", "title": "Revenue", "categories": ["Jul", "Aug"],
                 "series": [{ "name": "2026", "values": [362, 371], "color": { "rgb": "#1F6F54" } }],
-                "legend": "bottom", "dataLabels": true, "dataLabelPosition": "outsideEnd", "gridlines": false,
-                "yAxis": { "min": 0, "max": 400, "numberFormat": "0" } } }),
+                "legend": "bottom", "labels": { "value": true, "position": "outsideEnd" },
+                "axes": [{ "id": 1, "kind": "category", "position": "bottom" },
+                         { "id": 2, "kind": "value", "position": "left", "min": 0, "max": 400, "numberFormat": "0", "majorGridlines": null }] } }),
         )
         .unwrap()["id"]
         .clone();
     let chart = describe(&mut s, &made)["chart"].clone();
     assert_eq!(
-        (chart["dataLabelPosition"].clone(), chart["yAxis"].clone(), chart["series"][0]["color"].clone(), chart["legend"].clone()),
-        (json!("outsideEnd"), json!({ "min": 0.0, "max": 400.0, "numberFormat": "0" }), json!({ "rgb": "#1F6F54" }), json!("bottom")),
+        (chart["labels"]["position"].clone(), chart["axes"][1].clone(), chart["series"][0]["color"].clone(), chart["legend"].clone()),
+        (
+            json!("outsideEnd"),
+            json!({ "id": 2, "kind": "value", "position": "left", "min": 0.0, "max": 400.0, "numberFormat": "0" }),
+            json!({ "rgb": "#1F6F54" }),
+            json!("bottom")
+        ),
         "{chart}"
     );
     let (before, after) = again(&mut s, &made);
@@ -76,8 +82,8 @@ fn an_unknown_member_is_refused_with_the_members_there_are() {
     for (params, named) in [
         (json!({ "kind": "chart", "chart": { "type": "column" } }), "`chart` has no member `type`"),
         (json!({ "kind": "chart", "chart": { "legend": false } }), "null for no legend"),
-        (json!({ "kind": "chart", "chart": { "dataLabels": { "position": "outsideEnd" } } }), "`chart.dataLabelPosition`"),
-        (json!({ "kind": "chart", "chart": { "yAxis": { "minimum": 0 } } }), "`chart.yAxis` has no member `minimum`"),
+        (json!({ "kind": "chart", "chart": { "dataLabels": { "position": "outsideEnd" } } }), "`chart` has no member `dataLabels`"),
+        (json!({ "kind": "chart", "chart": { "axes": [{ "id": 2, "minimum": 0 }] } }), "`chart.axes[0]` has no member `minimum`"),
         (json!({ "kind": "shape", "fill": { "colour": { "rgb": "#FFFFFF" } } }), "`fill` has no member `colour`"),
         (json!({ "kind": "shape", "stroke": { "color": { "rgb": "#FFFFFF" }, "weight": 2 } }), "`stroke` has no member `weight`"),
         (json!({ "kind": "shape", "geometry": { "preset": "rect", "radius": 4 } }), "`geometry` has no member `radius`"),
@@ -91,6 +97,6 @@ fn an_unknown_member_is_refused_with_the_members_there_are() {
         assert!(error.contains(named), "{params}: {error}");
     }
     let made = s.execute("drawing.insert", &json!({ "kind": "chart" })).unwrap()["id"].clone();
-    let error = s.execute("drawing.chart", &json!({ "id": made, "xAxis": { "min": 0, "step": 1 } })).unwrap_err().to_string();
-    assert!(error.contains("`xAxis` has no member `step`: its members are min, max, major, numberFormat, hidden"), "{error}");
+    let error = s.execute("drawing.chart", &json!({ "id": made, "axes": [{ "id": 1, "min": 0, "step": 1 }] })).unwrap_err().to_string();
+    assert!(error.contains("an axis has no `step`"), "{error}");
 }

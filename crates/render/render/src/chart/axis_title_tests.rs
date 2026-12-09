@@ -14,7 +14,6 @@ fn chart(kind: PlotKind) -> Chart {
     let mut chart = kition_slide_model::chart::sample(kind);
     chart.title = None;
     chart.legend = None;
-    chart.gridlines = false;
     chart.series.truncate(1);
     chart.series[0].values = NumberData::Values(vec![None; chart.categories.len()]);
     chart.series[0].axes = vec![1, 2];

@@ -274,7 +274,7 @@ const AX_VAL: u32 = 50_002;
 fn axes(w: &mut W, c: &Chart, g: Group) {
     let horizontal = c.plot().horizontal() && g == Group::Bar;
     let (cat_pos, val_pos) = if horizontal { ("l", "b") } else { ("b", "l") };
-    let main_axes = c.main_axes();
+    let main_axes = c.drawn_axes();
     let cat = main_axes
         .and_then(|(id, _)| c.axis(id))
         .or_else(|| c.axes.iter().find(|a| matches!(a.kind, AxisKind::Category | AxisKind::Date)))
@@ -283,6 +283,11 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         .and_then(|(_, id)| c.axis(id))
         .or_else(|| cat.and_then(|cat| c.axes.iter().find(|a| a.id == cat.cross_axis && a.kind == AxisKind::Value)))
         .or_else(|| c.axes.iter().find(|a| a.kind == AxisKind::Value && Some(a.id) != cat.map(|cat| cat.id)));
+    // A chart without axes of its own has the type's automatic ones: the value axis with gridlines.
+    let x_title = cat.and_then(|a| a.title.as_ref());
+    let y_title = val.and_then(|a| a.title.as_ref());
+    let (y_min, y_max) = val.map_or((None, None), |a| (a.min, a.max));
+    let gridlines = val.is_none_or(|a| a.major_gridlines.is_some());
     if g == Group::Scatter || g == Group::Bubble {
         w.open0("c:valAx");
         w.val("c:axId", AX_CAT);
@@ -291,7 +296,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.close("c:scaling");
         w.val("c:delete", 0);
         w.val("c:axPos", "b");
-        if let Some(t) = &c.x_title {
+        if let Some(t) = x_title {
             title(w, t, cat.map(|a| &a.title_format.text).unwrap_or(&ChartText::default()));
         }
         w.empty("c:numFmt", A::new().a("formatCode", "General").a("sourceLinked", 1));
@@ -313,7 +318,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.close("c:scaling");
         w.val("c:delete", 0);
         w.val("c:axPos", cat_pos);
-        if let Some(t) = &c.x_title {
+        if let Some(t) = x_title {
             title(w, t, cat.map(|a| &a.title_format.text).unwrap_or(&ChartText::default()));
         }
         w.empty("c:numFmt", A::new().a("formatCode", "General").a("sourceLinked", 1));
@@ -339,22 +344,22 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
     w.val("c:axId", AX_VAL);
     w.open0("c:scaling");
     w.val("c:orientation", "minMax");
-    if let Some(m) = c.y_axis.max.filter(|v| v.is_finite()) {
+    if let Some(m) = y_max.filter(|v| v.is_finite()) {
         w.val("c:max", fmt_num(m));
     }
-    if let Some(m) = c.y_axis.min.filter(|v| v.is_finite()) {
+    if let Some(m) = y_min.filter(|v| v.is_finite()) {
         w.val("c:min", fmt_num(m));
     }
     w.close("c:scaling");
     w.val("c:delete", 0);
     w.val("c:axPos", val_pos);
-    if c.gridlines {
+    if gridlines {
         w.empty0("c:majorGridlines");
     }
-    if let Some(t) = &c.y_title {
+    if let Some(t) = y_title {
         title(w, t, val.map(|a| &a.title_format.text).unwrap_or(&ChartText::default()));
     }
-    w.empty("c:numFmt", A::new().a("formatCode", if c.is_percent(&c.plot().kind()) { "0%" } else { "General" }).a("sourceLinked", 1));
+    w.empty("c:numFmt", A::new().a("formatCode", if c.percent(c.plot()) { "0%" } else { "General" }).a("sourceLinked", 1));
     w.val("c:majorTickMark", "none");
     w.val("c:minorTickMark", "none");
     w.val("c:tickLblPos", "nextTo");
@@ -370,7 +375,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
 fn plot_group(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, kind: PlotKind, list: &[(usize, &Series)]) {
     let g = group_of(kind);
     // A stacked line or area plot is stacked to 100% when the chart says so (`percentStacked`).
-    let grouping = if c.is_percent(&kind.kind()) {
+    let grouping = if c.percent(kind) {
         "percentStacked"
     } else if kind.stacked() {
         "stacked"

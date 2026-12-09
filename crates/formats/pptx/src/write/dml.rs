@@ -166,13 +166,13 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
     let a = A::new().a("r:embed", &rid);
     if has_kids {
         w.open("a:blip", a);
-        if let Some(c) = adj.clear_color {
+        if let Some(c) = &adj.clear_color {
             w.open0("a:clrChange");
             w.open0("a:clrFrom");
-            color(w, &Color::rgb(c));
+            color(w, c);
             w.close("a:clrFrom");
             w.open0("a:clrTo");
-            color(w, &Color::rgb(c).with_alpha(0.0));
+            color(w, &c.clone().with_alpha(0.0));
             w.close("a:clrTo");
             w.close("a:clrChange");
         }
@@ -391,6 +391,8 @@ pub fn hyperlink(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, h: &Hyperlink) 
             (o.rels.add("hyperlink", path, true), Some("ppaction://program".into()))
         }
         Action::PlayMedia => (String::new(), Some("ppaction://media".into())),
+        // A document's page and a workbook's place are no slide's links.
+        Action::Page { .. } | Action::Place { .. } => return,
     };
     w.empty(
         tag,
@@ -442,8 +444,7 @@ pub fn body_pr(w: &mut W, b: &TextBody, saved: Option<bool>) {
         .b("rtlCol", b.rtl_columns)
         .o("anchor", b.vertical_align.map(anchor_xml))
         .b("anchorCtr", b.horizontal_center)
-        .b("upright", b.upright)
-        .b("compatLnSpc", b.compat_line_spacing);
+        .b("upright", b.upright);
     let warp = b.warp.as_ref().filter(|w| !w.preset.is_empty() && w.preset.chars().all(|c| c.is_ascii_alphanumeric()));
     let fit = crate::autofit_ext::written(b.autofit, saved);
     if warp.is_none() && b.autofit.is_none() && b.raw_scene3d.is_none() && b.raw_text3d.is_none() && fit.is_none() {
@@ -499,6 +500,7 @@ fn spacing(w: &mut W, tag: &str, s: &Spacing) {
         Spacing::Lines { value } => Spacing::Lines { value: value.clamp(0.0, 132.0) },
         Spacing::Points { value } => Spacing::Points { value: value.clamp(0.0, 1584.0) },
         Spacing::AtLeast { value } => Spacing::AtLeast { value: value.clamp(0.0, 1584.0) },
+        Spacing::Auto => Spacing::Auto,
     };
     let (element, val) = kition_office_core::drawingml::spacing_ooxml(clamped);
     w.val(&format!("a:{element}"), val);
@@ -630,10 +632,7 @@ pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
         )
         .o("spc", r.spacing.map(|s| (s.clamp(-4000.0, 4000.0) * 100.0).round() as i64))
         .o("baseline", r.baseline.map(|b| pct(b.clamp(-10.0, 10.0))))
-        .b("noProof", r.no_proof)
-        .o("altLang", r.alt_lang.as_deref().filter(|l| !l.is_empty()))
-        .b("dirty", r.dirty)
-        .b("smtClean", r.smt_clean);
+        .b("noProof", r.no_proof);
     let has_kids = r.stroke.is_some()
         || r.fill.is_some()
         || r.effects.is_some()

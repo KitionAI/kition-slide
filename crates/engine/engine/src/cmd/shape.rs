@@ -409,12 +409,12 @@ fn change(s: &mut Session, p: &Value) -> Result<Value> {
 const GRADIENT_KEYS: [&str; 7] = ["stops", "angle", "path", "focus", "scaled", "tileRect", "rotateWithShape"];
 
 /// A gradient as it is stored and read (`slide.inspect`'s `fill.gradient`, `drawing.describe`):
-/// `{stops: [{pos: 0–1, color}, …], angle?: deg (linear; default 0, left to right), path?:
-/// circle|rectangle|shape (a path gradient instead of a linear one), focus?: [left, top, right, bottom]
+/// `{stops: [{position: 0–1, color}, …], angle?: deg (linear; default 0, left to right), path?:
+/// circle|rectangle|shape (a path gradient instead of a linear one), focus?: {left, top, right, bottom}
 /// fractions (where a path gradient's first stop sits; default the centre), scaled?, tileRect?,
 /// rotateWithShape? (default true)}`.
 pub(crate) fn gradient_param(v: &Value, cmd: &str) -> Result<Gradient> {
-    let shape = "`gradient` is {stops: [{pos: 0..1, color}, …], angle?: degrees, path?: circle|rectangle|shape, focus?: [l, t, r, b], scaled?, tileRect?, rotateWithShape?}";
+    let shape = "`gradient` is {stops: [{position: 0..1, color}, …], angle?: degrees, path?: circle|rectangle|shape, focus?: {left, top, right, bottom}, scaled?, tileRect?, rotateWithShape?}";
     let o = v.as_object().ok_or_else(|| bad(cmd, format!("{shape}; got {v}")))?;
     if let Some(key) = o.keys().find(|k| !GRADIENT_KEYS.contains(&k.as_str())) {
         let hint = if key == "kind" {
@@ -427,7 +427,7 @@ pub(crate) fn gradient_param(v: &Value, cmd: &str) -> Result<Gradient> {
     let list = o.get("stops").and_then(Value::as_array).ok_or_else(|| bad(cmd, format!("`gradient.stops` is missing: {shape}")))?;
     let mut stops = Vec::with_capacity(list.len());
     for (i, stop) in list.iter().enumerate() {
-        let pos = stop.get("pos").and_then(Value::as_f64).filter(|p| (0.0..=1.0).contains(p));
+        let pos = stop.get("position").and_then(Value::as_f64).filter(|p| (0.0..=1.0).contains(p));
         let color = match stop.get("color") {
             None => None,
             Some(c) => Some(colour(cmd, &format!("gradient.stops[{i}].color"), c)?),
@@ -437,7 +437,7 @@ pub(crate) fn gradient_param(v: &Value, cmd: &str) -> Result<Gradient> {
             _ => {
                 return Err(bad(
                     cmd,
-                    format!("`gradient.stops.{i}` is {stop}: a stop is {{pos: 0..1, color: a colour object such as {{\"rgb\": \"#RRGGBB\"}}}}"),
+                    format!("`gradient.stops.{i}` is {stop}: a stop is {{position: 0..1, color: a colour object such as {{\"rgb\": \"#RRGGBB\"}}}}"),
                 ));
             }
         }
@@ -445,7 +445,7 @@ pub(crate) fn gradient_param(v: &Value, cmd: &str) -> Result<Gradient> {
     if stops.len() < 2 {
         return Err(bad(
             cmd,
-            "a gradient needs at least two `stops`: [{\"pos\": 0, \"color\": {\"rgb\": \"#FFFFFF\"}}, {\"pos\": 1, \"color\": {\"rgb\": \"#000000\"}}]",
+            "a gradient needs at least two `stops`: [{\"position\": 0, \"color\": {\"rgb\": \"#FFFFFF\"}}, {\"position\": 1, \"color\": {\"rgb\": \"#000000\"}}]",
         ));
     }
     stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
@@ -464,15 +464,19 @@ pub(crate) fn gradient_param(v: &Value, cmd: &str) -> Result<Gradient> {
     let insets = |key: &str| -> Result<Option<[f64; 4]>> {
         match o.get(key) {
             None | Some(Value::Null) => Ok(None),
+            // The four sides by name, each a fraction (left out: 0), as they are stored.
             Some(a) => a
-                .as_array()
-                .filter(|a| a.len() == 4)
-                .and_then(|a| {
-                    let f = |i: usize| a.get(i).and_then(Value::as_f64).filter(|x| x.is_finite());
-                    Some([f(0)?, f(1)?, f(2)?, f(3)?])
+                .as_object()
+                .filter(|o| o.keys().all(|k| ["left", "top", "right", "bottom"].contains(&k.as_str())))
+                .and_then(|o| {
+                    let f = |side: &str| match o.get(side) {
+                        None => Some(0.0),
+                        Some(v) => v.as_f64().filter(|x| x.is_finite()),
+                    };
+                    Some([f("left")?, f("top")?, f("right")?, f("bottom")?])
                 })
                 .map(Some)
-                .ok_or_else(|| bad(cmd, format!("`gradient.{key}` is {a}: four fractions [left, top, right, bottom]"))),
+                .ok_or_else(|| bad(cmd, format!("`gradient.{key}` is {a}: fractions by side, {{left, top, right, bottom}}"))),
         }
     };
     let path = match o.get("path") {

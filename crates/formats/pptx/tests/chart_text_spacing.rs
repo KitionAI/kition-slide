@@ -37,7 +37,6 @@ fn fixture() -> SlideFile {
     let mut chart = sample(PlotKind::Column);
     chart.title = Some("Synthetic title".into());
     chart.legend = Some(LegendPos::Bottom);
-    (chart.x_title, chart.y_title) = (Some("Categories".into()), Some("Values".into()));
     chart.text = style(0.25);
     chart.title_format.text = style(1.25);
     chart.legend_format.text = style(-0.25);
@@ -48,6 +47,7 @@ fn fixture() -> SlideFile {
             position: AxisPos::Bottom,
             cross_axis: 2,
             text: style(0.5),
+            title: Some("Categories".into()),
             title_format: titled(style(0.75)),
             ..Default::default()
         },
@@ -57,6 +57,7 @@ fn fixture() -> SlideFile {
             position: AxisPos::Left,
             cross_axis: 1,
             text: style(-0.5),
+            title: Some("Values".into()),
             title_format: titled(style(0.0)),
             ..Default::default()
         },
@@ -168,11 +169,11 @@ fn regenerated_axis_typography_follows_first_series_binding_before_secondary_axi
         for series in authored.series.iter_mut().skip(1) {
             series.axes = vec![3, 4];
         }
-        assert_eq!(authored.main_axes(), Some((1, 2)), "{kind:?}");
+        assert_eq!(authored.drawn_axes(), Some((1, 2)), "{kind:?}");
         assert!(authored.kept.xml.is_none());
         let restored = roundtrip(&presentation);
         let restored = chart(&restored);
-        let (category_id, value_id) = restored.main_axes().unwrap();
+        let (category_id, value_id) = restored.drawn_axes().unwrap();
         let category = restored.axis(category_id).unwrap();
         let value = restored.axis(value_id).unwrap();
         assert_eq!(category.text, style(0.5), "{kind:?}");

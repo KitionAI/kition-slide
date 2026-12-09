@@ -312,7 +312,7 @@ pub(crate) fn ok() -> Result<Value> {
 }
 
 /// A colour a command takes, the colour object as it is stored and read (`{"rgb": "#C00000"}`,
-/// `{"theme": "accent1", "mods": [["lumMod", 0.75]]}`, with `alpha`); a string (`"#C00000"`,
+/// `{"theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}]}`, with `alpha`); a string (`"#C00000"`,
 /// `"accent1"`) is refused, naming the object it stands for. `what` names the parameter.
 pub(crate) fn colour(cmd: &str, what: &str, v: &Value) -> Result<kition_slide_model::Color> {
     kition_office_core::model::colour_object(v).map_err(|e| bad(cmd, format!("`{what}` is {v}: {e}")))

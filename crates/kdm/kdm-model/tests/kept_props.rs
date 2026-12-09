@@ -1,7 +1,6 @@
 //! What a saved PPTX keeps beyond the drawn model replicates:
 //! theme system colours, the handout master, header and footer switches, an empty notes page,
-//! the slide properties, a chart's carried parts, default paragraph styles and the line spacing
-//! compatibility switch. All of it lives in registers, so a peer whose model lacks these keys
+//! the slide properties, a chart's carried parts and default paragraph styles. All of it lives in registers, so a peer whose model lacks these keys
 //! still reads every register it knows. The view properties (last view, zoom, guides) are the
 //! opening person's own: they stay in that person's view (and the file it saves), never in the
 //! replica.
@@ -37,10 +36,6 @@ fn rich() -> SlideFile {
     m.layouts[0].hf = Some(HF.into());
     let s = Arc::make_mut(&mut p.slides[0]);
     s.notes_page = Some(r#"<p:notes xmlns:p="urn:p"/>"#.into());
-    let a = s.shapes.iter_mut().find(|x| x.name == "A").unwrap_or_else(|| panic!("shape A"));
-    if let Some(t) = &mut a.text {
-        t.compat_line_spacing = Some(true);
-    }
     let b = s.shapes.iter_mut().find(|x| x.name == "B").unwrap_or_else(|| panic!("shape B"));
     b.text = None;
     let mut chart = sample(PlotKind::Column);

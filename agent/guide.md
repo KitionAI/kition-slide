@@ -271,7 +271,7 @@ that part its own run.
 | Theme | [`theme.set`](/kits/slide/commands/theme.set/) `{name}` (names from [`theme.list`](/kits/slide/commands/theme.list/)) |
 
 A colour is a colour object, as the slides store it and `drawing.describe` reads it:
-`{"rgb": "#C00000"}`, or `{"theme": "accent1", "mods": [["lumMod", 0.75]], "alpha": 0.5}`.
+`{"rgb": "#C00000"}`, or `{"theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}], "alpha": 0.5}`.
 Lengths are points and angles degrees, in parameters and in what the reads answer alike.
 
 ## Comments

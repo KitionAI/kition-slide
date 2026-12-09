@@ -193,7 +193,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
                 runs: vec![crate::text::Run {
                     text: "‹#›".into(),
                     props: RunProps::default(),
-                    kind: crate::text::RunKind::Field { field: "slidenum".into(), format: None },
+                    kind: crate::text::RunKind::Field { field: "slideNumber".into(), format: None },
                 }],
                 ..Default::default()
             }];

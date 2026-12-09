@@ -897,7 +897,7 @@ fn header_footer_fixed_date_is_the_slides_own_text() {
     let kind = |s: &Session| date(s).paragraphs[0].runs[0].kind.clone();
     // Automatic: a date field, saved with today's date.
     s.execute("slide.headerFooter", &json!({"date": true})).unwrap();
-    assert_eq!(kind(&s), RunKind::Field { field: "datetime".into(), format: None });
+    assert_eq!(kind(&s), RunKind::Field { field: "dateTime".into(), format: None });
     assert_eq!(date(&s).text().matches('/').count(), 2, "M/D/YYYY");
     // Fixed: plain text in the slide's own placeholder (other slides' fields aren't affected).
     s.execute("slide.headerFooter", &json!({"date": true, "dateText": "Launch day"})).unwrap();
@@ -911,7 +911,7 @@ fn header_footer_fixed_date_is_the_slides_own_text() {
     s.execute("field.insertDateTime", &json!({"format": "H:mm"})).unwrap();
     let title = s.doc().unwrap().current_slide().unwrap().shapes[0].text.clone().unwrap();
     let run = title.paragraphs[0].runs.iter().find(|r| matches!(r.kind, RunKind::Field { .. })).cloned().unwrap();
-    assert_eq!(run.kind, RunKind::Field { field: "datetime".into(), format: Some("H:mm".into()) });
+    assert_eq!(run.kind, RunKind::Field { field: "dateTime".into(), format: Some("H:mm".into()) });
     assert!(run.text.contains(':'), "H:mm {run:?}");
     // A format that is not a date pattern is refused, saying how to write one.
     let error = s.execute("field.insertDateTime", &json!({"format": "datetime4"})).unwrap_err().to_string();
@@ -1410,7 +1410,7 @@ fn contrast_backgrounds_for_all_and_a_dark_theme() {
         .unwrap();
     s.execute(
         "shape.fill",
-        &json!({"ids": [grad], "gradient": {"stops": [{"pos": 0, "color": {"rgb": "#0F172A"}}, {"pos": 1, "color": {"rgb": "#1E3A8A"}}], "angle": 90}}),
+        &json!({"ids": [grad], "gradient": {"stops": [{"position": 0, "color": {"rgb": "#0F172A"}}, {"position": 1, "color": {"rgb": "#1E3A8A"}}], "angle": 90}}),
     )
     .unwrap();
     let glow = s
@@ -3417,12 +3417,12 @@ fn inspected_fills_and_backgrounds_write_back_unchanged() {
     // A shape that takes its fill from its style has none of its own.
     assert!(read(&mut s).is_null(), "{}", read(&mut s));
     let fills = [
-        json!({"color": {"theme": "accent1", "alpha": 0.5, "mods": [["lumMod", 0.75]]}}),
+        json!({"color": {"theme": "accent1", "alpha": 0.5, "mods": [{"kind": "luminanceMultiply", "amount": 0.75}]}}),
         json!({"color": {"rgb": "#1F6F54"}}),
         json!({"color": {"theme": "accent2"}}),
         json!({"none": true}),
-        json!({"gradient": {"stops": [{"pos": 0, "color": {"theme": "accent1"}}, {"pos": 1, "color": {"rgb": "#102030"}}], "angle": 45}}),
-        json!({"gradient": {"stops": [{"pos": 0, "color": {"rgb": "#FFFFFF"}}, {"pos": 0.4, "color": {"theme": "accent4"}}, {"pos": 1, "color": {"rgb": "#000000"}}], "path": "circle", "focus": [0.2, 0.2, 0.8, 0.8], "rotateWithShape": false}}),
+        json!({"gradient": {"stops": [{"position": 0, "color": {"theme": "accent1"}}, {"position": 1, "color": {"rgb": "#102030"}}], "angle": 45}}),
+        json!({"gradient": {"stops": [{"position": 0, "color": {"rgb": "#FFFFFF"}}, {"position": 0.4, "color": {"theme": "accent4"}}, {"position": 1, "color": {"rgb": "#000000"}}], "path": "circle", "focus": {"left": 0.2, "top": 0.2, "right": 0.8, "bottom": 0.8}, "rotateWithShape": false}}),
         json!({"pattern": {"preset": "darkDownwardDiagonal", "fg": {"theme": "accent1"}, "bg": {"rgb": "#FFFFFF"}}}),
         json!({"group": true}),
         json!({"background": true}),
@@ -3452,10 +3452,10 @@ fn inspected_fills_and_backgrounds_write_back_unchanged() {
     // A slide that takes its background from its layout has none of its own.
     assert!(background(&mut s).is_null(), "{}", background(&mut s));
     let backgrounds = [
-        json!({"color": {"theme": "background2", "mods": [["lumMod", 0.9]]}}),
+        json!({"color": {"theme": "background2", "mods": [{"kind": "luminanceMultiply", "amount": 0.9}]}}),
         json!({"color": {"rgb": "#F7F5F0"}}),
         json!({"none": true}),
-        json!({"gradient": {"stops": [{"pos": 0, "color": {"rgb": "#FFFFFF"}}, {"pos": 1, "color": {"theme": "accent1"}}], "angle": 90}}),
+        json!({"gradient": {"stops": [{"position": 0, "color": {"rgb": "#FFFFFF"}}, {"position": 1, "color": {"theme": "accent1"}}], "angle": 90}}),
         json!({"pattern": {"preset": "smallCheck", "fg": {"theme": "text1"}, "bg": {"theme": "background1"}}}),
         json!({"style": 7}),
     ];
@@ -3479,11 +3479,11 @@ fn a_gradient_in_another_shape_is_refused_with_its_members() {
         .as_u64()
         .unwrap();
     let e = s.execute("shape.fill", &json!({"ids": [id], "gradient": {"stops": [[0, "#FFFFFF"], [1, "#000000"]]}})).unwrap_err().to_string();
-    assert!(e.contains("gradient.stops.0") && e.contains("pos"), "{e}");
+    assert!(e.contains("gradient.stops.0") && e.contains("position"), "{e}");
     let e = s
         .execute(
             "shape.fill",
-            &json!({"ids": [id], "gradient": {"stops": [{"pos": 0, "color": {"rgb": "#FFFFFF"}}, {"pos": 1, "color": {"rgb": "#000000"}}], "kind": "radial"}}),
+            &json!({"ids": [id], "gradient": {"stops": [{"position": 0, "color": {"rgb": "#FFFFFF"}}, {"position": 1, "color": {"rgb": "#000000"}}], "kind": "radial"}}),
         )
         .unwrap_err()
         .to_string();
@@ -3491,7 +3491,7 @@ fn a_gradient_in_another_shape_is_refused_with_its_members() {
     let e = s
         .execute(
             "slide.background",
-            &json!({"gradient": {"stops": [{"pos": 0, "color": {"rgb": "#FFFFFF"}}, {"pos": 1, "color": {"rgb": "#000000"}}], "path": "radial"}}),
+            &json!({"gradient": {"stops": [{"position": 0, "color": {"rgb": "#FFFFFF"}}, {"position": 1, "color": {"rgb": "#000000"}}], "path": "radial"}}),
         )
         .unwrap_err()
         .to_string();

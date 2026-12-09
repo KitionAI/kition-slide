@@ -204,8 +204,8 @@ pub(crate) fn blip_adjust(blip: &El) -> kition_slide_model::style::PictureAdjust
                 }
             }
             "clrChange" => {
-                if let Some(Color { base: ColorBase::Rgb(rgb), .. }) = e.child("clrFrom").and_then(color) {
-                    adjust.clear_color = Some(rgb);
+                if let Some(c @ Color { base: ColorBase::Rgb(_), .. }) = e.child("clrFrom").and_then(color) {
+                    adjust.clear_color = Some(Color { mods: Vec::new(), ..c });
                 }
             }
             _ => {}
@@ -415,7 +415,6 @@ pub fn body_pr(part: &Part, b: &El) -> TextBody {
         column_spacing: pt(b, "spcCol"),
         rtl_columns: b.bool("rtlCol"),
         upright: b.bool("upright"),
-        compat_line_spacing: b.bool("compatLnSpc"),
         raw_scene3d: b.child("scene3d").map(|e| part.keep(e)),
         raw_text3d: b.elements().find(|e| e.is("sp3d") || e.is("flatTx")).map(|e| part.keep(e)),
         ..Default::default()
@@ -589,9 +588,6 @@ pub fn rpr(imp: &mut Imp, part: &Part, r: &El) -> RunProps {
         spacing: r.f64("spc").map(|s| (s / 100.0).clamp(-4000.0, 4000.0)),
         kern: r.f64("kern").map(|k| (k / 100.0).clamp(0.0, 4000.0)),
         no_proof: r.bool("noProof"),
-        alt_lang: r.attr("altLang").map(String::from),
-        dirty: r.bool("dirty"),
-        smt_clean: r.bool("smtClean"),
         ..Default::default()
     };
     for e in r.elements() {
@@ -778,7 +774,7 @@ mod tests {
         assert!(serde_json::to_value(&fill).unwrap().get("tileRect").is_none());
         fill.tile_rect = Some([-0.25, 0.0, -1.0, -0.5]);
         let encoded = serde_json::to_value(&fill).unwrap();
-        assert_eq!(encoded["tileRect"], serde_json::json!([-0.25, 0.0, -1.0, -0.5]));
+        assert_eq!(encoded["tileRect"], serde_json::json!({ "left": -0.25, "right": -1.0, "bottom": -0.5 }));
         assert_eq!(serde_json::from_value::<Gradient>(encoded).unwrap(), fill);
     }
 

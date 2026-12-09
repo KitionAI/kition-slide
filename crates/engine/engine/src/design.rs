@@ -469,7 +469,7 @@ mod tests {
 
         let mut s = Session::with_new();
         s.execute("slide.new", &json!({ "layout": "blank" })).unwrap();
-        s.execute("slide.background", &json!({ "gradient": { "stops": [{ "pos": 0, "color": {"rgb": "#ffffff"} }, { "pos": 1, "color": {"rgb": "#e8ecf4"} }], "angle": 90, "rotateWithShape": false } })).unwrap();
+        s.execute("slide.background", &json!({ "gradient": { "stops": [{ "position": 0, "color": {"rgb": "#ffffff"} }, { "position": 1, "color": {"rgb": "#e8ecf4"} }], "angle": 90, "rotateWithShape": false } })).unwrap();
         s.execute(
             "drawing.insert",
             &json!({ "kind": "shape", "geometry": { "preset": "rect" }, "frame": { "x": 0, "y": 0, "width": 12, "height": 540 }, "fill": {"color": {"rgb": "#5645D4"}} }),

@@ -83,7 +83,7 @@ fn adjust_key(a: &PictureAdjust) -> u64 {
         mix(threshold.to_bits());
     }
     mix(a.sharpen.to_bits());
-    if let Some(c) = a.clear_color {
+    if let Some(c) = clear_rgb(a) {
         mix(((c.0 as u64) << 16) | ((c.1 as u64) << 8) | c.2 as u64 | 1 << 40);
     }
     if let Some((d, l)) = duotone_rgb(a) {
@@ -95,6 +95,14 @@ fn adjust_key(a: &PictureAdjust) -> u64 {
 
 /// A duotone whose two colours are plain RGB (callers resolve theme colours first): pixels map
 /// from the dark colour to the light one by their luminance.
+/// The colour a picture makes clear, as the file gives it (an RGB colour; others are not drawn).
+fn clear_rgb(a: &PictureAdjust) -> Option<kition_slide_color::Rgb> {
+    match &a.clear_color.as_ref()?.base {
+        kition_slide_model::style::ColorBase::Rgb(rgb) => Some(*rgb),
+        _ => None,
+    }
+}
+
 fn duotone_rgb(a: &PictureAdjust) -> Option<(kition_slide_color::Rgba, kition_slide_color::Rgba)> {
     use kition_slide_model::style::ColorBase;
     let [d, l] = a.duotone.as_ref()?;
@@ -318,7 +326,7 @@ fn apply_adjust(img: &mut image::RgbaImage, a: &PictureAdjust) {
     let cf = if c >= 0.0 { 1.0 / (1.0 - c * 0.99) } else { 1.0 + c };
     let duo = duotone_rgb(a);
     for p in img.pixels_mut() {
-        if let Some(cc) = a.clear_color
+        if let Some(cc) = clear_rgb(a)
             && (p[0] as i32 - cc.0 as i32).abs() < 8
             && (p[1] as i32 - cc.1 as i32).abs() < 8
             && (p[2] as i32 - cc.2 as i32).abs() < 8

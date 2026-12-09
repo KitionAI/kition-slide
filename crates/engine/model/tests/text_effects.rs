@@ -126,7 +126,7 @@ fn legacy_reflection_native_defaults_preserve_original_placement() {
         false,
     );
     let json = serde_json::to_value(&authored).unwrap();
-    assert_eq!(json["effects"]["reflection"]["startPos"], 0.15);
+    assert_eq!(json["effects"]["reflection"]["startPosition"], 0.15);
     assert_eq!(json["effects"]["reflection"]["fadeAngle"], 100.0);
     assert_eq!(serde_json::from_value::<RunProps>(json).unwrap(), authored);
 }

@@ -4,10 +4,11 @@
 
 use kition_slide_model::chart::{
     Axis, AxisKind, AxisPos, BarType, Chart, ChartText, ChartTextExt, CrossBetween, Crosses, DataLabels, DataPoint, DataTable, ElementFormat,
-    ErrorBars, LabelFormat, LabelPos, LegendPos, ManualLayout, NumberData, PlotKind, PointLabels, Series, SeriesExt, SeriesName, TickLabelPos,
-    TickMark, Trendline, UpDownBars, View3d, numbers as stored_numbers, text_effects,
+    ErrorBars, Grouping, LabelFormat, LabelPos, LegendPos, ManualLayout, NumberData, PlotKind, PointLabels, Series, SeriesExt, SeriesName,
+    TickLabelPos, TickMark, Trendline, UpDownBars, View3d, numbers as stored_numbers, text_effects,
 };
 use kition_slide_model::style::{Dash, DashPreset, Effects, Fill, LineCap, LineJoin, PatternFill};
+use kition_slide_model::text::TextDirection;
 
 use crate::xml::El;
 
@@ -73,10 +74,12 @@ fn pen(sp: Option<&El>) -> kition_slide_model::Line {
 
 /// Error bars, and whether they run along X (`c:errDir` `x`). Their kind is stored as its word
 /// (`stdErr` is `standardError`); a code that is none is a fixed value, the file format's default.
+/// A percentage is stored as a ratio of each value (the file's 5 is 0.05).
 fn err_bars(e: &El) -> (bool, ErrorBars) {
+    let kind = e.child_val("errValType").and_then(kition_slide_model::chart::error_bars_word).unwrap_or("fixedValue");
     let bars = ErrorBars {
-        kind: e.child_val("errValType").and_then(kition_slide_model::chart::error_bars_word).unwrap_or("fixedValue").to_string(),
-        value: e.child("val").and_then(|v| v.f64("val")).filter(|v| v.is_finite()),
+        kind: kind.to_string(),
+        value: e.child("val").and_then(|v| v.f64("val")).filter(|v| v.is_finite()).map(|v| if kind == "percentage" { v / 100.0 } else { v }),
         bar_type: match e.child_val("errBarType") {
             Some("plus") => BarType::Plus,
             Some("minus") => BarType::Minus,
@@ -125,7 +128,7 @@ fn text_props(t: Option<&El>) -> ChartText {
     let Some(t) = t else { return out };
     if let Some(b) = t.child("bodyPr") {
         out.rotation = b.i64("rot").filter(|r| *r != -60_000_000).map(|r| r as f64 / 60_000.0);
-        out.vertical = b.attr("vert").is_some_and(|v| v != "horz");
+        out.text_direction = b.attr("vert").and_then(crate::read::dml::direction).filter(|d| *d != TextDirection::Horizontal);
     }
     let p = t.child("p");
     let rpr = p.and_then(|p| p.path(&["pPr", "defRPr"]));
@@ -480,11 +483,10 @@ fn chart_format(c: &mut Chart, root: &El, ch: &El, pa: &El) {
             c.bubble_scale = Some(b.clamp(0.0, 300.0) / 100.0);
         }
     }
-    // The group's labels: whether they show the values is the chart's `dataLabels`, read with
-    // the series.
+    // The group's labels: whether they show the values is read with the series.
     if let Some(l) = group_labels {
-        c.data_label_position = l.position;
-        c.labels = l.format;
+        c.labels.position = l.position;
+        c.labels.format = l.format;
     }
     if let Some(t) = pa.child("dTable") {
         c.data_table = Some(DataTable {
@@ -670,7 +672,7 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
     c.chart_area.fill = simple_fill(root.child("spPr"));
     c.plot_area.fill = simple_fill(pa.child("spPr"));
 
-    let mut kinds: Vec<PlotKind> = vec![];
+    let mut kinds: Vec<(PlotKind, Grouping)> = vec![];
     let mut cat_format = None;
     for g in pa.elements() {
         let name = g.local();
@@ -691,7 +693,6 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
                 }
             }
             "lineChart" | "line3DChart" => {
-                c.percent_stacked |= grouping == "percentStacked";
                 let markers = g.child_val("marker").is_some_and(|v| v == "1" || v == "true")
                     && g.children_named("ser").all(|s| s.path(&["marker", "symbol"]).and_then(|m| m.attr("val")) != Some("none"));
                 match grouping {
@@ -701,8 +702,11 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
                 }
             }
             "areaChart" | "area3DChart" => {
-                c.percent_stacked |= grouping == "percentStacked";
-                if matches!(grouping, "stacked" | "percentStacked") { PlotKind::StackedArea } else { PlotKind::Area }
+                if matches!(grouping, "stacked" | "percentStacked") {
+                    PlotKind::StackedArea
+                } else {
+                    PlotKind::Area
+                }
             }
             "pieChart" | "pie3DChart" | "ofPieChart" => PlotKind::Pie,
             "doughnutChart" => PlotKind::Doughnut,
@@ -732,9 +736,11 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
             c.hole_size = Some((v / 100.0).clamp(0.0, 0.9));
         }
         if g.path(&["dLbls", "showVal"]).and_then(|v| v.bool("val")) == Some(true) {
-            c.data_labels = true;
+            c.labels.value = true;
         }
-        kinds.push(kind);
+        // A plot's grouping: stacked, stacked to 100%, or not.
+        let grouping = if kind.kind().stacks() { Grouping::from_ooxml(grouping) } else { Grouping::Clustered };
+        kinds.push((kind, grouping));
         for s in g.children_named("ser").take(1000) {
             let mut ser = Series {
                 name: SeriesName::Text(s.child("tx").map(strings).and_then(|v| v.into_iter().next()).unwrap_or_default()),
@@ -747,6 +753,7 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
                     .unwrap_or_else(|| kind == PlotKind::Scatter && g.child_val("scatterStyle").is_some_and(|v| v.starts_with("smooth"))),
                 marker: s.path(&["marker", "symbol"]).and_then(|m| m.attr("val")).map(String::from),
                 kind: Some(kind.kind()),
+                grouping: Some(grouping).filter(|g| !g.is_clustered()),
                 ..Default::default()
             };
             ser.index = s.child("idx").and_then(|i| i.u32("val"));
@@ -813,27 +820,13 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
             c.series.push(ser);
         }
     }
-    let first = *kinds.first()?;
-    c.kind = first.kind();
+    let (first, grouping) = *kinds.first()?;
+    (c.kind, c.grouping) = (first.kind(), grouping);
     // A chart of one type: its series have no type of their own.
-    if kinds.iter().all(|k| k.kind() == c.kind) {
+    if kinds.iter().all(|(k, g)| k.kind() == c.kind && *g == c.grouping) {
         for s in &mut c.series {
-            s.kind = None;
+            (s.kind, s.grouping) = (None, None);
         }
-    }
-    // Axes.
-    let vertical = |a: &&El| matches!(a.child_val("axPos"), Some("l" | "r"));
-    let val_ax = pa.children_named("valAx").find(vertical).or_else(|| pa.children_named("valAx").last());
-    let cat_ax = pa.child("catAx").or_else(|| pa.child("dateAx")).or_else(|| pa.children_named("valAx").find(|a| !vertical(a)));
-    if let Some(v) = val_ax {
-        c.gridlines = v.child("majorGridlines").is_some();
-        let sc = v.child("scaling");
-        c.y_axis.min = sc.and_then(|s| s.child_val("min")).and_then(|v| v.parse().ok()).filter(|v: &f64| v.is_finite());
-        c.y_axis.max = sc.and_then(|s| s.child_val("max")).and_then(|v| v.parse().ok()).filter(|v: &f64| v.is_finite());
-        c.y_title = v.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));
-    }
-    if let Some(a) = cat_ax {
-        c.x_title = a.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));
     }
     // A title without text of its own names the only series.
     if let Some(t) = ch.child("title")
@@ -1085,7 +1078,7 @@ mod tests {
         let trend = s.trendline.as_ref().expect("trendline");
         assert_eq!((trend.kind.as_str(), trend.order), ("polynomial", Some(3)));
         let eb = s.error_bars.as_ref().expect("error bars");
-        assert_eq!((eb.bar_type, eb.kind.as_str(), eb.value, eb.no_end_cap), (BarType::Plus, "percentage", Some(10.0), true));
+        assert_eq!((eb.bar_type, eb.kind.as_str(), eb.value, eb.no_end_cap), (BarType::Plus, "percentage", Some(0.1), true));
     }
 
     #[test]

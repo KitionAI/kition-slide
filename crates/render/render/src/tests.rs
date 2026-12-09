@@ -292,7 +292,7 @@ fn date_fields_show_the_date_in_their_format() {
     use kition_slide_text::datetime::DateTime;
     let fri = DateTime::new(2026, 10, 9, 20, 5, 7);
     let at = |p: &SlideFile, now: DateTime| render_slide(p, 0, &RenderOpts { scale: 0.5, now: Some(now), ..Default::default() });
-    let mut p = slide_file_with(vec![field_shape(Some("datetime"), "1/1/2000")]);
+    let mut p = slide_file_with(vec![field_shape(Some("dateTime"), "1/1/2000")]);
     let _ = at(&p, fri); // faces load lazily
     // The field shows the date (it changes with the clock), not its saved text.
     let a = at(&p, fri);
@@ -304,18 +304,18 @@ fn date_fields_show_the_date_in_their_format() {
     assert_eq!(diff_px(&a, &at(&p, fri)), 0);
     // Every pattern is written out; the run's language orders numeric dates.
     let f = Renderer::fields(&p, 0, &RenderOpts { now: Some(fri), ..Default::default() });
-    assert_eq!(f.field_in("datetime", Some("MMMM d, yyyy"), Some("en-US")).as_deref(), Some("October 9, 2026"));
+    assert_eq!(f.field_in("dateTime", Some("MMMM d, yyyy"), Some("en-US")).as_deref(), Some("October 9, 2026"));
     assert_eq!(f.field_in("datetimeFigureOut", None, Some("en-GB")).as_deref(), Some("09/10/2026"));
-    assert_eq!(f.field_in("datetime", Some("h:mm:ss a"), None).as_deref(), Some("8:05:07 PM"));
-    assert_eq!(f.field("slidenum").as_deref(), Some("1"));
+    assert_eq!(f.field_in("dateTime", Some("h:mm:ss a"), None).as_deref(), Some("8:05:07 PM"));
+    assert_eq!(f.field("slideNumber").as_deref(), Some("1"));
     // A date the app can't compute (no clock, unknown type, other-language names) keeps the saved text.
-    assert_eq!(SlideFields { now: None, ..f }.field("datetime"), None);
+    assert_eq!(SlideFields { now: None, ..f }.field("dateTime"), None);
     let unknown = slide_file_with(vec![field_shape(Some("datetime99"), "Saved text")]);
     let plain = slide_file_with(vec![field_shape(None, "Saved text")]);
     assert_eq!(diff_px(&at(&unknown, fri), &at(&plain, fri)), 0);
     // An explicit override still wins.
     let o = RenderOpts { date_text: Some("Today".into()), now: Some(fri), ..Default::default() };
-    assert_eq!(Renderer::fields(&p, 0, &o).field("datetime").as_deref(), Some("Today"));
+    assert_eq!(Renderer::fields(&p, 0, &o).field("dateTime").as_deref(), Some("Today"));
 }
 
 /// Channel values that differ noticeably between two images of the same size.

@@ -27,7 +27,7 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
     run(
         s,
         "shape.fill",
-        json!({"id": last_id(&b), "gradient": {"stops": [{"pos": 0, "color": {"theme": "accent1"}}, {"pos": 0.5, "color": {"theme": "accent4"}}, {"pos": 1, "color": {"theme": "accent2"}}], "angle": 0}}),
+        json!({"id": last_id(&b), "gradient": {"stops": [{"position": 0, "color": {"theme": "accent1"}}, {"position": 0.5, "color": {"theme": "accent4"}}, {"position": 1, "color": {"theme": "accent2"}}], "angle": 0}}),
     )?;
     run(s, "shape.line", json!({"id": last_id(&b), "none": true}))?;
     run(s, "shape.rename", json!({"id": last_id(&b), "name": "Aurora Band"}))?;

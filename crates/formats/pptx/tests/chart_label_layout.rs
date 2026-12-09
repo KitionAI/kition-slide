@@ -46,7 +46,7 @@ fn regenerated_chart_keeps_group_and_point_label_layouts_in_their_schema_locatio
     let bytes = kition_slide_pptx::export(&p).unwrap();
     let restored = kition_slide_pptx::import(&bytes).unwrap();
     assert_eq!(chart(&restored).series[0].vals()[0], Some(19.0));
-    assert_eq!(chart(&restored).labels.layout, Some(group_layout));
+    assert_eq!(chart(&restored).labels.format.layout, Some(group_layout));
     assert_eq!(chart(&restored).series[0].labels.as_ref().unwrap().point(0).unwrap().format.layout, Some(point_layout));
     let labels = chart(&restored).series[0].labels.as_ref().unwrap();
     assert_eq!(labels.format.number_format.as_deref(), Some("0.00"));

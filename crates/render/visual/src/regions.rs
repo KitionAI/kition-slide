@@ -204,7 +204,7 @@ fn chart_fonts(chart: &kition_slide_model::chart::Chart, take: &mut impl FnMut(&
         texts.push(&table.text);
     }
     let mut labels: Vec<&kition_slide_model::chart::LabelFormat> =
-        std::iter::once(&chart.labels).chain(chart.series.iter().filter_map(|series| series.labels.as_ref().map(|l| &l.format))).collect();
+        std::iter::once(&chart.labels.format).chain(chart.series.iter().filter_map(|series| series.labels.as_ref().map(|l| &l.format))).collect();
     while let Some(label) = labels.pop() {
         texts.push(&label.text);
         labels.extend(label.points.iter().map(|point| &point.labels.format));
@@ -270,7 +270,7 @@ mod tests {
         chart.data_table = Some(DataTable { text: text("Example Chart Table"), ..Default::default() });
         let mut group = label("Example Chart Group Label");
         group.format.points.push(PointLabels { index: 0, labels: label("Example Chart Point Label") });
-        chart.labels = group.format;
+        chart.labels = group;
         let mut series = label("Example Chart Series Label");
         let mut point = label("Example Chart Series Point");
         point.format.points.push(PointLabels { index: 1, labels: label("Example Chart Nested Point") });

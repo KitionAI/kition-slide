@@ -1,5 +1,6 @@
 use super::*;
 use crate::{Image, RenderOpts, render_slide};
+use kition_slide_model::chart::Grouping;
 use kition_slide_model::{ShapeId, ShapeKind, SlideFile, Xfrm};
 
 fn fixture(kind: PlotKind, percent: bool, lower: Vec<Option<f64>>, upper: Vec<Option<f64>>) -> Chart {
@@ -18,9 +19,11 @@ fn fixture(kind: PlotKind, percent: bool, lower: Vec<Option<f64>>, upper: Vec<Op
     chart.series[1].error_bars =
         Some(ErrorBars { kind: "standardError".into(), stroke: Line::solid(Color::from(Rgba::BLACK), 1.0), ..Default::default() });
     if percent {
-        // A stacked line or area plot is stacked to 100% by the stored member; a percent column
-        // or bar says so in its kind.
-        chart.percent_stacked = chart.has_stacked_line_or_area();
+        // A stacked line or area plot is stacked to 100% by its grouping; a percent column or bar
+        // already is.
+        if matches!(kind, PlotKind::StackedLine | PlotKind::StackedArea) {
+            chart.grouping = Grouping::PercentStacked;
+        }
     }
     chart.axes = vec![
         Axis { id: 1, kind: AxisKind::Category, cross_axis: 2, hidden: true, ..Default::default() },

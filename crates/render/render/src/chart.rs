@@ -889,7 +889,7 @@ fn series_labels(c: &Chart, s: &Series) -> Option<DataLabels> {
     {
         return Some(l);
     }
-    c.data_labels.then(|| DataLabels { value: true, ..Default::default() })
+    c.labels.value.then(|| DataLabels { value: true, ..Default::default() })
 }
 
 /// The text of point `i`'s label.
@@ -1214,7 +1214,9 @@ fn legend_bottom_up(c: &Chart) -> bool {
         return !c.plot().horizontal() && c.legend == Some(LegendPos::Right);
     }
     c.plot().horizontal()
-        && c.series.iter().all(|s| s.kind.as_ref().is_none_or(|k| PlotKind::of_kind(k).is_some_and(PlotKind::horizontal)))
+        && c.series
+            .iter()
+            .all(|s| s.kind.as_ref().is_none_or(|k| PlotKind::of_kind(k, s.grouping.unwrap_or_default()).is_some_and(PlotKind::horizontal)))
         && !axes.cat.reversed
 }
 
@@ -1463,9 +1465,9 @@ fn on_secondary(ax: &Axes, s: &Series) -> bool {
 }
 
 /// Whether plot `k` is stacked to 100% (its axis is 0–100%): a percent column or bar, or a stacked
-/// line or area of a chart that is `percentStacked`.
+/// line or area whose grouping is `percentStacked`.
 fn is_percent(c: &Chart, k: PlotKind) -> bool {
-    c.is_percent(&k.kind())
+    c.percent(k)
 }
 
 /// The value range the series on one axis need (sums for stacked groups). Bars, columns and areas
@@ -2789,8 +2791,8 @@ fn point_fill(e: &Env, s: &Series, i: usize, by_point: bool) -> (Option<Fill>, R
 /// Draws the value labels of a funnel or treemap: `text` centred in `r` when it fits.
 fn label_in(ctx: &mut RenderContext, e: &Env, text: &str, r: Rect, on: Rgba) {
     let lum = 0.299 * f64::from(on.r) + 0.587 * f64::from(on.g) + 0.114 * f64::from(on.b);
-    let mut t = e.txt(&e.c.labels.text, e.base.size, false);
-    if e.c.labels.text.color().is_none() && e.c.text.color().is_none() {
+    let mut t = e.txt(&e.c.labels.format.text, e.base.size, false);
+    if e.c.labels.format.text.color().is_none() && e.c.text.color().is_none() {
         t.color = if lum < 150.0 { Rgba::WHITE } else { TEXT };
     }
     let (tw, th) = measure(e, text, &t, None);
@@ -4267,8 +4269,9 @@ mod tests {
                 chart.legend = Some(LegendPos::Bottom);
                 chart.legend_format.text.props.font_size = Some(9.0);
             }
-            chart.y_axis.min = Some(0.0);
-            chart.y_axis.max = Some(4.0);
+            let (_, y) = chart.ensure_axes();
+            let value = chart.axis_mut(y).expect("the value axis");
+            (value.min, value.max) = (Some(0.0), Some(4.0));
             chart.plot_area.layout.as_mut().unwrap().width = Some(600.0 / 960.0);
             chart.series.truncate(1);
             let series = &mut chart.series[0];

@@ -173,7 +173,7 @@ impl From<Rgba> for Color {
 /// the file's grid. Callers pass the names the colour picker and the built-in themes use; an
 /// unknown name or an amount out of the transform's range gives the identity `lumMod` of 1.
 pub fn transform(name: &str, amount: f64) -> ColorMod {
-    ColorMod::parse(name, Some(amount)).or_else(|_| ColorMod::parse(name, None)).unwrap_or_else(|_| identity())
+    ColorMod::from_drawingml(name, Some(amount)).or_else(|_| ColorMod::from_drawingml(name, None)).unwrap_or_else(|_| identity())
 }
 
 /// A transform's amount: a fraction, degrees for `hue` and `hueOff`; `None` for the transforms

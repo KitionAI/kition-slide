@@ -21,9 +21,6 @@ fn metrics(mut props: RunProps) -> RunProps {
     props.underline_color = None;
     props.strikethrough = None;
     props.no_proof = None;
-    props.alt_lang = None;
-    props.dirty = None;
-    props.smt_clean = None;
     props
 }
 

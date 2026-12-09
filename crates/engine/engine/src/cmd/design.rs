@@ -472,7 +472,7 @@ fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
                                     runs: vec![Run {
                                         text: "‹#›".into(),
                                         props: Default::default(),
-                                        kind: RunKind::Field { field: "slidenum".into(), format: None },
+                                        kind: RunKind::Field { field: "slideNumber".into(), format: None },
                                     }],
                                     ..Default::default()
                                 }],
@@ -483,7 +483,7 @@ fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
                                     runs: vec![Run {
                                         text: today(),
                                         props: Default::default(),
-                                        kind: RunKind::Field { field: "datetime".into(), format: None },
+                                        kind: RunKind::Field { field: "dateTime".into(), format: None },
                                     }],
                                     ..Default::default()
                                 }],
@@ -527,7 +527,7 @@ fn set_date(sh: &mut Shape, fixed: &str) {
     let props = runs().next().map(|r| r.props.clone()).unwrap_or_default();
     let (text, kind) = match fixed {
         "" if has_field => return,
-        "" => (today(), RunKind::Field { field: "datetime".into(), format: None }),
+        "" => (today(), RunKind::Field { field: "dateTime".into(), format: None }),
         _ if !has_field && sh.text.as_ref().is_some_and(|t| t.text() == fixed) => return,
         _ => (fixed.to_string(), RunKind::Text),
     };
@@ -545,7 +545,7 @@ pub fn today() -> String {
 /// write, or there is no clock).
 pub fn date_field_text(format: Option<&str>) -> String {
     use kition_slide_text::datetime::{DateTime, field_text};
-    DateTime::now_local().and_then(|now| field_text("datetime", format, None, now)).unwrap_or_default()
+    DateTime::now_local().and_then(|now| field_text("dateTime", format, None, now)).unwrap_or_default()
 }
 
 /// Days since 1970-01-01 → (year, month, day) (Howard Hinnant's algorithm).

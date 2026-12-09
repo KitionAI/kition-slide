@@ -4,7 +4,7 @@ use super::{Rest, pinned, r, rs};
 use pinned as _;
 
 pub const ROWS: &[Rest] = &[
-    // field.insertSlideNumber: editing text (selection.text) inserts a slidenum field at the caret of the edited body; otherwise
+    // field.insertSlideNumber: editing text (selection.text) inserts a slideNumber field at the caret of the edited body; otherwise
     // slide.headerFooter {slideNumber: true} on every slide: headerFooter edited from its value, each slide's layout and shapes
     // (placeholder kinds) read, the layout's Slide Number placeholder (name, ph) copied into a new shape on the slide.
     r(

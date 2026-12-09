@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads; a string is refused), warp?, effects?: {shadow?, glow?} (as drawing.describe reads them), chart?: {kind?: column|bar|line|area|pie|…, title? (left out: none), categories?, series?: [{name, values, color?, lineWidth?, marker?, smooth?, trendline?, errorBars?, secondary?, kind?}], legend?: top|bottom|left|right|topRight (left out: none), dataLabels?: bool, dataLabelPosition?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, gridlines?, xTitle?, yTitle?, xAxis?: {min?, max?, major?, numberFormat?, hidden?}, yAxis?: {min?, max?, major?, numberFormat?, hidden?}} (the members drawing.chart takes and drawing.describe reads; any other member is refused)}",
+            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads; a string is refused), warp?, effects?: {shadow?, glow?} (as drawing.describe reads them), chart?: {kind?: column|bar|line|lineMarkers|area|pie|doughnut|scatter|radar, grouping?: clustered|stacked|percentStacked, title? (left out: none), categories?, series?: [{name, values, color?, points?: [{index, fill: {color}}], lineWidth?, marker?, smooth?, trendline?: {kind, …}, errorBars?: {kind, value?}, secondary?, kind?, grouping?}], legend?: top|bottom|left|right|topRight (left out: none), labels?: {value?, position?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, numberFormat?}, axes?: [{id, min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: {} | null}]} (the members drawing.chart takes and drawing.describe reads; any other member is refused)}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(insert(s, p), p);
@@ -84,7 +84,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Change Chart",
             [],
             None,
-            "{id, kind?, title?: text|null, legend?: top|bottom|left|right|topRight|null, dataLabels?, dataLabelPosition?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, gridlines?, xTitle?, yTitle?, xAxis?: {min?, max?, major?, numberFormat?, hidden?}, yAxis?: {min?, max?, major?, numberFormat?, hidden?}, categories?, series?: [{name, values, color?, lineWidth?, marker?, smooth?, trendline?, errorBars?, secondary?, kind?}] (as drawing.describe reads them)}",
+            "{id, kind?, grouping?: clustered|stacked|percentStacked, title?: text|null, legend?: top|bottom|left|right|topRight|null, labels?: {value?, position?, numberFormat?}, axes?: [{id (as drawing.describe gives it), min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: {} (shown) | null}], categories?, series?: [{name, values, color?, points?, lineWidth?, marker?, smooth?, trendline?, errorBars?, secondary?, kind?, grouping?}] (only the parts given change, as drawing.describe reads them)}",
             has_slide,
             |s, p| apply(s, "drawing.chart", p)
         ),
@@ -239,16 +239,6 @@ fn describe(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     let mut out = json!({ "objects": described });
-    if let Some(list) = out["objects"].as_array_mut() {
-        for object in list {
-            if let Some(text) = object.get_mut("text") {
-                named_sides(text);
-            }
-            if let Some(series) = object.get_mut("chart").and_then(|chart| chart.get_mut("series")).and_then(Value::as_array_mut) {
-                series.iter_mut().for_each(worded_series);
-            }
-        }
-    }
     if objects.len() > 1 {
         out["selection"] = dm::describe_many(&objects);
     }
@@ -287,72 +277,11 @@ fn table_of(t: &kition_slide_model::Table) -> Value {
     out
 }
 
-/// A chart's trendline and error bar kinds are words (`exponential`, `standardError`), stored and
-/// read so; the shared chart description names them by their DrawingML codes. A command's words
-/// (in `seriesFormat` of `drawing.chart`, `chart.series` of `drawing.insert`) become the codes
-/// before the description reads them; anything else is refused with the words there are.
-fn coded_chart_words(cmd: &str, p: &Value) -> Result<Value> {
-    let mut p = p.clone();
-    if let Some(list) = p.get_mut("seriesFormat").and_then(Value::as_array_mut) {
-        for (i, series) in list.iter_mut().enumerate() {
-            coded_series(cmd, series, &format!("seriesFormat[{i}]"))?;
-        }
-    }
-    if let Some(list) = p.get_mut("chart").and_then(|chart| chart.get_mut("series")).and_then(Value::as_array_mut) {
-        for (i, series) in list.iter_mut().enumerate() {
-            coded_series(cmd, series, &format!("chart.series[{i}]"))?;
-        }
-    }
-    Ok(p)
-}
-
-/// The kinds a command takes: every trendline word, and the error bar words but `custom`
-/// (amounts per point, read from files).
-fn chart_word_tables() -> [(&'static str, &'static [(&'static str, &'static str)]); 2] {
-    use kition_slide_model::chart::{ERROR_BAR_KINDS, TRENDLINE_KINDS};
-    [("trendline", &TRENDLINE_KINDS), ("errorBars", &ERROR_BAR_KINDS[..4])]
-}
-
-fn coded_series(cmd: &str, series: &mut Value, at: &str) -> Result<()> {
-    for (member, table) in chart_word_tables() {
-        let Some(value) = series.get_mut(member) else { continue };
-        let nested = value.is_object();
-        let slot = if nested {
-            match value.get_mut("kind") {
-                Some(kind) => kind,
-                None => continue,
-            }
-        } else {
-            value
-        };
-        let Some(word) = slot.as_str() else { continue };
-        let code = table.iter().find(|(w, _)| *w == word).map(|(_, code)| *code).ok_or_else(|| {
-            let name = if nested { format!("{at}.{member}.kind") } else { format!("{at}.{member}") };
-            bad(cmd, format!("`{name}` is `{word}`: one of {}", kition_slide_model::chart::kind_words(table)))
-        })?;
-        *slot = json!(code);
-    }
-    Ok(())
-}
-
-/// A described series' trendline and error bar codes, read as their words.
-fn worded_series(series: &mut Value) {
-    use kition_slide_model::chart::{error_bars_word, trendline_word};
-    for (member, word) in [("trendline", trendline_word as fn(&str) -> Option<&'static str>), ("errorBars", error_bars_word)] {
-        if let Some(kind) = series.get_mut(member).and_then(|value| value.get_mut("kind"))
-            && let Some(found) = kind.as_str().and_then(word)
-        {
-            *kind = json!(found);
-        }
-    }
-}
-
 /// The members each object a drawing command takes may hold, by where it is given (KHP K12): a
 /// member not named here is refused naming it and the ones there are, never dropped.
-const CHART_MEMBERS: &[&str] =
-    &["kind", "title", "categories", "series", "legend", "dataLabels", "dataLabelPosition", "gridlines", "xTitle", "yTitle", "xAxis", "yAxis"];
-const SERIES_LOOK: &[&str] = &["color", "lineWidth", "marker", "smooth", "trendline", "errorBars", "secondary", "kind"];
-const AXIS_MEMBERS: &[&str] = &["min", "max", "major", "numberFormat", "hidden"];
+const CHART_MEMBERS: &[&str] = &["kind", "grouping", "title", "categories", "series", "legend", "labels", "axes"];
+const AXIS_MEMBERS: &[&str] = &["id", "kind", "position", "hidden", "min", "max", "major", "numberFormat", "majorGridlines", "title"];
+const SERIES_LOOK: &[&str] = &["color", "lineWidth", "marker", "smooth", "trendline", "errorBars", "secondary", "kind", "grouping", "points"];
 const TEXT_MEMBERS: &[&str] = &["paragraphs", "verticalAlign", "insets", "wrap", "autofit", "warp"];
 const PARAGRAPH_MEMBERS: &[&str] = &["align", "alignLast", "justifyBy", "runs"];
 
@@ -374,16 +303,6 @@ fn one_form(cmd: &str, p: &Value) -> Result<()> {
         let example = json!({ "paragraphs": [{ "runs": [{ "text": text }] }] });
         return Err(bad(cmd, format!("`text` is the text object drawing.describe reads, not a string: {example}")));
     }
-    if let Some(insets) = p.get("text").and_then(|text| text.get("insets"))
-        && sides_list(insets).is_none()
-    {
-        return Err(bad(
-            cmd,
-            format!(
-                "`text.insets` is {insets}: it is {{\"left\": pt, \"top\": pt, \"right\": pt, \"bottom\": pt}}, the four sides named, as drawing.describe reads it"
-            ),
-        ));
-    }
     if p.get("seriesFormat").is_some() || p.get("chart").and_then(|chart| chart.get("seriesFormat")).is_some() {
         return Err(bad(
             cmd,
@@ -398,38 +317,6 @@ fn one_form(cmd: &str, p: &Value) -> Result<()> {
         return Err(bad(cmd, "names its objects by `ids`, a list (`ids: [\"shape:…\"]`), not `id`"));
     }
     Ok(())
-}
-
-const SIDES: [&str; 4] = ["left", "top", "right", "bottom"];
-
-/// Four named sides (`{left, top, right, bottom}`, each a number) as the shared parser takes them:
-/// `[left, top, right, bottom]`. `None` for any other form.
-fn sides_list(value: &Value) -> Option<Value> {
-    let object = value.as_object()?;
-    if object.len() != 4 {
-        return None;
-    }
-    SIDES.iter().map(|side| object.get(*side).filter(|n| n.is_number()).cloned()).collect::<Option<Vec<_>>>().map(Value::Array)
-}
-
-/// `p` with its text's named `insets` as the shared parser takes them.
-fn parsed_sides(p: &Value) -> Value {
-    let mut p = p.clone();
-    if let Some(insets) = p.get_mut("text").and_then(|text| text.get_mut("insets"))
-        && let Some(list) = sides_list(insets)
-    {
-        *insets = list;
-    }
-    p
-}
-
-/// A described text's `insets` as the four sides named.
-fn named_sides(text: &mut Value) {
-    if let Some(insets) = text.get_mut("insets")
-        && let Some(list) = insets.as_array().filter(|list| list.len() == 4).cloned()
-    {
-        *insets = Value::Object(SIDES.iter().zip(list).map(|(side, n)| ((*side).to_owned(), n)).collect());
-    }
 }
 
 /// `drawing.chart`'s series as the shared chart change takes them: the look members of each
@@ -455,23 +342,53 @@ fn series_looks(p: &mut Value) {
     }
 }
 
+/// A chart's `axes` as the shared chart change takes them: each axis by its `id`, without the
+/// `kind` and `position` `drawing.describe` writes beside it (which the axis named by the id has;
+/// they do not change), so a described chart is inserted or changed back as it reads. A chart
+/// being made (`new`) has the ids a new chart's axes have: 1 the category (or X) axis, 2 the value
+/// axis, whatever ids the chart it was described from had; an axis given without
+/// `majorGridlines` has none.
+fn axes_as_changed(chart: &mut Value, new: bool) {
+    let Some(axes) = chart.get_mut("axes").and_then(Value::as_array_mut) else { return };
+    // The X axis is the category (or date) axis, else (a scatter chart) the horizontal value axis.
+    let word = |axis: &Value, key: &str| axis.get(key).and_then(Value::as_str).map(str::to_owned);
+    let categorised = axes.iter().any(|axis| matches!(word(axis, "kind").as_deref(), Some("category" | "date")));
+    for axis in axes {
+        let x = match (word(axis, "kind").as_deref(), word(axis, "position").as_deref()) {
+            (Some("category" | "date"), _) => Some(true),
+            (Some(_), Some(position)) => Some(!categorised && matches!(position, "bottom" | "top")),
+            _ => None,
+        };
+        if let Some(axis) = axis.as_object_mut() {
+            axis.remove("kind");
+            axis.remove("position");
+            if new && let Some(x) = x {
+                axis.insert("id".into(), json!(if x { 1 } else { 2 }));
+            }
+            // A new chart's axis is as given: without `majorGridlines` it has none.
+            if new {
+                axis.entry("majorGridlines").or_insert(Value::Null);
+            }
+        }
+    }
+}
+
 /// Every member of `p`'s `chart`, `geometry`, `fill`, `stroke`, `text` and `effects` (and of
 /// `drawing.chart`'s own parameters) is one the command takes.
 fn known_members(cmd: &str, p: &Value) -> Result<()> {
     let chart = if cmd == "drawing.chart" { Some(p) } else { p.get("chart") };
     let at = |name: &str| if cmd == "drawing.chart" { name.to_owned() } else { format!("chart.{name}") };
+    // `drawing.chart`'s own members the shared chart change refuses itself, saying where a member
+    // that moved now is.
     if cmd != "drawing.chart" {
         members_of(cmd, "chart", chart, CHART_MEMBERS)?;
+        for (i, axis) in chart.and_then(|c| c.get("axes")).and_then(Value::as_array).into_iter().flatten().enumerate() {
+            members_of(cmd, &format!("chart.axes[{i}]"), Some(axis), AXIS_MEMBERS)?;
+        }
     }
     if let Some(chart) = chart {
         if let Some(Value::Bool(_)) = chart.get("legend") {
             return Err(bad(cmd, format!("`{}` is top, bottom, left, right or topRight, or null for no legend", at("legend"))));
-        }
-        if let Some(Value::Object(_)) = chart.get("dataLabels") {
-            return Err(bad(cmd, format!("`{}` is true or false; where the labels sit is `{}`", at("dataLabels"), at("dataLabelPosition"))));
-        }
-        for axis in ["xAxis", "yAxis"] {
-            members_of(cmd, &at(axis), chart.get(axis), AXIS_MEMBERS)?;
         }
         let series_members: Vec<&str> = ["name", "values"].iter().chain(SERIES_LOOK).copied().collect();
         for (i, series) in chart.get("series").and_then(Value::as_array).into_iter().flatten().enumerate() {
@@ -483,9 +400,9 @@ fn known_members(cmd: &str, p: &Value) -> Result<()> {
         }
     }
     members_of(cmd, "geometry", p.get("geometry"), &["preset", "adjust", "paths"])?;
-    members_of(cmd, "fill", p.get("fill"), &["color", "gradient", "none"])?;
+    members_of(cmd, "fill", p.get("fill"), &["color", "gradient", "pattern", "background", "none"])?;
     members_of(cmd, "fill.gradient", p.get("fill").and_then(|fill| fill.get("gradient")), &["stops", "angle", "path"])?;
-    members_of(cmd, "stroke", p.get("stroke"), &["color", "width", "dash", "none"])?;
+    members_of(cmd, "stroke", p.get("stroke"), &["color", "width", "dash", "cap", "join", "head", "tail", "none"])?;
     members_of(cmd, "effects", p.get("effects"), &["shadow", "glow"])?;
     let effects = p.get("effects");
     members_of(cmd, "effects.shadow", effects.and_then(|e| e.get("shadow")), &["color", "blur", "distance", "angle"])?;
@@ -500,7 +417,11 @@ fn known_members(cmd: &str, p: &Value) -> Result<()> {
 fn insert(s: &mut Session, p: &Value) -> Result<Value> {
     one_form("drawing.insert", p)?;
     known_members("drawing.insert", p)?;
-    let p = &coded_chart_words("drawing.insert", &parsed_sides(p))?;
+    let mut given = p.clone();
+    if let Some(chart) = given.get_mut("chart") {
+        axes_as_changed(chart, true);
+    }
+    let p = &given;
     let DrawingOp::Insert(o) = DrawingOp::parse("drawing.insert", p).map_err(|e| fail("drawing.insert", e))? else {
         return Err(bad("drawing.insert", "not an insert"));
     };
@@ -521,7 +442,7 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
             // As `chart.insert` places one.
             dm::ObjectKind::Chart => Xfrm::new(size.width * 0.15, size.height * 0.15, size.width * 0.7, size.height * 0.7),
             dm::ObjectKind::TextBox => Xfrm::new((size.width - 216.0) / 2.0, (size.height - 36.0) / 2.0, 216.0, 36.0),
-            dm::ObjectKind::Shape | dm::ObjectKind::Ink | dm::ObjectKind::Group => {
+            dm::ObjectKind::Shape | dm::ObjectKind::Ink | dm::ObjectKind::Group | dm::ObjectKind::Table | dm::ObjectKind::Picture => {
                 Xfrm::new((size.width - 144.0) / 2.0, (size.height - 144.0) / 2.0, 144.0, 144.0)
             }
         };
@@ -577,15 +498,15 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
 fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
     one_form(cmd, p)?;
     known_members(cmd, p)?;
-    let coded;
+    let looks;
     let p = if cmd == "drawing.chart" {
-        let mut looks = p.clone();
-        series_looks(&mut looks);
-        coded = coded_chart_words(cmd, &looks)?;
-        &coded
+        let mut moved = p.clone();
+        series_looks(&mut moved);
+        axes_as_changed(&mut moved, false);
+        looks = moved;
+        &looks
     } else {
-        coded = parsed_sides(p);
-        &coded
+        p
     };
     let mut op = DrawingOp::parse(cmd, p).map_err(|e| fail(cmd, e))?;
     let st = s.doc()?;
@@ -920,6 +841,8 @@ pub fn to_drawing(st: &crate::DocState, sh: &Shape) -> DrawingObject {
             dm::ObjectKind::Shape
         },
         chart,
+        table: None,
+        picture: None,
         frame: slide_frame(st, sh),
         placement: dm::Placement::default(),
         geometry: dm::Geometry::from(&sh.geom),
@@ -1064,7 +987,7 @@ fn text_of(t: &TextBody) -> dm::TextBody {
                         font_size: r.props.font_size,
                         bold: r.props.bold,
                         italic: r.props.italic,
-                        underline: r.props.underline.map(|u| u != kition_slide_model::text::Underline::None),
+                        underline: r.props.underline,
                         color: match &r.props.fill {
                             Some(Fill::Solid(color)) => kition_office_core::stored::described_colour(color).ok(),
                             _ => None,
@@ -1141,8 +1064,8 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
                 if r.italic.is_some() {
                     props.italic = r.italic;
                 }
-                if let Some(u) = r.underline {
-                    props.underline = Some(if u { kition_slide_model::text::Underline::Single } else { kition_slide_model::text::Underline::None });
+                if r.underline.is_some() {
+                    props.underline = r.underline;
                 }
                 if let Some(c) = &r.color {
                     props.fill = Some(Fill::solid(kition_office_core::stored::stored_colour(c).map_err(invalid)?));
@@ -1374,12 +1297,12 @@ mod tests {
             .as_str()
             .unwrap()
             .to_string();
-        let gradient = json!({ "gradient": { "stops": [{ "pos": 0, "color": {"rgb": "#5645D4"} }, { "pos": 1, "color": { "theme": "accent2" } }], "angle": 90 } });
+        let gradient = json!({ "gradient": { "stops": [{ "position": 0, "color": {"rgb": "#5645D4"} }, { "position": 1, "color": { "theme": "accent2" } }], "angle": 90 } });
         s.execute("drawing.format", &json!({ "ids": [id], "fill": gradient })).unwrap();
         let o: DrawingObject = serde_json::from_value(s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap()["objects"][0].clone()).unwrap();
         let expected: dm::Fill = serde_json::from_value(gradient.clone()).unwrap();
         assert_eq!(o.fill.as_ref(), Some(&expected));
-        let radial = json!({ "gradient": { "stops": [{ "pos": 0, "color": {"rgb": "#FFFFFF"} }, { "pos": 1, "color": {"rgb": "#000000"} }], "path": "circle" } });
+        let radial = json!({ "gradient": { "stops": [{ "position": 0, "color": {"rgb": "#FFFFFF"} }, { "position": 1, "color": {"rgb": "#000000"} }], "path": "circle" } });
         s.execute("drawing.format", &json!({ "ids": [id], "fill": radial })).unwrap();
         s.execute("edit.undo", &json!({})).unwrap();
         // Saved and reopened, the gradient is there.
@@ -1396,8 +1319,11 @@ mod tests {
             .collect();
         assert!(fills.contains(&expected), "{fills:?}");
         assert!(
-            s.execute("drawing.format", &json!({ "ids": [id], "fill": { "gradient": { "stops": [{ "pos": 0, "color": {"rgb": "#000000"} }] } } }))
-                .is_err()
+            s.execute(
+                "drawing.format",
+                &json!({ "ids": [id], "fill": { "gradient": { "stops": [{ "position": 0, "color": {"rgb": "#000000"} }] } } })
+            )
+            .is_err()
         );
     }
 
@@ -1456,7 +1382,7 @@ mod tests {
             .to_string();
         let paragraphs = json!([
             { "align": "center", "runs": [{ "text": "Q3 " }, { "text": "results", "bold": true, "fontSize": 18, "color": {"rgb": "#C00000"} }] },
-            { "runs": [{ "text": "up 12%", "italic": true, "underline": true, "fontFamily": "Arial" }] }
+            { "runs": [{ "text": "up 12%", "italic": true, "underline": "single", "fontFamily": "Arial" }] }
         ]);
         s.execute("drawing.text", &json!({ "id": id, "text": { "paragraphs": paragraphs } })).unwrap();
         let check = |t: &dm::TextBody| {
@@ -1465,7 +1391,10 @@ mod tests {
             let r = &t.paragraphs[0].runs[1];
             assert_eq!((r.bold, r.font_size, r.color.clone()), (Some(true), Some(18.0), Some(dm::Color::rgb(kition_slide_color::Rgb(0xC0, 0, 0)))));
             let r = &t.paragraphs[1].runs[0];
-            assert_eq!((r.italic, r.underline, r.font_family.as_deref()), (Some(true), Some(true), Some("Arial")));
+            assert_eq!(
+                (r.italic, r.underline, r.font_family.as_deref()),
+                (Some(true), Some(kition_slide_model::text::Underline::Single), Some("Arial"))
+            );
         };
         let o: DrawingObject = serde_json::from_value(s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap()["objects"][0].clone()).unwrap();
         check(o.text.as_ref().unwrap());
@@ -1622,10 +1551,8 @@ mod tests {
             "drawing.chart",
             &json!({
                 "id": id,
-                "yAxis": { "min": 0, "max": 10, "major": 2, "numberFormat": "0.0" },
-                "xAxis": { "hidden": true },
-                "dataLabels": true,
-                "dataLabelPosition": "top",
+                "axes": [{ "id": 2, "min": 0, "max": 10, "major": 2, "numberFormat": "0.0" }, { "id": 1, "hidden": true }],
+                "labels": { "value": true, "position": "top" },
                 "series": series
             }),
         )
@@ -1634,12 +1561,12 @@ mod tests {
         let c = chart(&mut s);
         assert_eq!((c.y_axis.min, c.y_axis.max, c.y_axis.major, c.y_axis.number_format.as_deref()), (Some(0.0), Some(10.0), Some(2.0), Some("0.0")));
         assert!(c.x_axis.hidden);
-        assert_eq!(c.data_label_position.as_deref(), Some("top"));
+        assert_eq!(c.labels.position.as_deref(), Some("top"));
         assert_eq!((c.series[0].line_width, c.series[0].marker.as_deref(), c.series[1].smooth), (Some(3.0), Some("diamond"), true));
         // Drawn with its axes: the value axis the renderer finds has the scale.
         let st = s.doc().unwrap();
         let ShapeKind::Chart(model) = &st.shape(sid(&s, &id)).unwrap().kind else { panic!("a chart") };
-        let (_, y) = model.main_axes().expect("axes");
+        let (_, y) = model.drawn_axes().expect("axes");
         assert_eq!(model.axis(y).map(|a| (a.min, a.max, a.major)), Some((Some(0.0), Some(10.0), Some(2.0))));
 
         // Saved and reopened, the chart reads the same.
@@ -1650,8 +1577,12 @@ mod tests {
         let reopened: kition_office_core::chart::ChartSpec =
             serde_json::from_value(d["objects"].as_array().unwrap().iter().find(|o| o["kind"] == "chart").unwrap()["chart"].clone()).unwrap();
         assert_eq!(
-            (reopened.y_axis.clone(), reopened.x_axis.hidden, reopened.data_label_position.clone()),
-            (c.y_axis.clone(), true, c.data_label_position.clone())
+            (reopened.y_axis.min, reopened.y_axis.max, reopened.y_axis.major, reopened.y_axis.number_format.clone()),
+            (c.y_axis.min, c.y_axis.max, c.y_axis.major, c.y_axis.number_format.clone())
+        );
+        assert_eq!(
+            (reopened.y_axis.gridlines, reopened.y_axis.title.clone(), reopened.x_axis.hidden, reopened.labels.position.clone()),
+            (c.y_axis.gridlines, c.y_axis.title.clone(), true, c.labels.position.clone())
         );
         assert_eq!(
             (reopened.series[0].line_width, reopened.series[0].marker.clone(), reopened.series[1].smooth),
@@ -1660,10 +1591,12 @@ mod tests {
 
         // A chart read from a file: its gridlines and axis title change where it is drawn from.
         let rid = d["objects"].as_array().unwrap().iter().find(|o| o["kind"] == "chart").unwrap()["id"].as_str().unwrap().to_string();
-        back.execute("drawing.chart", &json!({ "id": rid, "gridlines": false, "yTitle": "Units", "yAxis": { "max": 20 } })).unwrap();
+        let value_axis = reopened.y_axis.id.max(2);
+        back.execute("drawing.chart", &json!({ "id": rid, "axes": [{ "id": value_axis, "majorGridlines": null, "title": "Units", "max": 20 }] }))
+            .unwrap();
         let st = back.doc().unwrap();
         let ShapeKind::Chart(model) = &st.shape(sid(&back, &rid)).unwrap().kind else { panic!("a chart") };
-        let y = model.axis(model.main_axes().unwrap().1).unwrap();
+        let y = model.axis(model.drawn_axes().unwrap().1).unwrap();
         assert!(y.major_gridlines.is_none(), "the gridlines go from the axis it is drawn with");
         assert_eq!((y.title.as_deref(), y.max), (Some("Units"), Some(20.0)));
         let bytes = file::save_bytes(&back.doc().unwrap().doc, "pptx").unwrap();
@@ -1672,7 +1605,10 @@ mod tests {
         let d = third.execute("drawing.describe", &json!({})).unwrap();
         let again: kition_office_core::chart::ChartSpec =
             serde_json::from_value(d["objects"].as_array().unwrap().iter().find(|o| o["kind"] == "chart").unwrap()["chart"].clone()).unwrap();
-        assert_eq!((again.gridlines, again.y_title.as_deref(), again.y_axis.max, again.y_axis.major), (false, Some("Units"), Some(20.0), Some(2.0)));
+        assert_eq!(
+            (again.y_axis.gridlines, again.y_axis.title.as_deref(), again.y_axis.max, again.y_axis.major),
+            (false, Some("Units"), Some(20.0), Some(2.0))
+        );
     }
 
     #[test]

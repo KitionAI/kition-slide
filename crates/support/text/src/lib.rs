@@ -172,10 +172,10 @@ pub fn line_alignment(align: Align, align_last: Option<AlignLast>, rtl: bool, la
     }
 }
 
-/// Values for fields (`slidenum`, `datetime`, `footer`). `None` keeps the field's saved text.
+/// Values for fields (`slideNumber`, `dateTime`, `footer`). `None` keeps the field's saved text.
 pub trait Fields {
     fn field(&self, kind: &str) -> Option<String>;
-    /// The value of field `kind` with date pattern `format` (a `datetime` field's) in a run of
+    /// The value of field `kind` with date pattern `format` (a `dateTime` field's) in a run of
     /// language `lang` (BCP 47, e.g. `en-US`): dates are written the language's way.
     fn field_in(&self, kind: &str, format: Option<&str>, lang: Option<&str>) -> Option<String> {
         let _ = (format, lang);
@@ -186,7 +186,7 @@ pub trait Fields {
 pub struct NoFields;
 impl Fields for NoFields {
     fn field(&self, kind: &str) -> Option<String> {
-        if kind == "slidenum" { Some("1".into()) } else { None }
+        if kind == "slideNumber" { Some("1".into()) } else { None }
     }
 }
 
@@ -438,7 +438,8 @@ fn spacing_pts(s: Option<Spacing>, size: f64, reduce: f64) -> f64 {
     match s {
         Some(Spacing::Lines { value: p }) => p * size * SINGLE_LINE * (1.0 - reduce),
         Some(Spacing::Points { value: v } | Spacing::AtLeast { value: v }) => v * (1.0 - reduce),
-        None => 0.0,
+        // The application's automatic space before or after: none in a slide's text.
+        Some(Spacing::Auto) | None => 0.0,
     }
 }
 
@@ -1294,7 +1295,8 @@ fn layout_scaled(
                 Some(Spacing::Points { value: v }) => v * (1.0 - reduce),
                 // At least `v` points: the line is higher when its text needs it.
                 Some(Spacing::AtLeast { value: v }) => (v * (1.0 - reduce)).max(natural * (1.0 - reduce)),
-                None => natural * (1.0 - reduce),
+                // A line spacing is never automatic (only a space before or after is).
+                Some(Spacing::Auto) | None => natural * (1.0 - reduce),
             };
             let share = if asc + desc > 0.0 { asc / (asc + desc) } else { 0.8 };
             let top = y;

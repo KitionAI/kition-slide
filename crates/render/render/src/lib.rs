@@ -222,7 +222,7 @@ impl Fields for SlideFields {
     }
 
     fn field_in(&self, kind: &str, format: Option<&str>, lang: Option<&str>) -> Option<String> {
-        if kind == "slidenum" {
+        if kind == "slideNumber" {
             return Some(self.num.to_string());
         }
         if datetime::is_date_field(kind) {
