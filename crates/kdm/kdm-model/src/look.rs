@@ -28,7 +28,7 @@ pub const MEMBERS: [&str; 28] = [
     "hidden",
     "locked",
     "textBox",
-    "descr",
+    "altText",
     "title",
     "decorative",
     "click",

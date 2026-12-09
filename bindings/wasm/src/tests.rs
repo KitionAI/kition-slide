@@ -716,6 +716,6 @@ fn overlapping_text_is_reported_and_neighbours_are_not() {
     assert_eq!(found[0].target.slide, Some(2));
     assert!(found[0].message.contains(&format!("(id {a})")) && found[0].message.contains(&format!("(id {b})")), "{}", found[0].message);
     // Hidden, the lower box overlaps nothing.
-    doc.execute("shape.visible", json!({ "ids": [b], "hidden": true })).unwrap();
+    doc.execute("shape.hide", json!({ "ids": [b], "hidden": true })).unwrap();
     assert!(overlaps(&doc).is_empty(), "{:?}", overlaps(&doc));
 }

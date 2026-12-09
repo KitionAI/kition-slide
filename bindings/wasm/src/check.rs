@@ -149,14 +149,14 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
             for id in media_of(shape) {
                 media(&held, id, on(shape), &mut found);
             }
-            if matches!(shape.kind, ShapeKind::Picture { .. }) && shape.descr.trim().is_empty() && !shape.decorative {
+            if matches!(shape.kind, ShapeKind::Picture { .. }) && shape.alt_text.trim().is_empty() && !shape.decorative {
                 found.push(
                     Diagnostic::new(
                         "slide.missing-alt-text",
                         Severity::Info,
                         format!("Picture \"{}\" has no alt text for screen readers.", shape.name),
                     )
-                    .on(on_field(shape, Some("descr"))),
+                    .on(on_field(shape, Some("altText"))),
                 );
             }
             // Group children are placed in their group's own coordinates: only top-level shapes
@@ -708,7 +708,7 @@ mod tests {
             link: None,
         };
         let mut described = picture(3, 7);
-        described.descr = "A chart".into();
+        described.alt_text = "A chart".into();
         let found = check_slide_file(&slide_file(vec![picture(2, 99), described, picture(4, 8)], vec![png, junk]));
         let errors: Vec<_> = found.iter().filter(|diagnostic| diagnostic.severity == Severity::Error).collect();
         assert_eq!(codes(&found)[..2], ["slide.missing-media", "slide.unreadable-picture"], "errors first: {found:?}");
@@ -716,14 +716,14 @@ mod tests {
         assert_eq!(errors[0].target.path.as_deref(), Some("shape:p2"));
         let alt: Vec<_> =
             found.iter().filter(|diagnostic| diagnostic.code == "slide.missing-alt-text").map(|diagnostic| diagnostic.target.path.clone()).collect();
-        assert_eq!(alt, [Some("shape:p2.descr".to_owned()), Some("shape:p4.descr".to_owned())]);
+        assert_eq!(alt, [Some("shape:p2.altText".to_owned()), Some("shape:p4.altText".to_owned())]);
         assert!(kition_kit::diagnostics::check_diagnostics(&found).is_ok());
     }
 
     #[test]
     fn finds_shapes_off_the_slide_and_empty_placeholders() {
         let mut off = picture(5, 7);
-        off.descr = "x".into();
+        off.alt_text = "x".into();
         off.xfrm = Some(Xfrm { x: 2000.0, y: 10.0, width: 50.0, height: 50.0, ..Xfrm::default() });
         let empty = Shape {
             id: ShapeId(6),

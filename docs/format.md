@@ -534,13 +534,13 @@ tool id `shape:` + `key`.
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
 | `address` | json | members `slide`, `number` | optional, read-only, position |
+| `altText` | json | string | optional, Its alternative text. Left out: none. |
 | `chart` | ref | `Chart` | optional, owns |
 | `child` | json | [`office.Xfrm`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officexfrm) | optional, A group's child space. |
 | `children` | list | `Shape` |  |
 | `click` | json | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) | optional, What a click on the shape does in a slide show. |
 | `clip` | json | [`MediaClip`](#mediaclip) | optional |
 | `decorative` | json | boolean | optional, Decorative: it needs no alternative text. Left out: false. |
-| `descr` | json | string | optional, Its alternative text. Left out: none. |
 | `diagram` | json | [`SmartGraphic`](#smartgraphic) | optional |
 | `effects` | json | [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects) | optional, Left out: inherited. |
 | `end` | json | [`Connection`](#connection) | optional, Where a connector ends. |
@@ -878,7 +878,7 @@ A shape of a notes or handout master, written whole: its frame, kind and text be
 | `hidden` | boolean |  | `false` |  |
 | `locked` | boolean |  | `false` |  |
 | `textBox` | boolean |  | `false` | Read as a text box though it is not a plain shape. |
-| `descr` | string |  | `""` | Its alternative text. |
+| `altText` | string |  | `""` | Its alternative text. |
 | `title` | string |  | `""` | Its alternative text's title. |
 | `decorative` | boolean |  | `false` | Decorative: it needs no alternative text. |
 | `click` | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) |  |  | What a click on the shape does in a slide show. |

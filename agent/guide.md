@@ -360,7 +360,7 @@ only when it is what the person asked for. Every code the kit reports is on the
 | `slide.overcrowded` | info | Shorten the visible copy or divide the content across two slides |
 | `slide.repeated-layout` | info | Recompose one of the listed pages around its takeaway |
 | `slide.partly-off-slide` | info | The shape reaches past the named edge: keep it for a deliberate bleed, or `fix`: [`drawing.transform`](/kits/slide/commands/drawing.transform/) `{ids, frame}` |
-| `slide.missing-alt-text` | info | Describe the picture: [`shape.altText`](/kits/slide/commands/shape.altText/) `{ids, text}` (or `decorative: true`) |
+| `slide.missing-alt-text` | info | Describe the picture: [`shape.altText`](/kits/slide/commands/shape.altText/) `{ids, altText}` (or `decorative: true`) |
 
 `slide.render-failed` (error) means the renderer could not draw a slide: simplify what was last
 changed on it.

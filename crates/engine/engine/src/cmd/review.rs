@@ -587,7 +587,7 @@ fn accessibility(s: &mut Session, _p: &Value) -> Result<Value> {
                     | kition_slide_model::ShapeKind::Media(_)
                     | kition_slide_model::ShapeKind::Group { .. }
             );
-            if needs_alt && sh.descr.trim().is_empty() && !sh.decorative {
+            if needs_alt && sh.alt_text.trim().is_empty() && !sh.decorative {
                 out.push(json!({"slide": i, "shape": sh.id, "name": sh.name, "issue": "Missing alternative text"}));
             }
         });

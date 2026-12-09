@@ -243,11 +243,11 @@ pub const ROWS: &[Rest] = &[
         "part",
         &[("$Master", "props.background", "-")],
     ),
-    // slide.hideBackgroundGraphics: the current slide (also in Slide Master view); `hide` sets props.showMasterShapes, none toggles it.
-    r("slide.hideBackgroundGraphics", r##"{"hide": true}"##, "part", &[("$S2", "props.showMasterShapes", "-")]),
+    // slide.hideBackgroundGraphics: the current slide (also in Slide Master view); `hidden` sets props.showMasterShapes, none toggles it.
+    r("slide.hideBackgroundGraphics", r##"{"hidden": true}"##, "part", &[("$S2", "props.showMasterShapes", "-")]),
     r("slide.hideBackgroundGraphics", r##"{}"##, "part", &[("$S2", "props.showMasterShapes", "-")]),
-    r("slide.hideBackgroundGraphics", r##"{"hide": true, "onSlide": 3}"##, "", &[("$S3", "props.showMasterShapes", "*")]),
-    r("slide.hideBackgroundGraphics", r##"{"hide": true, "index": 2}"##, "", &[("$S3", "props.showMasterShapes", "*")]),
+    r("slide.hideBackgroundGraphics", r##"{"hidden": true, "onSlide": 3}"##, "", &[("$S3", "props.showMasterShapes", "*")]),
+    r("slide.hideBackgroundGraphics", r##"{"hidden": true, "index": 2}"##, "", &[("$S3", "props.showMasterShapes", "*")]),
     // slide.size: replaces props.slideSize from the old size: every master and layout shape's frame stretched; every slide's
     //   top-level shapes' frames and run sizes scaled by the mode (placeholders without a frame keep inheriting it); the connector is
     //   re-routed from its scaled ends; the changed layout frames refit the shrink-to-fit placeholders.
@@ -552,7 +552,7 @@ pub const ROWS: &[Rest] = &[
             ("$S2", "layout", "-"),
             (
                 "$Master/Title 1",
-                "geometry,ph,fill,stroke,effects,style,hidden,locked,textBox,descr,title,decorative,click,hover,tags,rawExt,diagram,prompts,picture,child,start,end,clip,xml,preview,previewAdjust,label,rels,name,frame",
+                "geometry,ph,fill,stroke,effects,style,hidden,locked,textBox,altText,title,decorative,click,hover,tags,rawExt,diagram,prompts,picture,child,start,end,clip,xml,preview,previewAdjust,label,rels,name,frame",
                 "-",
             ),
         ],
@@ -566,7 +566,7 @@ pub const ROWS: &[Rest] = &[
             ("$Layout:Title and Content", "-", "*"),
             (
                 "$Master/Title 1",
-                "geometry,ph,fill,stroke,effects,style,hidden,locked,textBox,descr,title,decorative,click,hover,tags,rawExt,diagram,prompts,picture,child,start,end,clip,xml,preview,previewAdjust,label,rels,name,frame",
+                "geometry,ph,fill,stroke,effects,style,hidden,locked,textBox,altText,title,decorative,click,hover,tags,rawExt,diagram,prompts,picture,child,start,end,clip,xml,preview,previewAdjust,label,rels,name,frame",
                 "-",
             ),
         ],

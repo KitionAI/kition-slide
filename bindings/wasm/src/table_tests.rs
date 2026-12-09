@@ -52,7 +52,7 @@ fn table_edits_survive_pptx_reopen_and_remain_editable() {
     doc.execute("text.set", json!({"id": id, "cell": [0, 0], "text": "Revenue"})).unwrap();
     doc.execute("table.selectCells", json!({"from": [0, 0], "to": [0, 1]})).unwrap();
     doc.execute("table.merge", json!({})).unwrap();
-    doc.execute("table.cellFill", json!({"color": {"rgb": "#5645d4"}})).unwrap();
+    doc.execute("table.cellFill", json!({"fill": {"color": {"rgb": "#5645d4"}}})).unwrap();
     doc.execute(
         "table.cellFormat",
         json!({"verticalAlign": "center", "insets": {"left": 8, "right": 8, "top": 4, "bottom": 4}, "border": "all", "width": 2}),
@@ -91,7 +91,7 @@ fn table_navigation_skips_covered_cells_and_shading_targets_only_the_edited_cell
     doc.execute("text.edit", json!({"cell": [0, 1]})).unwrap();
     doc.key("Tab", ToolMods::default(), 1.0).unwrap();
     assert_eq!(doc.execute("table.state", json!({})).unwrap()["from"], json!([0, 2]));
-    doc.execute("table.cellFill", json!({"color": {"rgb": "#5645d4"}})).unwrap();
+    doc.execute("table.cellFill", json!({"fill": {"color": {"rgb": "#5645d4"}}})).unwrap();
     let sh = doc.session.active().unwrap().shape(kition_slide_model::ShapeId(id.as_u64().unwrap() as u32)).unwrap();
     let kition_slide_model::ShapeKind::Table(table) = &sh.kind else { panic!("table") };
     assert!(table.cell(0, 2).unwrap().fill.is_some());

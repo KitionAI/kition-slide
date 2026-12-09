@@ -78,7 +78,7 @@ fn probe(doc: &mut SlideDocument) -> Result<Option<Value>, String> {
     if slides(doc)?.is_empty() {
         return Ok(None);
     }
-    Ok(shapes(doc, 0)?.iter().rev().find(|shape| shape["kind"] != "placeholder").map(|shape| shape["id"].clone()))
+    Ok(shapes(doc, 0)?.iter().rev().find(|shape| shape["placeholder"].is_null()).map(|shape| shape["id"].clone()))
 }
 
 fn paragraphs(doc: &mut SlideDocument, id: &Value) -> Result<Vec<String>, String> {

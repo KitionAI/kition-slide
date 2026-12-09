@@ -67,7 +67,7 @@ fn inkml_round_pen_imports_an_editable_path_with_physical_width() {
     let shape = &p.slides[0].shapes[0];
     assert_eq!(p.slides[0].shapes.len(), 1);
     assert_eq!(shape.name, "Pen");
-    assert_eq!(shape.descr, "An editable stroke");
+    assert_eq!(shape.alt_text, "An editable stroke");
     let x = shape.xfrm.expect("frame");
     assert_eq!((x.x, x.y, x.width, x.height, x.rotation, x.flip_h), (10.0, 20.0, 100.0, 50.0, 30.0, true));
     assert_eq!(shape.fill, Some(Fill::None));

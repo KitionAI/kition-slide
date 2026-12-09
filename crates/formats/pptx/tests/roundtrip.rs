@@ -195,7 +195,7 @@ pub fn rich_slide_file() -> SlideFile {
     let mut tb = shape(&mut p, "Text Box", 100.0, 400.0, 300.0, 40.0);
     tb.text_box = true;
     tb.text = Some(TextBody::plain("A text box"));
-    tb.descr = "alt text".into();
+    tb.alt_text = "alt text".into();
     let mut bgs = shape(&mut p, "Uses background", 450.0, 400.0, 60.0, 60.0);
     bgs.fill = Some(Fill::Background);
     s.shapes.extend([a, b, c, g, cx, tb, bgs]);
@@ -457,7 +457,7 @@ fn text_and_formatting_round_trip() {
     assert_eq!(sa.text, sb.text);
     assert_eq!(sa.click, sb.click);
     assert!(by_name(&q.slides[1], "Text Box").text_box);
-    assert_eq!(by_name(&q.slides[1], "Text Box").descr, "alt text");
+    assert_eq!(by_name(&q.slides[1], "Text Box").alt_text, "alt text");
     let la = by_name(&p.slides[5], "Go to shapes");
     let lb = by_name(&q.slides[5], "Go to shapes");
     assert_eq!(lb.click.as_ref().map(|h| h.action.clone()), Some(kition_slide_model::text::slide_action(q.slides[1].id)));

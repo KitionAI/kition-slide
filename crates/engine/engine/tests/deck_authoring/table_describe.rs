@@ -10,7 +10,7 @@ fn a_table_is_described_with_its_cells_sizes_style_options_and_fills() {
     let frame = json!({ "x": 40, "y": 40, "width": 600, "height": 120 });
     let id = s.execute("table.insert", &json!({ "frame": frame, "data": [["A", "B"], ["1", "2"]] })).unwrap()["id"].clone();
     s.execute("table.options", &json!({ "id": id, "bandedRows": false, "firstColumn": true })).unwrap();
-    s.execute("table.cellFill", &json!({ "id": id, "cells": [[1, 1]], "color": { "rgb": "#DDF1E6" } })).unwrap();
+    s.execute("table.cellFill", &json!({ "id": id, "cells": [[1, 1]], "fill": { "color": { "rgb": "#DDF1E6" } } })).unwrap();
     let objects = s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap()["objects"].clone();
     let object = &objects[0];
     assert_eq!((object["kind"].clone(), object["frame"]["width"].clone()), (json!("table"), json!(600.0)), "{object}");

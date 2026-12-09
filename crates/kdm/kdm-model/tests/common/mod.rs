@@ -300,7 +300,7 @@ pub const SHAPE_MEMBERS: [&str; 28] = [
     "hidden",
     "locked",
     "textBox",
-    "descr",
+    "altText",
     "title",
     "decorative",
     "click",

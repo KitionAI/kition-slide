@@ -340,7 +340,7 @@ async fn picture_insert_holds_the_media_it_reuses() {
                 let other = include_bytes!("../../../crates/media/media/tests/fixtures/clip-h264.mp4");
                 item.data = Arc::new(other.to_vec());
             } else {
-                named_mut(&mut slide2(deck).shapes, "Pic").descr = "Colleague alt text".into();
+                named_mut(&mut slide2(deck).shapes, "Pic").alt_text = "Colleague alt text".into();
             }
         });
         f.run(
@@ -361,7 +361,7 @@ async fn picture_insert_holds_the_media_it_reuses() {
                 .collect();
             assert_eq!(pictures.len(), 2);
             assert_eq!(pictures[0], pictures[1], "the new picture reuses the media");
-            assert_eq!(named(&deck.slides[1].shapes, "Pic").unwrap().descr, "Colleague alt text");
+            assert_eq!(named(&deck.slides[1].shapes, "Pic").unwrap().alt_text, "Colleague alt text");
         }
         f.kits.shutdown().await;
     }
@@ -380,12 +380,12 @@ async fn poster_frame_holds_the_whole_clip() {
                 let ShapeKind::Media(clip) = &mut shape.kind else { panic!("not media") };
                 clip.fade_in_ms = 500;
             } else {
-                shape.descr = "Colleague alt text".into();
+                shape.alt_text = "Colleague alt text".into();
             }
         });
         f.run(&basis, json!([{"command": "media.posterFrame", "params": {"id": video, "time": 500}}]), related).await;
         if !related {
-            assert_eq!(named(&f.deck().slides[1].shapes, "Video").unwrap().descr, "Colleague alt text");
+            assert_eq!(named(&f.deck().slides[1].shapes, "Video").unwrap().alt_text, "Colleague alt text");
         }
         f.kits.shutdown().await;
     }

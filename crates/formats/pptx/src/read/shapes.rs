@@ -127,7 +127,7 @@ fn base(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, nv: Option<&El>) -> Shape {
     if let Some(c) = c {
         s.identity = c.find("creationId").and_then(|e| e.attr("id")).and_then(kition_slide_model::identity::canonical).unwrap_or_default();
         s.name = c.attr("name").unwrap_or("").to_string();
-        s.descr = c.attr("descr").unwrap_or("").to_string();
+        s.alt_text = c.attr("descr").unwrap_or("").to_string();
         s.title = c.attr("title").unwrap_or("").to_string();
         s.hidden = c.bool("hidden").unwrap_or(false);
         s.click = c.child("hlinkClick").and_then(|h| dml::hyperlink(imp, part, h));

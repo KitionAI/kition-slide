@@ -142,7 +142,7 @@ fn cnvpr(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape) {
     let a = A::new()
         .a("id", id)
         .a("name", if s.name.is_empty() { format!("Shape {id}") } else { s.name.clone() })
-        .o("descr", (!s.descr.is_empty()).then_some(s.descr.as_str()))
+        .o("descr", (!s.alt_text.is_empty()).then_some(s.alt_text.as_str()))
         .t("hidden", s.hidden)
         .o("title", (!s.title.is_empty()).then_some(s.title.as_str()));
     let identity = kition_slide_model::identity::guid(&s.identity);

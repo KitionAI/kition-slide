@@ -43,7 +43,8 @@ fn a_size_that_cannot_hold_the_data_is_refused_with_both_sizes() {
 fn a_cell_outside_the_table_names_the_command_the_size_and_the_cell() {
     let mut s = Session::with_new();
     let id = s.execute("table.insert", &json!({ "rows": 2, "columns": 3 })).unwrap()["id"].clone();
-    let error = s.execute("table.cellFill", &json!({ "id": id, "cells": [[5, 1]], "color": {"rgb": "#112233"} })).unwrap_err().to_string();
+    let error =
+        s.execute("table.cellFill", &json!({ "id": id, "cells": [[5, 1]], "fill": { "color": {"rgb": "#112233"} } })).unwrap_err().to_string();
     assert!(error.contains("table.cellFill"), "{error}");
     assert!(error.contains("[5, 1]") && error.contains("2 rows and 3 columns") && error.contains("[1, 2]"), "{error}");
     let error = s.execute("table.border", &json!({ "id": id, "edges": "all", "from": [0, 0], "to": [2, 0] })).unwrap_err().to_string();

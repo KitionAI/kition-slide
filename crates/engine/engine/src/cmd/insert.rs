@@ -444,7 +444,7 @@ fn picture(s: &mut Session, p: &Value) -> Result<Value> {
     let shape = Shape {
         xfrm: Some(rect),
         kind: ShapeKind::Picture { fill: PictureFill { crop, ..kition_slide_model::style::picture_fill(media) } },
-        descr: name.clone(),
+        alt_text: name.clone(),
         ..Default::default()
     };
     if let Some((ph_id, ..)) = target_ph {
@@ -460,7 +460,7 @@ fn picture(s: &mut Session, p: &Value) -> Result<Value> {
                     p
                 });
                 sh.text = None;
-                sh.descr = name.clone();
+                sh.alt_text = name.clone();
             }
             sel.shapes = vec![ph_id];
             Ok(())
@@ -639,7 +639,7 @@ fn media(s: &mut Session, p: &Value, video: bool) -> Result<Value> {
         Ok((media, poster))
     })?;
     let clip = MediaClip { media, video, poster, volume: 1.0, duration_ms, width, height, ..Default::default() };
-    let id = add_shape(s, Shape { xfrm: Some(rect), kind: ShapeKind::Media(clip), descr: name, ..Default::default() }, true)?;
+    let id = add_shape(s, Shape { xfrm: Some(rect), kind: ShapeKind::Media(clip), alt_text: name, ..Default::default() }, true)?;
     if let Some(w) = &warning {
         s.ui_requests.push(crate::UiRequest::Message { text: w.clone() });
     }

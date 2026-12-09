@@ -283,7 +283,7 @@ features:
     dimension: [function, fidelity]
     priority: P0
     status: has
-    commands: [shape.insert, shape.presets, shape.connect, shape.freeform, shape.sites, shape.move, shape.resize, shape.delete, shape.setFrame, shape.rotate, shape.flip, shape.adjust, shape.change, shape.fill, shape.line, shape.effects, shape.quickStyle, shape.rename, shape.altText, shape.visible, shape.lock, shape.setDefault, shape.merge]
+    commands: [shape.insert, shape.presets, shape.connect, shape.freeform, shape.sites, shape.move, shape.resize, shape.delete, shape.setFrame, shape.rotate, shape.flip, shape.adjust, shape.change, shape.fill, shape.line, shape.effects, shape.quickStyle, shape.rename, shape.altText, shape.hide, shape.lock, shape.setDefault, shape.merge]
     paths: [crates/engine/engine/src/cmd/shape.rs, crates/engine/engine/src/sample.rs, crates/engine/engine/src/cmd/arrange.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/tools.rs, web/src/ribbon/ShapeFormatTab.tsx, web/tests/hand/first-ten-minutes.mjs, web/tests/hand/pointer.mjs]
     target: "PowerPoint"
     gap: "Save and reopen as .kslide and .pptx is proven by command for inserting preset shapes with text, moving and resizing, and rotating; the feature's other commands are covered by engine tests only. In the editor, drawing, moving, resizing, rotating, filling and outlining a shape are done by hand in the browser tests (web/tests/hand/first-ten-minutes.mjs, pointer.mjs, snap.mjs, format.mjs); flip and merge are on the ribbon without a browser test of their own, and lock, rename, alt text, quick style and set as default have no button of their own (More, or the context menu's Set as Default Shape)."

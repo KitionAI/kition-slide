@@ -642,7 +642,7 @@ fn every_stored_value() -> SlideFile {
     text.hover = Some(Hyperlink { tooltip: "Next slide".into(), ..Hyperlink { action: Action::NextSlide, ..Hyperlink::url("") } });
     text.hidden = true;
     text.locked = true;
-    text.descr = "Alternative text".into();
+    text.alt_text = "Alternative text".into();
     text.title = "Title".into();
     text.decorative = true;
     text.tags = tags("SHAPE");

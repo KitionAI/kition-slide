@@ -612,12 +612,12 @@ pub(in super::super) fn add(doc: &SlideDocument, command: &str, params: &Value, 
                 scope.same_media(&mut holds, &bytes);
             }
         }
-        "shape.rename" | "shape.altText" | "shape.visible" | "shape.lock" => {
+        "shape.rename" | "shape.altText" | "shape.hide" | "shape.lock" => {
             let fields: &[&str] = match command {
                 "shape.rename" => &["name"],
-                "shape.altText" if given("decorative") => &["descr", "decorative"],
-                "shape.altText" => &["descr"],
-                "shape.visible" => &["hidden"],
+                "shape.altText" if given("decorative") => &["altText", "decorative"],
+                "shape.altText" => &["altText"],
+                "shape.hide" => &["hidden"],
                 _ => &["locked"],
             };
             for (id, addressed) in scope.targets(params) {
@@ -814,7 +814,7 @@ fn insert(scope: &Scope<'_>, holds: &mut Holds, command: &str, params: &Value) {
             }
             holds.read(&object, &["text"]);
             if shape.text.as_ref().is_none_or(|body| body.is_empty()) {
-                holds.read(&object, &["kind", "descr", "picture", "media", "frame"]);
+                holds.read(&object, &["kind", "altText", "picture", "media", "frame"]);
                 if shape.xfrm.is_none() {
                     scope.inherited_box(holds, shape);
                 }

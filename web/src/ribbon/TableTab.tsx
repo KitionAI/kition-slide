@@ -47,8 +47,8 @@ export function TableTab({ design = false }: { design?: boolean }) {
       <Choice label={t('table.style')} testId="slides-table-style" value={table.style} disabled={!editable} onChange={(style) => act('table.style', { style })}
         choices={table.styles.some(([id]) => id === table.style) ? table.styles : [[table.style, table.style], ...table.styles]} />
       <RibbonMenu icon={PaintBucket} label={t('table.shading')} disabled={!editable} testId="slides-table-shading">
-        <ColorGrid testId="slides-table-colors" onPick={(color) => act('table.cellFill', { color })} />
-        <MenuItem label={t('table.noFill')} onSelect={() => act('table.cellFill', { none: true })} />
+        <ColorGrid testId="slides-table-colors" onPick={(color) => act('table.cellFill', { fill: { color } })} />
+        <MenuItem label={t('table.noFill')} onSelect={() => act('table.cellFill', { fill: { none: true } })} />
       </RibbonMenu>
     </RibbonGroup>
     <RibbonGroup label={t('table.drawBorders')} icon={Paintbrush}><RibbonStack>

@@ -42,7 +42,7 @@ fn deck() -> SlideDocument {
     doc.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 2000, "y": 40, "width": 100, "height": 80}, "text": "Away"})).unwrap();
     doc.execute("image.insert", json!({"name": "red.png", "data": RED, "frame": {"x": 100, "y": 100, "width": 50, "height": 50}})).unwrap();
     // The picture's alt text is the file name it was inserted with: clear it.
-    doc.execute("shape.altText", json!({"text": ""})).unwrap();
+    doc.execute("shape.altText", json!({"altText": ""})).unwrap();
     doc
 }
 
@@ -68,7 +68,7 @@ fn the_paths_a_check_names_are_written_by_set() {
         write_back(&mut doc, id, field, &value).unwrap_or_else(|e| panic!("{}: {e}", diagnostic.code));
         fields.push((diagnostic.code.clone(), field.to_owned()));
     }
-    for (code, field) in [("slide.off-slide", "frame"), ("slide.missing-alt-text", "descr")] {
+    for (code, field) in [("slide.off-slide", "frame"), ("slide.missing-alt-text", "altText")] {
         assert!(fields.iter().any(|(c, f)| c == code && f == field), "{code} names `{field}`: {found:?}");
     }
 }

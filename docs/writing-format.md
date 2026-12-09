@@ -353,7 +353,7 @@ and degrees, as a shape stores them.
 | `slide.font-substituted` | warning / info | Embed the font file with `font.embed {path}`, or choose an installed family with `format.fontName {ids, fontFamily}` (info: a same-metrics stand-in) |
 | `slide.off-slide` | warning | `fix`: `shape.move {ids, onSlide, x, y}` puts it back on the slide; or delete it |
 | `slide.empty-placeholder` | info | Fill it with `text.set`, or `fix`: `edit.delete {ids, onSlide}` |
-| `slide.missing-alt-text` | info | Describe the picture: `shape.altText {ids, onSlide, text}` (or `decorative: true`) |
+| `slide.missing-alt-text` | info | Describe the picture: `shape.altText {ids, altText}` (or `decorative: true`) |
 
 `slide.render-failed` (error) means the renderer could not draw a slide: simplify what was last
 changed on it. A `fix` is a suggestion: apply it only when it is what the person asked for.

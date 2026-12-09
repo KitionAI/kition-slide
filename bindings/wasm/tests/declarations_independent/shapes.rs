@@ -218,11 +218,11 @@ pub(super) const ROWS: &[Row] = &[
         &["selection", "part"],
         true,
         &[
-            "ids/id else selection; descr set to text (empty default), decorative optionally updated; writes shape's own fields, not members; materializes missing effective xfrm",
+            "ids/id else selection; altText set to the given altText (empty default), decorative optionally updated; writes shape's own fields, not members; materializes missing effective xfrm",
         ]
     ),
     row!(
-        "shape.visible",
+        "shape.hide",
         Some("ids"),
         &["id"],
         &[],
@@ -345,7 +345,7 @@ pub(super) const ROWS: &[Row] = &[
         &["selection", "part"],
         true,
         &[
-            "selected empty picture/content/body placeholder: reads selected shapes' ph type and empty text, effective placeholder box, natural media aspect; replaces placeholder kind/text/descr/xfrm and ph type even with explicit rect; preserves ph identity",
+            "selected empty picture/content/body placeholder: reads selected shapes' ph type and empty text, effective placeholder box, natural media aspect; replaces placeholder kind/text/altText/xfrm and ph type even with explicit rect; preserves ph identity",
             "no selected empty placeholder: explicit rect used, else image fitted to document slide size and centered; adds media and appends named picture by shape count",
         ]
     ),

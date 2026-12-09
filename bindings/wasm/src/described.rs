@@ -170,7 +170,7 @@ pub fn describe(id: &str) -> &'static str {
         "shape.quickStyle" => "Applies a theme quick style (0..41: style row × accent color). Applies to the shapes in `ids` or else the selection.",
         "shape.rename" => "Sets the name of shape `id` (else the selected shape), as shown in the selection pane.",
         "shape.altText" => "Sets alternative text, or marks the shapes decorative. Applies to the shapes in `ids` or else the selection.",
-        "shape.visible" => "Shows or hides shapes on the slide. Applies to the shapes in `ids` or else the selection.",
+        "shape.hide" => "Shows or hides shapes on the slide. Applies to the shapes in `ids` or else the selection.",
         "shape.lock" => "Locks shapes against moving and editing, or unlocks them. Applies to the shapes in `ids` or else the selection.",
         "shape.setDefault" => "Makes the formatting of shape `id` (else the selected shape) the default for new shapes drawn in this session.",
         "image.crop" => "Crops pictures by fractions (0..1) of each edge. Applies to the shapes in `ids` or else the selection.",
@@ -370,7 +370,9 @@ pub fn describe(id: &str) -> &'static str {
         "table.split" => "Splits a merged cell at [row, col] back into its cells.",
         "table.style" => "Applies a table style (medium2Accent1, light1Accent2, grid, none, …) to the table.",
         "table.options" => "Turns table style options on or off: header row, total row, banded rows, first/last column, banded columns.",
-        "table.cellFill" => "Sets the shading color (or none) of the given, selected or all cells of a table.",
+        "table.cellFill" => {
+            "Sets the fill (`{color}` or `{none: true}`, as drawing.format takes one) of the given, selected or all cells of a table."
+        }
         "table.distributeRows" => "Makes the table's rows the same height.",
         "table.distributeColumns" => "Makes the table's columns the same width.",
         "table.columnWidth" => "Sets the width in points of column `column` (from 0) of the table.",
@@ -532,7 +534,7 @@ pub fn output(id: &str) -> Option<Value> {
             r#"{"type":"object","additionalProperties":true,"properties":{"animations":{"type":"array"},"background":{"type":"json"},"comments":{"type":"integer"},"hidden":{"type":"boolean"},"id":{"type":"integer"},"index":{"type":"integer"},"layout":{"type":"string"},"notes":{"type":"string"},"shapes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"fill":{"type":"json"},"frame":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"rotation":{"type":"number"},"flipH":{"type":"boolean"},"flipV":{"type":"boolean"}}},"geometry":{"type":"object","additionalProperties":true,"properties":{"preset":{"type":"string"}}},"id":{"type":"integer"},"kind":{"type":"string"},"name":{"type":"string"},"text":{"type":"string"}}}},"title":{"type":"string"},"transition":{"type":"json"}}}"#
         }
         "shape.inspect" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"shape":{"type":"object","additionalProperties":true,"properties":{"click":{"type":"json"},"decorative":{"type":"boolean"},"descr":{"type":"string"},"effects":{"type":"json"},"fill":{"type":"json"},"frame":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"rotation":{"type":"number"},"flipH":{"type":"boolean"},"flipV":{"type":"boolean"}}},"frameInherited":{"type":"boolean"},"geometry":{"type":"object","additionalProperties":true,"properties":{"adjust":{"type":"json"},"paths":{"type":"json"},"preset":{"type":"string"}}},"hidden":{"type":"boolean"},"hover":{"type":"json"},"id":{"type":"integer"},"kind":{"type":"string"},"stroke":{"type":"json"},"locked":{"type":"boolean"},"name":{"type":"string"},"ph":{"type":"json"},"style":{"type":"json"},"text":{"type":"json"},"textBox":{"type":"boolean"},"title":{"type":"string"},"toolId":{"type":"string"}}}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"shape":{"type":"object","additionalProperties":true,"properties":{"click":{"type":"json"},"decorative":{"type":"boolean"},"altText":{"type":"string"},"effects":{"type":"json"},"fill":{"type":"json"},"frame":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"rotation":{"type":"number"},"flipH":{"type":"boolean"},"flipV":{"type":"boolean"}}},"frameInherited":{"type":"boolean"},"geometry":{"type":"object","additionalProperties":true,"properties":{"adjust":{"type":"json"},"paths":{"type":"json"},"preset":{"type":"string"}}},"hidden":{"type":"boolean"},"hover":{"type":"json"},"id":{"type":"integer"},"kind":{"type":"string"},"stroke":{"type":"json"},"locked":{"type":"boolean"},"name":{"type":"string"},"ph":{"type":"json"},"style":{"type":"json"},"text":{"type":"json"},"textBox":{"type":"boolean"},"title":{"type":"string"},"toolId":{"type":"string"}}}}}"#
         }
         "command.list" => {
             r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"enabled":{"type":"boolean"},"id":{"type":"string"},"label":{"type":"string"},"menu":{"type":"array","items":{"type":"string"}},"params":{"type":"string"},"shortcut":{"type":"json"},"disabledReason":{"type":"string"}}}}"#

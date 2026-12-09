@@ -73,7 +73,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shading",
             ["Table Design", "Table Styles"],
             None,
-            "{color? | none?, cells?: [[r,c],…] (default: selected cells or all), id?}",
+            "{fill: {color} | {none: true} (as drawing.format takes a fill), cells?: [[r,c],…] (default: selected cells or all), id?}",
             has_table,
             cell_fill
         ),
@@ -250,12 +250,13 @@ fn options(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn cell_fill(s: &mut Session, p: &Value) -> Result<Value> {
-    let fill = if bool_or(p, "none", false) {
-        Some(kition_slide_model::Fill::None)
-    } else {
-        colour_arg(p, "color", "table.cellFill")?.map(kition_slide_model::Fill::solid)
+    let given = p.get("fill");
+    let fill = match given {
+        Some(fill) if fill.get("none") == Some(&Value::Bool(true)) => Some(kition_slide_model::Fill::None),
+        Some(fill) if fill.get("color").is_some() => colour_arg(fill, "color", "table.cellFill")?.map(kition_slide_model::Fill::solid),
+        _ => None,
     };
-    if fill.is_none() && p.get("color").is_some() {
+    if fill.is_none() {
         return Err(bad(
             "table.cellFill",
             "`color` is null: give a colour object ({\"rgb\": \"#1F6F54\"}, {\"theme\": \"accent1\"}) or `none: true`",

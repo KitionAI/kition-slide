@@ -663,7 +663,7 @@ async fn k_a_colleagues_cell_edit_is_one_edit_under_the_table_and_refuses_a_step
     let refused = f
         .refused(
             "run",
-            json!({ "basis": basis, "steps": [{ "command": "table.cellFill", "on": [table], "params": { "color": {"rgb": "#C00000"} } }] }),
+            json!({ "basis": basis, "steps": [{ "command": "table.cellFill", "params": { "id": table, "fill": { "color": {"rgb": "#C00000"} } } }] }),
         )
         .await;
     assert_conflict(&refused, &table, "changed");

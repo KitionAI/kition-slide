@@ -86,7 +86,7 @@ pub const ROWS: &[Rest] = &[
         "image.insert",
         r##"{"name": "b.png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNgYPgPRAAFAgH/wSuWnwAAAABJRU5ErkJggg=="}"##,
         "part,selection",
-        &[("$Body", "text,kind,descr,ph,picture,media,frame", "-")],
+        &[("$Body", "text,kind,altText,ph,picture,media,frame", "-")],
     )),
     r(
         "image.insert",
@@ -663,13 +663,13 @@ pub const ROWS: &[Rest] = &[
         &[("$S2", "layout", "-"), ("$Title", "ph,name,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-")],
     ),
     // shape.altText: edit_shapes; writes the alt text, and decorative when given.
-    r("shape.altText", r##"{"ids": ["$Pic"], "text": "Red", "decorative": false}"##, "", &[("$Pic", "decorative,descr", "-")]),
-    r("shape.altText", r##"{"text": "A box"}"##, "part,selection", &[("$Rect", "descr", "-")]),
-    r("shape.altText", r##"{"ids": ["$Group"], "text": "Pair"}"##, "", &[("$Group", "descr", "-")]),
-    // shape.visible: edit_shapes; visible given sets hidden, else toggles it (reads it).
-    r("shape.visible", r##"{"ids": ["$Rect"], "hidden": true}"##, "", &[("$Rect", "hidden", "-")]),
-    r("shape.visible", r##"{}"##, "part,selection", &[("$Rect", "hidden", "-")]),
-    r("shape.visible", r##"{"ids": [278], "onSlide": 3, "hidden": false}"##, "", &[("$S3", "-", "*"), ("$Star", "hidden", "address")]),
+    r("shape.altText", r##"{"ids": ["$Pic"], "altText": "Red", "decorative": false}"##, "", &[("$Pic", "decorative,altText", "-")]),
+    r("shape.altText", r##"{"altText": "A box"}"##, "part,selection", &[("$Rect", "altText", "-")]),
+    r("shape.altText", r##"{"ids": ["$Group"], "altText": "Pair"}"##, "", &[("$Group", "altText", "-")]),
+    // shape.hide: edit_shapes; visible given sets hidden, else toggles it (reads it).
+    r("shape.hide", r##"{"ids": ["$Rect"], "hidden": true}"##, "", &[("$Rect", "hidden", "-")]),
+    r("shape.hide", r##"{}"##, "part,selection", &[("$Rect", "hidden", "-")]),
+    r("shape.hide", r##"{"ids": [278], "onSlide": 3, "hidden": false}"##, "", &[("$S3", "-", "*"), ("$Star", "hidden", "address")]),
     // shape.lock: edit_shapes; locked given sets it, else toggles it (reads it).
     r("shape.lock", r##"{"ids": ["$Oval"], "locked": true}"##, "", &[("$Oval", "locked", "-")]),
     r("shape.lock", r##"{}"##, "part,selection", &[("$Rect", "locked", "-")]),

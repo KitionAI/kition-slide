@@ -101,7 +101,7 @@ pub fn settle_with(doc: &mut SlideFile, fresh: &mut dyn FnMut() -> Option<String
                 id = drawn;
             }
             if id.is_empty() || seen.contains(&id) {
-                let seed = format!("{path}/{}/{}/{}", shape.identity, shape.name, shape.descr);
+                let seed = format!("{path}/{}/{}/{}", shape.identity, shape.name, shape.alt_text);
                 id = from_seed(&seed);
                 let mut salt = 0u64;
                 while seen.contains(&id) {

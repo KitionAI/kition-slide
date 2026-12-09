@@ -343,7 +343,7 @@
           "description": "Read as a text box though it is not a plain shape. Left out: false.",
           "optional": true
         },
-        "descr": { "kind": "json", "valueKind": "string", "description": "Its alternative text. Left out: none.", "optional": true },
+        "altText": { "kind": "json", "valueKind": "string", "description": "Its alternative text. Left out: none.", "optional": true },
         "title": { "kind": "json", "valueKind": "string", "description": "Its alternative text's title. Left out: none.", "optional": true },
         "decorative": {
           "kind": "json",
@@ -832,7 +832,7 @@
         "hidden": { "kind": "boolean", "default": false },
         "locked": { "kind": "boolean", "default": false },
         "textBox": { "kind": "boolean", "description": "Read as a text box though it is not a plain shape.", "default": false },
-        "descr": { "kind": "string", "description": "Its alternative text.", "default": "" },
+        "altText": { "kind": "string", "description": "Its alternative text.", "default": "" },
         "title": { "kind": "string", "description": "Its alternative text's title.", "default": "" },
         "decorative": { "kind": "boolean", "description": "Decorative: it needs no alternative text.", "default": false },
         "click": { "type": "office.Hyperlink", "description": "What a click on the shape does in a slide show.", "optional": true },

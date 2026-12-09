@@ -34,7 +34,7 @@ export function TaskPane() {
         {item.text ? <p>{item.text}</p> : null}
         {item.issue && item.name ? <p>{item.issue}</p> : null}
         <div className="slides-pane-actions">
-          {pane === 'selection' ? <><Button onClick={() => void run('edit.select', { ids: [item.id] })}>{t('select')}</Button><Button disabled={readOnly} onClick={() => void run('shape.visible', { ids: [item.id], hidden: !item.hidden })}>{t(item.hidden ? 'hidden' : 'group.show')}</Button></> : null}
+          {pane === 'selection' ? <><Button onClick={() => void run('edit.select', { ids: [item.id] })}>{t('select')}</Button><Button disabled={readOnly} onClick={() => void run('shape.hide', { ids: [item.id], hidden: !item.hidden })}>{t(item.hidden ? 'hidden' : 'group.show')}</Button></> : null}
           {pane === 'animation' ? <><Button disabled={readOnly} onClick={() => ask('animation.timing', { index })}>{t('group.timing')}</Button><Button disabled={readOnly} onClick={() => void run('animation.remove', { index })}>{t('delete')}</Button></> : null}
           {pane === 'spelling' || pane === 'accessibility' ? <Button onClick={async () => { await run('slide.go', { index: item.slide }); if (item.shape != null) await run('edit.select', { ids: [item.shape] }) }}>{t('goTo')} {(item.slide ?? 0) + 1}</Button> : null}
         </div>

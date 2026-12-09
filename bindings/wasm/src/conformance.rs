@@ -65,7 +65,7 @@ fn picture(slides: &mut SlideDocument, alt: Option<&str>) -> u64 {
         json!({ "data": PNG_BASE64, "name": "chart.png", "frame": {"x": 400, "y": 60, "width": 160, "height": 120} }),
     ));
     if let Some(text) = alt {
-        run(slides, "shape.altText", json!({ "ids": [picture], "text": text }));
+        run(slides, "shape.altText", json!({ "ids": [picture], "altText": text }));
     }
     picture
 }
@@ -153,7 +153,7 @@ fn fixture(code: &str) -> SlideDocument {
             let slide = Arc::make_mut(&mut file.slides[0]);
             for shape in &mut slide.shapes {
                 if u64::from(shape.id.0) == shown {
-                    shape.descr.clear();
+                    shape.alt_text.clear();
                 }
             }
         }

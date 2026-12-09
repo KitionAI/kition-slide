@@ -279,7 +279,7 @@ fn the_paths_a_receipt_names_are_written_by_set() {
         ("shape.fill", json!({"ids": [shape], "color": {"theme": "accent2"}})),
         ("text.set", json!({"id": shape, "text": "Results"})),
         ("transition.set", json!({"kind": "push", "option": "left"})),
-        ("table.cellFill", json!({"id": table, "cells": [[0, 1]], "color": {"rgb": "#C00000"}})),
+        ("table.cellFill", json!({"id": table, "cells": [[0, 1]], "fill": {"color": {"rgb": "#C00000"}}})),
     ];
     let schema = doc.model_schema();
     for (command, params) in steps {

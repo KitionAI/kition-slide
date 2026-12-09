@@ -40,7 +40,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Hide Background Graphics",
             ["Format Background"],
             None,
-            "{hide?: bool (else it toggles), index?: slide (from 0; else the current one)}",
+            "{hidden?: bool (else it toggles), index?: slide (from 0; else the current one)}",
             has_slide,
             hide_bg_graphics
         ),
@@ -336,7 +336,7 @@ fn hide_bg_graphics(s: &mut Session, p: &Value) -> Result<Value> {
         let at = index.unwrap_or(sel.slide);
         let sl = doc.slides.get_mut(at).ok_or_else(|| bad(CMD, format!("`index` is {at}: the presentation has {count} slides (from 0)")))?;
         let sl = Arc::make_mut(sl);
-        sl.show_master_shapes = !bool_param(p, "hide").unwrap_or(sl.show_master_shapes);
+        sl.show_master_shapes = !bool_param(p, "hidden").unwrap_or(sl.show_master_shapes);
         Ok(())
     })?;
     ok()

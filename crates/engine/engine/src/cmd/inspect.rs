@@ -62,7 +62,8 @@ fn summary_at(sh: &Shape, x: kition_slide_geom::Xfrm, depth: usize) -> Value {
     let fill = sh.fill.as_ref().and_then(super::shape::fill_read);
     let mut v = json!({
         "id": sh.id,
-        "kind": sh.kind_name(),
+        // A placeholder is a shape (or text box) with a `placeholder` role, as drawing.describe reads it.
+        "kind": match sh.kind_name() { "placeholder" if sh.text_box => "textBox", "placeholder" => "shape", kind => kind },
         "frame": frame_json(&x),
     });
     if let Some(o) = v.as_object_mut() {
@@ -90,8 +91,8 @@ fn summary_at(sh: &Shape, x: kition_slide_geom::Xfrm, depth: usize) -> Value {
         if sh.hidden {
             o.insert("hidden".into(), json!(true));
         }
-        if !sh.descr.is_empty() {
-            o.insert("altText".into(), json!(sh.descr));
+        if !sh.alt_text.is_empty() {
+            o.insert("altText".into(), json!(sh.alt_text));
         }
         match &sh.kind {
             ShapeKind::Table(t) => {

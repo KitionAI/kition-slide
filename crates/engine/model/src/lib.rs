@@ -522,7 +522,7 @@ pub struct Shape {
     /// `textBox`.
     pub text_box: bool,
     /// Alt text.
-    pub descr: String,
+    pub alt_text: String,
     pub title: String,
     pub decorative: bool,
     pub click: Option<text::Hyperlink>,
@@ -578,7 +578,7 @@ struct ShapeOut<'a> {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     text_box: bool,
     #[serde(skip_serializing_if = "str::is_empty")]
-    descr: &'a str,
+    alt_text: &'a str,
     #[serde(skip_serializing_if = "str::is_empty")]
     title: &'a str,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -649,7 +649,7 @@ struct ShapeIn {
     hidden: bool,
     locked: bool,
     text_box: bool,
-    descr: String,
+    alt_text: String,
     title: String,
     decorative: bool,
     click: Option<text::Hyperlink>,
@@ -696,7 +696,7 @@ impl Serialize for Shape {
             hidden: self.hidden,
             locked: self.locked,
             text_box: self.text_box && !matches!(self.kind, ShapeKind::Shape),
-            descr: &self.descr,
+            alt_text: &self.alt_text,
             title: &self.title,
             decorative: self.decorative,
             click: self.click.as_ref(),
@@ -785,7 +785,7 @@ impl<'de> Deserialize<'de> for Shape {
             autofit_input: v.autofit_input,
             hidden: v.hidden,
             locked: v.locked,
-            descr: v.descr,
+            alt_text: v.alt_text,
             title: v.title,
             decorative: v.decorative,
             click: v.click,
@@ -818,7 +818,7 @@ impl Default for Shape {
             hidden: false,
             locked: false,
             text_box: false,
-            descr: String::new(),
+            alt_text: String::new(),
             title: String::new(),
             decorative: false,
             click: None,
