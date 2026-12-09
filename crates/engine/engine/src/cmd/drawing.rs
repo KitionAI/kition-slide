@@ -1103,8 +1103,11 @@ fn text_of(t: &TextBody) -> dm::TextBody {
 }
 
 /// New text over an old body: each paragraph keeps the old paragraph's properties at its index
-/// (bullets, spacing) and its runs take the old paragraph's first run's properties for whatever
-/// the new run leaves unset, so replacing the words keeps the look.
+/// (bullets, spacing). A run whose text the old paragraph has in a run not yet matched keeps that
+/// run's properties whole, those the shared text has no member for too (a highlight, a
+/// strikethrough, caps, a baseline), so rewriting a shape's text to change one run loses nothing
+/// of the others; a new run takes the old paragraph's first run's properties for whatever it
+/// leaves unset, so replacing the words keeps the look.
 fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, DrawingError> {
     let before = text_of(&old);
     let mut body = old.clone();
@@ -1140,8 +1143,16 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
                 para.props.align_last = p.align_last;
                 para.props.justify_by = p.justify_by;
             }
+            let mut matched = vec![false; base.runs.len()];
             for r in &p.runs {
-                let mut props: RunProps = first.clone();
+                let kept = base.runs.iter().enumerate().position(|(k, old)| !matched[k] && old.text == r.text);
+                let mut props: RunProps = match kept {
+                    Some(k) => {
+                        matched[k] = true;
+                        base.runs[k].props.clone()
+                    }
+                    None => first.clone(),
+                };
                 if let Some(font) = &r.font_family {
                     props.font_family = Some(font.clone());
                     // An East Asian family is the run's East Asian font too (see format.fontName).
@@ -1460,6 +1471,45 @@ mod tests {
             .collect();
         assert_eq!(reopened.len(), 1);
         assert_eq!(reopened[0].effects, Some(e));
+    }
+
+    /// describe → text → describe keeps the runs the shared text has no member for: a rewrite of
+    /// one run's words leaves a highlighted and a struck-through run as they were.
+    #[test]
+    fn rewriting_one_run_keeps_the_other_runs_highlight_and_strikethrough() {
+        use kition_slide_model::text::Strikethrough;
+        let mut s = session();
+        let id = s
+            .execute(
+                "drawing.insert",
+                &json!({ "kind": "textBox", "frame": { "x": 100, "y": 80, "width": 400, "height": 120 }, "text": {"paragraphs": [{"runs": [{"text": "Plain "}, {"text": "marked "}, {"text": "struck"}]}]} }),
+            )
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let shape = sid(&s, &id);
+        let yellow = kition_slide_model::Color::rgb(kition_slide_color::Rgb(0xFF, 0xFF, 0));
+        s.edit(|doc, sel| {
+            let sh = crate::shapes_mut(doc, sel).and_then(|list| kition_slide_model::find_shape_mut(list, shape)).unwrap();
+            let runs = &mut sh.text.as_mut().unwrap().paragraphs[0].runs;
+            runs[1].props.highlight = Some(yellow.clone());
+            runs[2].props.strikethrough = Some(Strikethrough::Single);
+            Ok(())
+        })
+        .unwrap();
+        let read = s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap()["objects"][0]["text"].clone();
+        let mut text = read.clone();
+        text["paragraphs"][0]["runs"][0]["text"] = json!("Rewritten ");
+        s.execute("drawing.text", &json!({ "id": id, "text": text })).unwrap();
+        let again = s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap()["objects"][0]["text"].clone();
+        assert_eq!(again, text, "describe reads back what was written");
+        let st = s.doc().unwrap();
+        let runs = &st.shape(shape).unwrap().text.as_ref().unwrap().paragraphs[0].runs;
+        assert_eq!(runs.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["Rewritten ", "marked ", "struck"]);
+        assert_eq!(runs[1].props.highlight, Some(yellow), "the highlighted run keeps its highlight");
+        assert_eq!(runs[2].props.strikethrough, Some(Strikethrough::Single), "the struck-through run keeps its strikethrough");
+        assert_eq!((runs[0].props.highlight.clone(), runs[0].props.strikethrough), (None, None), "the rewritten run takes neither");
     }
 
     #[test]
