@@ -98,7 +98,7 @@ impl Fixture {
     async fn write(&self, basis: &str, command: &str, related: bool) {
         let bytes = std::fs::read(self.file()).unwrap();
         let params = match command {
-            "text.set" => json!({"id": self.target, "text": "Mine"}),
+            "drawing.text" => json!({"id": self.target, "text": {"paragraphs": [{"runs": [{"text": "Mine"}]}]}}),
             "text.edit" => json!({"id": self.target}),
             _ => json!({"ids": [self.target]}),
         };
@@ -111,7 +111,7 @@ impl Fixture {
             result.unwrap_or_else(|error| panic!("unrelated change refused: {error}"));
             let mut deck = open(&self.file());
             let shape = target_mut(&mut deck);
-            if command == "text.set" {
+            if command == "drawing.text" {
                 assert_eq!(shape.text.as_ref().unwrap().text(), "Mine");
             }
         }
@@ -192,7 +192,7 @@ async fn theme_fonts_are_held_but_master_name_is_not() {
                 master.name = "Unrelated master name".into();
             }
         });
-        f.write(&basis, "text.set", related).await;
+        f.write(&basis, "drawing.text", related).await;
         f.kits.shutdown().await;
     }
 }
@@ -227,7 +227,7 @@ async fn ancestor_group_frame_is_held_but_another_slides_name_is_not() {
                 Arc::make_mut(&mut deck.slides[1]).name = "Unrelated".into();
             }
         });
-        f.write(&basis, "text.set", related).await;
+        f.write(&basis, "drawing.text", related).await;
         f.kits.shutdown().await;
     }
 }
@@ -239,7 +239,7 @@ async fn same_target_fill_change_does_not_refuse_text_set() {
     f.rewrite(|deck| {
         target_mut(deck).fill = Some(Fill::None);
     });
-    f.write(&basis, "text.set", false).await;
+    f.write(&basis, "drawing.text", false).await;
     assert_eq!(target_mut(&mut open(&f.file())).fill, Some(Fill::None));
     f.kits.shutdown().await;
 }

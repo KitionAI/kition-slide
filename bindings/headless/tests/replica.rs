@@ -47,8 +47,8 @@ fn a_deck_opens_from_its_exported_replica_with_its_media() {
     let file = kit.open(OpenRequest { file: &folder.file("Deck.kslide").unwrap(), read_only: false, create: None }).unwrap().id;
     kit.execute(
         &file,
-        "shape.insert",
-        params(json!({ "preset": "ellipse", "frame": {"x": 360, "y": 200, "width": 120, "height": 120} })),
+        "drawing.insert",
+        params(json!({ "kind": "shape", "geometry": { "preset": "ellipse" }, "frame": {"x": 360, "y": 200, "width": 120, "height": 120} })),
         Origin::Agent,
     )
     .unwrap();
@@ -67,8 +67,13 @@ fn a_deck_opens_from_its_exported_replica_with_its_media() {
     assert_eq!(shapes(&mut kit, &replica), before, "the replica is the deck");
 
     // The replica takes edits of its own and leaves the file's document alone.
-    kit.execute(&replica, "shape.insert", params(json!({ "preset": "rect", "frame": {"x": 40, "y": 40, "width": 80, "height": 80} })), Origin::Agent)
-        .unwrap();
+    kit.execute(
+        &replica,
+        "drawing.insert",
+        params(json!({ "kind": "shape", "geometry": { "preset": "rect" }, "frame": {"x": 40, "y": 40, "width": 80, "height": 80} })),
+        Origin::Agent,
+    )
+    .unwrap();
     assert_eq!(shapes(&mut kit, &file), before);
     assert_ne!(shapes(&mut kit, &replica), before);
     let saved = kit.model("model.save", json!({ "documentId": replica })).unwrap();

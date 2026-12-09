@@ -37,6 +37,18 @@ impl Finding {
     }
 }
 
+/// [`fix_params`] for a command that takes one object (`drawing.text`): `id` instead of `ids`.
+pub fn text_fix_params(shape: &Shape, number: u32, rest: Value) -> Value {
+    let mut out = fix_params(shape, number, rest);
+    if let Some(object) = out.as_object_mut()
+        && let Some(Value::Array(mut ids)) = object.remove("ids")
+        && !ids.is_empty()
+    {
+        object.insert("id".into(), ids.swap_remove(0));
+    }
+    out
+}
+
 /// The parameters of a fix that name `shape`: its tool id (`shape:<identity>`), which names its
 /// slide too, as `slide_inspect` lists it; a shape without one by its number and `onSlide`.
 pub fn fix_params(shape: &Shape, number: u32, rest: Value) -> Value {
@@ -159,7 +171,7 @@ fn overflow(ctx: &Ctx, slide: &Slide, number: u32, shape: &Shape, x: &Xfrm) -> O
             code: "slide.text-overflow",
             warning: true,
             message: format!("The text of \"{name}\" does not fit its box."),
-            fix: Some(("format.autofit", fix_params(shape, number, json!({ "kind": "shrink" })))),
+            fix: Some(("drawing.text", text_fix_params(shape, number, json!({ "text": { "autofit": { "kind": "shrink" } } })))),
         });
     }
     let frame = bounds(x);
@@ -220,8 +232,12 @@ pub fn findings(pres: &SlideFile, slide: &Slide, number: u32, shape: &Shape) -> 
             warning: true,
             message: format!("\"{name}\" lies entirely outside the slide, so the show never displays it."),
             fix: Some((
-                "shape.move",
-                fix_params(shape, number, json!({ "x": x.x.clamp(0.0, (w - x.width).max(0.0)), "y": x.y.clamp(0.0, (h - x.height).max(0.0)) })),
+                "drawing.transform",
+                fix_params(
+                    shape,
+                    number,
+                    json!({ "dx": x.x.clamp(0.0, (w - x.width).max(0.0)) - x.x, "dy": x.y.clamp(0.0, (h - x.height).max(0.0)) - x.y }),
+                ),
             )),
         });
     } else {

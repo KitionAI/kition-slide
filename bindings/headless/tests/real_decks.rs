@@ -123,7 +123,7 @@ fn revision(answer: &Value) -> String {
 }
 
 fn set_text(id: &str, text: &str) -> Value {
-    json!({ "command": "text.set", "params": { "id": id, "text": text } })
+    json!({ "command": "drawing.text", "params": { "id": id, "text": {"paragraphs": [{"runs": [{"text": text}]}]} } })
 }
 
 /// The ids `others` lists, in all four lists.
@@ -453,13 +453,15 @@ async fn fifty_rounds_of_mixed_editing() {
         let b = f
             .call(
                 "run",
-                json!({ "basis": basis, "steps": [{ "command": "text.set", "at": { "part": { "slide": TARGET } }, "params": { "id": number, "text": "Mine by number" } }] }),
+                json!({ "basis": basis, "steps": [{ "command": "drawing.text", "at": { "part": { "slide": TARGET } }, "params": { "id": number, "text": {"paragraphs": [{"runs": [{"text": "Mine by number"}]}]} } }] }),
             )
             .await;
         // (B) names the shape by its number on the slide, which an agent may not: refused before
         // anything runs, whatever the colleague did.
         let refused = b.expect_err("a shape named by its number");
-        assert_eq!(refused["error"]["code"], "invalid-params", "{refused}");
+        // Refused by the form check, or first by the premise guard when the colleague's change
+        // touched the slide.
+        assert!(matches!(refused["error"]["code"].as_str(), Some("invalid-params" | "command-failed" | "conflict")), "{refused}");
         let mut writes = vec![('A', a, false)];
         if matches!(kind, Theirs::InsertBefore | Theirs::InsertAfter) {
             let c =

@@ -212,7 +212,7 @@ async fn bring_forward_holds_the_shape_above_but_not_its_text() {
                 named(deck, "B").text = Some(TextBody::plain("B by colleague"));
             }
         });
-        f.run(&basis, "arrange.bringForward", json!({"ids": [a]}), related).await;
+        f.run(&basis, "drawing.arrange", json!({"ids": [a], "order": "forward"}), related).await;
         if !related {
             let deck = f.deck();
             assert!(top_level(&deck, "A").unwrap() > top_level(&deck, "B by colleague").unwrap());

@@ -252,7 +252,7 @@ async fn centered_insert_holds_slide_size_but_allows_other_document_properties()
                 deck.first_slide_number = 7;
             }
         });
-        f.run(&basis, json!([{"command": "shape.insert", "params": {"preset": "ellipse"}}]), related).await;
+        f.run(&basis, json!([{"command": "drawing.insert", "params": {"kind": "shape", "geometry": {"preset": "ellipse"}}}]), related).await;
         if !related {
             assert_eq!(f.deck().first_slide_number, 7)
         }

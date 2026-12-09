@@ -157,6 +157,11 @@ fn number_on_disk(file: &Path, slide: usize, text: &str) -> u64 {
 fn assert_number_refused(refused: &Value) {
     // `invalid-params` from the tool's own check, `command-failed` (invalid command parameters)
     // when the kit's process refuses the step.
+    // When others changed the slide since the basis the premise guard refuses the step first
+    // (`conflict`); nothing runs either way.
+    if refused["error"]["code"] == "conflict" {
+        return;
+    }
     assert!(matches!(refused["error"]["code"].as_str(), Some("invalid-params" | "command-failed")), "{refused}");
     // A number is refused by the parameter's schema (a string), a number in a string by the kit,
     // which says the form.
@@ -192,7 +197,7 @@ fn text_edit(id: &str, before: &str, after: &str) -> Value {
 }
 
 fn set_text(id: &str, text: &str) -> Value {
-    json!({ "command": "text.set", "params": { "id": id, "text": text } })
+    json!({ "command": "drawing.text", "params": { "id": id, "text": {"paragraphs": [{"runs": [{"text": text}]}]} } })
 }
 
 /// A refusal of a write whose premises others changed, naming `id` with `reason`.
@@ -226,7 +231,7 @@ fn told<'a>(others: &'a Value, id: &str) -> &'a Value {
 }
 
 fn by_number(slide: u64, number: &Value, text: &str) -> Value {
-    json!({ "command": "text.set", "at": { "part": { "slide": slide } }, "params": { "id": number, "text": text } })
+    json!({ "command": "drawing.text", "at": { "part": { "slide": slide } }, "params": { "id": number, "text": {"paragraphs": [{"runs": [{"text": text}]}]} } })
 }
 
 /// The picture on slide 10, by its tool id.
@@ -761,7 +766,7 @@ async fn m_the_agents_own_write_between_two_file_changes_keeps_the_second_change
 /// (as do `edit.cut`, `edit.delete`, `shape.delete`, `drawing.transform`, `drawing.format` and
 /// `drawing.chart`) and also takes one shape as `id`. Named either way, the step is refused as
 /// `changed` on the body and nothing is written: every object a step's
-/// parameters name is a premise. The other way round, `text.set` declares `id`, and a step giving
+/// parameters name is a premise. The other way round, `drawing.text` declares `id`, and a step giving
 /// it `ids` names the changed body too, but is no conflict: a parameter the command's
 /// schema does not take (this kit's schemas close their properties) is `invalid-params`, naming
 /// `ids` and the step, before the guard, so a misspelt parameter is never read as a premise and
@@ -793,7 +798,7 @@ async fn n_a_target_named_by_id_on_a_command_that_declares_ids_is_refused_as_cha
         assert_only_texts(&refused["others"], &[text_edit(&body, "Body 2", "Colleague's")]);
         assert_eq!(texts_on_disk(&f.file(), 2), ["Title 2", "Colleague's"], "{by}: nothing written");
         if by == "ids" {
-            let wrong = json!({ "command": "text.set", "params": { "ids": [body], "text": "Mine" } });
+            let wrong = json!({ "command": "drawing.text", "params": { "ids": [body], "text": {"paragraphs": [{"runs": [{"text": "Mine"}]}]} } });
             let refused = f.refused("run", json!({ "basis": basis, "steps": [wrong] })).await;
             assert_eq!(refused["error"]["code"], "invalid-params", "{refused}");
             assert_eq!(refused["error"]["index"], 0, "{refused}");
@@ -952,7 +957,7 @@ async fn numeric_endpoint_on_a_tool_ids_slide_is_guarded() {
             .call(
                 "run",
                 json!({ "basis": basis, "steps": [{
-            "command": "shape.connect", "params": { "from": title["id"], "to": body["id"] }
+            "command": "drawing.connect", "params": { "from": title["id"], "to": body["id"] }
         }] }),
             )
             .await;

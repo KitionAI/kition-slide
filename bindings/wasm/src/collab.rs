@@ -158,6 +158,7 @@ impl SlideDocument {
     pub fn execute_as(&mut self, command: &str, params: Value, origin: &Origin) -> Result<Value, String> {
         let agent = origin.kind == kition_kit::kdm::OriginKind::Agent;
         if agent {
+            crate::agent::refuse_replaced(command, &params)?;
             crate::agent::check_call(self, command, &params)?;
         }
         self.refuse_unknown(command, &params)?;
@@ -529,8 +530,8 @@ mod tests {
             let now = KitDocument::execute(&mut doc, "file.inspect", json!({})).unwrap();
             assert_eq!(now["selection"]["target"]["kind"], "master", "after {command}: {now}");
         }
-        let seen = doc.execute_as("file.inspect", json!({}), &agent).unwrap();
-        assert_eq!(seen["selection"]["target"]["kind"], "master", "the agent reads the person's view: {seen}");
+        // An agent reads a slide (`file.inspect` is the editor's own read).
+        doc.execute_as("slide.inspect", json!({ "index": 1 }), &agent).unwrap();
         let after = KitDocument::execute(&mut doc, "file.inspect", json!({})).unwrap();
         assert_eq!(after["selection"]["target"]["kind"], "master", "the agent's read moved the person: {after}");
         // Reading every slide (the slides panel) moves neither the view nor the current slide.

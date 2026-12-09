@@ -179,7 +179,7 @@ async fn delete_holds_the_glued_connector_and_its_other_end() {
                 oval.fill = Some(Fill::None);
             }
         });
-        f.run(&basis, json!([{"command": "shape.delete", "params": {"ids": [rect]}}]), related).await;
+        f.run(&basis, json!([{"command": "drawing.delete", "params": {"ids": [rect]}}]), related).await;
         if !related {
             let deck = f.deck();
             assert!(named(&deck.slides[1].shapes, "Rect").is_none());
@@ -204,7 +204,7 @@ async fn delete_holds_the_glued_connectors_box() {
                 line.name = "Colleague line".into();
             }
         });
-        f.run(&basis, json!([{"command": "edit.delete", "params": {"ids": [rect]}}]), related).await;
+        f.run(&basis, json!([{"command": "drawing.delete", "params": {"ids": [rect]}}]), related).await;
         if !related {
             let deck = f.deck();
             assert!(named(&deck.slides[1].shapes, "Rect").is_none());
@@ -256,7 +256,7 @@ async fn edit_delete_holds_the_slides_animations() {
                 slide.notes = kition_slide_model::TextBody::plain("Colleague notes");
             }
         });
-        f.run(&basis, json!([{"command": "edit.delete", "params": {"id": rect}}]), related).await;
+        f.run(&basis, json!([{"command": "drawing.delete", "params": {"ids": [rect]}}]), related).await;
         if !related {
             let deck = f.deck();
             assert!(named(&deck.slides[1].shapes, "Rect").is_none());
@@ -280,7 +280,7 @@ async fn text_box_insert_holds_the_theme_fonts() {
                 theme.colors.accent1 = theme.colors.accent2.clone();
             }
         });
-        let mut step = json!({"command": "textBox.insert", "params": {"frame": {"x": 10, "y": 10, "width": 200, "height": 40}, "text": "Hi"}});
+        let mut step = json!({"command": "drawing.insert", "params": {"kind": "textBox", "frame": {"x": 10, "y": 10, "width": 200, "height": 40}, "text": {"autofit": {"kind": "resize"}, "paragraphs": [{"runs": [{"text": "Hi"}]}]}}});
         if !related {
             step["at"] = json!({"part": {"slide": 2}});
         }
@@ -310,7 +310,7 @@ async fn text_box_insert_holds_the_default_text_style() {
         });
         f.run(
             &basis,
-            json!([{"command": "textBox.insert", "params": {"frame": {"x": 10, "y": 10, "width": 200, "height": 40}, "text": "Hi"}}]),
+            json!([{"command": "drawing.insert", "params": {"kind": "textBox", "frame": {"x": 10, "y": 10, "width": 200, "height": 40}, "text": {"autofit": {"kind": "resize"}, "paragraphs": [{"runs": [{"text": "Hi"}]}]}}}]),
             related,
         )
         .await;
@@ -408,7 +408,7 @@ async fn edit_delete_does_not_hold_its_targets_place() {
                 slide.shapes.push(earlier);
             }
         });
-        f.run(&basis, json!([{"command": "edit.delete", "params": {"id": rect}}]), related).await;
+        f.run(&basis, json!([{"command": "drawing.delete", "params": {"ids": [rect]}}]), related).await;
         if !related {
             assert!(named(&f.deck().slides[1].shapes, "Rect").is_none());
         }

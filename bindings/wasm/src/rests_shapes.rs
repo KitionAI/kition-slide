@@ -291,6 +291,16 @@ fn legacy(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition
         if frame_missing && !matches!(command, "shape.freeform" | "shape.connect" | "drawing.connect") {
             hold(found, "slide-file", ["props.slideSize"]);
         }
+        // A new object whose box fits its text (`autofit: {kind: "resize"}`) is laid out with the
+        // deck's text styles and theme fonts, as a text box `textBox.insert` makes.
+        if command == "drawing.insert"
+            && params.pointer("/text/autofit/kind").and_then(Value::as_str) == Some("resize")
+            && let Some(scope) = mine::Scope::of(doc, params)?
+        {
+            let mut holds = mine::Holds::default();
+            scope.fit_new_text(&mut holds);
+            scope.finish(holds, found);
+        }
     }
     Ok(())
 }

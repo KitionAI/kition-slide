@@ -185,7 +185,7 @@ async fn geometry_and_table_insertions_ignore_stack_moves_but_hold_result_inputs
         "drawing.transform",
         "drawing.text",
         "drawing.reconnect",
-        "shape.connect",
+        "drawing.connect",
         "table.insertRowAbove",
         "table.insertRowBelow",
         "table.insertColumnLeft",
@@ -221,7 +221,7 @@ async fn geometry_and_table_insertions_ignore_stack_moves_but_hold_result_inputs
                 "drawing.transform" => json!({"ids":[a],"dx":10}),
                 "drawing.text" => json!({"id":a,"text": {"paragraphs": [{"runs": [{"text": "Mine"}]}]}}),
                 "drawing.reconnect" => json!({"id":connector,"end":"start","to":a,"site":0}),
-                "shape.connect" => json!({"id":connector,"from":a,"to":b}),
+                "drawing.connect" => json!({"from":a,"to":b}),
                 _ if command.contains("Row") => json!({"id":table,"row":0}),
                 _ => json!({"id":table,"column": 0}),
             };
@@ -277,7 +277,7 @@ async fn paste_uses_own_paragraphs_and_allows_ancestor_paragraph_text() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn generated_ids_do_not_need_an_old_selection_but_generated_names_hold_shape_count() {
-    for command in ["shape.freeform", "smartGraphic.insert"] {
+    for command in ["drawing.insert", "smartGraphic.insert"] {
         for related in [false, true] {
             let f = Fixture::new();
             let basis = f.basis().await;
@@ -295,8 +295,8 @@ async fn generated_ids_do_not_need_an_old_selection_but_generated_names_hold_sha
                 }
             });
             let count = f.deck().slides[0].shapes.len();
-            let params = if command == "shape.freeform" {
-                json!({"points":[[10,10],[40,10],[40,40]],"closed":true})
+            let params = if command == "drawing.insert" {
+                json!({"kind":"shape","geometry":{"preset":"triangle"},"frame":{"x": 10, "y": 10, "width": 30, "height": 30}})
             } else {
                 json!({"kind":"list","items":["One","Two"],"frame":{"x": 600, "y": 200, "width": 200, "height": 120}})
             };

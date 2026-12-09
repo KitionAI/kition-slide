@@ -30,17 +30,17 @@ fn ill_typed_params_are_refused_and_change_nothing() {
     let id = kit.open(OpenRequest { file: &folder.file("Deck.kslide").unwrap(), read_only: false, create: None }).unwrap().id;
     let before = kit.describe(&id).unwrap().state;
     for bad in [
-        json!({ "preset": { "khp-check": "not a valid value" }, "frame": {"x": 10, "y": 10, "width": 50, "height": 50} }),
-        json!({ "preset": "rect", "frame": { "x": 10 } }),
+        json!({ "kind": "shape", "geometry": { "preset": { "khp-check": "not a valid value" } }, "frame": {"x": 10, "y": 10, "width": 50, "height": 50} }),
+        json!({ "kind": "shape", "geometry": { "preset": "rect" }, "frame": { "x": "10" } }),
     ] {
-        let error = kit.execute(&id, "shape.insert", params(bad.clone()), Origin::Agent).unwrap_err();
+        let error = kit.execute(&id, "drawing.insert", params(bad.clone()), Origin::Agent).unwrap_err();
         assert_eq!(error.code, ErrorReason::InvalidParams.code(), "{bad}: {}", error.message);
     }
     assert_eq!(kit.describe(&id).unwrap().state, before, "nothing ran");
     kit.execute(
         &id,
-        "shape.insert",
-        params(json!({ "preset": "ellipse", "frame": {"x": 360, "y": 200, "width": 120, "height": 120} })),
+        "drawing.insert",
+        params(json!({ "kind": "shape", "geometry": { "preset": "ellipse" }, "frame": {"x": 360, "y": 200, "width": 120, "height": 120} })),
         Origin::Agent,
     )
     .unwrap();

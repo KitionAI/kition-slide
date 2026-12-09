@@ -2237,6 +2237,9 @@ impl KitDocument for SlideDocument {
             })
             .collect::<Vec<_>>();
         kition_kit::files::declare(&mut commands, files::FILES);
+        if agent::agents_only() {
+            agent::offer(&mut commands);
+        }
         commands
     }
 

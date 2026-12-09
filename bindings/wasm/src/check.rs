@@ -190,7 +190,7 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
                         format!("Placeholder \"{}\" is empty: the editor shows its prompt, the show shows nothing.", shape.name),
                     )
                     .on(on(shape))
-                    .fix("edit.delete", Some(kition_slide_engine::fit::fix_params(shape, number, json!({})))),
+                    .fix("drawing.delete", Some(kition_slide_engine::fit::fix_params(shape, number, json!({})))),
                 );
             }
             region_checks(ctx, shape, x, number, on(shape), &mut found);
@@ -742,7 +742,7 @@ mod tests {
         let found = check_slide_file(&slide_file(vec![off, empty], vec![png]));
         assert!(codes(&found).contains(&"slide.off-slide"), "{found:?}");
         let placeholder = found.iter().find(|diagnostic| diagnostic.code == "slide.empty-placeholder").map(|diagnostic| diagnostic.fix.clone());
-        assert_eq!(placeholder.flatten().map(|fix| fix.command), Some("edit.delete".to_owned()));
+        assert_eq!(placeholder.flatten().map(|fix| fix.command), Some("drawing.delete".to_owned()));
     }
 
     #[test]

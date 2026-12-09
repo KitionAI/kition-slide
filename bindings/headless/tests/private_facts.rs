@@ -17,7 +17,7 @@ async fn private_shape_count_is_hidden_from_receipts_and_still_guards_writes() {
     let definition = KitDefinition::from_manifest_text(include_str!("../../../kit.json")).unwrap();
     let kits = KitManager::new(Some(workspace.path().to_owned()), vec![(definition, Some(PathBuf::from(env!("CARGO_BIN_EXE_kition-slide"))))]);
     let seen = tools::call_as(&kits, "slide_inspect", &json!({"path":"Facts.pptx"}), CallOptions::default(), "facts").await.unwrap().unwrap().output;
-    let step = json!({"command":"textBox.insert", "params":{"text":"Mine", "frame":{"x": 10, "y": 10, "width": 100, "height": 50}}});
+    let step = json!({"command":"drawing.insert", "params":{"kind":"textBox", "text":{"paragraphs": [{"runs": [{"text": "Mine"}]}]}, "frame":{"x": 10, "y": 10, "width": 100, "height": 50}}});
     let made =
         tools::call_as(&kits, "slide_run", &json!({"path":"Facts.pptx", "basis":seen["revision"], "steps":[step]}), CallOptions::default(), "facts")
             .await

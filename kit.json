@@ -164,7 +164,7 @@
       "reports": "its slides, layouts, slide size, and theme",
       "covers": "slides, layouts, text, shapes, pictures, tables, charts, transitions, animations, and more",
       "queries": "`new slide`, `text box`, or `transition`",
-      "example": "shape.insert"
+      "example": "drawing.insert"
     }
   },
   "headless": {

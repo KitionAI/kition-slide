@@ -243,7 +243,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
                 h * 0.082
             ),
             &title.into_iter().collect::<Vec<_>>(),
-            &["format.fontSize {ids, fontSize}", "format.bold {ids}", "drawing.transform {ids, frame}"],
+            &["drawing.text {id, text} (a run's fontSize)", "drawing.text {id, text} (a run's bold)", "drawing.transform {ids, frame}"],
         ));
     }
     if (largest - body).abs() >= 0.5 && largest < body * HIERARCHY {
@@ -251,7 +251,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
             "design.weak-hierarchy",
             format!("The largest text is {largest:.0} pt and the body text {body:.0} pt: too close to read as title and body. Make the title at least {HIERARCHY}× the body, or bolder."),
             &title.into_iter().collect::<Vec<_>>(),
-            &["format.fontSize {ids, fontSize}", "format.bold {ids}"],
+            &["drawing.text {id, text} (a run's fontSize)", "drawing.text {id, text} (a run's bold)"],
         ));
     }
     if let Some(t) = texts.iter().max_by(|a, b| a.largest.total_cmp(&b.largest))
@@ -262,7 +262,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
             "design.thin-type",
             format!("The title \"{}\" is set in a regular weight ({:.0}); titles look finished in SemiBold or Bold.", t.name, t.weight),
             &[t.id],
-            &["format.bold {ids}"],
+            &["drawing.text {id, text} (a run's bold)"],
         ));
     }
     let small: Vec<&Text> = texts.iter().filter(|t| t.smallest < h * MIN_SHARE).collect();
@@ -277,7 +277,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
                 (h * 0.033).round()
             ),
             &small.iter().map(|t| t.id).collect::<Vec<_>>(),
-            &["format.fontSize {ids, fontSize}"],
+            &["drawing.text {id, text} (a run's fontSize)"],
         ));
     }
     let (above, below) = (top.max(0.0), (h - bottom).max(0.0));
@@ -292,7 +292,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
                 spanned * 100.0
             ),
             &[],
-            &["drawing.transform {ids, frame}", "format.fontSize {ids, fontSize}", "drawing.insert {kind: shape|chart, frame}"],
+            &["drawing.transform {ids, frame}", "drawing.text {id, text} (a run's fontSize)", "drawing.insert {kind: shape|chart, frame}"],
         ));
     }
     if above > h * EMPTY_SHARE || below > h * EMPTY_SHARE {
@@ -304,7 +304,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
                 share * 100.0
             ),
             &[],
-            &["drawing.transform {ids, frame}", "format.fontSize {ids, fontSize}", "drawing.insert {kind: shape|chart, frame}"],
+            &["drawing.transform {ids, frame}", "drawing.text {id, text} (a run's fontSize)", "drawing.insert {kind: shape|chart, frame}"],
         ));
     }
     // A picture or panel the master or layout draws over the whole slide is not a plain background.
@@ -339,7 +339,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
                     if low.len() == 1 { "it" } else { "them" }
                 ),
                 &low.iter().map(|t| t.id).collect::<Vec<_>>(),
-                &["format.color {ids, color}"],
+                &["drawing.text {id, text} (a run's color)"],
             ));
         }
     }

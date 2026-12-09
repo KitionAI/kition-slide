@@ -90,5 +90,5 @@ fn text_set_into_a_small_box_answers_the_overflow() {
     let answer = s
         .execute("drawing.text", &json!({ "id": id, "text": {"paragraphs": [{"runs": [{"text": "A long sentence that cannot fit in this small card at all, really ".repeat(3)}]}]} }))
         .unwrap();
-    assert_eq!(finding(&answer, "slide.text-overflow")["fix"]["command"], "format.autofit", "{answer}");
+    assert_eq!(finding(&answer, "slide.text-overflow")["fix"]["command"], "drawing.text", "{answer}");
 }
