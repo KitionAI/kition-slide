@@ -19,7 +19,7 @@ fn absolute_drawing_frame_survives_numeric_tool_and_scoped_addresses_and_save() 
                 "tool" => id.clone(),
                 _ => Value::from(format!("shape:{}/{}", slide["id"], shape["id"])),
             };
-            doc.execute("drawing.transform", json!({"id": address, "onSlide": 1, "frame": {"x": 100, "y": 120, "width": 130, "height": 140}}))
+            doc.execute("drawing.transform", json!({"ids": [address], "onSlide": 1, "frame": {"x": 100, "y": 120, "width": 130, "height": 140}}))
                 .unwrap();
             let frame = doc.execute("drawing.describe", json!({"ids": [id]})).unwrap()["objects"][0]["frame"].clone();
             assert_eq!(frame["x"], 100.0, "{name} {spelling}: {frame}");

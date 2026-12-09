@@ -32,7 +32,7 @@ fn a_small_text_box_with_long_text_is_said_to_overflow_and_reads_back_its_fit() 
     assert_eq!((object["text"]["autofit"].clone(), object["frame"]["height"].clone()), (json!({ "kind": "none" }), json!(30.0)));
     // A box that fits its text answers no finding.
     let fits = s
-        .execute("drawing.insert", &json!({ "kind": "textBox", "frame": { "x": 100, "y": 300, "width": 600, "height": 60 }, "text": "Fits" }))
+        .execute("drawing.insert", &json!({ "kind": "textBox", "frame": { "x": 100, "y": 300, "width": 600, "height": 60 }, "text": {"paragraphs": [{"runs": [{"text": "Fits"}]}]} }))
         .unwrap();
     assert_eq!(codes(&fits), Vec::<String>::new());
 }
@@ -43,7 +43,7 @@ fn text_past_the_slide_edge_is_a_warning_whose_fix_brings_it_inside() {
     let answer = s
         .execute(
             "drawing.insert",
-            &json!({ "kind": "textBox", "frame": { "x": 900, "y": 20, "width": 200, "height": 80 }, "text": "Text off the right edge" }),
+            &json!({ "kind": "textBox", "frame": { "x": 900, "y": 20, "width": 200, "height": 80 }, "text": {"paragraphs": [{"runs": [{"text": "Text off the right edge"}]}]} }),
         )
         .unwrap();
     let found = finding(&answer, "slide.text-off-slide");
@@ -88,7 +88,7 @@ fn text_set_into_a_small_box_answers_the_overflow() {
         .unwrap()["id"]
         .clone();
     let answer = s
-        .execute("drawing.text", &json!({ "id": id, "text": "A long sentence that cannot fit in this small card at all, really ".repeat(3) }))
+        .execute("drawing.text", &json!({ "id": id, "text": {"paragraphs": [{"runs": [{"text": "A long sentence that cannot fit in this small card at all, really ".repeat(3)}]}]} }))
         .unwrap();
     assert_eq!(finding(&answer, "slide.text-overflow")["fix"]["command"], "format.autofit", "{answer}");
 }

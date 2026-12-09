@@ -34,7 +34,6 @@ fn keys_commands_read_are_in_their_schemas() {
         ("edit.delete", &["id"]),
         ("edit.select", &["id"]),
         ("shape.delete", &["id"]),
-        ("drawing.describe", &["id"]),
         ("media.gifPlay", &["ids"]),
         ("format.paragraph", &["lineSpacing"]),
         ("slide.background", &["pattern"]),
@@ -47,10 +46,8 @@ fn keys_commands_read_are_in_their_schemas() {
         ("file.saveTemplate", &["format"]),
         // drawing.* hand their parameters to kition-office-core's DrawingOp::parse.
         ("drawing.insert", &["placement", "warp"]),
-        ("drawing.delete", &["id"]),
-        ("drawing.transform", &["id"]),
-        ("drawing.format", &["id", "effects"]),
-        ("drawing.chart", &["ids", "seriesFormat", "xAxis", "yAxis", "dataLabelPosition"]),
+        ("drawing.format", &["effects"]),
+        ("drawing.chart", &["xAxis", "yAxis", "dataLabelPosition"]),
     ];
     let commands = doc().commands();
     let mut missing = Vec::new();

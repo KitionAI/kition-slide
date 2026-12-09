@@ -65,7 +65,12 @@ pub const ROWS: &[Rest] = &[
         "part",
         &[("$S2", "~shapeCount", "-")],
     ),
-    r("drawing.insert", r##"{"kind": "textBox", "text": "Hi"}"##, "part", &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")]),
+    r(
+        "drawing.insert",
+        r##"{"kind": "textBox", "text": {"paragraphs": [{"runs": [{"text": "Hi"}]}]}}"##,
+        "part",
+        &[("$S2", "~shapeCount", "-"), ("root", "props.slideSize", "-")],
+    ),
     r(
         "drawing.insert",
         r##"{"kind": "chart", "chart": {"kind": "bar", "categories": ["A"], "series": [{"name": "S", "values": [1]}]}}"##,
@@ -91,7 +96,7 @@ pub const ROWS: &[Rest] = &[
         "",
         &[("$Rect", "*", "-"), ("$S2", "animations", "-"), ("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     )),
-    pinned(r("drawing.delete", r##"{"id": "$Text"}"##, "", &[("$Text", "*", "-"), ("$S2", "animations", "-")])),
+    pinned(r("drawing.delete", r##"{"ids": ["$Text"]}"##, "", &[("$Text", "*", "-"), ("$S2", "animations", "-")])),
     pinned(r("drawing.delete", r##"{"ids": [271], "onSlide": 2}"##, "", &[("$Text", "*", "address"), ("$S2", "animations", "*")])),
     pinned(r(
         "drawing.delete",
@@ -129,7 +134,7 @@ pub const ROWS: &[Rest] = &[
     // moves the sites a glued connector is routed to.
     r("drawing.format", r##"{"ids": ["$Rect"], "fill": {"color": {"rgb": "#FF0000"}}}"##, "", &[("$Rect", "fill", "-")]),
     r("drawing.format", r##"{"ids": ["$Rect"], "stroke": {"color": {"rgb": "#00FF00"}}}"##, "", &[("$Rect", "stroke", "-")]),
-    r("drawing.format", r##"{"id": "$Text", "effects": {"shadow": {"color": {"rgb": "#000000"}}}}"##, "", &[("$Text", "effects", "-")]),
+    r("drawing.format", r##"{"ids": ["$Text"], "effects": {"shadow": {"color": {"rgb": "#000000"}}}}"##, "", &[("$Text", "effects", "-")]),
     r(
         "drawing.format",
         r##"{"ids": ["$Rect"], "geometry": {"preset": "ellipse"}}"##,
@@ -152,18 +157,23 @@ pub const ROWS: &[Rest] = &[
     // props and first run's props), or a text object without paragraphs (verticalAlign, insets,
     // wrap, autofit, warp) that lays the text out; then a body that autofits its shape (a text box
     // by default) re-fits the frame from the text's layout.
-    r("drawing.text", r##"{"id": "$Rect", "text": "Hi"}"##, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
+    r(
+        "drawing.text",
+        r##"{"id": "$Rect", "text": {"paragraphs": [{"runs": [{"text": "Hi"}]}]}}"##,
+        "",
+        &[("$Rect", "text.paragraphs,text.props", "-")],
+    ),
     r("drawing.text", r##"{"id": "$Rect", "text": {"verticalAlign": "top"}}"##, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
     r("drawing.text", r##"{"id": "$Rect", "warp": "textArchUp"}"##, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
     r(
         "drawing.text",
-        r##"{"id": "$Text", "text": "A longer note that wraps"}"##,
+        r##"{"id": "$Text", "text": {"paragraphs": [{"runs": [{"text": "A longer note that wraps"}]}]}}"##,
         "",
         &[("$Text", "text,kind,geometry,frame", "-"), ("root", "defaultTextStyle", "-"), ("$Master", "theme.fonts", "-")],
     ),
     r(
         "drawing.text",
-        r##"{"id": "$Title", "text": "New"}"##,
+        r##"{"id": "$Title", "text": {"paragraphs": [{"runs": [{"text": "New"}]}]}}"##,
         "",
         &[
             ("$Title", "text.paragraphs,text.props,ph,frame", "-"),
@@ -172,7 +182,12 @@ pub const ROWS: &[Rest] = &[
             ("$S2", "layout", "-"),
         ],
     ),
-    r("drawing.text", r##"{"id": 263, "onSlide": 2, "text": "Hi"}"##, "", &[("$Rect", "text.paragraphs,text.props", "address"), ("$S2", "-", "*")]),
+    r(
+        "drawing.text",
+        r##"{"id": 263, "onSlide": 2, "text": {"paragraphs": [{"runs": [{"text": "Hi"}]}]}}"##,
+        "",
+        &[("$Rect", "text.paragraphs,text.props", "address"), ("$S2", "-", "*")],
+    ),
     // drawing.arrange: ids required, top-level only; the slide's stack reordered; what moves past
     // whom depends on where the objects are.
     r("drawing.arrange", r##"{"ids": ["$Rect"], "order": "front"}"##, "", &[("$Rect", "-", "*")]),
@@ -285,7 +300,7 @@ pub const ROWS: &[Rest] = &[
     ),
     // drawing.chart: one chart; its spec changed and applied onto the chart model (chart parts).
     r("drawing.chart", r##"{"id": "$Chart", "title": "Sales"}"##, "", &[("$Chart", "chart", "-")]),
-    r("drawing.chart", r##"{"ids": ["$Chart"], "kind": "bar", "series": [{"name": "S", "values": [3, 4]}]}"##, "", &[("$Chart", "chart", "-")]),
+    r("drawing.chart", r##"{"id": "$Chart", "kind": "bar", "series": [{"name": "S", "values": [3, 4]}]}"##, "", &[("$Chart", "chart", "-")]),
     r("drawing.chart", r##"{"id": 270, "onSlide": 2, "legend": "top"}"##, "", &[("$Chart", "chart", "address"), ("$S2", "-", "*")]),
     // drawing.ink: strokes added to the slide's ink layer (the last ink shape on it), or a new
     // full-slide ink layer (slide size) when it has none (the fixture's slides have none).

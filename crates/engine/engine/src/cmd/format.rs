@@ -855,7 +855,11 @@ mod transform_tests {
     #[test]
     fn transform_bends_the_selected_shapes_text_like_drawing_text() {
         let mut s = Session::with_new();
-        let id = s.execute("drawing.insert", &json!({ "kind": "textBox", "text": "Art text" })).unwrap()["id"].as_str().unwrap().to_string();
+        let id =
+            s.execute("drawing.insert", &json!({ "kind": "textBox", "text": {"paragraphs": [{"runs": [{"text": "Art text"}]}]} })).unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_string();
         let warp = |s: &mut Session| s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap()["objects"][0]["text"]["warp"]["preset"].clone();
         s.execute("format.transform", &json!({ "preset": "textInflate" })).unwrap();
         assert_eq!(warp(&mut s), "textInflate");

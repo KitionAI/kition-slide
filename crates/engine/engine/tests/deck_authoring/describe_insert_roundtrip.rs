@@ -30,12 +30,16 @@ fn a_chart_without_title_or_legend_stays_without_them() {
 #[test]
 fn a_text_box_without_fill_stays_without_one() {
     let mut s = Session::with_new();
-    let made = s.execute("drawing.insert", &json!({ "kind": "textBox", "text": "Note" })).unwrap()["id"].clone();
+    let made =
+        s.execute("drawing.insert", &json!({ "kind": "textBox", "text": {"paragraphs": [{"runs": [{"text": "Note"}]}]} })).unwrap()["id"].clone();
     let (before, after) = again(&mut s, &made);
     assert!(before.get("fill").is_none(), "{before}");
     assert_eq!(after, before);
     // A fill of none, given, is kept and read back.
-    let none = s.execute("drawing.insert", &json!({ "kind": "textBox", "text": "Note", "fill": {"none": true} })).unwrap()["id"].clone();
+    let none = s
+        .execute("drawing.insert", &json!({ "kind": "textBox", "text": {"paragraphs": [{"runs": [{"text": "Note"}]}]}, "fill": {"none": true} }))
+        .unwrap()["id"]
+        .clone();
     assert_eq!(describe(&mut s, &none)["fill"], json!({"none": true}));
 }
 

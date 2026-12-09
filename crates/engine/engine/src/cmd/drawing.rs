@@ -15,13 +15,13 @@ use crate::{Result, Session};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!(query "drawing.describe", "Describe Drawing Objects", [], None, "{ids?, id? (one shape instead of ids), onSlide?: int (the slide the ids are on, from 1)} (default: the selection, else every shape on the slide) → {objects}: shapes, text boxes, charts, groups and connectors by their members; a table as {id, kind: table, frame, table: {cells, widths, heights, style, headerRow, totalRow, bandedRows, bandedColumns, firstColumn, lastColumn, fills?}}", has_slide, describe),
+        cmd!(query "drawing.describe", "Describe Drawing Objects", [], None, "{ids?} (default: the selection, else every shape on the slide) → {objects}: shapes, text boxes, charts, groups and connectors by their members; a table as {id, kind: table, frame, table: {cells, widths, heights, style, headerRow, totalRow, bandedRows, bandedColumns, firstColumn, lastColumn, fills?}}", has_slide, describe),
         cmd!(
             "drawing.insert",
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: string | {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads), warp?, effects?: {shadow?, glow?} (as drawing.describe reads them), chart?: {kind?: column|bar|line|area|pie|…, title? (left out: none), categories?, series?: [{name, values, color?, lineWidth?, marker?, smooth?, trendline?, errorBars?, secondary?, kind?}], legend?: top|bottom|left|right|topRight (left out: none), dataLabels?: bool, dataLabelPosition?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, gridlines?, xTitle?, yTitle?, xAxis?: {min?, max?, major?, numberFormat?, hidden?}, yAxis?: {min?, max?, major?, numberFormat?, hidden?}, seriesFormat?} (the members drawing.chart takes and drawing.describe reads; any other member is refused)}",
+            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads; a string is refused), warp?, effects?: {shadow?, glow?} (as drawing.describe reads them), chart?: {kind?: column|bar|line|area|pie|…, title? (left out: none), categories?, series?: [{name, values, color?, lineWidth?, marker?, smooth?, trendline?, errorBars?, secondary?, kind?}], legend?: top|bottom|left|right|topRight (left out: none), dataLabels?: bool, dataLabelPosition?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, gridlines?, xTitle?, yTitle?, xAxis?: {min?, max?, major?, numberFormat?, hidden?}, yAxis?: {min?, max?, major?, numberFormat?, hidden?}} (the members drawing.chart takes and drawing.describe reads; any other member is refused)}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(insert(s, p), p);
@@ -29,17 +29,13 @@ pub fn specs() -> Vec<CommandSpec> {
                 with_design(s, answer, None)
             }
         ),
-        cmd!("drawing.delete", "Delete Drawing Objects", [], None, "{ids?, id? (one object instead of ids)}", has_slide, |s, p| apply(
-            s,
-            "drawing.delete",
-            p
-        )),
+        cmd!("drawing.delete", "Delete Drawing Objects", [], None, "{ids}", has_slide, |s, p| apply(s, "drawing.delete", p)),
         cmd!(
             "drawing.transform",
             "Transform Drawing Objects",
             [],
             None,
-            "{ids?, id? (one object instead of ids), frame?, dx?, dy?, rotateBy?, flipH?, flipV?} (frame sets each object's frame; dx, dy, rotateBy, flipH and flipV change it)",
+            "{ids, frame?, dx?, dy?, rotateBy?, flipH?, flipV?} (frame sets each object's frame; dx, dy, rotateBy, flipH and flipV change it)",
             has_slide,
             |s, p| {
                 let answer = apply(s, "drawing.transform", p);
@@ -51,7 +47,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Format Drawing Objects",
             [],
             None,
-            "{ids?, id? (one object instead of ids), fill?, stroke?, geometry?, effects?: {shadow?, glow?}}",
+            "{ids, fill?, stroke?, geometry?, effects?: {shadow?, glow?}}",
             has_slide,
             |s, p| apply(s, "drawing.format", p)
         ),
@@ -60,7 +56,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set Drawing Object Text",
             [],
             None,
-            "{id, text?: string | {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs), warp?: preset | null}",
+            "{id, text?: {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs; a string is refused), warp?: preset | null}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(apply(s, "drawing.text", p), p);
@@ -88,7 +84,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Change Chart",
             [],
             None,
-            "{id, ids? (one chart, instead of id), kind?, title?: text|null, legend?: top|bottom|left|right|topRight|null, dataLabels?, dataLabelPosition?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, gridlines?, xTitle?, yTitle?, xAxis?: {min?, max?, major?, numberFormat?, hidden?}, yAxis?: {min?, max?, major?, numberFormat?, hidden?}, categories?, series?: [{name, values, color?}], seriesFormat?: [{index, color?, lineWidth?, marker?, smooth?, trendline?, errorBars?}]}",
+            "{id, kind?, title?: text|null, legend?: top|bottom|left|right|topRight|null, dataLabels?, dataLabelPosition?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, gridlines?, xTitle?, yTitle?, xAxis?: {min?, max?, major?, numberFormat?, hidden?}, yAxis?: {min?, max?, major?, numberFormat?, hidden?}, categories?, series?: [{name, values, color?, lineWidth?, marker?, smooth?, trendline?, errorBars?, secondary?, kind?}] (as drawing.describe reads them)}",
             has_slide,
             |s, p| apply(s, "drawing.chart", p)
         ),
@@ -222,6 +218,7 @@ fn all_shapes(st: &crate::DocState) -> Vec<&Shape> {
 }
 
 fn describe(s: &mut Session, p: &Value) -> Result<Value> {
+    one_form("drawing.describe", p)?;
     let st = s.doc()?;
     let named = object_ids(st, p).map_err(|e| fail("drawing.describe", e))?;
     let ids: Vec<ShapeId> = match named {
@@ -349,21 +346,8 @@ fn worded_series(series: &mut Value) {
 
 /// The members each object a drawing command takes may hold, by where it is given (KHP K12): a
 /// member not named here is refused naming it and the ones there are, never dropped.
-const CHART_MEMBERS: &[&str] = &[
-    "kind",
-    "title",
-    "categories",
-    "series",
-    "legend",
-    "dataLabels",
-    "dataLabelPosition",
-    "gridlines",
-    "xTitle",
-    "yTitle",
-    "xAxis",
-    "yAxis",
-    "seriesFormat",
-];
+const CHART_MEMBERS: &[&str] =
+    &["kind", "title", "categories", "series", "legend", "dataLabels", "dataLabelPosition", "gridlines", "xTitle", "yTitle", "xAxis", "yAxis"];
 const SERIES_LOOK: &[&str] = &["color", "lineWidth", "marker", "smooth", "trendline", "errorBars", "secondary", "kind"];
 const AXIS_MEMBERS: &[&str] = &["min", "max", "major", "numberFormat", "hidden"];
 const TEXT_MEMBERS: &[&str] = &["paragraphs", "verticalAlign", "insets", "wrap", "autofit", "warp"];
@@ -376,6 +360,57 @@ fn members_of(cmd: &str, at: &str, value: Option<&Value>, allowed: &[&str]) -> R
         return Err(bad(cmd, format!("`{at}` has no member `{unknown}`: its members are {}", allowed.join(", "))));
     }
     Ok(())
+}
+
+/// Each value is written one way, the way `drawing.describe` reads it (owner, 2026-12-09): `text`
+/// is the text object (never a string), `insets` a list of four, a series' look is in its
+/// `series[]` entry (never `seriesFormat`), and objects are named by `ids` (a list) or, where a
+/// command takes one object, by `id`.
+fn one_form(cmd: &str, p: &Value) -> Result<()> {
+    if let Some(Value::String(text)) = p.get("text") {
+        let example = json!({ "paragraphs": [{ "runs": [{ "text": text }] }] });
+        return Err(bad(cmd, format!("`text` is the text object drawing.describe reads, not a string: {example}")));
+    }
+    if let Some(insets) = p.get("text").and_then(|text| text.get("insets")).filter(|insets| !insets.is_array()) {
+        return Err(bad(cmd, format!("`text.insets` is {insets}: it is [left, top, right, bottom] in points, as drawing.describe reads it")));
+    }
+    if p.get("seriesFormat").is_some() || p.get("chart").and_then(|chart| chart.get("seriesFormat")).is_some() {
+        return Err(bad(
+            cmd,
+            "`seriesFormat` is not a member: a series' look (`color`, `lineWidth`, `marker`, `smooth`, `trendline`, `errorBars`, `secondary`, `kind`) is written in its `series[]` entry, as drawing.describe reads it",
+        ));
+    }
+    let one = matches!(cmd, "drawing.chart" | "drawing.text" | "drawing.reconnect");
+    if one && p.get("ids").is_some() {
+        return Err(bad(cmd, "takes one object, named by `id` (`id: \"shape:…\"`), not `ids`"));
+    }
+    if !one && p.get("id").is_some() {
+        return Err(bad(cmd, "names its objects by `ids`, a list (`ids: [\"shape:…\"]`), not `id`"));
+    }
+    Ok(())
+}
+
+/// `drawing.chart`'s series as the shared chart change takes them: the look members of each
+/// `series[]` entry go to `seriesFormat` (by the series' position), as `drawing.insert` and
+/// `drawing.describe` write them in the entry.
+fn series_looks(p: &mut Value) {
+    let mut looks = Vec::new();
+    for (index, series) in p.get_mut("series").and_then(Value::as_array_mut).into_iter().flatten().enumerate() {
+        let Some(series) = series.as_object_mut() else { continue };
+        let mut look = serde_json::Map::new();
+        for member in SERIES_LOOK.iter().filter(|member| **member != "color") {
+            if let Some(value) = series.remove(*member) {
+                look.insert((*member).to_owned(), value);
+            }
+        }
+        if !look.is_empty() {
+            look.insert("index".into(), json!(index));
+            looks.push(Value::Object(look));
+        }
+    }
+    if !looks.is_empty() {
+        p["seriesFormat"] = Value::Array(looks);
+    }
 }
 
 /// Every member of `p`'s `chart`, `geometry`, `fill`, `stroke`, `text` and `effects` (and of
@@ -421,6 +456,7 @@ fn known_members(cmd: &str, p: &Value) -> Result<()> {
 }
 
 fn insert(s: &mut Session, p: &Value) -> Result<Value> {
+    one_form("drawing.insert", p)?;
     known_members("drawing.insert", p)?;
     let p = &coded_chart_words("drawing.insert", p)?;
     let DrawingOp::Insert(o) = DrawingOp::parse("drawing.insert", p).map_err(|e| fail("drawing.insert", e))? else {
@@ -497,10 +533,13 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
+    one_form(cmd, p)?;
     known_members(cmd, p)?;
     let coded;
     let p = if cmd == "drawing.chart" {
-        coded = coded_chart_words(cmd, p)?;
+        let mut looks = p.clone();
+        series_looks(&mut looks);
+        coded = coded_chart_words(cmd, &looks)?;
         &coded
     } else {
         p
@@ -1132,7 +1171,7 @@ mod tests {
                 .to_string();
             let local = sid(&s, &tool);
             let address = if numeric { json!(local.0) } else { json!(tool) };
-            s.execute("drawing.transform", &json!({ "id": address, "frame": { "x": 100, "y": 120, "width": 130, "height": 140 } })).unwrap();
+            s.execute("drawing.transform", &json!({ "ids": [address], "frame": { "x": 100, "y": 120, "width": 130, "height": 140 } })).unwrap();
             let frame = s.doc().unwrap().shape(local).unwrap().xfrm.unwrap();
             assert_eq!((frame.x, frame.y, frame.width, frame.height), (100.0, 120.0, 130.0, 140.0), "address={address}");
             s.execute("edit.undo", &json!({})).unwrap();
@@ -1147,7 +1186,7 @@ mod tests {
         let r = s
             .execute(
                 "drawing.insert",
-                &json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 80, "width": 200, "height": 100 }, "fill": { "color": {"rgb": "#5645D4"} }, "stroke": { "color": {"theme": "accent2"}, "width": 3 }, "text": "Q3" }),
+                &json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 80, "width": 200, "height": 100 }, "fill": { "color": {"rgb": "#5645D4"} }, "stroke": { "color": {"theme": "accent2"}, "width": 3 }, "text": {"paragraphs": [{"runs": [{"text": "Q3"}]}]} }),
             )
             .unwrap();
         let id = r["id"].as_str().unwrap().to_string();
@@ -1164,7 +1203,7 @@ mod tests {
             &json!({ "ids": [id], "fill": { "color": {"theme": "accent1"} }, "geometry": { "preset": "roundRect", "adjust": { "adj": 30000 } } }),
         )
         .unwrap();
-        s.execute("drawing.text", &json!({ "id": id, "text": "Q4\nUp" })).unwrap();
+        s.execute("drawing.text", &json!({ "id": id, "text": {"paragraphs": [{"runs": [{"text": "Q4"}]}, {"runs": [{"text": "Up"}]}]} })).unwrap();
         let after = |s: &Session| -> DrawingObject {
             let st = s.doc().unwrap();
             to_drawing(st, st.shape(local_id(st, &id).unwrap()).unwrap())
@@ -1366,7 +1405,7 @@ mod tests {
         let id = s
             .execute(
                 "drawing.insert",
-                &json!({ "geometry": { "preset": "rect" }, "frame": { "x": 100, "y": 80, "width": 240, "height": 120 }, "text": "x" }),
+                &json!({ "geometry": { "preset": "rect" }, "frame": { "x": 100, "y": 80, "width": 240, "height": 120 }, "text": {"paragraphs": [{"runs": [{"text": "x"}]}]} }),
             )
             .unwrap()["id"]
             .as_str()
@@ -1531,6 +1570,11 @@ mod tests {
             serde_json::from_value(s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap()["objects"][0]["chart"].clone()).unwrap()
         };
         let undo = s.active().unwrap().history.undo.len();
+        // A series' look is written in its entry, as drawing.describe reads it.
+        let mut series = s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap()["objects"][0]["chart"]["series"].clone();
+        series[0]["lineWidth"] = json!(3);
+        series[0]["marker"] = json!("diamond");
+        series[1]["smooth"] = json!(true);
         s.execute(
             "drawing.chart",
             &json!({
@@ -1539,7 +1583,7 @@ mod tests {
                 "xAxis": { "hidden": true },
                 "dataLabels": true,
                 "dataLabelPosition": "top",
-                "seriesFormat": [{ "index": 0, "lineWidth": 3, "marker": "diamond" }, { "index": 1, "smooth": true }]
+                "series": series
             }),
         )
         .unwrap();
@@ -1591,7 +1635,10 @@ mod tests {
     #[test]
     fn a_plain_insert_looks_like_shape_insert() {
         let mut s = session();
-        let a = s.execute("drawing.insert", &json!({ "text": "Hi" })).unwrap()["id"].as_str().unwrap().to_string();
+        let a = s.execute("drawing.insert", &json!({ "text": {"paragraphs": [{"runs": [{"text": "Hi"}]}]} })).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
         let b = s.execute("shape.insert", &json!({ "preset": "rect", "text": "Hi" })).unwrap();
         let st = s.doc().unwrap();
         let (sa, sb) = (st.shape(sid(&s, &a)).unwrap(), st.shape(ShapeId(b["id"].as_u64().unwrap() as u32)).unwrap());
@@ -1611,7 +1658,7 @@ mod tests {
             .as_str()
             .unwrap()
             .to_string();
-        s.execute("drawing.text", &json!({ "id": id, "text": "Still big" })).unwrap();
+        s.execute("drawing.text", &json!({ "id": id, "text": {"paragraphs": [{"runs": [{"text": "Still big"}]}]} })).unwrap();
         let st = s.doc().unwrap();
         let sh = st.shape(sid(&s, &id)).unwrap();
         let run = &sh.text.as_ref().unwrap().paragraphs[0].runs[0];
@@ -1657,7 +1704,12 @@ mod tests {
     #[test]
     fn art_text_warps_are_set_saved_and_removed() {
         let mut s = session();
-        let id = s.execute("drawing.insert", &json!({ "kind": "textBox", "text": "Art text", "warp": "textArchUp" })).unwrap()["id"]
+        let id = s
+            .execute(
+                "drawing.insert",
+                &json!({ "kind": "textBox", "text": {"paragraphs": [{"runs": [{"text": "Art text"}]}]}, "warp": "textArchUp" }),
+            )
+            .unwrap()["id"]
             .as_str()
             .unwrap()
             .to_string();

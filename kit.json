@@ -150,6 +150,10 @@
     "layout": true,
     "drafts": true,
     "render": "file.render",
+    "values": {
+      "office.TextBody": ["object"],
+      "kdm.Color": ["rgb", "theme"]
+    },
     "export": {
       "command": "file.export",
       "data": "data"

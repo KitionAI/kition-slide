@@ -169,7 +169,7 @@ async fn explicit_drawing_targets_hold_target_text_but_allow_another_shapes_text
             let shape = Arc::make_mut(&mut deck.slides[0]).shapes.iter_mut().find(|shape| text(shape, if related { "A" } else { "B" })).unwrap();
             shape.text = Some(kition_slide_model::TextBody::plain("Colleague"));
         });
-        f.run(&basis, json!([{ "command":"drawing.text","params":{"id":a,"text":"Mine"}}]), related).await;
+        f.run(&basis, json!([{ "command":"drawing.text","params":{"id":a,"text": {"paragraphs": [{"runs": [{"text": "Mine"}]}]}}}]), related).await;
         if !related {
             let deck = f.deck();
             assert!(deck.slides[0].shapes.iter().any(|shape| text(shape, "Mine")));
@@ -219,7 +219,7 @@ async fn geometry_and_table_insertions_ignore_stack_moves_but_hold_result_inputs
             });
             let params = match command {
                 "drawing.transform" => json!({"ids":[a],"dx":10}),
-                "drawing.text" => json!({"id":a,"text":"Mine"}),
+                "drawing.text" => json!({"id":a,"text": {"paragraphs": [{"runs": [{"text": "Mine"}]}]}}),
                 "drawing.reconnect" => json!({"id":connector,"end":"start","to":a,"site":0}),
                 "shape.connect" => json!({"id":connector,"from":a,"to":b}),
                 _ if command.contains("Row") => json!({"id":table,"row":0}),

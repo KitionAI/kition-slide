@@ -779,6 +779,16 @@ async fn n_a_target_named_by_id_on_a_command_that_declares_ids_is_refused_as_cha
         let given = if by == "ids" { json!([body]) } else { json!(body) };
         let step = json!({ "command": "drawing.delete", "params": { by: given } });
         let refused = f.refused("run", json!({ "basis": basis, "steps": [step] })).await;
+        if by == "id" {
+            // `drawing.delete` takes its objects as `ids` alone (one way to give them): `id` is a
+            // parameter it does not take, refused naming it before the guard; nothing is written.
+            assert_eq!(refused["error"]["code"], "invalid-params", "{refused}");
+            assert!(refused["error"]["message"].as_str().unwrap().contains("`id`"), "{refused}");
+            assert!(refused.get("conflicts").is_none(), "{refused}");
+            assert_eq!(texts_on_disk(&f.file(), 2), ["Title 2", "Colleague's"], "{by}: nothing written");
+            f.shutdown().await;
+            continue;
+        }
         assert_conflict(&refused, &body, "changed");
         assert_only_texts(&refused["others"], &[text_edit(&body, "Body 2", "Colleague's")]);
         assert_eq!(texts_on_disk(&f.file(), 2), ["Title 2", "Colleague's"], "{by}: nothing written");
