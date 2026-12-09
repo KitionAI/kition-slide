@@ -1468,10 +1468,15 @@ fn is_percent(c: &Chart, k: PlotKind) -> bool {
     c.is_percent(&k.kind())
 }
 
-/// The value range the series on one axis need (sums for stacked groups).
+/// The value range the series on one axis need (sums for stacked groups). Bars, columns and areas
+/// are drawn from zero, so on a linear axis their range holds zero: a bar's length then states
+/// its value, where an automatic axis starting near the smallest value would misstate it. An
+/// axis `min` or `max` the chart gives still wins ([`auto_scale`]).
 fn value_range(c: &Chart, ax: &Axes, secondary: bool) -> (f64, f64) {
     let mut lo = f64::INFINITY;
     let mut hi = f64::NEG_INFINITY;
+    let axis = if secondary { ax.val2.as_ref() } else { Some(&ax.val) };
+    let linear = axis.is_none_or(|a| a.log_base.is_none());
     let mine: Vec<&Series> = c.series.iter().filter(|s| on_secondary(ax, s) == secondary).collect();
     let n = category_count(c);
     let kind_of = |s: &Series| c.series_plot(s);
@@ -1511,6 +1516,13 @@ fn value_range(c: &Chart, ax: &Axes, secondary: bool) -> (f64, f64) {
                 lo = lo.min(m);
             }
         } else {
+            if linear
+                && matches!(k, PlotKind::Column | PlotKind::Bar | PlotKind::Area)
+                && group.iter().any(|s| s.vals().iter().flatten().any(|v| v.is_finite()))
+            {
+                lo = lo.min(0.0);
+                hi = hi.max(0.0);
+            }
             for s in &group {
                 for v in s.vals().iter().flatten().filter(|v| v.is_finite()) {
                     hi = hi.max(*v);
@@ -3659,6 +3671,39 @@ mod tests {
         assert!(table_key_width(&c, &s, &text) > marker, "a visible line keeps its longer key");
         s.kind = Some(PlotKind::Stock.kind());
         assert_eq!(table_key_width(&c, &s, &text), marker, "a connected stock series retains a compact table key");
+    }
+
+    #[test]
+    fn bars_columns_and_areas_start_their_automatic_axis_at_zero() {
+        let scale = |kind: PlotKind, min: Option<f64>| {
+            let mut c = kition_slide_model::chart::sample(kind);
+            c.series.truncate(1);
+            c.series[0].values = NumberData::Values(vec![Some(362.0), Some(371.0)]);
+            let mut ax = find_axes(&c);
+            ax.val.min = min;
+            let (lo, hi) = value_range(&c, &ax, false);
+            let text = Txt {
+                font: None,
+                font_ea: None,
+                font_cs: None,
+                size: 9.0,
+                spacing: None,
+                bold: false,
+                italic: false,
+                color: Rgba::rgb(0, 0, 0),
+                rot: None,
+            };
+            let s = scale_for(&ax.val, lo, hi, 300.0, &text, false, 0.0);
+            (s.min, s.max)
+        };
+        for kind in [PlotKind::Column, PlotKind::Bar, PlotKind::Area] {
+            let (min, max) = scale(kind, None);
+            assert!(min == 0.0 && max >= 371.0, "{kind:?}: {min}..{max}");
+            // An axis minimum the chart gives is kept.
+            assert_eq!(scale(kind, Some(350.0)).0, 350.0, "{kind:?}");
+        }
+        // A line's axis may still start near its values.
+        assert!(scale(PlotKind::Line, None).0 > 0.0);
     }
 
     #[test]
