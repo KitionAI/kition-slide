@@ -30,67 +30,66 @@ draft.
 
 For a request to convert `Review.pptx` to PDF in DeepSeek Harness, call the unified `mcp__kition__kit_export` with `{"path":"Review.pptx","to":"Review.pdf","format":"pdf"}`. After it succeeds, hand the exported file to the person with `present {"files":[{"path":"Review.pdf","description":"Review PDF"}]}`. To export a PNG, use `"format":"png"`, a `.png` destination and that destination in `present`.
 
-## New presentations
+<!-- agent-start -->
+## Start here
 
-If the subject or audience is genuinely ambiguous (for example, a product and a place share a name), ask one structured question covering the subject, audience and desired length before drafting. Otherwise start drafting directly.
+A presentation the person asks for (slides, a PPT, a PowerPoint) is a `.pptx` file: make it with
+`slide_create {"path": "Review.pptx"}`, then edit, check and export it with the `slide_*` tools,
+which save it as `.pptx`. Make a `.kslide` (Kition's own format) only when asked for one by name;
+never write a presentation with another program. If the subject or audience is genuinely
+ambiguous, ask one question first; otherwise start drafting.
 
-A presentation the person asks for (slides, a PPT, a PowerPoint) is a `.pptx` file: make it
-with `slide_create {"path": "Review.pptx"}` and edit it with the other tools, which save it as
-`.pptx`. Make a `.kslide` (Kition's own format) only when the person asks for one by name. Never
-write a presentation with another program or library: the tools make, edit, check and save it.
+A new presentation has one 960 × 540 pt slide in the "Title Slide" layout, holding two empty
+placeholders (title and subtitle) that `slide_check` reports until they are filled or removed.
+Fill them with `text.set {id, text}`, or make the slide blank first with the step
+`{"command": "slide.layout", "params": {"index": 0, "layout": "blank"}}`. Add a slide with
+`slide.new {"layout": "blank"}` (it answers `{index, id}`; `at` places it, counted from 0), and
+name it in a later call with `target: {"slide": N}` (counted from 1). Coordinates are points: `x`
+grows right, `y` grows down, `(0, 0)` is the slide's top-left corner.
 
-## Designing a new presentation
+### Building blocks
 
-Build each slide from a few building blocks and compose the look from them; do not look for a
-command per visual. Every block takes the same members: `frame` (`{x, y, width, height}` in
-points), `fill`, `stroke`, `text`, `geometry` and `effects`, and `drawing.describe` reads an object
-back in the same words, so what you read can be written again as it is.
+Build each slide from a few blocks; do not look for a command per visual. Every block takes the
+same members, and `drawing.describe` reads an object back in the same words.
 
-| Building block | Command | What one step can give |
+| Block | Command | What one step can give |
 |---|---|---|
-| Slide background | `slide.background` | A colour or a gradient |
-| Shape (card, band, pill, circle, line) | `drawing.insert {kind: "shape"}` | Its geometry, frame, fill, stroke, effects and text |
+| Slide background | `slide.background {color}` | A colour or a gradient |
+| Shape (card, band, pill, circle, line) | `drawing.insert {kind: "shape"}` | `geometry`, `frame`, `fill`, `stroke`, `effects`, `text` |
 | Text box | `drawing.insert {kind: "textBox"}` | The same, without a fill |
-| Connector | `drawing.connect` | The two shapes it joins and its geometry |
-| Chart | `drawing.insert {kind: "chart"}`, then `drawing.chart` | Its kind, data, series colours, labels and axes |
+| Connector | `drawing.connect {from, to}` | The two shapes it joins and its geometry |
+| Chart | `drawing.insert {kind: "chart", chart}` | Its `kind`, `categories`, `series`, labels and axes (`drawing.chart` changes them) |
 | Table | `table.insert` | Its rows, columns, frame and cell text |
-| Picture | `image.insert` | The file and its frame |
-| Change | `drawing.transform`, `drawing.format`, `drawing.text`, `drawing.chart` | The same members as when it was made |
-| Read | `drawing.describe` | The same members as when it was made |
+| Picture | `image.insert {path, frame}` | The file and its frame |
+| Change | `drawing.transform`, `drawing.format`, `drawing.text`, `drawing.chart` | The same members |
 | Arrange | `arrange.align`, `arrange.distribute`, `drawing.group` | Alignment, even spacing, grouping |
 
-A shape's `text` is a string, or an object of paragraphs and their runs with the text's layout:
-`{"verticalAlign": "top", "insets": [20, 20, 20, 20], "wrap": true, "autofit": {"kind": "shrink"},
-"paragraphs": [{"align": "left", "runs": [{"text": "ARR", "fontSize": 15, "bold": true, "color":
-{"rgb": "#6B6B6B"}}]}]}`. A fill is a colour (`"#1F6F54"`, a theme colour's name such as
-`"accent1"`, or a colour object such as `{"rgb": "#1F6F54"}`), `{"gradient": …}` or
-`{"none": true}`; a stroke is `{"color": {"rgb": "#E2DED5"}, "width": 1}`.
+The members:
 
-Common visuals are a few steps each:
+- `frame`: `{"x": 48, "y": 150, "width": 276, "height": 220}` in points (`rotation` in degrees,
+  `flipH`, `flipV` when wanted).
+- A colour: `{"rgb": "#1F6F54"}`, or a theme colour `{"theme": "accent1"}`.
+- `fill`: `{"color": <colour>}`, or `{"none": true}`.
+- `stroke`: `{"color": <colour>, "width": 1}`, or `{"none": true}`.
+- `text`: a string, or `{"verticalAlign": "top", "insets": [20, 20, 20, 20], "wrap": true,
+  "autofit": {"kind": "shrink"}, "paragraphs": [{"align": "left", "runs": [{"text": "ARR",
+  "fontSize": 16, "bold": true, "color": <colour>}]}]}`. A box keeps the frame you give
+  (`autofit` none) unless `autofit` says `shrink` or `resize`.
 
-| Visual | How to compose it |
-|---|---|
-| Metric card | A rounded rectangle whose text has three paragraphs (label, large number, note), and a pill shape for the change (green, grey or red) |
-| Pricing plans | Three cards side by side; the recommended one filled with the accent colour, with a `RECOMMENDED` pill on its top edge |
-| Timeline | A line, a numbered circle per step with a short text under each, and connectors between the circles |
-| Decision slide | A dark panel on the left with the conclusion and the deadline, numbered rows on the right |
-| Issue list | Cards, each with a thin red rectangle on its left edge and its key number in bold |
-| Chart with a conclusion | A chart (the series or point that matters in the accent colour, the others grey) and a conclusion panel beside it |
-| Comparison table | A table with a bold header row, banded rows and the recommended column filled with a light accent |
-
-One slide in one call, here a metric card with its pill on slide 3:
+One slide in one call, here a metric card with its pill on slide 1:
 
 ```json
-slide_run {"path": "Review.pptx", "basis": "qx7", "target": {"slide": 3}, "steps": [
+slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
+  {"command": "slide.layout", "params": {"index": 0, "layout": "blank"}},
   {"command": "slide.background", "params": {"color": {"rgb": "#F7F5F0"}}},
   {"command": "drawing.insert", "params": {"kind": "shape", "geometry": {"preset": "roundRect", "adjust": {"adj": 6000}},
     "frame": {"x": 48, "y": 150, "width": 276, "height": 220}, "fill": {"color": {"rgb": "#FFFFFF"}}, "stroke": {"color": {"rgb": "#E2DED5"}, "width": 1},
     "text": {"verticalAlign": "top", "insets": [20, 20, 20, 20], "paragraphs": [
-      {"align": "left", "runs": [{"text": "ARR", "fontSize": 15, "bold": true, "color": {"rgb": "#6B6B6B"}}]},
+      {"align": "left", "runs": [{"text": "ARR", "fontSize": 16, "bold": true, "color": {"rgb": "#6B6B6B"}}]},
       {"align": "left", "runs": [{"text": "$1.24", "fontSize": 48, "bold": true, "color": {"rgb": "#1B2A24"}}, {"text": "M", "fontSize": 24, "color": {"rgb": "#1B2A24"}}]}]}}},
   {"command": "drawing.insert", "params": {"kind": "shape", "geometry": {"preset": "roundRect", "adjust": {"adj": 50000}},
-    "frame": {"x": 68, "y": 318, "width": 72, "height": 26}, "fill": {"color": {"rgb": "#DDF1E6"}},
-    "text": {"paragraphs": [{"align": "center", "runs": [{"text": "+31%", "fontSize": 14, "bold": true, "color": {"rgb": "#1F6F54"}}]}]}}}
+    "frame": {"x": 68, "y": 312, "width": 80, "height": 32}, "fill": {"color": {"rgb": "#DDF1E6"}}, "stroke": {"none": true},
+    "text": {"verticalAlign": "center", "insets": [0, 0, 0, 0], "paragraphs": [{"align": "center", "runs": [{"text": "+31%", "fontSize": 16, "bold": true, "color": {"rgb": "#1F6F54"}}]}]}}}
 ]}
 ```
 
@@ -98,19 +97,27 @@ Each `drawing.insert` answers the new object's `id`; a later call names it there
 {from, to}`, `arrange.distribute {ids, direction}`), since a step cannot use an earlier step's
 answer in the same call.
 
-The way to work:
+### The way to work
 
 1. Set the tone first: a palette (a dark colour, a light one, one accent and, when needed, a warning
    colour), three text sizes and the fonts; or choose a theme with `theme.set` (**Soundings**: a
    deep blue-green background, pale ink and mint accents; **Linen**: warm paper, forest ink and serif
    headlines) and keep it throughout. Sketch the slides first, one message per slide.
-2. Build each slide in **one** `slide_run` with the latest `basis`. Use concise copy.
+2. Build each slide in **one** `slide_run`; pass the last answer's `revision` as `basis`. Use
+   concise copy.
 3. Look at it with `slide_inspect {path, target: {slide: N}, preview: true}` and fix what is off
    with `drawing.transform`, `drawing.format` and `drawing.text`, written as when it was made.
-4. When every slide is done, run `slide_check` and fix what it reports (text fit, alignment,
-   consistency) before you hand it over.
+4. When every slide is done, run `slide_check` and fix what it reports before you hand it over.
 
-### Whole-slide components
+What `slide_check` and the answers' `check` and `design` notes ask for: text that fits its box and
+stays on the slide; no text running into other text; titles of 28 pt or more in a bold weight and
+body text of 18 pt or more; contrast of 4.5:1 (3:1 from 24 pt); content that spans the slide (not
+a third of it empty above or below) with about 60 words a slide at most; card text left-aligned
+and cards fitted to their text; the page number at the right margin; one background through the
+deck, and slides that do not all share one arrangement; alt text on pictures.
+<!-- /agent-start -->
+
+## Whole-slide components
 
 For a quick slide of a common shape, `slide.new` and `slide.layout` also take a `page`: the kit
 measures the text, sizes and pads the cards, aligns columns and adds a footer and a live
