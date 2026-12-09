@@ -11,7 +11,7 @@ use kition_kit::KitDocument;
 use kition_kits::tools::{self, CallOptions};
 use kition_kits::{KitDefinition, KitManager};
 use kition_slide_kit::SlideDocument;
-use kition_slide_model::text::{Autofit, LevelStyle, RunProps, TextBody};
+use kition_slide_model::text::{Autofit, TextBody};
 use kition_slide_model::{Shape, SlideFile};
 use serde_json::{Value, json};
 
@@ -108,6 +108,17 @@ impl Fixture {
             result.unwrap_or_else(|error| panic!("unrelated change refused: {error}"));
         }
     }
+
+    /// An agent's step of `command`, which the editor keeps for itself, is refused before anything
+    /// runs, naming `instead`; the file is untouched.
+    async fn refused_to_agent(&self, command: &str, params: Value, instead: &str) {
+        let bytes = std::fs::read(self.file()).unwrap();
+        let error =
+            self.call("run", json!({"steps": [{"command": command, "params": params}]})).await.expect_err("an editor command run as an agent");
+        assert_eq!(error["error"]["code"], "unknown-command", "{error}");
+        assert!(error["error"]["message"].as_str().is_some_and(|message| message.contains(instead)), "{error}");
+        assert_eq!(std::fs::read(self.file()).unwrap(), bytes, "refusal wrote the file");
+    }
 }
 
 fn open(path: &std::path::Path) -> SlideFile {
@@ -133,29 +144,16 @@ fn rename_slide_2(deck: &mut SlideFile) {
     Arc::make_mut(&mut deck.slides[1]).name = "Unrelated".into();
 }
 
-/// Another shape the write reads: formatting a group formats its members' text.
+/// Formatting a group's members' text is the editor's (`format.bold` on the group): an agent writes
+/// each member's text with `drawing.text`, and the step is refused naming it.
 #[tokio::test(flavor = "multi_thread")]
-async fn group_formatting_holds_member_text_but_allows_another_slides_name() {
-    for related in [true, false] {
-        let f = Fixture::new();
-        let basis = f.basis().await;
-        f.rewrite(|deck| {
-            if related {
-                named(deck, "Member B").text = Some(TextBody::plain("Colleague"));
-            } else {
-                rename_slide_2(deck);
-            }
-        });
-        f.write(&basis, "format.bold", json!({"ids": [f.id("Group")], "on": true}), related).await;
-        if !related {
-            let mut deck = f.deck();
-            assert!(bold(named(&mut deck, "Member A")) && bold(named(&mut deck, "Member B")));
-        }
-        f.kits.shutdown().await;
-    }
+async fn formatting_a_group_is_the_editors_and_an_agent_writes_each_members_text() {
+    let f = Fixture::new();
+    f.refused_to_agent("format.bold", json!({"ids": [f.id("Group")], "on": true}), "drawing.text").await;
+    f.kits.shutdown().await;
 }
 
-/// Held positions the call does not depend on: formatting does not read where the shape is.
+/// Held positions the call does not depend on: writing text does not read where the shape is.
 #[tokio::test(flavor = "multi_thread")]
 async fn formatting_allows_a_z_order_change_but_holds_the_text() {
     for related in [true, false] {
@@ -171,7 +169,8 @@ async fn formatting_allows_a_z_order_change_but_holds_the_text() {
                 shapes.push(filler);
             }
         });
-        f.write(&basis, "format.italic", json!({"ids": [f.id("Plain")], "on": true}), related).await;
+        let italic = json!({"id": f.id("Plain"), "text": {"paragraphs": [{"runs": [{"text": "Plain text", "italic": true}]}]}});
+        f.write(&basis, "drawing.text", italic, related).await;
         if !related {
             let mut deck = f.deck();
             let shape = named(&mut deck, "Plain");
@@ -188,7 +187,8 @@ async fn formatting_a_box_that_does_not_fit_allows_its_frame_to_move() {
     let f = Fixture::new();
     let basis = f.basis().await;
     f.rewrite(|deck| named(deck, "Plain").xfrm.as_mut().unwrap().x = 333.0);
-    f.write(&basis, "format.bold", json!({"ids": [f.id("Plain")], "on": true}), false).await;
+    let bold_text = json!({"id": f.id("Plain"), "text": {"paragraphs": [{"runs": [{"text": "Plain text", "bold": true}]}]}});
+    f.write(&basis, "drawing.text", bold_text, false).await;
     let mut deck = f.deck();
     let shape = named(&mut deck, "Plain");
     assert!(bold(shape));
@@ -196,22 +196,14 @@ async fn formatting_a_box_that_does_not_fit_allows_its_frame_to_move() {
     f.kits.shutdown().await;
 }
 
-/// Held an object the call does not read: an explicit `on` does not resolve the default style.
+/// A bold toggle that resolves the default text style is the editor's (`format.bold` without
+/// `on`): an agent writes the run's `bold` with `drawing.text`, and the step is refused naming it.
 #[tokio::test(flavor = "multi_thread")]
-async fn explicit_bold_allows_the_default_text_style_to_change_but_a_toggle_holds_it() {
-    for related in [true, false] {
-        let f = Fixture::new();
-        let basis = f.basis().await;
-        f.rewrite(|deck| {
-            deck.default_text_style.set(0, LevelStyle { run: RunProps { bold: Some(true), ..Default::default() }, ..Default::default() })
-        });
-        let params = if related { json!({"ids": [f.id("Plain")]}) } else { json!({"ids": [f.id("Plain")], "on": true}) };
-        f.write(&basis, "format.bold", params, related).await;
-        if !related {
-            assert!(bold(named(&mut f.deck(), "Plain")));
-        }
-        f.kits.shutdown().await;
-    }
+async fn a_bold_toggle_is_the_editors_and_an_agent_writes_bold_text() {
+    let f = Fixture::new();
+    f.refused_to_agent("format.bold", json!({"ids": [f.id("Plain")]}), "drawing.text").await;
+    f.refused_to_agent("format.bold", json!({"ids": [f.id("Plain")], "on": true}), "drawing.text").await;
+    f.kits.shutdown().await;
 }
 
 /// Held fields the call does not read: a table style write reads the table's style, not its frame

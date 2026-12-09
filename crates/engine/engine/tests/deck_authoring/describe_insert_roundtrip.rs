@@ -100,3 +100,81 @@ fn an_unknown_member_is_refused_with_the_members_there_are() {
     let error = s.execute("drawing.chart", &json!({ "id": made, "axes": [{ "id": 1, "min": 0, "step": 1 }] })).unwrap_err().to_string();
     assert!(error.contains("an axis has no `step`"), "{error}");
 }
+
+/// A table made with `drawing.insert {kind: "table"}` reads back in the members it was given, and
+/// inserting what describe read makes the same table again.
+#[test]
+fn a_table_is_inserted_as_drawing_describe_reads_it() {
+    let mut s = Session::with_new();
+    let made = s
+        .execute(
+            "drawing.insert",
+            &json!({ "kind": "table", "frame": { "x": 60, "y": 100, "width": 300, "height": 90 }, "table": {
+                "cells": [["Region", "Sales"], ["East", "10"], ["West", "12"]],
+                "widths": [200, 100], "heights": [30, 30, 30], "totalRow": true, "bandedRows": false,
+                "fills": [{ "cell": { "row": 1, "column": 1 }, "fill": { "color": { "rgb": "#DDF1E6" } } }] } }),
+        )
+        .unwrap()["id"]
+        .clone();
+    let table = describe(&mut s, &made);
+    assert_eq!(table["kind"], json!("table"));
+    assert_eq!(table["table"]["cells"], json!([["Region", "Sales"], ["East", "10"], ["West", "12"]]));
+    assert_eq!((table["table"]["widths"].clone(), table["table"]["totalRow"].clone()), (json!([200.0, 100.0]), json!(true)));
+    assert_eq!(table["table"]["bandedRows"], json!(false));
+    assert_eq!(table["table"]["fills"], json!([{ "cell": { "row": 1, "column": 1 }, "fill": { "color": { "rgb": "#DDF1E6" } } }]));
+    let (before, after) = again(&mut s, &made);
+    assert_eq!(after, before);
+}
+
+/// A picture inserted from an image file reads back by its media and alternative text, and the
+/// same file inserted again with what describe read is the same picture.
+#[test]
+fn a_picture_is_inserted_from_a_file_as_drawing_describe_reads_it() {
+    let dir = std::env::temp_dir().join(format!("slide-picture-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("red.png");
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_pixel(4, 2, image::Rgba([255, 0, 0, 255])).write_to(&mut png, image::ImageFormat::Png).unwrap();
+    std::fs::write(&path, png.into_inner()).unwrap();
+    let path = path.to_string_lossy().to_string();
+    let mut s = Session::with_new();
+    let made = s
+        .execute(
+            "drawing.insert",
+            &json!({ "kind": "picture", "frame": { "x": 60, "y": 100, "width": 200, "height": 100 }, "picture": { "path": path, "description": "A red bar" } }),
+        )
+        .unwrap()["id"]
+        .clone();
+    let before = describe(&mut s, &made);
+    assert_eq!(before["kind"], json!("picture"));
+    assert_eq!(before["picture"]["description"], json!("A red bar"));
+    assert!(before["picture"]["media"].is_string(), "{before}");
+    let mut again = before.clone();
+    again["picture"] = json!({ "path": path, "description": before["picture"]["description"] });
+    let second = s.execute("drawing.insert", &again).unwrap()["id"].clone();
+    assert_eq!(describe(&mut s, &second), before);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A line's cap, join and arrowheads and a pattern fill are taken and read back as the stored
+/// words, and inserting what describe read makes the same shape again.
+#[test]
+fn a_line_s_cap_join_and_arrowheads_and_a_pattern_fill_read_back() {
+    let mut s = Session::with_new();
+    let made = s
+        .execute(
+            "drawing.insert",
+            &json!({ "kind": "shape", "geometry": { "preset": "rect" }, "frame": { "x": 60, "y": 100, "width": 200, "height": 100 },
+                "fill": { "pattern": { "preset": "darkDownwardDiagonal", "fg": { "rgb": "#1F6F54" }, "bg": { "rgb": "#FFFFFF" } } },
+                "stroke": { "color": { "rgb": "#000000" }, "width": 2, "cap": "round", "join": "bevel", "tail": { "kind": "triangle" } },
+                "text": { "paragraphs": [{ "align": "center", "runs": [{ "text": "Next" }] }] } }),
+        )
+        .unwrap()["id"]
+        .clone();
+    let shape = describe(&mut s, &made);
+    assert_eq!((shape["stroke"]["cap"].clone(), shape["stroke"]["join"].clone()), (json!("round"), json!("bevel")), "{shape}");
+    assert_eq!(shape["stroke"]["tail"]["kind"], json!("triangle"), "{shape}");
+    assert_eq!(shape["fill"]["pattern"]["fg"], json!({ "rgb": "#1F6F54" }), "{shape}");
+    let (before, after) = again(&mut s, &made);
+    assert_eq!(after, before);
+}

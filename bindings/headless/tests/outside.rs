@@ -654,8 +654,8 @@ async fn j_a_slide_duplicated_by_another_program_relocates_slide_numbers_and_is_
 #[tokio::test(flavor = "multi_thread")]
 async fn k_a_colleagues_cell_edit_is_one_edit_under_the_table_and_refuses_a_step_on_the_table() {
     let f = Fixture::new();
-    let table = json!({ "rows": 2, "columns": 2, "frame": {"x": 500, "y": 60, "width": 300, "height": 120}, "data": [["a", "b"], ["c", "d"]] });
-    f.ok("run", json!({ "target": { "slide": 4 }, "steps": [{ "command": "table.insert", "params": table }] })).await;
+    let table = json!({ "kind": "table", "frame": {"x": 500, "y": 60, "width": 300, "height": 120}, "table": { "cells": [["a", "b"], ["c", "d"]] } });
+    f.ok("run", json!({ "target": { "slide": 4 }, "steps": [{ "command": "drawing.insert", "params": table }] })).await;
     let (fourth, basis) = f.inspect(4).await;
     let table = fourth["shapes"].as_array().unwrap().iter().find(|shape| shape["kind"] == "table").unwrap()["id"].as_str().unwrap().to_owned();
     f.colleague(&[("text.set", json!({ "id": table, "cell": [0, 1], "text": "B!" }))]);

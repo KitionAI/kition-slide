@@ -343,9 +343,10 @@ async fn picture_insert_holds_the_media_it_reuses() {
                 named_mut(&mut slide2(deck).shapes, "Pic").alt_text = "Colleague alt text".into();
             }
         });
+        std::fs::write(f.workspace.path().join("red.png"), kition_slide_engine::cmd::base64_decode(RED).unwrap()).unwrap();
         f.run(
             &basis,
-            json!([{"command": "image.insert", "params": {"name": "red.png", "data": RED, "frame": {"x": 10, "y": 10, "width": 50, "height": 50}}}]),
+            json!([{"command": "drawing.insert", "params": {"kind": "picture", "picture": {"path": "red.png"}, "frame": {"x": 10, "y": 10, "width": 50, "height": 50}}}]),
             related,
         )
         .await;

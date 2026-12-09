@@ -324,14 +324,15 @@ async fn d_another_authors_change_of_the_same_shape_refuses_a_command_step() {
     let (fifth, basis) = f.inspect(5).await;
     let target = tool_id(&fifth, "Slide 5");
     f.by(OTHER, "run", json!({ "steps": [fill(&target, "#0000C0")] })).await;
-    let applied = f.ok("run", json!({ "basis": basis, "steps": [{ "command": "format.bold", "on": [target], "params": { "on": true } }] })).await;
+    let bold =
+        json!({ "command": "drawing.text", "params": { "id": target, "text": {"paragraphs": [{"runs": [{"text": "Slide 5", "bold": true}]}]} } });
+    let applied = f.ok("run", json!({ "basis": basis, "steps": [bold.clone()] })).await;
     assert_eq!(ids(&applied["others"]["changed"]), std::slice::from_ref(&target), "the fill is independent of typography: {applied}");
     assert_eq!(ids(&applied["changes"]["changed"]), std::slice::from_ref(&target), "{applied}");
     let basis = revision(&applied);
     f.by(OTHER, "run", json!({ "steps": [{ "command": "drawing.text", "params": { "id": target, "text": {"paragraphs": [{"runs": [{"text": "Their words"}]}]} } }] })).await;
     let before = std::fs::read(f.file()).unwrap();
-    let refused =
-        f.refused("run", json!({ "basis": basis, "steps": [{ "command": "format.bold", "on": [target], "params": { "on": true } }] })).await;
+    let refused = f.refused("run", json!({ "basis": basis, "steps": [bold] })).await;
     assert_conflict(&refused, &target, "changed");
     assert_eq!(ids(&refused["others"]["changed"]), [target], "{refused}");
     assert_eq!(std::fs::read(f.file()).unwrap(), before, "nothing changed in the file");

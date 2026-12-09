@@ -399,6 +399,30 @@ fn fit_within(b: Xfrm, w: f64, h: f64) -> Xfrm {
     Xfrm { x: b.x + (b.width - fw) / 2.0, y: b.y + (b.height - fh) / 2.0, width: fw, height: fh, ..b }
 }
 
+/// A picture of the image file at `path` on the slide, in `frame` (left out: its own size, fitted
+/// to the slide), with alternative text `alt` (left out: the file's name), as one step.
+pub(crate) fn picture_shape(s: &mut Session, path: &str, frame: Option<Xfrm>, alt: Option<&str>) -> Result<ShapeId> {
+    const CMD: &str = "drawing.insert";
+    let (name, bytes) = media_bytes(s, &json!({ "path": path }), CMD)?;
+    let ct = content_type(&name, &bytes);
+    if !ct.starts_with("image/") {
+        return Err(bad(CMD, format!("{name} is not a picture")));
+    }
+    if ct != "image/svg+xml" && kition_slide_render::decode_image(&bytes).is_none() {
+        return Err(EngineError::Other(format!("{name}: the picture can't be read")));
+    }
+    let (w, h) = fitted(s, &bytes);
+    let rect = frame.unwrap_or_else(|| default_rect(s, w, h));
+    let media = s.edit(|doc, _| Ok(doc.add_media(&name, ct, bytes)))?;
+    let shape = Shape {
+        xfrm: Some(rect),
+        kind: ShapeKind::Picture { fill: kition_slide_model::style::picture_fill(media) },
+        alt_text: alt.unwrap_or(&name).to_owned(),
+        ..Default::default()
+    };
+    add_shape(s, shape, true)
+}
+
 fn picture(s: &mut Session, p: &Value) -> Result<Value> {
     let (name, bytes) = media_bytes(s, p, "image.insert")?;
     let ct = content_type(&name, &bytes);

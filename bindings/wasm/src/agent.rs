@@ -264,67 +264,18 @@ fn show_design(st: &DocState, slide: Option<usize>, answer: &mut Value) {
 }
 
 /// The editor's commands an agent is not offered, each with the one an agent uses to do the same
-/// (owner, 2026-12-09: one way per thing). The editor keeps them for its ribbon, menus, keys and
-/// text caret; the agent's catalogue (`slide_commands`) does not list them, and a call as an
-/// agent is refused naming the command to use.
-pub(crate) const REPLACED: &[(&str, &str)] = &[
-    // Drawing objects are made with drawing.insert.
-    ("shape.insert", "drawing.insert {kind: \"shape\", geometry: {preset}, frame, fill, stroke, text}"),
-    ("textBox.insert", "drawing.insert {kind: \"textBox\", frame, text}"),
-    ("chart.insert", "drawing.insert {kind: \"chart\", frame, chart}"),
-    ("artText.insert", "drawing.insert {kind: \"textBox\", frame, text: {warp, paragraphs}}"),
-    ("shape.freeform", "drawing.insert {kind: \"shape\", geometry: {paths}, frame}"),
-    // (Frames, moves, turns and flips of a shape stay with shape.* and arrange.*: drawing.transform
-    // refuses a group member, which they move.)
-    // Geometry is drawing.format.
-    ("shape.change", "drawing.format {ids, geometry: {preset}}"),
-    ("shape.adjust", "drawing.format {ids, geometry: {preset, adjust}}"),
-    // Stacking order and groups.
-    ("arrange.bringToFront", "drawing.arrange {ids, order: \"front\"}"),
-    ("arrange.bringForward", "drawing.arrange {ids, order: \"forward\"}"),
-    ("arrange.sendBackward", "drawing.arrange {ids, order: \"backward\"}"),
-    ("arrange.sendToBack", "drawing.arrange {ids, order: \"back\"}"),
-    ("arrange.group", "drawing.group {ids}"),
-    ("arrange.ungroup", "drawing.ungroup {ids}"),
-    ("arrange.regroup", "drawing.group {ids}"),
-    // Text is written whole with drawing.text, as drawing.describe reads it. (The insertion point
-    // commands, text.edit and the rest, stay: link.insert, field.* and edit.paste act at it.)
-    ("text.set", "drawing.text {id, text}"),
-    ("text.get", "drawing.describe {ids}"),
-    // (chart.data and chart.type stay: drawing.chart reads the whole chart, so an edit of another
-    // part of it, such as its title, would refuse it; they read only what they replace.)
-    // Connectors and deleting.
-    ("shape.connect", "drawing.connect {from, to}"),
-    ("shape.delete", "drawing.delete {ids}"),
-    ("edit.delete", "drawing.delete {ids} (slides: slide.delete {ids})"),
-    // Reads.
-    ("shape.inspect", "drawing.describe {ids}"),
-    ("file.inspect", "the slide_inspect tool"),
-    ("command.list", "the slide_commands tool"),
-    // The selection and the current slide are the editor's: name objects by `ids`, slides by the run's `target`.
-    ("edit.select", "the command's `ids`"),
-    ("edit.selectAll", "drawing.describe (every object on the slide) and the command's `ids`"),
-    ("edit.deselectAll", "the command's `ids`"),
-    ("slide.selectSlides", "the command's `ids`"),
-    ("slide.first", "the run's `target: {\"slide\": 1}`"),
-    ("slide.last", "the run's `target: {\"slide\": n}`"),
-    ("slide.next", "the run's `target: {\"slide\": n}`"),
-    ("slide.previous", "the run's `target: {\"slide\": n}`"),
-    // The editor's ink tools; an agent draws ink with drawing.ink.
-    ("ink.pen", "drawing.ink {strokes}"),
-    ("ink.pencil", "drawing.ink {strokes}"),
-    ("ink.highlighter", "drawing.ink {strokes}"),
-    ("ink.eraser", "drawing.erase"),
-    ("ink.select", "drawing.ink {strokes}"),
-    ("ink.state", "drawing.ink {strokes}"),
-    // Copying animations is reading them and setting them.
-    ("animation.painter", "animation.get, then animation.set {ids}"),
-    ("animation.painterApply", "animation.get, then animation.set {ids}"),
-];
-
-/// The command an agent uses instead of `command`, when the editor keeps `command` for itself.
-pub(crate) fn replaced(command: &str) -> Option<&'static str> {
-    REPLACED.iter().find(|(id, _)| *id == command).map(|(_, instead)| *instead)
+/// (owner, 2026-12-09: one way per thing): `agent.editorOnly` in `kit.json`, the one declaration.
+/// The editor keeps them for its ribbon, menus, keys and text caret; Kition's tools neither list
+/// them to an agent nor run them for one, refusing a call with the command to use.
+pub(crate) fn editor_only() -> &'static [(String, String)] {
+    static TABLE: OnceLock<Vec<(String, String)>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let manifest: Value = serde_json::from_str(include_str!("../../../kit.json")).unwrap_or_default();
+        manifest["agent"]["editorOnly"]
+            .as_object()
+            .map(|table| table.iter().map(|(id, instead)| (id.clone(), instead.as_str().unwrap_or_default().to_owned())).collect())
+            .unwrap_or_default()
+    })
 }
 
 /// Parameters an agent's call may not give a command that keeps them for the editor: a whole-slide
@@ -332,11 +283,10 @@ pub(crate) fn replaced(command: &str) -> Option<&'static str> {
 const REPLACED_PARAMS: &[(&str, &str, &str)] =
     &[("slide.new", "page", "build the slide from drawing.insert objects"), ("slide.layout", "page", "build the slide from drawing.insert objects")];
 
-/// `command` refused to an agent, naming what it uses instead.
+/// A parameter of `command` refused to an agent, naming what it does instead. A whole command the
+/// editor keeps is refused by Kition's tools from `agent.editorOnly`; a parameter is what that
+/// declaration cannot name, so the kit refuses it here.
 pub(crate) fn refuse_replaced(command: &str, params: &Value) -> Result<(), String> {
-    if let Some(instead) = replaced(command) {
-        return Err(format!("{command} is the editor's; an agent uses {instead}"));
-    }
     for (id, param, instead) in REPLACED_PARAMS {
         if *id == command && params.get(*param).is_some() {
             return Err(format!("{command}: `{param}` is the editor's; an agent leaves it out and {instead}"));
@@ -345,11 +295,10 @@ pub(crate) fn refuse_replaced(command: &str, params: &Value) -> Result<(), Strin
     Ok(())
 }
 
-/// The commands an agent is offered: the catalogue without [`REPLACED`], without the parameters
-/// kept for the editor, and with each kept command found by the ids it replaces (`keywords`), so
-/// a call to an old id is answered with the one to use.
-pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
-    commands.retain(|command| replaced(&command.id).is_none());
+/// The commands as an agent is offered them (Kition's tools leave out [`editor_only`]): without the
+/// parameters kept for the editor, and each command an agent uses found by the ids it replaces
+/// (`keywords`), so a search for an old id answers the one to use.
+pub(crate) fn offer(commands: &mut [kition_kit::KitCommand]) {
     for command in commands.iter_mut() {
         for (id, param, _) in REPLACED_PARAMS {
             if command.id == *id
@@ -358,9 +307,9 @@ pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
                 schema.remove(*param);
             }
         }
-        for (old, instead) in REPLACED {
+        for (old, instead) in editor_only() {
             if instead.split([' ', ',']).next() == Some(command.id.as_str()) && !command.keywords.iter().any(|keyword| keyword == old) {
-                command.keywords.push((*old).to_owned());
+                command.keywords.push(old.clone());
             }
         }
     }

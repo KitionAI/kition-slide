@@ -669,6 +669,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("drawing.connect", "fromSite" | "toSite") => {
             r#"{"type":"integer","description":"the connection site of the object to glue this end to, from 0, in the order its geometry lists them (shape.sites lists each site's point): a rectangle's are 0 top, 1 left, 2 bottom, 3 right. Left out: the nearest pair of sites"}"#
         }
+        ("drawing.insert", "picture") => {
+            r#"{"type":"object","additionalProperties":false,"properties":{"path":{"type":"file","access":"read","accept":["png","jpg","jpeg","gif","webp","bmp","tif","tiff","svg","emf","wmf"],"description":"the image file, in the workspace"},"description":{"type":"string","description":"its alternative text"}},"description":"kind picture: the image file it shows"}"#
+        }
         ("drawing.chart", "categories") => r#"{"type":"array","items":{"type":"string"}}"#,
         ("drawing.chart", "grouping") => {
             r#"{"type":"string","enum":["clustered","stacked","percentStacked"],"description":"how a column, bar, line or area chart's series stand"}"#

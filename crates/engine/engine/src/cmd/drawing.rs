@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads; a string is refused), warp?, effects?: {shadow?, glow?} (as drawing.describe reads them), chart?: {kind?: column|bar|line|lineMarkers|area|pie|doughnut|scatter|radar, grouping?: clustered|stacked|percentStacked, title? (left out: none), categories?, series?: [{name, values, color?, points?: [{index, fill: {color}}], lineWidth?, marker?, smooth?, trendline?: {kind, …}, errorBars?: {kind, value?}, secondary?, kind?, grouping?}], legend?: top|bottom|left|right|topRight (left out: none), labels?: {value?, position?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, numberFormat?}, axes?: [{id, min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: {} | null}]} (the members drawing.chart takes and drawing.describe reads; any other member is refused)}",
+            "{kind?: shape|textBox|chart|table|picture, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads; a string is refused), warp?, effects?: {shadow?, glow?} (as drawing.describe reads them), chart?: {kind?: column|bar|line|lineMarkers|area|pie|doughnut|scatter|radar, grouping?: clustered|stacked|percentStacked, title? (left out: none), categories?, series?: [{name, values, color?, points?: [{index, fill: {color}}], lineWidth?, marker?, smooth?, trendline?: {kind, …}, errorBars?: {kind, value?}, secondary?, kind?, grouping?}], legend?: top|bottom|left|right|topRight (left out: none), labels?: {value?, position?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, numberFormat?}, axes?: [{id, min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: {} | null}]} (the members drawing.chart takes and drawing.describe reads; any other member is refused), table?: {cells: [[text]], widths?, heights?, style?, headerRow?, totalRow?, bandedRows?, bandedColumns?, firstColumn?, lastColumn?, fills?: [{cell: {row, column}, fill}]} (kind table, as drawing.describe reads it), picture?: {path (an image file in the workspace), description? (its alternative text)} (kind picture)}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(insert(s, p), p);
@@ -224,7 +224,12 @@ fn describe(s: &mut Session, p: &Value) -> Result<Value> {
     let ids: Vec<ShapeId> = match named {
         Some(ids) => ids,
         None if !st.selection.shapes.is_empty() => st.selection.shapes.clone(),
-        None => st.shapes().iter().filter(|sh| is_drawing(sh) || matches!(sh.kind, ShapeKind::Table(_))).map(|sh| sh.id).collect(),
+        None => st
+            .shapes()
+            .iter()
+            .filter(|sh| is_drawing(sh) || matches!(sh.kind, ShapeKind::Table(_) | ShapeKind::Picture { .. }))
+            .map(|sh| sh.id)
+            .collect(),
     };
     let mut objects = Vec::new();
     let mut described = Vec::new();
@@ -236,6 +241,10 @@ fn describe(s: &mut Session, p: &Value) -> Result<Value> {
             objects.push(object);
         } else if let ShapeKind::Table(table) = &sh.kind {
             described.push(json!({ "id": object_id(st, id), "kind": "table", "frame": slide_frame(st, sh), "table": table_of(table) }));
+        } else if let ShapeKind::Picture { fill } = &sh.kind {
+            let picture =
+                dm::PictureSpec { path: None, media: Some(fill.media.clone()), description: Some(sh.alt_text.clone()).filter(|t| !t.is_empty()) };
+            described.push(json!({ "id": object_id(st, id), "kind": "picture", "frame": slide_frame(st, sh), "picture": picture }));
         }
     }
     let mut out = json!({ "objects": described });
@@ -245,36 +254,88 @@ fn describe(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(out)
 }
 
-/// A table, described in the words `slide_inspect` and the `table.*` commands use: each row's cell
-/// texts (`cells`), the column `widths` and row `heights` in points, the `style`, the flags
-/// `table.options` sets, and the cells whose own fill is set (`fills`, each `{cell: [row, column],
-/// fill}` with the fill as `drawing.describe` reads one).
+/// A table, described as the shared table object (`office.Table`, what `drawing.insert {kind:
+/// "table"}` takes): each row's cell texts (`cells`), the column `widths` and row `heights` in
+/// points, the `style`, the six style options, and the cells whose own fill is set (`fills`, each
+/// `{cell: {row, column}, fill}`).
 fn table_of(t: &kition_slide_model::Table) -> Value {
-    let fills: Vec<Value> = t
+    let fills = t
         .rows
         .iter()
         .enumerate()
         .flat_map(|(r, row)| row.cells.iter().enumerate().map(move |(c, cell)| (r, c, cell)))
-        .filter_map(|(r, c, cell)| {
-            cell.fill.as_ref().and_then(|fill| dm::Fill::try_from(fill).ok()).map(|fill| json!({ "cell": [r, c], "fill": fill }))
+        .filter_map(|(row, column, cell)| {
+            let fill = cell.fill.as_ref().and_then(|fill| dm::Fill::try_from(fill).ok())?;
+            Some(kition_office_core::table::CellFill { cell: kition_office_core::table::CellAt { row, column }, fill })
         })
         .collect();
-    let mut out = json!({
-        "cells": t.rows.iter().map(|row| row.cells.iter().map(|cell| cell.text.text()).collect::<Vec<_>>()).collect::<Vec<_>>(),
-        "widths": t.cols,
-        "heights": t.rows.iter().map(|row| row.height).collect::<Vec<_>>(),
-        "style": t.style,
-        "headerRow": t.header_row,
-        "totalRow": t.total_row,
-        "bandedRows": t.band_row,
-        "bandedColumns": t.band_col,
-        "firstColumn": t.first_col,
-        "lastColumn": t.last_col,
-    });
-    if !fills.is_empty() {
-        out["fills"] = Value::Array(fills);
+    json!(kition_office_core::table::TableSpec {
+        cells: t.rows.iter().map(|row| row.cells.iter().map(|cell| cell.text.text()).collect()).collect(),
+        widths: t.cols.clone(),
+        heights: t.rows.iter().map(|row| row.height).collect(),
+        style: Some(t.style.clone()),
+        header_row: t.header_row,
+        total_row: t.total_row,
+        banded_rows: t.band_row,
+        banded_columns: t.band_col,
+        first_column: t.first_col,
+        last_column: t.last_col,
+        fills,
+    })
+}
+
+/// `drawing.insert {kind: "table", frame?, table}`: the table `drawing.describe` reads, made in one
+/// step. Without `widths` or `heights` the frame (else the default box of a new table) is shared
+/// out evenly; with them and no frame, the table is as large as they add up to.
+fn insert_table(s: &mut Session, o: &DrawingObject, frame: Option<kition_slide_model::Xfrm>) -> Result<Value> {
+    const CMD: &str = "drawing.insert";
+    let spec = o.table.as_ref().ok_or_else(|| bad(CMD, "a table is inserted with `table: {cells, …}`"))?;
+    let (rows, columns) = spec.size();
+    let size = s.doc()?.doc.slide_size;
+    let width = if spec.widths.is_empty() { size.width * 0.8 } else { spec.widths.iter().sum() };
+    let height = if spec.heights.is_empty() { 40.0 * rows as f64 } else { spec.heights.iter().sum() };
+    let rect =
+        frame.unwrap_or_else(|| kition_slide_model::Xfrm::new((size.width - width) / 2.0, (size.height - height).max(0.0) / 2.0, width, height));
+    let mut t = kition_slide_model::Table::new(rows, columns, rect.width, rect.height / rows as f64);
+    for (r, row) in spec.cells.iter().enumerate() {
+        for (c, text) in row.iter().enumerate() {
+            if let Some(cell) = t.cell_mut(r, c) {
+                cell.text = TextBody::plain(text);
+            }
+        }
     }
-    out
+    if !spec.widths.is_empty() {
+        t.cols.clone_from(&spec.widths);
+    }
+    for (row, height) in t.rows.iter_mut().zip(&spec.heights) {
+        row.height = *height;
+    }
+    if let Some(style) = &spec.style {
+        t.style.clone_from(style);
+    }
+    (t.header_row, t.total_row, t.band_row, t.band_col, t.first_col, t.last_col) =
+        (spec.header_row, spec.total_row, spec.banded_rows, spec.banded_columns, spec.first_column, spec.last_column);
+    for fill in &spec.fills {
+        let stored = Fill::try_from(&fill.fill).map_err(|e| fail(CMD, invalid(e)))?;
+        if let Some(cell) = t.cell_mut(fill.cell.row, fill.cell.column) {
+            cell.fill = Some(stored);
+        }
+    }
+    let shape = Shape { xfrm: Some(rect), kind: ShapeKind::Table(t), ..Default::default() };
+    let id = insert::add_shape(s, shape, true)?;
+    Ok(json!({ "id": id.0.to_string() }))
+}
+
+/// `drawing.insert {kind: "picture", frame?, picture: {path, description?}}`: the picture of an
+/// image file in the workspace, its alternative text `description` (left out: the file's name).
+/// The document keeps one copy of the same bytes, so a picture described (`picture.media`) and
+/// inserted again from its file is the same media.
+fn insert_picture(s: &mut Session, o: &DrawingObject, frame: Option<kition_slide_model::Xfrm>) -> Result<Value> {
+    const CMD: &str = "drawing.insert";
+    let picture = o.picture.as_ref().ok_or_else(|| bad(CMD, "a picture is inserted with `picture: {path}`"))?;
+    let path = picture.path.as_deref().ok_or_else(|| bad(CMD, "`picture.path` is the image file's path in the workspace"))?;
+    let id = insert::picture_shape(s, path, frame, picture.description.as_deref())?;
+    Ok(json!({ "id": id.0.to_string() }))
 }
 
 /// The members each object a drawing command takes may hold, by where it is given (KHP K12): a
@@ -426,6 +487,12 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad("drawing.insert", "not an insert"));
     };
     let mut o = *o;
+    let frame = p.get("frame").is_some().then_some(o.frame);
+    match o.kind {
+        dm::ObjectKind::Table => return insert_table(s, &o, frame),
+        dm::ObjectKind::Picture => return insert_picture(s, &o, frame),
+        _ => {}
+    }
     // A chart described without `title` or `legend` has none (drawing.describe leaves them out
     // then), so one inserted from those members has none either, not a sample title and legend.
     if let (Some(spec), Some(given)) = (o.chart.as_mut(), p.get("chart")) {
@@ -946,6 +1013,15 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
                 let preset =
                     kition_slide_model::style::DashPreset::parse(d).ok_or_else(|| DrawingError::invalid(format!("`{d}` is not a preset dash")))?;
                 line.dash = Some(kition_slide_model::style::Dash::Preset(preset));
+            }
+            // A cap, join and arrowheads given are written; left out, they stay.
+            line.cap = stroke.cap.or(line.cap);
+            line.join = stroke.join.or(line.join);
+            if stroke.head.is_some() {
+                line.head.clone_from(&stroke.head);
+            }
+            if stroke.tail.is_some() {
+                line.tail.clone_from(&stroke.tail);
             }
         }
     }

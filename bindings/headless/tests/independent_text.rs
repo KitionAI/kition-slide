@@ -116,6 +116,17 @@ impl Fixture {
             }
         }
     }
+
+    /// An agent's step of `command`, which the editor keeps for itself, is refused before anything
+    /// runs, naming `instead`; the file is untouched.
+    async fn refused_to_agent(&self, command: &str, params: Value, instead: &str) {
+        let bytes = std::fs::read(self.file()).unwrap();
+        let error =
+            self.call("run", json!({"steps": [{"command": command, "params": params}]})).await.expect_err("an editor command run as an agent");
+        assert_eq!(error["error"]["code"], "unknown-command", "{error}");
+        assert!(error["error"]["message"].as_str().is_some_and(|message| message.contains(instead)), "{error}");
+        assert_eq!(std::fs::read(self.file()).unwrap(), bytes, "refusal wrote the file");
+    }
 }
 
 fn open(path: &std::path::Path) -> SlideFile {
@@ -137,46 +148,19 @@ fn target_mut(deck: &mut SlideFile) -> &mut Shape {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn layout_placeholder_text_style_is_held_but_another_slides_name_is_not() {
-    for related in [false, true] {
-        let f = Fixture::new(true, false);
-        let basis = f.basis().await;
-        f.rewrite(|deck| {
-            if related {
-                let layout_id = deck.slides[0].layout;
-                let layout = Arc::make_mut(&mut deck.masters[0]).layouts.iter_mut().find(|layout| layout.id == layout_id).unwrap();
-                let shape = layout.shapes.iter_mut().find(|shape| shape.ph_type() == Some(PhType::Body)).unwrap();
-                shape
-                    .text
-                    .as_mut()
-                    .unwrap()
-                    .list_style
-                    .set(0, LevelStyle { run: RunProps { font_size: Some(37.0), ..Default::default() }, ..Default::default() });
-            } else {
-                Arc::make_mut(&mut deck.slides[1]).name = "Unrelated".into();
-            }
-        });
-        f.write(&basis, "format.increaseFontSize", related).await;
-        f.kits.shutdown().await;
-    }
+async fn a_font_size_step_resolving_the_layout_style_is_the_editors() {
+    // A size relative to the layout's inherited one is the editor's step; an agent writes `fontSize` with drawing.text.
+    let f = Fixture::new(true, false);
+    f.refused_to_agent("format.increaseFontSize", json!({"ids": [f.target]}), "drawing.text").await;
+    f.kits.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn master_text_style_is_held_but_master_name_is_not() {
-    for related in [false, true] {
-        let f = Fixture::new(true, false);
-        let basis = f.basis().await;
-        f.rewrite(|deck| {
-            let master = Arc::make_mut(&mut deck.masters[0]);
-            if related {
-                master.body_style.set(0, LevelStyle { run: RunProps { bold: Some(true), ..Default::default() }, ..Default::default() });
-            } else {
-                master.name = "Unrelated master name".into();
-            }
-        });
-        f.write(&basis, "format.bold", related).await;
-        f.kits.shutdown().await;
-    }
+async fn a_bold_toggle_resolving_the_master_style_is_the_editors() {
+    // A toggle resolving the master's text style is the editor's step; an agent writes `bold` with drawing.text.
+    let f = Fixture::new(true, false);
+    f.refused_to_agent("format.bold", json!({"ids": [f.target]}), "drawing.text").await;
+    f.kits.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -198,20 +182,11 @@ async fn theme_fonts_are_held_but_master_name_is_not() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn default_text_style_is_held_but_other_slides_name_is_not() {
-    for related in [false, true] {
-        let f = Fixture::new(false, false);
-        let basis = f.basis().await;
-        f.rewrite(|deck| {
-            if related {
-                deck.default_text_style.set(0, LevelStyle { run: RunProps { font_size: Some(37.0), ..Default::default() }, ..Default::default() });
-            } else {
-                Arc::make_mut(&mut deck.slides[1]).name = "Unrelated".into();
-            }
-        });
-        f.write(&basis, "format.increaseFontSize", related).await;
-        f.kits.shutdown().await;
-    }
+async fn a_font_size_step_resolving_the_default_style_is_the_editors() {
+    // A size relative to the deck's default text style is the editor's step; an agent writes `fontSize` with drawing.text.
+    let f = Fixture::new(false, false);
+    f.refused_to_agent("format.increaseFontSize", json!({"ids": [f.target]}), "drawing.text").await;
+    f.kits.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -270,23 +245,9 @@ async fn entering_text_edit_holds_the_body_it_may_create_but_allows_another_slid
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn formatting_without_a_body_holds_default_typography_but_allows_another_slide_name() {
-    for related in [true, false] {
-        let f = Fixture::new(false, false);
-        f.rewrite(|deck| {
-            let shape = target_mut(deck);
-            shape.text = None;
-            shape.text_box = false;
-        });
-        let basis = f.basis().await;
-        f.rewrite(|deck| {
-            if related {
-                deck.default_text_style.set(0, LevelStyle { run: RunProps { bold: Some(true), ..Default::default() }, ..Default::default() });
-            } else {
-                Arc::make_mut(&mut deck.slides[1]).name = "Unrelated".into();
-            }
-        });
-        f.write(&basis, "format.bold", related).await;
-        f.kits.shutdown().await;
-    }
+async fn formatting_a_shape_without_text_is_the_editors() {
+    // Formatting a shape without a body is the editor's step; an agent writes the text with drawing.text.
+    let f = Fixture::new(false, false);
+    f.refused_to_agent("format.bold", json!({"ids": [f.target]}), "drawing.text").await;
+    f.kits.shutdown().await;
 }

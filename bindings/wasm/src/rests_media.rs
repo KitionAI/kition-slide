@@ -3,6 +3,12 @@
 use super::*;
 
 fn bytes(command: &str, params: &Value) -> Result<Option<Vec<u8>>, String> {
+    // A picture drawing.insert makes from a workspace file reuses media of the same bytes.
+    if command == "drawing.insert"
+        && let Some(path) = params.pointer("/picture/path").and_then(Value::as_str)
+    {
+        return lent_file(path).map(Some);
+    }
     let key = match command {
         "image.insert" | "audio.insert" | "video.insert" | "font.embed" => "data",
         "shape.fill" => "picture",
