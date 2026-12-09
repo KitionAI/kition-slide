@@ -18,6 +18,12 @@
     "summary": "Text does not fit its box, so it spills over the box's edge."
   },
   {
+    "code": "slide.text-overlap",
+    "fixture": "check-text-overlap.kslide",
+    "severity": "warning",
+    "summary": "The laid-out lines of two text shapes on a slide overlap, so one is drawn over the other."
+  },
+  {
     "code": "slide.effects-dropped",
     "fixture": "check-effects-dropped.kslide",
     "severity": "warning",

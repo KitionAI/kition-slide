@@ -574,6 +574,7 @@ only when it is what the person asked for. Every code the kit reports is on the
 | `slide.missing-media` | error | The picture or clip has no bytes: insert it again or delete the shape |
 | `slide.unreadable-picture` | error | The bytes are not a picture: insert a PNG, JPEG, GIF, WebP, BMP, TIFF or SVG |
 | `slide.text-overflow` | warning | `fix`: [`format.autofit`](/kits/slide/commands/format.autofit/) `{ids, onSlide, kind: shrink}`; or shorten the text, or enlarge the box |
+| `slide.text-overlap` | warning | The message names both shapes: move one ([`shape.move`](/kits/slide/commands/shape.move/)), give a box room ([`shape.resize`](/kits/slide/commands/shape.resize/)), or shorten its text |
 | `slide.effects-dropped` | warning | Reduce the shadow, glow, soft edge or reflection size |
 | `slide.font-substituted` | warning or info | Embed the font file from the workspace with [`font.embed`](/kits/slide/commands/font.embed/) `{path}`, or choose an installed family with [`format.fontName`](/kits/slide/commands/format.fontName/) `{ids, fontFamily}` (info: a stand-in with the same metrics) |
 | `slide.off-slide` | warning | `fix`: [`shape.move`](/kits/slide/commands/shape.move/) `{ids, onSlide, x, y}` puts it back on the slide; or delete it |

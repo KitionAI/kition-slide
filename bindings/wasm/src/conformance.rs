@@ -96,6 +96,16 @@ fn fixture(code: &str) -> SlideDocument {
                 }
             }
         }
+        "slide.text-overlap" => {
+            // A heading that wrapped to two lines runs into the line set under it.
+            let heading = "Quarterly results across every region and product line this year";
+            run(&mut slides, "textBox.insert", json!({ "frame": {"x": 60, "y": 330, "width": 420, "height": 40}, "text": heading }));
+            run(
+                &mut slides,
+                "textBox.insert",
+                json!({ "frame": {"x": 60, "y": 352, "width": 420, "height": 40}, "text": "Revenue grew in every market" }),
+            );
+        }
         "slide.effects-dropped" => {
             let halo = id(&run(&mut slides, "shape.insert", json!({ "preset": "rect", "frame": {"x": 500, "y": 300, "width": 120, "height": 80} })));
             let file = file_mut(&mut slides);

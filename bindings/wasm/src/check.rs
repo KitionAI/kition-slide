@@ -11,7 +11,7 @@
 //! extents it cannot draw instead (`slide.effects-dropped`) rather than reaching that panic.
 //!
 //! Codes: `slide.missing-media`, `slide.unreadable-picture`, `slide.render-failed`,
-//! `slide.text-overflow`, `slide.effects-dropped`, `slide.font-substituted`,
+//! `slide.text-overflow`, `slide.text-overlap`, `slide.effects-dropped`, `slide.font-substituted`,
 //! `slide.empty-placeholder`, `slide.off-slide`, `slide.missing-alt-text`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -42,6 +42,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry("slide.missing-media", Severity::Error, "A picture or media clip names bytes the slide file does not hold, so it shows nothing."),
     entry("slide.unreadable-picture", Severity::Error, "A picture's bytes are not a format the slide can show, so it draws nothing."),
     entry("slide.text-overflow", Severity::Warning, "Text does not fit its box, so it spills over the box's edge."),
+    entry("slide.text-overlap", Severity::Warning, "The laid-out lines of two text shapes on a slide overlap, so one is drawn over the other."),
     entry("slide.effects-dropped", Severity::Warning, "A shape's effects are too large to draw, so it is shown without them."),
     entry(
         "slide.font-substituted",
@@ -196,6 +197,9 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
             && let Some(diagnostic) = body_use(ctx, &slide.shapes, number)
         {
             found.push(diagnostic);
+        }
+        if let Some(ctx) = &ctx {
+            text_overlaps(ctx, &slide.shapes, number, &on, &mut found);
         }
         composition(pres, index, number, &mut found);
         rendered(pres, index, number, &object, &mut found);
@@ -543,6 +547,83 @@ fn picture_bytes(bytes: &[u8]) -> bool {
 
 /// Whether the shape's text overflows its box as drawn: text that resizes its shape never does,
 /// and shrink-on-overflow text only when it cannot shrink enough.
+/// The boxes of the laid-out lines of a top-level text shape, on the slide (points): none for a
+/// shape that is hidden, rotated, holds no text, or whose text runs vertically.
+fn text_lines(ctx: &Ctx, shape: &Shape) -> Vec<kition_slide_geom::Rect> {
+    let Some(body) = &shape.text else { return vec![] };
+    if shape.hidden || body.text().trim().is_empty() || !matches!(shape.kind, ShapeKind::Shape) {
+        return vec![];
+    }
+    let x = shape.xfrm.unwrap_or_else(|| resolve::xfrm(ctx, shape));
+    if x.rotation.rem_euclid(360.0).abs() > 0.01 || x.width <= 0.0 || x.height <= 0.0 {
+        return vec![];
+    }
+    let geo = kition_slide_render::shape_geometry(shape, x.width, x.height);
+    let opts = kition_slide_text::Opts {
+        rect: geo.text_rect,
+        fields: &kition_slide_text::NoFields,
+        prompt_color: None,
+        no_shrink: false,
+        empty_bullets: false,
+    };
+    let layout = kition_slide_text::layout(ctx, shape, body, &opts);
+    if layout.rotation.rem_euclid(360.0).abs() > 0.01 {
+        return vec![];
+    }
+    layout
+        .lines
+        .iter()
+        .filter(|line| line.extent.1 - line.extent.0 > 0.5 && line.bottom > line.top)
+        .map(|line| kition_slide_geom::Rect::new(x.x + line.extent.0, x.y + line.top, x.x + line.extent.1, x.y + line.bottom))
+        .collect()
+}
+
+/// `slide.text-overlap`: two top-level shapes whose laid-out text lines cross on the slide (a box
+/// whose text wrapped or grew over the next one). Only text is compared with text, so text on a
+/// filled card or panel, which holds no text of its own, is never reported; nor is a hidden shape.
+/// Lines count as crossing when they share more than 2 pt across and a third of the shorter
+/// line's height, so lines merely touching (their leading) are left alone. Text a filled shape
+/// above it covers whole is not shown, so it overlaps nothing.
+fn text_overlaps(ctx: &Ctx, shapes: &[Shape], number: u32, on: &dyn Fn(&Shape) -> Target, found: &mut Vec<Diagnostic>) {
+    let laid: Vec<(&Shape, Vec<kition_slide_geom::Rect>)> =
+        shapes.iter().map(|shape| (shape, text_lines(ctx, shape))).filter(|(_, lines)| !lines.is_empty()).collect();
+    let covered = |lines: &[kition_slide_geom::Rect], above: &Shape| {
+        let filled = matches!(resolve::fill(ctx, above).0, Some(fill) if !matches!(fill, Fill::None | Fill::Background | Fill::Group));
+        let x = above.xfrm.unwrap_or_else(|| resolve::xfrm(ctx, above));
+        filled
+            && lines
+                .iter()
+                .all(|line| line.x0 >= x.x - 0.5 && line.x1 <= x.x + x.width + 0.5 && line.y0 >= x.y - 0.5 && line.y1 <= x.y + x.height + 0.5)
+    };
+    for (i, (a, lines_a)) in laid.iter().enumerate() {
+        for (b, lines_b) in laid.iter().skip(i + 1) {
+            if covered(lines_a, b) {
+                continue;
+            }
+            let crossing = lines_a.iter().any(|la| {
+                lines_b.iter().any(|lb| {
+                    let across = la.x1.min(lb.x1) - la.x0.max(lb.x0);
+                    let down = la.y1.min(lb.y1) - la.y0.max(lb.y0);
+                    across > 2.0 && down > la.height().min(lb.height()) / 3.0
+                })
+            });
+            if crossing {
+                found.push(
+                    Diagnostic::new(
+                        "slide.text-overlap",
+                        Severity::Warning,
+                        format!(
+                            "The text of \"{}\" (id {}) runs into the text of \"{}\" (id {}) on slide {number}: move or resize one of them, or shorten its text.",
+                            a.name, a.id.0, b.name, b.id.0
+                        ),
+                    )
+                    .on(on(a)),
+                );
+            }
+        }
+    }
+}
+
 fn overflows(ctx: &Ctx, shape: &Shape, x: kition_slide_geom::Xfrm) -> bool {
     let Some(body) = &shape.text else { return false };
     if body.text().trim().is_empty() || !matches!(shape.kind, ShapeKind::Shape) {

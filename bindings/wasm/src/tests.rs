@@ -685,3 +685,37 @@ fn the_canvas_kept_at_a_scale_gives_its_areas_until_the_slides_change() {
     let moved = doc.render(f64::from(px) / scale, f64::from(py) / scale, scale, aw, ah).unwrap();
     assert_ne!(moved, part, "drawn from the slides as they are");
 }
+
+/// A text shape whose wrapped lines run into the next one is `slide.text-overlap`, naming the
+/// slide and both shapes; boxes stacked apart, text on a filled card and a hidden shape are not.
+#[test]
+fn overlapping_text_is_reported_and_neighbours_are_not() {
+    let overlaps = |doc: &SlideDocument| doc.check().into_iter().filter(|d| d.code == "slide.text-overlap").collect::<Vec<_>>();
+    let mut doc = SlideDocument::create("Deck.pptx", 960, 540).unwrap();
+    doc.execute("slide.new", json!({"layout": "blank"})).unwrap();
+    // Stacked with room between them, and text on a filled card (the card holds no text).
+    doc.execute("textBox.insert", json!({ "frame": {"x": 60, "y": 60, "width": 420, "height": 40}, "text": "Agenda" })).unwrap();
+    doc.execute("textBox.insert", json!({ "frame": {"x": 60, "y": 110, "width": 420, "height": 40}, "text": "Review the results" })).unwrap();
+    doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 520, "y": 60, "width": 360, "height": 200} })).unwrap();
+    doc.execute("shape.fill", json!({ "color": {"rgb": "#EEEEEE"} })).unwrap();
+    doc.execute("textBox.insert", json!({ "frame": {"x": 540, "y": 80, "width": 320, "height": 40}, "text": "On the card" })).unwrap();
+    // Text a filled shape with text of its own covers whole is not shown.
+    doc.execute("textBox.insert", json!({ "frame": {"x": 60, "y": 440, "width": 200, "height": 40}, "text": "Covered" })).unwrap();
+    doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 50, "y": 430, "width": 260, "height": 70}, "text": "Cover" })).unwrap();
+    doc.execute("shape.fill", json!({ "color": {"rgb": "#203040"} })).unwrap();
+    assert!(overlaps(&doc).is_empty(), "{:?}", overlaps(&doc));
+    // A heading that wraps to two lines over the box set under it.
+    let heading = "Quarterly results across every region and product line this year";
+    let a =
+        doc.execute("textBox.insert", json!({ "frame": {"x": 60, "y": 300, "width": 420, "height": 40}, "text": heading })).unwrap()["id"].clone();
+    let b = doc.execute("textBox.insert", json!({ "frame": {"x": 60, "y": 322, "width": 420, "height": 40}, "text": "Revenue grew" })).unwrap()["id"]
+        .clone();
+    let found = overlaps(&doc);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].severity, kition_kit::diagnostics::Severity::Warning);
+    assert_eq!(found[0].target.slide, Some(2));
+    assert!(found[0].message.contains(&format!("(id {a})")) && found[0].message.contains(&format!("(id {b})")), "{}", found[0].message);
+    // Hidden, the lower box overlaps nothing.
+    doc.execute("shape.visible", json!({ "ids": [b], "hidden": true })).unwrap();
+    assert!(overlaps(&doc).is_empty(), "{:?}", overlaps(&doc));
+}

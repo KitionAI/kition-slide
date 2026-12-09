@@ -348,6 +348,7 @@ and degrees, as a shape stores them.
 | `slide.missing-media` | error | The picture or clip has no bytes: insert it again or delete the shape |
 | `slide.unreadable-picture` | error | The bytes are not a picture: insert a PNG, JPEG, GIF, WebP, BMP, TIFF or SVG |
 | `slide.text-overflow` | warning | `fix`: `format.autofit {ids, onSlide, kind: shrink}`; or shorten the text, or enlarge the box |
+| `slide.text-overlap` | warning | The message names both shapes: move one, give a box room, or shorten its text |
 | `slide.effects-dropped` | warning | Reduce the shadow, glow, soft edge or reflection size |
 | `slide.font-substituted` | warning / info | Embed the font file with `font.embed {path}`, or choose an installed family with `format.fontName {ids, fontFamily}` (info: a same-metrics stand-in) |
 | `slide.off-slide` | warning | `fix`: `shape.move {ids, onSlide, x, y}` puts it back on the slide; or delete it |
