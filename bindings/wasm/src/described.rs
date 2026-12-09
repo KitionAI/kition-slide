@@ -214,7 +214,9 @@ pub fn describe(id: &str) -> &'static str {
         "drawing.text" => "Sets a drawing object's text (plain or as paragraphs with runs), body properties and warp.",
         "drawing.arrange" => "Moves drawing objects to the front, back, forward or backward in the stacking order.",
         "drawing.reconnect" => "Moves one end of connector `id` to another object's site or to a point.",
-        "drawing.connect" => "Draws a connector of a given geometry between drawing objects `from` and `to` and answers its id.",
+        "drawing.connect" => {
+            "Draws a connector of a given geometry between drawing objects `from` and `to`, with its `stroke` and `effects` as drawing.format takes them, and answers its id."
+        }
         "drawing.group" => "Groups two or more drawing objects on the slide into one group and answers its id.",
         "drawing.ungroup" => "Ungroups the groups in `ids` into their members.",
         "drawing.chart" => "Changes a chart drawing object's kind, title, legend, data labels or data.",
@@ -693,8 +695,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("drawing.connect", "to") => {
             r#"{"oneOf":[{"type":"integer"},{"type":"string"}],"description":"a shape id (number, number string or KitDrawing id)"}"#
         }
-        ("drawing.connect", "fromSite") => r#"{"type":"integer"}"#,
-        ("drawing.connect", "toSite") => r#"{"type":"integer"}"#,
+        ("drawing.connect", "fromSite" | "toSite") => {
+            r#"{"type":"integer","description":"the connection site of the object to glue this end to, from 0, in the order its geometry lists them (shape.sites lists each site's point): a rectangle's are 0 top, 1 left, 2 bottom, 3 right. Left out: the nearest pair of sites"}"#
+        }
         ("drawing.chart", "categories") => r#"{"type":"array","items":{"type":"string"}}"#,
         ("drawing.chart", "dataLabels") => r#"{"type":"boolean"}"#,
         ("drawing.chart", "gridlines") => r#"{"type":"boolean"}"#,

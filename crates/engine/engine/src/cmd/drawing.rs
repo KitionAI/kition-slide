@@ -72,7 +72,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Connect Drawing Objects",
             [],
             None,
-            "{from, to, fromSite?, toSite?, geometry?: {preset: straightConnector1|bentConnector3|curvedConnector3}}",
+            "{from, to, fromSite?, toSite?, geometry?: {preset: straightConnector1|bentConnector3|curvedConnector3}, stroke?, effects?: {shadow?, glow?}} (stroke and effects as drawing.format takes them)",
             has_slide,
             connect
         ),
@@ -464,6 +464,18 @@ fn arrange(s: &mut Session, p: &Value) -> Result<Value> {
 fn connect(s: &mut Session, p: &Value) -> Result<Value> {
     const CMD: &str = "drawing.connect";
     let c = kition_office_core::connect::Connect::parse(p).map_err(|e| fail(CMD, e))?;
+    // The connector's line and effects, as drawing.format takes them: checked before it is made.
+    let mut format = serde_json::Map::new();
+    for key in ["stroke", "effects"] {
+        if let Some(value) = p.get(key).filter(|v| !v.is_null()) {
+            format.insert(key.into(), value.clone());
+        }
+    }
+    if !format.is_empty() {
+        let mut probe = Value::Object(format.clone());
+        probe["ids"] = json!(["connector"]);
+        DrawingOp::parse("drawing.format", &probe).map_err(|e| fail(CMD, e))?;
+    }
     let st = s.doc()?;
     let from = local_id(st, &c.from).ok_or_else(|| fail(CMD, DrawingError::not_found(&c.from)))?;
     let to = local_id(st, &c.to).ok_or_else(|| fail(CMD, DrawingError::not_found(&c.to)))?;
@@ -477,7 +489,16 @@ fn connect(s: &mut Session, p: &Value) -> Result<Value> {
     let r = s.execute("shape.connect", &params)?;
     let id =
         r.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).map(ShapeId).ok_or_else(|| bad(CMD, "the connector was not made"))?;
-    Ok(json!({ "id": object_id(s.doc()?, id) }))
+    let object = object_id(s.doc()?, id);
+    if !format.is_empty() {
+        let mut params = Value::Object(format);
+        params["ids"] = json!([object.clone()]);
+        apply(s, "drawing.format", &params).map_err(|e| match e {
+            crate::EngineError::BadParams { msg, .. } => bad(CMD, msg),
+            other => other,
+        })?;
+    }
+    Ok(json!({ "id": object }))
 }
 
 /// `drawing.group` (`KitDrawing 1.4`, DR22): one group of objects on the slide, where the topmost
