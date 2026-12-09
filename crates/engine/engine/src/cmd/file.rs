@@ -34,7 +34,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             print
         ),
-        cmd!(query "file.render", "Render Slide", [], None, "{target?: {slide?, slideId?}, slide?: index, scale?, maxSize?, edit?: bool} → {png: base64, pixelWidth, pixelHeight, slide, slideId, scale}", has_doc, render),
+        cmd!(query "file.render", "Render Slide", [], None, "{target?: {slide?, slideId?}, slide?: index, scale?, maxSize?, edit?: bool, click?: n (as the slide show shows it after n clicks)} → {png: base64, pixelWidth, pixelHeight, slide, slideId, scale, clicks}", has_doc, render),
         cmd!(noundo "file.close", "Close", ["File"], Some("Cmd+W"), "{}", has_doc, close),
         cmd!(
             "file.properties",
@@ -479,21 +479,42 @@ fn render(s: &mut Session, p: &Value) -> Result<Value> {
         let longest = doc.slide_size.width.max(doc.slide_size.height).max(1.0);
         scale = scale.min(max as f64 / longest);
     }
+    // The slide show's steps: what plays as the slide comes up, then one per click.
+    let playback = kition_slide_render::Playback::new(doc, index);
+    let steps = playback.built();
+    let clicks = steps.len().saturating_sub(1);
+    let click = match p.get("click").filter(|v| !v.is_null()) {
+        None => None,
+        Some(v) => Some(v.as_u64().and_then(|n| usize::try_from(n).ok()).filter(|n| *n <= clicks).ok_or_else(|| {
+            bad(
+                C,
+                format!(
+                    "`click` is {v}: slide {} has {clicks} click{} of animations, so 0 (as it comes up) to {clicks}",
+                    index + 1,
+                    if clicks == 1 { "" } else { "s" }
+                ),
+            )
+        })?),
+    };
     let (y, m, d) = RENDER_DATE;
-    let img = kition_slide_render::render_slide(
-        doc,
-        index,
-        &kition_slide_render::RenderOpts {
-            scale,
-            edit: bool_or(p, "edit", false),
-            now: Some(kition_slide_text::datetime::DateTime::new(y, m, d, 0, 0, 0)),
-            ..Default::default()
-        },
-    );
+    let opts = kition_slide_render::RenderOpts {
+        scale,
+        edit: bool_or(p, "edit", false),
+        now: Some(kition_slide_text::datetime::DateTime::new(y, m, d, 0, 0, 0)),
+        ..Default::default()
+    };
+    let img = match click {
+        None => kition_slide_render::render_slide(doc, index, &opts),
+        Some(n) => {
+            let done = &steps[..=n];
+            kition_slide_render::render_slide_played(doc, index, &playback, &kition_slide_render::Moment { done, playing: None }, &opts)
+        }
+    };
     let slide_id = doc.slides.get(index).map(|slide| slide.id);
-    Ok(
-        json!({"png": base64_encode(&img.to_png()), "pixelWidth": img.width, "pixelHeight": img.height, "slide": index + 1, "slideId": slide_id, "scale": scale}),
-    )
+    Ok(json!({
+        "png": base64_encode(&img.to_png()), "pixelWidth": img.width, "pixelHeight": img.height, "slide": index + 1, "slideId": slide_id,
+        "scale": scale, "clicks": clicks
+    }))
 }
 
 /// The slides `slides` (indexes from 0) as pictures in `format` (png or jpg), at `scale` pixels

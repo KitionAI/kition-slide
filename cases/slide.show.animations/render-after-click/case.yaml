@@ -1,0 +1,25 @@
+format: 1
+id: slide.show.animations/render-after-click
+feature: slide.show.animations
+intent: >-
+  file.render with `click: n` draws a slide as the slide show shows it after n clicks of its
+  animations (0: as it comes up), so an agent sees each build of a slide; without `click` the slide
+  is drawn built. The render answers how many clicks the slide has, and a `click` past them is
+  refused with that number.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/deck_authoring/render_click.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: deck_authoring
+      filter: a_render_after_a_click_shows_what_that_click_brought_in
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-09"
+timeout_s: 120

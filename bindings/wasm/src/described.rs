@@ -41,7 +41,7 @@ pub fn describe(id: &str) -> &'static str {
             "Answers the slides to print as one PDF in base64 `data` for the host's print: `pages` (\"1-3,5\", from 1; else every slide shown), `copies` times over, as slides, notes pages or handouts."
         }
         "file.render" => {
-            "Answers one slide as a PNG (base64) with its size in pixels (`pixelWidth`, `pixelHeight`), the agent's preview: `target.slide` (from 1) or `target.slideId`, or `slide` (an index from 0), else the first slide, never the current one; `scale` pixels per point (default 1, at most 16), brought down so the longest side is at most `maxSize` pixels; date fields show 2000-01-01, so the same call answers the same bytes. `edit: true` draws placeholder prompts as the editor does."
+            "Answers one slide as a PNG (base64) with its size in pixels (`pixelWidth`, `pixelHeight`), the agent's preview: `target.slide` (from 1) or `target.slideId`, or `slide` (an index from 0), else the first slide, never the current one; `scale` pixels per point (default 1, at most 16), brought down so the longest side is at most `maxSize` pixels; date fields show 2000-01-01, so the same call answers the same bytes. `edit: true` draws placeholder prompts as the editor does. Without `click` the slide is drawn with every shape shown; `click: n` draws it as the slide show shows it after n clicks of its animations (0: as it comes up, with what starts before any click played), and `clicks` answers how many clicks the slide has."
         }
         "file.close" => "Closes the presentation in this session.",
         "file.properties" => {
@@ -605,6 +605,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         }
         ("file.render", "slide") => r#"{"type":"integer","description":"the slide, an index counted from 0 (target.slide counts from 1)"}"#,
         ("file.render", "scale") => r#"{"type":"number","description":"pixels per point, more than 0 and at most 16 (default 1)"}"#,
+        ("file.render", "click") => {
+            r#"{"type":"integer","minimum":0,"description":"draw the slide as the slide show shows it after this many clicks of its animations (0: as it comes up); at most the `clicks` a render answers"}"#
+        }
         ("file.render", "maxSize") => {
             r#"{"type":"integer","description":"the longest side in pixels, 16 to 8192; a larger render is brought down to it"}"#
         }
