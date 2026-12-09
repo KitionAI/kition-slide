@@ -267,10 +267,27 @@ pub(crate) fn targets_for(s: &Session, p: &Value, cmd: &str) -> Result<Vec<Shape
                 Value::Number(n) => n.to_string(),
                 _ => return Err(bad(cmd, "a shape id is a number or a string")),
             };
-            drawing::local_id(st, &text)
-                .ok_or_else(|| bad(cmd, format!("no shape `{text}` where this edits (inspect the slide for its shapes' ids)")))
+            drawing::local_id(st, &text).ok_or_else(|| {
+                bad(cmd, format!("no shape `{text}` on {}, where this edits (inspect that slide for its shapes' ids)", editing_place(st)))
+            })
         })
         .collect()
+}
+
+/// Where commands edit, for messages: "slide 3 (id 258)", "layout \"Title Slide\" of master 1",
+/// "master 1".
+pub(crate) fn editing_place(st: &crate::DocState) -> String {
+    match st.selection.target {
+        crate::Target::Slides => match st.doc.slides.get(st.selection.slide) {
+            Some(slide) => format!("slide {} (id {})", st.selection.slide + 1, slide.id.0),
+            None => "no slide".into(),
+        },
+        crate::Target::Master { master } => format!("master {}", master + 1),
+        crate::Target::Layout { master, layout } => match st.doc.masters.get(master).and_then(|m| m.layouts.get(layout)) {
+            Some(l) => format!("layout \"{}\" of master {}", l.name, master + 1),
+            None => format!("a layout of master {}", master + 1),
+        },
+    }
 }
 
 /// The shape `id` names (a shape number or the id `drawing.insert` answers) where this edits, or

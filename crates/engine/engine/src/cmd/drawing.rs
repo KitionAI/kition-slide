@@ -90,6 +90,13 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
+/// No drawing object `id` where this edits, naming that slide (or layout or master).
+fn missing(st: &crate::DocState, id: &str) -> DrawingError {
+    let mut e = DrawingError::not_found(id);
+    e.message = format!("{} (looked on {})", e.message, super::editing_place(st));
+    e
+}
+
 fn fail(cmd: &str, e: DrawingError) -> crate::EngineError {
     let property = e.property.as_deref().map(|p| format!(" ({p})")).unwrap_or_default();
     bad(cmd, format!("{}{property}: {}", e.code, e.message))
@@ -146,7 +153,7 @@ fn object_ids(st: &crate::DocState, p: &Value) -> std::result::Result<Option<Vec
                 Value::Number(n) => n.to_string(),
                 _ => return Err(DrawingError::invalid("an id is a string")),
             };
-            local_id(st, &text).ok_or_else(|| DrawingError::not_found(&text))
+            local_id(st, &text).ok_or_else(|| missing(st, &text))
         })
         .collect::<std::result::Result<Vec<_>, _>>()
         .map(Some)
@@ -219,7 +226,7 @@ fn describe(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let mut objects = Vec::new();
     for id in ids {
-        let sh = st.shape(id).ok_or_else(|| fail("drawing.describe", DrawingError::not_found(&object_id(st, id))))?;
+        let sh = st.shape(id).ok_or_else(|| fail("drawing.describe", missing(st, &object_id(st, id))))?;
         if is_drawing(sh) {
             objects.push(to_drawing(st, sh));
         }
@@ -379,22 +386,21 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
     // Absolute frames match the drawing object's id, independent of the input address spelling.
     if let DrawingOp::Transform(FrameChange::Set(frames)) = &mut op {
         for (address, _) in frames {
-            let local = local_id(st, address).ok_or_else(|| fail(cmd, DrawingError::not_found(address)))?;
+            let local = local_id(st, address).ok_or_else(|| fail(cmd, missing(st, address)))?;
             *address = object_id(st, local);
         }
     }
-    let ids: Vec<ShapeId> =
-        op.ids().iter().map(|id| local_id(st, id).ok_or_else(|| fail(cmd, DrawingError::not_found(id)))).collect::<Result<_>>()?;
+    let ids: Vec<ShapeId> = op.ids().iter().map(|id| local_id(st, id).ok_or_else(|| fail(cmd, missing(st, id)))).collect::<Result<_>>()?;
     // Deleting takes any object on the slide: tables, pictures, media and groups as well.
     if let DrawingOp::Delete(_) = op {
         for id in &ids {
-            st.shape(*id).ok_or_else(|| fail(cmd, DrawingError::not_found(&object_id(st, *id))))?;
+            st.shape(*id).ok_or_else(|| fail(cmd, missing(st, &object_id(st, *id))))?;
         }
         return s.execute("edit.delete", &json!({ "ids": ids }));
     }
     let mut changes = Vec::new();
     for id in &ids {
-        let sh = st.shape(*id).ok_or_else(|| fail(cmd, DrawingError::not_found(&object_id(st, *id))))?;
+        let sh = st.shape(*id).ok_or_else(|| fail(cmd, missing(st, &object_id(st, *id))))?;
         if !is_drawing(sh) {
             return Err(fail(cmd, DrawingError::unsupported("kind", format!("shape {} is not a shape, text box, or chart", object_id(st, *id)))));
         }
@@ -417,7 +423,7 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
         }
         let end = |e: &Option<kition_office_core::connect::End>| -> Result<Option<kition_slide_model::Connection>> {
             let Some(e) = e else { return Ok(None) };
-            let local = local_id(st, &e.id).filter(|l| l != id).ok_or_else(|| fail(cmd, DrawingError::not_found(&e.id)))?;
+            let local = local_id(st, &e.id).filter(|l| l != id).ok_or_else(|| fail(cmd, missing(st, &e.id)))?;
             Ok(Some(kition_slide_model::Connection::new(local, u32::try_from(e.site).unwrap_or(0))))
         };
         let c = after.connection.clone().unwrap_or_default();
@@ -451,7 +457,7 @@ fn arrange(s: &mut Session, p: &Value) -> Result<Value> {
     const CMD: &str = "drawing.arrange";
     let (named, order) = kition_office_core::arrange::Order::parse(p).map_err(|e| fail(CMD, e))?;
     let st = s.doc()?;
-    let ids: Vec<ShapeId> = named.iter().map(|id| local_id(st, id).ok_or_else(|| fail(CMD, DrawingError::not_found(id)))).collect::<Result<_>>()?;
+    let ids: Vec<ShapeId> = named.iter().map(|id| local_id(st, id).ok_or_else(|| fail(CMD, missing(st, id)))).collect::<Result<_>>()?;
     let stack: Vec<String> = st.shapes().iter().map(|sh| sh.id.0.to_string()).collect();
     let moved: Vec<String> = ids.iter().map(|id| id.0.to_string()).collect();
     if let Some((id, _)) = ids.iter().zip(&moved).find(|(_, m)| !stack.contains(m)) {
@@ -491,8 +497,8 @@ fn connect(s: &mut Session, p: &Value) -> Result<Value> {
         DrawingOp::parse("drawing.format", &probe).map_err(|e| fail(CMD, e))?;
     }
     let st = s.doc()?;
-    let from = local_id(st, &c.from).ok_or_else(|| fail(CMD, DrawingError::not_found(&c.from)))?;
-    let to = local_id(st, &c.to).ok_or_else(|| fail(CMD, DrawingError::not_found(&c.to)))?;
+    let from = local_id(st, &c.from).ok_or_else(|| fail(CMD, missing(st, &c.from)))?;
+    let to = local_id(st, &c.to).ok_or_else(|| fail(CMD, missing(st, &c.to)))?;
     let mut params = json!({ "from": from.0, "to": to.0, "preset": c.preset });
     if let Some(i) = c.from_site {
         params["fromSite"] = json!(i);
@@ -523,7 +529,7 @@ fn group(s: &mut Session, p: &Value) -> Result<Value> {
     let st = s.doc()?;
     let mut ids = Vec::new();
     for text in &named {
-        let id = local_id(st, text).ok_or_else(|| fail(CMD, DrawingError::not_found(text)))?;
+        let id = local_id(st, text).ok_or_else(|| fail(CMD, missing(st, text)))?;
         let top = st.shapes().iter().find(|sh| sh.id == id);
         match top {
             None => return Err(fail(CMD, DrawingError::unsupported("ids", format!("object {text} is in a group: ungroup it first")))),
@@ -546,7 +552,7 @@ fn ungroup(s: &mut Session, p: &Value) -> Result<Value> {
     let st = s.doc()?;
     let mut ids = Vec::new();
     for text in &named {
-        let id = local_id(st, text).ok_or_else(|| fail(CMD, DrawingError::not_found(text)))?;
+        let id = local_id(st, text).ok_or_else(|| fail(CMD, missing(st, text)))?;
         if !st.shapes().iter().any(|sh| sh.id == id && matches!(sh.kind, ShapeKind::Group { .. })) {
             return Err(fail(CMD, DrawingError::unsupported("kind", format!("object {text} is not a group on the slide"))));
         }

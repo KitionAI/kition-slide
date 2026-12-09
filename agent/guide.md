@@ -147,7 +147,7 @@ kit numbers the items. After creation the first slide already exists: compose it
 Most failed calls come from addressing a shape on the wrong slide. The rules:
 
 - Coordinates are **points** on the slide: `x` grows right, `y` grows **down**, and `(0, 0)` is the
-  slide's top-left corner. A 16:9 slide is 960 × 540 pt. A shape's `frame` is `{x, y, width, height}`, with `rotation`
+  slide's top-left corner. A new presentation's 16:9 slide is 960 × 540 pt, but a file can have another size (a 1440 × 810 pt deck is 16:9 as well): `file.inspect` answers `slideSize`. A shape's `frame` is `{x, y, width, height}`, with `rotation`
   (degrees, clockwise) and `flipH`/`flipV` when it has them: the same `frame` that `slide_inspect`
   reads, the commands take and the stored shape holds.
 - Colours are colour objects: `{"rgb": "#RRGGBB"}` or a theme slot, `{"theme": "accent1"}` (`accent1`…`accent6`, `text1`, `background1`, …).
