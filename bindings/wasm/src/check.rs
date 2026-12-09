@@ -29,10 +29,18 @@ pub struct Entry {
     pub code: &'static str,
     pub severity: Severity,
     pub summary: &'static str,
+    /// The kind of overflow the code reports (KHP A38, A40: `text` or `off-page`), for the codes
+    /// that report one.
+    pub overflow: Option<&'static str>,
 }
 
 const fn entry(code: &'static str, severity: Severity, summary: &'static str) -> Entry {
-    Entry { code, severity, summary }
+    Entry { code, severity, summary, overflow: None }
+}
+
+/// An entry whose code reports an overflow of kind `kind`.
+const fn overflow(kind: &'static str, entry: Entry) -> Entry {
+    Entry { overflow: Some(kind), ..entry }
 }
 
 /// Every code [`check`] reports that a file can carry, errors first: the catalogue shipped as
@@ -42,10 +50,13 @@ const fn entry(code: &'static str, severity: Severity, summary: &'static str) ->
 pub const CATALOGUE: &[Entry] = &[
     entry("slide.missing-media", Severity::Error, "A picture or media clip names bytes the slide file does not hold, so it shows nothing."),
     entry("slide.unreadable-picture", Severity::Error, "A picture's bytes are not a format the slide can show, so it draws nothing."),
-    entry(
-        "slide.text-overflow",
-        Severity::Warning,
-        "Text does not fit its box, so it spills over the box's edge; a box that grows to fit its text is reported only when it has a fill or an outline or the text runs on over another object, and slide.text-overlap and slide.text-off-slide report what else it reaches.",
+    overflow(
+        "text",
+        entry(
+            "slide.text-overflow",
+            Severity::Warning,
+            "Text does not fit its box, so it spills over the box's edge; a box that grows to fit its text is reported only when it has a fill or an outline or the text runs on over another object, and slide.text-overlap and slide.text-off-slide report what else it reaches.",
+        ),
     ),
     entry("slide.text-overlap", Severity::Warning, "The laid-out lines of two text shapes on a slide overlap, so one is drawn over the other."),
     entry("slide.effects-dropped", Severity::Warning, "A shape's effects are too large to draw, so it is shown without them."),
@@ -54,8 +65,8 @@ pub const CATALOGUE: &[Entry] = &[
         Severity::Warning,
         "A run's font is not available here, so its text is drawn with a substitute and may wrap differently.",
     ),
-    entry("slide.off-slide", Severity::Warning, "A shape lies entirely outside the slide, so the show never displays it."),
-    entry("slide.text-off-slide", Severity::Warning, "Text is drawn past an edge of the slide, so the show cuts it off."),
+    overflow("off-page", entry("slide.off-slide", Severity::Warning, "A shape lies entirely outside the slide, so the show never displays it.")),
+    overflow("off-page", entry("slide.text-off-slide", Severity::Warning, "Text is drawn past an edge of the slide, so the show cuts it off.")),
     entry("slide.empty-placeholder", Severity::Info, "A placeholder holds no text: the editor shows its prompt and the show shows nothing."),
     entry("slide.missing-alt-text", Severity::Info, "A picture has no alt text for screen readers."),
     entry(
@@ -84,12 +95,16 @@ pub fn catalogue_json() -> serde_json::Value {
         CATALOGUE
             .iter()
             .map(|entry| {
-                json!({
+                let mut out = json!({
                     "code": entry.code,
                     "severity": entry.severity,
                     "summary": entry.summary,
                     "fixture": format!("check-{}.kslide", entry.code.trim_start_matches("slide.")),
-                })
+                });
+                if let Some(kind) = entry.overflow {
+                    out["overflow"] = json!(kind);
+                }
+                out
             })
             .collect(),
     )

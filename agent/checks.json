@@ -14,6 +14,7 @@
   {
     "code": "slide.text-overflow",
     "fixture": "check-text-overflow.kslide",
+    "overflow": "text",
     "severity": "warning",
     "summary": "Text does not fit its box, so it spills over the box's edge; a box that grows to fit its text is reported only when it has a fill or an outline or the text runs on over another object, and slide.text-overlap and slide.text-off-slide report what else it reaches."
   },
@@ -38,12 +39,14 @@
   {
     "code": "slide.off-slide",
     "fixture": "check-off-slide.kslide",
+    "overflow": "off-page",
     "severity": "warning",
     "summary": "A shape lies entirely outside the slide, so the show never displays it."
   },
   {
     "code": "slide.text-off-slide",
     "fixture": "check-text-off-slide.kslide",
+    "overflow": "off-page",
     "severity": "warning",
     "summary": "Text is drawn past an edge of the slide, so the show cuts it off."
   },

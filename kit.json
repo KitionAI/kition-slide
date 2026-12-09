@@ -147,6 +147,7 @@
     "prefix": "slide",
     "tools": "document",
     "objectModel": true,
+    "layout": true,
     "drafts": true,
     "render": "file.render",
     "export": {

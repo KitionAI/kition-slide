@@ -1,6 +1,7 @@
 //! The KHP conformance fixtures (`conformance/`) and the check catalogue (`agent/checks.json`,
 //! from [`crate::check::CATALOGUE`]): `basic.kslide` (no diagnostics), `edit.json` (steps that
-//! change it), one `check-<code>.kslide` per catalogue code, and `expected/` previews of `basic`.
+//! change it), one `check-<code>.kslide` per catalogue code, `overflow.kslide` (text that overflows
+//! its box, for the layout phase of KHP A40) and `expected/` previews of `basic`.
 //! Each fixture starts from a new slide file made with the engine's own commands; the broken
 //! references a file can hold but the commands never make (a picture whose bytes are gone or are
 //! not a picture, effects too large to draw) are made by editing the document, as a file damaged
@@ -242,6 +243,13 @@ fn every_fixture_reports_its_code_and_basic_is_clean() {
         });
         std::fs::write(out.join("expected/tolerance.json"), format!("{tolerance:#}\n")).expect("tolerance");
         std::fs::write(repo().join("agent/checks.json"), format!("{:#}\n", catalogue_json())).expect("checks.json");
+    }
+    // The layout kit's overflow fixture (KHP A40): text that overflows its box.
+    let overflowing = fixture("slide.text-overflow");
+    let bytes = packed(&overflowing, overflowing.save(None).expect("save"));
+    assert!(codes(&SlideDocument::open("overflow.kslide", &bytes).expect("reopen")).iter().any(|code| code == "slide.text-overflow"));
+    if write {
+        std::fs::write(out.join("overflow.kslide"), &bytes).expect("overflow.kslide");
     }
     for entry in CATALOGUE {
         let slides = fixture(entry.code);
