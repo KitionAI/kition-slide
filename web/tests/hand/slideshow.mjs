@@ -270,6 +270,68 @@ const list = [
     assert(!(await showing(e)), 'its End Show ends the show')
     assert(await e.until(async () => (await e.state()).slide === 1), 'the editor is on the slide shown last')
   }],
+  // A slide's animations play: a step on plays the next click's step on the same slide, Back takes it
+  // away, the slide only goes on after its last step, and going back to it shows it built.
+  ['show-animations', async (e) => {
+    await prepare(e, 1)
+    const [red] = await e.agent([
+      { command: 'drawing.insert', params: { kind: 'shape', frame: { x: 380, y: 300, width: 200, height: 120 }, geometry: { preset: 'rect' }, fill: { color: { rgb: '#DC1414' } }, stroke: { none: true } } },
+    ])
+    const [blue] = await e.agent([
+      { command: 'drawing.insert', params: { kind: 'shape', frame: { x: 60, y: 300, width: 200, height: 120 }, geometry: { preset: 'rect' }, fill: { color: { rgb: '#1414DC' } }, stroke: { none: true } } },
+    ])
+    await e.agent([
+      { command: 'animation.add', params: { ids: [red.id], effect: 'appear', start: 'onClick' } },
+      { command: 'animation.add', params: { ids: [blue.id], effect: 'fade', start: 'onClick', duration: 1500 } },
+    ])
+    await clickBeside(e)
+    try {
+      await press(e, 'Shift+F5', 900)
+      assert(await e.until(() => showing(e)), 'Shift+F5 starts the show on the slide')
+      /** The colour drawn at slide point (x, y) (the slide is 960 points wide). */
+      const color = (x, y) =>
+        e.frame().evaluate(([x, y]) => {
+          const canvas = document.querySelector('.slides-show-slide')
+          const scale = canvas.width / 960
+          return [...canvas.getContext('2d').getImageData(Math.round(x * scale), Math.round(y * scale), 1, 1).data]
+        }, [x, y])
+      const isRed = async () => { const [r, g, b] = await color(480, 360); return r > 180 && g < 80 && b < 80 }
+      const isBlue = async () => { const [r, g, b] = await color(160, 360); return b > 180 && r < 80 && g < 80 }
+      const step = async () => Number(await show(e).getAttribute('data-step'))
+      assert.equal(await shown(e), 1, 'the show is on the slide')
+      assert(!(await isRed()) && !(await isBlue()), 'shapes that come in on a click are not there yet')
+      await press(e, 'ArrowRight', 400)
+      assert.equal(await shown(e), 1, 'a step on stays on the slide')
+      assert.equal(await step(), 1, 'and plays its first click')
+      assert(await e.until(() => isRed()), 'which shows the red shape')
+      assert(!(await isBlue()), 'and not yet the blue one')
+      await press(e, 'ArrowRight', 300)
+      assert.equal(await show(e).getAttribute('data-playing'), 'true', 'the 1.5 s fade plays')
+      // Over the white slide a half-faded blue still has much of the white's red.
+      const [partway] = await color(160, 360)
+      assert(partway > 80, `part of the way in, the blue shape is not yet solid (red ${partway})`)
+      await press(e, 'ArrowRight', 400)
+      assert.equal(await shown(e), 1, 'a step on while it plays ends it, on the same slide')
+      assert(await e.until(() => isBlue()), 'the blue shape shows in full')
+      await press(e, 'ArrowLeft', 400)
+      assert.equal(await step(), 1, 'Back takes the last click away')
+      assert(await e.until(async () => !(await isBlue())), 'the blue shape is gone again')
+      assert(await isRed(), 'the red one stays')
+      await press(e, 'ArrowRight', 1900)
+      await press(e, 'ArrowRight', 500)
+      assert.equal(await shown(e), 2, 'after its last click the show goes on to the next slide')
+      await press(e, 'ArrowLeft', 500)
+      assert.equal(await shown(e), 1, 'Back returns to the slide')
+      assert.equal(await step(), 2, 'built')
+      assert(await e.until(() => isBlue()) && (await isRed()), 'with both shapes shown')
+      await press(e, 'Escape', 600)
+    } finally {
+      // The other segments step through slides without animations.
+      if (await showing(e)) await press(e, 'Escape', 600)
+      await e.goto(1)
+      await e.agent([{ command: 'drawing.delete', params: { ids: [red.id, blue.id] } }])
+    }
+  }],
 ]
 
 await segments('slideshow', list, (which) => open({ which }))

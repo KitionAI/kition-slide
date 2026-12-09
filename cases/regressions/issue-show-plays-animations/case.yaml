@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-show-plays-animations
+feature: slide.show.animations
+intent: "A step on in the slide show plays the next click's animations on the same slide (a shape that comes in on a click shows; a fade is part of the way in while it plays, and another step ends it at once); Back takes the last click away; after the slide's last click the show goes on to the next slide, and Back returns to the slide built (a step went to the next slide at once and no animation played)."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/slideshow.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/slideshow.mjs, chromium, show-animations]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-12-09"

@@ -7,10 +7,11 @@ notice first when it's missing. Estimated readiness: Transitions ~80%, Animation
 feature's status is in [target-app-parity.md](target-app-parity.md); gaps are in [gaps.md](../gaps.md).
 
 The scores below are the data model's breadth (every kind the model carries and round-trips
-through PPTX). The web editor does not play transitions or animations yet
-(`web/src/SlideShow.tsx`). The renderer can still draw a Morph frame between two slides
-(`render_blend`, with `morph_path.rs` and `morph_text.rs`, in `crates/render/render`), but only
-its tests call it; nothing in this repository plays a transition or an animation.
+through PPTX). The slide show plays animations (`crates/render/render/src/playback.rs` steps a
+slide's list and gives each shape's state at a moment; `web/src/SlideShow.tsx` draws the frames),
+with the effects drawn as the renderer can (see "Playback" below). It plays no transitions yet.
+The renderer can draw a Morph frame between two slides (`render_blend`, with `morph_path.rs` and
+`morph_text.rs`, in `crates/render/render`), but only its tests call it.
 
 ## Transitions: 48 of 48
 
@@ -61,7 +62,27 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 | Animation Painter | yes | yes |
 | Animation Pane: list, reorder, remove | yes | yes |
 | Animation Pane: advanced timeline (bars you drag) | yes | **no** |
-| Preview in the editor (current effect, from selected) | yes | **no**: Preview opens the slide in Reading View without playing the effect |
+| Preview in the editor (current effect, from selected) | yes | partly: Preview opens the slide in Reading View, which plays its animations click by click from the first |
+| Played in the slide show | yes | yes: click steps, With/After Previous, delays, repeats, smooth start and end, triggers, by-paragraph builds |
 | Motion path editing (edit points, reverse, lock) | yes | partly (no edit points) |
 | Multiple animations on one object | yes | yes |
 | Round trip of the timing tree | yes | flattened to the pane list on read, rebuilt on write (`every_animation_effect_survives`) |
+
+## Playback
+
+How the slide show draws each effect (`crates/render/render/src/playback.rs`). The renderer moves,
+scales, turns, fades and reveals a shape through a rectangle, and replaces its fill colour.
+
+| Effects | Drawn as |
+|---|---|
+| Appear, Fade, Fly In, Float In, Rise Up, Wipe, Peek In, Split (Out), Zoom, Grow & Turn, Spinner, Expand, and their exits | the effect |
+| Swivel, Bounce | close to the effect |
+| Split In, Box, Circle, Diamond, Shape | a rectangle growing from the middle |
+| Blinds, Strips, Checkerboard | a wipe |
+| Dissolve, Random Bars, Wheel | a fade |
+| Pulse, Teeter, Spin, Grow/Shrink, Transparency, Object/Fill/Complementary Color, Color Pulse | the effect (Color Pulse as a flash of the colour) |
+| Darken, Lighten, Desaturate, Line Color, Font Color, Underline, Bold Flash, Wave | no change |
+| Motion paths | the path, walked by its length |
+| A paragraph of a by-paragraph build | fades (and moves, for Fly, Float and Rise), without a reveal |
+| By word, by letter | the whole text at once |
+| Sounds, media Play/Pause/Stop, Repeat until next click, rewind, dim after | not played (Repeat until next click plays once) |

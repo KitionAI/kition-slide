@@ -4,8 +4,9 @@
 
 Presenting is the job PowerPoint is hired for. This doc covers the slide show, presenter view,
 rehearsal and recording in the kit's editor. Its slide show (`web/src/SlideShow.tsx`) shows one
-slide at a time, full screen, each rendered by the engine at the screen's resolution; it plays no
-transitions or animations yet. Its keys, menu and controls are feature `slide.editor.slideshow`. Transition and animation playback are in
+slide at a time, full screen, each rendered by the engine at the screen's resolution, and plays
+each slide's animations click by click (feature `slide.show.animations`); it plays no transitions
+yet. Its keys, menu and controls are feature `slide.editor.slideshow`. Transition and animation playback are in
 [animation-parity.md](animation-parity.md); display hardware in
 [hardware-parity.md](hardware-parity.md).
 
@@ -18,7 +19,8 @@ transitions or animations yet. Its keys, menu and controls are feature `slide.ed
 | Go to slide (number + Enter), first/last | yes | yes | A typed number shows at the bottom left until Return (3 s); Home, End |
 | Black / white screen (B / W) | yes | yes | Again, a click or a step brings the slide back |
 | End screen, Esc to leave | yes | yes | A black end screen after the last slide; one more step or a click ends the show; the editor is then on the slide shown last |
-| Step clock: a click after a long pause plays its step | yes | no (no animations play) | |
+| Animations step by click; a click while they play ends them; Back takes a click away | yes | yes | A slide gone back to shows built |
+| Step clock: a click after a long pause plays its step | yes | no | A click always plays the next step |
 | Hidden slides skipped | yes | no | |
 | Right-click menu (Next, Previous, First, Last, Go to Slide, Screen, End Show) | yes | yes | No Pointer Options, Magnifier, Speaker Notes or Help rows |
 | Control bar at the bottom left, pointer hidden while still | yes | yes | Previous, Next, End Show and the slide's number; they hide after the pointer rested 2.5 s |

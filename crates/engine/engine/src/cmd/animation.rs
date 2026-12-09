@@ -154,7 +154,7 @@ fn build(p: &Value, slide: (f64, f64)) -> Result<Animation> {
     } else if points.is_some() {
         return Err(bad("animation", "`points` is for the customPath effect"));
     } else if a.class == AnimClass::Path {
-        a.path = Some(default_path(&a.effect, &a.option));
+        a.path = Some(kition_slide_model::anim::default_path(&a.effect, &a.option));
     }
     if a.effect == "spin" {
         a.amount = Some(360.0);
@@ -191,41 +191,6 @@ fn custom_path(points: &Value, (w, h): (f64, f64), smooth: bool, closed: bool) -
     }
     let d = crate::cmd::shape::freeform_path(&pts, closed, smooth, 4);
     Ok(format!("{d} E"))
-}
-
-/// Default motion paths, in slide-fraction units relative to the shape's position.
-pub fn default_path(effect: &str, option: &str) -> String {
-    let (dx, dy) = match option {
-        "up" => (0.0, -0.25),
-        "right" => (0.25, 0.0),
-        "left" => (-0.25, 0.0),
-        _ => (0.0, 0.25),
-    };
-    match effect {
-        "arcs" => format!("M 0 0 C {} {} {} {} {dx} {dy} E", dx * 0.1 + dy * 0.5, dy * 0.1 - dx * 0.5, dx * 0.9 + dy * 0.5, dy * 0.9 - dx * 0.5),
-        "turns" => {
-            // Across first, then a rounded quarter turn into the option's direction: down and up
-            // set off to the right, right and left set off downward.
-            let (fx, fy) = if dx == 0.0 { (0.25, 0.0) } else { (0.0, 0.25) };
-            let k = 0.5 + 0.5 * 0.5523;
-            format!(
-                "M 0 0 L {} {} C {} {} {} {} {} {} L {} {} E",
-                fx * 0.5,
-                fy * 0.5,
-                fx * k,
-                fy * k,
-                fx + dx * (1.0 - k),
-                fy + dy * (1.0 - k),
-                fx + dx * 0.5,
-                fy + dy * 0.5,
-                fx + dx,
-                fy + dy
-            )
-        }
-        "shapes" => "M 0 0 C 0.1 0 0.1 0.15 0 0.15 C -0.1 0.15 -0.1 0 0 0 Z E".into(),
-        "loops" => "M 0 0 C 0.1 -0.1 0.2 0.1 0.1 0.1 C 0 0.1 0.1 -0.1 0.25 0 E".into(),
-        _ => format!("M 0 0 L {dx} {dy} E"),
-    }
 }
 
 fn slide_points(s: &Session) -> Result<(f64, f64)> {
@@ -381,7 +346,7 @@ fn options(s: &mut Session, p: &Value) -> Result<Value> {
             checked_option(CMD, &a.effect, a.class, o)?;
             a.option = o.clone();
             if a.class == AnimClass::Path && a.effect != "customPath" {
-                a.path = Some(default_path(&a.effect, o));
+                a.path = Some(kition_slide_model::anim::default_path(&a.effect, o));
             }
         }
         if let Some(v) = &spokes {

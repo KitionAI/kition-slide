@@ -577,6 +577,46 @@ impl SlideDocument {
         Ok(out)
     }
 
+    /// The animation steps of slide `index` as the slide show plays them
+    /// (`kition_slide_render::Playback`): `{size: [width, height], steps: [{trigger, length}],
+    /// triggers: [{id, frame: [x, y, width, height]}]}`, with `length` in milliseconds and the size
+    /// and frames in slide points. Step 0
+    /// plays as the slide comes up; then one step per click; then the steps a click on a trigger
+    /// shape plays.
+    pub fn slide_playback(&self, index: usize) -> Result<Value, String> {
+        let pres = self.pres().ok_or("no slides are open")?;
+        if index >= pres.slides.len() {
+            return Err(format!("there is no slide {}", index + 1));
+        }
+        let playback = kition_slide_render::Playback::new(pres, index);
+        let steps: Vec<Value> = playback.steps().iter().map(|s| json!({ "trigger": s.trigger.map(|t| t.0), "length": s.length_ms })).collect();
+        let triggers: Vec<Value> = playback.triggers().iter().map(|(id, frame)| json!({ "id": id.0, "frame": frame })).collect();
+        let (width, height) = self.slide_size();
+        Ok(json!({ "size": [width, height], "steps": steps, "triggers": triggers }))
+    }
+
+    /// Straight RGBA8 of slide `index` at `width` pixels wide as the slide show shows it with the
+    /// steps `done` played and step `playing` (if any) `time` milliseconds in: [`render_slide`]
+    /// with the shapes not yet in hidden and those playing part of the way through their effects.
+    pub fn render_slide_played(&self, index: usize, width: u32, done: &[usize], playing: Option<(usize, f64)>) -> Result<Vec<u8>, String> {
+        let pres = self.pres().ok_or("no slides are open")?;
+        if index >= pres.slides.len() {
+            return Err(format!("there is no slide {}", index + 1));
+        }
+        let (w, h) = self.slide_size();
+        let width = width.clamp(1, MAX_RENDER_SIDE);
+        let scale = f64::from(width) / w.max(1.0);
+        let height = ((h * scale).round() as u32).clamp(1, MAX_RENDER_SIDE);
+        let playback = kition_slide_render::Playback::new(pres, index);
+        let moment = kition_slide_render::Moment { done, playing: playing.filter(|(_, t)| t.is_finite()) };
+        let opts = RenderOpts { scale, edit: false, size: Some((width, height)), ..RenderOpts::default() };
+        let image = kition_slide_render::render_slide_played(pres, index, &playback, &moment, &opts);
+        let mut out = self.pasteboard.repeat(width as usize * height as usize);
+        over(&mut out, &image.pixels);
+        straight(&mut out);
+        Ok(out)
+    }
+
     /// Each slide's id and a stamp of what its thumbnail shows, in deck order (`[id, stamp, id,
     /// stamp, …]`): the stamp changes when the slide's picture may have (the slide, its layout,
     /// master or theme, its number, the slide size, the footers changed), and only then, so the
@@ -2519,6 +2559,21 @@ pub mod web {
         #[wasm_bindgen(js_name = renderSlide)]
         pub fn render_slide(&self, index: u32, width: u32) -> Result<Vec<u8>, JsError> {
             self.0.render_slide(index as usize, width).map_err(error)
+        }
+
+        /// The animation steps of one slide, as JSON (`SlideDocument::slide_playback`).
+        #[wasm_bindgen(js_name = slidePlayback)]
+        pub fn slide_playback(&self, index: u32) -> Result<String, JsError> {
+            self.0.slide_playback(index as usize).map(|v| v.to_string()).map_err(error)
+        }
+
+        /// RGBA8 of one slide at `width` pixels wide as the slide show shows it with the steps
+        /// `done` played and step `playing` `time` ms in (`playing` -1: none playing).
+        #[wasm_bindgen(js_name = renderSlidePlayed)]
+        pub fn render_slide_played(&self, index: u32, width: u32, done: Vec<u32>, playing: i32, time: f64) -> Result<Vec<u8>, JsError> {
+            let done: Vec<usize> = done.into_iter().map(|d| d as usize).collect();
+            let playing = usize::try_from(playing).ok().map(|p| (p, time));
+            self.0.render_slide_played(index as usize, width, &done, playing).map_err(error)
         }
 
         /// Straight RGBA8 of one slide as the slide show draws it, at `width` x `height` pixels,

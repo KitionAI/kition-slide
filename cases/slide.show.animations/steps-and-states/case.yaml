@@ -1,0 +1,53 @@
+format: 1
+id: slide.show.animations/steps-and-states
+feature: slide.show.animations
+intent: >-
+  A slide's animations become the slide show's steps: step 0 holds what starts before any click,
+  every On Click animation starts the next step, With Previous starts with the animation before it
+  and After Previous once the step's earlier ones ended, each after its delay; a trigger shape's
+  animations are steps of their own, and a by-paragraph build takes a click per paragraph when it
+  starts on a click. A shape that comes in is hidden until its step, is part of the way in while
+  it plays and stays in; an exit leaves it hidden; a motion path and a Spin keep where they end and
+  a Pulse shows only while it plays. The slide is drawn at each moment as that state says; a layout
+  shape with a slide shape's id is not animated, and a group's children move with it.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/render/render/tests/playback.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      test: playback
+      filter: steps_follow_clicks_and_previous_animations_join_them
+  - cargo-test:
+      package: kition-slide-render
+      test: playback
+      filter: the_slide_is_drawn_at_each_moment
+  - cargo-test:
+      package: kition-slide-render
+      test: playback
+      filter: a_by_paragraph_build_takes_a_click_for_each_paragraph
+  - cargo-test:
+      package: kition-slide-render
+      test: playback
+      filter: a_trigger_plays_its_own_steps_and_says_where_it_is
+  - cargo-test:
+      package: kition-slide-render
+      test: playback
+      filter: a_motion_path_and_a_spin_keep_where_they_end
+  - cargo-test:
+      package: kition-slide-render
+      test: playback
+      filter: a_layout_shape_with_a_slide_shapes_id_is_not_animated
+  - cargo-test:
+      package: kition-slide-render
+      test: playback
+      filter: a_group_moves_with_its_children
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-09"
+timeout_s: 120

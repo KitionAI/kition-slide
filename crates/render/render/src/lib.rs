@@ -16,6 +16,7 @@ mod morph_path;
 mod morph_text;
 mod paint;
 mod placed;
+mod playback;
 mod shape_glow;
 mod stroke;
 mod stroke_align;
@@ -48,6 +49,7 @@ pub use images::{decode as decode_image, gif_frame};
 pub use morph_path::PathMorph;
 pub use morph_text::TextMorph;
 pub use placed::{Placed, PlacedLink, PlacedText, place_slide};
+pub use playback::{Moment, Playback, Step};
 pub use table::{cell_body as table_cell_body, cell_rects as table_cell_rects, row_heights as table_row_heights};
 
 /// Largest pixmap side we render (vello_cpu uses u16 sizes).
@@ -146,6 +148,7 @@ impl Default for ParaState {
     }
 }
 
+#[derive(Clone)]
 pub struct RenderOpts<'a> {
     /// Pixels per point.
     pub scale: f64,
@@ -307,6 +310,14 @@ pub fn render_slide(pres: &SlideFile, index: usize, opts: &RenderOpts) -> Image 
             Image { width: w as u32, height: h as u32, pixels: vec![255; w as usize * h as usize * 4] }
         }
     }
+}
+
+/// Draws slide `index` as a slide show shows it at `moment` of its animations ([`Playback`]):
+/// shapes not yet in are hidden, the playing step's shapes part of the way through their effects.
+pub fn render_slide_played(pres: &SlideFile, index: usize, playback: &Playback, moment: &Moment, opts: &RenderOpts) -> Image {
+    let states = playback.states(moment);
+    let state = |id: ShapeId| states.get(&id).cloned().unwrap_or_default();
+    render_slide(pres, index, &RenderOpts { state: Some(&state), ..opts.clone() })
 }
 
 /// Draws only the shapes `only` of slide `index` (top-level ones, in the slide's order, with no
@@ -751,8 +762,8 @@ impl Renderer {
         if depth > 32 || (s.hidden && !f.opts.show_hidden) || f.opts.skip.contains(&s.id) {
             return;
         }
-        // Footer placeholders on layouts/masters show only on slides that include them.
-        let st = f.opts.state.map(|g| g(s.id)).unwrap_or_default();
+        // Animation states are the slide's: a layout or master shape may have a slide shape's id.
+        let st = if matches!(rctx.owner, resolve::Owner::Slide) { f.opts.state.map(|g| g(s.id)).unwrap_or_default() } else { ShapeState::default() };
         if !st.visible || st.opacity <= 0.001 {
             return;
         }
@@ -761,6 +772,8 @@ impl Renderer {
             return;
         }
         let mut m = parent * x.affine();
+        // The animation's move, scale and turn, in the parent's space (a group's children follow it).
+        let mut animated = parent;
         if st.offset != Vec2::ZERO || st.scale != (1.0, 1.0) || st.rotate != 0.0 {
             let c = Point::new(x.width / 2.0, x.height / 2.0);
             let around = Affine::translate(c.to_vec2())
@@ -768,6 +781,9 @@ impl Renderer {
                 * Affine::scale_non_uniform(st.scale.0, st.scale.1)
                 * Affine::translate(-c.to_vec2());
             m = parent * Affine::translate(st.offset) * x.affine() * around;
+            if x.affine().determinant().abs() > 1e-12 {
+                animated = m * x.affine().inverse();
+            }
         }
         let layered = st.opacity < 0.999 || st.clip.is_some();
         if layered {
@@ -778,7 +794,7 @@ impl Renderer {
         match &s.kind {
             ShapeKind::Group { children, child } => {
                 for (c, gm) in group_children(rctx, &x, child, children, s.fill.as_ref()) {
-                    self.shape(ctx, f, rctx, &c, parent * gm, depth + 1);
+                    self.shape(ctx, f, rctx, &c, animated * gm, depth + 1);
                 }
             }
             ShapeKind::Table(t) => table::draw(ctx, f.pres, rctx, t, m, x.width, x.height, &f.fields),

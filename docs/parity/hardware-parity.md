@@ -13,6 +13,7 @@ Performance (unmeasured, ~55%) is tracked here too because it mostly follows fro
 |---|---|---|
 | Slide rasterization | GPU | **CPU** (`vello_cpu`, in WebAssembly) |
 | Transitions and Morph frames | GPU | not played: the editor's slide show has no transitions yet |
+| Animation frames in the slide show | GPU | **CPU**: the engine draws each frame of the whole slide; while frames take longer than 45 ms they are drawn smaller (down to 640 px wide) and scaled up, and the step's end is drawn in full |
 | High-DPI / Retina | yes | yes (the SDK editor's canvas and the show draw at the device pixel ratio) |
 | Wide gamut / HDR display | partly (P3 images) | no (sRGB) |
 
