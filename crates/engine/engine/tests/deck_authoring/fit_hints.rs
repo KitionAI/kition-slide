@@ -50,6 +50,9 @@ fn text_past_the_slide_edge_is_a_warning_whose_fix_brings_it_inside() {
     assert_eq!(found["severity"], "warning");
     assert!(found["message"].as_str().unwrap().contains("past the right edge"), "{found}");
     assert_eq!(found["fix"]["params"]["frame"]["x"], json!(760.0), "{found}");
+    // The fix names the shape by its tool id, which names its slide too.
+    assert_eq!(found["fix"]["params"]["ids"], json!([answer["id"]]), "{found}");
+    assert!(found["fix"]["params"].get("onSlide").is_none(), "{found}");
     let fixed = apply_fix(&mut s, found);
     assert_eq!(codes(&fixed), Vec::<String>::new(), "{fixed}");
 }

@@ -175,7 +175,7 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
                         format!("Placeholder \"{}\" is empty: the editor shows its prompt, the show shows nothing.", shape.name),
                     )
                     .on(on(shape))
-                    .fix("edit.delete", Some(json!({ "ids": [shape.id.0], "onSlide": number }))),
+                    .fix("edit.delete", Some(kition_slide_engine::fit::fix_params(shape, number, json!({})))),
                 );
             }
             region_checks(ctx, shape, x, number, on(shape), &mut found);

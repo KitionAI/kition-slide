@@ -37,6 +37,20 @@ impl Finding {
     }
 }
 
+/// The parameters of a fix that name `shape`: its tool id (`shape:<identity>`), which names its
+/// slide too, as `slide_inspect` lists it; a shape without one by its number and `onSlide`.
+pub fn fix_params(shape: &Shape, number: u32, rest: Value) -> Value {
+    let mut out = if shape.identity.is_empty() {
+        json!({ "ids": [shape.id.0], "onSlide": number })
+    } else {
+        json!({ "ids": [crate::cmd::inspect::shape_tool_id(shape)] })
+    };
+    if let (Some(out), Value::Object(rest)) = (out.as_object_mut(), rest) {
+        out.extend(rest);
+    }
+    out
+}
+
 /// The box a frame covers on the slide, turned by its rotation.
 pub fn bounds(x: &Xfrm) -> Rect {
     let turn = x.rotation.rem_euclid(360.0);
@@ -145,7 +159,7 @@ fn overflow(ctx: &Ctx, slide: &Slide, number: u32, shape: &Shape, x: &Xfrm) -> O
             code: "slide.text-overflow",
             warning: true,
             message: format!("The text of \"{name}\" does not fit its box."),
-            fix: Some(("format.autofit", json!({ "ids": [shape.id.0], "onSlide": number, "kind": "shrink" }))),
+            fix: Some(("format.autofit", fix_params(shape, number, json!({ "kind": "shrink" })))),
         });
     }
     let frame = bounds(x);
@@ -170,7 +184,7 @@ fn overflow(ctx: &Ctx, slide: &Slide, number: u32, shape: &Shape, x: &Xfrm) -> O
             x.height.round(),
             if runs_over { " over another object" } else { "" }
         ),
-        fix: Some(("drawing.transform", json!({ "ids": [shape.id.0], "onSlide": number, "frame": frame }))),
+        fix: Some(("drawing.transform", fix_params(shape, number, json!({ "frame": frame })))),
     })
 }
 
@@ -207,18 +221,13 @@ pub fn findings(pres: &SlideFile, slide: &Slide, number: u32, shape: &Shape) -> 
             message: format!("\"{name}\" lies entirely outside the slide, so the show never displays it."),
             fix: Some((
                 "shape.move",
-                json!({
-                    "ids": [shape.id.0],
-                    "onSlide": number,
-                    "x": x.x.clamp(0.0, (w - x.width).max(0.0)),
-                    "y": x.y.clamp(0.0, (h - x.height).max(0.0)),
-                }),
+                fix_params(shape, number, json!({ "x": x.x.clamp(0.0, (w - x.width).max(0.0)), "y": x.y.clamp(0.0, (h - x.height).max(0.0)) })),
             )),
         });
     } else {
         let lines = text_lines(&ctx, shape);
         let text = lines.iter().copied().reduce(|a, b| a.union(b)).map(|r| past(r, w, h)).filter(|p| p.iter().any(|by| *by > EDGE));
-        let fix = Some(("drawing.transform", json!({ "ids": [shape.id.0], "onSlide": number, "frame": inside(&x, w, h) })));
+        let fix = Some(("drawing.transform", fix_params(shape, number, json!({ "frame": inside(&x, w, h) }))));
         if let Some(text) = text {
             out.push(Finding {
                 code: "slide.text-off-slide",
