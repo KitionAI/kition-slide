@@ -247,7 +247,7 @@ pub fn describe(id: &str) -> &'static str {
         }
         "arrange.regroup" => "Groups again the shapes that were last ungrouped.",
         "arrange.align" => {
-            "Aligns shapes' edges or centers, `horizontal` (left, center, right) and `vertical` (top, center, bottom), to the slide or to the selection. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
+            "Aligns shapes' edges or centers: `{\"ids\": [\"shape:…\"], \"horizontal\": \"left\" | \"center\" | \"right\", \"vertical\": \"top\" | \"center\" | \"bottom\", \"to\": \"slide\" | \"selection\"}`, with `horizontal`, `vertical` or both; `to` is what they line up with, the slide or the bounds of the shapes together (default: the slide for one shape, the selection for several). Without `ids` it aligns the selection."
         }
         "arrange.distribute" => {
             "Spaces shapes evenly across or down the slide or the selection. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."

@@ -699,7 +699,7 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn get(s: &mut Session, p: &Value) -> Result<Value> {
     if p.get("id").is_some_and(|v| !v.is_null()) && id_param(p, "id").is_none() {
-        return Err(bad("text.get", format!("`id` is {}: a shape id is a number, as slide.inspect lists it", p["id"])));
+        return Err(super::names_no_shape(s.doc()?, "text.get", &p["id"]));
     }
     let st = s.doc()?;
     let id = match id_param(p, "id") {

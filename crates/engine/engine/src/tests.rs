@@ -1174,7 +1174,7 @@ fn a_shape_id_may_be_a_number_string_and_never_falls_back_to_the_selection() {
     let before = s.execute("text.get", &json!({"id": selected})).unwrap()["text"].clone();
     for cmd in ["text.set", "text.edit", "text.get", "shape.inspect"] {
         let err = s.execute(cmd, &json!({"id": "Title 1", "text": "wrong"})).unwrap_err().to_string();
-        assert!(err.contains("a shape id is a number"), "{cmd}: {err}");
+        assert!(err.contains("`id` is \"Title 1\": it names no shape on slide 1"), "{cmd}: {err}");
     }
     assert_eq!(s.execute("text.get", &json!({"id": selected})).unwrap()["text"], before);
     s.execute("edit.select", &json!({"ids": [named.to_string(), selected.to_string()]})).unwrap();

@@ -208,7 +208,10 @@ pub(crate) fn ids_param(p: &Value, key: &str) -> Option<Vec<ShapeId>> {
 /// falling back to the selection then would edit a shape nobody named.
 pub(crate) fn id_or_selected(s: &mut Session, p: &Value, cmd: &str, none: &str) -> Result<ShapeId> {
     match p.get("id").filter(|v| !v.is_null()) {
-        Some(v) => as_id(v).ok_or_else(|| bad(cmd, format!("`id` is {v}: a shape id is a number, as slide.inspect lists it"))),
+        Some(v) => match as_id(v) {
+            Some(id) => Ok(id),
+            None => Err(names_no_shape(s.doc()?, cmd, v)),
+        },
         None => s.doc()?.selection.shapes.first().copied().ok_or_else(|| bad(cmd, none)),
     }
 }
@@ -265,7 +268,7 @@ pub(crate) fn targets_for(s: &Session, p: &Value, cmd: &str) -> Result<Vec<Shape
             let text = match v {
                 Value::String(t) => t.clone(),
                 Value::Number(n) => n.to_string(),
-                _ => return Err(bad(cmd, "a shape id is a number or a string")),
+                _ => return Err(bad(cmd, "an id is a shape's `toolId`, a string, as slide_inspect lists it")),
             };
             drawing::local_id(st, &text).ok_or_else(|| {
                 bad(cmd, format!("no shape `{text}` on {}, where this edits (inspect that slide for its shapes' ids)", editing_place(st)))
@@ -276,6 +279,11 @@ pub(crate) fn targets_for(s: &Session, p: &Value, cmd: &str) -> Result<Vec<Shape
 
 /// Where commands edit, for messages: "slide 3 (id 258)", "layout \"Title Slide\" of master 1",
 /// "master 1".
+/// `id` names no shape: where this looked, and where the ids are listed.
+pub(crate) fn names_no_shape(st: &crate::DocState, cmd: &str, id: &Value) -> crate::EngineError {
+    bad(cmd, format!("`id` is {id}: it names no shape on {}; slide_inspect lists each shape's `toolId`", editing_place(st)))
+}
+
 pub(crate) fn editing_place(st: &crate::DocState) -> String {
     match st.selection.target {
         crate::Target::Slides => match st.doc.slides.get(st.selection.slide) {

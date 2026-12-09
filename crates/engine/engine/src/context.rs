@@ -218,7 +218,7 @@ impl Session {
                 Value::Number(n) => n.to_string(),
                 other => {
                     st.selection = before;
-                    return Err(refused(format!("`on` holds {other}: a shape id is a number (or an object id string), as slide_inspect lists it")));
+                    return Err(refused(format!("`on` holds {other}: an entry is a shape's `toolId` (a string), as slide_inspect lists it")));
                 }
             };
             match crate::cmd::drawing::local_id(st, &text) {
