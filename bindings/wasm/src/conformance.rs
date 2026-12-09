@@ -55,7 +55,7 @@ fn basic() -> SlideDocument {
 }
 
 fn edit() -> Value {
-    json!({ "steps": [{ "command": "shape.insert", "params": { "preset": "ellipse", "frame": {"x": 360, "y": 200, "width": 120, "height": 120} } }] })
+    json!({ "steps": [{ "command": "drawing.insert", "params": { "kind": "shape", "geometry": { "preset": "ellipse" }, "frame": {"x": 360, "y": 200, "width": 120, "height": 120} } }] })
 }
 
 fn picture(slides: &mut SlideDocument, alt: Option<&str>) -> u64 {

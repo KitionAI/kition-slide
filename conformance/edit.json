@@ -1,7 +1,7 @@
 {
   "steps": [
     {
-      "command": "shape.insert",
+      "command": "drawing.insert",
       "params": {
         "frame": {
           "height": 120,
@@ -9,7 +9,10 @@
           "x": 360,
           "y": 200
         },
-        "preset": "ellipse"
+        "geometry": {
+          "preset": "ellipse"
+        },
+        "kind": "shape"
       }
     }
   ]
