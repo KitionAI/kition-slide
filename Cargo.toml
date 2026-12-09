@@ -11,21 +11,21 @@ rust-version = "1.95"
 
 [workspace.dependencies]
 # kition-sdk, pinned by commit (one revision for every crate of it)
-kition-kit = { git = "https://github.com/KitionAI/kition-sdk", rev = "6a8f19cee51da22a9e0c124523ce1367ca6b2262" }
-kition-headless = { git = "https://github.com/KitionAI/kition-sdk", rev = "6a8f19cee51da22a9e0c124523ce1367ca6b2262" }
-kition-convergence = { git = "https://github.com/KitionAI/kition-sdk", rev = "6a8f19cee51da22a9e0c124523ce1367ca6b2262" }
-kition-kit-server = { git = "https://github.com/KitionAI/kition-sdk", rev = "6a8f19cee51da22a9e0c124523ce1367ca6b2262" }
+kition-kit = { git = "https://github.com/KitionAI/kition-sdk", rev = "95c7b2c6f9eac4e9d86aee14ae07d292c5177af1" }
+kition-headless = { git = "https://github.com/KitionAI/kition-sdk", rev = "95c7b2c6f9eac4e9d86aee14ae07d292c5177af1" }
+kition-convergence = { git = "https://github.com/KitionAI/kition-sdk", rev = "95c7b2c6f9eac4e9d86aee14ae07d292c5177af1" }
+kition-kit-server = { git = "https://github.com/KitionAI/kition-sdk", rev = "95c7b2c6f9eac4e9d86aee14ae07d292c5177af1" }
 # A host of kit processes (`HeadlessKit`), for the `file.identity` tests.
-kition-kit-host = { git = "https://github.com/KitionAI/kition-sdk", rev = "6a8f19cee51da22a9e0c124523ce1367ca6b2262" }
+kition-kit-host = { git = "https://github.com/KitionAI/kition-sdk", rev = "95c7b2c6f9eac4e9d86aee14ae07d292c5177af1" }
 # The kits' MCP server's tools (kition-kits-mcp), for the headless kit's end-to-end tests.
-kition-kits = { git = "https://github.com/KitionAI/kition-sdk", rev = "6a8f19cee51da22a9e0c124523ce1367ca6b2262" }
+kition-kits = { git = "https://github.com/KitionAI/kition-sdk", rev = "95c7b2c6f9eac4e9d86aee14ae07d292c5177af1" }
 # internal
 kition-slide-geom = { path = "crates/support/geom" }
-kition-office-core = { git = "https://github.com/KitionAI/kition-sdk", rev = "6a8f19cee51da22a9e0c124523ce1367ca6b2262" }
+kition-office-core = { git = "https://github.com/KitionAI/kition-sdk", rev = "95c7b2c6f9eac4e9d86aee14ae07d292c5177af1" }
 # The one colour type every kit stores (kdm.Color).
-kition-kdm = { git = "https://github.com/KitionAI/kition-sdk", rev = "6a8f19cee51da22a9e0c124523ce1367ca6b2262" }
+kition-kdm = { git = "https://github.com/KitionAI/kition-sdk", rev = "95c7b2c6f9eac4e9d86aee14ae07d292c5177af1" }
 # The Kition document file (KitModel M25 to M27) the `.kslide` is.
-kition-container = { git = "https://github.com/KitionAI/kition-sdk", rev = "6a8f19cee51da22a9e0c124523ce1367ca6b2262" }
+kition-container = { git = "https://github.com/KitionAI/kition-sdk", rev = "95c7b2c6f9eac4e9d86aee14ae07d292c5177af1" }
 kition-slide-color = { path = "crates/support/color" }
 kition-slide-model = { path = "crates/engine/model" }
 kition-slide-fonts = { path = "crates/support/fonts" }
