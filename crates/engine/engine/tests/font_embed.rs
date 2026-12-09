@@ -180,3 +180,36 @@ fn a_pptx_holds_the_font_and_reads_it_back_once() {
     opened.execute("file.openBytes", &json!({ "name": "Deck.pptx", "data": base64_encode(&data) })).unwrap();
     assert_eq!(opened.doc().unwrap().doc.embedded_fonts.len(), 1);
 }
+
+#[test]
+fn a_chinese_deck_embeds_under_the_chinese_family_name() {
+    let font = test_font();
+    let mut s = Session::with_new();
+    s.execute("textBox.insert", &json!({ "frame": {"x": 40, "y": 40, "width": 400, "height": 60}, "text": "年度回顾" })).unwrap();
+    let answer = s.execute("font.embed", &json!({ "name": "TestW3.ttf", "data": base64_encode(&font) })).unwrap();
+    assert_eq!(answer, json!({ "families": ["测试体 W3"] }), "the deck's language picks the name");
+    // The typographic family the deck asks for is a name too.
+    let mut s = Session::with_new();
+    let id =
+        s.execute("textBox.insert", &json!({ "frame": {"x": 40, "y": 40, "width": 400, "height": 60}, "text": "Embedded" })).unwrap()["id"].clone();
+    s.execute("format.fontName", &json!({ "ids": [id], "fontFamily": "Kition Embed" })).unwrap();
+    let answer = s.execute("font.embed", &json!({ "name": "TestW3.ttf", "data": base64_encode(&font) })).unwrap();
+    assert_eq!(answer, json!({ "families": ["Kition Embed"] }));
+}
+
+#[test]
+fn family_names_the_font_and_draws_text_set_in_it() {
+    let font = test_font();
+    let mut s = Session::with_new();
+    let answer = s.execute("font.embed", &json!({ "name": "TestW3.ttf", "data": base64_encode(&font), "family": "Brand Sans Test" })).unwrap();
+    assert_eq!(answer, json!({ "families": ["Brand Sans Test"] }));
+    assert_eq!(embedded(&s), vec![("Brand Sans Test".to_owned(), font.clone())]);
+    let db = kition_slide_fonts::FontDb::global();
+    assert!(db.has_family("Brand Sans Test"));
+    assert_eq!(db.face("Brand Sans Test", "Regular").data(), font.as_slice());
+    // A .pptx names it by that family.
+    let doc = s.doc().unwrap().doc.clone();
+    let back = kition_slide_pptx::import(&kition_slide_pptx::export(&doc).unwrap()).unwrap();
+    assert_eq!(back.embedded_fonts.iter().map(|(f, _)| f.as_str()).collect::<Vec<_>>(), ["Brand Sans Test"]);
+    assert!(s.execute("font.embed", &json!({ "data": base64_encode(&font), "family": 3 })).is_err());
+}

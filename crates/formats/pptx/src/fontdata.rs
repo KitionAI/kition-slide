@@ -31,6 +31,9 @@ pub struct Face {
     /// Its family names (`name` ID 1, the names documents use), US English first, then the
     /// others in the order the file gives them, each once.
     pub families: Vec<String>,
+    /// Every family name (`name` ID 1) and typographic family name (ID 16), with its `name` ID and
+    /// Windows language id (0 for another platform's), in the file's order.
+    pub names: Vec<(u16, u16, String)>,
     /// Its style (`name` ID 2: Regular, Bold, Italic, Bold Italic).
     pub style: String,
     /// Its full name (`name` ID 4) and version string (`name` ID 5).
@@ -143,6 +146,37 @@ fn decoded(platform: u16, encoding: u16, raw: &[u8]) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
+/// Every string of `name` ID `id` with its Windows language id (0 for another platform's), in the
+/// file's order, each (language, string) once.
+fn names_with_language(name: &[u8], id: u16) -> Vec<(u16, String)> {
+    let (Some(count), Some(strings)) = (be16(name, 2), be16(name, 4)) else { return vec![] };
+    let mut out: Vec<(u16, String)> = Vec::new();
+    for i in 0..usize::from(count) {
+        let record = 6 + 12 * i;
+        let (Some(platform), Some(encoding), Some(language), Some(name_id), Some(length), Some(offset)) = (
+            be16(name, record),
+            be16(name, record + 2),
+            be16(name, record + 4),
+            be16(name, record + 6),
+            be16(name, record + 8),
+            be16(name, record + 10),
+        ) else {
+            break;
+        };
+        if name_id != id {
+            continue;
+        }
+        let at = usize::from(strings) + usize::from(offset);
+        let Some(raw) = name.get(at..at + usize::from(length)) else { continue };
+        let Some(text) = decoded(platform, encoding, raw) else { continue };
+        let language = if platform == 3 { language } else { 0 };
+        if !out.contains(&(language, text.clone())) {
+            out.push((language, text));
+        }
+    }
+    out
+}
+
 /// Every string of `name` ID `id`, US English (Windows 0x0409) first, then the Windows ones,
 /// then the others, each once.
 fn names(name: &[u8], id: u16) -> Vec<String> {
@@ -196,6 +230,10 @@ fn face_at(bytes: &[u8], start: usize) -> Option<Face> {
         full_name: first(4),
         version: first(5),
         families,
+        names: [1u16, 16]
+            .iter()
+            .flat_map(|id| names_with_language(name, *id).into_iter().map(move |(language, text)| (*id, language, text)))
+            .collect(),
         weight: 400,
         ..Face::default()
     };

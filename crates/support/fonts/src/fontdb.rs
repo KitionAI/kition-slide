@@ -367,6 +367,9 @@ impl CatalogEntry {
 /// Process-wide font database.
 pub struct FontDb {
     faces: RwLock<Vec<Arc<FontFace>>>,
+    /// Names faces were added under besides their own ([`FontDb::add_font_named`]): the lowercase
+    /// name, and the faces' ids.
+    named: RwLock<Vec<(String, u32)>>,
     outlines: Mutex<HashMap<(u32, u32), Arc<BezPath>>>,
     #[cfg(not(target_arch = "wasm32"))]
     catalog: RwLock<Vec<CatalogEntry>>,
@@ -723,6 +726,7 @@ impl FontDb {
         }
         Self {
             faces: RwLock::new(faces),
+            named: RwLock::new(Vec::new()),
             outlines: Mutex::new(HashMap::new()),
             #[cfg(not(target_arch = "wasm32"))]
             catalog: RwLock::new(Vec::new()),
@@ -797,6 +801,39 @@ impl FontDb {
     /// every face was already present).
     pub fn add_font(&self, bytes: Vec<u8>) -> usize {
         self.add_files(vec![bytes])
+    }
+
+    /// [`FontDb::add_font`], and the file's faces are found by `name` as well as by their own
+    /// names (a document that embeds a font under a name of its choosing). Returns the number of
+    /// faces added.
+    pub fn add_font_named(&self, bytes: Vec<u8>, name: &str) -> usize {
+        let data = Arc::new(bytes);
+        let added = self.add_files(vec![data.as_ref().clone()]);
+        let wanted: Vec<(String, String)> = enumerate_faces(&data).into_iter().map(|(_, family, style, _)| (family, style)).collect();
+        let ids: Vec<u32> = self
+            .read_faces()
+            .iter()
+            .filter(|f| wanted.iter().any(|(family, style)| f.is_named(family) && f.style.eq_ignore_ascii_case(style)))
+            .map(|f| f.id)
+            .collect();
+        let key = name.to_lowercase();
+        let mut named = self.named.write().unwrap_or_else(|e| e.into_inner());
+        for id in ids {
+            if !named.iter().any(|(k, i)| *k == key && *i == id) {
+                named.push((key.clone(), id));
+            }
+        }
+        added
+    }
+
+    /// The ids of the faces added under `family` ([`FontDb::add_font_named`]).
+    fn named_ids(&self, family: &str) -> Vec<u32> {
+        let named = self.named.read().unwrap_or_else(|e| e.into_inner());
+        if named.is_empty() {
+            return Vec::new();
+        }
+        let key = family.to_lowercase();
+        named.iter().filter(|(k, _)| *k == key).map(|(_, id)| *id).collect()
     }
 
     /// Add the faces of font files together: a lookup on another thread sees all of them or none,
@@ -965,7 +1002,8 @@ impl FontDb {
     }
 
     pub(crate) fn is_loaded(&self, family: &str) -> bool {
-        self.read_faces().iter().any(|f| f.is_named(family))
+        let extra = self.named_ids(family);
+        self.read_faces().iter().any(|f| f.is_named(family) || extra.contains(&f.id))
     }
 
     /// A variable font's axes: (tag, name, min, default, max), empty for static fonts.
@@ -1019,8 +1057,9 @@ impl FontDb {
             }
             return self.instance(family, style);
         }
+        let extra = self.named_ids(family);
         let faces = self.read_faces();
-        let cands: Vec<&Arc<FontFace>> = faces.iter().filter(|f| f.is_named(family)).collect();
+        let cands: Vec<&Arc<FontFace>> = faces.iter().filter(|f| f.is_named(family) || extra.contains(&f.id)).collect();
         if cands.is_empty() {
             return None;
         }
