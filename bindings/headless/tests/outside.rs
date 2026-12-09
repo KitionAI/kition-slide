@@ -902,6 +902,26 @@ async fn integer_single_ids_hold_the_shape_and_the_numbered_slide() {
     }
 }
 
+/// slide.delete's ids take precedence over index; an unused index is no premise.
+#[tokio::test(flavor = "multi_thread")]
+async fn slide_ids_take_precedence_over_unused_index() {
+    let f = Fixture::new();
+    let (second, basis) = f.inspect(2).await;
+    f.colleague(&[("slide.notes", json!({ "index": 4, "text": "Colleague's notes" }))]);
+    let ran = f
+        .ok(
+            "run",
+            json!({ "basis": basis, "steps": [{
+        "command": "slide.delete", "params": { "ids": [second["id"]], "index": 4 }
+    }] }),
+        )
+        .await;
+    assert!(ids(&ran["changes"]["deleted"]).contains(&second["id"].as_str().unwrap().to_owned()), "{ran}");
+    let mut saved = SlideDocument::open("Deck.pptx", &std::fs::read(f.file()).unwrap()).unwrap();
+    assert_eq!(saved.execute("slide.inspect", json!({ "index": 3 })).unwrap()["notes"], "Colleague's notes");
+    f.shutdown().await;
+}
+
 /// A comment's anchor names its shape by the shape's id; a number on the slide `anchor.page`
 /// names (the removed numeric anchor) is refused before anything runs, whatever others changed,
 /// and nothing is written. When others changed the shape or its slide's place since the basis,
