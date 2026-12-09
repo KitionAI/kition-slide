@@ -16,7 +16,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "New Slide",
             ["Home", "Slides"],
             Some("Cmd+Shift+N"),
-            "{layout?: a layout's id or type (title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption, titleAndVerticalText, verticalTitleAndText), at?: index, title?: text (the title placeholder's text), body?: text (the text of the layout's first other placeholder, the body role), page?: object} → {index, id}",
+            "{layout?: a layout's id, \"name:<name>\", \"layout:<identity>\" or type (title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption, titleAndVerticalText, verticalTitleAndText), at?: index, title?: text (the title placeholder's text), body?: text (the text of the layout's first other placeholder, the body role), page?: object} → {index, id}",
             has_doc,
             new
         ),
@@ -51,7 +51,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Layout",
             ["Home", "Slides"],
             None,
-            "{layout: a layout's id or type (titleAndContent, blank, …), index?, page?: object}",
+            "{layout: a layout's id, \"name:<name>\", \"layout:<identity>\" or type (titleAndContent, blank, …), index?, page?: object}",
             has_slide,
             set_layout
         ),
@@ -90,9 +90,20 @@ pub const LAYOUT_WORDS: &[&str] = &[
     "verticalTitleAndText",
 ];
 
+/// The layouts named `name` (as file.inspect lists it): those of the whole deck when that is one,
+/// else those of master `master`.
+fn layouts_named(doc: &SlideFile, name: &str, master: usize) -> Vec<LayoutId> {
+    let all: Vec<LayoutId> = doc.masters.iter().flat_map(|m| &m.layouts).filter(|l| l.name == name).map(|l| l.id).collect();
+    if all.len() <= 1 {
+        return all;
+    }
+    doc.masters.get(master).map(|m| m.layouts.iter().filter(|l| l.name == name).map(|l| l.id).collect()).unwrap_or_default()
+}
+
 /// Resolves a layout parameter: a layout's id (`7`, or `"layout:<identity>"` as receipts write it),
-/// or one of [`LAYOUT_WORDS`], the first layout of that type in master `master`. A display name is
-/// not a layout parameter.
+/// one of [`LAYOUT_WORDS`] (the first layout of that type in master `master`), or `"name:<name>"`,
+/// the layout with that name as file.inspect lists it when one layout has it (in the deck, else in
+/// master `master`). A bare name is not a layout parameter: it could be read as a type.
 pub fn find_layout(doc: &SlideFile, key: &Value, master: usize) -> Option<LayoutId> {
     if let Some(n) = key.as_u64() {
         let id = LayoutId(u32::try_from(n).ok()?);
@@ -102,6 +113,10 @@ pub fn find_layout(doc: &SlideFile, key: &Value, master: usize) -> Option<Layout
     if let Some(identity) = s.strip_prefix("layout:") {
         return doc.masters.iter().flat_map(|master| &master.layouts).find(|layout| layout.identity == identity).map(|layout| layout.id);
     }
+    if let Some(name) = s.strip_prefix("name:") {
+        let named = layouts_named(doc, name, master);
+        return if named.len() == 1 { named.first().copied() } else { None };
+    }
     if !LAYOUT_WORDS.contains(&s) {
         return None;
     }
@@ -110,12 +125,32 @@ pub fn find_layout(doc: &SlideFile, key: &Value, master: usize) -> Option<Layout
     m.layouts.iter().find(|l| l.kind == kind).map(|l| l.id)
 }
 
-/// The refusal of layout parameter `key` that names no layout: what it takes.
-pub fn no_layout(cmd: &str, key: &Value) -> crate::EngineError {
+/// The refusal of layout parameter `key` that names no layout (or several): what it takes.
+pub fn no_layout(doc: &SlideFile, master: usize, cmd: &str, key: &Value) -> crate::EngineError {
+    if let Some(name) = key.as_str().and_then(|s| s.strip_prefix("name:")) {
+        let named = layouts_named(doc, name, master);
+        if named.len() > 1 {
+            let places: Vec<String> = doc
+                .masters
+                .iter()
+                .enumerate()
+                .flat_map(|(mi, m)| {
+                    m.layouts
+                        .iter()
+                        .filter(|l| named.contains(&l.id))
+                        .map(move |l| format!("id {} (\"layout:{}\") in master {}", l.id.0, l.identity, mi + 1))
+                })
+                .collect();
+            return bad(
+                cmd,
+                format!("`layout` \"{name}\" names {} layouts: {}; give one by its id or its \"layout:<identity>\"", named.len(), places.join(", ")),
+            );
+        }
+    }
     bad(
         cmd,
         format!(
-            "`layout` is {key}: give a layout's id (file.inspect lists them) or one of {} (a master without a layout of that type has none)",
+            "`layout` is {key}: give a layout's id as file.inspect lists it, its name as \"name:<name>\", its \"layout:<identity>\" (file.inspect's `ref`), or one of {} (a master without a layout of that type has none). An id holds only while the file is open; a name, an identity and a type still hold after it is saved and opened again",
             LAYOUT_WORDS.join(", ")
         ),
     )
@@ -129,7 +164,7 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
     s.edit(|doc, sel| {
         let master = current_master(doc, sel);
         let layout = match p.get("layout") {
-            Some(k) => find_layout(doc, k, master).ok_or_else(|| no_layout("slide.new", k))?,
+            Some(k) => find_layout(doc, k, master).ok_or_else(|| no_layout(doc, master, "slide.new", k))?,
             None => {
                 // Title and Content after a title slide, else the current layout.
                 let cur = doc.slides.get(sel.slide).map(|x| x.layout);
@@ -551,7 +586,7 @@ fn set_layout(s: &mut Session, p: &Value) -> Result<Value> {
     };
     s.edit(|doc, sel| {
         let master = current_master(doc, sel);
-        let layout = find_layout(doc, &key, master).ok_or_else(|| no_layout("slide.layout", &key))?;
+        let layout = find_layout(doc, &key, master).ok_or_else(|| no_layout(doc, master, "slide.layout", &key))?;
         for i in &targets {
             apply_layout(doc, *i, layout)?;
             if let Some(page) = p.get("page") {

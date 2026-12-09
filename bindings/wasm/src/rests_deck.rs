@@ -289,7 +289,19 @@ fn made_from(state: &DocState, master: &Master, layout: &Layout, holds: &mut Hol
 /// a layout type, the kinds up to the first layout of it (every kind when none is).
 fn looked_up(state: &DocState, key: &Value, master: usize, found: Option<kition_slide_model::LayoutId>, holds: &mut Holds) {
     let Some(text) = key.as_str() else { return };
-    if text.starts_with("layout:") || !cmd::slide::LAYOUT_WORDS.contains(&text) {
+    if text.starts_with("layout:") {
+        return;
+    }
+    if text.starts_with("name:") {
+        // A name: every layout's name is read to find the one that has it.
+        for layout in state.doc.masters.iter().flat_map(|m| &m.layouts) {
+            if let Some(object) = layout_object(state, layout) {
+                holds.read(object.as_str(), &["props.name"]);
+            }
+        }
+        return;
+    }
+    if !cmd::slide::LAYOUT_WORDS.contains(&text) {
         return;
     }
     let Some(m) = state.doc.masters.get(master).or(state.doc.masters.first()) else { return };

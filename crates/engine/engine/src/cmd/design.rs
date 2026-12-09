@@ -62,7 +62,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             header_footer
         ),
-        cmd!(noundo "view.slideMaster", "Slide Master", ["View", "Master Views"], None, "{layout?: a layout's id or type|null (null opens the master itself; left out, the current slide's layout), master?: index (from 0; the master opened with layout null)}", has_doc, master_view),
+        cmd!(noundo "view.slideMaster", "Slide Master", ["View", "Master Views"], None, "{layout?: a layout's id, \"name:<name>\" or type|null (null opens the master itself; left out, the current slide's layout), master?: index (from 0; the master opened with layout null)}", has_doc, master_view),
         cmd!(noundo "view.closeMaster", "Close Master View", ["Slide Master", "Close"], None, "{}", has_doc, close_master),
         cmd!("master.insertLayout", "Insert Layout", ["Slide Master", "Edit Master"], None, "{name?}", has_doc, insert_layout),
         cmd!(
@@ -70,7 +70,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Rename Layout",
             ["Slide Master", "Edit Master"],
             None,
-            "{name, layout?: a layout's id or type (else the layout open in Slide Master view, or the current master's first)}",
+            "{name, layout?: a layout's id, \"name:<name>\" or type (else the layout open in Slide Master view, or the current master's first)}",
             has_doc,
             rename_layout
         ),
@@ -79,7 +79,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Delete Layout",
             ["Slide Master", "Edit Master"],
             None,
-            "{layout?: a layout's id or type (else the layout open in Slide Master view, or the current master's first)}",
+            "{layout?: a layout's id, \"name:<name>\" or type (else the layout open in Slide Master view, or the current master's first)}",
             has_doc,
             delete_layout
         ),
@@ -88,7 +88,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Placeholder",
             ["Slide Master", "Master Layout"],
             None,
-            "{kind?: content|text|picture|chart|table|media (default content), frame?: {x: pt, y: pt, width: pt, height: pt}, layout?: a layout's id or type (else the layout open in Slide Master view)}",
+            "{kind?: content|text|picture|chart|table|media (default content), frame?: {x: pt, y: pt, width: pt, height: pt}, layout?: a layout's id, \"name:<name>\" or type (else the layout open in Slide Master view)}",
             has_doc,
             insert_placeholder
         ),
@@ -640,14 +640,14 @@ fn insert_layout(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-/// The layout parameter `layout` names, as (master, layout) places: a layout's id or type
+/// The layout parameter `layout` names, as (master, layout) places: a layout's id, \"name:<name>\" or type
 /// ([`super::slide::find_layout`]); `None` when it is not given.
 fn layout_param(st: &crate::DocState, p: &Value, cmd: &str) -> Result<Option<(usize, usize)>> {
     let Some(key) = p.get("layout").filter(|v| !v.is_null()) else { return Ok(None) };
     let master = master_index(&st.doc, &st.selection);
-    let id = super::slide::find_layout(&st.doc, key, master).ok_or_else(|| super::slide::no_layout(cmd, key))?;
+    let id = super::slide::find_layout(&st.doc, key, master).ok_or_else(|| super::slide::no_layout(&st.doc, master, cmd, key))?;
     let place = st.doc.masters.iter().enumerate().find_map(|(mi, m)| m.layouts.iter().position(|l| l.id == id).map(|li| (mi, li)));
-    place.map(Some).ok_or_else(|| super::slide::no_layout(cmd, key))
+    place.map(Some).ok_or_else(|| super::slide::no_layout(&st.doc, master, cmd, key))
 }
 
 /// The layout `layout` names; without it, the layout open in Slide Master view, else the current
