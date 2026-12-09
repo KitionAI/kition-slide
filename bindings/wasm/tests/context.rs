@@ -51,9 +51,9 @@ fn shape_ids(doc: &mut SlideDocument, index: usize) -> Vec<u64> {
     slide(doc, index)["shapes"].as_array().unwrap().iter().filter_map(|shape| shape["id"].as_u64()).collect()
 }
 
-/// Slide `index` (from 0) as an agent reads it.
+/// Slide `index` (from 0) as the editor reads it, with each shape's number on its slide.
 fn slide(doc: &mut SlideDocument, index: usize) -> Value {
-    doc.execute_as("slide.inspect", json!({ "index": index }), &Origin::agent("agent")).unwrap()
+    doc.execute("slide.inspect", json!({ "index": index, "select": false })).unwrap()
 }
 
 fn fill_of(doc: &mut SlideDocument, index: usize, id: u64) -> Value {
@@ -125,7 +125,7 @@ fn setting_the_context_is_no_edit_and_restoring_puts_the_editor_back() {
 #[test]
 fn commands_given_their_targets_leave_the_current_slide_and_the_selection_as_they_were() {
     let (mut doc, a, b) = deck();
-    let agent = Origin::agent("agent");
+    let agent = Origin::person("person");
     let saved = person_on_slide_three(&mut doc);
     let unchanged = |doc: &mut SlideDocument, after: &str| assert_eq!(doc.editor_state(), saved, "after {after}");
     // Text edit, on another slide.
@@ -169,7 +169,7 @@ fn on_and_a_part_select_exactly_those_shapes_for_a_command_that_reads_the_select
     let before = (fill_of(&mut doc, 0, a), fill_of(&mut doc, 1, b));
     doc.set_context(&context(json!({ "part": { "slide": 2 }, "on": [a] }))).unwrap();
     // `shape.fill` without ids fills the selection.
-    doc.execute_as("shape.fill", json!({ "color": {"rgb": "#00A000"} }), &Origin::agent("agent")).unwrap();
+    doc.execute_as("shape.fill", json!({ "color": {"rgb": "#00A000"} }), &Origin::person("person")).unwrap();
     doc.restore_editor_state(&saved).unwrap();
     assert_eq!(fill_of(&mut doc, 1, a), json!({"color": {"rgb": "#00A000"}}), "slide 2's shape {a} is filled");
     assert_eq!((fill_of(&mut doc, 0, a), fill_of(&mut doc, 1, b)), before, "slide 1's shape {a} and slide 2's {b} are not");
@@ -179,7 +179,7 @@ fn on_and_a_part_select_exactly_those_shapes_for_a_command_that_reads_the_select
 #[test]
 fn the_same_id_on_two_slides_is_reached_on_the_slide_each_step_names() {
     let (mut doc, a, _) = deck();
-    let agent = Origin::agent("agent");
+    let agent = Origin::person("person");
     let saved = person_on_slide_three(&mut doc);
     // One run, as a host runs it: each step's `at.part` is set before it, the editor put back after.
     for (part, color) in [(json!({ "slide": 1 }), "#FF0000"), (json!({ "slide": 2 }), "#0000FF")] {
@@ -226,7 +226,7 @@ fn a_context_the_deck_cannot_take_is_refused_saying_what_to_give_and_changes_not
 #[test]
 fn the_render_is_a_function_of_the_deck_and_the_view_the_call_gives() {
     let (mut doc, a, _) = deck();
-    let agent = Origin::agent("agent");
+    let agent = Origin::person("person");
     let render = |doc: &mut SlideDocument, params: Value| doc.execute_as("file.render", params, &agent).unwrap();
     doc.execute("text.edit", json!({ "id": a })).unwrap();
     let first = render(&mut doc, json!({ "target": { "slide": 3 }, "scale": 0.5 }));

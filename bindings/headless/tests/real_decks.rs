@@ -393,12 +393,13 @@ enum Theirs {
 
 /// Fifty rounds on a fresh ten-slide deck each: the agent inspects slide 5, the colleague makes
 /// one random change ([`Theirs`], seed printed), and the agent, with the revision of its inspect,
-/// (A) sets the text of its target, slide 5's body, by its tool id and (B) sets it again by slide
-/// number and shape number (`at.part {slide: 5}`, `id` the body's number). Rule for "necessary":
-/// (A) is necessary to refuse when the colleague changed or deleted the target (none of these
-/// changes does); (B) when slide 5 is no longer the slide the agent inspected (a slide inserted or
-/// duplicated before it), since it would then write another slide's shape. "Applied wrongly": (B)
-/// applied when it was necessary to refuse it. Prints the table (their change × write → rounds,
+/// (A) sets the text of its target, slide 5's body, by its tool id, (B) tries again by slide
+/// number and shape number (`at.part {slide: 5}`, `id` the body's number), which is always refused
+/// (a shape is named by its id alone), and (C) adds a slide at slide 5's place. Rule for
+/// "necessary": (A) is necessary to refuse when the colleague changed or deleted the target (none
+/// of these changes does); (C) when slide 5 is no longer the slide the agent inspected (a slide
+/// inserted or duplicated before it). "Applied wrongly": a write applied when it was necessary to
+/// refuse it. Prints the table (their change × write → rounds,
 /// applied, refused necessary, refused false, applied wrongly, reasons).
 #[tokio::test(flavor = "multi_thread")]
 async fn fifty_rounds_of_mixed_editing() {
@@ -414,11 +415,19 @@ async fn fifty_rounds_of_mixed_editing() {
         let kind = kinds[rng.below(kinds.len())];
         let f = Fixture::new(&bytes, Guard::Premise);
         let (part, basis) = f.inspect(TARGET).await;
-        let slide_tool = part["toolId"].as_str().unwrap().to_owned();
+        let slide_tool = part["id"].as_str().unwrap().to_owned();
         let body = part["shapes"].as_array().unwrap().iter().find(|shape| shape["text"] == format!("Body {TARGET}")).unwrap().clone();
         let title = part["shapes"].as_array().unwrap().iter().find(|shape| shape["text"] == format!("Title {TARGET}")).unwrap().clone();
-        let mine = body["toolId"].as_str().unwrap().to_owned();
-        let number = body["id"].clone();
+        let mine = body["id"].as_str().unwrap().to_owned();
+        let number = {
+            let deck = kition_slide_engine::cmd::file::open_slide_file("Deck.pptx", &std::fs::read(f.file()).unwrap()).unwrap();
+            let shape = deck.slides[TARGET as usize - 1]
+                .shapes
+                .iter()
+                .find(|shape| shape.text.as_ref().is_some_and(|text| text.text() == format!("Body {TARGET}")))
+                .unwrap();
+            json!(shape.id.0)
+        };
         let (theirs, slide_moved) = match kind {
             Theirs::EditOther => {
                 let mut n = 1 + rng.below(9);
@@ -426,13 +435,13 @@ async fn fifty_rounds_of_mixed_editing() {
                     n += 1;
                 }
                 let (other, _) = f.inspect(n as u64).await;
-                let id = other["shapes"][0]["toolId"].as_str().unwrap().to_owned();
+                let id = other["shapes"][0]["id"].as_str().unwrap().to_owned();
                 (("text.set", json!({ "id": id, "text": format!("Colleague {round}") })), false)
             }
             Theirs::InsertBefore => (("slide.new", json!({ "layout": "blank", "at": rng.below(TARGET as usize) })), true),
             Theirs::InsertAfter => (("slide.new", json!({ "layout": "blank", "at": TARGET as usize + rng.below(10 - TARGET as usize + 1) })), false),
-            Theirs::DeleteOther => (("drawing.delete", json!({ "ids": [title["toolId"]] })), false),
-            Theirs::MoveOther => (("shape.move", json!({ "ids": [title["toolId"]], "dx": 12, "dy": 7 })), false),
+            Theirs::DeleteOther => (("drawing.delete", json!({ "ids": [title["id"]] })), false),
+            Theirs::MoveOther => (("shape.move", json!({ "ids": [title["id"]], "dx": 12, "dy": 7 })), false),
             Theirs::Duplicate => {
                 let index = rng.below(10);
                 // A copy of a slide before the target's goes in before it.
@@ -447,7 +456,11 @@ async fn fifty_rounds_of_mixed_editing() {
                 json!({ "basis": basis, "steps": [{ "command": "text.set", "at": { "part": { "slide": TARGET } }, "params": { "id": number, "text": "Mine by number" } }] }),
             )
             .await;
-        let mut writes = vec![('A', a, false), ('B', b, slide_moved)];
+        // (B) names the shape by its number on the slide, which an agent may not: refused before
+        // anything runs, whatever the colleague did.
+        let refused = b.expect_err("a shape named by its number");
+        assert_eq!(refused["error"]["code"], "invalid-params", "{refused}");
+        let mut writes = vec![('A', a, false)];
         if matches!(kind, Theirs::InsertBefore | Theirs::InsertAfter) {
             let c =
                 f.call("run", json!({"basis": basis, "steps": [{"command": "slide.new", "params": {"at": TARGET - 1, "layout": "blank"}}]})).await;

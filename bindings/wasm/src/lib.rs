@@ -13,6 +13,8 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod acts;
+mod agent;
+pub use agent::serve_agents_only;
 pub mod check;
 pub mod collab;
 pub use kdm_model;
@@ -807,10 +809,12 @@ impl SlideDocument {
     /// slide and the selection as they were, whatever it selected on the way, so no call depends
     /// on or leaves behind where the editor was; only the commands whose work is moving the editor
     /// ([`acts::moves_the_editor`]: `edit.select`, `slide.go`, `text.edit`, …) keep their effect.
+    /// An agent's call (`agent`) answers the shapes it names by their ids ([`agent::show`]).
     pub(crate) fn run_named(
         &mut self,
         command: &str,
         mut params: Value,
+        agent: bool,
         run: impl FnOnce(&mut Session, &Value) -> kition_slide_engine::Result<Value>,
     ) -> Result<Value, String> {
         let number = match params.as_object_mut().and_then(|object| object.remove(ON_SLIDE)) {
@@ -853,6 +857,8 @@ impl SlideDocument {
             self.session.set_call_context(Some(CallSlide::Number(number)), &[]).map_err(command_failure)?;
         }
         let result = run(&mut self.session, &params).map_err(command_failure);
+        // Before the editor is put back: the numbers an answer holds are of the slide it acted on.
+        let result = if agent { result.map(|answer| agent::show(&self.session, command, answer)) } else { result };
         if let Some(kept) = kept {
             // Fails only when the command closed the slide file, which leaves nothing to put back.
             let _ = self.session.restore_editor_state(&kept);
@@ -1742,7 +1748,7 @@ impl KitDocument for SlideDocument {
 
     fn execute(&mut self, command: &str, params: Value) -> Result<Value, String> {
         self.refuse_unknown(command, &params)?;
-        let result = self.run_named(command, params, |session, params| session.execute(command, params));
+        let result = self.run_named(command, params, false, |session, params| session.execute(command, params));
         self.take_requests();
         result
     }
@@ -2214,6 +2220,9 @@ impl KitDocument for SlideDocument {
                     ..Default::default()
                 }
                 .with_kit_schema();
+                if agent::agents_only() {
+                    agent::without_on_slide(&mut command);
+                }
                 if let Some(schema) = command.schema.as_mut() {
                     described::type_keys(&command.id, schema);
                 }
@@ -2221,6 +2230,9 @@ impl KitDocument for SlideDocument {
                 command.places = acts::places(&command.id);
                 command.position_independent = acts::position_independent(&command.id);
                 acts::mark_objects(&mut command);
+                if agent::agents_only() {
+                    agent::typed_ids(&mut command);
+                }
                 command
             })
             .collect::<Vec<_>>();

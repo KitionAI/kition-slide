@@ -52,7 +52,7 @@ impl Fixture {
 }
 
 fn text_box(seen: &Value) -> String {
-    seen["part"]["shapes"].as_array().unwrap().iter().find(|s| s["text"].as_str().is_some_and(|t| t.starts_with("First"))).unwrap()["toolId"]
+    seen["part"]["shapes"].as_array().unwrap().iter().find(|s| s["text"].as_str().is_some_and(|t| t.starts_with("First"))).unwrap()["id"]
         .as_str()
         .unwrap()
         .to_owned()

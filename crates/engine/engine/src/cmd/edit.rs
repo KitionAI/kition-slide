@@ -31,7 +31,7 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         cmd!(noundo "edit.selectAll", "Select All", ["Edit"], Some("Cmd+A"), "{}", has_slide, select_all),
         cmd!(noundo "edit.deselectAll", "Deselect", [], Some("Escape"), "{}", has_doc, deselect),
-        cmd!(noundo "edit.select", "Select Objects", [], None, "{ids?: [id], id? (one shape instead of ids), add?: bool, toggle?: bool, onSlide?: int (the slide the ids are on, from 1)}", has_slide, select),
+        cmd!(noundo "edit.select", "Select Objects", [], None, "{ids?, id? (one shape instead of ids), add?: bool, toggle?: bool, onSlide?: int (the slide the ids are on, from 1)}", has_slide, select),
     ]
 }
 

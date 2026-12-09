@@ -80,7 +80,9 @@ fn a_run_sets_each_steps_slide_and_selection_and_puts_the_editor_back() {
     let title = shapes(&mut kit, &id, 1)[0]["id"].clone();
     run(&mut kit, &id, "edit.select", json!({ "ids": [title] }), Origin::User);
     let saved = kit.context_get(&id).unwrap();
-    assert_eq!(saved["selection"]["shapes"], json!([title]), "{saved}");
+    // The editor state holds the shape's number on its slide (the editor's, not the agent's).
+    let number = run(&mut kit, &id, "slide.inspect", json!({ "index": 0, "select": false }), Origin::User)["shapes"][0]["id"].clone();
+    assert_eq!(saved["selection"]["shapes"], json!([number]), "{saved}");
     let body = shapes(&mut kit, &id, 2)[1]["id"].clone();
     // Step 1: `format.bold` on slide 2's body through `on` (it reads the selection).
     kit.context_set(&id, &params(json!({ "part": { "slide": 2 }, "on": [body] }))).unwrap();
@@ -98,9 +100,9 @@ fn a_run_sets_each_steps_slide_and_selection_and_puts_the_editor_back() {
     kit.context_restore(&id, &saved).unwrap();
     assert_eq!(kit.context_get(&id).unwrap(), saved, "the editor is where the person left it");
     assert!(shapes(&mut kit, &id, 3).iter().any(|shape| shape["id"] == boxed && shape["text"] == "Added"), "the text box is on slide 3");
-    let bold = run(&mut kit, &id, "shape.inspect", json!({ "id": body, "onSlide": 2 }), Origin::Agent);
+    let bold = run(&mut kit, &id, "shape.inspect", json!({ "id": body }), Origin::Agent);
     assert!(bold.to_string().contains("\"b\":true") || bold.to_string().contains("\"bold\":true"), "slide 2's body is bold: {bold}");
-    assert_eq!(kit.context_get(&id).unwrap(), saved, "reading by onSlide moved nothing");
+    assert_eq!(kit.context_get(&id).unwrap(), saved, "reading by its id moved nothing");
     let _ = std::fs::remove_dir_all(root);
 }
 

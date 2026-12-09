@@ -31,14 +31,17 @@ async fn moved_shapes_keep_handles_but_old_addresses_refuse_relocated() {
         let kits = KitManager::new(Some(workspace.path().to_path_buf()), vec![(definition, Some(PathBuf::from(env!("CARGO_BIN_EXE_kition-slide"))))]);
         let seen = call(&kits, "inspect", json!({"target": {"slide": 1}})).await.unwrap();
         let shape = seen["part"]["shapes"].as_array().unwrap().iter().find(|s| s["text"] == "Held").unwrap();
-        let scoped = format!("shape:{}/{}", seen["part"]["id"], shape["id"]);
+        // The slide's and the shape's numbers, as the saved file has them.
+        let listed = doc.execute("slide.inspect", json!({"index": 0})).unwrap();
+        let number = listed["shapes"].as_array().unwrap().iter().find(|s| s["text"] == "Held").unwrap()["id"].clone();
+        let scoped = format!("shape:{}/{number}", listed["id"]);
         let id = match spelling {
             "scoped" => json!(scoped),
-            "number" => shape["id"].clone(),
-            _ => shape["toolId"].clone(),
+            "number" => number.clone(),
+            _ => shape["id"].clone(),
         };
         let mut other = SlideDocument::open("Identity.pptx", &std::fs::read(&path).unwrap()).unwrap();
-        other.execute("shape.move", json!({"ids": [shape["toolId"]], "toSlide": second})).unwrap();
+        other.execute("shape.move", json!({"ids": [shape["id"]], "toSlide": second})).unwrap();
         std::fs::write(&path, other.save(Some("Identity.pptx")).unwrap()).unwrap();
         let mut params = json!({"id": id, "text": "After move"});
         if spelling == "number" {
@@ -48,20 +51,19 @@ async fn moved_shapes_keep_handles_but_old_addresses_refuse_relocated() {
         kits.shutdown().await;
         if spelling == "identity" {
             assert!(result.is_ok(), "persistent identity follows the shape: {result:?}");
-        } else if spelling == "scoped" {
-            // The pinned SDK guards a place only through a place parameter (`onSlide`): a scoped
-            // address alone that names no shape now is refused by the command, not by the guard.
-            let error = result.expect_err("the old address must not write a relocated shape");
-            assert_eq!(error["error"]["code"], "command-failed", "{spelling}: {error}");
-            assert!(error["error"]["message"].as_str().unwrap().contains("persistent tool id"), "{spelling}: {error}");
         } else {
+            // A positional address (a slide-and-number id, or a number with `onSlide`) is no way
+            // to name a shape: refused before anything runs, so it cannot write a relocated shape.
             let error = result.expect_err("the old address must not write a relocated shape");
-            assert_eq!(error["error"]["code"], "conflict", "{spelling}: {error}");
-            assert!(error["conflicts"].as_array().unwrap().iter().any(|c| c["reason"] == "relocated"), "{spelling}: {error}");
+            // Refused by the parameter's schema or by the kit, which names the id form.
+            assert!(matches!(error["error"]["code"].as_str(), Some("invalid-params" | "command-failed")), "{spelling}: {error}");
+            assert!(spelling == "number" || error["error"]["message"].as_str().unwrap().contains("a shape's id"), "{spelling}: {error}");
         }
     }
 }
 
+/// A positional address (a slide-and-number id, or a number with `onSlide`) is refused before
+/// anything runs, so a renumbering by another program can never make it name another shape.
 #[tokio::test(flavor = "multi_thread")]
 async fn renumbered_positional_addresses_refuse_relocated() {
     for spelling in ["number", "scoped"] {
@@ -71,30 +73,33 @@ async fn renumbered_positional_addresses_refuse_relocated() {
         for text in ["Held", "Other"] {
             doc.execute("textBox.insert", json!({"text": text, "frame": {"x": 10, "y": 10, "width": 100, "height": 50}})).unwrap();
         }
+        let listed = doc.execute("slide.inspect", json!({"index": 0})).unwrap();
+        let number = |text: &str| listed["shapes"].as_array().unwrap().iter().find(|s| s["text"] == text).unwrap()["id"].as_u64().unwrap() as u32;
+        let (a, b) = (number("Held"), number("Other"));
         std::fs::write(&path, doc.save(Some("Identity.pptx")).unwrap()).unwrap();
         let definition = KitDefinition::from_manifest_text(include_str!("../../../kit.json")).unwrap();
         let kits = KitManager::new(Some(workspace.path().to_path_buf()), vec![(definition, Some(PathBuf::from(env!("CARGO_BIN_EXE_kition-slide"))))]);
         let seen = call(&kits, "inspect", json!({"target": {"slide": 1}})).await.unwrap();
-        let shapes = seen["part"]["shapes"].as_array().unwrap();
-        let a = shapes.iter().find(|s| s["text"] == "Held").unwrap();
-        let b = shapes.iter().find(|s| s["text"] == "Other").unwrap();
         let mut file = kition_slide_engine::cmd::file::open_slide_file("Identity.pptx", &std::fs::read(&path).unwrap()).unwrap();
         for shape in &mut std::sync::Arc::make_mut(&mut file.slides[0]).shapes {
-            if shape.id.0 == a["id"].as_u64().unwrap() as u32 {
-                shape.id.0 = b["id"].as_u64().unwrap() as u32;
-            } else if shape.id.0 == b["id"].as_u64().unwrap() as u32 {
-                shape.id.0 = a["id"].as_u64().unwrap() as u32;
+            if shape.id.0 == a {
+                shape.id.0 = b;
+            } else if shape.id.0 == b {
+                shape.id.0 = a;
             }
         }
         std::fs::write(&path, kition_slide_engine::cmd::file::save_bytes(&file, "pptx").unwrap()).unwrap();
+        let before = std::fs::read(&path).unwrap();
         let params = match spelling {
-            "scoped" => json!({"id": format!("shape:{}/{}", seen["part"]["id"], a["id"]), "text": "Wrong target"}),
-            _ => json!({"id": a["id"], "onSlide": 1, "text": "Wrong target"}),
+            "scoped" => json!({"id": format!("shape:{}/{a}", listed["id"]), "text": "Wrong target"}),
+            _ => json!({"id": a, "onSlide": 1, "text": "Wrong target"}),
         };
         let result = call(&kits, "run", json!({"basis": seen["revision"], "steps": [{"command": "text.set", "params": params}]})).await;
         kits.shutdown().await;
-        let error = result.expect_err("renumbering must invalidate the positional address");
-        assert_eq!(error["error"]["code"], "conflict", "{spelling}: {error}");
-        assert!(error["conflicts"].as_array().unwrap().iter().any(|c| c["reason"] == "relocated"), "{spelling}: {error}");
+        let error = result.expect_err("a positional address must not write");
+        // Refused before it runs: by the form check, or by the guard when the address now names
+        // another shape (`relocated`).
+        assert!(matches!(error["error"]["code"].as_str(), Some("invalid-params" | "command-failed" | "conflict")), "{spelling}: {error}");
+        assert_eq!(std::fs::read(&path).unwrap(), before, "{spelling}: nothing written");
     }
 }

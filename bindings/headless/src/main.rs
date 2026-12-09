@@ -14,6 +14,8 @@ const SANDBOXED: &[&str] = kition_slide_kit::SANDBOXED;
 const VOLATILE: &[&str] = kition_slide_kit::EDITOR_STATE;
 
 fn main() -> std::process::ExitCode {
+    // This process serves agents: its catalogue lists what an agent calls, one way each.
+    kition_slide_kit::serve_agents_only();
     let kit = match KitInfo::from_manifest(include_str!("../../../kit.json"), SANDBOXED, VOLATILE) {
         Ok(kit) => kit,
         Err(error) => {

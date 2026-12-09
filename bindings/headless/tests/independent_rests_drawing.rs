@@ -378,7 +378,7 @@ async fn format_fill_allows_the_targets_text_to_change() {
 async fn reconnecting_an_end_allows_the_shape_it_leaves_to_move() {
     let f = Fixture::new();
     let line = f.id(|shape| matches!(shape.kind, ShapeKind::Connector { .. }));
-    let note = f.deck().slides[0].shapes.iter().find(|shape| has_text(shape, "Note")).unwrap().id.0;
+    let note = f.id(|shape| has_text(shape, "Note"));
     let basis = f.basis().await;
     f.rewrite(|deck| named(deck, "B").xfrm.as_mut().unwrap().y += 60.0);
     f.run(&basis, "drawing.reconnect", json!({"id": line, "end": "end", "to": note, "site": 0}), false).await;

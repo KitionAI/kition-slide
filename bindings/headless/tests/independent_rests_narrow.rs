@@ -196,8 +196,7 @@ async fn geometry_and_table_insertions_ignore_stack_moves_but_hold_result_inputs
             let a = f.id(|shape| text(shape, "A"));
             let connector = f.id(|shape| matches!(shape.kind, ShapeKind::Connector { .. }));
             let table = f.id(|shape| matches!(shape.kind, ShapeKind::Table(_)));
-            let a_number = f.deck().slides[0].shapes.iter().find(|shape| text(shape, "A")).unwrap().id.0;
-            let b_number = f.deck().slides[0].shapes.iter().find(|shape| text(shape, "B")).unwrap().id.0;
+            let b = f.id(|shape| text(shape, "B"));
             let basis = f.basis().await;
             f.rewrite(|deck| {
                 let shapes = &mut Arc::make_mut(&mut deck.slides[0]).shapes;
@@ -221,8 +220,8 @@ async fn geometry_and_table_insertions_ignore_stack_moves_but_hold_result_inputs
             let params = match command {
                 "drawing.transform" => json!({"ids":[a],"dx":10}),
                 "drawing.text" => json!({"id":a,"text":"Mine"}),
-                "drawing.reconnect" => json!({"id":connector,"end":"start","to":a_number,"site":0}),
-                "shape.connect" => json!({"id":connector,"from":a_number,"to":b_number}),
+                "drawing.reconnect" => json!({"id":connector,"end":"start","to":a,"site":0}),
+                "shape.connect" => json!({"id":connector,"from":a,"to":b}),
                 _ if command.contains("Row") => json!({"id":table,"row":0}),
                 _ => json!({"id":table,"column": 0}),
             };

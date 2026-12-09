@@ -50,8 +50,14 @@ fn agent() -> Origin {
     Origin::agent("agent")
 }
 
-/// Slide `index` (from 0) as `slide_inspect` lists it.
+/// Slide `index` (from 0) as the editor reads it: each shape's number (`id`) beside its tool id
+/// (`toolId`). An agent reads the tool id alone, as `id` ([`agent_slide`]).
 fn slide(doc: &mut SlideDocument, index: usize) -> Value {
+    doc.execute("slide.inspect", json!({ "index": index, "select": false })).unwrap()
+}
+
+/// Slide `index` (from 0) as `slide_inspect` lists it to an agent.
+fn agent_slide(doc: &mut SlideDocument, index: usize) -> Value {
     doc.execute_as("slide.inspect", json!({ "index": index }), &agent()).unwrap()
 }
 
@@ -100,6 +106,12 @@ fn inspect_and_the_object_model_name_slides_and_shapes_by_one_id() {
         assert_eq!(slides[index], listed["toolId"], "the object model lists slide {} by its tool id", index + 1);
         let inspected: Vec<Value> = listed["shapes"].as_array().unwrap().iter().map(|shape| shape["toolId"].clone()).collect();
         assert_eq!(model, inspected, "slide {}: the object model lists the ids inspect lists", index + 1);
+        // An agent reads one id per object: the tool id, as `id`.
+        let read = agent_slide(&mut doc, index);
+        assert_eq!(read["id"], listed["toolId"], "slide {}: {read}", index + 1);
+        let ids: Vec<Value> = read["shapes"].as_array().unwrap().iter().map(|shape| shape["id"].clone()).collect();
+        assert_eq!(ids, inspected, "slide {}: an agent reads the tool ids as `id`", index + 1);
+        assert!(!read.to_string().contains("toolId"), "slide {}: {read}", index + 1);
     }
     // A query by that id reaches that shape, and only it.
     let mut exchange = Exchange::new();
@@ -130,10 +142,12 @@ fn commands_and_on_take_tool_ids_which_name_their_slide() {
     // Ids of two slides in one call, or an `onSlide` that names another slide, are refused.
     let error = doc.execute_as("shape.fill", json!({ "ids": [a1, b2], "color": {"rgb": "#000000"} }), &agent()).unwrap_err();
     assert!(error.contains("two slides") || error.contains("more than one slide"), "{error}");
+    // `onSlide` is no parameter of an agent's call (a shape's id names its slide), and a
+    // slide-and-number address is no shape id.
     let error = doc.execute_as("shape.fill", json!({ "ids": [a2], "onSlide": 1, "color": {"rgb": "#000000"} }), &agent()).unwrap_err();
-    assert!(error.contains("slide 2") && error.contains("onSlide"), "{error}");
+    assert!(error.contains("`onSlide` is not a parameter"), "{error}");
     let error = doc.execute_as("shape.fill", json!({ "ids": ["shape:999999/2"], "color": {"rgb": "#000000"} }), &agent()).unwrap_err();
-    assert!(error.contains("no slide has id 999999"), "{error}");
+    assert!(error.contains("slide-and-number address"), "{error}");
     // `on` for a command that reads the selection: the id names the slide, and `at.part` must agree.
     let context = |value: Value| -> CallContext { serde_json::from_value(value).unwrap() };
     doc.set_context(&context(json!({ "on": [a2] }))).unwrap();

@@ -156,8 +156,12 @@ impl SlideDocument {
     /// undoes as that replica's own step. Contract 1's [`SlideDocument::execute`](kition_kit::KitDocument::execute)
     /// is this with the local person.
     pub fn execute_as(&mut self, command: &str, params: Value, origin: &Origin) -> Result<Value, String> {
+        let agent = origin.kind == kition_kit::kdm::OriginKind::Agent;
+        if agent {
+            crate::agent::check_call(self, command, &params)?;
+        }
         self.refuse_unknown(command, &params)?;
-        let result = self.run_named(command, params, |session, params| session.execute_as(command, params, origin));
+        let result = self.run_named(command, params, agent, |session, params| session.execute_as(command, params, origin));
         self.take_requests();
         result
     }

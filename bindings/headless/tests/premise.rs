@@ -133,8 +133,13 @@ fn shape(part: &Value, text: &str) -> Value {
     part["shapes"].as_array().unwrap().iter().find(|shape| shape["text"] == text).cloned().unwrap_or_else(|| panic!("no `{text}` in {part}"))
 }
 
+/// The slide's id as a run's `target.slideId` takes it: the number in its id (`slide:<n>`).
+fn slide_number(part: &Value) -> u64 {
+    part["id"].as_str().and_then(|id| id.strip_prefix("slide:")).and_then(|n| n.parse().ok()).unwrap()
+}
+
 fn tool_id(part: &Value, text: &str) -> String {
-    shape(part, text)["toolId"].as_str().unwrap().to_owned()
+    shape(part, text)["id"].as_str().unwrap().to_owned()
 }
 
 fn ids(list: &Value) -> Vec<String> {
@@ -213,7 +218,11 @@ async fn a_receipt_names_the_shapes_and_slides_a_run_changed_by_the_ids_inspect_
     let (fifth, _) = f.inspect(5).await;
     let target = tool_id(&fifth, "Slide 5");
     let neighbour = tool_id(&first, "Slide 1");
-    assert_eq!(shape(&fifth, "Slide 5")["id"], shape(&first, "Slide 1")["id"], "the same number on slides 1 and 5");
+    let number = |slide: usize, text: &str| {
+        let deck = kition_slide_engine::cmd::file::open_slide_file("Deck.pptx", &std::fs::read(f.file()).unwrap()).unwrap();
+        deck.slides[slide - 1].shapes.iter().find(|shape| shape.text.as_ref().is_some_and(|body| body.text() == text)).unwrap().id
+    };
+    assert_eq!(number(5, "Slide 5"), number(1, "Slide 1"), "the same number on slides 1 and 5");
     assert_ne!(target, neighbour);
     // A shape's fill: `changed` names exactly that shape, with before and after.
     let ran = f.ok("run", json!({ "steps": [fill(&target, "#C00000")] })).await;
@@ -241,15 +250,15 @@ async fn a_receipt_names_the_shapes_and_slides_a_run_changed_by_the_ids_inspect_
     let made = tool_id(&fifth, "New");
     assert!(ids(&ran["changes"]["created"]).contains(&made), "{made}: {ran}");
     let created = ran["changes"]["created"].as_array().unwrap().iter().find(|object| object["id"] == made).unwrap();
-    assert_eq!(created["at"]["parent"], fifth["toolId"], "created on slide 5: {ran}");
+    assert_eq!(created["at"]["parent"], fifth["id"], "created on slide 5: {ran}");
     // Deleted: `deleted` names it and where it was.
     let ran = f.ok("run", json!({ "steps": [{ "command": "shape.delete", "params": { "ids": [made] } }] })).await;
     let deleted: Vec<&Value> = ran["changes"]["deleted"].as_array().unwrap().iter().filter(|object| object["type"] == "Shape").collect();
     assert_eq!(deleted.iter().map(|object| object["id"].clone()).collect::<Vec<_>>(), [json!(made)], "{ran}");
-    assert_eq!(deleted[0]["at"]["parent"], fifth["toolId"], "{ran}");
+    assert_eq!(deleted[0]["at"]["parent"], fifth["id"], "{ran}");
     // Slides reordered: `moved` names the slide that moved.
     let ran = f.ok("run", json!({ "steps": [{ "command": "slide.move", "params": { "from": 4, "to": 0 } }] })).await;
-    assert_eq!(ids(&ran["changes"]["moved"]), [fifth["toolId"].as_str().unwrap().to_owned()], "{ran}");
+    assert_eq!(ids(&ran["changes"]["moved"]), [fifth["id"].as_str().unwrap().to_owned()], "{ran}");
     assert_eq!(
         (ran["changes"]["moved"][0]["from"]["index"].clone(), ran["changes"]["moved"][0]["to"]["index"].clone()),
         (json!(4), json!(0)),
@@ -291,18 +300,18 @@ async fn c_a_slide_inserted_or_deleted_before_the_target_by_another_author_refus
     assert_eq!(refused["error"]["code"], "conflict", "{refused}");
     let conflict = &refused["conflicts"][0];
     assert_eq!((conflict["reason"].clone(), conflict["now"].clone()), (json!("relocated"), json!({ "slide": 6 })), "where it is now: {refused}");
-    assert_eq!(conflict["id"], fifth["toolId"], "the slide the number named, by its tool id: {refused}");
+    assert_eq!(conflict["id"], fifth["id"], "the slide the number named, by its tool id: {refused}");
     assert_eq!(std::fs::read(f.file()).unwrap(), moved, "nothing changed in the file");
     // By the shape's own id (it names its slide), the same write is right and applies.
     let ran = f.ok("run", json!({ "basis": basis, "steps": [fill(&target, "#C00000")] })).await;
     assert_eq!(ids(&ran["changes"]["changed"]), std::slice::from_ref(&target), "{ran}");
     // Another author deletes the slide: refused as deleted, by the slide and by the shape.
     let basis = revision(&ran);
-    f.by(OTHER, "run", json!({ "steps": [{ "command": "slide.delete", "params": { "ids": [fifth["toolId"]] } }] })).await;
+    f.by(OTHER, "run", json!({ "steps": [{ "command": "slide.delete", "params": { "ids": [fifth["id"]] } }] })).await;
     let gone = std::fs::read(f.file()).unwrap();
-    let refused = f.refused("run", json!({ "basis": basis, "steps": [{ "command": "shape.fill", "on": [target], "at": { "part": { "slideId": fifth["id"] } }, "params": { "color": {"rgb": "#00C000"} } }] })).await;
+    let refused = f.refused("run", json!({ "basis": basis, "steps": [{ "command": "shape.fill", "on": [target], "at": { "part": { "slideId": slide_number(&fifth) } }, "params": { "color": {"rgb": "#00C000"} } }] })).await;
     assert_conflict(&refused, &target, "deleted");
-    assert_conflict(&refused, fifth["toolId"].as_str().unwrap(), "deleted");
+    assert_conflict(&refused, fifth["id"].as_str().unwrap(), "deleted");
     assert_eq!(std::fs::read(f.file()).unwrap(), gone, "nothing changed in the file");
     f.shutdown().await;
 }
@@ -414,9 +423,9 @@ async fn g_ids_from_an_earlier_inspect_name_the_same_shapes_after_a_new_server_o
     kits.shutdown().await;
     let f = Fixture { kits: Fixture::server(workspace.path()), options: CallOptions::default(), workspace };
     let (again, _) = f.inspect(5).await;
-    assert_eq!(again["toolId"], fifth["toolId"]);
-    assert_eq!(shape(&again, "Saved")["toolId"], target.as_str(), "{again}");
-    assert_eq!(f.inspect(7).await.0["toolId"], made["toolId"], "a slide the agent made keeps its id too");
+    assert_eq!(again["id"], fifth["id"]);
+    assert_eq!(shape(&again, "Saved")["id"], target.as_str(), "{again}");
+    assert_eq!(f.inspect(7).await.0["id"], made["id"], "a slide the agent made keeps its id too");
     // The object model and the commands take the earlier ids.
     let read = f.ok("batch", json!({ "ops": [], "load": [{ "target": target, "fields": ["name"] }] })).await;
     assert_eq!(read["loaded"][0]["id"], target.as_str(), "{read}");

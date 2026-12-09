@@ -63,16 +63,14 @@ pub fn describe(id: &str) -> &'static str {
         "edit.copy" => "Copies the selected shapes or slides to the clipboard and answers their plain text.",
         "edit.paste" => "Pastes the clipboard (or `text` as plain text) onto the current slide, or as slides with `scope: \"slides\"`.",
         "edit.pasteText" => "Pastes `text` (or the clipboard) taking the destination's formatting instead of the source's.",
-        "edit.duplicate" => {
-            "Duplicates shapes in place, slightly offset. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
+        "edit.duplicate" => "Duplicates shapes in place, slightly offset. Applies to the shapes in `ids` or else the selection.",
         "edit.delete" => {
-            "Deletes shapes, or the selected slides with `scope: \"slides\"`. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection; with nothing selected it deletes nothing."
+            "Deletes shapes, or the selected slides with `scope: \"slides\"`. Applies to the shapes in `ids` or else the selection; with nothing selected it deletes nothing."
         }
         "edit.selectAll" => "Selects every shape on the current slide and answers their ids.",
         "edit.deselectAll" => "Clears the selection on the current slide.",
         "edit.select" => {
-            "Selects the shapes in `ids` (on slide `onSlide`, from 1) for selection-based commands; `add`/`toggle` change the selection instead of replacing it. Answers the selection."
+            "Selects the shapes in `ids` for selection-based commands; `add`/`toggle` change the selection instead of replacing it. Answers the selection."
         }
         "slide.new" => {
             "Adds a slide after the current one with a layout (its id, or its type such as title, titleAndContent, sectionHeader) and makes it current."
@@ -147,60 +145,44 @@ pub fn describe(id: &str) -> &'static str {
         "shape.freeform" => "Draws a freeform line or closed filled shape through `points` (slide points), optionally smoothed into curves.",
         "shape.sites" => "Answers the connection sites of shape `id` as [x, y] slide points, numbered as `shape.connect` takes them.",
         "shape.move" => {
-            "Moves shapes by `dx`/`dy` or to `x`/`y` in slide points (a group member too; its group's box follows). Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
+            "Moves shapes by `dx`/`dy` or to `x`/`y` in slide points (a group member too; its group's box follows). Applies to the shapes in `ids` or else the selection."
         }
         "shape.resize" => {
-            "Sets the width and/or height in points, optionally keeping the aspect ratio. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
+            "Sets the width and/or height in points, optionally keeping the aspect ratio. Applies to the shapes in `ids` or else the selection."
         }
-        "shape.delete" => "Deletes the shapes in `ids` (on slide `onSlide`, from 1).",
+        "shape.delete" => "Deletes the shapes in `ids`.",
         "shape.setFrame" => {
-            "Sets position and size exactly: the members of `frame` given ({x, y, width, height, rotation, flipH, flipV} in slide points and degrees, as slide.inspect reads a shape's `frame`, a group member's too). Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
+            "Sets position and size exactly: the members of `frame` given ({x, y, width, height, rotation, flipH, flipV} in slide points and degrees, as slide.inspect reads a shape's `frame`, a group member's too). Applies to the shapes in `ids` or else the selection."
         }
-        "shape.rotate" => {
-            "Rotates to `rotation` degrees clockwise, or by `by` degrees. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
-        "shape.flip" => "Flips horizontally or vertically. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection.",
+        "shape.rotate" => "Rotates to `rotation` degrees clockwise, or by `by` degrees. Applies to the shapes in `ids` or else the selection.",
+        "shape.flip" => "Flips horizontally or vertically. Applies to the shapes in `ids` or else the selection.",
         "shape.adjust" => {
-            "Sets a preset shape's adjustment handle `index` (corner radius, arrow head size) to `value`. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
+            "Sets a preset shape's adjustment handle `index` (corner radius, arrow head size) to `value`. Applies to the shapes in `ids` or else the selection."
         }
-        "shape.change" => {
-            "Changes the preset geometry (keeping text, fill and size). Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
-        "shape.fill" => {
-            "Sets the fill: a color, none, a gradient, a picture or a pattern. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
+        "shape.change" => "Changes the preset geometry (keeping text, fill and size). Applies to the shapes in `ids` or else the selection.",
+        "shape.fill" => "Sets the fill: a color, none, a gradient, a picture or a pattern. Applies to the shapes in `ids` or else the selection.",
         "shape.line" => {
-            "Sets the outline: color or none, width in points, dash, caps, joins and arrowheads. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
+            "Sets the outline: color or none, width in points, dash, caps, joins and arrowheads. Applies to the shapes in `ids` or else the selection."
         }
         "shape.effects" => {
-            "Sets shadow, glow, soft edges, reflection, bevel or 3-D rotation effects. The shadow presets: `outer` is Offset: Bottom Right (black at 40 %, blurred 4 pt, 3 pt down and right; subtle by design), `bottom` is Offset: Bottom, `center` is Offset: Center; give {color, blur, dist, dir} (points, degrees) for a stronger one. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
+            "Sets shadow, glow, soft edges, reflection, bevel or 3-D rotation effects. The shadow presets: `outer` is Offset: Bottom Right (black at 40 %, blurred 4 pt, 3 pt down and right; subtle by design), `bottom` is Offset: Bottom, `center` is Offset: Center; give {color, blur, dist, dir} (points, degrees) for a stronger one. Applies to the shapes in `ids` or else the selection."
         }
-        "shape.quickStyle" => {
-            "Applies a theme quick style (0..41: style row × accent color). Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
+        "shape.quickStyle" => "Applies a theme quick style (0..41: style row × accent color). Applies to the shapes in `ids` or else the selection.",
         "shape.rename" => "Sets the name of shape `id` (else the selected shape), as shown in the selection pane.",
-        "shape.altText" => {
-            "Sets alternative text, or marks the shapes decorative. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
-        "shape.visible" => "Shows or hides shapes on the slide. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection.",
-        "shape.lock" => {
-            "Locks shapes against moving and editing, or unlocks them. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
+        "shape.altText" => "Sets alternative text, or marks the shapes decorative. Applies to the shapes in `ids` or else the selection.",
+        "shape.visible" => "Shows or hides shapes on the slide. Applies to the shapes in `ids` or else the selection.",
+        "shape.lock" => "Locks shapes against moving and editing, or unlocks them. Applies to the shapes in `ids` or else the selection.",
         "shape.setDefault" => "Makes the formatting of shape `id` (else the selected shape) the default for new shapes drawn in this session.",
-        "image.crop" => {
-            "Crops pictures by fractions (0..1) of each edge. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
+        "image.crop" => "Crops pictures by fractions (0..1) of each edge. Applies to the shapes in `ids` or else the selection.",
         "image.adjust" => {
-            "Sets picture brightness, contrast, saturation, grayscale, opacity or recolor. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
+            "Sets picture brightness, contrast, saturation, grayscale, opacity or recolor. Applies to the shapes in `ids` or else the selection."
         }
-        "image.reset" => {
-            "Removes the crop and corrections from pictures. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
+        "image.reset" => "Removes the crop and corrections from pictures. Applies to the shapes in `ids` or else the selection.",
         "image.change" => {
-            "Replaces the picture with another file or base64 data, keeping size and position. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
+            "Replaces the picture with another file or base64 data, keeping size and position. Applies to the shapes in `ids` or else the selection."
         }
         "media.options" => {
-            "Sets audio/video playback options (autoplay, loop, rewind, volume, trim, fade). Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
+            "Sets audio/video playback options (autoplay, loop, rewind, volume, trim, fade). Applies to the shapes in `ids` or else the selection."
         }
         "drawing.describe" => {
             "Answers the drawing objects (shapes, text boxes, connectors, groups, charts) in KitDrawing form: geometry, frame, fill, stroke, text. Defaults to the selection, else every object on the current slide."
@@ -208,7 +190,7 @@ pub fn describe(id: &str) -> &'static str {
         "drawing.insert" => {
             "Inserts a KitDrawing object (shape, text box or chart) from geometry, frame, fill, stroke and text on the current slide and answers its id."
         }
-        "drawing.delete" => "Deletes the objects in `ids` (on slide `onSlide`, from 1): drawing objects, tables, pictures, media and groups.",
+        "drawing.delete" => "Deletes the objects in `ids`: drawing objects, tables, pictures, media and groups.",
         "drawing.transform" => "Sets a drawing object's frame, or moves, rotates or flips it, by KitDrawing ids.",
         "drawing.format" => "Sets fill, stroke or geometry of drawing objects by KitDrawing ids.",
         "drawing.text" => "Sets a drawing object's text (plain or as paragraphs with runs), body properties and warp.",
@@ -228,39 +210,25 @@ pub fn describe(id: &str) -> &'static str {
         "ink.eraser" => "Selects the ink eraser in the editor; answers the tool state.",
         "ink.select" => "Leaves inking in the editor and goes back to selecting; answers the tool state.",
         "ink.state" => "Answers the editor's current ink tool, color and width.",
-        "arrange.bringToFront" => {
-            "Brings shapes to the front of the stacking order. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
-        "arrange.bringForward" => {
-            "Brings shapes one step forward in the stacking order. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
-        "arrange.sendBackward" => {
-            "Sends shapes one step backward in the stacking order. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
-        "arrange.sendToBack" => {
-            "Sends shapes to the back of the stacking order. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
+        "arrange.bringToFront" => "Brings shapes to the front of the stacking order. Applies to the shapes in `ids` or else the selection.",
+        "arrange.bringForward" => "Brings shapes one step forward in the stacking order. Applies to the shapes in `ids` or else the selection.",
+        "arrange.sendBackward" => "Sends shapes one step backward in the stacking order. Applies to the shapes in `ids` or else the selection.",
+        "arrange.sendToBack" => "Sends shapes to the back of the stacking order. Applies to the shapes in `ids` or else the selection.",
         "arrange.reorder" => "Puts shape `id` at position `index` in the slide's stacking order (0 is the back).",
-        "arrange.group" => "Groups the shapes into one group. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection.",
-        "arrange.ungroup" => {
-            "Ungroups the selected groups into their members. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
+        "arrange.group" => "Groups the shapes into one group. Applies to the shapes in `ids` or else the selection.",
+        "arrange.ungroup" => "Ungroups the selected groups into their members. Applies to the shapes in `ids` or else the selection.",
         "arrange.regroup" => "Groups again the shapes that were last ungrouped.",
         "arrange.align" => {
             "Aligns shapes' edges or centers: `{\"ids\": [\"shape:…\"], \"horizontal\": \"left\" | \"center\" | \"right\", \"vertical\": \"top\" | \"center\" | \"bottom\", \"to\": \"slide\" | \"selection\"}`, with `horizontal`, `vertical` or both; `to` is what they line up with, the slide or the bounds of the shapes together (default: the slide for one shape, the selection for several). Without `ids` it aligns the selection."
         }
         "arrange.distribute" => {
-            "Spaces shapes evenly across or down the slide or the selection. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
+            "Spaces shapes evenly across or down the slide or the selection. Applies to the shapes in `ids` or else the selection."
         }
-        "arrange.rotateLeft" => {
-            "Rotates shapes 90° counter-clockwise. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
-        "arrange.rotateRight" => "Rotates shapes 90° clockwise. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection.",
-        "arrange.flipHorizontal" => "Flips shapes horizontally. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection.",
-        "arrange.flipVertical" => "Flips shapes vertically. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection.",
-        "arrange.nudge" => {
-            "Moves shapes by `dx`/`dy` points, as the arrow keys do. Applies to the shapes in `ids` (on slide `onSlide`, from 1) or else the selection."
-        }
+        "arrange.rotateLeft" => "Rotates shapes 90° counter-clockwise. Applies to the shapes in `ids` or else the selection.",
+        "arrange.rotateRight" => "Rotates shapes 90° clockwise. Applies to the shapes in `ids` or else the selection.",
+        "arrange.flipHorizontal" => "Flips shapes horizontally. Applies to the shapes in `ids` or else the selection.",
+        "arrange.flipVertical" => "Flips shapes vertically. Applies to the shapes in `ids` or else the selection.",
+        "arrange.nudge" => "Moves shapes by `dx`/`dy` points, as the arrow keys do. Applies to the shapes in `ids` or else the selection.",
         "shape.merge" => "Merges shapes (union, combine, fragment, intersect, subtract) into new shapes; the first shape gives the formatting.",
         "text.edit" => {
             "Starts editing the text of shape `id` (or a table cell, or the notes) with the insertion point at a paragraph and character, for the `text.*` typing commands."
@@ -281,9 +249,7 @@ pub fn describe(id: &str) -> &'static str {
             "Replaces all the text of shape `id` (or a table cell) with `text`, keeping the first run's formatting. The way to write a shape's text without `text.edit`."
         }
         "text.get" => "Answers the text of shape `id` (else the selected shape) as plain text and as paragraphs with runs.",
-        "format.bold" => {
-            "Turns bold on or off (toggles without `on`) for the selected text or the whole text of shapes in `ids` (on slide `onSlide`, from 1)."
-        }
+        "format.bold" => "Turns bold on or off (toggles without `on`) for the selected text or the whole text of shapes in `ids`.",
         "format.italic" => "Turns italic on or off for the selected text or the whole text of shapes in `ids`.",
         "format.underline" => "Turns underline on or off, in a style, for the selected text or the whole text of shapes in `ids`.",
         "format.strikethrough" => "Turns single or double strikethrough on or off for the selected text or shapes in `ids`.",
@@ -447,9 +413,9 @@ pub fn describe(id: &str) -> &'static str {
             "Answers the presentation: slides with ids, titles, layouts and shape counts, the current slide and selection, slide size, document properties, theme and fonts. Start here."
         }
         "slide.inspect" => {
-            "Answers one slide (`index` from 0, else the current one): its shapes with ids, kinds, boxes, text and fills (a group's children with their boxes on the slide), plus animations, transition, notes and comments. An agent's read leaves the current slide and the selection as they were: name the slide in later calls (`onSlide`, or the run's `target` or a step's `at.part`)."
+            "Answers one slide (`index` from 0, else the current one): its shapes with ids, kinds, boxes, text and fills (a group's children with their boxes on the slide), plus animations, transition, notes and comments. An agent's read leaves the current slide and the selection as they were: name the slide in later calls (the run's `target` or a step's `at.part`)."
         }
-        "shape.inspect" => "Answers the full properties of shape `id` (on slide `onSlide`, from 1) with its effective formatting.",
+        "shape.inspect" => "Answers the full properties of shape `id` with its effective formatting.",
         "command.list" => "Lists the kit's commands with labels, parameters and whether they are enabled, filtered by a substring.",
         "media.play" => "Plays the audio or video `id` (else the one on the slide) in the editor, from `start` milliseconds.",
         "media.pause" => "Pauses the audio or video `id` (else the one on the slide) in the editor.",

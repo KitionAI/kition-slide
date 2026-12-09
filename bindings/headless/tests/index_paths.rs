@@ -127,8 +127,8 @@ async fn model_indexes_hold_the_gap_and_allow_later_insertions() {
                 let f = Fixture::new(&bytes);
                 let seen = f.call("inspect", json!({"target": {"slide": 1}})).await.unwrap();
                 let shapes = seen["part"]["shapes"].as_array().unwrap();
-                let shape = shapes[0]["toolId"].as_str().unwrap();
-                let table = shapes.iter().find(|s| s["kind"] == "table").unwrap()["toolId"].as_str().unwrap();
+                let shape = shapes[0]["id"].as_str().unwrap();
+                let table = shapes.iter().find(|s| s["kind"] == "table").unwrap()["id"].as_str().unwrap();
                 let (target, field, ty, fields) = match family {
                     "paragraph" => (format!("{shape}.text"), "paragraphs", "Paragraph", json!({"props": {"level": 0}})),
                     "run" => (shape.to_owned(), "text.paragraphs.0.text", "", json!({})),
@@ -183,11 +183,11 @@ async fn addressable_model_indexes_hold_the_gap_and_allow_later_insertions() {
                 let other = if slide {
                     if remove { ("slide.delete", json!({"index": at})) } else { ("slide.new", json!({"at": at, "layout": "blank"})) }
                 } else if remove {
-                    ("drawing.delete", json!({"ids": [shapes[at]["toolId"]]}))
+                    ("drawing.delete", json!({"ids": [shapes[at]["id"]]}))
                 } else {
-                    ("arrange.reorder", json!({"id": shapes[4]["toolId"], "index": at}))
+                    ("arrange.reorder", json!({"id": shapes[4]["id"], "index": at}))
                 };
-                let parent = if slide { json!("slide-file") } else { part["toolId"].clone() };
+                let parent = if slide { json!("slide-file") } else { part["id"].clone() };
                 let field = if slide { "slides" } else { "shapes" };
                 let ty = if slide { "Slide" } else { "Shape" };
                 let fields = if slide { json!({}) } else { json!({"kind": "shape", "name": "New"}) };
@@ -324,8 +324,8 @@ async fn command_indexes_hold_the_gap_and_allow_later_insertions() {
                 let seen = f.call("inspect", json!({"target": {"slide": 1}})).await.unwrap();
                 let part = &seen["part"];
                 let shapes = part["shapes"].as_array().unwrap();
-                let shape = shapes[0]["toolId"].clone();
-                let table = shapes.iter().find(|s| s["kind"] == "table").unwrap()["toolId"].clone();
+                let shape = shapes[0]["id"].clone();
+                let table = shapes.iter().find(|s| s["kind"] == "table").unwrap()["id"].clone();
                 let index = if before { 1 } else { 4 };
                 let (write, theirs) = match family {
                     "slide.new" => (
@@ -343,9 +343,9 @@ async fn command_indexes_hold_the_gap_and_allow_later_insertions() {
                     "arrange.reorder" => (
                         json!({"command": family, "params": {"id": shape, "index": 2}}),
                         if remove {
-                            ("drawing.delete", json!({"ids": [shapes[index]["toolId"]]}))
+                            ("drawing.delete", json!({"ids": [shapes[index]["id"]]}))
                         } else {
-                            ("arrange.reorder", json!({"id": shapes[4]["toolId"], "index": index}))
+                            ("arrange.reorder", json!({"id": shapes[4]["id"], "index": index}))
                         },
                     ),
                     "animation.move" => (
