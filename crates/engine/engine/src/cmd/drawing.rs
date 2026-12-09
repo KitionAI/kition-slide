@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: string | {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads), warp?, effects?: {shadow?, glow?} (as drawing.describe reads them), chart?: {kind?, title?, categories?, series?: [{name, values, color?}], legend?, dataLabels?, gridlines?, xTitle?, yTitle?}}",
+            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: string | {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads), warp?, effects?: {shadow?, glow?} (as drawing.describe reads them), chart?: {kind?, title? (left out: none), categories?, series?: [{name, values, color?}], legend? (left out: none), dataLabels?, gridlines?, xTitle?, yTitle?}}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(insert(s, p), p);
@@ -304,6 +304,16 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad("drawing.insert", "not an insert"));
     };
     let mut o = *o;
+    // A chart described without `title` or `legend` has none (drawing.describe leaves them out
+    // then), so one inserted from those members has none either, not a sample title and legend.
+    if let (Some(spec), Some(given)) = (o.chart.as_mut(), p.get("chart")) {
+        if given.get("title").is_none() {
+            spec.title = None;
+        }
+        if given.get("legend").is_none() {
+            spec.legend = None;
+        }
+    }
     if p.get("frame").is_none() {
         let size = s.doc()?.doc.slide_size;
         o.frame = match o.kind {
@@ -328,9 +338,9 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
         return Ok(json!({ "id": id.0.to_string() }));
     }
     let mut shape = Shape { xfrm: Some(o.frame), text_box: o.kind == dm::ObjectKind::TextBox, ..Default::default() };
-    if shape.text_box {
-        shape.fill = Some(Fill::None);
-    } else {
+    // A text box has no fill of its own unless `fill` gives one (none included), so it reads back
+    // as it was described: without `fill`.
+    if !shape.text_box {
         // A shape looks as `shape.insert` makes it: the theme's accent style, text centred.
         let line_like = matches!(&o.geometry, dm::Geometry::Preset { preset, .. } if kition_slide_geom::preset::is_line_like(preset));
         shape.style = Some(if line_like {
