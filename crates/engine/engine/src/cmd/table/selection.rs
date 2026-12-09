@@ -30,25 +30,47 @@ pub fn selected_range(st: &crate::DocState, id: ShapeId) -> Option<((usize, usiz
     st.selection.text.as_ref().filter(|t| t.shape == id).and_then(|t| t.cell).map(|c| (c, c))
 }
 
-pub(super) fn target_cells(s: &Session, p: &Value, id: ShapeId, table: &Table) -> Result<Vec<(usize, usize)>> {
+/// Why cell (`r`, `c`) is refused: the table's size and the cell, counted from 0.
+pub(crate) fn outside(cmd: &str, table: &Table, r: usize, c: usize) -> crate::EngineError {
+    bad(
+        cmd,
+        format!(
+            "cell [{r}, {c}] is outside the table, which has {} rows and {} columns (rows and columns count from 0: the last cell is [{}, {}])",
+            table.n_rows(),
+            table.n_cols(),
+            table.n_rows().saturating_sub(1),
+            table.n_cols().saturating_sub(1)
+        ),
+    )
+}
+
+pub(super) fn target_cells(s: &Session, p: &Value, id: ShapeId, table: &Table, cmd: &str) -> Result<Vec<(usize, usize)>> {
     let st = s.doc()?;
     let mut cells = std::collections::BTreeSet::new();
     let mut add = |r, c| -> Result<()> {
-        let owner = table.cell_owner(r, c).ok_or_else(|| bad("table", "cell is outside the table"))?;
+        let owner = table.cell_owner(r, c).ok_or_else(|| outside(cmd, table, r, c))?;
         cells.insert(owner);
         Ok(())
     };
     if let Some(value) = p.get("cells") {
-        let list = value.as_array().ok_or_else(|| bad("table", "cells must be an array"))?;
+        let list = value.as_array().ok_or_else(|| bad(cmd, "`cells` is a list of [row, column] pairs, counted from 0"))?;
         for cell in list {
-            let r = cell.get(0).and_then(Value::as_u64).and_then(|v| usize::try_from(v).ok()).ok_or_else(|| bad("table", "invalid row"))?;
-            let c = cell.get(1).and_then(Value::as_u64).and_then(|v| usize::try_from(v).ok()).ok_or_else(|| bad("table", "invalid column"))?;
+            let r = cell
+                .get(0)
+                .and_then(Value::as_u64)
+                .and_then(|v| usize::try_from(v).ok())
+                .ok_or_else(|| bad(cmd, format!("{cell} is no [row, column] pair: invalid row")))?;
+            let c = cell
+                .get(1)
+                .and_then(Value::as_u64)
+                .and_then(|v| usize::try_from(v).ok())
+                .ok_or_else(|| bad(cmd, format!("{cell} is no [row, column] pair: invalid column")))?;
             add(r, c)?;
         }
     } else {
         let (a, b) = selected_range(st, id).unwrap_or(((0, 0), (table.n_rows().saturating_sub(1), table.n_cols().saturating_sub(1))));
         if table.cell(a.0, a.1).is_none() || table.cell(b.0, b.1).is_none() {
-            return Err(bad("table", "cell selection is outside the table"));
+            return Err(outside(cmd, table, a.0.max(b.0), a.1.max(b.1)));
         }
         for r in a.0..=b.0 {
             for c in a.1..=b.1 {
@@ -117,7 +139,7 @@ pub(super) fn cell_format(s: &mut Session, p: &Value) -> Result<Value> {
     let ShapeKind::Table(table) = &sh.kind else {
         return Err(bad("table.cellFormat", format!("shape {} is not a table: give a table's `id`", id.0)));
     };
-    let cells = target_cells(s, p, id, table)?;
+    let cells = target_cells(s, p, id, table, "table.cellFormat")?;
     let anchor = match str_param(p, "verticalAlign") {
         Some("top") => Some(VerticalAlign::Top),
         Some("center") => Some(VerticalAlign::Center),
@@ -149,7 +171,7 @@ pub(super) fn cell_format(s: &mut Session, p: &Value) -> Result<Value> {
         Some(name) => Some(border_change(p, name, "table.cellFormat")?),
         None => None,
     };
-    let range = target_range(s, p, id, table)?;
+    let range = target_range(s, p, id, table, "table.cellFormat")?;
     with_table(s, p, "table.cellFormat", move |table| {
         for &(r, c) in &cells {
             if let Some(cell) = table.cell_mut(r, c) {
@@ -194,7 +216,7 @@ pub(super) fn border(s: &mut Session, p: &Value) -> Result<Value> {
     let ShapeKind::Table(table) = &sh.kind else { return Err(bad("table.border", format!("shape {} is not a table: give a table's `id`", id.0))) };
     let edges = str_param(p, "edges").ok_or_else(|| bad("table.border", "missing `edges`"))?;
     let (edges, line) = border_change(p, edges, "table.border")?;
-    let range = target_range(s, p, id, table)?;
+    let range = target_range(s, p, id, table, "table.border")?;
     with_table(s, p, "table.border", move |table| {
         if table.set_borders(range.0, range.1, edges, &line) { Ok(()) } else { Err(bad("table.border", "cell selection is outside the table")) }
     })
@@ -207,7 +229,7 @@ pub(super) fn clear_cells(s: &mut Session, p: &Value) -> Result<Value> {
     let ShapeKind::Table(table) = &sh.kind else {
         return Err(bad("table.clearCells", format!("shape {} is not a table: give a table's `id`", id.0)));
     };
-    let cells = target_cells(s, p, id, table)?;
+    let cells = target_cells(s, p, id, table, "table.clearCells")?;
     with_table(s, p, "table.clearCells", move |table| {
         for &(r, c) in &cells {
             if let Some(cell) = table.cell_mut(r, c) {
@@ -221,14 +243,16 @@ pub(super) fn clear_cells(s: &mut Session, p: &Value) -> Result<Value> {
 
 /// The cell range to act on: `from`/`to` params, the selected range, the edited cell, or the
 /// whole table.
-fn target_range(s: &Session, p: &Value, id: ShapeId, table: &Table) -> Result<((usize, usize), (usize, usize))> {
+fn target_range(s: &Session, p: &Value, id: ShapeId, table: &Table, cmd: &str) -> Result<((usize, usize), (usize, usize))> {
     let whole = ((0, 0), (table.n_rows().saturating_sub(1), table.n_cols().saturating_sub(1)));
     let range = match (super::cell_param(p, "from"), super::cell_param(p, "to")) {
         (Some(a), b) => (a, b.unwrap_or(a)),
         (None, _) => selected_range(s.doc()?, id).unwrap_or(whole),
     };
-    if table.cell(range.0.0, range.0.1).is_none() || table.cell(range.1.0, range.1.1).is_none() {
-        return Err(bad("table", "cell selection is outside the table"));
+    for (r, c) in [range.0, range.1] {
+        if table.cell(r, c).is_none() {
+            return Err(outside(cmd, table, r, c));
+        }
     }
     Ok(range)
 }

@@ -113,7 +113,9 @@ pub fn describe(id: &str) -> &'static str {
             "Inserts a text box at `frame` {x, y, width, height} in points on the current slide with optional `text`, selects it and answers its id."
         }
         "image.insert" => "Inserts a picture from a workspace file or base64 `data` on the current slide, at `frame` or fitted to the slide.",
-        "table.insert" => "Inserts a table of `rows` × `columns` on the current slide, at `frame` or centered.",
+        "table.insert" => {
+            "Inserts a table of `rows` × `columns` (left out: the size of `data`) on the current slide, at `frame` or centered, its cells filled from `data` row by row."
+        }
         "chart.insert" => {
             "Inserts a chart (column, bar, line, pie, waterfall, funnel, treemap, combo, …) with categories and series (each with an optional color, combo `kind` and waterfall totals) on the current slide; format.fontSize, format.color, format.bold and format.fontName on it format its text."
         }
@@ -620,7 +622,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("video.insert", "data") => r#"{"type":"string","description":"the video as base64, instead of path"}"#,
         ("font.embed", "data") => r#"{"type":"string","description":"the font file as base64, instead of path"}"#,
         ("image.change", "data") => r#"{"type":"string","description":"the picture as base64, instead of path"}"#,
-        ("table.insert", "columns") => r#"{"type":"integer","description":"number of columns"}"#,
+        ("table.insert", "columns") => {
+            r#"{"type":"integer","description":"number of columns, 1 to 75; left out, the longest row of `data`, else 2"}"#
+        }
         ("chart.insert", "kind") => {
             r#"{"type":"string","description":"a chart type; an unknown one is refused","enum":["column","stackedColumn","percentColumn","bar","stackedBar","percentBar","line","lineMarkers","stackedLine","area","stackedArea","pie","doughnut","scatter","bubble","radar","filledRadar","waterfall","funnel","histogram","pareto","treemap","sunburst","boxWhisker","stock","surface","combo"]}"#
         }

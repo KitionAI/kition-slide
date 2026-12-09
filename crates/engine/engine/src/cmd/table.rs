@@ -159,12 +159,20 @@ fn with_table(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut Table) -> R
 fn rows_cols(s: &mut Session, p: &Value, op: &str) -> Result<Value> {
     let (r, c) = at(s, p);
     let op = op.to_string();
-    with_table(s, p, "table", move |t| {
+    let cmd = match op.as_str() {
+        "rowAbove" => "table.insertRowAbove",
+        "rowBelow" => "table.insertRowBelow",
+        "colLeft" => "table.insertColumnLeft",
+        "colRight" => "table.insertColumnRight",
+        "delRow" => "table.deleteRow",
+        _ => "table.deleteColumn",
+    };
+    with_table(s, p, cmd, move |t| {
         if r >= t.n_rows() || c >= t.n_cols() {
-            return Err(bad("table", "cell is outside the table"));
+            return Err(selection::outside(cmd, t, r, c));
         }
         if ((op == "rowAbove" || op == "rowBelow") && t.n_rows() >= 1000) || ((op == "colLeft" || op == "colRight") && t.n_cols() >= 1000) {
-            return Err(bad("table", "table dimension limit reached"));
+            return Err(bad(cmd, "table dimension limit reached (1000 rows or columns)"));
         }
         match op.as_str() {
             "rowAbove" => t.insert_row(r),
@@ -256,7 +264,7 @@ fn cell_fill(s: &mut Session, p: &Value) -> Result<Value> {
     let id = selection::table_id(s, p)?;
     let sh = shape_of(s, id)?;
     let ShapeKind::Table(table) = &sh.kind else { return Err(bad("table.cellFill", format!("shape {} is not a table: give a table's `id`", id.0))) };
-    let cells = selection::target_cells(s, p, id, table)?;
+    let cells = selection::target_cells(s, p, id, table, "table.cellFill")?;
     with_table(s, p, "table.cellFill", move |t| {
         for &(r, c) in &cells {
             if let Some(cell) = t.cell_mut(r, c) {
@@ -309,7 +317,8 @@ fn select_cells(s: &mut Session, p: &Value) -> Result<Value> {
     let from = cell_param(p, "from").unwrap_or((0, 0));
     let to = cell_param(p, "to").unwrap_or(from);
     if table.cell(from.0, from.1).is_none() || table.cell(to.0, to.1).is_none() {
-        return Err(bad("table.selectCells", "cell is outside the table"));
+        let bad_cell = if table.cell(from.0, from.1).is_none() { from } else { to };
+        return Err(selection::outside("table.selectCells", table, bad_cell.0, bad_cell.1));
     }
     s.select(|_, sel| {
         sel.cells = Some((id, from, to));

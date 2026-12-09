@@ -46,7 +46,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Table…",
             ["Insert", "Tables"],
             None,
-            "{rows, columns, frame?: {x: pt, y: pt, width: pt, height: pt}, data?: [[text]] (cell text, row by row)} → {id}",
+            "{rows?, columns? (1 to 75 each; left out: the size of `data`, else 2), frame?: {x: pt, y: pt, width: pt, height: pt}, data?: [[text]] (cell text, row by row; a size given must hold it)} → {id}",
             has_slide,
             table
         ),
@@ -472,8 +472,29 @@ fn picture(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn table(s: &mut Session, p: &Value) -> Result<Value> {
-    let rows = usize_param(p, "rows").unwrap_or(2).clamp(1, 75);
-    let cols = usize_param(p, "columns").unwrap_or(2).clamp(1, 75);
+    const CMD: &str = "table.insert";
+    // `data` sizes the table where `rows` or `columns` is left out; a size given that holds less
+    // than `data` is refused rather than cutting it.
+    let data = match p.get("data") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(rows)) => Some(rows),
+        Some(_) => return Err(bad(CMD, "`data` is a list of rows, each a list of cell texts")),
+    };
+    let data_rows = data.map_or(0, Vec::len);
+    let data_cols = data.map_or(0, |rows| rows.iter().filter_map(Value::as_array).map(Vec::len).max().unwrap_or(0));
+    let rows = usize_param(p, "rows").unwrap_or(if data_rows > 0 { data_rows } else { 2 });
+    let cols = usize_param(p, "columns").unwrap_or(if data_cols > 0 { data_cols } else { 2 });
+    if data_rows > rows || data_cols > cols {
+        return Err(bad(
+            CMD,
+            format!(
+                "`data` is {data_rows} rows × {data_cols} columns but the table is {rows} rows × {cols} columns: leave out `rows` and `columns` to size the table from `data`, or give a size that holds it"
+            ),
+        ));
+    }
+    if !(1..=75).contains(&rows) || !(1..=75).contains(&cols) {
+        return Err(bad(CMD, format!("a table is 1 to 75 rows and 1 to 75 columns, not {rows} × {cols}")));
+    }
     let size = s.doc()?.doc.slide_size;
     let w = size.width * 0.8;
     let rh = 40.0;
