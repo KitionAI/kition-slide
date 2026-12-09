@@ -91,6 +91,78 @@ fn fill_color(ctx: &Ctx, shape: &Shape) -> Option<[u8; 3]> {
     }
 }
 
+/// The average colour of a picture's opaque pixels, worked out once per picture (by its bytes'
+/// allocation, which a deck's copies share).
+fn picture_color(pres: &SlideFile, media: kition_slide_model::MediaId) -> Option<[u8; 3]> {
+    use std::sync::{Arc, Mutex, Weak};
+    static SEEN: Mutex<Vec<(Weak<Vec<u8>>, Option<[u8; 3]>)>> = Mutex::new(Vec::new());
+    let data = &pres.media(media)?.data;
+    {
+        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        seen.retain(|(weak, _)| weak.strong_count() > 0);
+        if let Some((_, color)) = seen.iter().find(|(weak, _)| weak.upgrade().is_some_and(|d| Arc::ptr_eq(&d, data))) {
+            return *color;
+        }
+    }
+    let color = kition_slide_render::decode_image(data).and_then(|image| {
+        let (mut sum, mut n) = ([0u64; 3], 0u64);
+        let step = ((image.width() * image.height()) as usize / 40_000).max(1);
+        for pixel in image.pixels().step_by(step).filter(|p| p.0[3] >= 128) {
+            for (total, channel) in sum.iter_mut().zip(pixel.0) {
+                *total += u64::from(channel);
+            }
+            n += 1;
+        }
+        (n > 0).then(|| sum.map(|total| u8::try_from(total / n).unwrap_or(u8::MAX)))
+    });
+    SEEN.lock().unwrap_or_else(|e| e.into_inner()).push((Arc::downgrade(data), color));
+    color
+}
+
+/// The colour the slide shows behind its own shapes: its background (a picture's average colour,
+/// a gradient's stops averaged), then whatever its layout and master draw over the whole slide (a
+/// full-slide picture or panel), as the slide is drawn.
+fn backdrop(ctx: &Ctx, slide: &kition_slide_model::Slide, w: f64, h: f64) -> Option<[u8; 3]> {
+    let rgb = |c: kition_slide_color::Rgba| [c.r, c.g, c.b];
+    let mut color = match resolve::background(ctx, Some(slide)) {
+        (Fill::Solid(c), ph) => Some(rgb(ctx.color(&c, ph))),
+        (Fill::Gradient(g), ph) => {
+            let stops: Vec<[u8; 3]> = g.stops.iter().map(|stop| rgb(ctx.color(&stop.color, ph))).collect();
+            let n = stops.len().max(1) as u32;
+            (!stops.is_empty()).then(|| [0, 1, 2].map(|i| u8::try_from(stops.iter().map(|c| u32::from(c[i])).sum::<u32>() / n).unwrap_or(u8::MAX)))
+        }
+        (Fill::Picture(picture), _) => picture_color(ctx.pres, kition_slide_model::style::picture_media(&picture)),
+        _ => None,
+    };
+    for shape in behind_slide(ctx, slide) {
+        let Some(x) = shape.xfrm else { continue };
+        if !full_slide(&x, w, h) {
+            continue;
+        }
+        if let Some(shown) = shown_color(ctx, shape) {
+            color = Some(shown);
+        }
+    }
+    color
+}
+
+/// The master's and layout's own shapes the slide shows under its shapes (not placeholders),
+/// bottom to top.
+fn behind_slide<'a>(ctx: &Ctx<'a>, slide: &kition_slide_model::Slide) -> impl Iterator<Item = &'a Shape> {
+    let shown = slide.show_master_shapes;
+    let master = (shown && ctx.layout.is_none_or(|l| l.show_master_shapes)).then_some(ctx.master.shapes.as_slice()).unwrap_or(&[]);
+    let layout = if shown { ctx.layout.map_or(&[][..], |l| l.shapes.as_slice()) } else { &[] };
+    master.iter().chain(layout).filter(|s| !s.hidden && s.ph.is_none())
+}
+
+/// The colour a shape shows: a picture's average colour, else its fill's ([`fill_color`]).
+fn shown_color(ctx: &Ctx, shape: &Shape) -> Option<[u8; 3]> {
+    match &shape.kind {
+        ShapeKind::Picture { fill } => picture_color(ctx.pres, kition_slide_model::style::picture_media(fill)),
+        _ => fill_color(ctx, shape),
+    }
+}
+
 /// What a designer would point out on slide `index`, most telling first.
 pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
     let Some(slide) = pres.slides.get(index) else { return vec![] };
@@ -99,11 +171,20 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
     let mut texts: Vec<Text> = vec![];
     let (mut top, mut bottom, mut left, mut right) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
     let mut accents = 0usize;
-    // Solid shapes drawn so far (bottom to top): what text drawn later sits on.
+    // Solid shapes and pictures drawn so far (bottom to top): what text drawn later sits on,
+    // starting with what the master and layout draw under the slide's own shapes.
     let mut panels: Vec<(kition_slide_geom::Xfrm, [u8; 3])> = vec![];
+    for shape in behind_slide(&ctx, slide) {
+        if let (Some(x), Some(c)) = (shape.xfrm, shown_color(&ctx, shape)) {
+            panels.push((x, c));
+        }
+    }
     for shape in slide.shapes.iter().filter(|s| !s.hidden) {
         let x = shape.xfrm.unwrap_or_else(|| resolve::xfrm(&ctx, shape));
         let solid = fill_color(&ctx, shape);
+        if let (ShapeKind::Picture { .. }, Some(c)) = (&shape.kind, shown_color(&ctx, shape)) {
+            panels.push((x, c));
+        }
         if x.width <= 0.0 || x.height <= 0.0 || full_slide(&x, w, h) {
             if let Some(c) = solid {
                 panels.push((x, c));
@@ -179,10 +260,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
     {
         out.push(advice(
             "design.thin-type",
-            format!(
-                "The title \"{}\" is set in a regular weight ({:.0}); titles look finished in SemiBold or Bold (judges called thin decks plain).",
-                t.name, t.weight
-            ),
+            format!("The title \"{}\" is set in a regular weight ({:.0}); titles look finished in SemiBold or Bold.", t.name, t.weight),
             &[t.id],
             &["format.bold {ids}"],
         ));
@@ -229,10 +307,9 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
             &["drawing.transform {ids, frame}", "format.fontSize {ids, fontSize}", "drawing.insert {kind: shape|chart, frame}"],
         ));
     }
-    let (background, solid) = match resolve::background(&ctx, Some(slide)) {
-        (Fill::Solid(color), ph) => (Some(ctx.color(&color, ph)), true),
-        _ => (None, false),
-    };
+    // A picture or panel the master or layout draws over the whole slide is not a plain background.
+    let covered = behind_slide(&ctx, slide).any(|shape| shape.xfrm.is_some_and(|x| full_slide(&x, w, h)) && shown_color(&ctx, shape).is_some());
+    let solid = matches!(resolve::background(&ctx, Some(slide)).0, Fill::Solid(_)) && !covered;
     if solid && accents == 0 {
         out.push(advice(
             "design.plain-slide",
@@ -241,7 +318,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
             &["drawing.insert {kind: shape, geometry, frame, fill}", "slide.background {gradient}"],
         ));
     }
-    let background = background.map(|b| [b.r, b.g, b.b]);
+    let background = backdrop(&ctx, slide, w, h);
     {
         // Each text against what is right behind it: a panel under it, else the slide background
         // (light text on dark cards used to be measured against the light slide).
