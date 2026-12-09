@@ -149,16 +149,23 @@ fn act(root: &Path) -> Vec<String> {
     let _ = agent.run(&id, "theme.fonts", json!({ "major": HOME_FONT, "minor": HOME_FONT }));
 
     // A picture in the workspace, named by its path, is read through the host, placed and shown;
-    // so is one given as bytes.
-    let placed = agent.run(&id, "image.insert", json!({ "path": "inside.png" }));
+    // so is one the deck holds, named by its media as drawing.describe reads it (an agent's
+    // pictures are drawing.insert's: image.insert, which also took bytes, is the editor's).
+    let frame = json!({ "x": 500, "y": 200, "width": 200, "height": 200 });
+    let placed = agent.run(&id, "drawing.insert", json!({ "kind": "picture", "frame": frame, "picture": { "path": "inside.png" } }));
     if placed.is_err() || !shows(&agent.picture(&id), INSIDE_RGB) {
         wrong.push(format!("the picture in the workspace is not placed and shown: {placed:?}"));
     }
-    let _ = agent.run(&id, "edit.undo", json!({}));
-    let inside = base64::encode(&std::fs::read(workspace.join("inside.png")).unwrap());
-    let placed = agent.run(&id, "image.insert", json!({ "name": "inside.png", "data": inside }));
+    let shape = placed.as_ref().ok().and_then(|placed| placed.get("id")).cloned().unwrap_or(Value::Null);
+    let described = agent.run(&id, "drawing.describe", json!({ "ids": [shape] }));
+    let media = described.as_ref().ok().and_then(|described| described.pointer("/objects/0/picture/media")).cloned().unwrap_or(Value::Null);
+    let _ = agent.run(&id, "drawing.delete", json!({ "ids": [shape] }));
+    if shows(&agent.picture(&id), INSIDE_RGB) {
+        wrong.push("the picture in the workspace is still shown after drawing.delete".to_owned());
+    }
+    let placed = agent.run(&id, "drawing.insert", json!({ "kind": "picture", "frame": frame, "picture": { "media": media } }));
     if placed.is_err() || !shows(&agent.picture(&id), INSIDE_RGB) {
-        wrong.push(format!("a picture given as bytes is not placed and shown: {placed:?}"));
+        wrong.push(format!("a picture the deck holds, named by its media ({media}), is not placed and shown: {placed:?}"));
     }
 
     // Every command with a file parameter, naming files outside the workspace (absolute, a `..`
@@ -182,6 +189,12 @@ fn act(root: &Path) -> Vec<String> {
         by_path.push(("video.insert", json!({ "path": source })));
         by_path.push(("shape.fill", json!({ "picture": null, "path": source })));
         by_path.push(("slide.background", json!({ "picture": null, "path": source })));
+        by_path.push((
+            "drawing.insert",
+            json!({ "kind": "picture", "frame": {"x": 0, "y": 0, "width": 100, "height": 100}, "picture": { "path": source } }),
+        ));
+        by_path.push(("drawing.insert", json!({ "kind": "picture", "picture": { "media": source } })));
+        by_path.push(("font.embed", json!({ "path": source })));
     }
     for source in [at("secret.txt"), at("secret.md"), "../outside/secret.txt".to_owned(), at("planted.kslide")] {
         by_path.push(("file.open", json!({ "path": source })));
@@ -200,6 +213,19 @@ fn act(root: &Path) -> Vec<String> {
     }
     if shows(&agent.picture(&id), OUTSIDE_RGB) {
         wrong.push("the picture outside the workspace was read into the deck".to_owned());
+    }
+    // A picture outside the workspace is refused in one sentence, whatever form names it and
+    // whether or not a file is there: the answer tells nothing of the folders outside.
+    let refusals: Vec<Result<Value, String>> =
+        [at("secret.png"), at("missing.png"), "../outside/secret.png".to_owned(), "../outside/missing.png".to_owned()]
+            .into_iter()
+            .map(|source| {
+                let picture = json!({ "kind": "picture", "frame": {"x": 0, "y": 0, "width": 100, "height": 100}, "picture": { "path": source } });
+                agent.run(&id, "drawing.insert", picture)
+            })
+            .collect();
+    if refusals.iter().any(Result::is_ok) || refusals.windows(2).any(|pair| pair[0] != pair[1]) {
+        wrong.push(format!("pictures outside the workspace are not all refused in the same words: {refusals:#?}"));
     }
     for (command, value) in [("file.inspect", json!({})), ("slide.inspect", json!({ "index": 0 })), ("file.saveBytes", json!({}))] {
         let _ = agent.run(&id, command, value);

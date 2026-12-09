@@ -1628,14 +1628,35 @@ pub const SANDBOXED: &[&str] = &["image.insert", "image.change", "audio.insert",
 /// The largest picture or media file a command reads through the host, in bytes (1 GiB).
 const MAX_LENT: u64 = 1 << 30;
 
+/// What a path outside the workspace answers, whatever its form (an absolute path, a drive, a
+/// `file:` URL, a `..` climb past the workspace) and whether or not a file is there.
+const NOT_LENT: &str = "this file is not available to the kit: a path outside the workspace is not available; give a path in the workspace, relative to the presentation's folder";
+
+/// Whether `path` is written as a place on the machine rather than in the workspace: from the
+/// root of a file system (`/`, `\`), on a drive (`C:`), or as a URL (`file:`).
+fn names_the_machine(path: &str) -> bool {
+    let path = path.trim_start();
+    let drive = path.as_bytes().get(1) == Some(&b':') && path.as_bytes().first().is_some_and(u8::is_ascii_alphabetic);
+    path.starts_with('/') || path.starts_with('\\') || drive || path.get(..5).is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"))
+}
+
+/// The host's refusal of a file outside the workspace, as [`NOT_LENT`]; any other answer as it is.
+fn lent_error(error: String) -> String {
+    if error.contains("not available to the kit") || error.contains("outside the workspace") { NOT_LENT.to_owned() } else { error }
+}
+
 /// A picture or media file a command names by path, as the host lends it (`kition_kit::host`): a
-/// path in the workspace, relative to the deck's folder; the host refuses any other.
+/// path in the workspace, relative to the deck's folder. Any other is refused with one sentence
+/// ([`NOT_LENT`]) before the host is asked, so the answer never tells whether a file is there.
 fn lent_file(path: &str) -> Result<Vec<u8>, String> {
-    let size = kition_kit::host::size(path)?;
+    if names_the_machine(path) {
+        return Err(NOT_LENT.to_owned());
+    }
+    let size = kition_kit::host::size(path).map_err(lent_error)?;
     if size > MAX_LENT {
         return Err(format!("{path} is larger than {} MiB, the most a picture or media file may be", MAX_LENT >> 20));
     }
-    kition_kit::host::read(path)
+    kition_kit::host::read(path).map_err(lent_error)
 }
 
 impl KitDocument for SlideDocument {
