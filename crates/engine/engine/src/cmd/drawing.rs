@@ -15,7 +15,7 @@ use crate::{Result, Session};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!(query "drawing.describe", "Describe Drawing Objects", [], None, "{ids?, id? (one shape instead of ids), onSlide?: int (the slide the ids are on, from 1)} (default: the selection, else every shape on the slide)", has_slide, describe),
+        cmd!(query "drawing.describe", "Describe Drawing Objects", [], None, "{ids?, id? (one shape instead of ids), onSlide?: int (the slide the ids are on, from 1)} (default: the selection, else every shape on the slide) → {objects}: shapes, text boxes, charts, groups and connectors by their members; a table as {id, kind: table, frame, table: {cells, widths, heights, style, headerRow, totalRow, bandedRows, bandedColumns, firstColumn, lastColumn, fills?}}", has_slide, describe),
         cmd!(
             "drawing.insert",
             "Insert Drawing Object",
@@ -227,16 +227,21 @@ fn describe(s: &mut Session, p: &Value) -> Result<Value> {
     let ids: Vec<ShapeId> = match named {
         Some(ids) => ids,
         None if !st.selection.shapes.is_empty() => st.selection.shapes.clone(),
-        None => st.shapes().iter().filter(|sh| is_drawing(sh)).map(|sh| sh.id).collect(),
+        None => st.shapes().iter().filter(|sh| is_drawing(sh) || matches!(sh.kind, ShapeKind::Table(_))).map(|sh| sh.id).collect(),
     };
     let mut objects = Vec::new();
+    let mut described = Vec::new();
     for id in ids {
         let sh = st.shape(id).ok_or_else(|| fail("drawing.describe", missing(st, &object_id(st, id))))?;
         if is_drawing(sh) {
-            objects.push(to_drawing(st, sh));
+            let object = to_drawing(st, sh);
+            described.push(json!(object));
+            objects.push(object);
+        } else if let ShapeKind::Table(table) = &sh.kind {
+            described.push(json!({ "id": object_id(st, id), "kind": "table", "frame": slide_frame(st, sh), "table": table_of(table) }));
         }
     }
-    let mut out = json!({ "objects": objects });
+    let mut out = json!({ "objects": described });
     if let Some(list) = out["objects"].as_array_mut() {
         for object in list {
             if let Some(series) = object.get_mut("chart").and_then(|chart| chart.get_mut("series")).and_then(Value::as_array_mut) {
@@ -248,6 +253,38 @@ fn describe(s: &mut Session, p: &Value) -> Result<Value> {
         out["selection"] = dm::describe_many(&objects);
     }
     Ok(out)
+}
+
+/// A table, described in the words `slide_inspect` and the `table.*` commands use: each row's cell
+/// texts (`cells`), the column `widths` and row `heights` in points, the `style`, the flags
+/// `table.options` sets, and the cells whose own fill is set (`fills`, each `{cell: [row, column],
+/// fill}` with the fill as `drawing.describe` reads one).
+fn table_of(t: &kition_slide_model::Table) -> Value {
+    let fills: Vec<Value> = t
+        .rows
+        .iter()
+        .enumerate()
+        .flat_map(|(r, row)| row.cells.iter().enumerate().map(move |(c, cell)| (r, c, cell)))
+        .filter_map(|(r, c, cell)| {
+            cell.fill.as_ref().and_then(|fill| dm::Fill::try_from(fill).ok()).map(|fill| json!({ "cell": [r, c], "fill": fill }))
+        })
+        .collect();
+    let mut out = json!({
+        "cells": t.rows.iter().map(|row| row.cells.iter().map(|cell| cell.text.text()).collect::<Vec<_>>()).collect::<Vec<_>>(),
+        "widths": t.cols,
+        "heights": t.rows.iter().map(|row| row.height).collect::<Vec<_>>(),
+        "style": t.style,
+        "headerRow": t.first_row,
+        "totalRow": t.last_row,
+        "bandedRows": t.band_row,
+        "bandedColumns": t.band_col,
+        "firstColumn": t.first_col,
+        "lastColumn": t.last_col,
+    });
+    if !fills.is_empty() {
+        out["fills"] = Value::Array(fills);
+    }
+    out
 }
 
 /// A chart's trendline and error bar kinds are words (`exponential`, `standardError`), stored and
