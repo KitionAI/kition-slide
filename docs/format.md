@@ -474,13 +474,11 @@ tool id `layout:` + `identity`.
 
 | Mark | Grows | Value | Unit |
 | --- | --- | --- | --- |
-| `altLang` | after | string |  |
 | `anchor` | none | object: `splitTo`, `merge` |  |
 | `baseline` | after | number | fraction |
 | `bold` | after | boolean |  |
 | `caps` | after | one of `none`, `small`, `all` |  |
 | `color` | after | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |
-| `dirty` | after | boolean |  |
 | `effects` | after | [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects) |  |
 | `fill` | after | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) |  |
 | `fontFamily` | after | string |  |
@@ -491,18 +489,19 @@ tool id `layout:` + `identity`.
 | `highlight` | after | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |
 | `inline` | none | [`office.Paragraph.Run`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeparagraphrun) |  |
 | `italic` | after | boolean |  |
-| `kern` | after | number | points |
-| `lang` | after | string |  |
+| `kerningFrom` | after | number | points |
+| `language` | after | string |  |
 | `link` | none | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) |  |
-| `noProof` | after | boolean |  |
+| `proofing` | after | boolean |  |
 | `seg` | after | `1` |  |
-| `smtClean` | after | boolean |  |
 | `spacing` | after | number | points |
 | `strikethrough` | after | one of `none`, `single`, `double` |  |
 | `stroke` | after | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |
-| `underline` | after | boolean |  |
+| `themeFont` | after | one of `major`, `minor` |  |
+| `themeFontComplexScript` | after | one of `major`, `minor` |  |
+| `themeFontEastAsian` | after | one of `major`, `minor` |  |
+| `underline` | after | one of `none`, `single`, `words`, `double`, `thick`, `dotted`, `dottedThick`, `dashed`, `dashedThick`, `longDashed`, `longDashedThick`, `dotDash` and 6 more |  |
 | `underlineColor` | after | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |
-| `underlineStyle` | after | one of `words`, `double`, `thick`, `dotted`, `dottedThick`, `dashed`, `dashedThick`, `longDashed`, `longDashedThick`, `dotDash`, `dotDashThick`, `dotDotDash` and 4 more |  |
 
 ### `Row`
 
@@ -536,7 +535,7 @@ tool id `shape:` + `key`.
 | `address` | json | members `slide`, `number` | optional, read-only, position |
 | `altText` | json | string | optional, Its alternative text. Left out: none. |
 | `chart` | ref | `Chart` | optional, owns |
-| `child` | json | [`office.Xfrm`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officexfrm) | optional, A group's child space. |
+| `child` | json | [`office.Frame`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeframe) | optional, A group's child space. |
 | `children` | list | `Shape` |  |
 | `click` | json | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) | optional, What a click on the shape does in a slide show. |
 | `clip` | json | [`MediaClip`](#mediaclip) | optional |
@@ -545,7 +544,7 @@ tool id `shape:` + `key`.
 | `effects` | json | [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects) | optional, Left out: inherited. |
 | `end` | json | [`Connection`](#connection) | optional, Where a connector ends. |
 | `fill` | json | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) | optional, Left out: inherited. |
-| `frame` | json | [`office.Xfrm`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officexfrm); members `x`, `y`, `width`, `height` | optional |
+| `frame` | json | [`office.Frame`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeframe); members `x`, `y`, `width`, `height` | optional |
 | `geometry` | json | [`office.Geom`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom) | optional, Its outline. Left out: a rectangle. |
 | `hidden` | json | boolean | optional, Hidden in a slide show. Left out: false. |
 | `hover` | json | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) | optional, What hovering over the shape does in a slide show. |
@@ -867,7 +866,7 @@ A shape of a notes or handout master, written whole: its frame, kind and text be
 | `id` | integer |  | required | Its id in the master. |
 | `identity` | string |  |  | Its persistent id. |
 | `name` | string |  | required |  |
-| `frame` | [`office.Xfrm`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officexfrm) |  |  | Left out: a placeholder takes its frame from the master. |
+| `frame` | [`office.Frame`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeframe) |  |  | Left out: a placeholder takes its frame from the master. |
 | `kind` | one of `shape`, `textBox`, `picture`, `group`, `connector`, `table`, `chart`, `media`, `ink`, `opaque` |  | required |  |
 | `geometry` | [`office.Geom`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom) |  | required | Its outline. |
 | `ph` | [`Placeholder`](#placeholder) |  |  |  |
@@ -888,7 +887,7 @@ A shape of a notes or handout master, written whole: its frame, kind and text be
 | `diagram` | [`SmartGraphic`](#smartgraphic) |  |  |  |
 | `prompts` | object of string |  |  | A smart graphic node's prompt texts, by paragraph index (`"0"`), shown in its empty paragraphs. |
 | `picture` | [`office.Picture`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicture) |  |  | A picture's fill. |
-| `child` | [`office.Xfrm`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officexfrm) |  |  | A group's child space. |
+| `child` | [`office.Frame`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeframe) |  |  | A group's child space. |
 | `start` | [`Connection`](#connection) |  |  | Where a connector starts. |
 | `end` | [`Connection`](#connection) |  |  | Where a connector ends. |
 | `clip` | [`MediaClip`](#mediaclip) |  |  |  |
@@ -937,6 +936,7 @@ The shared types this format stores, defined in kition-sdk:
 - [`office.DocProps`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officedocprops)
 - [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects)
 - [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill)
+- [`office.Frame`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeframe)
 - [`office.Geom`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom)
 - [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink)
 - [`office.InkStroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeinkstroke)
@@ -950,7 +950,6 @@ The shared types this format stores, defined in kition-sdk:
 - [`office.TextBody`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbody)
 - [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle)
 - [`office.Theme`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetheme)
-- [`office.Xfrm`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officexfrm)
 
 ## Not yet described
 

@@ -48,21 +48,19 @@ members, `slide_query {"path": …, "describe": "office.TextBody"}` a value's fu
 
 ### One slide
 
-`"as": "card"` names a step's answer; a later step writes `"$card"` for its id.
+`"as": "chart"` names a step's answer; a later step writes `"$chart"` for its id.
 
 ```json
 slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
   {"command": "slide.layout", "params": {"layout": "blank"}},
   {"command": "drawing.insert", "params": {"kind": "textBox", "frame": {"x": 48, "y": 36, "width": 864, "height": 70},
     "text": {"paragraphs": [{"runs": [{"text": "Revenue grew 31% in Q3", "fontSize": 36, "bold": true}]}]}}},
-  {"command": "drawing.insert", "as": "card", "params": {"kind": "shape", "geometry": {"preset": "roundRect"},
-    "frame": {"x": 48, "y": 150, "width": 276, "height": 140}, "fill": {"color": {"rgb": "#1F6F54"}},
-    "text": {"verticalAlign": "top", "insets": {"left": 20, "top": 20, "right": 20, "bottom": 20}, "paragraphs": [
-      {"align": "left", "runs": [{"text": "ARR $1.24M", "fontSize": 32, "bold": true, "color": {"rgb": "#FFFFFF"}}]},
-      {"align": "left", "runs": [{"text": "Up from $0.95M in Q2", "fontSize": 20, "color": {"rgb": "#FFFFFF"}}]}]}}},
+  {"command": "drawing.insert", "params": {"kind": "table", "frame": {"x": 48, "y": 150, "width": 288, "height": 160},
+    "table": {"cells": [["Quarter", "Revenue"], ["Q1", "$0.82M"], ["Q2", "$0.95M"], ["Q3", "$1.24M"]]}}},
   {"command": "drawing.insert", "as": "chart", "params": {"kind": "chart", "frame": {"x": 372, "y": 150, "width": 540, "height": 330},
-    "chart": {"kind": "column", "categories": ["Q1", "Q2", "Q3"], "series": [{"name": "Revenue ($M)", "values": [0.82, 0.95, 1.24]}]}}},
-  {"command": "drawing.connect", "params": {"from": "$card", "to": "$chart"}}
+    "chart": {"kind": "column", "categories": ["Q1", "Q2", "Q3"], "series": [{"name": "Revenue ($M)", "values": [0.82, 0.95, 1.24],
+      "color": {"rgb": "#9AA5B1"}, "points": [{"index": 2, "fill": {"color": {"rgb": "#1F6F54"}}}]}]}}},
+  {"command": "drawing.chart", "params": {"id": "$chart", "labels": {"value": true, "numberFormat": "0.00"}}}
 ]}
 ```
 
@@ -72,7 +70,7 @@ slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
 |---|---|
 | `` `text` is the text object `` | write `{"paragraphs": [{"runs": [{"text": "…"}]}]}` |
 | a colour refused | `{"rgb": "#1F6F54"}` or `{"theme": "accent1"}` |
-| `has no member X: its members are …` | use a listed member |
+| `has no member X` | use a listed member |
 | `holds the number …`, `expected a string` | name the shape by its `id` from an answer |
 | `no command X; did you mean Y?` | use Y |
 | `slide.text-overflow` | larger `frame`, shorter text, or `text.autofit {"kind": "shrink"}` |
@@ -225,8 +223,8 @@ Clipboard/painter buffers, last-used styling, preferences, history and media clo
 in the editor snapshot. Group reparenting can change ancestry without changing a held ancestor
 frame. Default styles, inherited style JSON, group children, animation lists and section
 membership still have broad holds that can refuse independent edits. Within the shared
-ancestor-body helper, the narrowing to ancestor `text.props` is limited to reviewed clipboard paths. `shape.resize`, `shape.setFrame`, `shape.adjust`
-and `shape.change` retain their matrix's conservative whole ancestor-body holds. Deletion
+ancestor-body helper, the narrowing to ancestor `text.props` is limited to reviewed clipboard paths.
+`drawing.chart` holds only the chart parts a change names. Deletion
 protects whole removed objects. The 802 structural paths do not provide complete
 outside-file behavior coverage or prove every conceivable call path. The mixed table
 (seed `0x9e3779b97f4a7c15`, rules unchanged) has no false refusals and no wrong writes; its
@@ -257,16 +255,16 @@ that part its own run.
 | Need | Command and parameters |
 |---|---|
 | Blank slide | [`slide.new`](/kits/slide/commands/slide.new/) `{layout: "blank"}` |
-| Shape, text box, chart | [`drawing.insert`](/kits/slide/commands/drawing.insert/) `{kind, geometry, frame, fill, stroke, text, chart}` |
+| Shape, text box, chart, table, picture | [`drawing.insert`](/kits/slide/commands/drawing.insert/) `{kind, geometry, frame, fill, stroke, text, chart, table, picture}` |
 | Text and its look | [`drawing.text`](/kits/slide/commands/drawing.text/) `{id, text}` |
 | Fill, outline, geometry | [`drawing.format`](/kits/slide/commands/drawing.format/) `{ids, fill, stroke, geometry, effects}` |
 | Frame, move, turn | [`drawing.transform`](/kits/slide/commands/drawing.transform/) `{ids, frame}` or `{ids, dx, dy}` |
-| Chart data and options | [`drawing.chart`](/kits/slide/commands/drawing.chart/) `{id, kind, categories, series, legend, …}` |
+| Chart data and options | [`drawing.chart`](/kits/slide/commands/drawing.chart/) `{id, kind, grouping, categories, series, legend, labels, axes}`; a series' `points: [{index, fill: {color}}]` colour single bars; an axis is named by its `id` from `drawing.describe` |
 | Connector | [`drawing.connect`](/kits/slide/commands/drawing.connect/) `{from, to}` |
 | Order, group | [`drawing.arrange`](/kits/slide/commands/drawing.arrange/) `{ids, order}`, [`drawing.group`](/kits/slide/commands/drawing.group/) `{ids}` |
 | Delete objects | [`drawing.delete`](/kits/slide/commands/drawing.delete/) `{ids}` |
-| Table | [`table.insert`](/kits/slide/commands/table.insert/) `{rows, columns, data, frame}` |
-| Picture | [`image.insert`](/kits/slide/commands/image.insert/) `{path}` (in the workspace) or `{data: base64, name, frame}` |
+| Table | `drawing.insert {kind: "table", frame, table: {cells: [["Region", "Sales"], ["East", "10"]], widths?, heights?, headerRow?, totalRow?, fills?}}` |
+| Picture | `drawing.insert {kind: "picture", frame, picture: {path, description}}` (an image file in the workspace) |
 | Bullets, line spacing | [`format.bullets`](/kits/slide/commands/format.bullets/), [`format.lineSpacing`](/kits/slide/commands/format.lineSpacing/) `{ids, …}` |
 | Theme | [`theme.set`](/kits/slide/commands/theme.set/) `{name}` (names from [`theme.list`](/kits/slide/commands/theme.list/)) |
 
@@ -284,9 +282,9 @@ every thread with its `id`, its anchor and its comments; `comment.reply`, `comme
 `comment.edit` and `comment.delete` one of its comments by `comment`. `file.properties` reads the
 presentation's facts and metadata; it changes metadata only with `set`.
 
-The kit reads and writes files only in the workspace, through the host: `image.insert`,
-`image.change`, `audio.insert` and `video.insert` take a `path` in the workspace (relative to the
-presentation's folder) or base64 `data`; a path outside the workspace is refused. The host opens, saves and
+The kit reads and writes files only in the workspace, through the host: `drawing.insert`'s
+`picture.path`, and the `path` of `image.change`, `audio.insert` and `video.insert`, name a file in
+the workspace (relative to the presentation's folder); a path outside the workspace is refused. The host opens, saves and
 exports presentations. Use `kit_export` with `path` and `to` for a PDF or PNG. For a picture of one
 slide, pass its number from 1 in `options`, for example `{"pages":"2"}`.
 A picture a presentation links (rather than holds) is never read.
