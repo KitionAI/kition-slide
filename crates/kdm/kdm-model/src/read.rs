@@ -26,10 +26,10 @@ use crate::{KdmResult, MediaCache, kdm_err, root_id};
 
 const MAX_DEPTH: usize = 64;
 
-/// The id a slide's object holds (`slideId`, its tool id's value): what a read gives it when no
-/// view gave it one before, so every replica reads a slide with the id its tool id names.
+/// The id a slide's object holds (`id`, its tool id's value): what a read gives it when no view
+/// gave it one before, so every replica reads a slide with the id its tool id names.
 fn stored_slide_id(replica: &Replica, slide: &ObjectId) -> Option<u32> {
-    replica.get(slide, "slideId").ok()?.as_u64().and_then(|id| u32::try_from(id).ok())
+    replica.get(slide, "id").ok()?.as_str()?.parse().ok()
 }
 
 /// The part-local number is an address, separate from the persistent key.
@@ -106,12 +106,11 @@ struct SlideProps {
     tags: Vec<TagList>,
     timing: Option<Value>,
     notes_page: Option<String>,
-    file_id: Option<u32>,
 }
 
 impl Default for SlideProps {
     fn default() -> Self {
-        Self { name: String::new(), hidden: false, show_master_shapes: true, tags: vec![], timing: None, notes_page: None, file_id: None }
+        Self { name: String::new(), hidden: false, show_master_shapes: true, tags: vec![], timing: None, notes_page: None }
     }
 }
 
@@ -254,7 +253,7 @@ pub(crate) fn read_with(
             let props: LayoutProps = from(r.translated(&layout.object, "props", false)?)?;
             layouts.push(kition_slide_model::Layout {
                 id: layout.id,
-                identity: replica.get(&layout.object, "identity")?.as_str().unwrap_or("").to_owned(),
+                identity: replica.get(&layout.object, "id")?.as_str().unwrap_or("").to_owned(),
                 name: props.name,
                 kind: props.kind,
                 shapes: r.shapes(&layout.shapes, 0)?,
@@ -448,7 +447,7 @@ impl Reader<'_> {
             let mut slides = crate::members::read(self.replica.map_entries(&object, crate::members::MEMBERS)?, &self.locals);
             slides.retain(|slide| placed.insert(*slide));
             p.sections.push(kition_slide_model::Section {
-                identity: self.replica.get(&object, "identity")?.as_str().unwrap_or("").to_owned(),
+                identity: self.replica.get(&object, "id")?.as_str().unwrap_or("").to_owned(),
                 name: self.replica.get(&object, "name")?.as_str().unwrap_or("").to_owned(),
                 slides,
             });
@@ -478,10 +477,11 @@ impl Reader<'_> {
         }
         p.embedded_font_list = serde_json::from_value(self.replica.get(root, "embeddedFontList")?).map_err(kdm_err)?;
         p.embedded_font_rels = serde_json::from_value(self.translated(root, "embeddedFontRels", false)?).unwrap_or_default();
-        p.kept_parts = serde_json::from_value(self.translated(root, "keptParts", false)?).unwrap_or_default();
+        p.kept_parts = serde_json::from_value(self.translated(root, "kept", false)?.get("parts").cloned().unwrap_or_default()).unwrap_or_default();
         for (field, master) in [("notesMaster", &mut p.notes_master), ("handoutMaster", &mut p.handout_master)] {
             let mut v = self.translated(root, field, false)?;
             crate::look::each_whole_shape(&mut v, &mut crate::look::fingerprint_in);
+            crate::look::list_styles_in(&mut v);
             *master = serde_json::from_value(v).map_err(kdm_err)?;
         }
         p.raw_ext = serde_json::from_value(self.replica.get(root, "rawExt")?).map_err(kdm_err)?;
@@ -600,11 +600,10 @@ impl Reader<'_> {
         crate::look::fingerprint_in(&mut v);
         if let Some(map) = v.as_object_mut() {
             map.insert("id".into(), Value::from(node.id.0));
-            // A slide shape's identity is its key (its tool id); a layout's or master's shape has
-            // no key and keeps it in `identity`.
-            let key = replica.get(&node.object, "key")?;
-            let identity = match key {
-                Value::String(key) => Value::String(key),
+            // Its persistent id: a slide's shape's `id` (its tool id `shape:<id>`), a layout's or
+            // master's shape's `identity`.
+            let identity = match replica.get(&node.object, "id")? {
+                Value::String(identity) => Value::String(identity),
                 _ => match replica.get(&node.object, "identity")? {
                     Value::String(identity) => Value::String(identity),
                     _ => Value::String(String::new()),
@@ -657,12 +656,12 @@ impl Reader<'_> {
         let rows = self.live(&object, "rows")?;
         let cells: HashMap<String, Value> = self.replica.map_entries(&object, "cells")?.into_iter().collect();
         table.cols = cols.iter().map(|c| Ok(self.replica.get(c, "width")?.as_f64().unwrap_or(0.0))).collect::<KdmResult<_>>()?;
-        table.col_ids = cols.iter().map(|col| Ok(self.replica.get(col, "identity")?.as_str().unwrap_or("").to_owned())).collect::<KdmResult<_>>()?;
+        table.col_ids = cols.iter().map(|col| Ok(self.replica.get(col, "id")?.as_str().unwrap_or("").to_owned())).collect::<KdmResult<_>>()?;
         table.rows = Vec::with_capacity(rows.len());
         for row in &rows {
             let height = self.replica.get(row, "height")?.as_f64().unwrap_or(0.0);
             let mut out =
-                Row { identity: self.replica.get(row, "identity")?.as_str().unwrap_or("").to_owned(), height, cells: Vec::with_capacity(cols.len()) };
+                Row { identity: self.replica.get(row, "id")?.as_str().unwrap_or("").to_owned(), height, cells: Vec::with_capacity(cols.len()) };
             for col in &cols {
                 let cell = match cells.get(&format!("{}:{}", row.as_str(), col.as_str())) {
                     Some(v) if !v.is_null() => {
@@ -682,6 +681,8 @@ impl Reader<'_> {
             }
             table.rows.push(out);
         }
+        // What the merges cover, from their first cells' spans.
+        table.derive_merges();
         self.ids.tables.insert(shape.clone(), TableIds { table: object, rows, cols });
         Ok(table)
     }
@@ -804,7 +805,6 @@ impl Reader<'_> {
             comments: Vec::new(),
             tags: props.tags,
             raw_ext: serde_json::from_value(replica.get(object, "rawExt")?).map_err(kdm_err)?,
-            file_id: props.file_id,
         })
     }
 }

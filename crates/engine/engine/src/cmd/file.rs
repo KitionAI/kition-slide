@@ -165,7 +165,6 @@ pub fn save_bytes(doc: &SlideFile, format: &str) -> Result<Vec<u8>> {
             // export projection only, never in the replica (tests/autofit_merge.rs).
             let mut exported = doc.clone();
             crate::autofit::repair(&mut exported);
-            exported.keep_own_slide_ids();
             kition_slide_pptx::export(&exported).map_err(|e| EngineError::Other(e.to_string()))
         }
         "outline" | "txt" => Ok(kition_slide_format::slides_to_outline(doc).into_bytes()),

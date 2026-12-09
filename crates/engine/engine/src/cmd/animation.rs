@@ -15,7 +15,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Animation Styles",
             ["Animations", "Animation"],
             None,
-            "{effect: fade|fly|zoom|wipe|appear|spin|pulse|fadeOut|lines|… (animation.list), class?: entrance|emphasis|exit|path|media, option? (a word from the effect's options in animation.list), spokes?: 1|2|3|4|8 (wheel, wheelOut), start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, points?: [[dx, dy]] (customPath: where the path goes, in points from the shape's place), smooth?: bool (customPath: a curve through the points), closed?: bool (customPath: back to the start), ids?, onSlide?: int (the slide the ids are on, from 1)} — replaces the shapes' animations",
+            "{effect: fade|fly|zoom|wipe|appear|spin|pulse|fadeOut|lines|… (animation.list), category?: entrance|emphasis|exit|path|media, option? (a word from the effect's options in animation.list), spokes?: 1|2|3|4|8 (wheel, wheelOut), start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, points?: [[dx, dy]] (customPath: where the path goes, in points from the shape's place), smooth?: bool (customPath: a curve through the points), closed?: bool (customPath: back to the start), ids?, onSlide?: int (the slide the ids are on, from 1)} — replaces the shapes' animations",
             has_selection,
             set
         ),
@@ -24,7 +24,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Add Animation",
             ["Animations", "Advanced Animation"],
             None,
-            "{effect, class?, option?, spokes?: 1|2|3|4|8 (wheel, wheelOut), start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, points?: [[dx, dy]] (customPath: where the path goes, in points from the shape's place), smooth?: bool, closed?: bool, ids?}",
+            "{effect, category?, option?, spokes?: 1|2|3|4|8 (wheel, wheelOut), start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, points?: [[dx, dy]] (customPath: where the path goes, in points from the shape's place), smooth?: bool, closed?: bool, ids?}",
             has_selection,
             add
         ),
@@ -35,7 +35,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Timing",
             ["Animations", "Timing"],
             None,
-            "{index? (else selected shapes), start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, repeat?: n, rewind?: bool, trigger?: shape id | null}",
+            "{index? (else selected shapes), start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, repeat?: n | untilNextClick, rewind?: bool, trigger?: shape id | null}",
             has_slide,
             timing
         ),
@@ -59,7 +59,7 @@ pub fn specs() -> Vec<CommandSpec> {
             painter_pick
         ),
         cmd!("animation.painterApply", "Apply Animation", [], Some("Alt+Shift+V"), "{ids?}", has_selection, painter_apply),
-        cmd!(query "animation.list", "Animation Gallery", [], None, "{} → [{id, label, class, options, spokes? (wheel, wheelOut)}]", always, list),
+        cmd!(query "animation.list", "Animation Gallery", [], None, "{} → [{id, label, category, options, spokes? (wheel, wheelOut)}]", always, list),
         cmd!(query "animation.get", "Animations on Slide", [], None, "{id?: slide id} → [animation]", has_slide, get),
     ]
 }
@@ -79,7 +79,7 @@ const STARTS: [&str; 3] = ["onClick", "withPrevious", "afterPrevious"];
 const TEXT_BUILDS: [&str; 4] = ["asOne", "byParagraph", "byWord", "byLetter"];
 
 fn class_of(cmd: &str, p: &Value) -> Result<Option<AnimClass>> {
-    p.get("class").filter(|v| !v.is_null()).map(|v| word(cmd, "class", v, &CLASSES)).transpose()
+    p.get("category").filter(|v| !v.is_null()).map(|v| word(cmd, "category", v, &CLASSES)).transpose()
 }
 
 fn start_of(cmd: &str, p: &Value) -> Result<Option<AnimStart>> {
@@ -190,7 +190,7 @@ fn custom_path(points: &Value, (w, h): (f64, f64), smooth: bool, closed: bool) -
         return Err(bad("animation", "`points` needs a point away from the shape's place"));
     }
     let d = crate::cmd::shape::freeform_path(&pts, closed, smooth, 4);
-    Ok(format!("{d} E"))
+    Ok(d)
 }
 
 fn slide_points(s: &Session) -> Result<(f64, f64)> {
@@ -302,7 +302,16 @@ fn timing(s: &mut Session, p: &Value) -> Result<Value> {
     let start = start_of("animation.timing", p)?;
     let dur = p.get("duration").and_then(Value::as_u64).map(|v| v.min(600_000) as u32);
     let delay = p.get("delay").and_then(Value::as_u64).map(|v| v.min(600_000) as u32);
-    let repeat = p.get("repeat").and_then(Value::as_u64).map(|v| v.min(u32::MAX as u64) as u32);
+    let repeat = match p.get("repeat") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(word)) if word == kition_slide_model::forms::repeat::UNTIL_NEXT_CLICK => Some(u32::MAX),
+        Some(v) => Some(
+            v.as_u64()
+                .filter(|n| *n < u64::from(u32::MAX))
+                .map(|n| n as u32)
+                .ok_or_else(|| bad("animation.timing", format!("`repeat` is {v}: how many times it plays, or \"untilNextClick\"")))?,
+        ),
+    };
     let rewind = bool_param(p, "rewind");
     let trigger = p.get("trigger").map(|_| id_param(p, "trigger"));
     each_target(s, p, |a| {
@@ -375,7 +384,7 @@ fn list(_s: &mut Session, _p: &Value) -> Result<Value> {
         ANIMATIONS
             .iter()
             .map(|a| {
-                let mut v = json!({"id": a.0, "label": a.1, "class": serde_json::to_value(a.2).unwrap_or_default(), "options": a.5});
+                let mut v = json!({"id": a.0, "label": a.1, "category": serde_json::to_value(a.2).unwrap_or_default(), "options": a.5});
                 if has_spokes(a.0) {
                     v["spokes"] = json!(WHEEL_SPOKES);
                 }
@@ -477,11 +486,11 @@ mod tests {
         }
         // customPath goes through the given points (points from the shape's place; 960 × 540 slide).
         s.execute("animation.set", &json!({"effect": "customPath", "points": [[96, 0], [96, 54], [192, 108]], "ids": [id]})).unwrap();
-        assert_eq!(path_of(&s, id), "M 0 0 L 0.1 0 L 0.1 0.1 L 0.2 0.2 E");
+        assert_eq!(path_of(&s, id), "M 0 0 L 0.1 0 L 0.1 0.1 L 0.2 0.2");
         s.execute("animation.add", &json!({"effect": "customPath", "points": [[96, 0], [0, 54]], "closed": true, "smooth": true, "ids": [id]}))
             .unwrap();
         let d = s.doc().unwrap().doc.slides[0].animations.last().unwrap().path.clone().unwrap();
-        assert!(d.starts_with("M 0 0 C ") && d.ends_with(" Z E"), "{d}");
+        assert!(d.starts_with("M 0 0 C ") && d.ends_with(" Z"), "{d}");
         // Without points, or points for another effect, the call is refused.
         assert!(s.execute("animation.set", &json!({"effect": "customPath", "ids": [id]})).is_err());
         assert!(s.execute("animation.set", &json!({"effect": "fade", "points": [[1, 2]], "ids": [id]})).is_err());
@@ -498,8 +507,8 @@ mod tests {
         let id2 = s2.get("id").unwrap().as_u64().unwrap();
 
         // Add 2 animations to shape 1: fade (entrance) and spin (emphasis)
-        s.execute("animation.add", &json!({"effect": "fade", "class": "entrance", "ids": [id1]})).unwrap();
-        s.execute("animation.add", &json!({"effect": "spin", "class": "emphasis", "ids": [id1]})).unwrap();
+        s.execute("animation.add", &json!({"effect": "fade", "category": "entrance", "ids": [id1]})).unwrap();
+        s.execute("animation.add", &json!({"effect": "spin", "category": "emphasis", "ids": [id1]})).unwrap();
 
         // Shape 2 initially has no animations
         let anims_before = s.execute("animation.get", &json!({})).unwrap();
@@ -568,7 +577,7 @@ mod tests {
             s.execute("shape.insert", &json!({"preset": "roundRect", "frame": {"x": 300.0, "y": 10.0, "width": 100.0, "height": 100.0}})).unwrap();
         let id3 = s3.get("id").unwrap().as_u64().unwrap();
 
-        s.execute("animation.add", &json!({"effect": "zoom", "class": "entrance", "ids": [id1]})).unwrap();
+        s.execute("animation.add", &json!({"effect": "zoom", "category": "entrance", "ids": [id1]})).unwrap();
 
         // Pick with sticky = true
         s.execute("animation.painter", &json!({"id": id1, "sticky": true})).unwrap();

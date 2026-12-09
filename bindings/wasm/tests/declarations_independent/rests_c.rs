@@ -16,7 +16,7 @@ pub const ROWS: &[Rest] = &[
         "image.crop",
         r##"{"ids": ["$Title"], "left": 0.1}"##,
         "",
-        &[("$Title", "ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-"), ("$S2", "layout", "-")],
+        &[("$Title", "placeholder,frame", "-"), ("$Layout:Title and Content/Title 1", "placeholder,frame", "-"), ("$S2", "layout", "-")],
     ),
     // image.adjust: as image.crop; edits fill.adjust and fill.adjust.opacity (picture) from their values.
     r("image.adjust", r##"{"ids": ["$Pic"], "brightness": 0.2, "opacity": 0.5}"##, "", &[("$Pic", "picture", "-")]),
@@ -37,7 +37,7 @@ pub const ROWS: &[Rest] = &[
         "image.reset",
         r##"{"ids": ["$Title"]}"##,
         "",
-        &[("$Title", "ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-"), ("$S2", "layout", "-")],
+        &[("$Title", "placeholder,frame", "-"), ("$Layout:Title and Content/Title 1", "placeholder,frame", "-"), ("$S2", "layout", "-")],
     )),
     // image.change: adds the bytes as a media item (reusing one with the same bytes), then on the
     // targets sets fill.media and clears the crop (picture, keeping adjust) and the media ref.
@@ -126,7 +126,7 @@ pub const ROWS: &[Rest] = &[
         "drawing.transform",
         r##"{"ids": ["$Title"], "dy": 5}"##,
         "",
-        &[("$Title", "ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-"), ("$S2", "layout", "-")],
+        &[("$Title", "placeholder,frame", "-"), ("$Layout:Title and Content/Title 1", "placeholder,frame", "-"), ("$S2", "layout", "-")],
     ),
     r("drawing.transform", r##"{"ids": ["$Group"], "dx": 10}"##, "", &[("$Group", "frame", "-")]),
     r("drawing.transform", r##"{"ids": ["$GA"], "dx": 6}"##, "", &[("$GA", "frame", "-"), ("$Group", "child,frame", "-"), ("$GB", "frame", "-")]),
@@ -147,7 +147,7 @@ pub const ROWS: &[Rest] = &[
         "drawing.format",
         r##"{"ids": ["$Title"], "fill": {"color": {"rgb": "#FF0000"}}}"##,
         "",
-        &[("$Title", "fill,ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-"), ("$S2", "layout", "-")],
+        &[("$Title", "fill,placeholder,frame", "-"), ("$Layout:Title and Content/Title 1", "placeholder,frame", "-"), ("$S2", "layout", "-")],
     ),
     r(
         "drawing.format",
@@ -178,8 +178,8 @@ pub const ROWS: &[Rest] = &[
         r##"{"id": "$Title", "text": {"paragraphs": [{"runs": [{"text": "New"}]}]}}"##,
         "",
         &[
-            ("$Title", "text.paragraphs,text.props,ph,frame", "-"),
-            ("$Layout:Title and Content/Title 1", "text.props,ph,frame", "-"),
+            ("$Title", "text.paragraphs,text.props,placeholder,frame", "-"),
+            ("$Layout:Title and Content/Title 1", "text.props,placeholder,frame", "-"),
             ("$Master/Title 1", "text.props", "-"),
             ("$S2", "layout", "-"),
         ],
@@ -247,8 +247,8 @@ pub const ROWS: &[Rest] = &[
         r##"{"from": "$Title", "to": "$Text"}"##,
         "",
         &[
-            ("$Title", "geometry,ph,frame", "-"),
-            ("$Layout:Title and Content/Title 1", "ph,frame", "-"),
+            ("$Title", "geometry,placeholder,frame", "-"),
+            ("$Layout:Title and Content/Title 1", "placeholder,frame", "-"),
             ("$S2", "layout,~shapeCount", "-"),
             ("$Text", "geometry,frame", "-"),
         ],
@@ -266,30 +266,35 @@ pub const ROWS: &[Rest] = &[
         "drawing.group",
         r##"{"ids": ["$Rect", "$Oval"]}"##,
         "",
-        &[("$Rect", "ph,frame", "*"), ("$Oval", "ph,frame", "*"), ("$S2", "~shapeCount", "-"), ("$Line", "end,geometry,start,frame", "-")],
+        &[
+            ("$Rect", "placeholder,frame", "*"),
+            ("$Oval", "placeholder,frame", "*"),
+            ("$S2", "~shapeCount", "-"),
+            ("$Line", "end,geometry,start,frame", "-"),
+        ],
     ),
     r(
         "drawing.group",
         r##"{"ids": ["$Text", "$Chart"]}"##,
         "",
-        &[("$Text", "ph,frame", "*"), ("$Chart", "ph,frame", "*"), ("$S2", "~shapeCount", "-")],
+        &[("$Text", "placeholder,frame", "*"), ("$Chart", "placeholder,frame", "*"), ("$S2", "~shapeCount", "-")],
     ),
     r(
         "drawing.group",
         r##"{"ids": ["$Title", "$Text"]}"##,
         "",
         &[
-            ("$Title", "ph,frame", "*"),
-            ("$Layout:Title and Content/Title 1", "ph,frame", "-"),
+            ("$Title", "placeholder,frame", "*"),
+            ("$Layout:Title and Content/Title 1", "placeholder,frame", "-"),
             ("$S2", "layout,~shapeCount", "-"),
-            ("$Text", "ph,frame", "*"),
+            ("$Text", "placeholder,frame", "*"),
         ],
     ),
     r(
         "drawing.group",
         r##"{"ids": [271, 270], "onSlide": 2}"##,
         "",
-        &[("$Text", "ph,frame", "*"), ("$Chart", "ph,frame", "*"), ("$S2", "~shapeCount", "*")],
+        &[("$Text", "placeholder,frame", "*"), ("$Chart", "placeholder,frame", "*"), ("$S2", "~shapeCount", "*")],
     ),
     // drawing.ungroup: ids required, top-level groups, then arrange.ungroup: members back where the
     // group was, frames mapped from the group's child space to its frame.
@@ -356,31 +361,36 @@ pub const ROWS: &[Rest] = &[
         "arrange.group",
         r##"{"ids": ["$Rect", "$Oval"]}"##,
         "",
-        &[("$Rect", "ph,frame", "*"), ("$Oval", "ph,frame", "*"), ("$S2", "~shapeCount", "-"), ("$Line", "end,geometry,start,frame", "-")],
+        &[
+            ("$Rect", "placeholder,frame", "*"),
+            ("$Oval", "placeholder,frame", "*"),
+            ("$S2", "~shapeCount", "-"),
+            ("$Line", "end,geometry,start,frame", "-"),
+        ],
     ),
     rs(
         r##"[["edit.select", {"ids": ["$Text", "$Pic"]}]]"##,
         "arrange.group",
         r##"{}"##,
         "part,selection",
-        &[("$Text", "ph,frame", "*"), ("$Pic", "ph,frame", "*"), ("$S2", "~shapeCount", "-")],
+        &[("$Text", "placeholder,frame", "*"), ("$Pic", "placeholder,frame", "*"), ("$S2", "~shapeCount", "-")],
     ),
     r(
         "arrange.group",
         r##"{"ids": ["$Title", "$Text"]}"##,
         "",
         &[
-            ("$Title", "ph,frame", "*"),
-            ("$Layout:Title and Content/Title 1", "ph,frame", "-"),
+            ("$Title", "placeholder,frame", "*"),
+            ("$Layout:Title and Content/Title 1", "placeholder,frame", "-"),
             ("$S2", "layout,~shapeCount", "-"),
-            ("$Text", "ph,frame", "*"),
+            ("$Text", "placeholder,frame", "*"),
         ],
     ),
     r(
         "arrange.group",
         r##"{"ids": [271, 273], "onSlide": 2}"##,
         "",
-        &[("$Text", "ph,frame", "*"), ("$Pic", "ph,frame", "*"), ("$S2", "~shapeCount", "*")],
+        &[("$Text", "placeholder,frame", "*"), ("$Pic", "placeholder,frame", "*"), ("$S2", "~shapeCount", "*")],
     ),
     // arrange.ungroup: targets (ids, else selection); each top-level group replaced by its members
     // where it was, their frames mapped through the group's frame and child space; others untouched.
@@ -405,7 +415,7 @@ pub const ROWS: &[Rest] = &[
         "arrange.regroup",
         r##"{}"##,
         "part,selection",
-        &[("$GA", "ph,frame", "*"), ("$GB", "ph,frame", "*"), ("$S2", "~shapeCount", "-")],
+        &[("$GA", "placeholder,frame", "*"), ("$GB", "placeholder,frame", "*"), ("$S2", "~shapeCount", "-")],
     ),
     // arrange.align: targets' slide boxes (through their groups) aligned to the slide (one object,
     // or to: slide) or to the targets' union; edit_shapes writes the moved frames (a group member's
@@ -438,8 +448,8 @@ pub const ROWS: &[Rest] = &[
         r##"{"horizontal": "center", "ids": ["$Title"]}"##,
         "",
         &[
-            ("$Title", "ph,frame", "-"),
-            ("$Layout:Title and Content/Title 1", "ph,frame", "-"),
+            ("$Title", "placeholder,frame", "-"),
+            ("$Layout:Title and Content/Title 1", "placeholder,frame", "-"),
             ("$S2", "layout", "-"),
             ("root", "props.slideSize", "-"),
         ],
@@ -511,7 +521,7 @@ pub const ROWS: &[Rest] = &[
         "arrange.rotateLeft",
         r##"{"ids": ["$Title"]}"##,
         "",
-        &[("$Title", "ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-"), ("$S2", "layout", "-")],
+        &[("$Title", "placeholder,frame", "-"), ("$Layout:Title and Content/Title 1", "placeholder,frame", "-"), ("$S2", "layout", "-")],
     ),
     r("arrange.rotateLeft", r##"{"ids": ["$GA"]}"##, "", &[("$GA", "frame", "-"), ("$Group", "child,frame", "-"), ("$GB", "frame", "-")]),
     // arrange.rotateRight: shape.rotate by 90, as arrange.rotateLeft.
@@ -546,7 +556,7 @@ pub const ROWS: &[Rest] = &[
         "arrange.flipHorizontal",
         r##"{"ids": ["$Title"]}"##,
         "",
-        &[("$Title", "ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-"), ("$S2", "layout", "-")],
+        &[("$Title", "placeholder,frame", "-"), ("$Layout:Title and Content/Title 1", "placeholder,frame", "-"), ("$S2", "layout", "-")],
     ),
     r("arrange.flipHorizontal", r##"{"ids": ["$GA"]}"##, "", &[("$GA", "frame", "-"), ("$Group", "child,frame", "-"), ("$GB", "frame", "-")]),
     // arrange.flipVertical: shape.flip vertical, as arrange.flipHorizontal.
@@ -581,7 +591,7 @@ pub const ROWS: &[Rest] = &[
         "arrange.nudge",
         r##"{"dx": 6, "dy": 0, "ids": ["$Body"]}"##,
         "",
-        &[("$Body", "ph,frame", "-"), ("$Layout:Title and Content/Content Placeholder 2", "ph,frame", "-"), ("$S2", "layout", "-")],
+        &[("$Body", "placeholder,frame", "-"), ("$Layout:Title and Content/Content Placeholder 2", "placeholder,frame", "-"), ("$S2", "layout", "-")],
     ),
     r(
         "arrange.nudge",
@@ -611,7 +621,12 @@ pub const ROWS: &[Rest] = &[
         "shape.merge",
         r##"{"operation": "intersect", "ids": ["$Title", "$Text"]}"##,
         "",
-        &[("$Title", "*", "*"), ("$Layout:Title and Content/Title 1", "ph,frame", "-"), ("$S2", "layout", "-"), ("$Text", "geometry,frame", "-")],
+        &[
+            ("$Title", "*", "*"),
+            ("$Layout:Title and Content/Title 1", "placeholder,frame", "-"),
+            ("$S2", "layout", "-"),
+            ("$Text", "geometry,frame", "-"),
+        ],
     ),
     r(
         "shape.merge",

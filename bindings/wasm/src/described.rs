@@ -518,7 +518,7 @@ pub fn output(id: &str) -> Option<Value> {
             r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"category":{"type":"string"},"duration":{"type":"integer"},"id":{"type":"string"},"label":{"type":"string"},"options":{"type":"array","items":{"type":"string"}}}}}"#
         }
         "animation.list" => {
-            r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"class":{"type":"string"},"id":{"type":"string"},"label":{"type":"string"},"options":{"type":"array","items":{"type":"string"}},"spokes":{"type":"array","items":{"type":"integer"}}}}}"#
+            r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"category":{"type":"string"},"id":{"type":"string"},"label":{"type":"string"},"options":{"type":"array","items":{"type":"string"}},"spokes":{"type":"array","items":{"type":"integer"}}}}}"#
         }
         "animation.get" => r#"{"type":"array"}"#,
         "comment.list" => {
@@ -544,7 +544,7 @@ pub fn output(id: &str) -> Option<Value> {
             r#"{"type":"object","additionalProperties":true,"properties":{"animations":{"type":"array"},"background":{"type":"json"},"comments":{"type":"integer"},"hidden":{"type":"boolean"},"id":{"type":"string","description":"slide:<n>"},"index":{"type":"integer"},"layout":{"type":"string","description":"as slide.layout takes it"},"notes":{"type":"string"},"shapes":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"fill":{"type":"json"},"frame":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"rotation":{"type":"number"},"flipH":{"type":"boolean"},"flipV":{"type":"boolean"}}},"geometry":{"type":"object","additionalProperties":true,"properties":{"preset":{"type":"string"}}},"id":{"type":"integer"},"kind":{"type":"string"},"name":{"type":"string"},"text":{"type":"string"}}}},"title":{"type":"string"},"transition":{"type":"json"}}}"#
         }
         "shape.inspect" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"shape":{"type":"object","additionalProperties":true,"properties":{"click":{"type":"json"},"decorative":{"type":"boolean"},"altText":{"type":"string"},"effects":{"type":"json"},"fill":{"type":"json"},"frame":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"rotation":{"type":"number"},"flipH":{"type":"boolean"},"flipV":{"type":"boolean"}}},"frameInherited":{"type":"boolean"},"geometry":{"type":"object","additionalProperties":true,"properties":{"adjust":{"type":"json"},"paths":{"type":"json"},"preset":{"type":"string"}}},"hidden":{"type":"boolean"},"hover":{"type":"json"},"id":{"type":"integer"},"kind":{"type":"string"},"stroke":{"type":"json"},"locked":{"type":"boolean"},"name":{"type":"string"},"ph":{"type":"json"},"style":{"type":"json"},"text":{"type":"json"},"textBox":{"type":"boolean"},"title":{"type":"string"},"toolId":{"type":"string"}}}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"shape":{"type":"object","additionalProperties":true,"properties":{"click":{"type":"json"},"decorative":{"type":"boolean"},"altText":{"type":"string"},"effects":{"type":"json"},"fill":{"type":"json"},"frame":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"rotation":{"type":"number"},"flipH":{"type":"boolean"},"flipV":{"type":"boolean"}}},"frameInherited":{"type":"boolean"},"geometry":{"type":"object","additionalProperties":true,"properties":{"adjust":{"type":"json"},"paths":{"type":"json"},"preset":{"type":"string"}}},"hidden":{"type":"boolean"},"hover":{"type":"json"},"id":{"type":"integer"},"kind":{"type":"string"},"stroke":{"type":"json"},"locked":{"type":"boolean"},"name":{"type":"string"},"placeholder":{"type":"json"},"style":{"type":"json"},"text":{"type":"json"},"toolId":{"type":"string"}}}}}"#
         }
         "command.list" => {
             r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"enabled":{"type":"boolean"},"id":{"type":"string"},"label":{"type":"string"},"menu":{"type":"array","items":{"type":"string"}},"params":{"type":"string"},"shortcut":{"type":"json"},"disabledReason":{"type":"string"}}}}"#
@@ -572,6 +572,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
     let node = match (id, key) {
         ("shape.move", "toSlide") => {
             r#"{"oneOf":[{"type":"string"},{"type":"integer"}],"description":"destination slide id; shape identities are retained"}"#
+        }
+        ("animation.timing", "repeat") => {
+            r#"{"oneOf":[{"type":"integer","minimum":0,"maximum":4294967294},{"type":"string","enum":["untilNextClick"]}],"description":"how many times it plays, or untilNextClick"}"#
         }
         ("file.openBytes", "data") => r#"{"type":"string","description":"the file as base64"}"#,
         ("file.saveAs", "format") => r#"{"type":"string","description":"kslide or pptx (else from the extension)","enum":["kslide","pptx"]}"#,
@@ -739,8 +742,8 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("transition.timing", "advanceAfter") => {
             r#"{"oneOf":[{"type":"integer","minimum":0,"maximum":86400000},{"type":"null"}],"description":"advance automatically after this many milliseconds; null for never"}"#
         }
-        ("animation.set", "class") => r#"{"type":"string","description":"animation class","enum":["entrance","emphasis","exit","path","media"]}"#,
-        ("animation.add", "class") => r#"{"type":"string","description":"animation class","enum":["entrance","emphasis","exit","path","media"]}"#,
+        ("animation.set", "category") => r#"{"type":"string","description":"animation class","enum":["entrance","emphasis","exit","path","media"]}"#,
+        ("animation.add", "category") => r#"{"type":"string","description":"animation class","enum":["entrance","emphasis","exit","path","media"]}"#,
         ("animation.set", "effect") => {
             r#"{"type":"string","description":"an effect id from animation.list: fade, fly, zoom, wipe, appear, spin, pulse, …"}"#
         }
@@ -766,7 +769,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("comment.anchor", "y") => r#"{"type":"number","description":"a point on the slide, in points from its top"}"#,
         ("comment.place", "anchors") => r#"{"type":"array","description":"comment anchors: {ids, range?}"}"#,
         ("show.setup", "range") => {
-            r#"{"oneOf":[{"type":"array","items":{"type":"integer","minimum":1}},{"type":"null"}],"description":"[first, last] slide numbers from 1, or null for every slide"}"#
+            r#"{"oneOf":[{"type":"object","properties":{"first":{"type":"integer","minimum":1,"required":true},"last":{"type":"integer","minimum":1,"required":true}},"additionalProperties":false},{"type":"null"}],"description":"{first, last}: slide numbers from 1, or null for every slide"}"#
         }
         ("command.list", "filter") => r#"{"type":"string","description":"a substring of the ids and labels"}"#,
         ("media.seek", "time") => r#"{"type":"number","description":"milliseconds from the start"}"#,
@@ -790,6 +793,7 @@ const TYPED_OBJECTS: &[(&str, &str)] = &[
     ("shape.effects", "shadow"),
     ("shape.effects", "glow"),
     ("shape.effects", "softEdges"),
+    ("animation.timing", "repeat"),
 ];
 
 /// Gives the untyped keys of a command's schema their types from `key_type`, keeping `required`.
@@ -852,9 +856,7 @@ pub fn type_keys(id: &str, schema: &mut Value) {
         "image.adjust" => &[("brightness", -1.0, 1.0), ("contrast", -1.0, 1.0), ("saturation", 0.0, 4.0), ("opacity", 0.0, 1.0)],
         "image.crop" => &[("left", -10.0, 0.95), ("top", -10.0, 0.95), ("right", -10.0, 0.95), ("bottom", -10.0, 0.95)],
         "media.options" => &[("volume", 0.0, 1.0)],
-        "animation.set" | "animation.add" | "animation.timing" => {
-            &[("duration", 0.0, 600_000.0), ("delay", 0.0, 600_000.0), ("repeat", 0.0, u32::MAX as f64)]
-        }
+        "animation.set" | "animation.add" | "animation.timing" => &[("duration", 0.0, 600_000.0), ("delay", 0.0, 600_000.0)],
         "transition.set" => &[("duration", 0.0, 59_000.0)],
         "transition.timing" => &[("duration", 0.0, 59_000.0)],
         "slide.size" => &[("width", 72.0, 4032.0), ("height", 72.0, 4032.0)],

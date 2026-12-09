@@ -223,8 +223,8 @@ fn slide(s: &mut Session, p: &Value) -> Result<Value> {
 pub(crate) fn background_read(bg: &kition_slide_model::Background) -> Option<Value> {
     match bg {
         kition_slide_model::Background::Fill { fill } => super::shape::fill_read(fill),
-        kition_slide_model::Background::Ref { idx, color } => {
-            let row = idx.checked_sub(1001).filter(|r| *r < 3)?;
+        kition_slide_model::Background::ThemeStyle { index, color } => {
+            let row = index.checked_sub(1).filter(|r| *r < 3)?;
             let column = super::design::BACKGROUND_STYLE_SLOTS.iter().position(|slot| *color == kition_slide_model::Color::theme(*slot))?;
             Some(json!({"style": row as usize * 4 + column + 1}))
         }

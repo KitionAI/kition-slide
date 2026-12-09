@@ -52,7 +52,7 @@ fn equivalent(value: &mut Value) {
     match value {
         Value::Object(object) => {
             if let Some(shape) = object.get_mut("shape").and_then(Value::as_object_mut) {
-                let own = shape.get("ph").is_none_or(Value::is_null);
+                let own = shape.get("placeholder").is_none_or(Value::is_null);
                 let top = shape["kind"] == json!("textBox") || shape["kind"] == json!("table");
                 if let Some(text) = shape.get_mut("text").and_then(Value::as_object_mut) {
                     if own && text.get("verticalAlign").is_none_or(Value::is_null) {
@@ -256,7 +256,7 @@ fn transitions_and_animations_survive_save_and_reopen() {
     let box_id = id_of(&exec(&mut doc, "textBox.insert", json!({ "frame": {"x": 100, "y": 400, "width": 300, "height": 60}, "text": "Appears" })));
     let second = exec(&mut doc, "file.inspect", json!({}))["slides"][1]["id"].clone();
     exec(&mut doc, "transition.set", json!({ "ids": [second], "kind": "fade", "duration": 700 }));
-    exec(&mut doc, "animation.add", json!({ "ids": [box_id], "onSlide": 2, "class": "entrance", "effect": "fade" }));
+    exec(&mut doc, "animation.add", json!({ "ids": [box_id], "onSlide": 2, "category": "entrance", "effect": "fade" }));
     let slide = exec(&mut doc, "slide.inspect", json!({ "index": 1 }));
     assert!(slide["animations"].as_array().is_some_and(|items| !items.is_empty()), "{slide}");
     let deck = exec(&mut doc, "file.inspect", json!({}));

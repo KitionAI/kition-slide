@@ -19,8 +19,12 @@ fn an_unrelated_write_does_not_refit_empty_placeholders() {
     Exchange::new().batch(&mut doc, &json!({"ops": [{"op": "set", "target": first, "field": "props.name", "value": "Renamed"}]}), false).unwrap();
     let after = state(&mut doc);
     let mut wanted = before;
-    let slide =
-        wanted["objects"].as_object_mut().unwrap().values_mut().find(|v| format!("slide:{}", v["slideId"]) == first.as_str().unwrap()).unwrap();
+    let slide = wanted["objects"]
+        .as_object_mut()
+        .unwrap()
+        .values_mut()
+        .find(|v| v["$type"] == "Slide" && v["id"].as_str().map(|id| format!("slide:{id}")).as_deref() == first.as_str())
+        .unwrap();
     slide["props"]["name"] = json!("Renamed");
     for (id, object) in wanted["objects"].as_object().unwrap() {
         assert_eq!(object, &after["objects"][id], "renaming a slide must only rename that slide: {id}");

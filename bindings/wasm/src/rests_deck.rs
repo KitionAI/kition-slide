@@ -277,12 +277,12 @@ fn made_from(state: &DocState, master: &Master, layout: &Layout, holds: &mut Hol
     for shape in &layout.shapes {
         let Some(id) = part_shape(state, Some(&object), shape) else { continue };
         // The predicate is read even when the shape is no longer a placeholder.
-        holds.read(&id, &["ph"]);
+        holds.read(&id, &["placeholder"]);
         let Some(ph) = shape.ph.as_ref() else { continue };
         if ph.kind.is_footer_kind() {
-            holds.read(&id, &["ph"]);
+            holds.read(&id, &["placeholder"]);
         } else {
-            holds.read(&id, &["text.props", "ph", "style", "name", "frame"]);
+            holds.read(&id, &["text.props", "placeholder", "style", "name", "frame"]);
         }
     }
     master_parents(state, master, layout, holds);
@@ -623,9 +623,9 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                     holds.placed(&id);
                 }
                 let paths: &[&str] = if command == "slide.reset" {
-                    &["text", "effects", "fill", "geometry", "stroke", "ph", "frame"]
+                    &["text", "effects", "fill", "geometry", "stroke", "placeholder", "frame"]
                 } else {
-                    &["text", "ph", "frame"]
+                    &["text", "placeholder", "frame"]
                 };
                 for shape in slide.shapes.iter().filter(|shape| shape.ph.is_some()) {
                     holds.read(&cmd::inspect::shape_tool_id(shape), paths);
@@ -791,7 +791,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             holds.read(object.as_str(), &["~shapeCount"]);
             for shape in &layout.shapes {
                 if let Some(id) = part_shape(state, Some(&object), shape) {
-                    holds.read(&id, &["ph"]);
+                    holds.read(&id, &["placeholder"]);
                 }
             }
             if !given(params, "frame") {
@@ -856,11 +856,11 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             if let Some(kind) = params.get("kind").and_then(Value::as_str) {
                 holds.read(ROOT, &["show.kind"]);
                 if kind == "kiosk" {
-                    holds.read(ROOT, &["show.loopUntilEsc"]);
+                    holds.read(ROOT, &["show.loop"]);
                 }
             }
             for (param, field) in [
-                ("loopUntilEsc", "show.loopUntilEsc"),
+                ("loop", "show.loop"),
                 ("withoutNarration", "show.withoutNarration"),
                 ("withoutAnimation", "show.withoutAnimation"),
                 ("useTimings", "show.useTimings"),
@@ -1039,7 +1039,7 @@ fn header_footer(state: &DocState, params: &Value, holds: &mut Holds) {
             if let Some(shape) = layout.shapes.iter().find(|shape| shape.ph_type() == Some(*kind))
                 && let Some(id) = part_shape(state, object.as_ref(), shape)
             {
-                holds.read(&id, &["ph", "name"]);
+                holds.read(&id, &["placeholder", "name"]);
             }
         }
     }

@@ -219,7 +219,7 @@ pub fn rich_slide_file() -> SlideFile {
             class: AnimClass::Path,
             effect: "lines".into(),
             option: "right".into(),
-            path: Some("M 0 0 L 0.25 0 E".into()),
+            path: Some("M 0 0 L 0.25 0".into()),
             duration_ms: 2000,
             ..Default::default()
         },
@@ -1660,24 +1660,26 @@ fn the_extended_properties_give_the_slide_file_statistics() {
     assert!(words >= 3, "{app}");
 }
 
-/// The file's slide ids (`p:sldId/@id`) are written back; a copied slide gets a fresh one.
+/// A slide is written with its own id (`p:sldId/@id`) and read back with it; a slide that repeats
+/// an earlier slide's id gets a fresh one.
 #[test]
 fn slide_ids_from_the_file_survive() {
     let mut p = defaults::new_slide_file(None);
     p.slides.clear();
     let mut a = new_slide(&mut p, "A");
-    a.file_id = Some(1000);
+    a.id = SlideId(1000);
     let mut b = new_slide(&mut p, "B");
-    b.file_id = Some(300);
+    b.id = SlideId(300);
     let mut copy = new_slide(&mut p, "Copy of A");
-    copy.file_id = Some(1000);
+    copy.id = SlideId(1000);
     let fresh = new_slide(&mut p, "New");
+    let own = fresh.id.0;
     p.slides = vec![Arc::new(a), Arc::new(b), Arc::new(copy), Arc::new(fresh)];
     let back = round(&p);
-    let ids: Vec<Option<u32>> = back.slides.iter().map(|s| s.file_id).collect();
-    assert_eq!(&ids[..2], &[Some(1000), Some(300)]);
-    let (c, n) = (ids[2].unwrap_or(0), ids[3].unwrap_or(0));
-    assert!(c > 1000 && n > 1000 && c != n, "{ids:?}");
+    let ids: Vec<u32> = back.slides.iter().map(|s| s.id.0).collect();
+    assert_eq!(&ids[..2], &[1000, 300]);
+    assert!(ids[2] > 1000 && ids[2] != ids[3], "{ids:?}");
+    assert_eq!(ids[3], own, "{ids:?}");
 }
 
 /// A picture's blip extensions (an SVG original, artistic-effect layers) and the parts they
@@ -1910,7 +1912,7 @@ fn slide_ids_survive_reading_a_changed_file_again() {
     let mut slides = Vec::new();
     for (i, file_id) in [300u32, 301, 302, 303].into_iter().enumerate() {
         let mut s = new_slide(&mut p, &format!("S{i}"));
-        s.file_id = Some(file_id);
+        s.id = SlideId(file_id);
         slides.push(Arc::new(s));
     }
     p.slides = slides;
@@ -1925,7 +1927,7 @@ fn slide_ids_survive_reading_a_changed_file_again() {
     let mut clash = defaults::new_slide_file(None);
     clash.slides.clear();
     let mut s = new_slide(&mut clash, "Clash");
-    s.file_id = Some(400);
+    s.id = SlideId(400);
     if let Some(first_shape) = s.shapes.first_mut() {
         first_shape.id = ShapeId(400);
     }

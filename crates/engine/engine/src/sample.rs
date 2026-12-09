@@ -43,7 +43,7 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
     )?;
     run(s, "transition.set", json!({"kind": "push", "option": "up"}))?;
     run(s, "edit.select", json!({"ids": [body]}))?;
-    run(s, "animation.set", json!({"effect": "fade", "class": "entrance"}))?;
+    run(s, "animation.set", json!({"effect": "fade", "category": "entrance"}))?;
     run(s, "animation.options", json!({"textBuild": "byParagraph"}))?;
 
     // Section header.
@@ -73,7 +73,7 @@ pub fn open_sample(s: &mut Session) -> Result<()> {
         run(s, "edit.select", json!({"ids": [id]}))?;
         run(s, "format.fontSize", json!({"fontSize": 17}))?;
         run(s, "format.bold", json!({"on": true}))?;
-        run(s, "animation.add", json!({"effect": "zoom", "class": "entrance", "start": if i == 0 { "onClick" } else { "afterPrevious" }}))?;
+        run(s, "animation.add", json!({"effect": "zoom", "category": "entrance", "start": if i == 0 { "onClick" } else { "afterPrevious" }}))?;
         if let Some(p) = prev {
             let _ = p;
             let a = run(s, "shape.insert", json!({"preset": "rightArrow", "frame": {"x": x - 36.0, "y": 255, "width": 32, "height": 30}}))?;

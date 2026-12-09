@@ -468,7 +468,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
         color_map: crate::theme::builtin_color_map(&theme.name),
         theme,
         shapes: mshapes,
-        background: Some(Background::Ref { idx: 1001, color: Color::theme(SchemeSlot::Background1) }),
+        background: Some(Background::ThemeStyle { index: 1, color: Color::theme(SchemeSlot::Background1) }),
         title_style,
         body_style,
         other_style,

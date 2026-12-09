@@ -164,7 +164,7 @@ impl<'a> Reads<'a> {
             }
         }
         for id in compared {
-            self.need(id, &["ph"]);
+            self.need(id, &["placeholder"]);
         }
     }
 
@@ -187,7 +187,7 @@ impl<'a> Reads<'a> {
             && let Some(id) = ids.shape(owner, parent.id)
         {
             let id = id.to_string();
-            self.need(id.as_str(), &["text.props", "ph", "style"]);
+            self.need(id.as_str(), &["text.props", "placeholder", "style"]);
             if bare {
                 self.need(id, &["frame"]);
             }
@@ -196,7 +196,7 @@ impl<'a> Reads<'a> {
             && let Some(id) = ids.shape(owner, parent.id)
         {
             let id = id.to_string();
-            self.need(id.as_str(), &["text.props", "ph"]);
+            self.need(id.as_str(), &["text.props", "placeholder"]);
             if bare && lp.and_then(|lp| lp.xfrm).is_none() {
                 self.need(id, &["frame"]);
             }
@@ -304,7 +304,7 @@ impl<'a> Reads<'a> {
             self.layout_inputs(shape);
         }
         if refit && shape.ph.is_some() {
-            self.need(id, &["ph"]);
+            self.need(id, &["placeholder"]);
             self.placeholder_text(shape, true);
         }
     }

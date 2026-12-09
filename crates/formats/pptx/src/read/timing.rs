@@ -25,8 +25,9 @@ pub fn transition(imp: &mut Imp, part: &Part, t: &El) -> Option<Transition> {
             tr.option = o;
         }
         None => match effect {
-            Some(e) => {
-                tr.kind = e.local().to_string();
+            Some(_) => {
+                // One Kition does not model: its XML is kept and written back.
+                tr.kind = kition_slide_model::anim::OTHER_TRANSITION.into();
                 tr.raw = Some(part.keep(t));
             }
             None => tr.kind = "none".into(),
@@ -150,7 +151,11 @@ pub fn animations(ctx: &IdCtx, timing: &El, _shapes: &[Shape]) -> Vec<Animation>
             None => 1,
         };
         if let Some(m) = c.find("animMotion") {
-            a.path = m.attr("path").map(String::from);
+            // The file's path ends with `E`; the model's is SVG path syntax.
+            a.path = m.attr("path").map(|path| {
+                let path = path.trim_end();
+                path.strip_suffix(['E', 'e']).unwrap_or(path).trim_end().to_owned()
+            });
         }
         if let Some(r) = c.find("animRot") {
             a.amount = r.f64("by").map(|v| v / 60_000.0);

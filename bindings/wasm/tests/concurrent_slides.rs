@@ -1,10 +1,10 @@
 //! A draft and the document each add a slide (an agent's draft made while the person adds one):
-//! the merge keeps both slides, each with a file id of its own, settles at once, and undoes and
+//! the merge keeps both slides, each with an id of its own, settles at once, and undoes and
 //! redoes exactly.
 //!
 //! Both new slides take the same next number in their own replica, so after the merge both carry
-//! the same file id (`Slide::file_id`, the id the file writes the slide with). The engine's repair
-//! after the merge (`stored::merged_file_ids`) gives the repeat the next id above every slide's,
+//! the same stored `id` (the id the file writes the slide with). The repair after the merge
+//! (`kdm_model`'s `stored::repeated_slide_ids`) gives the repeat the next id above every slide's,
 //! as part of the merge's undo step.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -25,7 +25,7 @@ fn file_ids(doc: &mut SlideDocument) -> Vec<Value> {
     let state = state(doc);
     let mut ids: Vec<Value> = state["objects"]
         .as_object()
-        .map(|objects| objects.values().filter(|object| object["$type"] == "Slide").map(|slide| slide["props"]["fileId"].clone()).collect())
+        .map(|objects| objects.values().filter(|object| object["$type"] == "Slide").map(|slide| slide["id"].clone()).collect())
         .unwrap_or_default();
     ids.sort_by_key(Value::to_string);
     ids
@@ -66,7 +66,7 @@ fn a_draft_and_the_document_adding_a_slide_at_once_keep_a_file_id_each() {
         let mut distinct = ids.clone();
         distinct.dedup();
         assert_eq!(distinct.len(), 3, "{ids:?}");
-        assert!(ids.iter().all(Value::is_u64), "{ids:?}");
+        assert!(ids.iter().all(Value::is_string), "{ids:?}");
         assert!(mine.iter().all(|id| ids.contains(id)), "the document's slides keep theirs: {mine:?} in {ids:?}");
         // Settled: a read writes nothing, and the deck reopens with its replica as it is.
         let merged = state(doc);

@@ -81,3 +81,52 @@ pub mod by_index {
         Ok(out)
     }
 }
+
+/// A show's slide range `(first, last)`, numbered from 1, as `{"first", "last"}`.
+pub mod slide_range {
+    use super::*;
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Range {
+        first: u32,
+        last: u32,
+    }
+
+    pub fn serialize<S: Serializer>(range: &Option<(u32, u32)>, s: S) -> Result<S::Ok, S::Error> {
+        range.map(|(first, last)| Range { first, last }).serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<(u32, u32)>, D::Error> {
+        Ok(Option::<Range>::deserialize(d)?.map(|r| (r.first, r.last)))
+    }
+}
+
+/// An animation's repeat count, with "until the next click" (`u32::MAX`) as the word
+/// `"untilNextClick"`.
+pub mod repeat {
+    use super::*;
+
+    /// The word of a repeat until the next click.
+    pub const UNTIL_NEXT_CLICK: &str = "untilNextClick";
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(untagged)]
+    enum Repeat {
+        Count(u32),
+        Word(String),
+    }
+
+    pub fn serialize<S: Serializer>(repeat: &u32, s: S) -> Result<S::Ok, S::Error> {
+        if *repeat == u32::MAX { UNTIL_NEXT_CLICK.serialize(s) } else { repeat.serialize(s) }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+        match Repeat::deserialize(d)? {
+            Repeat::Count(n) if n != u32::MAX => Ok(n),
+            Repeat::Word(word) if word == UNTIL_NEXT_CLICK => Ok(u32::MAX),
+            Repeat::Count(n) => Err(serde::de::Error::custom(format!("`repeat` is {n}: a count, or \"{UNTIL_NEXT_CLICK}\""))),
+            Repeat::Word(word) => Err(serde::de::Error::custom(format!("`repeat` is \"{word}\": a count, or \"{UNTIL_NEXT_CLICK}\""))),
+        }
+    }
+}

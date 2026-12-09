@@ -726,12 +726,12 @@ mod tests {
         assert_eq!(exact(&mut doc), before_delete);
     }
 
-    /// The slides' file ids of the replicated state, sorted.
+    /// The slides' ids of the replicated state, sorted.
     fn file_ids(doc: &mut SlideDocument) -> Vec<Value> {
         let state = doc.replicated_state().unwrap();
         let mut ids: Vec<Value> = state["objects"]
             .as_object()
-            .map(|objects| objects.values().filter(|object| object["$type"] == "Slide").map(|slide| slide["props"]["fileId"].clone()).collect())
+            .map(|objects| objects.values().filter(|object| object["$type"] == "Slide").map(|slide| slide["id"].clone()).collect())
             .unwrap_or_default();
         ids.sort_by_key(Value::to_string);
         ids
@@ -739,7 +739,7 @@ mod tests {
 
     /// The engine's repair after a merge is in the merge's undo step (kition-sdk's
     /// `Replica::transact_in_step`): a draft and the document each add a slide, both with the same
-    /// next file id; the merge renumbers the draft's (`stored::merged_file_ids`), as one replica
+    /// next slide id; the merge renumbers the draft's (`kdm_model`'s `stored::repeated_slide_ids`), as one replica
     /// undo step with the merge; one Undo gives back the exact state hash before the merge, the
     /// Redo the merged one.
     #[test]

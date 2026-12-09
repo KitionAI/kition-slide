@@ -178,7 +178,7 @@ impl Part<'_> {
         if shape.xfrm.is_some() {
             return;
         }
-        holds.fields(&id, ["ph"]);
+        holds.fields(&id, ["placeholder"]);
         if let Some(slide) = self.slide() {
             holds.fields(&slide, ["layout"]);
         }
@@ -189,7 +189,7 @@ impl Part<'_> {
             if let (Some(parent), Some(owner)) = (parent, owner)
                 && let Some(object) = self.ids.shape(owner, parent.id)
             {
-                holds.fields(object.as_str(), ["frame", "ph"]);
+                holds.fields(object.as_str(), ["frame", "placeholder"]);
                 if parent.xfrm.is_some() {
                     return;
                 }
@@ -515,7 +515,7 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
             let members: Vec<&&Shape> = targets.iter().filter(|shape| part.top(shape.id)).collect();
             for shape in &members {
                 let Some(id) = part.public(shape) else { continue };
-                holds.fields(&id, ["ph"]);
+                holds.fields(&id, ["placeholder"]);
                 holds.every_position(&id);
                 part.frame(shape, &mut holds);
             }

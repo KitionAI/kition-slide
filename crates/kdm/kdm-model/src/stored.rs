@@ -87,7 +87,7 @@ fn held(tx: &Tx<'_>) -> KdmResult<BTreeSet<ObjectId>> {
 fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &BTreeMap<ObjectId, Value>, rooted: bool) -> KdmResult<()> {
     let mut layouts_seen = BTreeSet::new();
     for layout in tx.objects_of_type("Layout") {
-        let before = tx.get(&layout, "identity")?;
+        let before = tx.get(&layout, "id")?;
         let id = before
             .as_str()
             .and_then(kition_slide_model::identity::canonical)
@@ -96,13 +96,13 @@ fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &
             return Err(kdm_err("invalid placement: duplicate layout identity"));
         }
         if before != id {
-            tx.set(&layout, "identity", json!(id))?;
+            tx.set(&layout, "id", json!(id))?;
         }
     }
-    // A section's identity (its tool id): kept, else derived from its object, never repeated.
+    // A section's id (its tool id): kept, else derived from its object, never repeated.
     let mut sections_seen = BTreeSet::new();
     for section in tx.objects_of_type(crate::members::SECTION) {
-        let before = tx.get(&section, "identity")?;
+        let before = tx.get(&section, "id")?;
         let mut id = before.as_str().and_then(kition_slide_model::identity::canonical).unwrap_or_default();
         let mut salt = 0u64;
         while id.is_empty() || !sections_seen.insert(id.clone()) {
@@ -110,13 +110,13 @@ fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &
             salt = salt.saturating_add(1);
         }
         if before != id {
-            tx.set(&section, "identity", json!(id))?;
+            tx.set(&section, "id", json!(id))?;
         }
     }
     let slides = tx.list_items(&root_id(), "slides")?;
     let mut next = floor.max(255);
     for slide in &slides {
-        next = next.max(tx.get(slide, "slideId")?.as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(0));
+        next = next.max(slide_number(&tx.get(slide, "id")?).unwrap_or(0));
     }
     for object in tx.objects_of_type("Shape") {
         next = next.max(tx.get(&object, "address")?.get("number").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or(0));
@@ -127,21 +127,21 @@ fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &
         .find_map(|master| tx.list_items(&master, "layouts").ok()?.into_iter().find(|layout| tx.exists(layout)));
     // The shapes this batch moved from another slide, with that slide's id.
     let mut moved: BTreeMap<ObjectId, u64> = BTreeMap::new();
-    // The shapes of slides: only they have a tool id (`key`); a layout's or master's shape is
-    // identified by its object id.
+    // The shapes of slides: their ids (tool ids) are settled here, unique across the slides; a
+    // layout's or master's shape has none.
     let mut on_slides: BTreeSet<ObjectId> = BTreeSet::new();
     for slide in slides {
-        let id = match tx.get(&slide, "slideId")?.as_u64().and_then(|n| u32::try_from(n).ok()) {
+        let id = match slide_number(&tx.get(&slide, "id")?) {
             Some(id) => id,
             None => {
                 let id = fresh(&mut next)?;
-                tx.set(&slide, "slideId", json!(id))?;
+                tx.set(&slide, "id", json!(id.to_string()))?;
                 id
             }
         };
         let mut props = tx.get(&slide, "props")?.as_object().cloned().unwrap_or_default();
         let before = props.clone();
-        for (key, value) in [("name", json!("")), ("hidden", json!(false)), ("showMasterShapes", json!(true)), ("fileId", json!(id))] {
+        for (key, value) in [("name", json!("")), ("hidden", json!(false)), ("showMasterShapes", json!(true))] {
             props.entry(key.to_owned()).or_insert(value);
         }
         if props != before {
@@ -185,15 +185,18 @@ fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &
         }
     }
     let mut identities = BTreeSet::new();
-    for shape in tx.objects_of_type("Shape") {
-        let before = tx.get(&shape, "key")?;
-        if !on_slides.contains(&shape) {
-            if !before.is_null() {
-                tx.set(&shape, "key", Value::Null)?;
-            }
-        } else {
-            settle_key(tx, &shape, &before, &mut identities)?;
+    let shapes = tx.objects_of_type("Shape");
+    for shape in shapes.iter().filter(|shape| on_slides.contains(*shape)) {
+        let before = tx.get(shape, "id")?;
+        settle_key(tx, shape, &before, &mut identities)?;
+    }
+    // A layout's or master's shape has no tool id (its persistent id is its `identity`).
+    for shape in shapes.iter().filter(|shape| !on_slides.contains(*shape)) {
+        if !tx.get(shape, "id")?.is_null() {
+            tx.set(shape, "id", Value::Null)?;
         }
+    }
+    for shape in shapes {
         if tx.get(&shape, "kind")?.is_null() {
             tx.set(&shape, "kind", json!("shape"))?;
         }
@@ -210,8 +213,8 @@ fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &
     }
     for ty in ["Row", "Column"] {
         for object in tx.objects_of_type(ty) {
-            if tx.get(&object, "identity")?.as_str().and_then(kition_slide_model::identity::canonical).is_none() {
-                tx.set(&object, "identity", json!(kition_slide_model::identity::from_seed(&format!("{ty}:{}", object.as_str()))))?;
+            if tx.get(&object, "id")?.as_str().and_then(kition_slide_model::identity::canonical).is_none() {
+                tx.set(&object, "id", json!(kition_slide_model::identity::from_seed(&format!("{ty}:{}", object.as_str()))))?;
             }
         }
     }
@@ -219,7 +222,7 @@ fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &
         for field in ["rows", "columns"] {
             let mut seen = BTreeSet::new();
             for object in tx.list_items(&table, field)? {
-                let before = tx.get(&object, "identity")?;
+                let before = tx.get(&object, "id")?;
                 let mut id = before.as_str().and_then(kition_slide_model::identity::canonical).unwrap_or_default();
                 let mut salt = 0u64;
                 while id.is_empty() || !seen.insert(id.clone()) {
@@ -227,7 +230,7 @@ fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &
                     salt = salt.saturating_add(1);
                 }
                 if before != id {
-                    tx.set(&object, "identity", json!(id))?;
+                    tx.set(&object, "id", json!(id))?;
                 }
             }
         }
@@ -247,7 +250,7 @@ fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &
     Ok(())
 }
 
-/// A slide shape's tool id (`key`): its identity, a repeated or missing one (a shape the batch
+/// A slide shape's id (its tool id): kept, a repeated or missing one (a shape the batch
 /// created) derived from where the batch put it, its slide's id and its new number there (which
 /// the batch's file ids determine), not drawn: the same batch on the same deck makes the same
 /// ids, so a creation replays (kit-env) as the shape's old `<slide>/<n>` key did.
@@ -269,7 +272,7 @@ fn settle_key(tx: &mut Tx<'_>, shape: &ObjectId, before: &Value, identities: &mu
         }
     };
     if *before != identity {
-        tx.set(shape, "key", json!(identity))?;
+        tx.set(shape, "id", json!(identity))?;
     }
     Ok(())
 }
@@ -285,8 +288,8 @@ fn carry_references(tx: &mut Tx<'_>, moved: &BTreeMap<ObjectId, u64>) -> KdmResu
     let mut shape_slides = BTreeMap::new();
     let mut by_id = BTreeMap::new();
     for slide in &slides {
-        if let Some(id) = tx.get(slide, "slideId")?.as_u64() {
-            by_id.insert(id, slide.clone());
+        if let Some(id) = slide_number(&tx.get(slide, "id")?) {
+            by_id.insert(u64::from(id), slide.clone());
         }
         let mut shapes = BTreeSet::new();
         collect_shapes(tx, slide, "shapes", &mut shapes, 0)?;
@@ -482,6 +485,11 @@ fn collect_shapes(tx: &Tx<'_>, owner: &ObjectId, field: &str, found: &mut BTreeS
     Ok(())
 }
 
+/// A slide's stored `id` (its number, written as a string) as its number.
+fn slide_number(id: &Value) -> Option<u32> {
+    id.as_str()?.parse().ok()
+}
+
 fn fresh(next: &mut u32) -> KdmResult<u32> {
     *next = next.checked_add(1).filter(|n| *n < 1 << 30).ok_or_else(|| kdm_err("no file id remains"))?;
     Ok(*next)
@@ -501,7 +509,7 @@ pub(crate) struct Renumbered {
 /// the shapes on them in one series (a shape's number repeats only on other slides), so a slide's
 /// number must be no other slide's and no shape's, and a shape's no other shape's on its slide and
 /// no slide's. The agreed object keeps its number, this writer's takes the next number above every
-/// stored one, and a slide's file id and its shapes' addresses follow its new number. Untouched
+/// stored one, and a slide's shapes' addresses follow its new number. Untouched
 /// objects are never renumbered, so a follower that only applies the agreed batches writes nothing.
 pub(crate) fn live_numbers(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, renumbered: &mut Renumbered) -> KdmResult<()> {
     let number = |value: Option<&Value>| value.and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok());
@@ -515,7 +523,7 @@ pub(crate) fn live_numbers(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, renumb
     let (mut slide_ids, mut shape_numbers) = (BTreeSet::new(), BTreeSet::new());
     let mut on_slide: Vec<BTreeSet<u32>> = Vec::with_capacity(slides.len());
     for slide in &slides {
-        let id = number(Some(&tx.get(slide, "slideId")?));
+        let id = slide_number(&tx.get(slide, "id")?);
         next = next.max(id.unwrap_or(0));
         if !changed.contains(slide)
             && let Some(id) = id
@@ -554,12 +562,7 @@ pub(crate) fn live_numbers(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, renumb
         }
         let new = fresh(&mut next)?;
         slide_ids.insert(new);
-        tx.set(slide, "slideId", json!(new))?;
-        let mut props = tx.get(slide, "props")?.as_object().cloned().unwrap_or_default();
-        if number(props.get("fileId")) == Some(old) {
-            props.insert("fileId".to_owned(), json!(new));
-            tx.set(slide, "props", Value::Object(props))?;
-        }
+        tx.set(slide, "id", json!(new.to_string()))?;
         renumbered.slides.push((slide.clone(), new));
         *renamed = Some(new);
     }
@@ -604,4 +607,49 @@ fn live_shapes(tx: &Tx<'_>, owner: &ObjectId, field: &str, found: &mut Vec<Objec
         live_shapes(tx, &shape, "children", found, seen, depth + 1)?;
     }
     Ok(())
+}
+
+/// A slide id two slides hold after a merge, an undo or a redo (a draft and the document each added
+/// a slide from one version, each taking its next number): the first slide in slide order keeps it,
+/// each other one takes the next number above every slide's and every shape's, and its shapes'
+/// addresses follow. A function of the state, so every replica repairs alike. Answers whether it
+/// wrote.
+pub(crate) fn repeated_slide_ids(tx: &mut Tx<'_>) -> KdmResult<bool> {
+    let root = root_id();
+    if !tx.exists(&root) {
+        return Ok(false);
+    }
+    let slides: Vec<ObjectId> = tx.list_items(&root, "slides")?.into_iter().filter(|slide| tx.exists(slide)).collect();
+    let mut seen = BTreeSet::new();
+    let mut repeats = Vec::new();
+    for slide in &slides {
+        if let Some(id) = slide_number(&tx.get(slide, "id")?)
+            && !seen.insert(id)
+        {
+            repeats.push((slide.clone(), id));
+        }
+    }
+    if repeats.is_empty() {
+        return Ok(false);
+    }
+    let mut next = seen.iter().copied().max().unwrap_or(255).max(255);
+    for shape in tx.objects_of_type("Shape") {
+        next = next.max(tx.get(&shape, "address")?.get("number").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or(0));
+    }
+    for (slide, old) in repeats {
+        let new = fresh(&mut next)?;
+        tx.set(&slide, "id", json!(new.to_string()))?;
+        let mut shapes = Vec::new();
+        live_shapes(tx, &slide, "shapes", &mut shapes, &mut BTreeSet::new(), 0)?;
+        for shape in shapes {
+            let mut address = tx.get(&shape, "address")?;
+            if address.get("slide").and_then(Value::as_u64) == Some(u64::from(old))
+                && let Some(map) = address.as_object_mut()
+            {
+                map.insert("slide".into(), json!(new));
+                tx.set(&shape, "address", address)?;
+            }
+        }
+    }
+    Ok(true)
 }

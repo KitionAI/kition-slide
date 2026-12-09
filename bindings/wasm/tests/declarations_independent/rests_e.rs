@@ -514,16 +514,20 @@ pub const ROWS: &[Rest] = &[
             ("$S1", "layout,shapes", "-"),
             ("$S2", "layout,shapes", "-"),
             ("$S3", "layout,shapes", "-"),
-            ("$Layout:Title Slide/Footer Placeholder", "ph,name", "-"),
-            ("$Layout:Title and Content/Footer Placeholder", "ph,name", "-"),
-            ("$Layout:Blank/Footer Placeholder", "ph,name", "-"),
+            ("$Layout:Title Slide/Footer Placeholder", "placeholder,name", "-"),
+            ("$Layout:Title and Content/Footer Placeholder", "placeholder,name", "-"),
+            ("$Layout:Blank/Footer Placeholder", "placeholder,name", "-"),
         ],
     )),
     r(
         "slide.headerFooter",
         r##"{"slideNumber": true, "all": false}"##,
         "part",
-        &[("root", "headerFooter", "-"), ("$S2", "layout,shapes", "-"), ("$Layout:Title and Content/Slide Number Placeholder", "ph,name", "-")],
+        &[
+            ("root", "headerFooter", "-"),
+            ("$S2", "layout,shapes", "-"),
+            ("$Layout:Title and Content/Slide Number Placeholder", "placeholder,name", "-"),
+        ],
     ),
     // normalized after review: the handler walks the deck's slide list (crates/engine/engine/src/cmd/design.rs:374); the fields it reads of each slide are held on the slide, and `slides` would hold every slide's content: the list is `~slideOrder`
     pinned(r(
@@ -538,8 +542,8 @@ pub const ROWS: &[Rest] = &[
             ("$Layout:Title Slide", "props.kind", "-"),
             ("$Layout:Title and Content", "props.kind", "-"),
             ("$Layout:Blank", "props.kind", "-"),
-            ("$Layout:Title and Content/Footer Placeholder", "ph,name", "-"),
-            ("$Layout:Blank/Footer Placeholder", "ph,name", "-"),
+            ("$Layout:Title and Content/Footer Placeholder", "placeholder,name", "-"),
+            ("$Layout:Blank/Footer Placeholder", "placeholder,name", "-"),
         ],
     )),
     // master.insertLayout: the current slide's master (or the edited one); a Custom layout with a copy of the master's title placeholder,
@@ -552,7 +556,7 @@ pub const ROWS: &[Rest] = &[
             ("$S2", "layout", "-"),
             (
                 "$Master/Title 1",
-                "geometry,ph,fill,stroke,effects,style,hidden,locked,textBox,altText,title,decorative,click,hover,tags,rawExt,diagram,prompts,picture,child,start,end,clip,xml,preview,previewAdjust,label,rels,name,frame",
+                "geometry,placeholder,fill,stroke,effects,style,hidden,locked,altText,decorative,click,hover,tags,rawExt,diagram,prompts,picture,child,start,end,clip,xml,preview,previewAdjust,label,rels,name,frame",
                 "-",
             ),
         ],
@@ -566,7 +570,7 @@ pub const ROWS: &[Rest] = &[
             ("$Layout:Title and Content", "-", "*"),
             (
                 "$Master/Title 1",
-                "geometry,ph,fill,stroke,effects,style,hidden,locked,textBox,altText,title,decorative,click,hover,tags,rawExt,diagram,prompts,picture,child,start,end,clip,xml,preview,previewAdjust,label,rels,name,frame",
+                "geometry,placeholder,fill,stroke,effects,style,hidden,locked,altText,decorative,click,hover,tags,rawExt,diagram,prompts,picture,child,start,end,clip,xml,preview,previewAdjust,label,rels,name,frame",
                 "-",
             ),
         ],
@@ -606,11 +610,11 @@ pub const ROWS: &[Rest] = &[
         &[
             ("$Layout:Title and Content", "~shapeCount", "-"),
             ("root", "props.slideSize", "-"),
-            ("$Layout:Title and Content/Title 1", "ph", "-"),
-            ("$Layout:Title and Content/Content Placeholder 2", "ph", "-"),
-            ("$Layout:Title and Content/Date Placeholder", "ph", "-"),
-            ("$Layout:Title and Content/Footer Placeholder", "ph", "-"),
-            ("$Layout:Title and Content/Slide Number Placeholder", "ph", "-"),
+            ("$Layout:Title and Content/Title 1", "placeholder", "-"),
+            ("$Layout:Title and Content/Content Placeholder 2", "placeholder", "-"),
+            ("$Layout:Title and Content/Date Placeholder", "placeholder", "-"),
+            ("$Layout:Title and Content/Footer Placeholder", "placeholder", "-"),
+            ("$Layout:Title and Content/Slide Number Placeholder", "placeholder", "-"),
         ],
     ),
     rs(
@@ -620,11 +624,11 @@ pub const ROWS: &[Rest] = &[
         "part",
         &[
             ("$Layout:Title and Content", "~shapeCount", "-"),
-            ("$Layout:Title and Content/Title 1", "ph", "-"),
-            ("$Layout:Title and Content/Content Placeholder 2", "ph", "-"),
-            ("$Layout:Title and Content/Date Placeholder", "ph", "-"),
-            ("$Layout:Title and Content/Footer Placeholder", "ph", "-"),
-            ("$Layout:Title and Content/Slide Number Placeholder", "ph", "-"),
+            ("$Layout:Title and Content/Title 1", "placeholder", "-"),
+            ("$Layout:Title and Content/Content Placeholder 2", "placeholder", "-"),
+            ("$Layout:Title and Content/Date Placeholder", "placeholder", "-"),
+            ("$Layout:Title and Content/Footer Placeholder", "placeholder", "-"),
+            ("$Layout:Title and Content/Slide Number Placeholder", "placeholder", "-"),
         ],
     ),
     // master.insertPlaceholder with `layout` (its id): that layout, whatever the view.
@@ -635,11 +639,11 @@ pub const ROWS: &[Rest] = &[
         &[
             ("$Layout:Section Header", "~shapeCount", "-"),
             ("root", "props.slideSize", "-"),
-            ("$Layout:Section Header/Title 1", "ph", "-"),
-            ("$Layout:Section Header/Text Placeholder 2", "ph", "-"),
-            ("$Layout:Section Header/Date Placeholder", "ph", "-"),
-            ("$Layout:Section Header/Footer Placeholder", "ph", "-"),
-            ("$Layout:Section Header/Slide Number Placeholder", "ph", "-"),
+            ("$Layout:Section Header/Title 1", "placeholder", "-"),
+            ("$Layout:Section Header/Text Placeholder 2", "placeholder", "-"),
+            ("$Layout:Section Header/Date Placeholder", "placeholder", "-"),
+            ("$Layout:Section Header/Footer Placeholder", "placeholder", "-"),
+            ("$Layout:Section Header/Slide Number Placeholder", "placeholder", "-"),
         ],
     ),
     // transition.set: `ids`, else the selected slides, else the current slide; edits each one's transition from its current value
@@ -793,8 +797,8 @@ pub const ROWS: &[Rest] = &[
     )),
     // review.rs:425 replaces supplied members individually; its final
     // serialization of all settings shapes the receipt only. Range remains slide numbers.
-    r("show.setup", r##"{"kind": "kiosk"}"##, "", &[("root", "show.loopUntilEsc,show.kind", "-")]),
-    r("show.setup", r##"{"range": [1, 2]}"##, "", &[("root", "show.range", "-")]),
+    r("show.setup", r##"{"kind": "kiosk"}"##, "", &[("root", "show.loop,show.kind", "-")]),
+    r("show.setup", r##"{"range": {"first": 1, "last": 2}}"##, "", &[("root", "show.range", "-")]),
     r("show.setup", r##"{"range": null}"##, "", &[("root", "show.range", "-")]),
     // show.customShow: the show named `name` replaced (or deleted) in root customShows; its slides are those `slides` names by id.
     r(

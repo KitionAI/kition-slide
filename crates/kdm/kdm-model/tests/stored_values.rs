@@ -588,7 +588,7 @@ fn every_stored_value() -> SlideFile {
     // The master and a layout, and the notes and handout masters as whole copies of it.
     {
         let m = Arc::make_mut(&mut p.masters[0]);
-        m.background = Some(Background::Ref { idx: 1001, color: Color::theme(SchemeSlot::Background1) });
+        m.background = Some(Background::ThemeStyle { index: 1, color: Color::theme(SchemeSlot::Background1) });
         m.preserve = true;
         m.tags = tags("MASTER");
         m.raw_ext = Some("<p:extLst/>".into());
@@ -710,7 +710,7 @@ fn every_stored_value() -> SlideFile {
         s.raw_ext = Some("<p:extLst/>".into());
         s.notes_page = Some("<p:notes/>".into());
         s.notes = TextBody::plain("Speaker notes");
-        s.background = Some(Background::Ref { idx: 1002, color: Color::theme(SchemeSlot::Accent3) });
+        s.background = Some(Background::ThemeStyle { index: 2, color: Color::theme(SchemeSlot::Accent3) });
         s.transition = Some(Transition {
             kind: "push".into(),
             option: "left".into(),
@@ -724,7 +724,7 @@ fn every_stored_value() -> SlideFile {
             shape: runs,
             trigger: Some(object),
             paragraph: Some(0),
-            path: Some("M 0 0 L 0.25 0 E".into()),
+            path: Some("M 0 0 L 0.25 0".into()),
             preset_id: Some(42),
             preset_subtype: Some(0),
             after: Some("hide".into()),

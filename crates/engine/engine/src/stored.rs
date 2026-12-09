@@ -33,7 +33,7 @@ use kition_slide_model::{Shape, ShapeKind, Slide, SlideFile};
 /// (all of them when there is no `old`). Answers whether anything changed.
 pub(crate) fn settle(doc: &mut SlideFile, old: Option<&SlideFile>) -> bool {
     let kept: HashSet<*const Slide> = old.map(|old| old.slides.iter().map(Arc::as_ptr).collect()).unwrap_or_default();
-    let mut changed = file_ids(doc, old.is_none());
+    let mut changed = false;
     // On open, identities are derived (the same file, the same ids); an edit's new shapes draw
     // theirs, as the replica draws object ids.
     changed |= match old {
@@ -80,69 +80,14 @@ fn in_place<T: Clone>(arc: &mut Arc<T>, settle: impl Fn(&mut T) -> bool) -> bool
     }
 }
 
-/// The id each slide is written with (`p:sldId/@id`), which it reads back with as its id: its own.
-/// A slide made since the file was read has none yet, a copy carries its source's (the writer
-/// would give the first of the two in slide order the source's id, the other a new one), and a
-/// file's id the reader did not keep (a repeat, a shape's id, one out of range) is not the slide's;
-/// each gets its own. When the deck is opened (`all`), every slide does. Not on every write: a
-/// slide's id here is this replica's, and a peer that numbered it otherwise must not write its own
-/// back and forth.
-fn file_ids(doc: &mut SlideFile, all: bool) -> bool {
-    // The ids a slide holds as its own: a copy of such a slide is the repeat, wherever it is.
-    let owned: HashSet<u32> = doc.slides.iter().filter(|slide| slide.file_id == Some(slide.id.0)).map(|slide| slide.id.0).collect();
-    let mut seen = HashSet::new();
-    let mut changed = false;
-    for slide in &mut doc.slides {
-        let own = Some(slide.id.0);
-        if slide.file_id == own {
-            continue;
-        }
-        let repeat = slide.file_id.is_some_and(|id| owned.contains(&id) || !seen.insert(id));
-        if all || slide.file_id.is_none() || repeat {
-            Arc::make_mut(slide).file_id = own;
-            changed = true;
-        }
-    }
-    changed
-}
-
 /// [`settle`] for a document read from its replica after changes another replica made (an
-/// import): the slides' file ids first, as every replica settles them alike.
+/// import). A slide id two slides took is repaired in the replica (`kdm_model`'s validate).
 pub(crate) fn settle_merged(doc: &mut SlideFile, old: &SlideFile) -> bool {
-    merged_file_ids(doc) | settle(doc, Some(old))
-}
-
-/// The file ids of a merged deck, a function of the deck. A draft and the document that each added
-/// a slide gave both slides the same id (each its next number), and this replica's numbers for the
-/// two slides are its own: giving the repeat this replica's number for it, as [`file_ids`] does for
-/// a local copy, would depend on the replica. So a repeat takes what the writer gives it: the first
-/// slide in slide order keeps the id, each other one the next id above every slide's. (A slide with
-/// none is [`file_ids`]'s.) Tested by `kition-slide-kit`'s `tests/concurrent_slides.rs`.
-fn merged_file_ids(doc: &mut SlideFile) -> bool {
-    const MAX: u32 = 2_147_483_647;
-    let mut next = doc.slides.iter().filter_map(|slide| slide.file_id).max().map_or(256, |max| max.saturating_add(1)).max(256);
-    // The ids `file_ids` gives the slides with none (their own) are taken too.
-    let taken: HashSet<u32> = doc.slides.iter().filter(|slide| slide.file_id.is_none()).map(|slide| slide.id.0).collect();
-    let mut used = HashSet::new();
-    let mut changed = false;
-    for slide in &mut doc.slides {
-        let Some(id) = slide.file_id else { continue };
-        if used.insert(id) {
-            continue;
-        }
-        // Ends: `used` and `taken` hold at most one id per slide.
-        while next > MAX || used.contains(&next) || taken.contains(&next) {
-            next = if next > MAX { 256 } else { next + 1 };
-        }
-        used.insert(next);
-        Arc::make_mut(slide).file_id = Some(next);
-        changed = true;
-    }
-    changed
+    settle(doc, Some(old))
 }
 
 fn settle_slide(slide: &mut Slide, media: &[kition_slide_model::MediaItem]) -> bool {
-    shapes(&mut slide.shapes, media) | kition_slide_pptx::stored::settle_slide(slide)
+    shapes(&mut slide.shapes, media) | joined(&mut slide.notes) | kition_slide_pptx::stored::settle_slide(slide)
 }
 
 fn shapes(shapes: &mut [Shape], media: &[kition_slide_model::MediaItem]) -> bool {
@@ -201,6 +146,7 @@ fn settle_shape(shape: &mut Shape, media: &[kition_slide_model::MediaItem]) -> b
             for row in &mut table.rows {
                 changed |= set(&mut row.height, stored::extent);
                 for cell in &mut row.cells {
+                    changed |= joined(&mut cell.text);
                     if let Some(margins) = cell.margins.as_mut() {
                         for margin in margins {
                             changed |= set(margin, stored::length);
@@ -247,7 +193,18 @@ fn text(body: &mut TextBody) -> bool {
     if empty {
         body.paragraphs.push(Paragraph::default());
     }
-    body_props(body) | empty
+    body_props(body) | empty | joined(body)
+}
+
+/// Neighbouring runs with the same properties as one run, as the stored text holds them (where a
+/// file had them apart is the `.pptx` codec's, `kition_slide_model::kept_runs`).
+fn joined(body: &mut TextBody) -> bool {
+    use kition_slide_model::text::ParagraphExt;
+    let mut changed = false;
+    for paragraph in &mut body.paragraphs {
+        changed |= paragraph.join_equal_runs();
+    }
+    changed
 }
 
 /// Insets and column spacing in EMU, a text rotation in 1/60,000 degree, a shrink scale in

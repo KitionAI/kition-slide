@@ -19,9 +19,9 @@ pub const ROWS: &[Rest] = &[
             ("$Layout:Title Slide", "shapes", "-"),
             ("$Layout:Title and Content", "shapes", "-"),
             ("$Layout:Blank", "shapes", "-"),
-            ("$Layout:Title Slide/Slide Number Placeholder", "ph,name", "-"),
-            ("$Layout:Title and Content/Slide Number Placeholder", "ph,name", "-"),
-            ("$Layout:Blank/Slide Number Placeholder", "ph,name", "-"),
+            ("$Layout:Title Slide/Slide Number Placeholder", "placeholder,name", "-"),
+            ("$Layout:Title and Content/Slide Number Placeholder", "placeholder,name", "-"),
+            ("$Layout:Blank/Slide Number Placeholder", "placeholder,name", "-"),
         ],
     ),
     // normalized after review: the edit goes through edit_text, whose fit_text_box resolves the body properties for the autofit mode (crates/engine/engine/src/cmd/text.rs:83-92) and autofit::invalidate compares them (crates/engine/engine/src/autofit.rs:10-21); the rows of text.insert read the same path
@@ -53,9 +53,9 @@ pub const ROWS: &[Rest] = &[
             ("$Layout:Title Slide", "shapes", "-"),
             ("$Layout:Title and Content", "shapes", "-"),
             ("$Layout:Blank", "shapes", "-"),
-            ("$Layout:Title Slide/Date Placeholder", "ph,name", "-"),
-            ("$Layout:Title and Content/Date Placeholder", "ph,name", "-"),
-            ("$Layout:Blank/Date Placeholder", "ph,name", "-"),
+            ("$Layout:Title Slide/Date Placeholder", "placeholder,name", "-"),
+            ("$Layout:Title and Content/Date Placeholder", "placeholder,name", "-"),
+            ("$Layout:Blank/Date Placeholder", "placeholder,name", "-"),
         ],
     ),
     // normalized after review: fit_text_box lays the text out to fit (crates/engine/engine/src/cmd/text.rs:83-125): `body` spelled as its two parts, plus the geometry (shape_geometry), the shape style and default text style (level_style, crates/engine/model/src/resolve.rs:264-275), the theme fonts (font_family, resolve.rs:309-313) and the slide's layout the context is found through (text.rs:138-141), as the text.insert rows read
@@ -91,10 +91,10 @@ pub const ROWS: &[Rest] = &[
         r#"{"text": "©"}"#,
         "selection",
         &[
-            ("$Title", "frame,text.paragraphs,text.props,ph,geometry,style", "-"),
+            ("$Title", "frame,text.paragraphs,text.props,placeholder,geometry,style", "-"),
             ("$S2", "layout", "-"),
-            ("$Layout:Title and Content/Title 1", "text.props,ph,style,frame", "-"),
-            ("$Master/Title 1", "text.props,ph", "-"),
+            ("$Layout:Title and Content/Title 1", "text.props,placeholder,style,frame", "-"),
+            ("$Master/Title 1", "text.props,placeholder", "-"),
             ("$Master", "listStyles.title,theme.fonts", "-"),
             ("root", "defaultTextStyle", "-"),
         ],
@@ -132,10 +132,10 @@ pub const ROWS: &[Rest] = &[
         r#"{"url": "https://example.com", "ids": ["$Title"]}"#,
         "",
         &[
-            ("$Title", "click,ph,frame", "-"),
+            ("$Title", "click,placeholder,frame", "-"),
             ("$S2", "layout", "-"),
-            ("$Layout:Title and Content/Title 1", "ph,frame", "-"),
-            ("$Master/Title 1", "ph", "-"),
+            ("$Layout:Title and Content/Title 1", "placeholder,frame", "-"),
+            ("$Master/Title 1", "placeholder", "-"),
         ],
     )),
     // normalized after review: the edit goes through edit_text, whose fit_text_box resolves the body properties for the autofit mode (crates/engine/engine/src/cmd/text.rs:83-92) and autofit::invalidate compares them (crates/engine/engine/src/autofit.rs:10-21); the rows of text.insert read the same path
@@ -152,7 +152,7 @@ pub const ROWS: &[Rest] = &[
         "link.insert",
         r#"{"slide": "$S1"}"#,
         "selection",
-        &[("$Rect", "text.paragraphs,text.props", "-"), ("$S1", "shapes", "*"), ("$S1Title", "text.paragraphs,ph", "-")],
+        &[("$Rect", "text.paragraphs,text.props", "-"), ("$S1", "shapes", "*"), ("$S1Title", "text.paragraphs,placeholder", "-")],
     )),
     // table.cellFormat: the table by id or the first selected shape; cells (and the border range) from the selected cells or
     // the edited cell, else the whole table (spans via cell owners); sets anchor/margins/borders in those cells.

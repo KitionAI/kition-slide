@@ -228,7 +228,7 @@ impl<'a> Scope<'a> {
     /// boxes, else the slide size.
     pub(in super::super) fn inherited_box(&self, holds: &mut Holds, shape: &Shape) {
         if let Some(object) = self.public(shape) {
-            holds.read(&object, &["ph"]);
+            holds.read(&object, &["placeholder"]);
         }
         let Some(ctx) = self.ctx() else { return };
         if shape.ph.is_none() {
@@ -240,7 +240,7 @@ impl<'a> Scope<'a> {
         }
         let (layout, master) = self.parents_in(holds, &ctx, shape, matches!(self.selection.target, Target::Slides), false);
         for parent in [layout, master].into_iter().flatten() {
-            holds.read(&parent.1, &["ph", "frame"]);
+            holds.read(&parent.1, &["placeholder", "frame"]);
             if parent.0.xfrm.is_some() {
                 return;
             }
@@ -292,7 +292,7 @@ impl<'a> Scope<'a> {
             };
             for candidate in layout.shapes.iter().take(compared) {
                 if let Some(object) = self.ids.shape(owner, candidate.id) {
-                    holds.read(object.as_str(), &["ph"]);
+                    holds.read(object.as_str(), &["placeholder"]);
                 }
             }
             out.0 = lp.and_then(|parent| Some((parent, self.ids.shape(owner, parent.id)?.as_str().to_owned())));
@@ -303,7 +303,7 @@ impl<'a> Scope<'a> {
             let compared = matched.map_or(ctx.master.shapes.len(), |at| at.saturating_add(1));
             for candidate in ctx.master.shapes.iter().take(compared) {
                 if let Some(object) = self.ids.shape(owner, candidate.id) {
-                    holds.read(object.as_str(), &["ph"]);
+                    holds.read(object.as_str(), &["placeholder"]);
                 }
             }
             out.1 = mp.and_then(|parent| Some((parent, self.ids.shape(owner, parent.id)?.as_str().to_owned())));
@@ -342,13 +342,13 @@ impl<'a> Scope<'a> {
     fn shrink_inputs(&self, holds: &mut Holds, ctx: &Ctx<'a>, shape: &Shape, on_slide: bool, inherited_body: &str) {
         let (layout, master_parent) = self.parents_in(holds, ctx, shape, on_slide, true);
         if let Some((_, layout)) = layout {
-            holds.read(&layout, &[inherited_body, "ph", "style"]);
+            holds.read(&layout, &[inherited_body, "placeholder", "style"]);
             if shape.xfrm.is_none() {
                 holds.read(&layout, &["frame"]);
             }
         }
         if let Some((_, parent)) = master_parent {
-            holds.read(&parent, &[inherited_body, "ph"]);
+            holds.read(&parent, &[inherited_body, "placeholder"]);
         }
         if let Some(master) = self.master(ctx) {
             holds.read(&master, &["theme.fonts"]);
@@ -811,7 +811,7 @@ fn insert(scope: &Scope<'_>, holds: &mut Holds, command: &str, params: &Value) {
         for selected in &scope.selection.shapes {
             let Some(shape) = scope.find(*selected) else { continue };
             let Some(object) = scope.public(shape) else { continue };
-            holds.read(&object, &["ph"]);
+            holds.read(&object, &["placeholder"]);
             let takes = shape.ph_type().is_some_and(|kind| matches!(kind, PhType::Picture | PhType::Obj | PhType::Body));
             if !takes {
                 continue;

@@ -18,18 +18,16 @@ const INK: &str = "inkStrokes";
 
 /// A shape's member fields (every member of a shape but its id, identity, name, kind, frame, text,
 /// children, table and chart, and an ink layer's strokes), as the schema declares them.
-pub const MEMBERS: [&str; 28] = [
+pub const MEMBERS: [&str; 26] = [
     "geometry",
-    "ph",
+    "placeholder",
     "fill",
     "stroke",
     "effects",
     "style",
     "hidden",
     "locked",
-    "textBox",
     "altText",
-    "title",
     "decorative",
     "click",
     "hover",
@@ -154,6 +152,35 @@ pub(crate) fn fingerprint_in(shape: &mut Value) {
         && let Some(number) = fingerprint.as_str().and_then(|text| u64::from_str_radix(text, 16).ok())
     {
         *fingerprint = Value::from(number);
+    }
+}
+
+/// The model's names of a master's three text styles, by their member of `listStyles`.
+const LIST_STYLES: [(&str, &str); 3] = [("titleStyle", "title"), ("bodyStyle", "body"), ("otherStyle", "other")];
+
+/// A master written whole with its text styles as `listStyles {title, body, other}`, the name a
+/// slide master's field has.
+pub(crate) fn list_styles_out(master: &mut Value) {
+    let Some(map) = master.as_object_mut() else { return };
+    let mut styles = Map::new();
+    for (model, stored) in LIST_STYLES {
+        if let Some(style) = map.remove(model) {
+            styles.insert(stored.into(), style);
+        }
+    }
+    if !styles.is_empty() {
+        map.insert("listStyles".into(), Value::Object(styles));
+    }
+}
+
+/// A stored master's `listStyles` back to the model's three text styles.
+pub(crate) fn list_styles_in(master: &mut Value) {
+    let Some(map) = master.as_object_mut() else { return };
+    let Some(Value::Object(mut styles)) = map.remove("listStyles") else { return };
+    for (model, stored) in LIST_STYLES {
+        if let Some(style) = styles.remove(stored) {
+            map.insert(model.into(), style);
+        }
     }
 }
 

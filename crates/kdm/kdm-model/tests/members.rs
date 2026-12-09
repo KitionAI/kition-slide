@@ -55,7 +55,7 @@ fn sections_and_custom_shows_are_objects_with_one_entry_per_member() {
     let p = &a.model().slide_file;
     for (object, view) in sections.iter().zip(&p.sections) {
         assert_eq!(replica.get(object, "name").unwrap_or_default(), view.name.as_str());
-        assert_eq!(replica.get(object, "identity").unwrap_or_default(), view.identity.as_str());
+        assert_eq!(replica.get(object, "id").unwrap_or_default(), view.identity.as_str());
         let members = replica.map_entries(object, "slides").unwrap_or_else(|error| panic!("{error}"));
         let objects: Vec<_> =
             view.slides.iter().map(|s| a.model().ids().slides.object(*s).unwrap_or_else(|| panic!("slide")).as_str().to_owned()).collect();

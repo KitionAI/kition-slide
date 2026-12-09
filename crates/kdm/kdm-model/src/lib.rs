@@ -302,7 +302,6 @@ impl KitModel for SlideModel {
     fn export(&self, replica: &Replica, name: &str, _blobs: &dyn BlobSource) -> Result<Vec<u8>> {
         if name.to_ascii_lowercase().ends_with(".pptx") {
             let mut exported = self.slide_file.clone();
-            exported.keep_own_slide_ids();
             // A PowerPoint package carries the document's id (S7).
             exported.doc_id = Some(replica.doc_id().to_string());
             kition_slide_pptx::export(&exported).map_err(kit_err)

@@ -2,7 +2,7 @@ format: 1
 id: slide.agent.ids/one-id-space
 feature: slide.agent.ids
 intent: >-
-  slide_inspect lists each slide's tool id (`slide:<slideId>`) and each shape's (`shape:<slideId>/<n>`, unique in the deck although numbers repeat across slides), and the object model lists and takes exactly those ids, so the agent's tools speak one id space.
+  slide_inspect lists each slide's tool id (`slide:<id>`) and each shape's (`shape:<id>`, its persistent id, unique in the deck although numbers repeat across slides), and the object model lists and takes exactly those ids, so the agent's tools speak one id space.
 layer: unit
 source:
   kind: synthetic

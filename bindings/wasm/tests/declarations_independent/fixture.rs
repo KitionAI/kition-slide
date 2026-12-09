@@ -162,7 +162,7 @@ pub fn labels(doc: &mut SlideDocument) -> Vec<(String, String)> {
             "Layout" => {
                 let name = object["props"]["name"].as_str().unwrap_or_default();
                 out.push((id.clone(), format!("$Layout:{name}")));
-                let public = format!("layout:{}", object["identity"].as_str().unwrap());
+                let public = format!("layout:{}", object["id"].as_str().unwrap());
                 out.push((public.clone(), format!("$Layout:{name}")));
                 for (at, shape) in object["shapes"].as_array().into_iter().flatten().filter_map(Value::as_str).enumerate() {
                     let label = format!("$Layout:{name}/{}", objects[shape]["name"].as_str().unwrap_or_default());
@@ -185,7 +185,7 @@ pub fn labels(doc: &mut SlideDocument) -> Vec<(String, String)> {
             "Section" => {
                 let name = format!("$Section:{}", object["name"].as_str().unwrap_or_default());
                 out.push((id.clone(), name.clone()));
-                out.push((format!("section:{}", object["identity"].as_str().unwrap_or_default()), name));
+                out.push((format!("section:{}", object["id"].as_str().unwrap_or_default()), name));
             }
             _ => {}
         }

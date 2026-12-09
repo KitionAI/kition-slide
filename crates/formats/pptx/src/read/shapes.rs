@@ -151,7 +151,7 @@ fn base(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, nv: Option<&El>) -> Shape {
                             kind: ph.attr("type").map(PhType::from_xml).unwrap_or(PhType::Obj),
                             idx: ph.u32("idx").unwrap_or(0),
                             vertical: ph.attr("orient") == Some("vert"),
-                            size: ph.attr("sz").map(String::from),
+                            size: ph.attr("sz").filter(|z| matches!(*z, "full" | "half" | "quarter")).map(String::from),
                             has_custom_prompt: ph.bool("hasCustomPrompt").unwrap_or(false),
                         });
                     }

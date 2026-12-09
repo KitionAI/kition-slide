@@ -51,7 +51,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set Up Slide Show…",
             ["Slide Show", "Set Up"],
             None,
-            "{kind?: speaker|browsed|kiosk, loopUntilEsc?: bool, withoutNarration?: bool, withoutAnimation?: bool, useTimings?: bool, range?: [first, last] (slide numbers from 1) | null (every slide)} → the show settings as stored",
+            "{kind?: speaker|browsed|kiosk, loop?: bool, withoutNarration?: bool, withoutAnimation?: bool, useTimings?: bool, range?: {first, last} (slide numbers from 1) | null (every slide)} → the show settings as stored",
             has_doc,
             setup
         ),
@@ -680,7 +680,7 @@ fn setup(s: &mut Session, p: &Value) -> Result<Value> {
                 sh.loop_until_esc = true;
             }
         }
-        if let Some(v) = bool_param(p, "loopUntilEsc") {
+        if let Some(v) = bool_param(p, "loop") {
             sh.loop_until_esc = v;
         }
         if let Some(v) = bool_param(p, "withoutNarration") {
@@ -695,8 +695,8 @@ fn setup(s: &mut Session, p: &Value) -> Result<Value> {
         match p.get("range") {
             Some(Value::Null) => sh.range = None,
             Some(r) => {
-                let pair = r.as_array().filter(|a| a.len() == 2).and_then(|a| Some((a[0].as_u64()?, a[1].as_u64()?)));
-                let (a, b) = pair.ok_or_else(|| bad("show.setup", format!("`range` is {r}: [first, last] slide numbers, or null")))?;
+                let pair = r.as_object().filter(|o| o.len() == 2).and_then(|o| Some((o.get("first")?.as_u64()?, o.get("last")?.as_u64()?)));
+                let (a, b) = pair.ok_or_else(|| bad("show.setup", format!("`range` is {r}: {{first, last}}, slide numbers from 1, or null")))?;
                 sh.range = Some((a.min(u32::MAX as u64) as u32, b.min(u32::MAX as u64) as u32));
             }
             None => {}

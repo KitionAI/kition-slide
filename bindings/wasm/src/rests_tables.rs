@@ -158,7 +158,7 @@ fn fields_and_links(doc: &SlideDocument, command: &str, params: &Value, found: &
         if named.is_empty() {
             put(found, &id, &["shapes"], None);
             if let Some(title) = slide.shapes.iter().find(|shape| shape.ph_type().is_some_and(PhType::is_title)) {
-                put(found, &cmd::inspect::shape_tool_id(title), &["text.paragraphs", "ph"], Some(Vec::new()));
+                put(found, &cmd::inspect::shape_tool_id(title), &["text.paragraphs", "placeholder"], Some(Vec::new()));
             }
         } else {
             put(found, &id, &[], None);
@@ -208,7 +208,7 @@ fn footers(state: &DocState, kind: PhType, found: &mut kition_kit::Under) {
         if let Some(placeholder) = layout.shapes.iter().find(|shape| shape.ph_type() == Some(kind))
             && let Some(id) = ids.shape(owner, placeholder.id)
         {
-            put(found, &id.to_string(), &["ph", "name"], Some(Vec::new()));
+            put(found, &id.to_string(), &["placeholder", "name"], Some(Vec::new()));
         }
     }
 }
@@ -227,7 +227,7 @@ fn links(state: &DocState, targets: &[ShapeId], found: &mut kition_kit::Under) {
             put(found, &id, &["click"], Some(Vec::new()));
             continue;
         }
-        put(found, &id, &["click", "ph", "frame"], Some(Vec::new()));
+        put(found, &id, &["click", "placeholder", "frame"], Some(Vec::new()));
         put(found, &format!("slide:{}", slide.id.0), &["layout"], Some(Vec::new()));
         let Some(ids) = ids else { continue };
         let (lp, mp) = resolve::parents(&ctx, shape);
@@ -241,11 +241,11 @@ fn links(state: &DocState, targets: &[ShapeId], found: &mut kition_kit::Under) {
             for candidate in shapes {
                 let Some(object) = ids.shape(owner, candidate.id) else { continue };
                 if parent.is_some_and(|parent| parent.id == candidate.id) {
-                    put(found, &object.to_string(), if frame { &["ph", "frame"] } else { &["ph"] }, Some(Vec::new()));
+                    put(found, &object.to_string(), if frame { &["placeholder", "frame"] } else { &["placeholder"] }, Some(Vec::new()));
                     break;
                 }
                 if candidate.ph.is_some() {
-                    put(found, &object.to_string(), &["ph"], Some(Vec::new()));
+                    put(found, &object.to_string(), &["placeholder"], Some(Vec::new()));
                 }
             }
         }

@@ -3544,7 +3544,12 @@ fn animation_and_transition_options_outside_their_lists_are_refused() {
     refused(&mut s, "animation.options", json!({"ids": [id], "option": "fromLeft"}), &["option", "fromLeft", "bottom, bottomLeft, left"]);
     refused(&mut s, "animation.set", json!({"effect": "fly", "option": "l", "ids": [id]}), &["option", "\"l\"", "bottomRight"]);
     refused(&mut s, "animation.set", json!({"effect": "fade", "option": "left", "ids": [id]}), &["option", "takes no option"]);
-    refused(&mut s, "animation.set", json!({"effect": "fly", "class": "entr", "ids": [id]}), &["class", "entrance, emphasis, exit, path, media"]);
+    refused(
+        &mut s,
+        "animation.set",
+        json!({"effect": "fly", "category": "entr", "ids": [id]}),
+        &["category", "entrance, emphasis, exit, path, media"],
+    );
     refused(&mut s, "animation.timing", json!({"ids": [id], "start": "with"}), &["start", "onClick, withPrevious, afterPrevious"]);
     assert_eq!(s.execute("animation.get", &json!({})).unwrap(), before, "a refused call changes nothing");
     // The words in the lists are taken.
@@ -3582,7 +3587,10 @@ fn a_wheels_spokes_are_a_number() {
     let e = s.execute("animation.set", &json!({"effect": "fly", "spokes": 4, "ids": [id]})).unwrap_err().to_string();
     assert!(e.contains("spokes") && e.contains("wheel"), "{e}");
     let wheel = s.execute("animation.list", &json!({})).unwrap().as_array().unwrap().iter().find(|e| e["id"] == "wheel").cloned().unwrap();
-    assert_eq!((wheel["spokes"].clone(), wheel["options"].clone(), wheel["class"].clone()), (json!([1, 2, 3, 4, 8]), json!([]), json!("entrance")));
+    assert_eq!(
+        (wheel["spokes"].clone(), wheel["options"].clone(), wheel["category"].clone()),
+        (json!([1, 2, 3, 4, 8]), json!([]), json!("entrance"))
+    );
 }
 
 /// Each command that makes an object answers the new object's id (or ids), and that id names the

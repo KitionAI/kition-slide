@@ -61,17 +61,18 @@ pub struct Exp<'a> {
     sld_ids: Vec<u32>,
 }
 
-/// The `p:sldId` ids: each slide's id from its file when it is valid (256 up to 2^31 − 1) and not
-/// taken by an earlier slide, else the next free id above all of them.
+/// The `p:sldId` ids: each slide's own id when it is valid (256 up to 2^31 − 1) and not taken by
+/// an earlier slide, else the next free id above all of them. A file read numbers its slides by
+/// them again.
 fn slide_ids(p: &SlideFile) -> Vec<u32> {
     const MAX: u32 = 2_147_483_647;
     let valid = |id: u32| (256..=MAX).contains(&id);
-    let mut next = p.slides.iter().filter_map(|s| s.file_id).filter(|&i| valid(i)).max().map_or(256, |m| m.saturating_add(1));
+    let mut next = p.slides.iter().map(|s| s.id.0).filter(|&i| valid(i)).max().map_or(256, |m| m.saturating_add(1));
     let mut used = std::collections::HashSet::new();
     p.slides
         .iter()
         .map(|s| {
-            let id = match s.file_id.filter(|&i| valid(i) && !used.contains(&i)) {
+            let id = match Some(s.id.0).filter(|&i| valid(i) && !used.contains(&i)) {
                 Some(id) => id,
                 None => {
                     while next > MAX || used.contains(&next) {
@@ -435,8 +436,8 @@ fn background(w: &mut W, x: &mut Exp, o: &mut Out, bg: &Background) {
             w.empty0("a:effectLst");
             w.close("p:bgPr");
         }
-        Background::Ref { idx, color } => {
-            let idx = if (1..=3).contains(idx) || (1001..=1003).contains(idx) { *idx } else { 1001 };
+        Background::ThemeStyle { index, color } => {
+            let idx = 1000 + (*index).clamp(1, 3);
             w.open("p:bgRef", A::new().a("idx", idx));
             dml::color(w, color);
             w.close("p:bgRef");
@@ -717,7 +718,7 @@ pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
         let own = p.notes_master.as_deref();
         let bg = own
             .and_then(|m| m.background.clone())
-            .unwrap_or(Background::Ref { idx: 1001, color: kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Background1) });
+            .unwrap_or(Background::ThemeStyle { index: 1, color: kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Background1) });
         let shapes = own.map(|m| m.shapes.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| notes_master_shapes(p.notes_size));
         csld(&mut w, &mut x, &mut no, "", Some(&bg), &shapes, &[]);
         clr_map(&mut w, &own.map(|m| m.color_map).unwrap_or_default());
@@ -748,7 +749,7 @@ pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
         let bg = m
             .background
             .clone()
-            .unwrap_or(Background::Ref { idx: 1001, color: kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Background1) });
+            .unwrap_or(Background::ThemeStyle { index: 1, color: kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Background1) });
         csld(&mut w, &mut x, &mut ho, "", Some(&bg), &m.shapes, &[]);
         clr_map(&mut w, &m.color_map);
         if let Some(hf) = m.hf.as_deref() {

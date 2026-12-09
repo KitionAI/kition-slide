@@ -290,18 +290,16 @@ pub fn assert_no_dangling(p: &SlideFile) {
 /// A shape's member fields (every member but its id, identity, name, kind, frame, text, children,
 /// table and chart), as the schema declares them.
 #[allow(dead_code)]
-pub const SHAPE_MEMBERS: [&str; 28] = [
+pub const SHAPE_MEMBERS: [&str; 26] = [
     "geometry",
-    "ph",
+    "placeholder",
     "fill",
     "stroke",
     "effects",
     "style",
     "hidden",
     "locked",
-    "textBox",
     "altText",
-    "title",
     "decorative",
     "click",
     "hover",

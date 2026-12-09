@@ -9,7 +9,7 @@ import { RibbonGallery } from './RibbonGallery'
 /** The gallery's effects, in its order; All Effects lists every one. */
 const GALLERY = ['appear', 'fade', 'fly', 'float', 'split', 'wipe', 'zoom', 'pulse', 'spin', 'growShrink', 'fadeOut', 'flyOut', 'lines']
 
-type Effect = { id: string; label: string; class: string; options: string[] }
+type Effect = { id: string; label: string; category: string; options: string[] }
 type Animation = { shape: number; effect: string; start: string; duration: number; delay: number }
 
 export function AnimationsTab() {
@@ -23,8 +23,8 @@ export function AnimationsTab() {
   const current = at >= 0 ? animations[at] : undefined
   // An effect's name in the person's language (the engine's English if the catalog lacks it).
   const name = (effect: Effect) => t(`animation.${effect.id}`)
-  const choose = (effect: Effect, add = false) => void run(add ? 'animation.add' : 'animation.set', { effect: effect.id, class: effect.class })
-  const gallery = (add: boolean) => effects.map((effect) => <MenuItem key={effect.id} icon={animationIcon(effect.id)} label={`${name(effect)} (${t(`animationClass.${effect.class}`)})`} disabled={!enabled('animation.set')} onSelect={() => choose(effect, add)} />)
+  const choose = (effect: Effect, add = false) => void run(add ? 'animation.add' : 'animation.set', { effect: effect.id, category: effect.category })
+  const gallery = (add: boolean) => effects.map((effect) => <MenuItem key={effect.id} icon={animationIcon(effect.id)} label={`${name(effect)} (${t(`animationClass.${effect.category}`)})`} disabled={!enabled('animation.set')} onSelect={() => choose(effect, add)} />)
   return <>
     <RibbonGroup label={t('group.preview')} icon={Play}><RibbonButton icon={Play} label={t('preview')} size="large" onClick={() => view.present(session.state?.current ?? 0, { reading: true })} /></RibbonGroup>
     <RibbonGroup label={t('group.animation')} icon={Sparkles}>

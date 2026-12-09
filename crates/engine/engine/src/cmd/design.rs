@@ -265,8 +265,8 @@ fn background(s: &mut Session, p: &Value) -> Result<Value> {
             return Err(bad("slide.background", format!("`style` is {i}: a background style from 1 to 12")));
         }
         let i = i - 1;
-        Some(Background::Ref {
-            idx: 1001 + (i / 4) as u32,
+        Some(Background::ThemeStyle {
+            index: 1 + (i / 4) as u32,
             color: kition_slide_model::Color::theme(
                 BACKGROUND_STYLE_SLOTS.get(i % 4).copied().unwrap_or(kition_slide_color::SchemeSlot::Background1),
             ),

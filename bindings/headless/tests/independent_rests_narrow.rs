@@ -114,7 +114,7 @@ async fn anchor_content_is_unrelated_but_anchor_existence_and_slide_place_are_ne
 
 #[tokio::test(flavor = "multi_thread")]
 async fn show_members_hold_only_the_settings_supplied_by_the_call() {
-    for setting in ["kind", "range", "loopUntilEsc", "withoutNarration", "withoutAnimation", "useTimings", "all"] {
+    for setting in ["kind", "range", "loop", "withoutNarration", "withoutAnimation", "useTimings", "all"] {
         for related in [false, true] {
             let f = Fixture::new();
             let basis = f.basis().await;
@@ -123,7 +123,7 @@ async fn show_members_hold_only_the_settings_supplied_by_the_call() {
                     match setting {
                         "kind" => deck.show.show_type = "browsed".into(),
                         "range" | "all" => deck.show.range = Some((2, 2)),
-                        "loopUntilEsc" => deck.show.loop_until_esc = !deck.show.loop_until_esc,
+                        "loop" => deck.show.loop_until_esc = !deck.show.loop_until_esc,
                         "withoutNarration" => deck.show.without_narration = !deck.show.without_narration,
                         "withoutAnimation" => deck.show.without_animation = !deck.show.without_animation,
                         _ => deck.show.use_timings = !deck.show.use_timings,
@@ -136,7 +136,7 @@ async fn show_members_hold_only_the_settings_supplied_by_the_call() {
             });
             let params = match setting {
                 "kind" => json!({"kind":"kiosk"}),
-                "range" => json!({"range":[1,1]}),
+                "range" => json!({"range":{"first":1,"last":1}}),
                 "all" => json!({"range":null}),
                 _ => json!({setting:true}),
             };

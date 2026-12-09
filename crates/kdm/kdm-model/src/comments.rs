@@ -9,8 +9,8 @@
 //!   threads.
 //! - A `Comment` is `author` (the principal; a file's author name for a comment read from a file),
 //!   `name` (the display name), `body`, `created`, and, as this kit's own optional fields, its
-//!   `initials` and `props` (what the .pptx kept of it, [`kition_slide_model::CommentKept`], and a
-//!   reply's own point).
+//!   `initials`, `props` (what the .pptx kept of it, [`kition_slide_model::CommentKept`]) and, for
+//!   a reply placed on the slide, its own `anchor` holding only its `point`.
 //! - The view's comment ids are the objects' ids (a top-level comment's `id` its thread's, `head`
 //!   its own comment's), minted by the engine ([`kition_slide_model::SlideFile::fill_comment_ids`]).
 //!   A view comment without a usable id (empty, or held by another comment) is written under an id
@@ -106,16 +106,12 @@ fn view_threads<'p>(p: &'p SlideFile, ids: &Ids) -> Vec<(ObjectId, &'p Comment, 
     out
 }
 
-/// A comment's own optional `props`: what the .pptx kept, and a reply's point on the slide.
+/// A comment's own optional `props`: what the .pptx kept.
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
 struct CommentProps {
     #[serde(skip_serializing_if = "Option::is_none")]
     kept: Option<Box<CommentKept>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    x: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    y: Option<f64>,
 }
 
 /// A comment's register fields as written: `author` the principal (the display name when there is
@@ -127,10 +123,12 @@ fn comment_fields(c: &Comment, reply: bool) -> KdmResult<Map<String, Value>> {
     fields.insert("name".into(), if c.author.is_empty() { Value::Null } else { Value::String(c.author.clone()) });
     fields.insert("created".into(), if c.date.is_empty() { Value::Null } else { Value::String(c.date.clone()) });
     fields.insert("initials".into(), if c.initials.is_empty() { Value::Null } else { Value::String(c.initials.clone()) });
-    let props = CommentProps { kept: c.kept.clone(), x: (reply && c.x != 0.0).then_some(c.x), y: (reply && c.y != 0.0).then_some(c.y) };
-    let props =
-        if props.kept.is_none() && props.x.is_none() && props.y.is_none() { Value::Null } else { serde_json::to_value(props).map_err(kdm_err)? };
+    let props = CommentProps { kept: c.kept.clone() };
+    let props = if props.kept.is_none() { Value::Null } else { serde_json::to_value(props).map_err(kdm_err)? };
     fields.insert("props".into(), props);
+    // A reply's own point on the slide (a thread's is its thread's anchor).
+    let anchor = if reply && (c.x != 0.0 || c.y != 0.0) { json!({ "point": { "x": c.x, "y": c.y } }) } else { Value::Null };
+    fields.insert("anchor".into(), anchor);
     Ok(fields)
 }
 
@@ -426,6 +424,7 @@ fn read_comment(replica: &Replica, object: &ObjectId) -> KdmResult<Comment> {
         Value::Null => CommentProps::default(),
         v => serde_json::from_value(v).unwrap_or_default(),
     };
+    let point = |key: &str| replica.get(object, "anchor").ok().and_then(|anchor| anchor.get("point")?.get(key)?.as_f64());
     let author_id = match &name {
         Some(name) if *name != author => author.clone(),
         _ => String::new(),
@@ -436,8 +435,8 @@ fn read_comment(replica: &Replica, object: &ObjectId) -> KdmResult<Comment> {
         initials: text("initials")?.unwrap_or_default(),
         text: replica.text(object, "body")?,
         date: text("created")?.unwrap_or_default(),
-        x: props.x.unwrap_or(0.0),
-        y: props.y.unwrap_or(0.0),
+        x: point("x").unwrap_or(0.0),
+        y: point("y").unwrap_or(0.0),
         kept: props.kept,
         ..Comment::default()
     };

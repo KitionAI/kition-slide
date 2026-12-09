@@ -93,6 +93,9 @@ impl Default for Transition {
     }
 }
 
+/// The kind of a transition Kition does not model, read from a file: its XML is [`Transition::raw`].
+pub const OTHER_TRANSITION: &str = "other";
+
 /// (id, label, category, default duration ms, effect options)
 pub static TRANSITIONS: &[(&str, &str, &str, u32, &[&str])] = &[
     ("none", "None", "Subtle", 0, &[]),
@@ -202,6 +205,8 @@ pub enum TextBuild {
 #[serde(default, rename_all = "camelCase")]
 pub struct Animation {
     pub shape: ShapeId,
+    /// Entrance, emphasis, exit, motion path or media: written `category`.
+    #[serde(rename = "category")]
     pub class: AnimClass,
     /// Effect id from [`ANIMATIONS`] (e.g. `fade`, `fly`, `zoom`, `spin`, `pulse`, `lines`…).
     pub effect: String,
@@ -212,14 +217,15 @@ pub struct Animation {
     pub duration_ms: u32,
     #[serde(rename = "delay")]
     pub delay_ms: u32,
-    /// Repeat count (0/1 = once); `u32::MAX` = until next click.
+    /// Repeat count (0/1 = once); `u32::MAX` = until next click, written `"untilNextClick"`.
+    #[serde(with = "crate::forms::repeat")]
     pub repeat: u32,
     pub rewind: bool,
     pub text_build: TextBuild,
     /// Paragraph index when the effect animates one paragraph of a text body.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub paragraph: Option<u32>,
-    /// Motion path in slide-relative units (SVG-like `M 0 0 L 0.25 0 E`).
+    /// Motion path in slide-relative units, in SVG path syntax (`M 0 0 L 0.25 0`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// Triggered by a click on another shape.
@@ -234,10 +240,11 @@ pub struct Animation {
     /// Emphasis colour (fill/line/font colour change).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<crate::style::Color>,
-    /// The preset id/subtype (`presetID`/`presetSubtype`) read from or written to files.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// The preset id/subtype (`presetID`/`presetSubtype`) a file gave: the .pptx codec's,
+    /// carried from a file read to a file written in memory, never stored.
+    #[serde(skip)]
     pub preset_id: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip)]
     pub preset_subtype: Option<u32>,
     /// After animation: dim to colour, hide, hide on next click.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -377,14 +384,14 @@ pub fn default_path(effect: &str, option: &str) -> String {
         _ => (0.0, 0.25),
     };
     match effect {
-        "arcs" => format!("M 0 0 C {} {} {} {} {dx} {dy} E", dx * 0.1 + dy * 0.5, dy * 0.1 - dx * 0.5, dx * 0.9 + dy * 0.5, dy * 0.9 - dx * 0.5),
+        "arcs" => format!("M 0 0 C {} {} {} {} {dx} {dy}", dx * 0.1 + dy * 0.5, dy * 0.1 - dx * 0.5, dx * 0.9 + dy * 0.5, dy * 0.9 - dx * 0.5),
         "turns" => {
             // Across first, then a rounded quarter turn into the option's direction: down and up
             // set off to the right, right and left set off downward.
             let (fx, fy) = if dx == 0.0 { (0.25, 0.0) } else { (0.0, 0.25) };
             let k = 0.5 + 0.5 * 0.5523;
             format!(
-                "M 0 0 L {} {} C {} {} {} {} {} {} L {} {} E",
+                "M 0 0 L {} {} C {} {} {} {} {} {} L {} {}",
                 fx * 0.5,
                 fy * 0.5,
                 fx * k,
@@ -397,8 +404,8 @@ pub fn default_path(effect: &str, option: &str) -> String {
                 fy + dy
             )
         }
-        "shapes" => "M 0 0 C 0.1 0 0.1 0.15 0 0.15 C -0.1 0.15 -0.1 0 0 0 Z E".into(),
-        "loops" => "M 0 0 C 0.1 -0.1 0.2 0.1 0.1 0.1 C 0 0.1 0.1 -0.1 0.25 0 E".into(),
-        _ => format!("M 0 0 L {dx} {dy} E"),
+        "shapes" => "M 0 0 C 0.1 0 0.1 0.15 0 0.15 C -0.1 0.15 -0.1 0 0 0 Z".into(),
+        "loops" => "M 0 0 C 0.1 -0.1 0.2 0.1 0.1 0.1 C 0 0.1 0.1 -0.1 0.25 0".into(),
+        _ => format!("M 0 0 L {dx} {dy}"),
     }
 }

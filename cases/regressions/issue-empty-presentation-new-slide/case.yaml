@@ -4,7 +4,7 @@ feature: slide.slides.manage
 intent: >-
   A .pptx with no slides takes new slides (slide.new, slide.fromOutline, a duplicate, a paste, an
   object-model batch that creates a slide), and every read and edit after them works. A new
-  slide's id, which it is written with (p:sldId/@id, the replica's slideId), is 256 or more. An
+  slide's id, which it is written with (p:sldId/@id, the replica's slide `id`), is 256 or more. An
   edit whose result no replica can hold is taken back and fails saying why, and the document
   stays readable and editable. Before, the first slide added to such a presentation got an id below 256
   from the file's low id counter, its replica refused it, none could be made of the presentation again,

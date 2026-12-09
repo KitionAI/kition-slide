@@ -53,17 +53,21 @@ An **animation** (`Animation.props`), one entry of the slide's animation list in
 shape it animates and the shape a click on which starts it are named by their object ids:
 
 ```json
-{ "shape": "<object id>", "class": "entrance", "effect": "fade", "option": "", "start": "onClick",
+{ "shape": "<object id>", "category": "entrance", "effect": "fade", "option": "", "start": "onClick",
   "duration": 500, "delay": 0, "repeat": 1, "rewind": false, "textBuild": "asOne",
   "smoothStart": 0, "smoothEnd": 0, "bounceEnd": 0, "autoReverse": false }
 ```
+
+An animation that plays until the next click has `"repeat": "untilNextClick"`; a motion path is
+SVG path syntax (`"path": "M 0 0 L 0.25 0"`). The file's preset numbers of an effect are the
+`.pptx` codec's, not stored.
 
 A **background** (`Slide.background`, a layout's or master's `props.background`): a fill, or one of
 the theme's background styles drawn in a colour:
 
 ```json
 { "kind": "fill", "fill": { "color": { "theme": "background2" } } }
-{ "kind": "ref", "idx": 1001, "color": { "theme": "background1" } }
+{ "kind": "themeStyle", "index": 1, "color": { "theme": "background1" } }
 ```
 
 A **shape** is an object of its own: its `kind` (`shape`, `textBox`, `picture`, `group`,
@@ -72,13 +76,15 @@ is a `TextBody` object, a group's members a list, a table a `Table` object and a
 object; every other member (`geometry`, `fill`, `stroke`, `effects`, …) is a field of its own,
 written only where it changed, so two people changing different members of one shape both keep
 their change. The names are the ones `drawing.describe` reads and the commands take. A
-placeholder's `ph`, a connector's ends and a clip:
+slide's shape's `id` is its persistent id (its tool id `shape:<id>`); a layout's or master's
+shape has no tool id and keeps its persistent id in `identity`. A text box is the `kind`
+`textBox`. A placeholder's `placeholder`, a connector's ends and a clip:
 
 ```json
-"ph":    { "kind": "body", "idx": 1, "vertical": false, "hasCustomPrompt": false }
+"placeholder": { "kind": "body", "index": 1, "vertical": false, "hasCustomPrompt": false }
 "start": { "shape": "<object id>", "site": 1 }
 "clip":  { "media": "<Media object id>", "video": true, "trimStart": 0, "trimEnd": 0, "fadeIn": 0,
-           "fadeOut": 0, "volume": 1, "autoplay": false, "loopPlay": false, "rewind": false,
+           "fadeOut": 0, "volume": 1, "autoplay": false, "loop": false, "rewind": false,
            "playAcrossSlides": false, "hideWhileNotPlaying": false, "fullScreen": false,
            "duration": 0, "pixelWidth": 0, "pixelHeight": 0 }
 ```
@@ -87,13 +93,15 @@ An ink layer's strokes are entries of its `inkStrokes` map, keyed `<digest>:<n>`
 `{ "n": <order>, "stroke": <office.InkStroke> }`, so strokes two people draw on one slide both stay.
 
 A **table cell** (an entry of `Table.cells`, keyed `<row object id>:<column object id>`); its text
-is the `TextBody` its `text` names, and a border or margin left out is the table style's:
+is the `TextBody` its `text` names, and a border or margin left out is the table style's. A merge
+is held by its first cell alone, `columnSpan` and `rowSpan` (left out: 1); the cells it covers hold
+nothing of it:
 
 ```json
 { "text": "<TextBody object id>", "fill": { "color": { "theme": "accent5" } },
   "borders": { "bottom": { "color": { "rgb": "#000000" }, "width": 1 } },
   "insets": { "left": 7.2, "right": 7.2, "top": 3.6, "bottom": 3.6 },
-  "gridSpan": 1, "rowSpan": 1, "hMerge": false, "vMerge": false }
+  "columnSpan": 2, "textDirection": "vertical" }
 ```
 
 **Sections and custom shows** (`Section.slides`, `CustomShow.slides`): one entry per member slide,
@@ -102,22 +110,24 @@ its place; members read in order of place, then key.
 
 **Text.** A `Paragraph`'s `props` is the shared paragraph (`office.Paragraph`) without its runs;
 its `text` field holds the runs, each run property a mark of the shared run marks (`fontSize`,
-`bold`, `color`, `link`, …). The kit adds three marks: `inline` on a U+FFFC that stands for a run
+`bold`, `color`, `link`, …). The kit adds two marks: `inline` on a U+FFFC that stands for a run
 that is not plain text (a field, an equation, a break that has text, an empty run), holding that
-run without its properties; `seg`, `1` on a text run whose marks are the same as the run before
-it, so a file's runs stay apart; and `anchor`, `{ "splitTo": "<paragraph>" }` (with
+run without its properties; and `anchor`, `{ "splitTo": "<paragraph>" }` (with
 `"merge": true` for a merge) on a U+FFFC that a paragraph split or merge leaves, so text typed by
 someone else meanwhile stays next to the text it was typed beside. A line break without text of its
-own is one U+000B.
+own is one U+000B. Two neighbouring runs with the same properties are one run.
 
 The slide file's embedded fonts and kept package parts are lists (`SlideFile.embeddedFonts`,
-`SlideFile.keptParts`, described under "Definitions" and the object types below):
+`SlideFile.kept.parts`, described under "Definitions" and the object types below):
 
 ```json
 "embeddedFonts": [{ "name": "Test Sans", "media": "<Media object id>" }]
-"keptParts": [{ "name": "customXml/item1.xml", "contentType": "application/xml", "media": "<Media object id>",
-                "from": "package", "relType": "…", "rels": "<the part's relationships part>" }]
+"kept": { "parts": [{ "name": "customXml/item1.xml", "contentType": "application/xml", "media": "<Media object id>",
+                      "from": "package", "relationshipType": "…", "rels": "<the part's relationships part>" }] }
 ```
+
+A reply placed on the slide (`Comment.anchor`) holds its own `point`, `{ "x": 120, "y": 80 }`;
+a thread's place is its `CommentThread.anchor`.
 
 A reference to a media item, a shape or a slide inside a value is the object id it names; one that
 named no object when it was written (a file's dangling reference) is kept as the number it was.
@@ -134,8 +144,9 @@ trims and fades). The kit's own other units:
 - a motion path (`Animation.props.path`) is in fractions of the slide's width and height;
 - an animation's `amount` is in the effect's own unit: degrees for a spin, a scale for a grow or
   shrink, a fraction for a transparency;
-- `Slide.slideId`, `Slide.props.fileId` and a shape's `address` are the ids a `.pptx` numbers
-  slides and shapes with, kept so a saved file numbers them the same;
+- a slide's `id` is its number, written as a string (its tool id is `slide:<id>`); a shape's
+  `address` is its slide's number and its own number there, kept so every replica numbers a shape
+  alike;
 - a preset shape's `adjust` values are the geometry's guide values, as the shared `office.Geometry`
   says.
 
@@ -149,7 +160,7 @@ or writes them, and the object model refuses writes to the read-only ones:
 | `rawExt` of the slide file, a master, a slide (fields), and of a layout and a shape (`props.rawExt`, `rawExt`) | the element's extension XML |
 | `SlideFile.props.presProps`, `SlideFile.props.customProps` | the presentation properties other than the show settings, and the custom document properties part |
 | `SlideFile.embeddedFontList`, `SlideFile.embeddedFontRels` | the embedded font list and its font parts |
-| `SlideFile.keptParts` | package parts Kition does not model (custom XML, a macro project, an add-in's part) |
+| `SlideFile.kept.parts` | package parts Kition does not model (custom XML, a macro project, an add-in's part) |
 | `SlideFile.notesMaster`, `SlideFile.handoutMaster` | the notes and handout masters, whole |
 | `tags` (slide file, master, layout, slide, shape) | customer data tag lists |
 | `SlideFile.props.fontFaces` | the face attributes each typeface was named with |
@@ -165,8 +176,8 @@ or writes them, and the object model refuses writes to the read-only ones:
 ## What can be linked to
 
 A link's `view` (`KitLinks`) names a slide by its number counted from 1 (`slide`) or by its id
-(`slideId`, the `Slide.slideId` its tool id `slide:<id>` is made of), as the kit's tools name
-slides. A shape is named by its tool id, `shape:<key>`.
+(`slideId`, the `Slide.id` its tool id `slide:<id>` is made of), as the kit's tools name
+slides. A shape is named by its tool id, `shape:<id>`.
 
 ## Round trip
 
@@ -201,7 +212,7 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `embeddedFonts` | json | array of object: `name`, `media` | optional, The fonts embedded in the file, in order; left out: none. |
 | `handoutMaster` | json | [`WholeMaster`](#wholemaster) | optional, The handout master, written whole. |
 | `headerFooter` | json | members `date`, `slideNumber`, `footer`, `header`, `footerText`, `dateText`, `dateFormat`, `hideOnTitle` | optional |
-| `keptParts` | json | array of [`KeptPart`](#keptpart) | optional, read-only, The package parts Kition does not model. |
+| `kept` | json | members `parts` | optional, read-only, What a file holds that Kition does not model, kept as read. |
 | `masters` | list | `Master` |  |
 | `media` | list | `Media` |  |
 | `notesMaster` | json | [`WholeMaster`](#wholemaster) | optional, The notes master, written whole. |
@@ -209,7 +220,7 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `props` | json | members `slideSize`, `notesSize`, `firstSlideNumber`, `tags`, `fontFaces`, `presProps`, `customProps` | optional |
 | `rawExt` | string |  | optional, read-only |
 | `sections` | list | `Section` |  |
-| `show` | json | members `kind`, `loopUntilEsc`, `withoutNarration`, `withoutAnimation`, `useTimings`, `range`, `customShow`, `penColor` and 2 more | optional |
+| `show` | json | members `kind`, `loop`, `withoutNarration`, `withoutAnimation`, `useTimings`, `range`, `customShow`, `penColor` and 2 more | optional |
 | `slides` | list | `Slide` |  |
 
 `SlideFile.embeddedFonts[]` members:
@@ -231,6 +242,12 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `dateText` | string |  | required | A fixed date; empty: the date is updated. |
 | `dateFormat` | string |  | required | The Unicode date pattern of an updated date (`MMMM d, yyyy`); empty: the short date. |
 | `hideOnTitle` | boolean |  | required | Not shown on title slides. |
+
+`SlideFile.kept` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `parts` | array of [`KeptPart`](#keptpart) |  | required | The package parts Kition does not model. |
 
 `SlideFile.props` members:
 
@@ -273,45 +290,50 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `kind` | one of `speaker`, `browsed`, `kiosk` |  | required | How the show is presented. |
-| `loopUntilEsc` | boolean |  | required |  |
+| `loop` | boolean |  | required | The show starts again after its last slide until it is ended. |
 | `withoutNarration` | boolean |  | required |  |
 | `withoutAnimation` | boolean |  | required |  |
 | `useTimings` | boolean |  | required | Slides advance on their saved timings. |
-| `range` | [integer, integer] |  |  | The slides shown, `[first, last]`, numbered from 1; left out: all. |
+| `range` | object: `first`, `last` |  |  | The slides shown; left out: all. |
 | `customShow` | string |  |  | The custom show shown, by name. |
 | `penColor` | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  | required |  |
 | `laserColor` | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  | required |  |
 | `showMediaControls` | boolean |  | required |  |
 
+`SlideFile.show.range` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `first` | integer (≥ 1, ≤ 4294967295, multiple of 1) |  | required | The first slide shown, numbered from 1. |
+| `last` | integer (≥ 1, ≤ 4294967295, multiple of 1) |  | required | The last slide shown, numbered from 1. |
+
 ### `Animation`
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `props` | json | members `shape`, `class`, `effect`, `option`, `start`, `duration`, `delay`, `repeat` and 16 more | optional |
+| `props` | json | members `shape`, `category`, `effect`, `option`, `start`, `duration`, `delay`, `repeat` and 14 more | optional |
 
 `Animation.props` members:
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `shape` | string |  | required | The animated shape, by its object id. |
-| `class` | one of `entrance`, `emphasis`, `exit`, `path`, `media` |  | required |  |
-| `effect` | string |  | required | The effect (`fade`, `fly`, `zoom`, `spin`, `pulse`, …). |
+| `category` | one of `entrance`, `emphasis`, `exit`, `path`, `media` |  | required |  |
+| `effect` | one of `appear`, `fade`, `fly`, `float`, `split`, `wipe`, `shape`, `wheel`, `randomBars`, `grow`, `zoom`, `swivel` and 52 more |  | required | The effect (`animation.list`). |
 | `option` | string |  | required | The effect's option, a word from the effect's list (`animation.list`), such as a direction (`left`, `bottomRight`). |
 | `start` | one of `onClick`, `withPrevious`, `afterPrevious` |  | required |  |
 | `duration` | integer (≥ 0, ≤ 4294967295, multiple of 1) | milliseconds | required |  |
 | `delay` | integer (≥ 0, ≤ 4294967295, multiple of 1) | milliseconds | required |  |
-| `repeat` | integer (≥ 0, ≤ 4294967295, multiple of 1) |  | required | How many times it plays (0 or 1: once; 4294967295: until the next click). |
+| `repeat` | integer (≥ 0, ≤ 4294967294, multiple of 1), or one of `untilNextClick` |  | required | How many times it plays (0 or 1: once), or `untilNextClick`. |
 | `rewind` | boolean |  | required |  |
 | `textBuild` | one of `asOne`, `byParagraph`, `byWord`, `byLetter` |  | required |  |
 | `paragraph` | integer |  |  | The paragraph animated, by index. |
-| `path` | string |  |  | A motion path, in fractions of the slide (`M 0 0 L 0.25 0 E`). |
+| `path` | string |  |  | A motion path in SVG path syntax, in fractions of the slide (`M 0 0 L 0.25 0`). |
 | `trigger` | string |  |  | The shape a click on which starts it, by its object id. |
 | `amount` | number |  |  | An emphasis amount: degrees of a spin, a scale (1.5), a transparency. |
 | `spokes` | integer (≥ 1, ≤ 8, multiple of 1) |  |  | The Wheel effect's number of spokes: 1, 2, 3, 4 or 8. |
 | `color` | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |  | An emphasis colour. |
-| `presetId` | integer |  |  |  |
-| `presetSubtype` | integer |  |  |  |
-| `after` | string |  |  | What happens after the animation. |
+| `after` | one of `hide`, `hideOnNextClick` |  |  | What happens after the animation; left out: nothing. |
 | `sound` | [`ObjectRef`](#objectref) |  |  | The `Media` object of the sound, by its object id. |
 | `smoothStart` | number | fraction | required |  |
 | `smoothEnd` | number | fraction | required |  |
@@ -328,19 +350,20 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `identity` | string |  | optional, read-only |
+| `id` | string |  | optional, read-only |
 | `width` | number |  | "column width", ≥ 0, ≤ 2147483647 |
 
 ### `Comment`
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
+| `anchor` | json | [`kdm.CommentAnchor`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcommentanchor) | optional, A reply's own place: its `point` on the slide. |
 | `author` | string |  |  |
 | `body` | text | plain text |  |
 | `created` | string |  | optional |
 | `initials` | string |  | optional |
 | `name` | string |  | optional |
-| `props` | json | members `kept`, `kept.tz`, `x`, `y` | optional |
+| `props` | json | members `kept`, `kept.tz` | optional |
 
 `Comment.props` members:
 
@@ -348,8 +371,6 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | --- | --- | --- | --- | --- |
 | `kept` | object: `modern`, `guid`, `authorGuid`, `userId`, `providerId`, `status`, `anchorXml`, `bodyXml` and 3 more |  |  | What a .pptx kept of the comment, written back unchanged. |
 | `kept.tz` | integer (≥ -2147483648, ≤ 2147483647, multiple of 1) |  |  |  |
-| `x` | number | points |  | A reply's position on the slide. |
-| `y` | number | points |  | A reply's position on the slide. |
 
 `Comment.props.kept` members:
 
@@ -390,11 +411,11 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 
 ### `Layout`
 
-tool id `layout:` + `identity`.
+tool id `layout:` + `id`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `identity` | string |  | optional, read-only |
+| `id` | string |  | optional, read-only |
 | `props` | json | members `name`, `kind`, `background`, `showMasterShapes`, `preserve`, `userDrawn`, `rawExt`, `tags` and 1 more | optional |
 | `shapes` | list | `Shape` |  |
 
@@ -487,16 +508,15 @@ tool id `layout:` + `identity`.
 | `fontFamilySymbol` | after | string |  |
 | `fontSize` | after | number | points |
 | `highlight` | after | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |
-| `inline` | none | [`office.Run`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeparagraphrun) |  |
+| `inline` | none | [`office.Run`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officerun) |  |
 | `italic` | after | boolean |  |
 | `kerningFrom` | after | number | points |
 | `language` | after | string |  |
 | `link` | none | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) |  |
 | `proofing` | after | boolean |  |
-| `seg` | after | `1` |  |
 | `spacing` | after | number | points |
 | `strikethrough` | after | one of `none`, `single`, `double` |  |
-| `stroke` | after | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |
+| `stroke` | after | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officestroke) |  |
 | `themeFont` | after | one of `major`, `minor` |  |
 | `themeFontComplexScript` | after | one of `major`, `minor` |  |
 | `themeFontEastAsian` | after | one of `major`, `minor` |  |
@@ -508,15 +528,15 @@ tool id `layout:` + `identity`.
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
 | `height` | number |  | "row height", ≥ 0, ≤ 2147483647 |
-| `identity` | string |  | optional, read-only |
+| `id` | string |  | optional, read-only |
 
 ### `Section`
 
-tool id `section:` + `identity`.
+tool id `section:` + `id`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `identity` | string |  | optional, read-only |
+| `id` | string |  | optional, read-only |
 | `name` | string |  |  |
 | `slides` | map | entries `*` |  |
 
@@ -528,7 +548,7 @@ tool id `section:` + `identity`.
 
 ### `Shape`
 
-tool id `shape:` + `key`.
+tool id `shape:` + `id`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
@@ -545,32 +565,30 @@ tool id `shape:` + `key`.
 | `end` | json | [`Connection`](#connection) | optional, Where a connector ends. |
 | `fill` | json | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) | optional, Left out: inherited. |
 | `frame` | json | [`office.Frame`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeframe); members `x`, `y`, `width`, `height` | optional |
-| `geometry` | json | [`office.Geometry`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom) | optional, Its outline. Left out: a rectangle. |
+| `geometry` | json | [`office.Geometry`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeometry) | optional, Its outline. Left out: a rectangle. |
 | `hidden` | json | boolean | optional, Hidden in a slide show. Left out: false. |
 | `hover` | json | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) | optional, What hovering over the shape does in a slide show. |
-| `identity` | string |  | optional, read-only |
+| `id` | string |  | optional, read-only, A slide's shape's persistent id, its tool id. |
+| `identity` | string |  | optional, read-only, A layout's or master's shape's persistent id (it has no tool id). |
 | `inkStrokes` | map | entries `*` | optional |
-| `key` | string |  | optional, read-only |
 | `kind` | enum | one of `shape`, `textBox`, `picture`, `group`, `connector`, `table`, `chart`, `media`, `ink`, `opaque` | optional |
 | `label` | json | string | optional, What an opaque object is, as the editor names it. |
 | `locked` | json | boolean | optional, Locked against selection and edits. Left out: false. |
 | `media` | ref | `Media` | optional |
 | `name` | string |  |  |
-| `ph` | json | [`Placeholder`](#placeholder) | optional |
 | `picture` | json | [`office.Picture`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicture) | optional, A picture's fill. |
+| `placeholder` | json | [`Placeholder`](#placeholder) | optional |
 | `preview` | json | [`ObjectRef`](#objectref) | optional, The `Media` object of an opaque object's preview picture, by its object id. |
 | `previewAdjust` | json | [`office.Picture.Adjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust) | optional, Corrections of the preview picture. |
 | `prompts` | json | members `*` | optional, A smart graphic node's prompt texts, by paragraph index (`"0"`), shown in its empty paragraphs. |
 | `rawExt` | json | string | optional, The shape's extension XML as read from a .pptx, written back unchanged. |
 | `rels` | json | array of [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel) | optional, The relationships an opaque object's XML names. |
 | `start` | json | [`Connection`](#connection) | optional, Where a connector starts. |
-| `stroke` | json | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) | optional, Left out: inherited. |
+| `stroke` | json | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officestroke) | optional, Left out: inherited. |
 | `style` | json | [`office.ShapeStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeshapestyle) | optional |
 | `table` | ref | `Table` | optional, owns |
 | `tags` | json | [`Tags`](#tags) | optional |
 | `text` | ref | `TextBody` | optional, owns |
-| `textBox` | json | boolean | optional, Read as a text box though it is not a plain shape. Left out: false. |
-| `title` | json | string | optional, Its alternative text's title. Left out: none. |
 | `xml` | json | string | optional, An object Kition does not model, its XML as read. |
 
 `Shape.address` members:
@@ -610,18 +628,18 @@ tool id `shape:` + `key`.
 
 ### `Slide`
 
-tool id `slide:` + `slideId`.
+tool id `slide:` + `id`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
 | `animations` | list | `Animation` |  |
 | `background` | json | [`Background`](#background) | optional, The slide's own background; left out: its layout's. |
+| `id` | string |  | optional, read-only, The slide's id, a number written as a string. |
 | `layout` | ref | `Layout` | optional |
 | `notesBody` | ref | `TextBody` | optional, owns |
-| `props` | json | members `name`, `hidden`, `showMasterShapes`, `tags`, `timing`, `notesPage`, `fileId` | optional |
+| `props` | json | members `name`, `hidden`, `showMasterShapes`, `tags`, `timing`, `notesPage` | optional |
 | `rawExt` | string |  | optional, read-only |
 | `shapes` | list | `Shape` |  |
-| `slideId` | integer |  | optional, read-only, ≥ 256, ≤ 2147483647 |
 | `transition` | json | members `kind`, `option`, `duration`, `advanceOnClick`, `advanceAfter`, `sound`, `raw` | optional |
 
 `Slide.props` members:
@@ -634,7 +652,6 @@ tool id `slide:` + `slideId`.
 | `tags` | [`Tags`](#tags) |  |  |  |
 | `timing` | object: `xml`, `targets`, `digest` |  |  | The timing tree as read, written back while the animations are unchanged. |
 | `notesPage` | string |  |  | The notes page while the notes are empty as read from a .pptx, written back unchanged. |
-| `fileId` | integer (≥ 256, ≤ 2147483647, multiple of 1) |  |  | The slide's id in its file. |
 
 `Slide.props.timing` members:
 
@@ -648,7 +665,7 @@ tool id `slide:` + `slideId`.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `kind` | string |  | required | The effect: `none`, `fade`, `push`, `wipe`, `morph`, …. |
+| `kind` | one of `none`, `morph`, `fade`, `push`, `wipe`, `split`, `reveal`, `cut`, `randomBar`, `shape`, `uncover`, `cover` and 38 more |  | required | The effect; `other`: one Kition does not model, its XML in `raw`. |
 | `option` | string |  | required | The effect's option, a word from the transition's list (`transition.list`), such as a direction (`left`, `right`, `up`, `down`). |
 | `duration` | integer (≥ 0, ≤ 4294967295, multiple of 1) | milliseconds | required |  |
 | `advanceOnClick` | boolean |  | required |  |
@@ -669,7 +686,7 @@ tool id `slide:` + `slideId`.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `*` | object: `text`, `fill`, `borders`, `diagonalDown`, `diagonalUp`, `insets`, `verticalAlign`, `gridSpan` and 4 more |  | required | A cell, keyed `<row object id>:<column object id>`. |
+| `*` | object: `text`, `fill`, `borders`, `diagonalDown`, `diagonalUp`, `insets`, `verticalAlign`, `columnSpan` and 2 more |  | required | A cell, keyed `<row object id>:<column object id>`. |
 
 `Table.cells.*` members:
 
@@ -678,15 +695,13 @@ tool id `slide:` + `slideId`.
 | `text` | string |  |  | The cell's `TextBody`, by its object id. |
 | `fill` | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) |  |  |  |
 | `borders` | object: `left`, `right`, `top`, `bottom` |  |  | The borders set; one left out: the table style's. |
-| `diagonalDown` | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | A line from the top left corner to the bottom right. |
-| `diagonalUp` | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | A line from the bottom left corner to the top right. |
+| `diagonalDown` | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officestroke) |  |  | A line from the top left corner to the bottom right. |
+| `diagonalUp` | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officestroke) |  |  | A line from the bottom left corner to the top right. |
 | `insets` | object: `left`, `right`, `top`, `bottom` |  |  | The text's distance from the cell's edges; left out: 7.2 left and right, 3.6 top and bottom. |
 | `verticalAlign` | one of `top`, `center`, `bottom`, `justified`, `distributed` |  |  |  |
-| `gridSpan` | integer |  | required | The columns the cell spans. |
-| `rowSpan` | integer |  | required | The rows the cell spans. |
-| `hMerge` | boolean |  | required | Covered by a merged cell to its left. |
-| `vMerge` | boolean |  | required | Covered by a merged cell above it. |
-| `vertical` | one of `horizontal`, `vertical`, `vertical270`, `stacked`, `stackedRtl`, `eastAsianVertical`, `mongolianVertical` |  |  |  |
+| `columnSpan` | integer (≥ 2, ≤ 1000, multiple of 1) |  |  | The columns a merged cell spans, on the merge's first cell only; left out: 1. |
+| `rowSpan` | integer (≥ 2, ≤ 1000, multiple of 1) |  |  | The rows a merged cell spans, on the merge's first cell only; left out: 1. |
+| `textDirection` | one of `horizontal`, `vertical`, `vertical270`, `stacked`, `stackedRightToLeft`, `eastAsianVertical`, `mongolianVertical` |  |  | The way the cell's lines run; left out: horizontal. |
 
 `Table.props` members:
 
@@ -720,14 +735,14 @@ The value shapes the schema defines once and names by `type` (KitModel M31):
 
 ### `Background`
 
-A background: a fill, or a reference to one of the theme's background styles.
+A background: a fill, or one of the theme's background styles.
 
-Value: object tagged by `kind`: `fill`, `ref`.
+Value: object tagged by `kind`: `fill`, `themeStyle`.
 
 Told apart by `kind`:
 
 - `fill`: `fill`: [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill)
-- `ref`: `idx`: integer; `color`: [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor)
+- `themeStyle`: `index`: integer (≥ 1, ≤ 3, multiple of 1); `color`: [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor)
 
 ### `Connection`
 
@@ -748,7 +763,7 @@ A package part Kition does not model (custom XML, a macro project, an add-in's p
 | `contentType` | string |  | required |  |
 | `media` | [`ObjectRef`](#objectref) |  | required | The `Media` object of the part's bytes, by its object id. |
 | `from` | string |  | required | What names it: `package` (the package's own relationships), `presentation`, or empty when only another kept part names it. |
-| `relType` | string |  |  | The type of the relationship `from` names it by. |
+| `relationshipType` | string |  |  | The type of the relationship `from` names it by. |
 | `rels` | string |  |  | The part's own relationships part (`_rels/<name>.rels`), as read. |
 
 ### `MediaClip`
@@ -766,7 +781,7 @@ An audio or video clip.
 | `fadeOut` | integer | milliseconds | required |  |
 | `volume` | number | fraction | required | 0 to 1. |
 | `autoplay` | boolean |  | required |  |
-| `loopPlay` | boolean |  | required | Plays again until stopped. |
+| `loop` | boolean |  | required | Plays again until stopped. |
 | `rewind` | boolean |  | required | Goes back to the start when it ends. |
 | `playAcrossSlides` | boolean |  | required |  |
 | `hideWhileNotPlaying` | boolean |  | required |  |
@@ -796,9 +811,9 @@ The placeholder the shape is: it inherits its frame and formatting from the layo
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `kind` | one of `title`, `centerTitle`, `subtitle`, `body`, `object`, `chart`, `table`, `clipArt`, `diagram`, `media`, `picture`, `date` and 4 more |  | required | What the placeholder holds. |
-| `idx` | integer |  | required | Its index, matched against the layout's and master's placeholders. |
+| `index` | integer |  | required | Its index, matched against the layout's and master's placeholders. |
 | `vertical` | boolean |  | required | Its text runs vertically. |
-| `size` | string |  |  | `quarter`, `half` or `full`. |
+| `size` | one of `quarter`, `half`, `full` |  |  | Its size hint. |
 | `hasCustomPrompt` | boolean |  | required | It has a prompt text of its own. |
 
 ### `SmartGraphic`
@@ -830,15 +845,21 @@ A notes or handout master, written whole: its theme, shapes, text styles and lay
 | `theme` | [`office.Theme`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetheme) |  | required |  |
 | `shapes` | array of [`WholeShape`](#wholeshape) |  | required |  |
 | `background` | [`Background`](#background) |  |  |  |
-| `titleStyle` | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) |  | required |  |
-| `bodyStyle` | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) |  | required |  |
-| `otherStyle` | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) |  | required |  |
+| `listStyles` | object: `title`, `body`, `other` |  | required |  |
 | `layouts` | array of object: `id`, `identity`, `shapes`, `name`, `kind`, `background`, `showMasterShapes`, `preserve` and 4 more |  | required |  |
 | `colorMap` | [`office.ColorMap`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolormap) |  |  | Left out: the default map. |
 | `preserve` | boolean |  | required |  |
 | `tags` | [`Tags`](#tags) |  |  |  |
 | `rawExt` | string |  |  | The master's extension XML as read from a .pptx, written back unchanged. |
 | `hf` | string |  |  | The master's header and footer switches (`p:hf`) as read from a .pptx, written back unchanged. |
+
+`WholeMaster.listStyles` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `title` | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) |  | required | The title placeholders' text. |
+| `body` | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) |  | required | The body placeholders' text. |
+| `other` | [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle) |  | required | Every other shape's text. |
 
 `WholeMaster.layouts[]` members:
 
@@ -868,17 +889,15 @@ A shape of a notes or handout master, written whole: its frame, kind and text be
 | `name` | string |  | required |  |
 | `frame` | [`office.Frame`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeframe) |  |  | Left out: a placeholder takes its frame from the master. |
 | `kind` | one of `shape`, `textBox`, `picture`, `group`, `connector`, `table`, `chart`, `media`, `ink`, `opaque` |  | required |  |
-| `geometry` | [`office.Geometry`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom) |  | required | Its outline. |
-| `ph` | [`Placeholder`](#placeholder) |  |  |  |
+| `geometry` | [`office.Geometry`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeometry) |  | required | Its outline. |
+| `placeholder` | [`Placeholder`](#placeholder) |  |  |  |
 | `fill` | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) |  |  | Left out: inherited. |
-| `stroke` | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | Left out: inherited. |
+| `stroke` | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officestroke) |  |  | Left out: inherited. |
 | `effects` | [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects) |  |  | Left out: inherited. |
 | `style` | [`office.ShapeStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeshapestyle) |  |  |  |
 | `hidden` | boolean |  | `false` |  |
 | `locked` | boolean |  | `false` |  |
-| `textBox` | boolean |  | `false` | Read as a text box though it is not a plain shape. |
 | `altText` | string |  | `""` | Its alternative text. |
-| `title` | string |  | `""` | Its alternative text's title. |
 | `decorative` | boolean |  | `false` | Decorative: it needs no alternative text. |
 | `click` | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) |  |  | What a click on the shape does in a slide show. |
 | `hover` | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) |  |  | What hovering over the shape does in a slide show. |
@@ -916,7 +935,7 @@ A shape of a notes or handout master, written whole: its frame, kind and text be
 | --- | --- | --- | --- | --- |
 | `columns` | array of number |  | required | The column widths. |
 | `columnIds` | array of string |  |  | The columns' persistent ids, in the order of `columns`. |
-| `rows` | array of object: `identity`, `height`, `cells` |  | required |  |
+| `rows` | array of object: `id`, `height`, `cells` |  | required |  |
 | `style` | string |  | required | The table style: a built-in style name or a .pptx style id. |
 | `headerRow` | boolean |  | required |  |
 | `firstColumn` | boolean |  | required |  |
@@ -937,16 +956,16 @@ The shared types this format stores, defined in kition-sdk:
 - [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects)
 - [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill)
 - [`office.Frame`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeframe)
-- [`office.Geometry`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom)
+- [`office.Geometry`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeometry)
 - [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink)
 - [`office.InkStroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeinkstroke)
-- [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline)
 - [`office.Paragraph`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeparagraph)
-- [`office.Run`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeparagraphrun)
 - [`office.Picture`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicture)
-- [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel)
 - [`office.Picture.Adjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust)
+- [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel)
+- [`office.Run`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officerun)
 - [`office.ShapeStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeshapestyle)
+- [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officestroke)
 - [`office.TextBody`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbody)
 - [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle)
 - [`office.Theme`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetheme)
@@ -977,12 +996,12 @@ lists every layout.
       "slides": ["s1"]
     },
     "m1": { "$type": "Master", "props": { "name": "Kition Slide", "preserve": false }, "layouts": ["l1"] },
-    "l1": { "$type": "Layout", "identity": "977d5e14f08a5388b011e67a4915a1ce", "props": { "kind": "blank", "name": "Blank", "preserve": true, "showMasterShapes": true } },
+    "l1": { "$type": "Layout", "id": "977d5e14f08a5388b011e67a4915a1ce", "props": { "kind": "blank", "name": "Blank", "preserve": true, "showMasterShapes": true } },
     "s1": {
       "$type": "Slide",
       "layout": "l1",
-      "props": { "fileId": 257, "hidden": false, "name": "", "showMasterShapes": true },
-      "slideId": 257,
+      "props": { "hidden": false, "name": "", "showMasterShapes": true },
+      "id": "257",
       "notesBody": "n1",
       "shapes": ["t1"]
     },
@@ -991,14 +1010,14 @@ lists every layout.
       "$type": "Shape",
       "kind": "textBox",
       "name": "TextBox 1",
-      "key": "01a2492e18af71f489aad4e2c5cb53ed",
+      "id": "01a2492e18af71f489aad4e2c5cb53ed",
       "address": { "slide": 257, "number": 260 },
       "frame": { "x": 60, "y": 60, "width": 600, "height": 28.8 },
       "geometry": { "preset": "rect", "adjust": {} },
       "text": "b1"
     },
     "b1": { "$type": "TextBody", "props": { "verticalAlign": "top", "autofit": { "kind": "resize" }, "wrap": true }, "paragraphs": ["p1"] },
-    "p1": { "$type": "Paragraph", "props": { "endProps": { "fontFamily": "Inter" } }, "text": [{ "insert": "Quarterly review", "attributes": { "fontFamily": "Inter" } }] }
+    "p1": { "$type": "Paragraph", "props": { "endMarks": { "fontFamily": "Inter" } }, "text": [{ "insert": "Quarterly review", "attributes": { "fontFamily": "Inter" } }] }
   }
 }
 ```
@@ -1009,11 +1028,11 @@ lists every layout.
 - The slide file's `props`: the slide and notes page sizes in points and the first slide's number;
   `masters` and `slides` list their objects in order.
 - The master and its layout: names and switches; the slide names its layout by object id.
-- The slide: `slideId` and `fileId` are its `.pptx` id (its tool id is `slide:257`), `notesBody`
-  its notes, `shapes` its shapes from back to front.
+- The slide: `id` is its number (its tool id is `slide:257`), `notesBody` its notes, `shapes` its
+  shapes from back to front.
 - The text box: its `kind`, `name` and `frame` (points) are fields, its outline the field
-  `geometry`, `key` its persistent id (its tool id `shape:<key>`), `address` its `.pptx` number on
-  the slide, `text` its text.
+  `geometry`, `id` its persistent id (its tool id `shape:<id>`), `address` its slide's number and
+  its number there, `text` its text.
 - The text body's `props` is its frame (`office.TextBody` without the paragraphs); the paragraph's
-  `props` is the paragraph's properties (`endProps`: the properties of its end mark) and `text` its
+  `props` is the paragraph's properties (`endMarks`: the properties of its end mark) and `text` its
   runs, the font a mark.

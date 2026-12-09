@@ -34,11 +34,7 @@ fn layout_ids_survive_part_reorder_rename_deletion_and_new_layouts() {
     let slide = load(&mut reopened, "root", "slides")[0].as_str().unwrap().to_owned();
     assert_eq!(load(&mut reopened, &slide, "layout"), id);
     // Identity is immutable after creation.
-    assert!(
-        Exchange::default()
-            .batch(&mut reopened, &json!({"ops": [{"op":"set", "target": id, "field":"identity", "value":"changed"}]}), false)
-            .is_err()
-    );
+    assert!(Exchange::default().batch(&mut reopened, &json!({"ops": [{"op":"set", "target": id, "field":"id", "value":"changed"}]}), false).is_err());
     // A history-bearing reread with a changed layout set/order is refused safely.
     let first = doc.execute("file.inspect", json!({})).unwrap()["slides"][0]["id"].clone();
     doc.execute("slide.rename", json!({"id": first, "name": "Own edit"})).unwrap();

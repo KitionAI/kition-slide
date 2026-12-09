@@ -373,7 +373,7 @@ impl DocState {
         }
         let mut repaired = (*self.doc).clone();
         // Values others wrote (an agent's object-model batch) as the file stores them,
-        // for what changed since `before`, and the slides' file ids, a repeat renumbered (a merged
+        // for what changed since `before` (a slide id two slides took is the replica's repair, a
         // draft that added a slide while the document did: each took the same next number).
         let settled = before.is_some_and(|before| crate::stored::settle_merged(&mut repaired, before));
         if !(crate::autofit::repair(&mut repaired) | settled) {
@@ -1083,8 +1083,8 @@ impl Session {
         let mut scope = result.as_ref().ok().and_then(|(scope, _)| *scope);
         let agent = scope == Some(UndoScope::Agent);
         if follow {
-            // The engine's own repair after it (text reflowed, a repeated slide file id
-            // renumbered: what only the engine's view can see; the replica's repair and its read
+            // The engine's own repair after it (text reflowed:
+            // what only the engine's view can see; the replica's repair and its read
             // repair are in the step already) joins the step (`Replica::transact_in_step`): one
             // replica step, whose undo takes both back, to the exact state before.
             let repair = if scope.is_some() {

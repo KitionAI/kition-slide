@@ -395,13 +395,15 @@ fn behaviors(w: &mut W, ids: &mut Ids, e: &Eff) {
                 .filter(|p| !p.trim().is_empty() && p.chars().all(|c| c.is_ascii() && c != '"' && c != '<' && c != '&'))
                 .unwrap_or_else(|| {
                     match a.option.as_str() {
-                        "up" => "M 0 0 L 0 -0.25 E",
-                        "right" => "M 0 0 L 0.25 0 E",
-                        "left" => "M 0 0 L -0.25 0 E",
-                        _ => "M 0 0 L 0 0.25 E",
+                        "up" => "M 0 0 L 0 -0.25",
+                        "right" => "M 0 0 L 0.25 0",
+                        "left" => "M 0 0 L -0.25 0",
+                        _ => "M 0 0 L 0 0.25",
                     }
                     .to_string()
                 });
+            // The model's path is SVG path syntax; the file's ends with `E`.
+            let path = format!("{} E", path.trim_end());
             w.open("p:animMotion", A::new().a("origin", "layout").a("path", path).a("pathEditMode", "relative").a("ptsTypes", ""));
             cbhvr(w, ids, e, dur, None, &["ppt_x", "ppt_y"], None);
             w.close("p:animMotion");

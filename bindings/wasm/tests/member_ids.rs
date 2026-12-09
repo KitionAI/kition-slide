@@ -18,7 +18,7 @@ fn equal_table_members_keep_identity_across_insert_delete_and_reopen() {
         let table = model["slides"][0]["shapes"].as_array().unwrap().iter().find(|shape| shape["kind"] == "table").unwrap();
         let table = &table["table"];
         (
-            table["rows"].as_array().unwrap().iter().map(|row| row["identity"].as_str().unwrap_or("").to_owned()).collect::<Vec<_>>(),
+            table["rows"].as_array().unwrap().iter().map(|row| row["id"].as_str().unwrap_or("").to_owned()).collect::<Vec<_>>(),
             table["columnIds"].as_array().cloned().unwrap_or_default(),
         )
     };
@@ -100,7 +100,7 @@ fn a_table_copy_owns_its_members_and_raw_creations_persist_their_ids() {
     let rows = saved["slides"][0]["shapes"].as_array().unwrap().iter().find(|shape| shape["id"] == source["id"]).unwrap()["table"]["rows"]
         .as_array()
         .unwrap();
-    let ids: std::collections::BTreeSet<_> = rows.iter().map(|row| row["identity"].as_str().unwrap()).collect();
+    let ids: std::collections::BTreeSet<_> = rows.iter().map(|row| row["id"].as_str().unwrap()).collect();
     assert_eq!(ids.len(), 4);
     assert!(ids.iter().all(|id| !id.is_empty()));
     let reopened = SlideDocument::open("Ids.pptx", &bytes).unwrap();

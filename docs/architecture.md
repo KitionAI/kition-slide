@@ -64,23 +64,23 @@ SlideFile ─ masters ─ Master ─ layouts ─ Layout ─ shapes ─ Shape
   `RunProps`, `ListStyle`, `Hyperlink`; `KitDrawing` 10.8). `crates/engine/model/src/style.rs` and
   `text.rs` re-export them; the PPTX reader and writer map their words to DrawingML's.
 - A `TextBody` object's `props` register is the body's frame (`TextBody::frame`: `verticalAlign`,
-  `insets` `[left, top, right, bottom]` in points, `wrap`, `autofit` `{kind: none|shrink|resize}` with a
+  `insets` `{left, top, right, bottom}` in points, `wrap`, `autofit` `{kind: none|shrink|resize}` with a
   shrink's `fontScale` and `lineSpacingReduction`, `warp` `{preset, adjust}`, `direction`, `rotation`,
   `columns`, `columnSpacing`, `listStyle`…); a `Paragraph` object's `props` register is the
-  paragraph without its runs (`Paragraph::without_runs`: `align`, `marginLeft`, `indent`,
+  paragraph without its runs (`Paragraph::without_runs`: `align`, `indentLeft`, `indentFirstLine`,
   `lineSpacing` (a number of lines, `{"points"}` or `{"atLeast"}`), `bullet`, `tabs`, `level`, `endMarks`…), and
   its `text` field holds the characters with each run property as the shared mark of its name
   (`RUN_MARKS`: `fontFamily`, `themeFont`, `fontSize`, `bold`, `underline` (one word), `color` for one colour or
   `fill` for another paint, `effects`, `link`…). Slide adds only structural marks: `inline` (a
-  field, an equation or another run kept as one `U+FFFC`), `seg` (keeps two equal runs apart) and
-  `anchor` (a paragraph split or merge). A go-to-slide link names its slide by the slide's object
+  field, an equation or another run kept as one `U+FFFC`) and `anchor` (a paragraph split or
+  merge); two neighbouring runs with the same properties are one run. A go-to-slide link names its slide by the slide's object
   id. Slide's own members of a shape's text sit beside the frame in its body's `props`:
   `autofitSaved` (the shrink result is a saved layout result) and `autofitInput` (the digest of the
   layout inputs it was laid out from); in memory they are the shape's (`Shape::autofit_saved`).
 - A shape's `kind` register says what it is in `KitDrawing`'s words (`shape`, `textBox`,
   `picture`, `group`, `connector`, `table`, `chart`, `media`, `ink`, `opaque`); its other members
   are fields of the `Shape` object: `name`, `frame`, `geometry`, `fill`, `stroke`,
-  `effects`, `style`, `ph`… and the values its kind comes with (a picture's `picture`, a group's
+  `effects`, `style`, `placeholder`… and the values its kind comes with (a picture's `picture`, a group's
   `child`, a connector's `start` and `end` as `{shape, site}`, a clip's `clip`, an object's `xml`,
   `preview`, `label`, `rels`; an ink layer's strokes in `inkStrokes`, one entry each).
 - Bytes are never in the replica: a `Media` object's `blob` is an asset reference

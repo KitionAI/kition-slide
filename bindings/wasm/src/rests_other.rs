@@ -100,7 +100,7 @@ fn edited_text(scope: &Scope<'_>, holds: &mut Holds) {
         .ctx()
         .is_some_and(|ctx| matches!(kition_slide_model::resolve::body(&ctx, shape).autofit, Some(kition_slide_model::text::Autofit::Shrink { .. })))
     {
-        holds.read(&object, &["ph", "style", "frame"]);
+        holds.read(&object, &["placeholder", "style", "frame"]);
     }
     scope.refit(holds, shape, false, "text.props");
 }

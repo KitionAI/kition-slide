@@ -1119,7 +1119,7 @@ fn slides_added_to_a_pptx_with_no_slides_are_held_in_its_replica() {
 }
 
 /// Regression (issue-empty-presentation-new-slide): an edit whose result no replica can hold (here a
-/// pasted slide that carries a file id out of range) is taken back and fails, saying why; the
+/// pasted slide whose text has a list level out of range) is taken back and fails, saying why; the
 /// document stays as it was, held in a replica, and later reads and edits work. Before, the edit
 /// was kept and every later call on the document failed with "no replica".
 #[test]
@@ -1127,8 +1127,11 @@ fn an_edit_no_replica_can_hold_is_taken_back_and_later_calls_work() {
     let mut s = new_session();
     let before = doc(&s).clone();
     let undo = s.active().unwrap().history.undo.len();
-    let mut slide = (*doc(&s).slides[0]).clone();
-    slide.file_id = Some(100);
+    // The slide with the rectangle "A" (`new_session`).
+    let mut slide = (*doc(&s).slides[1]).clone();
+    let shape = slide.shapes.iter_mut().find(|shape| shape.text.as_ref().is_some_and(|t| !t.paragraphs.is_empty())).expect("a shape with text");
+    let text = shape.text.as_mut().expect("text");
+    text.paragraphs.first_mut().expect("a paragraph").level = 20;
     s.clipboard.slides = vec![slide];
     let error = s.execute("edit.paste", &json!({"scope": "slides"})).unwrap_err().to_string();
     assert!(error.contains("kept as it was") && error.contains("can't be held in a replica"), "{error}");

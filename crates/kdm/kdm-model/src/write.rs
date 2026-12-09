@@ -156,10 +156,6 @@ struct SlideProps<'a> {
     /// builds ignore it and write a notes page only for notes.
     #[serde(skip_serializing_if = "Option::is_none")]
     notes_page: &'a Option<String>,
-    /// The slide's id in its file (`Slide::file_id`). Additive: older builds ignore it and number
-    /// the slides from 256.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    file_id: Option<u32>,
 }
 
 /// A media item's own members beside its asset reference: the external link a linked clip
@@ -208,7 +204,7 @@ fn root_fields(p: &SlideFile, ids: &Ids) -> KdmResult<Fields> {
         ("embeddedFonts", if fonts.is_empty() { Value::Null } else { Value::Array(fonts) }),
         ("embeddedFontList", value(&p.embedded_font_list)?),
         ("embeddedFontRels", refs_out(value(&p.embedded_font_rels)?, ids, None)),
-        ("keptParts", refs_out(value(&p.kept_parts)?, ids, None)),
+        ("kept", if p.kept_parts.is_empty() { Value::Null } else { refs_out(json!({ "parts": value(&p.kept_parts)? }), ids, None) }),
         ("notesMaster", whole_master(refs_out(value(&p.notes_master)?, ids, None))),
         ("handoutMaster", whole_master(refs_out(value(&p.handout_master)?, ids, None))),
         ("rawExt", value(&p.raw_ext)?),
@@ -216,9 +212,11 @@ fn root_fields(p: &SlideFile, ids: &Ids) -> KdmResult<Fields> {
 }
 
 /// A notes or handout master written whole, its shapes' members stored as a shape's member fields store
-/// them (a smart graphic's fingerprint as 16 hexadecimal digits).
+/// them (a smart graphic's fingerprint as 16 hexadecimal digits), and its text styles as a slide
+/// master's `listStyles {title, body, other}`.
 fn whole_master(mut master: Value) -> Value {
     crate::look::each_whole_shape(&mut master, &mut crate::look::fingerprint_out);
+    crate::look::list_styles_out(&mut master);
     master
 }
 
@@ -269,7 +267,7 @@ fn layout_fields(l: &Layout, ids: &Ids) -> KdmResult<Fields> {
         tags: &l.tags,
         hf: &l.hf,
     };
-    Ok(vec![("identity", json!(l.identity)), ("props", refs_out(value(&props)?, ids, None))])
+    Ok(vec![("id", json!(l.identity)), ("props", refs_out(value(&props)?, ids, None))])
 }
 
 fn slide_fields(s: &Slide, scope: &ObjectId, ids: &Ids) -> KdmResult<Fields> {
@@ -298,14 +296,13 @@ fn slide_fields(s: &Slide, scope: &ObjectId, ids: &Ids) -> KdmResult<Fields> {
                 tags: &s.tags,
                 timing,
                 notes_page: &s.notes_page,
-                file_id: s.file_id,
             })?,
         ),
         ("background", refs_out(value(&s.background)?, ids, None)),
         ("transition", refs_out(value(&s.transition)?, ids, None)),
         ("rawExt", value(&s.raw_ext)?),
         // The slide's id, as slide_inspect lists it: its tool id `slide:<id>` (OM9).
-        ("slideId", json!(s.id.0)),
+        ("id", json!(s.id.0.to_string())),
     ])
 }
 
@@ -365,8 +362,17 @@ fn shape_fields(s: &Shape, scope: &ObjectId, ids: &Ids) -> KdmResult<Fields> {
         ("frame", value(&s.xfrm)?),
         ("props", props),
         ("media", media.and_then(|m| ids.media.object(m)).map_or(Value::Null, |o| json!(o.as_str()))),
-        ("key", shape_key(s, scope, ids).map_or(Value::Null, Value::String)),
-        // A layout's or master's shape has no tool id; its identity is kept here.
+        // A slide's shape: its persistent id, its tool id `shape:<id>`. A layout's or master's
+        // shape has no tool id (the premise guard names it by its place in its layout or master,
+        // and the schema's tool id cannot be kept to the shapes slides hold): its persistent id is
+        // its `identity`.
+        (
+            "id",
+            match ids.slides.local(scope) {
+                Some(_) => kition_slide_model::identity::canonical(&s.identity).map_or(Value::Null, Value::String),
+                None => Value::Null,
+            },
+        ),
         (
             "identity",
             match ids.slides.local(scope) {
@@ -376,13 +382,6 @@ fn shape_fields(s: &Shape, scope: &ObjectId, ids: &Ids) -> KdmResult<Fields> {
         ),
         ("address", ids.slides.local(scope).map_or(Value::Null, |slide| json!({"slide": slide.0, "number": s.id.0}))),
     ])
-}
-
-/// The persistent GUID shared by a slide shape's tool id and its DrawingML creation extension.
-/// Shapes of layouts and masters have none (their `identity` field holds it).
-pub(crate) fn shape_key(s: &Shape, scope: &ObjectId, ids: &Ids) -> Option<String> {
-    ids.slides.local(scope)?;
-    kition_slide_model::identity::canonical(&s.identity)
 }
 
 /// A chart shape's chart members (its ids as object ids), as its `Chart` object holds them.
@@ -707,7 +706,7 @@ impl Writer<'_, '_> {
                     if let Some(identity) = group.identity
                         && was.and_then(|g| g.identity) != Some(identity)
                     {
-                        self.tx.set(&object, "identity", if identity.is_empty() { Value::Null } else { json!(identity) })?;
+                        self.tx.set(&object, "id", if identity.is_empty() { Value::Null } else { json!(identity) })?;
                         wrote = true;
                     }
                     object
@@ -715,7 +714,7 @@ impl Writer<'_, '_> {
                 None => {
                     let mut values = fields(vec![("name", json!(group.name))]);
                     if let Some(identity) = group.identity.filter(|i| !i.is_empty()) {
-                        values.insert("identity".into(), json!(identity));
+                        values.insert("id".into(), json!(identity));
                     }
                     wrote = true;
                     self.tx.create(ty, values)?
@@ -987,12 +986,12 @@ impl Writer<'_, '_> {
             self.tx.set(shape, "table", json!(table.as_str()))?;
             let mut ids = TableIds { table: table.clone(), rows: Vec::new(), cols: Vec::new() };
             for (c, width) in after.cols.iter().enumerate() {
-                let col = self.tx.create("Column", fields(vec![("identity", json!(after.col_ids.get(c))), ("width", json!(width))]))?;
+                let col = self.tx.create("Column", fields(vec![("id", json!(after.col_ids.get(c))), ("width", json!(width))]))?;
                 self.tx.list_insert(&table, "columns", c, &col)?;
                 ids.cols.push(col);
             }
             for (r, row) in after.rows.iter().enumerate() {
-                let row_object = self.tx.create("Row", fields(vec![("identity", json!(row.identity)), ("height", json!(row.height))]))?;
+                let row_object = self.tx.create("Row", fields(vec![("id", json!(row.identity)), ("height", json!(row.height))]))?;
                 self.tx.list_insert(&table, "rows", r, &row_object)?;
                 for (c, col) in ids.cols.iter().enumerate() {
                     let (_, v) = self.cell_entry(&table, &row_object, col, scope, None, row.cells.get(c))?;
@@ -1058,7 +1057,7 @@ impl Writer<'_, '_> {
                     cols.push((col, Some(i)));
                 }
                 None => {
-                    cols.push((self.tx.create("Column", fields(vec![("identity", json!(after.col_ids.get(j))), ("width", json!(width))]))?, None));
+                    cols.push((self.tx.create("Column", fields(vec![("id", json!(after.col_ids.get(j))), ("width", json!(width))]))?, None));
                     wrote = true;
                 }
             }
@@ -1075,7 +1074,7 @@ impl Writer<'_, '_> {
                     rows.push((object, Some(i)));
                 }
                 None => {
-                    rows.push((self.tx.create("Row", fields(vec![("identity", json!(row.identity)), ("height", json!(row.height))]))?, None));
+                    rows.push((self.tx.create("Row", fields(vec![("id", json!(row.identity)), ("height", json!(row.height))]))?, None));
                     wrote = true;
                 }
             }

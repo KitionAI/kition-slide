@@ -12,6 +12,9 @@
 //! - A slide's kept timing tree (`props.timing`) that names a deleted shape is dropped: the reader
 //!   would drop that target and the engine the tree, writing the timing from the animations, so a
 //!   draft's preview holds what the merge gives.
+//! - A slide id two slides hold (a draft and the document each added a slide, taking the same next
+//!   number) is kept by the first in slide order; each other one takes the next number above every
+//!   slide's and every shape's (`crate::stored::repeated_slide_ids`).
 //! - List entries naming deleted objects are removed, and so is every entry after the first of an
 //!   object listed twice in one list (a replica stored that way): the reader reads it once, at its
 //!   first place, so the view does not change.
@@ -63,7 +66,7 @@ pub(crate) fn validate(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>) -> KdmResu
             _ => false,
         };
     }
-    Ok(wrote)
+    Ok(wrote | crate::stored::repeated_slide_ids(tx)?)
 }
 
 /// What local writes left for the next repair after a deletion (local writes are not repaired, so
@@ -163,7 +166,7 @@ pub(crate) fn validate_with_view(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, 
     }
     #[cfg(test)]
     tests::TARGETED.with(|count| count.set(count.get() + 1));
-    Ok((targeted(tx, &root, candidates, ids)?, true))
+    Ok((targeted(tx, &root, candidates, ids)? | crate::stored::repeated_slide_ids(tx)?, true))
 }
 
 /// [`validate_all`]'s checks, in its order, on `candidates` (and every animation).
@@ -380,7 +383,7 @@ pub(crate) fn validate_all(tx: &mut Tx<'_>) -> KdmResult<bool> {
             wrote |= lists(tx, &object, fields)?;
         }
     }
-    Ok(wrote)
+    Ok(wrote | crate::stored::repeated_slide_ids(tx)?)
 }
 
 /// Whether `value` is an object id (a string) naming an object that no longer exists. Numbers

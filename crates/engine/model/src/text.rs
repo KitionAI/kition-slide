@@ -34,6 +34,9 @@ pub trait ParagraphExt {
     fn char_len(&self) -> usize;
     /// Joins adjacent text runs with the same properties and drops empty text runs.
     fn normalize(&mut self);
+    /// Joins adjacent non-empty text runs with the same properties, as a stored paragraph holds
+    /// them (one run); answers whether it joined any.
+    fn join_equal_runs(&mut self) -> bool;
 }
 
 impl ParagraphExt for Paragraph {
@@ -57,6 +60,25 @@ impl ParagraphExt for Paragraph {
             out.push(r);
         }
         self.runs = out;
+    }
+    fn join_equal_runs(&mut self) -> bool {
+        let joinable =
+            |a: &Run, b: &Run| a.kind == RunKind::Text && b.kind == RunKind::Text && !a.text.is_empty() && !b.text.is_empty() && a.props == b.props;
+        if !self.runs.windows(2).any(|pair| joinable(&pair[0], &pair[1])) {
+            return false;
+        }
+        let mut out: Vec<Run> = Vec::with_capacity(self.runs.len());
+        for r in self.runs.drain(..) {
+            if let Some(last) = out.last_mut()
+                && joinable(last, &r)
+            {
+                last.text.push_str(&r.text);
+                continue;
+            }
+            out.push(r);
+        }
+        self.runs = out;
+        true
     }
 }
 

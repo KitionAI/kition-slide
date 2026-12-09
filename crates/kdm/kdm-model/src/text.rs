@@ -7,14 +7,14 @@
 //! - a text run is its characters; each run property is its own mark, kition-office-core's
 //!   shared run marks (`stored::RUN_MARKS`, `RunProps::to_marks`, `RunProps::from_marks`: under the
 //!   property's name with its stored value; a solid text colour is the mark `color`, any other
-//!   paint the mark `fill`, an underline `underline` and `underlineStyle`, the glyphs' effects one
+//!   paint the mark `fill`, an underline `underline`, the glyphs' effects one
 //!   `effects` mark); the kit adds only the structural marks below;
 //! - a line break with no text of its own is one `U+000B`;
 //! - every other run (a field, an equation, an empty text run, a text run holding `U+000B`, a
 //!   break with text) is one `U+FFFC` with an `inline` mark holding the run without its
 //!   properties (expand `none`, so typing next to it never makes another);
-//! - two adjacent text runs with the same properties are kept apart by a `seg` mark on every
-//!   second one, so a round trip keeps a file's runs as they were.
+//! - two adjacent text runs with the same properties are one run: where a file had them apart is
+//!   the .pptx codec's to keep, not a stored mark.
 //!
 //! [`align_paragraphs`] pairs the paragraphs of two versions of a body (unchanged ones first, then
 //! by shared content), so typing keeps a paragraph's object; the writer then keeps a split's object
@@ -36,7 +36,6 @@ pub(crate) const BREAK: char = '\u{b}';
 pub(crate) const INLINE: char = '\u{fffc}';
 
 pub(crate) const INLINE_MARK: &str = "inline";
-pub(crate) const SEG: &str = "seg";
 /// The mark of a paragraph split or merge anchor (`crate::pieces`).
 pub(crate) const ANCHOR_MARK: &str = "anchor";
 
@@ -68,22 +67,13 @@ fn plain(run: &Run) -> bool {
 /// A paragraph's runs as the runs of its `text` field.
 pub(crate) fn to_runs(p: &Paragraph, fix: &dyn Fn(&mut Value)) -> KdmResult<Vec<TextRun>> {
     let mut out: Vec<TextRun> = Vec::with_capacity(p.runs.len());
-    // The previous text run's marks (without `seg`) and whether it had `seg`.
-    let mut last_text: Option<(Marks, bool)> = None;
     for run in &p.runs {
         let mut marks = props_marks(&run.props, fix)?;
         if plain(run) && run.kind == RunKind::Text {
-            let seg = matches!(&last_text, Some((prev, prev_seg)) if *prev == marks && !*prev_seg);
-            last_text = Some((marks.clone(), seg));
-            if seg {
-                marks.insert(SEG.into(), Value::from(1));
-            }
             out.push(TextRun { insert: run.text.clone(), attributes: marks });
         } else if plain(run) {
-            last_text = None;
             out.push(TextRun { insert: BREAK.to_string(), attributes: marks });
         } else {
-            last_text = None;
             // The run without its properties (they are its marks).
             let inline = value(&Run { text: run.text.clone(), kind: run.kind.clone(), props: RunProps::default() })?;
             marks.insert(INLINE_MARK.into(), inline);
@@ -346,7 +336,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_round_trip_through_marks() {
+    fn runs_round_trip_through_marks_and_equal_neighbours_are_one_run() {
         let bold = RunProps { bold: Some(true), ..Default::default() };
         let p = Paragraph {
             runs: vec![
@@ -362,7 +352,11 @@ mod tests {
             ],
             ..Default::default()
         };
-        assert_eq!(round(&p), p.runs);
+        // Adjacent text runs with the same properties read as one run (no stored mark keeps
+        // them apart); every other run comes back as it was.
+        let mut expected = p.runs.clone();
+        expected.splice(0..3, [Run::new("abcdef")]);
+        assert_eq!(round(&p), expected);
     }
 
     #[test]

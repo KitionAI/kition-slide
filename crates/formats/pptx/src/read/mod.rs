@@ -392,7 +392,6 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
         let part = Part::new(&pkg, path, doc);
         let layout = part.rels.first_of("slideLayout").and_then(|r| layout_by_part.get(&opc::norm(&r.target)).copied()).unwrap_or(fallback_layout);
         let mut slide = read_slide(&mut imp, &part, doc, *id, layout);
-        slide.file_id = Some(*file_id);
         // Notes.
         if let Some(n) = part.rels.first_of("notesSlide")
             && let Some(nd) = load(&pkg, &n.target)
@@ -786,8 +785,15 @@ fn background(imp: &mut Imp, part: &Part, csld: &El) -> Option<Background> {
         return Some(Background::Fill { fill: dml::fill_of(imp, part, pr).unwrap_or(kition_slide_model::Fill::None) });
     }
     let r = bg.child("bgRef")?;
-    Some(Background::Ref {
-        idx: r.u32("idx").unwrap_or(1001),
+    // The file's style index: 1001 to 1003 name the theme's background fills (1 to 3 its fills,
+    // read as the background style of that number).
+    let index = match r.u32("idx").unwrap_or(1001) {
+        i @ 1001..=1003 => i - 1000,
+        i @ 1..=3 => i,
+        _ => 1,
+    };
+    Some(Background::ThemeStyle {
+        index,
         color: dml::color(r).unwrap_or(kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Background1)),
     })
 }

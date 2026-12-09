@@ -167,7 +167,7 @@ async fn show_settings_hold_replaced_settings_but_allow_unrelated_title() {
                 Arc::make_mut(&mut deck.slides[2]).name = "Colleague's title".into();
             }
         });
-        f.run(&basis, json!({"command":"show.setup", "params":{"loopUntilEsc":false}}), related).await;
+        f.run(&basis, json!({"command":"show.setup", "params":{"loop":false}}), related).await;
         f.kits.shutdown().await;
     }
 }

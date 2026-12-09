@@ -31,13 +31,30 @@ pub struct Cell {
     pub margins: Option<[f64; 4]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vertical_align: Option<VerticalAlign>,
+    /// The columns a merged cell spans, written `columnSpan` on the merge's first cell only
+    /// (left out: 1).
+    #[serde(rename = "columnSpan", default = "one", skip_serializing_if = "is_one")]
     pub grid_span: u32,
+    /// The rows a merged cell spans, written on the merge's first cell only (left out: 1).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
     pub row_span: u32,
-    /// Covered by a merge to the left / above.
+    /// Covered by a merge to the left / above: never written, read from the spans of the
+    /// merges' first cells ([`Table::derive_merges`]).
+    #[serde(skip)]
     pub h_merge: bool,
+    #[serde(skip)]
     pub v_merge: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// The direction of the cell's text, written `textDirection`.
+    #[serde(rename = "textDirection", skip_serializing_if = "Option::is_none")]
     pub vertical: Option<crate::text::TextDirection>,
+}
+
+fn one() -> u32 {
+    1
+}
+
+fn is_one(n: &u32) -> bool {
+    *n <= 1
 }
 
 /// A cell's four sides (left, right, top, bottom) as an object with those keys.
@@ -104,15 +121,16 @@ impl Cell {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Row {
-    /// Persistent identity within the owning table, independent of cells, height and position.
-    #[serde(skip_serializing_if = "String::is_empty")]
+    /// Persistent identity within the owning table, independent of cells, height and position:
+    /// written `id`.
+    #[serde(rename = "id", skip_serializing_if = "String::is_empty")]
     pub identity: String,
     pub height: f64,
     pub cells: Vec<Cell>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Table {
     /// Column widths in points. Written as `columns`.
     #[serde(rename = "columns")]
@@ -152,7 +170,94 @@ impl Default for Table {
     }
 }
 
+/// [`Table`] as read: the covered cells are then marked from the merges' spans.
+#[derive(Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct TableIn {
+    columns: Vec<f64>,
+    column_ids: Vec<String>,
+    rows: Vec<Row>,
+    style: String,
+    header_row: bool,
+    first_column: bool,
+    total_row: bool,
+    last_column: bool,
+    banded_rows: bool,
+    banded_columns: bool,
+}
+
+impl Default for TableIn {
+    fn default() -> Self {
+        let t = Table::default();
+        TableIn {
+            columns: t.cols,
+            column_ids: t.col_ids,
+            rows: t.rows,
+            style: t.style,
+            header_row: t.header_row,
+            first_column: t.first_col,
+            total_row: t.total_row,
+            last_column: t.last_col,
+            banded_rows: t.band_row,
+            banded_columns: t.band_col,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Table {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let t = TableIn::deserialize(d)?;
+        let mut table = Table {
+            cols: t.columns,
+            col_ids: t.column_ids,
+            rows: t.rows,
+            style: t.style,
+            header_row: t.header_row,
+            first_col: t.first_column,
+            total_row: t.total_row,
+            last_col: t.last_column,
+            band_row: t.banded_rows,
+            band_col: t.banded_columns,
+        };
+        table.derive_merges();
+        Ok(table)
+    }
+}
+
 impl Table {
+    /// Marks the cells the merges cover (`Cell::h_merge`, `Cell::v_merge`) from the spans of the
+    /// merges' first cells, which are all a stored table holds of a merge; a span reaching past the
+    /// table, or over a cell another merge covers, stops there.
+    pub fn derive_merges(&mut self) {
+        let (rows, cols) = (self.rows.len(), self.cols.len());
+        for row in &mut self.rows {
+            for cell in &mut row.cells {
+                cell.h_merge = false;
+                cell.v_merge = false;
+            }
+        }
+        for r in 0..rows {
+            for c in 0..cols {
+                let Some(cell) = self.cell(r, c) else { continue };
+                if cell.is_covered() || (cell.grid_span <= 1 && cell.row_span <= 1) {
+                    continue;
+                }
+                let (span_c, span_r) = (cell.grid_span.max(1) as usize, cell.row_span.max(1) as usize);
+                for rr in r..(r + span_r).min(rows) {
+                    for cc in c..(c + span_c).min(cols) {
+                        if (rr, cc) == (r, c) {
+                            continue;
+                        }
+                        if let Some(covered) = self.cell_mut(rr, cc) {
+                            covered.h_merge = cc > c;
+                            covered.v_merge = rr > r;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     pub fn new(rows: usize, cols: usize, width: f64, row_height: f64) -> Self {
         let rows = rows.clamp(1, 1000);
         let cols = cols.clamp(1, 1000);

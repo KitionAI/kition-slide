@@ -16,7 +16,7 @@ fn poster_holds_referenced_blob_for_explicit_and_discovered_targets() {
     let state = Exchange::new().replica(&mut doc).unwrap().state_json().unwrap();
     let shape = state["objects"].as_object().unwrap().values().find(|object| object["$type"] == "Shape" && object["kind"] == "media").unwrap();
     let media = shape["media"].as_str().unwrap();
-    let target = format!("shape:{}", shape["key"].as_str().unwrap());
+    let target = format!("shape:{}", shape["id"].as_str().unwrap());
     for params in [json!({"id": target, "time": 0}), json!({"time": 0})] {
         let under = doc.under("media.posterFrame", &params).unwrap().unwrap();
         assert!(

@@ -56,13 +56,16 @@
           "optional": true,
           "members": {
             "kind": { "values": ["speaker", "browsed", "kiosk"], "description": "How the show is presented." },
-            "loopUntilEsc": { "kind": "boolean" },
+            "loop": { "kind": "boolean", "description": "The show starts again after its last slide until it is ended." },
             "withoutNarration": { "kind": "boolean" },
             "withoutAnimation": { "kind": "boolean" },
             "useTimings": { "kind": "boolean", "description": "Slides advance on their saved timings." },
             "range": {
-              "description": "The slides shown, `[first, last]`, numbered from 1; left out: all.",
-              "tuple": [{ "kind": "integer" }, { "kind": "integer" }],
+              "members": {
+                "first": { "kind": "integer", "description": "The first slide shown, numbered from 1.", "minimum": 1, "maximum": 4294967295, "multipleOf": 1 },
+                "last": { "kind": "integer", "description": "The last slide shown, numbered from 1.", "minimum": 1, "maximum": 4294967295, "multipleOf": 1 }
+              },
+              "description": "The slides shown; left out: all.",
               "optional": true
             },
             "customShow": { "kind": "string", "description": "The custom show shown, by name.", "optional": true },
@@ -105,12 +108,12 @@
           "items": { "type": "office.Picture.KeptRel" },
           "description": "The font parts the kept embedded font list (`embeddedFontList`) names, by relationship id."
         },
-        "keptParts": {
+        "kept": {
           "kind": "json",
           "optional": true,
           "readOnly": true,
-          "items": { "type": "KeptPart" },
-          "description": "The package parts Kition does not model."
+          "members": { "parts": { "items": { "type": "KeptPart" }, "description": "The package parts Kition does not model." } },
+          "description": "What a file holds that Kition does not model, kept as read."
         },
         "notesMaster": { "kind": "json", "optional": true, "type": "WholeMaster", "description": "The notes master, written whole." },
         "handoutMaster": { "kind": "json", "optional": true, "type": "WholeMaster", "description": "The handout master, written whole." },
@@ -126,7 +129,7 @@
       "batchOps": { "*": { "direct": true } },
       "label": "name",
       "fields": {
-        "identity": { "kind": "string", "optional": true, "readOnly": true },
+        "id": { "kind": "string", "optional": true, "readOnly": true },
         "name": { "kind": "string" },
         "slides": {
           "kind": "map",
@@ -138,7 +141,7 @@
           }
         }
       },
-      "toolId": { "field": "identity", "prefix": "section:" }
+      "toolId": { "field": "id", "prefix": "section:" }
     },
     "CustomShow": {
       "batchOps": { "*": { "direct": true } },
@@ -198,7 +201,7 @@
       "batchOps": { "*": { "direct": true } },
       "derived": { "shapeCount": { "premiseOnly": true, "description": "Number of top-level shapes used by generated shape names" } },
       "fields": {
-        "identity": { "kind": "string", "optional": true, "readOnly": true },
+        "id": { "kind": "string", "optional": true, "readOnly": true },
         "props": {
           "kind": "json",
           "optional": true,
@@ -236,7 +239,7 @@
         },
         "shapes": { "kind": "list", "of": "Shape" }
       },
-      "toolId": { "field": "identity", "prefix": "layout:" }
+      "toolId": { "field": "id", "prefix": "layout:" }
     },
     "Slide": {
       "batchOps": { "*": { "direct": true } },
@@ -273,14 +276,6 @@
               "kind": "string",
               "description": "The notes page while the notes are empty as read from a .pptx, written back unchanged.",
               "optional": true
-            },
-            "fileId": {
-              "kind": "integer",
-              "description": "The slide's id in its file.",
-              "optional": true,
-              "minimum": 256,
-              "maximum": 2147483647,
-              "multipleOf": 1
             }
           }
         },
@@ -289,7 +284,7 @@
           "kind": "json",
           "optional": true,
           "members": {
-            "kind": { "kind": "string", "description": "The effect: `none`, `fade`, `push`, `wipe`, `morph`, …." },
+            "kind": { "values": ["none", "morph", "fade", "push", "wipe", "split", "reveal", "cut", "randomBar", "shape", "uncover", "cover", "flash", "fallOver", "drape", "curtains", "wind", "prestige", "fracture", "crush", "peelOff", "pageCurlDouble", "airplane", "origami", "dissolve", "checker", "blinds", "clock", "ripple", "honeycomb", "glitter", "vortex", "shred", "switch", "flip", "gallery", "cube", "doors", "box", "comb", "zoom", "random", "pan", "ferris", "conveyor", "rotate", "window", "orbit", "flythrough", "other"], "description": "The effect; `other`: one Kition does not model, its XML in `raw`." },
             "option": { "kind": "string", "description": "The effect's option, a word from the transition's list (`transition.list`), such as a direction (`left`, `right`, `up`, `down`)." },
             "duration": { "kind": "integer", "unit": "ms", "minimum": 0, "maximum": 4294967295, "multipleOf": 1 },
             "advanceOnClick": { "kind": "boolean" },
@@ -302,9 +297,9 @@
         "notesBody": { "kind": "ref", "of": "TextBody", "optional": true, "owns": true },
         "animations": { "kind": "list", "of": "Animation" },
         "shapes": { "kind": "list", "of": "Shape" },
-        "slideId": { "kind": "integer", "optional": true, "readOnly": true, "minimum": 256, "maximum": 2147483647, "multipleOf": 1 }
+        "id": { "kind": "string", "description": "The slide's id, a number written as a string.", "optional": true, "readOnly": true }
       },
-      "toolId": { "field": "slideId", "prefix": "slide:" }
+      "toolId": { "field": "id", "prefix": "slide:" }
     },
     "Shape": {
       "batchOps": { "*": { "direct": true } },
@@ -330,21 +325,14 @@
           "type": "office.Frame"
         },
         "geometry": { "kind": "json", "type": "office.Geometry", "description": "Its outline. Left out: a rectangle.", "optional": true },
-        "ph": { "kind": "json", "type": "Placeholder", "optional": true },
+        "placeholder": { "kind": "json", "type": "Placeholder", "optional": true },
         "fill": { "kind": "json", "type": "office.Fill", "description": "Left out: inherited.", "optional": true },
         "stroke": { "kind": "json", "type": "office.Stroke", "description": "Left out: inherited.", "optional": true },
         "effects": { "kind": "json", "type": "office.Effects", "description": "Left out: inherited.", "optional": true },
         "style": { "kind": "json", "type": "office.ShapeStyle", "optional": true },
         "hidden": { "kind": "json", "valueKind": "boolean", "description": "Hidden in a slide show. Left out: false.", "optional": true },
         "locked": { "kind": "json", "valueKind": "boolean", "description": "Locked against selection and edits. Left out: false.", "optional": true },
-        "textBox": {
-          "kind": "json",
-          "valueKind": "boolean",
-          "description": "Read as a text box though it is not a plain shape. Left out: false.",
-          "optional": true
-        },
         "altText": { "kind": "json", "valueKind": "string", "description": "Its alternative text. Left out: none.", "optional": true },
-        "title": { "kind": "json", "valueKind": "string", "description": "Its alternative text's title. Left out: none.", "optional": true },
         "decorative": {
           "kind": "json",
           "valueKind": "boolean",
@@ -405,7 +393,8 @@
         "table": { "kind": "ref", "of": "Table", "optional": true, "owns": true },
         "media": { "kind": "ref", "of": "Media", "optional": true },
         "chart": { "kind": "ref", "of": "Chart", "optional": true, "owns": true },
-        "key": { "kind": "string", "optional": true, "readOnly": true },
+        "id": { "kind": "string", "description": "A slide's shape's persistent id, its tool id.", "optional": true, "readOnly": true },
+        "identity": { "kind": "string", "description": "A layout's or master's shape's persistent id (it has no tool id).", "optional": true, "readOnly": true },
         "address": {
           "kind": "json",
           "optional": true,
@@ -415,10 +404,9 @@
             "slide": { "kind": "integer", "description": "The id of the slide the shape is on, as a .pptx numbers it." },
             "number": { "kind": "integer", "description": "The shape's number on that slide, as a .pptx numbers it." }
           }
-        },
-        "identity": { "kind": "string", "optional": true, "readOnly": true }
+        }
       },
-      "toolId": { "field": "key", "prefix": "shape:" }
+      "toolId": { "field": "id", "prefix": "shape:" }
     },
     "Chart": {
       "batchOps": { "*": { "direct": true } },
@@ -513,11 +501,6 @@
               "type": "office.Run",
               "description": "On a U+FFFC: the run it stands for (a field, an equation, a break with text, an empty run), without its properties, which are its other marks."
             },
-            "seg": {
-              "expand": "after",
-              "const": 1,
-              "description": "Keeps a text run apart from the run before it that has the same marks, so a file's runs stay as they were."
-            },
             "anchor": {
               "expand": "none",
               "members": {
@@ -579,12 +562,11 @@
                   "optional": true
                 },
                 "verticalAlign": { "values": ["top", "center", "bottom", "justified", "distributed"], "optional": true },
-                "gridSpan": { "kind": "integer", "description": "The columns the cell spans." },
-                "rowSpan": { "kind": "integer", "description": "The rows the cell spans." },
-                "hMerge": { "kind": "boolean", "description": "Covered by a merged cell to its left." },
-                "vMerge": { "kind": "boolean", "description": "Covered by a merged cell above it." },
-                "vertical": {
-                  "values": ["horizontal", "vertical", "vertical270", "stacked", "stackedRtl", "eastAsianVertical", "mongolianVertical"],
+                "columnSpan": { "kind": "integer", "description": "The columns a merged cell spans, on the merge's first cell only; left out: 1.", "minimum": 2, "maximum": 1000, "multipleOf": 1, "optional": true },
+                "rowSpan": { "kind": "integer", "description": "The rows a merged cell spans, on the merge's first cell only; left out: 1.", "minimum": 2, "maximum": 1000, "multipleOf": 1, "optional": true },
+                "textDirection": {
+                  "values": ["horizontal", "vertical", "vertical270", "stacked", "stackedRightToLeft", "eastAsianVertical", "mongolianVertical"],
+                  "description": "The way the cell's lines run; left out: horizontal.",
                   "optional": true
                 }
               },
@@ -598,7 +580,7 @@
       "batchIndependent": true,
       "batchOps": { "*": { "direct": true } },
       "fields": {
-        "identity": { "kind": "string", "optional": true, "readOnly": true },
+        "id": { "kind": "string", "optional": true, "readOnly": true },
         "width": { "kind": "number", "label": "column width", "minimum": 0, "maximum": 2147483647 }
       }
     },
@@ -606,7 +588,7 @@
       "batchIndependent": true,
       "batchOps": { "*": { "direct": true } },
       "fields": {
-        "identity": { "kind": "string", "optional": true, "readOnly": true },
+        "id": { "kind": "string", "optional": true, "readOnly": true },
         "height": { "kind": "number", "label": "row height", "minimum": 0, "maximum": 2147483647 }
       }
     },
@@ -618,30 +600,28 @@
           "optional": true,
           "members": {
             "shape": { "kind": "string", "description": "The animated shape, by its object id." },
-            "class": { "values": ["entrance", "emphasis", "exit", "path", "media"] },
-            "effect": { "kind": "string", "description": "The effect (`fade`, `fly`, `zoom`, `spin`, `pulse`, …)." },
+            "category": { "values": ["entrance", "emphasis", "exit", "path", "media"] },
+            "effect": { "values": ["appear", "fade", "fly", "float", "split", "wipe", "shape", "wheel", "randomBars", "grow", "zoom", "swivel", "bounce", "blinds", "box", "checkerboard", "circle", "diamond", "dissolve", "peek", "strips", "expand", "rise", "spinner", "pulse", "colorPulse", "teeter", "spin", "growShrink", "desaturate", "darken", "lighten", "transparency", "objectColor", "complementaryColor", "lineColor", "fillColor", "fontColor", "underline", "boldFlash", "wave", "disappear", "fadeOut", "flyOut", "floatOut", "splitOut", "wipeOut", "shapeOut", "wheelOut", "randomBarsOut", "shrinkTurn", "zoomOut", "swivelOut", "bounceOut", "dissolveOut", "lines", "arcs", "turns", "shapes", "loops", "customPath", "play", "pause", "stop"], "description": "The effect (`animation.list`)." },
             "option": { "kind": "string", "description": "The effect's option, a word from the effect's list (`animation.list`), such as a direction (`left`, `bottomRight`)." },
             "start": { "values": ["onClick", "withPrevious", "afterPrevious"] },
             "duration": { "unit": "ms", "minimum": 0, "maximum": 4294967295, "multipleOf": 1, "kind": "integer" },
             "delay": { "unit": "ms", "minimum": 0, "maximum": 4294967295, "multipleOf": 1, "kind": "integer" },
             "repeat": {
-              "kind": "integer",
-              "description": "How many times it plays (0 or 1: once; 4294967295: until the next click).",
-              "minimum": 0,
-              "maximum": 4294967295,
-              "multipleOf": 1
+              "description": "How many times it plays (0 or 1: once), or `untilNextClick`.",
+              "oneOf": [
+                { "kind": "integer", "minimum": 0, "maximum": 4294967294, "multipleOf": 1 },
+                { "values": ["untilNextClick"] }
+              ]
             },
             "rewind": { "kind": "boolean" },
             "textBuild": { "values": ["asOne", "byParagraph", "byWord", "byLetter"] },
             "paragraph": { "kind": "integer", "description": "The paragraph animated, by index.", "optional": true },
-            "path": { "kind": "string", "description": "A motion path, in fractions of the slide (`M 0 0 L 0.25 0 E`).", "optional": true },
+            "path": { "kind": "string", "description": "A motion path in SVG path syntax, in fractions of the slide (`M 0 0 L 0.25 0`).", "optional": true },
             "trigger": { "kind": "string", "description": "The shape a click on which starts it, by its object id.", "optional": true },
             "amount": { "kind": "number", "description": "An emphasis amount: degrees of a spin, a scale (1.5), a transparency.", "optional": true },
             "spokes": { "kind": "integer", "description": "The Wheel effect's number of spokes: 1, 2, 3, 4 or 8.", "minimum": 1, "maximum": 8, "multipleOf": 1, "optional": true },
             "color": { "type": "kdm.Color", "description": "An emphasis colour.", "optional": true },
-            "presetId": { "kind": "integer", "optional": true },
-            "presetSubtype": { "kind": "integer", "optional": true },
-            "after": { "kind": "string", "description": "What happens after the animation.", "optional": true },
+            "after": { "values": ["hide", "hideOnNextClick"], "description": "What happens after the animation; left out: nothing.", "optional": true },
             "sound": { "type": "ObjectRef", "description": "The `Media` object of the sound, by its object id.", "optional": true },
             "smoothStart": { "kind": "number", "unit": "ratio" },
             "smoothEnd": { "kind": "number", "unit": "ratio" },
@@ -682,6 +662,7 @@
         "body": { "kind": "text" },
         "created": { "kind": "string", "optional": true },
         "initials": { "kind": "string", "optional": true },
+        "anchor": { "kind": "json", "optional": true, "type": "kdm.CommentAnchor", "description": "A reply's own place: its `point` on the slide." },
         "props": {
           "kind": "json",
           "optional": true,
@@ -707,9 +688,7 @@
               "description": "What a .pptx kept of the comment, written back unchanged.",
               "optional": true
             },
-            "kept.tz": { "kind": "integer", "optional": true, "minimum": -2147483648, "maximum": 2147483647, "multipleOf": 1 },
-            "x": { "kind": "number", "unit": "pt", "description": "A reply's position on the slide.", "optional": true },
-            "y": { "kind": "number", "unit": "pt", "description": "A reply's position on the slide.", "optional": true }
+            "kept.tz": { "kind": "integer", "optional": true, "minimum": -2147483648, "maximum": 2147483647, "multipleOf": 1 }
           }
         }
       }
@@ -728,13 +707,13 @@
       "description": "Customer data tag lists, each a list of name and value pairs in order, kept for the add-ins that wrote them."
     },
     "Background": {
-      "description": "A background: a fill, or a reference to one of the theme's background styles.",
+      "description": "A background: a fill, or one of the theme's background styles.",
       "tag": "kind",
       "variants": {
         "fill": { "members": { "fill": { "type": "office.Fill" } } },
-        "ref": {
+        "themeStyle": {
           "members": {
-            "idx": { "kind": "integer", "description": "The theme background style, 1001 to 1003." },
+            "index": { "kind": "integer", "description": "The theme's background style, 1 to 3.", "minimum": 1, "maximum": 3, "multipleOf": 1 },
             "color": { "type": "kdm.Color", "description": "The colour the style is drawn with." }
           }
         }
@@ -763,9 +742,9 @@
           ],
           "description": "What the placeholder holds."
         },
-        "idx": { "kind": "integer", "description": "Its index, matched against the layout's and master's placeholders." },
+        "index": { "kind": "integer", "description": "Its index, matched against the layout's and master's placeholders." },
         "vertical": { "kind": "boolean", "description": "Its text runs vertically." },
-        "size": { "kind": "string", "description": "`quarter`, `half` or `full`.", "optional": true },
+        "size": { "values": ["quarter", "half", "full"], "description": "Its size hint.", "optional": true },
         "hasCustomPrompt": { "kind": "boolean", "description": "It has a prompt text of its own." }
       },
       "description": "The placeholder the shape is: it inherits its frame and formatting from the layout and master."
@@ -788,7 +767,7 @@
         "fadeOut": { "kind": "integer", "unit": "ms" },
         "volume": { "kind": "number", "unit": "ratio", "description": "0 to 1." },
         "autoplay": { "kind": "boolean" },
-        "loopPlay": { "kind": "boolean", "description": "Plays again until stopped." },
+        "loop": { "kind": "boolean", "description": "Plays again until stopped." },
         "rewind": { "kind": "boolean", "description": "Goes back to the start when it ends." },
         "playAcrossSlides": { "kind": "boolean" },
         "hideWhileNotPlaying": { "kind": "boolean" },
@@ -825,16 +804,14 @@
         "frame": { "type": "office.Frame", "description": "Left out: a placeholder takes its frame from the master.", "optional": true },
         "kind": { "values": ["shape", "textBox", "picture", "group", "connector", "table", "chart", "media", "ink", "opaque"] },
         "geometry": { "type": "office.Geometry", "description": "Its outline." },
-        "ph": { "type": "Placeholder", "optional": true },
+        "placeholder": { "type": "Placeholder", "optional": true },
         "fill": { "type": "office.Fill", "description": "Left out: inherited.", "optional": true },
         "stroke": { "type": "office.Stroke", "description": "Left out: inherited.", "optional": true },
         "effects": { "type": "office.Effects", "description": "Left out: inherited.", "optional": true },
         "style": { "type": "office.ShapeStyle", "optional": true },
         "hidden": { "kind": "boolean", "default": false },
         "locked": { "kind": "boolean", "default": false },
-        "textBox": { "kind": "boolean", "description": "Read as a text box though it is not a plain shape.", "default": false },
         "altText": { "kind": "string", "description": "Its alternative text.", "default": "" },
-        "title": { "kind": "string", "description": "Its alternative text's title.", "default": "" },
         "decorative": { "kind": "boolean", "description": "Decorative: it needs no alternative text.", "default": false },
         "click": { "type": "office.Hyperlink", "description": "What a click on the shape does in a slide show.", "optional": true },
         "hover": { "type": "office.Hyperlink", "description": "What hovering over the shape does in a slide show.", "optional": true },
@@ -867,7 +844,7 @@
             "rows": {
               "items": {
                 "members": {
-                  "identity": { "kind": "string", "optional": true },
+                  "id": { "kind": "string", "optional": true },
                   "height": { "kind": "number", "unit": "pt" },
                   "cells": {
                     "items": {
@@ -897,12 +874,11 @@
                           "optional": true
                         },
                         "verticalAlign": { "values": ["top", "center", "bottom", "justified", "distributed"], "optional": true },
-                        "gridSpan": { "kind": "integer", "description": "The columns the cell spans." },
-                        "rowSpan": { "kind": "integer", "description": "The rows the cell spans." },
-                        "hMerge": { "kind": "boolean", "description": "Covered by a merged cell to its left." },
-                        "vMerge": { "kind": "boolean", "description": "Covered by a merged cell above it." },
-                        "vertical": {
-                          "values": ["horizontal", "vertical", "vertical270", "stacked", "stackedRtl", "eastAsianVertical", "mongolianVertical"],
+                        "columnSpan": { "kind": "integer", "description": "The columns a merged cell spans, on the merge's first cell only; left out: 1.", "minimum": 2, "maximum": 1000, "multipleOf": 1, "optional": true },
+                        "rowSpan": { "kind": "integer", "description": "The rows a merged cell spans, on the merge's first cell only; left out: 1.", "minimum": 2, "maximum": 1000, "multipleOf": 1, "optional": true },
+                        "textDirection": {
+                          "values": ["horizontal", "vertical", "vertical270", "stacked", "stackedRightToLeft", "eastAsianVertical", "mongolianVertical"],
+                          "description": "The way the cell's lines run; left out: horizontal.",
                           "optional": true
                         }
                       }
@@ -934,9 +910,13 @@
         "theme": { "type": "office.Theme" },
         "shapes": { "items": { "type": "WholeShape" } },
         "background": { "type": "Background", "optional": true },
-        "titleStyle": { "type": "office.TextBody.ListStyle" },
-        "bodyStyle": { "type": "office.TextBody.ListStyle" },
-        "otherStyle": { "type": "office.TextBody.ListStyle" },
+        "listStyles": {
+          "members": {
+            "title": { "type": "office.TextBody.ListStyle", "description": "The title placeholders' text." },
+            "body": { "type": "office.TextBody.ListStyle", "description": "The body placeholders' text." },
+            "other": { "type": "office.TextBody.ListStyle", "description": "Every other shape's text." }
+          }
+        },
         "layouts": {
           "items": {
             "members": {
@@ -996,7 +976,7 @@
           "kind": "string",
           "description": "What names it: `package` (the package's own relationships), `presentation`, or empty when only another kept part names it."
         },
-        "relType": { "kind": "string", "description": "The type of the relationship `from` names it by.", "optional": true },
+        "relationshipType": { "kind": "string", "description": "The type of the relationship `from` names it by.", "optional": true },
         "rels": { "kind": "string", "description": "The part's own relationships part (`_rels/<name>.rels`), as read.", "optional": true }
       },
       "description": "A package part Kition does not model (custom XML, a macro project, an add-in's part), kept as read and written back byte for byte."

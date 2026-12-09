@@ -50,7 +50,10 @@ fn said(author: &str, text: &str, date: &str) -> Comment {
 
 fn slide_file_with(comments: Vec<Comment>) -> SlideFile {
     let mut p = defaults::new_slide_file(None);
-    Arc::make_mut(&mut p.slides[0]).comments = comments;
+    let slide = Arc::make_mut(&mut p.slides[0]);
+    slide.comments = comments;
+    // The slide is written with its own id: 256, the first a file numbers slides with.
+    slide.id = kition_slide_model::SlideId(256);
     p
 }
 

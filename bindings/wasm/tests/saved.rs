@@ -371,7 +371,7 @@ fn creations_use_only_containers_the_file_can_store() {
                 .as_object()
                 .unwrap()
                 .values()
-                .find(|object| object["key"] == parent.trim_start_matches("shape:"))
+                .find(|object| object["id"] == parent.trim_start_matches("shape:"))
                 .and_then(|object| object["text"].as_str());
             let ops = if member == "children" {
                 json!([{"op": "create", "type": "Shape", "in": format!("{parent}.children"), "fields": {"name": "Child"}}])
@@ -483,7 +483,7 @@ fn creations_reject_unstored_members_of_every_shape_kind() {
         .unwrap()
         .values()
         .filter(|v| v["$type"] == "Shape")
-        .filter_map(|v| Some((format!("shape:{}", v["key"].as_str()?), v["kind"].as_str()?.to_owned())))
+        .filter_map(|v| Some((format!("shape:{}", v["id"].as_str()?), v["kind"].as_str()?.to_owned())))
         .collect();
     for kind in ["shape", "picture", "group", "connector", "table", "chart", "media", "ink", "opaque"] {
         assert!(parents.iter().any(|(_, found)| found == kind), "missing parent kind {kind}");

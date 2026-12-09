@@ -126,7 +126,7 @@ fn a_trigger_plays_its_own_steps_and_says_where_it_is() {
 #[test]
 fn a_motion_path_and_a_spin_keep_where_they_end() {
     let mut path = anim(1, AnimClass::Path, "lines", AnimStart::OnClick, 1000);
-    path.path = Some("M 0 0 L 0.25 0 E".into());
+    path.path = Some("M 0 0 L 0.25 0".into());
     let p = deck(vec![block(1, 0.0, 0.0)], vec![path, anim(1, AnimClass::Emphasis, "spin", AnimStart::OnClick, 1000)]);
     let playback = Playback::new(&p, 0);
     let half = playback.states(&Moment { done: &[0], playing: Some((1, 500.0)) });
@@ -165,7 +165,7 @@ fn a_group_moves_with_its_children() {
         ..Default::default()
     };
     let mut path = anim(1, AnimClass::Path, "lines", AnimStart::OnClick, 1000);
-    path.path = Some(format!("M 0 0 L {} 0 E", 300.0 / SlideFile::default().slide_size.width));
+    path.path = Some(format!("M 0 0 L {} 0", 300.0 / SlideFile::default().slide_size.width));
     let p = deck(vec![group], vec![path]);
     let moved = Moment { done: &[0, 1], playing: None };
     assert!(!red_at(&p, &moved, 150, 150), "the group left its place");

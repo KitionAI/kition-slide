@@ -206,6 +206,8 @@ impl PhType {
 #[serde(default, rename_all = "camelCase")]
 pub struct Placeholder {
     pub kind: PhType,
+    /// Its index, matched against the layout's and master's placeholders (`index`).
+    #[serde(rename = "index")]
     pub idx: u32,
     /// `vert` orientation flag.
     pub vertical: bool,
@@ -262,7 +264,7 @@ pub struct KeptPart {
     /// only another kept part's relationships name it.
     pub from: String,
     /// The type of the relationship `from` names it by.
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "relationshipType", skip_serializing_if = "String::is_empty")]
     pub rel_type: String,
     /// The part's own relationships part (`_rels/<name>.rels`), as read.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -396,6 +398,8 @@ pub struct MediaClip {
     /// 0–1.
     pub volume: f64,
     pub autoplay: bool,
+    /// Plays again until stopped: written `loop`.
+    #[serde(rename = "loop")]
     pub loop_play: bool,
     pub rewind: bool,
     pub play_across_slides: bool,
@@ -523,6 +527,8 @@ pub struct Shape {
     pub text_box: bool,
     /// Alt text.
     pub alt_text: String,
+    /// The alternative text's title a file gave (`p:cNvPr title`): the .pptx codec's, carried from
+    /// a file read to a file written in memory, never stored.
     pub title: String,
     pub decorative: bool,
     pub click: Option<text::Hyperlink>,
@@ -553,7 +559,7 @@ struct ShapeOut<'a> {
     kind: &'static str,
     #[serde(rename = "geometry")]
     geom: &'a Geom,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none", rename = "placeholder")]
     ph: Option<&'a Placeholder>,
     #[serde(skip_serializing_if = "Option::is_none")]
     fill: Option<&'a Fill>,
@@ -574,13 +580,8 @@ struct ShapeOut<'a> {
     hidden: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     locked: bool,
-    /// Only for a shape that is not an autoshape yet was read as a text box.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    text_box: bool,
     #[serde(skip_serializing_if = "str::is_empty")]
     alt_text: &'a str,
-    #[serde(skip_serializing_if = "str::is_empty")]
-    title: &'a str,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     decorative: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -637,6 +638,7 @@ struct ShapeIn {
     kind: String,
     #[serde(rename = "geometry")]
     geom: Option<Geom>,
+    #[serde(rename = "placeholder")]
     ph: Option<Placeholder>,
     fill: Option<Fill>,
     #[serde(rename = "stroke")]
@@ -648,9 +650,7 @@ struct ShapeIn {
     autofit_input: Option<String>,
     hidden: bool,
     locked: bool,
-    text_box: bool,
     alt_text: String,
-    title: String,
     decorative: bool,
     click: Option<text::Hyperlink>,
     hover: Option<text::Hyperlink>,
@@ -695,9 +695,7 @@ impl Serialize for Shape {
             autofit_input: self.autofit_input.as_ref(),
             hidden: self.hidden,
             locked: self.locked,
-            text_box: self.text_box && !matches!(self.kind, ShapeKind::Shape),
             alt_text: &self.alt_text,
-            title: &self.title,
             decorative: self.decorative,
             click: self.click.as_ref(),
             hover: self.hover.as_ref(),
@@ -772,7 +770,7 @@ impl<'de> Deserialize<'de> for Shape {
             identity: v.identity,
             name: v.name,
             xfrm: v.xfrm,
-            text_box: v.text_box || v.kind == "textBox",
+            text_box: v.kind == "textBox",
             kind,
             geom: v.geom.unwrap_or_default(),
             ph: v.ph,
@@ -786,7 +784,7 @@ impl<'de> Deserialize<'de> for Shape {
             hidden: v.hidden,
             locked: v.locked,
             alt_text: v.alt_text,
-            title: v.title,
+            title: String::new(),
             decorative: v.decorative,
             click: v.click,
             hover: v.hover,
@@ -949,9 +947,10 @@ pub enum Background {
     Fill {
         fill: Fill,
     },
-    /// Theme background style reference (1001–1003) with a colour.
-    Ref {
-        idx: u32,
+    /// One of the theme's three background styles (`index` 1 to 3, the theme's background fill
+    /// list), drawn with a colour. The .pptx codec writes it as `p:bgRef idx` 1001 to 1003.
+    ThemeStyle {
+        index: u32,
         color: Color,
     },
 }
@@ -1066,11 +1065,6 @@ pub struct Slide {
     /// Unmodelled XML kept for round-trip (custom data, tags).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
-    /// The slide's id in the file it was read from (`p:sldId/@id`), written back so add-ins and
-    /// links that name slides by it keep working. A copied slide carries it too; the writer gives
-    /// every repeat a fresh id.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub file_id: Option<u32>,
 }
 
 impl Default for Slide {
@@ -1091,7 +1085,6 @@ impl Default for Slide {
             comments: vec![],
             tags: vec![],
             raw_ext: None,
-            file_id: None,
         }
     }
 }
@@ -1304,12 +1297,14 @@ pub struct ShowSettings {
     /// `speaker`, `browsed`, `kiosk`: written `kind`.
     #[serde(rename = "kind")]
     pub show_type: String,
+    /// The show starts again after its last slide until Esc is pressed: written `loop`.
+    #[serde(rename = "loop")]
     pub loop_until_esc: bool,
     pub without_narration: bool,
     pub without_animation: bool,
     pub use_timings: bool,
-    /// 1-based inclusive range `[first, last]`; `None` = all.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// 1-based inclusive range, written `{first, last}`; `None` = all.
+    #[serde(with = "forms::slide_range", skip_serializing_if = "Option::is_none")]
     pub range: Option<(u32, u32)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_show: Option<String>,
@@ -1434,16 +1429,6 @@ impl SlideFile {
     pub fn alloc_slide_id(&mut self) -> SlideId {
         self.next_id = self.next_id.max(MIN_SLIDE_ID - 1);
         SlideId(self.alloc_id())
-    }
-    /// Gives each slide made since the file was read (no `file_id`) its own id as its file id, so
-    /// a file written from this one names it by the id slide_inspect lists (and its tool id
-    /// `slide:<id>`) when it is read again. For the copy a file is written from.
-    pub fn keep_own_slide_ids(&mut self) {
-        for slide in &mut self.slides {
-            if slide.file_id.is_none() {
-                std::sync::Arc::make_mut(slide).file_id = Some(slide.id.0);
-            }
-        }
     }
     /// Make sure `next_id` is above every id in use (after loading a file).
     pub fn fix_next_id(&mut self) {
