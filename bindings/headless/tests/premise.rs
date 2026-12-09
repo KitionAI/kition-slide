@@ -286,7 +286,7 @@ async fn b_another_authors_edit_of_another_slide_is_reported_and_the_write_appli
     f.shutdown().await;
 }
 
-// ---- c. Others moved what a step addresses: refused as relocated or deleted ----
+// ---- c. Others moved what a step addresses: a slide named by its id is followed; deleted, refused ----
 
 #[tokio::test(flavor = "multi_thread")]
 async fn c_a_slide_inserted_or_deleted_before_the_target_by_another_author_refuses_the_write() {
@@ -294,16 +294,26 @@ async fn c_a_slide_inserted_or_deleted_before_the_target_by_another_author_refus
     let (fifth, basis) = f.inspect(5).await;
     let target = tool_id(&fifth, "Note 5");
     let before = std::fs::read(f.file()).unwrap();
-    // Another author inserts a slide before slide 5: the slide number no longer names it.
+    // Another author inserts a slide before slide 5: it is the sixth now, and its id still names it.
     f.by(OTHER, "run", json!({ "target": { "slide": 1 }, "steps": [{ "command": "slide.new", "params": { "layout": "blank" } }] })).await;
     let moved = std::fs::read(f.file()).unwrap();
     assert_ne!(moved, before);
-    let refused = f.refused("run", json!({ "basis": basis, "steps": [{ "command": "shape.fill", "on": [target], "at": { "part": { "slide": 5 } }, "params": { "color": {"rgb": "#C00000"} } }] })).await;
-    assert_eq!(refused["error"]["code"], "conflict", "{refused}");
-    let conflict = &refused["conflicts"][0];
-    assert_eq!((conflict["reason"].clone(), conflict["now"].clone()), (json!("relocated"), json!({ "slide": 6 })), "where it is now: {refused}");
-    assert_eq!(conflict["id"], fifth["id"], "the slide the number named, by its tool id: {refused}");
-    assert_eq!(std::fs::read(f.file()).unwrap(), moved, "nothing changed in the file");
+    let (sixth, _) = f.inspect(6).await;
+    assert_eq!(sixth["id"], fifth["id"], "the slide moved to the sixth place: {sixth}");
+    // The step names that slide by its id (`at.part`): the write lands on it where it is now, and
+    // its having moved is no reason to refuse it (a slide's id is not a place).
+    let ran = f
+        .call(
+            "run",
+            json!({ "basis": basis, "steps": [{ "command": "shape.fill", "on": [target], "at": { "part": { "id": fifth["id"] } }, "params": { "color": {"rgb": "#C0C000"} } }] }),
+        )
+        .await
+        .unwrap_or_else(|refused| panic!("the slide named by its id is not refused because it moved: {refused}"));
+    assert!(ran.get("conflicts").is_none_or(|conflicts| conflicts.as_array().is_some_and(Vec::is_empty)), "{ran}");
+    assert_eq!(ids(&ran["changes"]["changed"]), std::slice::from_ref(&target), "the write is on the slide's shape: {ran}");
+    assert_ne!(std::fs::read(f.file()).unwrap(), moved, "the write is in the file");
+    let (sixth, _) = f.inspect(6).await;
+    assert_eq!(shape(&sixth, "Note 5")["id"], json!(target), "the shape written is on the slide that moved: {sixth}");
     // By the shape's own id (it names its slide), the same write is right and applies.
     let ran = f.ok("run", json!({ "basis": basis, "steps": [fill(&target, "#C00000")] })).await;
     assert_eq!(ids(&ran["changes"]["changed"]), std::slice::from_ref(&target), "{ran}");

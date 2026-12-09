@@ -65,9 +65,21 @@ fn what_an_agent_reads_of_the_deck_leaves_out_the_editors_state() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-/// The shapes of slide `number` (from 1) as the agent lists them, without moving the editor.
+/// The objects of slide `number` (from 1) as the agent reads them (`drawing.describe` on that
+/// slide, set for the one call through `context.set` and put back), without moving the editor.
 fn shapes(kit: &mut Headless<SlideDocument>, id: &str, number: u64) -> Vec<Value> {
-    run(kit, id, "slide.inspect", json!({ "index": number - 1 }), Origin::Agent)["shapes"].as_array().cloned().unwrap_or_default()
+    let saved = kit.context_get(id).unwrap();
+    kit.context_set(id, &params(json!({ "part": { "slide": number } }))).unwrap();
+    let described = run(kit, id, "drawing.describe", json!({}), Origin::Agent);
+    kit.context_restore(id, &saved).unwrap();
+    described["objects"].as_array().cloned().unwrap_or_default()
+}
+
+/// The words of `object`'s text as `drawing.describe` reads it.
+fn words(object: &Value) -> String {
+    let paragraphs = object.pointer("/text/paragraphs").and_then(Value::as_array).cloned().unwrap_or_default();
+    let runs = paragraphs.iter().flat_map(|paragraph| paragraph["runs"].as_array().cloned().unwrap_or_default());
+    runs.filter_map(|run| run["text"].as_str().map(str::to_owned)).collect()
 }
 
 /// A run as `kition-kits` makes it over the Kit Process Protocol (section 7a): `context.get` before
@@ -84,9 +96,17 @@ fn a_run_sets_each_steps_slide_and_selection_and_puts_the_editor_back() {
     let number = run(&mut kit, &id, "slide.inspect", json!({ "index": 0, "select": false }), Origin::User)["shapes"][0]["id"].clone();
     assert_eq!(saved["selection"]["shapes"], json!([number]), "{saved}");
     let body = shapes(&mut kit, &id, 2)[1]["id"].clone();
-    // Step 1: `format.bold` on slide 2's body through `on` (it reads the selection).
+    // Step 1: slide 2's body made bold, with the step's slide and selection (`at.part`, `on`) set
+    // for it: `drawing.text` with the text as drawing.describe reads it and every run `bold`, the
+    // agent's form of `format.bold` (the editor's).
     kit.context_set(&id, &params(json!({ "part": { "slide": 2 }, "on": [body] }))).unwrap();
-    run(&mut kit, &id, "format.bold", json!({ "on": true }), Origin::Agent);
+    let mut text = run(&mut kit, &id, "drawing.describe", json!({ "ids": [body] }), Origin::Agent)["objects"][0]["text"].clone();
+    for paragraph in text["paragraphs"].as_array_mut().into_iter().flatten() {
+        for each in paragraph["runs"].as_array_mut().into_iter().flatten() {
+            each["bold"] = json!(true);
+        }
+    }
+    run(&mut kit, &id, "drawing.text", json!({ "id": body, "text": text }), Origin::Agent);
     // Step 2: a text box on slide 3 (`at.part`).
     kit.context_set(&id, &params(json!({ "part": { "slide": 3 } }))).unwrap();
     let boxed = run(
@@ -99,7 +119,7 @@ fn a_run_sets_each_steps_slide_and_selection_and_puts_the_editor_back() {
         .clone();
     kit.context_restore(&id, &saved).unwrap();
     assert_eq!(kit.context_get(&id).unwrap(), saved, "the editor is where the person left it");
-    assert!(shapes(&mut kit, &id, 3).iter().any(|shape| shape["id"] == boxed && shape["text"] == "Added"), "the text box is on slide 3");
+    assert!(shapes(&mut kit, &id, 3).iter().any(|shape| shape["id"] == boxed && words(shape) == "Added"), "the text box is on slide 3");
     let bold = run(&mut kit, &id, "drawing.describe", json!({ "ids": [body] }), Origin::Agent);
     assert!(bold.to_string().contains("\"b\":true") || bold.to_string().contains("\"bold\":true"), "slide 2's body is bold: {bold}");
     assert_eq!(kit.context_get(&id).unwrap(), saved, "reading by its id moved nothing");
@@ -134,9 +154,9 @@ fn the_agents_commands_say_what_they_read_and_the_view_the_render_takes() {
     let commands = kit.agent_commands(Some(&id)).unwrap();
     let params = |command: &str| commands.iter().find(|listed| listed.id == command).map(|listed| listed.params.clone()).unwrap();
     assert_eq!(params("shape.fill")["x-khp-reads"], json!(["selection", "part"]));
-    assert_eq!(params("textBox.insert")["x-khp-reads"], json!(["part"]));
+    assert_eq!(params("drawing.insert")["x-khp-reads"], json!(["part"]));
     assert!(params("file.render").get("x-khp-reads").is_none());
-    assert_eq!(params("edit.select")["properties"]["ids"]["x-khp-role"], "targets");
+    assert_eq!(params("drawing.format")["properties"]["ids"]["x-khp-role"], "targets");
     let view = params("file.render")["properties"]["target"]["properties"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
     assert_eq!(view, ["id", "slide", "slideId"]);
     let _ = std::fs::remove_dir_all(root);
