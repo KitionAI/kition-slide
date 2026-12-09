@@ -208,7 +208,7 @@ pub fn describe(id: &str) -> &'static str {
         "drawing.insert" => {
             "Inserts a KitDrawing object (shape, text box or chart) from geometry, frame, fill, stroke and text on the current slide and answers its id."
         }
-        "drawing.delete" => "Deletes the drawing objects in `ids` (on slide `onSlide`, from 1).",
+        "drawing.delete" => "Deletes the objects in `ids` (on slide `onSlide`, from 1): drawing objects, tables, pictures, media and groups.",
         "drawing.transform" => "Sets a drawing object's frame, or moves, rotates or flips it, by KitDrawing ids.",
         "drawing.format" => "Sets fill, stroke or geometry of drawing objects by KitDrawing ids.",
         "drawing.text" => "Sets a drawing object's text (plain or as paragraphs with runs), body properties and warp.",

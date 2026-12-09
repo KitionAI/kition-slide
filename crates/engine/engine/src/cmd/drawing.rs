@@ -375,6 +375,13 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
     }
     let ids: Vec<ShapeId> =
         op.ids().iter().map(|id| local_id(st, id).ok_or_else(|| fail(cmd, DrawingError::not_found(id)))).collect::<Result<_>>()?;
+    // Deleting takes any object on the slide: tables, pictures, media and groups as well.
+    if let DrawingOp::Delete(_) = op {
+        for id in &ids {
+            st.shape(*id).ok_or_else(|| fail(cmd, DrawingError::not_found(&object_id(st, *id))))?;
+        }
+        return s.execute("edit.delete", &json!({ "ids": ids }));
+    }
     let mut changes = Vec::new();
     for id in &ids {
         let sh = st.shape(*id).ok_or_else(|| fail(cmd, DrawingError::not_found(&object_id(st, *id))))?;
@@ -391,9 +398,6 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
             ));
         }
         changes.push((*id, before, after));
-    }
-    if let DrawingOp::Delete(_) = op {
-        return s.execute("edit.delete", &json!({ "ids": ids }));
     }
     // A connector's glued ends (`drawing.reconnect`), by this replica's shape ids.
     let mut ends = Vec::new();
