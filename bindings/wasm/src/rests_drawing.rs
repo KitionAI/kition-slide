@@ -421,9 +421,9 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
         "drawing.transform" | "arrange.rotateLeft" | "arrange.rotateRight" | "arrange.flipHorizontal" | "arrange.flipVertical" | "arrange.nudge" => {
             for shape in &targets {
                 part.frame(shape, &mut holds);
-                if command != "drawing.transform" {
-                    part.refit(shape.id, &mut holds);
-                }
+                // A group member's new frame is written in its group's space and the groups
+                // holding it are fitted to their members (`shape.setFrame`'s group refit).
+                part.refit(shape.id, &mut holds);
             }
             moved(&part, &target_ids, &mut holds);
         }

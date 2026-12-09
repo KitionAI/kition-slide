@@ -106,8 +106,9 @@ pub const ROWS: &[Rest] = &[
     )),
     pinned(r("drawing.delete", r##"{"ids": ["$Star"]}"##, "", &[("$Star", "*", "-"), ("$S3", "animations", "-")])),
     // drawing.transform: ids required; each object's slide frame (a placeholder's from its layout)
-    // set (frame) or changed (dx, dy, rotateBy, flips) and written as xfrm; group members refused;
-    // a moved end reroutes its glued connector (a glued connector moved snaps back to its sites).
+    // set (frame) or changed (dx, dy, rotateBy, flips) and written as xfrm; a group member's frame
+    // in its group's space and the group refit to its members (as shape.setFrame); a moved end
+    // reroutes its glued connector (a glued connector moved snaps back to its sites).
     r(
         "drawing.transform",
         r##"{"ids": ["$Rect"], "dx": 10}"##,
@@ -128,6 +129,12 @@ pub const ROWS: &[Rest] = &[
         &[("$Title", "ph,frame", "-"), ("$Layout:Title and Content/Title 1", "ph,frame", "-"), ("$S2", "layout", "-")],
     ),
     r("drawing.transform", r##"{"ids": ["$Group"], "dx": 10}"##, "", &[("$Group", "frame", "-")]),
+    r(
+        "drawing.transform",
+        r##"{"ids": ["$GA"], "dx": 6}"##,
+        "",
+        &[("$GA", "frame", "-"), ("$Group", "child,frame", "-"), ("$GB", "frame", "-")],
+    ),
     r("drawing.transform", r##"{"ids": [278], "onSlide": 3, "dx": 10}"##, "", &[("$Star", "frame", "address"), ("$S3", "-", "*")]),
     // drawing.format: ids required; replaces the fill or geometry, merges the stroke into the outline
     // and the shadow/glow into the effects; a placeholder's frame is materialised; a new geometry

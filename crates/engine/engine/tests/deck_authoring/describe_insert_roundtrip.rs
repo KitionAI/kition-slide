@@ -178,3 +178,35 @@ fn a_line_s_cap_join_and_arrowheads_and_a_pattern_fill_read_back() {
     let (before, after) = again(&mut s, &made);
     assert_eq!(after, before);
 }
+
+/// `drawing.transform` moves a group's member, written in its group's space and the group fitted
+/// to its members as `shape.setFrame` does, and moves a table or a picture as any other object.
+#[test]
+fn a_group_member_and_a_table_move_with_drawing_transform() {
+    let mut s = Session::with_new();
+    let shape = |s: &mut Session, x: f64| {
+        s.execute(
+            "drawing.insert",
+            &json!({ "kind": "shape", "geometry": { "preset": "rect" }, "frame": { "x": x, "y": 100, "width": 100, "height": 50 } }),
+        )
+        .unwrap()["id"]
+            .clone()
+    };
+    let (a, b) = (shape(&mut s, 100.0), shape(&mut s, 300.0));
+    let group = s.execute("drawing.group", &json!({ "ids": [a, b] })).unwrap()["id"].clone();
+    s.execute("drawing.transform", &json!({ "ids": [b], "frame": { "x": 340, "y": 200, "width": 120, "height": 60 } })).unwrap();
+    let member = describe(&mut s, &b)["frame"].clone();
+    assert_eq!(member, json!({ "x": 340.0, "y": 200.0, "width": 120.0, "height": 60.0 }), "{member}");
+    let fitted = describe(&mut s, &group)["frame"].clone();
+    assert_eq!((fitted["x"].clone(), fitted["width"].clone(), fitted["height"].clone()), (json!(100.0), json!(360.0), json!(160.0)), "{fitted}");
+    assert_eq!(describe(&mut s, &a)["frame"]["x"], json!(100.0), "the other member stays");
+    let table = s
+        .execute(
+            "drawing.insert",
+            &json!({ "kind": "table", "frame": { "x": 60, "y": 300, "width": 200, "height": 60 }, "table": { "cells": [["a", "b"]] } }),
+        )
+        .unwrap()["id"]
+        .clone();
+    s.execute("drawing.transform", &json!({ "ids": [table], "frame": { "x": 80, "y": 320, "width": 200, "height": 60 } })).unwrap();
+    assert_eq!(describe(&mut s, &table)["frame"]["x"], json!(80.0));
+}

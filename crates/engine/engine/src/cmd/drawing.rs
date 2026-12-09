@@ -592,21 +592,26 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
         }
         return s.execute("edit.delete", &json!({ "ids": ids }));
     }
+    // A frame change moves any object on the slide (a picture, a table, a media clip as well),
+    // a group's member too: its new frame is written in its group's space, and the groups holding
+    // it are fitted to their members, as `shape.setFrame` does.
+    let transform = matches!(op, DrawingOp::Transform(_));
     let mut changes = Vec::new();
     for id in &ids {
         let sh = st.shape(*id).ok_or_else(|| fail(cmd, missing(st, &object_id(st, *id))))?;
-        if !is_drawing(sh) {
+        if transform && matches!(sh.kind, ShapeKind::Ink { .. }) {
+            return Err(fail(cmd, DrawingError::unsupported("kind", "ink is drawn with drawing.ink and erased with drawing.erase")));
+        }
+        if !is_drawing(sh) && !transform {
             return Err(fail(cmd, DrawingError::unsupported("kind", format!("shape {} is not a shape, text box, or chart", object_id(st, *id)))));
         }
-        let before = to_drawing(st, sh);
+        let before = if is_drawing(sh) {
+            to_drawing(st, sh)
+        } else {
+            DrawingObject { id: object_id(st, *id), frame: slide_frame(st, sh), ..Default::default() }
+        };
         let mut after = before.clone();
         op.apply(&mut after).map_err(|e| fail(cmd, e))?;
-        if after.frame != before.frame && !groups_of(st, *id).is_empty() {
-            return Err(fail(
-                cmd,
-                DrawingError::unsupported("frame", format!("object {} is in a group: move the group, or ungroup it", object_id(st, *id))),
-            ));
-        }
         changes.push((*id, before, after));
     }
     // A connector's glued ends (`drawing.reconnect`), by this replica's shape ids.
@@ -626,10 +631,23 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
     // One transaction for every object (DR13): all or nothing.
     let frames: Vec<Value> = changes.iter().map(|(_, _, a)| json!(a.frame)).collect();
     s.edit(|doc, sel| {
+        // A frame on the slide, as the shape stores it: in its group's space for a group member.
+        let stored: Vec<Option<kition_slide_model::Xfrm>> = changes
+            .iter()
+            .map(|(id, before, after)| (after.frame != before.frame).then(|| super::stored_xfrm_of(doc, sel, *id, after.frame)))
+            .collect();
         let list = crate::shapes_mut(doc, sel).ok_or_else(|| bad(cmd, "no slide"))?;
-        for (id, before, after) in &changes {
+        for ((id, before, after), stored) in changes.iter().zip(stored) {
             let sh = kition_slide_model::find_shape_mut(list, *id).ok_or_else(|| bad(cmd, "the shape disappeared"))?;
-            write_back(sh, before, after).map_err(|e| fail(cmd, e))?;
+            if let Some(frame) = stored {
+                kition_office_core::ops::check_frame(&after.frame).map_err(|e| fail(cmd, e))?;
+                sh.xfrm = Some(frame);
+            }
+            if !is_drawing(sh) {
+                continue;
+            }
+            // The frame is written; the rest of the object as it was described.
+            write_back(sh, &DrawingObject { frame: after.frame, ..before.clone() }, after).map_err(|e| fail(cmd, e))?;
             // A line glued at an end becomes a connector; its ends follow after every edit.
             if let Some((_, start, end)) = ends.iter().find(|(e, _, _)| e == id) {
                 sh.kind = ShapeKind::Connector { start: *start, end: *end };

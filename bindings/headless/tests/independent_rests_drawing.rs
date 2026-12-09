@@ -184,7 +184,7 @@ async fn nudging_a_group_member_holds_its_sibling_but_not_the_siblings_text() {
                 g1.text = Some(TextBody::plain("G1 by colleague"));
             }
         });
-        f.run(&basis, "arrange.nudge", json!({"ids": [g2], "dx": 6, "dy": 0}), related).await;
+        f.run(&basis, "drawing.transform", json!({"ids": [g2], "dx": 6, "dy": 0}), related).await;
         if !related {
             assert!(f.deck().slides[0].shapes.iter().any(|shape| {
                 let mut seen = false;

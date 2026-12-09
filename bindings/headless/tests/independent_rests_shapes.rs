@@ -220,6 +220,8 @@ async fn resize_of_a_group_member_holds_its_sibling() {
     for related in [true, false] {
         let f = Fixture::new();
         let ga = f.id(1, "GA");
+        // Its frame on the slide: the group's space is the slide's where the group was made.
+        let at = named(&f.deck().slides[1].shapes, "GA").unwrap().xfrm.unwrap();
         let basis = f.basis().await;
         f.rewrite(|deck| {
             if related {
@@ -228,7 +230,8 @@ async fn resize_of_a_group_member_holds_its_sibling() {
                 named_mut(&mut slide2(deck).shapes, "Group").name = "Colleague group".into();
             }
         });
-        f.run(&basis, json!([{"command": "shape.resize", "params": {"ids": [ga], "width": 100}}]), related).await;
+        let frame = json!({"x": at.x, "y": at.y, "width": 100, "height": at.height});
+        f.run(&basis, json!([{"command": "drawing.transform", "params": {"ids": [ga], "frame": frame}}]), related).await;
         if !related {
             let deck = f.deck();
             assert!(named(&deck.slides[1].shapes, "Colleague group").is_some());

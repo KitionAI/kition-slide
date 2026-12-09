@@ -212,7 +212,16 @@
       "format.insets": "drawing.text {id, text} with `text.insets`, the text as drawing.describe reads it",
       "format.wrap": "drawing.text {id, text} with `text.wrap`, the text as drawing.describe reads it",
       "format.autofit": "drawing.text {id, text} with `text.autofit`, the text as drawing.describe reads it",
-      "format.transform": "drawing.text {id, text} with `text.warp`, the text as drawing.describe reads it"
+      "format.transform": "drawing.text {id, text} with `text.warp`, the text as drawing.describe reads it",
+      "shape.setFrame": "drawing.transform {ids, frame}",
+      "shape.resize": "drawing.transform {ids, frame}",
+      "shape.rotate": "drawing.transform {ids, rotateBy} (or frame.rotation)",
+      "shape.flip": "drawing.transform {ids, flipH} or {ids, flipV}",
+      "arrange.nudge": "drawing.transform {ids, dx, dy}",
+      "arrange.flipHorizontal": "drawing.transform {ids, flipH: true}",
+      "arrange.flipVertical": "drawing.transform {ids, flipV: true}",
+      "arrange.rotateLeft": "drawing.transform {ids, rotateBy: -90}",
+      "arrange.rotateRight": "drawing.transform {ids, rotateBy: 90}"
     },
     "export": {
       "command": "file.export",
