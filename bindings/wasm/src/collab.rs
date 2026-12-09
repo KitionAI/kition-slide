@@ -162,7 +162,10 @@ impl SlideDocument {
             crate::agent::check_call(self, command, &params)?;
         }
         self.refuse_unknown(command, &params)?;
-        let result = self.run_named(command, params, agent, |session, params| session.execute_as(command, params, origin));
+        // A process that serves agents only answers as an agent reads it, also the reads Kition's
+        // tools make themselves (the part `slide_inspect {target: {id}}` lists).
+        let shown = agent || crate::agent::agents_only();
+        let result = self.run_named(command, params, shown, |session, params| session.execute_as(command, params, origin));
         self.take_requests();
         result
     }

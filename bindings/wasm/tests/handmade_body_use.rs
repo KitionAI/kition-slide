@@ -29,7 +29,8 @@ fn handmade_body_use_measures_the_comparison_between_heading_and_footer() {
     let findings: Vec<_> = doc.check().into_iter().filter(|d| d.code == "slide.body-underuse").collect();
     assert_eq!(findings.len(), 1, "only the short comparison should report body underuse");
     let d = &findings[0];
-    assert_eq!(d.target.slide, Some(2));
+    let second = doc.execute("file.inspect", serde_json::json!({})).unwrap()["slides"][1]["id"].as_str().map(str::to_owned);
+    assert_eq!(d.target.part, second);
     assert!(d.target.path.is_none());
     assert_eq!(d.severity, Severity::Info);
     assert!(d.message.contains("40%") && d.message.contains("60%"), "{}", d.message);

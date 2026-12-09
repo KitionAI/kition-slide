@@ -5,6 +5,8 @@
 //! alone applies and the result is the intended order; what touches either place is refused.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod parts;
+
 use std::path::PathBuf;
 
 use kition_kit::KitDocument;
@@ -50,7 +52,10 @@ impl Fixture {
 
     async fn call(&self, action: &str, mut input: Value) -> Result<Value, Value> {
         input["path"] = json!(NAME);
-        match tools::call_as(&self.kits, &format!("slide_{action}"), &input, CallOptions::default(), "move-agent").await.unwrap() {
+        match parts::call_as(&self.kits, self.workspace.path(), &format!("slide_{action}"), &input, CallOptions::default(), "move-agent")
+            .await
+            .unwrap()
+        {
             Ok(answer) => Ok(answer.output),
             Err(error) => Err(error.structured()),
         }

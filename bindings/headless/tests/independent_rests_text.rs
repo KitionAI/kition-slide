@@ -3,6 +3,8 @@
 //! reads refuses the stale write, an unrelated one lets it apply.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod parts;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -86,7 +88,10 @@ impl Fixture {
 
     async fn call(&self, action: &str, mut params: Value) -> Result<Value, Value> {
         params["path"] = json!(FILE);
-        match tools::call_as(&self.kits, &format!("slide_{action}"), &params, CallOptions::default(), "rests-text").await.unwrap() {
+        match parts::call_as(&self.kits, self.workspace.path(), &format!("slide_{action}"), &params, CallOptions::default(), "rests-text")
+            .await
+            .unwrap()
+        {
             Ok(output) => Ok(output.output),
             Err(error) => Err(error.structured()),
         }

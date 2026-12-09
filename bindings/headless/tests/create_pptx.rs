@@ -8,6 +8,8 @@
 //! Case: `slide.file.presentations/create-pptx`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod parts;
+
 use std::path::{Path, PathBuf};
 
 use kition_kits::tools::{self, CallOptions};
@@ -78,7 +80,8 @@ async fn slide_create_makes_a_pptx_the_kit_edits_and_saves_as_pptx() {
 /// The file read again by a new kit process: its document and slides.
 async fn kits_again(workspace: &Path) -> Value {
     let kits = kits(workspace);
-    let answer = call(&kits, "slide_inspect", json!({ "path": "Kition 简介.pptx", "target": { "slide": 3 } })).await;
+    let third = parts::slide_ids(&workspace.join("Kition 简介.pptx"))[2].clone();
+    let answer = call(&kits, "slide_inspect", json!({ "path": "Kition 简介.pptx", "target": { "id": third } })).await;
     kits.shutdown().await;
     answer
 }

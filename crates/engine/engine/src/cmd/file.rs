@@ -419,8 +419,11 @@ fn render_index(doc: &SlideFile, p: &Value) -> Result<usize> {
     let target = match target {
         None => None,
         Some(Value::Object(view)) => {
-            if let Some(other) = view.keys().find(|key| !matches!(key.as_str(), "slide" | "slideId")) {
-                return Err(bad(C, format!("`target.{other}` is not a view it draws: `target` takes `slide` (from 1) or `slideId`")));
+            if let Some(other) = view.keys().find(|key| !matches!(key.as_str(), "slide" | "slideId" | "id")) {
+                return Err(bad(
+                    C,
+                    format!("`target.{other}` is not a view it draws: `target` takes `id` (\"slide:<n>\"), `slide` (from 1) or `slideId`"),
+                ));
             }
             if view.len() > 1 {
                 return Err(bad(C, "`target` names the slide twice: give `slide` (from 1) or `slideId`"));
@@ -439,6 +442,11 @@ fn render_index(doc: &SlideFile, p: &Value) -> Result<usize> {
     };
     match target {
         Some((key, value)) if key == "slide" => numbered(value.as_u64(), &value),
+        // The slide by its id, as slide_inspect lists it (`slide:<n>`).
+        Some((key, value)) if key == "id" => super::slide_id_of(&value)
+            .filter(|_| value.is_string())
+            .and_then(|id| doc.slide_index(id))
+            .ok_or_else(|| bad(C, format!("`target.id` is {value}: no slide has it; slide ids are the `id`s slide_inspect lists, \"slide:<n>\""))),
         Some((_, value)) => value
             .as_u64()
             .and_then(|id| u32::try_from(id).ok())

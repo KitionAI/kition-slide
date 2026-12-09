@@ -100,8 +100,9 @@ fn check_composition() {
         }
     }
     let findings = doc.check();
+    let second = doc.execute("file.inspect", serde_json::json!({})).unwrap()["slides"][1]["id"].as_str().map(str::to_owned);
     for code in ["small-text", "low-contrast", "empty-space", "overcrowded", "repeated-layout"] {
-        let d = findings.iter().find(|d| d.code == format!("slide.{code}") && d.target.slide == Some(2)).expect(code);
+        let d = findings.iter().find(|d| d.code == format!("slide.{code}") && d.target.part == second).expect(code);
         assert!(!d.message.is_empty());
         if matches!(code, "small-text" | "low-contrast") {
             assert!(d.target.path.is_some());

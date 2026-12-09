@@ -5,6 +5,8 @@
 //! refused `changed` (command_indexes_hold_the_gap_and_allow_later_insertions).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod parts;
+
 use std::path::PathBuf;
 
 use kition_kit::KitDocument;
@@ -60,7 +62,10 @@ impl Fixture {
 
     async fn call(&self, action: &str, mut input: Value) -> Result<Value, Value> {
         input["path"] = json!(NAME);
-        match tools::call_as(&self.kits, &format!("slide_{action}"), &input, CallOptions::default(), "index-agent").await.unwrap() {
+        match parts::call_as(&self.kits, self.workspace.path(), &format!("slide_{action}"), &input, CallOptions::default(), "index-agent")
+            .await
+            .unwrap()
+        {
             Ok(answer) => Ok(answer.output),
             Err(error) => Err(error.structured()),
         }

@@ -316,26 +316,18 @@ pub(crate) fn editor_only() -> &'static [(String, String)] {
     })
 }
 
-/// Parameters an agent's call may not give a command that keeps them for the editor: a whole-slide
-/// `page` component (an agent builds a slide from `drawing.*` objects).
-const REPLACED_PARAMS: &[(&str, &str, &str)] = &[
-    ("slide.new", "page", "build the slide from drawing.insert objects"),
-    ("slide.layout", "page", "build the slide from drawing.insert objects"),
-    // chart.options keeps what drawing.chart has no member for: gapWidth, overlap and palette.
-    ("chart.options", "title", "uses drawing.chart {id, title}"),
-    ("chart.options", "legend", "uses drawing.chart {id, legend}"),
-    ("chart.options", "dataLabels", "uses drawing.chart {id, labels: {value}}"),
-    ("chart.options", "gridlines", "uses drawing.chart {id, axes: [{id, majorGridlines}]}"),
-    ("chart.options", "colors", "uses drawing.chart {id, series: [{name, values, color}]}"),
-];
+/// Parameters an agent's call may not give a command that keeps them for the editor, each with what
+/// an agent does instead: the `"<command>#<param>"` entries of `agent.editorOnly` in `kit.json`.
+fn replaced_params() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    editor_only().iter().filter_map(|(key, instead)| key.split_once('#').map(|(id, param)| (id, param, instead.as_str())))
+}
 
-/// A parameter of `command` refused to an agent, naming what it does instead. A whole command the
-/// editor keeps is refused by Kition's tools from `agent.editorOnly`; a parameter is what that
-/// declaration cannot name, so the kit refuses it here.
+/// A parameter of `command` refused to an agent, naming what it does instead. Kition's tools
+/// refuse it from the same declaration; the kit refuses it too for a host that does not.
 pub(crate) fn refuse_replaced(command: &str, params: &Value) -> Result<(), String> {
-    for (id, param, instead) in REPLACED_PARAMS {
-        if *id == command && params.get(*param).is_some() {
-            return Err(format!("{command}: `{param}` is the editor's; an agent leaves it out and {instead}"));
+    for (id, param, instead) in replaced_params() {
+        if id == command && params.get(param).is_some() {
+            return Err(format!("{command}: `{param}` is the editor's; an agent leaves it out and uses {instead}"));
         }
     }
     Ok(())
@@ -346,14 +338,14 @@ pub(crate) fn refuse_replaced(command: &str, params: &Value) -> Result<(), Strin
 /// (`keywords`), so a search for an old id answers the one to use.
 pub(crate) fn offer(commands: &mut [kition_kit::KitCommand]) {
     for command in commands.iter_mut() {
-        for (id, param, _) in REPLACED_PARAMS {
-            if command.id == *id
+        for (id, param, _) in replaced_params() {
+            if command.id == id
                 && let Some(schema) = command.schema.as_mut().and_then(Value::as_object_mut)
             {
-                schema.remove(*param);
+                schema.remove(param);
             }
         }
-        for (old, instead) in editor_only() {
+        for (old, instead) in editor_only().iter().filter(|(key, _)| !key.contains('#')) {
             if instead.split([' ', ',']).next() == Some(command.id.as_str()) && !command.keywords.iter().any(|keyword| keyword == old) {
                 command.keywords.push(old.clone());
             }

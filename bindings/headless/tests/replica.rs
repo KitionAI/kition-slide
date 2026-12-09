@@ -21,7 +21,7 @@ fn params(value: Value) -> Map<String, Value> {
 /// The shapes of the deck's first slide, as an agent reads them, without their session ids (each
 /// open document numbers its shapes; `ref`, the object's own id, stays).
 fn shapes(kit: &mut Headless<SlideDocument>, id: &str) -> Value {
-    let inspected = kit.execute(id, "slide.inspect", params(json!({ "index": 0, "select": false })), Origin::Agent).unwrap();
+    let inspected = kit.execute(id, "slide.inspect", params(json!({ "index": 0, "select": false })), Origin::User).unwrap();
     let mut shapes = inspected.result.unwrap_or_default()["shapes"].clone();
     for shape in shapes.as_array_mut().into_iter().flatten() {
         shape.as_object_mut().map(|shape| shape.remove("id"));

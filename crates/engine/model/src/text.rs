@@ -120,17 +120,17 @@ impl RunPropsExt for RunProps {
     }
 }
 
-/// A hyperlink action going to slide `id`: the stored action names the slide by its id as a
-/// string (the slide's object id in the KDM file, its number in memory).
+/// A hyperlink action going to slide `id`: the shared action names the slide by its id, as an
+/// agent names it, `slide:<n>` (the slide's object id in the KDM file).
 pub fn slide_action(id: SlideId) -> Action {
-    Action::Slide { slide: id.0.to_string() }
+    Action::Slide { slide: format!("slide:{}", id.0) }
 }
 
 /// The slide a go-to-slide action names, in memory; `None` for another action or a slide string
 /// that is not a slide number.
 pub fn action_slide(action: &Action) -> Option<SlideId> {
     match action {
-        Action::Slide { slide } => slide.trim().parse().ok().map(SlideId),
+        Action::Slide { slide } => slide.trim().strip_prefix("slide:").and_then(|n| n.parse().ok()).map(SlideId),
         _ => None,
     }
 }

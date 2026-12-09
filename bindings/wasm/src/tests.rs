@@ -713,7 +713,12 @@ fn overlapping_text_is_reported_and_neighbours_are_not() {
     let found = overlaps(&doc);
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].severity, kition_kit::diagnostics::Severity::Warning);
-    assert_eq!(found[0].target.slide, Some(2));
+    let second = doc.execute("file.inspect", json!({})).unwrap()["slides"][1]["id"].as_str().map(str::to_owned);
+    assert_eq!(found[0].target.part, second, "the finding names its slide by id");
+    // Each shape by its id, as an agent names it.
+    let listed = doc.execute("slide.inspect", json!({ "index": 1, "select": false })).unwrap()["shapes"].clone();
+    let tool = |id: &Value| listed.as_array().unwrap().iter().find(|shape| shape["id"] == *id).unwrap()["toolId"].as_str().unwrap().to_owned();
+    let (a, b) = (tool(&a), tool(&b));
     assert!(found[0].message.contains(&format!("(id {a})")) && found[0].message.contains(&format!("(id {b})")), "{}", found[0].message);
     // Hidden, the lower box overlaps nothing.
     doc.execute("shape.hide", json!({ "ids": [b], "hidden": true })).unwrap();

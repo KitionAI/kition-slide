@@ -423,6 +423,26 @@ pub(crate) fn picture_shape(s: &mut Session, path: &str, frame: Option<Xfrm>, al
     add_shape(s, shape, true)
 }
 
+/// A picture of an image the document already holds (`picture.media` as `drawing.describe` reads
+/// it), `frame` its box (left out: the image's size, centred), `alt` its alternative text.
+pub(crate) fn picture_of_media(s: &mut Session, media: &str, frame: Option<Xfrm>, alt: Option<&str>) -> Result<ShapeId> {
+    const CMD: &str = "drawing.insert";
+    let id = media.trim().parse::<u32>().ok().map(kition_slide_model::MediaId);
+    let found = id.and_then(|id| s.doc().ok()?.doc.media.iter().find(|item| item.id == id).map(|item| (item.id, item.data.clone())));
+    let Some((media, bytes)) = found.filter(|(_, bytes)| !bytes.is_empty()) else {
+        return Err(bad(CMD, format!("`picture.media` is \"{media}\": a picture's media as drawing.describe reads it")));
+    };
+    let (w, h) = fitted(s, &bytes);
+    let rect = frame.unwrap_or_else(|| default_rect(s, w, h));
+    let shape = Shape {
+        xfrm: Some(rect),
+        kind: ShapeKind::Picture { fill: kition_slide_model::style::picture_fill(media) },
+        alt_text: alt.unwrap_or_default().to_owned(),
+        ..Default::default()
+    };
+    add_shape(s, shape, true)
+}
+
 fn picture(s: &mut Session, p: &Value) -> Result<Value> {
     let (name, bytes) = media_bytes(s, p, "image.insert")?;
     let ct = content_type(&name, &bytes);

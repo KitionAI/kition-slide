@@ -1,6 +1,8 @@
 //! Independent handler-derived shape premises, with an actual second file writer.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod parts;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -69,7 +71,7 @@ impl Fixture {
 
     async fn call(&self, action: &str, mut input: Value) -> Result<Value, Value> {
         input["path"] = json!("Shapes.pptx");
-        match tools::call_as(&self.kits, &format!("slide_{action}"), &input, CallOptions::default(), "shape-reader").await {
+        match parts::call_as(&self.kits, self.workspace.path(), &format!("slide_{action}"), &input, CallOptions::default(), "shape-reader").await {
             Some(Ok(output)) => Ok(output.output),
             Some(Err(error)) => Err(error.structured()),
             None => panic!("missing tool: slide_{action}"),

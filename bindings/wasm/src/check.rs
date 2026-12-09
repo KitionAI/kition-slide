@@ -238,6 +238,13 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
             format!("The font \"{family}\" is not available here; its text is drawn with \"{used}\", {advice}."),
         ));
     }
+    // A slide is named by its id (`agent.partIds`): the part a finding is on is `target.part`.
+    for diagnostic in &mut found {
+        if let Some(number) = diagnostic.target.slide.take() {
+            let at = usize::try_from(number).ok().and_then(|n| n.checked_sub(1));
+            diagnostic.target.part = at.and_then(|at| pres.slides.get(at)).map(|slide| kition_slide_engine::cmd::inspect::slide_tool_id(slide.id));
+        }
+    }
     found.sort_by_key(|diagnostic| diagnostic.severity);
     found
 }
@@ -593,7 +600,10 @@ fn text_overlaps(ctx: &Ctx, shapes: &[Shape], number: u32, on: &dyn Fn(&Shape) -
                         Severity::Warning,
                         format!(
                             "The text of \"{}\" (id {}) runs into the text of \"{}\" (id {}) on slide {number}: move or resize one of them, or shorten its text.",
-                            a.name, a.id.0, b.name, b.id.0
+                            a.name,
+                            kition_slide_engine::cmd::inspect::shape_tool_id(a),
+                            b.name,
+                            kition_slide_engine::cmd::inspect::shape_tool_id(b)
                         ),
                     )
                     .on(on(a)),
@@ -708,10 +718,12 @@ mod tests {
         };
         let mut described = picture(3, 7);
         described.alt_text = "A chart".into();
-        let found = check_slide_file(&slide_file(vec![picture(2, 99), described, picture(4, 8)], vec![png, junk]));
+        let file = slide_file(vec![picture(2, 99), described, picture(4, 8)], vec![png, junk]);
+        let found = check_slide_file(&file);
         let errors: Vec<_> = found.iter().filter(|diagnostic| diagnostic.severity == Severity::Error).collect();
         assert_eq!(codes(&found)[..2], ["slide.missing-media", "slide.unreadable-picture"], "errors first: {found:?}");
-        assert_eq!(errors[0].target.slide, Some(1));
+        assert_eq!(errors[0].target.part, Some(kition_slide_engine::cmd::inspect::slide_tool_id(file.slides[0].id)));
+        assert_eq!(errors[0].target.slide, None, "a slide is named by its id alone");
         assert_eq!(errors[0].target.path.as_deref(), Some("shape:p2"));
         let alt: Vec<_> =
             found.iter().filter(|diagnostic| diagnostic.code == "slide.missing-alt-text").map(|diagnostic| diagnostic.target.path.clone()).collect();
@@ -773,12 +785,18 @@ mod tests {
             effects: Some(Effects { soft_edge: Some(4.0), ..Default::default() }),
             ..Default::default()
         };
-        let found = check_slide_file(&slide_file(vec![huge, small], vec![]));
+        let file = slide_file(vec![huge, small], vec![]);
+        let found = check_slide_file(&file);
         let dropped: Vec<_> = found.iter().filter(|diagnostic| diagnostic.code == "slide.effects-dropped").collect();
         assert_eq!(dropped.len(), 1, "{found:?}");
         assert_eq!(
             dropped[0].target,
-            Target { slide: Some(1), path: Some("shape:h7.effects".into()), object_id: Some("shape:h7".into()), ..Target::default() }
+            Target {
+                part: Some(kition_slide_engine::cmd::inspect::slide_tool_id(file.slides[0].id)),
+                path: Some("shape:h7.effects".into()),
+                object_id: Some("shape:h7".into()),
+                ..Target::default()
+            }
         );
         assert!(!codes(&found).contains(&"slide.render-failed"));
     }

@@ -1,6 +1,8 @@
 //! Independent disk writers change inputs to text and table handlers.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod parts;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -85,7 +87,10 @@ impl Fixture {
 
     async fn call(&self, action: &str, mut params: Value) -> Result<Value, Value> {
         params["path"] = json!("Text.pptx");
-        match tools::call_as(&self.kits, &format!("slide_{action}"), &params, CallOptions::default(), "text-reader").await.unwrap() {
+        match parts::call_as(&self.kits, self.workspace.path(), &format!("slide_{action}"), &params, CallOptions::default(), "text-reader")
+            .await
+            .unwrap()
+        {
             Ok(output) => Ok(output.output),
             Err(error) => Err(error.structured()),
         }

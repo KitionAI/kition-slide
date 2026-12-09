@@ -1,6 +1,8 @@
 //! Positional input never silently follows a relocated shape.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod parts;
+
 use kition_kit::KitDocument;
 use kition_kits::tools::{self, CallOptions};
 use kition_kits::{KitDefinition, KitManager};
@@ -29,7 +31,7 @@ async fn moved_shapes_keep_handles_but_old_addresses_refuse_relocated() {
         std::fs::write(&path, doc.save(Some("Identity.pptx")).unwrap()).unwrap();
         let definition = KitDefinition::from_manifest_text(include_str!("../../../kit.json")).unwrap();
         let kits = KitManager::new(Some(workspace.path().to_path_buf()), vec![(definition, Some(PathBuf::from(env!("CARGO_BIN_EXE_kition-slide"))))]);
-        let seen = call(&kits, "inspect", json!({"target": {"slide": 1}})).await.unwrap();
+        let seen = call(&kits, "inspect", json!({"target": {"id": parts::slide_ids(&path)[0]}})).await.unwrap();
         let shape = seen["part"]["shapes"].as_array().unwrap().iter().find(|s| s["text"] == "Held").unwrap();
         // The slide's and the shape's numbers, as the saved file has them.
         let listed = doc.execute("slide.inspect", json!({"index": 0})).unwrap();
@@ -79,7 +81,7 @@ async fn renumbered_positional_addresses_refuse_relocated() {
         std::fs::write(&path, doc.save(Some("Identity.pptx")).unwrap()).unwrap();
         let definition = KitDefinition::from_manifest_text(include_str!("../../../kit.json")).unwrap();
         let kits = KitManager::new(Some(workspace.path().to_path_buf()), vec![(definition, Some(PathBuf::from(env!("CARGO_BIN_EXE_kition-slide"))))]);
-        let seen = call(&kits, "inspect", json!({"target": {"slide": 1}})).await.unwrap();
+        let seen = call(&kits, "inspect", json!({"target": {"id": parts::slide_ids(&path)[0]}})).await.unwrap();
         let mut file = kition_slide_engine::cmd::file::open_slide_file("Identity.pptx", &std::fs::read(&path).unwrap()).unwrap();
         for shape in &mut std::sync::Arc::make_mut(&mut file.slides[0]).shapes {
             if shape.id.0 == a {

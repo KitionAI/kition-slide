@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart|table|picture, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: {paragraphs, verticalAlign?, insets?, wrap?, autofit?} (the text object drawing.describe reads; a string is refused), warp?, effects?: {shadow?, glow?} (as drawing.describe reads them), chart?: {kind?: column|bar|line|lineMarkers|area|pie|doughnut|scatter|radar, grouping?: clustered|stacked|percentStacked, title? (left out: none), categories?, series?: [{name, values, color?, points?: [{index, fill: {color}}], lineWidth?, marker?, smooth?, trendline?: {kind, …}, errorBars?: {kind, value?}, secondary?, kind?, grouping?}], legend?: top|bottom|left|right|topRight (left out: none), labels?: {value?, position?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, numberFormat?}, axes?: [{id, min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: {} | null}]} (the members drawing.chart takes and drawing.describe reads; any other member is refused), table?: {cells: [[text]], widths?, heights?, style?, headerRow?, totalRow?, bandedRows?, bandedColumns?, firstColumn?, lastColumn?, fills?: [{cell: {row, column}, fill}]} (kind table, as drawing.describe reads it), picture?: {path (an image file in the workspace), description? (its alternative text)} (kind picture)}",
+            "{kind?: shape|textBox|chart|table|picture, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: {paragraphs, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (the text object drawing.describe reads; a string is refused), warp?, effects?: {shadow?, glow?, softEdge?, reflection?} (as drawing.describe reads them), chart?: {kind?: column|bar|line|lineMarkers|area|pie|doughnut|scatter|radar, grouping?: clustered|stacked|percentStacked, title? (left out: none), categories?, series?: [{name, values, color?, points?: [{index, fill: {color}}], lineWidth?, marker?, smooth?, trendline?: {kind, …}, errorBars?: {kind, value?}, secondary?, kind?, grouping?}], legend?: top|bottom|left|right|topRight (left out: none), labels?: {value?, position?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, numberFormat?}, axes?: [{id, min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: {} | null}]} (the members drawing.chart takes and drawing.describe reads; any other member is refused), table?: {cells: [[text]], widths?, heights?, style?, headerRow?, totalRow?, bandedRows?, bandedColumns?, firstColumn?, lastColumn?, fills?: [{cell: {row, column}, fill}]} (kind table, as drawing.describe reads it), picture?: {path (an image file in the workspace) | media (as drawing.describe reads it), description? (its alternative text)} (kind picture)}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(insert(s, p), p);
@@ -47,7 +47,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Format Drawing Objects",
             [],
             None,
-            "{ids, fill?, stroke?, geometry?, effects?: {shadow?, glow?}}",
+            "{ids, fill?, stroke?, geometry?, effects?: {shadow?, glow?, softEdge?, reflection?}, picture?: {description} (a picture's alternative text), placement?: {kind: slide}}",
             has_slide,
             |s, p| apply(s, "drawing.format", p)
         ),
@@ -56,7 +56,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set Drawing Object Text",
             [],
             None,
-            "{id, text?: {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs; a string is refused), warp?: preset | null}",
+            "{id, text?: {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs; a string is refused), warp?: preset | null}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(apply(s, "drawing.text", p), p);
@@ -333,8 +333,18 @@ fn insert_table(s: &mut Session, o: &DrawingObject, frame: Option<kition_slide_m
 fn insert_picture(s: &mut Session, o: &DrawingObject, frame: Option<kition_slide_model::Xfrm>) -> Result<Value> {
     const CMD: &str = "drawing.insert";
     let picture = o.picture.as_ref().ok_or_else(|| bad(CMD, "a picture is inserted with `picture: {path}`"))?;
-    let path = picture.path.as_deref().ok_or_else(|| bad(CMD, "`picture.path` is the image file's path in the workspace"))?;
-    let id = insert::picture_shape(s, path, frame, picture.description.as_deref())?;
+    // Its image from a file in the workspace (`path`), or one the document holds (`media`, as
+    // drawing.describe reads it); the shared parser takes exactly one.
+    let id = match (picture.path.as_deref(), picture.media.as_deref()) {
+        (Some(path), _) => insert::picture_shape(s, path, frame, picture.description.as_deref())?,
+        (None, Some(media)) => insert::picture_of_media(s, media, frame, picture.description.as_deref())?,
+        (None, None) => {
+            return Err(bad(
+                CMD,
+                "a picture is inserted with `picture: {path}` (a file in the workspace) or `{media}` (as drawing.describe reads it)",
+            ));
+        }
+    };
     Ok(json!({ "id": id.0.to_string() }))
 }
 
@@ -343,8 +353,8 @@ fn insert_picture(s: &mut Session, o: &DrawingObject, frame: Option<kition_slide
 const CHART_MEMBERS: &[&str] = &["kind", "grouping", "title", "categories", "series", "legend", "labels", "axes"];
 const AXIS_MEMBERS: &[&str] = &["id", "kind", "position", "hidden", "min", "max", "major", "numberFormat", "majorGridlines", "title"];
 const SERIES_LOOK: &[&str] = &["color", "lineWidth", "marker", "smooth", "trendline", "errorBars", "secondary", "kind", "grouping", "points"];
-const TEXT_MEMBERS: &[&str] = &["paragraphs", "verticalAlign", "insets", "wrap", "autofit", "warp"];
-const PARAGRAPH_MEMBERS: &[&str] = &["align", "alignLast", "justifyBy", "runs"];
+const TEXT_MEMBERS: &[&str] = &["paragraphs", "verticalAlign", "insets", "wrap", "autofit", "warp", "textDirection", "columns", "columnSpacing"];
+const PARAGRAPH_MEMBERS: &[&str] = &kition_office_core::model::PARAGRAPH_MEMBERS;
 
 /// `value` (given as `at`), when it is an object, holds only `allowed` members.
 fn members_of(cmd: &str, at: &str, value: Option<&Value>, allowed: &[&str]) -> Result<()> {
@@ -433,7 +443,7 @@ fn known_members(cmd: &str, p: &Value) -> Result<()> {
     members_of(cmd, "fill", p.get("fill"), &["color", "gradient", "pattern", "background", "none"])?;
     members_of(cmd, "fill.gradient", p.get("fill").and_then(|fill| fill.get("gradient")), &["stops", "angle", "path"])?;
     members_of(cmd, "stroke", p.get("stroke"), &["color", "width", "dash", "cap", "join", "head", "tail", "none"])?;
-    members_of(cmd, "effects", p.get("effects"), &["shadow", "glow"])?;
+    members_of(cmd, "effects", p.get("effects"), &["shadow", "glow", "softEdge", "reflection"])?;
     let effects = p.get("effects");
     members_of(cmd, "effects.shadow", effects.and_then(|e| e.get("shadow")), &["color", "blur", "distance", "angle"])?;
     members_of(cmd, "effects.glow", effects.and_then(|e| e.get("glow")), &["color", "size"])?;
@@ -547,6 +557,11 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
             *address = object_id(st, local);
         }
     }
+    // So does a frame given in part (`{width, height}`): its members are set, the others kept.
+    if let DrawingOp::Transform(FrameChange::Members(address, _)) = &mut op {
+        let local = local_id(st, address).ok_or_else(|| fail(cmd, missing(st, address)))?;
+        *address = object_id(st, local);
+    }
     let ids: Vec<ShapeId> = op.ids().iter().map(|id| local_id(st, id).ok_or_else(|| fail(cmd, missing(st, id)))).collect::<Result<_>>()?;
     // Deleting takes any object on the slide: tables, pictures, media and groups as well.
     if let DrawingOp::Delete(_) = op {
@@ -565,16 +580,34 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
         if transform && matches!(sh.kind, ShapeKind::Ink { .. }) {
             return Err(fail(cmd, DrawingError::unsupported("kind", "ink is drawn with drawing.ink and erased with drawing.erase")));
         }
-        if !is_drawing(sh) && !transform {
+        // A picture's alternative text is `drawing.format`'s (`picture: {description}`).
+        let picture = match &sh.kind {
+            ShapeKind::Picture { fill } if cmd == "drawing.format" => Some(dm::PictureSpec {
+                path: None,
+                media: Some(fill.media.clone()),
+                description: Some(sh.alt_text.clone()).filter(|t| !t.is_empty()),
+            }),
+            _ => None,
+        };
+        if !is_drawing(sh) && !transform && picture.is_none() {
             return Err(fail(cmd, DrawingError::unsupported("kind", format!("shape {} is not a shape, text box, or chart", object_id(st, *id)))));
         }
         let before = if is_drawing(sh) {
             to_drawing(st, sh)
         } else {
-            DrawingObject { id: object_id(st, *id), frame: slide_frame(st, sh), ..Default::default() }
+            DrawingObject { id: object_id(st, *id), frame: slide_frame(st, sh), picture: picture.clone(), ..Default::default() }
         };
         let mut after = before.clone();
         op.apply(&mut after).map_err(|e| fail(cmd, e))?;
+        if picture.is_some() && (DrawingObject { picture: after.picture.clone(), ..before.clone() }) != after {
+            return Err(fail(
+                cmd,
+                DrawingError::unsupported(
+                    "kind",
+                    "a picture's `drawing.format` changes its `picture.description`; its image is a new picture's drawing.insert",
+                ),
+            ));
+        }
         changes.push((*id, before, after));
     }
     // A connector's glued ends (`drawing.reconnect`), by this replica's shape ids.
@@ -607,6 +640,12 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
                 sh.xfrm = Some(frame);
             }
             if !is_drawing(sh) {
+                if matches!(sh.kind, ShapeKind::Picture { .. })
+                    && after.picture != before.picture
+                    && let Some(picture) = &after.picture
+                {
+                    sh.alt_text = picture.description.clone().unwrap_or_default();
+                }
                 continue;
             }
             // The frame is written; the rest of the object as it was described.
@@ -954,8 +993,11 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
     }
     if after.effects != before.effects {
         let (shadow, glow) = after.effects.as_ref().map_or((None, None), |e| (e.shadow.clone(), e.glow.clone()));
+        let (soft_edge, reflection) = after.effects.as_ref().map_or((None, None), |e| (e.soft_edge, e.reflection.clone()));
         // Kept even when emptied: it overrides a shadow the shape's style would give it.
         let e = sh.effects.get_or_insert_with(Default::default);
+        e.soft_edge = soft_edge;
+        e.reflection = reflection;
         e.shadow = shadow
             .map(|s| {
                 let stored = kition_slide_model::style::Shadow::try_from(&s).map_err(invalid)?;
@@ -967,6 +1009,15 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
             })
             .transpose()?;
         e.glow = glow.map(|g| kition_slide_model::style::Glow::try_from(&g).map_err(invalid)).transpose()?;
+    }
+    // A picture's alternative text (`drawing.format {picture: {description}}`).
+    if after.picture != before.picture
+        && let Some(picture) = &after.picture
+    {
+        sh.alt_text = picture.description.clone().unwrap_or_default();
+    }
+    if after.placement != before.placement && after.placement.kind != dm::PlacementKind::Slide {
+        return Err(DrawingError::unsupported("placement.kind", "objects on a slide are placed on the slide"));
     }
     if after.fill != before.fill {
         sh.fill = match &after.fill {
@@ -1042,6 +1093,9 @@ fn text_of(t: &TextBody) -> dm::TextBody {
                 space_before: p.props.space_before.clone(),
                 space_after: p.props.space_after.clone(),
                 bullet: p.props.bullet.clone(),
+                bullet_color: p.props.bullet_color.as_ref().and_then(|c| kition_office_core::stored::described_colour(c).ok()),
+                bullet_size: p.props.bullet_size,
+                right_to_left: p.props.rtl,
                 level: p.level,
                 runs: p
                     .runs
@@ -1057,6 +1111,13 @@ fn text_of(t: &TextBody) -> dm::TextBody {
                             Some(Fill::Solid(color)) => kition_office_core::stored::described_colour(color).ok(),
                             _ => None,
                         },
+                        strikethrough: r.props.strikethrough,
+                        baseline: r.props.baseline,
+                        highlight: r.props.highlight.as_ref().and_then(|c| kition_office_core::stored::described_colour(c).ok()),
+                        caps: r.props.caps,
+                        spacing: r.props.spacing,
+                        stroke: r.props.stroke.clone(),
+                        effects: r.props.effects.clone(),
                     })
                     .collect(),
             })
@@ -1070,6 +1131,9 @@ fn text_of(t: &TextBody) -> dm::TextBody {
         wrap: b.wrap.unwrap_or(true),
         autofit: b.autofit.unwrap_or_default(),
         warp: b.warp.clone().filter(|w| w.preset != "textPlain"),
+        text_direction: b.direction.filter(|d| *d != kition_office_core::stored::TextDirection::Horizontal),
+        columns: b.columns.filter(|c| *c > 1),
+        column_spacing: b.column_spacing,
     }
 }
 
@@ -1100,6 +1164,15 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
     }
     if t.warp != before.warp {
         body.warp.clone_from(&t.warp);
+    }
+    if t.text_direction != before.text_direction {
+        body.direction = t.text_direction;
+    }
+    if t.columns != before.columns {
+        body.columns = t.columns;
+    }
+    if t.column_spacing != before.column_spacing {
+        body.column_spacing = t.column_spacing;
     }
     if t.paragraphs != before.paragraphs {
         let template = |i: usize| old.paragraphs.get(i).or(old.paragraphs.last()).cloned().unwrap_or_default();
@@ -1136,6 +1209,15 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
             if p.bullet.is_some() {
                 para.props.bullet.clone_from(&p.bullet);
             }
+            if let Some(c) = &p.bullet_color {
+                para.props.bullet_color = Some(kition_office_core::stored::stored_colour(c).map_err(invalid)?);
+            }
+            if p.bullet_size.is_some() {
+                para.props.bullet_size = p.bullet_size;
+            }
+            if p.right_to_left.is_some() {
+                para.props.rtl = p.right_to_left;
+            }
             para.level = p.level;
             let mut matched = vec![false; base.runs.len()];
             for r in &p.runs {
@@ -1168,6 +1250,27 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
                 }
                 if let Some(c) = &r.color {
                     props.fill = Some(Fill::solid(kition_office_core::stored::stored_colour(c).map_err(invalid)?));
+                }
+                if r.strikethrough.is_some() {
+                    props.strikethrough = r.strikethrough;
+                }
+                if r.baseline.is_some() {
+                    props.baseline = r.baseline;
+                }
+                if let Some(c) = &r.highlight {
+                    props.highlight = Some(kition_office_core::stored::stored_colour(c).map_err(invalid)?);
+                }
+                if r.caps.is_some() {
+                    props.caps = r.caps;
+                }
+                if r.spacing.is_some() {
+                    props.spacing = r.spacing;
+                }
+                if r.stroke.is_some() {
+                    props.stroke.clone_from(&r.stroke);
+                }
+                if r.effects.is_some() {
+                    props.effects.clone_from(&r.effects);
                 }
                 para.runs.push(Run::with(&r.text, props));
             }

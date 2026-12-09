@@ -579,7 +579,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("file.openBytes", "data") => r#"{"type":"string","description":"the file as base64"}"#,
         ("file.saveAs", "format") => r#"{"type":"string","description":"kslide or pptx (else from the extension)","enum":["kslide","pptx"]}"#,
         ("file.render", "target") => {
-            r#"{"type":"object","description":"the slide to draw: `slide` counted from 1, or `slideId` as slide_inspect lists it","properties":{"slide":{"type":"integer","description":"the slide, counted from 1"},"slideId":{"type":"integer","description":"the slide's id"}},"additionalProperties":false}"#
+            r#"{"type":"object","description":"the slide to draw: `id` as slide_inspect lists it (`slide:<n>`); `slide` counted from 1 and `slideId` for a host that names slides by place","properties":{"id":{"type":"string","description":"the slide's id, slide:<n>"},"slide":{"type":"integer","description":"the slide, counted from 1"},"slideId":{"type":"integer","description":"the slide's id as a number"}},"additionalProperties":false}"#
         }
         ("shape.insert", "adjust") => {
             r#"{"type":"object","additionalProperties":true,"description":"the preset's adjust values by guide name, in the guide's units, as a shape's geometry.adjust reads them: {\"adj\": 16667} for a preset with one, {\"adj1\": 25000, \"adj2\": 50000} for more"}"#

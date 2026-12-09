@@ -10,6 +10,8 @@
 //! editing the file and writing it back.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod parts;
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -81,7 +83,7 @@ impl Fixture {
 
     async fn call_as(&self, agent: &str, action: &str, mut input: Value) -> Result<Value, Value> {
         input["path"] = json!("Deck.pptx");
-        match tools::call_as(&self.kits, &format!("slide_{action}"), &input, self.options, agent).await {
+        match parts::call_as(&self.kits, self.workspace.path(), &format!("slide_{action}"), &input, self.options, agent).await {
             Some(Ok(output)) => Ok(output.output),
             Some(Err(error)) => Err(error.structured()),
             None => panic!("slide_{action} is no tool"),

@@ -1,6 +1,8 @@
 //! Comment ordinals are not slide ordinals (review.rs::find_thread).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod parts;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -60,7 +62,7 @@ impl Fixture {
 
     async fn call(&self, action: &str, mut params: Value) -> Result<Value, Value> {
         params["path"] = json!(NAME);
-        match tools::call_as(&self.kits, &format!("slide_{action}"), &params, CallOptions::default(), "comment-reader").await {
+        match parts::call_as(&self.kits, self.workspace.path(), &format!("slide_{action}"), &params, CallOptions::default(), "comment-reader").await {
             Some(Ok(output)) => Ok(output.output),
             Some(Err(error)) => Err(error.structured()),
             None => panic!("missing slide_{action}"),

@@ -386,7 +386,7 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
                 if shape.xfrm.is_none() {
                     part.frame(shape, &mut holds);
                 }
-                for (name, field) in [("fill", "fill"), ("stroke", "stroke"), ("effects", "effects")] {
+                for (name, field) in [("fill", "fill"), ("stroke", "stroke"), ("effects", "effects"), ("picture", "altText")] {
                     if flag(name) {
                         holds.fields(&id, [field]);
                     }

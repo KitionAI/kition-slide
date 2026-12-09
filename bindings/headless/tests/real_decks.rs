@@ -21,6 +21,8 @@
 //! `golden_ppt` directory (slow: the 1,044-slide deck takes many minutes).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod parts;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -107,7 +109,7 @@ impl Fixture {
 
     async fn call(&self, action: &str, mut input: Value) -> Result<Value, Value> {
         input["path"] = json!(NAME);
-        match tools::call_as(&self.kits, &format!("slide_{action}"), &input, self.options, ME).await {
+        match parts::call_as(&self.kits, self.workspace.path(), &format!("slide_{action}"), &input, self.options, ME).await {
             Some(Ok(output)) => Ok(output.output),
             Some(Err(error)) => Err(error.structured()),
             None => panic!("slide_{action} is no tool"),

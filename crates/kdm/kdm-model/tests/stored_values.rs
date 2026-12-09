@@ -617,7 +617,7 @@ fn every_stored_value() -> SlideFile {
         Run::with(
             "Next",
             RunProps {
-                link: Some(Hyperlink { action: Action::Slide { slide: p.slides[1].id.0.to_string() }, ..Hyperlink::url("") }),
+                link: Some(Hyperlink { action: Action::Slide { slide: format!("slide:{}", p.slides[1].id.0) }, ..Hyperlink::url("") }),
                 ..Default::default()
             },
         ),

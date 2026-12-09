@@ -1,6 +1,8 @@
 //! Raw object-model batches and their premise contracts (`batchOps`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod parts;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -32,7 +34,10 @@ impl Fixture {
 
     async fn call(&self, action: &str, mut input: Value) -> Result<Value, Value> {
         input["path"] = json!(NAME);
-        match tools::call_as(&self.kits, &format!("slide_{action}"), &input, CallOptions::default(), "raw-agent").await.unwrap() {
+        match parts::call_as(&self.kits, self.workspace.path(), &format!("slide_{action}"), &input, CallOptions::default(), "raw-agent")
+            .await
+            .unwrap()
+        {
             Ok(answer) => Ok(answer.output),
             Err(error) => Err(error.structured()),
         }

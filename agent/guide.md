@@ -33,17 +33,18 @@ For a request to convert `Review.pptx` to PDF in DeepSeek Harness, call the unif
 ## Start here
 
 Slide edits presentations (`.pptx`; `.kslide` only when asked by name). The one rule:
-build each slide from `drawing.*` objects, name an object by the `id` an answer gave (`"shape:…"`,
-it names its slide too), and write each value as `drawing.describe` reads it back. Unsure of a
+build each slide from `drawing.*` objects, name a slide or an object by the `id` an answer gave
+(`"slide:…"`, `"shape:…"`), and write each value as `drawing.describe` reads it back. Unsure of a
 member or a word? Ask: `slide_commands {"path": …, "query": "drawing.insert"}` lists a command's
 members, `slide_query {"path": …, "describe": "office.TextBody"}` a value's full form.
 
 ### The loop
 
-1. `slide_create {"path": "Review.pptx"}`; make its slide 1 blank (`slide.layout {"layout": "blank"}`);
-   add slides with `slide.new {"layout": "blank"}`.
-2. One `slide_run` per slide with `"target": {"slide": n}` (from 1) and the last `revision` as `basis`.
-3. Look: `slide_inspect {"path": …, "target": {"slide": n}, "preview": true}`.
+1. `slide_create {"path": "Review.pptx"}`, then `slide_inspect {"path": …}`: each slide's `id`.
+   Make slide 1 blank (`slide.layout {"layout": "blank"}`); `slide.new {"layout": "blank"}` adds
+   one and answers its `id`.
+2. One `slide_run` per slide with `"target": {"id": "slide:…"}` and the last `revision` as `basis`.
+3. Look: `slide_inspect {"path": …, "target": {"id": "slide:…"}, "preview": true}`.
 4. `slide_check`; fix with the same `drawing.*` commands.
 
 ### One slide
@@ -51,7 +52,7 @@ members, `slide_query {"path": …, "describe": "office.TextBody"}` a value's fu
 `"as": "chart"` names a step's answer; a later step writes `"$chart"` for its id.
 
 ```json
-slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
+slide_run {"path": "Review.pptx", "target": {"id": "slide:257"}, "steps": [
   {"command": "slide.layout", "params": {"layout": "blank"}},
   {"command": "drawing.insert", "params": {"kind": "textBox", "frame": {"x": 48, "y": 36, "width": 864, "height": 70},
     "text": {"paragraphs": [{"runs": [{"text": "Revenue grew 31% in Q3", "fontSize": 36, "bold": true}]}]}}},
@@ -72,9 +73,9 @@ slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
 | a colour refused | `{"rgb": "#1F6F54"}` or `{"theme": "accent1"}` |
 | `has no member X` | use a listed member |
 | `holds the number …`, `expected a string` | name the shape by its `id` from an answer |
-| `` `index` is not a parameter `` | name the slide by its `id`, `"slide:<n>"` |
+| a slide's number refused | name the slide by its `id`, `"slide:<n>"` |
 | `no command X; did you mean Y?` | use Y |
-| `slide.text-overflow` | larger `frame`, shorter text, or `text.autofit {"kind": "shrink"}` |
+| `slide.text-overflow` | larger `frame`, shorter text, or `drawing.text` with `text.autofit: {"kind": "shrink"}` |
 | `slide.off-slide`, `slide.text-off-slide` | `drawing.transform` its `frame` inside 960 × 540 pt |
 | `slide.empty-placeholder` | make slide 1 blank, or `drawing.delete` it |
 | `slide.text-overlap` | move one box (`drawing.transform`) |
@@ -94,15 +95,17 @@ slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
   top-left corner. A new deck's slide is 960 × 540 pt; `slide_inspect {path}` answers `slideSize`.
   A `frame` is `{x, y, width, height}`, with `rotation` (degrees, clockwise) and `flipH`/`flipV`
   when it has them: what `slide_inspect` and `drawing.describe` read and the commands take.
-- **One id per object.** `slide_inspect {path, target: {slide: N}}` lists each shape and the
-  slide by `id`: a shape's is `"shape:<identity>"` (32 hex digits), the slide's `"slide:<n>"`.
+- **One id per object.** `slide_inspect {path}` lists each slide by `id` (`"slide:<n>"`), and
+  `slide_inspect {path, target: {id: "slide:<n>"}}` that slide's shapes by `id`, a shape's
+  `"shape:<identity>"` (32 hex digits).
   Receipts, `others`, `conflicts`, diagnostics and `slide_query` name them the same
   way, and every command takes that id: `ids` on commands that act on several objects, `id` on
   those that act on one. A shape's id names its slide, stays the same across saves, moves to
   another slide, grouping and ungrouping, and needs no slide beside it. A number is no shape id.
-- **Name the slide a step works on** with the run's `target: {"slide": N}` (from 1), or one
-  step's `at: {"part": {"slide": N}}`, which wins over the run's `target`. Commands that make
-  something (`drawing.insert`, `slide.background`) act there.
+- **Name the slide a step works on** by its id: the run's `target: {"id": "slide:<n>"}`, or one
+  step's `at: {"part": {"id": "slide:<n>"}}`, which wins over the run's `target`. A slide's place
+  (`{"slide": N}`, `{"slideId": n}`) is refused. Commands that make something (`drawing.insert`,
+  `slide.background`) act there.
 - A step is `{command, params?, as?, at?}`. `as` names the step's answer; a later step of the run
   writes `"$name"` where it needs that answer's id.
 - **A slide is named by its id.** Every command that takes a slide takes its id, `"slide:<n>"` as
@@ -110,7 +113,7 @@ slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
   run's `target` names. A section is named by `"section:<identity>"`; a layout by its type
   (`"blank"`, `"titleAndContent"`, …) or, for a custom layout, `"layout:<identity>"`: what a slide's
   `layout` reads. A position appears only where something goes (`at` of `slide.new`, `to` of
-  `slide.move` and `section.move`) and counts from **1**, as `target.slide` does; a comment
+  `slide.move` and `section.move`) and counts from **1**; a comment
   anchor's `page` is the one place counted from 0 (a string).
 - [`slide.delete`](/kits/slide/commands/slide.delete/) `{ids: ["slide:262", "slide:270"]}` deletes
   several slides at once; [`slide.move`](/kits/slide/commands/slide.move/) `{ids, to}` moves them
@@ -137,7 +140,7 @@ slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
   (with `by`).
 - **A `conflict`** (retryable) means others changed what the write acts on since your `basis`: a
   target or its slide was `deleted`, `relocated` (moved, or other slides inserted or deleted before
-  it, so the slide number you gave now names another slide; the conflict names that slide's id and
+  it: the place you named holds another slide now; the conflict names that slide's id and
   `now` its number now), or `changed` (another edit of a held field),
   or `unknown` (a change in the file the server cannot describe object by object). Nothing was
   run. Read `others` and `conflicts`, inspect again if you need to, decide again, and send the call
@@ -146,7 +149,7 @@ slide_run {"path": "Review.pptx", "target": {"slide": 1}, "steps": [
   Your own earlier edits do not count as changes by others.
 - **After a change made in the file** (another program saved it), your target and its slide are
   followed through the change: a write on a shape the other program edited (its text included) is
-  refused as `changed`, a slide number that now names another slide as `relocated`, a shape or
+  refused as `changed`, a place that now holds another slide as `relocated`, a shape or
   slide it deleted as `deleted`, and a write on a shape or slide it did not touch applies.
   `others` names what the other program changed and nothing else, as receipts do: a text edit by
   the shape and the path to its text, a slide it added or duplicated under `created`, a slide's
@@ -235,7 +238,7 @@ narrow scenario set does not close these gaps.
 
 ## Workflow
 
-1. `slide_inspect {path}`: the slides, layouts and size. `slide_inspect {path, target: {slide: N}}`
+1. `slide_inspect {path}`: the slides, layouts and size. `slide_inspect {path, target: {id: "slide:<n>"}}`
    lists that slide's objects with `id`, `kind`, `frame`, `text` and `fill`; `drawing.describe`
    reads them in full, in the form the `drawing.*` commands take back; `preview: true` draws the
    slide. Reading moves nothing.
@@ -268,7 +271,7 @@ that part its own run.
 | Delete objects | [`drawing.delete`](/kits/slide/commands/drawing.delete/) `{ids}` |
 | Table | `drawing.insert {kind: "table", frame, table: {cells: [["Region", "Sales"], ["East", "10"]], widths?, heights?, headerRow?, totalRow?, fills?}}` |
 | Picture | `drawing.insert {kind: "picture", frame, picture: {path, description}}` (an image file in the workspace) |
-| Bullets, numbering, indents, spacing, list level | [`drawing.text`](/kits/slide/commands/drawing.text/) with a paragraph's `bullet`, `indentLeft`, `indentFirstLine`, `spaceBefore`, `spaceAfter`, `lineSpacing`, `level`; a bullet's colour or size: [`format.bullets`](/kits/slide/commands/format.bullets/) `{ids, bulletColor, bulletSize}` |
+| Bullets, numbering, indents, spacing, list level | [`drawing.text`](/kits/slide/commands/drawing.text/) with a paragraph's `bullet`, `indentLeft`, `indentFirstLine`, `spaceBefore`, `spaceAfter`, `lineSpacing`, `level`, `bulletColor`, `bulletSize`, `rightToLeft`; a run's `strikethrough`, `highlight`, `caps`, `spacing`, `baseline`, `stroke`, `effects` |
 | Theme | [`theme.set`](/kits/slide/commands/theme.set/) `{name}` (names from [`theme.list`](/kits/slide/commands/theme.list/)) |
 
 A colour is a colour object, as the slides store it and `drawing.describe` reads it:
@@ -312,7 +315,7 @@ slide_check {"path": "Pitch.kslide"}
 {"diagnostics": [{"code": "slide.off-slide", "severity": "warning",
   "message": "\"Rectangle 3\" lies entirely outside the slide, so the show never displays it.",
   "target": {"objectId": "shape:8c1f0b5e2d7a4c3b9e6f1a2d3c4b5a69", "path": "shape:8c1f0b5e2d7a4c3b9e6f1a2d3c4b5a69.frame",
-    "slide": 1},
+    "part": "slide:257"},
   "fix": {"command": "drawing.transform", "params": {"ids": ["shape:8c1f0b5e2d7a4c3b9e6f1a2d3c4b5a69"], "dx": -1200.0, "dy": 0.0}}}]}
 ```
 
@@ -332,7 +335,7 @@ slide_check {"path": "Pitch.kslide"}
 ## Pitfalls
 
 - **An id that names nothing:** the answer says which slide it looked on. Read the slide again with
-  `slide_inspect {path, target: {slide: N}}` and use the `id`s it lists.
+  `slide_inspect {path, target: {id: "slide:<n>"}}` and use the `id`s it lists.
 - **Part of a text:** to give part of a text another look, give it its own run in `drawing.text`.
 
 ## Checks

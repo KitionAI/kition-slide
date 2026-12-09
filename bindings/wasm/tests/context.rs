@@ -271,7 +271,7 @@ fn the_render_command_declares_the_view_it_takes() {
     let render = doc.commands().into_iter().find(|command| command.id == "file.render").unwrap();
     let schema = render.schema.unwrap();
     let members: Vec<&String> = schema["target"]["properties"].as_object().unwrap().keys().collect();
-    assert_eq!(members, ["slide", "slideId"], "{schema}");
+    assert_eq!(members, ["id", "slide", "slideId"], "{schema}");
     assert_eq!(schema["target"]["additionalProperties"], false);
     for key in ["scale", "maxSize", "target"] {
         assert!(schema.get(key).is_some(), "{key}: {schema}");

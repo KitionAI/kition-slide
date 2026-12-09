@@ -7,8 +7,8 @@
 //!   bullet, a media clip and its poster, an object's preview picture, a transition's or an
 //!   animation's sound, a kept relationship); a number, or for a picture fill and a kept
 //!   relationship the same id as a string (`"7"`, kition-office-core's media key);
-//! - a slide id at `slide` of a `{"kind": "slide"}` object (a hyperlink action), its number as a
-//!   string (`"256"`, the shared `Action::Slide`'s form), or a number;
+//! - a slide id at `slide` of a `{"kind": "slide"}` object (a hyperlink action), `slide:<n>` (the
+//!   shared `Action::Slide`'s form);
 //! - a shape id at `shape` of the `start`/`end` (`{shape, site}`) of a `{"kind": "connector"}` shape,
 //!   scoped to the slide, layout or master holding the connector.
 //!
@@ -76,7 +76,7 @@ fn walk_at(value: &mut Value, connectors: bool, f: &mut dyn FnMut(Ref, &Value) -
                         let cleared = if key == "media" { Value::from("0") } else { Value::Null };
                         apply(child, f(Ref::Media, child), cleared);
                     }
-                    "slide" if slide_action && scalar(child) => apply(child, f(Ref::Slide, child), Value::from("0")),
+                    "slide" if slide_action && scalar(child) => apply(child, f(Ref::Slide, child), Value::from("slide:0")),
                     "start" | "end" if connector => {
                         let fix = match child.get("shape") {
                             Some(id) if scalar(id) => f(Ref::Shape, id),
@@ -117,6 +117,11 @@ fn local_media(value: &Value) -> Option<u32> {
     local_number(value).or_else(|| value.as_str().filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())).and_then(|s| s.parse().ok()))
 }
 
+/// A local slide id in a go-to-slide link: `slide:<n>`, as the shared action names it.
+fn local_slide(value: &Value) -> Option<u32> {
+    value.as_str()?.strip_prefix("slide:")?.parse().ok()
+}
+
 fn object_value(object: &ObjectId) -> Value {
     Value::String(object.as_str().to_owned())
 }
@@ -125,7 +130,11 @@ fn object_value(object: &ObjectId) -> Value {
 /// connectors (`None`: leave connector ends alone).
 pub(crate) fn to_objects(value: &mut Value, ids: &Ids, scope: Option<&ObjectId>) {
     walk(value, scope.is_some(), &mut |kind, v| {
-        let n = if kind == Ref::Shape { local_number(v) } else { local_media(v) };
+        let n = match kind {
+            Ref::Shape => local_number(v),
+            Ref::Slide => local_slide(v),
+            Ref::Media => local_media(v),
+        };
         let Some(n) = n else { return Fix::Keep };
         let object = match kind {
             Ref::Media => ids.media.object(MediaId(n)),
@@ -163,8 +172,8 @@ pub(crate) fn to_locals(value: &mut Value, locals: &Locals, connectors: bool) {
             Ref::Media if local_media(v).is_some() && !locals.media.contains_key(&object) => Fix::Keep,
             Ref::Media => locals.media.get(&object).map_or(Fix::Clear, |m| Fix::Set(Value::from(m.key()))),
             // A slide number that names no object (a file's dangling link, kept) stays itself.
-            Ref::Slide if local_media(v).is_some() && !locals.slides.contains_key(&object) => Fix::Keep,
-            Ref::Slide => locals.slides.get(&object).map_or(Fix::Clear, |s| Fix::Set(Value::from(s.0.to_string()))),
+            Ref::Slide if local_slide(v).is_some() && !locals.slides.contains_key(&object) => Fix::Keep,
+            Ref::Slide => locals.slides.get(&object).map_or(Fix::Clear, |s| Fix::Set(Value::from(format!("slide:{}", s.0)))),
             Ref::Shape => locals.shapes.get(&object).map_or(Fix::Clear, |s| Fix::Set(Value::from(s.0))),
         }
     });

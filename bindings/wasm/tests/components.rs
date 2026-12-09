@@ -12,9 +12,10 @@ fn detect_card_defects() {
     doc.execute("textBox.insert", json!({"frame":{"x": 48, "y": 490, "width": 864, "height": 26},"text":"Estuary Lab                  /  02"}))
         .unwrap();
     let findings = doc.check();
+    let second = doc.execute("file.inspect", json!({})).unwrap()["slides"][1]["id"].as_str().map(str::to_owned);
     assert!(findings.iter().any(|d| d.code == "slide.card-empty-fill" && d.message.contains("card is mostly empty")));
     for code in ["card-empty-fill", "card-centered-body", "footer-position", "background-change"] {
-        assert!(findings.iter().any(|d| d.code == format!("slide.{code}") && d.target.slide == Some(2)), "{code}: {findings:?}");
+        assert!(findings.iter().any(|d| d.code == format!("slide.{code}") && d.target.part == second), "{code}: {findings:?}");
     }
 }
 

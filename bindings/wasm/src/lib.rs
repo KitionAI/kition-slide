@@ -1751,7 +1751,9 @@ impl KitDocument for SlideDocument {
 
     fn execute(&mut self, command: &str, params: Value) -> Result<Value, String> {
         self.refuse_unknown(command, &params)?;
-        let result = self.run_named(command, params, false, |session, params| session.execute(command, params));
+        // A process that serves agents only answers as an agent reads it, also the reads Kition's
+        // tools make themselves (the part `slide_inspect {target: {id}}` lists).
+        let result = self.run_named(command, params, agent::agents_only(), |session, params| session.execute(command, params));
         self.take_requests();
         result
     }
