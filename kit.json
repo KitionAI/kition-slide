@@ -230,7 +230,11 @@
       "arrange.rotateLeft": "drawing.transform {ids, rotateBy: -90}",
       "arrange.rotateRight": "drawing.transform {ids, rotateBy: 90}",
       "chart.data": "drawing.chart {id, categories, series} (as drawing.describe reads them)",
-      "chart.type": "drawing.chart {id, kind, grouping}"
+      "chart.type": "drawing.chart {id, kind, grouping}",
+      "format.painter": "drawing.describe {ids} reads a shape's look; drawing.format {ids, fill, stroke, effects} and drawing.text {id, text} give it to others",
+      "format.painterApply": "drawing.format {ids, fill, stroke, effects} and drawing.text {id, text} with the look drawing.describe read",
+      "format.state": "drawing.describe {ids}: a shape's text with each run's and paragraph's members",
+      "format.case": "drawing.text {id, text} with the words written in the case wanted"
     },
     "export": {
       "command": "file.export",
