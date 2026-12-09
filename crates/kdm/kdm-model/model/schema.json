@@ -329,10 +329,10 @@
           },
           "type": "office.Frame"
         },
-        "geometry": { "kind": "json", "type": "office.Geom", "description": "Its outline. Left out: a rectangle.", "optional": true },
+        "geometry": { "kind": "json", "type": "office.Geometry", "description": "Its outline. Left out: a rectangle.", "optional": true },
         "ph": { "kind": "json", "type": "Placeholder", "optional": true },
         "fill": { "kind": "json", "type": "office.Fill", "description": "Left out: inherited.", "optional": true },
-        "stroke": { "kind": "json", "type": "office.Line", "description": "Left out: inherited.", "optional": true },
+        "stroke": { "kind": "json", "type": "office.Stroke", "description": "Left out: inherited.", "optional": true },
         "effects": { "kind": "json", "type": "office.Effects", "description": "Left out: inherited.", "optional": true },
         "style": { "kind": "json", "type": "office.ShapeStyle", "optional": true },
         "hidden": { "kind": "json", "valueKind": "boolean", "description": "Hidden in a slide show. Left out: false.", "optional": true },
@@ -379,7 +379,7 @@
           "description": "The `Media` object of an opaque object's preview picture, by its object id.",
           "optional": true
         },
-        "previewAdjust": { "kind": "json", "type": "office.PictureAdjust", "description": "Corrections of the preview picture.", "optional": true },
+        "previewAdjust": { "kind": "json", "type": "office.Picture.Adjust", "description": "Corrections of the preview picture.", "optional": true },
         "label": { "kind": "json", "valueKind": "string", "description": "What an opaque object is, as the editor names it.", "optional": true },
         "rels": {
           "kind": "json",
@@ -502,7 +502,7 @@
             "kerningFrom": { "expand": "after", "unit": "pt" },
             "color": { "expand": "after", "type": "kdm.Color" },
             "fill": { "expand": "after", "type": "office.Fill" },
-            "stroke": { "expand": "after", "type": "office.Line" },
+            "stroke": { "expand": "after", "type": "office.Stroke" },
             "highlight": { "expand": "after", "type": "kdm.Color" },
             "link": { "expand": "none", "type": "office.Hyperlink" },
             "language": { "expand": "after", "kind": "string" },
@@ -510,7 +510,7 @@
             "proofing": { "expand": "after", "kind": "boolean" },
             "inline": {
               "expand": "none",
-              "type": "office.Paragraph.Run",
+              "type": "office.Run",
               "description": "On a U+FFFC: the run it stands for (a field, an equation, a break with text, an empty run), without its properties, which are its other marks."
             },
             "seg": {
@@ -558,16 +558,16 @@
                 "fill": { "type": "office.Fill", "optional": true },
                 "borders": {
                   "members": {
-                    "left": { "type": "office.Line", "optional": true },
-                    "right": { "type": "office.Line", "optional": true },
-                    "top": { "type": "office.Line", "optional": true },
-                    "bottom": { "type": "office.Line", "optional": true }
+                    "left": { "type": "office.Stroke", "optional": true },
+                    "right": { "type": "office.Stroke", "optional": true },
+                    "top": { "type": "office.Stroke", "optional": true },
+                    "bottom": { "type": "office.Stroke", "optional": true }
                   },
                   "description": "The borders set; one left out: the table style's.",
                   "optional": true
                 },
-                "diagonalDown": { "type": "office.Line", "description": "A line from the top left corner to the bottom right.", "optional": true },
-                "diagonalUp": { "type": "office.Line", "description": "A line from the bottom left corner to the top right.", "optional": true },
+                "diagonalDown": { "type": "office.Stroke", "description": "A line from the top left corner to the bottom right.", "optional": true },
+                "diagonalUp": { "type": "office.Stroke", "description": "A line from the bottom left corner to the top right.", "optional": true },
                 "insets": {
                   "members": {
                     "left": { "kind": "number", "unit": "pt", "optional": true },
@@ -824,10 +824,10 @@
         "name": { "kind": "string" },
         "frame": { "type": "office.Frame", "description": "Left out: a placeholder takes its frame from the master.", "optional": true },
         "kind": { "values": ["shape", "textBox", "picture", "group", "connector", "table", "chart", "media", "ink", "opaque"] },
-        "geometry": { "type": "office.Geom", "description": "Its outline." },
+        "geometry": { "type": "office.Geometry", "description": "Its outline." },
         "ph": { "type": "Placeholder", "optional": true },
         "fill": { "type": "office.Fill", "description": "Left out: inherited.", "optional": true },
-        "stroke": { "type": "office.Line", "description": "Left out: inherited.", "optional": true },
+        "stroke": { "type": "office.Stroke", "description": "Left out: inherited.", "optional": true },
         "effects": { "type": "office.Effects", "description": "Left out: inherited.", "optional": true },
         "style": { "type": "office.ShapeStyle", "optional": true },
         "hidden": { "kind": "boolean", "default": false },
@@ -853,7 +853,7 @@
         "clip": { "type": "MediaClip", "optional": true },
         "xml": { "kind": "string", "description": "An object Kition does not model, its XML as read.", "optional": true },
         "preview": { "type": "ObjectRef", "description": "The `Media` object of an opaque object's preview picture, by its object id.", "optional": true },
-        "previewAdjust": { "type": "office.PictureAdjust", "description": "Corrections of the preview picture.", "optional": true },
+        "previewAdjust": { "type": "office.Picture.Adjust", "description": "Corrections of the preview picture.", "optional": true },
         "label": { "kind": "string", "description": "What an opaque object is, as the editor names it.", "optional": true },
         "rels": { "items": { "type": "office.Picture.KeptRel" }, "description": "The relationships an opaque object's XML names.", "optional": true },
         "text": { "type": "office.TextBody", "optional": true },
@@ -876,16 +876,16 @@
                         "fill": { "type": "office.Fill", "optional": true },
                         "borders": {
                           "members": {
-                            "left": { "type": "office.Line", "optional": true },
-                            "right": { "type": "office.Line", "optional": true },
-                            "top": { "type": "office.Line", "optional": true },
-                            "bottom": { "type": "office.Line", "optional": true }
+                            "left": { "type": "office.Stroke", "optional": true },
+                            "right": { "type": "office.Stroke", "optional": true },
+                            "top": { "type": "office.Stroke", "optional": true },
+                            "bottom": { "type": "office.Stroke", "optional": true }
                           },
                           "description": "The borders set; one left out: the table style's.",
                           "optional": true
                         },
-                        "diagonalDown": { "type": "office.Line", "description": "A line from the top left corner to the bottom right.", "optional": true },
-                        "diagonalUp": { "type": "office.Line", "description": "A line from the bottom left corner to the top right.", "optional": true },
+                        "diagonalDown": { "type": "office.Stroke", "description": "A line from the top left corner to the bottom right.", "optional": true },
+                        "diagonalUp": { "type": "office.Stroke", "description": "A line from the bottom left corner to the top right.", "optional": true },
                         "insets": {
                           "members": {
                             "left": { "kind": "number", "unit": "pt", "optional": true },

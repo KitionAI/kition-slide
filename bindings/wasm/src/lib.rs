@@ -2790,10 +2790,15 @@ fn call_slide(part: &Value) -> Result<CallSlide, String> {
         Some((key, value)) if key == "slide" => {
             value.as_u64().map(CallSlide::Number).ok_or_else(|| format!("`part.slide` is {value}: a slide number, counted from 1"))
         }
+        // A slide by its id as slide_inspect lists it (`agent.partIds`: `{id: "slide:<n>"}`).
+        Some((key, value)) if key == "id" => cmd::slide_id_of(value)
+            .filter(|_| value.is_string())
+            .map(|id| CallSlide::Id(u64::from(id.0)))
+            .ok_or_else(|| format!("`part.id` is {value}: a slide's id, \"slide:<n>\", as slide_inspect lists it")),
         Some((key, value)) if key == "slideId" => {
             value.as_u64().map(CallSlide::Id).ok_or_else(|| format!("`part.slideId` is {value}: a slide's id, as slide_inspect lists it"))
         }
-        _ => Err(format!("`part` is {part}: this kit's parts are slides, `{{slide: n}}` counted from 1 or `{{slideId}}` as slide_inspect lists it")),
+        _ => Err(format!("`part` is {part}: this kit's parts are slides, named by their id, `{{id: \"slide:<n>\"}}` as slide_inspect lists it")),
     }
 }
 

@@ -268,7 +268,7 @@ that part its own run.
 | Delete objects | [`drawing.delete`](/kits/slide/commands/drawing.delete/) `{ids}` |
 | Table | `drawing.insert {kind: "table", frame, table: {cells: [["Region", "Sales"], ["East", "10"]], widths?, heights?, headerRow?, totalRow?, fills?}}` |
 | Picture | `drawing.insert {kind: "picture", frame, picture: {path, description}}` (an image file in the workspace) |
-| Bullets, line spacing | [`format.bullets`](/kits/slide/commands/format.bullets/), [`format.lineSpacing`](/kits/slide/commands/format.lineSpacing/) `{ids, …}` |
+| Bullets, numbering, indents, spacing, list level | [`drawing.text`](/kits/slide/commands/drawing.text/) with a paragraph's `bullet`, `indentLeft`, `indentFirstLine`, `spaceBefore`, `spaceAfter`, `lineSpacing`, `level`; a bullet's colour or size: [`format.bullets`](/kits/slide/commands/format.bullets/) `{ids, bulletColor, bulletSize}` |
 | Theme | [`theme.set`](/kits/slide/commands/theme.set/) `{name}` (names from [`theme.list`](/kits/slide/commands/theme.list/)) |
 
 A colour is a colour object, as the slides store it and `drawing.describe` reads it:

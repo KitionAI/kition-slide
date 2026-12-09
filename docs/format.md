@@ -136,7 +136,7 @@ trims and fades). The kit's own other units:
   shrink, a fraction for a transparency;
 - `Slide.slideId`, `Slide.props.fileId` and a shape's `address` are the ids a `.pptx` numbers
   slides and shapes with, kept so a saved file numbers them the same;
-- a preset shape's `adjust` values are the geometry's guide values, as the shared `office.Geom`
+- a preset shape's `adjust` values are the geometry's guide values, as the shared `office.Geometry`
   says.
 
 ## Kept members
@@ -487,7 +487,7 @@ tool id `layout:` + `identity`.
 | `fontFamilySymbol` | after | string |  |
 | `fontSize` | after | number | points |
 | `highlight` | after | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |
-| `inline` | none | [`office.Paragraph.Run`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeparagraphrun) |  |
+| `inline` | none | [`office.Run`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeparagraphrun) |  |
 | `italic` | after | boolean |  |
 | `kerningFrom` | after | number | points |
 | `language` | after | string |  |
@@ -496,7 +496,7 @@ tool id `layout:` + `identity`.
 | `seg` | after | `1` |  |
 | `spacing` | after | number | points |
 | `strikethrough` | after | one of `none`, `single`, `double` |  |
-| `stroke` | after | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |
+| `stroke` | after | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |
 | `themeFont` | after | one of `major`, `minor` |  |
 | `themeFontComplexScript` | after | one of `major`, `minor` |  |
 | `themeFontEastAsian` | after | one of `major`, `minor` |  |
@@ -545,7 +545,7 @@ tool id `shape:` + `key`.
 | `end` | json | [`Connection`](#connection) | optional, Where a connector ends. |
 | `fill` | json | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) | optional, Left out: inherited. |
 | `frame` | json | [`office.Frame`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeframe); members `x`, `y`, `width`, `height` | optional |
-| `geometry` | json | [`office.Geom`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom) | optional, Its outline. Left out: a rectangle. |
+| `geometry` | json | [`office.Geometry`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom) | optional, Its outline. Left out: a rectangle. |
 | `hidden` | json | boolean | optional, Hidden in a slide show. Left out: false. |
 | `hover` | json | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) | optional, What hovering over the shape does in a slide show. |
 | `identity` | string |  | optional, read-only |
@@ -559,12 +559,12 @@ tool id `shape:` + `key`.
 | `ph` | json | [`Placeholder`](#placeholder) | optional |
 | `picture` | json | [`office.Picture`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicture) | optional, A picture's fill. |
 | `preview` | json | [`ObjectRef`](#objectref) | optional, The `Media` object of an opaque object's preview picture, by its object id. |
-| `previewAdjust` | json | [`office.PictureAdjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust) | optional, Corrections of the preview picture. |
+| `previewAdjust` | json | [`office.Picture.Adjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust) | optional, Corrections of the preview picture. |
 | `prompts` | json | members `*` | optional, A smart graphic node's prompt texts, by paragraph index (`"0"`), shown in its empty paragraphs. |
 | `rawExt` | json | string | optional, The shape's extension XML as read from a .pptx, written back unchanged. |
 | `rels` | json | array of [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel) | optional, The relationships an opaque object's XML names. |
 | `start` | json | [`Connection`](#connection) | optional, Where a connector starts. |
-| `stroke` | json | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) | optional, Left out: inherited. |
+| `stroke` | json | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) | optional, Left out: inherited. |
 | `style` | json | [`office.ShapeStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeshapestyle) | optional |
 | `table` | ref | `Table` | optional, owns |
 | `tags` | json | [`Tags`](#tags) | optional |
@@ -678,8 +678,8 @@ tool id `slide:` + `slideId`.
 | `text` | string |  |  | The cell's `TextBody`, by its object id. |
 | `fill` | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) |  |  |  |
 | `borders` | object: `left`, `right`, `top`, `bottom` |  |  | The borders set; one left out: the table style's. |
-| `diagonalDown` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | A line from the top left corner to the bottom right. |
-| `diagonalUp` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | A line from the bottom left corner to the top right. |
+| `diagonalDown` | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | A line from the top left corner to the bottom right. |
+| `diagonalUp` | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | A line from the bottom left corner to the top right. |
 | `insets` | object: `left`, `right`, `top`, `bottom` |  |  | The text's distance from the cell's edges; left out: 7.2 left and right, 3.6 top and bottom. |
 | `verticalAlign` | one of `top`, `center`, `bottom`, `justified`, `distributed` |  |  |  |
 | `gridSpan` | integer |  | required | The columns the cell spans. |
@@ -868,10 +868,10 @@ A shape of a notes or handout master, written whole: its frame, kind and text be
 | `name` | string |  | required |  |
 | `frame` | [`office.Frame`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeframe) |  |  | Left out: a placeholder takes its frame from the master. |
 | `kind` | one of `shape`, `textBox`, `picture`, `group`, `connector`, `table`, `chart`, `media`, `ink`, `opaque` |  | required |  |
-| `geometry` | [`office.Geom`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom) |  | required | Its outline. |
+| `geometry` | [`office.Geometry`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom) |  | required | Its outline. |
 | `ph` | [`Placeholder`](#placeholder) |  |  |  |
 | `fill` | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) |  |  | Left out: inherited. |
-| `stroke` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | Left out: inherited. |
+| `stroke` | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  | Left out: inherited. |
 | `effects` | [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects) |  |  | Left out: inherited. |
 | `style` | [`office.ShapeStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeshapestyle) |  |  |  |
 | `hidden` | boolean |  | `false` |  |
@@ -893,7 +893,7 @@ A shape of a notes or handout master, written whole: its frame, kind and text be
 | `clip` | [`MediaClip`](#mediaclip) |  |  |  |
 | `xml` | string |  |  | An object Kition does not model, its XML as read. |
 | `preview` | [`ObjectRef`](#objectref) |  |  | The `Media` object of an opaque object's preview picture, by its object id. |
-| `previewAdjust` | [`office.PictureAdjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust) |  |  | Corrections of the preview picture. |
+| `previewAdjust` | [`office.Picture.Adjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust) |  |  | Corrections of the preview picture. |
 | `label` | string |  |  | What an opaque object is, as the editor names it. |
 | `rels` | array of [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel) |  |  | The relationships an opaque object's XML names. |
 | `text` | [`office.TextBody`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbody) |  |  |  |
@@ -937,15 +937,15 @@ The shared types this format stores, defined in kition-sdk:
 - [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects)
 - [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill)
 - [`office.Frame`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeframe)
-- [`office.Geom`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom)
+- [`office.Geometry`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom)
 - [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink)
 - [`office.InkStroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeinkstroke)
-- [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline)
+- [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline)
 - [`office.Paragraph`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeparagraph)
-- [`office.Paragraph.Run`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeparagraphrun)
+- [`office.Run`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeparagraphrun)
 - [`office.Picture`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicture)
 - [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel)
-- [`office.PictureAdjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust)
+- [`office.Picture.Adjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust)
 - [`office.ShapeStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeshapestyle)
 - [`office.TextBody`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbody)
 - [`office.TextBody.ListStyle`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbodyliststyle)

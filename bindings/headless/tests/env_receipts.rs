@@ -24,7 +24,7 @@ async fn waiting_for_sdk_slide_creation_replays_its_owned_notes_body() {
     let made = tools::call_as(
         &kits,
         "slide_batch",
-        &json!({"path": name, "ops": [
+        &json!({"path": name, "changes": "all", "ops": [
             {"op": "create", "type": "Slide", "in": "root.slides", "at": 1}
         ]}),
         CallOptions::default(),

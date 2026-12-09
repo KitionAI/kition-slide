@@ -172,7 +172,7 @@ async fn scattered_shape_shifts_have_an_ids_footprint() {
                 })
             })
             .collect();
-        let ran = f.ok("run", json!({ "steps": steps, "changes": if all { json!("all") } else { json!(true) } })).await;
+        let ran = f.ok("run", json!({ "steps": steps, "changes": if all { "all" } else { "summary" } })).await;
         let changes = &ran["changes"];
         if all {
             assert!(changes.get("footprint").is_none(), "{ran}");

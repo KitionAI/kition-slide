@@ -403,37 +403,6 @@ fn series_looks(p: &mut Value) {
     }
 }
 
-/// A chart's `axes` as the shared chart change takes them: each axis by its `id`, without the
-/// `kind` and `position` `drawing.describe` writes beside it (which the axis named by the id has;
-/// they do not change), so a described chart is inserted or changed back as it reads. A chart
-/// being made (`new`) has the ids a new chart's axes have: 1 the category (or X) axis, 2 the value
-/// axis, whatever ids the chart it was described from had; an axis given without
-/// `majorGridlines` has none.
-fn axes_as_changed(chart: &mut Value, new: bool) {
-    let Some(axes) = chart.get_mut("axes").and_then(Value::as_array_mut) else { return };
-    // The X axis is the category (or date) axis, else (a scatter chart) the horizontal value axis.
-    let word = |axis: &Value, key: &str| axis.get(key).and_then(Value::as_str).map(str::to_owned);
-    let categorised = axes.iter().any(|axis| matches!(word(axis, "kind").as_deref(), Some("category" | "date")));
-    for axis in axes {
-        let x = match (word(axis, "kind").as_deref(), word(axis, "position").as_deref()) {
-            (Some("category" | "date"), _) => Some(true),
-            (Some(_), Some(position)) => Some(!categorised && matches!(position, "bottom" | "top")),
-            _ => None,
-        };
-        if let Some(axis) = axis.as_object_mut() {
-            axis.remove("kind");
-            axis.remove("position");
-            if new && let Some(x) = x {
-                axis.insert("id".into(), json!(if x { 1 } else { 2 }));
-            }
-            // A new chart's axis is as given: without `majorGridlines` it has none.
-            if new {
-                axis.entry("majorGridlines").or_insert(Value::Null);
-            }
-        }
-    }
-}
-
 /// Every member of `p`'s `chart`, `geometry`, `fill`, `stroke`, `text` and `effects` (and of
 /// `drawing.chart`'s own parameters) is one the command takes.
 fn known_members(cmd: &str, p: &Value) -> Result<()> {
@@ -478,11 +447,6 @@ fn known_members(cmd: &str, p: &Value) -> Result<()> {
 fn insert(s: &mut Session, p: &Value) -> Result<Value> {
     one_form("drawing.insert", p)?;
     known_members("drawing.insert", p)?;
-    let mut given = p.clone();
-    if let Some(chart) = given.get_mut("chart") {
-        axes_as_changed(chart, true);
-    }
-    let p = &given;
     let DrawingOp::Insert(o) = DrawingOp::parse("drawing.insert", p).map_err(|e| fail("drawing.insert", e))? else {
         return Err(bad("drawing.insert", "not an insert"));
     };
@@ -569,7 +533,6 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
     let p = if cmd == "drawing.chart" {
         let mut moved = p.clone();
         series_looks(&mut moved);
-        axes_as_changed(&mut moved, false);
         looks = moved;
         &looks
     } else {
@@ -1072,6 +1035,14 @@ fn text_of(t: &TextBody) -> dm::TextBody {
                 align: p.props.align,
                 align_last: p.props.align_last,
                 justify_by: p.props.justify_by,
+                indent_left: p.props.margin_left,
+                indent_right: p.props.margin_right,
+                indent_first_line: p.props.indent,
+                line_spacing: p.props.line_spacing.clone(),
+                space_before: p.props.space_before.clone(),
+                space_after: p.props.space_after.clone(),
+                bullet: p.props.bullet.clone(),
+                level: p.level,
                 runs: p
                     .runs
                     .iter()
@@ -1143,6 +1114,29 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
                 para.props.align_last = p.align_last;
                 para.props.justify_by = p.justify_by;
             }
+            // A member given is written; one left out keeps the old paragraph's (inherited).
+            if p.indent_left.is_some() {
+                para.props.margin_left = p.indent_left;
+            }
+            if p.indent_right.is_some() {
+                para.props.margin_right = p.indent_right;
+            }
+            if p.indent_first_line.is_some() {
+                para.props.indent = p.indent_first_line;
+            }
+            if p.line_spacing.is_some() {
+                para.props.line_spacing.clone_from(&p.line_spacing);
+            }
+            if p.space_before.is_some() {
+                para.props.space_before.clone_from(&p.space_before);
+            }
+            if p.space_after.is_some() {
+                para.props.space_after.clone_from(&p.space_after);
+            }
+            if p.bullet.is_some() {
+                para.props.bullet.clone_from(&p.bullet);
+            }
+            para.level = p.level;
             let mut matched = vec![false; base.runs.len()];
             for r in &p.runs {
                 let kept = base.runs.iter().enumerate().position(|(k, old)| !matched[k] && old.text == r.text);
