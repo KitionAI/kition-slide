@@ -751,6 +751,8 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                 refits(state, master, &mut holds);
             }
         }
+        // The deck's embedded fonts are read (a face embedded already is left) and replaced whole.
+        "font.embed" => holds.read(ROOT, &["embeddedFonts"]),
         "slide.background" => background(state, params, &mut holds),
         "slide.hideBackgroundGraphics" => {
             let (at, placed) = slides_of(state, params, false);

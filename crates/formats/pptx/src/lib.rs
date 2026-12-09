@@ -14,6 +14,7 @@ mod custom_props;
 mod diagram_ids;
 mod doc_id;
 mod font_faces_ext;
+pub mod fontdata;
 mod kept_parts;
 mod layout_id;
 mod maps;

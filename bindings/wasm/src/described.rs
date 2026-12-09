@@ -339,6 +339,9 @@ pub fn describe(id: &str) -> &'static str {
             "Applies a color scheme by name, or sets theme colors (dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink), each a colour object ({\"rgb\": \"#RRGGBB\"}, a system, preset, CMYK, Lab or spot colour, with its alpha and mods; not a theme slot), and answers the theme's scheme as {name, colors}, each slot the colour object it stores; with no parameters it only reads it."
         }
         "theme.fonts" => "Applies a font scheme by name, or sets the major (heading) and minor (body) fonts; the answer says when a font is missing.",
+        "font.embed" => {
+            "Embeds a TrueType or OpenType font (or collection) from a workspace file or base64 `data` in the presentation, so its text is drawn with it and a .pptx saved from it carries it; answers the family names it is embedded under (each face's family, name ID 1: the one the deck already uses, else the English one). A font whose licence forbids embedding (OS/2 fsType) is refused; one embedded already changes nothing."
+        }
         "slide.background" => {
             "Sets the background of the current slide to a color, gradient, picture or style, or resets it to the layout's; with `all` it is applied to all (Apply to All): the slide masters and layouts take it and the slides drop their own, so slides added later have it too."
         }
@@ -615,6 +618,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("image.insert", "data") => r#"{"type":"string","description":"the picture as base64, instead of path"}"#,
         ("audio.insert", "data") => r#"{"type":"string","description":"the audio as base64, instead of path"}"#,
         ("video.insert", "data") => r#"{"type":"string","description":"the video as base64, instead of path"}"#,
+        ("font.embed", "data") => r#"{"type":"string","description":"the font file as base64, instead of path"}"#,
         ("image.change", "data") => r#"{"type":"string","description":"the picture as base64, instead of path"}"#,
         ("table.insert", "columns") => r#"{"type":"integer","description":"number of columns"}"#,
         ("chart.insert", "kind") => {

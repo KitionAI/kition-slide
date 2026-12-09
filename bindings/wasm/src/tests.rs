@@ -78,6 +78,40 @@ fn a_missing_font_without_a_metric_twin_is_a_warning() {
     assert!(font.message.contains("use an installed family"), "{}", font.message);
 }
 
+/// Hack Regular named "Qzxk" (its `name` strings patched in place): a family no machine has.
+fn unknown_family_font() -> Vec<u8> {
+    let mut font = kition_slide_fonts::HACK_REGULAR.to_vec();
+    let be32 = |b: &[u8], at: usize| u32::from_be_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) as usize;
+    let record = (0..usize::from(u16::from_be_bytes([font[4], font[5]]))).map(|i| 12 + 16 * i).find(|r| &font[*r..*r + 4] == b"name").unwrap();
+    let (start, length) = (be32(&font, record + 8), be32(&font, record + 12));
+    let (from, to) = (
+        "Hack".encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<u8>>(),
+        "Qzxk".encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<u8>>(),
+    );
+    let mut at = start;
+    while at + from.len() <= start + length {
+        if font[at..at + from.len()] == from[..] {
+            font[at..at + from.len()].copy_from_slice(&to);
+        }
+        at += 1;
+    }
+    font
+}
+
+#[test]
+fn an_embedded_font_is_drawn_and_not_reported_substituted() {
+    let substituted = |doc: &SlideDocument| doc.check().iter().any(|d| d.code == "slide.font-substituted" && d.message.contains("\"Qzxk\""));
+    let mut doc = SlideDocument::create("Deck.pptx", 960, 540).unwrap();
+    doc.execute("theme.fonts", json!({"major": "Qzxk", "minor": "Qzxk"})).unwrap();
+    assert!(substituted(&doc), "a family the deck lacks is reported");
+    let data = kition_slide_engine::cmd::base64_encode(&unknown_family_font());
+    let answer = doc.execute("font.embed", json!({ "name": "Qzxk.ttf", "data": data })).unwrap();
+    assert_eq!(answer, json!({ "families": ["Qzxk"] }));
+    assert!(!substituted(&doc), "the embedded family is drawn with its own face");
+    let face = kition_slide_fonts::FontDb::global().face("Qzxk", "Regular");
+    assert_eq!(face.data(), unknown_family_font().as_slice());
+}
+
 #[test]
 fn keeps_the_kit_contract() {
     check_contract::<SlideDocument>(&fixture(), "Slide.kslide", |doc| {

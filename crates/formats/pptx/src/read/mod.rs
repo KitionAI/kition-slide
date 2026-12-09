@@ -362,6 +362,7 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
     if let Some(list) = pres_el.child("embeddedFontLst")
         && let Some((el, rels)) = carry_rels(&mut imp, &pres_part, list)
     {
+        p.embedded_fonts = embedded_fonts(&mut imp, &el, &rels);
         p.embedded_font_list = Some(pres_part.keep(&el));
         p.embedded_font_rels = rels;
     }
@@ -676,6 +677,29 @@ pub fn kept_part(imp: &mut Imp, target: &str) -> Option<(kition_slide_model::Med
         rels.push(kition_slide_model::KeptRel { id: r.id.clone(), rel_type: r.ty.clone(), media: media.key(), rels: vec![] });
     }
     Some((imp.media_for(target)?, rels))
+}
+
+/// The fonts of the embedded font list `list` (its references renumbered as `rels` keeps them) whose
+/// parts hold them uncompressed: each face as a media item of its own, by the list's typeface, so
+/// the deck is drawn with it. A compressed part is only kept (with the list), as are all of them.
+fn embedded_fonts(imp: &mut Imp, list: &El, rels: &[kition_slide_model::KeptRel]) -> Vec<(String, MediaId)> {
+    let mut out = Vec::new();
+    for entry in list.children_named("embeddedFont") {
+        let Some(typeface) = entry.child("font").and_then(|f| f.attr("typeface")).filter(|t| !t.is_empty()) else { continue };
+        for slot in ["regular", "bold", "italic", "boldItalic"] {
+            let Some(id) = entry.child(slot).and_then(|face| face.attr("r:id")) else { continue };
+            let Some(rel) = rels.iter().find(|r| r.id == id) else { continue };
+            let media = kition_slide_model::style::rel_media(rel);
+            let Some(part) = imp.media.iter().find(|m| m.id == media) else { continue };
+            let Some(font) = crate::fontdata::from_eot(&part.data) else { continue };
+            let name = format!("{}.ttf", part.name.rsplit_once('.').map_or(part.name.as_str(), |(stem, _)| stem));
+            let content_type = if font.starts_with(b"OTTO") { "font/otf" } else { "font/ttf" };
+            let id = MediaId(imp.alloc());
+            imp.media.push(MediaItem { id, name, content_type: content_type.into(), data: Arc::new(font), link: None });
+            out.push((typeface.to_owned(), id));
+        }
+    }
+    out
 }
 
 /// `el` with its relationship references renumbered `rId1`, `rId2`… in document order, and the

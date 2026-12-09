@@ -9,6 +9,7 @@ pub mod design;
 pub mod drawing;
 pub mod edit;
 pub mod file;
+pub mod font;
 pub mod format;
 pub mod ink;
 pub mod insert;
@@ -143,6 +144,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(text::specs());
         v.extend(format::specs());
         v.extend(design::specs());
+        v.extend(font::specs());
         v.extend(transition::specs());
         v.extend(animation::specs());
         v.extend(table::specs());

@@ -640,6 +640,7 @@ fn follow_text(st: &mut DocState, before: &SlideFile, before_selection: &Selecti
 fn view_of(kdm: &SlideSession, floor: u32) -> Arc<SlideFile> {
     let mut p = kdm.slide_file().clone();
     p.next_id = p.next_id.max(floor);
+    crate::embedded_fonts::register(&p);
     Arc::new(p)
 }
 
@@ -1130,6 +1131,7 @@ impl Session {
         if st.interaction.is_some() {
             return Ok(false);
         }
+        crate::embedded_fonts::register(fresh);
         if st.history.undo.is_empty() && st.history.redo.is_empty() {
             let comment_only = st.link.comment_only;
             st.doc = Arc::new(fresh.clone());

@@ -93,18 +93,18 @@ fn comment_resolution_matches_blind_handler_projections() {
     }
     let both = less.intersection(&more).count();
     eprintln!(
-        "comment resolution: {} projections / 5 measured commands (195 writes overall); {} differing; less {}, more {}, both {both}",
+        "comment resolution: {} projections / 5 measured commands (196 writes overall); {} differing; less {}, more {}, both {both}",
         rows.len(),
         differing.len(),
         less.len(),
         more.len()
     );
-    // Baseline. These ceilings may only decrease. The 190 other
+    // Baseline. These ceilings may only decrease. The 191 other
     // writes and the fields/editor-state of these five are NOT measured here.
     const CEILINGS: [usize; 4] = [0, 0, 0, 0];
     for (actual, ceiling) in [differing.len(), less.len(), more.len(), both].into_iter().zip(CEILINGS) {
         assert!(actual <= ceiling, "comment resolution regressed: {differing:?}; less {less:?}; more {more:?}");
     }
     assert_eq!(rows.len(), 10);
-    assert_eq!(doc.commands().iter().filter(|command| command.mutates).count(), 195);
+    assert_eq!(doc.commands().iter().filter(|command| command.mutates).count(), 196);
 }

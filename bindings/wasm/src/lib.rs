@@ -1572,9 +1572,9 @@ fn served_by_host() -> bool {
     files_only
 }
 
-/// Hosted media commands read through [`lent_file`]. Hosted export returns bytes for the host
+/// Hosted media commands and `font.embed` read through [`lent_file`]. Hosted export returns bytes for the host
 /// to write. The engine rejects an explicit export path in a hosted session.
-pub const SANDBOXED: &[&str] = &["image.insert", "image.change", "audio.insert", "video.insert", "file.export"];
+pub const SANDBOXED: &[&str] = &["image.insert", "image.change", "audio.insert", "video.insert", "font.embed", "file.export"];
 
 /// The largest picture or media file a command reads through the host, in bytes (1 GiB).
 const MAX_LENT: u64 = 1 << 30;

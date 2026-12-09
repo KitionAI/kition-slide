@@ -23,6 +23,8 @@ pub const ROWS: &[Rest] = &[
     r("file.properties", r#"{"set": {"title": "T"}}"#, "", &[("root", "properties.title", "-")]),
     r("file.properties", r#"{"set": {"author": "A", "company": "C"}}"#, "", &[("root", "properties.author,properties.company", "-")]),
     r("file.properties", r#"{}"#, "", &[]),
+    // font.embed: reads the deck's embedded fonts (a face already there is left) and replaces the list.
+    r("font.embed", r#"{"name": "Font.ttf", "data": "AAAA"}"#, "", &[("root", "embeddedFonts", "-")]),
     // file.recovery.save: writes the unsaved documents to the recovery folder: nothing in the deck model.
     r("file.recovery.save", r#"{}"#, "", &[]),
     // file.recovery.open: adds each recovered document and makes the last one active: the active deck is replaced whole.

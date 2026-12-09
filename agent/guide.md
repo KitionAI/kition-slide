@@ -442,8 +442,11 @@ exports presentations. Use `kit_export` with `path` and `to` for a PDF or PNG. F
 slide, pass its number from 1 in `options`, for example `{"pages":"2"}`.
 A picture a presentation links (rather than holds) is never read.
 
-The kit draws text only with its own fonts, whatever this machine has installed: a family it lacks
-is drawn with a substitute, which `slide_check` reports as `slide.font-substituted`.
+The kit draws text only with its own fonts and the fonts the presentation embeds, whatever this
+machine has installed: a family it lacks is drawn with a substitute, which `slide_check` reports as
+`slide.font-substituted`. To draw text in a family the kit lacks, embed its font file from the
+workspace with [`font.embed`](/kits/slide/commands/font.embed/) `{path}`; a `.pptx` saved from the
+presentation then carries the font too. A font whose licence forbids embedding is refused.
 
 ## Example 1: add a results slide and colour its title
 
@@ -572,7 +575,7 @@ only when it is what the person asked for. Every code the kit reports is on the
 | `slide.unreadable-picture` | error | The bytes are not a picture: insert a PNG, JPEG, GIF, WebP, BMP, TIFF or SVG |
 | `slide.text-overflow` | warning | `fix`: [`format.autofit`](/kits/slide/commands/format.autofit/) `{ids, onSlide, kind: shrink}`; or shorten the text, or enlarge the box |
 | `slide.effects-dropped` | warning | Reduce the shadow, glow, soft edge or reflection size |
-| `slide.font-substituted` | warning or info | Choose an installed family with [`format.fontName`](/kits/slide/commands/format.fontName/) `{ids, fontFamily}` (info: a stand-in with the same metrics) |
+| `slide.font-substituted` | warning or info | Embed the font file from the workspace with [`font.embed`](/kits/slide/commands/font.embed/) `{path}`, or choose an installed family with [`format.fontName`](/kits/slide/commands/format.fontName/) `{ids, fontFamily}` (info: a stand-in with the same metrics) |
 | `slide.off-slide` | warning | `fix`: [`shape.move`](/kits/slide/commands/shape.move/) `{ids, onSlide, x, y}` puts it back on the slide; or delete it |
 | `slide.empty-placeholder` | info | Fill it with [`text.set`](/kits/slide/commands/text.set/), or `fix`: [`edit.delete`](/kits/slide/commands/edit.delete/) `{ids, onSlide}` |
 | `slide.small-text` | info | Enlarge the named text and its box |

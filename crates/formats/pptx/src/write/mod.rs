@@ -1240,14 +1240,82 @@ fn section_slides(p: &SlideFile) -> Vec<(String, Vec<usize>)> {
     out
 }
 
+/// The relationship from the presentation to an embedded font part.
+const RT_FONT: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/font";
+const CT_FONT: &str = "application/x-fontdata";
+
+/// `p:embeddedFontLst`: the list the file was read with (its references renumbered for this part,
+/// its parts written back as they were), then each embedded font of the deck whose family that
+/// list does not name, as an uncompressed Embedded OpenType part (`ppt/fonts/fontN.fntdata`) under
+/// its family's `p:regular`, `p:bold`, `p:italic` or `p:boldItalic`. `None` without either.
+fn embedded_font_list(x: &mut Exp, o: &mut Out) -> Option<String> {
+    use crate::xml::{El, Node};
+    let p = x.p;
+    let mut list = p.embedded_font_list.as_deref().and_then(|xml| crate::xml::parse(xml.as_bytes()).ok()).and_then(|mut doc| {
+        (doc.root.local() == "embeddedFontLst" && shapes::relink(x, o, &mut doc.root, &p.embedded_font_rels)).then_some(doc.root)
+    });
+    let kept: Vec<String> = list
+        .iter()
+        .flat_map(|root| root.children_named("embeddedFont"))
+        .filter_map(|entry| entry.child("font").and_then(|f| f.attr("typeface")).map(str::to_owned))
+        .collect();
+    const SLOTS: [&str; 4] = ["regular", "bold", "italic", "boldItalic"];
+    // (family, PANOSE of its first face, the faces by slot).
+    let mut added: Vec<(String, [u8; 10], [Option<String>; 4])> = Vec::new();
+    for (family, media) in &p.embedded_fonts {
+        if kept.iter().any(|k| k.eq_ignore_ascii_case(family)) {
+            continue;
+        }
+        let Some(m) = p.media(*media) else { continue };
+        let Some(face) = crate::fontdata::faces(&m.data).and_then(|faces| faces.into_iter().next()) else { continue };
+        let slot = usize::from(face.bold) + 2 * usize::from(face.italic);
+        let at = match added.iter().position(|(f, ..)| f.eq_ignore_ascii_case(family)) {
+            Some(at) => at,
+            None => {
+                added.push((family.clone(), face.panose, Default::default()));
+                added.len() - 1
+            }
+        };
+        if added.get(at).is_none_or(|(.., faces)| faces[slot].is_some()) {
+            continue;
+        }
+        let Some(eot) = crate::fontdata::eot(&m.data, family) else { continue };
+        let part = part_name(&x.pkg, "ppt/fonts", "", "fntdata", &mut x.n_font, |n| format!("ppt/fonts/font{n}.fntdata"));
+        x.pkg.binary(&part, CT_FONT, eot);
+        let rid = o.rels.add(RT_FONT, &opc::relative(&o.name, &part), false);
+        if let Some((.., faces)) = added.get_mut(at) {
+            faces[slot] = Some(rid);
+        }
+    }
+    added.retain(|(.., faces)| faces.iter().any(Option::is_some));
+    if added.is_empty() {
+        return list.map(|root| root.to_xml());
+    }
+    let root = list.get_or_insert_with(|| El { name: "p:embeddedFontLst".into(), ..El::default() });
+    let prefix = match root.prefix() {
+        "" => String::new(),
+        prefix => format!("{prefix}:"),
+    };
+    for (family, panose, faces) in added {
+        let panose: String = panose.iter().map(|b| format!("{b:02X}")).collect();
+        let mut entry = El { name: format!("{prefix}embeddedFont"), ..El::default() };
+        let font = El { name: format!("{prefix}font"), attrs: vec![("typeface".into(), family), ("panose".into(), panose)], children: vec![] };
+        entry.children.push(Node::El(font));
+        for (slot, rid) in SLOTS.iter().zip(faces) {
+            if let Some(rid) = rid {
+                entry.children.push(Node::El(El { name: format!("{prefix}{slot}"), attrs: vec![("r:id".into(), rid)], children: vec![] }));
+            }
+        }
+        root.children.push(Node::El(entry));
+    }
+    Some(root.to_xml())
+}
+
 fn presentation_xml(x: &mut Exp, o: &mut Out, masters: &[(u64, String)], notes: Option<&str>, handout: Option<&str>, slides: &[String]) -> Vec<u8> {
     let p = x.p;
     let mut w = W::new();
     let first = (p.first_slide_number != 1).then_some(p.first_slide_number.min(9999));
-    // Kept embedded fonts, their references renumbered for this part.
-    let fonts = p.embedded_font_list.as_deref().and_then(|xml| crate::xml::parse(xml.as_bytes()).ok()).and_then(|mut doc| {
-        (doc.root.local() == "embeddedFontLst" && shapes::relink(x, o, &mut doc.root, &p.embedded_font_rels)).then(|| doc.root.to_xml())
-    });
+    let fonts = embedded_font_list(x, o);
     root_open(
         &mut w,
         "p:presentation",

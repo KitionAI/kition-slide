@@ -1,0 +1,51 @@
+format: 1
+id: slide.fonts.embedded/embed-and-pptx
+feature: slide.fonts.embedded
+intent: >-
+  font.embed adds a TrueType font from a workspace file or base64 data to the presentation under the
+  family name the deck uses, in one undoable step, and refuses bytes that are no font and a font
+  whose licence forbids embedding. Text in the embedded family is drawn with it and is not reported
+  as substituted. A .pptx written from the deck holds the font as an uncompressed Embedded OpenType
+  part named in p:embeddedFontLst, reads back as the same bytes, and is written once however often
+  it is read and written; compressed font parts a file was read with are written back unchanged.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/font_embed.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: font_embed
+      filter: a_font_from_data_is_embedded_once_and_undone_in_one_step
+  - cargo-test:
+      package: kition-slide-engine
+      test: font_embed
+      filter: the_family_the_deck_asks_for_names_the_font_and_draws_its_text
+  - cargo-test:
+      package: kition-slide-engine
+      test: font_embed
+      filter: a_font_from_a_path_is_read_through_the_host
+  - cargo-test:
+      package: kition-slide-engine
+      test: font_embed
+      filter: what_is_no_font_or_may_not_be_embedded_is_refused
+  - cargo-test:
+      package: kition-slide-engine
+      test: font_embed
+      filter: a_pptx_holds_the_font_and_reads_it_back_once
+  - cargo-test:
+      package: kition-slide-pptx
+      test: embedded_fonts
+      filter: an_embedded_font_is_written_as_uncompressed_eot_and_read_back
+  - cargo-test:
+      package: kition-slide-pptx
+      test: embedded_fonts
+      filter: kept_compressed_fonts_stay_as_they_were
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-08"
+timeout_s: 120

@@ -349,7 +349,7 @@ and degrees, as a shape stores them.
 | `slide.unreadable-picture` | error | The bytes are not a picture: insert a PNG, JPEG, GIF, WebP, BMP, TIFF or SVG |
 | `slide.text-overflow` | warning | `fix`: `format.autofit {ids, onSlide, kind: shrink}`; or shorten the text, or enlarge the box |
 | `slide.effects-dropped` | warning | Reduce the shadow, glow, soft edge or reflection size |
-| `slide.font-substituted` | warning / info | Choose an installed family with `format.fontName {ids, fontFamily}` (info: a same-metrics stand-in) |
+| `slide.font-substituted` | warning / info | Embed the font file with `font.embed {path}`, or choose an installed family with `format.fontName {ids, fontFamily}` (info: a same-metrics stand-in) |
 | `slide.off-slide` | warning | `fix`: `shape.move {ids, onSlide, x, y}` puts it back on the slide; or delete it |
 | `slide.empty-placeholder` | info | Fill it with `text.set`, or `fix`: `edit.delete {ids, onSlide}` |
 | `slide.missing-alt-text` | info | Describe the picture: `shape.altText {ids, onSlide, text}` (or `decorative: true`) |

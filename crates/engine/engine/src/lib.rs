@@ -13,6 +13,7 @@ pub mod connect;
 pub mod context;
 pub mod design;
 pub mod disk;
+pub mod embedded_fonts;
 pub mod guard;
 pub mod ime;
 pub mod kdm_bridge;
@@ -209,6 +210,7 @@ static NEXT_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 impl DocState {
     pub fn new(mut doc: SlideFile, path: Option<String>, title: String) -> Self {
         doc.fill_comment_ids(&mut cmd::review::new_comment_id);
+        embedded_fonts::register(&doc);
         let doc = Arc::new(doc);
         DocState {
             link: kdm_bridge::Link::new(&doc),
@@ -711,6 +713,8 @@ impl Session {
         let mut doc = (*st.doc).clone();
         let mut sel = st.selection.clone();
         let r = f(&mut doc, &mut sel)?;
+        // A font the edit embedded draws the text laid out below.
+        embedded_fonts::register(&doc);
         cmd::arrange::refit_groups(&st.doc, &mut doc, &sel);
         connect::reroute(&mut doc, &sel, &st.doc);
         // What the file stores (`stored`) before the layout reads it. A slide the refit changed

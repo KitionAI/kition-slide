@@ -105,6 +105,8 @@ pub fn open_slide_file(name: &str, bytes: &[u8]) -> Result<SlideFile> {
 /// An opened deck as its file stores it (`stored`): written and read again, it reads the same.
 /// The receipts of its shrink-to-fit results, which no file stores, are recomputed.
 pub(crate) fn as_stored(p: &mut SlideFile) {
+    // The deck's own fonts draw the text laid out below.
+    crate::embedded_fonts::register(p);
     crate::stored::settle(p, None);
     crate::autofit::receipts(p);
 }

@@ -47,7 +47,7 @@ PowerPoint opens and saves; Viewer = opens only).
 | Online video (YouTube embeds) | yes | no | Cloud feature |
 | Embedded OLE objects | yes | kept on round trip (opaque), not insertable or editable | `ShapeKind::Opaque` |
 | 3-D models (`.glb`) | yes | no | |
-| Embedded fonts | yes | kept on round trip (the font list and its font parts), not drawn with | `roundtrip.rs` `blip_extensions_and_embedded_fonts_survive` |
+| Embedded fonts | yes | `font.embed` embeds a TrueType or OpenType font, drawn with and written into .pptx; a file's font list and parts kept on round trip; uncompressed fonts drawn with, compressed (MicroType Express) ones not | `embedded_fonts.rs`, `font_embed.rs`, `roundtrip.rs` `blip_extensions_and_embedded_fonts_survive` |
 
 ## PPTX coverage (PresentationML / DrawingML)
 
@@ -83,7 +83,7 @@ the round trip even though Kition Slide doesn't model it.
 | Comments: modern threaded (`p188`) | yes | yes (modern when a thread has replies or a status, else legacy) | `comments.rs` `a_resolved_thread_is_written_as_modern_comments_and_round_trips`, `a_modern_comment_keeps_its_anchor_body_status_and_people` |
 | Unknown slide-level elements (`graphicFrame` OLE, extensions, `mc:AlternateContent`) | kept | kept | Rendered as a labelled placeholder with the preview picture when present |
 | Tags, custom XML, VBA and other parts Kition does not model | tag lists read on every owner; every other part the package or the presentation names, kept | tag lists written (`ppt/tags/`); the other parts written back byte for byte, with their own relationships | Not executed; a thumbnail and digital signatures are dropped (`roundtrip.rs` `tag_lists_round_trip_on_every_owner`, `kept_parts` tests) |
-| Embedded fonts | yes (kept) | yes (kept) | Not drawn with (`blip_extensions_and_embedded_fonts_survive`) |
+| Embedded fonts | yes (kept; uncompressed EOT parts also read as fonts) | yes (kept; the deck's own embedded fonts as uncompressed EOT parts) | Compressed (MicroType Express) parts are not drawn with (`embedded_fonts.rs`, `blip_extensions_and_embedded_fonts_survive`) |
 | Encryption (password to open) | no | no | |
 
 ### What would move the PPTX number

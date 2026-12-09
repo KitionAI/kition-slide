@@ -125,7 +125,7 @@ fn every_write_rests_on_what_its_handler_reads() {
         );
         std::fs::write(path, report).unwrap();
     }
-    assert_eq!(writes, 195, "the write commands read");
+    assert_eq!(writes, 196, "the write commands read");
     assert!(lines.iter().all(|line| !line.ends_with("a write command with no reading")), "{}", lines.join("\n"));
     assert_eq!(differing.len(), DIFFERING_FLOOR, "{} of {writes} commands differ (floor {DIFFERING_FLOOR}):\n{}", differing.len(), lines.join("\n"));
 }

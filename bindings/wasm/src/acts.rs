@@ -408,7 +408,7 @@ pub fn places(id: &str) -> &'static [&'static str] {
         "animation.timing" | "animation.options" | "animation.remove" => &["index"],
         "animation.move" => &["index", "to"],
         "arrange.reorder" => &["index"],
-        "image.insert" | "audio.insert" | "video.insert" => &["data", "path"],
+        "image.insert" | "audio.insert" | "video.insert" | "font.embed" => &["data", "path"],
         "shape.fill" => &["picture"],
         "table.insertRowAbove" | "table.insertRowBelow" => &["row"],
         "table.insertColumnLeft" | "table.insertColumnRight" => &["column"],

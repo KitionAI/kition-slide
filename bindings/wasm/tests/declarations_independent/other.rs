@@ -75,6 +75,20 @@ pub(super) const ROWS: &[Row] = &[
         ],
     },
     Row {
+        // cmd/font.rs `embed`: reads `path` (through the host when hosted) or `data`; no part or selection.
+        id: "font.embed",
+        targets: None,
+        objects: &[],
+        places: &["data", "path"],
+        reads: &[],
+        position_independent: true,
+        blind: true,
+        paths: &[
+            "path or data: parse the font file's faces; refuse no font or a licence forbidding embedding; read the deck's requested font names to name each face; read embedded_fonts and their media bytes; a face embedded with the same bytes adds nothing.",
+            "otherwise: add each face's bytes as media (reusing equal bytes) and replace embedded_fonts with the faces of the same family and style taken out and the new ones appended.",
+        ],
+    },
+    Row {
         id: "media.posterFrame",
         targets: Some("id"),
         objects: &["ids"],

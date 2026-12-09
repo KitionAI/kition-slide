@@ -406,6 +406,17 @@ features:
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
     cases: [regressions/issue-5]
     since: "2026-11-17"
+  - id: slide.fonts.embedded
+    title: "Embedded fonts: a font file embedded in the presentation draws its text and is written into .pptx"
+    dimension: [function, conversion, fidelity]
+    priority: P1
+    status: partial
+    commands: [font.embed]
+    paths: [crates/engine/engine/src/cmd/font.rs, crates/engine/engine/src/embedded_fonts.rs, crates/formats/pptx/src/fontdata.rs, crates/formats/pptx/src/write/mod.rs, crates/formats/pptx/src/read/mod.rs]
+    target: "PowerPoint"
+    gap: "No editor command or dialog embeds a font (agents and scripts only). A .pptx holds the font whole and uncompressed (no subsetting, no MicroType Express); compressed fonts a file was read with are kept as they were but not drawn."
+    cases: [slide.fonts.embedded/embed-and-pptx]
+    since: "2026-12-08"
   - id: slide.masters.edit
     title: "Slide master view, layouts and placeholders"
     dimension: [function]
