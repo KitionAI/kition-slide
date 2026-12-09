@@ -223,7 +223,10 @@ pub fn body(ctx: &Ctx, shape: &Shape) -> TextBody {
         }),
         horizontal_center: Some(false),
         wrap: Some(true),
-        autofit: Some(if shape.text_box { Autofit::Resize } else { Autofit::None }),
+        // A body that names no autofit has none (DrawingML `bodyPr` without an autofit element),
+        // a text box too: one that resizes to its text says so (`spAutoFit`), as `textBox.insert`
+        // makes it.
+        autofit: Some(Autofit::None),
         direction: Some(crate::text::TextDirection::Horizontal),
         rotation: Some(0.0),
         columns: Some(1),

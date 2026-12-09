@@ -380,6 +380,8 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     let id = insert::add_shape(s, shape, true)?;
+    // A box whose text resizes it (`autofit: {kind: "resize"}`) is fitted to its text.
+    text::fit_text_box(s, id)?;
     Ok(json!({ "id": id.0.to_string() }))
 }
 

@@ -10,3 +10,4 @@ mod missing_shape_place;
 mod render_click;
 mod table_insert_data;
 mod text_set_end_props;
+mod text_set_keeps_frame;
