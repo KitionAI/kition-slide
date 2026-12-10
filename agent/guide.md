@@ -36,7 +36,8 @@ Slide edits presentations (`.pptx`; `.kslide` only when asked by name). The one 
 build each slide from `drawing.*` objects, name a slide or an object by the `id` an answer gave
 (`"slide:…"`, `"shape:…"`), and write each value as `drawing.describe` reads it back. Unsure of a
 member or a word? Ask: `slide_commands {"path": …, "query": "drawing.insert"}` lists a command's
-members, `slide_query {"path": …, "describe": "office.TextBody"}` a value's full form.
+members, `slide_query {"path": …, "describe": "office.TextBody"}` a value's form (`typesMore`
+names the types it refers to).
 
 ### The loop
 
@@ -243,7 +244,7 @@ narrow scenario set does not close these gaps.
    reads them in full, in the form the `drawing.*` commands take back; `preview: true` draws the
    slide. Reading moves nothing.
 2. `slide_commands {path, query}` finds a command and lists its members; `slide_query {path,
-   describe: "<type>"}` gives a value's full form. Use the exact `id` they give; an unknown id fails
+   describe: "<type>"}` gives that type's form, and `typesMore` the types it refers to. Use the exact `id` they give; an unknown id fails
    and names the nearest commands.
 3. `slide_run {path, target, steps}`. Steps run in order; a failing step stops the call and the
    steps before it are undone, so nothing is saved: read `error.index`, fix that step and send the
