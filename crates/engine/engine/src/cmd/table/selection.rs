@@ -70,6 +70,14 @@ pub(super) fn target_cells(s: &Session, p: &Value, id: ShapeId, table: &Table, c
     if let Some(value) = p.get("cells") {
         let list = value.as_array().ok_or_else(|| bad(cmd, "`cells` is a list of [row, column] pairs, counted from 0"))?;
         for cell in list {
+            // An agent's `{row, column}` is refused in that form; the editor's pair in its own.
+            if cell.is_object() {
+                let (r, c) =
+                    super::cell_of(cell).ok_or_else(|| bad(cmd, format!("{cell} is no cell: {{\"row\": r, \"column\": c}}, each counted from 0")))?;
+                table.cell_owner(r, c).ok_or_else(|| outside_named(cmd, table, r, c))?;
+                add(r, c)?;
+                continue;
+            }
             let r = cell
                 .get(0)
                 .and_then(Value::as_u64)
@@ -264,9 +272,10 @@ fn target_range(s: &Session, p: &Value, id: ShapeId, table: &Table, cmd: &str) -
         (Some(a), b) => (a, b.unwrap_or(a)),
         (None, _) => selected_range(s.doc()?, id).unwrap_or(whole),
     };
+    let named = p.get("from").is_some_and(Value::is_object);
     for (r, c) in [range.0, range.1] {
         if table.cell(r, c).is_none() {
-            return Err(outside(cmd, table, r, c));
+            return Err(if named { outside_named(cmd, table, r, c) } else { outside(cmd, table, r, c) });
         }
     }
     Ok(range)

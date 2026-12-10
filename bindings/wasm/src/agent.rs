@@ -40,6 +40,70 @@ pub(crate) fn without_on_slide(command: &mut kition_kit::KitCommand) {
     }
 }
 
+/// The table commands' parameters as an agent is offered them (one form each, owner 2026-12-09):
+/// the table by its `id`; a cell `{row, column}`, each counted from 0, as `table.cells[row][column]`
+/// of `drawing.describe` reads it; several cells a list of those; a row or a column by its number
+/// from 0. The editor's own forms (a cell as a pair, the selected cells) are not an agent's.
+pub(crate) fn notation(command: &str) -> Option<&'static str> {
+    Some(match command {
+        "table.cellFormat" => {
+            "{id: the table's id, cells?: [{row, column}, …] (each counted from 0, as table.cells[row][column] of drawing.describe; left out: every cell), verticalAlign?: top|center|bottom, insets?: {left?: pt, right?: pt, top?: pt, bottom?: pt} (the text's distance from the cell's edges; left out: 7.2 left and right, 3.6 top and bottom)}"
+        }
+        "table.border" => {
+            "{id: the table's id, edges: all|outside|inside|top|bottom|left|right|insideHorizontal|insideVertical|diagonalDown|diagonalUp, color?, width?: pt (0.25–24), none?: bool (removes the lines), from?: {row, column} (the range's first cell, each counted from 0 as table.cells[row][column] of drawing.describe; left out: the whole table), to?: {row, column} (the range's last cell, each counted from 0; left out: `from`)}"
+        }
+        "table.cellFill" => {
+            "{id: the table's id, fill: {color} | {none: true} (as drawing.format takes a fill), cells?: [{row, column}, …] (each counted from 0, as table.cells[row][column] of drawing.describe; left out: every cell)}"
+        }
+        "table.insertRowAbove" => "{id: the table's id, row: the row (counted from 0) the new row goes above}",
+        "table.insertRowBelow" => "{id: the table's id, row: the row (counted from 0) the new row goes below}",
+        "table.insertColumnLeft" => "{id: the table's id, column: the column (counted from 0) the new column goes left of}",
+        "table.insertColumnRight" => "{id: the table's id, column: the column (counted from 0) the new column goes right of}",
+        "table.deleteRow" => "{id: the table's id, row: the row to delete (counted from 0)}",
+        "table.deleteColumn" => "{id: the table's id, column: the column to delete (counted from 0)}",
+        "table.merge" => {
+            "{id: the table's id, from: {row, column} (the first corner of the block merged into one cell, each counted from 0 as table.cells[row][column] of drawing.describe), to: {row, column} (its opposite corner, each counted from 0)}"
+        }
+        "table.split" => {
+            "{id: the table's id, cell: {row, column} (a merged cell, each counted from 0 as table.cells[row][column] of drawing.describe)}"
+        }
+        "table.style" => "{id: the table's id, style: medium2Accent1|light1Accent2|dark1Text1|grid|none…}",
+        "table.options" => "{id: the table's id, headerRow?, totalRow?, bandedRows?, firstColumn?, lastColumn?, bandedColumns?: bool}",
+        "table.distributeRows" => "{id: the table's id}",
+        "table.distributeColumns" => "{id: the table's id}",
+        "table.columnWidth" => "{id: the table's id, column: the column (counted from 0), width: pt}",
+        "table.rowHeight" => "{id: the table's id, row: the row (counted from 0), height: pt}",
+        _ => return None,
+    })
+}
+
+/// Whether `value` is a cell as an agent names one: `{row, column}`, each a number from 0.
+fn is_cell(value: &Value) -> bool {
+    value
+        .as_object()
+        .is_some_and(|cell| cell.len() == 2 && cell.get("row").is_some_and(Value::is_u64) && cell.get("column").is_some_and(Value::is_u64))
+}
+
+/// Refuses a table command an agent's call names other than the one way ([`notation`]): without
+/// the table's `id`, or with a cell in another form than `{row, column}`.
+pub(crate) fn check_table(command: &str, params: &Value) -> Result<(), String> {
+    if notation(command).is_none() {
+        return Ok(());
+    }
+    if params.get("id").is_none_or(Value::is_null) {
+        return Err(format!("{command}: `id` names the table, its id as drawing.describe lists it (`shape:…`)"));
+    }
+    for key in ["cell", "from", "to"] {
+        if let Some(given) = params.get(key).filter(|given| !is_cell(given)) {
+            return Err(format!("{command}: `{key}` is {given}: a cell is {{\"row\": r, \"column\": c}}, each counted from 0"));
+        }
+    }
+    if let Some(given) = params.get("cells").filter(|given| !given.as_array().is_some_and(|cells| cells.iter().all(is_cell))) {
+        return Err(format!("{command}: `cells` is {given}: a list of cells, each {{\"row\": r, \"column\": c}} counted from 0"));
+    }
+    Ok(())
+}
+
 /// What a parameter that takes shape ids says of each id.
 const SHAPE_ID: &str = "a shape's id, `shape:` and 32 hex digits, as slide_inspect and drawing.describe list it";
 
@@ -121,6 +185,7 @@ fn at<'a>(params: &'a Value, path: &str) -> Option<&'a Value> {
 /// Refuses what an agent's call may not say any more: `onSlide`, and a shape named other than by
 /// its id. Runs before the command, so a refused call changes nothing.
 pub(crate) fn check_call(doc: &crate::SlideDocument, command: &str, params: &Value) -> Result<(), String> {
+    check_table(command, params)?;
     if params.get(ON_SLIDE).is_some() {
         return Err(format!(
             "{command}: `{ON_SLIDE}` is not a parameter: a shape's id (`shape:…`) names its slide, and the run's `target` (`{{\"slide\": n}}`) names the slide a step without ids acts on"

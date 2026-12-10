@@ -87,7 +87,7 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-/// `drawing.text {id, cell, text}` on a table: one cell's text, as `drawing.text` writes a shape's.
+/// `drawing.text {ids, cell, text}` on a table: one cell's text, as `drawing.text` writes a shape's.
 pub(super) fn cell_text(s: &mut Session, id: kition_slide_model::ShapeId, p: &Value) -> Result<Value> {
     const CMD: &str = "drawing.text";
     let cell = p
@@ -108,9 +108,20 @@ pub(super) fn cell_text(s: &mut Session, id: kition_slide_model::ShapeId, p: &Va
     })
 }
 
-fn cell_param(p: &Value, key: &str) -> Option<(usize, usize)> {
-    let a = p.get(key)?.as_array()?;
-    Some((usize::try_from(a.first()?.as_u64()?).ok()?, usize::try_from(a.get(1)?.as_u64()?).ok()?))
+/// A cell parameter: `{row, column}` (the form an agent names a cell in) or the editor's
+/// `[row, column]`, each counted from 0.
+pub(super) fn cell_param(p: &Value, key: &str) -> Option<(usize, usize)> {
+    cell_of(p.get(key)?)
+}
+
+/// A cell given as `{row, column}` or `[row, column]`, each counted from 0.
+pub(super) fn cell_of(value: &Value) -> Option<(usize, usize)> {
+    let number = |v: Option<&Value>| v.and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
+    match value {
+        Value::Object(cell) => Some((number(cell.get("row"))?, number(cell.get("column"))?)),
+        Value::Array(pair) => Some((number(pair.first())?, number(pair.get(1))?)),
+        _ => None,
+    }
 }
 
 /// The table's row/column to act on: params, the edited cell, or the selected cells.
@@ -189,8 +200,11 @@ fn rows_cols(s: &mut Session, p: &Value, op: &str) -> Result<Value> {
         _ => "table.deleteColumn",
     };
     with_table(s, p, cmd, move |t| {
-        if r >= t.n_rows() || c >= t.n_cols() {
-            return Err(selection::outside(cmd, t, r, c));
+        if r >= t.n_rows() {
+            return Err(bad(cmd, format!("row {r} is outside the table, which has {} rows (counted from 0)", t.n_rows())));
+        }
+        if c >= t.n_cols() {
+            return Err(bad(cmd, format!("column {c} is outside the table, which has {} columns (counted from 0)", t.n_cols())));
         }
         if ((op == "rowAbove" || op == "rowBelow") && t.n_rows() >= 1000) || ((op == "colLeft" || op == "colRight") && t.n_cols() >= 1000) {
             return Err(bad(cmd, "table dimension limit reached (1000 rows or columns)"));

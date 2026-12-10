@@ -1771,6 +1771,9 @@ impl KitDocument for SlideDocument {
     }
 
     fn execute(&mut self, command: &str, params: Value) -> Result<Value, String> {
+        if agent::agents_only() {
+            agent::check_table(command, &params)?;
+        }
         self.refuse_unknown(command, &params)?;
         // A process that serves agents only answers as an agent reads it, also the reads Kition's
         // tools make themselves (the part `slide_inspect {target: {id}}` lists).
@@ -2220,7 +2223,9 @@ impl KitDocument for SlideDocument {
                     // Formatting commands also take named shapes (`ids`, selected first).
                     params: Some(on_slide_param(
                         spec.id,
-                        &if kition_slide_engine::takes_named_selection(spec.id) && !spec.params.contains("ids") {
+                        &if let Some(notation) = agent::notation(spec.id).filter(|_| agent::agents_only()) {
+                            notation.to_owned()
+                        } else if kition_slide_engine::takes_named_selection(spec.id) && !spec.params.contains("ids") {
                             match spec.params.strip_prefix('{').map(str::trim_start) {
                                 Some(rest) if rest.starts_with('}') => format!("{{ids?: [shape id]{rest}"),
                                 Some(rest) => format!("{{ids?: [shape id], {rest}"),
