@@ -1350,10 +1350,16 @@ pub fn formatted_part(xml: &str, c: &Chart) -> Option<String> {
     codec::patch(xml, &t).ok()
 }
 
-/// The chart a `drawing.insert` of kind `chart` makes from its description.
-pub fn new_chart(spec: &ChartSpec) -> Result<Chart, DrawingError> {
+/// The chart a `drawing.insert` of kind `chart` makes from its description, its text `text_size`
+/// points (the chart's own text, which its legend and data labels take and its title enlarges),
+/// its axes' tick labels too, so a chart on a slide reads as the slide's other text does.
+pub fn new_chart(spec: &ChartSpec, text_size: f64) -> Result<Chart, DrawingError> {
     let kind = plot_of(&spec.kind, spec.grouping).ok_or_else(|| DrawingError::unsupported("chart.kind", "insert a chart of a type Slide makes"))?;
     let mut c = sample(kind);
+    c.text.props.font_size = Some(text_size);
+    for axis in &mut c.axes {
+        axis.text.props.font_size = Some(text_size);
+    }
     let before = spec_of(&c);
     apply_spec(&mut c, &before, spec)?;
     Ok(c)

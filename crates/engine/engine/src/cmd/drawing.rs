@@ -293,10 +293,18 @@ fn insert_table(s: &mut Session, o: &DrawingObject, frame: Option<kition_slide_m
     let rect =
         frame.unwrap_or_else(|| kition_slide_model::Xfrm::new((size.width - width) / 2.0, (size.height - height).max(0.0) / 2.0, width, height));
     let mut t = kition_slide_model::Table::new(rows, columns, rect.width, rect.height / rows as f64);
+    let widths = if spec.widths.is_empty() { vec![rect.width / columns as f64; columns] } else { spec.widths.clone() };
+    let heights = if spec.heights.is_empty() { vec![rect.height / rows as f64; rows] } else { spec.heights.clone() };
+    let size = table_text_size(&spec.cells, &widths, &heights, s.doc()?.doc.slide_size.height);
     for (r, row) in spec.cells.iter().enumerate() {
         for (c, text) in row.iter().enumerate() {
             if let Some(cell) = t.cell_mut(r, c) {
-                cell.text = TextBody::plain(text);
+                let mut body = TextBody::plain(text);
+                for paragraph in &mut body.paragraphs {
+                    paragraph.runs.iter_mut().for_each(|run| run.props.font_size = Some(size));
+                    paragraph.end_props.font_size = Some(size);
+                }
+                cell.text = body;
             }
         }
     }
@@ -320,6 +328,51 @@ fn insert_table(s: &mut Session, o: &DrawingObject, frame: Option<kition_slide_m
     let shape = Shape { xfrm: Some(rect), kind: ShapeKind::Table(t), ..Default::default() };
     let id = insert::add_shape(s, shape, true)?;
     Ok(json!({ "id": id.0.to_string() }))
+}
+
+/// The text size of a new table's cells, in points: the largest from 18 pt (the body size slides
+/// are read at) down to the size the design check calls small (2.6% of the slide's height) at which
+/// each column's longest word and each row's wrapped lines fit their cell with the cell's insets.
+/// A word's width is estimated: 0.6 em a Latin character, 1 em a CJK one (which breaks anywhere).
+fn table_text_size(cells: &[Vec<String>], widths: &[f64], heights: &[f64], slide_height: f64) -> f64 {
+    const INSETS_WIDE: f64 = 14.4;
+    const INSETS_HIGH: f64 = 7.2;
+    let wide = |c: char| matches!(c as u32, 0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF);
+    let em = |c: char| if wide(c) { 1.0 } else { 0.6 };
+    // The widest unbreakable piece of a text and its whole width, in ems.
+    let measure = |text: &str| {
+        let (mut longest, mut word, mut total) = (0.0_f64, 0.0_f64, 0.0_f64);
+        for c in text.chars() {
+            total += em(c);
+            if c.is_whitespace() || wide(c) {
+                longest = longest.max(word).max(if wide(c) { 1.0 } else { 0.0 });
+                word = 0.0;
+            } else {
+                word += em(c);
+            }
+        }
+        (longest.max(word), total)
+    };
+    let floor = (slide_height * crate::design::MIN_SHARE).round().max(8.0);
+    let fits = |size: f64| {
+        cells.iter().zip(heights).all(|(row, height)| {
+            let lines = row
+                .iter()
+                .zip(widths)
+                .map(|(text, width)| {
+                    let room = (width - INSETS_WIDE).max(1.0);
+                    let (longest, total) = measure(text);
+                    if longest * size > room { f64::INFINITY } else { (total * size / room).ceil().max(1.0) }
+                })
+                .fold(1.0_f64, f64::max);
+            lines * size * 1.2 + INSETS_HIGH <= *height
+        })
+    };
+    let mut size = 18.0_f64.max(floor);
+    while size > floor && !fits(size) {
+        size -= 1.0;
+    }
+    size
 }
 
 /// `drawing.insert {kind: "picture", frame?, picture: {path, description?}}`: the picture of an
@@ -492,7 +545,10 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
     }
     if let Some(spec) = o.chart.as_ref().filter(|_| o.kind == dm::ObjectKind::Chart) {
         kition_office_core::ops::check_frame(&o.frame).map_err(|e| fail("drawing.insert", e))?;
-        let chart = kition_slide_model::chart::new_chart(spec).map_err(|e| fail("drawing.insert", e))?;
+        // Its text reads at slide scale: the size under which the design check calls slide text
+        // small (2.6% of the slide's height, 14 pt on a 540 pt slide).
+        let text_size = (s.doc()?.doc.slide_size.height * crate::design::MIN_SHARE).round().max(10.0);
+        let chart = kition_slide_model::chart::new_chart(spec, text_size).map_err(|e| fail("drawing.insert", e))?;
         let id = insert::add_shape(s, Shape { xfrm: Some(o.frame), kind: ShapeKind::Chart(Box::new(chart)), ..Default::default() }, true)?;
         return Ok(json!({ "id": id.0.to_string() }));
     }
@@ -585,6 +641,9 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
             }),
             _ => None,
         };
+        if cmd == "drawing.text" && matches!(sh.kind, ShapeKind::Table(_)) {
+            return Err(bad(cmd, "a table's text is one cell's: drawing.text {id, cell: {row, column}, text: {paragraphs}}, each counted from 0"));
+        }
         if !is_drawing(sh) && !transform && picture.is_none() {
             return Err(fail(cmd, DrawingError::unsupported("kind", format!("shape {} is not a shape, text box, or chart", object_id(st, *id)))));
         }
@@ -641,9 +700,6 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
                     && let Some(picture) = &after.picture
                 {
                     sh.alt_text = picture.description.clone().unwrap_or_default();
-        if cmd == "drawing.text" && matches!(sh.kind, ShapeKind::Table(_)) {
-            return Err(bad(cmd, "a table's text is one cell's: drawing.text {id, cell: {row, column}, text: {paragraphs}}, each counted from 0"));
-        }
                 }
                 continue;
             }
@@ -662,6 +718,19 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
         }
     }
     Ok(json!({ "frames": frames }))
+}
+
+/// `drawing.text`: an object's text, or with `cell` one cell's text of a table.
+fn set_text(s: &mut Session, p: &Value) -> Result<Value> {
+    if p.get("cell").is_some() {
+        one_form("drawing.text", p)?;
+        let ids = object_ids(s.doc()?, p).map_err(|e| fail("drawing.text", e))?.unwrap_or_default();
+        let [id] = ids[..] else { return Err(bad("drawing.text", "`cell` is a cell of one table: give that table's id")) };
+        return super::table::cell_text(s, id, p);
+    }
+    let answer = with_font_notes(apply(s, "drawing.text", p), p);
+    let answer = with_fit(s, answer, Some(p));
+    with_design(s, answer, p.get("id"))
 }
 
 /// `drawing.arrange` (`KitDrawing 1.4`, DR21): the objects move in the slide's stack, one
@@ -720,19 +789,6 @@ fn connect(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(i) = c.to_site {
         params["toSite"] = json!(i);
     }
-/// `drawing.text`: an object's text, or with `cell` one cell's text of a table.
-fn set_text(s: &mut Session, p: &Value) -> Result<Value> {
-    if p.get("cell").is_some() {
-        one_form("drawing.text", p)?;
-        let ids = object_ids(s.doc()?, p).map_err(|e| fail("drawing.text", e))?.unwrap_or_default();
-        let [id] = ids[..] else { return Err(bad("drawing.text", "`cell` is a cell of one table: give that table's id")) };
-        return super::table::cell_text(s, id, p);
-    }
-    let answer = with_font_notes(apply(s, "drawing.text", p), p);
-    let answer = with_fit(s, answer, Some(p));
-    with_design(s, answer, p.get("id"))
-}
-
     let r = s.execute("shape.connect", &params)?;
     let id =
         r.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).map(ShapeId).ok_or_else(|| bad(CMD, "the connector was not made"))?;
@@ -1149,6 +1205,26 @@ fn text_of(t: &TextBody) -> dm::TextBody {
     }
 }
 
+/// `old` (a table cell's text) with the paragraphs of `given`, the text object `drawing.describe`
+/// reads (`{paragraphs}`), written as `drawing.text` writes a shape's: a run whose words stay keeps
+/// its look, and the body's own layout is left as it is.
+pub(crate) fn cell_text(cmd: &str, old: TextBody, given: Option<&Value>) -> Result<TextBody> {
+    let example = json!({ "paragraphs": [{ "runs": [{ "text": "Q3" }] }] });
+    let given = match given {
+        Some(Value::Object(object)) if object.contains_key("paragraphs") => object,
+        Some(Value::String(_)) => return Err(bad(cmd, format!("`text` is the text object drawing.describe reads, not a string: {example}"))),
+        _ => return Err(bad(cmd, format!("`text` is the cell's text object, with its paragraphs: {example}"))),
+    };
+    if let Some(other) = given.keys().find(|key| *key != "paragraphs") {
+        return Err(bad(cmd, format!("a cell's `text` has no member `{other}`: it has `paragraphs` (the cell's layout is table.cellFormat's)")));
+    }
+    let parsed = DrawingOp::parse("drawing.insert", &json!({ "kind": "textBox", "text": Value::Object(given.clone()) })).map_err(|e| fail(cmd, e))?;
+    let DrawingOp::Insert(object) = parsed else { return Err(bad(cmd, "`text` is a text object")) };
+    let paragraphs = object.text.map(|body| body.paragraphs).unwrap_or_default();
+    let body = dm::TextBody { paragraphs, ..text_of(&old) };
+    text_back(old, &body).map_err(|e| fail(cmd, e))
+}
+
 /// New text over an old body: each paragraph keeps the old paragraph's properties at its index
 /// (bullets, spacing). A run whose text the old paragraph has in a run not yet matched keeps that
 /// run's properties whole, those the shared text has no member for too (a highlight, a
@@ -1205,26 +1281,6 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
             }
             if p.indent_right.is_some() {
                 para.props.margin_right = p.indent_right;
-/// `old` (a table cell's text) with the paragraphs of `given`, the text object `drawing.describe`
-/// reads (`{paragraphs}`), written as `drawing.text` writes a shape's: a run whose words stay keeps
-/// its look, and the body's own layout is left as it is.
-pub(crate) fn cell_text(cmd: &str, old: TextBody, given: Option<&Value>) -> Result<TextBody> {
-    let example = json!({ "paragraphs": [{ "runs": [{ "text": "Q3" }] }] });
-    let given = match given {
-        Some(Value::Object(object)) if object.contains_key("paragraphs") => object,
-        Some(Value::String(_)) => return Err(bad(cmd, format!("`text` is the text object drawing.describe reads, not a string: {example}"))),
-        _ => return Err(bad(cmd, format!("`text` is the cell's text object, with its paragraphs: {example}"))),
-    };
-    if let Some(other) = given.keys().find(|key| *key != "paragraphs") {
-        return Err(bad(cmd, format!("a cell's `text` has no member `{other}`: it has `paragraphs` (the cell's layout is table.cellFormat's)")));
-    }
-    let parsed = DrawingOp::parse("drawing.insert", &json!({ "kind": "textBox", "text": Value::Object(given.clone()) })).map_err(|e| fail(cmd, e))?;
-    let DrawingOp::Insert(object) = parsed else { return Err(bad(cmd, "`text` is a text object")) };
-    let paragraphs = object.text.map(|body| body.paragraphs).unwrap_or_default();
-    let body = dm::TextBody { paragraphs, ..text_of(&old) };
-    text_back(old, &body).map_err(|e| fail(cmd, e))
-}
-
             }
             if p.indent_first_line.is_some() {
                 para.props.indent = p.indent_first_line;

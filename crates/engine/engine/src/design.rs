@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 /// The largest text under this share of the slide height is a small title (32–44 pt on 540).
 const TITLE_SHARE: f64 = 0.052;
 /// Text under this share of the slide height is hard to read when presented (14 pt on 540).
-const MIN_SHARE: f64 = 0.026;
+pub(crate) const MIN_SHARE: f64 = 0.026;
 /// The largest text should be at least this many times the next size.
 const HIERARCHY: f64 = 1.4;
 /// Empty space above or below the content worth pointing out, as a share of the slide height.
