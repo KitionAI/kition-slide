@@ -32,23 +32,19 @@ For a request to convert `Review.pptx` to PDF in DeepSeek Harness, call the unif
 <!-- agent-start -->
 ## Start here
 
-Slide edits presentations (`.pptx`; `.kslide` only when asked by name). The one rule:
-build each slide from `drawing.*` objects, name a slide or an object by the `id` an answer gave
-(`"slide:…"`, `"shape:…"`), and write each value as `drawing.describe` reads it back. Unsure of a
-member or a word? Ask: `slide_commands {"path": …, "query": "drawing.insert"}` lists a command's
-members, `slide_query {"path": …, "describe": "office.TextBody"}` a value's form (`typesMore`
-names the types it refers to).
+Slide edits presentations (`.pptx`; `.kslide` only when asked by name). Name a slide or an object
+by the `id` an answer gave (`"slide:…"`, `"shape:…"`), and write each value as `drawing.describe`
+reads it back. A command's members and every type it takes come from
+`slide_commands {"path": …, "query": "<command id>"}`; a type name is one an answer lists, and
+`slide_query {"path": …, "describe": "<type>"}` gives its form.
 
-### The loop
+### Build a presentation
 
 1. `slide_create {"path": "Review.pptx"}`, then `slide_inspect {"path": …}`: each slide's `id`.
    Make slide 1 blank (`slide.layout {"layout": "blank"}`); `slide.new {"layout": "blank"}` adds
    one and answers its `id`.
 2. One `slide_run` per slide with `"target": {"id": "slide:…"}` and the last `revision` as `basis`.
-3. Look: `slide_inspect {"path": …, "target": {"id": "slide:…"}, "preview": true}`.
-4. `slide_check`; fix with the same `drawing.*` commands.
-
-### One slide
+3. Look: `slide_inspect {"path": …, "target": {"id": "slide:…"}, "preview": true}`; then `slide_check`.
 
 `"as": "chart"` names a step's answer; a later step writes `"$chart"` for its id.
 
@@ -62,9 +58,18 @@ slide_run {"path": "Review.pptx", "target": {"id": "slide:257"}, "steps": [
   {"command": "drawing.insert", "as": "chart", "params": {"kind": "chart", "frame": {"x": 372, "y": 150, "width": 540, "height": 330},
     "chart": {"kind": "column", "categories": ["Q1", "Q2", "Q3"], "series": [{"name": "Revenue ($M)", "values": [0.82, 0.95, 1.24],
       "color": {"rgb": "#9AA5B1"}, "points": [{"index": 2, "fill": {"color": {"rgb": "#1F6F54"}}}]}]}}},
-  {"command": "drawing.chart", "params": {"id": "$chart", "labels": {"value": true, "numberFormat": "0.00"}}}
+  {"command": "drawing.chart", "params": {"ids": ["$chart"], "labels": {"value": true, "numberFormat": "0.00"}}}
 ]}
 ```
+
+### Change an existing presentation
+
+1. `slide_inspect {"path": …}` lists the slides; `"target": {"id": "slide:…"}` lists one's objects.
+2. `drawing.describe {"ids": ["shape:…"]}` reads them as the commands take them back.
+3. Write in one `slide_run`: `drawing.text {"ids", "text"}` with the whole text and the words
+   changed (a run whose words stay keeps its look); a table cell `drawing.text {"ids", "cell":
+   {"row", "column"}, "text"}` (from 0); a chart `drawing.chart {"ids", "title", "categories",
+   "series"}`; slides `slide.new`, `slide.delete {"ids"}`, `slide.move {"ids", "to"}`.
 
 ### When something is wrong
 
@@ -73,21 +78,15 @@ slide_run {"path": "Review.pptx", "target": {"id": "slide:257"}, "steps": [
 | `` `text` is the text object `` | write `{"paragraphs": [{"runs": [{"text": "…"}]}]}` |
 | a colour refused | `{"rgb": "#1F6F54"}` or `{"theme": "accent1"}` |
 | `has no member X` | use a listed member |
-| `holds the number …`, `expected a string` | name the shape by its `id` from an answer |
-| a slide's number refused | name the slide by its `id`, `"slide:<n>"` |
+| `holds the number …` | name the object by its `id` from an answer |
+| `is the editor's, not an agent's` | use the command it names |
 | `no command X; did you mean Y?` | use Y |
-| `slide.text-overflow` | larger `frame`, shorter text, or `drawing.text` with `text.autofit: {"kind": "shrink"}` |
-| `slide.off-slide`, `slide.text-off-slide` | `drawing.transform` its `frame` inside 960 × 540 pt |
-| `slide.empty-placeholder` | make slide 1 blank, or `drawing.delete` it |
-| `slide.text-overlap` | move one box (`drawing.transform`) |
-| `slide.low-contrast`, `slide.small-text` | darker text or lighter fill; 18 pt or more |
 | `conflict` | read `others`; send again with the new `revision` |
 
 ### What the checks ask
 
-- Titles 28 pt or more in bold, body 18 pt or more, contrast 4.5:1 (3:1 from 24 pt).
-- Text fits its box and stays on the slide, no text over text, about 60 words a slide at most.
-- Content spans the slide; one background through the deck; varied arrangements; alt text on pictures.
+Titles 28 pt or more in bold, body 18 pt or more, contrast 4.5:1; text fits its box and stays on
+the slide; about 60 words a slide at most; alt text on pictures.
 <!-- /agent-start -->
 
 ## Addressing and coordinates
@@ -253,7 +252,7 @@ narrow scenario set does not close these gaps.
 
 ## Replace a title and keep its style
 
-[`drawing.text`](/kits/slide/commands/drawing.text/) `{id, text}` with runs that give only `text`
+[`drawing.text`](/kits/slide/commands/drawing.text/) `{ids, text}` with runs that give only `text`
 keeps each run's look (font, size, bold, colour). To give part of a paragraph another look, give
 that part its own run.
 
@@ -263,14 +262,15 @@ that part its own run.
 |---|---|
 | Blank slide | [`slide.new`](/kits/slide/commands/slide.new/) `{layout: "blank"}` |
 | Shape, text box, chart, table, picture | [`drawing.insert`](/kits/slide/commands/drawing.insert/) `{kind, geometry, frame, fill, stroke, text, chart, table, picture}` |
-| Text and its look | [`drawing.text`](/kits/slide/commands/drawing.text/) `{id, text}` |
+| Text and its look | [`drawing.text`](/kits/slide/commands/drawing.text/) `{ids, text}`; a run's `link` (`{"kind": "url", "url": "https://…"}` or `{"kind": "slide", "slide": "slide:<n>"}`) links its words |
+| A table cell's text | [`drawing.text`](/kits/slide/commands/drawing.text/) `{ids: [table], cell: {row, column}, text}`, each counted from 0 as `table.cells[row][column]` of `drawing.describe` |
 | Fill, outline, geometry | [`drawing.format`](/kits/slide/commands/drawing.format/) `{ids, fill, stroke, geometry, effects}` |
 | Frame, move, turn | [`drawing.transform`](/kits/slide/commands/drawing.transform/) `{ids, frame}` or `{ids, dx, dy}` |
-| Chart data and options | [`drawing.chart`](/kits/slide/commands/drawing.chart/) `{id, kind, grouping, categories, series, legend, labels, axes}`; a series' `points: [{index, fill: {color}}]` colour single bars; an axis is named by its `id` from `drawing.describe` |
+| Chart data and options | [`drawing.chart`](/kits/slide/commands/drawing.chart/) `{ids, kind, grouping, categories, series, legend, labels, text: {fontSize}, axes}`; a series' `points: [{index, fill: {color}}]` colour single bars; an axis is named by its `id` (1 the category axis, 2 the value axis) |
 | Connector | [`drawing.connect`](/kits/slide/commands/drawing.connect/) `{from, to}` |
 | Order, group | [`drawing.arrange`](/kits/slide/commands/drawing.arrange/) `{ids, order}`, [`drawing.group`](/kits/slide/commands/drawing.group/) `{ids}` |
 | Delete objects | [`drawing.delete`](/kits/slide/commands/drawing.delete/) `{ids}` |
-| Table | `drawing.insert {kind: "table", frame, table: {cells: [["Region", "Sales"], ["East", "10"]], widths?, heights?, headerRow?, totalRow?, fills?}}` |
+| Table | `drawing.insert {kind: "table", frame, table: {cells: [["Region", "Sales"], ["East", "10"]], widths?, heights?, headerRow?, totalRow?, fills?, textSize?}}` |
 | Picture | `drawing.insert {kind: "picture", frame, picture: {path, description}}` (an image file in the workspace) |
 | Bullets, numbering, indents, spacing, list level | [`drawing.text`](/kits/slide/commands/drawing.text/) with a paragraph's `bullet`, `indentLeft`, `indentFirstLine`, `spaceBefore`, `spaceAfter`, `lineSpacing`, `level`, `bulletColor`, `bulletSize`, `rightToLeft`; a run's `strikethrough`, `highlight`, `caps`, `spacing`, `baseline`, `stroke`, `effects` |
 | Theme | [`theme.set`](/kits/slide/commands/theme.set/) `{name}` (names from [`theme.list`](/kits/slide/commands/theme.list/)) |
@@ -351,7 +351,7 @@ only when it is what the person asked for. Every code the kit reports is on the
 |---|---|---|
 | `slide.missing-media` | error | The picture or clip has no bytes: insert it again or delete the shape |
 | `slide.unreadable-picture` | error | The bytes are not a picture: insert a PNG, JPEG, GIF, WebP, BMP, TIFF or SVG |
-| `slide.text-overflow` | warning | `fix`: [`drawing.text`](/kits/slide/commands/drawing.text/) `{id, text: {autofit: {kind: "shrink"}}}`; or shorten the text, or enlarge the box |
+| `slide.text-overflow` | warning | `fix`: [`drawing.text`](/kits/slide/commands/drawing.text/) `{ids, text: {autofit: {kind: "shrink"}}}`; or shorten the text, or enlarge the box |
 | `slide.text-overlap` | warning | The message names both shapes: move one ([`drawing.transform`](/kits/slide/commands/drawing.transform/) `{ids, dx, dy}`), give a box room ([`drawing.transform`](/kits/slide/commands/drawing.transform/) `{ids, frame}`), or shorten its text |
 | `slide.effects-dropped` | warning | Reduce the shadow, glow, soft edge or reflection size |
 | `slide.font-substituted` | warning or info | Embed the font file from the workspace with [`font.embed`](/kits/slide/commands/font.embed/) `{path}`, or choose a family the kit has in [`drawing.text`](/kits/slide/commands/drawing.text/) (a run's `fontFamily`) (info: a stand-in with the same metrics) |
