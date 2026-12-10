@@ -203,7 +203,20 @@ pub(crate) fn read_with(
         return Err(KdmError::NotFound(root.to_string()));
     }
 
-    // Pass 1: structure and local ids.
+    // Pass 1: structure and local ids. A slide keeps the id it holds (its tool id names it): the
+    // slides claim theirs first, as a `.pptx` read does, so the masters' and layouts' fresh ids
+    // and their shapes' numbers, minted before the slides, never take one.
+    let mut claimed = HashMap::new();
+    for object in replica.list(&root, "slides")?.into_iter().filter(|object| replica.exists(object)) {
+        if let Some(id) = known.slides.get(&object).map(|s| s.0).or_else(|| stored_slide_id(replica, &object))
+            && id > 1
+            && !claimed.contains_key(&object)
+            && r.used.insert(id)
+        {
+            r.non_shapes.insert(id);
+            claimed.insert(object, id);
+        }
+    }
     let mut masters = Vec::new();
     for object in r.live(&root, "masters")? {
         let id = MasterId(r.mint(known.masters.get(&object).map(|m| m.0)));
@@ -221,7 +234,7 @@ pub(crate) fn read_with(
     }
     let mut slides = Vec::new();
     for object in r.live(&root, "slides")? {
-        let id = SlideId(r.mint(known.slides.get(&object).map(|s| s.0).or_else(|| stored_slide_id(replica, &object))));
+        let id = SlideId(claimed.get(&object).copied().unwrap_or_else(|| r.mint(None)));
         r.ids.slides.insert(object.clone(), id);
         r.locals.slides.insert(object.clone(), id);
         let shapes = r.shape_nodes(&object, "shapes", &object, 0)?;

@@ -517,9 +517,9 @@ tool id `layout:` + `id`.
 | `spacing` | after | number | points |
 | `strikethrough` | after | one of `none`, `single`, `double` |  |
 | `stroke` | after | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officestroke) |  |
-| `themeFont` | after | one of `major`, `minor` |  |
-| `themeFontComplexScript` | after | one of `major`, `minor` |  |
-| `themeFontEastAsian` | after | one of `major`, `minor` |  |
+| `themeFont` | after | one of `major`, `minor`, `majorEastAsian`, `minorEastAsian`, `majorComplexScript`, `minorComplexScript` |  |
+| `themeFontComplexScript` | after | one of `major`, `minor`, `majorLatin`, `minorLatin`, `majorEastAsian`, `minorEastAsian` |  |
+| `themeFontEastAsian` | after | one of `major`, `minor`, `majorLatin`, `minorLatin`, `majorComplexScript`, `minorComplexScript` |  |
 | `underline` | after | one of `none`, `single`, `words`, `double`, `thick`, `dotted`, `dottedThick`, `dashed`, `dashedThick`, `longDashed`, `longDashedThick`, `dotDash` and 6 more |  |
 | `underlineColor` | after | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |
 

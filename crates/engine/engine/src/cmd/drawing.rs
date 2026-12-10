@@ -1267,25 +1267,30 @@ fn text_of(t: &TextBody) -> dm::TextBody {
                 runs: p
                     .runs
                     .iter()
-                    .map(|r| dm::Run {
-                        text: r.text.clone(),
-                        font_family: r.props.font_family.clone(),
-                        font_size: r.props.font_size,
-                        bold: r.props.bold,
-                        italic: r.props.italic,
-                        underline: r.props.underline,
-                        color: match &r.props.fill {
-                            Some(Fill::Solid(color)) => kition_office_core::stored::described_colour(color).ok(),
-                            _ => None,
-                        },
-                        strikethrough: r.props.strikethrough,
-                        baseline: r.props.baseline,
-                        highlight: r.props.highlight.as_ref().and_then(|c| kition_office_core::stored::described_colour(c).ok()),
-                        caps: r.props.caps,
-                        spacing: r.props.spacing,
-                        stroke: r.props.stroke.clone(),
-                        effects: r.props.effects.clone(),
-                        link: r.props.link.clone(),
+                    .map(|r| {
+                        // A theme font is `themeFont` (its code is no family).
+                        let (font_family, theme_font) = kition_office_core::stored::split_theme_font(r.props.font_family.clone(), "lt");
+                        dm::Run {
+                            text: r.text.clone(),
+                            font_family,
+                            theme_font,
+                            font_size: r.props.font_size,
+                            bold: r.props.bold,
+                            italic: r.props.italic,
+                            underline: r.props.underline,
+                            color: match &r.props.fill {
+                                Some(Fill::Solid(color)) => kition_office_core::stored::described_colour(color).ok(),
+                                _ => None,
+                            },
+                            strikethrough: r.props.strikethrough,
+                            baseline: r.props.baseline,
+                            highlight: r.props.highlight.as_ref().and_then(|c| kition_office_core::stored::described_colour(c).ok()),
+                            caps: r.props.caps,
+                            spacing: r.props.spacing,
+                            stroke: r.props.stroke.clone(),
+                            effects: r.props.effects.clone(),
+                            link: r.props.link.clone(),
+                        }
                     })
                     .collect(),
             })
@@ -1409,12 +1414,17 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
                         base.runs.get(j).filter(|_| !matched.get(j).copied().unwrap_or(true)).map_or_else(|| first.clone(), |old| old.props.clone())
                     }
                 };
+                // A font family, or a theme font as stored (`themeFont`), held as its code; never both.
+                let latin = kition_office_core::stored::join_theme_font(r.font_family.clone(), r.theme_font, "lt", "fontFamily")
+                    .map_err(|e| invalid(kition_office_core::stored::ConvertError(e)))?;
                 if let Some(font) = &r.font_family {
-                    props.font_family = Some(font.clone());
                     // An East Asian family is the run's East Asian font too (see format.fontName).
                     if !kition_slide_fonts::east_asian_substitutes(font).is_empty() {
                         props.font_family_east_asian = Some(font.clone());
                     }
+                }
+                if latin.is_some() {
+                    props.font_family = latin;
                 }
                 if r.font_size.is_some() {
                     props.font_size = r.font_size;

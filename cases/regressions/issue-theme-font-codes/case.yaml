@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-theme-font-codes
+feature: slide.agent.premises
+intent: >-
+  A slide_run of several steps with `basis` plans its later steps on a copy of the deck opened from
+  its replica, so every deck read from a file must open there as it is: a run that sets a script in
+  a theme font by DrawingML's code, in its own element (`<a:ea typeface="+mn-ea"/>`) or another
+  script's (`<a:cs typeface="+mn-ea"/>`, `<a:latin typeface="+mj-ea"/>`, as real decks write
+  them), is stored as `themeFont…` (`minorEastAsian` for another script's) and opens again, and a
+  slide keeps its file id when the masters' and layouts' own ids fill every id below it. The steps
+  then run, the saved file keeps every code in the same element byte for byte, and drawing.text
+  takes back what drawing.describe reads.
+layer: gate
+source:
+  kind: synthetic
+  from: 'khp-bench experiment runs and results/static/0.3-dev/finding-multistep-basis.json, 2026-12-10'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: theme_font_codes
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-10"
+timeout_s: 60
