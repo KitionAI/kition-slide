@@ -1985,6 +1985,53 @@ mod tests {
         );
     }
 
+    /// A chart drawing.insert makes reads as the slide's text does and draws its data plainly: its
+    /// text in the theme's dark text colour, its data labels bold, its bars wide (gap 90%), its
+    /// lines 2.25 pt unless the description gives a width, its series in the theme's accents;
+    /// saved and reopened, it keeps them.
+    #[test]
+    fn a_new_chart_has_dark_text_bold_labels_wide_bars_and_full_lines() {
+        use kition_slide_model::chart::ChartTextExt;
+        use kition_slide_model::style::Color;
+        let mut s = session();
+        let column = s
+            .execute(
+                "drawing.insert",
+                &json!({ "kind": "chart", "chart": { "kind": "column", "categories": ["A", "B"], "series": [{ "name": "S", "values": [1, 2] }] } }),
+            )
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let line = s
+            .execute(
+                "drawing.insert",
+                &json!({ "kind": "chart", "chart": { "kind": "line", "categories": ["A", "B"], "series": [{ "name": "S", "values": [1, 2] }, { "name": "T", "values": [2, 1], "lineWidth": 1.5 }] } }),
+            )
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let check = |s: &Session, column: &str, line: &str| {
+            let st = s.doc().unwrap();
+            let ShapeKind::Chart(c) = &st.shape(sid(s, column)).unwrap().kind else { panic!("a chart") };
+            assert_eq!(c.text.color(), Some(&Color::theme(kition_slide_model::SchemeSlot::Text1)));
+            assert_eq!(c.labels.format.text.props.bold, Some(true));
+            assert_eq!(c.gap(), 0.9);
+            assert!(c.series.iter().all(|x| x.fill.is_none()), "the series take the palette's accents");
+            let ShapeKind::Chart(c) = &st.shape(sid(s, line)).unwrap().kind else { panic!("a chart") };
+            assert_eq!(c.series.iter().map(|x| x.stroke.width).collect::<Vec<_>>(), vec![Some(2.25), Some(1.5)]);
+        };
+        check(&s, &column, &line);
+        let bytes = file::save_bytes(&s.doc().unwrap().doc, "pptx").unwrap();
+        let mut back = Session::new();
+        file::add_opened(&mut back, "f.pptx", None, file::open_slide_file("f.pptx", &bytes).unwrap());
+        let d = back.execute("drawing.describe", &json!({})).unwrap();
+        let charts: Vec<String> =
+            d["objects"].as_array().unwrap().iter().filter(|o| o["kind"] == "chart").map(|o| o["id"].as_str().unwrap().to_string()).collect();
+        check(&back, &charts[0], &charts[1]);
+    }
+
     #[test]
     fn a_plain_insert_looks_like_shape_insert() {
         let mut s = session();

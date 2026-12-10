@@ -1376,8 +1376,27 @@ pub fn new_chart(spec: &ChartSpec, text_size: f64) -> Result<Chart, DrawingError
     spec.text_size.get_or_insert(text_size);
     let spec = &spec;
     apply_spec(&mut c, &before, spec)?;
+    // Its text, tick labels and title in the theme's dark text colour (not the readers' grey), its
+    // data labels bold, its bars wide (gap 90% of a bar) and its lines 2.25 pt, unless the
+    // description gives a line's width. Its series take the theme's accents in order (the
+    // palette), unless the description gives their colours.
+    c.text.set_color(Some(Color::theme(kition_slide_color::SchemeSlot::Text1)));
+    c.labels.format.text.props.bold = Some(true);
+    c.gap_width = Some(NEW_GAP_WIDTH);
+    let lines: Vec<bool> =
+        c.series.iter().map(|s| matches!(c.series_plot(s), PlotKind::Line | PlotKind::LineMarkers | PlotKind::StackedLine)).collect();
+    for ((series, line), given) in c.series.iter_mut().zip(lines).zip(spec.series.iter().map(|s| s.line_width).chain(std::iter::repeat(None))) {
+        if line && given.is_none() {
+            series.stroke.width = Some(NEW_LINE_WIDTH);
+        }
+    }
     Ok(c)
 }
+
+/// The gap between bar clusters of a chart drawing.insert makes, a fraction of a bar's width.
+pub const NEW_GAP_WIDTH: f64 = 0.9;
+/// The width (points) of a line series of a chart drawing.insert makes.
+pub const NEW_LINE_WIDTH: f64 = 2.25;
 
 /// "Nice" axis scale: (min, max, major step) covering [lo, hi].
 pub fn nice_scale(lo: f64, hi: f64) -> (f64, f64, f64) {
