@@ -816,9 +816,58 @@ impl SlideDocument {
     pub(crate) fn run_named(
         &mut self,
         command: &str,
+        params: Value,
+        agent: bool,
+        mut run: impl FnMut(&mut Session, &Value) -> kition_slide_engine::Result<Value>,
+    ) -> Result<Value, String> {
+        // Reading is harmless: `drawing.describe` answers shapes of several slides in one call,
+        // one call per slide inside it. The commands that change shapes act on one slide's.
+        if command == "drawing.describe"
+            && let Some(groups) = self.ids_by_slide(&params)
+        {
+            let mut parts = Vec::with_capacity(groups.len());
+            let mut order = Vec::with_capacity(groups.len());
+            for (places, ids) in groups {
+                let mut one = params.clone();
+                one["ids"] = Value::Array(ids);
+                parts.push(self.run_named_one(command, one, agent, &mut run)?);
+                order.push(places);
+            }
+            return Ok(kition_slide_engine::cmd::drawing::merge_described(parts, &order));
+        }
+        self.run_named_one(command, params, agent, &mut run)
+    }
+
+    /// The ids a call names (`ids`), grouped by the slide each names (a shape's tool id names its
+    /// slide; a number or another id is of the slide being edited), each group with the ids'
+    /// places in `ids`, in the order the slides are first named; `None` when they are on one slide
+    /// or the call names its slide (`onSlide`), so the call runs as it is.
+    fn ids_by_slide(&self, params: &Value) -> Option<Vec<(Vec<usize>, Vec<Value>)>> {
+        if params.get(ON_SLIDE).is_some() || self.session.active().is_none() {
+            return None;
+        }
+        let ids = params.get("ids")?.as_array().filter(|ids| ids.len() > 1)?;
+        let mut groups: Vec<(Option<usize>, Vec<usize>, Vec<Value>)> = Vec::new();
+        for (place, id) in ids.iter().enumerate() {
+            // An id the call cannot take is refused by the call itself, with its reason.
+            let slide = self.session.take_tool_ids(&mut serde_json::json!({ "ids": [id] })).ok()?;
+            match groups.iter_mut().find(|(on, _, _)| *on == slide) {
+                Some((_, places, named)) => {
+                    places.push(place);
+                    named.push(id.clone());
+                }
+                None => groups.push((slide, vec![place], vec![id.clone()])),
+            }
+        }
+        (groups.len() > 1).then(|| groups.into_iter().map(|(_, places, named)| (places, named)).collect())
+    }
+
+    fn run_named_one(
+        &mut self,
+        command: &str,
         mut params: Value,
         agent: bool,
-        run: impl FnOnce(&mut Session, &Value) -> kition_slide_engine::Result<Value>,
+        run: &mut dyn FnMut(&mut Session, &Value) -> kition_slide_engine::Result<Value>,
     ) -> Result<Value, String> {
         let number = match params.as_object_mut().and_then(|object| object.remove(ON_SLIDE)) {
             None => None,

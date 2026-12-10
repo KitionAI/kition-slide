@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-guide-footer
+feature: slide.agent.act
+intent: >-
+  The agent guide's start section states the footer and slide number call in its example, which
+  runs as written through the kit's tools and puts the footer and slide number on every slide,
+  slides added later too; the start section stays within 3,500 characters.
+layer: gate
+source:
+  kind: synthetic
+  from: 'khp-bench experiment runs, 2026-12-10'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide
+      test: guide_example
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-10"
+timeout_s: 60

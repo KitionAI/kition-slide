@@ -72,6 +72,47 @@ fn pen(sp: Option<&El>) -> kition_slide_model::Line {
     simple_line(sp).unwrap_or_default()
 }
 
+/// `line` without its colour when that colour is `colour` (`None` when nothing else is left).
+fn without_colour(line: &mut Option<kition_slide_model::Line>, colour: &Fill) {
+    if let Some(l) = line
+        && l.fill.as_ref() == Some(colour)
+    {
+        l.fill = None;
+        if l.is_empty() {
+            *line = None;
+        }
+    }
+}
+
+/// A series drawn as a line has its colour on its line (`a:ln/a:solidFill`) and its markers, as
+/// the writer puts the stored series colour (`fill`) there: a line colour without a shape fill is
+/// read back as the series' fill, and markers drawn in that same colour as the series' markers.
+fn fold_line_colour(ser: &mut Series, kind: PlotKind) {
+    if ser.fill.is_some() || !matches!(ser.stroke.fill, Some(Fill::Solid(_))) {
+        return;
+    }
+    let Some(colour) = ser.stroke.fill.take() else { return };
+    if kition_slide_model::chart::saved_marker(ser.marker.as_deref(), kind) != Some("none") {
+        if ser.marker_fill.as_ref() == Some(&colour) {
+            ser.marker_fill = None;
+        }
+        without_colour(&mut ser.marker_stroke, &colour);
+    }
+    ser.fill = Some(colour);
+}
+
+/// A point of a series drawn as a line has its colour on its marker: a solid marker fill
+/// without a fill of the point's own is read back as the point's colour (`fill`), and its
+/// outline in the same colour as the marker's.
+fn fold_point_colour(p: &mut DataPoint) {
+    if p.fill.is_some() || !matches!(p.marker_fill, Some(Fill::Solid(_))) {
+        return;
+    }
+    let Some(colour) = p.marker_fill.take() else { return };
+    without_colour(&mut p.marker_stroke, &colour);
+    p.fill = Some(colour);
+}
+
 /// Error bars, and whether they run along X (`c:errDir` `x`). Their kind is stored as its word
 /// (`stdErr` is `standardError`); a code that is none is a fixed value, the file format's default.
 /// A percentage is stored as a ratio of each value (the file's 5 is 0.05).
@@ -794,10 +835,16 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
                 p.stroke = pen(dp.child("spPr"));
                 p.effects = shadow_effects(dp.child("spPr"));
                 p.explosion = dp.child("explosion").and_then(|v| v.f64("val")).map(|e| (e / 100.0).clamp(0.0, 4.0));
+                if kind.draws_line() {
+                    fold_point_colour(&mut p);
+                }
                 // A point's first `c:dPt` counts.
                 if ser.point(p.index).is_none() && p != (DataPoint { index: p.index, ..Default::default() }) {
                     ser.points.push(p);
                 }
+            }
+            if kind.draws_line() {
+                fold_line_colour(&mut ser, kind);
             }
             if let Some(cat) = s.child("cat").or_else(|| s.child("xVal")) {
                 let cats = strings(cat);

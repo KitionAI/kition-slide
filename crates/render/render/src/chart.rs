@@ -221,11 +221,17 @@ fn series_index(s: &Series, i: usize) -> usize {
     s.index.map(|v| v as usize).unwrap_or(i)
 }
 
-/// The series' main colour: its line for line-like series, else its fill, else automatic.
+/// The series' main colour: for line-like series their line's, else their fill (the stored series
+/// colour, which a series drawn as a line has on its line and markers); for the others their fill;
+/// else automatic.
 fn series_rgba(e: &Env, i: usize, s: &Series, line_kind: bool) -> Rgba {
     let auto = || auto_color(&e.pal, e.c, series_index(s, i));
     if line_kind {
-        return e.pal.line_rgba(&s.stroke).unwrap_or_else(auto);
+        return match (&s.stroke.fill, &s.fill) {
+            (None, Some(f @ Fill::Solid(_))) => e.pal.fill_rgba(f),
+            _ => e.pal.line_rgba(&s.stroke),
+        }
+        .unwrap_or_else(auto);
     }
     match s.fill.as_ref() {
         Some(Fill::None) => e.pal.line_rgba(&s.stroke).unwrap_or_else(auto),
@@ -808,14 +814,23 @@ fn has_marker(p: &DataPoint) -> bool {
 }
 
 /// Apply a point override without cloning the series' potentially large data arrays.
+///
+/// A point's own solid colour (`fill`) is its marker's on a series drawn as a line (the only
+/// series whose markers are drawn): it fills the marker and outlines it, unless the point gives
+/// its marker a fill or an outline colour of its own.
 fn point_marker(series: &Series, index: usize) -> std::borrow::Cow<'_, Series> {
-    let Some(marker) = series.point(index).filter(|p| has_marker(p)) else {
+    let colour = |p: &DataPoint| match &p.fill {
+        Some(f @ Fill::Solid(_)) => Some(f.clone()),
+        _ => None,
+    };
+    let Some(marker) = series.point(index).filter(|p| has_marker(p) || colour(p).is_some()) else {
         return std::borrow::Cow::Borrowed(series);
     };
+    let colour = colour(marker);
     let mut effective = Series { marker: marker.marker.clone().or_else(|| series.marker.clone()), ..Default::default() };
     effective.index = series.index;
     effective.marker_size = marker.marker_size.or(series.marker_size);
-    effective.marker_fill = marker.marker_fill.clone().or_else(|| series.marker_fill.clone());
+    effective.marker_fill = marker.marker_fill.clone().or_else(|| colour.clone()).or_else(|| series.marker_fill.clone());
     effective.marker_effects = marker.marker_effects.clone().or_else(|| series.marker_effects.clone());
     effective.marker_stroke = marker
         .marker_stroke
@@ -827,6 +842,11 @@ fn point_marker(series: &Series, index: usize) -> std::borrow::Cow<'_, Series> {
             line
         })
         .or_else(|| series.marker_stroke.clone());
+    if let Some(colour) = colour
+        && marker.marker_stroke.as_ref().is_none_or(|l| l.fill.is_none())
+    {
+        effective.marker_stroke.get_or_insert_with(Line::default).fill = Some(colour);
+    }
     std::borrow::Cow::Owned(effective)
 }
 
@@ -4331,6 +4351,40 @@ mod tests {
             .collect();
         let width = key_pixels.iter().map(|p| p.0).max().expect("legend picture pixels") - key_pixels.iter().map(|p| p.0).min().unwrap() + 1;
         assert!((4..=5).contains(&width), "legend uses nominal size rather than the 20pt picture width: {width}");
+    }
+
+    /// A line series' colour is its stored fill (the colour `drawing.insert` gives it, which the
+    /// writer puts on its line): its line and markers are drawn in it, not in the default series
+    /// colour; a point's own colour is its marker's.
+    #[test]
+    fn a_line_series_is_drawn_in_its_fill_colour_and_a_point_in_its_own() {
+        let teal = Rgba::rgb(0x00, 0x7B, 0x72);
+        let red = Rgba::rgb(0xC0, 0x00, 0x00);
+        let mut c = placed_column();
+        c.set_plot(PlotKind::LineMarkers);
+        c.series.truncate(1);
+        c.categories = vec!["A".into(), "B".into(), "C".into()];
+        c.series[0].values = NumberData::Values(vec![Some(1.0), Some(3.0), Some(2.0)]);
+        c.series[0].fill = Some(Fill::solid(Color::from(teal)));
+        c.series[0].stroke = Line { width: Some(4.0), ..Default::default() };
+        c.series[0].marker = Some("square".into());
+        c.series[0].marker_size = Some(12.0);
+        let count = |image: &crate::Image, color: Rgba| {
+            (0..image.height)
+                .flat_map(|y| (0..image.width).map(move |x| (x, y)))
+                .filter(|(x, y)| image.pixel(*x, *y) == [color.r, color.g, color.b, 255])
+                .count()
+        };
+        let mut plain = c.clone();
+        plain.series[0].fill = None;
+        assert_eq!(count(&render(plain), teal), 0, "without its colour the series is drawn in the default one");
+        let image = render(c.clone());
+        assert!(count(&image, teal) > 1000, "the line and markers are teal: {} pixels", count(&image, teal));
+        // Point 1's own colour fills and outlines its marker; the line stays teal.
+        c.series[0].point_mut(1).fill = Some(Fill::solid(Color::from(red)));
+        let image = render(c);
+        assert!(count(&image, red) >= 100, "the second point's marker is red: {} pixels", count(&image, red));
+        assert!(count(&image, teal) > 1000);
     }
 
     #[test]

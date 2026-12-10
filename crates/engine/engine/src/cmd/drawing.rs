@@ -15,13 +15,13 @@ use crate::{Result, Session};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!(query "drawing.describe", "Describe Drawing Objects", [], None, "{ids?} (default: the selection, else every shape on the slide) → {objects}: shapes, text boxes, charts, groups and connectors by their members; a table as {id, kind: table, frame, table: {cells, widths, heights, style, headerRow, totalRow, bandedRows, bandedColumns, firstColumn, lastColumn, fills?}}", has_slide, describe),
+        cmd!(query "drawing.describe", "Describe Drawing Objects", [], None, "{ids? (shapes of any number of slides in one call)} (default: the selection, else every shape on the slide) → {objects}: shapes, text boxes, charts, groups and connectors by their members; a table as {id, kind: table, frame, table: {cells, widths, heights, style, headerRow, totalRow, bandedRows, bandedColumns, firstColumn, lastColumn, fills?}}", has_slide, describe),
         cmd!(
             "drawing.insert",
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart|table|picture, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: {paragraphs, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (the text object drawing.describe reads; a string is refused), warp?, effects?: {shadow?, glow?, softEdge?, reflection?} (as drawing.describe reads them), chart?: {kind?: column|bar|line|lineMarkers|area|pie|doughnut|scatter|radar, grouping?: clustered|stacked|percentStacked, title? (left out: none), categories?, series?: [{name, values, color?, points?: [{index, fill: {color}}], lineWidth?, marker?, smooth?, trendline?: {kind, …}, errorBars?: {kind, value?}, secondary?, kind?, grouping?}], legend?: top|bottom|left|right|topRight (left out: none), labels?: {value?, position?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, numberFormat?}, text?: office.Chart.TextMarks {fontSize?: pt, color?, fontFamily?, bold?} (all of its text; left out: 14 pt on a 540 pt slide, in the theme's dark text colour, data labels bold), axes?: [{id (1 the category axis, 2 the value axis), min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: office.Stroke ({} the chart's own line) | null (none)}]} (the members drawing.chart takes and drawing.describe reads; any other member is refused), table?: {cells: [[text]], widths?, heights?, style?, headerRow?, totalRow?, bandedRows?, bandedColumns?, firstColumn?, lastColumn?, fills?: [{cell: {row, column} (each counted from 0), fill}], textSize?: pt (the cells' text; left out: up to 18 pt, as large as fits the frame, not under 14 pt)} (kind table, as drawing.describe reads it), picture?: {path (an image file in the workspace) | media (as drawing.describe reads it), description? (its alternative text)} (kind picture)}",
+            "{kind?: shape|textBox|chart|table|picture, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?: {color?, gradient?: {stops, angle?: deg, path?: circle|rectangle|shape}, pattern?: {preset, fg, bg}, background?: true, none?: true}, stroke?: {color?, width?: pt, dash?: solid|dot|dash|longDash|dashDot|longDashDot|longDashDotDot|shortDash|shortDot|shortDashDot|shortDashDotDot, cap?: flat|round|square, join?: round|bevel|miter, head?, tail?, none?: true}, text?: {paragraphs, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (the text object drawing.describe reads; a string is refused), warp?, effects?: {shadow?, glow?, softEdge?, reflection?} (as drawing.describe reads them), chart?: {kind?: column|bar|line|lineMarkers|area|pie|doughnut|scatter|radar, grouping?: clustered|stacked|percentStacked, title? (left out: none), categories?, series?: [{name, values, color?, points?: [{index, fill: {color}}], lineWidth?, marker?, smooth?, trendline?: {kind, …}, errorBars?: {kind, value?}, secondary?, kind?, grouping?}], legend?: top|bottom|left|right|topRight (left out: none), labels?: {value?, position?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, numberFormat?}, text?: office.Chart.TextMarks {fontSize?: pt, color?, fontFamily?, bold?} (all of its text; left out: 14 pt on a 540 pt slide, in the theme's dark text colour, data labels bold), axes?: [{id (1 the category axis, 2 the value axis), min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: office.Stroke ({} the chart's own line) | null (none)}]} (the members drawing.chart takes and drawing.describe reads; any other member is refused), table?: {cells: [[text]], widths?, heights?, style?, headerRow?, totalRow?, bandedRows?, bandedColumns?, firstColumn?, lastColumn?, fills?: [{cell: {row, column} (each counted from 0), fill}], textSize?: pt (the cells' text; left out: up to 18 pt, as large as fits the frame, not under 14 pt)} (kind table, as drawing.describe reads it), picture?: {path (an image file in the workspace) | media (as drawing.describe reads it), description? (its alternative text)} (kind picture)}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(insert(s, p), p);
@@ -29,13 +29,17 @@ pub fn specs() -> Vec<CommandSpec> {
                 with_design(s, answer, None)
             }
         ),
-        cmd!("drawing.delete", "Delete Drawing Objects", [], None, "{ids}", has_slide, |s, p| apply(s, "drawing.delete", p)),
+        cmd!("drawing.delete", "Delete Drawing Objects", [], None, "{ids (shapes of one slide per call)}", has_slide, |s, p| apply(
+            s,
+            "drawing.delete",
+            p
+        )),
         cmd!(
             "drawing.transform",
             "Transform Drawing Objects",
             [],
             None,
-            "{ids, frame?, dx?, dy?, rotateBy?, flipH?, flipV?} (frame sets the frame of one object, with exactly one id; dx, dy, rotateBy, flipH and flipV change each object's)",
+            "{ids (shapes of one slide per call), frame?, dx?, dy?, rotateBy?, flipH?, flipV?} (frame sets the frame of one object, with exactly one id; dx, dy, rotateBy, flipH and flipV change each object's)",
             has_slide,
             |s, p| {
                 let answer = apply(s, "drawing.transform", p);
@@ -47,7 +51,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Format Drawing Objects",
             [],
             None,
-            "{ids, fill?, stroke?, geometry?, effects?: {shadow?, glow?, softEdge?, reflection?}, picture?: {description} (a picture's alternative text), placement?: {kind: slide}}",
+            "{ids (shapes of one slide per call), fill?: {color?, gradient?: {stops, angle?: deg, path?: circle|rectangle|shape}, pattern?: {preset, fg, bg}, background?: true, none?: true}, stroke?: {color?, width?: pt, dash?: solid|dot|dash|longDash|dashDot|longDashDot|longDashDotDot|shortDash|shortDot|shortDashDot|shortDashDotDot, cap?: flat|round|square, join?: round|bevel|miter, head?, tail?, none?: true}, geometry?, effects?: {shadow?, glow?, softEdge?, reflection?}, picture?: {description} (a picture's alternative text), placement?: {kind: slide}}",
             has_slide,
             |s, p| apply(s, "drawing.format", p)
         ),
@@ -56,11 +60,19 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set Drawing Object Text",
             [],
             None,
-            "{ids, text?: {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs; a string is refused), warp?: preset | null, cell?: {row, column} (a cell of the one table `ids` names, each counted from 0 as in table.cells[row][column] of drawing.describe)}",
+            "{ids (shapes of one slide per call), text?: {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs; a string is refused), warp?: preset | null, cell?: {row, column} (a cell of the one table `ids` names, each counted from 0 as in table.cells[row][column] of drawing.describe)}",
             has_slide,
             set_text
         ),
-        cmd!("drawing.arrange", "Arrange Drawing Objects", [], None, "{ids, order: front|back|forward|backward}", has_slide, arrange),
+        cmd!(
+            "drawing.arrange",
+            "Arrange Drawing Objects",
+            [],
+            None,
+            "{ids (shapes of one slide per call), order: front|back|forward|backward}",
+            has_slide,
+            arrange
+        ),
         cmd!(
             "drawing.reconnect",
             "Reconnect Connector",
@@ -75,18 +87,26 @@ pub fn specs() -> Vec<CommandSpec> {
             "Connect Drawing Objects",
             [],
             None,
-            "{from, to, fromSite?, toSite?, geometry?: {preset: straightConnector1|bentConnector3|curvedConnector3}, stroke?, effects?: {shadow?, glow?}} (stroke and effects as drawing.format takes them)",
+            "{from, to, fromSite?, toSite?, geometry?: {preset: straightConnector1|bentConnector3|curvedConnector3}, stroke?: {color?, width?: pt, dash?: solid|dot|dash|longDash|dashDot|longDashDot|longDashDotDot|shortDash|shortDot|shortDashDot|shortDashDotDot, cap?: flat|round|square, join?: round|bevel|miter, head?, tail?, none?: true}, effects?: {shadow?, glow?}} (effects as drawing.format takes them)",
             has_slide,
             connect
         ),
-        cmd!("drawing.group", "Group Drawing Objects", [], None, "{ids} (two or more objects on the slide, not in a group)", has_slide, group),
-        cmd!("drawing.ungroup", "Ungroup Drawing Objects", [], None, "{ids} (groups)", has_slide, ungroup),
+        cmd!(
+            "drawing.group",
+            "Group Drawing Objects",
+            [],
+            None,
+            "{ids (shapes of one slide per call)} (two or more objects on the slide, not in a group)",
+            has_slide,
+            group
+        ),
+        cmd!("drawing.ungroup", "Ungroup Drawing Objects", [], None, "{ids (shapes of one slide per call)} (groups)", has_slide, ungroup),
         cmd!(
             "drawing.chart",
             "Change Chart",
             [],
             None,
-            "{ids, kind?, grouping?: clustered|stacked|percentStacked, title?: text|null, legend?: top|bottom|left|right|topRight|null, labels?: {value?, position?, numberFormat?}, text?: office.Chart.TextMarks {fontSize?: pt, color?, fontFamily?, bold?} | null (all of its text: tick labels, legend, data labels, the title larger; the members given change, the others stay; a member's null, or text null: the kit's own, 14 pt in the theme's dark text colour), axes?: [{id (as drawing.describe gives it: 1 the category axis, 2 the value axis), min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: office.Stroke ({} the chart's own line) | null (none)}], categories?, series?: [{name, values, color?, points?, lineWidth?, marker?, smooth?, trendline?, errorBars?, secondary?, kind?, grouping?}] (only the parts given change, as drawing.describe reads them)}",
+            "{ids (shapes of one slide per call), kind?, grouping?: clustered|stacked|percentStacked, title?: text|null, legend?: top|bottom|left|right|topRight|null, labels?: {value?, position?, numberFormat?}, text?: office.Chart.TextMarks {fontSize?: pt, color?, fontFamily?, bold?} | null (all of its text: tick labels, legend, data labels, the title larger; the members given change, the others stay; a member's null, or text null: the kit's own, 14 pt in the theme's dark text colour), axes?: [{id (as drawing.describe gives it: 1 the category axis, 2 the value axis), min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: office.Stroke ({} the chart's own line) | null (none)}], categories?, series?: [{name, values, color?, points?, lineWidth?, marker?, smooth?, trendline?, errorBars?, secondary?, kind?, grouping?}] (only the parts given change, as drawing.describe reads them)}",
             has_slide,
             |s, p| apply(s, "drawing.chart", p)
         ),
@@ -254,6 +274,37 @@ fn describe(s: &mut Session, p: &Value) -> Result<Value> {
         out["selection"] = dm::describe_many(&objects);
     }
     Ok(out)
+}
+
+/// The answer of a `drawing.describe` whose shapes are on several slides, from the answers of
+/// one call per slide (`parts`, each `{objects, selection?}`): their objects in the order `order`
+/// gives (for each answer's objects in turn, the place among all the ids named), and the
+/// `selection` of the drawing objects among them when there are more than one, as one call
+/// answers it. Reading is harmless, so describing shapes of several slides is one call.
+pub fn merge_described(parts: Vec<Value>, order: &[Vec<usize>]) -> Value {
+    let mut placed: Vec<(usize, Value)> = Vec::new();
+    for (k, part) in parts.into_iter().enumerate() {
+        let objects = match part {
+            Value::Object(mut map) => map.remove("objects").and_then(|v| if let Value::Array(a) = v { Some(a) } else { None }).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        for (j, object) in objects.into_iter().enumerate() {
+            let at = order.get(k).and_then(|places| places.get(j)).copied().unwrap_or(usize::MAX);
+            placed.push((at, object));
+        }
+    }
+    placed.sort_by_key(|(at, _)| *at);
+    let described: Vec<Value> = placed.into_iter().map(|(_, object)| object).collect();
+    let drawings: Vec<DrawingObject> = described
+        .iter()
+        .filter(|o| !matches!(o.get("kind").and_then(Value::as_str), Some("table" | "picture")))
+        .filter_map(|o| serde_json::from_value(o.clone()).ok())
+        .collect();
+    let mut out = json!({ "objects": described });
+    if drawings.len() > 1 {
+        out["selection"] = dm::describe_many(&drawings);
+    }
+    out
 }
 
 /// A table, described as the shared table object (`office.Table`, what `drawing.insert {kind:
@@ -437,6 +488,12 @@ const AXIS_MEMBERS: &[&str] = &["id", "kind", "position", "hidden", "min", "max"
 const SERIES_LOOK: &[&str] = &["color", "lineWidth", "marker", "smooth", "trendline", "errorBars", "secondary", "kind", "grouping", "points"];
 const TEXT_MEMBERS: &[&str] = &["paragraphs", "verticalAlign", "insets", "wrap", "autofit", "warp", "textDirection", "columns", "columnSpacing"];
 const PARAGRAPH_MEMBERS: &[&str] = &kition_office_core::model::PARAGRAPH_MEMBERS;
+/// A fill and a stroke as the drawing commands take them (and drawing.describe reads them): the
+/// members their parameters list, member for member (`fill?: {color?, gradient?, …}`), never the
+/// stored `office.Fill` and `office.Stroke`, which hold more than a command writes.
+pub const FILL_MEMBERS: &[&str] = &["color", "gradient", "pattern", "background", "none"];
+pub const GRADIENT_MEMBERS: &[&str] = &["stops", "angle", "path"];
+pub const STROKE_MEMBERS: &[&str] = &["color", "width", "dash", "cap", "join", "head", "tail", "none"];
 
 /// `value` (given as `at`), when it is an object, holds only `allowed` members.
 fn members_of(cmd: &str, at: &str, value: Option<&Value>, allowed: &[&str]) -> Result<()> {
@@ -518,9 +575,9 @@ fn known_members(cmd: &str, p: &Value) -> Result<()> {
         }
     }
     members_of(cmd, "geometry", p.get("geometry"), &["preset", "adjust", "paths"])?;
-    members_of(cmd, "fill", p.get("fill"), &["color", "gradient", "pattern", "background", "none"])?;
-    members_of(cmd, "fill.gradient", p.get("fill").and_then(|fill| fill.get("gradient")), &["stops", "angle", "path"])?;
-    members_of(cmd, "stroke", p.get("stroke"), &["color", "width", "dash", "cap", "join", "head", "tail", "none"])?;
+    members_of(cmd, "fill", p.get("fill"), FILL_MEMBERS)?;
+    members_of(cmd, "fill.gradient", p.get("fill").and_then(|fill| fill.get("gradient")), GRADIENT_MEMBERS)?;
+    members_of(cmd, "stroke", p.get("stroke"), STROKE_MEMBERS)?;
     members_of(cmd, "effects", p.get("effects"), &["shadow", "glow", "softEdge", "reflection"])?;
     let effects = p.get("effects");
     members_of(cmd, "effects.shadow", effects.and_then(|e| e.get("shadow")), &["color", "blur", "distance", "angle"])?;

@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-series-needs-values
+feature: slide.charts.edit
+intent: >-
+  A series given to drawing.chart without `values` (its colour alone) is refused saying the member
+  is missing and the one form, its name and values again with its look; given so, the colour is
+  set.
+layer: gate
+source:
+  kind: synthetic
+  from: 'khp-bench experiment runs, 2026-12-10'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: deck_authoring
+      filter: a_series_without_values_is_refused_saying_what_is_missing
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-10"
+timeout_s: 60

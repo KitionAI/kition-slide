@@ -177,42 +177,68 @@ fn marker(
     w.close("c:marker");
 }
 
+/// The solid colour of something drawn as a line that is written on its line and its markers
+/// (`a:ln/a:solidFill`), not as a shape fill: `fill` when it is solid and the line has no colour
+/// of its own (`own`, which is written as it is).
+fn line_colour<'a>(fill: Option<&'a Fill>, own: Option<&Fill>) -> Option<&'a Fill> {
+    fill.filter(|f| matches!(f, Fill::Solid(_)) && own.is_none())
+}
+
+/// A marker's outline in colour `colour`, its other settings kept: the outline as given when it
+/// has a colour of its own or there is no colour to give.
+fn coloured_outline(line: Option<&kition_slide_model::Line>, colour: Option<&Fill>) -> Option<kition_slide_model::Line> {
+    match (line, colour) {
+        (Some(l), Some(c)) if l.fill.is_none() => Some(kition_slide_model::Line { fill: Some(c.clone()), ..l.clone() }),
+        (None, Some(c)) => Some(kition_slide_model::Line { fill: Some(c.clone()), ..Default::default() }),
+        (l, _) => l.cloned(),
+    }
+}
+
 fn series(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, s: &Series, i: usize, kind: PlotKind) {
     let g = group_of(kind);
+    // A series drawn as a line has its colour (the stored series fill) on its line and markers.
+    let line = kind.draws_line();
+    let colour = if line { line_colour(s.fill.as_ref(), s.stroke.fill.as_ref()) } else { None };
     w.open0("c:ser");
     w.val("c:idx", i);
     w.val("c:order", i);
     w.open0("c:tx");
     str_cache(w, &format!("Sheet1!${}$1", col(i + 1)), &[s.title().to_string()]);
     w.close("c:tx");
-    sp_pr(w, s.fill.as_ref(), (!s.stroke.is_empty()).then_some(&s.stroke));
+    match colour {
+        Some(colour) => sp_pr(w, None, Some(&kition_slide_model::Line { fill: Some(colour.clone()), ..s.stroke.clone() })),
+        None => sp_pr(w, s.fill.as_ref(), (!s.stroke.is_empty()).then_some(&s.stroke)),
+    }
     if g == Group::Bar {
         w.val("c:invertIfNegative", 0);
     }
     if matches!(g, Group::Line | Group::Scatter | Group::Radar) {
-        let sym = match (&s.marker, kind) {
-            (Some(m), _) if !m.is_empty() => Some(m.as_str()),
-            (_, PlotKind::LineMarkers) => None,
-            (_, PlotKind::Scatter) => None,
-            _ => Some("none"),
+        let sym = kition_slide_model::chart::saved_marker(s.marker.as_deref(), kind);
+        // A marker that is drawn takes the series' colour, filled and outlined; `none` is left
+        // as it is.
+        let marker_colour = colour.filter(|_| sym != Some("none"));
+        let fill = s.marker_fill.as_ref().or(marker_colour);
+        let outline = coloured_outline(s.marker_stroke.as_ref(), marker_colour);
+        marker(w, x, o, sym, s.marker_size, fill, outline.as_ref(), s.marker_effects.as_ref());
+        // A point's colour on a series drawn as a line is its marker's.
+        let point_colour = |p: &kition_slide_model::chart::DataPoint| -> Option<Fill> {
+            if line { line_colour(p.fill.as_ref(), p.marker_fill.as_ref()).cloned() } else { None }
         };
-        marker(w, x, o, sym, s.marker_size, s.marker_fill.as_ref(), s.marker_stroke.as_ref(), s.marker_effects.as_ref());
         let with_marker = s.points.iter().filter(|p| {
-            p.marker.is_some() || p.marker_size.is_some() || p.marker_fill.is_some() || p.marker_stroke.is_some() || p.marker_effects.is_some()
+            p.marker.is_some()
+                || p.marker_size.is_some()
+                || p.marker_fill.is_some()
+                || p.marker_stroke.is_some()
+                || p.marker_effects.is_some()
+                || point_colour(p).is_some()
         });
         for point in with_marker.take(1000) {
+            let colour = point_colour(point);
+            let fill = point.marker_fill.as_ref().or(colour.as_ref());
+            let outline = coloured_outline(point.marker_stroke.as_ref(), colour.as_ref());
             w.open0("c:dPt");
             w.val("c:idx", point.index);
-            marker(
-                w,
-                x,
-                o,
-                point.marker.as_deref(),
-                point.marker_size,
-                point.marker_fill.as_ref(),
-                point.marker_stroke.as_ref(),
-                point.marker_effects.as_ref(),
-            );
+            marker(w, x, o, point.marker.as_deref(), point.marker_size, fill, outline.as_ref(), point.marker_effects.as_ref());
             w.close("c:dPt");
         }
     }

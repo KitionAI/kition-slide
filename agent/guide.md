@@ -34,18 +34,16 @@ For a request to convert `Review.pptx` to PDF in DeepSeek Harness, call the unif
 
 Slide edits presentations (`.pptx`; `.kslide` only when asked by name). Name a slide or an object
 by the `id` an answer gave (`"slide:…"`, `"shape:…"`), and write each value as `drawing.describe`
-reads it back. A command's members and every type it takes come from
+reads it back. A command's members and their types come from
 `slide_commands {"path": …, "query": "<command id>"}`; a type name is one an answer lists, and
 `slide_query {"path": …, "describe": "<type>"}` gives its form.
 
 ### Build a presentation
 
 1. `slide_create {"path": "Review.pptx"}`, then `slide_inspect {"path": …}`: each slide's `id`.
-   Make slide 1 blank (`slide.layout {"layout": "blank"}`); `slide.new {"layout": "blank"}` adds
-   one and answers its id.
+   `slide.new {"layout": "blank"}` adds one and answers its id.
 2. One `slide_run` per slide with `"target": {"id": "slide:…"}` and the last `revision` as `basis`.
-   A footer and slide number on every slide, later ones too: `slide.headerFooter {"footerText":
-   "…", "slideNumber": true}`.
+   Its `slide.headerFooter` step puts the footer and slide number on every slide, later ones too.
 3. Look: `slide_inspect {"path": …, "target": {"id": "slide:…"}, "preview": true}`; then `slide_check`.
 
 `"as": "chart"` names a step's answer; a later step writes `"$chart"` for its id.
@@ -53,6 +51,7 @@ reads it back. A command's members and every type it takes come from
 ```json
 slide_run {"path": "Review.pptx", "target": {"id": "slide:257"}, "steps": [
   {"command": "slide.layout", "params": {"layout": "blank"}},
+  {"command": "slide.headerFooter", "params": {"footerText": "Q3 review", "slideNumber": true}},
   {"command": "drawing.insert", "params": {"kind": "textBox", "frame": {"x": 48, "y": 36, "width": 864, "height": 70},
     "text": {"paragraphs": [{"runs": [{"text": "Revenue grew 31% in Q3", "fontSize": 36, "bold": true}]}]}}},
   {"command": "drawing.insert", "params": {"kind": "table", "frame": {"x": 48, "y": 150, "width": 288, "height": 160},

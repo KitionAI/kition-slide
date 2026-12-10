@@ -210,3 +210,22 @@ fn a_group_member_and_a_table_move_with_drawing_transform() {
     s.execute("drawing.transform", &json!({ "ids": [table], "frame": { "x": 80, "y": 320, "width": 200, "height": 60 } })).unwrap();
     assert_eq!(describe(&mut s, &table)["frame"]["x"], json!(80.0));
 }
+
+/// A series given to drawing.chart without `values` (its colour alone) is refused saying what is
+/// missing and the one form: the series' name and values again, with its look.
+#[test]
+fn a_series_without_values_is_refused_saying_what_is_missing() {
+    let mut s = Session::with_new();
+    let made = s
+        .execute(
+            "drawing.insert",
+            &json!({ "kind": "chart", "chart": { "kind": "line", "categories": ["A", "B"], "series": [{ "name": "S", "values": [1, 2] }] } }),
+        )
+        .unwrap()["id"]
+        .clone();
+    let error =
+        s.execute("drawing.chart", &json!({ "ids": [made], "series": [{ "name": "S", "color": { "rgb": "#007B72" } }] })).unwrap_err().to_string();
+    assert!(error.contains("has no `values`") && error.contains("give its name and values again"), "{error}");
+    s.execute("drawing.chart", &json!({ "ids": [made], "series": [{ "name": "S", "values": [1, 2], "color": { "rgb": "#007B72" } }] })).unwrap();
+    assert_eq!(describe(&mut s, &made)["chart"]["series"][0]["color"], json!({ "rgb": "#007B72" }));
+}

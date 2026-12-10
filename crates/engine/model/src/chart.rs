@@ -236,6 +236,11 @@ impl PlotKind {
     pub fn percent(self) -> bool {
         matches!(self, PlotKind::PercentColumn | PlotKind::PercentBar)
     }
+    /// Whether this plot's series are drawn as lines (a line, scatter, radar that is not filled,
+    /// or stock series): their colour is their line's and their markers', not a shape fill.
+    pub fn draws_line(self) -> bool {
+        matches!(self, PlotKind::Line | PlotKind::LineMarkers | PlotKind::StackedLine | PlotKind::Scatter | PlotKind::Radar | PlotKind::Stock)
+    }
 
     /// The stored type of this plot: `KitDrawing` DR15's word, or for the types the description
     /// does not edit their DrawingML element (`c:` for the classic ones, the `cx:` layout for the
@@ -904,6 +909,47 @@ fn axis_spec(c: &Chart, id: Option<u32>, value: bool) -> AxisSpec {
     }
 }
 
+/// The paint that is series `s`'s colour, drawn as plot `kind`: its fill (the stored series
+/// colour), except that a series drawn as a line with a solid line colour of its own (one read
+/// from a file that gives both) is drawn, and so described, in that line colour.
+pub fn series_paint(s: &Series, kind: PlotKind) -> Option<&Fill> {
+    match &s.stroke.fill {
+        Some(f @ Fill::Solid(_)) if kind.draws_line() => Some(f),
+        _ => s.fill.as_ref(),
+    }
+}
+
+/// Gives series `s`, drawn as a line, colour `fill` as its fill (the stored series colour, which
+/// the writer puts on its line and markers): a solid colour its line or markers had of their own
+/// gives way to it, as a marker's other settings (size, width, effects, a picture) do not.
+fn set_line_colour(s: &mut Series, fill: Option<Fill>) {
+    s.fill = fill;
+    if matches!(s.stroke.fill, Some(Fill::Solid(_))) {
+        s.stroke.fill = None;
+    }
+    if matches!(s.marker_fill, Some(Fill::Solid(_))) {
+        s.marker_fill = None;
+    }
+    if let Some(line) = &mut s.marker_stroke
+        && matches!(line.fill, Some(Fill::Solid(_)))
+    {
+        line.fill = None;
+        if line.is_empty() {
+            s.marker_stroke = None;
+        }
+    }
+}
+
+/// The marker symbol a series of plot `kind` with marker `marker` is saved with: its own, none
+/// (automatic, `None`) on a line chart with markers and a scatter chart, else `none`.
+pub fn saved_marker(marker: Option<&str>, kind: PlotKind) -> Option<&str> {
+    match (marker, kind) {
+        (Some(m), _) if !m.is_empty() => Some(m),
+        (_, PlotKind::LineMarkers | PlotKind::Scatter) => None,
+        _ => Some("none"),
+    }
+}
+
 /// A Slide chart, described: the shared conversion, with the type Slide draws (a filled radar
 /// is described by its element, a combination by its first series' type and each series' own),
 /// a scatter chart's X values as its categories, every series as long as the categories, and the
@@ -933,7 +979,7 @@ pub fn spec_of(c: &Chart) -> ChartSpec {
             SeriesSpec {
                 name: s.title().to_string(),
                 values,
-                color: match &s.fill {
+                color: match series_paint(s, c.series_plot(s)) {
                     Some(Fill::Solid(color)) => kition_office_core::stored::described_colour(color).ok(),
                     _ => None,
                 },
@@ -1237,7 +1283,14 @@ pub fn apply_spec(c: &mut Chart, before: &ChartSpec, spec: &ChartSpec) -> Result
     for (i, (s, out)) in spec.series.iter().zip(c.series.iter_mut()).enumerate() {
         let was = before.series.get(i);
         if s.color.as_ref() != was.and_then(|b| b.color.as_ref()) {
-            out.fill = s.color.as_ref().map(described_color).transpose()?.map(Fill::solid);
+            let fill = s.color.as_ref().map(described_color).transpose()?.map(Fill::solid);
+            // A series drawn as a line (as it is drawn after this change) has its colour on its
+            // line and markers: the colour replaces a solid line or marker colour of its own.
+            if series_types.get(i).copied().flatten().unwrap_or(main).draws_line() {
+                set_line_colour(out, fill);
+            } else {
+                out.fill = fill;
+            }
         }
         if Some(&s.points) != was.map(|b| &b.points) {
             set_points(out, &s.points)?;
@@ -2037,6 +2090,46 @@ mod tests {
         apply_spec(&mut c, &before, &spec).unwrap();
         assert_eq!(spec_of(&c), spec);
         assert_eq!(c.plot(), PlotKind::StackedBar);
+    }
+
+    /// A line series' colour is stored as its fill and read back from it; a line colour of its own
+    /// (from a file that gives one besides a shape fill) is what is drawn and described, and a new
+    /// colour replaces it, with its markers' solid colours. A column series keeps its outline.
+    #[test]
+    fn a_line_series_colour_is_its_fill_and_replaces_a_line_colour_of_its_own() {
+        let teal = Color::rgb(Rgb(0x00, 0x7B, 0x72));
+        let mut c = sample(PlotKind::Line);
+        let before = spec_of(&c);
+        let mut spec = before.clone();
+        spec.series[0].color = Some(teal.clone());
+        apply_spec(&mut c, &before, &spec).unwrap();
+        assert!(matches!(c.series[0].fill, Some(Fill::Solid(_))) && c.series[0].stroke.fill.is_none(), "{:?}", c.series[0]);
+        assert_eq!(spec_of(&c), spec);
+        // A line and markers coloured in a file: the line's colour is the series' colour, and a new
+        // colour replaces the line's and the markers' solid ones (a marker's size stays).
+        let green = Fill::solid(described_color(&Color::rgb(Rgb(0x00, 0xB0, 0x50))).unwrap());
+        c.series[1].fill = Some(Fill::solid(described_color(&Color::rgb(Rgb(0xFF, 0, 0))).unwrap()));
+        c.series[1].stroke.fill = Some(green.clone());
+        c.series[1].marker_fill = Some(green.clone());
+        c.series[1].marker_stroke = Some(Line { fill: Some(green.clone()), width: Some(1.0), ..Default::default() });
+        let now = spec_of(&c);
+        assert_eq!(now.series[1].color, Some(Color::rgb(Rgb(0x00, 0xB0, 0x50))));
+        let mut next = now.clone();
+        next.series[1].color = Some(teal.clone());
+        apply_spec(&mut c, &now, &next).unwrap();
+        let s = &c.series[1];
+        assert!(s.stroke.fill.is_none() && s.marker_fill.is_none(), "{s:?}");
+        assert_eq!(s.marker_stroke.as_ref().map(|l| (l.fill.clone(), l.width)), Some((None, Some(1.0))));
+        assert_eq!(spec_of(&c), next);
+        // A column series' outline is its own: a colour is its fill.
+        let mut bars = sample(PlotKind::Column);
+        bars.series[0].stroke.fill = Some(green.clone());
+        let was = spec_of(&bars);
+        let mut want = was.clone();
+        want.series[0].color = Some(teal);
+        apply_spec(&mut bars, &was, &want).unwrap();
+        assert_eq!(bars.series[0].stroke.fill, Some(green));
+        assert_eq!(spec_of(&bars), want);
     }
 
     #[test]

@@ -293,3 +293,51 @@ fn a_slide_is_named_by_its_id_and_never_by_its_place() {
     assert_eq!(moved["ids"], json!([second]), "{moved}");
     assert_eq!(slide(&mut doc, 0)["notes"], "Kept");
 }
+
+/// Reading is harmless: `drawing.describe` answers shapes of several slides in one call, each
+/// object by its tool id and in the order the ids were given, the editor left as it was; the
+/// commands that change shapes still act on one slide's (the case above), and each parameter's
+/// description says which.
+#[test]
+fn drawing_describe_reads_shapes_of_several_slides_in_one_call() {
+    let mut doc = deck();
+    let (first, second) = (slide(&mut doc, 0), slide(&mut doc, 1));
+    let (a1, b1, a2) =
+        (shape_with(&first, "A")["toolId"].clone(), shape_with(&first, "B")["toolId"].clone(), shape_with(&second, "A")["toolId"].clone());
+    doc.execute("slide.go", json!({ "index": 2 })).unwrap();
+    let before = doc.editor_state();
+    let answer = doc.execute_as("drawing.describe", json!({ "ids": [a2, a1, b1] }), &agent()).unwrap();
+    let objects = answer["objects"].as_array().unwrap();
+    let ids: Vec<Value> = objects.iter().map(|object| object["id"].clone()).collect();
+    assert_eq!(ids, vec![a2.clone(), a1.clone(), b1.clone()], "{answer}");
+    let texts: Vec<Value> = objects.iter().map(|object| object["text"]["paragraphs"][0]["runs"][0]["text"].clone()).collect();
+    assert_eq!(texts, vec![json!("A"), json!("A"), json!("B")], "{answer}");
+    assert_eq!(answer["selection"]["ids"], json!([a2, a1, b1]), "several objects are described together too: {answer}");
+    assert_eq!(doc.editor_state(), before, "the editor is as it was");
+    // One slide's shapes are one call as before.
+    let one = doc.execute_as("drawing.describe", json!({ "ids": [a1, b1] }), &agent()).unwrap();
+    assert_eq!(one["objects"].as_array().map(Vec::len), Some(2), "{one}");
+    // A changing command still refuses shapes of two slides.
+    let error = doc.execute_as("drawing.delete", json!({ "ids": [a1, a2] }), &agent()).unwrap_err();
+    assert!(error.contains("two slides"), "{error}");
+    assert_eq!(slide(&mut doc, 0)["shapes"].as_array().map(Vec::len), first["shapes"].as_array().map(Vec::len), "nothing deleted");
+    // What each command's `ids` says.
+    let commands = doc.commands();
+    let ids_note = |id: &str| {
+        let command = commands.iter().find(|command| command.id == id).unwrap_or_else(|| panic!("{id}"));
+        command.schema.as_ref().and_then(|schema| schema["ids"]["description"].as_str()).unwrap_or_default().to_owned()
+    };
+    assert!(ids_note("drawing.describe").contains("any number of slides"), "{}", ids_note("drawing.describe"));
+    for id in [
+        "drawing.delete",
+        "drawing.transform",
+        "drawing.format",
+        "drawing.text",
+        "drawing.arrange",
+        "drawing.group",
+        "drawing.ungroup",
+        "drawing.chart",
+    ] {
+        assert!(ids_note(id).contains("one slide per call"), "{id}: {}", ids_note(id));
+    }
+}

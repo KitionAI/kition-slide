@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-written-stroke-fill
+feature: slide.drawing.objects
+intent: >-
+  The fill and stroke drawing.insert, drawing.format and drawing.connect list to an agent name
+  exactly the members the commands take (not the stored office.Fill and office.Stroke, whose
+  stroke `fill`, `compound`, `penAlign` and `miterLimit` they refuse): every listed member is taken,
+  and no refused member is listed.
+layer: gate
+source:
+  kind: synthetic
+  from: 'khp-bench experiment runs, 2026-12-10'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide
+      test: written_forms
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-10"
+timeout_s: 60

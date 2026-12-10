@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-describe-several-slides
+feature: slide.agent.ids
+intent: >-
+  drawing.describe answers shapes of several slides in one call, each object by its tool id in
+  the order given, the editor left as it was; the commands that change shapes still refuse shapes
+  of two slides, and each command's `ids` says which holds.
+layer: gate
+source:
+  kind: synthetic
+  from: 'khp-bench experiment runs, 2026-12-10'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: tool_ids
+      filter: drawing_describe_reads_shapes_of_several_slides_in_one_call
+  - cargo-test:
+      package: kition-slide
+      test: describe_many
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-10"
+timeout_s: 60

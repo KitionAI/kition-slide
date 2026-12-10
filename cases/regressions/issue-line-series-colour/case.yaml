@@ -1,0 +1,31 @@
+format: 1
+id: regressions/issue-line-series-colour
+feature: slide.charts.edit
+intent: >-
+  A line series' colour (drawing.insert or drawing.chart `color`) is saved inside its line and on
+  its markers, not as a shape fill beside a bare line, so every reader draws the line in it;
+  reopened, drawing.describe reads the same colour and line width, a line colour from another
+  producer reads as the series' colour, a point's colour is its marker's, a column series keeps
+  its colour as its fill, and the renderer draws the line and markers in the colour.
+layer: gate
+source:
+  kind: synthetic
+  from: 'khp-bench experiment runs, 2026-12-10'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: chart_line_colour
+  - cargo-test:
+      package: kition-slide-model
+      filter: a_line_series_colour_is_its_fill_and_replaces_a_line_colour_of_its_own
+  - cargo-test:
+      package: kition-slide-render
+      filter: a_line_series_is_drawn_in_its_fill_colour_and_a_point_in_its_own
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-10"
+timeout_s: 60
