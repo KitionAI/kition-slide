@@ -44,6 +44,21 @@ pub(crate) fn outside(cmd: &str, table: &Table, r: usize, c: usize) -> crate::En
     )
 }
 
+/// Why cell `{row, column}` (the form an agent names a cell in) is refused: the table's size and
+/// the cell, each counted from 0.
+pub(crate) fn outside_named(cmd: &str, table: &Table, r: usize, c: usize) -> crate::EngineError {
+    bad(
+        cmd,
+        format!(
+            "cell {{row: {r}, column: {c}}} is outside the table, which has {} rows and {} columns (each counted from 0: the last cell is {{row: {}, column: {}}})",
+            table.n_rows(),
+            table.n_cols(),
+            table.n_rows().saturating_sub(1),
+            table.n_cols().saturating_sub(1)
+        ),
+    )
+}
+
 pub(super) fn target_cells(s: &Session, p: &Value, id: ShapeId, table: &Table, cmd: &str) -> Result<Vec<(usize, usize)>> {
     let st = s.doc()?;
     let mut cells = std::collections::BTreeSet::new();

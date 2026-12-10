@@ -104,7 +104,6 @@ impl Fixture {
         let bytes = std::fs::read(self.file()).unwrap();
         let params = match command {
             "drawing.text" => json!({"id": self.target, "text": {"paragraphs": [{"runs": [{"text": "Mine"}]}]}}),
-            "text.edit" => json!({"id": self.target}),
             _ => json!({"ids": [self.target]}),
         };
         let result = self.call("run", json!({"basis": basis, "steps": [{"command": command, "params": params}]})).await;
@@ -225,7 +224,7 @@ async fn same_target_fill_change_does_not_refuse_text_set() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn entering_text_edit_holds_the_body_it_may_create_but_allows_another_slide_name() {
+async fn writing_text_holds_the_body_it_may_create_but_allows_another_slide_name() {
     for related in [true, false] {
         let f = Fixture::new(false, false);
         // The handler creates a body only where there is none: a colleague who removed the
@@ -241,12 +240,22 @@ async fn entering_text_edit_holds_the_body_it_may_create_but_allows_another_slid
                 Arc::make_mut(&mut deck.slides[1]).name = "Unrelated".into();
             }
         });
-        f.write(&basis, "text.edit", related).await;
+        // An agent writes text with drawing.text (text.edit, the editor's caret, is not an agent's).
+        f.write(&basis, "drawing.text", related).await;
         if !related {
             assert!(target_mut(&mut open(&f.file())).text.is_some(), "the command's stored body must be saved");
         }
         f.kits.shutdown().await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_text_caret_is_the_editors() {
+    // The caret family is the editor's; an agent changes a shape's text with drawing.text.
+    let f = Fixture::new(false, false);
+    f.refused_to_agent("text.edit", json!({"id": f.target}), "drawing.text").await;
+    f.refused_to_agent("text.insert", json!({"text": {"paragraphs": [{"runs": [{"text": "x"}]}]}}), "drawing.text").await;
+    f.kits.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

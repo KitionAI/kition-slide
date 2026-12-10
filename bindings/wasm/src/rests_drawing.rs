@@ -403,6 +403,11 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
             let ctx = context(deck, &part.selection);
             for shape in &targets {
                 let Some(id) = part.public(shape) else { continue };
+                // A table's cell (`cell`): the grid it is found in and its text, as table commands hold.
+                if matches!(shape.kind, ShapeKind::Table(_)) {
+                    holds.fields(&id, ["table.cells", "table.columns", "table.rows"]);
+                    continue;
+                }
                 holds.fields(&id, ["text.paragraphs", "text.props"]);
                 if shape.xfrm.is_none() {
                     part.frame(shape, &mut holds);

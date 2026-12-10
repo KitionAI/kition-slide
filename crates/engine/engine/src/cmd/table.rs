@@ -87,6 +87,27 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
+/// `drawing.text {id, cell, text}` on a table: one cell's text, as `drawing.text` writes a shape's.
+pub(super) fn cell_text(s: &mut Session, id: kition_slide_model::ShapeId, p: &Value) -> Result<Value> {
+    const CMD: &str = "drawing.text";
+    let cell = p
+        .get("cell")
+        .cloned()
+        .and_then(|cell| serde_json::from_value::<kition_office_core::table::CellAt>(cell).ok())
+        .ok_or_else(|| bad(CMD, "`cell` is {\"row\": r, \"column\": c}, each counted from 0"))?;
+    let sh = shape_of(s, id)?;
+    let ShapeKind::Table(table) = &sh.kind else { return Err(bad(CMD, "`id` names a shape that is not a table: give a table's id")) };
+    let (r, c) = table.cell_owner(cell.row, cell.column).ok_or_else(|| selection::outside_named(CMD, table, cell.row, cell.column))?;
+    let old = table.cell(r, c).map(|cell| cell.text.clone()).unwrap_or_default();
+    let text = super::drawing::cell_text(CMD, old, p.get("text"))?;
+    with_table(s, &json!({ "id": id.0 }), CMD, move |t| {
+        if let Some(cell) = t.cell_mut(r, c) {
+            cell.text = text.clone();
+        }
+        Ok(())
+    })
+}
+
 fn cell_param(p: &Value, key: &str) -> Option<(usize, usize)> {
     let a = p.get(key)?.as_array()?;
     Some((usize::try_from(a.first()?.as_u64()?).ok()?, usize::try_from(a.get(1)?.as_u64()?).ok()?))

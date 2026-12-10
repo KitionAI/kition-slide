@@ -242,10 +242,11 @@ async fn geometry_and_table_insertions_ignore_stack_moves_but_hold_result_inputs
     }
 }
 
-/// SDK 34dff06 checks the whole plan before text.edit establishes the edited-text path.
-/// Keep both assertions: ancestor paragraph text is unrelated; the edited own text is necessary.
+/// An agent writes a placeholder's text with drawing.text (text.edit and edit.paste are the
+/// editor's caret and clipboard). Keep both assertions: ancestor paragraph text is unrelated; the
+/// edited own text is necessary.
 #[tokio::test(flavor = "multi_thread")]
-async fn paste_uses_own_paragraphs_and_allows_ancestor_paragraph_text() {
+async fn text_uses_own_paragraphs_and_allows_ancestor_paragraph_text() {
     for related in [false, true] {
         let f = Fixture::new();
         let title = f.deck().slides[0].shapes.iter().find(|shape| shape.ph_type().is_some_and(|kind| kind.is_title())).unwrap().clone();
@@ -267,8 +268,7 @@ async fn paste_uses_own_paragraphs_and_allows_ancestor_paragraph_text() {
         f.run(
             &basis,
             json!([
-                {"command":"text.edit","params":{"id":target}},
-                {"command":"edit.paste","params":{"text":"Hi"}}
+                {"command":"drawing.text","params":{"id":target,"text":{"paragraphs":[{"runs":[{"text":"Hi"}]}]}}}
             ]),
             related,
         )

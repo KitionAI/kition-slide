@@ -197,7 +197,9 @@ pub fn describe(id: &str) -> &'static str {
         "drawing.delete" => "Deletes the objects in `ids`: drawing objects, tables, pictures, media and groups.",
         "drawing.transform" => "Sets a drawing object's frame, or moves, rotates or flips it, by KitDrawing ids.",
         "drawing.format" => "Sets fill, stroke or geometry of drawing objects by KitDrawing ids.",
-        "drawing.text" => "Sets a drawing object's text (plain or as paragraphs with runs), body properties and warp.",
+        "drawing.text" => {
+            "Sets a drawing object's text (paragraphs with runs), body properties and warp; with `cell`, the text of one cell of a table."
+        }
         "drawing.arrange" => "Moves drawing objects to the front, back, forward or backward in the stacking order.",
         "drawing.reconnect" => "Moves one end of connector `id` to another object's site or to a point.",
         "drawing.connect" => {

@@ -56,13 +56,9 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set Drawing Object Text",
             [],
             None,
-            "{id, text?: {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs; a string is refused), warp?: preset | null}",
+            "{id, text?: {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs; a string is refused), warp?: preset | null, cell?: {row, column} (a table's cell, each counted from 0 as in table.cells[row][column] of drawing.describe; its text is `text: {paragraphs}`)}",
             has_slide,
-            |s, p| {
-                let answer = with_font_notes(apply(s, "drawing.text", p), p);
-                let answer = with_fit(s, answer, Some(p));
-                with_design(s, answer, p.get("id"))
-            }
+            set_text
         ),
         cmd!("drawing.arrange", "Arrange Drawing Objects", [], None, "{ids, order: front|back|forward|backward}", has_slide, arrange),
         cmd!("drawing.reconnect", "Reconnect Connector", [], None, "{id, end: start|end, to?: id, site?: n, point?: [x, y]}", has_slide, |s, p| {
@@ -645,6 +641,9 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
                     && let Some(picture) = &after.picture
                 {
                     sh.alt_text = picture.description.clone().unwrap_or_default();
+        if cmd == "drawing.text" && matches!(sh.kind, ShapeKind::Table(_)) {
+            return Err(bad(cmd, "a table's text is one cell's: drawing.text {id, cell: {row, column}, text: {paragraphs}}, each counted from 0"));
+        }
                 }
                 continue;
             }
@@ -721,6 +720,19 @@ fn connect(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(i) = c.to_site {
         params["toSite"] = json!(i);
     }
+/// `drawing.text`: an object's text, or with `cell` one cell's text of a table.
+fn set_text(s: &mut Session, p: &Value) -> Result<Value> {
+    if p.get("cell").is_some() {
+        one_form("drawing.text", p)?;
+        let ids = object_ids(s.doc()?, p).map_err(|e| fail("drawing.text", e))?.unwrap_or_default();
+        let [id] = ids[..] else { return Err(bad("drawing.text", "`cell` is a cell of one table: give that table's id")) };
+        return super::table::cell_text(s, id, p);
+    }
+    let answer = with_font_notes(apply(s, "drawing.text", p), p);
+    let answer = with_fit(s, answer, Some(p));
+    with_design(s, answer, p.get("id"))
+}
+
     let r = s.execute("shape.connect", &params)?;
     let id =
         r.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).map(ShapeId).ok_or_else(|| bad(CMD, "the connector was not made"))?;
@@ -1141,8 +1153,8 @@ fn text_of(t: &TextBody) -> dm::TextBody {
 /// (bullets, spacing). A run whose text the old paragraph has in a run not yet matched keeps that
 /// run's properties whole, those the shared text has no member for too (a highlight, a
 /// strikethrough, caps, a baseline), so rewriting a shape's text to change one run loses nothing
-/// of the others; a new run takes the old paragraph's first run's properties for whatever it
-/// leaves unset, so replacing the words keeps the look.
+/// of the others; a new run takes the properties of the old run in its place (else the old
+/// paragraph's first run's) for whatever it leaves unset, so replacing the words keeps the look.
 fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, DrawingError> {
     let before = text_of(&old);
     let mut body = old.clone();
@@ -1193,6 +1205,26 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
             }
             if p.indent_right.is_some() {
                 para.props.margin_right = p.indent_right;
+/// `old` (a table cell's text) with the paragraphs of `given`, the text object `drawing.describe`
+/// reads (`{paragraphs}`), written as `drawing.text` writes a shape's: a run whose words stay keeps
+/// its look, and the body's own layout is left as it is.
+pub(crate) fn cell_text(cmd: &str, old: TextBody, given: Option<&Value>) -> Result<TextBody> {
+    let example = json!({ "paragraphs": [{ "runs": [{ "text": "Q3" }] }] });
+    let given = match given {
+        Some(Value::Object(object)) if object.contains_key("paragraphs") => object,
+        Some(Value::String(_)) => return Err(bad(cmd, format!("`text` is the text object drawing.describe reads, not a string: {example}"))),
+        _ => return Err(bad(cmd, format!("`text` is the cell's text object, with its paragraphs: {example}"))),
+    };
+    if let Some(other) = given.keys().find(|key| *key != "paragraphs") {
+        return Err(bad(cmd, format!("a cell's `text` has no member `{other}`: it has `paragraphs` (the cell's layout is table.cellFormat's)")));
+    }
+    let parsed = DrawingOp::parse("drawing.insert", &json!({ "kind": "textBox", "text": Value::Object(given.clone()) })).map_err(|e| fail(cmd, e))?;
+    let DrawingOp::Insert(object) = parsed else { return Err(bad(cmd, "`text` is a text object")) };
+    let paragraphs = object.text.map(|body| body.paragraphs).unwrap_or_default();
+    let body = dm::TextBody { paragraphs, ..text_of(&old) };
+    text_back(old, &body).map_err(|e| fail(cmd, e))
+}
+
             }
             if p.indent_first_line.is_some() {
                 para.props.indent = p.indent_first_line;
@@ -1220,14 +1252,18 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
             }
             para.level = p.level;
             let mut matched = vec![false; base.runs.len()];
-            for r in &p.runs {
+            for (j, r) in p.runs.iter().enumerate() {
                 let kept = base.runs.iter().enumerate().position(|(k, old)| !matched[k] && old.text == r.text);
                 let mut props: RunProps = match kept {
                     Some(k) => {
                         matched[k] = true;
                         base.runs[k].props.clone()
                     }
-                    None => first.clone(),
+                    // Changed words take the look of the old run in their place (a phrase replaced
+                    // inside a paragraph of several runs), else the paragraph's first run's.
+                    None => {
+                        base.runs.get(j).filter(|_| !matched.get(j).copied().unwrap_or(true)).map_or_else(|| first.clone(), |old| old.props.clone())
+                    }
                 };
                 if let Some(font) = &r.font_family {
                     props.font_family = Some(font.clone());
