@@ -65,11 +65,14 @@ slide_run {"path": "Review.pptx", "target": {"id": "slide:257"}, "steps": [
 ### Change an existing presentation
 
 1. `slide_inspect {"path": …}` lists the slides; `"target": {"id": "slide:…"}` lists one's objects.
-2. `drawing.describe {"ids": ["shape:…"]}` reads them as the commands take them back.
-3. Write in one `slide_run`: `drawing.text {"ids", "text"}` with the whole text and the words
-   changed (a run whose words stay keeps its look); a table cell `drawing.text {"ids", "cell":
-   {"row", "column"}, "text"}` (from 0); a chart `drawing.chart {"ids", "title", "categories",
-   "series"}`; slides `slide.new`, `slide.delete {"ids"}`, `slide.move {"ids", "to"}`.
+2. `drawing.describe {"ids": ["shape:…"]}` gives each shape's `text` object, such as:
+   ```json
+   {"paragraphs": [{"runs": [{"text": "Revenue grew "}, {"text": "31%", "bold": true}]}]}
+   ```
+3. In one `slide_run`, send that object back in `drawing.text {"ids", "text"}` with the words
+   changed inside its `runs` (a run whose words stay keeps its look); a table cell: add `"cell":
+   {"row", "column"}` (from 0). A chart: `drawing.chart {"ids", "title", "categories", "series"}`;
+   slides: `slide.new`, `slide.delete {"ids"}`, `slide.move {"ids", "to"}`.
 
 ### When something is wrong
 
