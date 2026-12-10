@@ -207,7 +207,7 @@ pub fn describe(id: &str) -> &'static str {
         }
         "drawing.group" => "Groups two or more drawing objects on the slide into one group and answers its id.",
         "drawing.ungroup" => "Ungroups the groups in `ids` into their members.",
-        "drawing.chart" => "Changes the charts in `ids`: their kind, title, legend, data labels, text size, axes or data.",
+        "drawing.chart" => "Changes the charts in `ids`: their kind, title, legend, data labels, text (size, colour, font, weight), axes or data.",
         "drawing.ink" => "Draws ink strokes (pen, pencil or highlighter) through `points` on the current slide.",
         "drawing.erase" => "Deletes the ink strokes a path, or a circle at `x`, `y`, touches.",
         "ink.pen" => "Selects the pen ink tool in the editor with a color and width; answers the tool state.",

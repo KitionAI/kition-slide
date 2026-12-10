@@ -1070,12 +1070,34 @@ pub fn apply_spec(c: &mut Chart, before: &ChartSpec, spec: &ChartSpec) -> Result
             c.vary_colors = false;
         }
     }
-    // The chart's text size (`text.fontSize`; null: the kit's own), its tick labels' too.
-    if spec.text_size != before.text_size {
-        let size = spec.text_size.unwrap_or(CHART_TEXT_SIZE);
+    // The chart's text (`text`, office.Chart.TextMarks; a member's null: the kit's own): its size
+    // is its tick labels' too; its colour, font and weight are all of its text's, as formatting
+    // the whole chart's text sets them (the title, legend, axes and labels that set their own).
+    let (want, was) = (&spec.text, &before.text);
+    if want.font_size != was.font_size {
+        let size = want.font_size.unwrap_or(CHART_TEXT_SIZE);
         c.text.props.font_size = Some(size);
         for axis in &mut c.axes {
             axis.text.props.font_size = Some(size);
+        }
+    }
+    if want.color != was.color {
+        let color = match &want.color {
+            Some(color) => described_color(color)?,
+            None => Color::theme(kition_slide_color::SchemeSlot::Text1),
+        };
+        c.format_text(&ChartTextChange { color: Some(color), ..Default::default() });
+    }
+    if want.font_family != was.font_family {
+        match &want.font_family {
+            Some(family) => c.format_text(&ChartTextChange { font: Some(family.clone()), ..Default::default() }),
+            None => c.text.props.font_family = None,
+        }
+    }
+    if want.bold != was.bold {
+        match want.bold {
+            Some(bold) => c.format_text(&ChartTextChange { bold: Some(bold), ..Default::default() }),
+            None => c.text.props.bold = None,
         }
     }
     if spec.title != before.title {
@@ -1275,6 +1297,9 @@ fn carried(read: &ChartSpec, before: &ChartSpec, spec: &ChartSpec) -> ChartSpec 
     if spec.labels != before.labels {
         t.labels.clone_from(&spec.labels);
     }
+    if spec.text != before.text {
+        t.text.clone_from(&spec.text);
+    }
     if spec.categories != before.categories {
         t.categories.clone_from(&spec.categories);
     }
@@ -1373,15 +1398,19 @@ pub fn new_chart(spec: &ChartSpec, text_size: f64) -> Result<Chart, DrawingError
     let before = spec_of(&c);
     // Left out, the text is the size given for the slide.
     let mut spec = spec.clone();
-    spec.text_size.get_or_insert(text_size);
+    spec.text.font_size.get_or_insert(text_size);
     let spec = &spec;
     apply_spec(&mut c, &before, spec)?;
-    // Its text, tick labels and title in the theme's dark text colour (not the readers' grey), its
-    // data labels bold, its bars wide (gap 90% of a bar) and its lines 2.25 pt, unless the
-    // description gives a line's width. Its series take the theme's accents in order (the
-    // palette), unless the description gives their colours.
-    c.text.set_color(Some(Color::theme(kition_slide_color::SchemeSlot::Text1)));
-    c.labels.format.text.props.bold = Some(true);
+    // Its text, tick labels and title in the theme's dark text colour (not the readers' grey) and
+    // its data labels bold, unless the description's `text` gives a colour or a weight; its bars
+    // wide (gap 90% of a bar) and its lines 2.25 pt, unless the description gives a line's width.
+    // Its series take the theme's accents in order (the palette), unless it gives their colours.
+    if spec.text.color.is_none() {
+        c.text.set_color(Some(Color::theme(kition_slide_color::SchemeSlot::Text1)));
+    }
+    if spec.text.bold.is_none() {
+        c.labels.format.text.props.bold = Some(true);
+    }
     c.gap_width = Some(NEW_GAP_WIDTH);
     let lines: Vec<bool> =
         c.series.iter().map(|s| matches!(c.series_plot(s), PlotKind::Line | PlotKind::LineMarkers | PlotKind::StackedLine)).collect();

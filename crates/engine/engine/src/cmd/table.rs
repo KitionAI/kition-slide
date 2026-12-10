@@ -88,24 +88,52 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 /// `drawing.text {ids, cell, text}` on a table: one cell's text, as `drawing.text` writes a shape's.
-pub(super) fn cell_text(s: &mut Session, id: kition_slide_model::ShapeId, p: &Value) -> Result<Value> {
+pub(super) fn cell_text(
+    s: &mut Session,
+    id: kition_slide_model::ShapeId,
+    at: kition_office_core::table::CellAt,
+    body: &kition_office_core::model::TextBody,
+    layout: bool,
+    paragraphs: bool,
+) -> Result<Value> {
+    use kition_office_core::model::VerticalAlign as Given;
+    use kition_slide_model::text::VerticalAlign;
     const CMD: &str = "drawing.text";
-    let cell = p
-        .get("cell")
-        .cloned()
-        .and_then(|cell| serde_json::from_value::<kition_office_core::table::CellAt>(cell).ok())
-        .ok_or_else(|| bad(CMD, "`cell` is {\"row\": r, \"column\": c}, each counted from 0"))?;
     let sh = shape_of(s, id)?;
     let ShapeKind::Table(table) = &sh.kind else { return Err(bad(CMD, "`id` names a shape that is not a table: give a table's id")) };
-    let (r, c) = table.cell_owner(cell.row, cell.column).ok_or_else(|| selection::outside_named(CMD, table, cell.row, cell.column))?;
+    let (r, c) = table.cell_owner(at.row, at.column).ok_or_else(|| selection::outside_named(CMD, table, at.row, at.column))?;
     let old = table.cell(r, c).map(|cell| cell.text.clone()).unwrap_or_default();
-    let text = super::drawing::cell_text(CMD, old, p.get("text"))?;
-    with_table(s, &json!({ "id": id.0 }), CMD, move |t| {
+    let text = if paragraphs { super::drawing::cell_paragraphs(CMD, old, &body.paragraphs)? } else { old };
+    // The text object's sides are left, top, right, bottom; a cell's margins left, right, top, bottom.
+    let [left, top, right, bottom] = body.insets;
+    let align = match body.vertical_align {
+        Given::Top => VerticalAlign::Top,
+        Given::Center => VerticalAlign::Center,
+        Given::Bottom => VerticalAlign::Bottom,
+    };
+    let direction = body.text_direction;
+    // The table named, on its slide (the run's part): never the selected one.
+    s.edit(|doc, sel| {
+        let shapes = crate::shapes_mut(doc, sel).ok_or_else(|| bad(CMD, "no slide"))?;
+        let sh = kition_slide_model::find_shape_mut(shapes, id).ok_or_else(|| bad(CMD, "the table disappeared"))?;
+        let ShapeKind::Table(t) = &mut sh.kind else { return Err(bad(CMD, "`id` names a shape that is not a table: give a table's id")) };
         if let Some(cell) = t.cell_mut(r, c) {
-            cell.text = text.clone();
+            cell.text = text;
+            if layout {
+                cell.margins = Some([left, right, top, bottom]);
+                cell.vertical_align = Some(align);
+                cell.vertical = direction;
+            }
+        }
+        t.normalize();
+        let (w, h) = (t.width(), t.height());
+        if let Some(x) = sh.xfrm.as_mut() {
+            x.width = w;
+            x.height = h;
         }
         Ok(())
-    })
+    })?;
+    Ok(json!({}))
 }
 
 /// A cell parameter: `{row, column}` (the form an agent names a cell in) or the editor's

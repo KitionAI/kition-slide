@@ -403,6 +403,7 @@ pub(crate) fn refuse_replaced(command: &str, params: &Value) -> Result<(), Strin
 /// (`keywords`), so a search for an old id answers the one to use.
 pub(crate) fn offer(commands: &mut [kition_kit::KitCommand]) {
     for command in commands.iter_mut() {
+        chart_text_type(command);
         for (id, param, _) in replaced_params() {
             if command.id == id
                 && let Some(schema) = command.schema.as_mut().and_then(Value::as_object_mut)
@@ -415,5 +416,20 @@ pub(crate) fn offer(commands: &mut [kition_kit::KitCommand]) {
                 command.keywords.push(old.clone());
             }
         }
+    }
+}
+
+/// A chart's `text` is the marks all of its text takes, the shared type `office.Chart.TextMarks`
+/// (`{fontSize?, color?, fontFamily?, bold?}`), not a text body: named for Kition's tools, which
+/// type a parameter by `x-khp-type` where its name alone (`text`) would say another type.
+fn chart_text_type(command: &mut kition_kit::KitCommand) {
+    let Some(schema) = command.schema.as_mut() else { return };
+    let node = match command.id.as_str() {
+        "drawing.chart" => schema.get_mut("text"),
+        "drawing.insert" => schema.get_mut("chart").and_then(|chart| chart.get_mut("properties")).and_then(|members| members.get_mut("text")),
+        _ => None,
+    };
+    if let Some(node) = node.and_then(Value::as_object_mut) {
+        node.insert("x-khp-type".into(), Value::String("office.Chart.TextMarks".into()));
     }
 }

@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart|table|picture, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: {paragraphs, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (the text object drawing.describe reads; a string is refused), warp?, effects?: {shadow?, glow?, softEdge?, reflection?} (as drawing.describe reads them), chart?: {kind?: column|bar|line|lineMarkers|area|pie|doughnut|scatter|radar, grouping?: clustered|stacked|percentStacked, title? (left out: none), categories?, series?: [{name, values, color?, points?: [{index, fill: {color}}], lineWidth?, marker?, smooth?, trendline?: {kind, …}, errorBars?: {kind, value?}, secondary?, kind?, grouping?}], legend?: top|bottom|left|right|topRight (left out: none), labels?: {value?, position?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, numberFormat?}, text?: {fontSize: pt} (left out: 14 pt on a 540 pt slide), axes?: [{id (1 the category axis, 2 the value axis), min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: office.Stroke ({} the chart's own line) | null (none)}]} (the members drawing.chart takes and drawing.describe reads; any other member is refused), table?: {cells: [[text]], widths?, heights?, style?, headerRow?, totalRow?, bandedRows?, bandedColumns?, firstColumn?, lastColumn?, fills?: [{cell: {row, column} (each counted from 0), fill}], textSize?: pt (the cells' text; left out: up to 18 pt, as large as fits the frame, not under 14 pt)} (kind table, as drawing.describe reads it), picture?: {path (an image file in the workspace) | media (as drawing.describe reads it), description? (its alternative text)} (kind picture)}",
+            "{kind?: shape|textBox|chart|table|picture, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?, stroke?, text?: {paragraphs, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (the text object drawing.describe reads; a string is refused), warp?, effects?: {shadow?, glow?, softEdge?, reflection?} (as drawing.describe reads them), chart?: {kind?: column|bar|line|lineMarkers|area|pie|doughnut|scatter|radar, grouping?: clustered|stacked|percentStacked, title? (left out: none), categories?, series?: [{name, values, color?, points?: [{index, fill: {color}}], lineWidth?, marker?, smooth?, trendline?: {kind, …}, errorBars?: {kind, value?}, secondary?, kind?, grouping?}], legend?: top|bottom|left|right|topRight (left out: none), labels?: {value?, position?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, numberFormat?}, text?: office.Chart.TextMarks {fontSize?: pt, color?, fontFamily?, bold?} (all of its text; left out: 14 pt on a 540 pt slide, in the theme's dark text colour, data labels bold), axes?: [{id (1 the category axis, 2 the value axis), min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: office.Stroke ({} the chart's own line) | null (none)}]} (the members drawing.chart takes and drawing.describe reads; any other member is refused), table?: {cells: [[text]], widths?, heights?, style?, headerRow?, totalRow?, bandedRows?, bandedColumns?, firstColumn?, lastColumn?, fills?: [{cell: {row, column} (each counted from 0), fill}], textSize?: pt (the cells' text; left out: up to 18 pt, as large as fits the frame, not under 14 pt)} (kind table, as drawing.describe reads it), picture?: {path (an image file in the workspace) | media (as drawing.describe reads it), description? (its alternative text)} (kind picture)}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(insert(s, p), p);
@@ -35,7 +35,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Transform Drawing Objects",
             [],
             None,
-            "{ids, frame?, dx?, dy?, rotateBy?, flipH?, flipV?} (frame sets each object's frame; dx, dy, rotateBy, flipH and flipV change it)",
+            "{ids, frame?, dx?, dy?, rotateBy?, flipH?, flipV?} (frame sets the frame of one object, with exactly one id; dx, dy, rotateBy, flipH and flipV change each object's)",
             has_slide,
             |s, p| {
                 let answer = apply(s, "drawing.transform", p);
@@ -56,7 +56,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set Drawing Object Text",
             [],
             None,
-            "{ids, text?: {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs; a string is refused), warp?: preset | null, cell?: {row, column} (a cell of the one table `ids` names, each counted from 0 as in table.cells[row][column] of drawing.describe; its text is `text: {paragraphs}`)}",
+            "{ids, text?: {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs; a string is refused), warp?: preset | null, cell?: {row, column} (a cell of the one table `ids` names, each counted from 0 as in table.cells[row][column] of drawing.describe)}",
             has_slide,
             set_text
         ),
@@ -86,7 +86,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Change Chart",
             [],
             None,
-            "{ids, kind?, grouping?: clustered|stacked|percentStacked, title?: text|null, legend?: top|bottom|left|right|topRight|null, labels?: {value?, position?, numberFormat?}, text?: {fontSize: pt} | null (the chart's text size, which its tick labels, legend and data labels take; null: the kit's own, 14 pt), axes?: [{id (as drawing.describe gives it: 1 the category axis, 2 the value axis), min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: office.Stroke ({} the chart's own line) | null (none)}], categories?, series?: [{name, values, color?, points?, lineWidth?, marker?, smooth?, trendline?, errorBars?, secondary?, kind?, grouping?}] (only the parts given change, as drawing.describe reads them)}",
+            "{ids, kind?, grouping?: clustered|stacked|percentStacked, title?: text|null, legend?: top|bottom|left|right|topRight|null, labels?: {value?, position?, numberFormat?}, text?: office.Chart.TextMarks {fontSize?: pt, color?, fontFamily?, bold?} | null (all of its text: tick labels, legend, data labels, the title larger; the members given change, the others stay; a member's null, or text null: the kit's own, 14 pt in the theme's dark text colour), axes?: [{id (as drawing.describe gives it: 1 the category axis, 2 the value axis), min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: office.Stroke ({} the chart's own line) | null (none)}], categories?, series?: [{name, values, color?, points?, lineWidth?, marker?, smooth?, trendline?, errorBars?, secondary?, kind?, grouping?}] (only the parts given change, as drawing.describe reads them)}",
             has_slide,
             |s, p| apply(s, "drawing.chart", p)
         ),
@@ -525,8 +525,9 @@ fn known_members(cmd: &str, p: &Value) -> Result<()> {
     let effects = p.get("effects");
     members_of(cmd, "effects.shadow", effects.and_then(|e| e.get("shadow")), &["color", "blur", "distance", "angle"])?;
     members_of(cmd, "effects.glow", effects.and_then(|e| e.get("glow")), &["color", "size"])?;
-    // A chart's `text` is its text size (`{fontSize}`); an object's is its text body.
-    members_of(cmd, &at("text"), chart.and_then(|chart| chart.get("text")), &["fontSize"])?;
+    // A chart's `text` is the marks all of its text takes (office.Chart.TextMarks); an object's is
+    // its text body.
+    members_of(cmd, &at("text"), chart.and_then(|chart| chart.get("text")), &kition_office_core::chart::CHART_TEXT_MEMBERS)?;
     if cmd == "drawing.chart" {
         return Ok(());
     }
@@ -676,10 +677,7 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
             _ => None,
         };
         if cmd == "drawing.text" && matches!(sh.kind, ShapeKind::Table(_)) {
-            return Err(bad(
-                cmd,
-                "a table's text is one cell's: drawing.text {ids: [the table], cell: {row, column}, text: {paragraphs}}, each counted from 0",
-            ));
+            return Err(bad(cmd, "a table's text is one cell's: drawing.text {ids: [the table], cell: {row, column} (each counted from 0), text}"));
         }
         if !is_drawing(sh) && !transform && picture.is_none() {
             return Err(fail(cmd, DrawingError::unsupported("kind", format!("shape {} is not a shape, text box, or chart", object_id(st, *id)))));
@@ -760,10 +758,17 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
 /// `drawing.text`: an object's text, or with `cell` one cell's text of a table.
 fn set_text(s: &mut Session, p: &Value) -> Result<Value> {
     if p.get("cell").is_some() {
+        // A table's cell: the shared operation's (its paragraphs, and its margins, vertical
+        // alignment and text direction when `text` lays the text out).
         one_form("drawing.text", p)?;
+        known_members("drawing.text", p)?;
+        let op = DrawingOp::parse("drawing.text", p).map_err(|e| fail("drawing.text", e))?;
+        let DrawingOp::Text { cell: Some(at), body, layout, paragraphs, .. } = op else {
+            return Err(bad("drawing.text", "`cell` is {\"row\": r, \"column\": c}, each counted from 0"));
+        };
         let ids = object_ids(s.doc()?, p).map_err(|e| fail("drawing.text", e))?.unwrap_or_default();
         let [id] = ids[..] else { return Err(bad("drawing.text", "`cell` is a cell of one table: `ids` names that table alone")) };
-        return super::table::cell_text(s, id, p);
+        return super::table::cell_text(s, id, at, &body, layout, paragraphs);
     }
     let answer = with_font_notes(apply(s, "drawing.text", p), p);
     let answer = with_fit(s, answer, Some(p));
@@ -1243,23 +1248,11 @@ fn text_of(t: &TextBody) -> dm::TextBody {
     }
 }
 
-/// `old` (a table cell's text) with the paragraphs of `given`, the text object `drawing.describe`
-/// reads (`{paragraphs}`), written as `drawing.text` writes a shape's: a run whose words stay keeps
-/// its look, and the body's own layout is left as it is.
-pub(crate) fn cell_text(cmd: &str, old: TextBody, given: Option<&Value>) -> Result<TextBody> {
-    let example = json!({ "paragraphs": [{ "runs": [{ "text": "Q3" }] }] });
-    let given = match given {
-        Some(Value::Object(object)) if object.contains_key("paragraphs") => object,
-        Some(Value::String(_)) => return Err(bad(cmd, format!("`text` is the text object drawing.describe reads, not a string: {example}"))),
-        _ => return Err(bad(cmd, format!("`text` is the cell's text object, with its paragraphs: {example}"))),
-    };
-    if let Some(other) = given.keys().find(|key| *key != "paragraphs") {
-        return Err(bad(cmd, format!("a cell's `text` has no member `{other}`: it has `paragraphs` (the cell's layout is table.cellFormat's)")));
-    }
-    let parsed = DrawingOp::parse("drawing.insert", &json!({ "kind": "textBox", "text": Value::Object(given.clone()) })).map_err(|e| fail(cmd, e))?;
-    let DrawingOp::Insert(object) = parsed else { return Err(bad(cmd, "`text` is a text object")) };
-    let paragraphs = object.text.map(|body| body.paragraphs).unwrap_or_default();
-    let body = dm::TextBody { paragraphs, ..text_of(&old) };
+/// `old` (a table cell's text) with `paragraphs`, written as `drawing.text` writes a shape's: a
+/// run whose words stay keeps its look, and the body's own layout is left as it is (a cell's
+/// layout is the cell's: its margins, vertical alignment and text direction).
+pub(crate) fn cell_paragraphs(cmd: &str, old: TextBody, paragraphs: &[dm::Paragraph]) -> Result<TextBody> {
+    let body = dm::TextBody { paragraphs: paragraphs.to_vec(), ..text_of(&old) };
     text_back(old, &body).map_err(|e| fail(cmd, e))
 }
 
@@ -2030,6 +2023,88 @@ mod tests {
         let charts: Vec<String> =
             d["objects"].as_array().unwrap().iter().filter(|o| o["kind"] == "chart").map(|o| o["id"].as_str().unwrap().to_string()).collect();
         check(&back, &charts[0], &charts[1]);
+    }
+
+    /// A chart's `text` takes the marks all of its text takes (office.Chart.TextMarks): its size,
+    /// colour, font and weight, on insert and member by member with drawing.chart; described back
+    /// and kept through a save.
+    #[test]
+    fn a_charts_text_takes_its_colour_font_and_weight() {
+        use kition_slide_model::chart::ChartTextExt;
+        use kition_slide_model::style::Color;
+        let mut s = session();
+        let text = json!({ "fontSize": 16, "color": { "rgb": "#1E3A8A" }, "fontFamily": "Inter", "bold": false });
+        let id = s
+            .execute("drawing.insert", &json!({ "kind": "chart", "chart": { "kind": "column", "categories": ["A"], "series": [{ "name": "S", "values": [1] }], "text": text } }))
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let described = |s: &mut Session| s.execute("drawing.describe", &json!({ "ids": [id] })).unwrap()["objects"][0]["chart"]["text"].clone();
+        assert_eq!(described(&mut s), json!({ "fontSize": 16.0, "color": { "rgb": "#1E3A8A" }, "fontFamily": "Inter", "bold": false }));
+        {
+            let st = s.doc().unwrap();
+            let ShapeKind::Chart(c) = &st.shape(sid(&s, &id)).unwrap().kind else { panic!("a chart") };
+            assert_ne!(c.labels.format.text.props.bold, Some(true), "the labels follow the weight given");
+        }
+        s.execute("drawing.chart", &json!({ "ids": [id], "text": { "bold": true, "fontFamily": null } })).unwrap();
+        assert_eq!(described(&mut s), json!({ "fontSize": 16.0, "color": { "rgb": "#1E3A8A" }, "bold": true }), "the members given change");
+        s.execute("drawing.chart", &json!({ "ids": [id], "text": { "color": null } })).unwrap();
+        {
+            let st = s.doc().unwrap();
+            let ShapeKind::Chart(c) = &st.shape(sid(&s, &id)).unwrap().kind else { panic!("a chart") };
+            assert_eq!(c.text.color(), Some(&Color::theme(kition_slide_model::SchemeSlot::Text1)), "null: the kit's own colour");
+        }
+        let refused = s.execute("drawing.chart", &json!({ "ids": [id], "text": { "italic": true } })).unwrap_err().to_string();
+        assert!(refused.contains("fontSize, color, fontFamily, bold"), "{refused}");
+        let bytes = file::save_bytes(&s.doc().unwrap().doc, "pptx").unwrap();
+        let mut back = Session::new();
+        file::add_opened(&mut back, "f.pptx", None, file::open_slide_file("f.pptx", &bytes).unwrap());
+        let d = back.execute("drawing.describe", &json!({})).unwrap();
+        let chart = d["objects"].as_array().unwrap().iter().find(|o| o["kind"] == "chart").unwrap();
+        assert_eq!((chart["chart"]["text"]["fontSize"].clone(), chart["chart"]["text"]["bold"].clone()), (json!(16.0), json!(true)), "{chart}");
+    }
+
+    /// `drawing.text {ids, cell, text}` is the shared operation: a cell takes its paragraphs, and
+    /// its margins (`insets`), vertical alignment and text direction; what a cell cannot hold is
+    /// refused by name, and nothing changes.
+    #[test]
+    fn a_cells_text_takes_its_paragraphs_margins_and_alignment() {
+        let mut s = session();
+        let id = s
+            .execute("drawing.insert", &json!({ "kind": "table", "frame": { "x": 40, "y": 40, "width": 400, "height": 120 }, "table": { "cells": [["Region", "Sales"], ["", "10"]] } }))
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let text = json!({ "paragraphs": [{ "runs": [{ "text": "East", "bold": true }] }], "insets": { "left": 6, "top": 3, "right": 6, "bottom": 3 }, "verticalAlign": "center" });
+        s.execute("drawing.text", &json!({ "ids": [id], "cell": { "row": 1, "column": 0 }, "text": text })).unwrap();
+        let cell = |s: &Session| {
+            let st = s.doc().unwrap();
+            let ShapeKind::Table(t) = &st.shape(sid(s, &id)).unwrap().kind else { panic!("a table") };
+            t.cell(1, 0).cloned().unwrap()
+        };
+        let c = cell(&s);
+        assert_eq!(c.text.text(), "East");
+        assert_eq!(c.text.paragraphs[0].runs[0].props.bold, Some(true));
+        assert_eq!((c.margins, c.vertical_align), (Some([6.0, 6.0, 3.0, 3.0]), Some(VerticalAlign::Center)));
+        // The paragraphs alone keep the cell's layout.
+        s.execute(
+            "drawing.text",
+            &json!({ "ids": [id], "cell": { "row": 1, "column": 0 }, "text": { "paragraphs": [{ "runs": [{ "text": "West" }] }] } }),
+        )
+        .unwrap();
+        let c = cell(&s);
+        assert_eq!((c.text.text().as_str(), c.margins, c.vertical_align), ("West", Some([6.0, 6.0, 3.0, 3.0]), Some(VerticalAlign::Center)));
+        let refused = s
+            .execute(
+                "drawing.text",
+                &json!({ "ids": [id], "cell": { "row": 1, "column": 0 }, "text": { "autofit": { "kind": "shrink" }, "paragraphs": [] } }),
+            )
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("no `autofit`") && refused.contains("paragraphs, insets, verticalAlign, textDirection"), "{refused}");
+        assert_eq!(cell(&s).text.text(), "West");
     }
 
     #[test]
