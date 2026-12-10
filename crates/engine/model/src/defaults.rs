@@ -175,7 +175,9 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
                     para: ParaProps { align: Some(align), ..Default::default() },
                     run: RunProps {
                         font_size: Some(12.0),
-                        fill: Some(Fill::solid(Color::theme(SchemeSlot::Text1).with(crate::style::tx("tint", 0.75)))),
+                        // Grey that still reads at 12 pt: 5.3:1 on a white slide (tint 0.75 drew
+                        // #898989, 3.5:1, under the 4.5:1 the design check asks of small text).
+                        fill: Some(Fill::solid(Color::theme(SchemeSlot::Text1).with(crate::style::tx("tint", 0.85)))),
                         ..Default::default()
                     },
                 },

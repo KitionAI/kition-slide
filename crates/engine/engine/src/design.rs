@@ -538,6 +538,7 @@ mod tests {
         text_box(&mut s, json!({ "x": 60, "y": 150, "width": 840, "height": 330 }), 20.0, "Revenue grew in every region\nMargins held");
         let advice = &s.execute("slide.inspect", &json!({})).unwrap()["design"];
         assert!(!codes(advice).contains(&"design.small-text".to_string()), "{advice}");
+        assert!(!codes(advice).contains(&"design.low-contrast".to_string()), "the footer row reads on a white slide: {advice}");
         text_box(&mut s, json!({ "x": 60, "y": 440, "width": 400, "height": 30 }), 10.0, "Source: finance");
         let advice = &s.execute("slide.inspect", &json!({})).unwrap()["design"];
         assert!(codes(advice).contains(&"design.small-text".to_string()), "{advice}");
