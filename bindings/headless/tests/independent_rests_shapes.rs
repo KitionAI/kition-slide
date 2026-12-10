@@ -440,7 +440,7 @@ async fn chart_data_does_not_hold_the_chart_title() {
             }
             spec.kept.xml = None;
         });
-        f.run(&basis, json!([{"command": "drawing.chart", "params": {"id": chart, "categories": ["A", "B"]}}]), related).await;
+        f.run(&basis, json!([{"command": "drawing.chart", "params": {"ids": [chart], "categories": ["A", "B"]}}]), related).await;
         if !related {
             let deck = f.deck();
             let ShapeKind::Chart(spec) = &named(&deck.slides[1].shapes, "Chart").unwrap().kind else { panic!("not a chart") };
@@ -466,7 +466,7 @@ async fn move_does_not_hold_the_targets_fill() {
                 star.fill = Some(Fill::None);
             }
         });
-        f.run(&basis, json!([{"command": "shape.move", "params": {"ids": [star], "dx": 5}}]), related).await;
+        f.run(&basis, json!([{"command": "drawing.transform", "params": {"ids": [star], "dx": 5}}]), related).await;
         if !related {
             let deck = f.deck();
             let star = named(&deck.slides[2].shapes, "Star").unwrap();
@@ -498,7 +498,7 @@ async fn placeholder_move_holds_the_layout_box_not_the_master_placeholder() {
                 placeholder.fill = Some(Fill::None);
             }
         });
-        f.run(&basis, json!([{"command": "shape.move", "params": {"ids": [title], "dy": 5}}]), related).await;
+        f.run(&basis, json!([{"command": "drawing.transform", "params": {"ids": [title], "dy": 5}}]), related).await;
         if !related {
             assert!(f.deck().slides[1].shapes[0].xfrm.is_some());
         }

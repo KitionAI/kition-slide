@@ -135,7 +135,8 @@ async fn inherited_fill_allows_an_unused_theme_font_change() {
     let target = f.target("Fill target");
     let basis = f.basis().await;
     f.rewrite(|deck| Arc::make_mut(&mut deck.masters[0]).theme.fonts.name = "Colleague font scheme".into());
-    f.run(&basis, json!([{"command": "shape.fill", "params": {"ids": [target], "opacity": 0.5}}]), false).await;
+    f.run(&basis, json!([{"command": "drawing.format", "params": {"ids": [target], "fill": {"color": {"theme": "accent1", "alpha": 0.5}}}}]), false)
+        .await;
     f.kits.shutdown().await;
 }
 
@@ -154,7 +155,7 @@ async fn group_member_move_holds_ancestor_transform_but_not_ancestor_name() {
                 group.name = "Colleague group name".into();
             }
         });
-        f.run(&basis, json!([{"command": "shape.move", "params": {"ids": [target], "dx": 10}}]), related).await;
+        f.run(&basis, json!([{"command": "drawing.transform", "params": {"ids": [target], "dx": 10}}]), related).await;
         f.kits.shutdown().await;
     }
 }
@@ -173,7 +174,7 @@ async fn explicit_fill_holds_replaced_fill_but_allows_same_targets_text_change()
                 shape.text = Some(TextBody::plain("Colleague text"));
             }
         });
-        f.run(&basis, json!([{"command": "shape.fill", "params": {"ids": [target], "color": {"rgb": "#126E57"}}}]), related).await;
+        f.run(&basis, json!([{"command": "drawing.format", "params": {"ids": [target], "fill": {"color": {"rgb": "#126E57"}}}}]), related).await;
         if !related {
             assert!(f.deck().slides[0].shapes.iter().any(|shape| shape.text.as_ref().is_some_and(|body| body.text() == "Colleague text")));
         }

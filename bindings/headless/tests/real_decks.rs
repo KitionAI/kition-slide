@@ -132,7 +132,7 @@ fn revision(answer: &Value) -> String {
 }
 
 fn set_text(id: &str, text: &str) -> Value {
-    json!({ "command": "drawing.text", "params": { "id": id, "text": {"paragraphs": [{"runs": [{"text": text}]}]} } })
+    json!({ "command": "drawing.text", "params": { "ids": [id], "text": {"paragraphs": [{"runs": [{"text": text}]}]} } })
 }
 
 /// The ids `others` lists, in all four lists.
@@ -466,7 +466,7 @@ async fn fifty_rounds_of_mixed_editing() {
         let b = f
             .call(
                 "run",
-                json!({ "basis": basis, "steps": [{ "command": "drawing.text", "at": { "part": { "slide": TARGET } }, "params": { "id": number, "text": {"paragraphs": [{"runs": [{"text": "Mine by number"}]}]} } }] }),
+                json!({ "basis": basis, "steps": [{ "command": "drawing.text", "at": { "part": { "slide": TARGET } }, "params": { "ids": [number], "text": {"paragraphs": [{"runs": [{"text": "Mine by number"}]}]} } }] }),
             )
             .await;
         // (B) names the shape by its number on the slide, which an agent may not: refused before

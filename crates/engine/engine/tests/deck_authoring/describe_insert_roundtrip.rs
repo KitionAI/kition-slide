@@ -21,7 +21,7 @@ fn again(s: &mut Session, id: &Value) -> (Value, Value) {
 fn a_chart_without_title_or_legend_stays_without_them() {
     let mut s = Session::with_new();
     let made = s.execute("drawing.insert", &json!({ "kind": "chart", "chart": { "kind": "column", "title": "Draft" } })).unwrap()["id"].clone();
-    s.execute("drawing.chart", &json!({ "id": made, "title": null, "legend": null })).unwrap();
+    s.execute("drawing.chart", &json!({ "ids": [made], "title": null, "legend": null })).unwrap();
     let (before, after) = again(&mut s, &made);
     assert!(before["chart"].get("title").is_none() && before["chart"].get("legend").is_none(), "{before}");
     assert_eq!(after, before);
@@ -97,7 +97,7 @@ fn an_unknown_member_is_refused_with_the_members_there_are() {
         assert!(error.contains(named), "{params}: {error}");
     }
     let made = s.execute("drawing.insert", &json!({ "kind": "chart" })).unwrap()["id"].clone();
-    let error = s.execute("drawing.chart", &json!({ "id": made, "axes": [{ "id": 1, "min": 0, "step": 1 }] })).unwrap_err().to_string();
+    let error = s.execute("drawing.chart", &json!({ "ids": [made], "axes": [{ "id": 1, "min": 0, "step": 1 }] })).unwrap_err().to_string();
     assert!(error.contains("an axis has no `step`"), "{error}");
 }
 

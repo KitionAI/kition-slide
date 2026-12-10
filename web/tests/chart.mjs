@@ -103,7 +103,7 @@ try {
 
   // The agent's path is the same command.
   const id = (await charts())[0].id
-  await run('drawing.chart', { id, title: 'Revenue 收入' })
+  await run('drawing.chart', { ids: [id], title: 'Revenue 收入' })
   await until(async () => (await chart()).title === 'Revenue 收入', 'an agent sets the title')
   const before = await chart()
 
@@ -118,7 +118,7 @@ try {
   await until(async () => (await charts()).length === 1, 'the chart reopens')
   const reopened = await chart()
   assert.deepEqual({ ...reopened, series: reopened.series.map(({ name, values }) => ({ name, values })) }, { ...before, series: before.series.map(({ name, values }) => ({ name, values })) }, 'the chart reads back as it was saved')
-  await run('drawing.chart', { id: (await charts())[0].id, kind: 'column', gridlines: false })
+  await run('drawing.chart', { ids: [(await charts())[0].id], kind: 'column', gridlines: false })
   await until(async () => (await chart()).kind === 'column' && (await chart()).gridlines === false, 'the reopened chart changes again')
   console.log('PASS save as .pptx, reopen and edit again')
 
@@ -132,7 +132,7 @@ try {
   await run('slide.go', { index: slide })
   await until(async () => (await charts()).length === 1, 'the viewer sees the chart')
   const viewId = (await charts())[0].id
-  await assert.rejects(() => run('drawing.chart', { id: viewId, title: 'No' }), /read-only|not allowed/i)
+  await assert.rejects(() => run('drawing.chart', { ids: [viewId], title: 'No' }), /read-only|not allowed/i)
   assert.deepEqual(errors, [])
   console.log('PASS a viewer cannot edit the chart')
 } catch (error) {

@@ -563,7 +563,7 @@ pub(super) const ROWS: &[Row] = &[
     row!(pinned
         // REPAIR: cmd/drawing.rs:291-354 replaces resolved text and fits its frame, never stack position; independent false -> true.
         "drawing.text",
-        Some("id"),
+        Some("ids"),
         &[],
         &[],
         &["part"],
@@ -591,7 +591,7 @@ pub(super) const ROWS: &[Row] = &[
     row!(pinned
         // REPAIR: cmd/drawing.rs:323-346 resolves connector/end ids and geometry, never stack position; independent false -> true.
         "drawing.reconnect",
-        Some("id"),
+        Some("ids"),
         &["to"],
         &[],
         &["part"],
@@ -642,7 +642,7 @@ pub(super) const ROWS: &[Row] = &[
     row!(pinned
         // RIGHT: cmd/drawing.rs:291-349 resolves required id(s) in the part and changes chart fields, not stack.
         "drawing.chart",
-        Some("id"),
+        Some("ids"),
         &["ids"],
         &[],
         &["part"],

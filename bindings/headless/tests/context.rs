@@ -106,7 +106,7 @@ fn a_run_sets_each_steps_slide_and_selection_and_puts_the_editor_back() {
             each["bold"] = json!(true);
         }
     }
-    run(&mut kit, &id, "drawing.text", json!({ "id": body, "text": text }), Origin::Agent);
+    run(&mut kit, &id, "drawing.text", json!({ "ids": [body], "text": text }), Origin::Agent);
     // Step 2: a text box on slide 3 (`at.part`).
     kit.context_set(&id, &params(json!({ "part": { "slide": 3 } }))).unwrap();
     let boxed = run(
@@ -153,7 +153,8 @@ fn the_agents_commands_say_what_they_read_and_the_view_the_render_takes() {
     let (mut kit, id, root) = open("published");
     let commands = kit.agent_commands(Some(&id)).unwrap();
     let params = |command: &str| commands.iter().find(|listed| listed.id == command).map(|listed| listed.params.clone()).unwrap();
-    assert_eq!(params("shape.fill")["x-khp-reads"], json!(["selection", "part"]));
+    // shape.fill is the editor's (drawing.format); shape.hide reads the same editor state.
+    assert_eq!(params("shape.hide")["x-khp-reads"], json!(["selection", "part"]));
     assert_eq!(params("drawing.insert")["x-khp-reads"], json!(["part"]));
     assert!(params("file.render").get("x-khp-reads").is_none());
     assert_eq!(params("drawing.format")["properties"]["ids"]["x-khp-role"], "targets");

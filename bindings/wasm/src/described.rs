@@ -198,16 +198,16 @@ pub fn describe(id: &str) -> &'static str {
         "drawing.transform" => "Sets a drawing object's frame, or moves, rotates or flips it, by KitDrawing ids.",
         "drawing.format" => "Sets fill, stroke or geometry of drawing objects by KitDrawing ids.",
         "drawing.text" => {
-            "Sets a drawing object's text (paragraphs with runs), body properties and warp; with `cell`, the text of one cell of a table."
+            "Sets the text (paragraphs with runs), body properties and warp of the drawing objects in `ids`; with `cell`, the text of one cell of the table `ids` names."
         }
         "drawing.arrange" => "Moves drawing objects to the front, back, forward or backward in the stacking order.",
-        "drawing.reconnect" => "Moves one end of connector `id` to another object's site or to a point.",
+        "drawing.reconnect" => "Moves one end of the connector `ids` names to another object's site or to a point.",
         "drawing.connect" => {
             "Draws a connector of a given geometry between drawing objects `from` and `to`, with its `stroke` and `effects` as drawing.format takes them, and answers its id."
         }
         "drawing.group" => "Groups two or more drawing objects on the slide into one group and answers its id.",
         "drawing.ungroup" => "Ungroups the groups in `ids` into their members.",
-        "drawing.chart" => "Changes a chart drawing object's kind, title, legend, data labels or data.",
+        "drawing.chart" => "Changes the charts in `ids`: their kind, title, legend, data labels, text size, axes or data.",
         "drawing.ink" => "Draws ink strokes (pen, pencil or highlighter) through `points` on the current slide.",
         "drawing.erase" => "Deletes the ink strokes a path, or a circle at `x`, `y`, touches.",
         "ink.pen" => "Selects the pen ink tool in the editor with a color and width; answers the tool state.",

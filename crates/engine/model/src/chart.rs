@@ -522,6 +522,10 @@ impl ChartTextChange {
 
 /// The gap between bar clusters a bar chart without its own is drawn with, a fraction of a bar.
 pub const GAP_WIDTH: f64 = 2.19;
+/// The text size (points) of a chart Slide makes, and of a chart whose `text.fontSize` is set to
+/// null (the kit's own): the size a 540 pt high slide's text is read at; its tick labels, legend
+/// and data labels take it, its title is drawn larger.
+pub const CHART_TEXT_SIZE: f64 = 14.0;
 /// The overlap of clustered bars without their own.
 pub const OVERLAP: f64 = -0.27;
 /// A doughnut's hole without its own, a fraction of its size.
@@ -681,8 +685,9 @@ impl ChartExt for Chart {
         let grid = Color::from(kition_slide_color::Rgba::rgb(0xD9, 0xD9, 0xD9));
         let is_val = kind == AxisKind::Value && (!matches!(pos, AxisPos::Bottom | AxisPos::Top) || self.plot().horizontal());
         let mut text = ChartText::default();
-        // Tick labels are 9 pt against the default 10 pt chart text, and follow it.
-        text.props.font_size = Some(self.text.props.font_size.map_or(9.0, |z| (z * 0.9 * 10.0).round() / 10.0));
+        // Tick labels are the chart's own text size when it has one (a chart drawing.insert makes
+        // has one that reads at slide scale), else 9 pt against the readers' 10 pt chart text.
+        text.props.font_size = Some(self.text.props.font_size.unwrap_or(9.0));
         Axis {
             id,
             kind,
@@ -893,6 +898,7 @@ fn axis_spec(c: &Chart, id: Option<u32>, value: bool) -> AxisSpec {
             hidden: a.hidden,
             title: a.title.clone(),
             gridlines: a.major_gridlines.is_some(),
+            gridline_stroke: a.major_gridlines.clone().filter(|line| *line != grid_line()),
         },
         None => AxisSpec { gridlines: value && dm_chart::has_axes(&c.kind), ..Default::default() },
     }
@@ -1005,8 +1011,8 @@ fn apply_axis(a: &mut Axis, was: &AxisSpec, want: &AxisSpec) {
     if want.title != was.title {
         a.title.clone_from(&want.title);
     }
-    if want.gridlines != was.gridlines {
-        a.major_gridlines = want.gridlines.then(grid_line);
+    if (want.gridlines, &want.gridline_stroke) != (was.gridlines, &was.gridline_stroke) {
+        a.major_gridlines = want.gridlines.then(|| want.gridline_stroke.clone().unwrap_or_else(grid_line));
     }
 }
 
@@ -1062,6 +1068,14 @@ pub fn apply_spec(c: &mut Chart, before: &ChartSpec, spec: &ChartSpec) -> Result
             c.vary_colors = true;
         } else if before.kind.is_pie() {
             c.vary_colors = false;
+        }
+    }
+    // The chart's text size (`text.fontSize`; null: the kit's own), its tick labels' too.
+    if spec.text_size != before.text_size {
+        let size = spec.text_size.unwrap_or(CHART_TEXT_SIZE);
+        c.text.props.font_size = Some(size);
+        for axis in &mut c.axes {
+            axis.text.props.font_size = Some(size);
         }
     }
     if spec.title != before.title {
@@ -1356,11 +1370,11 @@ pub fn formatted_part(xml: &str, c: &Chart) -> Option<String> {
 pub fn new_chart(spec: &ChartSpec, text_size: f64) -> Result<Chart, DrawingError> {
     let kind = plot_of(&spec.kind, spec.grouping).ok_or_else(|| DrawingError::unsupported("chart.kind", "insert a chart of a type Slide makes"))?;
     let mut c = sample(kind);
-    c.text.props.font_size = Some(text_size);
-    for axis in &mut c.axes {
-        axis.text.props.font_size = Some(text_size);
-    }
     let before = spec_of(&c);
+    // Left out, the text is the size given for the slide.
+    let mut spec = spec.clone();
+    spec.text_size.get_or_insert(text_size);
+    let spec = &spec;
     apply_spec(&mut c, &before, spec)?;
     Ok(c)
 }

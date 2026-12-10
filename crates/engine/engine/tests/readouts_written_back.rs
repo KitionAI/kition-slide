@@ -66,7 +66,7 @@ fn a_drawing_object_as_drawing_describe_reads_it_is_written_back_unchanged() {
         }
     }
     s.execute("drawing.format", &format).unwrap_or_else(|e| panic!("{format}: {e}"));
-    s.execute("drawing.text", &json!({"id": id, "text": before["text"]})).unwrap_or_else(|e| panic!("{}: {e}", before["text"]));
+    s.execute("drawing.text", &json!({"ids": [id], "text": before["text"]})).unwrap_or_else(|e| panic!("{}: {e}", before["text"]));
     assert_eq!(described(&mut s, &id), before);
     assert_eq!(shapes(&mut s), all);
 }

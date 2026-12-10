@@ -206,7 +206,7 @@ fn text_edit(id: &str, before: &str, after: &str) -> Value {
 }
 
 fn set_text(id: &str, text: &str) -> Value {
-    json!({ "command": "drawing.text", "params": { "id": id, "text": {"paragraphs": [{"runs": [{"text": text}]}]} } })
+    json!({ "command": "drawing.text", "params": { "ids": [id], "text": {"paragraphs": [{"runs": [{"text": text}]}]} } })
 }
 
 /// A refusal of a write whose premises others changed, naming `id` with `reason`.
@@ -240,7 +240,7 @@ fn told<'a>(others: &'a Value, id: &str) -> &'a Value {
 }
 
 fn by_number(slide: u64, number: &Value, text: &str) -> Value {
-    json!({ "command": "drawing.text", "at": { "part": { "slide": slide } }, "params": { "id": number, "text": {"paragraphs": [{"runs": [{"text": text}]}]} } })
+    json!({ "command": "drawing.text", "at": { "part": { "slide": slide } }, "params": { "ids": [number], "text": {"paragraphs": [{"runs": [{"text": text}]}]} } })
 }
 
 /// The picture on slide 10, by its tool id.
@@ -807,11 +807,11 @@ async fn n_a_target_named_by_id_on_a_command_that_declares_ids_is_refused_as_cha
         assert_only_texts(&refused["others"], &[text_edit(&body, "Body 2", "Colleague's")]);
         assert_eq!(texts_on_disk(&f.file(), 2), ["Title 2", "Colleague's"], "{by}: nothing written");
         if by == "ids" {
-            let wrong = json!({ "command": "drawing.text", "params": { "ids": [body], "text": {"paragraphs": [{"runs": [{"text": "Mine"}]}]} } });
+            let wrong = json!({ "command": "drawing.text", "params": { "id": body, "text": {"paragraphs": [{"runs": [{"text": "Mine"}]}]} } });
             let refused = f.refused("run", json!({ "basis": basis, "steps": [wrong] })).await;
             assert_eq!(refused["error"]["code"], "invalid-params", "{refused}");
             assert_eq!(refused["error"]["index"], 0, "{refused}");
-            assert!(refused["error"]["message"].as_str().unwrap().contains("`ids`"), "{refused}");
+            assert!(refused["error"]["message"].as_str().unwrap().contains("`id`"), "{refused}");
             assert!(refused.get("conflicts").is_none(), "{refused}");
             assert_eq!(texts_on_disk(&f.file(), 2), ["Title 2", "Colleague's"], "nothing written");
         }

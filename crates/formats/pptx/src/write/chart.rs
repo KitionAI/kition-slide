@@ -268,8 +268,10 @@ fn series(w: &mut W, x: &mut Exp, o: &mut Out, c: &Chart, s: &Series, i: usize, 
     w.close("c:ser");
 }
 
-const AX_CAT: u32 = 50_001;
-const AX_VAL: u32 = 50_002;
+/// The axis ids a chart written without its read part has: 1 the category (or X) axis, 2 the value
+/// axis, as `drawing.describe` and `drawing.chart` name a new chart's axes.
+const AX_CAT: u32 = 1;
+const AX_VAL: u32 = 2;
 
 fn axes(w: &mut W, c: &Chart, g: Group) {
     let horizontal = c.plot().horizontal() && g == Group::Bar;

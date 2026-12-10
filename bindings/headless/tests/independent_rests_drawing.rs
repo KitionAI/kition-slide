@@ -383,7 +383,7 @@ async fn reconnecting_an_end_allows_the_shape_it_leaves_to_move() {
     let note = f.id(|shape| has_text(shape, "Note"));
     let basis = f.basis().await;
     f.rewrite(|deck| named(deck, "B").xfrm.as_mut().unwrap().y += 60.0);
-    f.run(&basis, "drawing.reconnect", json!({"id": line, "end": "end", "to": note, "site": 0}), false).await;
+    f.run(&basis, "drawing.reconnect", json!({"ids": [line], "end": "end", "to": note, "site": 0}), false).await;
     let mut deck = f.deck();
     let note_number = named(&mut deck, "Note").id;
     assert!((named(&mut deck, "B").xfrm.unwrap().y - 360.0).abs() < 0.01);

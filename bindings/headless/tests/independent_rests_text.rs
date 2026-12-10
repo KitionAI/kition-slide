@@ -174,7 +174,7 @@ async fn formatting_allows_a_z_order_change_but_holds_the_text() {
                 shapes.push(filler);
             }
         });
-        let italic = json!({"id": f.id("Plain"), "text": {"paragraphs": [{"runs": [{"text": "Plain text", "italic": true}]}]}});
+        let italic = json!({"ids": [f.id("Plain")], "text": {"paragraphs": [{"runs": [{"text": "Plain text", "italic": true}]}]}});
         f.write(&basis, "drawing.text", italic, related).await;
         if !related {
             let mut deck = f.deck();
@@ -192,7 +192,7 @@ async fn formatting_a_box_that_does_not_fit_allows_its_frame_to_move() {
     let f = Fixture::new();
     let basis = f.basis().await;
     f.rewrite(|deck| named(deck, "Plain").xfrm.as_mut().unwrap().x = 333.0);
-    let bold_text = json!({"id": f.id("Plain"), "text": {"paragraphs": [{"runs": [{"text": "Plain text", "bold": true}]}]}});
+    let bold_text = json!({"ids": [f.id("Plain")], "text": {"paragraphs": [{"runs": [{"text": "Plain text", "bold": true}]}]}});
     f.write(&basis, "drawing.text", bold_text, false).await;
     let mut deck = f.deck();
     let shape = named(&mut deck, "Plain");
@@ -263,7 +263,7 @@ async fn slide_number_footer_holds_the_layout_placeholder_but_allows_a_slide_nam
                 rename_slide_2(deck);
             }
         });
-        f.write(&basis, "field.insertSlideNumber", json!({}), related).await;
+        f.write(&basis, "slide.headerFooter", json!({"slideNumber": true}), related).await;
         if !related {
             let deck = f.deck();
             assert!(deck.header_footer.slide_number);
@@ -283,7 +283,7 @@ async fn slide_number_footer_holds_each_slides_shapes() {
         let slide = Arc::make_mut(&mut deck.slides[1]);
         slide.shapes.push(Shape { id: kition_slide_model::ShapeId(900), identity: Default::default(), name: "Colleague".into(), ..filler });
     });
-    f.write(&basis, "field.insertSlideNumber", json!({}), true).await;
+    f.write(&basis, "slide.headerFooter", json!({"slideNumber": true}), true).await;
     f.kits.shutdown().await;
 }
 

@@ -161,21 +161,21 @@ pub const ROWS: &[Rest] = &[
     // by default) re-fits the frame from the text's layout.
     r(
         "drawing.text",
-        r##"{"id": "$Rect", "text": {"paragraphs": [{"runs": [{"text": "Hi"}]}]}}"##,
+        r##"{"ids": ["$Rect"], "text": {"paragraphs": [{"runs": [{"text": "Hi"}]}]}}"##,
         "",
         &[("$Rect", "text.paragraphs,text.props", "-")],
     ),
-    r("drawing.text", r##"{"id": "$Rect", "text": {"verticalAlign": "top"}}"##, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
-    r("drawing.text", r##"{"id": "$Rect", "warp": "textArchUp"}"##, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
+    r("drawing.text", r##"{"ids": ["$Rect"], "text": {"verticalAlign": "top"}}"##, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
+    r("drawing.text", r##"{"ids": ["$Rect"], "warp": "textArchUp"}"##, "", &[("$Rect", "text.paragraphs,text.props", "-")]),
     r(
         "drawing.text",
-        r##"{"id": "$Text", "text": {"paragraphs": [{"runs": [{"text": "A longer note that wraps"}]}]}}"##,
+        r##"{"ids": ["$Text"], "text": {"paragraphs": [{"runs": [{"text": "A longer note that wraps"}]}]}}"##,
         "",
         &[("$Text", "text,kind,geometry,frame", "-"), ("root", "defaultTextStyle", "-"), ("$Master", "theme.fonts", "-")],
     ),
     r(
         "drawing.text",
-        r##"{"id": "$Title", "text": {"paragraphs": [{"runs": [{"text": "New"}]}]}}"##,
+        r##"{"ids": ["$Title"], "text": {"paragraphs": [{"runs": [{"text": "New"}]}]}}"##,
         "",
         &[
             ("$Title", "text.paragraphs,text.props,placeholder,frame", "-"),
@@ -186,7 +186,7 @@ pub const ROWS: &[Rest] = &[
     ),
     r(
         "drawing.text",
-        r##"{"id": 263, "onSlide": 2, "text": {"paragraphs": [{"runs": [{"text": "Hi"}]}]}}"##,
+        r##"{"ids": [263], "onSlide": 2, "text": {"paragraphs": [{"runs": [{"text": "Hi"}]}]}}"##,
         "",
         &[("$Rect", "text.paragraphs,text.props", "address"), ("$S2", "-", "*")],
     ),
@@ -201,25 +201,25 @@ pub const ROWS: &[Rest] = &[
     // to `point`); reroute then routes the connector (xfrm) from its glued ends' sites.
     r(
         "drawing.reconnect",
-        r##"{"id": "$Line", "end": "end", "to": "$Text", "site": 0}"##,
+        r##"{"ids": ["$Line"], "end": "end", "to": "$Text", "site": 0}"##,
         "",
         &[("$Line", "end,geometry,start,frame", "-"), ("$Rect", "geometry,frame", "-"), ("$Text", "geometry,frame", "-")],
     ),
     r(
         "drawing.reconnect",
-        r##"{"id": "$Line", "end": "end", "point": [500, 500]}"##,
+        r##"{"ids": ["$Line"], "end": "end", "point": [500, 500]}"##,
         "",
         &[("$Line", "end,geometry,start,frame", "-"), ("$Rect", "geometry,frame", "-")],
     ),
     r(
         "drawing.reconnect",
-        r##"{"id": "$Line", "end": "start"}"##,
+        r##"{"ids": ["$Line"], "end": "start"}"##,
         "",
         &[("$Line", "end,geometry,start,frame", "-"), ("$Oval", "geometry,frame", "-")],
     ),
     r(
         "drawing.reconnect",
-        r##"{"id": 265, "onSlide": 2, "end": "start", "to": 271, "site": 1}"##,
+        r##"{"ids": [265], "onSlide": 2, "end": "start", "to": 271, "site": 1}"##,
         "",
         &[
             ("$Line", "end,geometry,start,frame", "address"),
@@ -309,14 +309,14 @@ pub const ROWS: &[Rest] = &[
     // the change names are written (a type with the series' own types and the colours of a pie;
     // series with their secondary axes; axes, which a chart without its own gets and its series
     // name).
-    r("drawing.chart", r##"{"id": "$Chart", "title": "Sales"}"##, "", &[("$Chart", "chart.parts.title", "-")]),
+    r("drawing.chart", r##"{"ids": ["$Chart"], "title": "Sales"}"##, "", &[("$Chart", "chart.parts.title", "-")]),
     r(
         "drawing.chart",
-        r##"{"id": "$Chart", "kind": "bar", "series": [{"name": "S", "values": [3, 4]}]}"##,
+        r##"{"ids": ["$Chart"], "kind": "bar", "series": [{"name": "S", "values": [3, 4]}]}"##,
         "",
         &[("$Chart", "chart.parts.axes,chart.parts.grouping,chart.parts.kind,chart.parts.radarStyle,chart.parts.series,chart.parts.varyColors", "-")],
     ),
-    r("drawing.chart", r##"{"id": 270, "onSlide": 2, "legend": "top"}"##, "", &[("$Chart", "chart.parts.legend", "address"), ("$S2", "-", "*")]),
+    r("drawing.chart", r##"{"ids": [270], "onSlide": 2, "legend": "top"}"##, "", &[("$Chart", "chart.parts.legend", "address"), ("$S2", "-", "*")]),
     // drawing.ink: strokes added to the slide's ink layer (the last ink shape on it), or a new
     // full-slide ink layer (slide size) when it has none (the fixture's slides have none).
     r("drawing.ink", r##"{"strokes": [{"points": [[10, 10], [50, 50]]}]}"##, "part", &[("$S2", "-", "-"), ("root", "props.slideSize", "-")]),

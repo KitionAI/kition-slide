@@ -272,8 +272,10 @@ async fn shape_move_unpublished_single_id_alias_is_refused_before_writing() {
             }
         });
         let bytes = std::fs::read(f.file()).unwrap();
-        let error =
-            f.call("run", json!({ "basis": basis, "steps": [{ "command": "shape.move", "params": { "id": target, "dx": 10 } }] })).await.unwrap_err();
+        let error = f
+            .call("run", json!({ "basis": basis, "steps": [{ "command": "drawing.transform", "params": { "id": target, "dx": 10 } }] }))
+            .await
+            .unwrap_err();
         assert_eq!(error["error"]["code"], "invalid-params", "{error}");
         assert_eq!(std::fs::read(f.file()).unwrap(), bytes, "invalid unpublished parameter wrote the file");
         f.kits.shutdown().await;

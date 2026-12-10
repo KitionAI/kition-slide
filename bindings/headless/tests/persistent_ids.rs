@@ -45,7 +45,7 @@ async fn moved_shapes_keep_handles_but_old_addresses_refuse_relocated() {
         let mut other = SlideDocument::open("Identity.pptx", &std::fs::read(&path).unwrap()).unwrap();
         other.execute("shape.move", json!({"ids": [shape["id"]], "toSlide": second})).unwrap();
         std::fs::write(&path, other.save(Some("Identity.pptx")).unwrap()).unwrap();
-        let mut params = json!({"id": id, "text": {"paragraphs": [{"runs": [{"text": "After move"}]}]}});
+        let mut params = json!({"ids": [id], "text": {"paragraphs": [{"runs": [{"text": "After move"}]}]}});
         if spelling == "number" {
             params["onSlide"] = json!(1);
         }
@@ -93,8 +93,8 @@ async fn renumbered_positional_addresses_refuse_relocated() {
         std::fs::write(&path, kition_slide_engine::cmd::file::save_bytes(&file, "pptx").unwrap()).unwrap();
         let before = std::fs::read(&path).unwrap();
         let params = match spelling {
-            "scoped" => json!({"id": format!("shape:{}/{a}", listed["id"]), "text": {"paragraphs": [{"runs": [{"text": "Wrong target"}]}]}}),
-            _ => json!({"id": a, "onSlide": 1, "text": {"paragraphs": [{"runs": [{"text": "Wrong target"}]}]}}),
+            "scoped" => json!({"ids": [format!("shape:{}/{a}", listed["id"])], "text": {"paragraphs": [{"runs": [{"text": "Wrong target"}]}]}}),
+            _ => json!({"ids": [a], "onSlide": 1, "text": {"paragraphs": [{"runs": [{"text": "Wrong target"}]}]}}),
         };
         let result = call(&kits, "run", json!({"basis": seen["revision"], "steps": [{"command": "drawing.text", "params": params}]})).await;
         kits.shutdown().await;

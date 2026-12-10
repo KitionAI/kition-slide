@@ -170,7 +170,7 @@ async fn scattered_shape_shifts_have_an_ids_footprint() {
             .iter()
             .map(|id| {
                 json!({
-                    "command": "shape.move", "params": { "ids": [id], "dx": 12, "dy": 7 }
+                    "command": "drawing.transform", "params": { "ids": [id], "dx": 12, "dy": 7 }
                 })
             })
             .collect();
@@ -208,7 +208,7 @@ fn assert_conflict<'a>(refused: &'a Value, id: &str, reason: &str) -> &'a Value 
 }
 
 fn fill(id: &str, color: &str) -> Value {
-    json!({ "command": "shape.fill", "on": [id], "params": { "color": { "rgb": color } } })
+    json!({ "command": "drawing.format", "on": [id], "params": { "fill": { "color": { "rgb": color } } } })
 }
 
 // ---- a. Receipts name what a call changed by the ids inspect lists ----
@@ -234,7 +234,7 @@ async fn a_receipt_names_the_shapes_and_slides_a_run_changed_by_the_ids_inspect_
     assert_eq!(edit["after"]["color"]["rgb"], json!("#C00000"), "{ran}");
     assert!(!mentions(&ran["changes"], &neighbour), "slide 1's shape with the same number is not named: {ran}");
     // Its text: the shape, at the path to its text, before → after; no shape of slide 1.
-    let ran = f.ok("run", json!({ "steps": [{ "command": "drawing.text", "params": { "id": target, "text": {"paragraphs": [{"runs": [{"text": "Results"}]}]} } }] })).await;
+    let ran = f.ok("run", json!({ "steps": [{ "command": "drawing.text", "params": { "ids": [target], "text": {"paragraphs": [{"runs": [{"text": "Results"}]}]} } }] })).await;
     assert_eq!(
         ran["changes"]["changed"],
         json!([{ "id": target, "type": "Shape", "fields": ["text.paragraphs.0.text"], "edits": [{ "field": "text.paragraphs.0.text", "before": "Slide 5", "after": "Results" }] }]),
@@ -305,7 +305,7 @@ async fn c_a_slide_inserted_or_deleted_before_the_target_by_another_author_refus
     let ran = f
         .call(
             "run",
-            json!({ "basis": basis, "steps": [{ "command": "shape.fill", "on": [target], "at": { "part": { "id": fifth["id"] } }, "params": { "color": {"rgb": "#C0C000"} } }] }),
+            json!({ "basis": basis, "steps": [{ "command": "drawing.format", "on": [target], "at": { "part": { "id": fifth["id"] } }, "params": { "fill": { "color": {"rgb": "#C0C000"} } } }] }),
         )
         .await
         .unwrap_or_else(|refused| panic!("the slide named by its id is not refused because it moved: {refused}"));
@@ -321,7 +321,7 @@ async fn c_a_slide_inserted_or_deleted_before_the_target_by_another_author_refus
     let basis = revision(&ran);
     f.by(OTHER, "run", json!({ "steps": [{ "command": "slide.delete", "params": { "ids": [fifth["id"]] } }] })).await;
     let gone = std::fs::read(f.file()).unwrap();
-    let refused = f.refused("run", json!({ "basis": basis, "steps": [{ "command": "shape.fill", "on": [target], "at": { "part": { "slideId": slide_number(&fifth) } }, "params": { "color": {"rgb": "#00C000"} } }] })).await;
+    let refused = f.refused("run", json!({ "basis": basis, "steps": [{ "command": "drawing.format", "on": [target], "at": { "part": { "slideId": slide_number(&fifth) } }, "params": { "fill": { "color": {"rgb": "#00C000"} } } }] })).await;
     assert_conflict(&refused, &target, "deleted");
     assert_conflict(&refused, fifth["id"].as_str().unwrap(), "deleted");
     assert_eq!(std::fs::read(f.file()).unwrap(), gone, "nothing changed in the file");
@@ -337,12 +337,12 @@ async fn d_another_authors_change_of_the_same_shape_refuses_a_command_step() {
     let target = tool_id(&fifth, "Slide 5");
     f.by(OTHER, "run", json!({ "steps": [fill(&target, "#0000C0")] })).await;
     let bold =
-        json!({ "command": "drawing.text", "params": { "id": target, "text": {"paragraphs": [{"runs": [{"text": "Slide 5", "bold": true}]}]} } });
+        json!({ "command": "drawing.text", "params": { "ids": [target], "text": {"paragraphs": [{"runs": [{"text": "Slide 5", "bold": true}]}]} } });
     let applied = f.ok("run", json!({ "basis": basis, "steps": [bold.clone()] })).await;
     assert_eq!(ids(&applied["others"]["changed"]), std::slice::from_ref(&target), "the fill is independent of typography: {applied}");
     assert_eq!(ids(&applied["changes"]["changed"]), std::slice::from_ref(&target), "{applied}");
     let basis = revision(&applied);
-    f.by(OTHER, "run", json!({ "steps": [{ "command": "drawing.text", "params": { "id": target, "text": {"paragraphs": [{"runs": [{"text": "Their words"}]}]} } }] })).await;
+    f.by(OTHER, "run", json!({ "steps": [{ "command": "drawing.text", "params": { "ids": [target], "text": {"paragraphs": [{"runs": [{"text": "Their words"}]}]} } }] })).await;
     let before = std::fs::read(f.file()).unwrap();
     let refused = f.refused("run", json!({ "basis": basis, "steps": [bold] })).await;
     assert_conflict(&refused, &target, "changed");
@@ -360,7 +360,7 @@ async fn d_another_authors_text_edit_inside_the_target_refuses_and_inside_anothe
     let (fifth, basis) = f.inspect(5).await;
     let target = tool_id(&fifth, "Slide 5");
     let theirs = tool_id(&first, "Slide 1");
-    f.by(OTHER, "run", json!({ "steps": [{ "command": "drawing.text", "params": { "id": target, "text": {"paragraphs": [{"runs": [{"text": "Their words"}]}]} } }] })).await;
+    f.by(OTHER, "run", json!({ "steps": [{ "command": "drawing.text", "params": { "ids": [target], "text": {"paragraphs": [{"runs": [{"text": "Their words"}]}]} } }] })).await;
     let applied = f.ok("run", json!({ "basis": basis, "steps": [fill(&target, "#C00000")] })).await;
     assert_eq!(ids(&applied["others"]["changed"]), std::slice::from_ref(&target), "target text is independent of fill: {applied}");
     assert_eq!(ids(&applied["changes"]["changed"]), std::slice::from_ref(&target), "{applied}");
@@ -374,7 +374,7 @@ async fn d_another_authors_text_edit_inside_the_target_refuses_and_inside_anothe
     f.by(
         OTHER,
         "run",
-        json!({ "steps": [{ "command": "drawing.text", "params": { "id": theirs, "text": {"paragraphs": [{"runs": [{"text": "Elsewhere"}]}]} } }] }),
+        json!({ "steps": [{ "command": "drawing.text", "params": { "ids": [theirs], "text": {"paragraphs": [{"runs": [{"text": "Elsewhere"}]}]} } }] }),
     )
     .await;
     let ran = f.ok("run", json!({ "basis": basis, "steps": [fill(&target, "#C00000")] })).await;
@@ -398,7 +398,7 @@ async fn e_the_agents_own_edits_and_its_own_slide_insert_never_refuse_it() {
     f.ok("run", json!({ "target": { "slide": 1 }, "steps": [{ "command": "slide.new", "params": { "layout": "blank" } }] })).await;
     // The old basis, its own insert before slide 5, its own edit of the target: it applies, with
     // the slide where its own insert put it.
-    let ran = f.ok("run", json!({ "basis": basis, "steps": [{ "command": "shape.fill", "on": [target], "at": { "part": { "slide": 6 } }, "params": { "color": {"rgb": "#C00000"} } }] })).await;
+    let ran = f.ok("run", json!({ "basis": basis, "steps": [{ "command": "drawing.format", "on": [target], "at": { "part": { "slide": 6 } }, "params": { "fill": { "color": {"rgb": "#C00000"} } } }] })).await;
     assert_eq!(ids(&ran["changes"]["changed"]), [target], "{ran}");
     for list in ["created", "changed", "moved", "deleted"] {
         assert!(ids(&ran["others"][list]).is_empty(), "nothing by others: {ran}");
@@ -435,7 +435,7 @@ async fn g_ids_from_an_earlier_inspect_name_the_same_shapes_after_a_new_server_o
     let f = Fixture::new();
     let (fifth, _) = f.inspect(5).await;
     let target = tool_id(&fifth, "Slide 5");
-    f.ok("run", json!({ "steps": [{ "command": "drawing.text", "params": { "id": target, "text": {"paragraphs": [{"runs": [{"text": "Saved"}]}]} } }, { "command": "slide.new", "at": { "part": { "slide": 6 } }, "params": { "layout": "blank" } }] })).await;
+    f.ok("run", json!({ "steps": [{ "command": "drawing.text", "params": { "ids": [target], "text": {"paragraphs": [{"runs": [{"text": "Saved"}]}]} } }, { "command": "slide.new", "at": { "part": { "slide": 6 } }, "params": { "layout": "blank" } }] })).await;
     let (made, _) = f.inspect(7).await;
     let Fixture { kits, workspace, .. } = f;
     kits.shutdown().await;

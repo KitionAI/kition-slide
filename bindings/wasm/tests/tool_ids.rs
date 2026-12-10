@@ -130,7 +130,7 @@ fn commands_and_on_take_tool_ids_which_name_their_slide() {
     let (a1, a2, b2) = (a1["toolId"].clone(), a2["toolId"].clone(), b2["toolId"].clone());
     let at = |id: &Value| json!({ "toolId": id });
     // No `onSlide`: the id names slide 2.
-    doc.execute_as("drawing.text", json!({ "id": a2, "text": {"paragraphs": [{"runs": [{"text": "Edited"}]}]} }), &agent()).unwrap();
+    doc.execute_as("drawing.text", json!({ "ids": [a2], "text": {"paragraphs": [{"runs": [{"text": "Edited"}]}]} }), &agent()).unwrap();
     assert_eq!(now(&mut doc, 1, &at(&a2))["text"], "Edited");
     assert_eq!(now(&mut doc, 0, &at(&a1))["text"], "A", "slide 1's shape with the same number is another");
     doc.execute_as("shape.fill", json!({ "ids": [a2, b2], "color": {"rgb": "#00A000"} }), &agent()).unwrap();

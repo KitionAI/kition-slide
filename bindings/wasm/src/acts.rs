@@ -294,7 +294,7 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
         "slide.new" | "master.renameLayout" | "master.deleteLayout" | "master.insertPlaceholder" | "view.slideMaster" => &[("layout", LAYOUT)],
         "shape.connect" => &[("from", SHAPE), ("to", SHAPE), ("id", SHAPE)],
         "drawing.connect" => &[("from", SHAPE), ("to", SHAPE)],
-        "drawing.reconnect" => &[("id", SHAPE), ("to", SHAPE)],
+        "drawing.reconnect" => &[("ids", SHAPE), ("to", SHAPE)],
         "animation.timing" => &[("trigger", SHAPE)],
         "comment.add" => &[("anchor.ids", SHAPE)],
         "comment.move" => &[("id", &["CommentThread"]), ("anchor.ids", SHAPE)],

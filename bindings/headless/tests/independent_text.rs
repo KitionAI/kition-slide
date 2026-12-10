@@ -103,7 +103,7 @@ impl Fixture {
     async fn write(&self, basis: &str, command: &str, related: bool) {
         let bytes = std::fs::read(self.file()).unwrap();
         let params = match command {
-            "drawing.text" => json!({"id": self.target, "text": {"paragraphs": [{"runs": [{"text": "Mine"}]}]}}),
+            "drawing.text" => json!({"ids": [self.target], "text": {"paragraphs": [{"runs": [{"text": "Mine"}]}]}}),
             _ => json!({"ids": [self.target]}),
         };
         let result = self.call("run", json!({"basis": basis, "steps": [{"command": command, "params": params}]})).await;

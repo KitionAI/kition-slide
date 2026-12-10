@@ -37,16 +37,9 @@ impl Finding {
     }
 }
 
-/// [`fix_params`] for a command that takes one object (`drawing.text`): `id` instead of `ids`.
+/// [`fix_params`] for `drawing.text`, which names its objects in `ids` as every drawing command does.
 pub fn text_fix_params(shape: &Shape, number: u32, rest: Value) -> Value {
-    let mut out = fix_params(shape, number, rest);
-    if let Some(object) = out.as_object_mut()
-        && let Some(Value::Array(mut ids)) = object.remove("ids")
-        && !ids.is_empty()
-    {
-        object.insert("id".into(), ids.swap_remove(0));
-    }
-    out
+    fix_params(shape, number, rest)
 }
 
 /// The parameters of a fix that name `shape`: its tool id (`shape:<identity>`), which names its
