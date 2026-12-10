@@ -42,8 +42,10 @@ reads it back. A command's members and every type it takes come from
 
 1. `slide_create {"path": "Review.pptx"}`, then `slide_inspect {"path": …}`: each slide's `id`.
    Make slide 1 blank (`slide.layout {"layout": "blank"}`); `slide.new {"layout": "blank"}` adds
-   one and answers its `id`.
+   one and answers its id.
 2. One `slide_run` per slide with `"target": {"id": "slide:…"}` and the last `revision` as `basis`.
+   A footer and slide number on every slide, later ones too: `slide.headerFooter {"footerText":
+   "…", "slideNumber": true}`.
 3. Look: `slide_inspect {"path": …, "target": {"id": "slide:…"}, "preview": true}`; then `slide_check`.
 
 `"as": "chart"` names a step's answer; a later step writes `"$chart"` for its id.
@@ -80,10 +82,8 @@ slide_run {"path": "Review.pptx", "target": {"id": "slide:257"}, "steps": [
 |---|---|
 | `` `text` is the text object `` | write `{"paragraphs": [{"runs": [{"text": "…"}]}]}` |
 | a colour refused | `{"rgb": "#1F6F54"}` or `{"theme": "accent1"}` |
-| `has no member X` | use a listed member |
 | `holds the number …` | name the object by its `id` from an answer |
 | `is the editor's, not an agent's` | use the command it names |
-| `no command X; did you mean Y?` | use Y |
 | `conflict` | read `others`; send again with the new `revision` |
 
 ### What the checks ask

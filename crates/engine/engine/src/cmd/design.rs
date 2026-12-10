@@ -438,84 +438,91 @@ fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
         let all = bool_or(p, "all", true);
         let list: Vec<usize> = if all { (0..doc.slides.len()).collect() } else { vec![sel.slide] };
         for i in list {
-            let Some(layout) = doc.slides.get(i).map(|x| x.layout) else { continue };
-            let lay = doc.layout(layout).map(|(_, l)| l.clone());
-            let is_title = lay.as_ref().is_some_and(|l| l.kind == kition_slide_model::LayoutType::Title);
-            let want = |k: PhType| {
-                !(hf.hide_on_title && is_title)
-                    && match k {
-                        PhType::Date => hf.date,
-                        PhType::SlideNum => hf.slide_number,
-                        PhType::Footer => hf.footer,
-                        _ => false,
-                    }
-            };
-            let mut new_ids = vec![];
-            for _ in 0..3 {
-                new_ids.push(ShapeId(doc.alloc_id()));
-            }
-            let Some(sl) = doc.slides.get_mut(i) else { continue };
-            let sl = Arc::make_mut(sl);
-            for (n, k) in [PhType::Date, PhType::Footer, PhType::SlideNum].into_iter().enumerate() {
-                let has = sl.shapes.iter().position(|x| x.ph_type() == Some(k));
-                match (has, want(k)) {
-                    (Some(pos), false) => {
-                        sl.shapes.remove(pos);
-                    }
-                    (None, true) => {
-                        let lp = lay.as_ref().and_then(|l| l.shapes.iter().find(|x| x.ph_type() == Some(k)).cloned());
-                        let Some(lp) = lp else { continue };
-                        let body = match k {
-                            PhType::SlideNum => TextBody {
-                                paragraphs: vec![kition_slide_model::Paragraph {
-                                    runs: vec![Run {
-                                        text: "‹#›".into(),
-                                        props: Default::default(),
-                                        kind: RunKind::Field { field: "slideNumber".into(), format: None },
-                                    }],
-                                    ..Default::default()
-                                }],
-                                ..Default::default()
-                            },
-                            PhType::Date if hf.date_text.is_empty() => TextBody {
-                                paragraphs: vec![kition_slide_model::Paragraph {
-                                    runs: vec![Run {
-                                        text: today(),
-                                        props: Default::default(),
-                                        kind: RunKind::Field { field: "dateTime".into(), format: None },
-                                    }],
-                                    ..Default::default()
-                                }],
-                                ..Default::default()
-                            },
-                            PhType::Date => TextBody::plain(&hf.date_text),
-                            _ => TextBody::plain(&hf.footer_text),
-                        };
-                        sl.shapes.push(Shape {
-                            id: new_ids.get(n).copied().unwrap_or_default(),
-                            name: lp.name.clone(),
-                            ph: lp.ph.clone(),
-                            text: Some(body),
-                            ..Default::default()
-                        });
-                    }
-                    (Some(pos), true) if k == PhType::Footer => {
-                        if let Some(sh) = sl.shapes.get_mut(pos) {
-                            sh.text = Some(TextBody::plain(&hf.footer_text));
-                        }
-                    }
-                    (Some(pos), true) if k == PhType::Date && date_given => {
-                        if let Some(sh) = sl.shapes.get_mut(pos) {
-                            set_date(sh, &hf.date_text);
-                        }
-                    }
-                    _ => {}
-                }
-            }
+            place_footers(doc, i, &hf, date_given);
         }
         Ok(())
     })?;
     ok()
+}
+
+/// Slide `i`'s date, footer and slide number placeholders as `hf` asks for them: each one shown is
+/// placed from its layout (a slide number as its field, a date as today's field or the fixed text),
+/// each hidden one removed; with `date_given`, a date already shown takes the fixed text.
+pub(crate) fn place_footers(doc: &mut SlideFile, i: usize, hf: &kition_slide_model::HeaderFooter, date_given: bool) {
+    let Some(layout) = doc.slides.get(i).map(|x| x.layout) else { return };
+    let lay = doc.layout(layout).map(|(_, l)| l.clone());
+    let is_title = lay.as_ref().is_some_and(|l| l.kind == kition_slide_model::LayoutType::Title);
+    let want = |k: PhType| {
+        !(hf.hide_on_title && is_title)
+            && match k {
+                PhType::Date => hf.date,
+                PhType::SlideNum => hf.slide_number,
+                PhType::Footer => hf.footer,
+                _ => false,
+            }
+    };
+    let mut new_ids = vec![];
+    for _ in 0..3 {
+        new_ids.push(ShapeId(doc.alloc_id()));
+    }
+    let Some(sl) = doc.slides.get_mut(i) else { return };
+    let sl = Arc::make_mut(sl);
+    for (n, k) in [PhType::Date, PhType::Footer, PhType::SlideNum].into_iter().enumerate() {
+        let has = sl.shapes.iter().position(|x| x.ph_type() == Some(k));
+        match (has, want(k)) {
+            (Some(pos), false) => {
+                sl.shapes.remove(pos);
+            }
+            (None, true) => {
+                let lp = lay.as_ref().and_then(|l| l.shapes.iter().find(|x| x.ph_type() == Some(k)).cloned());
+                let Some(lp) = lp else { continue };
+                let body = match k {
+                    PhType::SlideNum => TextBody {
+                        paragraphs: vec![kition_slide_model::Paragraph {
+                            runs: vec![Run {
+                                text: "‹#›".into(),
+                                props: Default::default(),
+                                kind: RunKind::Field { field: "slideNumber".into(), format: None },
+                            }],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    PhType::Date if hf.date_text.is_empty() => TextBody {
+                        paragraphs: vec![kition_slide_model::Paragraph {
+                            runs: vec![Run {
+                                text: today(),
+                                props: Default::default(),
+                                kind: RunKind::Field { field: "dateTime".into(), format: None },
+                            }],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    PhType::Date => TextBody::plain(&hf.date_text),
+                    _ => TextBody::plain(&hf.footer_text),
+                };
+                sl.shapes.push(Shape {
+                    id: new_ids.get(n).copied().unwrap_or_default(),
+                    name: lp.name.clone(),
+                    ph: lp.ph.clone(),
+                    text: Some(body),
+                    ..Default::default()
+                });
+            }
+            (Some(pos), true) if k == PhType::Footer => {
+                if let Some(sh) = sl.shapes.get_mut(pos) {
+                    sh.text = Some(TextBody::plain(&hf.footer_text));
+                }
+            }
+            (Some(pos), true) if k == PhType::Date && date_given => {
+                if let Some(sh) = sl.shapes.get_mut(pos) {
+                    set_date(sh, &hf.date_text);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Point a slide's date placeholder at a fixed date (its own plain text) or, for an empty

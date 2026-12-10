@@ -179,7 +179,10 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
             panels.push((x, c));
         }
     }
-    for shape in slide.shapes.iter().filter(|s| !s.hidden) {
+    // The footer row (slide.headerFooter's footer, slide number and date) is small by design and
+    // sits outside the content: it is neither text to enlarge nor content that fills the slide.
+    let content = |s: &&Shape| !s.hidden && !s.ph_type().is_some_and(|k| k.is_footer_kind());
+    for shape in slide.shapes.iter().filter(content) {
         let x = shape.xfrm.unwrap_or_else(|| resolve::xfrm(&ctx, shape));
         let solid = fill_color(&ctx, shape);
         if let (ShapeKind::Picture { .. }, Some(c)) = (&shape.kind, shown_color(&ctx, shape)) {
@@ -218,6 +221,21 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
         left = left.min(bounds[0]);
         right = right.max(bounds[2]);
     }
+    // The footer row is still read against what is behind it, for contrast only.
+    let footers: Vec<Text> = slide
+        .shapes
+        .iter()
+        .filter(|s| !s.hidden && s.ph_type().is_some_and(|k| k.is_footer_kind()))
+        .filter_map(|shape| {
+            let x = shape.xfrm.unwrap_or_else(|| resolve::xfrm(&ctx, shape));
+            let mut t = laid_text(&ctx, shape, &x)?;
+            let (cx, cy) = (x.x + x.width / 2.0, x.y + x.height / 2.0);
+            t.behind = fill_color(&ctx, shape).or_else(|| {
+                panels.iter().rev().find(|(p, _)| cx >= p.x && cx <= p.x + p.width && cy >= p.y && cy <= p.y + p.height).map(|(_, c)| *c)
+            });
+            Some(t)
+        })
+        .collect();
     let mut out = vec![];
     if texts.is_empty() {
         return out;
@@ -324,6 +342,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
         // (light text on dark cards used to be measured against the light slide).
         let low: Vec<&Text> = texts
             .iter()
+            .chain(&footers)
             .filter(|t| {
                 let needed = if t.largest >= LARGE { CONTRAST_LARGE } else { CONTRAST };
                 matches!((t.color, t.behind.or(background)), (Some(c), Some(back)) if contrast(c, back) < needed)
@@ -486,5 +505,41 @@ mod tests {
         s.execute("drawing.insert", &json!({ "kind": "chart", "frame": { "x": 500, "y": 200, "width": 400, "height": 300 } })).unwrap();
         let advice = &s.execute("slide.inspect", &json!({})).unwrap()["design"];
         assert!(codes(advice).is_empty(), "{advice}");
+    }
+
+    /// A footer and slide number on every slide is one slide.headerFooter: a slide made after it
+    /// shows them too, and their small text is not advice to enlarge (nor content that fills the
+    /// slide); text that is too small in the content still is.
+    #[test]
+    fn the_footer_row_is_on_every_slide_and_not_small_text() {
+        let mut s = Session::with_new();
+        s.execute("slide.layout", &json!({ "layout": "blank" })).unwrap();
+        s.execute("slide.headerFooter", &json!({ "slideNumber": true, "footerText": "Quarterly review" })).unwrap();
+        s.execute("slide.new", &json!({ "layout": "blank" })).unwrap();
+        let footer_row = |s: &Session| -> Vec<kition_slide_model::PhType> {
+            let st = s.doc().unwrap();
+            st.doc.slides[st.selection.slide].shapes.iter().filter_map(|x| x.ph_type()).filter(|k| k.is_footer_kind()).collect()
+        };
+        let row = footer_row(&s);
+        assert!(
+            row.contains(&kition_slide_model::PhType::Footer) && row.contains(&kition_slide_model::PhType::SlideNum),
+            "the slide made after slide.headerFooter: {row:?}"
+        );
+        s.execute(
+            "drawing.insert",
+            &json!({ "kind": "textBox", "frame": { "x": 60, "y": 60, "width": 840, "height": 70 }, "text": {"paragraphs": [{ "runs": [{ "text": "Quarterly review", "fontSize": 40, "bold": true, "color": {"rgb": "#222222"} }] }] }}),
+        )
+        .unwrap();
+        s.execute(
+            "drawing.insert",
+            &json!({ "kind": "shape", "geometry": { "preset": "rect" }, "frame": { "x": 0, "y": 0, "width": 12, "height": 540 }, "fill": {"color": {"rgb": "#5645D4"}} }),
+        )
+        .unwrap();
+        text_box(&mut s, json!({ "x": 60, "y": 150, "width": 840, "height": 330 }), 20.0, "Revenue grew in every region\nMargins held");
+        let advice = &s.execute("slide.inspect", &json!({})).unwrap()["design"];
+        assert!(!codes(advice).contains(&"design.small-text".to_string()), "{advice}");
+        text_box(&mut s, json!({ "x": 60, "y": 440, "width": 400, "height": 30 }), 10.0, "Source: finance");
+        let advice = &s.execute("slide.inspect", &json!({})).unwrap()["design"];
+        assert!(codes(advice).contains(&"design.small-text".to_string()), "{advice}");
     }
 }

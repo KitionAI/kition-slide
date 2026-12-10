@@ -185,6 +185,9 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
         // Inherit the section of the slide before.
         let section = at.checked_sub(1).and_then(|i| doc.slides.get(i)).and_then(|prev| doc.section_of(prev.id));
         doc.slides.insert(at, Arc::new(slide));
+        // A new slide shows the footer, slide number and date slide.headerFooter turned on.
+        let hf = doc.header_footer.clone();
+        super::design::place_footers(doc, at, &hf, false);
         if let Some(si) = section
             && let Some(sec) = doc.sections.get_mut(si)
         {
