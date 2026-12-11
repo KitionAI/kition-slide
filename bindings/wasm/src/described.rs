@@ -195,7 +195,9 @@ pub fn describe(id: &str) -> &'static str {
             "Inserts a KitDrawing object (shape, text box or chart) from geometry, frame, fill, stroke and text on the current slide and answers its id."
         }
         "drawing.delete" => "Deletes the objects in `ids`: drawing objects, tables, pictures, media and groups.",
-        "drawing.transform" => "Sets a drawing object's frame, or moves, rotates or flips it, by KitDrawing ids.",
+        "drawing.transform" => {
+            "Sets the frame of the one object `ids` names ({ids: [one id], frame}: one call per object), or moves (dx, dy), rotates or flips the objects `ids` names."
+        }
         "drawing.format" => "Sets fill, stroke or geometry of drawing objects by KitDrawing ids.",
         "drawing.text" => {
             "Sets the text (paragraphs with runs), body properties and warp of the drawing objects in `ids`; with `cell`, the text of one cell of the table `ids` names."
@@ -684,7 +686,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("drawing.insert", "picture") => {
             r#"{"type":"object","additionalProperties":false,"properties":{"path":{"type":"file","access":"read","accept":["png","jpg","jpeg","gif","webp","bmp","tif","tiff","svg","emf","wmf"],"description":"the image file, in the workspace"},"description":{"type":"string","description":"its alternative text"}},"description":"kind picture: the image file it shows"}"#
         }
-        ("drawing.chart", "categories") => r#"{"type":"array","items":{"type":"string"}}"#,
+        ("drawing.chart", "categories") => {
+            r#"{"type":"array","items":{"type":"string"},"description":"the categories; a scatter chart's X values, numbers as texts (\"0.5\"), one per value"}"#
+        }
         ("drawing.chart", "grouping") => {
             r#"{"type":"string","enum":["clustered","stacked","percentStacked"],"description":"how a column, bar, line or area chart's series stand"}"#
         }
@@ -692,7 +696,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
             r#"{"type":"object","additionalProperties":false,"properties":{"value":{"type":"boolean"},"position":{"oneOf":[{"type":"string","enum":["bestFit","bottom","center","insideBase","insideEnd","left","outsideEnd","right","top"]},{"type":"null"}]},"numberFormat":{"oneOf":[{"type":"string"},{"type":"null"}]}},"description":"the data labels: whether they show the value, where they sit, their number format"}"#
         }
         ("drawing.chart", "axes") => {
-            r#"{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"integer","description":"the axis id drawing.describe gives (1 the category axis, 2 the value axis)"},"min":{"oneOf":[{"type":"number"},{"type":"null"}]},"max":{"oneOf":[{"type":"number"},{"type":"null"}]},"major":{"oneOf":[{"type":"number"},{"type":"null"}]},"numberFormat":{"oneOf":[{"type":"string"},{"type":"null"}]},"hidden":{"type":"boolean"},"title":{"oneOf":[{"type":"string"},{"type":"null"}]},"majorGridlines":{"oneOf":[{"type":"object","maxProperties":0},{"type":"null"}],"description":"{} shows them, null hides them"}},"required":["id"]},"description":"the axes changed, each named by its id"}"#
+            r#"{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"integer","description":"the axis id drawing.describe gives (1 the category axis, 2 the value axis, 4 the secondary value axis: there once a series is secondary, in this call too)"},"min":{"oneOf":[{"type":"number"},{"type":"null"}]},"max":{"oneOf":[{"type":"number"},{"type":"null"}]},"major":{"oneOf":[{"type":"number"},{"type":"null"}]},"numberFormat":{"oneOf":[{"type":"string"},{"type":"null"}]},"hidden":{"type":"boolean"},"title":{"oneOf":[{"type":"string"},{"type":"null"}]},"majorGridlines":{"oneOf":[{"type":"object","maxProperties":0},{"type":"null"}],"description":"{} shows them, null hides them"}},"required":["id"]},"description":"the axes changed, each named by its id"}"#
         }
         ("drawing.chart", "kind") => r#"{"type":"string","description":"the chart kind: column, bar, line, pie, …"}"#,
         ("drawing.chart", "legend") => {

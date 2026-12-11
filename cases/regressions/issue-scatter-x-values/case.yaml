@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-scatter-x-values
+feature: slide.charts.edit
+intent: >-
+  A scatter chart's X values are its `categories`, numbers as texts, stored as numbers on its
+  horizontal value axis and read back the same after a save; a series' `xValues` is refused saying
+  where the X values are.
+layer: gate
+source:
+  kind: synthetic
+  from: 'khp-bench experiment runs, tag 0.3, 2026-12-10'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: deck_authoring
+      filter: a_scatter_chart_takes_its_x_values_as_its_categories_and_stores_numbers
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-10"
+timeout_s: 60

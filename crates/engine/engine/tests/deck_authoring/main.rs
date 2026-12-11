@@ -1,5 +1,6 @@
 //! Commands an agent uses to build a deck from a template: one test binary for these modules, so the
 //! workspace builds one more test executable, not eight (each links the whole engine).
+mod combination_scatter;
 mod describe_insert_roundtrip;
 mod design_backdrop;
 mod drawing_connect_stroke;

@@ -1015,7 +1015,29 @@ pub fn spec_of(c: &Chart) -> ChartSpec {
     };
     spec.x_axis = axis_spec(c, c.drawn_axes().map(|a| a.0), false);
     spec.y_axis = axis_spec(c, c.drawn_axes().map(|a| a.1), true);
+    spec.secondary_axis = match secondary_value_axis(c) {
+        Some(id) if spec.has_secondary() => {
+            let mut axis = axis_spec(c, Some(id), true);
+            // Its id as described: 4, the secondary value axis's id in a chart a command made, is 0.
+            axis.id = if id == dm_chart::SECONDARY_AXIS_ID { 0 } else { id };
+            axis
+        }
+        _ => AxisSpec::default(),
+    };
     spec
+}
+
+/// The id of the value axis the secondary series of `c` are drawn against (those on other axes
+/// than the first series'), if any.
+fn secondary_value_axis(c: &Chart) -> Option<u32> {
+    let first = c.series.first()?;
+    c.series
+        .iter()
+        .find(|s| !s.axes.is_empty() && s.axes != first.axes)?
+        .axes
+        .iter()
+        .copied()
+        .find(|id| c.axis(*id).is_some_and(|a| a.kind == AxisKind::Value))
 }
 
 /// A series' trendline, described (KitDrawing 1.1 DR16b), in the stored words.
@@ -1216,37 +1238,6 @@ pub fn apply_spec(c: &mut Chart, before: &ChartSpec, spec: &ChartSpec) -> Result
             }
         }
     }
-    // Series moved to or from the secondary axes: a hidden category axis and a value axis on the
-    // right, made for the first and removed after the last.
-    if spec.series.iter().map(|s| s.secondary).ne(before.series.iter().map(|s| s.secondary)) && !spec.kind.is_pie() {
-        let (x, y) = c.ensure_axes();
-        let primary = c.series.first().map(|f| f.axes.clone()).filter(|a| a.len() >= 2).unwrap_or_else(|| vec![x, y]);
-        let existing = c.series.iter().map(|s| s.axes.clone()).find(|a| a.len() >= 2 && *a != primary);
-        let wants = spec.series.iter().any(|s| s.secondary);
-        let sec = match existing {
-            Some(a) => a,
-            None if wants => {
-                let next = c.axes.iter().map(|a| a.id).max().unwrap_or(0) + 1;
-                let (sc, sv) = (next, next + 1);
-                let mut cat = c.default_axis(AxisKind::Category, AxisPos::Bottom, sc, sv);
-                cat.hidden = true;
-                let mut val = c.default_axis(AxisKind::Value, AxisPos::Right, sv, sc);
-                val.crosses = Some(Crosses::Max);
-                val.major_gridlines = None;
-                c.axes.push(cat);
-                c.axes.push(val);
-                vec![sc, sv]
-            }
-            None => Vec::new(),
-        };
-        for (want, out) in spec.series.iter().zip(c.series.iter_mut()) {
-            out.secondary = want.secondary;
-            out.axes = if want.secondary { sec.clone() } else { primary.clone() };
-        }
-        if !wants {
-            c.axes.retain(|a| !sec.contains(&a.id));
-        }
-    }
     let scatter = main == PlotKind::Scatter;
     // A series' own type and grouping: its own plot's in a combination, else none.
     let type_of = |t: Option<PlotKind>| -> (Option<ChartKind>, Option<Grouping>) {
@@ -1279,6 +1270,49 @@ pub fn apply_spec(c: &mut Chart, before: &ChartSpec, spec: &ChartSpec) -> Result
                 out
             })
             .collect();
+    }
+    // Series moved to or from the secondary axes: a hidden category axis and a value axis on the
+    // right, made for the first and removed after the last.
+    if spec.series.iter().map(|s| s.secondary).ne(before.series.iter().map(|s| s.secondary)) && !spec.kind.is_pie() {
+        let (x, y) = c.ensure_axes();
+        let primary = c.series.first().map(|f| f.axes.clone()).filter(|a| a.len() >= 2).unwrap_or_else(|| vec![x, y]);
+        let existing = c.series.iter().map(|s| s.axes.clone()).find(|a| a.len() >= 2 && *a != primary);
+        let wants = spec.series.iter().any(|s| s.secondary);
+        let sec = match existing {
+            Some(a) => a,
+            None if wants => {
+                // The secondary value axis is 4 (its hidden category axis 3), as the description
+                // states, unless the chart has those ids already.
+                let free = |id: u32| c.axis(id).is_none();
+                let next = c.axes.iter().map(|a| a.id).max().unwrap_or(0) + 1;
+                let (sc, sv) = if free(3) && free(dm_chart::SECONDARY_AXIS_ID) { (3, dm_chart::SECONDARY_AXIS_ID) } else { (next, next + 1) };
+                let mut cat = c.default_axis(AxisKind::Category, AxisPos::Bottom, sc, sv);
+                cat.hidden = true;
+                let mut val = c.default_axis(AxisKind::Value, AxisPos::Right, sv, sc);
+                val.crosses = Some(Crosses::Max);
+                val.major_gridlines = None;
+                c.axes.push(cat);
+                c.axes.push(val);
+                vec![sc, sv]
+            }
+            None => Vec::new(),
+        };
+        for (want, out) in spec.series.iter().zip(c.series.iter_mut()) {
+            out.secondary = want.secondary;
+            out.axes = if want.secondary { sec.clone() } else { primary.clone() };
+        }
+        if !wants {
+            c.axes.retain(|a| !sec.contains(&a.id));
+        }
+    }
+    // The secondary value axis takes its scale, format, title and gridlines, also in the change
+    // that made it (the secondary series' axes are there by now).
+    if spec.has_secondary()
+        && spec.secondary_axis != before.secondary_axis
+        && let Some(id) = secondary_value_axis(c)
+        && let Some(a) = c.axis_mut(id)
+    {
+        apply_axis(a, &before.secondary_axis, &spec.secondary_axis);
     }
     for (i, (s, out)) in spec.series.iter().zip(c.series.iter_mut()).enumerate() {
         let was = before.series.get(i);
@@ -1362,6 +1396,9 @@ fn carried(read: &ChartSpec, before: &ChartSpec, spec: &ChartSpec) -> ChartSpec 
     if spec.y_axis != before.y_axis {
         t.y_axis = part_axis(&read.y_axis, &spec.y_axis);
     }
+    if spec.secondary_axis != before.secondary_axis {
+        t.secondary_axis = part_axis(&read.secondary_axis, &spec.secondary_axis);
+    }
     if spec.series != before.series {
         t.series = spec
             .series
@@ -1425,6 +1462,11 @@ pub fn formatted_part(xml: &str, c: &Chart) -> Option<String> {
     let scale = |read: &AxisSpec, want: &AxisSpec| AxisSpec { id: read.id, title: read.title.clone(), gridlines: read.gridlines, ..want.clone() };
     t.x_axis = scale(&read.x_axis, &want.x_axis);
     t.y_axis = scale(&read.y_axis, &want.y_axis);
+    // The secondary value axis: the writer writes none, so the patch makes it, in full.
+    if want.has_secondary() {
+        t.secondary_axis =
+            if read.has_secondary() { scale(&read.secondary_axis, &want.secondary_axis) } else { AxisSpec { id: 0, ..want.secondary_axis.clone() } };
+    }
     t.labels.position = want.labels.position;
     if t.series.len() == want.series.len() {
         for (a, b) in t.series.iter_mut().zip(&want.series) {

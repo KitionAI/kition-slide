@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-secondary-value-axis
+feature: slide.charts.edit
+intent: >-
+  A combination chart's secondary value axis is axis 4, there from the call that makes a series
+  `secondary: true`: one drawing.insert makes the columns, the line on the secondary axis and that
+  axis's number format and scale; drawing.describe lists it as the third axis (a value axis on the
+  right), and the saved and reopened chart reads the same. A chart without a secondary series
+  refuses axis 4 saying when it comes.
+layer: gate
+source:
+  kind: synthetic
+  from: 'khp-bench experiment runs, tag 0.3, 2026-12-10'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: deck_authoring
+      filter: a_combination_chart_formats_its_secondary_value_axis_in_the_call_that_makes_it
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-10"
+timeout_s: 60
