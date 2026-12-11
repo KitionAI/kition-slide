@@ -91,7 +91,6 @@ async fn comment_ordinals_hold_thread_identity_but_allow_unrelated_slide_names()
                 if command == "comment.reply" {
                     params["body"] = json!("My reply");
                     params["name"] = json!("Reader");
-                    params["created"] = json!("2026-11-13T11:00:00Z");
                 }
                 let result =
                     f.call("run", json!({"basis": basis, "steps": [{"command": command, "params": params, "at": {"part": {"slide": 3}}}]})).await;
