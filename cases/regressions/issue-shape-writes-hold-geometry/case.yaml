@@ -3,8 +3,8 @@ id: regressions/issue-shape-writes-hold-geometry
 feature: slide.agent.ids
 intent: >-
   Shape writes hold ancestor transforms, connector endpoint geometry, slide size and hyperlink
-  destinations while unrelated file changes remain writable. Unnamed inherited-fill detection
-  remains a separate strict waiting_for_sdk test.
+  destinations while unrelated file changes remain writable. A link at a text caret is the
+  editor's: an agent's text.edit step is refused, naming drawing.text.
 layer: gate
 source:
   kind: synthetic
@@ -31,7 +31,7 @@ steps:
   - cargo-test:
       package: kition-slide
       test: independent_shapes
-      filter: hyperlink_default_display_holds_destination_title_after_text_edit_step
+      filter: a_link_at_a_text_caret_is_the_editors_and_an_agent_links_whole_shapes
   - cargo-test:
       package: kition-slide
       test: independent_shapes

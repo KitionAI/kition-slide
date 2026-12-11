@@ -97,6 +97,17 @@ impl Fixture {
             answer.unwrap_or_else(|error| panic!("{step}: unrelated change refused: {error}"))
         }
     }
+
+    /// An agent's step of `command`, which the editor keeps for itself, is refused before anything
+    /// runs, naming `instead`; the file is untouched.
+    async fn refused_to_agent(&self, command: &str, params: Value, instead: &str) {
+        let bytes = std::fs::read(self.file()).unwrap();
+        let error =
+            self.call("run", json!({"steps": [{"command": command, "params": params}]})).await.expect_err("an editor command run as an agent");
+        assert_eq!(error["error"]["code"], "unknown-command", "{error}");
+        assert!(error["error"]["message"].as_str().is_some_and(|message| message.contains(instead)), "{error}");
+        assert_eq!(std::fs::read(self.file()).unwrap(), bytes, "refusal wrote the file");
+    }
 }
 
 fn text_of(deck: &SlideFile, slide: usize, text: &str) -> usize {
@@ -130,36 +141,16 @@ async fn review_animation_remove_holds_membership_before_and_after_the_rewrite()
     }
 }
 
-/// The kit holds the edited placeholder's own font style, but SDK guard preflight asks under() for both steps
-/// before executing text.edit. Paste is checked as a new text box, not the edited placeholder.
-/// This needs SDK projection/execution of preceding plan context; holding the whole deck in
-/// the kit would wrongly refuse unrelated edits. Keep the conflict and unchanged-file assertions.
+/// Pasting into a placeholder being edited is the editor's (`text.edit`, then `edit.paste`): an
+/// agent writes the placeholder's text with `drawing.text`, and each step is refused naming it.
 #[tokio::test(flavor = "multi_thread")]
-async fn review_paste_holds_its_own_placeholder_font_style() {
+async fn pasting_into_an_edited_placeholder_is_the_editors_and_an_agent_writes_its_text() {
     let f = Fixture::new();
-    let title_id = f.deck().slides[0].shapes.iter().find(|shape| shape.ph_type().is_some_and(|kind| kind.is_title())).unwrap().id;
-    let title = f.deck().slides[0].shapes.iter().find(|shape| shape.id == title_id).unwrap().clone();
-    let tool = kition_slide_engine::cmd::inspect::shape_tool_id(&title);
-    let basis = f.basis(1).await;
-    f.rewrite(|deck| {
-        let shape = Arc::make_mut(&mut deck.slides[0]).shapes.iter_mut().find(|shape| shape.id == title_id).unwrap();
-        let mut style = shape.style.clone().unwrap_or_else(|| kition_slide_model::style::accent_style(kition_slide_model::SchemeSlot::Accent1));
-        style.font_ref.idx = kition_slide_model::style::FontCollection::Minor;
-        shape.style = Some(style);
-    });
-    let bytes = std::fs::read(f.file()).unwrap();
-    let refusal = f
-        .call(
-            "run",
-            json!({ "basis": basis, "steps": [
-        { "command": "text.edit", "params": { "id": tool } },
-        { "command": "edit.paste", "params": { "text": "Hi" } },
-    ] }),
-        )
-        .await
-        .expect_err("paste applied over its placeholder's changed font style");
-    assert_eq!(refusal["error"]["code"], "conflict", "{refusal}");
-    assert_eq!(std::fs::read(f.file()).unwrap(), bytes, "refusal wrote the file");
+    let deck = f.deck();
+    let title = deck.slides[0].shapes.iter().find(|shape| shape.ph_type().is_some_and(|kind| kind.is_title())).unwrap();
+    let tool = kition_slide_engine::cmd::inspect::shape_tool_id(title);
+    f.refused_to_agent("text.edit", json!({ "id": tool }), "drawing.text").await;
+    f.refused_to_agent("edit.paste", json!({ "text": "Hi" }), "drawing.text").await;
     f.kits.shutdown().await;
 }
 

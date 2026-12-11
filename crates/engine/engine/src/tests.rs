@@ -967,6 +967,36 @@ fn hyperlink_display_text_and_targets() {
 }
 
 #[test]
+fn hyperlink_to_a_slide_at_a_bare_caret_inserts_the_slides_title() {
+    // No `text`: the caret takes the destination slide's title as the link's words.
+    let mut s = session();
+    s.execute("slide.new", &json!({"layout": "titleAndContent", "title": "Destination title", "body": "Destination body"})).unwrap();
+    s.execute("slide.go", &json!({"index": 0})).unwrap();
+    let title = s.doc().unwrap().current_slide().unwrap().shapes[0].id.0;
+    s.execute("text.edit", &json!({"id": title})).unwrap();
+    s.execute("link.insert", &json!({"slide": slide_id(&s, 1)})).unwrap();
+    assert_eq!(title_runs(&s), vec![("Destination title".into(), true)]);
+}
+
+#[test]
+fn opacity_on_an_inherited_fill_fixes_the_theme_colour() {
+    // A fill the shape takes from its style (accent1), given an opacity, becomes the shape's own
+    // solid fill: the theme colour as it is now, with that alpha.
+    let mut s = session();
+    let id = s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 40, "y": 40, "width": 100, "height": 60}})).unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let shape = |s: &Session| s.doc().unwrap().shape(kition_slide_model::ShapeId(id as u32)).unwrap().clone();
+    assert!(shape(&s).fill.is_none(), "the fill is the style's");
+    let accent1 = s.doc().unwrap().doc.masters[0].theme.colors.accent1.clone();
+    assert!(matches!(accent1.base, kition_slide_model::ColorBase::Rgb(_)), "{accent1:?}");
+    s.execute("shape.fill", &json!({"ids": [id], "opacity": 0.5})).unwrap();
+    let Some(kition_slide_model::Fill::Solid(color)) = shape(&s).fill else { panic!("no solid fill of its own: {:?}", shape(&s).fill) };
+    assert_eq!(color.base, accent1.base, "the theme colour, fixed");
+    assert_eq!(color.alpha, Some(0.5));
+}
+
+#[test]
 fn hyperlink_on_a_word_or_shape_links_it() {
     let mut s = session();
     let title = s.doc().unwrap().current_slide().unwrap().shapes[0].id.0;

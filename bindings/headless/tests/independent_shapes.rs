@@ -94,6 +94,17 @@ impl Fixture {
             answer.unwrap_or_else(|error| panic!("unrelated rewrite refused: {error}"))
         }
     }
+
+    /// An agent's step of `command`, which the editor keeps for itself, is refused before anything
+    /// runs, naming `instead`; the file is untouched.
+    async fn refused_to_agent(&self, command: &str, params: Value, instead: &str) {
+        let bytes = std::fs::read(self.path()).unwrap();
+        let error =
+            self.call("run", json!({"steps": [{"command": command, "params": params}]})).await.expect_err("an editor command run as an agent");
+        assert_eq!(error["error"]["code"], "unknown-command", "{error}");
+        assert!(error["error"]["message"].as_str().is_some_and(|message| message.contains(instead)), "{error}");
+        assert_eq!(std::fs::read(self.path()).unwrap(), bytes, "refusal wrote the file");
+    }
 }
 
 fn find_text_mut<'a>(shapes: &'a mut [Shape], text: &str) -> &'a mut Shape {
@@ -110,23 +121,14 @@ fn find_text_mut<'a>(shapes: &'a mut [Shape], text: &str) -> &'a mut Shape {
     panic!("no shape with text {text}");
 }
 
+/// Opacity on an inherited fill is the editor's (`shape.fill {opacity}`): an agent writes the fill
+/// with its colour's `alpha` through `drawing.format`, and the step is refused naming it.
 #[tokio::test(flavor = "multi_thread")]
-async fn inherited_fill_holds_its_theme_color_but_not_other_theme_fonts() {
-    for related in [true, false] {
-        let f = Fixture::new();
-        let target = f.target("Fill target");
-        let basis = f.basis().await;
-        f.rewrite(|deck| {
-            let theme = &mut Arc::make_mut(&mut deck.masters[0]).theme;
-            if related {
-                theme.colors.accent1 = theme.colors.accent2.clone();
-            } else {
-                theme.fonts.name = "Colleague font scheme".into();
-            }
-        });
-        f.run(&basis, json!([{"command": "shape.fill", "params": {"ids": [target], "opacity": 0.5}}]), related).await;
-        f.kits.shutdown().await;
-    }
+async fn opacity_on_an_inherited_fill_is_the_editors_and_an_agent_writes_the_fill() {
+    let f = Fixture::new();
+    let target = f.target("Fill target");
+    f.refused_to_agent("shape.fill", json!({"ids": [target], "opacity": 0.5}), "drawing.format").await;
+    f.kits.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -216,31 +218,15 @@ async fn hyperlink_holds_destination_index_but_not_unused_destination_title() {
     }
 }
 
+/// A link at a text caret is the editor's (`text.edit`, then `link.insert` without `ids`): an
+/// agent links whole shapes (`link.insert {ids, slide}`) and writes text with `drawing.text`, and
+/// the step that places the caret is refused naming it.
 #[tokio::test(flavor = "multi_thread")]
-async fn hyperlink_default_display_holds_destination_title_after_text_edit_step() {
-    for related in [true, false] {
-        let f = Fixture::new();
-        let target = f.target("Fill target");
-        let destination = f.deck().slides[1].id;
-        let basis = f.basis().await;
-        f.rewrite(|deck| {
-            if related {
-                find_text_mut(&mut Arc::make_mut(&mut deck.slides[1]).shapes, "Destination title").text = Some(TextBody::plain("Colleague title"));
-            } else {
-                Arc::make_mut(&mut deck.slides[2]).name = "Colleague other slide".into();
-            }
-        });
-        f.run(
-            &basis,
-            json!([
-                {"command": "text.edit", "params": {"id": target, "at": [0, 0]}},
-                {"command": "link.insert", "params": {"slide": format!("slide:{}", destination.0)}}
-            ]),
-            related,
-        )
-        .await;
-        f.kits.shutdown().await;
-    }
+async fn a_link_at_a_text_caret_is_the_editors_and_an_agent_links_whole_shapes() {
+    let f = Fixture::new();
+    let target = f.target("Fill target");
+    f.refused_to_agent("text.edit", json!({"id": target, "at": [0, 0]}), "drawing.text").await;
+    f.kits.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

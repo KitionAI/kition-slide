@@ -2,8 +2,9 @@ format: 1
 id: regressions/issue-paste-holds-placeholder-font-style
 feature: slide.agent.premises
 intent: >-
-  A separate file writer changes the edited placeholder's font style after observation.
-  Pasting text must refuse that stale premise and leave the file unchanged.
+  Pasting into a placeholder being edited (text.edit, then edit.paste) is the editor's: an
+  agent's step of either is refused before anything runs, naming drawing.text, and the file
+  is unchanged.
 layer: gate
 source:
   kind: synthetic
@@ -14,7 +15,7 @@ steps:
   - cargo-test:
       package: kition-slide
       test: independent_rests_slides
-      filter: review_paste_holds_its_own_placeholder_font_style
+      filter: pasting_into_an_edited_placeholder_is_the_editors_and_an_agent_writes_its_text
 expected:
   - actual: out:exit
     compare: exit
