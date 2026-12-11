@@ -261,7 +261,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
                 h * 0.082
             ),
             &title.into_iter().collect::<Vec<_>>(),
-            &["drawing.text {ids, text} (a run's fontSize)", "drawing.text {ids, text} (a run's bold)", "drawing.transform {ids, frame}"],
+            &["drawing.text {ids, text} (a run's fontSize)", "drawing.text {ids, text} (a run's bold)", "drawing.transform {ids: [one id], frame}"],
         ));
     }
     if (largest - body).abs() >= 0.5 && largest < body * HIERARCHY {
@@ -310,7 +310,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
                 spanned * 100.0
             ),
             &[],
-            &["drawing.transform {ids, frame}", "drawing.text {ids, text} (a run's fontSize)", "drawing.insert {kind: shape|chart, frame}"],
+            &["drawing.transform {ids: [one id], frame}", "drawing.text {ids, text} (a run's fontSize)", "drawing.insert {kind: shape|chart, frame}"],
         ));
     }
     if above > h * EMPTY_SHARE || below > h * EMPTY_SHARE {
@@ -322,7 +322,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
                 share * 100.0
             ),
             &[],
-            &["drawing.transform {ids, frame}", "drawing.text {ids, text} (a run's fontSize)", "drawing.insert {kind: shape|chart, frame}"],
+            &["drawing.transform {ids: [one id], frame}", "drawing.text {ids, text} (a run's fontSize)", "drawing.insert {kind: shape|chart, frame}"],
         ));
     }
     // A picture or panel the master or layout draws over the whole slide is not a plain background.

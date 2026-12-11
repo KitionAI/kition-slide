@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-written-text-members
+feature: slide.drawing.objects
+intent: >-
+  The text object, paragraph and run lines slide_commands states for drawing.text and
+  drawing.insert name exactly the members the commands take (not the stored text body's rotation,
+  upright, horizontalCenter, rightToLeftColumns, listStyle, rawScene3d or rawText3d); a run takes
+  the East Asian and complex script fonts and theme fonts slide_query shows; a paragraph's line
+  spacing is stated in its three forms where paragraphs are listed, and `{percent}` is refused.
+layer: gate
+source:
+  kind: synthetic
+  from: 'khp-bench experiment runs, tag 0.3, 2026-12-10'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide
+      test: written_forms
+      filter: a_text_object_paragraph_and_run_are_listed_in_the_members_the_commands_take
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-10"
+timeout_s: 60

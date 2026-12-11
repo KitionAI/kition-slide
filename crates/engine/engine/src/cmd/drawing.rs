@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart|table|picture, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?: {color?, gradient?: {stops, angle?: deg, path?: circle|rectangle|shape}, pattern?: {preset, fg, bg}, background?: true, none?: true}, stroke?: {color?, width?: pt, dash?: solid|dot|dash|longDash|dashDot|longDashDot|longDashDotDot|shortDash|shortDot|shortDashDot|shortDashDotDot, cap?: flat|round|square, join?: round|bevel|miter, head?, tail?, none?: true}, text?: {paragraphs, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (the text object drawing.describe reads; a string is refused), warp?, effects?: {shadow?, glow?, softEdge?, reflection?} (as drawing.describe reads them), chart?: {kind?: column|bar|line|lineMarkers|area|pie|doughnut|scatter|radar, grouping?: clustered|stacked|percentStacked, title? (left out: none), categories?, series?: [{name, values, color?, points?: [{index, fill: {color}}], lineWidth?, marker?, smooth?, trendline?: {kind, …}, errorBars?: {kind, value?}, secondary?, kind?, grouping?}], legend?: top|bottom|left|right|topRight (left out: none), labels?: {value?, position?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, numberFormat?}, text?: office.Chart.TextMarks {fontSize?: pt, color?, fontFamily?, bold?} (all of its text; left out: 14 pt on a 540 pt slide, in the theme's dark text colour, data labels bold), axes?: [{id (1 the category axis, 2 the value axis), min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: office.Stroke ({} the chart's own line) | null (none)}]} (the members drawing.chart takes and drawing.describe reads; any other member is refused), table?: {cells: [[text]], widths?, heights?, style?, headerRow?, totalRow?, bandedRows?, bandedColumns?, firstColumn?, lastColumn?, fills?: [{cell: {row, column} (each counted from 0), fill}], textSize?: pt (the cells' text; left out: up to 18 pt, as large as fits the frame, not under 14 pt)} (kind table, as drawing.describe reads it), picture?: {path (an image file in the workspace) | media (as drawing.describe reads it), description? (its alternative text)} (kind picture)}",
+            "{kind?: shape|textBox|chart|table|picture, geometry?: {preset, adjust?}, frame?: {x: pt, y: pt, width: pt, height: pt, rotation?: deg, flipH?: bool, flipV?: bool}, placement?: {kind: slide}, fill?: {color?, gradient?: {stops, angle?: deg, path?: circle|rectangle|shape}, pattern?: {preset, fg, bg}, background?: true, none?: true}, stroke?: {color?, width?: pt, dash?: solid|dot|dash|longDash|dashDot|longDashDot|longDashDotDot|shortDash|shortDot|shortDashDot|shortDashDotDot, cap?: flat|round|square, join?: round|bevel|miter, head?, tail?, none?: true}, text?: {paragraphs, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (the text object drawing.describe reads; a string is refused), warp?, effects?: {shadow?, glow?, softEdge?, reflection?} (as drawing.describe reads them), chart?: {kind?: column|bar|line|lineMarkers|area|pie|doughnut|scatter|radar, grouping?: clustered|stacked|percentStacked, title? (left out: none), categories? (a scatter chart's X values, numbers as texts: [\"0.5\", \"2\"]), series?: [{name, values, color?, points?: [{index, fill: {color}}], lineWidth?, marker?, smooth?, trendline?: {kind, …}, errorBars?: {kind, value?}, secondary? (true: drawn against axis 4, the secondary value axis on the right), kind?, grouping?}], legend?: top|bottom|left|right|topRight (left out: none), labels?: {value?, position?: bestFit|top|bottom|left|right|center|insideEnd|outsideEnd|insideBase, numberFormat?}, text?: office.Chart.TextMarks {fontSize?: pt, color?, fontFamily?, bold?} (all of its text; left out: 14 pt on a 540 pt slide, in the theme's dark text colour, data labels bold), axes?: [{id (1 the category axis, 2 the value axis, 4 the secondary value axis: there once a series is secondary, in this call too), min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: office.Stroke ({} the chart's own line) | null (none)}]} (the members drawing.chart takes and drawing.describe reads; any other member is refused), table?: {cells: [[text]], widths?, heights?, style?, headerRow?, totalRow?, bandedRows?, bandedColumns?, firstColumn?, lastColumn?, fills?: [{cell: {row, column} (each counted from 0), fill}], textSize?: pt (the cells' text; left out: up to 18 pt, as large as fits the frame, not under 14 pt)} (kind table, as drawing.describe reads it), picture?: {path (an image file in the workspace) | media (as drawing.describe reads it), description? (its alternative text)} (kind picture)}",
             has_slide,
             |s, p| {
                 let answer = with_font_notes(insert(s, p), p);
@@ -39,7 +39,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Transform Drawing Objects",
             [],
             None,
-            "{ids (shapes of one slide per call), frame?, dx?, dy?, rotateBy?, flipH?, flipV?} (frame sets the frame of one object, with exactly one id; dx, dy, rotateBy, flipH and flipV change each object's)",
+            "{ids (shapes of one slide per call), frame?, dx?, dy?, rotateBy?, flipH?, flipV?} ({ids: [one id], frame} sets one object's frame, one drawing.transform per object; dx, dy, rotateBy, flipH and flipV change each object's)",
             has_slide,
             |s, p| {
                 let answer = apply(s, "drawing.transform", p);
@@ -106,7 +106,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Change Chart",
             [],
             None,
-            "{ids (shapes of one slide per call), kind?, grouping?: clustered|stacked|percentStacked, title?: text|null, legend?: top|bottom|left|right|topRight|null, labels?: {value?, position?, numberFormat?}, text?: office.Chart.TextMarks {fontSize?: pt, color?, fontFamily?, bold?} | null (all of its text: tick labels, legend, data labels, the title larger; the members given change, the others stay; a member's null, or text null: the kit's own, 14 pt in the theme's dark text colour), axes?: [{id (as drawing.describe gives it: 1 the category axis, 2 the value axis), min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: office.Stroke ({} the chart's own line) | null (none)}], categories?, series?: [{name, values, color?, points?, lineWidth?, marker?, smooth?, trendline?, errorBars?, secondary?, kind?, grouping?}] (only the parts given change, as drawing.describe reads them)}",
+            "{ids (shapes of one slide per call), kind?, grouping?: clustered|stacked|percentStacked, title?: text|null, legend?: top|bottom|left|right|topRight|null, labels?: {value?, position?, numberFormat?}, text?: office.Chart.TextMarks {fontSize?: pt, color?, fontFamily?, bold?} | null (all of its text: tick labels, legend, data labels, the title larger; the members given change, the others stay; a member's null, or text null: the kit's own, 14 pt in the theme's dark text colour), axes?: [{id (as drawing.describe gives it: 1 the category axis, 2 the value axis, 4 the secondary value axis: there once a series is secondary, in this call too), min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: office.Stroke ({} the chart's own line) | null (none)}], categories? (a scatter chart's X values, numbers as texts), series?: [{name, values, color?, points?, lineWidth?, marker?, smooth?, trendline?, errorBars?, secondary? (true: drawn against axis 4), kind?, grouping?}] (only the parts given change, as drawing.describe reads them)}",
             has_slide,
             |s, p| apply(s, "drawing.chart", p)
         ),
@@ -486,8 +486,14 @@ fn insert_picture(s: &mut Session, o: &DrawingObject, frame: Option<kition_slide
 const CHART_MEMBERS: &[&str] = &["kind", "grouping", "title", "categories", "series", "legend", "labels", "text", "axes"];
 const AXIS_MEMBERS: &[&str] = &["id", "kind", "position", "hidden", "min", "max", "major", "numberFormat", "majorGridlines", "title"];
 const SERIES_LOOK: &[&str] = &["color", "lineWidth", "marker", "smooth", "trendline", "errorBars", "secondary", "kind", "grouping", "points"];
-const TEXT_MEMBERS: &[&str] = &["paragraphs", "verticalAlign", "insets", "wrap", "autofit", "warp", "textDirection", "columns", "columnSpacing"];
-const PARAGRAPH_MEMBERS: &[&str] = &kition_office_core::model::PARAGRAPH_MEMBERS;
+/// A text object, a paragraph and a run as the drawing commands take them (and drawing.describe
+/// reads them): the shared description's members, not the stored text's, which hold more.
+pub const TEXT_MEMBERS: &[&str] = &kition_office_core::model::TEXT_BODY_MEMBERS;
+pub const PARAGRAPH_MEMBERS: &[&str] = &kition_office_core::model::PARAGRAPH_MEMBERS;
+pub const RUN_MEMBERS: &[&str] = &kition_office_core::model::RUN_MEMBERS;
+/// Where a scatter chart's X values are, for the refusal of a series' `xValues`.
+const SCATTER_X: &str = "a scatter chart's X values are the chart's `categories`, one number per value (`categories: [\"0.5\", \"2\", \"7.25\"]`), shared by its series and drawn on its horizontal value axis, as drawing.describe reads them";
+
 /// A fill and a stroke as the drawing commands take them (and drawing.describe reads them): the
 /// members their parameters list, member for member (`fill?: {color?, gradient?, …}`), never the
 /// stored `office.Fill` and `office.Stroke`, which hold more than a command writes.
@@ -567,6 +573,9 @@ fn known_members(cmd: &str, p: &Value) -> Result<()> {
         }
         let series_members: Vec<&str> = ["name", "values"].iter().chain(SERIES_LOOK).copied().collect();
         for (i, series) in chart.get("series").and_then(Value::as_array).into_iter().flatten().enumerate() {
+            if series.get("xValues").is_some() {
+                return Err(bad(cmd, format!("`{}[{i}]` has no member `xValues`: {SCATTER_X}", at("series"))));
+            }
             members_of(cmd, &format!("{}[{i}]", at("series")), Some(series), &series_members)?;
         }
         let format_members: Vec<&str> = ["index"].iter().chain(SERIES_LOOK).copied().collect();
@@ -1268,12 +1277,20 @@ fn text_of(t: &TextBody) -> dm::TextBody {
                     .runs
                     .iter()
                     .map(|r| {
-                        // A theme font is `themeFont` (its code is no family).
-                        let (font_family, theme_font) = kition_office_core::stored::split_theme_font(r.props.font_family.clone(), "lt");
+                        // A theme font is `themeFont…` (its code is no family), for each script.
+                        use kition_office_core::stored::split_theme_font;
+                        let (font_family, theme_font) = split_theme_font(r.props.font_family.clone(), "lt");
+                        let (font_family_east_asian, theme_font_east_asian) = split_theme_font(r.props.font_family_east_asian.clone(), "ea");
+                        let (font_family_complex_script, theme_font_complex_script) =
+                            split_theme_font(r.props.font_family_complex_script.clone(), "cs");
                         dm::Run {
                             text: r.text.clone(),
                             font_family,
+                            font_family_east_asian,
+                            font_family_complex_script,
                             theme_font,
+                            theme_font_east_asian,
+                            theme_font_complex_script,
                             font_size: r.props.font_size,
                             bold: r.props.bold,
                             italic: r.props.italic,
@@ -1425,6 +1442,20 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
                 }
                 if latin.is_some() {
                     props.font_family = latin;
+                }
+                // The East Asian and complex script fonts, each a family or a theme font as
+                // stored; given, they are the run's (an East Asian family given as `fontFamily`
+                // gives way to one given as `fontFamilyEastAsian`).
+                use kition_office_core::stored::join_theme_font;
+                let east_asian = join_theme_font(r.font_family_east_asian.clone(), r.theme_font_east_asian, "ea", "fontFamilyEastAsian")
+                    .map_err(|e| invalid(kition_office_core::stored::ConvertError(e)))?;
+                if east_asian.is_some() {
+                    props.font_family_east_asian = east_asian;
+                }
+                let complex = join_theme_font(r.font_family_complex_script.clone(), r.theme_font_complex_script, "cs", "fontFamilyComplexScript")
+                    .map_err(|e| invalid(kition_office_core::stored::ConvertError(e)))?;
+                if complex.is_some() {
+                    props.font_family_complex_script = complex;
                 }
                 if r.font_size.is_some() {
                     props.font_size = r.font_size;
