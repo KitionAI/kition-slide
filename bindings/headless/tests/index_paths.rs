@@ -60,6 +60,19 @@ impl Fixture {
         Self { workspace, kits }
     }
 
+    /// `slide_batch`, which the kit does not offer an agent: on the environment's route
+    /// ([`parts::call_as_environment`]).
+    async fn batch(&self, mut input: Value) -> Result<Value, Value> {
+        input["path"] = json!(NAME);
+        match parts::call_as_environment(&self.kits, self.workspace.path(), "slide_batch", &input, CallOptions::default(), "index-agent")
+            .await
+            .unwrap()
+        {
+            Ok(answer) => Ok(answer.output),
+            Err(error) => Err(error.structured()),
+        }
+    }
+
     async fn call(&self, action: &str, mut input: Value) -> Result<Value, Value> {
         input["path"] = json!(NAME);
         match parts::call_as(&self.kits, self.workspace.path(), &format!("slide_{action}"), &input, CallOptions::default(), "index-agent")
@@ -168,7 +181,7 @@ async fn model_indexes_hold_the_gap_and_allow_later_insertions() {
                     }
                 };
                 f.colleague_model(family, remove, before);
-                let answer = f.call("batch", json!({"basis": seen["revision"], "ops": [insertion(3, "z")]})).await;
+                let answer = f.batch(json!({"basis": seen["revision"], "ops": [insertion(3, "z")]})).await;
                 let reasons: Vec<String> = answer
                     .as_ref()
                     .err()
@@ -235,7 +248,7 @@ async fn addressable_model_indexes_hold_the_gap_and_allow_later_insertions() {
                 } else {
                     f.colleague(&[other]);
                 }
-                let answer = f.call("batch", json!({"basis": seen["revision"], "ops": ops})).await;
+                let answer = f.batch(json!({"basis": seen["revision"], "ops": ops})).await;
                 let reasons: Vec<String> = answer
                     .as_ref()
                     .err()

@@ -41,7 +41,8 @@ async fn waiting_for_sdk_slide_creation_replays_its_owned_notes_body() {
     let replay_workspace = tempfile::tempdir().unwrap();
     std::fs::write(replay_workspace.path().join(name), &bytes).unwrap();
     let fresh = KitManager::new(Some(replay_workspace.path().to_path_buf()), vec![(env.definition, env.executable.clone())]);
-    let replayed = tools::call_as_environment(&fresh, "slide_batch", &json!({"path": name, "ops": ops}), CallOptions::default(), "replay-agent").await.unwrap();
+    let replayed =
+        tools::call_as_environment(&fresh, "slide_batch", &json!({"path": name, "ops": ops}), CallOptions::default(), "replay-agent").await.unwrap();
     fresh.shutdown().await;
     assert!(replayed.is_ok(), "waiting for the SDK: ops_for must recreate a held notesBody and replay held paths; ops={ops:?}, result={replayed:?}");
 }

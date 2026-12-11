@@ -90,6 +90,17 @@ impl Fixture {
         }
     }
 
+    /// `slide_batch`, which the kit does not offer an agent: on the environment's route
+    /// ([`parts::call_as_environment`]).
+    async fn batch(&self, mut input: Value) -> Value {
+        input["path"] = json!("Deck.pptx");
+        match parts::call_as_environment(&self.kits, self.workspace.path(), "slide_batch", &input, self.options, ME).await {
+            Some(Ok(output)) => output.output,
+            Some(Err(error)) => panic!("slide_batch: {}", error.structured()),
+            None => panic!("slide_batch is no tool"),
+        }
+    }
+
     async fn ok(&self, action: &str, input: Value) -> Value {
         self.call(action, input).await.unwrap_or_else(|error| panic!("slide_{action}: {error}"))
     }
@@ -445,7 +456,7 @@ async fn g_ids_from_an_earlier_inspect_name_the_same_shapes_after_a_new_server_o
     assert_eq!(shape(&again, "Saved")["id"], target.as_str(), "{again}");
     assert_eq!(f.inspect(7).await.0["id"], made["id"], "a slide the agent made keeps its id too");
     // The object model and the commands take the earlier ids.
-    let read = f.ok("batch", json!({ "ops": [], "load": [{ "target": target, "fields": ["name"] }] })).await;
+    let read = f.batch(json!({ "ops": [], "load": [{ "target": target, "fields": ["name"] }] })).await;
     assert_eq!(read["loaded"][0]["id"], target.as_str(), "{read}");
     let ran = f.ok("run", json!({ "steps": [fill(&target, "#C00000")] })).await;
     assert_eq!(ids(&ran["changes"]["changed"]), [target], "{ran}");

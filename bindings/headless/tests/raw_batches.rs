@@ -32,6 +32,17 @@ impl Fixture {
         Self { workspace, kits }
     }
 
+    /// `slide_batch`, which the kit does not offer an agent: on the environment's route
+    /// ([`parts::call_as_environment`]).
+    async fn batch(&self, mut input: Value) -> Result<Value, Value> {
+        input["path"] = json!(NAME);
+        match parts::call_as_environment(&self.kits, self.workspace.path(), "slide_batch", &input, CallOptions::default(), "raw-agent").await.unwrap()
+        {
+            Ok(answer) => Ok(answer.output),
+            Err(error) => Err(error.structured()),
+        }
+    }
+
     async fn call(&self, action: &str, mut input: Value) -> Result<Value, Value> {
         input["path"] = json!(NAME);
         match parts::call_as(&self.kits, self.workspace.path(), &format!("slide_{action}"), &input, CallOptions::default(), "raw-agent")
@@ -69,8 +80,8 @@ async fn raw_batches_run_under_their_declared_contract() {
     let f = Fixture::new();
     let seen = f.call("inspect", json!({"target": {"slide": 1}})).await.unwrap();
     let shape = text_box(&seen);
-    f.call("batch", json!({"ops": [{"op": "set", "target": shape, "field": "name", "value": "Renamed"}]})).await.unwrap();
-    f.call("batch", json!({"ops": [{"op": "create", "type": "Slide", "in": "slide-file.slides", "at": 1, "fields": {}}]})).await.unwrap();
+    f.batch(json!({"ops": [{"op": "set", "target": shape, "field": "name", "value": "Renamed"}]})).await.unwrap();
+    f.batch(json!({"ops": [{"op": "create", "type": "Slide", "in": "slide-file.slides", "at": 1, "fields": {}}]})).await.unwrap();
     f.kits.shutdown().await;
 }
 
@@ -96,7 +107,7 @@ async fn positional_raw_edits_without_a_basis_apply() {
             "list.move" => json!([{"op": operation, "target": body, "field": "paragraphs", "from": 0, "to": 2}]),
             _ => json!([{"op": operation, "target": body, "field": "paragraphs", "index": 2}]),
         };
-        let answer = f.call("batch", json!({"ops": ops})).await;
+        let answer = f.batch(json!({"ops": ops})).await;
         f.kits.shutdown().await;
         assert!(answer.is_ok(), "{operation}: {answer:?}");
         let deck = kition_slide_engine::cmd::file::open_slide_file(NAME, &std::fs::read(f.workspace.path().join(NAME)).unwrap()).unwrap();
@@ -123,9 +134,7 @@ async fn a_paragraph_named_by_id_after_an_outside_insertion_is_the_same_paragrap
     let paragraphs = f.call("query", json!({"follow": format!("slides.0.shapes.{at}.text.paragraphs"), "fields": []})).await.unwrap();
     let paragraph = paragraphs["objects"][1]["id"].as_str().unwrap_or_else(|| panic!("the second paragraph: {paragraphs}")).to_owned();
     f.colleague_inserts_a_paragraph();
-    f.call("batch", json!({"basis": seen["revision"], "ops": [{"op": "set", "target": paragraph, "field": "props", "value": {"level": 1}}]}))
-        .await
-        .unwrap();
+    f.batch(json!({"basis": seen["revision"], "ops": [{"op": "set", "target": paragraph, "field": "props", "value": {"level": 1}}]})).await.unwrap();
     let deck = kition_slide_engine::cmd::file::open_slide_file(NAME, &std::fs::read(f.workspace.path().join(NAME)).unwrap()).unwrap();
     let body = deck.slides[0].shapes.iter().find_map(|shape| shape.text.as_ref().filter(|body| body.text().contains("First"))).unwrap();
     let levels: Vec<(String, u8)> = body.paragraphs.iter().map(|p| (p.text(), p.level)).collect();
