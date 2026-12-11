@@ -56,9 +56,14 @@ fn slide(doc: &mut SlideDocument, index: usize) -> Value {
     doc.execute("slide.inspect", json!({ "index": index, "select": false })).unwrap()
 }
 
-/// Slide `index` (from 0) as `slide_inspect` lists it to an agent.
+/// Slide `index` (from 0) as an agent reads it: its id as the shared read (`file.inspect`, which
+/// Kition's tools run for an agent) lists it, and its shapes as `drawing.describe` reads every shape
+/// of the slide a run targets (`at.part`). `slide.inspect` is the editor's, refused to an agent.
 fn agent_slide(doc: &mut SlideDocument, index: usize) -> Value {
-    doc.execute_as("slide.inspect", json!({ "index": index }), &agent()).unwrap()
+    let slides = doc.execute_as("file.inspect", json!({}), &agent()).unwrap()["slides"].clone();
+    doc.set_context(&serde_json::from_value(json!({ "part": { "slide": index + 1 } })).unwrap()).unwrap();
+    let described = doc.execute_as("drawing.describe", json!({}), &agent()).unwrap();
+    json!({ "id": slides[index]["id"], "shapes": described["objects"] })
 }
 
 fn shapes(doc: &mut SlideDocument, index: usize) -> Vec<Value> {
@@ -133,20 +138,22 @@ fn commands_and_on_take_tool_ids_which_name_their_slide() {
     doc.execute_as("drawing.text", json!({ "ids": [a2], "text": {"paragraphs": [{"runs": [{"text": "Edited"}]}]} }), &agent()).unwrap();
     assert_eq!(now(&mut doc, 1, &at(&a2))["text"], "Edited");
     assert_eq!(now(&mut doc, 0, &at(&a1))["text"], "A", "slide 1's shape with the same number is another");
-    doc.execute_as("shape.fill", json!({ "ids": [a2, b2], "color": {"rgb": "#00A000"} }), &agent()).unwrap();
+    doc.execute_as("drawing.format", json!({ "ids": [a2, b2], "fill": { "color": {"rgb": "#00A000"} } }), &agent()).unwrap();
     assert_eq!(
         (now(&mut doc, 1, &at(&a2))["fill"].clone(), now(&mut doc, 1, &at(&b2))["fill"].clone()),
         (json!({"color": {"rgb": "#00A000"}}), json!({"color": {"rgb": "#00A000"}}))
     );
     assert_ne!(now(&mut doc, 0, &at(&a1))["fill"], json!({"color": {"rgb": "#00A000"}}));
     // Ids of two slides in one call, or an `onSlide` that names another slide, are refused.
-    let error = doc.execute_as("shape.fill", json!({ "ids": [a1, b2], "color": {"rgb": "#000000"} }), &agent()).unwrap_err();
+    let error = doc.execute_as("drawing.format", json!({ "ids": [a1, b2], "fill": { "color": {"rgb": "#000000"} } }), &agent()).unwrap_err();
     assert!(error.contains("two slides") || error.contains("more than one slide"), "{error}");
     // `onSlide` is no parameter of an agent's call (a shape's id names its slide), and a
     // slide-and-number address is no shape id.
-    let error = doc.execute_as("shape.fill", json!({ "ids": [a2], "onSlide": 1, "color": {"rgb": "#000000"} }), &agent()).unwrap_err();
+    let error =
+        doc.execute_as("drawing.format", json!({ "ids": [a2], "onSlide": 1, "fill": { "color": {"rgb": "#000000"} } }), &agent()).unwrap_err();
     assert!(error.contains("`onSlide` is not a parameter"), "{error}");
-    let error = doc.execute_as("shape.fill", json!({ "ids": ["shape:999999/2"], "color": {"rgb": "#000000"} }), &agent()).unwrap_err();
+    let error =
+        doc.execute_as("drawing.format", json!({ "ids": ["shape:999999/2"], "fill": { "color": {"rgb": "#000000"} } }), &agent()).unwrap_err();
     assert!(error.contains("slide-and-number address"), "{error}");
     // `on` for a command that reads the selection: the id names the slide, and `at.part` must agree.
     let context = |value: Value| -> CallContext { serde_json::from_value(value).unwrap() };

@@ -534,8 +534,12 @@ mod tests {
             let now = KitDocument::execute(&mut doc, "file.inspect", json!({})).unwrap();
             assert_eq!(now["selection"]["target"]["kind"], "master", "after {command}: {now}");
         }
-        // An agent reads a slide (`file.inspect` is the editor's own read).
-        doc.execute_as("slide.inspect", json!({ "index": 1 }), &agent).unwrap();
+        // An agent reads a slide's shapes (`slide.inspect` and `file.inspect` are the editor's own
+        // reads; an agent's is `drawing.describe` of the shapes slide 2 holds).
+        let second = KitDocument::execute(&mut doc, "slide.inspect", json!({ "index": 1, "select": false })).unwrap();
+        let ids: Vec<Value> = second["shapes"].as_array().unwrap().iter().map(|shape| shape["toolId"].clone()).collect();
+        assert!(!ids.is_empty(), "{second}");
+        doc.execute_as("drawing.describe", json!({ "ids": ids }), &agent).unwrap();
         let after = KitDocument::execute(&mut doc, "file.inspect", json!({})).unwrap();
         assert_eq!(after["selection"]["target"]["kind"], "master", "the agent's read moved the person: {after}");
         // Reading every slide (the slides panel) moves neither the view nor the current slide.
