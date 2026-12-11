@@ -156,6 +156,9 @@ struct SlideProps<'a> {
     /// builds ignore it and write a notes page only for notes.
     #[serde(skip_serializing_if = "Option::is_none")]
     notes_page: &'a Option<String>,
+    /// The file's id of the slide when it is not the slide's own (`Slide::file_id`). Additive.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file_id: Option<u32>,
 }
 
 /// A media item's own members beside its asset reference: the external link a linked clip
@@ -296,6 +299,7 @@ fn slide_fields(s: &Slide, scope: &ObjectId, ids: &Ids) -> KdmResult<Fields> {
                 tags: &s.tags,
                 timing,
                 notes_page: &s.notes_page,
+                file_id: s.file_id,
             })?,
         ),
         ("background", refs_out(value(&s.background)?, ids, None)),

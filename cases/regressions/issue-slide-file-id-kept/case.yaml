@@ -1,0 +1,33 @@
+format: 1
+id: regressions/issue-slide-file-id-kept
+feature: slide.file.presentations
+intent: >-
+  A presentation whose slide id (`p:sldId/@id`) is also the id of a shape on that slide keeps the
+  slide's id through open and save: the slide takes another id in the model, as ids name one thing
+  each, and is written with the file's id again, unchanged or edited; a copy of it takes an id of
+  its own.
+layer: gate
+source:
+  kind: synthetic
+  from: 'corpus round trip, 3 of 20 decks lost a slide id on save, 2026-12-10'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: slide_file_ids
+      filter: a_slide_keeps_its_file_id_that_a_shape_also_has_through_open_and_save
+  - cargo-test:
+      package: kition-slide-kit
+      test: slide_file_ids
+      filter: a_duplicate_of_that_slide_takes_an_id_of_its_own
+  - cargo-test:
+      package: kition-slide-pptx
+      test: roundtrip
+      filter: a_slide_id_a_shape_also_uses_is_written_back
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-10"
+timeout_s: 60

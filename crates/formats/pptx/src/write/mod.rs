@@ -61,28 +61,31 @@ pub struct Exp<'a> {
     sld_ids: Vec<u32>,
 }
 
-/// The `p:sldId` ids: each slide's own id when it is valid (256 up to 2^31 − 1) and not taken by
-/// an earlier slide, else the next free id above all of them. A file read numbers its slides by
-/// them again.
+/// The `p:sldId` ids: the id the file gave a slide that could not keep it as its own
+/// (`Slide::file_id`) when it is valid (256 up to 2^31 − 1) and no earlier slide's; else the
+/// slide's own id when it is valid and not taken; else the next free id above all of them. A file
+/// read numbers its slides by them again.
 fn slide_ids(p: &SlideFile) -> Vec<u32> {
     const MAX: u32 = 2_147_483_647;
     let valid = |id: u32| (256..=MAX).contains(&id);
-    let mut next = p.slides.iter().map(|s| s.id.0).filter(|&i| valid(i)).max().map_or(256, |m| m.saturating_add(1));
     let mut used = std::collections::HashSet::new();
-    p.slides
-        .iter()
-        .map(|s| {
-            let id = match Some(s.id.0).filter(|&i| valid(i) && !used.contains(&i)) {
-                Some(id) => id,
-                None => {
-                    while next > MAX || used.contains(&next) {
-                        next = if next > MAX { 256 } else { next + 1 };
-                    }
-                    next
+    let mut ids: Vec<Option<u32>> = p.slides.iter().map(|s| s.file_id.filter(|&i| valid(i) && used.insert(i))).collect();
+    for (id, s) in ids.iter_mut().zip(&p.slides) {
+        if id.is_none() {
+            *id = Some(s.id.0).filter(|&i| valid(i) && used.insert(i));
+        }
+    }
+    let highest = p.slides.iter().flat_map(|s| [Some(s.id.0), s.file_id]).flatten().filter(|&i| valid(i)).max();
+    let mut next = highest.map_or(256, |m| m.saturating_add(1));
+    ids.into_iter()
+        .map(|id| {
+            id.unwrap_or_else(|| {
+                while next > MAX || used.contains(&next) {
+                    next = if next > MAX { 256 } else { next + 1 };
                 }
-            };
-            used.insert(id);
-            id
+                used.insert(next);
+                next
+            })
         })
         .collect()
 }

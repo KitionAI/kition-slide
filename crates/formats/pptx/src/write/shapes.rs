@@ -276,7 +276,10 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
                 sp(w, x, o, id, s, true);
                 w.close("mc:Choice");
                 w.open0("mc:Fallback");
-                sp(w, x, o, id, s, false);
+                // The file's own fallback (a picture of the equation) while the shape is as read.
+                if !s.fallback.as_deref().is_some_and(|kept| fallback(w, x, o, id, s, kept)) {
+                    sp(w, x, o, id, s, false);
+                }
                 w.close("mc:Fallback");
                 w.close("mc:AlternateContent");
             } else {
@@ -828,6 +831,21 @@ fn diagram(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, d: &kit
         place(&mut root, xf);
     }
     w.raw(&root.to_xml());
+    true
+}
+
+/// A text box's kept equation fallback, written when the shape is as read and every part it names
+/// is there; answers whether it was written.
+fn fallback(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, kept: &kition_slide_model::KeptFallback) -> bool {
+    if kept.fingerprint != kition_slide_model::fallback_fingerprint(s, &x.p.media) {
+        return false;
+    }
+    let Ok(mut doc) = crate::xml::parse(kept.xml.as_bytes()) else { return false };
+    if !doc.root.is("sp") || !relink(x, o, &mut doc.root, &kept.parts) {
+        return false;
+    }
+    set_cnvpr_id(&mut doc.root, id);
+    w.raw(&doc.root.to_xml());
     true
 }
 

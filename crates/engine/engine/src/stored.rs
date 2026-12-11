@@ -54,9 +54,13 @@ pub(crate) fn settle(doc: &mut SlideFile, old: Option<&SlideFile>) -> bool {
             continue;
         }
         changed |= in_place(master, |master| {
+            let valid = fallbacks_valid(&master.shapes, &doc.media);
             let mut changed = shapes(&mut master.shapes, &doc.media);
+            changed |= fallbacks_settled(&mut master.shapes, &doc.media, &valid);
             for layout in &mut master.layouts {
+                let valid = fallbacks_valid(&layout.shapes, &doc.media);
                 changed |= shapes(&mut layout.shapes, &doc.media);
+                changed |= fallbacks_settled(&mut layout.shapes, &doc.media, &valid);
             }
             changed
         });
@@ -87,7 +91,9 @@ pub(crate) fn settle_merged(doc: &mut SlideFile, old: &SlideFile) -> bool {
 }
 
 fn settle_slide(slide: &mut Slide, media: &[kition_slide_model::MediaItem]) -> bool {
-    shapes(&mut slide.shapes, media) | joined(&mut slide.notes) | kition_slide_pptx::stored::settle_slide(slide)
+    let valid = fallbacks_valid(&slide.shapes, media);
+    let changed = shapes(&mut slide.shapes, media) | joined(&mut slide.notes) | kition_slide_pptx::stored::settle_slide(slide);
+    changed | fallbacks_settled(&mut slide.shapes, media, &valid)
 }
 
 fn shapes(shapes: &mut [Shape], media: &[kition_slide_model::MediaItem]) -> bool {
@@ -182,6 +188,43 @@ fn settle_shape(shape: &mut Shape, media: &[kition_slide_model::MediaItem]) -> b
         if own && body.vertical_align.is_none() {
             body.vertical_align = Some(if text_box { VerticalAlign::Top } else { VerticalAlign::Center });
             changed = true;
+        }
+    }
+    changed
+}
+
+/// The shapes whose kept equation fallback is theirs as they are (`fallback_fingerprint`).
+fn fallbacks_valid(shapes: &[Shape], media: &[kition_slide_model::MediaItem]) -> HashSet<kition_slide_model::ShapeId> {
+    let mut valid = HashSet::new();
+    kition_slide_model::walk(shapes, &mut |shape, _| {
+        if shape.fallback.as_ref().is_some_and(|fallback| fallback.fingerprint == kition_slide_model::fallback_fingerprint(shape, media)) {
+            valid.insert(shape.id);
+        }
+    });
+    valid
+}
+
+/// After the shapes are settled: a kept equation fallback that was its shape's follows the shape
+/// as stored; one of an edited shape is dropped.
+fn fallbacks_settled(shapes: &mut [Shape], media: &[kition_slide_model::MediaItem], valid: &HashSet<kition_slide_model::ShapeId>) -> bool {
+    let mut changed = false;
+    for shape in shapes {
+        if shape.fallback.is_some() {
+            if valid.contains(&shape.id) {
+                let fingerprint = kition_slide_model::fallback_fingerprint(shape, media);
+                if let Some(fallback) = shape.fallback.as_mut()
+                    && fallback.fingerprint != fingerprint
+                {
+                    fallback.fingerprint = fingerprint;
+                    changed = true;
+                }
+            } else {
+                shape.fallback = None;
+                changed = true;
+            }
+        }
+        if let Some(children) = shape.children_mut() {
+            changed |= fallbacks_settled(children, media, valid);
         }
     }
     changed

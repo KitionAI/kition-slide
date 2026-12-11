@@ -166,9 +166,11 @@ or writes them, and the object model refuses writes to the read-only ones:
 | `SlideFile.props.fontFaces` | the face attributes each typeface was named with |
 | a master's and a layout's `hf` | their header and footer switches |
 | `Slide.props.notesPage` | the notes page while the notes are empty |
+| `Slide.props.fileId` | the slide's id in the file, when a shape of the file had that number too |
 | `Slide.props.timing` | the timing tree as read, written back while the animations are unchanged |
 | `Slide.transition.raw` | transition XML Kition does not model |
 | a shape's `diagram`, `prompts` | a smart graphic's diagram parts, written back while its group's shapes are unchanged, and its prompt texts |
+| a shape's `fallback` | what a text box with an equation gives readers without equations (a picture of it), written back while the shape is unchanged |
 | a shape's `xml`, `rels`, `preview` | an object Kition does not model (`kind` `opaque`, read-only) and the parts it names |
 | `Comment.props.kept` | what a comment's part held beyond the comment |
 | shared types' kept members | a chart's `kept` part, a text body's `rawScene3d` and `rawText3d`, a picture's `ext`, a custom geometry's `source` |
@@ -561,6 +563,7 @@ tool id `shape:` + `id`.
 | `clip` | json | [`MediaClip`](#mediaclip) | optional |
 | `decorative` | json | boolean | optional, Decorative: it needs no alternative text. Left out: false. |
 | `diagram` | json | [`SmartGraphic`](#smartgraphic) | optional |
+| `fallback` | json | [`EquationFallback`](#equationfallback) | optional |
 | `effects` | json | [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects) | optional, Left out: inherited. |
 | `end` | json | [`Connection`](#connection) | optional, Where a connector ends. |
 | `fill` | json | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) | optional, Left out: inherited. |
@@ -637,7 +640,7 @@ tool id `slide:` + `id`.
 | `id` | string |  | optional, read-only, The slide's id, a number written as a string. |
 | `layout` | ref | `Layout` | optional |
 | `notesBody` | ref | `TextBody` | optional, owns |
-| `props` | json | members `name`, `hidden`, `showMasterShapes`, `tags`, `timing`, `notesPage` | optional |
+| `props` | json | members `name`, `hidden`, `showMasterShapes`, `tags`, `timing`, `notesPage`, `fileId` | optional |
 | `rawExt` | string |  | optional, read-only |
 | `shapes` | list | `Shape` |  |
 | `transition` | json | members `kind`, `option`, `duration`, `advanceOnClick`, `advanceAfter`, `sound`, `raw` | optional |
@@ -652,6 +655,7 @@ tool id `slide:` + `id`.
 | `tags` | [`Tags`](#tags) |  |  |  |
 | `timing` | object: `xml`, `targets`, `digest` |  |  | The timing tree as read, written back while the animations are unchanged. |
 | `notesPage` | string |  |  | The notes page while the notes are empty as read from a .pptx, written back unchanged. |
+| `fileId` | integer (≥ 256, ≤ 2147483647, multiple of 1) |  |  | The id a .pptx gave the slide when a shape of the file had that number too: the slide is written with it again. |
 
 `Slide.props.timing` members:
 
@@ -828,6 +832,16 @@ The smart graphic a group was read from, kept as read.
 | `drawingRef` | string |  | required | The relationship id the data part names the drawing by. |
 | `fingerprint` | string |  | required | A digest of the group's shapes as read, 16 hexadecimal digits: while the shapes still digest the same, the diagram is written back in place of the group. |
 
+### `EquationFallback`
+
+What a text box with an equation was read with for readers without equations (a picture of the equation), kept as read.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `xml` | string |  | required | The fallback's shape XML (a `p:sp`, its id left 0), naming `parts` by relationship id. |
+| `parts` | array of [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel) |  | required | The parts it names: its picture. |
+| `fingerprint` | string |  | required | A digest of the shape as read, 16 hexadecimal digits: while the shape still digests the same, the fallback is written back. |
+
 ### `Tags`
 
 Customer data tag lists, each a list of name and value pairs in order, kept for the add-ins that wrote them.
@@ -904,6 +918,7 @@ A shape of a notes or handout master, written whole: its frame, kind and text be
 | `tags` | [`Tags`](#tags) |  |  |  |
 | `rawExt` | string |  |  | The shape's extension XML as read from a .pptx, written back unchanged. |
 | `diagram` | [`SmartGraphic`](#smartgraphic) |  |  |  |
+| `fallback` | [`EquationFallback`](#equationfallback) |  |  |  |
 | `prompts` | object of string |  |  | A smart graphic node's prompt texts, by paragraph index (`"0"`), shown in its empty paragraphs. |
 | `picture` | [`office.Picture`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicture) |  |  | A picture's fill. |
 | `child` | [`office.Frame`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeframe) |  |  | A group's child space. |

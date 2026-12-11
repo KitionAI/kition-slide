@@ -1936,6 +1936,124 @@ fn slide_ids_survive_reading_a_changed_file_again() {
     assert_ne!(read.slides[0].id.0, 400, "a file id that a shape uses is not the slide's id");
 }
 
+/// A slide whose file id a shape also uses takes another id in the model but keeps the file's
+/// beside it (`Slide::file_id`), and is written with it again, in every later save.
+#[test]
+fn a_slide_id_a_shape_also_uses_is_written_back() {
+    let mut p = defaults::new_slide_file(None);
+    p.slides.clear();
+    let mut s = new_slide(&mut p, "Clash");
+    s.id = SlideId(400);
+    let mut boxed = shape(&mut p, "Box", 10.0, 10.0, 100.0, 50.0);
+    boxed.id = ShapeId(400);
+    s.shapes.push(boxed);
+    let mut other = new_slide(&mut p, "Other");
+    other.id = SlideId(300);
+    p.slides = vec![Arc::new(s), Arc::new(other)];
+    let first = round(&p);
+    assert_ne!(first.slides[0].id.0, 400, "a file id that a shape uses is not the slide's id");
+    assert_eq!(first.slides[0].file_id, Some(400));
+    assert_eq!((first.slides[1].id.0, first.slides[1].file_id), (300, None));
+    let saved = kition_slide_pptx::export(&first).expect("export");
+    let pres = part_text(&saved, "ppt/presentation.xml");
+    assert!(pres.contains(r#"<p:sldId id="400""#) && pres.contains(r#"<p:sldId id="300""#), "{pres}");
+    let again = kition_slide_pptx::import(&saved).expect("import");
+    assert_eq!(again.slides[0].file_id, Some(400));
+    let pres = part_text(&kition_slide_pptx::export(&again).expect("export"), "ppt/presentation.xml");
+    assert!(pres.contains(r#"<p:sldId id="400""#), "{pres}");
+}
+
+/// A package with one slide holding a text box with an equation whose fallback (for readers
+/// without equations) is a picture of it, `rId` naming a PNG only the fallback uses, as another
+/// program writes it.
+fn equation_with_picture_fallback() -> Vec<u8> {
+    let mut p = defaults::new_slide_file(None);
+    p.slides.clear();
+    let mut s = new_slide(&mut p, "Equation");
+    let mut eq = shape(&mut p, "Equation", 100.0, 450.0, 300.0, 40.0);
+    eq.text_box = true;
+    eq.text = Some(TextBody {
+        paragraphs: vec![Paragraph {
+            runs: vec![Run {
+                text: "x=1".into(),
+                props: RunProps::default(),
+                kind: RunKind::Math(Box::new(kition_slide_model::text::Math {
+                    omml: r#"<m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMath><m:r><m:t>x=1</m:t></m:r></m:oMath></m:oMathPara>"#.into(),
+                    ..Default::default()
+                })),
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let image = p.add_media("image1.png", "image/png", png(6, 2, [1, 2, 3]));
+    let mut pic = shape(&mut p, "Rendered", 100.0, 450.0, 300.0, 40.0);
+    pic.kind = ShapeKind::Picture { fill: kition_slide_model::style::picture_fill(image) };
+    s.shapes.extend([eq, pic]);
+    p.slides = vec![Arc::new(s)];
+    let bytes = kition_slide_pptx::export(&p).expect("export");
+    // The picture's element goes; its relationship names the fallback's picture.
+    use std::io::Write;
+    let mut zout = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, data) in parts(&bytes) {
+        let data = if name == "ppt/slides/slide1.xml" {
+            let xml = String::from_utf8(data).expect("utf-8");
+            let (pic_at, pic_end) = (xml.find("<p:pic>").expect("picture"), xml.find("</p:pic>").expect("picture end") + "</p:pic>".len());
+            let rid = xml[pic_at..pic_end].split("r:embed=\"").nth(1).and_then(|rest| rest.split('"').next()).expect("r:embed").to_string();
+            let xml = format!("{}{}", &xml[..pic_at], &xml[pic_end..]);
+            let (from, to) =
+                (xml.find("<mc:Fallback>").expect("fallback") + "<mc:Fallback>".len(), xml.find("</mc:Fallback>").expect("fallback end"));
+            let fallback = format!(
+                r#"<p:sp><p:nvSpPr><p:cNvPr id="77" name="Equation"/><p:cNvSpPr txBox="1"><a:spLocks noRot="1" noChangeAspect="1" noMove="1" noResize="1" noEditPoints="1" noAdjustHandles="1" noChangeArrowheads="1" noChangeShapeType="1" noTextEdit="1"/></p:cNvSpPr><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="1270000" y="5715000"/><a:ext cx="3810000" cy="508000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></a:blipFill></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"><a:noFill/></a:rPr><a:t> </a:t></a:r></a:p></p:txBody></p:sp>"#
+            );
+            format!("{}{fallback}{}", &xml[..from], &xml[to..]).into_bytes()
+        } else {
+            data
+        };
+        zout.start_file(name, zip::write::SimpleFileOptions::default()).expect("start");
+        zout.write_all(&data).expect("write");
+    }
+    zout.finish().expect("finish").into_inner()
+}
+
+/// The fallback of the slide's equation text box in a package, as written.
+fn written_fallback(bytes: &[u8]) -> String {
+    let xml = part_text(bytes, "ppt/slides/slide1.xml");
+    let from = xml.find("<mc:Fallback>").expect("fallback");
+    xml[from..].split("</mc:Fallback>").next().unwrap_or_default().to_string()
+}
+
+/// A text box with an equation keeps the picture its file gives readers without equations (its
+/// `mc:Fallback`), with the image part, while the shape is as read; once its equation changes the
+/// fallback is its text again.
+#[test]
+fn an_equations_picture_fallback_survives_until_the_equation_changes() {
+    let bytes = equation_with_picture_fallback();
+    assert!(written_fallback(&bytes).contains("<a:blip r:embed="), "the input's fallback is a picture");
+    let read = kition_slide_pptx::import(&bytes).expect("import");
+    let eq = by_name(&read.slides[0], "Equation");
+    let kept = eq.fallback.as_ref().expect("the fallback is kept");
+    assert_eq!(kept.parts.len(), 1, "{kept:?}");
+    let saved = kition_slide_pptx::export(&read).expect("export");
+    let fallback = written_fallback(&saved);
+    assert!(fallback.contains("<a:blip r:embed=") && fallback.contains("noTextEdit=\"1\""), "{fallback}");
+    let images = |bytes: &[u8]| parts(bytes).into_iter().filter(|(name, _)| name.starts_with("ppt/media/")).count();
+    assert_eq!(images(&saved), images(&bytes), "the fallback's picture is saved");
+    // Saved again from what was read back: the same fallback.
+    let again = kition_slide_pptx::export(&kition_slide_pptx::import(&saved).expect("import")).expect("export");
+    assert_eq!(written_fallback(&again), fallback);
+
+    // The equation changed: the fallback is the text box's own text.
+    let mut edited = read.clone();
+    let slide = Arc::make_mut(&mut edited.slides[0]);
+    let eq = slide.shapes.iter_mut().find(|shape| shape.name == "Equation").expect("equation");
+    if let Some(RunKind::Math(math)) = eq.text.as_mut().and_then(|body| body.paragraphs[0].runs.first_mut()).map(|run| &mut run.kind) {
+        math.omml = math.omml.replace("x=1", "x=2");
+    }
+    let fallback = written_fallback(&kition_slide_pptx::export(&edited).expect("export"));
+    assert!(!fallback.contains("<a:blip") && fallback.contains("<p:txBody>"), "{fallback}");
+}
+
 /// Empty smart graphic nodes keep their data model's placeholder prompts ("[Text]"), by the drawing
 /// shapes' `modelId`, for the editor to show while their paragraphs are empty.
 #[test]

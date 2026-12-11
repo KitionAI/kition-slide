@@ -162,6 +162,18 @@ pub(super) fn supported_mc_choice(ch: &El) -> bool {
     ch.attr("Requires").unwrap_or("").split_whitespace().all(|r| SUPPORTED_MC.contains(&r))
 }
 
+/// The only element `el` holds, if it holds one.
+fn single(el: &El) -> Option<&El> {
+    let mut elements = el.elements();
+    let first = elements.next()?;
+    elements.next().is_none().then_some(first)
+}
+
+/// Whether `el` holds an equation (`m:oMath`).
+fn has_equation(el: &El, depth: usize) -> bool {
+    depth <= crate::xml::MAX_DEPTH && (el.is("oMath") || el.elements().any(|child| has_equation(child, depth + 1)))
+}
+
 /// Resolve ordinary alternatives; defer ink choices until the linked part is validated.
 pub fn resolve_mc(el: &mut El, depth: usize) {
     if depth > crate::xml::MAX_DEPTH {
@@ -188,16 +200,30 @@ pub fn resolve_mc(el: &mut El, depth: usize) {
                         out.push(Node::El(ac));
                         continue;
                     }
+                    // Carry namespace declarations from a branch onto its content.
+                    let carried = |b: &El, e: &El| {
+                        let mut e = e.clone();
+                        for (k, v) in b.attrs.iter().chain(ac.attrs.iter()) {
+                            if k.starts_with("xmlns") && !e.attrs.iter().any(|(a, _)| a == k) {
+                                e.attrs.push((k.clone(), v.clone()));
+                            }
+                        }
+                        e
+                    };
+                    // A text box with an equation keeps what its file gives readers without
+                    // equations (a picture of it): the shape reader finds it as its `Fallback`.
+                    let equation_fallback = choice.and_then(|ch| single(ch).filter(|sp| sp.is("sp") && has_equation(sp, 0))).and_then(|_| {
+                        let fallback = ac.child("Fallback")?;
+                        let content = single(fallback).filter(|sp| sp.is("sp"))?;
+                        Some(El { name: "mc:Fallback".into(), attrs: vec![], children: vec![Node::El(carried(fallback, content))] })
+                    });
                     let branch = choice.or_else(|| ac.child("Fallback"));
                     if let Some(b) = branch {
                         for n in &b.children {
                             if let Node::El(e) = n {
-                                let mut e = e.clone();
-                                // Carry namespace declarations from the branch onto its content.
-                                for (k, v) in b.attrs.iter().chain(ac.attrs.iter()) {
-                                    if k.starts_with("xmlns") && !e.attrs.iter().any(|(a, _)| a == k) {
-                                        e.attrs.push((k.clone(), v.clone()));
-                                    }
+                                let mut e = carried(b, e);
+                                if let Some(fallback) = &equation_fallback {
+                                    e.children.push(Node::El(fallback.clone()));
                                 }
                                 out.push(Node::El(e));
                             }
@@ -392,6 +418,12 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
         let part = Part::new(&pkg, path, doc);
         let layout = part.rels.first_of("slideLayout").and_then(|r| layout_by_part.get(&opc::norm(&r.target)).copied()).unwrap_or(fallback_layout);
         let mut slide = read_slide(&mut imp, &part, doc, *id, layout);
+        // A file id the slide could not keep as its own (a shape has that number) is kept beside
+        // it, and the slide is written with it again; a file id another slide kept is not (the
+        // file named two slides by it).
+        if *file_id != id.0 && (256..=2_147_483_647).contains(file_id) && !kept_ids.contains(file_id) {
+            slide.file_id = Some(*file_id);
+        }
         // Notes.
         if let Some(n) = part.rels.first_of("notesSlide")
             && let Some(nd) = load(&pkg, &n.target)
@@ -527,6 +559,16 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
     }
     p.kept_parts = crate::kept_parts::read(&pkg, &pres_path, &mut imp, &|part| own_parts.contains(&opc::norm(part)));
     p.media = std::mem::take(&mut imp.media);
+    for slide in &mut p.slides {
+        shapes::settle_fallbacks(&mut Arc::make_mut(slide).shapes, &p.media, 0);
+    }
+    for master in &mut p.masters {
+        let master = Arc::make_mut(master);
+        shapes::settle_fallbacks(&mut master.shapes, &p.media, 0);
+        for layout in &mut master.layouts {
+            shapes::settle_fallbacks(&mut layout.shapes, &p.media, 0);
+        }
+    }
     p.font_faces = font_faces(&imp.faces);
     crate::font_faces_ext::read(pres_el, &mut p.font_faces);
     p.next_id = imp.next;

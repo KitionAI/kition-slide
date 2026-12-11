@@ -217,7 +217,13 @@ impl Plan<'_> {
         if a.animations != b.animations || a.timing != b.timing {
             self.scopes.insert(prop("timing"));
         }
-        if a.name != b.name || a.hidden != b.hidden || a.tags != b.tags || a.raw_ext != b.raw_ext || a.notes_page != b.notes_page {
+        if a.name != b.name
+            || a.hidden != b.hidden
+            || a.tags != b.tags
+            || a.raw_ext != b.raw_ext
+            || a.notes_page != b.notes_page
+            || a.file_id != b.file_id
+        {
             self.scopes.insert(prop("props"));
         }
         for comment in &a.comments {

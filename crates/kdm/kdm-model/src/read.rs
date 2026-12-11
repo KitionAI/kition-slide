@@ -106,11 +106,12 @@ struct SlideProps {
     tags: Vec<TagList>,
     timing: Option<Value>,
     notes_page: Option<String>,
+    file_id: Option<u32>,
 }
 
 impl Default for SlideProps {
     fn default() -> Self {
-        Self { name: String::new(), hidden: false, show_master_shapes: true, tags: vec![], timing: None, notes_page: None }
+        Self { name: String::new(), hidden: false, show_master_shapes: true, tags: vec![], timing: None, notes_page: None, file_id: None }
     }
 }
 
@@ -818,6 +819,7 @@ impl Reader<'_> {
             comments: Vec::new(),
             tags: props.tags,
             raw_ext: serde_json::from_value(replica.get(object, "rawExt")?).map_err(kdm_err)?,
+            file_id: props.file_id,
         })
     }
 }

@@ -1,0 +1,33 @@
+format: 1
+id: regressions/issue-equation-fallback-kept
+feature: slide.file.presentations
+intent: >-
+  A text box with an equation keeps the picture its file gives readers without equations (its
+  `mc:Fallback`) and that picture's part through open and save, also after an edit elsewhere,
+  while the text box is as read; once the equation or the text box changes, its fallback is its
+  own text again.
+layer: gate
+source:
+  kind: synthetic
+  from: 'corpus round trip, a deck lost its equation picture on save (media 25 to 24), 2026-12-10'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: equation_fallback
+      filter: an_equations_picture_fallback_survives_open_and_save
+  - cargo-test:
+      package: kition-slide-kit
+      test: equation_fallback
+      filter: a_moved_equation_writes_its_own_fallback
+  - cargo-test:
+      package: kition-slide-pptx
+      test: roundtrip
+      filter: an_equations_picture_fallback_survives_until_the_equation_changes
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-10"
+timeout_s: 60

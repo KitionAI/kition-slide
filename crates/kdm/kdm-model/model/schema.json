@@ -276,6 +276,14 @@
               "kind": "string",
               "description": "The notes page while the notes are empty as read from a .pptx, written back unchanged.",
               "optional": true
+            },
+            "fileId": {
+              "kind": "integer",
+              "description": "The id a .pptx gave the slide when a shape of the file had that number too: the slide is written with it again.",
+              "minimum": 256,
+              "maximum": 2147483647,
+              "multipleOf": 1,
+              "optional": true
             }
           }
         },
@@ -349,6 +357,7 @@
           "optional": true
         },
         "diagram": { "kind": "json", "type": "SmartGraphic", "optional": true },
+        "fallback": { "kind": "json", "type": "EquationFallback", "optional": true },
         "prompts": {
           "kind": "json",
           "members": { "*": { "kind": "string" } },
@@ -796,6 +805,17 @@
       },
       "description": "The smart graphic a group was read from, kept as read."
     },
+    "EquationFallback": {
+      "members": {
+        "xml": { "kind": "string", "description": "The fallback's shape XML (a `p:sp`, its id left 0), naming `parts` by relationship id." },
+        "parts": { "items": { "type": "office.Picture.KeptRel" }, "description": "The parts it names: its picture." },
+        "fingerprint": {
+          "kind": "string",
+          "description": "A digest of the shape as read, 16 hexadecimal digits: while the shape still digests the same, the fallback is written back."
+        }
+      },
+      "description": "What a text box with an equation was read with for readers without equations (a picture of the equation), kept as read."
+    },
     "WholeShape": {
       "members": {
         "id": { "kind": "integer", "description": "Its id in the master." },
@@ -818,6 +838,7 @@
         "tags": { "type": "Tags", "optional": true },
         "rawExt": { "kind": "string", "description": "The shape's extension XML as read from a .pptx, written back unchanged.", "optional": true },
         "diagram": { "type": "SmartGraphic", "optional": true },
+        "fallback": { "type": "EquationFallback", "optional": true },
         "prompts": {
           "members": { "*": { "kind": "string" } },
           "description": "A smart graphic node's prompt texts, by paragraph index (`\"0\"`), shown in its empty paragraphs.",

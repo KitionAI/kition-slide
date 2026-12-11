@@ -139,19 +139,23 @@ fn write_strokes(tx: &mut Tx<'_>, object: &ObjectId, strokes: &[Value]) -> KdmRe
 /// A smart graphic's `diagram.fingerprint` in `shape` (its members), a 64-bit digest, as stored:
 /// 16 hexadecimal digits, since a JSON number above 2^53 is not read exactly everywhere (M28).
 pub(crate) fn fingerprint_out(shape: &mut Value) {
-    if let Some(fingerprint) = shape.pointer_mut("/diagram/fingerprint")
-        && let Some(number) = fingerprint.as_u64()
-    {
-        *fingerprint = Value::String(format!("{number:016x}"));
+    for at in ["/diagram/fingerprint", "/fallback/fingerprint"] {
+        if let Some(fingerprint) = shape.pointer_mut(at)
+            && let Some(number) = fingerprint.as_u64()
+        {
+            *fingerprint = Value::String(format!("{number:016x}"));
+        }
     }
 }
 
 /// A stored `diagram.fingerprint` in `shape` back to the number the model holds.
 pub(crate) fn fingerprint_in(shape: &mut Value) {
-    if let Some(fingerprint) = shape.pointer_mut("/diagram/fingerprint")
-        && let Some(number) = fingerprint.as_str().and_then(|text| u64::from_str_radix(text, 16).ok())
-    {
-        *fingerprint = Value::from(number);
+    for at in ["/diagram/fingerprint", "/fallback/fingerprint"] {
+        if let Some(fingerprint) = shape.pointer_mut(at)
+            && let Some(number) = fingerprint.as_str().and_then(|text| u64::from_str_radix(text, 16).ok())
+        {
+            *fingerprint = Value::from(number);
+        }
     }
 }
 

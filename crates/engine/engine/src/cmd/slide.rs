@@ -221,6 +221,7 @@ fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
             let Some(src) = doc.slides.get(*i).map(|x| x.as_ref().clone()) else { continue };
             let mut copy = src;
             copy.id = doc.alloc_slide_id();
+            copy.file_id = None;
             super::edit::reid(doc, &mut copy.shapes);
             // Animations follow the new shape ids by position.
             let old_ids: Vec<_> = doc

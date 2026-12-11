@@ -289,6 +289,29 @@ pub struct KeptDiagram {
     pub fingerprint: u64,
 }
 
+/// What another program wrote for a text box with an equation for readers without equations (the
+/// `mc:Fallback` beside it, a picture of the equation), kept on the shape: written back as its
+/// fallback while the shape is as read (see [`fallback_fingerprint`]); else the writer writes the
+/// shape's text as its fallback.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct KeptFallback {
+    /// The fallback's content (a `p:sp`), naming `parts` by their ids; its own id left 0.
+    pub xml: String,
+    /// The parts it names (its picture).
+    pub parts: Vec<KeptRel>,
+    /// [`fallback_fingerprint`] of the shape as read.
+    pub fingerprint: u64,
+}
+
+/// A fingerprint of `shape` without its kept fallback (see [`shapes_fingerprint`]): equal while
+/// nothing in the shape has been edited.
+pub fn fallback_fingerprint(shape: &Shape, media: &[MediaItem]) -> u64 {
+    let mut probe = shape.clone();
+    probe.fallback = None;
+    shapes_fingerprint(std::slice::from_ref(&probe), media)
+}
+
 /// A fingerprint of shapes' content, ids left out (ids are renumbered when a file is read
 /// again). Media references use the image content, so local media numbering does not affect it.
 /// Equal while nothing in the shapes or their images has been edited.
@@ -539,6 +562,9 @@ pub struct Shape {
     pub raw_ext: Option<String>,
     /// The diagram (a smart graphic) a group was read from (see [`KeptDiagram`]).
     pub diagram: Option<Box<KeptDiagram>>,
+    /// What a text box with an equation was read with for readers without equations (see
+    /// [`KeptFallback`]).
+    pub fallback: Option<Box<KeptFallback>>,
     /// A smart graphic node's placeholder prompts, by paragraph (the data model's `phldrT`, "[Text]"):
     /// shown while editing in the paragraphs that are still empty. Written as an object by
     /// paragraph index.
@@ -594,6 +620,8 @@ struct ShapeOut<'a> {
     raw_ext: Option<&'a String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     diagram: Option<&'a KeptDiagram>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fallback: Option<&'a KeptFallback>,
     #[serde(with = "forms::by_index", skip_serializing_if = "forms::by_index::is_empty")]
     prompts: &'a [Option<String>],
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -658,6 +686,7 @@ struct ShapeIn {
     tags: Vec<TagList>,
     raw_ext: Option<String>,
     diagram: Option<Box<KeptDiagram>>,
+    fallback: Option<Box<KeptFallback>>,
     #[serde(with = "forms::by_index")]
     prompts: Vec<Option<String>>,
     picture: Option<style::PictureFill>,
@@ -702,6 +731,7 @@ impl Serialize for Shape {
             tags: &self.tags,
             raw_ext: self.raw_ext.as_ref(),
             diagram: self.diagram.as_deref(),
+            fallback: self.fallback.as_deref(),
             prompts: &self.prompts,
             picture: None,
             children: None,
@@ -791,6 +821,7 @@ impl<'de> Deserialize<'de> for Shape {
             tags: v.tags,
             raw_ext: v.raw_ext,
             diagram: v.diagram,
+            fallback: v.fallback,
             prompts: v.prompts,
         })
     }
@@ -824,6 +855,7 @@ impl Default for Shape {
             tags: vec![],
             raw_ext: None,
             diagram: None,
+            fallback: None,
             prompts: vec![],
         }
     }
@@ -1065,6 +1097,11 @@ pub struct Slide {
     /// Unmodelled XML kept for round-trip (custom data, tags).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
+    /// The id the file gave the slide (`p:sldId/@id`) when the slide could not keep it as its own
+    /// `id` (a shape of the file has that number, and ids name one thing each). The slide is
+    /// written with it again while it is valid and no other slide is written with it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_id: Option<u32>,
 }
 
 impl Default for Slide {
@@ -1085,6 +1122,7 @@ impl Default for Slide {
             comments: vec![],
             tags: vec![],
             raw_ext: None,
+            file_id: None,
         }
     }
 }

@@ -259,7 +259,35 @@ fn sp(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Shape {
     {
         t.vertical_align.get_or_insert(VerticalAlign::Top);
     }
+    // What its file gives readers without equations (`resolve_mc` put it here), with the parts it
+    // names; its fingerprint is taken once the slide is read (`settle_fallbacks`).
+    if let Some(content) = e.child("Fallback").and_then(|fallback| fallback.child("sp"))
+        && s.text.as_ref().is_some_and(crate::write::dml::has_math)
+        && let Some((mut kept, parts)) = super::carry_rels(imp, part, content)
+    {
+        crate::write::shapes::set_cnvpr_id(&mut kept, 0);
+        s.fallback = Some(Box::new(kition_slide_model::KeptFallback { xml: part.keep(&kept), parts, fingerprint: 0 }));
+    }
     s
+}
+
+/// Each kept equation fallback's fingerprint, of its shape as read (see
+/// [`kition_slide_model::fallback_fingerprint`]).
+pub(crate) fn settle_fallbacks(shapes: &mut [Shape], media: &[kition_slide_model::MediaItem], depth: usize) {
+    if depth > MAX_TREE_DEPTH {
+        return;
+    }
+    for shape in shapes {
+        if shape.fallback.is_some() {
+            let fingerprint = kition_slide_model::fallback_fingerprint(shape, media);
+            if let Some(fallback) = shape.fallback.as_mut() {
+                fallback.fingerprint = fingerprint;
+            }
+        }
+        if let Some(children) = shape.children_mut() {
+            settle_fallbacks(children, media, depth + 1);
+        }
+    }
 }
 
 fn ms(v: Option<&str>) -> u32 {
