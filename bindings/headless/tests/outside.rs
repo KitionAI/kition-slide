@@ -1072,3 +1072,447 @@ async fn animation_shape_ids_hold_the_animations_stored_on_the_slide() {
     assert_eq!(std::fs::read(f.file()).unwrap(), before);
     f.shutdown().await;
 }
+
+// ---- p. Every kept write family holds what it reads, by the typed id the guard sees ----
+
+/// What a family's write and the other writer's change are built from: slides 2, 3 and 10 as the
+/// agent inspected them after the setup (`part`s, with each shape's typed id `shape:…` and the
+/// slide's `slide:<n>`), and the ids of all the slides.
+struct Seen {
+    second: Value,
+    third: Value,
+    tenth: Value,
+    /// The ids of the deck's slides, in order (`slide:<n>`).
+    slides: Vec<String>,
+}
+
+impl Seen {
+    fn body(&self) -> String {
+        tool_id(&self.second, "Body 2")
+    }
+
+    fn title(&self) -> String {
+        tool_id(&self.second, "Title 2")
+    }
+
+    fn slide(&self) -> String {
+        self.second["id"].as_str().unwrap().to_owned()
+    }
+
+    /// The shape of kind `kind` on slide 3 (the setup made it there).
+    fn made(&self, kind: &str) -> String {
+        let shapes = self.third["shapes"].as_array().unwrap();
+        let found = shapes.iter().find(|shape| shape["kind"] == kind).unwrap_or_else(|| panic!("no {kind} on slide 3: {}", self.third));
+        found["id"].as_str().unwrap().to_owned()
+    }
+
+    fn picture(&self) -> String {
+        picture(&self.tenth)
+    }
+}
+
+/// One kept write family: the other writer's `setup` (before the agent reads), the agent's call
+/// (`slide_run` input without `basis`), the other writer's change of what that write reads on the
+/// same object, and the typed id the refusal must name.
+struct Held {
+    family: &'static str,
+    setup: fn(&Seen) -> Vec<(&'static str, Value)>,
+    write: fn(&Seen) -> Value,
+    same: fn(&Seen) -> Vec<(&'static str, Value)>,
+    names: fn(&Seen) -> String,
+}
+
+/// Whether a shape of the file on disk, on any slide, has the text `text`.
+fn text_anywhere_on_disk(file: &Path, text: &str) -> bool {
+    let deck = kition_slide_engine::cmd::file::open_slide_file("Deck.pptx", &std::fs::read(file).unwrap()).unwrap();
+    let mut found = false;
+    for slide in &deck.slides {
+        kition_slide_model::walk(&slide.shapes, &mut |shape, _| found |= shape.text.as_ref().is_some_and(|body| body.text() == text));
+    }
+    found
+}
+
+fn nothing(_: &Seen) -> Vec<(&'static str, Value)> {
+    Vec::new()
+}
+
+fn step(command: &str, params: Value) -> Value {
+    json!({ "steps": [{ "command": command, "params": params }] })
+}
+
+/// A step that runs on slide 2 (`target`, by its id), for a command that acts on the slide it is
+/// told.
+fn on_second(seen: &Seen, command: &str, params: Value) -> Value {
+    json!({ "target": { "id": seen.slide() }, "steps": [{ "command": command, "params": params }] })
+}
+
+/// The other writer's text edit of slide 2's body.
+fn their_body_text(seen: &Seen) -> Vec<(&'static str, Value)> {
+    vec![("text.set", json!({ "id": seen.body(), "text": "Theirs" }))]
+}
+
+/// The other writer's move of slide 2's body.
+fn their_body_move(seen: &Seen) -> Vec<(&'static str, Value)> {
+    vec![("drawing.transform", json!({ "ids": [seen.body()], "dx": 12 }))]
+}
+
+fn a_chart(_: &Seen) -> Vec<(&'static str, Value)> {
+    vec![
+        ("slide.go", json!({ "index": 2 })),
+        (
+            "drawing.insert",
+            json!({ "kind": "chart", "frame": { "x": 500, "y": 100, "width": 300, "height": 200 }, "chart": { "kind": "column", "title": "Sales" } }),
+        ),
+    ]
+}
+
+fn a_table(_: &Seen) -> Vec<(&'static str, Value)> {
+    vec![
+        ("slide.go", json!({ "index": 2 })),
+        (
+            "drawing.insert",
+            json!({ "kind": "table", "frame": { "x": 500, "y": 300, "width": 300, "height": 100 }, "table": { "cells": [["a", "b"], ["c", "d"]] } }),
+        ),
+    ]
+}
+
+fn a_group(_: &Seen) -> Vec<(&'static str, Value)> {
+    vec![("slide.go", json!({ "index": 2 })), ("edit.selectAll", json!({})), ("arrange.group", json!({}))]
+}
+
+/// For each kept write family (one write per handler that declares what a write rests on), through
+/// the real tools with `basis`: (a) another writer's change of what the write reads on the same
+/// object refuses the agent's write as a conflict naming that object by the typed id the agent
+/// reads (`shape:…`, `slide:<n>`), and the file is unchanged; (b) another writer's change of an
+/// unrelated shape on another slide leaves the write applying, and the file holds both. Guards
+/// against premises that name bare numbers while the guard reads changes by typed ids.
+#[tokio::test(flavor = "multi_thread")]
+async fn p_every_kept_write_family_holds_what_it_reads_by_the_typed_id() {
+    let families = [
+        Held {
+            family: "drawing.text",
+            setup: nothing,
+            write: |s| json!({ "steps": [set_text(&s.body(), "Mine")] }),
+            same: their_body_text,
+            names: Seen::body,
+        },
+        Held {
+            family: "drawing.format",
+            setup: nothing,
+            write: |s| step("drawing.format", json!({ "ids": [s.body()], "fill": { "color": { "rgb": "#C00000" } } })),
+            same: |s| vec![("drawing.format", json!({ "ids": [s.body()], "fill": { "color": { "rgb": "#00C000" } } }))],
+            names: Seen::body,
+        },
+        Held {
+            family: "drawing.transform",
+            setup: nothing,
+            write: |s| step("drawing.transform", json!({ "ids": [s.body()], "frame": { "x": 80, "y": 320, "width": 400, "height": 80 } })),
+            same: their_body_move,
+            names: Seen::body,
+        },
+        Held {
+            family: "drawing.arrange",
+            setup: nothing,
+            write: |s| step("drawing.arrange", json!({ "ids": [s.title()], "order": "front" })),
+            same: |s| vec![("drawing.arrange", json!({ "ids": [s.body()], "order": "back" }))],
+            names: Seen::title,
+        },
+        Held {
+            family: "drawing.group",
+            setup: nothing,
+            write: |s| step("drawing.group", json!({ "ids": [s.title(), s.body()] })),
+            same: their_body_move,
+            names: Seen::body,
+        },
+        Held {
+            family: "drawing.ungroup",
+            setup: a_group,
+            write: |s| step("drawing.ungroup", json!({ "ids": [s.made("group")] })),
+            same: |s| vec![("drawing.transform", json!({ "ids": [s.made("group")], "dx": 12 }))],
+            names: |s| s.made("group"),
+        },
+        Held {
+            family: "drawing.delete",
+            setup: nothing,
+            write: |s| step("drawing.delete", json!({ "ids": [s.body()] })),
+            same: their_body_text,
+            names: Seen::body,
+        },
+        Held {
+            family: "drawing.connect",
+            setup: nothing,
+            write: |s| step("drawing.connect", json!({ "from": s.title(), "to": s.body() })),
+            same: their_body_move,
+            names: Seen::body,
+        },
+        Held {
+            family: "drawing.insert",
+            setup: nothing,
+            write: |s| {
+                on_second(
+                    s,
+                    "drawing.insert",
+                    json!({ "kind": "textBox", "frame": { "x": 500, "y": 60, "width": 200, "height": 60 }, "text": { "paragraphs": [{ "runs": [{ "text": "New" }] }] } }),
+                )
+            },
+            same: |s| vec![("slide.delete", json!({ "ids": [s.slide()] }))],
+            names: Seen::slide,
+        },
+        Held {
+            family: "drawing.chart",
+            setup: a_chart,
+            write: |s| step("drawing.chart", json!({ "ids": [s.made("chart")], "title": "Mine" })),
+            same: |s| vec![("drawing.chart", json!({ "ids": [s.made("chart")], "title": "Theirs" }))],
+            names: |s| s.made("chart"),
+        },
+        Held {
+            family: "edit.duplicate",
+            setup: nothing,
+            write: |s| step("edit.duplicate", json!({ "ids": [s.body()] })),
+            same: their_body_text,
+            names: Seen::body,
+        },
+        Held {
+            family: "arrange.align",
+            setup: nothing,
+            write: |s| step("arrange.align", json!({ "ids": [s.title(), s.body()], "horizontal": "center", "to": "slide" })),
+            same: their_body_move,
+            names: Seen::body,
+        },
+        Held {
+            family: "shape.move",
+            setup: nothing,
+            write: |s| step("shape.move", json!({ "ids": [s.body()], "toSlide": s.slides[2] })),
+            same: their_body_text,
+            names: Seen::body,
+        },
+        Held {
+            family: "shape.merge",
+            setup: nothing,
+            write: |s| step("shape.merge", json!({ "operation": "union", "ids": [s.title(), s.body()] })),
+            same: their_body_move,
+            names: Seen::body,
+        },
+        Held {
+            family: "shape.rename",
+            setup: nothing,
+            write: |s| step("shape.rename", json!({ "id": s.body(), "name": "Mine" })),
+            same: |s| vec![("shape.rename", json!({ "id": s.body(), "name": "Theirs" }))],
+            names: Seen::body,
+        },
+        Held {
+            family: "shape.hide",
+            setup: nothing,
+            write: |s| step("shape.hide", json!({ "ids": [s.body()], "hidden": true })),
+            same: |s| vec![("shape.hide", json!({ "ids": [s.body()], "hidden": true }))],
+            names: Seen::body,
+        },
+        Held {
+            family: "shape.altText",
+            setup: nothing,
+            write: |s| step("shape.altText", json!({ "ids": [s.body()], "altText": "Mine" })),
+            same: |s| vec![("shape.altText", json!({ "ids": [s.body()], "altText": "Theirs" }))],
+            names: Seen::body,
+        },
+        Held {
+            family: "shape.lock",
+            setup: nothing,
+            write: |s| step("shape.lock", json!({ "ids": [s.body()], "locked": true })),
+            same: |s| vec![("shape.lock", json!({ "ids": [s.body()], "locked": true }))],
+            names: Seen::body,
+        },
+        Held {
+            family: "link.insert",
+            setup: nothing,
+            write: |s| step("link.insert", json!({ "ids": [s.body()], "url": "https://example.com/mine" })),
+            same: |s| vec![("link.insert", json!({ "ids": [s.body()], "url": "https://example.com/theirs" }))],
+            names: Seen::body,
+        },
+        Held {
+            family: "format.clear",
+            setup: |s| vec![("format.bold", json!({ "ids": [s.body()] }))],
+            write: |s| step("format.clear", json!({ "ids": [s.body()] })),
+            same: |s| vec![("format.italic", json!({ "ids": [s.body()] }))],
+            names: Seen::body,
+        },
+        Held {
+            family: "image.crop",
+            setup: nothing,
+            write: |s| step("image.crop", json!({ "ids": [s.picture()], "left": 0.1 })),
+            same: |s| vec![("image.crop", json!({ "ids": [s.picture()], "left": 0.2 }))],
+            names: Seen::picture,
+        },
+        Held {
+            family: "image.adjust",
+            setup: nothing,
+            write: |s| step("image.adjust", json!({ "ids": [s.picture()], "brightness": 0.2 })),
+            same: |s| vec![("image.adjust", json!({ "ids": [s.picture()], "brightness": -0.2 }))],
+            names: Seen::picture,
+        },
+        Held {
+            family: "table.style",
+            setup: a_table,
+            write: |s| step("table.style", json!({ "id": s.made("table"), "style": "grid" })),
+            same: |s| vec![("table.style", json!({ "id": s.made("table"), "style": "dark1Text1" }))],
+            names: |s| s.made("table"),
+        },
+        Held {
+            family: "table.cellFill",
+            setup: a_table,
+            write: |s| {
+                step(
+                    "table.cellFill",
+                    json!({ "id": s.made("table"), "fill": { "color": { "rgb": "#C00000" } }, "cells": [{ "row": 0, "column": 0 }] }),
+                )
+            },
+            same: |s| vec![("table.cellFill", json!({ "id": s.made("table"), "fill": { "color": { "rgb": "#00C000" } }, "cells": [[0, 0]] }))],
+            names: |s| s.made("table"),
+        },
+        Held {
+            family: "table.insertRowBelow",
+            setup: a_table,
+            write: |s| step("table.insertRowBelow", json!({ "id": s.made("table"), "row": 0 })),
+            same: |s| vec![("table.insertRowBelow", json!({ "id": s.made("table"), "row": 1 }))],
+            names: |s| s.made("table"),
+        },
+        Held {
+            family: "slide.notes",
+            setup: nothing,
+            write: |s| step("slide.notes", json!({ "id": s.slide(), "text": "Mine" })),
+            same: |s| vec![("slide.notes", json!({ "id": s.slide(), "text": "Theirs" }))],
+            names: Seen::slide,
+        },
+        Held {
+            family: "slide.rename",
+            setup: nothing,
+            write: |s| step("slide.rename", json!({ "id": s.slide(), "name": "Mine" })),
+            same: |s| vec![("slide.rename", json!({ "id": s.slide(), "name": "Theirs" }))],
+            names: Seen::slide,
+        },
+        Held {
+            family: "slide.hide",
+            setup: nothing,
+            write: |s| step("slide.hide", json!({ "ids": [s.slide()], "hidden": true })),
+            same: |s| vec![("slide.hide", json!({ "ids": [s.slide()], "hidden": true }))],
+            names: Seen::slide,
+        },
+        Held {
+            family: "slide.layout",
+            setup: nothing,
+            write: |s| step("slide.layout", json!({ "ids": [s.slide()], "layout": "titleOnly" })),
+            same: |s| vec![("slide.layout", json!({ "ids": [s.slide()], "layout": "twoContent" }))],
+            names: Seen::slide,
+        },
+        Held {
+            family: "slide.background",
+            setup: nothing,
+            write: |s| on_second(s, "slide.background", json!({ "color": { "rgb": "#C00000" } })),
+            same: |_| vec![("slide.go", json!({ "index": 1 })), ("slide.background", json!({ "color": { "rgb": "#00C000" } }))],
+            names: Seen::slide,
+        },
+        Held {
+            family: "slide.move",
+            setup: nothing,
+            write: |s| step("slide.move", json!({ "ids": [s.slide()], "to": 5 })),
+            // Slides named by id are moved wherever they are; the move reads the slide that stays
+            // at `to` (slide 6 here), which the other writer's move relocates.
+            same: |s| vec![("slide.move", json!({ "ids": [s.slide()], "to": 8 }))],
+            names: |s| s.slides[5].clone(),
+        },
+        Held {
+            family: "slide.delete",
+            setup: nothing,
+            write: |s| step("slide.delete", json!({ "ids": [s.slide()] })),
+            same: |s| vec![("slide.rename", json!({ "id": s.slide(), "name": "Theirs" }))],
+            names: Seen::slide,
+        },
+        Held {
+            family: "slide.duplicate",
+            setup: nothing,
+            write: |s| step("slide.duplicate", json!({ "ids": [s.slide()] })),
+            same: their_body_text,
+            names: Seen::body,
+        },
+        Held {
+            family: "transition.set",
+            setup: nothing,
+            write: |s| step("transition.set", json!({ "ids": [s.slide()], "kind": "fade" })),
+            same: |s| vec![("transition.set", json!({ "ids": [s.slide()], "kind": "push" }))],
+            names: Seen::slide,
+        },
+        Held {
+            family: "transition.timing",
+            setup: |s| vec![("transition.set", json!({ "ids": [s.slide()], "kind": "fade" }))],
+            write: |s| step("transition.timing", json!({ "ids": [s.slide()], "duration": 500 })),
+            same: |s| vec![("transition.timing", json!({ "ids": [s.slide()], "duration": 1500 }))],
+            names: Seen::slide,
+        },
+        Held {
+            family: "animation.add",
+            setup: nothing,
+            write: |s| step("animation.add", json!({ "ids": [s.body()], "effect": "fade" })),
+            same: |s| vec![("drawing.delete", json!({ "ids": [s.body()] }))],
+            names: Seen::body,
+        },
+        Held {
+            family: "animation.set",
+            setup: |s| vec![("animation.add", json!({ "ids": [s.body()], "effect": "fade" }))],
+            write: |s| step("animation.set", json!({ "ids": [s.body()], "effect": "zoom" })),
+            same: |_| vec![("slide.go", json!({ "index": 1 })), ("animation.timing", json!({ "index": 0, "duration": 1234 }))],
+            names: Seen::slide,
+        },
+    ];
+    let mut wrong = Vec::new();
+    for held in &families {
+        for same in [true, false] {
+            let f = Fixture::new();
+            let (second, _) = f.inspect(2).await;
+            let setup = (held.setup)(&Seen { second: second.clone(), third: Value::Null, tenth: Value::Null, slides: Vec::new() });
+            if !setup.is_empty() {
+                f.colleague(&setup);
+            }
+            let (second, _) = f.inspect(2).await;
+            let (third, _) = f.inspect(3).await;
+            let (seventh, _) = f.inspect(7).await;
+            let (tenth, basis) = f.inspect(10).await;
+            let seen = Seen { second, third, tenth, slides: parts::slide_ids(&f.file()) };
+            let mut write = (held.write)(&seen);
+            write["basis"] = json!(basis);
+            if same {
+                f.colleague(&(held.same)(&seen));
+                let before = std::fs::read(f.file()).unwrap();
+                let answer = f.call("run", write).await;
+                let named = (held.names)(&seen);
+                match answer {
+                    Err(refused) if refused["error"]["code"] == "conflict" => {
+                        let ids: Vec<&Value> = refused["conflicts"].as_array().unwrap().iter().map(|conflict| &conflict["id"]).collect();
+                        if !ids.iter().any(|id| *id == named.as_str()) {
+                            wrong.push(format!("{}: the conflict names {ids:?}, not {named}: {refused}", held.family));
+                        }
+                    }
+                    other => wrong.push(format!("{}: not refused as a conflict: {other:?}", held.family)),
+                }
+                if std::fs::read(f.file()).unwrap() != before {
+                    wrong.push(format!("{}: a refused write saved the file", held.family));
+                }
+            } else {
+                let theirs = tool_id(&seventh, "Body 7");
+                f.colleague(&[("text.set", json!({ "id": theirs, "text": "Unrelated" }))]);
+                let before = std::fs::read(f.file()).unwrap();
+                match f.call("run", write).await {
+                    Ok(_) => {
+                        if std::fs::read(f.file()).unwrap() == before {
+                            wrong.push(format!("{}: the write did not save", held.family));
+                        }
+                        if !text_anywhere_on_disk(&f.file(), "Unrelated") {
+                            wrong.push(format!("{}: the other writer's change is lost", held.family));
+                        }
+                    }
+                    Err(refused) => wrong.push(format!("{}: refused after an unrelated change: {refused}", held.family)),
+                }
+            }
+            f.shutdown().await;
+        }
+    }
+    assert!(wrong.is_empty(), "{} of {} families:\n{}", wrong.len(), families.len(), wrong.join("\n"));
+}
