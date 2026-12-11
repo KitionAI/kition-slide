@@ -198,7 +198,7 @@ features:
     paths: [crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/recovery.rs, bindings/wasm/src/lib.rs, kit.json, agent/guide.md, bindings/headless/tests/create_pptx.rs, web/src/copyRows.ts, crates/formats/pptx/src/kept_parts.rs, crates/formats/pptx/tests/kept_parts.rs]
     target: "PowerPoint"
     gap: Save and open are tested at the PPTX format level (crates/formats/pptx/tests/roundtrip.rs) and for the slide count through the engine; no case reopens a whole presentation through the commands.
-    cases: [regressions/issue-recovery-discard-uid, regressions/issue-schema-freeze-kslide, regressions/issue-kslide-unchanged-save, slide.file.presentations/create-pptx, slide.file.presentations/new-pptx, slide.file.presentations/pptx-keeps-unknown-parts, slide.file.kslide/content]
+    cases: [regressions/issue-recovery-discard-uid, regressions/issue-schema-freeze-kslide, regressions/issue-kslide-unchanged-save, slide.file.presentations/create-pptx, slide.file.presentations/new-pptx, slide.file.presentations/pptx-keeps-unknown-parts, slide.file.kslide/content, regressions/issue-unchanged-save-no-part]
     since: "2026-11-17"
   - id: slide.platform.document-identity
     title: "A host reads the document id a slide file carries (a .kslide holds it with its content; a .pptx Kition saved names it in Kition's custom XML part; another program's names none) and forks it (file.identity, file.fork; Kit Process Protocol 5.6)"
@@ -309,7 +309,7 @@ features:
     paths: [crates/engine/engine/src/cmd/insert.rs]
     target: "PowerPoint"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-1, regressions/issue-line-series-colour, regressions/issue-series-needs-values]
+    cases: [regressions/issue-1, regressions/issue-line-series-colour, regressions/issue-series-needs-values, regressions/issue-secondary-value-axis, regressions/issue-scatter-x-values]
     since: "2026-11-17"
   - id: slide.pictures.edit
     title: "Crop, correct, reset and change pictures"
@@ -341,7 +341,7 @@ features:
     paths: [crates/engine/engine/src/cmd/drawing.rs, crates/engine/engine/src/cmd/ink.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/format.rs]
     target: "PowerPoint"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-written-stroke-fill]
+    cases: [regressions/issue-written-stroke-fill, regressions/issue-written-text-members, regressions/issue-transform-one-frame]
     since: "2026-11-17"
   - id: slide.draw.ink-tools
     title: "Draw tab pens, highlighter and eraser"

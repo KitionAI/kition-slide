@@ -128,3 +128,30 @@ fn an_unedited_new_pptx_carries_its_document_id_and_reopens_as_the_same_document
     assert_eq!(first.doc_id().as_deref(), Some(first_id.as_str()), "the replica takes the id the first save wrote");
     assert_ne!(first_id, id, "each new presentation is its own document");
 }
+
+/// A presentation another program wrote, opened and saved with no change, gains no part: no
+/// Kition part with a fresh document id, however often it is saved; changed, it carries one, and
+/// keeps that one in later saves (one way per thing, 2026-12-10).
+#[test]
+fn an_unchanged_presentation_from_another_program_saves_without_a_new_part() {
+    let free = kition_slide_pptx_free();
+    let parts = |package: &[u8]| {
+        let zip = zip::ZipArchive::new(std::io::Cursor::new(package.to_vec())).unwrap();
+        let mut names: Vec<String> = zip.file_names().map(str::to_owned).collect();
+        names.sort();
+        names
+    };
+    let mut doc = SlideDocument::open("Free.pptx", &free).unwrap();
+    let saved = doc.save(Some("Free.pptx")).unwrap();
+    assert_eq!(kition_slide_kit::kdm_model::pptx_doc_id(&saved), None, "no document id part");
+    assert_eq!(parts(&saved), parts(&free), "the same parts");
+    let twice = SlideDocument::open("Free.pptx", &saved).unwrap().save(Some("Free.pptx")).unwrap();
+    assert_eq!(parts(&twice), parts(&free), "saved again, still the same parts");
+    // Changed, it is a Kition document from then on, under one id.
+    doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
+    let edited = doc.save(Some("Free.pptx")).unwrap();
+    let id = kition_slide_kit::kdm_model::pptx_doc_id(&edited).expect("an edited presentation names its document");
+    let reopened = SlideDocument::open("Free.pptx", &edited).unwrap().save(Some("Free.pptx")).unwrap();
+    assert_eq!(kition_slide_kit::kdm_model::pptx_doc_id(&reopened), Some(id));
+    assert_eq!(parts(&reopened), parts(&edited), "no further part");
+}

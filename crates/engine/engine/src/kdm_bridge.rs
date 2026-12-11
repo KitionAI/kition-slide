@@ -832,6 +832,17 @@ impl Session {
         Some(self.kdm()?.doc_id().to_string())
     }
 
+    /// The document id a `.pptx` of the active document carries (S7): the replica's, else the one
+    /// the file was opened with (`opened`). A presentation opened from a file without one and not
+    /// changed since carries none, so saving it unchanged adds no part to the file.
+    fn saved_doc_id(&self, opened: Option<String>) -> Option<String> {
+        let changed = self.doc().is_ok_and(|st| st.history.pushed > 0 || st.is_dirty());
+        if opened.is_none() && !changed {
+            return None;
+        }
+        self.doc_id().or(opened)
+    }
+
     /// The active document as a file in `format` (`cmd::file::format_for_path`'s ids). A `.kslide`
     /// is the document's replica's content (made now if there is none yet), with the entries the
     /// file it was opened from had and this build does not know; a `.pptx` carries the replica's
@@ -845,7 +856,7 @@ impl Session {
             }
             "pptx" | "potx" | "ppsx" => {
                 let mut doc = (*self.doc()?.doc).clone();
-                doc.doc_id = self.doc_id().or(doc.doc_id);
+                doc.doc_id = self.saved_doc_id(doc.doc_id.take());
                 crate::cmd::file::save_bytes(&doc, format)
             }
             _ => crate::cmd::file::save_bytes(&self.doc()?.doc, format),
@@ -872,7 +883,7 @@ impl Session {
             },
             "pptx" | "potx" | "ppsx" => {
                 let mut doc = (*st.doc).clone();
-                doc.doc_id = self.doc_id().or(doc.doc_id);
+                doc.doc_id = self.saved_doc_id(doc.doc_id.take());
                 crate::cmd::file::save_bytes(&doc, format)
             }
             _ => crate::cmd::file::save_bytes(&st.doc, format),

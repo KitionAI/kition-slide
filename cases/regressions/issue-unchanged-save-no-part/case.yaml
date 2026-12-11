@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-unchanged-save-no-part
+feature: slide.file.presentations
+intent: >-
+  A presentation another program wrote, opened and saved without a change, keeps its parts: no
+  Kition part with a fresh document id is added, however often it is saved; once changed it names
+  its document, and keeps that one id in later saves.
+layer: gate
+source:
+  kind: synthetic
+  from: 'khp-bench experiment runs, tag 0.3, 2026-12-10'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: doc_id
+      filter: an_unchanged_presentation_from_another_program_saves_without_a_new_part
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-10"
+timeout_s: 60
