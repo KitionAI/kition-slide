@@ -158,6 +158,7 @@ impl SlideDocument {
     pub fn execute_as(&mut self, command: &str, params: Value, origin: &Origin) -> Result<Value, String> {
         let agent = origin.kind == kition_kit::kdm::OriginKind::Agent;
         if agent {
+            crate::agent::refuse_unoffered(command)?;
             crate::agent::refuse_replaced(command, &params)?;
             crate::agent::check_call(self, command, &params)?;
         }

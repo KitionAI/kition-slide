@@ -2310,6 +2310,8 @@ impl KitDocument for SlideDocument {
             .collect::<Vec<_>>();
         kition_kit::files::declare(&mut commands, files::FILES);
         if agent::agents_only() {
+            // A command neither offered to agents, shared nor declared the person's is not listed.
+            commands.retain(|command| agent::allowed(&command.id) || agent::editor_only().iter().any(|(id, _)| *id == command.id));
             agent::offer(&mut commands);
         }
         commands

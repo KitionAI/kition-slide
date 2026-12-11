@@ -60,7 +60,12 @@ pub fn by_id(workspace: &Path, input: &Value) -> Value {
     input
 }
 
-/// [`tools::call_as`] with the call's slides named by id ([`by_id`]).
+/// [`tools::call_as`] with the call's slides named by id ([`by_id`]). The kit offers agents no
+/// `slide_batch` (no `agent.batch`): a test's object-model operations are the environment's, so
+/// they go through [`tools::call_as_environment`]; every other tool is called as the agent.
 pub async fn call_as(kits: &KitManager, workspace: &Path, name: &str, input: &Value, options: CallOptions, agent: &str) -> Option<KitToolResult> {
+    if name == "slide_batch" {
+        return tools::call_as_environment(kits, name, &by_id(workspace, input), options, agent).await;
+    }
     tools::call_as(kits, name, &by_id(workspace, input), options, agent).await
 }

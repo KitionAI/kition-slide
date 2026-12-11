@@ -21,7 +21,13 @@ fn kits(workspace: &Path) -> KitManager {
 }
 
 async fn call(kits: &KitManager, tool: &str, input: Value) -> Value {
-    match tools::call_as(kits, tool, &input, CallOptions::default(), "empty-presentation").await.unwrap() {
+    // The kit offers agents no `slide_batch`: object-model operations are the environment's.
+    let answer = if tool == "slide_batch" {
+        tools::call_as_environment(kits, tool, &input, CallOptions::default(), "empty-presentation").await
+    } else {
+        tools::call_as(kits, tool, &input, CallOptions::default(), "empty-presentation").await
+    };
+    match answer.unwrap() {
         Ok(answer) => answer.output,
         Err(error) => panic!("{tool}: {}", error.message),
     }

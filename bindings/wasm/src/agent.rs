@@ -381,6 +381,33 @@ pub(crate) fn editor_only() -> &'static [(String, String)] {
     })
 }
 
+/// The commands Kition's tools run for an agent themselves (the read, the preview, the export):
+/// the SDK keeps them from an agent's steps by default (`kition_kit::schema::AGENT_CLOSED`), and
+/// the kit lets the tools' own calls through.
+pub(crate) const SHARED: &[&str] = &["file.inspect", "file.render", "file.export"];
+
+/// The commands an agent runs (agent-interface standard, section 4: the kit's own check is an
+/// allow-list). Every engine command is here, in [`SHARED`], or in `agent.editorOnly`, exactly
+/// once; a command new to the engine is a person's until it is listed here.
+pub(crate) const OFFERED: &[&str] = &[];
+
+/// Whether an agent's call of `command` reaches the engine: an offered command or a shared one.
+pub(crate) fn allowed(command: &str) -> bool {
+    OFFERED.contains(&command) || SHARED.contains(&command)
+}
+
+/// Refuses an agent's call of a command that is neither offered to agents nor shared, naming what
+/// an agent uses instead when `agent.editorOnly` says it. Runs before the command.
+pub(crate) fn refuse_unoffered(command: &str) -> Result<(), String> {
+    if allowed(command) {
+        return Ok(());
+    }
+    match editor_only().iter().find(|(id, _)| id == command) {
+        Some((_, instead)) => Err(format!("`{command}` is the editor's, not an agent's command: use {instead}")),
+        None => Err(format!("`{command}` is not offered to agents: slide_commands lists the commands an agent runs")),
+    }
+}
+
 /// Parameters an agent's call may not give a command that keeps them for the editor, each with what
 /// an agent does instead: the `"<command>#<param>"` entries of `agent.editorOnly` in `kit.json`.
 fn replaced_params() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
@@ -431,5 +458,38 @@ fn chart_text_type(command: &mut kition_kit::KitCommand) {
     };
     if let Some(node) = node.and_then(Value::as_object_mut) {
         node.insert("x-khp-type".into(), Value::String("office.Chart.TextMarks".into()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    /// The allow-list (agent-interface standard, section 4): every engine command is in exactly one
+    /// of the agent's set ([`OFFERED`]), the tools' shared list ([`SHARED`]) or `agent.editorOnly`;
+    /// every listed command is the engine's; a closed one is not allowed, and a command in no list
+    /// is refused.
+    #[test]
+    fn every_engine_command_is_in_exactly_one_list() {
+        let closed: BTreeSet<&str> = editor_only().iter().map(|(key, _)| key.as_str()).filter(|key| !key.contains('#')).collect();
+        let engine: BTreeSet<&str> = kition_slide_engine::cmd::command_specs().iter().map(|spec| spec.id).collect();
+        let mut wrong = Vec::new();
+        for id in &engine {
+            let lists = [OFFERED.contains(id), SHARED.contains(id), closed.contains(id)];
+            if lists.iter().filter(|listed| **listed).count() != 1 {
+                wrong.push(format!("{id}: {lists:?} (offered, shared, editorOnly)"));
+            }
+        }
+        for id in OFFERED.iter().chain(SHARED).chain(closed.iter()) {
+            if !engine.contains(id) {
+                wrong.push(format!("{id}: listed, but no engine command"));
+            }
+        }
+        wrong.extend(closed.iter().filter(|id| allowed(id)).map(|id| format!("{id}: closed and allowed")));
+        assert!(wrong.is_empty(), "{} commands:\n{}", wrong.len(), wrong.join("\n"));
+        assert!(refuse_unoffered("slide.notInTheEngine").is_err_and(|error| error.contains("not offered to agents")));
+        assert!(refuse_unoffered("textBox.insert").is_err_and(|error| error.contains("drawing.insert")));
     }
 }
