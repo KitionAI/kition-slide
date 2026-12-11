@@ -6,7 +6,7 @@ mod parts;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use kition_kit::KitDocument;
-use kition_kits::tools::{self, CallOptions};
+use kition_kits::tools::CallOptions;
 use kition_kits::{KitDefinition, KitManager};
 use kition_slide_kit::SlideDocument;
 use kition_slide_model::{Shape, ShapeKind, SlideFile};

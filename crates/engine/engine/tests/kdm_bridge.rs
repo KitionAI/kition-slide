@@ -137,7 +137,7 @@ fn one_command_one_transaction_reproduces_in_a_peer() {
             s.execute("table.insertRowBelow", &json!({"id": id, "row": 0})).unwrap();
         }),
         ("slide reorder", |s| {
-            s.execute("slide.move", &json!({"ids": [slide_id(&s, 2)], "to": 1})).unwrap();
+            s.execute("slide.move", &json!({"ids": [slide_id(s, 2)], "to": 1})).unwrap();
         }),
         ("layout apply", |s| {
             s.execute("slide.layout", &json!({"layout": "twoContent"})).unwrap();

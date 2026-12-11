@@ -10,7 +10,7 @@ mod parts;
 use std::path::PathBuf;
 
 use kition_kit::KitDocument;
-use kition_kits::tools::{self, CallOptions};
+use kition_kits::tools::CallOptions;
 use kition_kits::{KitDefinition, KitManager};
 use kition_slide_kit::SlideDocument;
 use serde_json::{Value, json};

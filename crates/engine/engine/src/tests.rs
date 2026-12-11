@@ -1285,7 +1285,7 @@ fn render_current(s: &Session, scale: f64) -> kition_slide_render::Image {
 }
 
 #[test]
-fn a_glow_leaves_a_donuts_hole_empty_and_the_shadow_shows() {
+fn a_glow_leaves_a_donuts_hole_empty_and_the_outer_shadow_shows() {
     let mut s = session();
     s.execute("slide.layout", &json!({"layout": "blank"})).unwrap();
     // A glow rings a donut inside and out; its hole stays the background.

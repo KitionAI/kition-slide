@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kition_kit::KitDocument;
-use kition_kits::tools::{self, CallOptions};
+use kition_kits::tools::CallOptions;
 use kition_kits::{KitDefinition, KitManager};
 use kition_slide_kit::SlideDocument;
 use kition_slide_model::text::{Autofit, LevelStyle, RunProps, TextBody, TextDirection};
@@ -223,8 +223,10 @@ async fn same_target_fill_change_does_not_refuse_text_set() {
     f.kits.shutdown().await;
 }
 
+/// The case regressions/issue-text-edit-creates-body names this test: entering text, which an agent
+/// does with drawing.text, creates the body.
 #[tokio::test(flavor = "multi_thread")]
-async fn writing_text_holds_the_body_it_may_create_but_allows_another_slide_name() {
+async fn entering_text_edit_holds_the_body_it_may_create_but_allows_another_slide_name() {
     for related in [true, false] {
         let f = Fixture::new(false, false);
         // The handler creates a body only where there is none: a colleague who removed the
