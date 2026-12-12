@@ -115,7 +115,7 @@ export async function open({ which = process.argv[2] ?? 'chromium', query = 'mod
   }
   await until(() => kit.getByTestId('kit-canvas-surface').isVisible())
   // Wait for the engine even when the Home ribbon is closed.
-  await page.waitForFunction(async () => (await window.devHost.connection().ai.inspect()).ok !== false)
+  await page.waitForFunction(async () => (await window.devHost.connection().ai.inspect({ origin: 'system' })).ok !== false)
   /**
    * Runs the editor's own commands as the host does for the person (`ai/run` with origin "system",
    * Kit UI protocol 2.7: no undo step): setup and reads, never a person's action. An agent runs only
@@ -124,7 +124,7 @@ export async function open({ which = process.argv[2] ?? 'chromium', query = 'mod
   const setUp = (commands) => page.evaluate(async (list) => (await window.devHost.connection().ai.run(list, false, { origin: 'system' })).completed?.map((item) => item.result) ?? [], commands)
   const ask = async (command, params = {}) => (await setUp([{ command, params }]))[0]
   const inspected = async () => {
-    const info = await page.evaluate(async () => window.devHost.connection().ai.inspect())
+    const info = await page.evaluate(async () => window.devHost.connection().ai.inspect({ origin: 'system' }))
     return info.details ?? info.inspected ?? info
   }
   /** The engine's state in short: current slide (from 0), slide count, selection count, text edited. */

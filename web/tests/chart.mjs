@@ -32,6 +32,8 @@ const until = async (check, message) => {
 const tab = (name) => kit.getByTestId(`ribbon-tab-${name}`).click()
 const charts = async () => (await run('drawing.describe', {})).objects.filter((o) => o.kind === 'chart')
 const chart = async () => (await charts())[0]?.chart
+/** The chart's value axis, id 2 as drawing.describe gives it in `axes`. */
+const valueAxis = (c) => c.axes?.find((axis) => axis.id === 2)
 /** The id the agent names the chart by, from its own drawing.describe. */
 const agentChart = async () => (await agent('drawing.describe', {})).objects.find((o) => o.kind === 'chart').id
 const open = async (query = '') => {
@@ -58,7 +60,7 @@ try {
   await kit.getByTestId('slides-chart-legend-top').click()
   await until(async () => (await chart()).legend === 'top', 'the legend moves')
   await kit.getByTestId('slides-chart-data-labels').click()
-  await until(async () => (await chart()).dataLabels === true, 'data labels')
+  await until(async () => (await chart()).labels?.value === true, 'data labels')
   console.log('PASS type and elements from Chart Design')
   // Chart Elements: a trendline and error bars on every series.
   await kit.getByTestId('slides-chart-trendline').click()
@@ -75,17 +77,20 @@ try {
   await kit.getByTestId('slides-chart-axis-max').fill('20')
   await kit.getByTestId('slides-chart-axis-numberFormat').fill('0.0')
   await kit.getByTestId('slides-chart-axis-ok').click()
-  await until(async () => (await chart()).yAxis?.max === 20 && (await chart()).yAxis?.numberFormat === '0.0', 'Format Axis sets the scale')
+  await until(async () => valueAxis(await chart())?.max === 20 && valueAxis(await chart())?.numberFormat === '0.0', 'Format Axis sets the scale')
   await kit.getByTestId('slides-chart-label-position').click()
   await kit.getByTestId('slides-chart-label-position-outsideEnd').click()
-  await until(async () => (await chart()).dataLabelPosition === 'outsideEnd', 'labels outside the bars')
+  await until(async () => (await chart()).labels?.position === 'outsideEnd', 'labels outside the bars')
+  // The outline before Format Series: a chart drawing.insert makes as a line chart has 2.25 pt lines
+  // (14f3636), which the bars keep; Undo takes the series back to it.
+  const outline = (await chart()).series[0].lineWidth
   await kit.getByTestId('slides-chart-format-series').click()
   assert.equal(await kit.getByTestId('slides-chart-series-marker').count(), 0, 'bars take no markers')
   await kit.getByTestId('slides-chart-series-width').fill('2')
   await kit.getByTestId('slides-chart-series-ok').click()
   await until(async () => (await chart()).series[0].lineWidth === 2, 'Format Series sets the outline')
   await kit.getByTestId('slides-undo').click()
-  await until(async () => (await chart()).series[0].lineWidth == null, 'undo the outline')
+  await until(async () => (await chart()).series[0].lineWidth === outline, 'undo the outline')
   await kit.getByTestId('slides-redo').click()
   await until(async () => (await chart()).series[0].lineWidth === 2, 'redo the outline')
   console.log('PASS axis, label position and series look from Format, with undo')
@@ -127,8 +132,9 @@ try {
   await until(async () => (await charts()).length === 1, 'the chart reopens')
   const reopened = await chart()
   assert.deepEqual({ ...reopened, series: reopened.series.map(({ name, values }) => ({ name, values })) }, { ...before, series: before.series.map(({ name, values }) => ({ name, values })) }, 'the chart reads back as it was saved')
-  await agent('drawing.chart', { ids: [await agentChart()], kind: 'column', gridlines: false })
-  await until(async () => (await chart()).kind === 'column' && (await chart()).gridlines === false, 'the reopened chart changes again')
+  // The value axis (id 2, as drawing.describe gives it) loses its gridlines: `majorGridlines: null`.
+  await agent('drawing.chart', { ids: [await agentChart()], kind: 'column', axes: [{ id: 2, majorGridlines: null }] })
+  await until(async () => { const c = await chart(); return c.kind === 'column' && valueAxis(c) !== undefined && valueAxis(c).majorGridlines == null }, 'the reopened chart changes again')
   console.log('PASS save as .pptx, reopen and edit again')
 
   // A viewer cannot change it.

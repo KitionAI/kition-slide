@@ -67,7 +67,7 @@ const host = (command, params = {}) => page.evaluate(async (step) => {
 }, { command, params })
 /** The id the agent names a shape by (its own drawing.describe of the current slide), found by where the shape is. */
 const agentId = async (x, y) => (await run('drawing.describe', {})).objects.find((object) => object.frame.x === x && object.frame.y === y).id
-const inspect = () => page.evaluate(async () => (await window.devHost.connection().ai.inspect()).details)
+const inspect = () => page.evaluate(async () => (await window.devHost.connection().ai.inspect({ origin: 'system' })).details)
 const state = async () => JSON.parse(await (await frame()).evaluate(() => window.workerCall({ method: 'invoke', name: 'collaborationState', args: [] })))
 const scopesFor = async (request) => JSON.parse(await (await frame()).evaluate((request) => window.workerCall({ method: 'invoke', name: 'collaborationScopes', args: [JSON.stringify(request)] }), request))
 const version = () => page.evaluate(async () => Array.from(new Uint8Array(await window.devHost.connection().replica.version())))
@@ -231,7 +231,7 @@ try {
   // A composition in the shape being typed in survives a remote change elsewhere, as do the
   // selection, the focus and the view.
   await page.mouse.dblclick(p.x, p.y)
-  await page.waitForFunction(async () => (await window.devHost.connection().ai.inspect()).details.editingText === true)
+  await page.waitForFunction(async () => (await window.devHost.connection().ai.inspect({ origin: 'system' })).details.editingText === true)
   const sink = kit.locator('textarea.kui-text-sink')
   await sink.focus()
   await sink.evaluate((element) => {
@@ -255,7 +255,7 @@ try {
   await remote('text.edit', { id: made.id, at: [0, 0] })
   await remote('text.insert', { text: 'Ada: ' })
   await page.waitForFunction(async (id) => {
-    const shape = (await window.devHost.connection().ai.run([{ command: 'slide.inspect', params: { index: (await window.devHost.connection().ai.inspect()).details.slide, select: false } }], false, { origin: 'system' })).completed[0].result.shapes.find((s) => s.id === id)
+    const shape = (await window.devHost.connection().ai.run([{ command: 'slide.inspect', params: { index: (await window.devHost.connection().ai.inspect({ origin: 'system' })).details.slide, select: false } }], false, { origin: 'system' })).completed[0].result.shapes.find((s) => s.id === id)
     return shape?.text?.startsWith('Ada: ')
   }, made.id)
 
@@ -272,7 +272,7 @@ try {
   // The shape being typed in is deleted by the other person: the edit ends cleanly and says so.
   const q = await toScreen(540, 180)
   await page.mouse.dblclick(q.x, q.y)
-  await page.waitForFunction(async () => (await window.devHost.connection().ai.inspect()).details.editingText === true)
+  await page.waitForFunction(async () => (await window.devHost.connection().ai.inspect({ origin: 'system' })).details.editingText === true)
   await sink.focus()
   await sink.evaluate((element) => {
     element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
