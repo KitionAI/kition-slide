@@ -454,6 +454,29 @@ mod tests {
         doc.execute("shape.fill", json!({ "color": {"rgb": "#0000ff"} })).unwrap();
     }
 
+    /// The page's engine serves the person and the agent at once: `ai/commands` reads
+    /// `agent_commands`, which lists what Kition's tools list from the headless kit (only the
+    /// commands an agent may call, in its forms), while the person's catalogue keeps every command.
+    #[test]
+    fn the_editor_offers_an_agent_the_headless_kits_commands() {
+        let doc = SlideDocument::create("Slide.kslide", 960, 540).unwrap();
+        let offered = doc.agent_commands();
+        let closed: Vec<_> = offered.iter().filter(|command| !crate::agent::allowed(&command.id)).map(|command| command.id.clone()).collect();
+        assert!(closed.is_empty(), "listed to an agent but closed to it: {closed:?}");
+        assert_eq!(offered.len(), crate::agent::OFFERED.len() + crate::agent::SHARED.len(), "every offered and shared command is listed");
+        assert!(
+            offered.iter().all(|command| command.schema.as_ref().is_none_or(|schema| schema.get("onSlide").is_none())),
+            "an agent's forms have no onSlide"
+        );
+        let insert = offered.iter().find(|command| command.id == "drawing.insert").expect("drawing.insert is offered");
+        assert!(insert.enabled);
+        if !crate::agent::agents_only() {
+            let person = doc.commands();
+            assert!(person.iter().any(|command| command.id == "shape.insert"), "the person's catalogue keeps the editor's commands");
+            assert!(person.len() > offered.len());
+        }
+    }
+
     #[test]
     fn check_names_shapes_by_their_object_once_there_is_a_replica() {
         let mut doc = SlideDocument::create("Slide.kslide", 960, 540).unwrap();

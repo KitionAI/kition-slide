@@ -320,6 +320,68 @@ fn params_failure(message: impl std::fmt::Display) -> String {
 }
 
 impl SlideDocument {
+    /// Every engine command, in the agent's face (`agent_face`: only the commands an agent may call,
+    /// in its notation, with typed ids and without `onSlide`) or the person's.
+    fn catalogue(&self, agent_face: bool) -> Vec<KitCommand> {
+        let mut commands = cmd::command_specs()
+            .iter()
+            .map(|spec| {
+                let mut command = KitCommand {
+                    // KitCommon's commands have hand-written schemas (KHP A6a); the others' come
+                    // from their notation (`with_kit_schema`).
+                    schema: described::schema(spec.id),
+                    id: spec.id.to_owned(),
+                    title: spec.label.trim_end_matches('…').to_owned(),
+                    menu: (!spec.menu.is_empty()).then(|| spec.menu.iter().map(|part| (*part).to_owned()).collect()),
+                    shortcut: spec.shortcut.map(str::to_owned),
+                    // Formatting commands also take named shapes (`ids`, selected first).
+                    params: Some(on_slide_param(
+                        spec.id,
+                        &if let Some(notation) = agent::notation(spec.id).filter(|_| agent_face) {
+                            notation.to_owned()
+                        } else if kition_slide_engine::takes_named_selection(spec.id) && !spec.params.contains("ids") {
+                            match spec.params.strip_prefix('{').map(str::trim_start) {
+                                Some(rest) if rest.starts_with('}') => format!("{{ids?: [shape id]{rest}"),
+                                Some(rest) => format!("{{ids?: [shape id], {rest}"),
+                                None => spec.params.to_owned(),
+                            }
+                        } else {
+                            spec.params.to_owned()
+                        },
+                    )),
+                    mutates: changes_document(spec),
+                    enabled: (spec.enabled)(&self.session).is_ok(),
+                    description: described::describe(spec.id).into(),
+                    output_schema: described::output(spec.id),
+                    reads: acts::reads(spec.id),
+                    ..Default::default()
+                }
+                .with_kit_schema();
+                if agent_face {
+                    agent::without_on_slide(&mut command);
+                }
+                if let Some(schema) = command.schema.as_mut() {
+                    described::type_keys(&command.id, schema);
+                }
+                command.targets = acts::targets(&command.id, command.schema.as_ref());
+                command.places = acts::places(&command.id);
+                command.position_independent = acts::position_independent(&command.id);
+                acts::mark_objects(&mut command);
+                if agent_face {
+                    agent::typed_ids(&mut command);
+                }
+                command
+            })
+            .collect::<Vec<_>>();
+        kition_kit::files::declare(&mut commands, files::FILES);
+        if agent_face {
+            // A command neither offered to agents, shared nor declared the person's is not listed.
+            commands.retain(|command| agent::allowed(&command.id) || agent::editor_only().iter().any(|(id, _)| *id == command.id));
+            agent::offer(&mut commands);
+        }
+        commands
+    }
+
     /// Guard references use the journal's canonical tool ids, including list-order anchors.
     /// The replica's UUID is still used internally to look up layout-owned shape/body objects.
     fn name_layout_premises(&self, under: &mut kition_kit::Under) {
@@ -2258,62 +2320,15 @@ impl KitDocument for SlideDocument {
     }
 
     fn commands(&self) -> Vec<KitCommand> {
-        let mut commands = cmd::command_specs()
-            .iter()
-            .map(|spec| {
-                let mut command = KitCommand {
-                    // KitCommon's commands have hand-written schemas (KHP A6a); the others' come
-                    // from their notation (`with_kit_schema`).
-                    schema: described::schema(spec.id),
-                    id: spec.id.to_owned(),
-                    title: spec.label.trim_end_matches('…').to_owned(),
-                    menu: (!spec.menu.is_empty()).then(|| spec.menu.iter().map(|part| (*part).to_owned()).collect()),
-                    shortcut: spec.shortcut.map(str::to_owned),
-                    // Formatting commands also take named shapes (`ids`, selected first).
-                    params: Some(on_slide_param(
-                        spec.id,
-                        &if let Some(notation) = agent::notation(spec.id).filter(|_| agent::agents_only()) {
-                            notation.to_owned()
-                        } else if kition_slide_engine::takes_named_selection(spec.id) && !spec.params.contains("ids") {
-                            match spec.params.strip_prefix('{').map(str::trim_start) {
-                                Some(rest) if rest.starts_with('}') => format!("{{ids?: [shape id]{rest}"),
-                                Some(rest) => format!("{{ids?: [shape id], {rest}"),
-                                None => spec.params.to_owned(),
-                            }
-                        } else {
-                            spec.params.to_owned()
-                        },
-                    )),
-                    mutates: changes_document(spec),
-                    enabled: (spec.enabled)(&self.session).is_ok(),
-                    description: described::describe(spec.id).into(),
-                    output_schema: described::output(spec.id),
-                    reads: acts::reads(spec.id),
-                    ..Default::default()
-                }
-                .with_kit_schema();
-                if agent::agents_only() {
-                    agent::without_on_slide(&mut command);
-                }
-                if let Some(schema) = command.schema.as_mut() {
-                    described::type_keys(&command.id, schema);
-                }
-                command.targets = acts::targets(&command.id, command.schema.as_ref());
-                command.places = acts::places(&command.id);
-                command.position_independent = acts::position_independent(&command.id);
-                acts::mark_objects(&mut command);
-                if agent::agents_only() {
-                    agent::typed_ids(&mut command);
-                }
-                command
-            })
-            .collect::<Vec<_>>();
-        kition_kit::files::declare(&mut commands, files::FILES);
-        if agent::agents_only() {
-            // A command neither offered to agents, shared nor declared the person's is not listed.
-            commands.retain(|command| agent::allowed(&command.id) || agent::editor_only().iter().any(|(id, _)| *id == command.id));
-            agent::offer(&mut commands);
-        }
+        self.catalogue(agent::agents_only())
+    }
+
+    /// The commands in the agent's face whatever the process serves: the page's engine serves the
+    /// person and the agent at once, and `ai/commands` lists what Kition's tools list from the
+    /// headless kit (which leave out `agent.editorOnly`): only the commands an agent may call.
+    fn agent_commands(&self) -> Vec<KitCommand> {
+        let mut commands = self.catalogue(true);
+        commands.retain(|command| agent::allowed(&command.id));
         commands
     }
 
