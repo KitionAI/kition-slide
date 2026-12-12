@@ -206,7 +206,7 @@ const list = [
     const shapes = await shapesOn(e)
     const picture = shapes.find((shape) => shape.kind === 'picture')
     assert.equal(picture.id, content.id, 'the placeholder became the picture')
-    assert(!shapes.some((shape) => shape.kind === 'placeholder' && shape.placeholder === 'object'), 'no empty content placeholder (no prompt) is left')
+    assert(!shapes.some((shape) => shape.kind !== 'picture' && shape.placeholder === 'object'), 'no empty content placeholder (no prompt) is left')
     const { x, y, width: w, height: h } = picture.frame
     const { x: px, y: py, width: pw, height: ph } = content.frame
     near(w / h, 1.5, 0.01, 'its proportions')
@@ -215,7 +215,7 @@ const list = [
     near(x + w / 2, px + pw / 2, 0.5, 'in its middle across')
     near(y + h / 2, py + ph / 2, 0.5, 'and down')
     await press(e, 'ControlOrMeta+z', 500)
-    assert((await shapesOn(e)).some((shape) => shape.id === content.id && shape.kind === 'placeholder'), 'one Cmd+Z brings the placeholder back')
+    assert((await shapesOn(e)).some((shape) => shape.id === content.id && shape.kind === content.kind && shape.placeholder === content.placeholder), 'one Cmd+Z brings the placeholder back')
   }],
   // Insert › Table is a grid to sweep over: three rows by four columns, then a click; Insert Table… asks.
   ['table-grid', async (e) => {

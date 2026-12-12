@@ -14,7 +14,7 @@ const list = [
     // host's chooser offers (a 480 × 320 picture drawn here).
     await e.setUp([{ command: 'slide.new', params: { layout: 'title', at: 1 } }])
     await e.until(async () => (await e.state()).slides === 3)
-    await e.setUp([{ command: 'slide.delete', at: { part: { slide: 3 } } }, { command: 'slide.delete', at: { part: { slide: 2 } } }])
+    await e.setUp([{ command: 'slide.delete', context: { part: { slide: 3 } } }, { command: 'slide.delete', context: { part: { slide: 2 } } }])
     await e.until(async () => (await e.kit.locator('.slides-slide').count()) === 1)
     await e.goto(0)
     await page.evaluate(async () => {
@@ -100,7 +100,7 @@ const list = [
     console.log(`  [${actions}] choose picture.png in the host's chooser (the development host answers it in an automated browser)`)
     const picture = (await shapes()).find((shape) => shape.kind === 'picture')
     check(picture, 'Insert › Picture inserts the picture')
-    check(!(await shapes()).some((shape) => shape.kind === 'placeholder' && placeholder('body')(shape)), 'the picture went into the empty content placeholder')
+    check(!(await shapes()).some((shape) => shape.kind !== 'picture' && placeholder('body')(shape)), 'the picture went into the empty content placeholder')
     // The picture brought Picture Format forward; the Shapes gallery is on Insert (and on Shape Format).
     for (const [index, [from, to]] of [[[560, 330], [700, 420]], [[740, 360], [880, 450]]].entries()) {
       const insert = kit.getByTestId('ribbon-tab-insert')
@@ -110,7 +110,7 @@ const list = [
       await act('Rectangle', () => kit.getByTestId('slides-shape-rect').click())
       await act(`drag rectangle ${index + 1}`, () => drag(from, to), 400)
     }
-    const rects = (await shapes()).filter((shape) => shape.kind === 'shape')
+    const rects = (await shapes()).filter((shape) => shape.kind === 'shape' && !shape.placeholder)
     check(rects.length === 2, `two rectangles (${rects.length})`)
     await act('click the first rectangle', async () => click(await e.toScreen(630, 375)))
     await act('Shift+click the second', async () => {
@@ -120,7 +120,7 @@ const list = [
     })
     check(await e.until(() => kit.getByTestId('slides-align-bar').isVisible()), 'the align bar comes up over the two')
     await act('Align Top on the align bar', () => kit.getByTestId('slides-align-bar-top').click(), 500)
-    const tops = (await shapes()).filter((shape) => shape.kind === 'shape').map((shape) => shape.frame.y)
+    const tops = (await shapes()).filter((shape) => shape.kind === 'shape' && !shape.placeholder).map((shape) => shape.frame.y)
     check(tops.length === 2 && tops[0] === tops[1], `the tops line up (${tops})`)
 
     console.log('4 the third slide before the second')
@@ -166,7 +166,7 @@ const list = [
     const third = await slide(2)
     assert.equal(third.find(placeholder('title'))?.text, 'The bridge')
     assert.equal(third.filter((shape) => shape.kind === 'picture').length, 1, 'one picture')
-    const rectangles = third.filter((shape) => shape.kind === 'shape' && shape.geometry?.preset === 'rect')
+    const rectangles = third.filter((shape) => shape.kind === 'shape' && !shape.placeholder && shape.geometry?.preset === 'rect')
     assert.equal(rectangles.length, 2, 'two rectangles')
     assert.equal(rectangles[0].frame.y, rectangles[1].frame.y, 'their tops aligned')
     assert(rectangles.every((shape) => Math.abs(shape.frame.width - 140) < 1.5 && Math.abs(shape.frame.height - 90) < 1.5), `as large as dragged (${JSON.stringify(rectangles.map((shape) => shape.frame))})`)

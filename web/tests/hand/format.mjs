@@ -269,7 +269,7 @@ const list = [
     await e.wait(200)
     await e.kit.getByTestId('slides-fills').locator('[data-color="accent1-lighter40"]').click()
     await e.wait(400)
-    assert.match(await fill(), /lumMod|lum_mod|60000/i, `a lighter tint keeps the theme color with its tint (${await fill()})`)
+    assert.match(await fill(), /"kind":"luminanceMultiply"/, `a lighter tint keeps the theme color with its tint (${await fill()})`)
     await e.kit.getByTestId('slides-shape-fill').first().click()
     await e.wait(200)
     const hex = e.kit.getByTestId('slides-fills-hex')
