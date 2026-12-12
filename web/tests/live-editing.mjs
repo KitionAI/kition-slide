@@ -55,6 +55,18 @@ const run = (command, params = {}) => page.evaluate(async (step) => {
   if (!answer.completed?.length) throw new Error(JSON.stringify(answer.error ?? answer))
   return answer.completed[0].result
 }, { command, params })
+/**
+ * Runs one of the editor's own commands as the host does for the person (`ai/run` with origin
+ * "system", Kit UI protocol 2.7: no undo step): set-up and reads an agent no longer runs. A lease
+ * refuses the host's step as it refuses the agent's.
+ */
+const host = (command, params = {}) => page.evaluate(async (step) => {
+  const answer = await window.devHost.connection().ai.run([step], false, { origin: 'system' })
+  if (!answer.completed?.length) throw new Error(JSON.stringify(answer.error ?? answer))
+  return answer.completed[0].result
+}, { command, params })
+/** The id the agent names a shape by (its own drawing.describe of the current slide), found by where the shape is. */
+const agentId = async (x, y) => (await run('drawing.describe', {})).objects.find((object) => object.frame.x === x && object.frame.y === y).id
 const inspect = () => page.evaluate(async () => (await window.devHost.connection().ai.inspect()).details)
 const state = async () => JSON.parse(await (await frame()).evaluate(() => window.workerCall({ method: 'invoke', name: 'collaborationState', args: [] })))
 const scopesFor = async (request) => JSON.parse(await (await frame()).evaluate((request) => window.workerCall({ method: 'invoke', name: 'collaborationScopes', args: [JSON.stringify(request)] }), request))
@@ -66,7 +78,7 @@ const peers = (presence, scopes = []) => page.evaluate(({ presence, scopes, peer
 ), { presence, scopes, peer })
 const notified = async (what) => (await frame()).waitForFunction(() => window.messages.some((m) => m.method === 'host/notify' && m.params.title.includes('Ada') && m.params.color === '#bd4776'), null, { timeout: 5000 }).then(() => true, () => assert.fail(`${what}: no notice naming Ada in her colour`))
 const clearMessages = async () => (await frame()).evaluate(() => { window.messages.length = 0 })
-const shapes = async (index) => (await run('slide.inspect', { index, select: false })).shapes
+const shapes = async (index) => (await host('slide.inspect', { index, select: false })).shapes
 const shapeOf = async (index, id) => (await shapes(index)).find((shape) => shape.id === id)
 
 /** Ada's colour in a screenshot of one mark of the overlay. */
@@ -103,10 +115,10 @@ try {
   await run('slide.new', { layout: 'blank' })
   const slide = (await inspect()).slide
   await kit.getByTestId(`slides-slide-${slide}`).click()
-  const made = await run('shape.insert', { preset: 'rect', frame: { x: 120, y: 120, width: 240, height: 120 }, text: 'Shared words' })
-  const gone = await run('shape.insert', { preset: 'rect', frame: { x: 420, y: 120, width: 240, height: 120 }, text: 'Going away' })
-  const other = await run('shape.insert', { preset: 'rect', frame: { x: 120, y: 330, width: 160, height: 100 }, text: 'Other' })
-  const fourth = await run('shape.insert', { preset: 'rect', frame: { x: 320, y: 330, width: 160, height: 100 }, text: 'Fourth' })
+  const made = await host('shape.insert', { preset: 'rect', frame: { x: 120, y: 120, width: 240, height: 120 }, text: 'Shared words' })
+  const gone = await host('shape.insert', { preset: 'rect', frame: { x: 420, y: 120, width: 240, height: 120 }, text: 'Going away' })
+  const other = await host('shape.insert', { preset: 'rect', frame: { x: 120, y: 330, width: 160, height: 100 }, text: 'Other' })
+  const fourth = await host('shape.insert', { preset: 'rect', frame: { x: 320, y: 330, width: 160, height: 100 }, text: 'Fourth' })
   const leaseScopes = await scopesFor({ command: 'shape.fill', params: { ids: [made.id], color: { rgb: '#ff0000' } } })
   assert.equal(leaseScopes.length, 1, `restyling a shape leases it alone: ${leaseScopes}`)
   const id = JSON.parse(leaseScopes[0]).id
@@ -152,7 +164,7 @@ try {
   const before = await version()
   const undo = (await state()).undo
   await clearMessages()
-  await assert.rejects(run('shape.fill', { ids: [made.id], color: { rgb: '#00ff00' } }), /Ada/, 'an agent step on a held shape')
+  await assert.rejects(run('drawing.format', { ids: [await agentId(120, 120)], fill: { color: { rgb: '#00FF00' } } }), /Ada/, 'an agent step on a held shape')
   await clearMessages()
   await page.mouse.move(p.x, p.y)
   await page.mouse.down()
@@ -174,20 +186,20 @@ try {
   assert.deepEqual(await version(), before, 'refusals leave the replica version')
   assert.equal((await state()).undo, undo, 'refusals leave the undo history')
   // The other shapes stay editable.
-  await run('shape.fill', { ids: [other.id], color: { rgb: '#336699' } })
+  await host('shape.fill', { ids: [other.id], color: { rgb: '#336699' } })
   await peers(null)
-  await run('edit.deselectAll')
+  await host('edit.deselectAll')
 
   // A group and its members exclude each other.
-  const group = await run('arrange.group', { ids: [other.id, fourth.id] })
-  await run('edit.deselectAll')
+  const group = await host('arrange.group', { ids: [other.id, fourth.id] })
+  await host('edit.deselectAll')
   const groupScopes = await scopesFor({ command: 'shape.move', params: { ids: [group.id], dx: 10 } })
   await peers({}, groupScopes)
-  await assert.rejects(run('shape.fill', { ids: [other.id], color: { rgb: '#aa0000' } }), /Ada/, 'a member of a held group')
+  await assert.rejects(host('shape.fill', { ids: [other.id], color: { rgb: '#aa0000' } }), /Ada/, 'a member of a held group')
   const memberScopes = await scopesFor({ command: 'shape.fill', params: { ids: [fourth.id], color: { rgb: '#00aa00' } } })
   await peers({}, memberScopes)
-  await assert.rejects(run('shape.move', { ids: [group.id], dx: 10 }), /Ada/, 'the group of a held member')
-  await run('shape.fill', { ids: [other.id], color: { rgb: '#0000aa' } })
+  await assert.rejects(host('shape.move', { ids: [group.id], dx: 10 }), /Ada/, 'the group of a held member')
+  await host('shape.fill', { ids: [other.id], color: { rgb: '#0000aa' } })
   await peers(null)
 
   // A second engine writes through the ordered log the editor negotiated.
@@ -243,7 +255,7 @@ try {
   await remote('text.edit', { id: made.id, at: [0, 0] })
   await remote('text.insert', { text: 'Ada: ' })
   await page.waitForFunction(async (id) => {
-    const shape = (await window.devHost.connection().ai.run([{ command: 'slide.inspect', params: { index: (await window.devHost.connection().ai.inspect()).details.slide, select: false } }], false)).completed[0].result.shapes.find((s) => s.id === id)
+    const shape = (await window.devHost.connection().ai.run([{ command: 'slide.inspect', params: { index: (await window.devHost.connection().ai.inspect()).details.slide, select: false } }], false, { origin: 'system' })).completed[0].result.shapes.find((s) => s.id === id)
     return shape?.text?.startsWith('Ada: ')
   }, made.id)
 

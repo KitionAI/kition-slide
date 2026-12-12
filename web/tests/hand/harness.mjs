@@ -1,6 +1,6 @@
 // What the hand tests share (web/tests/hand/*.mjs): a Vite server and one browser on dev.html, a
 // person's input (page.mouse, page.keyboard), and reads that are no input of a person (the engine's
-// state through the development host's agent connection, the overlays drawn on the canvas).
+// state through the development host's connection, run as the host, the overlays drawn on the canvas).
 // A test file runs its segments in order; `node tests/hand/<file>.mjs <chromium|webkit> [segment…]`
 // runs only the named ones (a regression case names its segment).
 import { chromium, webkit } from 'playwright'
@@ -116,9 +116,13 @@ export async function open({ which = process.argv[2] ?? 'chromium', query = 'mod
   await until(() => kit.getByTestId('kit-canvas-surface').isVisible())
   // Wait for the engine even when the Home ribbon is closed.
   await page.waitForFunction(async () => (await window.devHost.connection().ai.inspect()).ok !== false)
-  /** Runs commands as the agent: setup, never a person's action. */
-  const agent = (commands) => page.evaluate(async (list) => (await window.devHost.connection().ai.run(list, false)).completed?.map((item) => item.result) ?? [], commands)
-  const ask = async (command, params = {}) => (await agent([{ command, params }]))[0]
+  /**
+   * Runs the editor's own commands as the host does for the person (`ai/run` with origin "system",
+   * Kit UI protocol 2.7: no undo step): setup and reads, never a person's action. An agent runs only
+   * the commands Kition offers it, in its own forms; these are the person's, which it no longer runs.
+   */
+  const setUp = (commands) => page.evaluate(async (list) => (await window.devHost.connection().ai.run(list, false, { origin: 'system' })).completed?.map((item) => item.result) ?? [], commands)
+  const ask = async (command, params = {}) => (await setUp([{ command, params }]))[0]
   const inspected = async () => {
     const info = await page.evaluate(async () => window.devHost.connection().ai.inspect())
     return info.details ?? info.inspected ?? info
@@ -179,7 +183,7 @@ export async function open({ which = process.argv[2] ?? 'chromium', query = 'mod
     await browser.close().catch(() => undefined)
     await server.close().catch(() => undefined)
   }
-  return { which, page, kit, frame, wait, until, agent, ask, inspected, state, zoom, fitButton, surface, toScreen, click, goto, active, drawn, slideDraws, work, errors, close }
+  return { which, page, kit, frame, wait, until, setUp, ask, inspected, state, zoom, fitButton, surface, toScreen, click, goto, active, drawn, slideDraws, work, errors, close }
 }
 
 /**

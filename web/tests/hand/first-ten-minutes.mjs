@@ -2,7 +2,7 @@
 // opening the editor, in that order, with a
 // person's mouse and keys only. The deck opened in the first segment is the one the others work in,
 // and the last one saves it. What changed is read back from the engine; setup that is no person's
-// action (a fresh slide, shapes to work on) goes through the development host's agent connection.
+// action (a fresh slide, shapes to work on) goes through the development host's connection, run as the host.
 // node tests/hand/first-ten-minutes.mjs [chromium|webkit] [segment…]
 import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
@@ -21,7 +21,7 @@ const DECK = 'Valley.pptx'
 
 /** A new slide of `layout` at 1 (made current) with `shapes` on it, nothing selected; answers their ids. */
 async function fresh(e, shapes = [], layout = 'blank') {
-  await e.agent([{ command: 'slide.new', params: { layout, at: 2 } }])
+  await e.setUp([{ command: 'slide.new', params: { layout, at: 2 } }])
   await e.goto(1)
   const ids = []
   for (const { textBox, table, ...shape } of shapes) ids.push((await e.ask(table ? 'table.insert' : textBox ? 'textBox.insert' : 'shape.insert', shape))?.id)
@@ -432,7 +432,7 @@ const list = [
   // 21. Format Painter: a click paints once, a double click paints until Escape.
   ['s21-format-painter', async (e) => {
     const [a, b, c] = await fresh(e, [{ preset: 'rect', frame: { x: 80, y: 100, width: 140, height: 100 } }, { preset: 'rect', frame: { x: 300, y: 100, width: 140, height: 100 } }, { preset: 'rect', frame: { x: 520, y: 100, width: 140, height: 100 } }])
-    await e.agent([{ command: 'shape.fill', params: { ids: [a], color: { rgb: '#FF0000' } } }])
+    await e.setUp([{ command: 'shape.fill', params: { ids: [a], color: { rgb: '#FF0000' } } }])
     const fill = async (id) => JSON.stringify((await e.ask('shape.inspect', { id }))?.shape?.fill)
     await select(e, 150, 150)
     await e.kit.getByTestId('ribbon-tab-home').click()
@@ -449,7 +449,7 @@ const list = [
   // 22. Levels and bullets: Tab and Shift+Tab at an item's start, Enter goes on with the list; an empty
   // item's Enter makes another empty item.
   ['s22-bullets', async (e) => {
-    await e.agent([{ command: 'slide.new', params: { layout: 'titleAndContent', at: 2, title: 'List' } }])
+    await e.setUp([{ command: 'slide.new', params: { layout: 'titleAndContent', at: 2, title: 'List' } }])
     await e.goto(1)
     const body = (await shapesOn(e)).find((shape) => shape.placeholder === 'object' || (shape.placeholder && shape.placeholder !== 'title'))
     assert(body, 'a body placeholder')
@@ -545,7 +545,7 @@ const list = [
     // Setup: three slides with titles of their own at least (run alone, the deck has two).
     const have = (await e.state()).slides
     if (have < 3) {
-      await e.agent(Array.from({ length: 3 - have }, (_, k) => ({ command: 'slide.new', params: { at: have + k + 1, layout: 'titleOnly', title: `Extra ${k + 1}` } })))
+      await e.setUp(Array.from({ length: 3 - have }, (_, k) => ({ command: 'slide.new', params: { at: have + k + 1, layout: 'titleOnly', title: `Extra ${k + 1}` } })))
       await e.until(async () => (await e.kit.locator('.slides-slide').count()) === 3)
     }
     await e.kit.getByTestId('slides-slide-0').click()

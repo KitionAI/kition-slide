@@ -17,7 +17,14 @@ const page = await browser.newPage({ viewport: { width: 1800, height: 1000 } })
 const kit = page.frameLocator('#kit')
 const errors = []
 page.on('pageerror', (error) => errors.push(error.message))
-const run = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false)).completed[0].result, { command, params })
+/**
+ * Runs one of the editor's own commands as the host does for the person (`ai/run` with origin
+ * "system", Kit UI protocol 2.7: no undo step): set-up and reads. An agent runs only the commands
+ * Kition offers it, in its own forms; these are the person's, which it no longer runs.
+ */
+const run = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false, { origin: 'system' })).completed[0].result, { command, params })
+/** Runs a command as the agent. */
+const agent = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false)).completed[0].result, { command, params })
 const until = async (check, message) => {
   for (let n = 0; n < 100; n += 1) { if (await check().catch(() => false)) return; await page.waitForTimeout(100) }
   assert.fail(message)
@@ -93,7 +100,7 @@ try {
   await reopen('Ink.pptx')
   await run('slide.go', { index: slide })
   await until(async () => (await strokes()).length === 1, 'the viewer sees the ink')
-  await assert.rejects(() => run('drawing.ink', { strokes: [{ points: [[10, 10], [20, 20]] }] }), /read-only|not allowed/i)
+  await assert.rejects(() => agent('drawing.ink', { strokes: [{ points: [[10, 10], [20, 20]] }] }), /read-only|not allowed/i)
   assert.deepEqual(errors, [])
   console.log('PASS a viewer cannot draw')
 } catch (error) {

@@ -71,7 +71,8 @@ try {
     await window.devHost.connection().ai.run([
       ...Array.from({ length: 12 }, () => ({ command: 'slide.new', params: {} })),
       { command: 'slide.go', params: { index: 0 } },
-    ], false)
+      // The host sets the deck up with the editor's commands (origin "system", Kit UI protocol 2.7): an agent no longer runs slide.go.
+    ], false, { origin: 'system' })
   })
   await until(async () => (await kit.locator('.slides-slide').count()) === 14 && (await current()) === 0)
   await wheel(100)

@@ -12,9 +12,9 @@ const list = [
     const { page, kit } = e
     // Setup, no person's action: a presentation of one empty title slide, and the picture the
     // host's chooser offers (a 480 × 320 picture drawn here).
-    await e.agent([{ command: 'slide.new', params: { layout: 'title', at: 1 } }])
+    await e.setUp([{ command: 'slide.new', params: { layout: 'title', at: 1 } }])
     await e.until(async () => (await e.state()).slides === 3)
-    await e.agent([{ command: 'slide.delete', at: { part: { slide: 3 } } }, { command: 'slide.delete', at: { part: { slide: 2 } } }])
+    await e.setUp([{ command: 'slide.delete', at: { part: { slide: 3 } } }, { command: 'slide.delete', at: { part: { slide: 2 } } }])
     await e.until(async () => (await e.kit.locator('.slides-slide').count()) === 1)
     await e.goto(0)
     await page.evaluate(async () => {

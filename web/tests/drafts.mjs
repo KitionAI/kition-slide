@@ -27,8 +27,12 @@ const until = async (check, message) => {
   assert.fail(message)
 }
 const opened = () => page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 60000 })
-/** The first slide as an agent reads it, in the document or (`draft`) in the agent's draft. */
-const first = (draft = false) => run('slide.inspect', { index: 0 }, draft ? { draft: true } : {})
+/**
+ * The first slide with the editor's slide.inspect: in the document as the host reads it for the
+ * person (origin "system", Kit UI protocol 2.7; an agent no longer runs slide.inspect), or (`draft`)
+ * in the agent's draft.
+ */
+const first = (draft = false) => run('slide.inspect', { index: 0 }, draft ? { draft: true } : { origin: 'system' })
 const has = (slide, text) => slide.shapes.some((shape) => (shape.text ?? '').includes(text))
 const notes = async () => (await first()).notes ?? ''
 /** The person types `text` into the first slide's notes and leaves them. */

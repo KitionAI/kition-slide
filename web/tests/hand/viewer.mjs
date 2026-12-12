@@ -2,7 +2,7 @@
 // 'none' }`): nothing on it invites editing. The notes area shows a slide's notes as text and is
 // gone on a slide without notes; the slide's context menus hold only what reads (Copy, Select All);
 // the floating toolbars stay away; and the status bar starts the slide show, since the ribbon is
-// hidden. A person's mouse and keys only; the document is made beforehand by the agent and saved.
+// hidden. A person's mouse and keys only; the document is made beforehand by the host and saved.
 // node tests/hand/viewer.mjs [chromium|webkit] [segment…]
 import assert from 'node:assert/strict'
 import { open, segments } from './harness.mjs'
@@ -36,7 +36,7 @@ async function closeMenu(e) {
  */
 async function start(which) {
   const e = await open({ which, query: 'modes=classic&locale=en-US' })
-  await e.agent([{ command: 'slide.new', params: { layout: 'blank', at: 2 } }])
+  await e.setUp([{ command: 'slide.new', params: { layout: 'blank', at: 2 } }])
   await e.goto(1)
   await e.ask('shape.insert', RECT)
   await e.ask('slide.notes', { text: NOTES, id: (await e.inspected()).slides[1].id })

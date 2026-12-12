@@ -12,7 +12,7 @@ const near = (a, b, within) => Math.abs(a - b) <= within
 
 /** A new blank slide (made current) with `shapes` on it grouped as `groups` (lists of indexes into `shapes`); nothing selected. Answers the shapes' ids and the groups'. */
 async function fresh(e, shapes, groups = []) {
-  await e.agent([{ command: 'slide.new', params: { layout: 'blank', at: 2 } }])
+  await e.setUp([{ command: 'slide.new', params: { layout: 'blank', at: 2 } }])
   await e.goto(1)
   const ids = []
   for (const shape of shapes) ids.push((await e.ask('shape.insert', shape))?.id)
@@ -208,7 +208,7 @@ const list = [
     const { ids: [a] } = await fresh(e, [{ preset: 'rect', frame: { x: 300, y: 200, width: 200, height: 100 } }])
     await e.click(400, 250)
     await selectionIs(e, [a], 'the shape is selected')
-    await e.agent([{ command: 'shape.lock', params: { ids: [a], locked: true } }])
+    await e.setUp([{ command: 'shape.lock', params: { ids: [a], locked: true } }])
     assert.equal((await e.ask('shape.inspect', { id: a }))?.shape?.locked, true, 'and then locked')
     await selectionIs(e, [a], 'it stays selected')
     // The pointer over the slide: the overlays are drawn for the selection as it is now.

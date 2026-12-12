@@ -30,6 +30,8 @@ const until = async (check, tries = 60) => {
 }
 const hostState = () => page.evaluate(() => ({ created: window.commentsHost.created, activated: window.commentsHost.activated }))
 const command = (name, params = {}) => page.evaluate(async ([c, p]) => (await window.commentsHost.connection.ai.run([{ command: c, params: p }], false)).completed[0]?.result ?? null, [name, params])
+/** Runs one of the editor's own commands as the host does for the person (origin "system", Kit UI protocol 2.7): an agent no longer runs it. */
+const host = (name, params = {}) => page.evaluate(async ([c, p]) => (await window.commentsHost.connection.ai.run([{ command: c, params: p }], false, { origin: 'system' })).completed[0]?.result ?? null, [name, params])
 const near = (a, b, within = 24) => Math.abs(a - b) <= within
 
 async function openAs(role) {
@@ -78,7 +80,7 @@ try {
 
   // The shape moves: the marker follows.
   const zoom = await zoomOf()
-  await command('shape.move', { dx: 100, dy: 0 })
+  await host('shape.move', { dx: 100, dy: 0 })
   step('the marker follows the shape when it moves', await until(async () => near((await markers.first().boundingBox()).x, placed.x + 100 * zoom, 4)))
 
   // The host's own threads are not the editor's to mark.
@@ -87,7 +89,7 @@ try {
   step('shows none of the host\'s threads', (await kit.locator('[data-testid*="hosted"]').count()) === 0)
 
   // Written to a .pptx as a PowerPoint comment.
-  const pptx = await command('file.saveBytes', { format: 'pptx' })
+  const pptx = await host('file.saveBytes', { format: 'pptx' })
   const bytes = Buffer.from(pptx?.data ?? '', 'base64').toString('latin1')
   step('a .pptx carries the thread as a PowerPoint comment', /ppt\/comments\//.test(bytes), String(added?.id ?? ''))
 

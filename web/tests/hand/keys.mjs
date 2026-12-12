@@ -27,7 +27,7 @@ let prepared = false
 /** Six slides; the person on slide 1, nothing selected. */
 async function prepare(e) {
   if (!prepared) {
-    await e.agent([2, 3, 4, 5].map((at) => ({ command: 'slide.new', params: { at } })))
+    await e.setUp([2, 3, 4, 5].map((at) => ({ command: 'slide.new', params: { at } })))
     await e.until(async () => (await e.kit.locator('.slides-slide').count()) === 6)
     prepared = true
   }

@@ -60,7 +60,8 @@ try {
   }
   const shapesText = async () =>
     page.evaluate(async () => {
-      const result = await window.devHost.connection().ai.run([{ command: 'slide.inspect', params: { index: 1 } }], false)
+      // The host reads the slide with the editor's slide.inspect (origin "system", Kit UI protocol 2.7): an agent no longer runs it.
+      const result = await window.devHost.connection().ai.run([{ command: 'slide.inspect', params: { index: 1 } }], false, { origin: 'system' })
       return JSON.stringify(result.completed[0].result.shapes.map((shape) => shape.text ?? ''))
     })
   await until(async () => (await shapesText()).includes('北极光'))
@@ -78,12 +79,12 @@ try {
   await kit.getByTestId('slides-notes-text').click()
   await kit.getByTestId('slides-notes-text').fill('说明：极光的成因')
   await kit.getByTestId('slides-notes-text').blur()
-  const notes = () => page.evaluate(async () => (await window.devHost.connection().ai.run([{ command: 'slide.inspect', params: { index: 1 } }], false)).completed[0].result.notes)
+  const notes = () => page.evaluate(async () => (await window.devHost.connection().ai.run([{ command: 'slide.inspect', params: { index: 1 } }], false, { origin: 'system' })).completed[0].result.notes)
   await until(async () => (await notes()) === '说明：极光的成因')
   step('writes speaker notes', (await notes()) === '说明：极光的成因', await notes())
 
   const before = await page.evaluate(() => window.devHost.changes.length)
-  const run = await page.evaluate(async () => window.devHost.connection().ai.run([{ command: 'shape.insert', params: { preset: 'ellipse', frame: { x: 400, y: 60, width: 160, height: 100 }, text: 'Agent' } }], false))
+  const run = await page.evaluate(async () => window.devHost.connection().ai.run([{ command: 'drawing.insert', params: { kind: 'shape', geometry: { preset: 'ellipse' }, frame: { x: 400, y: 60, width: 160, height: 100 }, text: { paragraphs: [{ runs: [{ text: 'Agent' }] }] } } }], false))
   await page.waitForTimeout(600)
   step('the agent edits the live slides', run.completed[0].changed && (await page.evaluate(() => window.devHost.changes.at(-1).by)) === 'agent')
   step('the host hears of changes', (await page.evaluate(() => window.devHost.changes.length)) > before)

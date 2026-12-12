@@ -39,7 +39,7 @@ async function prepare(e, at = 0) {
   if (await showing(e)) await press(e, 'Escape', 600)
   if (!prepared) {
     const have = (await e.state()).slides
-    await e.agent(Array.from({ length: 6 - have }, (_, k) => ({ command: 'slide.new', params: { at: have + k + 1, layout: 'titleOnly', title: `Slide ${have + k + 1}` } })))
+    await e.setUp(Array.from({ length: 6 - have }, (_, k) => ({ command: 'slide.new', params: { at: have + k + 1, layout: 'titleOnly', title: `Slide ${have + k + 1}` } })))
     await e.until(async () => (await e.kit.locator('.slides-slide').count()) === 6)
     prepared = true
   }
@@ -274,13 +274,13 @@ const list = [
   // away, the slide only goes on after its last step, and going back to it shows it built.
   ['show-animations', async (e) => {
     await prepare(e, 1)
-    const [red] = await e.agent([
+    const [red] = await e.setUp([
       { command: 'drawing.insert', params: { kind: 'shape', frame: { x: 380, y: 300, width: 200, height: 120 }, geometry: { preset: 'rect' }, fill: { color: { rgb: '#DC1414' } }, stroke: { none: true } } },
     ])
-    const [blue] = await e.agent([
+    const [blue] = await e.setUp([
       { command: 'drawing.insert', params: { kind: 'shape', frame: { x: 60, y: 300, width: 200, height: 120 }, geometry: { preset: 'rect' }, fill: { color: { rgb: '#1414DC' } }, stroke: { none: true } } },
     ])
-    await e.agent([
+    await e.setUp([
       { command: 'animation.add', params: { ids: [red.id], effect: 'appear', start: 'onClick' } },
       { command: 'animation.add', params: { ids: [blue.id], effect: 'fade', start: 'onClick', duration: 1500 } },
     ])
@@ -329,7 +329,7 @@ const list = [
       // The other segments step through slides without animations.
       if (await showing(e)) await press(e, 'Escape', 600)
       await e.goto(1)
-      await e.agent([{ command: 'drawing.delete', params: { ids: [red.id, blue.id] } }])
+      await e.setUp([{ command: 'drawing.delete', params: { ids: [red.id, blue.id] } }])
     }
   }],
 ]

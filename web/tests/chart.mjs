@@ -17,7 +17,14 @@ const page = await browser.newPage({ viewport: { width: 1800, height: 1000 } })
 const kit = page.frameLocator('#kit')
 const errors = []
 page.on('pageerror', (error) => errors.push(error.message))
-const run = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false)).completed[0].result, { command, params })
+/**
+ * Runs one of the editor's own commands as the host does for the person (`ai/run` with origin
+ * "system", Kit UI protocol 2.7: no undo step): set-up and reads. An agent runs only the commands
+ * Kition offers it, in its own forms; these are the person's, which it no longer runs.
+ */
+const run = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false, { origin: 'system' })).completed[0].result, { command, params })
+/** Runs a command as the agent, which names objects by the ids its own reads give. */
+const agent = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false)).completed[0].result, { command, params })
 const until = async (check, message) => {
   for (let n = 0; n < 100; n += 1) { if (await check().catch(() => false)) return; await page.waitForTimeout(100) }
   assert.fail(message)
@@ -25,6 +32,8 @@ const until = async (check, message) => {
 const tab = (name) => kit.getByTestId(`ribbon-tab-${name}`).click()
 const charts = async () => (await run('drawing.describe', {})).objects.filter((o) => o.kind === 'chart')
 const chart = async () => (await charts())[0]?.chart
+/** The id the agent names the chart by, from its own drawing.describe. */
+const agentChart = async () => (await agent('drawing.describe', {})).objects.find((o) => o.kind === 'chart').id
 const open = async (query = '') => {
   await page.goto(`${origin}/dev.html?modes=classic&locale=en-US${query}`)
   await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 60000 })
@@ -102,8 +111,8 @@ try {
   console.log('PASS edit data in the grid, with undo')
 
   // The agent's path is the same command.
-  const id = (await charts())[0].id
-  await run('drawing.chart', { ids: [id], title: 'Revenue 收入' })
+  const id = await agentChart()
+  await agent('drawing.chart', { ids: [id], title: 'Revenue 收入' })
   await until(async () => (await chart()).title === 'Revenue 收入', 'an agent sets the title')
   const before = await chart()
 
@@ -118,7 +127,7 @@ try {
   await until(async () => (await charts()).length === 1, 'the chart reopens')
   const reopened = await chart()
   assert.deepEqual({ ...reopened, series: reopened.series.map(({ name, values }) => ({ name, values })) }, { ...before, series: before.series.map(({ name, values }) => ({ name, values })) }, 'the chart reads back as it was saved')
-  await run('drawing.chart', { ids: [(await charts())[0].id], kind: 'column', gridlines: false })
+  await agent('drawing.chart', { ids: [await agentChart()], kind: 'column', gridlines: false })
   await until(async () => (await chart()).kind === 'column' && (await chart()).gridlines === false, 'the reopened chart changes again')
   console.log('PASS save as .pptx, reopen and edit again')
 
@@ -131,8 +140,8 @@ try {
   }, saved.data)
   await run('slide.go', { index: slide })
   await until(async () => (await charts()).length === 1, 'the viewer sees the chart')
-  const viewId = (await charts())[0].id
-  await assert.rejects(() => run('drawing.chart', { ids: [viewId], title: 'No' }), /read-only|not allowed/i)
+  const viewId = await agentChart()
+  await assert.rejects(() => agent('drawing.chart', { ids: [viewId], title: 'No' }), /read-only|not allowed/i)
   assert.deepEqual(errors, [])
   console.log('PASS a viewer cannot edit the chart')
 } catch (error) {

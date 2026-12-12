@@ -18,6 +18,8 @@ const until = async (check) => {
 }
 const tab = async (id) => { await kit.getByTestId(`ribbon-tab-${id}`).click(); await page.waitForTimeout(150) }
 const run = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false)).completed[0].result, { command, params })
+/** Runs one of the editor's own commands as the host does for the person (origin "system", Kit UI protocol 2.7: no undo step): a read or a set-up an agent no longer runs. */
+const host = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false, { origin: 'system' })).completed[0].result, { command, params })
 const visible = async (testId) => until(() => kit.getByTestId(testId).isVisible())
 const capture = async (name) => page.screenshot({ path: new URL(`../test-results/ribbon-${which}-${name}.png`, import.meta.url).pathname })
 
@@ -45,7 +47,7 @@ try {
   await visible('slides-notes-page')
   await kit.getByTestId('slides-notes-text').fill('Speaker notes from the notes page')
   await kit.getByTestId('slides-notes-text').blur()
-  await until(async () => (await run('slide.inspect', { index: 1 })).notes === 'Speaker notes from the notes page')
+  await until(async () => (await host('slide.inspect', { index: 1 })).notes === 'Speaker notes from the notes page')
   await kit.getByTestId('slides-view-normal').click()
   await visible('kit-canvas-surface')
   for (const control of ['ruler', 'gridlines', 'guides']) await kit.getByTestId(`slides-view-${control}`).check()
@@ -76,10 +78,10 @@ try {
     ['table.insert', { rows: 2, columns: 2 }, 'tableDesign'],
     ['chart.insert', { kind: 'line' }, 'chartDesign'],
   ]) {
-    await run(command, params)
-    // The person clicks the new object (the topmost): an agent's insertion selects it only in the
-    // agent's own editor state (KHP C3b), and the contextual tab follows the person's selection.
-    const shapes = (await run('slide.inspect')).shapes
+    await host(command, params)
+    // The person clicks the new object (the topmost): a run's insertion selects it only in the
+    // run's own editor state (KHP C3b), and the contextual tab follows the person's selection.
+    const shapes = (await host('slide.inspect')).shapes
     const { x, y, width: w, height: h } = shapes[shapes.length - 1].frame
     const bounds = await kit.getByTestId('kit-canvas-surface').boundingBox()
     const zoom = Number((await kit.getByTestId('kit-zoom').inputValue()).replace('%', '')) / 100
@@ -98,7 +100,7 @@ try {
   await visible('ribbon-tab-chartDesign')
   await kit.getByTestId('slides-chart-type').click()
   await kit.getByTestId('slides-chart-type-pie').click()
-  await until(async () => (await run('slide.inspect')).shapes.some((shape) => shape.chart?.kind?.toLowerCase().includes('pie')))
+  await until(async () => (await host('slide.inspect')).shapes.some((shape) => shape.chart?.kind?.toLowerCase().includes('pie')))
   console.log('PASS object-specific Shape, Table and Chart contextual menus expose engine commands')
 
   await tab('review')

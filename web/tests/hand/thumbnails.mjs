@@ -39,7 +39,7 @@ let prepared = false
 async function prepare(e) {
   if (!prepared) {
     const have = (await e.state()).slides
-    await e.agent(Array.from({ length: 8 - have }, (_, k) => ({ command: 'slide.new', params: { at: have + k + 1, layout: 'titleOnly', title: `Slide ${have + k + 1}` } })))
+    await e.setUp(Array.from({ length: 8 - have }, (_, k) => ({ command: 'slide.new', params: { at: have + k + 1, layout: 'titleOnly', title: `Slide ${have + k + 1}` } })))
     await e.until(async () => (await e.kit.locator('.slides-slide').count()) === 8)
     prepared = true
   }
@@ -102,7 +102,7 @@ const list = [
   ['drag-to-end', async (e) => {
     await prepare(e)
     // Twelve slides: more than the panel shows.
-    await e.agent([8, 9, 10, 11].map((at) => ({ command: 'slide.new', params: { at, layout: 'titleOnly', title: `Slide ${at + 1}` } })))
+    await e.setUp([8, 9, 10, 11].map((at) => ({ command: 'slide.new', params: { at, layout: 'titleOnly', title: `Slide ${at + 1}` } })))
     await e.until(async () => (await e.kit.locator('.slides-slide').count()) === 12)
     await clickThumb(e, 0)
     const before = await order(e)
@@ -128,7 +128,7 @@ const list = [
       assert.deepEqual(await order(e), before)
     } finally {
       const now = await order(e)
-      await e.agent([{ command: 'slide.delete', params: { ids: now.filter((id) => before.slice(8).includes(id)) } }])
+      await e.setUp([{ command: 'slide.delete', params: { ids: now.filter((id) => before.slice(8).includes(id)) } }])
       await e.until(async () => (await e.kit.locator('.slides-slide').count()) === 8)
     }
   }],
@@ -236,7 +236,7 @@ const list = [
   }],
   ['no-prompts', async (e) => {
     await prepare(e)
-    await e.agent([{ command: 'slide.new', params: { at: 9, layout: 'titleAndContent' } }])
+    await e.setUp([{ command: 'slide.new', params: { at: 9, layout: 'titleAndContent' } }])
     await e.until(async () => (await e.kit.locator('.slides-slide').count()) === 9)
     await e.wait(800)
     // The new slide's placeholders are empty: its thumbnail is one color, no prompt or dashed outline.
@@ -248,7 +248,7 @@ const list = [
       return seen.size
     })
     assert.equal(colors, 1, `an empty slide's thumbnail shows no prompt (${colors} colors)`)
-    await e.agent([{ command: 'slide.delete', at: { part: { slide: 9 } } }])
+    await e.setUp([{ command: 'slide.delete', at: { part: { slide: 9 } } }])
     await e.until(async () => (await e.kit.locator('.slides-slide').count()) === 8)
   }],
   ['redraw-one', async (e) => {

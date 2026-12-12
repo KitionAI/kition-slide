@@ -14,7 +14,14 @@ await page.addInitScript(() => window.localStorage.setItem('kit.slide.autosave',
 const kit = page.frameLocator('#kit')
 const errors = []
 page.on('pageerror', (error) => errors.push(error.message))
-const run = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false)).completed[0].result, { command, params })
+/**
+ * Runs one of the editor's own commands as the host does for the person (`ai/run` with origin
+ * "system", Kit UI protocol 2.7: no undo step): set-up and reads. An agent runs only the commands
+ * Kition offers it, in its own forms; these are the person's, which it no longer runs.
+ */
+const run = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false, { origin: 'system' })).completed[0].result, { command, params })
+/** Runs a command as the agent. */
+const agent = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false)).completed[0].result, { command, params })
 const until = async (check, message) => {
   for (let n = 0; n < 100; n += 1) { if (await check().catch(() => false)) return; await page.waitForTimeout(100) }
   assert.fail(message)
@@ -183,9 +190,9 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/dev.html?modes=classic&locale=en-US&role=viewer`)
   await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 60000 })
   await page.evaluate(async (saved) => window.devHost.open('Read-only-table.pptx', new Uint8Array(saved).buffer), saved)
-  // One agent run: its selection lasts that run (KHP C3b).
+  // One run: its selection lasts that run (KHP C3b).
   const id = (await tables())[0].id
-  const reopened = await page.evaluate(async (steps) => (await window.devHost.connection().ai.run(steps, false)).completed.at(-1).result, [
+  const reopened = await page.evaluate(async (steps) => (await window.devHost.connection().ai.run(steps, false, { origin: 'system' })).completed.at(-1).result, [
     { command: 'slide.go', params: { index: tableSlide } },
     { command: 'edit.select', params: { ids: [id] } },
     { command: 'table.selectCells', params: { from: [1, 1], to: [1, 1] } },
@@ -195,7 +202,7 @@ try {
   // A read-only document shows only the viewing tabs: no Table Layout, so no table edits.
   await page.waitForTimeout(300)
   assert.equal(await kit.getByTestId('ribbon-tab-tableLayout').count(), 0, 'no Table Layout tab in a read-only document')
-  await assert.rejects(() => run('table.insertRowBelow'), /read-only/)
+  await assert.rejects(() => agent('table.insertRowBelow'), /read-only/)
   assert.deepEqual(errors, [])
   console.log('PASS table insertion, pointer typing, navigation, row/column edits, undo/redo, merge/split, formatting and editable PPTX persistence')
 } catch (error) {

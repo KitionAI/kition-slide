@@ -18,7 +18,7 @@ const press = async (e, key, ms = 350) => {
 
 /** A new blank slide (made current) with nothing selected. */
 async function fresh(e) {
-  await e.agent([{ command: 'slide.new', params: { layout: 'blank', at: 2 } }])
+  await e.setUp([{ command: 'slide.new', params: { layout: 'blank', at: 2 } }])
   await e.goto(1)
   await e.click(930, 20)
   await e.until(async () => (await e.state()).selected === 0)
@@ -166,9 +166,9 @@ const both = [
   ['objects-inside', async (e) => {
     const chromium = e.which === 'chromium'
     await fresh(e)
-    await e.agent([{ command: 'shape.insert', params: { preset: 'rect', frame: { x: 100, y: 100, width: 240, height: 120 }, text: 'Bold words' } }])
+    await e.setUp([{ command: 'shape.insert', params: { preset: 'rect', frame: { x: 100, y: 100, width: 240, height: 120 }, text: 'Bold words' } }])
     const [shape] = await shapesOn(e)
-    await e.agent([{ command: 'format.bold', params: { ids: [shape.id], on: true } }, { command: 'shape.fill', params: { ids: [shape.id], color: { rgb: '#2E75B6' } } }])
+    await e.setUp([{ command: 'format.bold', params: { ids: [shape.id], on: true } }, { command: 'shape.fill', params: { ids: [shape.id], color: { rgb: '#2E75B6' } } }])
     // A press on the shape away from its words selects it.
     await e.click(112, 108)
     assert.equal((await e.state()).selected, 1, 'the shape is selected')
@@ -252,7 +252,7 @@ const chromiumOnly = [
   // J8c: after a shape was copied here, text another app copied since is what Cmd+V pastes.
   ['newer-outside-text-wins', async (e) => {
     await fresh(e)
-    await e.agent([{ command: 'shape.insert', params: { preset: 'ellipse', frame: { x: 100, y: 100, width: 200, height: 120 } } }])
+    await e.setUp([{ command: 'shape.insert', params: { preset: 'ellipse', frame: { x: 100, y: 100, width: 200, height: 120 } } }])
     await e.click(200, 160)
     assert.equal((await e.state()).selected, 1, 'the shape is selected')
     await press(e, 'ControlOrMeta+c', 500)

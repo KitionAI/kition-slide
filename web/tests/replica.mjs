@@ -16,7 +16,12 @@ await page.addInitScript(() => window.localStorage.setItem('kit.slide.autosave',
 const kit = page.frameLocator('#kit')
 const errors = []
 page.on('pageerror', (error) => errors.push(error.message))
-const run = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false)).completed[0].result, { command, params })
+/**
+ * Runs one of the editor's own commands as the host does for the person (`ai/run` with origin
+ * "system", Kit UI protocol 2.7: no undo step): set-up and reads. An agent runs only the commands
+ * Kition offers it, in its own forms; these are the person's, which it no longer runs.
+ */
+const run = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false, { origin: 'system' })).completed[0].result, { command, params })
 const until = async (check, message) => {
   for (let n = 0; n < 200; n += 1) {
     if (await check().catch(() => false)) return
@@ -27,7 +32,7 @@ const until = async (check, message) => {
 const opened = () => page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 60000 })
 const version = (path) => page.evaluate((path) => window.devHost.files.get(path)?.version ?? 0, path)
 const docId = () => page.evaluate(() => window.devHost.connection().replica.info())
-/** Every shape of every slide (an agent's read of each slide). */
+/** Every shape of every slide (the host's read of each slide). */
 const shapes = async () => {
   const count = (await run('file.inspect')).slides.length
   const all = []
