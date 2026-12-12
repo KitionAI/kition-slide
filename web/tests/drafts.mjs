@@ -28,11 +28,15 @@ const until = async (check, message) => {
 }
 const opened = () => page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 60000 })
 /**
- * The first slide with the editor's slide.inspect: in the document as the host reads it for the
- * person (origin "system", Kit UI protocol 2.7; an agent no longer runs slide.inspect), or (`draft`)
- * in the agent's draft.
+ * The first slide: in the document as the host reads it for the person with the editor's
+ * slide.inspect (origin "system", Kit UI protocol 2.7), or (`draft`) in the agent's draft as the
+ * agent reads a slide (ai/inspect of part 1, what slide_inspect {target} answers). An agent no
+ * longer runs slide.inspect.
  */
-const first = (draft = false) => run('slide.inspect', { index: 0 }, draft ? { draft: true } : { origin: 'system' })
+const first = async (draft = false) =>
+  draft
+    ? page.evaluate(async () => (await window.devHost.connection().ai.inspect({ draft: true, context: {}, part: 1 })).part)
+    : run('slide.inspect', { index: 0 }, { origin: 'system' })
 const has = (slide, text) => slide.shapes.some((shape) => (shape.text ?? '').includes(text))
 const notes = async () => (await first()).notes ?? ''
 /** The person types `text` into the first slide's notes and leaves them. */
@@ -57,7 +61,7 @@ try {
   const shapesBefore = (await first()).shapes.length
 
   // The agent drafts a shape; the document does not show it.
-  await run('shape.insert', { preset: 'rect', frame: { x: 60, y: 60, width: 200, height: 80 }, text: 'From the draft' }, { draft: true })
+  await run('drawing.insert', { kind: 'shape', geometry: { preset: 'rect' }, frame: { x: 60, y: 60, width: 200, height: 80 }, text: { paragraphs: [{ runs: [{ text: 'From the draft' }] }] } }, { draft: true })
   assert.ok(has(await first(true), 'From the draft'), 'the draft holds the agent\'s shape')
   assert.ok(!has(await first(), 'From the draft'), 'the document does not, yet')
   // The person edits the document meanwhile.
