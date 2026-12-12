@@ -563,9 +563,9 @@ tool id `shape:` + `id`.
 | `clip` | json | [`MediaClip`](#mediaclip) | optional |
 | `decorative` | json | boolean | optional, Decorative: it needs no alternative text. Left out: false. |
 | `diagram` | json | [`SmartGraphic`](#smartgraphic) | optional |
-| `fallback` | json | [`EquationFallback`](#equationfallback) | optional |
 | `effects` | json | [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects) | optional, Left out: inherited. |
 | `end` | json | [`Connection`](#connection) | optional, Where a connector ends. |
+| `fallback` | json | [`EquationFallback`](#equationfallback) | optional |
 | `fill` | json | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) | optional, Left out: inherited. |
 | `frame` | json | [`office.Frame`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeframe); members `x`, `y`, `width`, `height` | optional |
 | `geometry` | json | [`office.Geometry`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeometry) | optional, Its outline. Left out: a rectangle. |
@@ -757,6 +757,16 @@ A connector end glued to a shape.
 | `shape` | [`ObjectRef`](#objectref) |  | required | The shape the end is glued to, by its object id. |
 | `site` | integer |  | required | The shape's connection site, by index. |
 
+### `EquationFallback`
+
+What a text box with an equation was read with for readers without equations (a picture of the equation), kept as read.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `xml` | string |  | required | The fallback's shape XML (a `p:sp`, its id left 0), naming `parts` by relationship id. |
+| `parts` | array of [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel) |  | required | The parts it names: its picture. |
+| `fingerprint` | string |  | required | A digest of the shape as read, 16 hexadecimal digits: while the shape still digests the same, the fallback is written back. |
+
 ### `KeptPart`
 
 A package part Kition does not model (custom XML, a macro project, an add-in's part), kept as read and written back byte for byte.
@@ -831,16 +841,6 @@ The smart graphic a group was read from, kept as read.
 | `drawing` | [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel) |  |  | The drawing part, the diagram's shapes as last laid out. |
 | `drawingRef` | string |  | required | The relationship id the data part names the drawing by. |
 | `fingerprint` | string |  | required | A digest of the group's shapes as read, 16 hexadecimal digits: while the shapes still digest the same, the diagram is written back in place of the group. |
-
-### `EquationFallback`
-
-What a text box with an equation was read with for readers without equations (a picture of the equation), kept as read.
-
-| Member | Value | Unit | Default | Meaning |
-| --- | --- | --- | --- | --- |
-| `xml` | string |  | required | The fallback's shape XML (a `p:sp`, its id left 0), naming `parts` by relationship id. |
-| `parts` | array of [`office.Picture.KeptRel`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepicturekeptrel) |  | required | The parts it names: its picture. |
-| `fingerprint` | string |  | required | A digest of the shape as read, 16 hexadecimal digits: while the shape still digests the same, the fallback is written back. |
 
 ### `Tags`
 
