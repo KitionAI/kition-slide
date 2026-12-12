@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { toast, useKitEditorState, useKitSession, usePresence, useRemoteSelections, type HostConnection, type KitEngineInfo, type KitPresence, type KitViewState, type KitModuleManifest, type PresenceRect, type Strings } from '@kition/sdk/editor'
+import { seriesLooksInEntries } from './chartSeries'
 import { useSlideView } from './useSlideView'
 import { canvasColor } from './backdrop'
 import { clipboardCommand } from './clipboard'
@@ -321,6 +322,11 @@ function useSlidesState(host: HostConnection, t: Strings) {
     if (params === undefined && command && Object.keys(command.schema ?? {}).length > 0 && !['slide.new', 'slide.reset', 'view.slideMaster', 'master.insertLayout'].includes(id) && !ON_SELECTION.has(id)) {
       editor.ask(id)
       return null
+    }
+    // The shared chart controls give a series' look as `seriesFormat`: written in the series' entry,
+    // the one form drawing.chart takes (./chartSeries).
+    if (id === 'drawing.chart' && params?.seriesFormat !== undefined) {
+      return editor.run(id, await seriesLooksInEntries(params, () => editor.query('drawing.describe', {})))
     }
     return editor.run(id, params)
   }
