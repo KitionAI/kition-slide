@@ -22,11 +22,6 @@ type Options = {
   canvas: { current: KitCanvasHandle | null }
 }
 
-/** The number of a slide's id (`slide:<n>`), the slide the kept view names. */
-function slideNumber(id: string): number {
-  return Number(id.replace(/^slide:/, ''))
-}
-
 /** Reads the kept view as the slides open and keeps the person's view as it changes. */
 export function useSlideViewState({ host, doc, slides, current, zoom, go, canvas }: Options): { current: () => KitViewState | undefined } {
   const path = host.init.document.path
@@ -44,7 +39,7 @@ export function useSlideViewState({ host, doc, slides, current, zoom, go, canvas
     let live = true
     void (async () => {
       const kept = parseViewState((await readViewState(host.files, path).catch(() => null))?.state ?? null)
-      const index = keptSlide(kept, latest.current.slides.map((slide) => ({ id: slideNumber(slide.id) })))
+      const index = keptSlide(kept, latest.current.slides)
       if (live && index !== null && index !== latest.current.current) await latest.current.go(index).catch(() => undefined)
       if (live && kept?.zoom !== undefined) {
         // The canvas lays out (and fits the slide) as it opens: the zoom goes on after that.
@@ -65,7 +60,7 @@ export function useSlideViewState({ host, doc, slides, current, zoom, go, canvas
     if (!doc || ready.current !== doc) return undefined
     const { slides, current, zoom } = latest.current
     const slide = slides[current]
-    const kept: SlideViewState = { v: 1, ...(slide ? { slide: slideNumber(slide.id) } : {}), index: current, zoom }
+    const kept: SlideViewState = { v: 1, ...(slide ? { slide: slide.id } : {}), index: current, zoom }
     return { state: kept }
   }, [doc])
 
