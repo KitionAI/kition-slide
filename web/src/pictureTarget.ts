@@ -15,7 +15,8 @@ const TAKES_PICTURES = new Set(['object', 'picture'])
 /** The ones a selected empty placeholder takes a picture in (the engine's): a text one too. */
 const ALL_PLACEHOLDERS = new Set(['object', 'picture', 'body'])
 
-const isEmpty = (shape: SlideShape, types: Set<string>) => shape.kind === 'placeholder' && types.has(shape.placeholder ?? '') && !shape.text && !shape.hidden
+/** An empty placeholder of one of `types`: slide.inspect gives a placeholder the kind of what it is (`shape` or `textBox`), its role as `placeholder`. */
+const isEmpty = (shape: SlideShape, types: Set<string>) => (shape.kind === 'shape' || shape.kind === 'textBox') && types.has(shape.placeholder ?? '') && !shape.text && !shape.hidden
 
 export async function selectEmptyPlaceholder(query: Query, run: Run) {
   const [slide, facts] = await Promise.all([
