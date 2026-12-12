@@ -42,7 +42,7 @@ export function useThemeColors() {
  * A colour as a command takes it: the colour object the slides store (`kdm.Color`), `{rgb}` or
  * `{theme, mods}` whose transforms' amounts are fractions (0.75 is 75%).
  */
-export type PickedColor = { rgb: string } | { theme: string; mods?: Array<[string, number]> }
+export type PickedColor = { rgb: string } | { theme: string; mods?: Array<{ kind: string; amount: number }> }
 
 /** A swatch's colour (a hex, `#RGB` or `#RRGGBB`, or a theme colour's name) as the colour object a command takes. */
 export function colorObject(color: string): PickedColor {
@@ -51,11 +51,11 @@ export function colorObject(color: string): PickedColor {
   return { rgb: hex.toUpperCase() }
 }
 
-/** A Tessera swatch's colour as a stored colour: its tint or shade (`lumMod`, `lumOff`, in 1/100000) as transforms with fractions. */
+/** A Tessera swatch's colour as a stored colour: its tint or shade (`lumMod`, `lumOff`, in 1/100000) as the transforms `luminanceMultiply` and `luminanceOffset` with fractions. */
 export function storedColor(color: ThemeColorRef): PickedColor {
   if (typeof color === 'string') return colorObject(color)
-  const mods: Array<[string, number]> = [['lumMod', color.lumMod / 100000]]
-  if (color.lumOff) mods.push(['lumOff', color.lumOff / 100000])
+  const mods = [{ kind: 'luminanceMultiply', amount: color.lumMod / 100000 }]
+  if (color.lumOff) mods.push({ kind: 'luminanceOffset', amount: color.lumOff / 100000 })
   return { theme: color.scheme, mods }
 }
 
