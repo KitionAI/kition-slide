@@ -267,3 +267,68 @@ async fn formatting_a_shape_without_text_is_the_editors() {
     f.refused_to_agent("format.bold", json!({"ids": [f.target]}), "drawing.text").await;
     f.kits.shutdown().await;
 }
+
+// The editor still needs the exact inputs of relative formatting when an outside writer edits
+// the presentation. Check the engine's read set and the agent boundary independently.
+fn editor_format_inputs(f: &Fixture, command: &str) -> Vec<kition_kit::Premise> {
+    let bytes = std::fs::read(f.file()).unwrap();
+    let mut doc = SlideDocument::open("Text.pptx", &bytes).unwrap();
+    doc.version().unwrap();
+    let under = doc.under(command, &json!({"ids": [f.target]})).unwrap().unwrap();
+    let deck = open(&f.file());
+    let other = kition_slide_engine::cmd::inspect::slide_tool_id(deck.slides[1].id);
+    for premise in &under.premises {
+        if premise.id == other {
+            assert!(premise.fields.as_ref().is_some_and(|fields| fields.iter().all(|field| field != "name")), "{premise:?}");
+        }
+    }
+    assert_eq!(std::fs::read(f.file()).unwrap(), bytes);
+    under.premises
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn layout_placeholder_text_style_is_held_but_another_slides_name_is_not() {
+    let f = Fixture::new(true, false);
+    f.rewrite(|deck| {
+        let layout_id = deck.slides[0].layout;
+        let layout = Arc::make_mut(&mut deck.masters[0]).layouts.iter_mut().find(|layout| layout.id == layout_id).unwrap();
+        let shape = layout.shapes.iter_mut().find(|shape| shape.ph_type() == Some(PhType::Body)).unwrap();
+        let body = shape.text.as_mut().unwrap();
+        body.list_style.set(0, LevelStyle { run: RunProps { font_size: Some(37.0), ..Default::default() }, ..Default::default() });
+        Arc::make_mut(&mut deck.slides[1]).name = "Unrelated".into();
+    });
+    let held = editor_format_inputs(&f, "format.increaseFontSize");
+    assert!(
+        held.iter().any(|p| {
+            p.id.as_str().is_some_and(|id| id.starts_with("layout:"))
+                && p.fields.as_ref().is_some_and(|fields| fields.iter().any(|field| field.starts_with("shapes.") && field.ends_with(".text.props")))
+        }),
+        "missing the inherited layout style: {held:?}"
+    );
+    assert!(
+        held.iter().any(|p| p.fields.as_ref().is_some_and(|fields| fields.iter().any(|field| field == "props"))),
+        "missing the TextBody register: {held:?}"
+    );
+    f.refused_to_agent("format.increaseFontSize", json!({"ids":[f.target]}), "drawing.text").await;
+    f.kits.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn formatting_without_a_body_holds_default_typography_but_allows_another_slide_name() {
+    let f = Fixture::new(false, false);
+    f.rewrite(|deck| {
+        let shape = target_mut(deck);
+        shape.text = None;
+        shape.text_box = false;
+        deck.default_text_style.set(0, LevelStyle { run: RunProps { bold: Some(true), ..Default::default() }, ..Default::default() });
+        Arc::make_mut(&mut deck.slides[1]).name = "Unrelated".into();
+    });
+    assert!(target_mut(&mut open(&f.file())).text.is_none());
+    let held = editor_format_inputs(&f, "format.bold");
+    assert!(
+        held.iter().any(|p| p.id == "slide-file" && p.fields.as_ref().is_some_and(|fields| fields.iter().any(|field| field == "defaultTextStyle"))),
+        "missing default typography: {held:?}"
+    );
+    f.refused_to_agent("format.bold", json!({"ids":[f.target]}), "drawing.text").await;
+    f.kits.shutdown().await;
+}
