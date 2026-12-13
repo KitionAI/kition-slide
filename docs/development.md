@@ -25,7 +25,7 @@ vendor's product, and none of its wording is copied beyond feature and menu name
 come from public standards: ECMA-376 / ISO/IEC 29500 (Office Open XML) and ISO 32000 (PDF).
 Preset shape geometry is re-derived in kition-sdk's `kition-office-core` (`preset`). No GPL, AGPL,
 LGPL or MPL code is copied; permissive crates are fine as dependencies. The media codec and
-container crates (H.264, HEVC, VP9, AV1, Opus, MP4, Matroska, Ogg) are copied from Kition Film.
+container crates (H.264, HEVC, VP9, AV1, Opus, MP4, Matroska, Ogg) come from Kition SDK.
 What may be added as an asset is in [attribution.md](attribution.md).
 
 ## Build and test

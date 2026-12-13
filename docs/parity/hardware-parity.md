@@ -21,7 +21,7 @@ Performance (unmeasured, ~55%) is tracked here too because it mostly follows fro
 
 | Feature | PowerPoint | Kition Slide |
 |---|---|---|
-| Video decode | Hardware (AVFoundation/VideoToolbox, Media Foundation) | The editor plays media with the browser's `<video>` and `<audio>` elements (the Media pane, `web/src/MediaPlayer.tsx`); the engine's own decoders are pure-Rust software (`crates/media/h264`, `hevc`, `vp9`, `av1`) |
+| Video decode | Hardware (AVFoundation/VideoToolbox, Media Foundation) | The editor plays media with the browser's `<video>` and `<audio>` elements (the Media pane, `web/src/MediaPlayer.tsx`); the engine's own decoders are pure-Rust software (Kition SDK’s `kition-media-h264`, `kition-media-hevc`, `kition-media-vp9` and `kition-media-av1`) |
 | 4K video in the show | smooth on hardware decode | no: the editor's slide show does not play media |
 | Audio output | Core Audio / WASAPI | the browser's `<audio>` and `<video>` elements |
 | Microphone (record audio, narration) | yes | no |

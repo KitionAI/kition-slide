@@ -10,14 +10,14 @@ description = "Kition Slide media: probing, audio decoding (MP3, AAC/M4A, WAV, A
 workspace = true
 
 [dependencies]
-kition-slide-isobmff = { workspace = true }
-kition-slide-matroska = { workspace = true }
-kition-slide-ogg = { workspace = true }
-kition-slide-opus = { workspace = true }
-kition-slide-h264 = { workspace = true }
-kition-slide-hevc = { workspace = true }
-kition-slide-vp9 = { workspace = true }
-kition-slide-av1 = { workspace = true }
+kition-media-isobmff = { workspace = true }
+kition-media-matroska = { workspace = true }
+kition-media-ogg = { workspace = true }
+kition-media-opus = { workspace = true }
+kition-media-h264 = { workspace = true }
+kition-media-hevc = { workspace = true }
+kition-media-vp9 = { workspace = true }
+kition-media-av1 = { workspace = true }
 thiserror = { workspace = true }
 log = { workspace = true }
 image = { workspace = true }

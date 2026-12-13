@@ -38,16 +38,15 @@ kition-slide-kslide = { path = "crates/formats/kslide" }
 kition-slide-engine = { path = "crates/engine/engine" }
 kdm-model = { path = "crates/kdm/kdm-model" }
 kition-slide-media = { path = "crates/media/media" }
-# codecs (ported from Kition Film, same owner and licence)
-kition-slide-bitstream = { path = "crates/media/bitstream" }
-kition-slide-h264 = { path = "crates/media/h264" }
-kition-slide-hevc = { path = "crates/media/hevc" }
-kition-slide-vp9 = { path = "crates/media/vp9" }
-kition-slide-av1 = { path = "crates/media/av1" }
-kition-slide-isobmff = { path = "crates/media/isobmff" }
-kition-slide-matroska = { path = "crates/media/matroska" }
-kition-slide-ogg = { path = "crates/media/ogg" }
-kition-slide-opus = { path = "crates/media/opus" }
+# Shared Kition SDK codecs and containers
+kition-media-h264 = { git = "https://github.com/KitionAI/kition-sdk", rev = "df6ae9caa555577b3f29a9bd0aa7abfee4d8993a" }
+kition-media-hevc = { git = "https://github.com/KitionAI/kition-sdk", rev = "df6ae9caa555577b3f29a9bd0aa7abfee4d8993a" }
+kition-media-vp9 = { git = "https://github.com/KitionAI/kition-sdk", rev = "df6ae9caa555577b3f29a9bd0aa7abfee4d8993a" }
+kition-media-av1 = { git = "https://github.com/KitionAI/kition-sdk", rev = "df6ae9caa555577b3f29a9bd0aa7abfee4d8993a" }
+kition-media-isobmff = { git = "https://github.com/KitionAI/kition-sdk", rev = "df6ae9caa555577b3f29a9bd0aa7abfee4d8993a" }
+kition-media-matroska = { git = "https://github.com/KitionAI/kition-sdk", rev = "df6ae9caa555577b3f29a9bd0aa7abfee4d8993a" }
+kition-media-ogg = { git = "https://github.com/KitionAI/kition-sdk", rev = "df6ae9caa555577b3f29a9bd0aa7abfee4d8993a" }
+kition-media-opus = { git = "https://github.com/KitionAI/kition-sdk", rev = "df6ae9caa555577b3f29a9bd0aa7abfee4d8993a" }
 
 # foundation
 kurbo = { version = "0.13", features = ["serde"] }
@@ -56,8 +55,6 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
 log = "0.4"
-proptest = "1"
-rayon = "1"
 unicode-bidi = "0.3"
 unicode-segmentation = "1"
 unicode-linebreak = "0.1"

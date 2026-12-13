@@ -93,9 +93,9 @@ fn codec_label(short: &str) -> String {
 }
 
 fn probe_mp4(bytes: &Bytes) -> Result<MediaInfo> {
-    use kition_slide_isobmff::{CodecConfig, TrackKind};
+    use kition_media_isobmff::{CodecConfig, TrackKind};
     let src: &[u8] = bytes;
-    let f = kition_slide_isobmff::open(src).map_err(|e| MediaError::Corrupt(e.to_string()))?;
+    let f = kition_media_isobmff::open(src).map_err(|e| MediaError::Corrupt(e.to_string()))?;
     let mut info = MediaInfo { container: if f.is_quicktime { "mov" } else { "mp4" }, ..Default::default() };
     let mut dur = if f.timescale > 0 { f.duration as f64 / f.timescale as f64 } else { 0.0 };
     if let Some(ti) = f.track_of_kind(TrackKind::Video) {
@@ -133,9 +133,9 @@ fn probe_mp4(bytes: &Bytes) -> Result<MediaInfo> {
 }
 
 fn probe_mkv(bytes: &Bytes) -> Result<MediaInfo> {
-    use kition_slide_matroska::{Codec, TrackKind};
+    use kition_media_matroska::{Codec, TrackKind};
     let src: &[u8] = bytes;
-    let f = kition_slide_matroska::open(src).map_err(|e| MediaError::Corrupt(e.to_string()))?;
+    let f = kition_media_matroska::open(src).map_err(|e| MediaError::Corrupt(e.to_string()))?;
     let mut info = MediaInfo { container: if f.is_webm() { "webm" } else { "matroska" }, ..Default::default() };
     let dur = f.duration_ns().map(|n| n as f64 / 1e9).unwrap_or(0.0);
     info.duration_ms = ms(dur);
@@ -166,11 +166,11 @@ fn probe_mkv(bytes: &Bytes) -> Result<MediaInfo> {
 
 fn probe_ogg(bytes: &Bytes) -> Option<MediaInfo> {
     let src: &[u8] = bytes;
-    let f = kition_slide_ogg::open(src).ok()?;
-    let s = f.stream_of(kition_slide_ogg::Codec::Opus)?;
+    let f = kition_media_ogg::open(src).ok()?;
+    let s = f.stream_of(kition_media_ogg::Codec::Opus)?;
     let st = f.streams.get(s)?;
-    let head = kition_slide_opus::OpusHead::parse(st.headers.first()?).ok()?;
-    let timing = kition_slide_ogg::OpusTiming::of(st, head.pre_skip as u32);
+    let head = kition_media_opus::OpusHead::parse(st.headers.first()?).ok()?;
+    let timing = kition_media_ogg::OpusTiming::of(st, head.pre_skip as u32);
     Some(MediaInfo {
         container: "ogg",
         duration_ms: ms(timing.total as f64 / 48_000.0),

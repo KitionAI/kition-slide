@@ -16,8 +16,8 @@ or MCP server of its own.
 
 | Layer | Crates | What they do |
 |---|---|---|
-| L0 | `geom`, `color`, `kslide`; standalone `bitstream`, `matroska`, `ogg`, `opus` | EMU/pt units, transforms, ~150 preset shape generators re-derived from ECMA-376, adjust handles, hit testing; RGB/HSL and DrawingML colour transforms; the `.kslide` container (bytes only); MKV/WebM and Ogg demuxers, the Opus decoder |
-| L1 | `model`, `fonts`; `h264`, `hevc`, `vp9`, `av1`, `isobmff` | Presentation, masters, layouts, slides, shapes, text, themes, tables, charts, transitions, animations, placeholder inheritance (`resolve`); font database (kition-fonts + system) with metric-compatible substitutes for Office fonts (Carlito for Calibri, Caladea for Cambria, Liberation for Arial/Times); video decoders and the MP4/MOV demuxer |
+| L0 | `geom`, `color`, `kslide` | EMU/pt units, transforms, ~150 preset shape generators re-derived from ECMA-376, adjust handles, hit testing; RGB/HSL and DrawingML colour transforms; the `.kslide` container (bytes only) |
+| L1 | `model`, `fonts` | Presentation, masters, layouts, slides, shapes, text, themes, tables, charts, transitions, animations, placeholder inheritance (`resolve`); font database (kition-fonts + system) with metric-compatible substitutes for Office fonts (Carlito for Calibri, Caladea for Cambria, Liberation for Arial/Times) |
 | L2 | `text`, `format`, `media` | Shaping (HarfRust), UAX #9 bidi, UAX #14 line breaking, autofit, caret hit testing; outline text; media probing, decoding, mixer and clock |
 | L3 | `render`, `pptx` | `vello_cpu` raster of slides, masters and layouts (fills, outlines, effects, pictures, tables, charts); PPTX import/export from ECMA-376 |
 | L4 | `pdf`, `kdm-model` | PDF export through krilla; the `kit.slide` KDM bridge (Kition's own: the slide file as a kition-sdk replica) |
@@ -26,8 +26,9 @@ or MCP server of its own.
 | test tooling | `visual` | Renders slides clean and compares them with reference images (SSIM and pixel metrics); its `reference` test runs only with `KITION_SLIDE_REFERENCE_ROOT` set |
 | apps | `kition-slide` (the headless kit executable for Kition's agent), `xtask` | Exempt from layering |
 
-The media codecs and containers are pure Rust, about 60k lines, written from their public specifications
-and copied from Kition Film.
+The media codecs and containers are kition-sdk's `kition-media-*` crates (git dependencies, shared with
+Film and Motion): the H.264, HEVC, VP9 and AV1 decoders, the Opus decoder, and the MP4/MOV, MKV/WebM
+and Ogg demuxers, pure Rust written from their public specifications. `media` builds on them.
 
 ## Data model
 

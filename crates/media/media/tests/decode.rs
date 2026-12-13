@@ -338,3 +338,21 @@ fn player_plays_decoded_audio_through_the_mixer() {
     assert!((rms - 0.0884 * 0.5).abs() < 0.005, "{rms}");
     assert!((p.status(1).map(|s| s.position).unwrap_or(0.0) - 0.1).abs() < 1e-6);
 }
+
+#[test]
+fn identifies_apv_without_offering_playback() {
+    use kition_media_isobmff::{ApvConfig, Brand, Mp4Writer, SampleEntry, TrackConfig, WriteSample, WriterOptions};
+
+    let mut mux = Mp4Writer::new(std::io::Cursor::new(Vec::new()), WriterOptions::new(Brand::Mp4)).unwrap();
+    let config = ApvConfig::from_record(vec![1, 0]).unwrap();
+    let track = mux.add_track(TrackConfig::new(SampleEntry::apv(config, 64, 32), 24)).unwrap();
+    mux.write_sample(track, WriteSample { data: &[0], duration: 1, composition_offset: 0, is_sync: true }).unwrap();
+    let bytes = Arc::new(mux.finish().unwrap().into_inner());
+    let info = probe(&bytes).unwrap();
+    let video = info.video.as_ref().unwrap();
+    assert_eq!(video.codec, "APV");
+    assert_eq!((video.width, video.height), (64, 32));
+    assert!(!video.decodable);
+    assert!(!info.playable());
+    assert!(matches!(video::VideoDecoder::open(bytes), Err(MediaError::Unsupported(name)) if name == "APV video"));
+}

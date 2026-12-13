@@ -34,17 +34,8 @@ impl Class {
 /// prefix.
 pub const TABLE: &[(&str, Class)] = &[
     ("geom", Class::Layer(0)),
-    // Codecs and containers (ported from Kition Film): L0 standalone leaves, L1 codecs over
-    // `bitstream`, and `media` (probe, decode, playback mixer) at L2.
-    ("bitstream", Class::Standalone),
-    ("matroska", Class::Standalone),
-    ("ogg", Class::Standalone),
-    ("opus", Class::Standalone),
-    ("h264", Class::Layer(1)),
-    ("hevc", Class::Layer(1)),
-    ("vp9", Class::Layer(1)),
-    ("av1", Class::Layer(1)),
-    ("isobmff", Class::Layer(1)),
+    // `media` (probe, decode, playback mixer), over kition-sdk's codecs and containers
+    // (`kition-media-*`, git dependencies, not workspace crates).
     ("media", Class::Layer(2)),
     ("color", Class::Layer(0)),
     ("model", Class::Layer(1)),

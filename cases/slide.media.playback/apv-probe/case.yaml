@@ -1,0 +1,13 @@
+format: 1
+id: slide.media.playback/apv-probe
+feature: slide.media.playback
+intent: The shared MP4 reader identifies an APV video track. Slide reports its dimensions and does not offer playback without a decoder.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: An in-memory MP4 track with an APV sample entry, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-media, test: decode, filter: identifies_apv_without_offering_playback }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-13"
