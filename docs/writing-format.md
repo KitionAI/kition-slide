@@ -21,8 +21,7 @@ slide_run { "path": "<file>", "steps": [{ "command": "<command id>", "params": {
 A run is one step in the document's history. `slide_commands` finds commands by words; the
 lists below are the whole catalogue. A parameter marked required must be given; a parameter left out
 takes the engine's default (listed where the engine states one). Commands marked (reads) answer
-without changing the document. Every time and duration is a number of seconds (`1.5`), as the
-parameters marked seconds below say; Kition converts it to the kit's own ticks.
+without changing the document.
 
 ## Value lists
 
@@ -83,7 +82,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `file.saveCopy` (reads): Writes a copy of the presentation in the kit's own format (.kslide) to `path`, or answers it as base64 `data`; the open presentation keeps its file and its unsaved state.
   - `path` file, Where to write the copy (.kslide). Without it the copy is answered as base64 `data`.
 - `file.close` (writes): Closes the presentation in this session. No parameters.
-- `file.properties` (writes): Answers the presentation's facts (slides, hidden slides, slide size, sections, comments, layouts, masters) and its metadata (title, subject, author, keywords, comments, category, company); with `set` it changes those metadata fields in one undoable edit.
+- `file.properties` (reads, writes with `set`): Answers the presentation's facts (slides, hidden slides, slide size, sections, comments, layouts, masters) and its metadata (title, subject, author, keywords, comments, category, company); with `set` it changes those metadata fields in one undoable edit.
   - `set` object, The metadata to change; without it the call only reads.
 
 ### Edit
