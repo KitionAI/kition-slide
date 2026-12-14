@@ -214,7 +214,7 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
     let indices = slides_param(s, p, "slide.duplicate")?;
-    let keep_comments = !s.file_comments_read_only;
+    let keep_comments = !s.file_comments_read_only();
     s.edit(|doc, sel| {
         let last = *indices.last().unwrap_or(&0);
         let mut new_ids = vec![];
@@ -273,12 +273,32 @@ fn src_id(doc: &SlideFile, i: usize) -> SlideId {
     doc.slides.get(i).map(|s| s.id).unwrap_or_default()
 }
 
+/// Deleting a slide discards its discussion, unlike moving it or removing a section label.
+pub(crate) fn discards_comments(s: &Session, id: &str, p: &Value) -> bool {
+    let Some(st) = s.active() else { return false };
+    match id {
+        "slide.delete" => {
+            slides_param(s, p, id).is_ok_and(|places| places.iter().any(|&i| st.doc.slides.get(i).is_some_and(|slide| !slide.comments.is_empty())))
+        }
+        "section.remove" if bool_or(p, "slides", false) => section_param(s, p, id)
+            .ok()
+            .and_then(|i| st.doc.sections.get(i))
+            .is_some_and(|section| st.doc.slides.iter().any(|slide| !slide.comments.is_empty() && section.slides.contains(&slide.id))),
+        _ => false,
+    }
+}
+
 fn delete(s: &mut Session, p: &Value) -> Result<Value> {
     let ids: Vec<SlideId> = {
         let places = slides_param(s, p, "slide.delete")?;
         let st = s.doc()?;
         places.iter().filter_map(|at| st.doc.slides.get(*at)).map(|x| x.id).collect()
     };
+    remove_slides(s, &ids)
+}
+
+/// Delete after checking the discussion policy, or cut the exact slides held on the clipboard.
+pub(super) fn remove_slides(s: &mut Session, ids: &[SlideId]) -> Result<Value> {
     s.edit(|doc, sel| {
         let first = ids.iter().filter_map(|id| doc.slide_index(*id)).min().unwrap_or(0);
         doc.slides.retain(|x| !ids.contains(&x.id));

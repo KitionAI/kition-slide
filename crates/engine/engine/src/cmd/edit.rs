@@ -171,7 +171,7 @@ fn copy_inner(s: &mut Session, p: &Value) -> Result<String> {
 
 fn copy(s: &mut Session, p: &Value) -> Result<Value> {
     let t = copy_inner(s, p)?;
-    if s.file_comments_read_only {
+    if s.file_comments_read_only() {
         for slide in &mut s.clipboard.slides {
             slide.comments.clear();
         }
@@ -201,7 +201,8 @@ fn cut(s: &mut Session, p: &Value) -> Result<Value> {
         return Ok(json!({"text": t}));
     }
     if !names_shapes(p) && !editing && slides_scope(s, p) {
-        delete(s, &json!({"scope": "slides"}))?;
+        let copied: Vec<_> = s.clipboard.slides.iter().map(|slide| slide.id).collect();
+        super::slide::remove_slides(s, &copied)?;
     } else {
         delete(s, p)?;
     }
@@ -277,7 +278,7 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
     let clip = s.clipboard.clone();
     if !clip.slides.is_empty() {
         let at = s.doc()?.selection.slide + 1;
-        let protected = s.file_comments_read_only;
+        let protected = s.file_comments_read_only();
         return s.edit(|doc, sel| {
             bring_media(doc, &clip.media);
             let mut new_ids = vec![];

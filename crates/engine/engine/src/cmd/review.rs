@@ -2,11 +2,19 @@
 
 use std::sync::Arc;
 
-use kition_slide_model::{Comment, ShapeId};
+use kition_slide_model::{Comment, ShapeId, SlideFile};
 use serde_json::{Value, json};
 
 use super::*;
 use crate::{Result, Session, UiRequest};
+
+/// A slide's position can change without changing any of its threads.
+pub(crate) fn file_comments_changed(before: &SlideFile, after: &SlideFile) -> bool {
+    fn threads(file: &SlideFile) -> std::collections::BTreeMap<kition_slide_model::SlideId, &[Comment]> {
+        file.slides.iter().filter(|s| !s.comments.is_empty()).map(|s| (s.id, s.comments.as_slice())).collect()
+    }
+    threads(before) != threads(after)
+}
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -107,8 +115,8 @@ pub(crate) fn comment_only_allows(spec: &CommandSpec, params: &Value) -> bool {
 /// CM-C5: the host's identity; the kit has no author of its own). Without `name` the display name
 /// is the principal. A person who may only comment always writes as themselves.
 fn writer(s: &Session, p: &Value) -> (String, String) {
-    let principal = match &s.comment_only {
-        Some(me) if !me.is_empty() => me.clone(),
+    let principal = match s.comment_only() {
+        Some(me) if !me.is_empty() => me.to_owned(),
         _ => str_param(p, "author").filter(|a| !a.is_empty()).map(str::to_owned).unwrap_or_default(),
     };
     let name = str_param(p, "name").filter(|n| !n.is_empty()).map(str::to_owned).unwrap_or_else(|| principal.clone());
@@ -173,7 +181,7 @@ fn comment_in(thread: &Comment, id: &str, comment: &str) -> Option<Option<usize>
 /// A person who may only comment cannot change a thread the shared replica does not hold yet (one
 /// an older build kept on its slide, until an editor's edit brings it over).
 fn check_shared(s: &Session, si: usize, ti: usize, cmd: &str) -> Result<()> {
-    if s.comment_only.is_none() {
+    if s.comment_only().is_none() {
         return Ok(());
     }
     let st = s.doc()?;
@@ -318,7 +326,7 @@ fn edit_comment(s: &mut Session, p: &Value) -> Result<Value> {
     check_shared(s, si, ti, C)?;
     let comment = text_param(p, "comment", C)?.to_string();
     let body = text_param(p, "body", C)?.to_string();
-    let me = s.comment_only.clone();
+    let me = s.comment_only().map(str::to_owned);
     s.edit(|doc, _| {
         let sl = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
         let thread = sl.comments.get_mut(ti).ok_or_else(|| bad(C, "no such comment"))?;
@@ -343,7 +351,7 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
         let (si, ti) = find_thread(s, p, C)?;
         check_shared(s, si, ti, C)?;
         let comment = str_param(p, "comment").map(str::to_owned);
-        let me = s.comment_only.clone();
+        let me = s.comment_only().map(str::to_owned);
         return s
             .edit(|doc, _| {
                 let sl = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
@@ -390,7 +398,7 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
     if !bool_or(p, "all", false) {
         return Err(bad(C, "name the thread to delete (`id`, and `comment` for one of its comments), or give `all: true` for every thread"));
     }
-    if s.comment_only.is_some() {
+    if s.comment_only().is_some() {
         return Err(bad(C, "name the comment to delete: only an editor deletes every thread"));
     }
     s.edit(|doc, _| {

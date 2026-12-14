@@ -27,11 +27,22 @@
 use std::sync::Arc;
 
 use kdm_model::SlideSession;
+use kdm_model::kition_kit::kdm::comment::is_comment_type;
 use kdm_model::kition_kit::kdm::{Origin, OriginKind, UndoScope, Version};
 use kdm_model::kition_kit::session::{Damage, MemoryBlobs};
 use kition_slide_model::{ShapeKind, SlideFile};
 
 use crate::{DocState, EngineError, Result, Selection, Session, Target};
+
+/// Threads live beside the slides. Removing a slide from the deck can hide its
+/// threads without changing a single comment object.
+fn commented_slides(kdm: &SlideSession) -> impl Iterator<Item = &str> {
+    kdm.slide_file()
+        .slides
+        .iter()
+        .filter(|slide| !slide.comments.is_empty())
+        .filter_map(|slide| kdm.model().ids().slides.object(slide.id).map(|id| id.as_str()))
+}
 
 /// The origin of the local person's commands (used when nothing else was set with
 /// [`Session::execute_as`]/[`Session::set_origin`]).
@@ -800,19 +811,63 @@ impl Session {
 
     /// The principal of a person who may only comment, if this one may ([`Session::set_comment_only`]).
     pub fn comment_only(&self) -> Option<&str> {
-        self.comment_only.as_deref()
+        self.comment_access.commenter.as_deref()
     }
 
     /// Lets the person only comment (`Some(principal)`: the Kit UI protocol's `document.comments`
     /// for a commenter), or edit again (`None`): see [`Session::comment_only`].
     pub fn set_comment_only(&mut self, me: Option<String>) {
         let on = me.is_some();
-        self.comment_only = me;
+        let entering = on && self.comment_access.commenter != me;
+        if entering {
+            self.end_gesture();
+            self.end_run();
+            self.sync_all_kdm();
+        }
+        self.comment_access.commenter = me;
         for st in &mut self.docs {
+            // A commenter can only undo their own review steps, never earlier edits
+            // or the previous commenter's replies. Repeating setup keeps their history.
+            if entering {
+                st.history.undo.clear();
+                st.history.redo.clear();
+                st.link.mark = st.history.pushed;
+                st.trim_kdm();
+            }
             st.link.comment_only = on;
             if let Some(kdm) = st.link.kdm.as_mut() {
                 kdm.set_comment_only(on);
             }
+        }
+    }
+
+    pub fn file_comments_read_only(&self) -> bool {
+        self.comment_access.file_comments_read_only
+    }
+
+    /// Commenters use the comment commands, which check authorship and supply their identity.
+    pub fn model_write_refusal(&self, ty: &str) -> Option<&'static str> {
+        if self.file_comments_read_only() && is_comment_type(ty) {
+            Some("file comments are read-only")
+        } else {
+            self.comment_only().map(|_| "a commenter may only write through comment commands")
+        }
+    }
+
+    /// Keep file comments read-only for this session. If protection starts after editing,
+    /// retain ordinary edits up to the nearest change to the file's discussions.
+    pub fn protect_file_comments(&mut self) {
+        if self.file_comments_read_only() {
+            return;
+        }
+        self.comment_access.file_comments_read_only = true;
+        for st in &mut self.docs {
+            for stack in [&mut st.history.undo, &mut st.history.redo] {
+                if let Some(i) = stack.iter().rposition(|step| crate::cmd::review::file_comments_changed(&st.doc, &step.doc)) {
+                    stack.drain(..=i);
+                }
+            }
+            st.trim_kdm();
         }
     }
 
@@ -1047,6 +1102,31 @@ impl Session {
         result.map_err(kdm_error)
     }
 
+    /// Check the actual objects changed by local model writes and draft acceptance.
+    /// Peer imports stay independent of the local user's role.
+    pub fn check_model_changes(&mut self, bytes: &[u8]) -> Result<()> {
+        if !self.file_comments_read_only() && self.comment_only().is_none() {
+            return Ok(());
+        }
+        let kdm = self.active_kdm(false)?;
+        let diff = kdm.compare_changes(bytes).map_err(kdm_error)?;
+        let removed = diff
+            .deleted
+            .iter()
+            .map(|object| &object.id)
+            .chain(diff.moved.iter().filter(|object| object.to.is_none()).map(|object| &object.id))
+            .map(String::as_str)
+            .collect::<std::collections::HashSet<_>>();
+        if !removed.is_empty() && commented_slides(kdm).any(|id| removed.contains(id) || removed.contains("slide-file")) {
+            return Err(EngineError::Other("file comments are read-only".into()));
+        }
+        let types = diff.created.iter().chain(&diff.changed).chain(&diff.deleted).map(|object| &object.ty);
+        if let Some(reason) = types.chain(diff.moved.iter().map(|object| &object.ty)).find_map(|ty| self.model_write_refusal(ty)) {
+            return Err(EngineError::Other(reason.into()));
+        }
+        Ok(())
+    }
+
     /// Takes a draft's changes (made on a replica forked from this one, `mergeChanges`) into the
     /// active document as one undo step of the **person** who accepts it, as a command's edit is,
     /// even when `origin` is the agent that made the draft (data model rule M12a: the host passes
@@ -1056,6 +1136,7 @@ impl Session {
     /// ([`Session::add_blobs`]). A refused merge changes nothing.
     /// Answers the undo scope the step went to (the replica's, `DraftMerge::scope`) and the damage.
     pub fn merge_changes(&mut self, bytes: &[u8], origin: &Origin) -> Result<(Option<UndoScope>, Damage)> {
+        self.check_model_changes(bytes)?;
         self.take_in("Merge Draft", |kdm| kdm.merge_changes(bytes, origin))
     }
 
@@ -1063,7 +1144,22 @@ impl Session {
     /// the active document by object id, as one undo step of `origin`'s scope, taken in as a merged
     /// draft is ([`Session::merge_changes`]). Nothing changes when the states are equal.
     pub fn restore_state(&mut self, snapshot: &[u8], origin: &Origin) -> Result<Damage> {
-        self.take_in("Restore Version", |kdm| kdm.restore_state(snapshot, origin)).map(|(_, damage)| damage)
+        let protected = self.file_comments_read_only();
+        self.take_in("Restore Version", |kdm| {
+            let anchored = protected.then(|| commented_slides(kdm).map(str::to_owned).collect::<Vec<_>>());
+            kdm.restore_state_checked(snapshot, origin, |now, then| {
+                let Some(anchored) = anchored else { return Ok(()) };
+                let slides = then.get("slide-file").and_then(|file| file["slides"].as_array());
+                let detached = anchored.iter().any(|id| !then.contains_key(id) || slides.is_none_or(|list| !list.iter().any(|item| item == id)));
+                if detached
+                    || now.iter().chain(then).any(|(id, object)| object["$type"].as_str().is_some_and(is_comment_type) && now.get(id) != then.get(id))
+                {
+                    return Err(kdm_model::kition_kit::session::KitError::new("file comments are read-only"));
+                }
+                Ok(())
+            })
+        })
+        .map(|(_, damage)| damage)
     }
 
     /// One transaction `write` makes on the active document's replica (the kit's repair in it),
@@ -1074,7 +1170,7 @@ impl Session {
         label: &str,
         write: impl FnOnce(&mut SlideSession) -> kdm_model::kition_kit::session::Result<(Option<UndoScope>, Damage)>,
     ) -> Result<(Option<UndoScope>, Damage)> {
-        if self.comment_only.is_some() {
+        if self.comment_only().is_some() {
             return Err(EngineError::Other("a commenter can only comment: a draft or an earlier version is not theirs to take in".into()));
         }
         let origin_now = self.origin();
@@ -1135,7 +1231,7 @@ impl Session {
     /// a comment-only session, `false`: nothing changed, and the host refuses the reread rather
     /// than drop the history. The document is clean afterwards.
     pub fn reread_file(&mut self, fresh: &SlideFile, selection: &Selection) -> Result<bool> {
-        if self.comment_only.is_some() {
+        if self.comment_only().is_some() {
             return Ok(false);
         }
         let st = self.doc_mut()?;
@@ -1181,7 +1277,7 @@ impl Session {
         let title = self.next_untitled();
         let mut st = DocState::new(kdm.slide_file().clone(), None, title);
         st.link.kdm = Some(kdm);
-        st.link.comment_only = self.comment_only.is_some();
+        st.link.comment_only = self.comment_only().is_some();
         st.repair_autofit(None);
         st.saved_doc = st.doc.clone();
         Ok(self.add_document(st))

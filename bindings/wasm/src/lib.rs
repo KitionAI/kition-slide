@@ -350,7 +350,7 @@ impl SlideDocument {
                         },
                     )),
                     mutates: changes_document(spec),
-                    enabled: (spec.enabled)(&self.session).is_ok(),
+                    enabled: spec.availability(&self.session).is_ok(),
                     description: described::describe(spec.id).into(),
                     output_schema: described::output(spec.id),
                     reads: acts::reads(spec.id),
@@ -2333,7 +2333,7 @@ impl KitDocument for SlideDocument {
     }
 
     fn disabled_commands(&self) -> Vec<String> {
-        cmd::command_specs().iter().filter(|spec| (spec.enabled)(&self.session).is_err()).map(|spec| spec.id.to_owned()).collect()
+        cmd::command_specs().iter().filter(|spec| spec.availability(&self.session).is_err()).map(|spec| spec.id.to_owned()).collect()
     }
 
     /// The slides as `.kslide` (the engine's native format), or as `.pptx` when `name` ends

@@ -243,6 +243,29 @@ fn document_picks_use_the_shape_tool_id_and_do_not_move_the_selection() {
 }
 
 #[test]
+fn deleting_a_slide_or_section_cannot_discard_a_protected_thread() {
+    let mut s = session();
+    let annotated = slide_id(&s, 1);
+    let other = slide_id(&s, 2);
+    let section = s.execute("section.add", &json!({"name":"Review"})).unwrap();
+    s.execute("comment.add", &json!({"body":"Keep this"})).unwrap();
+    s.protect_file_comments();
+    let version = s.version().unwrap();
+    let original = s.execute("comment.list", &json!({})).unwrap();
+    for (id, params) in [
+        ("slide.delete", json!({"ids":[other, annotated]})),
+        ("edit.delete", json!({"scope":"slides"})),
+        ("section.remove", json!({"id":section["id"],"slides":true})),
+    ] {
+        assert!(s.execute(id, &params).unwrap_err().to_string().contains("read-only"));
+        assert_eq!(s.version().unwrap(), version);
+    }
+    s.execute("section.remove", &json!({"id":section["id"]})).unwrap();
+    s.execute("slide.delete", &json!({"ids":[other]})).unwrap();
+    assert_eq!(s.execute("comment.list", &json!({})).unwrap(), original);
+}
+
+#[test]
 fn protected_file_threads_move_with_cut_slides_but_are_not_copied() {
     let mut s = session();
     s.execute("comment.add", &json!({"body": "Keep this discussion"})).unwrap();

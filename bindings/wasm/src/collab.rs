@@ -47,6 +47,9 @@ impl SlideDocument {
         let snapshot = kdm.replica().snapshot().map_err(engine_error)?;
         let mut session = Session::new();
         session.open_snapshot(&snapshot, kdm.blobs().clone()).map_err(engine_error)?;
+        if self.session.file_comments_read_only() {
+            session.protect_file_comments();
+        }
         if let Some(editor) = self.session.editor_state() {
             session.restore_editor_state(&editor).map_err(engine_error)?;
         }
@@ -373,7 +376,13 @@ pub fn replace_replica(file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, String> 
 /// and `model.open`, `model.import` and `model.export` with the media the changes reference.
 impl ReplicaPort for SlideDocument {
     fn model_schema(&self) -> Arc<Schema> {
-        <SlideModel as KitModel>::schema()
+        let mut schema = <SlideModel as KitModel>::schema();
+        if self.session.file_comments_read_only() || self.session.comment_only().is_some() {
+            for (name, ty) in &mut Arc::make_mut(&mut schema).types {
+                ty.read_only |= self.session.model_write_refusal(name).is_some();
+            }
+        }
+        schema
     }
 
     fn model_export(&mut self, since: &[u8]) -> Result<Vec<u8>, String> {
@@ -383,6 +392,8 @@ impl ReplicaPort for SlideDocument {
     }
 
     fn model_import(&mut self, bytes: &[u8]) -> Result<(), String> {
+        // An existing exchange may still be using a schema from before protection.
+        self.session.check_model_changes(bytes).map_err(engine_error)?;
         self.import_changes(bytes).map(|_| ())
     }
 
@@ -452,6 +463,155 @@ mod tests {
     fn extra_edit(doc: &mut SlideDocument) {
         doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 200, "y": 200, "width": 60, "height": 60} })).unwrap();
         doc.execute("shape.fill", json!({ "color": {"rgb": "#0000ff"} })).unwrap();
+    }
+
+    #[test]
+    fn protected_file_comments_are_read_only_in_the_catalogue_and_the_object_model() {
+        use kition_kit::session::model::Exchange;
+
+        let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
+        let thread = doc.execute("comment.add", json!({"body": "Keep this"})).unwrap();
+        let mut existing = Exchange::new();
+        existing.describe(&mut doc).unwrap();
+        doc.session.protect_file_comments();
+        let disabled = doc.disabled_commands();
+        for command in doc.commands().iter().filter(|c| c.id.starts_with("comment.")) {
+            assert_eq!(command.enabled, !command.mutates, "{}", command.id);
+            assert_eq!(disabled.contains(&command.id), command.mutates, "{}", command.id);
+        }
+        let version = doc.version().unwrap();
+        let resolve = json!({"op":"set", "target":thread["id"], "field":"resolved", "value":true});
+        let slide = existing.batch(&mut doc, &json!({"ops":[], "load":[{"target":"root","fields":["slides"]}]}), false).unwrap();
+        let shapes = existing
+            .batch(&mut doc, &json!({"ops":[], "load":[{"target":slide["loaded"][0]["fields"]["slides"][0],"fields":["shapes"]}]}), false)
+            .unwrap();
+        let rename = json!({"op":"set", "target":shapes["loaded"][0]["fields"]["shapes"][0], "field":"name", "value":"Scripted"});
+        let error = existing.batch(&mut doc, &json!({"ops":[rename,resolve]}), false).unwrap_err();
+        assert!(error.message.contains("read-only"), "{error:?}");
+        assert_eq!(doc.version().unwrap(), version);
+        let mut model = Exchange::new();
+        for op in [
+            resolve,
+            json!({"op":"text.set", "target":thread["comment"], "field":"body", "text":"Edited"}),
+            json!({"op":"delete", "target":thread["comment"]}),
+            json!({"op":"create", "type":"Comment", "fields":{"author":"Me", "body":"Edited"}}),
+        ] {
+            let err = model.batch(&mut doc, &json!({"ops":[op]}), false).unwrap_err();
+            assert!(err.message.contains("read-only"), "{err:?}");
+            assert_eq!(doc.version().unwrap(), version);
+        }
+        let list = doc.execute("comment.list", json!({})).unwrap();
+        assert_eq!(list[0]["comments"][0]["body"], "Keep this");
+        assert_eq!(list[0]["resolved"], false);
+        model.batch(&mut doc, &json!({"ops":[rename]}), false).unwrap();
+        assert_ne!(doc.version().unwrap(), version);
+        extra_edit(&mut doc);
+        assert!(doc.undo().unwrap().0);
+        assert!(doc.redo().unwrap().0);
+        assert_eq!(doc.execute("comment.list", json!({})).unwrap(), list);
+    }
+
+    #[test]
+    fn protected_file_comments_survive_local_history_and_drafts_but_follow_peers() {
+        let mut doc = SlideDocument::create("Slide.kslide", 960, 540).unwrap();
+        let blank = doc.snapshot().unwrap();
+        doc.execute("comment.add", json!({"body":"Keep this"})).unwrap();
+        doc.execute("slide.new", json!({})).unwrap();
+        doc.session.protect_file_comments();
+        doc.session.protect_file_comments();
+        assert!(doc.undo().unwrap().0);
+        assert!(!doc.can_undo());
+        assert!(doc.session.execute("file.revert", &json!({})).is_err());
+        let version = doc.version().unwrap();
+        let snapshot = doc.snapshot().unwrap();
+        let mut peer = SlideDocument::open_with_replica("Slide.kslide", &[], &snapshot, &[]).unwrap();
+        peer.execute("comment.delete", json!({"all":true})).unwrap();
+        let changes = peer.export_changes(&version).unwrap();
+        let person = Origin::person("reviewer");
+        assert!(doc.merge_changes(&changes, &person).unwrap_err().contains("read-only"));
+        assert!(doc.restore_state(&blank, &person).unwrap_err().contains("read-only"));
+        assert_eq!(doc.version().unwrap(), version);
+        assert!(!doc.can_undo());
+        assert!(doc.can_redo());
+        let mut draft = SlideDocument::open_with_replica("Slide.kslide", &[], &snapshot, &[]).unwrap();
+        extra_edit(&mut draft);
+        doc.merge_changes(&draft.export_changes(&version).unwrap(), &person).unwrap();
+        doc.restore_state(&snapshot, &person).unwrap();
+        assert_eq!(doc.execute("comment.list", json!({})).unwrap()[0]["comments"][0]["body"], "Keep this");
+        let mut follower = SlideDocument::open_with_replica("Slide.kslide", &[], &snapshot, &[]).unwrap();
+        follower.session.protect_file_comments();
+        follower.import_changes(&changes).unwrap();
+        assert_eq!(follower.execute("comment.list", json!({})).unwrap(), json!([]));
+    }
+
+    #[test]
+    fn protected_file_comments_cannot_be_detached_by_removing_their_slide() {
+        use kition_kit::kdm::{ActorId, ObjectId};
+        use kition_kit::session::model::Exchange;
+
+        let mut doc = SlideDocument::create("Slide.kslide", 960, 540).unwrap();
+        doc.execute("comment.add", json!({"body":"Keep this"})).unwrap();
+        doc.execute("slide.new", json!({})).unwrap();
+        doc.session.protect_file_comments();
+        let before = doc.version().unwrap();
+        let remove = json!({"op":"list.remove","target":"root","field":"slides","index":0});
+        assert!(Exchange::new().batch(&mut doc, &json!({"ops":[remove]}), false).is_err());
+        let replica = doc.session.kdm().unwrap().replica();
+        let mut draft = replica.fork(ActorId::random()).unwrap();
+        let origin = Origin::person("reviewer");
+        draft.transact(&origin, |tx| tx.list_remove(&ObjectId::from_string("slide-file"), "slides", 0)).unwrap();
+        let changes = draft.export_changes(&replica.version()).unwrap();
+        assert!(doc.model_import(&changes).unwrap_err().contains("read-only"));
+        assert!(doc.merge_changes(&changes, &origin).unwrap_err().contains("read-only"));
+        assert!(doc.restore_state(&draft.snapshot().unwrap(), &origin).unwrap_err().contains("read-only"));
+        assert_eq!(doc.version().unwrap(), before);
+        assert_eq!(doc.execute("comment.list", json!({})).unwrap()[0]["comments"][0]["body"], "Keep this");
+    }
+
+    #[test]
+    fn protected_file_comments_cut_off_live_undo_and_redo_at_the_last_comment_edit() {
+        use kition_kit::kdm::live_port::LiveRequest;
+
+        let mut doc = SlideDocument::create("Slide.kslide", 960, 540).unwrap();
+        LiveRequest::Start(0).through(|ticket| doc.import_changes(ticket).map(|_| ()), str::to_owned).unwrap();
+        doc.execute("comment.add", json!({"body":"Keep this"})).unwrap();
+        doc.execute("comment.delete", json!({"all":true})).unwrap();
+        assert!(doc.undo().unwrap().0);
+        assert!(doc.can_undo() && doc.can_redo());
+        doc.session.protect_file_comments();
+        assert!(!doc.undo().unwrap().0);
+        assert!(!doc.redo().unwrap().0);
+        doc.execute("slide.new", json!({})).unwrap();
+        assert!(doc.undo().unwrap().0);
+        assert!(!doc.undo().unwrap().0);
+        assert_eq!(doc.execute("comment.list", json!({})).unwrap()[0]["comments"][0]["body"], "Keep this");
+    }
+
+    #[test]
+    fn commenters_use_commands_that_check_their_identity() {
+        use kition_kit::session::model::Exchange;
+
+        let mut doc = SlideDocument::create("Slide.kslide", 960, 540).unwrap();
+        let thread = doc.execute("comment.add", json!({"body":"Keep this","author":"Alice"})).unwrap();
+        doc.execute("slide.new", json!({})).unwrap();
+        doc.execute("slide.new", json!({})).unwrap();
+        assert!(doc.undo().unwrap().0);
+        assert!(doc.can_undo() && doc.can_redo());
+        doc.set_comment_only("Bob");
+        assert!(!doc.undo().unwrap().0 && !doc.redo().unwrap().0);
+        assert!(doc.disabled_commands().iter().any(|id| id == "slide.new"));
+        assert!(doc.commands().iter().any(|command| command.id == "comment.reply" && command.enabled));
+        let edit = json!({"op":"text.set", "target":thread["comment"], "field":"body", "text":"Edited"});
+        assert!(Exchange::new().batch(&mut doc, &json!({"ops":[edit]}), false).unwrap_err().message.contains("read-only"));
+        let reply = json!({"id":thread["id"], "body":"Reply"});
+        doc.execute("comment.reply", reply.clone()).unwrap();
+        doc.set_comment_only("Bob");
+        assert!(doc.undo().unwrap().0 && doc.redo().unwrap().0);
+        doc.set_comment_only("Sam");
+        assert!(!doc.undo().unwrap().0);
+        doc.session.protect_file_comments();
+        assert!(doc.execute("comment.reply", reply).is_err());
+        assert!(doc.execute("slide.new", json!({})).is_err());
     }
 
     /// The page's engine serves the person and the agent at once: `ai/commands` reads

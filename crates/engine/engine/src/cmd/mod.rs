@@ -61,8 +61,16 @@ pub struct CommandInfo {
 }
 
 impl CommandSpec {
+    /// The catalogue describes the command with no arguments, as in a menu.
+    pub fn availability(&self, s: &Session) -> std::result::Result<(), String> {
+        if let Some(reason) = s.command_refusal(self, &Value::Null) {
+            return Err(reason.into());
+        }
+        (self.enabled)(s)
+    }
+
     pub fn info(&self, s: &Session) -> CommandInfo {
-        let e = (self.enabled)(s);
+        let e = self.availability(s);
         CommandInfo {
             id: self.id,
             label: self.label,

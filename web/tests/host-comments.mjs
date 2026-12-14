@@ -135,6 +135,12 @@ try {
   await pick.press('Enter')
   await page.waitForFunction(() => window.commentsHost.created.length === 4)
   await assert.rejects(command('comment.delete', { all: true }))
+  for (const op of [
+    { op: 'set', target: original[0].id, field: 'resolved', value: true },
+    { op: 'text.set', target: original[0].comments[0].id, field: 'body', text: 'Edited' },
+  ]) {
+    await assert.rejects(page.evaluate((op) => window.commentsHost.connection.model.batch({ ops: [op] }), op), /read-only/)
+  }
   assert.deepEqual(await command('comment.list'), original)
   assert.equal((await command('file.inspect')).dirty, false)
   const corner = await marker.boundingBox()
