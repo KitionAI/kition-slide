@@ -46,8 +46,10 @@ pub(crate) fn write(bytes: Vec<u8>, comments: &[Comment], authors: &HashMap<Stri
         first.children.push(Node::El(El { name: format!("{prefix}:extLst"), ..Default::default() }));
     }
     if let Some(list) = first.elements_mut().find(|e| e.is("extLst")) {
+        // An extension list holds `p:ext` elements in either form of comment part (both roots
+        // declare `p`).
         list.children.push(Node::El(El {
-            name: format!("{prefix}:ext"),
+            name: "p:ext".into(),
             attrs: vec![("uri".into(), URI.into())],
             children: vec![Node::El(El {
                 name: "k:comments".into(),

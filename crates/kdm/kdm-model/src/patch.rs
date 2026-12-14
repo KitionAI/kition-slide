@@ -111,6 +111,19 @@ pub(crate) fn patch(model: &mut SlideModel, replica: &Replica, changed: &BTreeSe
             },
         }
     }
+    // A shape that comes (back) where a comment thread is anchored (a deletion undone): the thread
+    // goes on it again, which only a full read places.
+    if !fresh.is_empty() {
+        let anchored: HashSet<ObjectId> = replica
+            .objects_of_type(crate::comments::THREAD)
+            .into_iter()
+            .filter_map(|thread| replica.get(&thread, "anchor").ok())
+            .filter_map(|anchor| crate::comments::anchor_objects(&anchor).0)
+            .collect();
+        if fresh.iter().any(|object| anchored.contains(*object)) {
+            return false;
+        }
+    }
     dirty.retain(|index| !deleted.contains(index));
     if dirty.is_empty() && !root && !media && deleted.is_empty() {
         return fresh.is_empty();

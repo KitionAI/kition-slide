@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-comment-on-deleted-shape
+feature: slide.review.comments
+intent: >-
+  A thread on a shape that is deleted stays on its slide at the point its marker was (the shape's
+  top-right corner, not the slide's corner), names no shape any more (the saved file has no
+  anchor on a shape that is gone), and is on the shape again after undo.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/office_comments.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: office_comments
+      filter: a_thread_on_a_deleted_shape_stays_on_its_slide_where_its_marker_was
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-14"
+timeout_s: 60

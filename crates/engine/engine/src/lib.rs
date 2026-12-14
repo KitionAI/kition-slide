@@ -714,6 +714,8 @@ impl Session {
         let mut doc = (*st.doc).clone();
         let mut sel = st.selection.clone();
         let r = f(&mut doc, &mut sel)?;
+        // The comment threads on what the edit changed follow it.
+        cmd::review::follow_edit(&st.doc, &mut doc);
         // A font the edit embedded draws the text laid out below.
         embedded_fonts::register(&doc);
         cmd::arrange::refit_groups(&st.doc, &mut doc, &sel);

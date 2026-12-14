@@ -443,23 +443,31 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
                 }
             }
         }
-        // Comments.
+        // Comments: a slide's legacy and modern comment parts.
+        let mut read = Vec::new();
         for c in part.rels.all_of("comments") {
             if let Some(cd) = pkg.xml(&c.target) {
-                let mut read = read_comments(&authors, &cd);
-                // A modern comment names its shape by the shape's file id; keep it if the slide has it.
-                let mut ids = HashSet::new();
-                kition_slide_model::walk(&slide.shapes, &mut |s, _| {
-                    ids.insert(s.id);
-                });
-                for comment in &mut read {
-                    if comment.shape.is_some_and(|id| !ids.contains(&id)) {
-                        comment.shape = None;
-                    }
-                }
-                slide.comments.extend(read);
+                read.extend(read_comments(&authors, &cd));
             }
         }
+        // A comment both forms hold (a file that kept a legacy copy beside the modern part) reads
+        // once, as its modern one.
+        if read.iter().any(Comment::is_modern) && read.iter().any(|c| !c.is_modern()) {
+            let key = |c: &Comment| (c.author.clone(), c.text.clone(), c.date.chars().take(19).collect::<String>());
+            let modern: HashSet<_> = read.iter().filter(|c| c.is_modern()).map(key).collect();
+            read.retain(|c| c.is_modern() || !modern.contains(&key(c)));
+        }
+        // A modern comment names its shape by the shape's file id; keep it if the slide has it.
+        let mut ids = HashSet::new();
+        kition_slide_model::walk(&slide.shapes, &mut |s, _| {
+            ids.insert(s.id);
+        });
+        for comment in &mut read {
+            if comment.shape.is_some_and(|id| !ids.contains(&id)) {
+                comment.shape = None;
+            }
+        }
+        slide.comments.extend(read);
         file_slide_ids.insert(*file_id, *id);
         p.slides.push(Arc::new(slide));
     }
@@ -1134,7 +1142,9 @@ fn read_modern_comment(authors: &Authors, e: &El, ns: &[(String, String)]) -> Co
         }),
         body_text: body_xml.is_some().then(|| text.clone()),
         body_xml,
-        ext_xml: e.child("extLst").map(|x| crate::read::keep_xml(x, ns)),
+        // The extensions themselves (`p:ext`), as a legacy comment keeps them: the writer puts
+        // them in the extension list of the form it writes.
+        ext_xml: e.child("extLst").map(|x| x.elements().map(|ext| crate::read::keep_xml(ext, ns)).collect::<String>()).filter(|x| !x.is_empty()),
         tz: None,
     };
     let pos = e.child("pos");

@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-comment-status-after-resolve
+feature: slide.review.comments
+intent: >-
+  A modern comment's status read from a .pptx (such as `closed`) is written back only while the
+  thread keeps it: a thread resolved in Kition is saved as `resolved`, and comment.resolve (to
+  resolve or reopen) forgets the read status, so a reopened thread is saved as active.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/formats/pptx/tests/office_comments.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: office_comments
+      filter: a_read_status_gives_way_to_a_resolve_made_in_kition
+  - cargo-test:
+      package: kition-slide-engine
+      test: office_comments
+      filter: resolving_or_reopening_forgets_the_status_read_from_the_file
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-14"
+timeout_s: 60

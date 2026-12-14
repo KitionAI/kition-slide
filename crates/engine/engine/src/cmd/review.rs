@@ -258,6 +258,52 @@ fn on_slide(slide: &kition_slide_model::Slide, index: usize, shapes: &[ShapeId],
     }
 }
 
+/// Where a shape's comment marker goes: its box's top-right corner on the slide (an inherited
+/// placeholder box resolved from its layout).
+fn marker_corner(doc: &kition_slide_model::SlideFile, slide: &kition_slide_model::Slide, id: ShapeId) -> Option<(f64, f64)> {
+    let sh = kition_slide_model::find_shape(&slide.shapes, id)?;
+    let x = sh.xfrm.unwrap_or_else(|| {
+        kition_slide_model::resolve::Ctx::for_slide(doc, slide).map(|c| kition_slide_model::resolve::xfrm(&c, sh)).unwrap_or_default()
+    });
+    Some((x.x + x.width, x.y))
+}
+
+/// What an edit does to the comment threads of the slides it changed (run by every edit, after
+/// it): a thread on a shape the edit deleted stays on its slide, at the point its marker was (the
+/// shape's corner), naming the shape no more.
+pub(crate) fn follow_edit(before: &kition_slide_model::SlideFile, after: &mut kition_slide_model::SlideFile) {
+    for i in 0..after.slides.len() {
+        let slide = &after.slides[i];
+        if slide.comments.iter().all(|c| c.shape.is_none()) {
+            continue;
+        }
+        let old = before.slides.iter().find(|s| s.id == slide.id);
+        if old.is_some_and(|old| Arc::ptr_eq(old, slide)) {
+            continue;
+        }
+        let mut gone: Vec<(usize, Option<(f64, f64)>)> = Vec::new();
+        for (ti, c) in slide.comments.iter().enumerate() {
+            if let Some(id) = c.shape
+                && kition_slide_model::find_shape(&slide.shapes, id).is_none()
+            {
+                gone.push((ti, old.and_then(|old| marker_corner(before, old, id))));
+            }
+        }
+        if gone.is_empty() {
+            continue;
+        }
+        let slide = Arc::make_mut(&mut after.slides[i]);
+        for (ti, corner) in gone {
+            if let Some(c) = slide.comments.get_mut(ti) {
+                c.shape = None;
+                if let Some((x, y)) = corner {
+                    (c.x, c.y) = (x, y);
+                }
+            }
+        }
+    }
+}
+
 /// `comment.add`: a thread at `anchor` (its slide, shape and point), else on the first selected
 /// shape of the current slide, else on the current slide; answers its id and its first comment's.
 fn add(s: &mut Session, p: &Value) -> Result<Value> {
@@ -266,19 +312,25 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     let place = anchor_param(s, p, C)?;
     let (author, author_id) = writer(s, p);
     let date = created(p);
-    let (x, y) = place.as_ref().and_then(|place| place.point).unwrap_or((10.0, 10.0));
+    let point = place.as_ref().and_then(|place| place.point);
     let (thread, head) = (new_comment_id(), new_comment_id());
     let (id, first) = (thread.clone(), head.clone());
     s.edit(|doc, sel| {
         let index = place.as_ref().and_then(|place| place.slide).unwrap_or(sel.slide);
-        let sl = Arc::make_mut(doc.slides.get_mut(index).ok_or_else(|| bad(C, "no slide"))?);
-        let shape = match &place {
-            Some(place) => {
-                on_slide(sl, index, &place.shapes, C)?;
-                place.shapes.first().copied()
+        let shape = {
+            let sl = doc.slides.get(index).ok_or_else(|| bad(C, "no slide"))?;
+            match &place {
+                Some(place) => {
+                    on_slide(sl, index, &place.shapes, C)?;
+                    place.shapes.first().copied()
+                }
+                None => sel.shapes.first().copied().filter(|id| sel.slide == index && sl.shape(*id).is_some()),
             }
-            None => sel.shapes.first().copied().filter(|id| sel.slide == index && sl.shape(*id).is_some()),
         };
+        // Without a point, a thread on a shape is where its marker is (the shape's corner).
+        let corner = shape.and_then(|id| doc.slides.get(index).and_then(|sl| marker_corner(doc, sl, id)));
+        let (x, y) = point.or(corner).unwrap_or((10.0, 10.0));
+        let sl = Arc::make_mut(doc.slides.get_mut(index).ok_or_else(|| bad(C, "no slide"))?);
         let initials = initials_of(&author);
         sl.comments.push(Comment { author, author_id, initials, text, date, x, y, shape, id, head, ..Default::default() });
         Ok(())
@@ -409,7 +461,13 @@ fn resolve(s: &mut Session, p: &Value) -> Result<Value> {
     let v = bool_or(p, "resolved", true);
     s.edit(|doc, _| {
         let sl = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
-        sl.comments.get_mut(ti).ok_or_else(|| bad(C, "no such comment"))?.resolved = v;
+        let thread = sl.comments.get_mut(ti).ok_or_else(|| bad(C, "no such comment"))?;
+        thread.resolved = v;
+        // The thread's state is now Kition's: a status the file gave it (`closed`) is not written
+        // back over it.
+        if let Some(kept) = thread.kept.as_deref_mut() {
+            kept.status.clear();
+        }
         Ok(())
     })?;
     ok()

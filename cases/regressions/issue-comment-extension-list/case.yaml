@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-comment-extension-list
+feature: slide.review.comments
+intent: >-
+  A comment's own extensions read from a legacy part, written into a modern comment once the deck
+  is saved with modern comments, are inside the comment's `p188:extLst`, and every extension of a
+  modern comment (Kition's own too) is a `p:ext`, the element an extension list holds; read again,
+  the comment keeps each extension once.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/formats/pptx/tests/office_comments.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: office_comments
+      filter: extensions_of_a_comment_written_as_modern_are_inside_its_extension_list
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-14"
+timeout_s: 60

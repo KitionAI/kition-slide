@@ -1159,20 +1159,33 @@ fn modern_body_xml(w: &mut W, c: &Comment) {
     w.close("p188:txBody");
 }
 
+/// A modern comment's or reply's own extensions (`p:ext`, as read from either form), in its
+/// `p188:extLst`.
+fn modern_ext_list(w: &mut W, c: &Comment) {
+    if let Some(ext) = c.kept.as_deref().and_then(|k| k.ext_xml.as_deref()).filter(|x| !x.is_empty()) {
+        w.open0("p188:extLst");
+        w.raw(ext);
+        w.close("p188:extLst");
+    }
+}
+
 fn modern_attrs(c: &Comment, author: String, parts: &[&str]) -> A {
     let kept = c.kept.as_deref();
     let guid = kept.map(|k| k.guid.clone()).filter(|g| !g.is_empty()).unwrap_or_else(|| guid_of(parts));
     let created = if valid_date(&c.date) { c.date.clone() } else { "2024-01-01T00:00:00.000".into() };
+    // A resolved thread is `resolved`; an open one keeps a status read from the file (`closed`)
+    // until Kition resolves or reopens it (which forgets the read status).
     let status = match kept.map(|k| k.status.as_str()).filter(|s| !s.is_empty()) {
+        _ if c.resolved => Some("resolved".to_string()),
         Some(status) => Some(status.to_string()),
-        None => c.resolved.then(|| "resolved".to_string()),
+        None => None,
     };
     A::new().a("id", guid).a("authorId", author).a("created", created).o("status", status)
 }
 
 fn modern_comments_xml(list: &[Comment], sld_id: usize, slide: usize, authors: &mut Vec<ModernAuthor>) -> Vec<u8> {
     let mut w = W::new();
-    w.open("p188:cmLst", A::new().a("xmlns:a", NS_A).a("xmlns:r", NS_R).a("xmlns:p188", NS_P188));
+    w.open("p188:cmLst", A::new().a("xmlns:a", NS_A).a("xmlns:r", NS_R).a("xmlns:p", NS_P).a("xmlns:p188", NS_P188));
     let slide_key = slide.to_string();
     for (i, c) in list.iter().take(10_000).enumerate() {
         let author = modern_author(c, authors);
@@ -1207,17 +1220,13 @@ fn modern_comments_xml(list: &[Comment], sld_id: usize, slide: usize, authors: &
                 let reply = j.to_string();
                 w.open("p188:reply", modern_attrs(r, author, &["reply", &slide_key, &key, &reply, &r.date, &r.author, &r.text]));
                 modern_body_xml(&mut w, r);
-                if let Some(ext) = r.kept.as_deref().and_then(|k| k.ext_xml.as_deref()) {
-                    w.raw(ext);
-                }
+                modern_ext_list(&mut w, r);
                 w.close("p188:reply");
             }
             w.close("p188:replyLst");
         }
         modern_body_xml(&mut w, c);
-        if let Some(ext) = c.kept.as_deref().and_then(|k| k.ext_xml.as_deref()) {
-            w.raw(ext);
-        }
+        modern_ext_list(&mut w, c);
         w.close("p188:cm");
     }
     w.close("p188:cmLst");

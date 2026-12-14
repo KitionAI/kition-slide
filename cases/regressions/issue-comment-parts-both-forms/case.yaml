@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-comment-parts-both-forms
+feature: slide.review.comments
+intent: >-
+  A slide whose comments are in both a legacy and a modern comment part reads a comment the two
+  parts both hold once (as its modern comment), keeps a comment only one part holds, and is saved
+  with one form of comment part.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/formats/pptx/tests/office_comments.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: office_comments
+      filter: a_comment_in_both_forms_of_part_reads_once
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-14"
+timeout_s: 60
