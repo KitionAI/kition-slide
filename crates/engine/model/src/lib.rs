@@ -1010,6 +1010,10 @@ pub struct Comment {
     /// The shape the comment is attached to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shape: Option<ShapeId>,
+    /// A thread on text: the characters of its shape's text it is on ([`comment_text`] counts
+    /// them). Edits of the text move it as they move the text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub range: Option<CharRange>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub id: String,
     /// A top-level comment's own comment id (its thread's is `id`).
@@ -1027,7 +1031,8 @@ pub struct Comment {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct CommentKept {
-    /// Read from a modern (threaded, `p188`) comment part: written back as one.
+    /// Written as a modern (threaded, `p188`) comment: read from a modern comment part, or made in
+    /// a deck that held no legacy comment (decision D1).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub modern: bool,
     /// The modern comment's id (`{GUID}`).
@@ -1058,6 +1063,30 @@ pub struct CommentKept {
     /// A legacy reply's time zone bias (`p15:threadingInfo/@timeZoneBias`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tz: Option<i32>,
+    /// The digest of the text a text anchor (`ac:txMkLst`) was read on: the anchor is written as
+    /// read (with its `ac:context`) only while its shape's text is that text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_digest: Option<String>,
+}
+
+/// Characters `[start, end)` of a text, counted as [`comment_text`] gives it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct CharRange {
+    pub start: usize,
+    pub end: usize,
+}
+
+/// The text a comment's range counts in: the paragraphs' characters, one (`\n`) between
+/// paragraphs.
+pub fn comment_text(body: &TextBody) -> String {
+    let mut out = String::new();
+    for (i, p) in body.paragraphs.iter().enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        out.push_str(&p.text());
+    }
+    out
 }
 
 impl Comment {

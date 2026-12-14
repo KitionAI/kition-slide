@@ -243,3 +243,68 @@ fn two_thousand_threads_open_list_edit_and_save_in_time() {
         assert!(has_part(&bytes, "ppt/comments/"));
     });
 }
+
+/// The thread `id`'s anchor as comment.list answers it.
+fn anchor_of(s: &mut Session, id: &str) -> Value {
+    threads(s).into_iter().find(|t| t["id"] == id).unwrap()["anchor"].clone()
+}
+
+// slide.review.comments/text-anchors: a thread on text (an anchor's `range`, or the text the
+// person has selected) lists its range and what it holds; typing before it moves it, typing in it
+// widens it, typing at its end leaves it, deleting in it narrows it, and once its text is gone it
+// is on its shape; undo takes each back; comment.goto selects its text; the replica keeps it; a
+// saved .pptx holds it as a text anchor read back the same.
+#[test]
+fn a_thread_on_text_follows_the_text_as_it_is_edited() {
+    let (mut s, id) = deck_with_box("Northern lights");
+    let added = s.execute("comment.add", &json!({"body": "On lights", "anchor": {"ids": [id], "range": {"start": 9, "end": 15}}})).unwrap();
+    let thread = added["id"].as_str().unwrap().to_owned();
+    let a = anchor_of(&mut s, &thread);
+    assert_eq!((&a["range"], &a["quote"]), (&json!({"start": 9, "end": 15}), &json!("lights")), "{a}");
+    assert!(s.execute("comment.add", &json!({"body": "x", "anchor": {"ids": [id], "range": {"start": 9, "end": 99}}})).is_err(), "past the text");
+    assert!(s.execute("comment.add", &json!({"body": "x", "anchor": {"page": "0", "range": {"start": 0, "end": 1}}})).is_err(), "no shape");
+
+    let range = |s: &mut Session| anchor_of(s, &thread)["range"].clone();
+    s.execute("text.edit", &json!({"id": id, "at": [0, 0]})).unwrap();
+    s.execute("text.insert", &json!({"text": "The "})).unwrap();
+    assert_eq!(range(&mut s), json!({"start": 13, "end": 19}), "typing before it moves it");
+    s.execute("text.edit", &json!({"id": id, "at": [0, 16]})).unwrap();
+    s.execute("text.insert", &json!({"text": "XY"})).unwrap();
+    assert_eq!(range(&mut s), json!({"start": 13, "end": 21}), "typing in it widens it");
+    s.execute("text.edit", &json!({"id": id, "end": true})).unwrap();
+    s.execute("text.insert", &json!({"text": "!"})).unwrap();
+    assert_eq!(range(&mut s), json!({"start": 13, "end": 21}), "typing at its end leaves it");
+    s.execute("edit.undo", &json!({})).unwrap();
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(range(&mut s), json!({"start": 13, "end": 19}), "undo takes the typing back");
+    assert_eq!(anchor_of(&mut s, &thread)["quote"], "lights");
+
+    // comment.goto selects its text.
+    s.execute("text.exit", &json!({})).unwrap();
+    s.execute("comment.goto", &json!({"id": thread})).unwrap();
+    let selected = s.execute("text.get", &json!({"id": id})).unwrap();
+    let sel = s.doc().unwrap().selection.text.clone().expect("text selected");
+    assert_eq!((sel.anchor, sel.caret), ((0, 13), (0, 19)), "{selected}");
+
+    // Saved and read again: the same range on the same shape.
+    let back = reread(&s);
+    let c = &back.slides[0].comments[0];
+    assert_eq!((c.shape.map(|x| u64::from(x.0)), c.range.map(|r| (r.start, r.end))), (Some(id), Some((13, 19))));
+
+    // Deleting in it narrows it; deleting all of it leaves the thread on its shape.
+    s.execute("text.select", &json!({"anchor": [0, 11], "caret": [0, 16]})).unwrap();
+    s.execute("text.delete", &json!({"direction": "backward"})).unwrap();
+    assert_eq!(range(&mut s), json!({"start": 11, "end": 14}), "deleting in it narrows it");
+    s.execute("text.select", &json!({"anchor": [0, 10], "caret": [0, 14]})).unwrap();
+    s.execute("text.delete", &json!({"direction": "backward"})).unwrap();
+    let a = anchor_of(&mut s, &thread);
+    assert!(a.get("range").is_none() && a["ids"].as_array().map(Vec::len) == Some(1), "on its shape once its text is gone: {a}");
+
+    // The text the person selected is where New Comment puts a thread.
+    let (mut s, id) = deck_with_box("Aurora borealis");
+    s.execute("text.edit", &json!({"id": id, "at": [0, 7]})).unwrap();
+    s.execute("text.select", &json!({"anchor": [0, 7], "caret": [0, 15]})).unwrap();
+    let added = s.execute("comment.add", &json!({"body": "On the selection", "anchor": {"ids": [id], "page": "0"}})).unwrap();
+    let a = anchor_of(&mut s, added["id"].as_str().unwrap());
+    assert_eq!((&a["range"], &a["quote"]), (&json!({"start": 7, "end": 15}), &json!("borealis")), "{a}");
+}

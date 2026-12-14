@@ -256,3 +256,66 @@ fn a_slide_keeps_its_extensions_beside_its_comment_relationship() {
     assert!(slide_xml.contains(r#"<x:mine xmlns:x="urn:example:kept" v="2"/>"#), "{slide_xml}");
     assert_eq!(slide_xml.matches("p188:commentRel").count(), 1, "{slide_xml}");
 }
+
+/// A deck whose first shape holds `text` and whose slide holds a modern comment on that shape's
+/// characters `range`.
+fn text_comment(text: &str, range: (usize, usize)) -> SlideFile {
+    let mut p = slide_file_with(vec![]);
+    let slide = Arc::make_mut(&mut p.slides[0]);
+    slide.shapes[0].text = Some(kition_slide_model::TextBody::plain(text));
+    let shape = slide.shapes[0].id;
+    slide.comments = vec![Comment {
+        shape: Some(shape),
+        range: Some(kition_slide_model::CharRange { start: range.0, end: range.1 }),
+        ..modern(said("Ann", "On the text", "2026-10-19T10:00:00Z"))
+    }];
+    p
+}
+
+// slide.review.comments/text-anchors: a thread on text is written as a text anchor
+// (`ac:txMkLst`, `cp` and `len` in UTF-16 units of its shape's text, a paragraph break one) and
+// read back on the same characters; an anchor read with its `ac:context` is written as read while
+// the shape's text and the range stay, and without the context (which describes the old text)
+// once they changed.
+#[test]
+fn a_text_anchor_is_written_in_utf16_units_and_kept_while_its_text_stays() {
+    // Characters 2 to 4 of "😀 ab": UTF-16 units 3 to 5.
+    let p = text_comment("😀 ab", (2, 4));
+    let shape = p.slides[0].shapes[0].id.0;
+    let bytes = kition_slide_pptx::export(&p).expect("export");
+    let cm = &modern_cms(&bytes)[0];
+    assert!(cm.contains(&format!(r#"<ac:spMk id="{shape}"/><ac:txMk cp="3" len="2"/></ac:txMkLst>"#)), "{cm}");
+    let q = kition_slide_pptx::import(&bytes).expect("import");
+    let c = &q.slides[0].comments[0];
+    assert_eq!((c.shape.map(|s| s.0), c.range.map(|r| (r.start, r.end))), (Some(shape), Some((2, 4))));
+
+    // An anchor as a file has it, with the context of its text, over two paragraphs.
+    let mut p = text_comment("One", (0, 1));
+    Arc::make_mut(&mut p.slides[0]).shapes[0].text = Some(kition_slide_model::TextBody {
+        paragraphs: kition_slide_model::TextBody::plain("Northern")
+            .paragraphs
+            .into_iter()
+            .chain(kition_slide_model::TextBody::plain("lights").paragraphs)
+            .collect(),
+        ..Default::default()
+    });
+    let bytes = kition_slide_pptx::export(&p).expect("export");
+    let part = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p188:cmLst {NS}><p188:cm id="{{AAAAAAAA-0000-0000-0000-000000000001}}" authorId="{{11111111-2222-3333-4444-555555555555}}" created="2026-10-19T09:00:00.000"><ac:txMkLst xmlns:ac="{AC}"><pc:docMk xmlns:pc="{PC}"/><pc:sldMk xmlns:pc="{PC}" cId="1234" sldId="256"/><ac:spMk id="{shape}" creationId="{{0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9}}"/><ac:txMk cp="6" len="5"><ac:context len="16" hash="1"/></ac:txMk></ac:txMkLst><p188:pos x="0" y="0"/><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Across</a:t></a:r></a:p></p188:txBody></p188:cm></p188:cmLst>"#
+    );
+    let bytes = replace_part(&replace_part(&bytes, "ppt/authors.xml", ONE_AUTHOR), "ppt/comments/modernComment_", &part);
+    let q = kition_slide_pptx::import(&bytes).expect("import");
+    let c = &q.slides[0].comments[0];
+    assert_eq!(c.range.map(|r| (r.start, r.end)), Some((6, 11)), "\"rs\\nlig\": a paragraph break is one");
+    let cm = &modern_cms(&kition_slide_pptx::export(&q).expect("export"))[0];
+    assert!(cm.contains(r#"<ac:txMk cp="6" len="5"><ac:context len="16" hash="1"/></ac:txMk>"#) && cm.contains(r#"cId="1234""#), "kept: {cm}");
+
+    // The text changed: the anchor is written again, its slide's creation id kept, no context.
+    let mut edited = q.clone();
+    let slide = Arc::make_mut(&mut edited.slides[0]);
+    slide.shapes[0].text = Some(kition_slide_model::TextBody::plain("The Northern lights"));
+    slide.comments[0].range = Some(kition_slide_model::CharRange { start: 10, end: 15 });
+    let cm = &modern_cms(&kition_slide_pptx::export(&edited).expect("export"))[0];
+    assert!(cm.contains(r#"<ac:txMk cp="10" len="5"/>"#) && !cm.contains("ac:context") && cm.contains(r#"cId="1234""#), "{cm}");
+}

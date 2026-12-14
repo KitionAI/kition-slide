@@ -906,8 +906,9 @@ pub fn schema(id: &str) -> Option<Value> {
                 "ids": { "type": "array", "items": { "oneOf": [{ "type": "integer" }, { "type": "string" }] }, "description": "The shape the thread is on: its number, number string or tool id (shape:<slideId>/<n> or shape:<identity>, as slide_inspect lists it)." },
                 "page": { "type": "string", "description": "The slide, its index from 0 as a string (\"0\" is the first slide)." },
                 "point": { "type": "object", "additionalProperties": false, "description": "The point the thread marks, in points from the slide's top left.", "properties": { "x": { "type": "number", "required": true }, "y": { "type": "number", "required": true } } },
+                "range": { "type": "object", "additionalProperties": false, "description": "A thread on text: characters [start, end) of the shape's text (the first of `ids`), one character between paragraphs. Without it, the text the person has selected on that shape.", "properties": { "start": { "type": "integer", "required": true }, "end": { "type": "integer", "required": true } } },
                 "label": { "type": "string", "description": "A short name of the place; not kept." },
-                "quote": { "type": "string", "description": "The anchored text; not kept." }
+                "quote": { "type": "string", "description": "The anchored text; not kept (comment.list answers what the range holds now)." }
             }
         })
     };

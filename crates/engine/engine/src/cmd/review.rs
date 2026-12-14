@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use kdm_model::kition_kit::kdm::OriginKind;
-use kition_slide_model::{Comment, CommentKept, ShapeId};
+use kition_slide_model::{CharRange, Comment, CommentKept, ShapeId, comment_text};
 use serde_json::{Value, json};
 
 use super::*;
@@ -16,7 +16,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "New Comment",
             ["Review", "Comments"],
             Some("Cmd+Alt+M"),
-            "{body, anchor?: {ids?: [shape id], page?: slide index from 0 as a string, point?: {x, y}}, author?: principal, name?, created?} → {id, comment}",
+            "{body, anchor?: {ids?: [shape id], page?: slide index from 0 as a string, point?: {x, y}, range?: {start, end} (characters of the shape's text)}, author?: principal, name?, created?} → {id, comment}",
             has_slide,
             add
         ),
@@ -24,13 +24,13 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!("comment.edit", "Edit Comment", [], None, "{id: thread, comment, body, author?, name?}", has_slide, edit_comment),
         cmd!("comment.delete", "Delete Comment", ["Review", "Comments"], None, "{id: thread, comment?} | {all: true}", has_slide, delete),
         cmd!("comment.resolve", "Resolve Thread", ["Comments"], None, "{id: thread, resolved?: bool}", has_slide, resolve),
-        cmd!("comment.move", "Move Comment", [], None, "{id: thread, anchor: {ids?, page?, point?}}", has_slide, move_thread),
+        cmd!("comment.move", "Move Comment", [], None, "{id: thread, anchor: {ids?, page?, point?, range?}}", has_slide, move_thread),
         cmd!(
             query "comment.list",
             "Comments",
             [],
             None,
-            "{resolved?: bool, author?: principal} → [{id, anchor: {ids?, page, point, label, frame?}, resolved, comments: [{id, author, name, body, created}]}]",
+            "{resolved?: bool, author?: principal} → [{id, anchor: {ids?, page, point, label, frame?, range?, quote?}, resolved, comments: [{id, author, name, body, created}]}]",
             has_doc,
             list
         ),
@@ -207,16 +207,18 @@ fn check_shared(s: &Session, si: usize, ti: usize, cmd: &str) -> Result<()> {
 
 /// What an `anchor` names (KitCommon CM-C3): the slide (`page`, its index from 0 as a string, or
 /// the slide the shapes' tool ids name), the shapes on it (`ids`: numbers, number strings, or tool
-/// ids `shape:<slideId>/<n>`), and the point on the slide (`point`, in points).
+/// ids `shape:<slideId>/<n>`), the point on the slide (`point`, in points), and the characters of
+/// the first shape's text (`range`, `{start, end}`, one character between paragraphs).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AnchorPlace {
     pub slide: Option<usize>,
     pub shapes: Vec<ShapeId>,
     pub point: Option<(f64, f64)>,
+    pub range: Option<CharRange>,
 }
 
 /// Reads `anchor` for `cmd`; a malformed one, or a slide the deck lacks, is refused. Its other
-/// fields (`label`, `quote`, `field`, `range`) are not kept.
+/// fields (`label`, `quote`, `field`) are not kept.
 pub fn read_anchor(s: &Session, cmd: &str, anchor: &Value) -> Result<AnchorPlace> {
     let Some(map) = anchor.as_object() else {
         return Err(bad(cmd, format!("`anchor` is {anchor}: an object `{{ids?, page?, point?}}`")));
@@ -260,7 +262,39 @@ pub fn read_anchor(s: &Session, cmd: &str, anchor: &Value) -> Result<AnchorPlace
             }
         }
     };
-    Ok(AnchorPlace { slide, shapes, point })
+    let range = match map.get("range").filter(|v| !v.is_null()) {
+        None => None,
+        Some(range) => {
+            let at = |key: &str| range.get(key).and_then(Value::as_u64).and_then(|v| usize::try_from(v).ok());
+            match (at("start"), at("end")) {
+                (Some(start), Some(end)) if start < end => Some(CharRange { start, end }),
+                _ => return Err(bad(cmd, format!("`anchor.range` is {range}: `{{start, end}}`, characters of the shape's text, start before end"))),
+            }
+        }
+    };
+    Ok(AnchorPlace { slide, shapes, point, range })
+}
+
+/// Refuses a text range not in `shape`'s text (counted as [`comment_text`] counts it).
+fn range_on(slide: &kition_slide_model::Slide, shape: Option<ShapeId>, range: Option<CharRange>, cmd: &str) -> Result<Option<CharRange>> {
+    let Some(range) = range else { return Ok(None) };
+    let Some(sh) = shape.and_then(|id| kition_slide_model::find_shape(&slide.shapes, id)) else {
+        return Err(bad(cmd, "`anchor.range` is in a shape's text: name the shape in `anchor.ids`"));
+    };
+    let len = sh.text.as_ref().map(|t| comment_text(t).chars().count()).unwrap_or(0);
+    if range.end > len {
+        return Err(bad(cmd, format!("`anchor.range` ends at {}: the shape's text has {len} characters", range.end)));
+    }
+    Ok(Some(range))
+}
+
+/// The person's selected text on `shape` of slide `index`, as a range of its text.
+fn selected_text(doc: &kition_slide_model::SlideFile, sel: &crate::Selection, index: usize, shape: Option<ShapeId>) -> Option<CharRange> {
+    let t = sel.text.as_ref().filter(|t| t.is_range() && !t.notes && t.cell.is_none() && sel.slide == index && Some(t.shape) == shape)?;
+    let body = doc.slides.get(index).and_then(|sl| kition_slide_model::find_shape(&sl.shapes, t.shape)).and_then(|sh| sh.text.as_ref())?;
+    let ((a, b), (c, d)) = t.ordered();
+    let (start, end) = (super::anchor::offset(body, (a, b)), super::anchor::offset(body, (c, d)));
+    (start < end).then_some(CharRange { start, end })
 }
 
 /// The anchor a call gives (`None` without one).
@@ -287,9 +321,50 @@ fn marker_corner(doc: &kition_slide_model::SlideFile, slide: &kition_slide_model
     Some((x.x + x.width, x.y))
 }
 
+/// The (paragraph, character) of character `at` of a body's text (one between paragraphs).
+fn position(body: &kition_slide_model::TextBody, at: usize) -> (usize, usize) {
+    let mut left = at;
+    for (i, p) in body.paragraphs.iter().enumerate() {
+        let len = kition_slide_model::ParagraphExt::char_len(p);
+        if left <= len || i + 1 == body.paragraphs.len() {
+            return (i, left.min(len));
+        }
+        left -= len + 1;
+    }
+    (0, 0)
+}
+
+/// Where `range` of `before` is in `after`, the text an edit made of it: an edit before the range
+/// moves it, typing inside it widens it, deleting in it narrows it (text typed at either end is
+/// outside it). `None` once none of its text is left.
+pub fn follow_text(before: &str, after: &str, range: CharRange) -> Option<CharRange> {
+    let (a, b): (Vec<char>, Vec<char>) = (before.chars().collect(), after.chars().collect());
+    let prefix = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let suffix = a[prefix..].iter().rev().zip(b[prefix..].iter().rev()).take_while(|(x, y)| x == y).count();
+    // The edit replaced a[prefix..a.len() - suffix] with b[prefix..b.len() - suffix].
+    let (old_end, new_end) = (a.len() - suffix, b.len() - suffix);
+    let start = if range.start < prefix {
+        range.start
+    } else if range.start >= old_end {
+        range.start + new_end - old_end
+    } else {
+        new_end
+    };
+    let end = if range.end <= prefix {
+        range.end
+    } else if range.end >= old_end {
+        range.end + new_end - old_end
+    } else {
+        prefix
+    };
+    let end = end.min(b.len());
+    (start < end).then_some(CharRange { start, end })
+}
+
 /// What an edit does to the comment threads of the slides it changed (run by every edit, after
 /// it): a thread on a shape the edit deleted stays on its slide, at the point its marker was (the
-/// shape's corner), naming the shape no more.
+/// shape's corner), naming the shape no more; a thread on text follows the text as it is edited,
+/// and is on its shape once all its text is gone.
 pub(crate) fn follow_edit(before: &kition_slide_model::SlideFile, after: &mut kition_slide_model::SlideFile) {
     for i in 0..after.slides.len() {
         let slide = &after.slides[i];
@@ -301,23 +376,42 @@ pub(crate) fn follow_edit(before: &kition_slide_model::SlideFile, after: &mut ki
             continue;
         }
         let mut gone: Vec<(usize, Option<(f64, f64)>)> = Vec::new();
+        let mut moved: Vec<(usize, Option<CharRange>)> = Vec::new();
         for (ti, c) in slide.comments.iter().enumerate() {
-            if let Some(id) = c.shape
-                && kition_slide_model::find_shape(&slide.shapes, id).is_none()
-            {
-                gone.push((ti, old.and_then(|old| marker_corner(before, old, id))));
+            let Some(id) = c.shape else { continue };
+            match kition_slide_model::find_shape(&slide.shapes, id) {
+                None => gone.push((ti, old.and_then(|old| marker_corner(before, old, id)))),
+                Some(sh) => {
+                    let Some(range) = c.range else { continue };
+                    let was = old.and_then(|old| kition_slide_model::find_shape(&old.shapes, id)).and_then(|o| o.text.as_ref());
+                    let now = sh.text.as_ref();
+                    if was == now {
+                        continue;
+                    }
+                    let (was, now) = (was.map(comment_text).unwrap_or_default(), now.map(comment_text).unwrap_or_default());
+                    let followed = follow_text(&was, &now, range);
+                    if followed != Some(range) {
+                        moved.push((ti, followed));
+                    }
+                }
             }
         }
-        if gone.is_empty() {
+        if gone.is_empty() && moved.is_empty() {
             continue;
         }
         let slide = Arc::make_mut(&mut after.slides[i]);
         for (ti, corner) in gone {
             if let Some(c) = slide.comments.get_mut(ti) {
                 c.shape = None;
+                c.range = None;
                 if let Some((x, y)) = corner {
                     (c.x, c.y) = (x, y);
                 }
+            }
+        }
+        for (ti, range) in moved {
+            if let Some(c) = slide.comments.get_mut(ti) {
+                c.range = range;
             }
         }
     }
@@ -332,6 +426,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     let (author, author_id) = writer(s, p);
     let date = created(p);
     let point = place.as_ref().and_then(|place| place.point);
+    let on_behalf = s.origin.as_ref().is_some_and(|o| matches!(o.kind, OriginKind::Agent | OriginKind::System));
     let (thread, head) = (new_comment_id(), new_comment_id());
     let (id, first) = (thread.clone(), head.clone());
     s.edit(|doc, sel| {
@@ -346,6 +441,12 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
                 None => sel.shapes.first().copied().filter(|id| sel.slide == index && sl.shape(*id).is_some()),
             }
         };
+        // On text: the range the anchor names, else the text the person has selected on the shape.
+        let range = match place.as_ref().and_then(|place| place.range) {
+            Some(range) => range_on(doc.slides.get(index).ok_or_else(|| bad(C, "no slide"))?, shape, Some(range), C)?,
+            None if !on_behalf && point.is_none() => selected_text(doc, sel, index, shape),
+            None => None,
+        };
         // Without a point, a thread on a shape is where its marker is (the shape's corner).
         let corner = shape.and_then(|id| doc.slides.get(index).and_then(|sl| marker_corner(doc, sl, id)));
         let (x, y) = point.or(corner).unwrap_or((10.0, 10.0));
@@ -355,7 +456,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
         let sl = Arc::make_mut(doc.slides.get_mut(index).ok_or_else(|| bad(C, "no slide"))?);
         let initials = initials_of(&author);
         let kept = new_kept(modern);
-        sl.comments.push(Comment { author, author_id, initials, text, date, x, y, shape, id, head, kept, ..Default::default() });
+        sl.comments.push(Comment { author, author_id, initials, text, date, x, y, shape, range, id, head, kept, ..Default::default() });
         Ok(())
     })?;
     Ok(json!({"id": thread, "comment": first}))
@@ -521,12 +622,14 @@ fn move_thread(s: &mut Session, p: &Value) -> Result<Value> {
         let to = place.slide.unwrap_or(si);
         let target = doc.slides.get(to).ok_or_else(|| bad(C, "no slide"))?;
         on_slide(target, to, &place.shapes, C)?;
-        let from = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
-        if ti >= from.comments.len() {
+        if doc.slides.get(si).is_none_or(|sl| ti >= sl.comments.len()) {
             return Err(bad(C, "no such comment"));
         }
+        let range = range_on(target, place.shapes.first().copied(), place.range, C)?;
+        let from = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
         let mut thread = from.comments.remove(ti);
         thread.shape = place.shapes.first().copied();
+        thread.range = range;
         if let Some((x, y)) = place.point {
             (thread.x, thread.y) = (x, y);
         }
@@ -592,6 +695,20 @@ fn list(s: &mut Session, p: &Value) -> Result<Value> {
                     kition_slide_model::resolve::Ctx::for_slide(&st.doc, slide).map(|c| kition_slide_model::resolve::xfrm(&c, sh)).unwrap_or_default()
                 });
                 map.insert("frame".into(), super::inspect::frame_json(&x));
+                // On text: the range of the shape's text and what it holds now.
+                if let Some(range) = c.range {
+                    let quote: String = sh
+                        .text
+                        .as_ref()
+                        .map(comment_text)
+                        .unwrap_or_default()
+                        .chars()
+                        .skip(range.start)
+                        .take((range.end - range.start).min(500))
+                        .collect();
+                    map.insert("range".into(), json!({"start": range.start, "end": range.end}));
+                    map.insert("quote".into(), json!(quote));
+                }
             }
             let head = if c.head.is_empty() { format!("{id}:0") } else { c.head.clone() };
             let mut comments = vec![comment_json(c, &head)];
@@ -607,18 +724,25 @@ fn list(s: &mut Session, p: &Value) -> Result<Value> {
 /// Shows thread `ti` of slide `si`: goes to its slide and selects its shape when it is on one that
 /// is there (not undoable, as `slide.go`); answers the thread's id and its slide's index from 0.
 fn show_thread(s: &mut Session, si: usize, ti: usize) -> Result<Value> {
-    let (id, shape) = {
+    let comment_only = s.comment_only.is_some();
+    let (id, shape, text) = {
         let st = s.doc()?;
         let slide = st.doc.slides.get(si).ok_or(crate::EngineError::NoDocument)?;
         let c = slide.comments.get(ti).ok_or_else(|| bad("comment.goto", "no such comment"))?;
-        (thread_id(c, si, ti), c.shape.filter(|id| kition_slide_model::find_shape(&slide.shapes, *id).is_some()))
+        let shape = c.shape.and_then(|id| kition_slide_model::find_shape(&slide.shapes, id));
+        // A thread on text selects its text (a person who may only comment, its shape).
+        let text = shape.zip(c.range).filter(|_| !comment_only).and_then(|(sh, range)| {
+            let body = sh.text.as_ref()?;
+            Some(crate::TextSel { shape: sh.id, anchor: position(body, range.start), caret: position(body, range.end), cell: None, notes: false })
+        });
+        (thread_id(c, si, ti), shape.map(|sh| sh.id), text)
     };
     s.select(|doc, sel| {
         sel.target = crate::Target::Slides;
         sel.slide = si;
         sel.slides = doc.slides.get(si).map(|x| vec![x.id]).unwrap_or_default();
         sel.shapes = shape.into_iter().collect();
-        sel.text = None;
+        sel.text = text;
         sel.cells = None;
     })?;
     Ok(json!({"id": id, "page": si.to_string()}))

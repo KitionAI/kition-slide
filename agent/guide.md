@@ -298,9 +298,11 @@ Lengths are points and angles degrees, in parameters and in what the reads answe
 
 ## Comments
 
-A comment thread is on a slide, or on a shape of it, at a point. `comment.add {body, anchor}`
-starts one: `anchor` is `{ids: [shape id], page: "<slide index from 0>", point: {x, y}}`, each
-part optional (without `anchor`, the selected shape or the current slide). `comment.list` lists
+A comment thread is on a slide, on a shape of it, or on text of a shape, at a point.
+`comment.add {body, anchor}` starts one: `anchor` is `{ids: [shape id], page: "<slide index from
+0>", point: {x, y}, range: {start, end}}`, each part optional (without `anchor`, the selected
+shape or the current slide); `range` is characters of the shape's text, one between paragraphs,
+and follows the text as it is edited. `comment.list` lists
 every thread with its `id`, its anchor and its comments; `comment.reply`, `comment.edit`,
 `comment.resolve`, `comment.delete` and `comment.move` name a thread by that `id`, and
 `comment.edit` and `comment.delete` one of its comments by `comment`. `file.properties` reads the

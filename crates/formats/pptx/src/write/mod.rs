@@ -768,10 +768,9 @@ pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
     // threads are resolved or anchored to shapes (which the legacy form cannot say), writes
     // modern comment parts.
     let mut authors = LegacyAuthors::default();
-    let modern = p
-        .slides
-        .iter()
-        .any(|s| s.comments.iter().any(|c| c.shape.is_some() || c.resolved || c.is_modern() || c.replies.iter().any(Comment::is_modern)));
+    let modern = p.slides.iter().any(|s| {
+        s.comments.iter().any(|c| c.shape.is_some() || c.range.is_some() || c.resolved || c.is_modern() || c.replies.iter().any(Comment::is_modern))
+    });
     let mut modern_authors = ModernAuthors::default();
     let mut n_comments = 0u32;
 
@@ -1233,6 +1232,8 @@ struct KeptAnchor {
     kind: String,
     shape: Option<u32>,
     cid: Option<String>,
+    /// A text anchor's `cp` and `len`.
+    text: Option<(usize, usize)>,
 }
 
 fn kept_anchor(c: &Comment) -> Option<KeptAnchor> {
@@ -1242,20 +1243,35 @@ fn kept_anchor(c: &Comment) -> Option<KeptAnchor> {
         kind: doc.root.local().to_owned(),
         shape: doc.root.find("spMk").and_then(|m| m.u32("id")),
         cid: doc.root.find("sldMk").and_then(|m| m.attr("cId")).map(str::to_owned),
+        text: crate::comments_ext::text_mark(xml),
         xml: xml.to_owned(),
     })
 }
 
-/// A modern comment's anchor ([MS-PPTX]): on its shape (`ac:deMkLst` naming the shape by the id
-/// it is written with, and its creation id) when the slide holds the shape, else on its slide
-/// (`pc:sldMkLst`). An anchor read from the file that still says the same is written as read.
+/// A modern comment's anchor ([MS-PPTX]): on text (`ac:txMkLst`, `cp` and `len` in UTF-16 units
+/// of the shape's text) or on its shape (`ac:deMkLst`), naming the shape by the id it is written
+/// with and its creation id, when the slide holds the shape; else on its slide (`pc:sldMkLst`).
+/// An anchor read from the file that still says the same is written as read (a text anchor only
+/// while its shape's text is the one it was read on, as its `ac:context` describes that text).
 fn modern_anchor_xml(w: &mut W, c: &Comment, slide: &Slide, ids: &shapes::IdMap, sld_id: usize) {
     let kept = kept_anchor(c);
     let cid = kept.as_ref().and_then(|k| k.cid.clone()).unwrap_or_else(|| "0".to_owned());
     let shape = c.shape.and_then(|id| Some((ids.get(id)?, kition_slide_model::find_shape(&slide.shapes, id)?)));
-    let same = kept.as_ref().filter(|k| match shape {
-        Some((written, _)) => matches!(k.kind.as_str(), "deMkLst" | "txMkLst") && k.shape == Some(written),
-        None => k.kind == "sldMkLst",
+    let text = shape.and_then(|(_, sh)| sh.text.as_ref()).map(kition_slide_model::comment_text);
+    let mark = c.range.zip(text.as_deref()).filter(|(r, t)| r.start < r.end && r.end <= t.chars().count()).map(|(r, t)| {
+        let cp = crate::comments_ext::units_before(t, r.start);
+        (cp, crate::comments_ext::units_before(t, r.end) - cp)
+    });
+    let digest = text.as_deref().map(crate::comments_ext::text_digest);
+    let same = kept.as_ref().filter(|k| match (shape, mark) {
+        (Some((written, _)), Some(mark)) => {
+            k.kind == "txMkLst"
+                && k.shape == Some(written)
+                && k.text == Some(mark)
+                && c.kept.as_deref().and_then(|kept| kept.anchor_digest.as_ref()) == digest.as_ref()
+        }
+        (Some((written, _)), None) => k.kind == "deMkLst" && k.shape == Some(written),
+        (None, _) => k.kind == "sldMkLst",
     });
     if let Some(anchor) = same.and_then(|k| modern_anchor(&k.xml, sld_id)) {
         w.raw(&anchor);
@@ -1263,11 +1279,15 @@ fn modern_anchor_xml(w: &mut W, c: &Comment, slide: &Slide, ids: &shapes::IdMap,
     }
     match shape {
         Some((written, sh)) => {
-            w.open("ac:deMkLst", A::new().a("xmlns:ac", NS_AC));
+            let list = if mark.is_some() { "ac:txMkLst" } else { "ac:deMkLst" };
+            w.open(list, A::new().a("xmlns:ac", NS_AC));
             w.empty("pc:docMk", A::new().a("xmlns:pc", NS_PC));
             w.empty("pc:sldMk", A::new().a("xmlns:pc", NS_PC).a("cId", &cid).a("sldId", sld_id));
             w.empty("ac:spMk", A::new().a("id", written).o("creationId", kition_slide_model::identity::guid(&sh.identity)));
-            w.close("ac:deMkLst");
+            if let Some((cp, len)) = mark {
+                w.empty("ac:txMk", A::new().a("cp", cp).a("len", len));
+            }
+            w.close(list);
         }
         None => {
             w.open("pc:sldMkLst", A::new().a("xmlns:pc", NS_PC));

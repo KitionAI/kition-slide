@@ -678,7 +678,7 @@
           "members": {
             "kept": {
               "members": {
-                "modern": { "kind": "boolean", "description": "Read from a threaded comment part.", "default": false },
+                "modern": { "kind": "boolean", "description": "Written as a modern comment: read from a modern comment part, or made in a deck that held no legacy comment.", "default": false },
                 "guid": { "kind": "string", "default": "" },
                 "authorGuid": { "kind": "string", "default": "" },
                 "userId": { "kind": "string", "default": "" },
@@ -692,7 +692,12 @@
                   "optional": true
                 },
                 "extXml": { "kind": "string", "optional": true },
-                "tz": { "kind": "integer", "description": "A reply's time zone bias.", "optional": true }
+                "tz": { "kind": "integer", "description": "A reply's time zone bias.", "optional": true },
+                "anchorDigest": {
+                  "kind": "string",
+                  "description": "The digest of the shape's text a text anchor was read on: the anchor is written as read while the text is unchanged.",
+                  "optional": true
+                }
               },
               "description": "What a .pptx kept of the comment, written back unchanged.",
               "optional": true

@@ -1,0 +1,31 @@
+format: 1
+id: slide.review.comments/text-anchors
+feature: slide.review.comments
+intent: >-
+  A thread on text (an anchor's `range`, or the text the person has selected) lists its range and
+  what it holds, follows the text as it is edited (typing before it moves it, typing in it widens
+  it, typing at its end leaves it, deleting in it narrows it, and once its text is gone the thread
+  is on its shape), comes back with undo, is selected by comment.goto, and is saved as a text
+  anchor (`ac:txMkLst`, counted in UTF-16 units, a paragraph break one) read back on the same
+  characters; an anchor read from a file is written as read while its text stays.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/office_comments.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: office_comments
+      filter: a_thread_on_text_follows_the_text_as_it_is_edited
+  - cargo-test:
+      package: kition-slide-pptx
+      test: office_comments
+      filter: a_text_anchor_is_written_in_utf16_units_and_kept_while_its_text_stays
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-14"
+timeout_s: 60

@@ -3,9 +3,10 @@
 //! only comments touches only these two types (all a principal with the sync protocol's
 //! `commenter` role may write), and a reply is an object of its own in its thread's list.
 //!
-//! - A thread's `anchor` is KitCommon's anchor (CM-C3) `{ids, page, point}`: `ids` the shape's
-//!   object when the comment is on a shape (else the slide's), `page` the slide's object, and
-//!   `point` `{x, y}` the point on the slide in points. Nothing in a slide points back at its
+//! - A thread's `anchor` is KitCommon's anchor (CM-C3) `{ids, page, point, range?}`: `ids` the
+//!   shape's object when the comment is on a shape (else the slide's), `page` the slide's object,
+//!   `point` `{x, y}` the point on the slide in points, and for a thread on text `range`
+//!   `{start, end}`, the characters of the shape's text. Nothing in a slide points back at its
 //!   threads.
 //! - A `Comment` is `author` (the principal; a file's author name for a comment read from a file),
 //!   `name` (the display name), `body`, `created`, and, as this kit's own optional fields, its
@@ -150,8 +151,22 @@ fn comment_fields(c: &Comment, reply: bool) -> KdmResult<Map<String, Value>> {
 /// A thread's anchor (KitCommon CM-C3): its shape's object (else its slide's) in `ids`, its slide's
 /// object as `page`, and its point.
 fn anchor_of(c: &Comment, slide: &ObjectId, ids: &Ids) -> Value {
-    let object = c.shape.and_then(|shape| ids.shape(slide, shape)).unwrap_or(slide);
-    json!({ "ids": [object.as_str()], "page": slide.as_str(), "point": { "x": c.x, "y": c.y } })
+    let shape = c.shape.and_then(|shape| ids.shape(slide, shape));
+    let object = shape.unwrap_or(slide);
+    let mut anchor = json!({ "ids": [object.as_str()], "page": slide.as_str(), "point": { "x": c.x, "y": c.y } });
+    // A thread on text: the range of its shape's text.
+    if let (Some(range), Some(_)) = (c.range, shape) {
+        anchor["range"] = json!({ "start": range.start, "end": range.end });
+    }
+    anchor
+}
+
+/// The text range an anchor gives (`range: {start, end}`), when it is one.
+fn range_of(anchor: &Value) -> Option<kition_slide_model::CharRange> {
+    let range = anchor.get("range")?;
+    let at = |key: &str| range.get(key).and_then(Value::as_u64).and_then(|v| usize::try_from(v).ok());
+    let (start, end) = (at("start")?, at("end")?);
+    (start < end).then_some(kition_slide_model::CharRange { start, end })
 }
 
 /// The object an anchor is on (the first of its `ids`) and its slide's object (`page`).
@@ -398,6 +413,7 @@ pub(crate) fn read(replica: &Replica, slides: &mut [(ObjectId, &mut Vec<Comment>
         first.id = thread.id.as_str().to_owned();
         first.head = head.as_str().to_owned();
         first.shape = shape;
+        first.range = shape.and_then(|_| range_of(&thread.anchor));
         let point = |key: &str| thread.anchor.get("point").and_then(|point| point.get(key)).and_then(Value::as_f64).unwrap_or(0.0);
         first.x = point("x");
         first.y = point("y");

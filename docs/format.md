@@ -371,14 +371,14 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `kept` | object: `modern`, `guid`, `authorGuid`, `userId`, `providerId`, `status`, `anchorXml`, `bodyXml` and 3 more |  |  | What a .pptx kept of the comment, written back unchanged. |
+| `kept` | object: `modern`, `guid`, `authorGuid`, `userId`, `providerId`, `status`, `anchorXml`, `bodyXml` and 4 more |  |  | What a .pptx kept of the comment, written back unchanged. |
 | `kept.tz` | integer (≥ -2147483648, ≤ 2147483647, multiple of 1) |  |  |  |
 
 `Comment.props.kept` members:
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `modern` | boolean |  | `false` | Read from a threaded comment part. |
+| `modern` | boolean |  | `false` | Written as a modern comment: read from a modern comment part, or made in a deck that held no legacy comment. |
 | `guid` | string |  | `""` |  |
 | `authorGuid` | string |  | `""` |  |
 | `userId` | string |  | `""` |  |
@@ -389,6 +389,7 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `bodyText` | string |  |  | The text `bodyXml` was read with: `bodyXml` is written back while the text is unchanged. |
 | `extXml` | string |  |  |  |
 | `tz` | integer |  |  | A reply's time zone bias. |
+| `anchorDigest` | string |  |  | The digest of the shape's text a text anchor was read on: the anchor is written as read while the text is unchanged. |
 
 ### `CommentThread`
 

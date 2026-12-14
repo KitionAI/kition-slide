@@ -56,7 +56,7 @@ pub fn parse_point(id: &str) -> Option<(f64, f64)> {
 }
 
 /// Characters before `(paragraph, char)` in a body, one between paragraphs.
-fn offset(body: &kition_slide_model::TextBody, (para, ch): (usize, usize)) -> usize {
+pub(crate) fn offset(body: &kition_slide_model::TextBody, (para, ch): (usize, usize)) -> usize {
     let before: usize = body.paragraphs.iter().take(para).map(|p| p.char_len() + 1).sum();
     before + ch
 }

@@ -466,6 +466,7 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
             if comment.shape.is_some_and(|id| !ids.contains(&id)) {
                 comment.shape = None;
             }
+            text_anchor(&slide, comment);
         }
         slide.comments.extend(read);
         file_slide_ids.insert(*file_id, *id);
@@ -1010,6 +1011,20 @@ fn read_notes(imp: &mut Imp, part: &Part, root: &El) -> TextBody {
     TextBody::default()
 }
 
+/// A modern comment on text (`ac:txMkLst`): the characters of its shape's text it names (`cp`
+/// and `len` count UTF-16 units), and the digest of that text, so the anchor is written as read
+/// while the text stays.
+fn text_anchor(slide: &kition_slide_model::Slide, comment: &mut Comment) {
+    let Some(shape) = comment.shape.and_then(|id| kition_slide_model::find_shape(&slide.shapes, id)) else { return };
+    let Some(kept) = comment.kept.as_deref_mut() else { return };
+    let Some((cp, len)) = kept.anchor_xml.as_deref().and_then(crate::comments_ext::text_mark) else { return };
+    let text = shape.text.as_ref().map(kition_slide_model::comment_text).unwrap_or_default();
+    let start = crate::comments_ext::char_at_unit(&text, cp);
+    let end = crate::comments_ext::char_at_unit(&text, cp.saturating_add(len).saturating_sub(1)).saturating_add(1).min(text.chars().count());
+    kept.anchor_digest = Some(crate::comments_ext::text_digest(&text));
+    comment.range = (len > 0 && start < end).then_some(kition_slide_model::CharRange { start, end });
+}
+
 /// The `p:ext` URI of a slide's modern comment part relationship (`p188:commentRel`, [MS-PPTX]).
 pub(crate) const EXT_COMMENT_REL: &str = "{6950BFC3-D8DA-4A85-94F7-54DA5524770B}";
 
@@ -1155,6 +1170,7 @@ fn read_modern_comment(authors: &Authors, e: &El, ns: &[(String, String)]) -> Co
         // them in the extension list of the form it writes.
         ext_xml: e.child("extLst").map(|x| x.elements().map(|ext| crate::read::keep_xml(ext, ns)).collect::<String>()).filter(|x| !x.is_empty()),
         tz: None,
+        anchor_digest: None,
     };
     let pos = e.child("pos");
     Comment {

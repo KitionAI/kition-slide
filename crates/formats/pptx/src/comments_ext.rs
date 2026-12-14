@@ -91,6 +91,41 @@ pub(crate) fn strip(root: &mut El) {
     }
 }
 
+/// The digest of a text a text anchor names (`CommentKept::anchor_digest`).
+pub(crate) fn text_digest(text: &str) -> String {
+    let mut hash = Sha256::new();
+    hash.update(text.as_bytes());
+    format!("{:x}", hash.finalize()).chars().take(32).collect()
+}
+
+/// The UTF-16 code units of `text` before its character `at` (a `ac:txMk` counts its `cp` and
+/// `len` in them).
+pub(crate) fn units_before(text: &str, at: usize) -> usize {
+    text.chars().take(at).map(char::len_utf16).sum()
+}
+
+/// The character of `text` that UTF-16 unit `units` falls in (its count, past the end).
+pub(crate) fn char_at_unit(text: &str, units: usize) -> usize {
+    let mut seen = 0;
+    for (i, c) in text.chars().enumerate() {
+        seen += c.len_utf16();
+        if seen > units {
+            return i;
+        }
+    }
+    text.chars().count()
+}
+
+/// The `cp` and `len` of a text anchor (`ac:txMkLst`'s `ac:txMk`), when `xml` is one.
+pub(crate) fn text_mark(xml: &str) -> Option<(usize, usize)> {
+    let doc = crate::xml::parse(xml.as_bytes()).ok()?;
+    if !doc.root.is("txMkLst") {
+        return None;
+    }
+    let mark = doc.root.find("txMk")?;
+    Some((mark.u32("cp")? as usize, mark.u32("len")? as usize))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

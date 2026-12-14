@@ -311,12 +311,13 @@ function Editor({ slides }: { slides: Slides }) {
           ...(shapes.length ? { ids: shapes.map(String) } : {}),
           page: String(currentSlide),
           ...(point ? { point: { x: Math.round(point.x), y: Math.round(point.y) } } : {}),
-          label: t(shapes.length ? 'comments.onShape' : 'comments.onSlide', { slide: currentSlide + 1 }),
+          // The text selected in the shape: the engine puts the thread on that text.
+          label: t(shapes.length ? (state?.textSelected ? 'comments.onText' : 'comments.onShape') : 'comments.onSlide', { slide: currentSlide + 1 }),
         }
       },
       markerVariant: () => 'pin',
     }),
-    [commentPoint, currentSlide, facts.selection, state?.contentRevision, t],
+    [commentPoint, currentSlide, facts.selection, state?.contentRevision, state?.textSelected, t],
   )
   const tabs: FrameTab[] = [
     // File: Save a Copy…, Export…, Print…, Properties… (the host keeps Save, Open, and Close).
