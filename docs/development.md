@@ -93,6 +93,10 @@ needs no other checkout. To develop against local checkouts instead, clone `kiti
 run `KITION_LINK=1 pnpm install` in `web/`: `web/.pnpmfile.cjs` links them. The linked install
 rewrites `web/pnpm-lock.yaml`; do not commit a lockfile changed that way.
 
+Run `pnpm --dir web test:comments` to exercise file comments with the published SDK.
+Link a build that supports `host-comments` for `pnpm --dir web test:host-comments`.
+That suite requires the negotiated controls and runs on Chromium and WebKit.
+
 ## Take the README pictures
 
 [`web/scripts/readme-shots.mjs`](../web/scripts/readme-shots.mjs) takes the editor pictures in

@@ -2,7 +2,7 @@
 
 Each feature in `features.yaml` records its status against what the feature promises and, where it
 has one, the target it is compared with (PowerPoint; Kit UI protocol sections 7d and 7m (draft/merge, replica/restore); engine contract members mergeChanges, compareChanges, restoreState, modelReply; Kit UI protocol section 7, UI-R1; Kit UI protocol 2.6 section 7k (comment-anchors)).
-62 features: 39 `has`, 23 `partial`, 0 other. The difference column is the feature's recorded gap.
+63 features: 40 `has`, 23 `partial`, 0 other. The difference column is the feature's recorded gap.
 
 | Feature | Priority | Status | Target | Difference |
 | --- | --- | --- | --- | --- |
@@ -58,8 +58,9 @@ has one, the target it is compared with (PowerPoint; Kit UI protocol sections 7d
 | `slide.media.playback` Audio, video and GIF playback, options and poster frames | P1 | partial | PowerPoint | Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen. |
 | `slide.pictures.edit` Crop, correct, reset and change pictures | P1 | partial | PowerPoint | Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen. |
 | `slide.platform.document-identity` A host reads the document id a slide file carries (none: a .kslide or .pptx embeds no replica) and forks it into the same bytes (file.identity, file.fork; Kit Process Protocol 5.6) | P1 | has | — | — |
-| `slide.review.anchored-comments` Comments anchored to shapes, text and points, kept in the slides (written to a .pptx as PowerPoint comments), never as the host's own threads | P1 | has | Kit UI protocol 2.6 section 7k (comment-anchors) | — |
+| `slide.review.anchored-comments` Comments anchored to shapes, text and points, kept in the slides by default (written to a .pptx as PowerPoint comments) | P1 | has | Kit UI protocol 2.6 section 7k (comment-anchors) | — |
 | `slide.review.comments` Comments and threads | P1 | partial | PowerPoint | Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen. |
+| `slide.review.host-comments` Opt-in host review of slides, shapes and points | P1 | has | — | — |
 | `slide.show.slideshow` Slide show from start or current slide, setup and custom shows | P1 | partial | PowerPoint | Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen. |
 | `slide.slides.sections` Sections | P1 | partial | PowerPoint | Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen. |
 | `slide.transitions.set` Slide transitions, options and timing | P1 | has | PowerPoint | Save and reopen as .kslide and .pptx is proven by command for setting a transition with a duration; the feature's other commands are covered by engine tests only. |

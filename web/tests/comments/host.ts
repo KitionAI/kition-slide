@@ -1,7 +1,7 @@
 /**
  * A host that keeps comment threads itself (Kit UI protocol 2.6 section 7k), for
- * tests/comments.mjs, which checks the Slide editor does not use them (it keeps comments in the
- * slides, S5): it serves `comment.create` (a new thread per anchor, shown back to the kit with
+ * tests/comments.mjs (kept in the slides by default) and tests/host-comments.mjs (explicit opt-in).
+ * It serves `comment.create` (a new thread per anchor, shown back to the kit with
  * `comments/show` as a host does once the person posts), hears `comments/activated`, and asks
  * `comments/locate`. It keeps the document's replica next to the file (capability `replica`), as a
  * co-editing host keeps its room, so anchors made in one session are found in the next; `reopen`
@@ -15,10 +15,14 @@ type CommentsHost = {
   connection: KitConnection | null
   created: KitCommentAnchor[]
   activated: string[]
+  positions: ({ x: number; y: number } | undefined)[]
+  picking: boolean[]
   threads: KitShownThread[]
   show: (threads: KitShownThread[]) => void
   locate: (anchors: KitCommentAnchor[]) => Promise<boolean[]>
-  reopen: (role: string | null) => Promise<void>
+  reopen: (role: string | null, hostReview?: boolean, deferView?: boolean) => Promise<void>
+  resumeView?: () => void
+  writtenView?: unknown
 }
 
 declare global {
@@ -33,13 +37,15 @@ const host: CommentsHost = {
   connection: null,
   created: [],
   activated: [],
+  positions: [],
+  picking: [],
   threads: [],
   show: (threads) => {
     host.threads = threads
     host.connection?.showComments(threads)
   },
   locate: (anchors) => host.connection?.locateComments(anchors) ?? Promise.resolve(anchors.map(() => false)),
-  reopen: (role) => open(role),
+  reopen: (role, hostReview, deferView) => open(role, hostReview, deferView),
 }
 window.commentsHost = host
 
@@ -50,7 +56,7 @@ const path = 'Sample.kslide'
 const files = new Map<string, { bytes: ArrayBuffer; version: number }>()
 const replicas = new Map<string, StoredReplica>()
 
-async function open(role: string | null) {
+async function open(role: string | null, hostReview = false, deferView = false) {
   host.connection?.close()
   status.textContent = 'opening…'
   if (!files.has(path)) files.set(path, { bytes: await (await fetch(new URL('../../sample/Sample.kslide', import.meta.url))).arrayBuffer(), version: 1 })
@@ -77,19 +83,30 @@ async function open(role: string | null) {
         return { path: wanted, version: String(version) }
       },
       changed: () => {},
+      viewState: deferView ? {
+        read: async () => {
+          await new Promise<void>((resolve) => { host.resumeView = resolve })
+          return { state: { v: 1, index: 1 } }
+        },
+        write: ({ state }) => { host.writtenView = state },
+      } : undefined,
       replicaRead: ({ path: wanted }) => replicas.get(wanted) ?? null,
       replicaWrite: ({ path: wanted, ...stored }) => {
         replicas.set(wanted, stored)
       },
       services: {
-        'comment.create': ({ anchor }) => {
+        'comment.create': ({ anchor, position }) => {
           host.created.push(anchor)
+          host.positions.push(position)
           const id = `thread-${host.created.length}`
           host.show([...host.threads, { id, anchor, resolved: false, count: 1 }])
           return { thread: id }
         },
       },
-      comments: { activated: (id) => host.activated.push(id) },
+      comments: {
+        activated: (id) => host.activated.push(id),
+        ...(hostReview ? { mode: 'host' as const, canCreate: role !== 'viewer', pickingChanged: (on: boolean) => host.picking.push(on) } : {}),
+      },
     },
   })
   status.textContent = `${path} open in ${host.connection.kit.id}`

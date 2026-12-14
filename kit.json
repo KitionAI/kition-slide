@@ -77,6 +77,10 @@
     "kdm"
   ],
   "extras": {
+    "protectFileComments": {
+      "params": [],
+      "returns": "void"
+    },
     "renderTheme": {
       "params": [
         "name: string",

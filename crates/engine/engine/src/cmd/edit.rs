@@ -171,6 +171,11 @@ fn copy_inner(s: &mut Session, p: &Value) -> Result<String> {
 
 fn copy(s: &mut Session, p: &Value) -> Result<Value> {
     let t = copy_inner(s, p)?;
+    if s.file_comments_read_only {
+        for slide in &mut s.clipboard.slides {
+            slide.comments.clear();
+        }
+    }
     Ok(json!({"text": t}))
 }
 
@@ -204,7 +209,7 @@ fn cut(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// Give pasted shapes fresh ids (groups included) and map connector ends.
-pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]) {
+pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]) -> std::collections::HashMap<ShapeId, ShapeId> {
     let mut map = std::collections::HashMap::new();
     fn rec(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape], map: &mut std::collections::HashMap<ShapeId, ShapeId>, depth: usize) {
         if depth > 64 {
@@ -237,6 +242,7 @@ pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]
         }
     }
     ends(shapes, &map, 0);
+    map
 }
 
 fn bring_media(doc: &mut kition_slide_model::SlideFile, media: &[kition_slide_model::MediaItem]) {
@@ -271,6 +277,7 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
     let clip = s.clipboard.clone();
     if !clip.slides.is_empty() {
         let at = s.doc()?.selection.slide + 1;
+        let protected = s.file_comments_read_only;
         return s.edit(|doc, sel| {
             bring_media(doc, &clip.media);
             let mut new_ids = vec![];
@@ -278,7 +285,15 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
                 let mut sl = sl.clone();
                 sl.id = doc.alloc_slide_id();
                 sl.file_id = None;
-                reid(doc, &mut sl.shapes);
+                let shapes = reid(doc, &mut sl.shapes);
+                if protected {
+                    // A cut transfers its threads once. Repeated pastes, or pasting after
+                    // undoing the cut, must not create a second copy of the discussion.
+                    sl.comments.retain(|c| !doc.slides.iter().any(|slide| slide.comments.iter().any(|existing| existing.id == c.id)));
+                    for comment in &mut sl.comments {
+                        comment.shape = comment.shape.and_then(|id| shapes.get(&id).copied());
+                    }
+                }
                 if doc.layout(sl.layout).is_none() {
                     sl.layout = doc.masters.first().and_then(|m| m.layouts.first()).map(|l| l.id).unwrap_or_default();
                 }

@@ -319,6 +319,7 @@
 }
 
 /* Comment markers (Tessera's CommentMarker pins), the pin's pointed corner at the anchor. */
+.slides-comment-pick { position: absolute; border: 0; padding: 0; background: transparent; cursor: crosshair; }
 .slides-comment-markers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .slides-comment-marker { position: absolute; pointer-events: auto; transform: translateY(-100%); line-height: 0; }
 .slides-comment-marker[data-small='true'] { transform: translate(-50%, -50%); }

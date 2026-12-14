@@ -771,9 +771,12 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("table.options", "headerRow") => r#"{"type":"boolean"}"#,
         ("table.options", "lastColumn") => r#"{"type":"boolean"}"#,
         ("table.options", "totalRow") => r#"{"type":"boolean"}"#,
+        ("comment.anchor" | "comment.place", "space") => {
+            r#"{"type":"string","description":"document for persistent shape ids or normalized slide points independent of a replica"}"#
+        }
         ("comment.anchor", "x") => r#"{"type":"number","description":"a point on the slide, in points from its left"}"#,
         ("comment.anchor", "y") => r#"{"type":"number","description":"a point on the slide, in points from its top"}"#,
-        ("comment.place", "anchors") => r#"{"type":"array","description":"comment anchors: {ids, range?}"}"#,
+        ("comment.place", "anchors") => r#"{"type":"array","description":"comment anchors: {ids?, range?, page?, field?, point?}"}"#,
         ("show.setup", "range") => {
             r#"{"oneOf":[{"type":"object","properties":{"first":{"type":"integer","minimum":1,"required":true},"last":{"type":"integer","minimum":1,"required":true}},"additionalProperties":false},{"type":"null"}],"description":"{first, last}: slide numbers from 1, or null for every slide"}"#
         }

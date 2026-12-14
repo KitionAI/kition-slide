@@ -427,6 +427,8 @@ pub struct Session {
     /// the `comment.*` ones (and undo and redo of their own steps), which write as that person,
     /// and the replica takes only comment changes. Set it with [`Session::set_comment_only`].
     pub(crate) comment_only: Option<String>,
+    /// A separate review keeps new threads outside the file. Content edits remain available.
+    file_comments_read_only: bool,
     /// A host owns every file (Kition's headless kit): no file is read or written by path
     /// ([`Session::set_host_files_only`]).
     host_files_only: bool,
@@ -473,6 +475,7 @@ impl Session {
             gif_paused: Default::default(),
             origin: None,
             comment_only: None,
+            file_comments_read_only: false,
             host_files_only: false,
             host_read: None,
             outputs: Default::default(),
@@ -499,6 +502,7 @@ impl Session {
         copy.gif_paused = self.gif_paused.clone();
         copy.origin = self.origin.clone();
         copy.comment_only = self.comment_only.clone();
+        copy.file_comments_read_only = self.file_comments_read_only;
         copy.host_files_only = true;
         copy.host_read = self.host_read;
         copy.comments_shown = self.comments_shown;
@@ -602,8 +606,16 @@ impl Session {
         r
     }
 
+    /// Keep the presentation's comments readable in a host review, including after a content edit.
+    pub fn protect_file_comments(&mut self) {
+        self.file_comments_read_only = true;
+    }
+
     fn execute_unguarded(&mut self, id: &str, params: &Value) -> Result<Value> {
         let spec = find_command(id).ok_or_else(|| EngineError::UnknownCommand(id.into()))?;
+        if self.file_comments_read_only && id.starts_with("comment.") && spec.undoable {
+            return Err(EngineError::Other(format!("`{id}` is not allowed: file comments are read-only")));
+        }
         if self.comment_only.is_some() && self.depth == 0 && !cmd::review::comment_only_allows(spec, params) {
             return Err(EngineError::Other(format!("`{id}` is not allowed: this person may only comment (read-only)")));
         }

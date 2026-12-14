@@ -1,0 +1,32 @@
+format: 1
+id: slide.review.host-comments/external-review
+feature: slide.review.host-comments
+intent: >-
+  An explicitly enabled host review can mark a slide, a shape or a point in either a viewer
+  or an editor. The host can cancel a pick, locate anchors and reveal a thread. The file's own
+  comments stay readable and unchanged. An unavailable target cannot open an unrelated slide.
+layer: gate
+source:
+  kind: synthetic
+  from: web/tests/host-comments.mjs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: comment_anchors
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/host-comments.mjs, chromium]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/host-comments.mjs, webkit]
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+tags: [browser]
+timeout_s: 60
+since: "2026-12-14"

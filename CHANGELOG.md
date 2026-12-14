@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Hosts can opt into a separate review of slides, shapes and points. Review markers appear
+  on the canvas and thumbnails. The presentation's own comments stay readable and unchanged.
+- `kit.json` adds `extras.protectFileComments` to make file comments read-only for the session.
+
 - Check inherited typography for editor formatting and enforce agent restrictions.
 - The manifest declares KHP 202612. The document format is unchanged.
 

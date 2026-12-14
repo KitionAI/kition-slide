@@ -15,6 +15,8 @@ type Options = {
   /** The slides, from the engine's `file.inspect` (each by its id, `slide:<n>`), and the place of the one shown. */
   slides: readonly { id: string }[]
   current: number
+  /** An explicit jump to a comment takes precedence over a late opening view. */
+  revealed: boolean
   /** The canvas's zoom now. */
   zoom: number
   /** Shows the slide at a place (`slide.go`: view state, no edit). */
@@ -23,11 +25,11 @@ type Options = {
 }
 
 /** Reads the kept view as the slides open and keeps the person's view as it changes. */
-export function useSlideViewState({ host, doc, slides, current, zoom, go, canvas }: Options): { current: () => KitViewState | undefined } {
+export function useSlideViewState({ host, doc, slides, current, revealed, zoom, go, canvas }: Options): { current: () => KitViewState | undefined } {
   const path = host.init.document.path
   const keeps = host.files.viewState !== undefined
-  const latest = useRef({ slides, current, zoom, go })
-  latest.current = { slides, current, zoom, go }
+  const latest = useRef({ slides, current, revealed, zoom, go })
+  latest.current = { slides, current, revealed, zoom, go }
   // Ready once the kept view is read and put back (or could not be), per document.
   const ready = useRef<unknown>(null)
   const reading = useRef<unknown>(null)
@@ -40,11 +42,11 @@ export function useSlideViewState({ host, doc, slides, current, zoom, go, canvas
     void (async () => {
       const kept = parseViewState((await readViewState(host.files, path).catch(() => null))?.state ?? null)
       const index = keptSlide(kept, latest.current.slides)
-      if (live && index !== null && index !== latest.current.current) await latest.current.go(index).catch(() => undefined)
-      if (live && kept?.zoom !== undefined) {
+      if (live && !latest.current.revealed && index !== null && index !== latest.current.current) await latest.current.go(index).catch(() => undefined)
+      if (live && !latest.current.revealed && kept?.zoom !== undefined) {
         // The canvas lays out (and fits the slide) as it opens: the zoom goes on after that.
         for (let frame = 0; frame < 120 && live && !canvas.current?.view(); frame += 1) await new Promise((done) => requestAnimationFrame(() => done(null)))
-        if (live) canvas.current?.zoomTo(kept.zoom)
+        if (live && !latest.current.revealed) canvas.current?.zoomTo(kept.zoom)
       }
       if (live) ready.current = doc
     })()

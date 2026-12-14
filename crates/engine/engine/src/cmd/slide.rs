@@ -214,12 +214,16 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
     let indices = slides_param(s, p, "slide.duplicate")?;
+    let keep_comments = !s.file_comments_read_only;
     s.edit(|doc, sel| {
         let last = *indices.last().unwrap_or(&0);
         let mut new_ids = vec![];
         for (k, i) in indices.iter().enumerate() {
             let Some(src) = doc.slides.get(*i).map(|x| x.as_ref().clone()) else { continue };
             let mut copy = src;
+            if !keep_comments {
+                copy.comments.clear();
+            }
             copy.id = doc.alloc_slide_id();
             copy.file_id = None;
             super::edit::reid(doc, &mut copy.shapes);

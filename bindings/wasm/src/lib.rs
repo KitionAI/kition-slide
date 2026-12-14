@@ -2569,6 +2569,12 @@ pub mod web {
             self.0.set_comment_only(me);
         }
 
+        /// The host supplies its own threads. The presentation's comments stay readable.
+        #[wasm_bindgen(js_name = protectFileComments)]
+        pub fn protect_file_comments(&mut self) {
+            self.0.session.protect_file_comments();
+        }
+
         /// Only the current slide on the canvas (`true`), or all the slides stacked.
         #[wasm_bindgen(js_name = setSingle)]
         pub fn set_single(&mut self, single: bool) {

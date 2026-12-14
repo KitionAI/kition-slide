@@ -30,6 +30,7 @@ import { SlideShowTab as PlainSlideShowTab } from './ribbon/SlideShowTab'
 import { ViewTab as PlainViewTab } from './ribbon/ViewTab'
 import { useSlideWheel } from './useSlideWheel'
 import { SlideCanvas } from './SlideCanvas'
+import { HostCommentPlacement } from './CommentMarkers'
 import { NotesPage } from './NotesPage'
 import { MasterPanel as PlainMasterPanel } from './MasterPanel'
 import { TaskPane as PlainTaskPane } from './TaskPane'
@@ -204,7 +205,7 @@ function Editor({ slides }: { slides: Slides }) {
   const [zoom, setZoom] = useState(1)
   // The person's view (the slide shown and the zoom), kept by the host and put back on open.
   const go = useCallback((index: number) => slides.run('slide.go', { index }), [slides])
-  const keptView = useSlideViewState({ host: slides.host, doc, slides: slides.facts.slides, current: state?.current ?? 0, zoom, go, canvas })
+  const keptView = useSlideViewState({ host: slides.host, doc, slides: slides.facts.slides, current: state?.current ?? 0, revealed: !!slides.hostComments.reveal, zoom, go, canvas })
   slides.keptView.current = keptView.current
   const [tab, setTab] = useState('home')
   /** The last tab the person chose that is not a contextual one: where a contextual tab goes back to. */
@@ -291,18 +292,17 @@ function Editor({ slides }: { slides: Slides }) {
           .map((field) => (field.name === 'layout' && field.kind === 'choice' ? { ...field, options: field.options?.map((option) => ({ ...option, label: t(`exportLayout.${option.value}`) })) } : field)),
     }
   }, [t, documentName, slideCount, currentSlide])
-  // Comments (CM-C; S5, owner 2026-12-03): threads in the slides (the shared CommentThread and
-  // Comment of the replica, written to a .pptx as PowerPoint comments); a new thread goes on the
-  // selected shapes, else the point last pressed on the slide, else the slide.
-  const { facts, commentPoint } = slides
+  // Both capture and New Comment use this selection. The frame routes creation to its owner.
+  const { facts, commentPoint, hostComments } = slides
   const commentOptions = useMemo<CommentsOptions>(
     () => ({
       markers: 'kit',
       revisionKey: state?.contentRevision,
       panel: true,
-      selectionAnchor: (): CommentAnchor | null => {
+      selectionAnchor: (): CommentAnchor | Promise<CommentAnchor | null> => {
         const shapes = facts.selection?.shapes ?? []
         const point = !shapes.length && commentPoint.current?.slide === currentSlide ? commentPoint.current : null
+        if (hostComments.active) return hostComments.anchorAt(point ? { x: point.x, y: point.y } : undefined)
         return {
           ...(shapes.length ? { ids: shapes.map(String) } : {}),
           page: String(currentSlide),
@@ -312,7 +312,7 @@ function Editor({ slides }: { slides: Slides }) {
       },
       markerVariant: () => 'pin',
     }),
-    [commentPoint, currentSlide, facts.selection, state?.contentRevision, t],
+    [commentPoint, currentSlide, facts.selection, state?.contentRevision, t, hostComments.active, hostComments.anchorAt],
   )
   const tabs: FrameTab[] = [
     // File: Save a Copy…, Export…, Print…, Properties… (the host keeps Save, Open, and Close).
@@ -387,6 +387,7 @@ function Editor({ slides }: { slides: Slides }) {
         sidebar={view.mode !== 'sorter' ? ((state?.target.kind ?? 'slides') !== 'slides' ? <MasterPanel /> : <SlidesPanel />) : null}
         panels={<TaskPane />}
       >
+        {hostComments.active ? <HostCommentPlacement /> : null}
         <div className="kui-row">
           <div className="slides-main" ref={canvasRegion}>
             {view.mode === 'sorter' ? <SlidesPanel /> : view.mode === 'notesPage' ? <NotesPage /> : <>

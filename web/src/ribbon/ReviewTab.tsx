@@ -4,7 +4,7 @@ import { useSlides } from '../slides'
 import { CommandButton } from './common'
 
 export function ReviewTab() {
-  const { view, t, run, newComment, canNewComment, commenter, enabled } = useSlides()
+  const { view, t, run, newComment, canNewComment, commenter, enabled, hostComments } = useSlides()
   const comments = useFrameComments()
   // Previous and Next go from the selected thread (else from the current slide) and select the one they reach.
   const step = async (command: 'comment.previous' | 'comment.next') => {
@@ -18,7 +18,7 @@ export function ReviewTab() {
     <RibbonGroup label={t('group.accessibility')} icon={Accessibility}><RibbonButton icon={Accessibility} label={t('accessibility')} size="large" onClick={() => view.setPane('accessibility')} /></RibbonGroup>
     <RibbonGroup label={t('group.comments')} icon={MessageSquare}>
       <RibbonButton icon={MessageSquarePlus} label={t('comment')} size="large" disabled={!canNewComment} onClick={() => void newComment()} data-testid="slides-new-comment" />
-      {commenter ? null : <CommandButton command="comment.delete" icon={Trash2} label={t('deleteAllComments')} size="large" params={{ all: true }} />}
+      {commenter || hostComments.active ? null : <CommandButton command="comment.delete" icon={Trash2} label={t('deleteAllComments')} size="large" params={{ all: true }} />}
       <RibbonStack>
         <RibbonButton icon={ArrowLeft} label={t('previousComment')} disabled={!enabled('comment.previous') || !comments?.threads.length} onClick={() => void step('comment.previous')} data-testid="slides-comment-previous" />
         <RibbonButton icon={ArrowRight} label={t('nextComment')} disabled={!enabled('comment.next') || !comments?.threads.length} onClick={() => void step('comment.next')} data-testid="slides-comment-next" />
