@@ -59,17 +59,32 @@ fn content_key(c: &Comment) -> u64 {
     fnv(&[&c.author, &c.author_id, &c.date, &c.text, &c.x.to_bits().to_string(), &c.y.to_bits().to_string()])
 }
 
-fn unique(key: String, seen: &mut HashSet<String>) -> String {
+/// The keys a view's comments took, and for each derived key the next number to try after it, so
+/// that many comments with the same content take their keys in time linear in their number.
+#[derive(Default)]
+struct Seen {
+    taken: HashSet<String>,
+    next: HashMap<String, u32>,
+}
+
+impl Seen {
+    fn insert(&mut self, key: String) -> bool {
+        self.taken.insert(key)
+    }
+}
+
+fn unique(key: String, seen: &mut Seen) -> String {
     if seen.insert(key.clone()) {
         return key;
     }
-    let mut n = 1u32;
+    let mut n = seen.next.get(&key).copied().unwrap_or(1);
     loop {
         let next = format!("{key}-{n}");
+        n += 1;
         if seen.insert(next.clone()) {
+            seen.next.insert(key, n);
             return next;
         }
-        n += 1;
     }
 }
 
@@ -81,8 +96,8 @@ struct Keys {
     comments: Vec<String>,
 }
 
-fn keys_of(c: &Comment, slide: &ObjectId, seen: &mut HashSet<String>) -> Keys {
-    let own = |id: &str, seen: &mut HashSet<String>| (valid_id(id) && seen.insert(id.to_owned())).then(|| id.to_owned());
+fn keys_of(c: &Comment, slide: &ObjectId, seen: &mut Seen) -> Keys {
+    let own = |id: &str, seen: &mut Seen| (valid_id(id) && seen.insert(id.to_owned())).then(|| id.to_owned());
     let thread = own(&c.id, seen).unwrap_or_else(|| unique(format!("c{:016x}{:016x}", fnv(&[slide.as_str()]), content_key(c)), seen));
     let head = own(&c.head, seen).unwrap_or_else(|| unique(format!("{thread}:h"), seen));
     let mut comments = vec![head];
@@ -94,7 +109,7 @@ fn keys_of(c: &Comment, slide: &ObjectId, seen: &mut HashSet<String>) -> Keys {
 
 /// Every thread of `p` with its slide's object and keys, in slide order.
 fn view_threads<'p>(p: &'p SlideFile, ids: &Ids) -> Vec<(ObjectId, &'p Comment, Keys)> {
-    let mut seen = HashSet::new();
+    let mut seen = Seen::default();
     let mut out = Vec::new();
     for slide in &p.slides {
         let Some(object) = ids.slides.object(slide.id).cloned() else { continue };

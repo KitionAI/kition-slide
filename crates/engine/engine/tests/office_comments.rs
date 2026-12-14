@@ -190,3 +190,56 @@ fn comments_are_written_as_the_session_person_and_changed_by_role() {
     s.execute("comment.edit", &json!({"id": carols, "comment": carol_head, "body": "Edited by an editor"})).unwrap();
     s.execute("comment.delete", &json!({"id": carols})).unwrap();
 }
+
+// slide.review.comments/two-thousand-threads: a deck with 2,000 comment threads (a third with
+// replies, a quarter resolved, many alike) opens into a replica, lists, takes an edit and lists
+// again, and saves, each within a generous budget (the real numbers are the weekly report's).
+#[test]
+fn two_thousand_threads_open_list_edit_and_save_in_time() {
+    use std::time::{Duration, Instant};
+    const BUDGET: Duration = Duration::from_secs(30);
+    let mut p = kition_slide_model::defaults::new_slide_file(None);
+    let template = p.slides[0].clone();
+    for _ in 1..20 {
+        let mut slide = (*template).clone();
+        slide.id = kition_slide_model::SlideId(p.alloc_id());
+        p.slides.push(Arc::new(slide));
+    }
+    for i in 0..2000usize {
+        let mut c = Comment {
+            author: format!("Reviewer {}", i % 7),
+            // Every fifth thread says what another does: their keys are derived from the same content.
+            text: if i % 5 == 0 { "Same".into() } else { format!("Thread {i}") },
+            date: "2026-12-01T10:00:00Z".into(),
+            x: 10.0,
+            y: 10.0,
+            resolved: i % 4 == 0,
+            ..Default::default()
+        };
+        if i % 3 == 0 {
+            c.replies = vec![Comment { author: "Ann".into(), text: format!("Reply {i}"), date: "2026-12-01T11:00:00Z".into(), ..Default::default() }];
+        }
+        let slide = i % 20;
+        Arc::make_mut(&mut p.slides[slide]).comments.push(c);
+    }
+    let mut s = opened(p);
+    let time = |what: &str, s: &mut Session, f: &dyn Fn(&mut Session)| {
+        let at = Instant::now();
+        f(s);
+        let took = at.elapsed();
+        assert!(took < BUDGET, "{what} took {took:?}");
+    };
+    time("making the replica", &mut s, &|s| {
+        s.version().unwrap();
+    });
+    time("comment.list", &mut s, &|s| assert_eq!(threads(s).len(), 2000));
+    time("an edit and comment.list", &mut s, &|s| {
+        s.execute("slide.go", &json!({"index": 3})).unwrap();
+        s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 50, "height": 50}})).unwrap();
+        assert_eq!(threads(s).len(), 2000);
+    });
+    time("saving", &mut s, &|s| {
+        let bytes = saved(s);
+        assert!(has_part(&bytes, "ppt/comments/"));
+    });
+}
