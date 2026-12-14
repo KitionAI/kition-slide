@@ -7,6 +7,8 @@
   the host and do not travel with a saved or exported file. The presentation's own comments
   stay readable and unchanged. Slides with protected comments can be moved but cannot be
   cut or deleted.
+- Restoring the editor state after an agent or host reorders slides keeps the person on the
+  same slide. The engine can still read snapshots saved without `slideId`.
 - `kit.json` adds `extras.protectFileComments` to make file comments read-only for the session.
 
 - Check inherited typography for editor formatting and enforce agent restrictions.

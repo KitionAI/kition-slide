@@ -162,8 +162,23 @@ try {
     return pin && pin.getBoundingClientRect().x > x + 20
   }, initialX)
 
-  // Reorder between the engine's placement reply and navigation for each anchor type.
+  const expectRevealedSlide = async (to) => {
+    const inspected = await command('file.inspect')
+    assert.equal(inspected.slides[to - 1].id, slideId)
+    assert.equal(inspected.selection.slide, to - 1)
+    await marker.waitFor()
+  }
+  // Exercise the order in which the host moves the slide after navigation has finished.
+  // Restoring the person's editor state after that command must follow the slide's id.
+  assert.equal(await reveal(shape, 'thread-2'), true)
+  for (const to of [1, 2]) {
+    await command('slide.move', { ids: [slideId], to })
+    await expectRevealedSlide(to)
+  }
+
+  // Also race a reorder with navigation from a different slide for each anchor type.
   for (const [anchor, to] of [[shape, 1], [slide, 2], [point, 1], [shape, 2]]) {
+    assert.equal(await reveal(firstSlide), true)
     const found = await page.evaluate(async ([anchor, id, to]) => {
       const host = window.commentsHost.connection
       const [found] = await Promise.all([
@@ -173,10 +188,7 @@ try {
       return found
     }, [anchor, slideId, to])
     assert.equal(found, true)
-    const inspected = await command('file.inspect')
-    assert.equal(inspected.slides[to - 1].id, slideId)
-    assert.equal(inspected.selection.slide, to - 1)
-    await marker.waitFor()
+    await expectRevealedSlide(to)
   }
   console.log('PASS a concurrent reorder preserves the revealed slide, shape or point')
 

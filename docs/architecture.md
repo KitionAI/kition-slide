@@ -221,7 +221,10 @@ back: the slide by its id (by its place when the state names no id), the zoom wi
 limits. A remembered slide that is gone leaves the slide the file opens on. The view is written
 when the slide changes, a second after the zoom rests, when the page goes away and after each save
 (`web/src/viewState.ts`); never into the file, and for a read-only person too. The engine's own
-`editorState` (selection, text being edited) is not a view state.
+`editorState` keeps the selection and text being edited during an agent call. It records the
+current slide's id separately from the selected thumbnails so restoring after a reorder follows
+the same slide. If the slide was removed or the snapshot lacks the id, restoration keeps the
+saved position within the remaining slides.
 
 ## Rendering and the show
 
