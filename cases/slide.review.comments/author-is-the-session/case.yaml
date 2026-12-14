@@ -5,7 +5,8 @@ intent: >-
   A person writes comments as themselves, the session's identity, whatever `author` and `name` a
   command gives, while an agent names its own (decision D5); a person who may only comment edits
   and moves only their own comments (a comment read from a file is theirs by their display name)
-  and never deletes every thread, and an editor edits and deletes anyone's (decision D4).
+  and never deletes every thread, and an editor deletes anyone's but edits only their own (decision
+  D4 as revised on 2026-12-14).
 layer: gate
 source:
   kind: synthetic

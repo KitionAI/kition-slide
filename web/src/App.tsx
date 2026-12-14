@@ -298,6 +298,12 @@ function Editor({ slides }: { slides: Slides }) {
   // Comment of the replica, written to a .pptx as PowerPoint comments); a new thread goes on the
   // selected shapes, else the point last pressed on the slide, else the slide.
   const { facts, commentPoint } = slides
+  const { me: myId, name: myName } = slides.access
+  const own = useCallback(
+    (comment: { author: string; name?: string }) =>
+      myId != null && (comment.author === myId || (!!myName && comment.author === myName && (comment.name ?? comment.author) === myName)),
+    [myId, myName],
+  )
   const commentOptions = useMemo<CommentsOptions>(
     () => ({
       markers: 'kit',
@@ -315,8 +321,13 @@ function Editor({ slides }: { slides: Slides }) {
         }
       },
       markerVariant: () => 'pin',
+      // A comment's text is changed only by its author, whatever the role (D4, 2026-12-14): by
+      // principal id, or by display name for a comment read from a file. An editor deletes any;
+      // a commenter only their own.
+      canEdit: (comment) => own(comment),
+      canDelete: (comment) => !slides.commenter || own(comment),
     }),
-    [commentPoint, currentSlide, facts.selection, state?.contentRevision, state?.textSelected, t],
+    [commentPoint, currentSlide, facts.selection, state?.contentRevision, state?.textSelected, t, own, slides.commenter],
   )
   const tabs: FrameTab[] = [
     // File: Save a Copy…, Export…, Print…, Properties… (the host keeps Save, Open, and Close).

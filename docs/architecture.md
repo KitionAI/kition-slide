@@ -188,9 +188,11 @@ status, an anchor on a shape or on text); legacy ones (ISO/IEC 29500 §19.4 `com
 `commentAuthors.xml`, replies through `p15:threadingInfo`) otherwise, so a deck read with legacy
 comments is written back with them. A person writes comments as themselves, the session's
 identity (`Session::set_identity`, from the host's `document.comments`), whatever a command
-names; agents and the host name the author (decision D5). A person who may only comment changes
-and moves only their own comments (by principal id, or by display name for a comment read from a
-file); an editor changes any, and only an editor deletes every thread (decision D4). The editor
+names; agents and the host name the author (decision D5). A comment's text is edited only by its
+author, whatever the person's role (decision D4, revised 2026-12-14): their own by principal id,
+or by display name for a comment read from a file. An editor resolves, moves and deletes any
+thread; a person who may only comment deletes and moves only their own; only an editor deletes
+every thread. Agents and the host keep their rights. The editor
 shows them in the frame's comments panel and marks them on the
 canvas and the thumbnails (`web/src/CommentMarkers.tsx`). It does not declare `comment-anchors`
 (`web/src/main.tsx`), so a host that keeps comment threads of its own is never sent an anchor and

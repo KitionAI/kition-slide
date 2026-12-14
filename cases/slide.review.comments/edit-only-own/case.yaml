@@ -1,0 +1,25 @@
+format: 1
+id: slide.review.comments/edit-only-own
+feature: slide.review.comments
+intent: >-
+  A comment's text is edited only by its author, whatever the person's role (decision D4 as revised
+  on 2026-12-14): an editor edits their own comments (a comment read from a file is theirs by their
+  display name) and their own replies, but not another's comment, while still resolving and deleting
+  anyone's thread; an agent keeps its rights.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/office_comments.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: office_comments
+      filter: only_its_author_edits_a_comment_whatever_the_role
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-14"
+timeout_s: 60

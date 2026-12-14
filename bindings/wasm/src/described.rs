@@ -397,7 +397,7 @@ pub fn describe(id: &str) -> &'static str {
         }
         "comment.reply" => "Adds a reply with `body` to comment thread `id` and answers the new comment's id.",
         "comment.edit" => {
-            "Changes the text of comment `comment` (the thread's first comment or a reply) of thread `id` to `body`; a person who may only comment edits only their own."
+            "Changes the text of comment `comment` (the thread's first comment or a reply) of thread `id` to `body`; a person edits only their own comments, whatever their role (an agent or the host keeps its rights)."
         }
         "comment.delete" => "Deletes comment `comment` of thread `id`, the whole thread without `comment`, or every thread with `all: true`.",
         "comment.resolve" => "Marks comment thread `id` resolved, or open again with `resolved: false`.",

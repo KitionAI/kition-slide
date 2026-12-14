@@ -146,7 +146,7 @@ fn a_deck_is_saved_with_one_form_of_comments_as_decision_d1_says() {
 // slide.review.comments/author-is-the-session: the person writes comments as themselves (D5): the
 // session's identity, whatever `author` and `name` a command gives; an agent or the host names the
 // author. A commenter changes and moves only their own comments (a comment read from a file is
-// theirs by their display name), never deletes every thread; an editor changes any (D4).
+// theirs by their display name), never deletes every thread; an editor deletes any (D4).
 #[test]
 fn comments_are_written_as_the_session_person_and_changed_by_role() {
     let (mut s, _) = deck_with_box("Box");
@@ -185,9 +185,9 @@ fn comments_are_written_as_the_session_person_and_changed_by_role() {
     let mine = threads(&mut s).into_iter().find(|t| t["comments"][0]["body"] == "As Bob").unwrap();
     assert_eq!((mine["comments"][0]["author"].as_str(), mine["comments"][0]["name"].as_str()), (Some("user:bob"), Some("Bob")), "{mine}");
 
-    // An editor changes and deletes anyone's.
+    // An editor edits only their own comments (D4 as revised on 2026-12-14) and deletes anyone's.
     s.set_comment_only(None);
-    s.execute("comment.edit", &json!({"id": carols, "comment": carol_head, "body": "Edited by an editor"})).unwrap();
+    assert!(s.execute("comment.edit", &json!({"id": carols, "comment": carol_head, "body": "Edited by an editor"})).is_err());
     s.execute("comment.delete", &json!({"id": carols})).unwrap();
 }
 
@@ -307,4 +307,35 @@ fn a_thread_on_text_follows_the_text_as_it_is_edited() {
     let added = s.execute("comment.add", &json!({"body": "On the selection", "anchor": {"ids": [id], "page": "0"}})).unwrap();
     let a = anchor_of(&mut s, added["id"].as_str().unwrap());
     assert_eq!((&a["range"], &a["quote"]), (&json!({"start": 7, "end": 15}), &json!("borealis")), "{a}");
+}
+
+// slide.review.comments/edit-only-own: a comment's text is changed only by its author, whatever the
+// person's role (decision D4 as revised on 2026-12-14): an editor edits their own comments (a
+// comment read from a file is theirs by their display name) and not another's, yet still resolves
+// and deletes anyone's threads; an agent or the host keeps its rights.
+#[test]
+fn only_its_author_edits_a_comment_whatever_the_role() {
+    let read = Comment { author: "Bob".into(), text: "Bob's, from the file".into(), date: "2026-09-09T14:21:45.983".into(), ..Default::default() };
+    let other = Comment { author: "Carol".into(), text: "Carol's".into(), date: "2026-09-09T14:22:45.983".into(), ..Default::default() };
+    let mut s = opened(deck_with(vec![read, other]));
+    s.set_identity(Some(("user:bob".into(), "Bob".into())));
+    let listed = threads(&mut s);
+    let find = |body: &str| {
+        let t = listed.iter().find(|t| t["comments"][0]["body"] == body).unwrap();
+        (t["id"].as_str().unwrap().to_owned(), t["comments"][0]["id"].as_str().unwrap().to_owned())
+    };
+    let ((bobs, bob_head), (carols, carol_head)) = (find("Bob's, from the file"), find("Carol's"));
+    s.execute("comment.edit", &json!({"id": bobs, "comment": bob_head, "body": "Bob's, edited"})).unwrap();
+    assert!(s.execute("comment.edit", &json!({"id": carols, "comment": carol_head, "body": "Not Bob's"})).is_err(), "an editor edits only their own");
+    let mine = s.execute("comment.reply", &json!({"id": carols, "body": "Bob's reply"})).unwrap()["comment"].as_str().unwrap().to_owned();
+    s.execute("comment.edit", &json!({"id": carols, "comment": mine, "body": "Bob's reply, edited"})).unwrap();
+    // An agent keeps its rights.
+    let previous = s.set_origin(Some(kition_slide_engine::Origin::agent("agent:reviewer")));
+    s.execute("comment.edit", &json!({"id": carols, "comment": carol_head, "body": "Carol's, fixed by the agent"})).unwrap();
+    s.set_origin(previous);
+    // An editor resolves and deletes anyone's thread.
+    s.execute("comment.resolve", &json!({"id": carols})).unwrap();
+    s.execute("comment.delete", &json!({"id": carols})).unwrap();
+    let bodies: Vec<String> = threads(&mut s).iter().map(|t| t["comments"][0]["body"].as_str().unwrap().to_owned()).collect();
+    assert_eq!(bodies, ["Bob's, edited"]);
 }

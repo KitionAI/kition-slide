@@ -127,8 +127,20 @@ fn writer(s: &Session, p: &Value) -> (String, String) {
     (name, principal)
 }
 
-/// The person who may only comment, as `(principal, display name)`: they change only their own
-/// comments (decision D4). `None` for an editor, who changes any.
+/// The person whose own comments alone they may edit, as `(principal, display name)` (decision
+/// D4, revised 2026-12-14: a comment's text is edited only by its author, whatever the role). An
+/// agent or the host keeps its rights (a commenter's agent still only their own); `None` when the
+/// session knows no one.
+fn editor_of_own(s: &Session) -> Option<(String, String)> {
+    let on_behalf = s.origin.as_ref().is_some_and(|o| matches!(o.kind, OriginKind::Agent | OriginKind::System));
+    if on_behalf {
+        return commenter(s);
+    }
+    commenter(s).or_else(|| s.identity.clone().filter(|(me, _)| !me.is_empty()))
+}
+
+/// The person who may only comment, as `(principal, display name)`: they delete and move only
+/// their own comments (decision D4). `None` for an editor, who deletes and moves any.
 fn commenter(s: &Session) -> Option<(String, String)> {
     let me = s.comment_only.clone()?;
     let name = s.identity.as_ref().filter(|(id, _)| *id == me).map(|(_, name)| name.clone()).unwrap_or_default();
@@ -495,14 +507,14 @@ fn new_kept(modern: bool) -> Option<Box<CommentKept>> {
 }
 
 /// `comment.edit`: comment `comment` of thread `id` (its first comment or a reply) gets the text
-/// `body`. A person who may only comment edits only their own comments.
+/// `body`. A person edits only their own comments, whatever their role.
 fn edit_comment(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "comment.edit";
     let (si, ti) = find_thread(s, p, C)?;
     check_shared(s, si, ti, C)?;
     let comment = text_param(p, "comment", C)?.to_string();
     let body = text_param(p, "body", C)?.to_string();
-    let me = commenter(s);
+    let me = editor_of_own(s);
     s.edit(|doc, _| {
         let sl = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
         let thread = sl.comments.get_mut(ti).ok_or_else(|| bad(C, "no such comment"))?;
