@@ -20,7 +20,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Export…",
             ["File"],
             None,
-            "{format: pdf|png|jpg|txt, path?, pages?: \"1-3,5\", scale?, quality?, dpi?, layout?: slides|notes|handouts, perPage?: 1|2|3|4|6|9, includeHidden?, textLayer?, frame?} → {data, extension, bytes} | {outputs} | {path, bytes} | {files}",
+            "{format: pdf|png|jpg|txt|mp4, path?, pages?: \"1-3,5\", scale?, fps?, secondsPerSlide?, audio?, quality?, dpi?, layout?: slides|notes|handouts, perPage?: 1|2|3|4|6|9, includeHidden?, textLayer?, frame?} → {data, extension, bytes} | {outputs} | {path, bytes} | {files}",
             has_doc,
             export
         ),
@@ -206,18 +206,21 @@ pub fn pdf_bytes(doc: &SlideFile, p: &Value, slides: Option<Vec<usize>>) -> Resu
 
 /// The formats `file.export` writes, as `kit.json`'s `exports` lists them. A `.pptx` (or `.kslide`)
 /// copy is not an export: the kit edits those files in place, and the host's Save As writes them.
-pub const EXPORT_FORMATS: &[&str] = &["pdf", "png", "jpg", "txt"];
+pub const EXPORT_FORMATS: &[&str] = &["pdf", "png", "jpg", "txt", "mp4"];
 
 /// `file.export`'s parameters that apply to some formats only, with those formats (KitCommon
 /// CM-F3): given with another format, the call is refused.
 pub const EXPORT_FORMAT_PARAMS: &[(&str, &[&str])] = &[
-    ("pages", &["pdf", "png", "jpg"]),
-    ("scale", &["png", "jpg"]),
+    ("pages", &["pdf", "png", "jpg", "mp4"]),
+    ("scale", &["png", "jpg", "mp4"]),
+    ("fps", &["mp4"]),
+    ("secondsPerSlide", &["mp4"]),
+    ("audio", &["mp4"]),
     ("quality", &["jpg"]),
     ("dpi", &["pdf"]),
     ("layout", &["pdf"]),
     ("perPage", &["pdf"]),
-    ("includeHidden", &["pdf"]),
+    ("includeHidden", &["pdf", "mp4"]),
     ("textLayer", &["pdf"]),
     ("frame", &["pdf"]),
 ];
@@ -535,6 +538,7 @@ fn mime_of(format: &str) -> &'static str {
         "pdf" => "application/pdf",
         "png" => "image/png",
         "jpg" => "image/jpeg",
+        "mp4" => "video/mp4",
         _ => "text/plain",
     }
 }
@@ -544,7 +548,7 @@ fn file_answer(bytes: &[u8], extension: &str) -> Value {
     json!({"data": base64_encode(bytes), "extension": extension, "bytes": bytes.len()})
 }
 
-/// `file.export`: the slides in `format` (pdf, png, jpg, or txt, the slides' text as an outline), never changing the presentation. With `path` the file is written (several pictures as
+/// `file.export`: the slides in `format` (pdf, mp4, png, jpg, or txt, the slides' text as an outline), never changing the presentation. With `path` the file is written (several pictures as
 /// `<stem>1.png`, `<stem>2.png`, …); without it one file is answered as base64 `data`, and several
 /// pictures as outputs the host takes (`take_output`), named `<title> <slide>.<ext>`. A parameter
 /// that does not apply to the format is refused ([`EXPORT_FORMAT_PARAMS`]).
@@ -562,6 +566,13 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
         if given(p, key).is_some() && !formats.contains(&format.as_str()) {
             return Err(bad(C, format!("`{key}` does not apply to {format}: it is for {}", formats.join(", "))));
         }
+    }
+    check_number(C, p, "secondsPerSlide", 0.05, 3600.0, "seconds on an untimed slide")?;
+    check_bool(C, p, "audio")?;
+    if let Some(v) = given(p, "fps")
+        && !v.as_u64().is_some_and(|fps| (1..=60).contains(&fps))
+    {
+        return Err(bad(C, "fps must be a whole number from 1 to 60"));
     }
     check_number(C, p, "scale", 0.01, 16.0, "pixels per point")?;
     check_number(C, p, "dpi", 36.0, 600.0, "the resolution of the PDF's pictures in dots per inch")?;
@@ -599,6 +610,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
             slides.into_iter().map(Some).zip(pictures).collect()
         }
         "pdf" => vec![(None, pdf_bytes(&st.doc, p, pages)?)],
+        "mp4" => vec![(None, movie::encode(&st.doc, p, pages)?)],
         _ => vec![(None, save_bytes(&st.doc, "outline")?)],
     };
     let title = st.title();

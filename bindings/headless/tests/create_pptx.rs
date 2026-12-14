@@ -110,3 +110,21 @@ async fn kit_export_writes_the_deck() {
     assert_eq!(std::fs::read(workspace.path().join("Copy.pptx")).unwrap(), std::fs::read(workspace.path().join("Deck.pptx")).unwrap());
     kits.shutdown().await;
 }
+
+#[tokio::test]
+async fn kit_export_writes_one_movie_and_preserves_the_source() {
+    let workspace = tempfile::tempdir().unwrap();
+    let kits = kits(workspace.path());
+    for path in ["Show.pptx", "Show.kslide"] {
+        call(&kits, "kit_create", json!({"path":path})).await;
+        let source = std::fs::read(workspace.path().join(path)).unwrap();
+        let to = format!("{path}.mp4");
+        let result = call(&kits, "kit_export", json!({"path":path,"to":to,"options":{"fps":5,"secondsPerSlide":0.4,"scale":0.1}})).await;
+        assert_eq!(result["files"][0]["path"], to);
+        let movie = std::fs::read(workspace.path().join(to)).unwrap();
+        assert_eq!(&movie[4..8], b"ftyp");
+        assert!(movie.windows(4).any(|w| w == b"avc1"));
+        assert_eq!(std::fs::read(workspace.path().join(path)).unwrap(), source);
+    }
+    kits.shutdown().await;
+}

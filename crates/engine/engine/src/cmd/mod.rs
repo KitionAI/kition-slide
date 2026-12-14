@@ -16,6 +16,7 @@ pub mod insert;
 pub mod inspect;
 pub mod media;
 pub mod merge;
+mod movie;
 pub mod presence;
 pub mod review;
 pub mod shape;

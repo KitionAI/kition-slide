@@ -167,6 +167,8 @@ pub struct RenderOpts<'a> {
     pub editing: Option<ShapeId>,
     /// Animated GIF pictures and how far into their play they are (seconds); others show frame 1.
     pub gif_times: &'a [(ShapeId, f64)],
+    /// Decoded pictures at the current presentation time, in their original shape's stacking order.
+    pub video_frames: &'a [(ShapeId, &'a image::RgbaImage)],
     /// Worker threads (0 = this thread; required when effects use filters).
     pub threads: u16,
     /// Translate the slide within the output (pixels) and output size override.
@@ -191,6 +193,7 @@ impl Default for RenderOpts<'_> {
             skip_text: None,
             editing: None,
             gif_times: &[],
+            video_frames: &[],
             threads: 0,
             offset: (0.0, 0.0),
             size: None,
@@ -869,14 +872,19 @@ impl Renderer {
             ShapeKind::Media(mc) => {
                 ctx.set_transform(m);
                 let bounds = Rect::new(0.0, 0.0, w, h);
-                if let Some(p) = mc.poster {
+                let frame = f.opts.video_frames.iter().find(|(id, _)| *id == s.id);
+                if let Some((_, picture)) = frame {
+                    ctx.push_clip_layer(&outline);
+                    paint::video(ctx, picture, bounds, m);
+                    ctx.pop_layer();
+                } else if let Some(p) = mc.poster {
                     let pf = kition_slide_model::style::picture_fill(p);
                     paint::picture(ctx, rctx, &pf, None, bounds, m, None);
                 } else if mc.video {
                     ctx.set_paint(peniko::Color::from_rgba8(20, 20, 24, 255));
                     ctx.fill_rect(&bounds);
                 }
-                if mc.poster.is_none() {
+                if frame.is_none() && mc.poster.is_none() {
                     paint::media_glyph(ctx, mc.video, bounds);
                 }
             }

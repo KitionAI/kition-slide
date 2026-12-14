@@ -204,6 +204,16 @@ show plays no transitions or animations yet (`pnpm --dir web test:flow` covers s
 it). The engine holds no runtime show or transition-playback state. PDF export renders each slide at print
 resolution and overlays an invisible real-text layer with embedded font subsets.
 
+MP4 export builds a temporary timeline from slide timings, main animation steps and embedded
+clips. The renderer places each video frame at its shape in the stack. The playback mixer
+renders stereo audio at 48 kHz against the same frame boundaries. The SDK's
+`kition-media-assembly` encodes H.264 and optional AAC into one MP4 as frames arrive.
+The editor and the export tool call `file.export` with the same options.
+
+The movie draws fades, pushes, wipes, covers, reveals, splits, blinds, checkerboards,
+clock and shape masks, flashes, random bars and dissolves. Other effects use a cross-fade.
+Object-click triggers require input and do not run in the movie.
+
 ## File I/O
 
 - **PPTX** (`crates/formats/pptx`): lenient reader (malformed parts logged and ignored, sizes and

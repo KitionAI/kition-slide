@@ -32,7 +32,7 @@ pub fn describe(id: &str) -> &'static str {
         "file.saveTemplate" => "Saves the presentation's theme, masters and layouts as a template file at `path`.",
         "file.saveBytes" => "Answers the presentation encoded as kslide or pptx (base64) without writing a file.",
         "file.export" => {
-            "Exports the slides in `format` (pdf, png, jpg, or txt: the slides' text as an outline) without changing the presentation: to `path`, or without it answers the file as base64 `data` (several pictures as outputs). `pages` (\"1-3,5\", from 1) picks slides; a picture without it is the current slide. A parameter that does not apply to the format is refused."
+            "Exports the slides in `format` (pdf, mp4, png, jpg, or txt: the slides' text as an outline) without changing the presentation: to `path`, or without it answers the file as base64 `data` (several pictures as outputs). `pages` (\"1-3,5\", from 1) picks slides; a picture without it is the current slide. A parameter that does not apply to the format is refused."
         }
         "file.saveCopy" => {
             "Writes a copy of the presentation in the kit's own format (.kslide) to `path`, or answers it as base64 `data`; the open presentation keeps its file and its unsaved state."
@@ -914,7 +914,7 @@ pub fn schema(id: &str) -> Option<Value> {
             let mut properties = serde_json::Map::new();
             properties.insert(
                 "format".into(),
-                json!({ "type": "string", "required": true, "enum": kition_slide_engine::cmd::file::EXPORT_FORMATS, "description": "The file's format: pdf (the slides, notes pages or handouts), png or jpg (one picture per slide), or txt (the slides' text as an outline)." }),
+                json!({ "type": "string", "required": true, "enum": kition_slide_engine::cmd::file::EXPORT_FORMATS, "description": "The file's format: pdf (the slides, notes pages or handouts), mp4 (a timed movie with sound), png or jpg (one picture per slide), or txt (the slides' text as an outline)." }),
             );
             properties.insert(
                 "path".into(),
@@ -930,9 +930,15 @@ pub fn schema(id: &str) -> Option<Value> {
             };
             add(
                 "pages",
-                json!({ "type": "string", "description": format!("{pages} Without it a PDF holds every slide and a picture is the current slide.") }),
+                json!({ "type": "string", "description": format!("{pages} Without it a PDF or MP4 includes all visible slides and a picture is the current slide.") }),
             );
             add("scale", json!({ "type": "number", "default": 2, "minimum": 0.01, "maximum": 16, "description": "Pixels per point." }));
+            add("fps", json!({"type":"integer","minimum":1,"maximum":60,"default":24,"description":"Movie frames per second."}));
+            add(
+                "secondsPerSlide",
+                json!({"type":"number","minimum":0.05,"maximum":3600,"default":5,"description":"Seconds per slide without a recorded advance time. Finite clips and builds may extend the hold."}),
+            );
+            add("audio", json!({"type":"boolean","default":true,"description":"Include the mixed sound of embedded clips and transitions."}));
             add("quality", json!({ "type": "integer", "default": 92, "minimum": 1, "maximum": 100, "description": "The JPEG quality, 1 to 100." }));
             add(
                 "dpi",
@@ -942,7 +948,7 @@ pub fn schema(id: &str) -> Option<Value> {
             add("perPage", per_page.clone());
             add(
                 "includeHidden",
-                json!({ "type": "boolean", "default": false, "description": "Hidden slides too: without it a PDF of every slide leaves them out." }),
+                json!({ "type": "boolean", "default": false, "description": "Hidden slides too: without it a PDF or MP4 of the whole deck leaves them out." }),
             );
             add("textLayer", json!({ "type": "boolean", "default": true, "description": "Keep the slides' text selectable and searchable." }));
             add("frame", json!({ "type": "boolean", "default": true, "description": "A thin frame around each slide on notes pages and handouts." }));

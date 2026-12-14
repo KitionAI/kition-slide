@@ -3,7 +3,7 @@
 The Slide kit opens, edits and checks presentations (`.pptx` and `.kslide`, both ways). An agent can
 add and delete slides, choose layouts and themes, write and format text, insert shapes, pictures,
 tables and charts, move and size shapes, check the slides for missing media, overflowing text and
-shapes off the slide, comment on slides and shapes, and export the presentation to PDF, PNG, JPEG
+shapes off the slide, comment on slides and shapes, and export the presentation to MP4, PDF, PNG, JPEG
 or a text outline.
 
 ## Tools
@@ -18,7 +18,7 @@ The kit's prefix is `slide`. Its tools are:
 | `slide_run` | Runs a list of command steps |
 | `slide_check` | What is wrong with the presentation, as diagnostics |
 | `slide_create` | Makes a new presentation: `.pptx` by default, `.kslide` (Kition's own format) only when asked for by name |
-| `slide_export` | Writes the presentation to a new PDF, PNG, JPEG or `.txt` (outline) file |
+| `slide_export` | Writes the presentation to a new MP4, PDF, PNG, JPEG or `.txt` (outline) file |
 | `slide_draft_ready`, `slide_draft_reopen` | Asks the person to review your draft, or takes it back to edit |
 
 Every tool takes `path`, the presentation's path in the workspace. With `draft: true` your edits go
@@ -29,14 +29,29 @@ draft.
 
 For a request to convert `Review.pptx` to PDF in DeepSeek Harness, call the unified `mcp__kition__kit_export` with `{"path":"Review.pptx","to":"Review.pdf","format":"pdf"}`. After it succeeds, hand the exported file to the person with `present {"files":[{"path":"Review.pdf","description":"Review PDF"}]}`. To export a PNG, use `"format":"png"`, a `.png` destination and that destination in `present`.
 
+For an MP4 use the original presentation as the source. For example,
+`slide_export {"path":"Review.kslide","to":"Review.mp4","options":{"pages":"1-3,5","fps":24,"secondsPerSlide":5,"scale":2,"audio":true}}`.
+The host returns the actual output path. Use that path for delivery.
+
+- Without `pages` the whole visible deck plays once. Set `includeHidden` to include hidden
+  slides. An explicit range plays the named slides in order.
+- Stored advance times take precedence when slide timings are enabled. Otherwise a slide
+  holds for the requested seconds or until its main animations and finite clips finish,
+  whichever takes longer. Main click steps run in sequence. Object triggers need interaction.
+- Embedded clips start on slide entry. Trims, looping, fades, volume and audio across slides
+  apply. Set `audio` to false for a silent movie. Embed linked media before exporting.
+- The defaults are 24 fps and two pixels per point (1920 by 1080 for the standard deck).
+  Use a smaller `scale` for a quick preview.
+
 <!-- agent-start -->
 ## Start here
 
-Slide edits presentations (`.pptx`; `.kslide` only when asked by name). Name a slide or object
-by the `id` an answer gave (`"slide:…"`, `"shape:…"`), and write each value as `drawing.describe`
-reads it back. A command's members and types:
-`slide_commands {"path": …, "query": "<command id>"}`; a type name is one an answer lists, and
-`slide_query {"path": …, "describe": "<type>"}` gives its form.
+For MP4 use `slide_export {"path":"Review.pptx","to":"Review.mp4"}`.
+
+Edit `.pptx` by default. Use `.kslide` on request. Use the returned `id` (`"slide:…"`, `"shape:…"`)
+and the forms from `drawing.describe`. Look up parameters with
+`slide_commands {"path": …, "query": "<command id>"}` and types with
+`slide_query {"path": …, "describe": "<type>"}`.
 
 ### Build a presentation
 
@@ -294,7 +309,7 @@ presentation's facts and metadata; it changes metadata only with `set`.
 The kit reads and writes files only in the workspace, through the host: `drawing.insert`'s
 `picture.path`, and the `path` of `image.change`, `audio.insert` and `video.insert`, name a file in
 the workspace (relative to the presentation's folder); a path outside the workspace is refused. The host opens, saves and
-exports presentations. Use `kit_export` with `path` and `to` for a PDF or PNG. For a picture of one
+exports presentations. Use `kit_export` with `path` and `to` for an MP4, PDF or PNG. For a picture of one
 slide, pass its number from 1 in `options`, for example `{"pages":"2"}`.
 A picture a presentation links (rather than holds) is never read.
 

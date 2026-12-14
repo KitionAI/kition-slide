@@ -9,6 +9,8 @@ const step = (name, ok, detail = '') => {
 }
 
 // The ranges the engine reads in `pages`: each slide once, an empty range the current slide.
+step('a movie of a range asks for one file', !exportsSeveralFiles('mp4', 'range', '1-2', 3))
+step('a movie of the deck asks for one file', !exportsSeveralFiles('mp4', 'deck', undefined, 3))
 const counts = [['', 1], ['  ', 1], [undefined, 1], ['3', 1], [' 2 ', 1], ['1-2', 2], ['1-3,5', 4], ['2-4, 3', 3], ['4,4', 1], ['2-2', 1]]
 for (const [pages, count] of counts) step(`the range ${JSON.stringify(pages)} names ${count} slide${count === 1 ? '' : 's'}`, rangeSlideCount(pages) === count, String(rangeSlideCount(pages)))
 for (const pages of ['3-1', 'a', '1-', '1-2-3', '0', '1,,2', '1.5']) step(`the malformed range ${JSON.stringify(pages)} names no slide`, rangeSlideCount(pages) === 0, String(rangeSlideCount(pages)))

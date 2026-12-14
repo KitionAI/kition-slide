@@ -1,0 +1,27 @@
+format: 1
+id: slide.file.movie/timed-deck
+feature: slide.file.movie
+intent: >-
+  A timed deck becomes a single playable MP4. Decode the transition, animated embedded
+  frames and the sound across a slide change. Hidden slides obey the requested range.
+  The host exports either editable format without rewriting it.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/src/tests.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      filter: movie_export_
+  - cargo-test:
+      package: kition-slide
+      test: create_pptx
+      filter: kit_export_writes_one_movie_and_preserves_the_source
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-14"
+timeout_s: 60

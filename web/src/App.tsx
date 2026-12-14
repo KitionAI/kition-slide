@@ -92,6 +92,9 @@ const EXPORT_FIELD_LABELS: Record<string, string> = {
   textLayer: 'exportTextLayer',
   frame: 'exportFrame',
   dpi: 'exportDpi',
+  fps: 'exportFps',
+  secondsPerSlide: 'exportSlideTime',
+  audio: 'exportAudio',
   quality: 'exportQuality',
   scale: 'exportScale',
 }
@@ -269,20 +272,20 @@ function Editor({ slides }: { slides: Slides }) {
   // File › Export… (CM-F8): the whole deck, the current slide, or a range of slides, for the
   // formats that hold slides. An outline is always the whole deck.
   const exportOptions = useMemo<ExportOptions>(() => {
-    const slideFormats = ['pdf', ...PICTURE_FORMATS]
+    const slideFormats = ['pdf', 'mp4', ...PICTURE_FORMATS]
     return {
       baseName: () => documentName.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]/g, '_').trim() || 'Slides',
       defaultScope: 'deck',
       scopes: [
-        // A PDF starts with the whole deck. A picture starts with the current slide.
-        { id: 'deck', label: t('exportAll'), formats: ['pdf'] },
+        // A PDF or movie starts with the whole deck. A picture starts with the current slide.
+        { id: 'deck', label: t('exportAll'), formats: ['pdf', 'mp4'] },
         { id: 'current', label: t('exportCurrent', { slide: currentSlide + 1 }), formats: slideFormats, params: () => ({ pages: String(currentSlide + 1) }) },
         { id: 'all', label: t('exportAll'), formats: PICTURE_FORMATS, params: () => ({ pages: `1-${slideCount}` }) },
         { id: 'range', label: t('exportRange'), formats: slideFormats, range: true },
       ],
       // A picture of each slide: Choose… asks for a folder when All or the range holds more than one.
       multipleFiles: (value, scope) => exportsSeveralFiles(value.format, scope, value.pages, slideCount),
-      formatLabels: { jpg: 'JPEG', txt: t('exportOutline') },
+      formatLabels: { mp4: 'MP4', jpg: 'JPEG', txt: t('exportOutline') },
       fields: (value, _scope, made) =>
         made
           // Slides per page is a handout's.

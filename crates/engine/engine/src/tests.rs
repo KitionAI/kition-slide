@@ -3669,3 +3669,74 @@ fn create_commands_answer_the_new_objects_id() {
     let layout = layout["id"].as_str().unwrap_or_else(|| panic!("{layout}")).to_owned();
     assert!(s.doc().unwrap().doc.masters[0].layouts.iter().any(|l| format!("layout:{}", l.identity) == layout && l.name == "Mine"));
 }
+
+#[test]
+fn movie_export_uses_the_show_clock_and_mixes_across_slides() {
+    use kition_slide_media::{VideoDecoder, audio, probe};
+    let mut s = session();
+    s.execute("slide.background", &json!({"color":{"rgb":"#f02020"}})).unwrap();
+    s.execute("transition.timing", &json!({"advanceAfter":300})).unwrap();
+    let pcm: Vec<_> = (0..4800).map(|n| 0.5 * (n as f32 * 0.08).sin()).collect();
+    let wav = kition_media_source::pcm::write_wav_f32(&pcm, 1, 48000);
+    let sound = s.execute("audio.insert", &json!({"name":"voice.wav","data":cmd::base64_encode(&wav)})).unwrap();
+    s.execute("media.options", &json!({"ids":[sound["id"]],"loop":true,"volume":0.5,"acrossSlides":true})).unwrap();
+    s.execute("slide.new", &json!({"layout":"blank"})).unwrap();
+    s.execute("slide.hide", &json!({"hidden":true})).unwrap();
+    s.execute("slide.new", &json!({"layout":"blank"})).unwrap();
+    s.execute("slide.background", &json!({"color":{"rgb":"#2020f0"}})).unwrap();
+    s.execute("transition.set", &json!({"kind":"fade","duration":200})).unwrap();
+    let original = s.doc().unwrap().doc.clone();
+    let movie = s.execute("file.export", &json!({"format":"mp4","scale":0.1,"fps":10,"secondsPerSlide":0.4})).unwrap();
+    assert_eq!(movie["extension"], "mp4");
+    let bytes = Arc::new(cmd::base64_decode(movie["data"].as_str().unwrap()).unwrap());
+    assert_eq!(movie["bytes"], bytes.len());
+    let info = probe(&bytes).unwrap();
+    let video = info.video.unwrap();
+    assert_eq!((video.width, video.height, video.frames), (96, 54, 7));
+    let mut decoder = VideoDecoder::open(bytes.clone()).unwrap();
+    let pictures: Vec<_> = std::iter::from_fn(|| decoder.next_frame().unwrap()).collect();
+    assert_eq!(pictures.len(), 7);
+    let rgb = |frame: usize| &pictures[frame].rgba[4 * (96 * 24 + 44)..][..3];
+    assert!(rgb(0)[0] > 180 && rgb(0)[2] < 90);
+    assert!(rgb(3)[0] > 90 && rgb(3)[2] > 90);
+    assert!(rgb(6)[0] < 90 && rgb(6)[2] > 180);
+    let mixed = audio::decode(&bytes).unwrap();
+    assert_eq!((mixed.rate, mixed.channels), (48000, 2));
+    assert!(mixed.samples[48000..].iter().any(|v| v.abs() > 0.1), "the loop continues past the slide change");
+    assert_eq!(s.doc().unwrap().doc, original);
+    let single = s.execute("file.export", &json!({"format":"mp4","scale":0.1,"pages":"2","secondsPerSlide":0.2,"fps":10,"audio":false})).unwrap();
+    let selected = probe(&Arc::new(cmd::base64_decode(single["data"].as_str().unwrap()).unwrap())).unwrap();
+    assert_eq!(selected.video.unwrap().frames, 2);
+    assert!(selected.audio.is_none());
+    for params in [
+        json!({"format":"mp4","fps":0}),
+        json!({"format":"mp4","fps":3.1}),
+        json!({"format":"mp4","secondsPerSlide":-1}),
+        json!({"format":"png","fps":10}),
+        json!({"format":"mp4","pages":"4"}),
+    ] {
+        assert!(s.execute("file.export", &params).is_err(), "{params}");
+    }
+}
+
+#[test]
+fn movie_export_renders_embedded_frames_and_animation_steps() {
+    use kition_media_assembly::{RawFrames, encode_frames};
+    use kition_slide_media::VideoDecoder;
+    let mut s = session();
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    let frames = [vec![16; 32 * 32 * 3], vec![225; 32 * 32 * 3]].concat();
+    encode_frames(&frames[..], &mut bytes, RawFrames { size: [32, 32], fps: 5, count: 2, rgba: false, quality: 14 }).unwrap();
+    let clip = s
+        .execute(
+            "video.insert",
+            &json!({"name":"clip.mp4","data":cmd::base64_encode(&bytes.into_inner()),"frame":{"x":0,"y":0,"width":960,"height":540}}),
+        )
+        .unwrap();
+    s.execute("animation.set", &json!({"effect":"fade","duration":200,"start":"onClick","ids":[clip["id"]]})).unwrap();
+    let movie = s.execute("file.export", &json!({"format":"mp4","fps":10,"secondsPerSlide":0.4,"scale":0.1})).unwrap();
+    let mut decoder = VideoDecoder::open(Arc::new(cmd::base64_decode(movie["data"].as_str().unwrap()).unwrap())).unwrap();
+    let samples: Vec<_> = std::iter::from_fn(|| decoder.next_frame().unwrap()).map(|frame| frame.rgba[(96 * 22 + 40) * 4]).collect();
+    assert_eq!(samples.len(), 4);
+    assert!(samples[0] > samples[1] && samples[2] > samples[1] && samples[3] > 180, "{samples:?}");
+}

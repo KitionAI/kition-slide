@@ -70,6 +70,10 @@
     {
       "extension": "txt",
       "mime": "text/plain"
+    },
+    {
+      "extension": "mp4",
+      "mime": "video/mp4"
     }
   ],
   "capabilities": [
@@ -270,7 +274,7 @@
       "field.insertDateTime": "slide.headerFooter {date: true, dateText?}",
       "file.new": "the slide_create tool",
       "file.openBytes": "the slide_inspect tool on a file in the workspace",
-      "file.saveBytes": "nothing: slide_run saves the file; the slide_export tool writes PDF, PNG, JPEG or text",
+      "file.saveBytes": "nothing: slide_run saves the file; the slide_export tool writes MP4, PDF, PNG, JPEG or text",
       "file.print": "the slide_export tool with format pdf",
       "file.recovery.save": "nothing: slide_run saves the file after each call",
       "file.recovery.list": "nothing: slide_run saves the file after each call",

@@ -28,7 +28,7 @@ PowerPoint opens and saves; Viewer = opens only).
 | PNG / JPEG slide images | export | n/a | yes (`file.export`; the editor's File › Export) | Matches the editor's renderer | render tests |
 | TIFF / BMP / GIF slide images | export | n/a | no | Easy (the `image` crate writes them) | none |
 | Animated GIF of the slide | export | n/a | no | | none |
-| MP4 / MOV video of the slide | export | n/a | no | Needs timeline render + H.264 encode | none |
+| MP4 / MOV video of the slide | export | n/a | MP4 | H.264 and optional AAC. MOV export remains open. | `slide.file.movie/timed-deck` |
 | Print | yes | n/a | no | Print the exported PDF | none |
 
 ## Pictures and media inside slides

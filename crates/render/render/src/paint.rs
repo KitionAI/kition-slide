@@ -310,6 +310,12 @@ pub fn picture(ctx: &mut RenderContext, rctx: &Ctx, pf: &PictureFill, ph: Option
     draw_image(ctx, &image, iw, ih, dest, m, alpha);
 }
 
+pub(crate) fn video(ctx: &mut RenderContext, picture: &image::RgbaImage, bounds: Rect, m: Affine) {
+    let Some(pm) = images::pixmap_of(picture) else { return };
+    let image = vello_cpu::Image { image: vello_cpu::ImageSource::Pixmap(pm), sampler: peniko::ImageSampler::default() };
+    draw_image(ctx, &image, picture.width() as f64, picture.height() as f64, bounds, m, 1.0);
+}
+
 fn draw_image(ctx: &mut RenderContext, image: &vello_cpu::Image, iw: f64, ih: f64, dest: Rect, m: Affine, alpha: f64) {
     let t = m * Affine::translate(dest.origin().to_vec2()) * Affine::scale_non_uniform(dest.width() / iw, dest.height() / ih);
     ctx.set_transform(t);
