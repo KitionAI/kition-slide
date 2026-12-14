@@ -1,0 +1,30 @@
+format: 1
+id: regressions/issue-modern-comment-parts
+feature: slide.review.comments
+intent: >-
+  A slide with modern comments names its comment part in its `p188:commentRel` extension (once,
+  after any number of saves) and keeps its other extensions beside it; a new author is written
+  with no identity provider (`None`) and its name as user id; a comment, its reply and its anchor
+  on a shape carry the attributes [MS-PPTX] gives them (the shape's id as written and its
+  creation id).
+layer: gate
+source:
+  kind: synthetic
+  from: crates/formats/pptx/tests/office_comments.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: office_comments
+      filter: modern_comments_are_written_with_their_slide_relationship_authors_and_anchors
+  - cargo-test:
+      package: kition-slide-pptx
+      test: office_comments
+      filter: a_slide_keeps_its_extensions_beside_its_comment_relationship
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-14"
+timeout_s: 60

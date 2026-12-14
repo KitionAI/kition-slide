@@ -978,9 +978,15 @@ fn read_slide(imp: &mut Imp, part: &Part, doc: &Doc, id: SlideId, layout: Layout
         s.animations = timing::animations(&ctx, t, &s.shapes);
         s.timing = timing::kept(part, &ctx, t, &s.animations);
     }
-    if let Some(ext) = root.child("extLst").filter(|e| !has_rel_refs(e)) {
-        let raw: String = ext.elements().filter(|e| e.attr("uri") != Some(crate::diagram_ids::URI)).map(|e| part.keep(e)).collect();
-        s.raw_ext = (!raw.is_empty()).then_some(raw);
+    // The slide's extensions but the ones the writer makes again: its diagrams' ids and its modern
+    // comment part's relationship (`p188:commentRel`).
+    if let Some(ext) = root.child("extLst") {
+        let kept: Vec<&El> =
+            ext.elements().filter(|e| !matches!(e.attr("uri"), Some(uri) if uri == crate::diagram_ids::URI || uri == EXT_COMMENT_REL)).collect();
+        if !kept.iter().any(|e| has_rel_refs(e)) {
+            let raw: String = kept.iter().map(|e| part.keep(e)).collect();
+            s.raw_ext = (!raw.is_empty()).then_some(raw);
+        }
     }
     crate::diagram_ids::read(root, &mut s, &imp.media);
     s
@@ -1003,6 +1009,9 @@ fn read_notes(imp: &mut Imp, part: &Part, root: &El) -> TextBody {
     }
     TextBody::default()
 }
+
+/// The `p:ext` URI of a slide's modern comment part relationship (`p188:commentRel`, [MS-PPTX]).
+pub(crate) const EXT_COMMENT_REL: &str = "{6950BFC3-D8DA-4A85-94F7-54DA5524770B}";
 
 /// Comment authors by id: legacy `commentAuthors.xml` (numeric ids) and modern `authors.xml`
 /// (GUIDs): name, initials, user id, identity provider.

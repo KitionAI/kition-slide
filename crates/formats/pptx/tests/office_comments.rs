@@ -188,3 +188,71 @@ fn a_comment_in_both_forms_of_part_reads_once() {
     assert!(!names(&saved).iter().any(|n| n.starts_with("ppt/comments/comment")), "one form per file: {:?}", names(&saved));
     assert_eq!(modern_cms(&saved).len(), 2);
 }
+
+// regressions/issue-modern-comment-parts: a slide with modern comments names its comment part in
+// its `p188:commentRel` extension; a new author has no identity provider (`None`) and its name as
+// user id; a comment, a reply and an anchor on a shape carry every attribute [MS-PPTX] gives them.
+#[test]
+fn modern_comments_are_written_with_their_slide_relationship_authors_and_anchors() {
+    let mut first = said("Ann", "Fix the title", "2026-10-19T10:00:00Z");
+    first.resolved = true;
+    first.replies = vec![said("Bob", "Done", "2026-10-19T10:05:00Z")];
+    let mut p = slide_file_with(vec![]);
+    let slide = Arc::make_mut(&mut p.slides[0]);
+    slide.shapes[0].identity = kition_slide_model::identity::canonical("{0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9}").expect("an identity");
+    first.shape = Some(slide.shapes[0].id);
+    let shape = slide.shapes[0].id.0;
+    slide.comments = vec![first];
+    let bytes = kition_slide_pptx::export(&p).expect("export");
+
+    let slide_xml = part_text(&bytes, "ppt/slides/slide1.xml");
+    let rel = slide_xml
+        .split(r#"<p:ext uri="{6950BFC3-D8DA-4A85-94F7-54DA5524770B}"><p188:commentRel xmlns:p188="http://schemas.microsoft.com/office/powerpoint/2018/8/main" r:id=""#)
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap_or_else(|| panic!("the slide names its comment part: {slide_xml}"));
+    let rels = part_text(&bytes, "ppt/slides/_rels/slide1.xml.rels");
+    assert!(
+        rels.contains(&format!(
+            r#"Id="{rel}" Type="http://schemas.microsoft.com/office/2018/10/relationships/comments" Target="../comments/modernComment_100_"#
+        )),
+        "{rel} in {rels}"
+    );
+    let authors = part_text(&bytes, "ppt/authors.xml");
+    assert!(authors.contains(r#"name="Ann" initials="An" userId="Ann" providerId="None""#), "{authors}");
+    assert!(authors.contains(r#"name="Bob" initials="Bo" userId="Bob" providerId="None""#), "{authors}");
+    let cm = &modern_cms(&bytes)[0];
+    for attribute in [r#"id="{"#, r#"authorId="{"#, r#"created="2026-10-19T10:00:00Z""#, r#"status="resolved""#] {
+        assert!(cm.contains(attribute), "{attribute} in {cm}");
+    }
+    assert!(
+        cm.contains(&format!(
+            r#"<ac:deMkLst xmlns:ac="{AC}"><pc:docMk xmlns:pc="{PC}"/><pc:sldMk xmlns:pc="{PC}" cId="0" sldId="256"/><ac:spMk id="{shape}" creationId="{{0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9}}"/></ac:deMkLst>"#
+        )),
+        "{cm}"
+    );
+    assert!(cm.contains(r#"<p188:replyLst><p188:reply id="{"#) && cm.contains(r#"created="2026-10-19T10:05:00Z""#), "{cm}");
+
+    // Read and written again: one relationship extension, the comment on its shape.
+    let q = kition_slide_pptx::import(&bytes).expect("import");
+    assert!(q.slides[0].raw_ext.as_deref().is_none_or(|x| !x.contains("commentRel")), "{:?}", q.slides[0].raw_ext);
+    assert_eq!(q.slides[0].comments[0].shape.map(|s| s.0), Some(shape));
+    let again = kition_slide_pptx::export(&q).expect("export");
+    assert_eq!(part_text(&again, "ppt/slides/slide1.xml").matches("p188:commentRel").count(), 1);
+}
+
+// regressions/issue-modern-comment-parts: the slide's other extensions stay beside its comment
+// part's relationship.
+#[test]
+fn a_slide_keeps_its_extensions_beside_its_comment_relationship() {
+    let bytes = modern_package(&one_comment("active"), ONE_AUTHOR);
+    let slide_xml = part_text(&bytes, "ppt/slides/slide1.xml");
+    let at = slide_xml.find(r#"<p:ext uri="{6950BFC3"#).unwrap_or_else(|| panic!("a comment relationship: {slide_xml}"));
+    let mut edited = slide_xml.clone();
+    edited.insert_str(at, r#"<p:ext uri="{FFFFFFFF-0000-0000-0000-00000000AAAA}"><x:mine xmlns:x="urn:example:kept" v="2"/></p:ext>"#);
+    let bytes = put_part(&bytes, "ppt/slides/slide1.xml", &edited);
+    let again = kition_slide_pptx::export(&kition_slide_pptx::import(&bytes).expect("import")).expect("export");
+    let slide_xml = part_text(&again, "ppt/slides/slide1.xml");
+    assert!(slide_xml.contains(r#"<x:mine xmlns:x="urn:example:kept" v="2"/>"#), "{slide_xml}");
+    assert_eq!(slide_xml.matches("p188:commentRel").count(), 1, "{slide_xml}");
+}

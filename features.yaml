@@ -480,7 +480,7 @@ features:
     paths: [crates/engine/engine/src/cmd/review.rs, crates/formats/pptx/src/comments_ext.rs, crates/kdm/kdm-model/src/comments.rs, web/src/ribbon/ReviewTab.tsx, web/src/CommentMarkers.tsx]
     target: "PowerPoint"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-comment-status-after-resolve, regressions/issue-comment-extension-list, regressions/issue-comment-parts-both-forms, regressions/issue-comment-on-deleted-shape]
+    cases: [regressions/issue-comment-status-after-resolve, regressions/issue-comment-extension-list, regressions/issue-comment-parts-both-forms, regressions/issue-comment-on-deleted-shape, regressions/issue-modern-comment-parts]
     since: "2026-11-17"
   - id: slide.review.anchored-comments
     title: "Comments anchored to shapes, text and points, kept in the slides (the shared CommentThread and Comment; written to a .pptx as PowerPoint comments), never as the host's own threads (S5)"

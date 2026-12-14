@@ -767,12 +767,12 @@ pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
     // Comment authors. A slide any of whose comments came from a modern comment part, or whose
     // threads are resolved or anchored to shapes (which the legacy form cannot say), writes
     // modern comment parts.
-    let mut authors: Vec<(String, String, u32)> = vec![];
+    let mut authors = LegacyAuthors::default();
     let modern = p
         .slides
         .iter()
         .any(|s| s.comments.iter().any(|c| c.shape.is_some() || c.resolved || c.is_modern() || c.replies.iter().any(Comment::is_modern)));
-    let mut modern_authors: Vec<ModernAuthor> = vec![];
+    let mut modern_authors = ModernAuthors::default();
     let mut n_comments = 0u32;
 
     // Slides.
@@ -802,50 +802,51 @@ pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
             x.pkg.xml_part(&nname, CT_NOTES, xml);
             x.pkg.rels(&nname, &no.rels);
         }
-        if !s.comments.is_empty() {
+        // The slide's comment part: its relationship first, so a modern part's is named in the
+        // slide's `p188:commentRel`; the part after the slide, whose shape ids its anchors name.
+        let comment_part = (!s.comments.is_empty()).then(|| {
             n_comments += 1;
             if modern {
-                let sld_id = x.sld_ids[i] as usize;
-                let cname = format!("ppt/comments/modernComment_{sld_id:X}_{:08X}.xml", fnv(&[&sname]) as u32);
-                so.rels.add(RT_MODERN_COMMENTS, &opc::relative(&sname, &cname), false);
-                let xml = modern_comments_xml(&s.comments, sld_id, i, &mut modern_authors);
-                let state = modern_authors
-                    .iter()
-                    .map(|a| (a.guid.clone(), [a.name.clone(), a.initials.clone(), a.user_id.clone(), a.provider_id.clone()]))
-                    .collect();
-                x.pkg.xml_part(&cname, CT_MODERN_COMMENTS, crate::comments_ext::write(xml, &s.comments, &state)?);
+                let cname = format!("ppt/comments/modernComment_{:X}_{:08X}.xml", x.sld_ids[i], fnv(&[&sname]) as u32);
+                let rid = so.rels.add(RT_MODERN_COMMENTS, &opc::relative(&sname, &cname), false);
+                (cname, Some(rid))
             } else {
                 let cname = format!("ppt/comments/comment{n_comments}.xml");
                 so.rels.add("comments", &opc::relative(&sname, &cname), false);
+                (cname, None)
+            }
+        });
+        let (xml, ids) = slide_xml(&mut x, &mut so, s, comment_part.as_ref().and_then(|(_, rid)| rid.as_deref()));
+        if let Some((cname, rid)) = comment_part {
+            if rid.is_some() {
+                let xml = modern_comments_xml(s, &ids, x.sld_ids[i] as usize, i, &mut modern_authors);
+                let state = modern_authors.state();
+                x.pkg.xml_part(&cname, CT_MODERN_COMMENTS, crate::comments_ext::write(xml, &s.comments, &state)?);
+            } else {
                 let xml = comments_xml(&s.comments, &mut authors);
-                let state = authors
-                    .iter()
-                    .enumerate()
-                    .map(|(i, (name, initials, _))| (i.to_string(), [name.clone(), initials.clone(), String::new(), String::new()]))
-                    .collect();
+                let state = authors.state();
                 x.pkg.xml_part(&cname, CT_COMMENTS, crate::comments_ext::write(xml, &s.comments, &state)?);
             }
         }
-        let xml = slide_xml(&mut x, &mut so, s);
         x.pkg.xml_part(&sname, CT_SLIDE, xml);
         x.pkg.rels(&sname, &so.rels);
         slide_rids.push(pres.rels.add("slide", &opc::relative("ppt/presentation.xml", &sname), false));
     }
-    if !authors.is_empty() {
+    if !authors.list.is_empty() {
         let name = "ppt/commentAuthors.xml";
         let mut w = W::new();
         root_open(&mut w, "p:cmAuthorLst", A::new());
-        for (i, (n, ini, last)) in authors.iter().enumerate() {
+        for (i, (n, ini, last)) in authors.list.iter().enumerate() {
             w.empty("p:cmAuthor", A::new().a("id", i).a("name", n).a("initials", ini).a("lastIdx", last).a("clrIdx", i % 8));
         }
         w.close("p:cmAuthorLst");
         x.pkg.xml_part(name, CT_AUTHORS, w.finish());
         pres.rels.add("commentAuthors", "commentAuthors.xml", false);
     }
-    if !modern_authors.is_empty() {
+    if !modern_authors.list.is_empty() {
         let mut w = W::new();
         w.open("p188:authorLst", A::new().a("xmlns:a", NS_A).a("xmlns:r", NS_R).a("xmlns:p188", NS_P188));
-        for a in &modern_authors {
+        for a in &modern_authors.list {
             w.empty(
                 "p188:author",
                 A::new().a("id", &a.guid).a("name", &a.name).a("initials", &a.initials).a("userId", &a.user_id).a("providerId", &a.provider_id),
@@ -943,7 +944,9 @@ fn master_xml(x: &mut Exp, o: &mut Out, m: &Master, layouts: &[(u64, String)]) -
     w.finish()
 }
 
-fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide) -> Vec<u8> {
+/// A slide's XML, and the shape ids it was written with. `comment_rel` names the slide's modern
+/// comment part (`p188:commentRel` in the slide's extensions).
+fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> (Vec<u8>, shapes::IdMap) {
     let mut w = W::new();
     root_open(&mut w, "p:sld", A::new().o("showMasterSp", (!s.show_master_shapes).then_some("0")).o("show", s.hidden.then_some("0")));
     let ids = csld(&mut w, x, o, &s.name, s.background.as_ref(), &s.shapes, &s.tags);
@@ -964,9 +967,14 @@ fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide) -> Vec<u8> {
     if let Some(raw) = &s.raw_ext {
         extensions.raw(raw);
     }
+    if let Some(rid) = comment_rel {
+        extensions.open("p:ext", A::new().a("uri", crate::read::EXT_COMMENT_REL));
+        extensions.empty("p188:commentRel", A::new().a("xmlns:p188", NS_P188).a("r:id", rid));
+        extensions.close("p:ext");
+    }
     ext_list(&mut w, Some(&extensions.s));
     w.close("p:sld");
-    w.finish()
+    (w.finish(), ids)
 }
 
 fn notes_xml(x: &mut Exp, o: &mut Out, notes: &TextBody) -> Vec<u8> {
@@ -1034,7 +1042,26 @@ fn comment_initials(c: &Comment, author: &str) -> String {
     if c.initials.is_empty() { author.chars().filter(|c| c.is_alphabetic()).take(2).collect() } else { c.initials.clone() }
 }
 
-fn comments_xml(list: &[Comment], authors: &mut Vec<(String, String, u32)>) -> Vec<u8> {
+/// The legacy comment authors (`p:cmAuthor`): name, initials and last `idx`, in order of id,
+/// with their ids by name.
+#[derive(Default)]
+struct LegacyAuthors {
+    list: Vec<(String, String, u32)>,
+    by_name: HashMap<String, usize>,
+}
+
+impl LegacyAuthors {
+    /// The authors as the comment part's native state names them.
+    fn state(&self) -> HashMap<String, [String; 4]> {
+        self.list
+            .iter()
+            .enumerate()
+            .map(|(i, (name, initials, _))| (i.to_string(), [name.clone(), initials.clone(), String::new(), String::new()]))
+            .collect()
+    }
+}
+
+fn comments_xml(list: &[Comment], authors: &mut LegacyAuthors) -> Vec<u8> {
     let mut w = W::new();
     root_open(&mut w, "p:cmLst", A::new());
     // Each comment, and the author index and idx of the comment its thread opened with (replies).
@@ -1048,14 +1075,15 @@ fn comments_xml(list: &[Comment], authors: &mut Vec<(String, String, u32)>) -> V
     }
     for (c, reply) in flat {
         let author = comment_author(c);
-        let ai = match authors.iter().position(|(n, _, _)| *n == author) {
-            Some(i) => i,
+        let ai = match authors.by_name.get(&author) {
+            Some(i) => *i,
             None => {
-                authors.push((author.clone(), comment_initials(c, &author), 0));
-                authors.len() - 1
+                authors.list.push((author.clone(), comment_initials(c, &author), 0));
+                authors.by_name.insert(author.clone(), authors.list.len() - 1);
+                authors.list.len() - 1
             }
         };
-        let idx = match authors.get_mut(ai) {
+        let idx = match authors.list.get_mut(ai) {
             Some(a) => {
                 a.2 += 1;
                 a.2
@@ -1093,7 +1121,8 @@ fn comments_xml(list: &[Comment], authors: &mut Vec<(String, String, u32)>) -> V
     w.finish()
 }
 
-/// A modern comment author: as read (its GUID kept), or one per name.
+/// A modern comment author (`p188:author`): as read (its GUID, user id and identity provider
+/// kept), or one per name.
 struct ModernAuthor {
     guid: String,
     name: String,
@@ -1102,18 +1131,32 @@ struct ModernAuthor {
     provider_id: String,
 }
 
-fn modern_author(c: &Comment, authors: &mut Vec<ModernAuthor>) -> String {
-    let kept = c.kept.as_deref();
+#[derive(Default)]
+struct ModernAuthors {
+    list: Vec<ModernAuthor>,
+    guids: std::collections::HashSet<String>,
+}
+
+impl ModernAuthors {
+    /// The authors as the comment part's native state names them.
+    fn state(&self) -> HashMap<String, [String; 4]> {
+        self.list.iter().map(|a| (a.guid.clone(), [a.name.clone(), a.initials.clone(), a.user_id.clone(), a.provider_id.clone()])).collect()
+    }
+}
+
+/// The modern author of `c`, added once: an author read from a modern part keeps its GUID, user
+/// id and identity provider; any other is the name's, with no identity provider (`None`) and
+/// the name as its user id. Kition's principal id stays in Kition's own extension.
+fn modern_author(c: &Comment, authors: &mut ModernAuthors) -> String {
+    let kept = c.kept.as_deref().filter(|k| !k.author_guid.is_empty());
     let name = comment_author(c);
-    let guid = kept.map(|k| k.author_guid.clone()).filter(|g| !g.is_empty()).unwrap_or_else(|| guid_of(&["author", &name]));
-    if !authors.iter().any(|a| a.guid == guid) {
-        authors.push(ModernAuthor {
-            guid: guid.clone(),
-            initials: comment_initials(c, &name),
-            name,
-            user_id: kept.map(|k| k.user_id.clone()).unwrap_or_default(),
-            provider_id: kept.map(|k| k.provider_id.clone()).unwrap_or_default(),
-        });
+    let guid = kept.map(|k| k.author_guid.clone()).unwrap_or_else(|| guid_of(&["author", &name]));
+    if authors.guids.insert(guid.clone()) {
+        let (user_id, provider_id) = match kept {
+            Some(k) => (k.user_id.clone(), k.provider_id.clone()),
+            None => (name.clone(), "None".to_owned()),
+        };
+        authors.list.push(ModernAuthor { guid: guid.clone(), initials: comment_initials(c, &name), name, user_id, provider_id });
     }
     guid
 }
@@ -1183,34 +1226,67 @@ fn modern_attrs(c: &Comment, author: String, parts: &[&str]) -> A {
     A::new().a("id", guid).a("authorId", author).a("created", created).o("status", status)
 }
 
-fn modern_comments_xml(list: &[Comment], sld_id: usize, slide: usize, authors: &mut Vec<ModernAuthor>) -> Vec<u8> {
+/// What a kept modern anchor says: its kind (`sldMkLst`, `deMkLst`, `txMkLst`), the shape id
+/// its `ac:spMk` names, and its slide's creation id (`pc:sldMk/@cId`).
+struct KeptAnchor {
+    xml: String,
+    kind: String,
+    shape: Option<u32>,
+    cid: Option<String>,
+}
+
+fn kept_anchor(c: &Comment) -> Option<KeptAnchor> {
+    let xml = c.kept.as_deref()?.anchor_xml.as_deref()?;
+    let doc = crate::xml::parse(xml.as_bytes()).ok()?;
+    Some(KeptAnchor {
+        kind: doc.root.local().to_owned(),
+        shape: doc.root.find("spMk").and_then(|m| m.u32("id")),
+        cid: doc.root.find("sldMk").and_then(|m| m.attr("cId")).map(str::to_owned),
+        xml: xml.to_owned(),
+    })
+}
+
+/// A modern comment's anchor ([MS-PPTX]): on its shape (`ac:deMkLst` naming the shape by the id
+/// it is written with, and its creation id) when the slide holds the shape, else on its slide
+/// (`pc:sldMkLst`). An anchor read from the file that still says the same is written as read.
+fn modern_anchor_xml(w: &mut W, c: &Comment, slide: &Slide, ids: &shapes::IdMap, sld_id: usize) {
+    let kept = kept_anchor(c);
+    let cid = kept.as_ref().and_then(|k| k.cid.clone()).unwrap_or_else(|| "0".to_owned());
+    let shape = c.shape.and_then(|id| Some((ids.get(id)?, kition_slide_model::find_shape(&slide.shapes, id)?)));
+    let same = kept.as_ref().filter(|k| match shape {
+        Some((written, _)) => matches!(k.kind.as_str(), "deMkLst" | "txMkLst") && k.shape == Some(written),
+        None => k.kind == "sldMkLst",
+    });
+    if let Some(anchor) = same.and_then(|k| modern_anchor(&k.xml, sld_id)) {
+        w.raw(&anchor);
+        return;
+    }
+    match shape {
+        Some((written, sh)) => {
+            w.open("ac:deMkLst", A::new().a("xmlns:ac", NS_AC));
+            w.empty("pc:docMk", A::new().a("xmlns:pc", NS_PC));
+            w.empty("pc:sldMk", A::new().a("xmlns:pc", NS_PC).a("cId", &cid).a("sldId", sld_id));
+            w.empty("ac:spMk", A::new().a("id", written).o("creationId", kition_slide_model::identity::guid(&sh.identity)));
+            w.close("ac:deMkLst");
+        }
+        None => {
+            w.open("pc:sldMkLst", A::new().a("xmlns:pc", NS_PC));
+            w.empty0("pc:docMk");
+            w.empty("pc:sldMk", A::new().a("cId", &cid).a("sldId", sld_id));
+            w.close("pc:sldMkLst");
+        }
+    }
+}
+
+fn modern_comments_xml(s: &Slide, ids: &shapes::IdMap, sld_id: usize, slide: usize, authors: &mut ModernAuthors) -> Vec<u8> {
     let mut w = W::new();
     w.open("p188:cmLst", A::new().a("xmlns:a", NS_A).a("xmlns:r", NS_R).a("xmlns:p", NS_P).a("xmlns:p188", NS_P188));
     let slide_key = slide.to_string();
-    for (i, c) in list.iter().take(10_000).enumerate() {
+    for (i, c) in s.comments.iter().take(10_000).enumerate() {
         let author = modern_author(c, authors);
         let key = i.to_string();
         w.open("p188:cm", modern_attrs(c, author, &["cm", &slide_key, &key, &c.date, &c.author, &c.text]));
-        // A kept anchor names a shape (`spMk`) exactly when the comment still has one.
-        let kept_anchor = c.kept.as_deref().and_then(|k| k.anchor_xml.as_deref()).filter(|a| a.contains("spMk") == c.shape.is_some());
-        match kept_anchor.and_then(|a| modern_anchor(a, sld_id)) {
-            Some(anchor) => w.raw(&anchor),
-            None => match c.shape {
-                Some(shape) => {
-                    w.open("ac:deMkLst", A::new().a("xmlns:ac", NS_AC));
-                    w.empty("pc:docMk", A::new().a("xmlns:pc", NS_PC));
-                    w.empty("pc:sldMk", A::new().a("xmlns:pc", NS_PC).a("cId", 0).a("sldId", sld_id));
-                    w.empty("ac:spMk", A::new().a("id", shape.0));
-                    w.close("ac:deMkLst");
-                }
-                None => {
-                    w.open("pc:sldMkLst", A::new().a("xmlns:pc", NS_PC));
-                    w.empty0("pc:docMk");
-                    w.empty("pc:sldMk", A::new().a("cId", 0).a("sldId", sld_id));
-                    w.close("pc:sldMkLst");
-                }
-            },
-        }
+        modern_anchor_xml(&mut w, c, s, ids, sld_id);
         let emu = |v: f64| if v.is_finite() { (v * 12_700.0).round().clamp(0.0, 1.0e12) as i64 } else { 0 };
         w.empty("p188:pos", A::new().a("x", emu(c.x)).a("y", emu(c.y)));
         if !c.replies.is_empty() {
