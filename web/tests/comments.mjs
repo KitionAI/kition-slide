@@ -5,8 +5,7 @@
 // threads. New Comment opens the frame's panel; a thread is written into the slides, marked on the
 // canvas and on its slide's thumbnail, follows its shape, is in the saved .kslide and is written to
 // a .pptx as a PowerPoint comment; a viewer sees it after reopening. A marker at a point on the
-// slide is dragged to another point, one on a shape stays at its shape, and Show Comments shows and
-// hides the markers with the panel.
+// slide is dragged to another point, and one on a shape stays at its shape.
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
 
@@ -122,20 +121,6 @@ try {
   await page.waitForTimeout(400)
   step('a marker on a shape stays on its shape', JSON.stringify(await pointOf(added?.id)) === JSON.stringify(onShape), JSON.stringify(await pointOf(added?.id)))
   await command('comment.delete', { id: loose?.id })
-
-  // Show Comments (the comments panel) shows and hides the markers with it.
-  await kit.getByTestId('ribbon-tab-review').click()
-  const showComments = kit.getByTestId('slides-show-comments')
-  const panelShown = async () => (await kit.getByTestId('slides-comments-panel').count()) > 0
-  if (!(await panelShown())) {
-    await showComments.click()
-    await until(panelShown)
-  }
-  await showComments.click()
-  step('turning comments off hides the markers', await until(async () => (await markers.count()) === 0 && !(await panelShown())))
-  step('and the thumbnails\' markers', await until(async () => (await kit.getByTestId('slides-slide-1').locator('[data-testid^="slides-comment-marker-thumb-"]').count()) === 0))
-  await showComments.click()
-  step('turning them on shows the markers again', await until(async () => (await markers.count()) === 1 && (await panelShown())))
 
   // Saved, then opened again by a viewer: the thread is in the file, marked, and the viewer is
   // not offered Comment.

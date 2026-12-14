@@ -30,7 +30,6 @@ import { SlideShowTab as PlainSlideShowTab } from './ribbon/SlideShowTab'
 import { ViewTab as PlainViewTab } from './ribbon/ViewTab'
 import { useSlideWheel } from './useSlideWheel'
 import { SlideCanvas } from './SlideCanvas'
-import { CommentsShown } from './CommentMarkers'
 import { NotesPage } from './NotesPage'
 import { MasterPanel as PlainMasterPanel } from './MasterPanel'
 import { TaskPane as PlainTaskPane } from './TaskPane'
@@ -400,8 +399,6 @@ function Editor({ slides }: { slides: Slides }) {
             </>}
           </div>
         </div>
-        {/* Show Comments shows and hides the comment markers with the panel. */}
-        <CommentsShown />
         {slides.linking ? <LinkDialog onClose={() => slides.setLinking(false)} /> : null}
         {view.gridDialog ? <GridDialog onClose={() => view.setGridDialog(false)} /> : null}
         {view.tableDialog ? <TableDialog onClose={() => view.setTableDialog(false)} /> : null}

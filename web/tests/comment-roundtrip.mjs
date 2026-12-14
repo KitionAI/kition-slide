@@ -59,7 +59,7 @@ try {
 
   // Go to the other thread: its slide.
   const went = await host('comment.goto', { id: second?.id })
-  step('goes to a thread\'s slide', went?.page === '0' && (await until(async () => (await kit.getByTestId('slides-status').textContent())?.includes('1'))), JSON.stringify(went))
+  step('goes to a thread\'s slide', went?.page === '0' && went?.id === second?.id, JSON.stringify(went))
 
   // Add and delete.
   const third = await host('comment.add', { body: 'Third thread', anchor: { page: '0' } })

@@ -1,11 +1,10 @@
 format: 1
-id: regressions/issue-comment-markers-show-and-drag
+id: regressions/issue-comment-marker-drag
 feature: slide.review.comments
 intent: >-
-  Show Comments shows and hides the comment markers on the canvas and the thumbnails together with
-  the comments panel (turned off, no marker is drawn; turned on, they are back), and a marker of a
-  thread placed at a point on its slide is dragged to another point (comment.move) while a marker
-  of a thread on a shape stays at its shape.
+  A marker of a thread placed at a point on its slide is dragged to another point
+  (comment.move), and the drag does not open the thread; a marker of a thread on a shape stays at
+  its shape.
 layer: gate
 source:
   kind: synthetic

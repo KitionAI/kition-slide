@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { CommentMarker, useFrameComments, type CommentThreadData } from '@kition/sdk/editor'
 import { useSlides } from './slides'
 
@@ -8,9 +8,6 @@ import { useSlides } from './slides'
  * threads are the slides' own (`comment.list`, through the editor frame). A press opens a thread
  * beside its pin.
  *
- * - Show Comments (the frame's comments panel, `view.comments`) shows and hides the markers with
- *   the panel: once the person turns comments off, no marker is drawn until they turn them on.
- *   Before that the markers show and the panel is closed.
  * - A thread placed at a point on its slide is dragged to another point (`comment.move`); a
  *   thread on a shape or on text stays at its shape.
  */
@@ -18,36 +15,6 @@ import { useSlides } from './slides'
 type Box = { x: number; y: number; width: number; height: number }
 /** A thread to mark: its id, its slide (an index from 0), and its shape's frame or its point, in slide points. */
 type Mark = { id: string; slide: number | null; rect: Box | null; point: { x: number; y: number } | null }
-
-/** Whether the person turned comments off (Show Comments), for every marker of the editor. */
-let hidden = false
-const listeners = new Set<() => void>()
-function setHidden(value: boolean) {
-  if (hidden === value) return
-  hidden = value
-  for (const listener of listeners) listener()
-}
-function useHidden() {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    () => hidden,
-  )
-}
-
-/** Follows Show Comments: the panel turned off hides the markers, turned on shows them. Rendered once, inside the editor frame. */
-export function CommentsShown() {
-  const shown = useFrameComments()?.shown === true
-  const was = useRef(shown)
-  useEffect(() => {
-    if (shown) setHidden(false)
-    else if (was.current) setHidden(true)
-    was.current = shown
-  }, [shown])
-  return null
-}
 
 /** The open threads of a `comment.list` answer by slide, made once per answer (the thumbnails share it). */
 const bySlide = new WeakMap<readonly CommentThreadData[], Map<number, Mark[]>>()
@@ -68,11 +35,10 @@ function marksBySlide(threads: readonly CommentThreadData[]): Map<number, Mark[]
   return out
 }
 
-/** The marks of `slide`, or none while the person has comments turned off. */
+/** The marks of `slide`. */
 function useMarks(slide: number): Mark[] {
   const comments = useFrameComments()
-  const off = useHidden()
-  if (off || !comments) return []
+  if (!comments) return []
   return marksBySlide(comments.threads).get(slide) ?? []
 }
 
