@@ -381,13 +381,16 @@ impl SlideSession {
     /// accepting it gives, a drafted animation of a shape deleted meanwhile gone. Nothing changes.
     /// Refuses what the merge refuses.
     pub fn merged_state(&self, bytes: &[u8]) -> Result<serde_json::Value> {
-        let (ids, local) = (self.model.ids(), &self.local);
-        self.replica
-            .merged_state_repaired(bytes, |tx, changed| {
-                crate::validate::validate_with_view(tx, changed, ids, local)?;
-                Ok(())
-            })
-            .map_err(kit_err)
+        self.replica.merged_state_repaired(bytes, |tx, changed| self.repair_draft(tx, changed)).map_err(kit_err)
+    }
+
+    /// Compare the objects a draft and its repair would write without committing either.
+    pub fn compare_changes(&self, bytes: &[u8]) -> Result<kition_kit::kdm::diff::StateDiff> {
+        self.replica.compare_changes_repaired(bytes, |tx, changed| self.repair_draft(tx, changed)).map_err(kit_err)
+    }
+
+    fn repair_draft(&self, tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>) -> crate::KdmResult<()> {
+        crate::validate::validate_with_view(tx, changed, self.model.ids(), &self.local).map(|_| ())
     }
 
     /// Writes the state `snapshot` holds (a snapshot or content of this document, as a host's
@@ -400,6 +403,16 @@ impl SlideSession {
     /// Refuses another document's snapshot. Add the blobs it references first. Answers the undo
     /// scope of the step it made and the damage.
     pub fn restore_state(&mut self, snapshot: &[u8], origin: &Origin) -> Result<(Option<UndoScope>, Damage)> {
+        self.restore_state_checked(snapshot, origin, |_, _| Ok(()))
+    }
+
+    /// Check both sides of a restore before writing any part of the snapshot.
+    pub fn restore_state_checked(
+        &mut self,
+        snapshot: &[u8],
+        origin: &Origin,
+        check: impl FnOnce(&kition_kit::session::State, &kition_kit::session::State) -> Result<()>,
+    ) -> Result<(Option<UndoScope>, Damage)> {
         let schema = SlideModel::schema();
         let loaded = Replica::load(Arc::clone(&schema), snapshot, ActorId::random()).map_err(kit_err)?;
         if loaded.doc_id() != self.replica.doc_id() {
@@ -409,6 +422,7 @@ impl SlideSession {
         if now == then {
             return Ok((None, Damage::None));
         }
+        check(&now, &then)?;
         let before = self.replica.version();
         let changed: BTreeSet<ObjectId> =
             now.keys().chain(then.keys()).filter(|id| now.get(*id) != then.get(*id)).map(ObjectId::from_string).collect();

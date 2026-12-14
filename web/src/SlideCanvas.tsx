@@ -33,7 +33,7 @@ function repaints(change: KitChange, shown: { x: number; y: number; zoom: number
 const sameItems = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((item, index) => Object.is(item, b[index]))
 
 export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { canvas: RefObject<KitCanvasHandle | null>; viewMemory: RefObject<RasterView | null>; onZoom: (zoom: number) => void; onMenu: (menu: OpenMenu) => void; overlays: RasterDecoration | null }) {
-  const { host, session, view, peers, commentPoint, runWhenEnabled, contextMenu } = useSlides()
+  const { host, session, view, peers, commentPoint, runWhenEnabled, contextMenu, hostComments, t } = useSlides()
   const tools = useKitTools()
   const [position, setShownPosition] = useState<RasterView>({ x: 0, y: 0, zoom: 1 })
   // The canvas reports its view after every frame it draws: only a moved one is news.
@@ -139,6 +139,23 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
       {Array.from({ length: Math.ceil((end - start) / 36) + 1 }, (_, index) => <span key={index} style={{ [axis === 'x' ? 'left' : 'top']: (start + index * 36 - position[axis]) * position.zoom }}>{index % 2 === 0 ? index / 2 : ''}</span>)}
     </div>
   }
+  // A pick takes one click, or Enter for the current selection. The overlay keeps that gesture
+  // out of the editing tool, so it cannot change the selection or move a shape.
+  const { picking, reveal } = hostComments
+  const shownReveal = useRef<typeof reveal>(null)
+  useEffect(() => {
+    if (reveal && shownReveal.current !== reveal && reveal.slide === session.state?.current && area && canvas.current) {
+      canvas.current.show(area)
+      shownReveal.current = reveal
+    }
+  }, [reveal, session.state?.current, area, canvas])
+  const pick = async (event: MouseEvent<HTMLButtonElement>) => {
+    if (!area) return
+    const box = event.currentTarget.getBoundingClientRect()
+    const at = event.detail ? { x: event.clientX, y: event.clientY } : undefined
+    const point = at && { x: (at.x - box.left) / position.zoom, y: (at.y - box.top) / position.zoom }
+    await hostComments.pick(point, at)
+  }
   // Where the person presses on the slide: a comment with nothing selected goes there.
   const remember = (event: { target: EventTarget; clientX: number; clientY: number }) => {
     const surface = event.target
@@ -217,6 +234,11 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
     {view.ruler ? <>{ruler('x')}{ruler('y')}</> : null}
     <KitDocumentCanvas canvas={canvas} viewMemory={viewMemory} initialArea={area ?? null} panBounds={panBounds} framed={false} decorate={decorate} onView={(raster) => { setPosition(raster); views.set(raster); onZoom(raster.zoom) }} testId="slides-canvas-region">
       <CanvasMarkers view={position} />
+      {picking && area ? (
+        <button type="button" autoFocus aria-label={t('comment')} className="slides-comment-pick" data-testid="slides-comment-pick"
+          style={{ left: (area.x0 - position.x) * position.zoom, top: (area.y0 - position.y) * position.zoom, width: (area.x1 - area.x0) * position.zoom, height: (area.y1 - area.y0) * position.zoom }}
+          onPointerDown={(event) => event.stopPropagation()} onClick={pick} />
+      ) : null}
       {/* The scrollbars: there only while the slide and its margin are longer than the view. */}
       <CanvasScrollbars views={views} content={(shown) => slideScrollArea(area, shown.zoom)} canvas={canvas} />
       {/* Other people's selections, carets and held shapes, and authors on a version: over the slide, never in it. */}

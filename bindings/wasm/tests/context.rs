@@ -124,6 +124,34 @@ fn setting_the_context_is_no_edit_and_restoring_puts_the_editor_back() {
 }
 
 #[test]
+fn restoring_after_a_reorder_follows_the_current_slide_within_a_multiple_selection() {
+    let (mut doc, _, _) = deck();
+    let second = slide(&mut doc, 1)["id"].clone();
+    doc.execute("slide.selectSlides", json!({"indices":[2,1]})).unwrap();
+    let saved = doc.editor_state();
+    // A named command puts back the person's editor state. The host does so once more
+    // after running the command in a separate call context.
+    doc.execute("slide.move", json!({"ids":[second],"to":1})).unwrap();
+    assert_eq!(doc.editor_state()["selection"]["slide"], 0);
+    doc.set_context(&context(json!({"part":{"slide":3}}))).unwrap();
+    doc.restore_editor_state(&saved).unwrap();
+    let restored = doc.editor_state();
+    assert_eq!(restored["part"], json!({"slide":1}));
+    assert_eq!(restored["selection"]["slides"], saved["selection"]["slides"]);
+    assert_eq!(slide(&mut doc, 0)["id"], second);
+
+    // An older snapshot has only the index. A deleted slide also leaves the old position.
+    let mut positional = saved.clone();
+    positional.as_object_mut().unwrap().remove("slideId");
+    doc.restore_editor_state(&positional).unwrap();
+    assert_eq!(doc.editor_state()["selection"]["slide"], 1);
+    doc.execute("slide.delete", json!({"ids":[second]})).unwrap();
+    doc.restore_editor_state(&saved).unwrap();
+    assert_eq!(doc.editor_state()["selection"]["slide"], 1);
+    assert_eq!(doc.editor_state()["selection"]["slides"].as_array().unwrap().len(), 1);
+}
+
+#[test]
 fn commands_given_their_targets_leave_the_current_slide_and_the_selection_as_they_were() {
     let (mut doc, a, b) = deck();
     let agent = Origin::person("person");

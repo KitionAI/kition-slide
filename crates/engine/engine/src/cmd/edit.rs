@@ -101,6 +101,11 @@ fn slides_scope(s: &Session, p: &Value) -> bool {
         || s.active().is_some_and(|d| d.selection.shapes.is_empty() && d.selection.text.is_none() && !d.selection.slides.is_empty())
 }
 
+/// Cut defaults to the selected slides. Check the same selection before writing the clipboard.
+pub(super) fn cuts_slides(s: &Session, p: &Value) -> bool {
+    !names_shapes(p) && slides_scope(s, p) && s.active().is_some_and(|st| st.selection.text.is_none() && st.selection.cells.is_none())
+}
+
 fn media_of_shapes(shapes: &[Shape], out: &mut Vec<MediaId>) {
     kition_slide_model::walk(shapes, &mut |s, _| {
         match &s.kind {
@@ -171,6 +176,11 @@ fn copy_inner(s: &mut Session, p: &Value) -> Result<String> {
 
 fn copy(s: &mut Session, p: &Value) -> Result<Value> {
     let t = copy_inner(s, p)?;
+    if s.file_comments_read_only() {
+        for slide in &mut s.clipboard.slides {
+            slide.comments.clear();
+        }
+    }
     Ok(json!({"text": t}))
 }
 
@@ -186,17 +196,14 @@ fn cut(s: &mut Session, p: &Value) -> Result<Value> {
     } else {
         copy_inner(s, p)?
     };
-    // What was copied goes: the slides when the copy took them (Cut's slide scope is still the
-    // chosen slides when nothing is selected; Delete's is only `scope: "slides"`).
-    let editing = s.doc().is_ok_and(|st| st.selection.text.is_some() || st.selection.cells.is_some());
     // Only a caret in the text: nothing was copied, and nothing goes (Delete would take the next
     // character).
     let caret_only = s.doc().is_ok_and(|st| st.selection.text.as_ref().is_some_and(|t| !t.is_range()));
     if !names_shapes(p) && caret_only {
         return Ok(json!({"text": t}));
     }
-    if !names_shapes(p) && !editing && slides_scope(s, p) {
-        delete(s, &json!({"scope": "slides"}))?;
+    if cuts_slides(s, p) {
+        s.execute("slide.delete", &json!({}))?;
     } else {
         delete(s, p)?;
     }
@@ -271,6 +278,7 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
     let clip = s.clipboard.clone();
     if !clip.slides.is_empty() {
         let at = s.doc()?.selection.slide + 1;
+        let protected = s.file_comments_read_only();
         return s.edit(|doc, sel| {
             bring_media(doc, &clip.media);
             let mut new_ids = vec![];
@@ -279,6 +287,10 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
                 sl.id = doc.alloc_slide_id();
                 sl.file_id = None;
                 reid(doc, &mut sl.shapes);
+                if protected {
+                    // The clipboard may predate protection or come from another presentation.
+                    sl.comments.clear();
+                }
                 if doc.layout(sl.layout).is_none() {
                     sl.layout = doc.masters.first().and_then(|m| m.layouts.first()).map(|l| l.id).unwrap_or_default();
                 }

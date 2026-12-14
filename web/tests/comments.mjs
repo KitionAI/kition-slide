@@ -43,6 +43,8 @@ async function openAs(role) {
 
 try {
   let kit = await openAs(null)
+  const capabilities = await page.evaluate(() => window.commentsHost.connection.capabilities)
+  step('host operations require opt-in', !capabilities.some(id => ['host-comments', 'comment-reveal', 'comment-pick'].includes(id)))
   await kit.getByTestId('slides-slide-1').click()
   await until(async () => (await kit.getByTestId('slides-status').textContent())?.includes('2'))
 

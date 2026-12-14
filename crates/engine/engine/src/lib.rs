@@ -394,6 +394,14 @@ pub struct Duplicated {
     pub copies: Vec<ShapeId>,
 }
 
+/// A commenter's identity restricts slide edits. File comment protection independently
+/// restricts edits to the presentation's own discussions.
+#[derive(Clone, Default)]
+struct CommentAccess {
+    commenter: Option<String>,
+    file_comments_read_only: bool,
+}
+
 pub struct Session {
     docs: Vec<DocState>,
     active: Option<usize>,
@@ -422,11 +430,7 @@ pub struct Session {
     pub gif_paused: std::collections::HashSet<ShapeId>,
     /// Who the commands act for on the replicas ([`kdm_bridge`]); `None`: the local person.
     origin: Option<Origin>,
-    /// Set when the person may only comment (the Kit UI protocol's `document.comments` for a
-    /// commenter): their principal id. Every command that edits the slide is refused but
-    /// the `comment.*` ones (and undo and redo of their own steps), which write as that person,
-    /// and the replica takes only comment changes. Set it with [`Session::set_comment_only`].
-    pub(crate) comment_only: Option<String>,
+    comment_access: CommentAccess,
     /// A host owns every file (Kition's headless kit): no file is read or written by path
     /// ([`Session::set_host_files_only`]).
     host_files_only: bool,
@@ -472,7 +476,7 @@ impl Session {
             media_status: Default::default(),
             gif_paused: Default::default(),
             origin: None,
-            comment_only: None,
+            comment_access: CommentAccess::default(),
             host_files_only: false,
             host_read: None,
             outputs: Default::default(),
@@ -498,7 +502,7 @@ impl Session {
         copy.media_status = self.media_status.clone();
         copy.gif_paused = self.gif_paused.clone();
         copy.origin = self.origin.clone();
-        copy.comment_only = self.comment_only.clone();
+        copy.comment_access = self.comment_access.clone();
         copy.host_files_only = true;
         copy.host_read = self.host_read;
         copy.comments_shown = self.comments_shown;
@@ -553,7 +557,7 @@ impl Session {
         }
     }
     pub fn add_document(&mut self, mut d: DocState) -> usize {
-        d.link.comment_only = self.comment_only.is_some();
+        d.link.comment_only = self.comment_only().is_some();
         self.docs.push(d);
         self.active = Some(self.docs.len() - 1);
         self.docs.len() - 1
@@ -602,10 +606,23 @@ impl Session {
         r
     }
 
+    fn command_refusal(&self, spec: &CommandSpec, params: &Value) -> Option<&'static str> {
+        if self.file_comments_read_only()
+            && spec.undoable
+            && (spec.id.starts_with("comment.") || cmd::slide::discards_comments(self, spec.id, params))
+        {
+            Some("file comments are read-only")
+        } else if self.comment_only().is_some() && self.depth == 0 && !cmd::review::comment_only_allows(spec, params) {
+            Some("this person may only comment (read-only)")
+        } else {
+            None
+        }
+    }
+
     fn execute_unguarded(&mut self, id: &str, params: &Value) -> Result<Value> {
         let spec = find_command(id).ok_or_else(|| EngineError::UnknownCommand(id.into()))?;
-        if self.comment_only.is_some() && self.depth == 0 && !cmd::review::comment_only_allows(spec, params) {
-            return Err(EngineError::Other(format!("`{id}` is not allowed: this person may only comment (read-only)")));
+        if let Some(reason) = self.command_refusal(spec, params) {
+            return Err(EngineError::Other(format!("`{id}` is not allowed: {reason}")));
         }
         // Formatting acts on the selection; named shapes (`ids`/`id`) are selected for the command
         // only, so an agent formats a shape's text in one step, and the selection is as it was

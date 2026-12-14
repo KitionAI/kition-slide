@@ -177,13 +177,41 @@ then `addAsset`). A file brings the bytes of its own media, and a `.pptx` is sav
 
 ### Comments
 
-Comments are threads in the slides (owner decision S5, 2026-12-03): the shared `CommentThread`
+By default, comments are threads in the slides (owner decision S5, 2026-12-03): the shared `CommentThread`
 and `Comment` objects of the replica (`crates/kdm/kdm-model/src/comments.rs`), in a `.kslide`'s
 content and written to a `.pptx` as PowerPoint comments (modern threaded ones when a thread has
 replies or a status). The editor shows them in the frame's comments panel and marks them on the
-canvas and the thumbnails (`web/src/CommentMarkers.tsx`). It does not declare `comment-anchors`
-(`web/src/main.tsx`), so a host that keeps comment threads of its own is never sent an anchor and
-none of its threads are shown; `comment.anchor` and `comment.place` stay for agents.
+canvas and the thumbnails (`web/src/CommentMarkers.tsx`). Offering `comment-anchors` or serving
+`comment.create` alone leaves this behavior unchanged.
+
+An embedding host can request a separate review by setting `handlers.comments.mode` to `host`.
+Once both sides negotiate `host-comments`, the file's threads are read-only. Duplicating a
+slide or pasting a copy omits these threads. The editor refuses to cut or delete a selection
+that includes a slide with a thread, or to remove a section along with such slides. Use
+`slide.move` to reorder slides with their threads.
+
+The host supplies its own threads, handles activation, and can locate and reveal an anchor.
+New Comment requires both `canCreate` and the host's `comment.create` service. The host can use
+`connection.hostComments` to capture the selection and request a reveal or a one-shot pick.
+A pick requires a visible slide in Normal or Outline view. Click a shape or empty spot, press
+Enter for the selection, or Escape to cancel. Leaving the canvas cancels the pick. Revealing a
+thread exits the slide show and takes precedence over a late response with the saved view.
+
+The `comment.anchor` and `comment.place` queries accept `space: "document"` for coordinates
+independent of a replica. Omitting `space` uses the existing replica coordinates. Other names
+are rejected. This choice affects addressing only, regardless of who stores the comments.
+Each anchor carries one persistent tool id in `ids`. Slides and points use `slide:<n>`.
+A point adds `field: "point"` and `point: {x, y}` as fractions of the width and height from
+the slide's top left. Shapes use `shape:<guid>` with `field: "shape"`. The zero-based `page`
+string is a display hint at capture time. Placement follows the id and returns the current
+index and numeric `slideId` for `slide.go`, so a concurrent reorder preserves the destination.
+Missing ids, deleted targets and unsupported text ranges return `found: false`. The host
+stores its review separately. Saving or exporting a copy does not carry that review with it.
+
+Slide ids are unique within a deck. If the highest numbered slide is deleted, saving and
+reopening a `.kslide` or `.pptx` can make its number available to a new slide. A host that
+observes a slide deletion should retire the slide and point anchors for that slide. Once
+the number is reused, the id alone cannot distinguish the two slides.
 
 ### The person's view
 
@@ -193,7 +221,12 @@ back: the slide by its id (by its place when the state names no id), the zoom wi
 limits. A remembered slide that is gone leaves the slide the file opens on. The view is written
 when the slide changes, a second after the zoom rests, when the page goes away and after each save
 (`web/src/viewState.ts`); never into the file, and for a read-only person too. The engine's own
-`editorState` (selection, text being edited) is not a view state.
+`editorState` keeps the selection and text being edited during an agent call. It records the
+current slide's id separately from the selected thumbnails so restoring after a reorder follows
+the same slide. If the slide was removed or the snapshot lacks the id, restoration keeps the
+saved position within the remaining slides. In the headless kit, the current part stays
+positional across commands. Its snapshots omit the slide id so the next call does not mistake
+the preceding reorder for another person's change of part.
 
 ## Rendering and the show
 

@@ -17,6 +17,10 @@ use crate::{EngineError, Result, Selection, Session, Target, ToolKind};
 pub struct EditorState {
     pub selection: Selection,
     pub tool: ToolKind,
+    /// Which slide was current when the state was saved. A command can change its position,
+    /// and the thumbnail selection may contain several slides or none at all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slide_id: Option<SlideId>,
     /// The current part, Kition's canonical `part` member of the editor state: `{slide}`, the
     /// current slide counted from 1 (what a command reading the current part acts on: the slide
     /// at that place), or `{master}` / `{master, layout}` in Slide Master view. A host compares it
@@ -76,7 +80,8 @@ impl Session {
                 Target::Master { master } => serde_json::json!({ "master": master }),
                 Target::Layout { master, layout } => serde_json::json!({ "master": master, "layout": layout }),
             };
-            EditorState { selection: st.selection.clone(), tool: self.tool.kind.clone(), part }
+            let slide_id = st.current_slide().filter(|_| st.selection.target == Target::Slides).map(|slide| slide.id);
+            EditorState { selection: st.selection.clone(), tool: self.tool.kind.clone(), slide_id, part }
         })
     }
 
@@ -85,6 +90,10 @@ impl Session {
     pub fn restore_editor_state(&mut self, state: &EditorState) -> Result<()> {
         let st = self.doc_mut()?;
         st.selection = state.selection.clone();
+        // An older state or a deleted slide keeps the saved position, clamped as before.
+        if let Some(index) = state.slide_id.and_then(|id| st.doc.slide_index(id)) {
+            st.selection.slide = index;
+        }
         crate::clamp_selection(st);
         if self.tool.kind != state.tool {
             self.set_tool(state.tool.clone());

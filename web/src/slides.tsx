@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { toast, useKitEditorState, useKitSession, usePresence, useRemoteSelections, type HostConnection, type KitEngineInfo, type KitPresence, type KitViewState, type KitModuleManifest, type PresenceRect, type Strings } from '@kition/sdk/editor'
 import { seriesLooksInEntries } from './chartSeries'
+import { hostOwnsComments, useHostComments } from './hostComments'
 import { useSlideView } from './useSlideView'
 import { canvasColor } from './backdrop'
 import { clipboardCommand } from './clipboard'
@@ -12,7 +13,7 @@ import kit from '../../kit.json'
  * The engine, from this package's own folder: one slide at a time, on the host's canvas color.
  * Called after the host's theme is applied.
  */
-export function slidesManifest(commentOnlyAs: string | null = null): KitModuleManifest {
+export function slidesManifest(commentOnlyAs: string | null = null, protectFileComments = false): KitModuleManifest {
   const canvas = canvasColor()
   return {
     kitId: 'kit.slide',
@@ -40,6 +41,7 @@ export function slidesManifest(commentOnlyAs: string | null = null): KitModuleMa
       { method: 'setSingle', args: [true] },
       ...(canvas ? [{ method: 'setBackdrop', args: [canvas] }] : []),
       ...(commentOnlyAs !== null ? [{ method: 'setCommentOnly', args: [commentOnlyAs] }] : []),
+      ...(protectFileComments ? [{ method: 'protectFileComments', args: [] }] : []),
     ],
     // What a commenter's read-only session runs (kit.json `collaboration.comments.commands`).
     commentCommands: kit.collaboration.comments.commands,
@@ -185,7 +187,8 @@ const ON_SELECTION = new Set([
 function useSlidesState(host: HostConnection, t: Strings) {
   const access = useMemo(() => commentAccess(host), [host])
   const commenter = isCommenter(host, access)
-  const manifest = useMemo(() => slidesManifest(commenter ? (access.me ?? '') : null), [commenter, access])
+  const protectFileComments = hostOwnsComments(host)
+  const manifest = useMemo(() => slidesManifest(commenter ? (access.me ?? '') : null, protectFileComments), [commenter, access, protectFileComments])
   // The host hands over the stored replica whatever the file's stamp (UI-R1); the engine records a
   // file changed outside Kition onto it as one `import` change (`open_with_replica`).
   const described = useMemo(steadyDescribe, [])
@@ -196,6 +199,7 @@ function useSlidesState(host: HostConnection, t: Strings) {
   const session = useSlideLeases(host, useKitSession(host, manifest, described, { agentLeaseScope, viewState: () => keptView.current?.() }), t)
   const editor = useKitEditorState(session, host, t, 'slides')
   const view = useSlideView()
+  const hostComments = useHostComments(editor, session.state, view)
   const { doc, change } = session
   const { query } = editor
   const [format, setFormat] = useState<FormatState>({})
@@ -330,8 +334,11 @@ function useSlidesState(host: HostConnection, t: Strings) {
     }
     return editor.run(id, params)
   }
-  /** New Comment (Insert, Review, the context menu, Cmd+Alt+M): the frame's panel, a thread in the slides (S5). */
-  const newComment = () => run('comment.add')
+  /** New Comment (Insert, Review, the context menu, Cmd+Alt+M): the frame routes it to the chosen owner. */
+  const newComment = () => {
+    hostComments.endPicking()
+    return run('comment.add')
+  }
   return {
     ...editor,
     run,
@@ -350,8 +357,8 @@ function useSlidesState(host: HostConnection, t: Strings) {
     access,
     commenter,
     newComment,
-    /** Whether the person may start a comment (a thread in the slides). */
-    canNewComment: access.canComment,
+    hostComments,
+    canNewComment: hostComments.active ? hostComments.canCreate && session.state?.target.kind === 'slides' : access.canComment,
     commentPoint,
     remoteSelections,
     peers,

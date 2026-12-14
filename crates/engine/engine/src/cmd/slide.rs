@@ -214,12 +214,16 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
     let indices = slides_param(s, p, "slide.duplicate")?;
+    let keep_comments = !s.file_comments_read_only();
     s.edit(|doc, sel| {
         let last = *indices.last().unwrap_or(&0);
         let mut new_ids = vec![];
         for (k, i) in indices.iter().enumerate() {
             let Some(src) = doc.slides.get(*i).map(|x| x.as_ref().clone()) else { continue };
             let mut copy = src;
+            if !keep_comments {
+                copy.comments.clear();
+            }
             copy.id = doc.alloc_slide_id();
             copy.file_id = None;
             super::edit::reid(doc, &mut copy.shapes);
@@ -267,6 +271,23 @@ fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn src_id(doc: &SlideFile, i: usize) -> SlideId {
     doc.slides.get(i).map(|s| s.id).unwrap_or_default()
+}
+
+/// Cutting or deleting a slide discards its discussion. A move keeps it in the file.
+pub(crate) fn discards_comments(s: &Session, id: &str, p: &Value) -> bool {
+    let Some(st) = s.active() else { return false };
+    let annotated = |p: &Value| {
+        slides_param(s, p, id).is_ok_and(|places| places.iter().any(|&i| st.doc.slides.get(i).is_some_and(|slide| !slide.comments.is_empty())))
+    };
+    match id {
+        "slide.delete" => annotated(p),
+        "edit.cut" if super::edit::cuts_slides(s, p) => annotated(&Value::Null),
+        "section.remove" if bool_or(p, "slides", false) => section_param(s, p, id)
+            .ok()
+            .and_then(|i| st.doc.sections.get(i))
+            .is_some_and(|section| st.doc.slides.iter().any(|slide| !slide.comments.is_empty() && section.slides.contains(&slide.id))),
+        _ => false,
+    }
 }
 
 fn delete(s: &mut Session, p: &Value) -> Result<Value> {
