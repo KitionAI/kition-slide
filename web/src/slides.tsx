@@ -12,7 +12,7 @@ import kit from '../../kit.json'
  * The engine, from this package's own folder: one slide at a time, on the host's canvas color.
  * Called after the host's theme is applied.
  */
-export function slidesManifest(commentOnlyAs: string | null = null): KitModuleManifest {
+export function slidesManifest(commentOnlyAs: string | null = null, identity: { me: string; name: string } | null = null): KitModuleManifest {
   const canvas = canvasColor()
   return {
     kitId: 'kit.slide',
@@ -40,6 +40,8 @@ export function slidesManifest(commentOnlyAs: string | null = null): KitModuleMa
       { method: 'setSingle', args: [true] },
       ...(canvas ? [{ method: 'setBackdrop', args: [canvas] }] : []),
       ...(commentOnlyAs !== null ? [{ method: 'setCommentOnly', args: [commentOnlyAs] }] : []),
+      // The person writes comments as themselves, whatever a command names (decision D5).
+      ...(identity ? [{ method: 'setIdentity', args: [identity.me, identity.name] }] : []),
     ],
     // What a commenter's read-only session runs (kit.json `collaboration.comments.commands`).
     commentCommands: kit.collaboration.comments.commands,
@@ -185,7 +187,10 @@ const ON_SELECTION = new Set([
 function useSlidesState(host: HostConnection, t: Strings) {
   const access = useMemo(() => commentAccess(host), [host])
   const commenter = isCommenter(host, access)
-  const manifest = useMemo(() => slidesManifest(commenter ? (access.me ?? '') : null), [commenter, access])
+  const manifest = useMemo(
+    () => slidesManifest(commenter ? (access.me ?? '') : null, access.me ? { me: access.me, name: access.name ?? '' } : null),
+    [commenter, access],
+  )
   // The host hands over the stored replica whatever the file's stamp (UI-R1); the engine records a
   // file changed outside Kition onto it as one `import` change (`open_with_replica`).
   const described = useMemo(steadyDescribe, [])

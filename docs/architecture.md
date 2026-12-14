@@ -179,8 +179,19 @@ then `addAsset`). A file brings the bytes of its own media, and a `.pptx` is sav
 
 Comments are threads in the slides (owner decision S5, 2026-12-03): the shared `CommentThread`
 and `Comment` objects of the replica (`crates/kdm/kdm-model/src/comments.rs`), in a `.kslide`'s
-content and written to a `.pptx` as PowerPoint comments (modern threaded ones when a thread has
-replies or a status). The editor shows them in the frame's comments panel and marks them on the
+content and written to a `.pptx` as its comment parts (`crates/formats/pptx`). A `.pptx` holds one
+form of comments for all its slides (decision D1, 2026-12-14): modern ones ([MS-PPTX]
+`modernComment_*.xml`, `authors.xml`, the slide's `p188:commentRel`) when any comment was read
+from a modern part or written in Kition in a deck that holds no legacy comment (`comment.add`
+marks it so), or when any thread needs what the legacy form cannot say (a resolved or other
+status, an anchor on a shape or on text); legacy ones (ISO/IEC 29500 §19.4 `comment*.xml`,
+`commentAuthors.xml`, replies through `p15:threadingInfo`) otherwise, so a deck read with legacy
+comments is written back with them. A person writes comments as themselves, the session's
+identity (`Session::set_identity`, from the host's `document.comments`), whatever a command
+names; agents and the host name the author (decision D5). A person who may only comment changes
+and moves only their own comments (by principal id, or by display name for a comment read from a
+file); an editor changes any, and only an editor deletes every thread (decision D4). The editor
+shows them in the frame's comments panel and marks them on the
 canvas and the thumbnails (`web/src/CommentMarkers.tsx`). It does not declare `comment-anchors`
 (`web/src/main.tsx`), so a host that keeps comment threads of its own is never sent an anchor and
 none of its threads are shown; `comment.anchor` and `comment.place` stay for agents.

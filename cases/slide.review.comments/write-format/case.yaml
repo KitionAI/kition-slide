@@ -1,0 +1,25 @@
+format: 1
+id: slide.review.comments/write-format
+feature: slide.review.comments
+intent: >-
+  A .pptx holds one form of comments for all its slides (decision D1): a new deck's comments and
+  replies are saved as modern comments; a deck read with legacy comments is saved with legacy ones,
+  new threads and replies included, while they say only what the legacy form can; once a thread is
+  resolved, every slide's comments are saved as modern ones.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/office_comments.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: office_comments
+      filter: a_deck_is_saved_with_one_form_of_comments_as_decision_d1_says
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-14"
+timeout_s: 60

@@ -427,6 +427,11 @@ pub struct Session {
     /// the `comment.*` ones (and undo and redo of their own steps), which write as that person,
     /// and the replica takes only comment changes. Set it with [`Session::set_comment_only`].
     pub(crate) comment_only: Option<String>,
+    /// Who the person is (their principal id and display name, the host's `document.comments`):
+    /// the author of the comments they write, whatever a command names (decision D5). Agents and
+    /// the host (commands run as an agent's or the system's) still name the author themselves.
+    /// Set it with [`Session::set_identity`].
+    pub(crate) identity: Option<(String, String)>,
     /// A host owns every file (Kition's headless kit): no file is read or written by path
     /// ([`Session::set_host_files_only`]).
     host_files_only: bool,
@@ -473,6 +478,7 @@ impl Session {
             gif_paused: Default::default(),
             origin: None,
             comment_only: None,
+            identity: None,
             host_files_only: false,
             host_read: None,
             outputs: Default::default(),
@@ -499,6 +505,7 @@ impl Session {
         copy.gif_paused = self.gif_paused.clone();
         copy.origin = self.origin.clone();
         copy.comment_only = self.comment_only.clone();
+        copy.identity = self.identity.clone();
         copy.host_files_only = true;
         copy.host_read = self.host_read;
         copy.comments_shown = self.comments_shown;

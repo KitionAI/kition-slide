@@ -892,8 +892,10 @@ pub fn schema(id: &str) -> Option<Value> {
     let layout = json!({ "type": "string", "enum": ["slides", "notes", "handouts"], "default": "slides", "description": "The PDF's pages: the slides, notes pages, or handouts." });
     let per_page =
         json!({ "type": "integer", "enum": [1, 2, 3, 4, 6, 9], "default": 6, "description": "Slides per handout page (layout handouts)." });
-    let author = text("Who writes: the person's principal (the host's identity). A person who may only comment always writes as themselves.");
-    let name = text("The writer's display name; without it the principal is shown.");
+    let author = text(
+        "Who writes, for an agent or the host: the writer's principal. A person always writes as themselves (the session's identity), whatever this says.",
+    );
+    let name = text("The writer's display name, for an agent or the host; without it the principal is shown. A person's own name is the session's.");
     let thread = |what: &str| required(text(&format!("The comment thread {what}, by the id comment.list answers.")));
     let anchor = |description: &str| {
         json!({

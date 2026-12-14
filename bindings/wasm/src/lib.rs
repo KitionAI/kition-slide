@@ -535,6 +535,13 @@ impl SlideDocument {
         self.session.set_comment_only(Some(me.to_owned()));
     }
 
+    /// Who the person is (the Kit UI protocol's `document.comments`: `me` their principal id,
+    /// `name` their display name): the author of the comments they write, whatever a command
+    /// names. Empty `me`: no one known.
+    pub fn set_identity(&mut self, me: &str, name: &str) {
+        self.session.set_identity(Some((me.to_owned(), name.to_owned())));
+    }
+
     fn refuse_comment_only(&self, what: &str) -> Result<(), String> {
         if self.session.comment_only().is_some() {
             return Err(format!("the engine tools' {what} is not allowed: this person may only comment (read-only)"));
@@ -2567,6 +2574,13 @@ pub mod web {
         #[wasm_bindgen(js_name = setCommentOnly)]
         pub fn set_comment_only(&mut self, me: &str) {
             self.0.set_comment_only(me);
+        }
+
+        /// Who the person is, `me` (their principal id) and `name`: see
+        /// `SlideDocument::set_identity`.
+        #[wasm_bindgen(js_name = setIdentity)]
+        pub fn set_identity(&mut self, me: &str, name: &str) {
+            self.0.set_identity(me, name);
         }
 
         /// Only the current slide on the canvas (`true`), or all the slides stacked.

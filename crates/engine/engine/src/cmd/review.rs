@@ -2,7 +2,8 @@
 
 use std::sync::Arc;
 
-use kition_slide_model::{Comment, ShapeId};
+use kdm_model::kition_kit::kdm::OriginKind;
+use kition_slide_model::{Comment, CommentKept, ShapeId};
 use serde_json::{Value, json};
 
 use super::*;
@@ -103,17 +104,35 @@ pub(crate) fn comment_only_allows(spec: &CommandSpec, params: &Value) -> bool {
     !spec.undoable
 }
 
-/// Who writes: `name` (the display name) and `author` (the principal) the call gives (KitCommon
-/// CM-C5: the host's identity; the kit has no author of its own). Without `name` the display name
-/// is the principal. A person who may only comment always writes as themselves.
+/// Who writes: `(display name, principal)`, the principal empty when it is the display name.
+///
+/// The person writes as themselves (decision D5): the session's identity
+/// ([`Session::set_identity`]), and a person who may only comment as their principal, whatever
+/// `author` and `name` the call gives. Agents and the host (a command run as an agent's or the
+/// system's), and a session that knows no one, name the writer with `author` (the principal) and
+/// `name` (KitCommon CM-C5); without `name` the display name is the principal.
 fn writer(s: &Session, p: &Value) -> (String, String) {
-    let principal = match &s.comment_only {
-        Some(me) if !me.is_empty() => me.clone(),
-        _ => str_param(p, "author").filter(|a| !a.is_empty()).map(str::to_owned).unwrap_or_default(),
+    let on_behalf = s.origin.as_ref().is_some_and(|o| matches!(o.kind, OriginKind::Agent | OriginKind::System));
+    let given = |key: &str| str_param(p, key).filter(|v| !v.is_empty()).map(str::to_owned);
+    let (principal, name) = match (&s.comment_only, &s.identity) {
+        (Some(me), identity) if !me.is_empty() => {
+            let name = identity.as_ref().filter(|(id, _)| id == me).map(|(_, name)| name.clone()).filter(|n| !n.is_empty());
+            (me.clone(), name.or_else(|| if on_behalf { given("name") } else { None }))
+        }
+        (_, Some((me, name))) if !on_behalf => (me.clone(), Some(name.clone()).filter(|n| !n.is_empty())),
+        _ => (given("author").unwrap_or_default(), given("name")),
     };
-    let name = str_param(p, "name").filter(|n| !n.is_empty()).map(str::to_owned).unwrap_or_else(|| principal.clone());
+    let name = name.unwrap_or_else(|| principal.clone());
     let principal = if principal == name { String::new() } else { principal };
     (name, principal)
+}
+
+/// The person who may only comment, as `(principal, display name)`: they change only their own
+/// comments (decision D4). `None` for an editor, who changes any.
+fn commenter(s: &Session) -> Option<(String, String)> {
+    let me = s.comment_only.clone()?;
+    let name = s.identity.as_ref().filter(|(id, _)| *id == me).map(|(_, name)| name.clone()).unwrap_or_default();
+    Some((me, name))
 }
 
 fn created(p: &Value) -> String {
@@ -330,9 +349,13 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
         // Without a point, a thread on a shape is where its marker is (the shape's corner).
         let corner = shape.and_then(|id| doc.slides.get(index).and_then(|sl| marker_corner(doc, sl, id)));
         let (x, y) = point.or(corner).unwrap_or((10.0, 10.0));
+        // A deck without legacy comments is saved with modern ones; one read with legacy comments
+        // stays legacy (D1).
+        let modern = doc.slides.iter().all(|sl| sl.comments.iter().all(Comment::is_modern));
         let sl = Arc::make_mut(doc.slides.get_mut(index).ok_or_else(|| bad(C, "no slide"))?);
         let initials = initials_of(&author);
-        sl.comments.push(Comment { author, author_id, initials, text, date, x, y, shape, id, head, ..Default::default() });
+        let kept = new_kept(modern);
+        sl.comments.push(Comment { author, author_id, initials, text, date, x, y, shape, id, head, kept, ..Default::default() });
         Ok(())
     })?;
     Ok(json!({"id": thread, "comment": first}))
@@ -351,15 +374,23 @@ fn reply(s: &mut Session, p: &Value) -> Result<Value> {
         let sl = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
         let c = sl.comments.get_mut(ti).ok_or_else(|| bad(C, "no such comment"))?;
         let initials = initials_of(&author);
-        c.replies.push(Comment { author, author_id, initials, text, date, id, ..Default::default() });
+        let kept = new_kept(c.is_modern());
+        c.replies.push(Comment { author, author_id, initials, text, date, id, kept, ..Default::default() });
         Ok(())
     })?;
     Ok(json!({"comment": answer}))
 }
 
-/// Whether `c` (a thread's first comment or a reply) was written by `me`.
-fn written_by(c: &Comment, me: &str) -> bool {
-    c.author_id == me || (c.author_id.is_empty() && c.author == me)
+/// Whether `c` (a thread's first comment or a reply) was written by `me` (principal, display
+/// name): by its principal id, or, for a comment that has none (read from a file), by its name.
+fn written_by(c: &Comment, (principal, name): &(String, String)) -> bool {
+    if c.author_id.is_empty() { c.author == *principal || (!name.is_empty() && c.author == *name) } else { c.author_id == *principal }
+}
+
+/// A new comment's file data: in a deck that holds no comment read from a legacy part (`modern`),
+/// it is written as a modern comment (decision D1).
+fn new_kept(modern: bool) -> Option<Box<CommentKept>> {
+    modern.then(|| Box::new(CommentKept { modern: true, ..Default::default() }))
 }
 
 /// `comment.edit`: comment `comment` of thread `id` (its first comment or a reply) gets the text
@@ -370,7 +401,7 @@ fn edit_comment(s: &mut Session, p: &Value) -> Result<Value> {
     check_shared(s, si, ti, C)?;
     let comment = text_param(p, "comment", C)?.to_string();
     let body = text_param(p, "body", C)?.to_string();
-    let me = s.comment_only.clone();
+    let me = commenter(s);
     s.edit(|doc, _| {
         let sl = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
         let thread = sl.comments.get_mut(ti).ok_or_else(|| bad(C, "no such comment"))?;
@@ -380,7 +411,7 @@ fn edit_comment(s: &mut Session, p: &Value) -> Result<Value> {
             None => thread,
             Some(r) => thread.replies.get_mut(r).ok_or_else(|| bad(C, "no such comment"))?,
         };
-        if me.as_deref().is_some_and(|me| !written_by(target, me)) {
+        if me.as_ref().is_some_and(|me| !written_by(target, me)) {
             return Err(bad(C, "only its author may edit a comment"));
         }
         target.text = body;
@@ -395,7 +426,7 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
         let (si, ti) = find_thread(s, p, C)?;
         check_shared(s, si, ti, C)?;
         let comment = str_param(p, "comment").map(str::to_owned);
-        let me = s.comment_only.clone();
+        let me = commenter(s);
         return s
             .edit(|doc, _| {
                 let sl = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
@@ -405,7 +436,7 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
                     None => None,
                     Some(comment) => Some(comment_in(thread, &id, comment).ok_or_else(|| bad(C, "no such comment"))?),
                 };
-                let mine = |c: &Comment| me.as_deref().is_none_or(|me| written_by(c, me));
+                let mine = |c: &Comment| me.as_ref().is_none_or(|me| written_by(c, me));
                 match which {
                     Some(Some(r)) => {
                         if !thread.replies.get(r).is_some_and(mine) {
@@ -480,7 +511,13 @@ fn move_thread(s: &mut Session, p: &Value) -> Result<Value> {
     let (si, ti) = find_thread(s, p, C)?;
     check_shared(s, si, ti, C)?;
     let Some(place) = anchor_param(s, p, C)? else { return Err(bad(C, "missing `anchor`: `{ids?, page?, point?}`")) };
+    let me = commenter(s);
     s.edit(|doc, _| {
+        if let Some(me) = &me
+            && !doc.slides.get(si).and_then(|sl| sl.comments.get(ti)).is_some_and(|c| written_by(c, me))
+        {
+            return Err(bad(C, "only its author may move a comment thread"));
+        }
         let to = place.slide.unwrap_or(si);
         let target = doc.slides.get(to).ok_or_else(|| bad(C, "no slide"))?;
         on_slide(target, to, &place.shapes, C)?;

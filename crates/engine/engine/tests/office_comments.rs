@@ -89,3 +89,104 @@ fn a_thread_on_a_deleted_shape_stays_on_its_slide_where_its_marker_was() {
     let t = &threads(&mut s)[0];
     assert_eq!(t["anchor"]["ids"].as_array().map(Vec::len), Some(1), "undo puts it on the shape again: {t}");
 }
+
+/// Whether a saved package holds a part whose name starts with `prefix` (the zip's file names are
+/// stored as they are).
+fn has_part(bytes: &[u8], prefix: &str) -> bool {
+    bytes.windows(prefix.len()).any(|w| w == prefix.as_bytes())
+}
+
+fn saved(s: &Session) -> Vec<u8> {
+    save_bytes(&s.doc().unwrap().doc, "pptx").unwrap()
+}
+
+/// A deck as read from a .pptx with legacy comments (comments without modern data).
+fn legacy_deck() -> SlideFile {
+    deck_with(vec![Comment {
+        author: "Ann".into(),
+        text: "Read".into(),
+        date: "2026-09-09T14:21:45.983".into(),
+        x: 20.0,
+        y: 20.0,
+        ..Default::default()
+    }])
+}
+
+// slide.review.comments/write-format: a deck without comments read from a legacy part is saved
+// with modern comments; a deck read with legacy comments stays legacy while what it holds can be
+// said so, and is saved with modern comments, every slide's, once a thread is resolved or on a
+// shape.
+#[test]
+fn a_deck_is_saved_with_one_form_of_comments_as_decision_d1_says() {
+    let (mut s, _) = deck_with_box("Box");
+    s.execute("comment.add", &json!({"body": "New"})).unwrap();
+    let id = threads(&mut s)[0]["id"].as_str().unwrap().to_owned();
+    s.execute("comment.reply", &json!({"id": id, "body": "Reply"})).unwrap();
+    let bytes = saved(&s);
+    assert!(has_part(&bytes, "ppt/comments/modernComment_") && has_part(&bytes, "ppt/authors.xml"), "a new deck is saved with modern comments");
+    assert!(!has_part(&bytes, "ppt/comments/comment1.xml") && !has_part(&bytes, "ppt/commentAuthors.xml"));
+
+    let mut s = opened(legacy_deck());
+    s.execute("slide.new", &json!({})).unwrap();
+    s.execute("comment.add", &json!({"body": "Added", "anchor": {"page": "1", "point": {"x": 40, "y": 40}}})).unwrap();
+    let legacy = threads(&mut s)[0]["id"].as_str().unwrap().to_owned();
+    s.execute("comment.reply", &json!({"id": legacy, "body": "Replied"})).unwrap();
+    let bytes = saved(&s);
+    assert!(has_part(&bytes, "ppt/comments/comment1.xml") && has_part(&bytes, "ppt/comments/comment2.xml"), "a legacy deck stays legacy");
+    assert!(!has_part(&bytes, "ppt/comments/modernComment_"));
+
+    s.execute("comment.resolve", &json!({"id": legacy})).unwrap();
+    let bytes = saved(&s);
+    assert!(has_part(&bytes, "ppt/comments/modernComment_"), "a resolved thread is said only by a modern comment");
+    assert!(!has_part(&bytes, "ppt/comments/comment1.xml") && !has_part(&bytes, "ppt/commentAuthors.xml"), "every slide's comments in one form");
+    let again = reread(&s);
+    assert_eq!(again.slides.iter().map(|slide| slide.comments.len()).sum::<usize>(), 2);
+}
+
+// slide.review.comments/author-is-the-session: the person writes comments as themselves (D5): the
+// session's identity, whatever `author` and `name` a command gives; an agent or the host names the
+// author. A commenter changes and moves only their own comments (a comment read from a file is
+// theirs by their display name), never deletes every thread; an editor changes any (D4).
+#[test]
+fn comments_are_written_as_the_session_person_and_changed_by_role() {
+    let (mut s, _) = deck_with_box("Box");
+    s.set_identity(Some(("user:ann".into(), "Ann".into())));
+    s.execute("comment.add", &json!({"body": "Mine", "author": "user:mallory", "name": "Mallory"})).unwrap();
+    let t = &threads(&mut s)[0];
+    assert_eq!((t["comments"][0]["author"].as_str(), t["comments"][0]["name"].as_str()), (Some("user:ann"), Some("Ann")), "{t}");
+    let previous = s.set_origin(Some(kition_slide_engine::Origin::agent("agent:reviewer")));
+    s.execute("comment.add", &json!({"body": "The agent's", "author": "agent:reviewer", "name": "Reviewer"})).unwrap();
+    s.set_origin(previous);
+    let all = threads(&mut s);
+    let agent = all.iter().find(|t| t["comments"][0]["body"] == "The agent's").unwrap();
+    assert_eq!(agent["comments"][0]["name"], "Reviewer", "an agent names itself: {agent}");
+
+    // A deck with a comment read from a file by Bob, opened by Bob, who may only comment.
+    let read = Comment { author: "Bob".into(), text: "Bob's, from the file".into(), date: "2026-09-09T14:21:45.983".into(), ..Default::default() };
+    let other = Comment { author: "Carol".into(), text: "Carol's".into(), date: "2026-09-09T14:22:45.983".into(), ..Default::default() };
+    let mut s = opened(deck_with(vec![read, other]));
+    // The threads are shared (the replica holds them), so a commenter may change theirs.
+    s.version().unwrap();
+    s.set_comment_only(Some("user:bob".into()));
+    s.set_identity(Some(("user:bob".into(), "Bob".into())));
+    let ids: Vec<(String, String)> =
+        threads(&mut s).iter().map(|t| (t["id"].as_str().unwrap().to_owned(), t["comments"][0]["body"].as_str().unwrap().to_owned())).collect();
+    let id_of = |body: &str| ids.iter().find(|(_, b)| b == body).unwrap().0.clone();
+    let (bobs, carols) = (id_of("Bob's, from the file"), id_of("Carol's"));
+    let head = |s: &mut Session, id: &str| threads(s).into_iter().find(|t| t["id"] == id).unwrap()["comments"][0]["id"].as_str().unwrap().to_owned();
+    let bob_head = head(&mut s, &bobs);
+    let carol_head = head(&mut s, &carols);
+    s.execute("comment.edit", &json!({"id": bobs, "comment": bob_head, "body": "Bob's, edited"})).unwrap();
+    assert!(s.execute("comment.edit", &json!({"id": carols, "comment": carol_head, "body": "Not Bob's"})).is_err());
+    assert!(s.execute("comment.move", &json!({"id": carols, "anchor": {"point": {"x": 1, "y": 1}}})).is_err());
+    s.execute("comment.move", &json!({"id": bobs, "anchor": {"point": {"x": 5, "y": 5}}})).unwrap();
+    assert!(s.execute("comment.delete", &json!({"all": true})).is_err(), "only an editor deletes every thread");
+    s.execute("comment.add", &json!({"body": "As Bob", "name": "Mallory"})).unwrap();
+    let mine = threads(&mut s).into_iter().find(|t| t["comments"][0]["body"] == "As Bob").unwrap();
+    assert_eq!((mine["comments"][0]["author"].as_str(), mine["comments"][0]["name"].as_str()), (Some("user:bob"), Some("Bob")), "{mine}");
+
+    // An editor changes and deletes anyone's.
+    s.set_comment_only(None);
+    s.execute("comment.edit", &json!({"id": carols, "comment": carol_head, "body": "Edited by an editor"})).unwrap();
+    s.execute("comment.delete", &json!({"id": carols})).unwrap();
+}

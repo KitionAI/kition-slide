@@ -803,6 +803,18 @@ impl Session {
         self.comment_only.as_deref()
     }
 
+    /// Who the person is: `Some((principal, display name))` from the host's `document.comments`
+    /// (`me`, `name`), or `None` when the host says nothing. The comments the person writes are
+    /// theirs whatever a command names; see [`Session::identity`].
+    pub fn set_identity(&mut self, identity: Option<(String, String)>) {
+        self.identity = identity.filter(|(me, _)| !me.is_empty());
+    }
+
+    /// The person's principal id and display name, when the host gave them.
+    pub fn identity(&self) -> Option<(&str, &str)> {
+        self.identity.as_ref().map(|(me, name)| (me.as_str(), name.as_str()))
+    }
+
     /// Lets the person only comment (`Some(principal)`: the Kit UI protocol's `document.comments`
     /// for a commenter), or edit again (`None`): see [`Session::comment_only`].
     pub fn set_comment_only(&mut self, me: Option<String>) {
