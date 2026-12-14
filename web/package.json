@@ -21,6 +21,7 @@
     "test:chart": "node tests/chart.mjs chromium && node tests/chart.mjs webkit",
     "test:ink": "node tests/ink.mjs chromium && node tests/ink.mjs webkit",
     "test:comments": "node tests/comments.mjs chromium && node tests/comments.mjs webkit",
+    "test:comment-roundtrip": "node tests/comment-roundtrip.mjs chromium && node tests/comment-roundtrip.mjs webkit",
     "test:modes": "node tests/modes.mjs chromium && node tests/modes.mjs webkit",
     "test:focus-escape": "node tests/focus-escape.mjs chromium && node tests/focus-escape.mjs webkit",
     "test:replica": "node tests/replica.mjs chromium && node tests/replica.mjs webkit",

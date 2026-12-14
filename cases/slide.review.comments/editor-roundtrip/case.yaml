@@ -1,0 +1,27 @@
+format: 1
+id: slide.review.comments/editor-roundtrip
+feature: slide.review.comments
+intent: >-
+  Comments work in the editor from start to end and survive save and reopen: threads are added,
+  one is replied to, edited and resolved, the editor goes to another's slide, a thread is deleted,
+  the comments panel shows them, a .pptx is saved with modern comment parts, and the document saved
+  through the host and opened again holds every thread, reply, edit and resolution.
+layer: gate
+source:
+  kind: synthetic
+  from: web/tests/comment-roundtrip.mjs
+  license: Apache-2.0
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comment-roundtrip.mjs, chromium]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comment-roundtrip.mjs, webkit]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+tags: [browser]
+since: "2026-12-14"
+timeout_s: 300

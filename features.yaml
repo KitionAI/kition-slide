@@ -477,10 +477,10 @@ features:
     priority: P1
     status: partial
     commands: [comment.add, comment.reply, comment.edit, comment.delete, comment.resolve, comment.move, comment.list, comment.goto, comment.next, comment.previous, view.comments]
-    paths: [crates/engine/engine/src/cmd/review.rs, crates/formats/pptx/src/comments_ext.rs, crates/kdm/kdm-model/src/comments.rs, web/src/ribbon/ReviewTab.tsx, web/src/CommentMarkers.tsx]
+    paths: [crates/engine/engine/src/cmd/review.rs, crates/formats/pptx/src/comments_ext.rs, crates/kdm/kdm-model/src/comments.rs, web/src/ribbon/ReviewTab.tsx, web/src/CommentMarkers.tsx, web/tests/comment-roundtrip.mjs]
     target: "PowerPoint"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-comment-status-after-resolve, regressions/issue-comment-extension-list, regressions/issue-comment-parts-both-forms, regressions/issue-comment-on-deleted-shape, regressions/issue-modern-comment-parts, slide.review.comments/write-format, slide.review.comments/author-is-the-session, regressions/issue-comment-markers-show-and-drag, slide.review.comments/two-thousand-threads, slide.review.comments/text-anchors]
+    cases: [regressions/issue-comment-status-after-resolve, regressions/issue-comment-extension-list, regressions/issue-comment-parts-both-forms, regressions/issue-comment-on-deleted-shape, regressions/issue-modern-comment-parts, slide.review.comments/write-format, slide.review.comments/author-is-the-session, regressions/issue-comment-markers-show-and-drag, slide.review.comments/two-thousand-threads, slide.review.comments/text-anchors, slide.review.comments/editor-roundtrip]
     since: "2026-11-17"
   - id: slide.review.anchored-comments
     title: "Comments anchored to shapes, text and points, kept in the slides (the shared CommentThread and Comment; written to a .pptx as PowerPoint comments), never as the host's own threads (S5)"
