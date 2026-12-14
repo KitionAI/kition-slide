@@ -21,7 +21,7 @@ pub(super) fn blend(old: &Image, new: &Image, kind: &str, option: &str, t: f64) 
     let pixel = |x: i32, y: i32| {
         if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 { None } else { Some((y as usize * w + x as usize) * 4) }
     };
-    for (i, color) in out.chunks_exact_mut(4).enumerate() {
+    for (i, color) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = ((i % w) as i32, (i / w) as i32);
         let (u, v) = ((x as f64 + 0.5) / w as f64, (y as f64 + 0.5) / h as f64);
         let a = (u * 2.0 - 1.0).abs();
