@@ -34,19 +34,21 @@ try {
   await ready()
   await command('comment.add', { body: 'Read this in the presentation' })
   assert.equal((await page.evaluate(() => window.commentsHost.connection.save())).saved, true)
+  const [source, slideId] = (await command('file.inspect')).slides.map(({ id }) => id)
+  const firstSlide = { page: '0', ids: [source] }
 
   // A host sends its full list as soon as mount resolves. No click or command should be necessary.
-  const first = await page.evaluate(async () => {
+  const first = await page.evaluate(async (anchor) => {
     const host = window.commentsHost
     await host.reopen('commenter', true, true)
     const controls = host.connection.hostComments
     if (!controls?.canCreate || !controls.reveal || !controls.setPicking) throw Error('Host review was not negotiated')
-    const anchor = { page: '0' }
     host.show([{ id: 'first', anchor, resolved: false, count: 1 }])
     return Promise.all([host.locate([anchor]), controls.captureSelection(), controls.reveal(anchor, 'first')])
-  })
+  }, firstSlide)
   assert.deepEqual(first[0], [true])
   assert.equal(first[1]?.page, '0')
+  assert.deepEqual(first[1]?.ids, firstSlide.ids)
   assert.equal(first[2], true)
   await kit.getByTestId('slides-host-comment-marker-first').waitFor()
   await page.waitForFunction(() => !!window.commentsHost.resumeView)
@@ -69,7 +71,8 @@ try {
   const slide = await page.evaluate(() => window.commentsHost.created[0])
   assert.deepEqual(await page.evaluate(() => window.commentsHost.connection.hostComments.captureSelection()), slide)
   assert.equal(slide.page, '1')
-  assert(!slide.ids && !slide.point)
+  assert.deepEqual(slide.ids, [slideId])
+  assert(!slide.point)
 
   await startPicking()
   await pick.press('Escape')
@@ -105,6 +108,7 @@ try {
   await clickAt(840, 480)
   await kit.getByTestId('slides-host-comment-marker-thread-3').waitFor()
   const point = await page.evaluate(() => window.commentsHost.created[2])
+  assert.deepEqual(point.ids, [slideId])
   assert.equal(point.field, 'point')
   assert(Math.abs(point.point.x - 840 / 960) < 0.005 && Math.abs(point.point.y - 480 / 540) < 0.005)
   const at = await page.evaluate(() => window.commentsHost.positions[2])
@@ -114,8 +118,8 @@ try {
   console.log('PASS shape and point picks, canvas and thumbnail activation, no document change')
 
   const missing = { page: '1', field: 'shape', ids: ['shape:deleted'] }
-  const unsupported = { page: '1', range: { start: 1, end: 2 } }
-  assert.deepEqual(await page.evaluate((anchors) => window.commentsHost.locate(anchors), [shape, point, slide, missing, unsupported, { page: '900' }]), [true, true, true, false, false, false])
+  const unsupported = { ...slide, range: { start: 1, end: 2 } }
+  assert.deepEqual(await page.evaluate((anchors) => window.commentsHost.locate(anchors), [shape, point, slide, missing, unsupported, { page: '1' }]), [true, true, true, false, false, false])
   await kit.getByTestId('slides-slide-0').click()
   await marker.waitFor({ state: 'hidden' })
   assert.equal(await reveal(missing), false)
@@ -158,24 +162,23 @@ try {
     return pin && pin.getBoundingClientRect().x > x + 20
   }, initialX)
 
-  // Reorder between the engine's placement reply and navigation. The shape follows its slide.
-  const slideId = (await command('file.inspect')).slides[1].id
-  for (const to of [1, 2]) {
+  // Reorder between the engine's placement reply and navigation for each anchor type.
+  for (const [anchor, to] of [[shape, 1], [slide, 2], [point, 1], [shape, 2]]) {
     const found = await page.evaluate(async ([anchor, id, to]) => {
       const host = window.commentsHost.connection
       const [found] = await Promise.all([
-        host.hostComments.reveal(anchor, 'thread-2'),
+        host.hostComments.reveal(anchor),
         host.ai.run([{ command: 'slide.move', params: { ids: [id], to } }], false, { origin: 'system' }),
       ])
       return found
-    }, [shape, slideId, to])
+    }, [anchor, slideId, to])
     assert.equal(found, true)
     const inspected = await command('file.inspect')
     assert.equal(inspected.slides[to - 1].id, slideId)
     assert.equal(inspected.selection.slide, to - 1)
     await marker.waitFor()
   }
-  console.log('PASS a concurrent reorder preserves the revealed shape')
+  console.log('PASS a concurrent reorder preserves the revealed slide, shape or point')
 
   // Leaving the canvas cancels once, even if Escape is pressed after the view is gone.
   const ended = await page.evaluate(() => window.commentsHost.picking.length)
@@ -201,17 +204,42 @@ try {
   const show = kit.getByTestId('slides-show')
   await show.waitFor()
   assert.equal(await setPicking(true), false)
-  assert.equal(await reveal({ page: '0' }), true)
+  assert.equal(await reveal(firstSlide), true)
   await show.waitFor({ state: 'hidden' })
   assert.equal((await command('file.inspect')).selection.slide, 0)
   console.log('PASS view changes cancel picking, unsupported views refuse picks, reveal exits reading mode')
 
-  const source = (await command('file.inspect')).slides[0].id
+  // The default cut and a slide-list cut must leave the document and clipboard intact.
+  await kit.getByTestId('slides-slide-0').click()
+  await assert.rejects(command('edit.cut', { scope: 'slides' }), /read-only/)
+  await assert.rejects(command('edit.cut'), /read-only/)
+  assert.deepEqual(await kit.locator('body').evaluate((body) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', 'keep')
+    const cut = new Event('cut', { bubbles: true, cancelable: true })
+    Object.defineProperty(cut, 'clipboardData', { value: data })
+    body.dispatchEvent(cut)
+    return [cut.defaultPrevented, ...data.types]
+  }), [true, 'text/plain'])
+  assert.equal((await command('file.inspect')).slides.length, 2)
+  assert.deepEqual(await command('comment.list'), original)
+  console.log('PASS cutting a protected slide preserves its thread and the clipboard')
+
   await command('edit.copy', { scope: 'slides' })
   await command('edit.paste', { scope: 'slides' })
   await command('slide.duplicate', { ids: [source] })
   assert.equal((await command('file.inspect')).slides.length, 4)
   assert.deepEqual(await command('comment.list'), original)
+  assert.equal(await reveal(point), true)
+  assert.equal((await command('file.inspect')).selection.slide, 3)
+  await command('slide.delete', { ids: [slideId] })
+  assert.deepEqual(await page.evaluate((anchors) => window.commentsHost.locate(anchors), [slide, point, shape]), [false, false, false])
+  const remaining = (await command('file.inspect')).selection.slide
+  assert.equal(await reveal(slide), false)
+  assert.equal(await reveal(point), false)
+  assert.equal((await command('file.inspect')).selection.slide, remaining)
+  await marker.waitFor({ state: 'hidden' })
+  console.log('PASS old page numbers cannot redirect a deleted slide or point')
   assert.equal((await page.evaluate(() => window.commentsHost.connection.save())).saved, true)
   await reopen('viewer')
   assert.deepEqual(await command('comment.list'), original)
@@ -222,8 +250,8 @@ try {
     return [controls.canCreate, typeof controls.setPicking]
   }), [false, 'undefined'])
   const id = original[0].id
-  await page.evaluate((id) => window.commentsHost.show([{ id, anchor: { page: '0' }, resolved: false, count: 1 }]), id)
-  assert.equal(await reveal({ page: '0' }), true)
+  await page.evaluate(([id, anchor]) => window.commentsHost.show([{ id, anchor, resolved: false, count: 1 }]), [id, firstSlide])
+  assert.equal(await reveal(firstSlide), true)
   await kit.getByTestId(`slides-comment-marker-${id}`).waitFor()
   await kit.getByTestId(`slides-host-comment-marker-${id}`).click()
   await page.waitForFunction((id) => window.commentsHost.activated.includes(id), id)

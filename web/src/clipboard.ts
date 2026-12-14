@@ -58,6 +58,7 @@ export type ClipboardEditor = {
   inOrder: <R>(work: () => Promise<R>) => Promise<R>
   doc: KitEngine | null
   readOnly: boolean
+  canCut: boolean
   editingText: boolean
   /** Characters are selected in the text being edited (not only a caret). */
   textSelected: boolean
@@ -146,6 +147,7 @@ function writeLater(text: Promise<string>): Promise<boolean> {
 
 /** Runs `edit.copy` or `edit.cut` without a clipboard event; its text goes on the clipboard where the browser allows. */
 function copyWithoutEvent(editor: ClipboardEditor, kind: 'copy' | 'cut') {
+  if (kind === 'cut' && !editor.canCut) return editor.run('edit.cut', {})
   mine = { mark: '', texts: [] }
   const started = editor.run(kind === 'cut' ? 'edit.cut' : 'edit.copy', {})
   const text = started.then(copiedText, () => '')
@@ -188,8 +190,8 @@ function copyEvent(event: ClipboardEvent, kind: 'copy' | 'cut') {
     return
   }
   event.preventDefault()
-  // A read-only document keeps the clipboard as it was; the command says why it cannot cut.
-  if (kind === 'cut' && editor.readOnly) {
+  // A refused cut (including a slide with protected comments) must not replace the clipboard.
+  if (kind === 'cut' && !editor.canCut) {
     eventCommand = editor.run('edit.cut', {})
     return
   }

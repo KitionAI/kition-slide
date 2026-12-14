@@ -65,12 +65,10 @@ export function useHostComments(editor: KitEditor, state: SlidesInfo | null, vie
     const remove = host.onRevealComment(async (anchor: KitCommentAnchor, threadId?: string) => {
       const request = ++visit
       const [at] = await place([anchor])
-      if (request !== visit || !at?.found || at.slide == null) return false
-      // Reordering the deck while the reply is in flight must not send a shape's thread
-      // to the former index. Page and point anchors deliberately remain positional.
-      const target = at.slideId === undefined ? { index: at.slide } : { id: at.slideId }
-      if (await navigate.current('slide.go', target) == null || request !== visit) return false
-      const [current] = at.slideId === undefined ? [at] : await place([anchor])
+      if (request !== visit || !at?.found || at.slideId == null) return false
+      // A reorder while the query is in flight may have put another slide at that index.
+      if (await navigate.current('slide.go', { id: at.slideId }) == null || request !== visit) return false
+      const [current] = await place([anchor])
       if (request !== visit || !current?.found || current.slide == null || current.slideId !== at.slideId) return false
       endShow()
       setMode('normal')

@@ -101,6 +101,11 @@ fn slides_scope(s: &Session, p: &Value) -> bool {
         || s.active().is_some_and(|d| d.selection.shapes.is_empty() && d.selection.text.is_none() && !d.selection.slides.is_empty())
 }
 
+/// Cut defaults to the selected slides. Check the same selection before writing the clipboard.
+pub(super) fn cuts_slides(s: &Session, p: &Value) -> bool {
+    !names_shapes(p) && slides_scope(s, p) && s.active().is_some_and(|st| st.selection.text.is_none() && st.selection.cells.is_none())
+}
+
 fn media_of_shapes(shapes: &[Shape], out: &mut Vec<MediaId>) {
     kition_slide_model::walk(shapes, &mut |s, _| {
         match &s.kind {
@@ -191,18 +196,14 @@ fn cut(s: &mut Session, p: &Value) -> Result<Value> {
     } else {
         copy_inner(s, p)?
     };
-    // What was copied goes: the slides when the copy took them (Cut's slide scope is still the
-    // chosen slides when nothing is selected; Delete's is only `scope: "slides"`).
-    let editing = s.doc().is_ok_and(|st| st.selection.text.is_some() || st.selection.cells.is_some());
     // Only a caret in the text: nothing was copied, and nothing goes (Delete would take the next
     // character).
     let caret_only = s.doc().is_ok_and(|st| st.selection.text.as_ref().is_some_and(|t| !t.is_range()));
     if !names_shapes(p) && caret_only {
         return Ok(json!({"text": t}));
     }
-    if !names_shapes(p) && !editing && slides_scope(s, p) {
-        let copied: Vec<_> = s.clipboard.slides.iter().map(|slide| slide.id).collect();
-        super::slide::remove_slides(s, &copied)?;
+    if cuts_slides(s, p) {
+        s.execute("slide.delete", &json!({}))?;
     } else {
         delete(s, p)?;
     }
@@ -210,7 +211,7 @@ fn cut(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// Give pasted shapes fresh ids (groups included) and map connector ends.
-pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]) -> std::collections::HashMap<ShapeId, ShapeId> {
+pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]) {
     let mut map = std::collections::HashMap::new();
     fn rec(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape], map: &mut std::collections::HashMap<ShapeId, ShapeId>, depth: usize) {
         if depth > 64 {
@@ -243,7 +244,6 @@ pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]
         }
     }
     ends(shapes, &map, 0);
-    map
 }
 
 fn bring_media(doc: &mut kition_slide_model::SlideFile, media: &[kition_slide_model::MediaItem]) {
@@ -286,14 +286,10 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
                 let mut sl = sl.clone();
                 sl.id = doc.alloc_slide_id();
                 sl.file_id = None;
-                let shapes = reid(doc, &mut sl.shapes);
+                reid(doc, &mut sl.shapes);
                 if protected {
-                    // A cut transfers its threads once. Repeated pastes, or pasting after
-                    // undoing the cut, must not create a second copy of the discussion.
-                    sl.comments.retain(|c| !doc.slides.iter().any(|slide| slide.comments.iter().any(|existing| existing.id == c.id)));
-                    for comment in &mut sl.comments {
-                        comment.shape = comment.shape.and_then(|id| shapes.get(&id).copied());
-                    }
+                    // The clipboard may predate protection or come from another presentation.
+                    sl.comments.clear();
                 }
                 if doc.layout(sl.layout).is_none() {
                     sl.layout = doc.masters.first().and_then(|m| m.layouts.first()).map(|l| l.id).unwrap_or_default();

@@ -185,9 +185,10 @@ canvas and the thumbnails (`web/src/CommentMarkers.tsx`). Offering `comment-anch
 `comment.create` alone leaves this behavior unchanged.
 
 An embedding host can request a separate review by setting `handlers.comments.mode` to `host`.
-Once both sides negotiate `host-comments`, the file's threads are read-only. The engine skips
-them when duplicating a slide or pasting a copy. Cutting a slide and pasting it elsewhere
-transfers the existing threads once. Moving and deleting slides keep their usual behavior.
+Once both sides negotiate `host-comments`, the file's threads are read-only. Duplicating a
+slide or pasting a copy omits these threads. The editor refuses to cut or delete a selection
+that includes a slide with a thread, or to remove a section along with such slides. Use
+`slide.move` to reorder slides with their threads.
 
 The host supplies its own threads, handles activation, and can locate and reveal an anchor.
 New Comment requires both `canCreate` and the host's `comment.create` service. The host can use
@@ -199,12 +200,18 @@ thread exits the slide show and takes precedence over a late response with the s
 The `comment.anchor` and `comment.place` queries accept `space: "document"` for coordinates
 independent of a replica. Omitting `space` uses the existing replica coordinates. Other names
 are rejected. This choice affects addressing only, regardless of who stores the comments.
-A slide is its zero-based `page` string. A shape adds `field: "shape"` and its persistent
-`shape:<guid>` tool id in `ids`, so it follows a reorder and disappears if deleted. A spot adds
-`field: "point"` and `point: {x, y}` as fractions of the width and height from the slide's top
-left. Slide and point anchors are positional. A shape's placement includes a numeric `slideId`
-for `slide.go` so a concurrent reorder preserves the destination. Text ranges are unsupported
-in this space and return `found: false`. The host keeps the threads outside the file.
+Each anchor carries one persistent tool id in `ids`. Slides and points use `slide:<n>`.
+A point adds `field: "point"` and `point: {x, y}` as fractions of the width and height from
+the slide's top left. Shapes use `shape:<guid>` with `field: "shape"`. The zero-based `page`
+string is a display hint at capture time. Placement follows the id and returns the current
+index and numeric `slideId` for `slide.go`, so a concurrent reorder preserves the destination.
+Missing ids, deleted targets and unsupported text ranges return `found: false`. The host
+stores its review separately. Saving or exporting a copy does not carry that review with it.
+
+Slide ids are unique within a deck. If the highest numbered slide is deleted, saving and
+reopening a `.kslide` or `.pptx` can make its number available to a new slide. A host that
+observes a slide deletion should retire the slide and point anchors for that slide. Once
+the number is reused, the id alone cannot distinguish the two slides.
 
 ### The person's view
 

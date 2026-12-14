@@ -2,7 +2,8 @@
 //! comment threads (`comment.create`) and where it marks them again (`comment.place`), through
 //! slide reorders, shape moves, deletions, undo, and another person's replica.
 
-use kition_slide_engine::Session;
+use kition_slide_engine::cmd::file::{open_slide_file, save_bytes};
+use kition_slide_engine::{DocState, Session, find_command};
 use serde_json::{Value, json};
 
 /// Three blank slides; the second holds a rectangle with text and an ellipse, and is current.
@@ -192,15 +193,17 @@ fn document_anchors_work_without_a_replica_and_validate_points() {
         assert!(s.execute("comment.place", &json!({"space":invalid,"anchors":[]})).is_err());
     }
     let slide = s.execute("comment.anchor", &json!({"space": "document"})).unwrap();
-    assert_eq!(slide, json!({"page": "0"}));
+    assert_eq!(slide, json!({"page": "0", "ids": [slide_id(&s, 0)]}));
     let point = s.execute("comment.anchor", &json!({"space": "document", "x": 12, "y": 20})).unwrap();
     assert_eq!(point["field"], "point");
+    assert_eq!(point["ids"], slide["ids"]);
     let size = &s.active().unwrap().doc.slide_size;
     assert_eq!(point["point"], json!({"x": 12.0 / size.width, "y": 20.0 / size.height}));
     assert_eq!(s.execute("comment.anchor", &json!({"space": "document", "x": -1, "y": 20})).unwrap(), Value::Null);
-    let anchors = json!([slide, point, {"page":"1"}, {"page":"0", "field":"point", "point":{"x":0.5, "y":1.1}},
-        {"page":"0", "range":{"start":1,"end":2}}, {"page":"0", "field":"point", "point":{"x":0,"y":0}, "range":{"start":1,"end":2}},
-        {"page":"0", "field":"shape", "ids":["shape:missing"]}, {"page":"0", "ids":["1"]}]);
+    let anchors = json!([slide, point, {"page":"0"}, {"page":"0", "ids":slide["ids"], "field":"point", "point":{"x":0.5, "y":1.1}},
+        {"ids":slide["ids"], "range":{"start":1,"end":2}}, {"ids":slide["ids"], "field":"point", "point":{"x":0,"y":0}, "range":{"start":1,"end":2}},
+        {"page":"0", "field":"shape", "ids":["shape:missing"]}, {"page":"0", "ids":["1"]}, {"page":"0","ids":[]},
+        {"page":"0","ids":[slide["ids"][0], slide["ids"][0]]}, {"page":"0","ids":[1]}, {"page":"0","field":"point","point":{"x":0,"y":0}}]);
     let placed = s.execute("comment.place", &json!({"space": "document", "anchors": anchors})).unwrap();
     assert_eq!(placed[0]["slide"], 0);
     assert_eq!(placed[1]["point"], json!({"x":12.0, "y":20.0}));
@@ -209,6 +212,48 @@ fn document_anchors_work_without_a_replica_and_validate_points() {
         assert!(missing["slide"].is_null());
     }
     assert!(s.kdm().is_none());
+}
+
+#[test]
+fn slide_and_point_anchors_follow_the_slide_across_edits_and_reopen() {
+    let mut s = session();
+    s.execute("slide.go", &json!({"index":1})).unwrap();
+    let id = slide_id(&s, 1);
+    let slide = s.execute("comment.anchor", &json!({"space":"document"})).unwrap();
+    let point = s.execute("comment.anchor", &json!({"space":"document","x":12,"y":20})).unwrap();
+    let query = json!({"space":"document","anchors":[slide,point]});
+    let before = s.execute("comment.place", &query).unwrap();
+    let slide_id = s.active().unwrap().doc.slides[1].id.0;
+    let check = |s: &mut Session, index| {
+        let placed = s.execute("comment.place", &query).unwrap();
+        for at in placed.as_array().unwrap() {
+            assert_eq!(at["slide"], index);
+            assert_eq!(at["slideId"], slide_id);
+        }
+        assert_eq!(placed[1]["point"], before[1]["point"]);
+    };
+    s.execute("slide.new", &json!({"at":1})).unwrap();
+    check(&mut s, 2);
+    s.execute("slide.move", &json!({"ids":[id],"to":1})).unwrap();
+    check(&mut s, 0);
+    for at in before.as_array().unwrap() {
+        assert_eq!(s.execute("slide.go", &json!({"id":at["slideId"]})).unwrap()["index"], 0);
+    }
+    for format in ["kslide", "pptx"] {
+        let bytes = save_bytes(&s.active().unwrap().doc, format).unwrap();
+        let doc = open_slide_file(&format!("test.{format}"), &bytes).unwrap();
+        let mut reopened = Session::new();
+        reopened.add_document(DocState::new(doc, None, "Test".into()));
+        check(&mut reopened, 0);
+    }
+    s.execute("slide.delete", &json!({"ids":[id]})).unwrap();
+    let missing = s.execute("comment.place", &query).unwrap();
+    for at in missing.as_array().unwrap() {
+        assert_eq!(at["found"], false);
+        assert!(at["slide"].is_null());
+    }
+    s.execute("edit.undo", &json!({})).unwrap();
+    check(&mut s, 0);
 }
 
 #[test]
@@ -266,7 +311,7 @@ fn deleting_a_slide_or_section_cannot_discard_a_protected_thread() {
 }
 
 #[test]
-fn protected_file_threads_move_with_cut_slides_but_are_not_copied() {
+fn protected_file_threads_move_with_slides_but_are_not_copied() {
     let mut s = session();
     s.execute("comment.add", &json!({"body": "Keep this discussion"})).unwrap();
     let original = s.execute("comment.list", &json!({})).unwrap();
@@ -291,13 +336,59 @@ fn protected_file_threads_move_with_cut_slides_but_are_not_copied() {
     s.execute("edit.copy", &json!({"scope":"slides"})).unwrap();
     s.execute("edit.paste", &json!({})).unwrap();
     assert_eq!(s.execute("comment.list", &json!({})).unwrap(), original);
-    s.execute("slide.go", &json!({"index":1})).unwrap();
-    s.execute("edit.cut", &json!({"scope":"slides"})).unwrap();
-    assert_eq!(s.execute("comment.list", &json!({})).unwrap(), json!([]));
-    s.execute("edit.paste", &json!({})).unwrap();
+    s.execute("slide.move", &json!({"ids":[slide_id(&s, 1)],"to":1})).unwrap();
     let moved = s.execute("comment.list", &json!({})).unwrap();
+    assert_eq!(moved[0]["anchor"]["page"], "0");
     assert_eq!(moved[0]["comments"][0]["body"], "Keep this discussion");
     assert_eq!(moved[0]["anchor"]["frame"], original[0]["anchor"]["frame"]);
+}
+
+#[test]
+fn a_protected_slide_refuses_cut_before_replacing_the_clipboard() {
+    let mut s = session();
+    s.execute("comment.add", &json!({"body":"Keep this discussion"})).unwrap();
+    s.protect_file_comments();
+    let original = s.execute("comment.list", &json!({})).unwrap();
+    s.execute("slide.go", &json!({"index":0})).unwrap();
+    s.execute("edit.copy", &json!({})).unwrap();
+    let copied = s.clipboard.slides.clone();
+    assert_eq!(copied.len(), 1);
+    let cut = find_command("edit.cut").unwrap();
+    for selection in [json!([1]), json!([1, 2])] {
+        s.execute("slide.selectSlides", &json!({"indices":selection})).unwrap();
+        assert!(cut.availability(&s).unwrap_err().contains("read-only"));
+        let version = s.version().unwrap();
+        for params in [json!({}), json!({"scope":"slides"})] {
+            assert!(s.execute("edit.cut", &params).unwrap_err().to_string().contains("read-only"));
+            assert_eq!(s.clipboard.slides, copied);
+            assert_eq!(s.version().unwrap(), version);
+            assert_eq!(s.execute("comment.list", &json!({})).unwrap(), original);
+        }
+    }
+    s.execute("slide.go", &json!({"index":2})).unwrap();
+    cut.availability(&s).unwrap();
+    s.execute("edit.cut", &json!({})).unwrap();
+    assert_eq!(s.active().unwrap().doc.slides.len(), 2);
     s.execute("edit.paste", &json!({})).unwrap();
-    assert_eq!(s.execute("comment.list", &json!({})).unwrap(), moved);
+    assert_eq!(s.active().unwrap().doc.slides.len(), 3);
+    assert_eq!(s.execute("comment.list", &json!({})).unwrap(), original);
+}
+
+#[test]
+fn protection_excludes_threads_copied_earlier_and_still_allows_shape_cuts() {
+    let mut s = session();
+    s.execute("comment.add", &json!({"body":"Old thread"})).unwrap();
+    s.execute("edit.copy", &json!({"scope":"slides"})).unwrap();
+    assert_eq!(s.clipboard.slides[0].comments.len(), 1);
+    s.execute("comment.delete", &json!({"all":true})).unwrap();
+    s.execute("comment.add", &json!({"body":"Current thread"})).unwrap();
+    s.protect_file_comments();
+    let original = s.execute("comment.list", &json!({})).unwrap();
+    s.execute("edit.paste", &json!({})).unwrap();
+    assert_eq!(s.execute("comment.list", &json!({})).unwrap(), original);
+    s.execute("slide.go", &json!({"index":1})).unwrap();
+    let rect = shape_with(&mut s, Some("Northern lights"));
+    s.execute("edit.cut", &json!({"id":rect})).unwrap();
+    assert_eq!(s.clipboard.shapes.len(), 1);
+    assert_eq!(s.execute("comment.list", &json!({})).unwrap(), original);
 }

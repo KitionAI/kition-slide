@@ -273,13 +273,15 @@ fn src_id(doc: &SlideFile, i: usize) -> SlideId {
     doc.slides.get(i).map(|s| s.id).unwrap_or_default()
 }
 
-/// Deleting a slide discards its discussion, unlike moving it or removing a section label.
+/// Cutting or deleting a slide discards its discussion. A move keeps it in the file.
 pub(crate) fn discards_comments(s: &Session, id: &str, p: &Value) -> bool {
     let Some(st) = s.active() else { return false };
+    let annotated = |p: &Value| {
+        slides_param(s, p, id).is_ok_and(|places| places.iter().any(|&i| st.doc.slides.get(i).is_some_and(|slide| !slide.comments.is_empty())))
+    };
     match id {
-        "slide.delete" => {
-            slides_param(s, p, id).is_ok_and(|places| places.iter().any(|&i| st.doc.slides.get(i).is_some_and(|slide| !slide.comments.is_empty())))
-        }
+        "slide.delete" => annotated(p),
+        "edit.cut" if super::edit::cuts_slides(s, p) => annotated(&Value::Null),
         "section.remove" if bool_or(p, "slides", false) => section_param(s, p, id)
             .ok()
             .and_then(|i| st.doc.sections.get(i))
@@ -294,11 +296,6 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
         let st = s.doc()?;
         places.iter().filter_map(|at| st.doc.slides.get(*at)).map(|x| x.id).collect()
     };
-    remove_slides(s, &ids)
-}
-
-/// Delete after checking the discussion policy, or cut the exact slides held on the clipboard.
-pub(super) fn remove_slides(s: &mut Session, ids: &[SlideId]) -> Result<Value> {
     s.edit(|doc, sel| {
         let first = ids.iter().filter_map(|id| doc.slide_index(*id)).min().unwrap_or(0);
         doc.slides.retain(|x| !ids.contains(&x.id));

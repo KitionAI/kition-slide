@@ -2,7 +2,7 @@
 //! keeps comment threads itself stores where each one points as `{ ids, range?, quote?, page? }`,
 //! and this kit makes and places them.
 //!
-//! The ids are KDM object ids, the same on every replica of the slide file (`KitPointer 1.0` PT7):
+//! By default the ids are KDM object ids, the same on every replica of the slide file (`KitPointer 1.0` PT7):
 //! the selected shapes, then their slide. Engine ids are local to a view, and a slide's index
 //! changes when slides move, so neither goes in an anchor. A point on a slide is the slide's id
 //! followed by `pt:<x>,<y>` (slide points), an id no object has. A text range is in the first
@@ -11,8 +11,9 @@
 //! Placing an anchor finds the slide it is on now (after moves and reorders) and, on that slide,
 //! the first of its shapes that still exists; a deleted shape leaves the thread on its slide.
 //!
-//! With `space: "document"`, neither query touches a replica. A shape is named by its persistent
-//! tool id and a point by fractions of the slide's width and height, with a zero-based page.
+//! With `space: "document"`, neither query touches a replica. A single tool id names the shape
+//! or slide. A point adds fractions of the slide's width and height. The page is a display hint
+//! only: a deleted target must never open the slide that took its place.
 
 use std::collections::HashMap;
 
@@ -37,7 +38,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Comment Anchor",
             [],
             None,
-            "{x?, y?: slide points, space?: string} → {ids?, range?, quote?, field?, point?, page: slide index from 0 as a string} | null (by default the selection, else the point or slide; makes the replica if absent. With space 'document', pick a shape or normalized point at x,y, else the selected shape or slide; never makes a replica)",
+            "{x?, y?: slide points, space?: string} → {ids, range?, quote?, field?, point?, page: slide index from 0 as a string} | null (by default the selection, else the point or slide; makes the replica if absent. With space 'document', pick a shape or normalized point at x,y, else the selected shape or slide; ids holds the shape or slide tool id; never makes a replica)",
             has_slide,
             anchor
         ),
@@ -46,7 +47,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Place Comment Anchors",
             [],
             None,
-            "{anchors: [{ids?, range?, field?, page?, point?}], space?: string} → [{found, slide: index | null, slideId?: number, frame: {x, y, width, height} | null, point: {x, y} | null}] (slide and frame where its marker goes now, in slide points; in space 'document', shapes also return their current slide's id for slide.go, points are normalized, and text ranges are unsupported; placing never makes a replica)",
+            "{anchors: [{ids, range?, field?, page?, point?}], space?: string} → [{found, slide: index | null, slideId?: number, frame: {x, y, width, height} | null, point: {x, y} | null}] (slide and frame where its marker goes now, in slide points; in space 'document', resolve by tool id and return slideId for slide.go, points are normalized, and text ranges are unsupported; placing never makes a replica)",
             has_doc,
             place
         ),
@@ -125,9 +126,10 @@ fn anchor(s: &mut Session, p: &Value) -> Result<Value> {
 fn document_anchor(s: &Session, p: &Value) -> Option<Value> {
     let st = s.active()?;
     let index = st.selection.slide;
-    if st.selection.target != Target::Slides || index >= st.doc.slides.len() {
+    if st.selection.target != Target::Slides {
         return None;
     }
+    let slide = st.doc.slides.get(index)?;
     let page = index.to_string();
     let picked = if p.get("x").is_some() || p.get("y").is_some() {
         let (x, y) = (f64_param(p, "x")?, f64_param(p, "y")?);
@@ -145,7 +147,7 @@ fn document_anchor(s: &Session, p: &Value) -> Option<Value> {
                 | Hit::LineEnd { id, .. }
                 | Hit::TableDivider { id, .. },
             ) => Some(id),
-            None => return Some(json!({ "page": page, "field": "point", "point": {"x": u, "y": v} })),
+            None => return Some(json!({ "page": page, "ids": [inspect::slide_tool_id(slide.id)], "field": "point", "point": {"x": u, "y": v} })),
         }
     } else {
         st.selection.shapes.first().copied()
@@ -155,23 +157,23 @@ fn document_anchor(s: &Session, p: &Value) -> Option<Value> {
             let shape = st.shape(id).filter(|shape| !shape.identity.is_empty())?;
             Some(json!({ "page": page, "field": "shape", "ids": [inspect::shape_tool_id(shape)] }))
         }
-        None => Some(json!({ "page": page })),
+        None => Some(json!({ "page": page, "ids": [inspect::slide_tool_id(slide.id)] })),
     }
 }
 
-/// A missing shape must not silently become a slide marker. Only slide and point anchors
-/// follow page numbers. Return slide units here, just as for a thread in the document.
-fn document_place(st: &crate::DocState, anchor: &Value, shapes: &HashMap<String, (usize, &Shape)>) -> Option<Value> {
+/// Resolve the named target at its current position and return slide units.
+fn document_place(st: &crate::DocState, anchor: &Value, slides: &HashMap<String, usize>, shapes: &HashMap<String, (usize, &Shape)>) -> Option<Value> {
     // A range is a distinct target. Falling back to its page or shape would mark the wrong place.
     if anchor.get("range").is_some() {
         return None;
     }
+    let [id] = anchor.get("ids")?.as_array()?.as_slice() else { return None };
+    let id = id.as_str()?;
     if anchor.get("field").and_then(Value::as_str) == Some("shape") {
         if anchor.get("point").is_some() {
             return None;
         }
-        let [id] = anchor.get("ids")?.as_array()?.as_slice() else { return None };
-        let &(index, shape) = shapes.get(id.as_str()?)?;
+        let &(index, shape) = shapes.get(id)?;
         let mut sel = st.selection.clone();
         sel.slide = index;
         sel.target = Target::Slides;
@@ -179,11 +181,8 @@ fn document_place(st: &crate::DocState, anchor: &Value, shapes: &HashMap<String,
         let slide_id = st.doc.slides.get(index)?.id.0;
         return Some(json!({ "found": true, "slide": index, "slideId": slide_id, "frame": inspect::frame_json(&x), "point": null }));
     }
-    let page = anchor.get("page")?.as_str()?;
-    let index = page.parse::<usize>().ok()?;
-    if index >= st.doc.slides.len() || index.to_string() != page || anchor.get("ids").is_some() {
-        return None;
-    }
+    let &index = slides.get(id)?;
+    let slide_id = st.doc.slides.get(index)?.id.0;
     let point = match (anchor.get("field"), anchor.get("point")) {
         (None, None) => Value::Null,
         (Some(field), Some(point)) if field == "point" => {
@@ -192,7 +191,7 @@ fn document_place(st: &crate::DocState, anchor: &Value, shapes: &HashMap<String,
         }
         _ => return None,
     };
-    Some(json!({ "found": true, "slide": index, "frame": null, "point": point }))
+    Some(json!({ "found": true, "slide": index, "slideId": slide_id, "frame": null, "point": point }))
 }
 
 fn place(s: &mut Session, p: &Value) -> Result<Value> {
@@ -201,9 +200,12 @@ fn place(s: &mut Session, p: &Value) -> Result<Value> {
     // never makes the replica (a viewer's session must not change; the host decides when it is made).
     let st = s.doc()?;
     if document_space("comment.place", p)? {
+        let mut slides = HashMap::new();
         let mut shapes = HashMap::new();
-        if anchors.iter().any(|anchor| anchor["field"] == "shape") {
-            for (index, slide) in st.doc.slides.iter().enumerate() {
+        let need_shapes = anchors.iter().any(|anchor| anchor["field"] == "shape");
+        for (index, slide) in st.doc.slides.iter().enumerate() {
+            slides.insert(inspect::slide_tool_id(slide.id), index);
+            if need_shapes {
                 kition_slide_model::walk(&slide.shapes, &mut |shape, _| {
                     if !shape.identity.is_empty() {
                         shapes.insert(inspect::shape_tool_id(shape), (index, shape));
@@ -215,7 +217,8 @@ fn place(s: &mut Session, p: &Value) -> Result<Value> {
             anchors
                 .iter()
                 .map(|anchor| {
-                    document_place(st, anchor, &shapes).unwrap_or_else(|| json!({ "found": false, "slide": null, "frame": null, "point": null }))
+                    document_place(st, anchor, &slides, &shapes)
+                        .unwrap_or_else(|| json!({ "found": false, "slide": null, "frame": null, "point": null }))
                 })
                 .collect(),
         ));

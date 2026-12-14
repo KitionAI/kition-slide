@@ -3,7 +3,10 @@
 ## Unreleased
 
 - Hosts can opt into a separate review of slides, shapes and points. Review markers appear
-  on the canvas and thumbnails. The presentation's own comments stay readable and unchanged.
+  on the canvas and thumbnails and follow slides when reordered. Host discussions stay with
+  the host and do not travel with a saved or exported file. The presentation's own comments
+  stay readable and unchanged. Slides with protected comments can be moved but cannot be
+  cut or deleted.
 - `kit.json` adds `extras.protectFileComments` to make file comments read-only for the session.
 
 - Check inherited typography for editor formatting and enforce agent restrictions.
