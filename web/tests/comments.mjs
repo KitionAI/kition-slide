@@ -4,7 +4,9 @@
 // not declare `comment-anchors`, so it never sends the host an anchor and shows none of the host's
 // threads. New Comment opens the frame's panel; a thread is written into the slides, marked on the
 // canvas and on its slide's thumbnail, follows its shape, is in the saved .kslide and is written to
-// a .pptx as a PowerPoint comment; a viewer sees it after reopening.
+// a .pptx as a PowerPoint comment; a viewer sees it after reopening. A marker at a point on the
+// slide is dragged to another point, one on a shape stays at its shape, and Show Comments shows and
+// hides the markers with the panel.
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
 
@@ -92,6 +94,48 @@ try {
   const pptx = await host('file.saveBytes', { format: 'pptx' })
   const bytes = Buffer.from(pptx?.data ?? '', 'base64').toString('latin1')
   step('a .pptx carries the thread as a PowerPoint comment', /ppt\/comments\//.test(bytes), String(added?.id ?? ''))
+
+  // A thread at a point on the slide is dragged to another point; one on a shape stays at its shape.
+  const loose = await command('comment.add', { body: 'Here', anchor: { page: '1', point: { x: 500, y: 300 } } })
+  const looseMarker = kit.getByTestId(`slides-comment-marker-${loose?.id}`)
+  step('marks a thread at a point', await until(async () => (await looseMarker.count()) === 1))
+  const pointOf = async (id) => ((await command('comment.list')) ?? []).find((thread) => thread.id === id)?.anchor
+  const dragBy = async (target, dx, dy) => {
+    const at = await target.boundingBox()
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
+    await page.mouse.down()
+    for (let i = 1; i <= 5; i += 1) await page.mouse.move(at.x + at.width / 2 + (dx * i) / 5, at.y + at.height / 2 + (dy * i) / 5)
+    await page.mouse.up()
+  }
+  const dragZoom = await zoomOf()
+  await dragBy(looseMarker, 60, 40)
+  step(
+    'a marker at a point is dragged to another point',
+    await until(async () => {
+      const anchor = await pointOf(loose?.id)
+      return near(anchor?.point?.x, 500 + 60 / dragZoom, 3) && near(anchor?.point?.y, 300 + 40 / dragZoom, 3)
+    }),
+    JSON.stringify(await pointOf(loose?.id)),
+  )
+  const onShape = await pointOf(added?.id)
+  await dragBy(markers.first(), 60, 40)
+  await page.waitForTimeout(400)
+  step('a marker on a shape stays on its shape', JSON.stringify(await pointOf(added?.id)) === JSON.stringify(onShape), JSON.stringify(await pointOf(added?.id)))
+  await command('comment.delete', { id: loose?.id })
+
+  // Show Comments (the comments panel) shows and hides the markers with it.
+  await kit.getByTestId('ribbon-tab-review').click()
+  const showComments = kit.getByTestId('slides-show-comments')
+  const panelShown = async () => (await kit.getByTestId('slides-comments-panel').count()) > 0
+  if (!(await panelShown())) {
+    await showComments.click()
+    await until(panelShown)
+  }
+  await showComments.click()
+  step('turning comments off hides the markers', await until(async () => (await markers.count()) === 0 && !(await panelShown())))
+  step('and the thumbnails\' markers', await until(async () => (await kit.getByTestId('slides-slide-1').locator('[data-testid^="slides-comment-marker-thumb-"]').count()) === 0))
+  await showComments.click()
+  step('turning them on shows the markers again', await until(async () => (await markers.count()) === 1 && (await panelShown())))
 
   // Saved, then opened again by a viewer: the thread is in the file, marked, and the viewer is
   // not offered Comment.
