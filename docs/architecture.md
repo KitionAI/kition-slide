@@ -224,7 +224,9 @@ when the slide changes, a second after the zoom rests, when the page goes away a
 `editorState` keeps the selection and text being edited during an agent call. It records the
 current slide's id separately from the selected thumbnails so restoring after a reorder follows
 the same slide. If the slide was removed or the snapshot lacks the id, restoration keeps the
-saved position within the remaining slides.
+saved position within the remaining slides. In the headless kit, the current part stays
+positional across commands. Its snapshots omit the slide id so the next call does not mistake
+the preceding reorder for another person's change of part.
 
 ## Rendering and the show
 

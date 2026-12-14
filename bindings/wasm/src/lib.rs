@@ -924,6 +924,17 @@ impl SlideDocument {
         (groups.len() > 1).then(|| groups.into_iter().map(|(_, places, named)| (places, named)).collect())
     }
 
+    /// An editor follows the person's slide through a reorder. The headless kit has no
+    /// viewer. Its current part is a position used to check the basis of the next command.
+    /// Following an id there would report a change of part on the next call.
+    fn saved_editor_state(&self) -> Option<kition_slide_engine::EditorState> {
+        let mut state = self.session.editor_state()?;
+        if agent::agents_only() {
+            state.slide_id = None;
+        }
+        Some(state)
+    }
+
     fn run_named_one(
         &mut self,
         command: &str,
@@ -961,7 +972,7 @@ impl SlideDocument {
             (number, _) => number,
         };
         let named = number.is_some() || ["ids", "id"].iter().any(|key| params.get(*key).is_some_and(|value| !value.is_null()));
-        let kept = if named && !acts::moves_the_editor(command) { self.session.editor_state() } else { None };
+        let kept = if named && !acts::moves_the_editor(command) { self.saved_editor_state() } else { None };
         let current = self
             .session
             .active()
@@ -1908,7 +1919,7 @@ impl KitDocument for SlideDocument {
     /// The current slide, the selection (shapes, slides, text being edited, table cells), Slide
     /// Master view, and the tool, as an opaque snapshot ([`kition_slide_engine::EditorState`]).
     fn editor_state(&self) -> Value {
-        self.session.editor_state().and_then(|state| serde_json::to_value(state).ok()).unwrap_or(Value::Null)
+        self.saved_editor_state().and_then(|state| serde_json::to_value(state).ok()).unwrap_or(Value::Null)
     }
 
     /// Puts back what [`KitDocument::editor_state`] answered; no edit.

@@ -50,7 +50,7 @@ impl SlideDocument {
         if self.session.file_comments_read_only() {
             session.protect_file_comments();
         }
-        if let Some(editor) = self.session.editor_state() {
+        if let Some(editor) = self.saved_editor_state() {
             session.restore_editor_state(&editor).map_err(engine_error)?;
         }
         let copied = session.doc_mut().map_err(engine_error)?;
