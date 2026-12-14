@@ -26,9 +26,9 @@ or MCP server of its own.
 | test tooling | `visual` | Renders slides clean and compares them with reference images (SSIM and pixel metrics); its `reference` test runs only with `KITION_SLIDE_REFERENCE_ROOT` set |
 | apps | `kition-slide` (the headless kit executable for Kition's agent), `xtask` | Exempt from layering |
 
-The media codecs and containers are kition-sdk's `kition-media-*` crates (git dependencies, shared with
-Film and Motion): the H.264, HEVC, VP9 and AV1 decoders, the Opus decoder, and the MP4/MOV, MKV/WebM
-and Ogg demuxers, pure Rust written from their public specifications. `media` builds on them.
+Kition SDK’s `kition-media-playback` inspects embedded files, decodes audio and video, and
+generates poster frames. Slide’s `media` crate schedules video frames and mixes clips against the
+presentation clock, applying their trim, fade and volume settings.
 
 ## Data model
 
