@@ -16,7 +16,7 @@ pub fn specs() -> Vec<CommandSpec> {
         "Embed Font",
         [],
         None,
-        "{path? | data: base64, name?, family?: the name to embed every face of the file under (left out: the font's own family name the deck uses, else the one in the deck's language, else the English one)} → {families: [str]}",
+        "{path? | data: base64, name?, fontFamily?: the name to embed every face of the file under (left out: the font's own family name the deck uses, else the one in the deck's language, else the English one)} → {families: [str]}",
         has_doc,
         embed
     )]
@@ -99,7 +99,7 @@ fn deck_language(doc: &SlideFile) -> Option<u16> {
     }
 }
 
-/// The family a face is embedded under: `family` when given; else, of its family and typographic
+/// The family a face is embedded under: `fontFamily` when given; else, of its family and typographic
 /// family names (`name` IDs 1 and 16, in every language the font gives), the one the deck already
 /// asks for; else its family name in the deck's language ([`deck_language`]); else the US
 /// English one.
@@ -134,10 +134,10 @@ fn embed(s: &mut Session, p: &Value) -> Result<Value> {
             ),
         ));
     }
-    let given = match p.get("family") {
+    let given = match p.get("fontFamily") {
         None | Some(Value::Null) => None,
         Some(Value::String(family)) if !family.trim().is_empty() => Some(family.trim().to_owned()),
-        Some(other) => return Err(bad(CMD, format!("`family` is {other}: the family name to embed the font under, as text"))),
+        Some(other) => return Err(bad(CMD, format!("`fontFamily` is {other}: the family name to embed the font under, as text"))),
     };
     let requested = requested(&s.doc()?.doc);
     let language = deck_language(&s.doc()?.doc);

@@ -201,7 +201,7 @@ fn a_chinese_deck_embeds_under_the_chinese_family_name() {
 fn family_names_the_font_and_draws_text_set_in_it() {
     let font = test_font();
     let mut s = Session::with_new();
-    let answer = s.execute("font.embed", &json!({ "name": "TestW3.ttf", "data": base64_encode(&font), "family": "Brand Sans Test" })).unwrap();
+    let answer = s.execute("font.embed", &json!({ "name": "TestW3.ttf", "data": base64_encode(&font), "fontFamily": "Brand Sans Test" })).unwrap();
     assert_eq!(answer, json!({ "families": ["Brand Sans Test"] }));
     assert_eq!(embedded(&s), vec![("Brand Sans Test".to_owned(), font.clone())]);
     let db = kition_slide_fonts::FontDb::global();
@@ -211,5 +211,5 @@ fn family_names_the_font_and_draws_text_set_in_it() {
     let doc = s.doc().unwrap().doc.clone();
     let back = kition_slide_pptx::import(&kition_slide_pptx::export(&doc).unwrap()).unwrap();
     assert_eq!(back.embedded_fonts.iter().map(|(f, _)| f.as_str()).collect::<Vec<_>>(), ["Brand Sans Test"]);
-    assert!(s.execute("font.embed", &json!({ "data": base64_encode(&font), "family": 3 })).is_err());
+    assert!(s.execute("font.embed", &json!({ "data": base64_encode(&font), "fontFamily": 3 })).is_err());
 }

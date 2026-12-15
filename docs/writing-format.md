@@ -211,7 +211,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `theme.list` (reads): Lists the themes, color schemes and font schemes the design commands take. No parameters.
 - `font.embed` (writes): Embeds a TrueType or OpenType font (or collection) from a workspace file or base64 `data` in the presentation, so its text is drawn with it and a .pptx saved from it carries it; answers the family names it is embedded under (each face's family, name ID 1: the one the deck already uses, else the English one). A font whose licence forbids embedding (OS/2 fsType) is refused; one embedded already changes nothing.
   - `data` string, the font file as base64, instead of path
-  - `family` json, the name to embed every face of the file under (left out: the font's own family name the deck uses, else the one in the deck's language, else the English one); left out: the font's own family name the deck uses, else the one in the deck's language, else the English one
+  - `fontFamily` json, the name to embed every face of the file under (left out: the font's own family name the deck uses, else the one in the deck's language, else the English one); left out: the font's own family name the deck uses, else the one in the deck's language, else the English one
   - `name` string
   - `path` file, base64; one of several alternative parameters
 - `transition.list` (reads): Lists the transitions `transition.set` takes, with category, default duration and effect options. No parameters.
