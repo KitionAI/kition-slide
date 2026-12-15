@@ -1160,27 +1160,52 @@ fn modern_author(c: &Comment, authors: &mut ModernAuthors) -> String {
     guid
 }
 
-/// A kept modern anchor with its slide marker naming the slide as written now and its shape
-/// marker naming the creation id its shape has (`creation`), when the shape has one
-/// ([MS-ODRAWXML] 2.29.3.17).
-fn modern_anchor(kept: &str, sld_id: usize, creation: Option<&str>) -> Option<String> {
+/// What a kept anchor's markers say of the slide and shape as written now: the slide's id, the
+/// shape's creation id (when it has one, [MS-ODRAWXML] 2.29.3.17) and the context of its text
+/// (`ac:context`'s `len` and `hash`, 2.29.3.22).
+struct Now<'a> {
+    sld_id: usize,
+    creation: Option<&'a str>,
+    context: Option<(usize, u32)>,
+}
+
+/// A kept modern anchor with its markers naming the slide and shape as written now (`now`): a
+/// text anchor's context is the one its shape's text gives, never the one read.
+fn modern_anchor(kept: &str, now: &Now) -> Option<String> {
     let mut doc = crate::xml::parse(kept.as_bytes()).ok()?;
-    fn rec(e: &mut crate::xml::El, sld_id: usize, creation: Option<&str>, depth: usize) {
+    fn rec(e: &mut crate::xml::El, now: &Now, depth: usize) {
         if depth > 16 {
             return;
         }
-        if e.local() == "sldMk" {
-            e.set_attr("sldId", &sld_id.to_string());
-        }
-        if let Some(creation) = creation.filter(|_| e.local() == "spMk") {
-            e.set_attr("creationId", creation);
+        match e.local() {
+            "sldMk" => e.set_attr("sldId", &now.sld_id.to_string()),
+            "spMk" => {
+                if let Some(creation) = now.creation {
+                    e.set_attr("creationId", creation);
+                }
+            }
+            "context" => {
+                if let Some((len, hash)) = now.context {
+                    e.set_attr("len", &len.to_string());
+                    e.set_attr("hash", &hash.to_string());
+                }
+            }
+            _ => {}
         }
         for c in e.elements_mut() {
-            rec(c, sld_id, creation, depth + 1);
+            rec(c, now, depth + 1);
         }
     }
-    rec(&mut doc.root, sld_id, creation, 0);
+    rec(&mut doc.root, now, 0);
     Some(doc.root.to_xml())
+}
+
+/// The `len` and `hash` of the `ac:context` of a shape whose text is `text` (paragraphs joined
+/// by `\n`, a line break `\u{b}`): [MS-ODRAWXML] 2.29.3.22 counts the text in UTF-16 units with a
+/// paragraph mark (`\r`) after each paragraph, and 1.3.9.1 hashes those units (`h * 33 + unit`).
+fn text_context(text: &str) -> (usize, u32) {
+    let units = text.split('\n').flat_map(|paragraph| paragraph.encode_utf16().chain([u16::from(b'\r')]));
+    units.fold((0, 0u32), |(len, hash), unit| (len + 1, hash.wrapping_mul(33).wrapping_add(u32::from(unit))))
 }
 
 fn modern_body_xml(w: &mut W, c: &Comment) {
@@ -1257,7 +1282,7 @@ fn kept_anchor(c: &Comment) -> Option<KeptAnchor> {
 /// of the shape's text) or on its shape (`ac:deMkLst`), naming the shape by the id it is written
 /// with and its creation id, when the slide holds the shape; else on its slide (`pc:sldMkLst`).
 /// An anchor read from the file that still says the same is written as read (a text anchor only
-/// while its shape's text is the one it was read on, as its `ac:context` describes that text).
+/// while its shape's text is the one it was read on), its context computed from that text.
 fn modern_anchor_xml(w: &mut W, c: &Comment, slide: &Slide, ids: &shapes::IdMap, sld_id: usize) {
     let kept = kept_anchor(c);
     let cid = kept.as_ref().and_then(|k| k.cid.clone()).unwrap_or_else(|| "0".to_owned());
@@ -1279,7 +1304,8 @@ fn modern_anchor_xml(w: &mut W, c: &Comment, slide: &Slide, ids: &shapes::IdMap,
         (None, _) => k.kind == "sldMkLst",
     });
     let creation = shape.and_then(|(_, sh)| kition_slide_model::identity::guid(&sh.identity));
-    if let Some(anchor) = same.and_then(|k| modern_anchor(&k.xml, sld_id, creation.as_deref())) {
+    let now = Now { sld_id, creation: creation.as_deref(), context: text.as_deref().map(text_context) };
+    if let Some(anchor) = same.and_then(|k| modern_anchor(&k.xml, &now)) {
         w.raw(&anchor);
         return;
     }

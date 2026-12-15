@@ -30,6 +30,7 @@ const GATED: &[&str] = &[
     "spec-modern-shape",
     "spec-modern-text",
     "spec-both-forms",
+    "stale-anchor",
 ];
 
 #[test]

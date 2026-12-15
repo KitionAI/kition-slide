@@ -53,6 +53,7 @@ pub const MATRIX: &[(&str, Scenario)] = &[
     ("spec-modern-shape", spec_modern_shape),
     ("spec-modern-text", spec_modern_text),
     ("spec-both-forms", spec_both_forms),
+    ("stale-anchor", stale_anchor),
 ];
 
 pub fn run(doc: &mut SlideDocument, command: &str, params: Value) -> Result<Value, String> {
@@ -698,6 +699,16 @@ fn spec_modern_text() -> Result<Vec<Sample>, String> {
         r#"<p188:cm id="{{AAAAAAAA-0000-0000-0000-000000000001}}" authorId="{{11111111-2222-3333-4444-555555555555}}" created="2026-10-19T09:00:00.000"><ac:txMkLst xmlns:ac="{AC}"><pc:docMk xmlns:pc="{PC}"/><pc:sldMk xmlns:pc="{PC}" cId="1234" sldId="{sld}"/><ac:spMk id="{sp}" creationId="{creation}"/><ac:txMk cp="9" len="6"><ac:context len="16" hash="{hash}"/></ac:txMk></ac:txMkLst><p188:pos x="0" y="0"/><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>On lights</a:t></a:r></a:p></p188:txBody></p188:cm><p188:cm id="{{AAAAAAAA-0000-0000-0000-000000000002}}" authorId="{{66666666-7777-8888-9999-000000000000}}" created="2026-10-19T09:10:00.000" status="active"><pc:sldMkLst xmlns:pc="{PC}"><pc:docMk/><pc:sldMk cId="0" sldId="{sld}"/></pc:sldMkLst><p188:pos x="1270000" y="635000"/><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>On the slide</a:t></a:r></a:p></p188:txBody></p188:cm>"#
     );
     round_trip("spec-modern-text", &modern_package(&cm)?)
+}
+
+/// A text anchor read with a creation id its shape does not have and a context that does not
+/// describe its text: saved, it names the shape's creation id and the context of its text.
+fn stale_anchor() -> Result<Vec<Sample>, String> {
+    let (_, sld, sp, _) = modern_base()?;
+    let cm = format!(
+        r#"<p188:cm id="{{AAAAAAAA-0000-0000-0000-000000000001}}" authorId="{{11111111-2222-3333-4444-555555555555}}" created="2026-10-19T09:00:00.000"><ac:txMkLst xmlns:ac="{AC}"><pc:docMk xmlns:pc="{PC}"/><pc:sldMk xmlns:pc="{PC}" cId="0" sldId="{sld}"/><ac:spMk id="{sp}" creationId="{{BBBBBBBB-0000-0000-0000-000000000002}}"/><ac:txMk cp="0" len="8"><ac:context len="99" hash="1"/></ac:txMk></ac:txMkLst><p188:pos x="0" y="0"/><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>On Northern</a:t></a:r></a:p></p188:txBody></p188:cm>"#
+    );
+    round_trip("stale-anchor", &modern_package(&cm)?)
 }
 
 /// One slide whose comments are in both a modern and a legacy part (the same comment in each,

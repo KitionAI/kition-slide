@@ -1064,7 +1064,7 @@ pub struct CommentKept {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tz: Option<i32>,
     /// The digest of the text a text anchor (`ac:txMkLst`) was read on: the anchor is written as
-    /// read (with its `ac:context`) only while its shape's text is that text.
+    /// read (its `ac:context` computed from the text) only while its shape's text is that text.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub anchor_digest: Option<String>,
 }

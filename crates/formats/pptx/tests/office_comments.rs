@@ -309,7 +309,11 @@ fn a_text_anchor_is_written_in_utf16_units_and_kept_while_its_text_stays() {
     let c = &q.slides[0].comments[0];
     assert_eq!(c.range.map(|r| (r.start, r.end)), Some((6, 11)), "\"rs\\nlig\": a paragraph break is one");
     let cm = &modern_cms(&kition_slide_pptx::export(&q).expect("export"))[0];
-    assert!(cm.contains(r#"<ac:txMk cp="6" len="5"><ac:context len="16" hash="1"/></ac:txMk>"#) && cm.contains(r#"cId="1234""#), "kept: {cm}");
+    // The context is the one the shape's text gives, not the one read (owner, 2026-12-15).
+    assert!(
+        cm.contains(&format!(r#"<ac:txMk cp="6" len="5">{}</ac:txMk>"#, context_of(&["Northern", "lights"]))) && cm.contains(r#"cId="1234""#),
+        "kept: {cm}"
+    );
 
     // The text changed: the anchor is written again, its slide's creation id kept, no context.
     let mut edited = q.clone();
