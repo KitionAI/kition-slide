@@ -343,3 +343,32 @@ fn a_kept_shape_anchor_names_the_creation_id_its_shape_has() {
     assert!(cm.contains(&format!(r#"<ac:spMk id="{}" creationId="{{0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9}}"/>"#, shape.0)), "{cm}");
     assert!(!cm.contains("BBBBBBBB"), "{cm}");
 }
+
+/// The `ac:context` [MS-ODRAWXML] 2.29.3.22 gives a shape whose paragraphs are `paragraphs`: the
+/// length in UTF-16 units of their text with a paragraph mark (`\r`) after each, and its hash
+/// (1.3.9.1: over those units, `h * 33 + unit`).
+fn context_of(paragraphs: &[&str]) -> String {
+    let text: String = paragraphs.iter().map(|p| format!("{p}\r")).collect();
+    let hash = text.encode_utf16().fold(0u32, |h, unit| h.wrapping_mul(33).wrapping_add(u32::from(unit)));
+    format!(r#"<ac:context len="{}" hash="{hash}"/>"#, text.encode_utf16().count())
+}
+
+// regressions/issue-comment-anchor-context: a text anchor read with a context that does not
+// describe its shape's text (a wrong length and hash) is written with the context of the text
+// the shape holds (owner, 2026-12-15: the context is always computed, never the one read).
+#[test]
+fn a_text_anchor_is_written_with_the_context_of_its_shape_text() {
+    let p = text_comment("Northern lights", (9, 15));
+    let shape = p.slides[0].shapes[0].id.0;
+    let bytes = kition_slide_pptx::export(&p).expect("export");
+    let part = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p188:cmLst {NS}><p188:cm id="{{AAAAAAAA-0000-0000-0000-000000000001}}" authorId="{{11111111-2222-3333-4444-555555555555}}" created="2026-10-19T09:00:00.000"><ac:txMkLst xmlns:ac="{AC}"><pc:docMk xmlns:pc="{PC}"/><pc:sldMk xmlns:pc="{PC}" cId="0" sldId="256"/><ac:spMk id="{shape}"/><ac:txMk cp="9" len="6"><ac:context len="99" hash="1"/></ac:txMk></ac:txMkLst><p188:pos x="0" y="0"/><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>On lights</a:t></a:r></a:p></p188:txBody></p188:cm></p188:cmLst>"#
+    );
+    let bytes = replace_part(&replace_part(&bytes, "ppt/authors.xml", ONE_AUTHOR), "ppt/comments/modernComment_", &part);
+    let q = kition_slide_pptx::import(&bytes).expect("import");
+    assert_eq!(q.slides[0].comments[0].range.map(|r| (r.start, r.end)), Some((9, 15)));
+    let cm = &modern_cms(&kition_slide_pptx::export(&q).expect("export"))[0];
+    assert!(cm.contains(&format!(r#"<ac:txMk cp="9" len="6">{}</ac:txMk>"#, context_of(&["Northern lights"]))), "{cm}");
+    assert!(!cm.contains(r#"hash="1""#), "{cm}");
+}
