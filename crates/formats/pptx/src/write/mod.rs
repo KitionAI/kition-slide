@@ -1160,21 +1160,26 @@ fn modern_author(c: &Comment, authors: &mut ModernAuthors) -> String {
     guid
 }
 
-/// A kept modern anchor with its slide marker naming the slide as written now.
-fn modern_anchor(kept: &str, sld_id: usize) -> Option<String> {
+/// A kept modern anchor with its slide marker naming the slide as written now and its shape
+/// marker naming the creation id its shape has (`creation`), when the shape has one
+/// ([MS-ODRAWXML] 2.29.3.17).
+fn modern_anchor(kept: &str, sld_id: usize, creation: Option<&str>) -> Option<String> {
     let mut doc = crate::xml::parse(kept.as_bytes()).ok()?;
-    fn rec(e: &mut crate::xml::El, sld_id: usize, depth: usize) {
+    fn rec(e: &mut crate::xml::El, sld_id: usize, creation: Option<&str>, depth: usize) {
         if depth > 16 {
             return;
         }
         if e.local() == "sldMk" {
             e.set_attr("sldId", &sld_id.to_string());
         }
+        if let Some(creation) = creation.filter(|_| e.local() == "spMk") {
+            e.set_attr("creationId", creation);
+        }
         for c in e.elements_mut() {
-            rec(c, sld_id, depth + 1);
+            rec(c, sld_id, creation, depth + 1);
         }
     }
-    rec(&mut doc.root, sld_id, 0);
+    rec(&mut doc.root, sld_id, creation, 0);
     Some(doc.root.to_xml())
 }
 
@@ -1273,17 +1278,18 @@ fn modern_anchor_xml(w: &mut W, c: &Comment, slide: &Slide, ids: &shapes::IdMap,
         (Some((written, _)), None) => k.kind == "deMkLst" && k.shape == Some(written),
         (None, _) => k.kind == "sldMkLst",
     });
-    if let Some(anchor) = same.and_then(|k| modern_anchor(&k.xml, sld_id)) {
+    let creation = shape.and_then(|(_, sh)| kition_slide_model::identity::guid(&sh.identity));
+    if let Some(anchor) = same.and_then(|k| modern_anchor(&k.xml, sld_id, creation.as_deref())) {
         w.raw(&anchor);
         return;
     }
     match shape {
-        Some((written, sh)) => {
+        Some((written, _)) => {
             let list = if mark.is_some() { "ac:txMkLst" } else { "ac:deMkLst" };
             w.open(list, A::new().a("xmlns:ac", NS_AC));
             w.empty("pc:docMk", A::new().a("xmlns:pc", NS_PC));
             w.empty("pc:sldMk", A::new().a("xmlns:pc", NS_PC).a("cId", &cid).a("sldId", sld_id));
-            w.empty("ac:spMk", A::new().a("id", written).o("creationId", kition_slide_model::identity::guid(&sh.identity)));
+            w.empty("ac:spMk", A::new().a("id", written).o("creationId", creation));
             if let Some((cp, len)) = mark {
                 w.empty("ac:txMk", A::new().a("cp", cp).a("len", len));
             }

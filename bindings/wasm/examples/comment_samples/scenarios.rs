@@ -627,9 +627,9 @@ fn legacy_package() -> Result<Vec<u8>, String> {
 }
 
 /// A new deck with a rectangle saying "Northern lights" and a modern thread on it, saved; answers
-/// its parts, the slide's id in the presentation and the rectangle's id as the comment part names
-/// them.
-fn modern_base() -> Result<(Vec<(String, Vec<u8>)>, String, String), String> {
+/// its parts, the slide's id in the presentation and the rectangle's id and creation id as the
+/// comment part names them.
+fn modern_base() -> Result<(Vec<(String, Vec<u8>)>, String, String, String), String> {
     let mut doc = new_deck("user:ann", "Ann Lee")?;
     run(&mut doc, "slide.layout", json!({"layout": "blank"}))?;
     let shape = rect(&mut doc, 80, "Northern lights")?;
@@ -638,7 +638,8 @@ fn modern_base() -> Result<(Vec<(String, Vec<u8>)>, String, String), String> {
     let cm = text_of(&parts, "ppt/comments/modernComment_")?;
     let sld = attribute(&cm, "<pc:sldMk", "sldId")?;
     let sp = attribute(&cm, "<ac:spMk", "id")?;
-    Ok((parts, sld, sp))
+    let creation = attribute(&cm, "<ac:spMk", "creationId")?;
+    Ok((parts, sld, sp, creation))
 }
 
 fn modern_authors() -> String {
@@ -649,7 +650,7 @@ fn modern_authors() -> String {
 }
 
 fn modern_package(cms: &str) -> Result<Vec<u8>, String> {
-    let (mut parts, _, _) = modern_base()?;
+    let (mut parts, _, _, _) = modern_base()?;
     put(&mut parts, "ppt/authors.xml", &modern_authors());
     put(
         &mut parts,
@@ -660,6 +661,11 @@ fn modern_package(cms: &str) -> Result<Vec<u8>, String> {
         ),
     );
     package(&parts)
+}
+
+/// The hash [MS-ODRAWXML] 1.3.9.1 gives a text: over its UTF-16 code units, `h * 33 + unit`.
+fn context_hash(text: &str) -> u32 {
+    text.encode_utf16().fold(0u32, |h, unit| h.wrapping_mul(33).wrapping_add(u32::from(unit)))
 }
 
 /// `bytes` opened and saved as `name`, with nothing changed.
@@ -675,19 +681,21 @@ fn spec_legacy_threaded() -> Result<Vec<Sample>, String> {
 /// A modern thread on a shape, closed, with a reply, a body of two paragraphs, people from an
 /// identity provider and none, and an extension Kition does not know.
 fn spec_modern_shape() -> Result<Vec<Sample>, String> {
-    let (_, sld, sp) = modern_base()?;
+    let (_, sld, sp, creation) = modern_base()?;
     let cm = format!(
-        r#"<p188:cm id="{{AAAAAAAA-0000-0000-0000-000000000001}}" authorId="{{11111111-2222-3333-4444-555555555555}}" created="2026-10-19T09:00:00.000" status="closed"><ac:deMkLst xmlns:ac="{AC}"><pc:docMk xmlns:pc="{PC}"/><pc:sldMk xmlns:pc="{PC}" cId="0" sldId="{sld}"/><ac:spMk id="{sp}" creationId="{{BBBBBBBB-0000-0000-0000-000000000002}}"/></ac:deMkLst><p188:pos x="1270000" y="635000"/><p188:replyLst><p188:reply id="{{AAAAAAAA-0000-0000-0000-000000000003}}" authorId="{{66666666-7777-8888-9999-000000000000}}" created="2026-10-19T09:30:00.000"><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Agreed</a:t></a:r></a:p></p188:txBody></p188:reply></p188:replyLst><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" b="1"/><a:t>Line one</a:t></a:r></a:p><a:p><a:r><a:rPr lang="en-US"/><a:t>Line two</a:t></a:r></a:p></p188:txBody><p188:extLst><p:ext xmlns:p="{P}" uri="{{C1D0A4AA-0000-0000-0000-000000000004}}"><x:mine xmlns:x="urn:example:kept"/></p:ext></p188:extLst></p188:cm>"#
+        r#"<p188:cm id="{{AAAAAAAA-0000-0000-0000-000000000001}}" authorId="{{11111111-2222-3333-4444-555555555555}}" created="2026-10-19T09:00:00.000" status="closed"><ac:deMkLst xmlns:ac="{AC}"><pc:docMk xmlns:pc="{PC}"/><pc:sldMk xmlns:pc="{PC}" cId="0" sldId="{sld}"/><ac:spMk id="{sp}" creationId="{creation}"/></ac:deMkLst><p188:pos x="1270000" y="635000"/><p188:replyLst><p188:reply id="{{AAAAAAAA-0000-0000-0000-000000000003}}" authorId="{{66666666-7777-8888-9999-000000000000}}" created="2026-10-19T09:30:00.000"><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Agreed</a:t></a:r></a:p></p188:txBody></p188:reply></p188:replyLst><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" b="1"/><a:t>Line one</a:t></a:r></a:p><a:p><a:r><a:rPr lang="en-US"/><a:t>Line two</a:t></a:r></a:p></p188:txBody><p188:extLst><p:ext xmlns:p="{P}" uri="{{C1D0A4AA-0000-0000-0000-000000000004}}"><x:mine xmlns:x="urn:example:kept"/></p:ext></p188:extLst></p188:cm>"#
     );
     round_trip("spec-modern-shape", &modern_package(&cm)?)
 }
 
-/// A modern thread on "lights" of the rectangle's text, with its text's context, and an active
-/// one on the slide.
+/// A modern thread on "lights" of the rectangle's text, with its text's context (its length and
+/// hash, [MS-ODRAWXML] 2.29.3.22 and 1.3.9.1, of the text with a paragraph mark after each
+/// paragraph), and an active one on the slide.
 fn spec_modern_text() -> Result<Vec<Sample>, String> {
-    let (_, sld, sp) = modern_base()?;
+    let (_, sld, sp, creation) = modern_base()?;
+    let hash = context_hash("Northern lights\r");
     let cm = format!(
-        r#"<p188:cm id="{{AAAAAAAA-0000-0000-0000-000000000001}}" authorId="{{11111111-2222-3333-4444-555555555555}}" created="2026-10-19T09:00:00.000"><ac:txMkLst xmlns:ac="{AC}"><pc:docMk xmlns:pc="{PC}"/><pc:sldMk xmlns:pc="{PC}" cId="1234" sldId="{sld}"/><ac:spMk id="{sp}" creationId="{{0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9}}"/><ac:txMk cp="9" len="6"><ac:context len="15" hash="1"/></ac:txMk></ac:txMkLst><p188:pos x="0" y="0"/><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>On lights</a:t></a:r></a:p></p188:txBody></p188:cm><p188:cm id="{{AAAAAAAA-0000-0000-0000-000000000002}}" authorId="{{66666666-7777-8888-9999-000000000000}}" created="2026-10-19T09:10:00.000" status="active"><pc:sldMkLst xmlns:pc="{PC}"><pc:docMk/><pc:sldMk cId="0" sldId="{sld}"/></pc:sldMkLst><p188:pos x="1270000" y="635000"/><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>On the slide</a:t></a:r></a:p></p188:txBody></p188:cm>"#
+        r#"<p188:cm id="{{AAAAAAAA-0000-0000-0000-000000000001}}" authorId="{{11111111-2222-3333-4444-555555555555}}" created="2026-10-19T09:00:00.000"><ac:txMkLst xmlns:ac="{AC}"><pc:docMk xmlns:pc="{PC}"/><pc:sldMk xmlns:pc="{PC}" cId="1234" sldId="{sld}"/><ac:spMk id="{sp}" creationId="{creation}"/><ac:txMk cp="9" len="6"><ac:context len="16" hash="{hash}"/></ac:txMk></ac:txMkLst><p188:pos x="0" y="0"/><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>On lights</a:t></a:r></a:p></p188:txBody></p188:cm><p188:cm id="{{AAAAAAAA-0000-0000-0000-000000000002}}" authorId="{{66666666-7777-8888-9999-000000000000}}" created="2026-10-19T09:10:00.000" status="active"><pc:sldMkLst xmlns:pc="{PC}"><pc:docMk/><pc:sldMk cId="0" sldId="{sld}"/></pc:sldMkLst><p188:pos x="1270000" y="635000"/><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>On the slide</a:t></a:r></a:p></p188:txBody></p188:cm>"#
     );
     round_trip("spec-modern-text", &modern_package(&cm)?)
 }
@@ -695,7 +703,7 @@ fn spec_modern_text() -> Result<Vec<Sample>, String> {
 /// One slide whose comments are in both a modern and a legacy part (the same comment in each,
 /// and one only in the legacy part).
 fn spec_both_forms() -> Result<Vec<Sample>, String> {
-    let (_, sld, _) = modern_base()?;
+    let (_, sld, _, _) = modern_base()?;
     let cm = format!(
         r#"<p188:cm id="{{AAAAAAAA-0000-0000-0000-000000000001}}" authorId="{{11111111-2222-3333-4444-555555555555}}" created="2026-10-19T09:00:00.000" status="active"><pc:sldMkLst xmlns:pc="{PC}"><pc:docMk/><pc:sldMk cId="0" sldId="{sld}"/></pc:sldMkLst><p188:pos x="1270000" y="635000"/><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Check</a:t></a:r></a:p></p188:txBody></p188:cm>"#
     );
