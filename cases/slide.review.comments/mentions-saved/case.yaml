@@ -1,0 +1,30 @@
+format: 1
+id: slide.review.comments/mentions-saved
+feature: slide.review.comments
+intent: >-
+  A comment's mentions survive saving: in a .pptx the text stays the plain "@Name" and the people
+  and their ranges are Kition's own extension in the extension list of the comment or reply that
+  says them (`p188:extLst` of a modern comment, `p:extLst` of a legacy one), read back once and
+  only where the text still says them; they survive a legacy deck staying legacy, a deck turning
+  modern, and the replica (.kslide).
+layer: gate
+dimension: conversion
+source:
+  kind: synthetic
+  from: crates/formats/pptx/tests/comment_mentions.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: comment_mentions
+  - cargo-test:
+      package: kition-slide-engine
+      test: comment_mentions
+      filter: mentions_survive_saves_in_either_form_and_the_replica
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-15"
+timeout_s: 60

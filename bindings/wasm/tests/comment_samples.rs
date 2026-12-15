@@ -31,6 +31,9 @@ const GATED: &[&str] = &[
     "spec-modern-text",
     "spec-both-forms",
     "stale-anchor",
+    "mentions-modern",
+    "mentions-legacy",
+    "mentions-turn-modern",
 ];
 
 #[test]

@@ -1,0 +1,30 @@
+format: 1
+id: slide.review.comments/mentions
+feature: slide.review.comments
+intent: >-
+  `comment.add`, `comment.reply` and `comment.edit` take the people a comment mentions
+  (`mentions: [{person, name, start, length}]`, `start` and `length` in UTF-16 units of the body)
+  only where the body says "@" + the name, refusing any other, and `comment.list` answers them;
+  editing a comment without `mentions` moves each mention with the text and drops one the edit
+  touches, undo brings it back, and given `mentions` replace the comment's.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/comment_mentions.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: comment_mentions
+      filter: mentions_are_taken_where_the_body_says_them_and_listed
+  - cargo-test:
+      package: kition-slide-engine
+      test: comment_mentions
+      filter: mentions_follow_edits_of_their_comment
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-15"
+timeout_s: 60

@@ -54,6 +54,9 @@ pub const MATRIX: &[(&str, Scenario)] = &[
     ("spec-modern-text", spec_modern_text),
     ("spec-both-forms", spec_both_forms),
     ("stale-anchor", stale_anchor),
+    ("mentions-modern", mentions_modern),
+    ("mentions-legacy", mentions_legacy),
+    ("mentions-turn-modern", mentions_turn_modern),
 ];
 
 pub fn run(doc: &mut SlideDocument, command: &str, params: Value) -> Result<Value, String> {
@@ -72,7 +75,12 @@ pub fn summary(doc: &mut SlideDocument) -> Result<Value, String> {
     let threads = list.as_array().ok_or_else(|| format!("comment.list answered {list}"))?;
     let threads = threads.iter().map(|thread| {
         let anchor = &thread["anchor"];
-        let comments: Vec<Value> = thread["comments"].as_array().into_iter().flatten().map(|c| json!([c["name"], c["body"]])).collect();
+        let comments: Vec<Value> = thread["comments"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|c| json!([c["name"], c["body"], c.get("mentions").cloned().unwrap_or(json!([]))]))
+            .collect();
         json!({
             "page": anchor["page"],
             "resolved": thread["resolved"],
@@ -725,6 +733,55 @@ fn spec_both_forms() -> Result<Vec<Sample>, String> {
     );
     add_legacy(&mut parts, 1, &legacy, &legacy_authors())?;
     round_trip("spec-both-forms", &package(&parts)?)
+}
+
+/// A mention of `name` (principal `person`) where `body` says "@" + `name`, in UTF-16 units.
+fn mention(body: &str, person: &str, name: &str) -> Result<Value, String> {
+    let said = format!("@{name}");
+    let at = body.find(&said).ok_or_else(|| format!("{body:?} does not say {said:?}"))?;
+    Ok(json!({"person": person, "name": name, "start": body[..at].encode_utf16().count(), "length": said.encode_utf16().count()}))
+}
+
+/// A thread mentioning two people (one with a CJK name, after an emoji), a reply mentioning its
+/// author, and the first comment edited so its mentions move with the text.
+fn mentions_modern() -> Result<Vec<Sample>, String> {
+    let mut doc = new_deck("user:ann", "Ann Lee")?;
+    let shape = rect(&mut doc, 80, "Budget")?;
+    let body = "🙂 @张伟 and @Bob Stone: check the totals";
+    let mentions = json!([mention(body, "user:zhang", "张伟")?, mention(body, "user:bob", "Bob Stone")?]);
+    let added = run(&mut doc, "comment.add", json!({"body": body, "anchor": {"ids": [shape]}, "mentions": mentions}))?;
+    let (thread, head) = (string(&added, "id")?, string(&added, "comment")?);
+    doc.set_identity("user:bob", "Bob Stone");
+    let answer = "Checked, @Ann Lee";
+    run(&mut doc, "comment.reply", json!({"id": thread, "body": answer, "mentions": [mention(answer, "user:ann", "Ann Lee")?]}))?;
+    doc.set_identity("user:ann", "Ann Lee");
+    run(&mut doc, "comment.edit", json!({"id": thread, "comment": head, "body": format!("Please: {body}")}))?;
+    Ok(vec![save(&mut doc, "mentions-modern")?])
+}
+
+/// A legacy deck given a reply that mentions people: it stays legacy.
+fn mentions_legacy() -> Result<Vec<Sample>, String> {
+    let mut doc = SlideDocument::open("legacy.pptx", &legacy_package()?)?;
+    doc.set_identity("user:dee", "Dee Grant");
+    let thread = thread_saying(&mut doc, "One")?;
+    let body = "@Ann Lee & @Bob Stone, see <this>";
+    run(
+        &mut doc,
+        "comment.reply",
+        json!({"id": thread, "body": body, "mentions": [mention(body, "user:ann", "Ann Lee")?, mention(body, "user:bob", "Bob Stone")?]}),
+    )?;
+    Ok(vec![save(&mut doc, "mentions-legacy")?])
+}
+
+/// The same reply, then the thread resolved: the deck turns modern with its mentions.
+fn mentions_turn_modern() -> Result<Vec<Sample>, String> {
+    let mut doc = SlideDocument::open("legacy.pptx", &legacy_package()?)?;
+    doc.set_identity("user:dee", "Dee Grant");
+    let thread = thread_saying(&mut doc, "One")?;
+    let body = "Resolving, @Ann Lee";
+    run(&mut doc, "comment.reply", json!({"id": thread, "body": body, "mentions": [mention(body, "user:ann", "Ann Lee")?]}))?;
+    run(&mut doc, "comment.resolve", json!({"id": thread}))?;
+    Ok(vec![save(&mut doc, "mentions-turn-modern")?])
 }
 
 /// A deck from elsewhere (`name`, `bytes`) opened, given one new reply (or, without threads, one
