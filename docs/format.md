@@ -364,8 +364,18 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `body` | text | plain text |  |
 | `created` | string |  | optional |
 | `initials` | string |  | optional |
+| `mentions` | json | array of object: `person`, `name`, `start`, `length` | optional, The people the comment mentions, each where its body says "@" + their name; left out: none. |
 | `name` | string |  | optional |
 | `props` | json | members `kept`, `kept.tz` | optional |
+
+`Comment.mentions[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `person` | string |  | required | The mentioned person's principal id. |
+| `name` | string |  | required | Their display name: the body says "@" + it at the range. |
+| `start` | integer (≥ 0, ≤ 4294967295, multiple of 1) |  | required | Where the range starts in the body, in UTF-16 units. |
+| `length` | integer (≥ 1, ≤ 4294967295, multiple of 1) |  | required | The range's length, in UTF-16 units. |
 
 `Comment.props` members:
 

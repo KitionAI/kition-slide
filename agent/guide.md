@@ -305,7 +305,10 @@ shape or the current slide); `range` is characters of the shape's text, one betw
 and follows the text as it is edited. `comment.list` lists
 every thread with its `id`, its anchor and its comments; `comment.reply`, `comment.edit`,
 `comment.resolve`, `comment.delete` and `comment.move` name a thread by that `id`, and
-`comment.edit` and `comment.delete` one of its comments by `comment`. `file.properties` reads the
+`comment.edit` and `comment.delete` one of its comments by `comment`. `comment.add`,
+`comment.reply` and `comment.edit` take `mentions: [{person, name, start, length}]`: the people the
+body mentions, each where it says "@" + their name, `start` and `length` in UTF-16 units of the body
+(as a JavaScript string counts); any other is refused. `file.properties` reads the
 presentation's facts and metadata; it changes metadata only with `set`.
 
 The kit reads and writes files only in the workspace, through the host: `drawing.insert`'s

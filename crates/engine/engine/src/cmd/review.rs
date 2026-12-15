@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use kdm_model::kition_kit::kdm::OriginKind;
-use kition_slide_model::{CharRange, Comment, CommentKept, ShapeId, comment_text};
+use kition_slide_model::{CharRange, Comment, CommentKept, Mention, ShapeId, comment_text};
 use serde_json::{Value, json};
 
 use super::*;
@@ -16,12 +16,12 @@ pub fn specs() -> Vec<CommandSpec> {
             "New Comment",
             ["Review", "Comments"],
             Some("Cmd+Alt+M"),
-            "{body, anchor?: {ids?: [shape id], page?: slide index from 0 as a string, point?: {x, y}, range?: {start, end} (characters of the shape's text)}, author?: principal, name?, created?} → {id, comment}",
+            "{body, anchor?: {ids?: [shape id], page?: slide index from 0 as a string, point?: {x, y}, range?: {start, end} (characters of the shape's text)}, mentions?: [{person, name, start, length}], author?: principal, name?, created?} → {id, comment}",
             has_slide,
             add
         ),
-        cmd!("comment.reply", "Reply", ["Comments"], None, "{id: thread, body, author?, name?, created?} → {comment}", has_slide, reply),
-        cmd!("comment.edit", "Edit Comment", [], None, "{id: thread, comment, body, author?, name?}", has_slide, edit_comment),
+        cmd!("comment.reply", "Reply", ["Comments"], None, "{id: thread, body, mentions?, author?, name?, created?} → {comment}", has_slide, reply),
+        cmd!("comment.edit", "Edit Comment", [], None, "{id: thread, comment, body, mentions?, author?, name?}", has_slide, edit_comment),
         cmd!("comment.delete", "Delete Comment", ["Review", "Comments"], None, "{id: thread, comment?} | {all: true}", has_slide, delete),
         cmd!("comment.resolve", "Resolve Thread", ["Comments"], None, "{id: thread, resolved?: bool}", has_slide, resolve),
         cmd!("comment.move", "Move Comment", [], None, "{id: thread, anchor: {ids?, page?, point?, range?}}", has_slide, move_thread),
@@ -30,7 +30,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Comments",
             [],
             None,
-            "{resolved?: bool, author?: principal} → [{id, anchor: {ids?, page, point, label, frame?, range?, quote?}, resolved, comments: [{id, author, name, body, created}]}]",
+            "{resolved?: bool, author?: principal} → [{id, anchor: {ids?, page, point, label, frame?, range?, quote?}, resolved, comments: [{id, author, name, body, created, mentions?}]}]",
             has_doc,
             list
         ),
@@ -153,6 +153,30 @@ fn created(p: &Value) -> String {
 
 fn initials_of(name: &str) -> String {
     name.split_whitespace().filter_map(|w| w.chars().next()).collect()
+}
+
+/// The people `body` mentions as a command gives them (`mentions: [{person, name, start,
+/// length}]`, `start` and `length` in UTF-16 units of `body`), refused unless each is the text
+/// "@" + its name there; `None` when the command gives none.
+fn mentions_param(p: &Value, body: &str, cmd: &str) -> Result<Option<Vec<Mention>>> {
+    let list = match p.get("mentions") {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::Array(list)) => list,
+        Some(other) => return Err(bad(cmd, format!("`mentions` is {other}: a list of {{person, name, start, length}}"))),
+    };
+    let mut mentions = Vec::with_capacity(list.len());
+    for (i, m) in list.iter().enumerate() {
+        let text = |key: &str| m.get(key).and_then(Value::as_str).map(str::to_owned);
+        let number = |key: &str| m.get(key).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
+        match (text("person"), text("name"), number("start"), number("length")) {
+            (Some(person), Some(name), Some(start), Some(length)) => mentions.push(Mention { person, name, start, length }),
+            _ => return Err(bad(cmd, format!("`mentions[{i}]` is {m}: {{person, name, start, length}} (strings, then whole numbers)"))),
+        }
+    }
+    if let Some(why) = kition_slide_model::mention_error(body, &mentions) {
+        return Err(bad(cmd, format!("`mentions`: {why}")));
+    }
+    Ok(Some(mentions))
 }
 
 /// A required string parameter of `cmd`.
@@ -434,6 +458,7 @@ pub(crate) fn follow_edit(before: &kition_slide_model::SlideFile, after: &mut ki
 fn add(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "comment.add";
     let text = text_param(p, "body", C)?.to_string();
+    let mentions = mentions_param(p, &text, C)?.unwrap_or_default();
     let place = anchor_param(s, p, C)?;
     let (author, author_id) = writer(s, p);
     let date = created(p);
@@ -468,7 +493,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
         let sl = Arc::make_mut(doc.slides.get_mut(index).ok_or_else(|| bad(C, "no slide"))?);
         let initials = initials_of(&author);
         let kept = new_kept(modern);
-        sl.comments.push(Comment { author, author_id, initials, text, date, x, y, shape, range, id, head, kept, ..Default::default() });
+        sl.comments.push(Comment { author, author_id, initials, text, date, x, y, shape, range, id, head, kept, mentions, ..Default::default() });
         Ok(())
     })?;
     Ok(json!({"id": thread, "comment": first}))
@@ -479,6 +504,7 @@ fn reply(s: &mut Session, p: &Value) -> Result<Value> {
     let (si, ti) = find_thread(s, p, C)?;
     check_shared(s, si, ti, C)?;
     let text = text_param(p, "body", C)?.to_string();
+    let mentions = mentions_param(p, &text, C)?.unwrap_or_default();
     let (author, author_id) = writer(s, p);
     let date = created(p);
     let id = new_comment_id();
@@ -488,7 +514,7 @@ fn reply(s: &mut Session, p: &Value) -> Result<Value> {
         let c = sl.comments.get_mut(ti).ok_or_else(|| bad(C, "no such comment"))?;
         let initials = initials_of(&author);
         let kept = new_kept(c.is_modern());
-        c.replies.push(Comment { author, author_id, initials, text, date, id, kept, ..Default::default() });
+        c.replies.push(Comment { author, author_id, initials, text, date, id, kept, mentions, ..Default::default() });
         Ok(())
     })?;
     Ok(json!({"comment": answer}))
@@ -514,6 +540,7 @@ fn edit_comment(s: &mut Session, p: &Value) -> Result<Value> {
     check_shared(s, si, ti, C)?;
     let comment = text_param(p, "comment", C)?.to_string();
     let body = text_param(p, "body", C)?.to_string();
+    let given = mentions_param(p, &body, C)?;
     let me = editor_of_own(s);
     s.edit(|doc, _| {
         let sl = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
@@ -527,6 +554,8 @@ fn edit_comment(s: &mut Session, p: &Value) -> Result<Value> {
         if me.as_ref().is_some_and(|me| !written_by(target, me)) {
             return Err(bad(C, "only its author may edit a comment"));
         }
+        // Without `mentions`, the comment's mentions follow the text as it changed.
+        target.mentions = given.unwrap_or_else(|| kition_slide_model::moved_mentions(&target.text, &body, &target.mentions));
         target.text = body;
         Ok(())
     })?;
@@ -661,7 +690,13 @@ fn move_thread(s: &mut Session, p: &Value) -> Result<Value> {
 /// a comment from a file), `name` the display name.
 fn comment_json(c: &Comment, id: &str) -> Value {
     let author = if c.author_id.is_empty() { c.author.clone() } else { c.author_id.clone() };
-    json!({"id": id, "author": author, "name": c.author, "body": c.text, "created": c.date})
+    let mut out = json!({"id": id, "author": author, "name": c.author, "body": c.text, "created": c.date});
+    if !c.mentions.is_empty()
+        && let Some(map) = out.as_object_mut()
+    {
+        map.insert("mentions".into(), json!(c.mentions));
+    }
+    out
 }
 
 /// Whether `c` was written by principal `author` (or, for a comment from a file, by that name).

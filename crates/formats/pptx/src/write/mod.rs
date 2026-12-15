@@ -1013,6 +1013,26 @@ const NS_AC: &str = "http://schemas.microsoft.com/office/drawing/2013/main/comma
 /// The `p:ext` URI of a legacy comment's threading (`p15:threadingInfo`).
 const EXT_THREADING: &str = "{C676402C-5697-4E1C-873F-D02D1690AC5C}";
 
+/// The people a comment or reply mentions, as Kition's own extension in its extension list
+/// (`p:ext` with [`crate::comments_ext::MENTIONS_URI`]): `k:mention` per person with their
+/// principal (`person`), display name and the UTF-16 range of the text "@" + name. The standard
+/// part says only the text, which holds "@Name" either way; a reader that does not know the
+/// extension skips it.
+fn mentions_ext(w: &mut W, c: &Comment) {
+    let mentions = kition_slide_model::fitting_mentions(&c.text, &c.mentions);
+    if mentions.is_empty() {
+        return;
+    }
+    let uri = crate::comments_ext::MENTIONS_URI;
+    w.open("p:ext", A::new().a("uri", uri));
+    w.open("k:mentions", A::new().a("xmlns:k", uri));
+    for m in &mentions {
+        w.empty("k:mention", A::new().a("person", &m.person).a("name", &m.name).a("start", m.start).a("length", m.length));
+    }
+    w.close("k:mentions");
+    w.close("p:ext");
+}
+
 /// FNV-1a over `parts` (with a separator), for names and ids derived from content.
 fn fnv(parts: &[&str]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
@@ -1099,7 +1119,7 @@ fn comments_xml(list: &[Comment], authors: &mut LegacyAuthors) -> Vec<u8> {
         w.elt("p:text", &c.text);
         let kept_ext = c.kept.as_ref().and_then(|k| k.ext_xml.as_deref());
         let parent = if reply { first } else { None };
-        if parent.is_some() || kept_ext.is_some() {
+        if parent.is_some() || kept_ext.is_some() || !c.mentions.is_empty() {
             w.open0("p:extLst");
             if let Some((pa, pi)) = parent {
                 w.open("p:ext", A::new().a("uri", EXT_THREADING));
@@ -1112,6 +1132,7 @@ fn comments_xml(list: &[Comment], authors: &mut LegacyAuthors) -> Vec<u8> {
             if let Some(ext) = kept_ext {
                 w.raw(ext);
             }
+            mentions_ext(&mut w, c);
             w.close("p:extLst");
         }
         w.close("p:cm");
@@ -1234,11 +1255,16 @@ fn modern_body_xml(w: &mut W, c: &Comment) {
 /// A modern comment's or reply's own extensions (`p:ext`, as read from either form), in its
 /// `p188:extLst`.
 fn modern_ext_list(w: &mut W, c: &Comment) {
-    if let Some(ext) = c.kept.as_deref().and_then(|k| k.ext_xml.as_deref()).filter(|x| !x.is_empty()) {
-        w.open0("p188:extLst");
-        w.raw(ext);
-        w.close("p188:extLst");
+    let ext = c.kept.as_deref().and_then(|k| k.ext_xml.as_deref()).filter(|x| !x.is_empty());
+    if ext.is_none() && c.mentions.is_empty() {
+        return;
     }
+    w.open0("p188:extLst");
+    if let Some(ext) = ext {
+        w.raw(ext);
+    }
+    mentions_ext(w, c);
+    w.close("p188:extLst");
 }
 
 fn modern_attrs(c: &Comment, author: String, parts: &[&str]) -> A {

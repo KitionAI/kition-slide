@@ -142,6 +142,7 @@ fn comment_fields(c: &Comment, reply: bool) -> KdmResult<Map<String, Value>> {
     let props = CommentProps { kept: c.kept.clone() };
     let props = if props.kept.is_none() { Value::Null } else { serde_json::to_value(props).map_err(kdm_err)? };
     fields.insert("props".into(), props);
+    fields.insert("mentions".into(), if c.mentions.is_empty() { Value::Null } else { serde_json::to_value(&c.mentions).map_err(kdm_err)? });
     // A reply's own point on the slide (a thread's is its thread's anchor).
     let anchor = if reply && (c.x != 0.0 || c.y != 0.0) { json!({ "point": { "x": c.x, "y": c.y } }) } else { Value::Null };
     fields.insert("anchor".into(), anchor);
@@ -338,7 +339,13 @@ pub(crate) fn write(tx: &mut Tx<'_>, before: &Before<'_>, after: &SlideFile, ids
 /// Whether two first comments of a thread hold the same comment (their thread's fields and
 /// replies aside).
 fn same_head(a: &Comment, b: &Comment) -> bool {
-    a.author == b.author && a.author_id == b.author_id && a.initials == b.initials && a.text == b.text && a.date == b.date && a.kept == b.kept
+    a.author == b.author
+        && a.author_id == b.author_id
+        && a.initials == b.initials
+        && a.text == b.text
+        && a.date == b.date
+        && a.kept == b.kept
+        && a.mentions == b.mentions
 }
 
 /// A thread whose comment list holds an entry twice, or a deleted one, as the read listed it:
@@ -460,11 +467,20 @@ fn read_comment(replica: &Replica, object: &ObjectId) -> KdmResult<Comment> {
         Some(name) if *name != author => author.clone(),
         _ => String::new(),
     };
+    let body = replica.text(object, "body")?;
+    // Mentions only where the body still says them (a concurrent edit of the body may have moved
+    // its text).
+    let mentions: Vec<kition_slide_model::Mention> = match replica.get(object, "mentions")? {
+        Value::Null => Vec::new(),
+        v => serde_json::from_value(v).unwrap_or_default(),
+    };
+    let mentions = kition_slide_model::fitting_mentions(&body, &mentions);
     let comment = Comment {
         author: name.unwrap_or(author),
         author_id,
         initials: text("initials")?.unwrap_or_default(),
-        text: replica.text(object, "body")?,
+        text: body,
+        mentions,
         date: text("created")?.unwrap_or_default(),
         x: point("x").unwrap_or(0.0),
         y: point("y").unwrap_or(0.0),

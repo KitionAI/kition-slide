@@ -1080,6 +1080,8 @@ fn read_legacy_comments(authors: &Authors, root: &El, ns: &[(String, String)]) -
         if let Some(list) = e.child("extLst") {
             let mut rest = list.clone();
             rest.children.retain(|node| match node {
+                // Kition's mentions are read below, from the comment's text.
+                Node::El(ext) if crate::comments_ext::is_mentions(ext) => false,
                 Node::El(ext) => match ext.child("threadingInfo") {
                     Some(info) => {
                         kept.tz = info.i32("timeZoneBias");
@@ -1096,10 +1098,12 @@ fn read_legacy_comments(authors: &Authors, root: &El, ns: &[(String, String)]) -
                 kept.ext_xml = Some(others);
             }
         }
+        let text = e.child("text").map(El::text).unwrap_or_default();
         let comment = Comment {
             author,
             initials,
-            text: e.child("text").map(El::text).unwrap_or_default(),
+            mentions: crate::comments_ext::read_mentions(e.child("extLst"), &text),
+            text,
             date: e.attr("dt").unwrap_or("").to_string(),
             x: pos.and_then(|p| p.f64("x")).unwrap_or(0.0) / 8.0,
             y: pos.and_then(|p| p.f64("y")).unwrap_or(0.0) / 8.0,
@@ -1168,7 +1172,10 @@ fn read_modern_comment(authors: &Authors, e: &El, ns: &[(String, String)]) -> Co
         body_xml,
         // The extensions themselves (`p:ext`), as a legacy comment keeps them: the writer puts
         // them in the extension list of the form it writes.
-        ext_xml: e.child("extLst").map(|x| x.elements().map(|ext| crate::read::keep_xml(ext, ns)).collect::<String>()).filter(|x| !x.is_empty()),
+        ext_xml: e
+            .child("extLst")
+            .map(|x| x.elements().filter(|ext| !crate::comments_ext::is_mentions(ext)).map(|ext| crate::read::keep_xml(ext, ns)).collect::<String>())
+            .filter(|x| !x.is_empty()),
         tz: None,
         anchor_digest: None,
     };
@@ -1176,6 +1183,7 @@ fn read_modern_comment(authors: &Authors, e: &El, ns: &[(String, String)]) -> Co
     Comment {
         author,
         initials,
+        mentions: crate::comments_ext::read_mentions(e.child("extLst"), &text),
         text,
         date: e.attr("created").or(e.attr("dt")).unwrap_or("").to_string(),
         x: pos.and_then(|p| p.i64("x")).map_or(0.0, emu_to_pt),

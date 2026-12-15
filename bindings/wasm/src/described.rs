@@ -526,7 +526,7 @@ pub fn output(id: &str) -> Option<Value> {
         }
         "animation.get" => r#"{"type":"array"}"#,
         "comment.list" => {
-            r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"anchor":{"type":"object","additionalProperties":true,"properties":{"ids":{"type":"array","items":{"type":"string"}},"page":{"type":"string"},"point":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"}}},"label":{"type":"string"},"frame":{"type":"json"}}},"resolved":{"type":"boolean"},"comments":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"author":{"type":"string"},"name":{"type":"string"},"body":{"type":"string"},"created":{"type":"string"}}}}}}}"#
+            r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"anchor":{"type":"object","additionalProperties":true,"properties":{"ids":{"type":"array","items":{"type":"string"}},"page":{"type":"string"},"point":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"}}},"label":{"type":"string"},"frame":{"type":"json"}}},"resolved":{"type":"boolean"},"comments":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"author":{"type":"string"},"name":{"type":"string"},"body":{"type":"string"},"created":{"type":"string"},"mentions":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"person":{"type":"string"},"name":{"type":"string"},"start":{"type":"integer"},"length":{"type":"integer"}}}}}}}}}}"#
         }
         "comment.goto" => r#"{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"page":{"type":"string"}}}"#,
         "comment.next" | "comment.previous" => {
@@ -897,6 +897,21 @@ pub fn schema(id: &str) -> Option<Value> {
     );
     let name = text("The writer's display name, for an agent or the host; without it the principal is shown. A person's own name is the session's.");
     let thread = |what: &str| required(text(&format!("The comment thread {what}, by the id comment.list answers.")));
+    let mentions = |description: &str| {
+        json!({
+            "type": "array",
+            "description": description,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "person": { "type": "string", "required": true, "description": "The mentioned person's principal id." },
+                    "name": { "type": "string", "required": true, "description": "Their display name, as the text says it after \"@\"." },
+                    "start": { "type": "integer", "required": true, "minimum": 0, "description": "Where \"@\" + `name` starts in the body, in UTF-16 units (as a JavaScript string counts)." },
+                    "length": { "type": "integer", "required": true, "minimum": 1, "description": "The length of \"@\" + `name`, in UTF-16 units." }
+                }
+            }
+        })
+    };
     let anchor = |description: &str| {
         json!({
             "type": "object",
@@ -985,6 +1000,7 @@ pub fn schema(id: &str) -> Option<Value> {
         }
         "comment.add" => json!({
             "body": required(text("The comment's text.")),
+            "mentions": mentions("The people the text mentions: each where the body says \"@\" + their name; refused otherwise."),
             "anchor": anchor("Where the thread goes. Without it: the first selected shape on the current slide, else the current slide; the point defaults to 10, 10."),
             "author": author,
             "name": name,
@@ -993,6 +1009,7 @@ pub fn schema(id: &str) -> Option<Value> {
         "comment.reply" => json!({
             "id": thread("to reply in"),
             "body": required(text("The reply's text.")),
+            "mentions": mentions("The people the reply mentions: each where the body says \"@\" + their name; refused otherwise."),
             "author": author,
             "name": name,
             "created": text("When it was written, ISO 8601; without it now."),
@@ -1001,6 +1018,7 @@ pub fn schema(id: &str) -> Option<Value> {
             "id": thread("the comment is in"),
             "comment": required(text("The comment to change: the thread's first comment or a reply, by the id comment.list answers.")),
             "body": required(text("The comment's new text.")),
+            "mentions": mentions("The people the new text mentions, replacing the comment's. Without it the comment's mentions follow its text: one the change touches goes."),
             "author": author,
             "name": name,
         }),

@@ -8,6 +8,35 @@ use crate::PptxError;
 use crate::xml::{El, Node};
 
 const URI: &str = "https://kition.ai/ns/slide/comments/1";
+/// The URI of Kition's extension holding the people a comment mentions (written in each comment's
+/// and reply's extension list, legacy and modern alike).
+pub(crate) const MENTIONS_URI: &str = "https://kition.ai/ns/slide/mentions/1";
+
+/// Whether `ext` (a `p:ext`) is the mentions extension.
+pub(crate) fn is_mentions(ext: &El) -> bool {
+    ext.is("ext") && ext.attr("uri") == Some(MENTIONS_URI)
+}
+
+/// The mentions an extension list holds, kept only where `text` says them.
+pub(crate) fn read_mentions(list: Option<&El>, text: &str) -> Vec<kition_slide_model::Mention> {
+    let Some(ext) = list.and_then(|list| list.elements().find(|ext| is_mentions(ext))) else { return Vec::new() };
+    let number = |m: &El, key: &str| m.attr(key).and_then(|v| v.parse::<usize>().ok());
+    let read: Vec<kition_slide_model::Mention> = ext
+        .child("mentions")
+        .into_iter()
+        .flat_map(|list| list.children_named("mention"))
+        .take(kition_slide_model::MAX_MENTIONS)
+        .filter_map(|m| {
+            Some(kition_slide_model::Mention {
+                person: m.attr("person")?.to_owned(),
+                name: m.attr("name")?.to_owned(),
+                start: number(m, "start")?,
+                length: number(m, "length")?,
+            })
+        })
+        .collect();
+    kition_slide_model::fitting_mentions(text, &read)
+}
 const MAX_STATE: usize = 16 * 1024 * 1024;
 
 fn digest(root: &El, authors: &HashMap<String, [String; 4]>) -> String {
