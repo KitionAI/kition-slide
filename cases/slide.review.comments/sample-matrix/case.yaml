@@ -1,0 +1,28 @@
+format: 1
+id: slide.review.comments/sample-matrix
+feature: slide.review.comments
+intent: >-
+  The comment sample generator (`cargo run -p kition-slide-kit --example comment_samples --
+  <out-dir>`), whose .pptx files a conformance checker reads, keeps working: its scenarios (slide,
+  point, shape and text anchors; replies, edits, deletions, moves, resolving and reopening; a
+  deleted shape; duplicated slides; a legacy deck that stays legacy and one that turns modern; an
+  editor and a commenter; XML special characters and emoji; packages with comment parts written by
+  hand from the standard) run through the engine's commands, and each saved deck opens again with
+  the comments it was saved with; a deck from elsewhere gets one reply and keeps its threads.
+layer: gate
+dimension: conversion
+source:
+  kind: synthetic
+  from: bindings/wasm/examples/comment_samples/scenarios.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: comment_samples
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-14"
+timeout_s: 60

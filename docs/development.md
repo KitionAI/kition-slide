@@ -66,6 +66,23 @@ the same bytes:
    sample (the native twin of `web/scripts/sample.mjs`, which writes the same presentation from a
    WebAssembly build, with ids drawn at random).
 
+### Write comment samples
+
+`examples/comment_samples` of `bindings/wasm` writes Kition Slide's own .pptx files for a matrix
+of comment scenarios, one file per scenario named after it, for a conformance checker of the
+comment parts (ISO/IEC 29500 §19.4 and [MS-PPTX]). Each scenario drives the engine through its
+commands and saves; the list is in `scenarios.rs`. After each file it opens the file again and
+says when the comments differ from what was saved:
+
+```sh
+cargo run -p kition-slide-kit --example comment_samples -- <out-dir>                  # the matrix
+cargo run -p kition-slide-kit --example comment_samples -- <out-dir> --only reply-chain,long-body
+cargo run -p kition-slide-kit --example comment_samples -- <out-dir> --inputs <dir>   # round trips
+```
+
+`--inputs` opens every .pptx in `<dir>` instead, gives it one new reply and saves it as
+`roundtrip-<name>.pptx`. The case `slide.review.comments/sample-matrix` runs most scenarios.
+
 ### The headless kit for an agent
 
 `kition mcp`, a command of `kition` (the Kition SDK's command line, `npm install -g @kition/cli`),
