@@ -903,6 +903,7 @@ pub fn schema(id: &str) -> Option<Value> {
             "description": description,
             "items": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                     "person": { "type": "string", "required": true, "description": "The mentioned person's principal id." },
                     "name": { "type": "string", "required": true, "description": "Their display name, as the text says it after \"@\"." },
