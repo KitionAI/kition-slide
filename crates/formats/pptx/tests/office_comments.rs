@@ -319,3 +319,27 @@ fn a_text_anchor_is_written_in_utf16_units_and_kept_while_its_text_stays() {
     let cm = &modern_cms(&kition_slide_pptx::export(&edited).expect("export"))[0];
     assert!(cm.contains(r#"<ac:txMk cp="10" len="5"/>"#) && !cm.contains("ac:context") && cm.contains(r#"cId="1234""#), "{cm}");
 }
+
+// regressions/issue-comment-anchor-creation-id: an anchor read from a file and written as read
+// names its shape by the creation id the shape has ([MS-ODRAWXML] 2.29.3.17), not by a stale one
+// the file's comment part held; a shape without a creation id keeps the one read.
+#[test]
+fn a_kept_shape_anchor_names_the_creation_id_its_shape_has() {
+    let mut p = slide_file_with(vec![]);
+    let slide = Arc::make_mut(&mut p.slides[0]);
+    slide.shapes[0].identity = kition_slide_model::identity::canonical("{0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9}").expect("an identity");
+    let shape = slide.shapes[0].id;
+    slide.comments = vec![Comment { shape: Some(shape), ..modern(said("Ann", "placeholder", "2026-10-19T10:00:00Z")) }];
+    let bytes = kition_slide_pptx::export(&p).expect("export");
+    let stale = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p188:cmLst {NS}><p188:cm id="{{AAAAAAAA-0000-0000-0000-000000000001}}" authorId="{{11111111-2222-3333-4444-555555555555}}" created="2026-10-19T09:00:00.000"><ac:deMkLst xmlns:ac="{AC}"><pc:docMk xmlns:pc="{PC}"/><pc:sldMk xmlns:pc="{PC}" cId="0" sldId="256"/><ac:spMk id="{}" creationId="{{BBBBBBBB-0000-0000-0000-000000000002}}"/></ac:deMkLst><p188:pos x="0" y="0"/><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>On the shape</a:t></a:r></a:p></p188:txBody></p188:cm></p188:cmLst>"#,
+        shape.0
+    );
+    let bytes = replace_part(&replace_part(&bytes, "ppt/authors.xml", ONE_AUTHOR), "ppt/comments/modernComment_", &stale);
+    let q = kition_slide_pptx::import(&bytes).expect("import");
+    assert_eq!(q.slides[0].comments[0].shape, Some(shape), "the comment is on its shape");
+    let cm = &modern_cms(&kition_slide_pptx::export(&q).expect("export"))[0];
+    assert!(cm.contains(&format!(r#"<ac:spMk id="{}" creationId="{{0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9}}"/>"#, shape.0)), "{cm}");
+    assert!(!cm.contains("BBBBBBBB"), "{cm}");
+}

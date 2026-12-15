@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-comment-anchor-creation-id
+feature: slide.review.comments
+intent: >-
+  A comment anchor read from a file and written back as read names its shape by the creation id
+  the shape has (`a16:creationId`, [MS-ODRAWXML] 2.29.3.17), not by a different one the file's
+  comment part held, so the saved package's `ac:spMk` and its shape agree; a shape without a
+  creation id keeps the one read.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/formats/pptx/tests/office_comments.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: office_comments
+      filter: a_kept_shape_anchor_names_the_creation_id_its_shape_has
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-14"
+timeout_s: 60
