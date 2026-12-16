@@ -557,8 +557,9 @@ impl SlideDocument {
 
     /// Lets the person only comment (a commenter of a shared slide, the Kit UI protocol's
     /// `document.comments`): `me` is their principal id, the author of what they write. Commands
-    /// that edit the slides, the engine tools' edits, and saving are refused; the `comment.*`
-    /// commands run, and the replica takes only comment changes. Empty `me`: no principal known.
+    /// that edit the slides, the engine tools' keys and typed text, and saving are refused; the
+    /// pointer selects shapes and words and changes nothing else; the `comment.*` commands run,
+    /// and the replica takes only comment changes. Empty `me`: no principal known.
     pub fn set_comment_only(&mut self, me: &str) {
         self.session.set_comment_only(Some(me.to_owned()));
     }
@@ -2433,7 +2434,9 @@ impl KitTools for SlideDocument {
 
     fn pointer(&mut self, event: &ToolPointer) -> Result<ToolResponse, String> {
         self.before_event();
-        self.refuse_comment_only("pointer")?;
+        // A person who may only comment presses and drags as anyone does: they select shapes and
+        // words, and the engine changes nothing for them but comment threads (a drag that would
+        // move, size or draw does nothing, and `Session::edit` refuses any other change).
         self.zoom = if event.zoom.is_finite() && event.zoom > 0.0 { event.zoom } else { 1.0 };
         let kind = match event.action {
             PointerAction::Move => PointerKind::Move,

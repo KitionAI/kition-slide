@@ -87,17 +87,21 @@ fn a_commenter_changes_only_comment_objects() {
     // Edits of the slides are refused, by command and by the engine tools.
     assert!(b.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 10, "y": 10, "width": 40, "height": 40} })).is_err());
     assert!(b.execute("slide.new", json!({})).is_err());
-    let press = ToolPointer {
-        action: PointerAction::Down,
-        x: 120.0,
-        y: 120.0,
-        mods: ToolMods::default(),
-        pressure: 1.0,
-        zoom: 1.0,
-        button: PointerButton::default(),
-        clicks: 1,
-    };
-    assert!(b.pointer(&press).is_err());
+    // A press selects, as anyone's does; a drag from it changes nothing (D1, 2026-12-16). The
+    // shape is at (100, 300) on the first slide, which the canvas shows from (40, 40): the press
+    // is just inside its edge.
+    let shape = run(&mut b, "slide.inspect", json!({ "index": 0, "select": false }))["shapes"].as_array().unwrap().last().unwrap()["id"].clone();
+    let frame = |doc: &mut SlideDocument| run(doc, "shape.inspect", json!({ "id": shape }))["shape"]["frame"].clone();
+    let before = frame(&mut b);
+    let pointer =
+        |action, x, y| ToolPointer { action, x, y, mods: ToolMods::default(), pressure: 1.0, zoom: 1.0, button: PointerButton::default(), clicks: 1 };
+    assert!(b.pointer(&pointer(PointerAction::Down, 144.0, 344.0)).is_ok());
+    assert!(b.pointer(&pointer(PointerAction::Up, 144.0, 344.0)).is_ok());
+    assert_eq!(b.editor_state()["selection"]["shapes"], json!([shape]), "the press selected the shape");
+    let _ = b.pointer(&pointer(PointerAction::Down, 144.0, 344.0));
+    let _ = b.pointer(&pointer(PointerAction::Drag, 194.0, 394.0));
+    let _ = b.pointer(&pointer(PointerAction::Up, 194.0, 394.0));
+    assert_eq!(frame(&mut b), before, "a commenter's drag moves nothing");
     assert!(KitTools::text(&mut b, "typed", 1.0).is_err());
     // Comments are not.
     run(&mut b, "comment.reply", json!({ "id": thread, "body": "Checked", "name": "Bob" }));
