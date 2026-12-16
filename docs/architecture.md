@@ -194,7 +194,13 @@ or by display name for a comment read from a file. An editor resolves, moves and
 thread; a person who may only comment deletes and moves only their own; only an editor deletes
 every thread. Agents and the host keep their rights. The editor
 shows them in the frame's comments panel and marks them on the
-canvas and the thumbnails (`web/src/CommentMarkers.tsx`). It does not declare `comment-anchors`
+canvas and the thumbnails (`web/src/CommentMarkers.tsx`). The panel has a search field (a thread's
+text, quote and authors), the filters Open, Resolved, All and Mine (threads the person wrote or that
+mention them; All at first) and a sort (the slides' order or newest first). Typing "@" in a new
+comment, a reply or an edit offers the people the host's `people.mention` finds; the comment keeps
+each person and the "@Name" range as `mentions` (KDM `kdm.CommentMentions`; in a `.pptx` the text
+says "@Name" and the people are in Kition's mentions extension), the panel marks them, and a host
+that serves `people.notify` is told about the people each posted comment adds. It does not declare `comment-anchors`
 (`web/src/main.tsx`), so a host that keeps comment threads of its own is never sent an anchor and
 none of its threads are shown; `comment.anchor` and `comment.place` stay for agents.
 

@@ -1,0 +1,27 @@
+format: 1
+id: slide.review.comments/panel-find
+feature: slide.review.comments
+intent: >-
+  The comments panel finds threads: its search lists only the threads whose text or author matches
+  every word; the Open, Resolved, All and Mine filters list the unresolved, the resolved, every
+  thread, and the threads the person wrote or that mention them; newest first reorders the threads
+  by their latest comment and the slides' order puts them back.
+layer: gate
+source:
+  kind: synthetic
+  from: web/tests/comment-panel.mjs
+  license: Apache-2.0
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comment-panel.mjs, chromium]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comment-panel.mjs, webkit]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+tags: [browser]
+since: "2026-12-15"
+timeout_s: 300

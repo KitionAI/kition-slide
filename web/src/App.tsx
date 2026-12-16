@@ -309,6 +309,11 @@ function Editor({ slides }: { slides: Slides }) {
       markers: 'kit',
       revisionKey: state?.contentRevision,
       panel: true,
+      // The panel finds threads by their text, lists the open, resolved, all or the person's own
+      // (written by them or mentioning them), and sorts by slide order or newest first.
+      searchable: true,
+      filters: ['open', 'resolved', 'all', 'mine'],
+      sort: 'position',
       selectionAnchor: (): CommentAnchor | null => {
         const shapes = facts.selection?.shapes ?? []
         const point = !shapes.length && commentPoint.current?.slide === currentSlide ? commentPoint.current : null

@@ -1,0 +1,29 @@
+format: 1
+id: slide.review.comments/panel-mentions
+feature: slide.review.comments
+intent: >-
+  A person mentions people in the comments panel: typing "@" in a new comment, a reply or an edit
+  offers the people the host finds, the comment lists each mention, the panel marks it, and the host
+  is told once per post about the people it adds. The thread is resolved, gone to and another
+  deleted in the panel; a saved .pptx says "@Name" in the text and holds each person and range in
+  Kition's mentions extension; the document saved through the host and the .pptx, opened again,
+  list the same threads and mentions.
+layer: gate
+source:
+  kind: synthetic
+  from: web/tests/comment-panel.mjs
+  license: Apache-2.0
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comment-panel.mjs, chromium]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comment-panel.mjs, webkit]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+tags: [browser]
+since: "2026-12-15"
+timeout_s: 300

@@ -3,22 +3,28 @@
  * tests/comments.mjs, which checks the Slide editor does not use them (it keeps comments in the
  * slides, S5): it serves `comment.create` (a new thread per anchor, shown back to the kit with
  * `comments/show` as a host does once the person posts), hears `comments/activated`, and asks
- * `comments/locate`. It keeps the document's replica next to the file (capability `replica`), as a
+ * `comments/locate`. For tests/comment-panel.mjs it also finds people to mention
+ * (`people.mention`, from `people`) and records whom it is asked to tell (`people.notify`). It keeps the document's replica next to the file (capability `replica`), as a
  * co-editing host keeps its room, so anchors made in one session are found in the next; `reopen`
- * opens the document again, as `viewer` or `commenter` too.
+ * opens the document again, as `viewer` or `commenter` too, or another file `put` gave it.
  */
 import { mountKit, type KitConnection } from '@kition/sdk/host'
-import type { KitCommentAnchor, KitShownThread, StoredReplica } from '@kition/sdk/protocol'
+import type { KitCommentAnchor, KitPerson, KitShownThread, StoredReplica } from '@kition/sdk/protocol'
 import { modesInit, roleInit } from '@kition/sdk/dev-host'
 
 type CommentsHost = {
   connection: KitConnection | null
   created: KitCommentAnchor[]
   activated: string[]
+  /** The people `people.mention` finds, and each `people.notify` call it was given. */
+  people: KitPerson[]
+  notified: { people: string[]; message: string; anchor?: KitCommentAnchor }[]
   threads: KitShownThread[]
   show: (threads: KitShownThread[]) => void
   locate: (anchors: KitCommentAnchor[]) => Promise<boolean[]>
-  reopen: (role: string | null) => Promise<void>
+  reopen: (role: string | null, path?: string) => Promise<void>
+  /** Puts a file (its bytes in base64) in the workspace, for `reopen` to open. */
+  put: (path: string, base64: string) => void
 }
 
 declare global {
@@ -33,27 +39,37 @@ const host: CommentsHost = {
   connection: null,
   created: [],
   activated: [],
+  people: [
+    { id: 'user:ada', name: 'Ada Lovelace' },
+    { id: 'user:grace', name: 'Grace Hopper' },
+    { id: 'user:alan', name: 'Alan Turing' },
+  ],
+  notified: [],
   threads: [],
   show: (threads) => {
     host.threads = threads
     host.connection?.showComments(threads)
   },
   locate: (anchors) => host.connection?.locateComments(anchors) ?? Promise.resolve(anchors.map(() => false)),
-  reopen: (role) => open(role),
+  reopen: (role, path) => open(role, path),
+  put: (path, base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+    files.set(path, { bytes: bytes.buffer, version: (files.get(path)?.version ?? 0) + 1 })
+  },
 }
 window.commentsHost = host
 
 const status = document.getElementById('status') as HTMLElement
 const frame = document.getElementById('kit') as HTMLIFrameElement
 const params = new URLSearchParams(location.search)
-const path = 'Sample.kslide'
+const sample = 'Sample.kslide'
 const files = new Map<string, { bytes: ArrayBuffer; version: number }>()
 const replicas = new Map<string, StoredReplica>()
 
-async function open(role: string | null) {
+async function open(role: string | null, path = sample) {
   host.connection?.close()
   status.textContent = 'opening…'
-  if (!files.has(path)) files.set(path, { bytes: await (await fetch(new URL('../../sample/Sample.kslide', import.meta.url))).arrayBuffer(), version: 1 })
+  if (!files.has(sample)) files.set(sample, { bytes: await (await fetch(new URL('../../sample/Sample.kslide', import.meta.url))).arrayBuffer(), version: 1 })
   const file = files.get(path)!
   frame.src = `${new URL('../../index.html', import.meta.url).href}?${Date.now()}`
   host.connection = await mountKit(frame, {
@@ -87,6 +103,14 @@ async function open(role: string | null) {
           const id = `thread-${host.created.length}`
           host.show([...host.threads, { id, anchor, resolved: false, count: 1 }])
           return { thread: id }
+        },
+        'people.mention': ({ query, limit }) => {
+          const wanted = query.toLowerCase()
+          return { people: host.people.filter((person) => person.name.toLowerCase().includes(wanted)).slice(0, limit ?? 8) }
+        },
+        'people.notify': ({ people, message, anchor }) => {
+          host.notified.push({ people, message, ...(anchor ? { anchor } : {}) })
+          return { notified: people }
         },
       },
       comments: { activated: (id) => host.activated.push(id) },
