@@ -58,8 +58,14 @@ export function SlidesPanel({ canvasRegion }: { canvasRegion?: RefObject<HTMLDiv
   const list = useRef<HTMLDivElement>(null)
   const readOnly = useReadOnly()
   const sorter = view.mode === 'sorter'
+  const area = state?.area
+  // Anchor the rows to the slide dimensions, even before their first pictures arrive.
+  const aspectRatio = area ? (area.x1 - area.x0) / (area.y1 - area.y0) : 16 / 9
   // Not while a pointer gesture is held (a drag's moves): its release draws what it changed.
-  const thumbs = useThumbnails(doc, change.revision, count, current, list, view.mode !== 'outline' && change.gesture !== true)
+  const thumbs = useThumbnails(doc, change.revision, count, current, list, {
+    active: view.mode !== 'outline' && change.gesture !== true,
+    reuseLarger: view.mode === 'normal',
+  })
   const [menu, setMenu] = useState<Menu | null>(null)
   /** The section being named (its index), while its name is a text field. */
   const [naming, setNaming] = useState<{ section: number; at: number } | null>(null)
@@ -133,7 +139,9 @@ export function SlidesPanel({ canvasRegion }: { canvasRegion?: RefObject<HTMLDiv
   })
   const sidebar = useSlideSidebar({
     canvasRegion: view.mode === 'normal' ? canvasRegion : undefined,
-    list, current, locked: drag.pressed || menu !== null, naming: naming !== null,
+    list, current, count, aspectRatio,
+    isLocked: drag.pressed || menu !== null,
+    isRenaming: naming !== null,
   })
 
   const pointerDown = (event: ReactPointerEvent<HTMLDivElement>, index: number) => {
@@ -308,7 +316,7 @@ export function SlidesPanel({ canvasRegion }: { canvasRegion?: RefObject<HTMLDiv
                 {view.mode === 'outline' ? (
                   <div className="slides-outline-text">{(outline[index]?.length ? outline[index] : [facts.slides[index]?.title ?? t('slideOf', { slide: index + 1, slides: count })]).map((text, line) => <p key={line}>{text}</p>)}</div>
                 ) : (
-                  <div className="slides-thumb-frame">
+                  <div className="slides-thumb-frame" style={sidebar.mode ? { aspectRatio } : undefined}>
                     <Thumb image={id != null ? thumbs.images.get(id) ?? null : null} />
                     <ThumbMarkers slide={index} />
                   </div>

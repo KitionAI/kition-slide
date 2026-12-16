@@ -1,0 +1,35 @@
+format: 1
+id: regressions/issue-responsive-sidebar
+feature: slide.editor.slide-panel
+intent: >-
+  Redrawing thumbnails in a long deck leaves the same slide under the pointer. Resizing
+  during a drag keeps the preview under the pointer and preserves the intended drop.
+  Swiping across the strip does not select a slide. A press that leaves the strip before
+  release dismisses the list, keyboard focus survives resizing, and adding slides lets
+  the list grow. Scrolling the thumbnails leaves the canvas pixels unchanged. The sorter
+  redraws its images when the grid cells shrink.
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/thumbnails.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/thumbnails.mjs, chromium, sidebar-drag, sidebar-touch, sidebar-leave, sidebar-grow, sidebar-anchor, sorter-resize]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/thumbnails.mjs, webkit, sidebar-drag, sidebar-touch, sidebar-leave, sidebar-grow, sidebar-anchor, sorter-resize]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/viewer.mjs, chromium, responsive-sidebar]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/viewer.mjs, webkit, responsive-sidebar]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/scroll.mjs, webkit]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+tags: [browser]
+timeout_s: 180
+since: "2026-12-17"

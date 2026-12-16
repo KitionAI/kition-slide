@@ -58,7 +58,37 @@ async function dragBy(e, from, dx, dy) {
   return at
 }
 
+const resize = (e, width) => e.page.locator('#kit').evaluate((node, pixels) => {
+  node.style.width = pixels ? `${pixels}px` : ''
+  node.style.maxHeight = pixels ? '620px' : ''
+}, width)
+const expectMode = async (e, mode) => {
+  const panel = e.kit.getByTestId('slides-slides')
+  assert(await e.until(async () => await panel.getAttribute('data-sidebar') === mode), `the sidebar is ${mode}`)
+}
+
 const list = [
+  ['sidebar-grow', async (e) => {
+    const before = await order(e)
+    const panel = e.kit.getByTestId('slides-slides')
+    await e.page.mouse.move(400, 400)
+    try {
+      await resize(e, 650)
+      await expectMode(e, 'compact')
+      await thumb(e, 0).hover()
+      await expectMode(e, 'floating')
+      await clickThumb(e, 0)
+      const original = await panel.boundingBox()
+      await press(e, 'Enter')
+      await press(e, 'Enter')
+      assert.equal((await order(e)).length, before.length + 2)
+      assert((await panel.boundingBox()).height > original.height + 100, 'the floating panel grows with the new slides')
+    } finally {
+      await resize(e, 0)
+      const added = (await order(e)).filter((id) => !before.includes(id))
+      if (added.length) await e.ask('slide.delete', { ids: added })
+    }
+  }],
   ['multi-select', async (e) => {
     await prepare(e)
     await clickThumb(e, 1)
@@ -305,16 +335,27 @@ const list = [
     assert(await e.kit.getByTestId('kit-canvas-surface').isVisible(), 'Return opens it')
     assert.equal((await selection(e)).current, 5)
   }],
+  ['sidebar-leave', async (e) => {
+    await prepare(e)
+    await e.page.mouse.move(400, 400)
+    try {
+      await resize(e, 650)
+      await expectMode(e, 'compact')
+      const at = await centre(e, 2)
+      await e.page.mouse.move(at.x, at.y)
+      await e.page.mouse.down()
+      await e.wait(220)
+      await e.page.mouse.move(at.x + 250, at.y)
+      await e.page.mouse.up()
+      await e.wait(400)
+      assert.equal(await e.kit.getByTestId('slides-slides').getAttribute('data-sidebar'), 'compact', 'leaving while pressed cancels the pending expansion')
+    } finally {
+      await resize(e, 0)
+    }
+  }],
   ['responsive-sidebar', async (e) => {
     await prepare(e)
     const panel = e.kit.getByTestId('slides-slides')
-    const resize = (width) => e.page.locator('#kit').evaluate((node, pixels) => {
-      node.style.width = pixels ? `${pixels}px` : ''
-      node.style.maxHeight = pixels ? '620px' : ''
-    }, width)
-    const expectMode = async (mode) => {
-      assert(await e.until(async () => await panel.getAttribute('data-sidebar') === mode), `the sidebar is ${mode}`)
-    }
     const zoom = () => e.kit.locator('.slides-canvas-view').getAttribute('data-zoom')
     const drawn = () => panel.locator('.slides-slides-list').getAttribute('data-drawn')
     // Keep the outer page wide. Only the embedded editor and its available space change.
@@ -322,25 +363,25 @@ const list = [
     await clickThumb(e, 7, ['Shift'])
     await e.kit.getByTestId('ribbon-tab-review').click()
     try {
-      await resize(1100)
-      await expectMode('docked')
+      await resize(e, 1100)
+      await expectMode(e, 'docked')
       const comments = e.kit.getByTestId('slides-show-comments')
       await comments.click()
-      await expectMode('compact')
+      await expectMode(e, 'compact')
       await comments.click()
-      await expectMode('docked')
-      await resize(899)
-      await expectMode('compact')
-      await resize(900)
-      await expectMode('docked')
+      await expectMode(e, 'docked')
+      await resize(e, 899)
+      await expectMode(e, 'compact')
+      await resize(e, 900)
+      await expectMode(e, 'docked')
       assert(Math.abs((await panel.boundingBox()).width - 212) <= 1, 'the docked sidebar keeps its normal width')
       const listBox = await panel.locator('.slides-slides-list').boundingBox()
       const current = await thumb(e, 7).boundingBox()
       assert(current.y >= listBox.y - 1 && current.y + current.height <= listBox.y + listBox.height + 1, 'the current slide is in view after docking')
       assert.deepEqual(await selection(e), { slides: [6, 7], current: 7 }, 'resizing preserves the selection')
 
-      await resize(650)
-      await expectMode('compact')
+      await resize(e, 650)
+      await expectMode(e, 'compact')
       const number = thumb(e, 2).locator('.slides-slide-number')
       assert(await number.isHidden(), 'the small pictures have no number column')
       const rail = await panel.boundingBox()
@@ -352,32 +393,134 @@ const list = [
       const scale = await zoom()
       const at = await centre(e, 2)
       await e.page.mouse.move(at.x, at.y)
-      await expectMode('floating')
+      await expectMode(e, 'floating')
       assert(Math.abs((await panel.boundingBox()).width - 180) <= 1 && await number.isVisible(), 'the floating list has larger pictures and numbers')
       assert.deepEqual(await e.surface(), surface, 'opening the list leaves the canvas in place')
       assert.equal(await zoom(), scale, 'opening the list preserves zoom')
       await e.wait(300)
       const before = await drawn()
       await e.page.mouse.move(surface.x + surface.width / 2, at.y)
-      await expectMode('compact')
+      await expectMode(e, 'compact')
       await e.wait(300)
       // Click before the hover delay expires. The same row should still be here afterwards.
       await e.page.mouse.click(at.x, at.y)
-      await expectMode('floating')
+      await expectMode(e, 'floating')
       await e.wait(300)
       assert.equal(await drawn(), before, 'reopening the list reuses the same pictures')
       assert.equal((await selection(e)).current, 2, 'a click before opening goes to the small picture')
       assert(await thumb(e, 2).evaluate((node) => node.matches(':hover')), 'expanding keeps the same slide under the pointer')
 
       await dragBy(e, 2, 150, 60)
-      await resize(1100)
+      await resize(e, 1100)
       await e.wait(250)
       assert.equal(await panel.getAttribute('data-sidebar'), 'floating', 'a drag keeps its slots across the breakpoint')
       await e.page.keyboard.press('Escape')
       await e.page.mouse.up()
-      await expectMode('docked')
+      await expectMode(e, 'docked')
     } finally {
-      await resize(0)
+      await resize(e, 0)
+    }
+  }],
+  ['sidebar-drag', async (e) => {
+    await prepare(e)
+    const before = await order(e)
+    await e.page.mouse.move(400, 400)
+    try {
+      await resize(e, 650)
+      await expectMode(e, 'compact')
+      await thumb(e, 2).hover()
+      await expectMode(e, 'floating')
+      // The ribbon grows on widening. Slide 3's original slot moves under the stationary pointer.
+      const at = await dragBy(e, 2, 0, 94)
+      await resize(e, 1100)
+      const slot = e.kit.locator('.slides-slide-row').nth(2)
+      assert(await e.until(async () => (await slot.boundingBox()).y > at.y), 'the toolbar moved the list down')
+      await expectMode(e, 'floating')
+      assert(await e.until(async () => {
+        const pressed = await thumb(e, 2).boundingBox()
+        return Math.abs(pressed.y + pressed.height / 2 - (at.y + 94)) < 3
+      }), 'the thumbnail stayed at the pointer during resize')
+      await e.page.mouse.up()
+      await expectMode(e, 'docked')
+      assert.deepEqual(await order(e), before, 'dropping in the original slot keeps the slide order')
+    } finally {
+      await e.page.mouse.up()
+      await resize(e, 0)
+    }
+  }],
+  ['sidebar-touch', async (e) => {
+    await prepare(e)
+    await e.page.mouse.move(400, 400)
+    try {
+      await resize(e, 650)
+      await expectMode(e, 'compact')
+      // Send touch pointer events with implicit capture, including a swipe that ends without pointercancel.
+      const row = thumb(e, 1)
+      const touch = async (dx) => {
+        const point = { pointerType: 'touch', pointerId: 3, clientX: 32 }
+        await row.dispatchEvent('pointerdown', { ...point, buttons: 1 })
+        await row.dispatchEvent('pointermove', { ...point, clientX: 32 + dx, buttons: 1 })
+        await row.dispatchEvent('pointerup', { ...point, clientX: 32 + dx })
+        await e.wait(250)
+      }
+      await touch(264)
+      assert.equal((await selection(e)).current, 0, 'swiping onto the canvas leaves the current slide unchanged')
+      await touch(1)
+      assert.equal((await selection(e)).current, 1, 'a tap on the same thumbnail goes to its slide')
+    } finally {
+      await resize(e, 0)
+    }
+  }],
+  ['sorter-resize', async (e) => {
+    await prepare(e)
+    await e.kit.getByTestId('ribbon-tab-view').click()
+    await e.kit.getByTestId('slides-view-sorter').click()
+    const size = () => thumb(e, 1).locator('canvas').evaluate((canvas) => ({
+      pixels: canvas.width, shown: canvas.getBoundingClientRect().width * devicePixelRatio,
+    }))
+    try {
+      await resize(e, 490)
+      assert(await e.until(async () => (await size()).pixels > 360), 'a single-column sorter draws large thumbnails')
+      const wide = await size()
+      await resize(e, 750)
+      assert(await e.until(async () => {
+        const { pixels, shown } = await size()
+        return shown < wide.shown && pixels >= shown - 1 && pixels <= shown + 16
+      }), 'the sorter releases large thumbnails once more columns fit')
+    } finally {
+      await resize(e, 0)
+      await thumb(e, 0).dblclick()
+    }
+  }],
+  ['sidebar-anchor', async ({ which }) => {
+    // At 2x the floating panel requests larger pictures even with the minimum raster size.
+    const e = await open({ which, width: 800, height: 720, dpr: 2 })
+    const row = thumb(e, 66)
+    const pixels = () => row.locator('canvas').evaluate((canvas) => canvas.width)
+    try {
+      await e.page.mouse.move(400, 400)
+      await resize(e, 650)
+      await expectMode(e, 'compact')
+      const count = (await e.state()).slides
+      await e.setUp([
+        { command: 'slide.size', params: { preset: 'a4' } },
+        ...Array.from({ length: 75 - count }, (_, index) => ({ command: 'slide.new', params: { at: count + index + 1, layout: 'blank' } })),
+      ])
+      const list = e.kit.locator('.slides-slides-list')
+      assert(await e.until(async () => Number(await list.getAttribute('data-drawn')) >= 75), 'the compact pictures finished loading')
+      const small = await pixels()
+      await row.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+      const at = await centre(e, 66)
+      await e.page.mouse.move(at.x, at.y)
+      await expectMode(e, 'floating')
+      assert(await e.until(async () => (await pixels()) > small), 'the larger pictures finished loading')
+      const box = await row.boundingBox()
+      assert(Math.abs(box.y + box.height / 2 - at.y) < 2, 'redrawing the preceding slides did not shift the row')
+      await e.page.mouse.click(at.x, at.y)
+      assert(await e.until(async () => (await selection(e)).current === 66), 'loading higher resolution images keeps slide 67 under the pointer')
+      assert.deepEqual(e.errors, [])
+    } finally {
+      await e.close()
     }
   }],
 ]

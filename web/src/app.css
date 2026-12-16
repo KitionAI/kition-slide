@@ -168,7 +168,12 @@
 }
 
 .slides-slides[data-sidebar] { background: var(--kit-surface); }
-.slides-slides[data-sidebar] .slides-thumb { display: block; border-radius: var(--kui-radius-sm); }
+.slides-slides[data-sidebar] .slides-thumb {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  border-radius: var(--kui-radius-sm);
+}
 .slides-slides[data-sidebar] .slides-slide {
   align-items: center;
   padding: 6px;

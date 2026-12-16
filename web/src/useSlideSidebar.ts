@@ -1,23 +1,38 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent, type RefObject } from 'react'
 import { popupOpen } from './editorKeys'
 
-const DOCK_WIDTH = 900
-const OPEN_DELAY = 120
-const CLOSE_DELAY = 200
+const MIN_DOCKED_WORKSPACE_WIDTH = 900
+const HOVER_OPEN_DELAY_MS = 120
+const HOVER_CLOSE_DELAY_MS = 200
 
-type Sidebar = 'docked' | 'compact' | 'floating'
-type Hover = { row: HTMLElement; y: number }
+type SidebarMode = 'docked' | 'compact' | 'floating'
+type HoverAnchor = { row: HTMLElement; clientY: number }
 type SidebarOptions = {
   canvasRegion?: RefObject<HTMLElement | null>
   list: RefObject<HTMLDivElement | null>
   current: number
-  locked: boolean
-  naming: boolean
+  count: number
+  aspectRatio: number
+  isLocked: boolean
+  isRenaming: boolean
+}
+
+function resolveSidebarMode(
+  mode: SidebarMode,
+  { isLocked, isRenaming }: SidebarOptions,
+  isNarrow: boolean,
+  expand: boolean,
+): SidebarMode {
+  if (isLocked) return mode
+  // A rename started through a compact thumbnail's menu needs the full field.
+  if (isRenaming) return mode === 'compact' ? 'floating' : mode
+  if (!isNarrow) return 'docked'
+  return expand ? 'floating' : 'compact'
 }
 
 /** Keep scrolling local to the list, even in a short embedding frame. */
-function showCurrent(list: HTMLElement) {
-  const row = list.querySelector<HTMLElement>('[data-current="true"]')
+function ensureActiveRowVisible(list: HTMLElement) {
+  const row = list.querySelector<HTMLElement>('.slides-section-name') ?? list.querySelector<HTMLElement>('[data-current="true"]')
   if (!row) return
   const top = row.offsetTop
   const bottom = top + row.offsetHeight
@@ -26,17 +41,16 @@ function showCurrent(list: HTMLElement) {
 }
 
 /**
- * Keep the same slide under the pointer when the rows grow. Scroll a long list to the
- * pointed row. At either end (also for short decks), move the floating panel itself
- * into the spare space that scrolling cannot cover.
+ * Keep the same slide under the pointer when the rows grow. At either end, move the
+ * floating panel itself into the spare space that scrolling cannot cover.
  */
-function placeAt(slot: HTMLElement, list: HTMLElement, { row, y }: Hover) {
+function alignHoveredSlide(slot: HTMLElement, list: HTMLElement, { row, clientY }: HoverAnchor) {
   const middle = row.offsetTop + row.offsetHeight / 2
-  const above = y - slot.getBoundingClientRect().top
+  const above = clientY - slot.getBoundingClientRect().top
   const below = slot.clientHeight - above
   slot.style.setProperty('--slides-inset-top', Math.max(8, above - middle) + 'px')
   slot.style.setProperty('--slides-inset-bottom', Math.max(8, below - (list.scrollHeight - middle)) + 'px')
-  list.scrollTop = middle - (y - list.getBoundingClientRect().top)
+  list.scrollTop = middle - (clientY - list.getBoundingClientRect().top)
 }
 
 function resetPlacement(slot: HTMLElement) {
@@ -44,17 +58,20 @@ function resetPlacement(slot: HTMLElement) {
   slot.style.removeProperty('--slides-inset-bottom')
 }
 
-/** The normal view's one list, docked or in a narrow slot with room to open over the canvas. */
-export function useSlideSidebar({ canvasRegion, list, current, locked, naming }: SidebarOptions) {
+/** The normal view shares one list between the docked panel, compact strip and floating panel. */
+export function useSlideSidebar(options: SidebarOptions) {
+  const { canvasRegion, list, current, count, aspectRatio, isLocked, isRenaming } = options
   const slot = useRef<HTMLDivElement>(null)
-  const [narrow, setNarrow] = useState(false)
-  const [layout, setLayout] = useState<Sidebar>('docked')
-  const [hover, setHover] = useState(false)
-  const [keyboard, setKeyboard] = useState(false)
+  const [isNarrow, setIsNarrow] = useState(false)
+  const [panelMode, setPanelMode] = useState<SidebarMode>('docked')
+  const [hoverOpen, setHoverOpen] = useState(false)
+  const [hasKeyboardFocus, setHasKeyboardFocus] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   const pointer = useRef<{ x: number; y: number } | null>(null)
-  const anchor = useRef<Hover | null>(null)
-  const mode = canvasRegion ? layout : undefined
+  const anchor = useRef<HoverAnchor | null>(null)
+  const mode = canvasRegion ? panelMode : undefined
+  const canHover = mode === 'compact' || mode === 'floating'
+  const nextMode = resolveSidebarMode(panelMode, options, isNarrow, hoverOpen || hasKeyboardFocus)
 
   // Adding the occupied slot back to the canvas excludes right-hand panels and stays
   // constant as the sidebar changes width. A floating panel never contributes to it.
@@ -69,9 +86,9 @@ export function useSlideSidebar({ canvasRegion, list, current, locked, naming }:
       if (height !== space.clientHeight && list.current) {
         height = space.clientHeight
         resetPlacement(space)
-        showCurrent(list.current)
+        if (!list.current.dataset.dragging) ensureActiveRowVisible(list.current)
       }
-      setNarrow(width < DOCK_WIDTH)
+      setIsNarrow(width < MIN_DOCKED_WORKSPACE_WIDTH)
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -80,86 +97,86 @@ export function useSlideSidebar({ canvasRegion, list, current, locked, naming }:
     return () => observer.disconnect()
   }, [canvasRegion, list])
 
+  // Capture the row before changing its size. A click or a scroll may have changed
+  // which slide is here during the hover delay.
   useLayoutEffect(() => {
-    if (!mode || locked) return
-    // A rename started through a compact thumbnail's menu needs the full field.
-    if (naming) {
-      if (mode === 'compact') setLayout('floating')
-      return
-    }
-    const next = !narrow ? 'docked' : hover || keyboard ? 'floating' : 'compact'
-    if (next === mode) return
-    // A click or a scroll may have changed which row is here during the hover delay.
-    if (next === 'floating' && hover && pointer.current) {
+    if (!mode || mode === nextMode) return
+    if (nextMode === 'floating' && hoverOpen && pointer.current) {
       const { x, y } = pointer.current
       const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('.slides-slide')
-      if (row && list.current?.contains(row)) anchor.current = { row, y }
+      if (row && list.current?.contains(row)) anchor.current = { row, clientY: y }
     }
-    setLayout(next)
-  }, [mode, narrow, locked, naming, hover, keyboard, list])
+    setPanelMode(nextMode)
+  }, [mode, nextMode, hoverOpen, list])
 
+  // Keyboard focus survives docking. A pending hover belongs to the narrow workspace.
   useLayoutEffect(() => {
-    if (mode === 'docked' || !mode) {
-      setHover(false)
-      setKeyboard(false)
+    if (!canHover) {
+      pointer.current = null
+      setHoverOpen(false)
     }
     return () => window.clearTimeout(timer.current)
-  }, [mode])
+  }, [canHover])
+
+  // The insets belong to one layout. A longer deck must have room to grow.
+  useLayoutEffect(() => {
+    if (slot.current) resetPlacement(slot.current)
+  }, [mode, count, aspectRatio])
 
   useLayoutEffect(() => {
-    const space = slot.current
     const body = list.current
     if (!body) return
-    if (mode !== 'floating' && space) resetPlacement(space)
-    if (mode === 'floating' && space && anchor.current) {
-      placeAt(space, body, anchor.current)
-      anchor.current = null
+    if (mode === 'floating' && slot.current && anchor.current && !isRenaming) {
+      alignHoveredSlide(slot.current, body, anchor.current)
     } else {
-      showCurrent(body)
+      ensureActiveRowVisible(body)
     }
-  }, [list, current, mode])
+    anchor.current = null
+  }, [list, current, mode, count, aspectRatio, isRenaming])
 
   // Hover alone need not move focus off the slide, so Escape can come from the canvas.
   useLayoutEffect(() => {
-    if (mode !== 'floating' || locked || naming) return
+    if (mode !== 'floating' || isLocked || isRenaming) return
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || popupOpen() || document.querySelector('.kui-dialog-backdrop')) return
       event.preventDefault()
       event.stopPropagation()
       window.clearTimeout(timer.current)
-      setHover(false)
-      setKeyboard(false)
+      setHoverOpen(false)
+      setHasKeyboardFocus(false)
     }
     window.addEventListener('keydown', escape, true)
     return () => window.removeEventListener('keydown', escape, true)
-  }, [mode, locked, naming])
+  }, [mode, isLocked, isRenaming])
 
-  const remember = (event: PointerEvent) => {
+  const rememberPointer = (event: PointerEvent) => {
     if (mode !== 'compact' || event.pointerType === 'touch') return
     pointer.current = { x: event.clientX, y: event.clientY }
   }
   const onPointerEnter = (event: PointerEvent) => {
-    if (!mode || mode === 'docked' || event.pointerType === 'touch' || event.buttons) return
+    if (!canHover || event.pointerType === 'touch' || event.buttons) return
     window.clearTimeout(timer.current)
-    remember(event)
-    if (mode === 'floating') setHover(true)
-    else timer.current = window.setTimeout(() => setHover(true), OPEN_DELAY)
+    rememberPointer(event)
+    if (mode === 'floating') setHoverOpen(true)
+    else timer.current = window.setTimeout(() => setHoverOpen(true), HOVER_OPEN_DELAY_MS)
   }
   const onPointerLeave = (event: PointerEvent) => {
-    if (!mode || mode === 'docked' || event.pointerType === 'touch') return
+    if (!canHover || event.pointerType === 'touch') return
     window.clearTimeout(timer.current)
     pointer.current = null
-    timer.current = window.setTimeout(() => setHover(false), CLOSE_DELAY)
+    // A press can defer expansion until release. Leaving the strip cancels it immediately.
+    if (mode === 'compact') setHoverOpen(false)
+    else timer.current = window.setTimeout(() => setHoverOpen(false), HOVER_CLOSE_DELAY_MS)
   }
   const onFocus = (event: FocusEvent<HTMLDivElement>) => {
-    if (mode && mode !== 'docked' && !locked && !naming && event.target === event.currentTarget && event.target.matches(':focus-visible')) {
+    if (mode && !isLocked && !isRenaming && event.target === event.currentTarget && event.target.matches(':focus-visible')) {
       pointer.current = null
-      setKeyboard(true)
+      setHasKeyboardFocus(true)
     }
   }
   return {
     slot, mode,
-    panelProps: { onPointerEnter, onPointerLeave, onPointerMove: remember },
-    listProps: { onFocus, onBlur: () => setKeyboard(false) },
+    panelProps: { onPointerEnter, onPointerLeave, onPointerMove: rememberPointer },
+    listProps: { onFocus, onBlur: () => setHasKeyboardFocus(false) },
   }
 }
