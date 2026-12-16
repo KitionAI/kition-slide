@@ -177,7 +177,7 @@ hint on the small kicker; the second inspect has no hints left. The agent's guid
 
 ## Maturity
 
-Version 0.2.3 · KHP 202612, conformance level `basic`.
+Version 0.2.4 · KHP 202612, conformance level `basic`.
 
 | Works today | Partly there | Not yet |
 | --- | --- | --- |
