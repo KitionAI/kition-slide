@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.3
+
 - Check inherited typography for editor formatting and enforce agent restrictions.
 - The manifest declares KHP 202612. The document format is unchanged.
 

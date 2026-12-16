@@ -1084,7 +1084,7 @@ dependencies = [
 
 [[package]]
 name = "kdm-model"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "kition-kit",
  "kition-slide-format",
@@ -1517,7 +1517,7 @@ dependencies = [
 
 [[package]]
 name = "kition-slide"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "image",
  "kition-env",
@@ -1538,7 +1538,7 @@ dependencies = [
 
 [[package]]
 name = "kition-slide-color"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "kition-kdm",
  "kition-office-core",
@@ -1547,7 +1547,7 @@ dependencies = [
 
 [[package]]
 name = "kition-slide-engine"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "i_overlay",
  "image",
@@ -1573,7 +1573,7 @@ dependencies = [
 
 [[package]]
 name = "kition-slide-fonts"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "harfrust",
  "kurbo",
@@ -1584,14 +1584,14 @@ dependencies = [
 
 [[package]]
 name = "kition-slide-format"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "kition-slide-model",
 ]
 
 [[package]]
 name = "kition-slide-geom"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "kition-office-core",
  "kurbo",
@@ -1599,7 +1599,7 @@ dependencies = [
 
 [[package]]
 name = "kition-slide-kit"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "image",
  "kdm-model",
@@ -1618,7 +1618,7 @@ dependencies = [
 
 [[package]]
 name = "kition-slide-kslide"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "kition-container",
  "serde_json",
@@ -1627,7 +1627,7 @@ dependencies = [
 
 [[package]]
 name = "kition-slide-media"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "kition-media-isobmff",
  "kition-media-playback",
@@ -1636,7 +1636,7 @@ dependencies = [
 
 [[package]]
 name = "kition-slide-model"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "kition-kdm",
  "kition-office-core",
@@ -1650,7 +1650,7 @@ dependencies = [
 
 [[package]]
 name = "kition-slide-pdf"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "kition-slide-fonts",
  "kition-slide-model",
@@ -1665,7 +1665,7 @@ dependencies = [
 
 [[package]]
 name = "kition-slide-pptx"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "image",
  "kition-office-core",
@@ -1683,7 +1683,7 @@ dependencies = [
 
 [[package]]
 name = "kition-slide-render"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "image",
  "kition-office-core",
@@ -1700,7 +1700,7 @@ dependencies = [
 
 [[package]]
 name = "kition-slide-text"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "chrono",
  "icu_provider",
@@ -1721,7 +1721,7 @@ dependencies = [
 
 [[package]]
 name = "kition-slide-visual"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "image",
  "kition-slide-fonts",
@@ -3322,7 +3322,7 @@ checksum = "9440ea3e5aeabb0ac63af70daf835274065238cdd0cec83418f417eae38bacee"
 
 [[package]]
 name = "xtask"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "serde_json",
 ]
