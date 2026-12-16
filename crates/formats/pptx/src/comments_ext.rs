@@ -18,16 +18,16 @@ pub(crate) fn is_mentions(ext: &El) -> bool {
 }
 
 /// The mentions an extension list holds, kept only where `text` says them.
-pub(crate) fn read_mentions(list: Option<&El>, text: &str) -> Vec<kition_slide_model::Mention> {
+pub(crate) fn read_mentions(list: Option<&El>, text: &str) -> Vec<kition_slide_model::CommentMention> {
     let Some(ext) = list.and_then(|list| list.elements().find(|ext| is_mentions(ext))) else { return Vec::new() };
-    let number = |m: &El, key: &str| m.attr(key).and_then(|v| v.parse::<usize>().ok());
-    let read: Vec<kition_slide_model::Mention> = ext
+    let number = |m: &El, key: &str| m.attr(key).and_then(|v| v.parse::<u64>().ok());
+    let read: Vec<kition_slide_model::CommentMention> = ext
         .child("mentions")
         .into_iter()
         .flat_map(|list| list.children_named("mention"))
         .take(kition_slide_model::MAX_MENTIONS)
         .filter_map(|m| {
-            Some(kition_slide_model::Mention {
+            Some(kition_slide_model::CommentMention {
                 person: m.attr("person")?.to_owned(),
                 name: m.attr("name")?.to_owned(),
                 start: number(m, "start")?,

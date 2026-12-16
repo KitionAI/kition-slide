@@ -1027,27 +1027,20 @@ pub struct Comment {
     pub kept: Option<Box<CommentKept>>,
     /// The people the comment mentions, each where its text names them ("@Name").
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub mentions: Vec<Mention>,
+    pub mentions: Vec<CommentMention>,
 }
 
-/// A person a comment mentions: `person` their principal id, `name` their display name, and the
-/// text "@" + `name` at UTF-16 units `[start, start + length)` of the comment's text (as a
-/// JavaScript string counts them).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Mention {
-    pub person: String,
-    pub name: String,
-    pub start: usize,
-    pub length: usize,
-}
+/// A person a comment mentions, the shared `kdm.CommentMentions` item: `person` their principal id,
+/// `name` their display name, and the text "@" + `name` at UTF-16 units `[start, start + length)` of
+/// the comment's text (as a JavaScript string counts them).
+pub use kition_kdm::comment::CommentMention;
 
 /// The most mentions one comment holds.
 pub const MAX_MENTIONS: usize = 256;
 
 /// Why `mentions` do not fit `text`, or `None` when they do: each names a person and a name,
 /// holds "@" + its name at its range of `text` (UTF-16 units), and no two overlap.
-pub fn mention_error(text: &str, mentions: &[Mention]) -> Option<String> {
+pub fn mention_error(text: &str, mentions: &[CommentMention]) -> Option<String> {
     if mentions.len() > MAX_MENTIONS {
         return Some(format!("{} mentions: at most {MAX_MENTIONS}", mentions.len()));
     }
@@ -1057,19 +1050,20 @@ pub fn mention_error(text: &str, mentions: &[Mention]) -> Option<String> {
         if m.person.is_empty() || m.name.is_empty() {
             return Some(format!("mention {i} has no `person` or no `name`"));
         }
-        let end = m.start.checked_add(m.length).filter(|end| *end <= units.len());
-        let Some(end) = end else {
+        let range = usize::try_from(m.start).ok().zip(usize::try_from(m.length).ok());
+        let range = range.and_then(|(start, length)| Some((start, start.checked_add(length).filter(|end| *end <= units.len())?)));
+        let Some((start, end)) = range else {
             return Some(format!("mention {i} (start {}, length {}) is past the text's {} UTF-16 units", m.start, m.length, units.len()));
         };
-        let said = units.get(m.start..end).and_then(|slice| String::from_utf16(slice).ok());
+        let said = units.get(start..end).and_then(|slice| String::from_utf16(slice).ok());
         let wanted = format!("@{}", m.name);
         if said.as_deref() != Some(wanted.as_str()) {
             return Some(format!("mention {i} names {wanted:?}, but the text there is {:?}", said.unwrap_or_default()));
         }
-        if taken.iter().any(|(a, b)| m.start < *b && *a < end) {
+        if taken.iter().any(|(a, b)| start < *b && *a < end) {
             return Some(format!("mention {i} overlaps another"));
         }
-        taken.push((m.start, end));
+        taken.push((start, end));
     }
     None
 }
@@ -1077,8 +1071,8 @@ pub fn mention_error(text: &str, mentions: &[Mention]) -> Option<String> {
 /// The mentions of `mentions` that still fit `text` (each where its text names it, none
 /// overlapping an earlier one), in their order: what a file or a replica gives is kept only where
 /// it is true of the text.
-pub fn fitting_mentions(text: &str, mentions: &[Mention]) -> Vec<Mention> {
-    let mut out: Vec<Mention> = Vec::new();
+pub fn fitting_mentions(text: &str, mentions: &[CommentMention]) -> Vec<CommentMention> {
+    let mut out: Vec<CommentMention> = Vec::new();
     for m in mentions.iter().take(MAX_MENTIONS) {
         let mut with = out.clone();
         with.push(m.clone());
@@ -1091,17 +1085,18 @@ pub fn fitting_mentions(text: &str, mentions: &[Mention]) -> Vec<Mention> {
 
 /// The mentions of a comment whose text `old` became `new`: a mention before the changed part
 /// keeps its place, one after it moves with the text, and one the change touches goes.
-pub fn moved_mentions(old: &str, new: &str, mentions: &[Mention]) -> Vec<Mention> {
+pub fn moved_mentions(old: &str, new: &str, mentions: &[CommentMention]) -> Vec<CommentMention> {
     let (a, b): (Vec<u16>, Vec<u16>) = (old.encode_utf16().collect(), new.encode_utf16().collect());
     let prefix = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
     let suffix = a.iter().rev().zip(b.iter().rev()).take_while(|(x, y)| x == y).count().min(a.len() - prefix).min(b.len() - prefix);
-    // The part that changed: `[prefix, a.len() - suffix)` of the old text.
-    let changed_to = a.len() - suffix;
+    // The part that changed: `[prefix, a.len() - suffix)` of the old text, in UTF-16 units as a
+    // mention counts them.
+    let (prefix, changed_to, new_to) = (prefix as u64, (a.len() - suffix) as u64, (b.len() - suffix) as u64);
     let moved = mentions.iter().filter_map(|m| {
         if m.start.saturating_add(m.length) <= prefix {
             Some(m.clone())
         } else if m.start >= changed_to {
-            Some(Mention { start: m.start - changed_to + (b.len() - suffix), ..m.clone() })
+            Some(CommentMention { start: m.start - changed_to + new_to, ..m.clone() })
         } else {
             None
         }

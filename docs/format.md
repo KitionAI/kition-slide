@@ -364,18 +364,9 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `body` | text | plain text |  |
 | `created` | string |  | optional |
 | `initials` | string |  | optional |
-| `mentions` | json | array of object: `person`, `name`, `start`, `length` | optional, The people the comment mentions, each where its body says "@" + their name; left out: none. |
+| `mentions` | json | [`kdm.CommentMentions`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcommentmentions) | optional, The people the comment mentions, each where its body says "@" + their name; left out: none. |
 | `name` | string |  | optional |
 | `props` | json | members `kept`, `kept.tz` | optional |
-
-`Comment.mentions[]` members:
-
-| Member | Value | Unit | Default | Meaning |
-| --- | --- | --- | --- | --- |
-| `person` | string |  | required | The mentioned person's principal id. |
-| `name` | string |  | required | Their display name: the body says "@" + it at the range. |
-| `start` | integer (≥ 0, ≤ 4294967295, multiple of 1) |  | required | Where the range starts in the body, in UTF-16 units. |
-| `length` | integer (≥ 1, ≤ 4294967295, multiple of 1) |  | required | The range's length, in UTF-16 units. |
 
 `Comment.props` members:
 
@@ -976,6 +967,7 @@ The shared types this format stores, defined in kition-sdk:
 
 - [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor)
 - [`kdm.CommentAnchor`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcommentanchor)
+- [`kdm.CommentMentions`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcommentmentions)
 - [`office.Chart`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechart)
 - [`office.ColorMap`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolormap)
 - [`office.DocProps`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officedocprops)

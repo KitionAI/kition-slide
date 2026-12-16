@@ -674,15 +674,8 @@
         "anchor": { "kind": "json", "optional": true, "type": "kdm.CommentAnchor", "description": "A reply's own place: its `point` on the slide." },
         "mentions": {
           "kind": "json",
+          "type": "kdm.CommentMentions",
           "optional": true,
-          "items": {
-            "members": {
-              "person": { "kind": "string", "description": "The mentioned person's principal id." },
-              "name": { "kind": "string", "description": "Their display name: the body says \"@\" + it at the range." },
-              "start": { "kind": "integer", "description": "Where the range starts in the body, in UTF-16 units.", "minimum": 0, "maximum": 4294967295, "multipleOf": 1 },
-              "length": { "kind": "integer", "description": "The range's length, in UTF-16 units.", "minimum": 1, "maximum": 4294967295, "multipleOf": 1 }
-            }
-          },
           "description": "The people the comment mentions, each where its body says \"@\" + their name; left out: none."
         },
         "props": {

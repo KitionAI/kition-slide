@@ -470,7 +470,7 @@ fn read_comment(replica: &Replica, object: &ObjectId) -> KdmResult<Comment> {
     let body = replica.text(object, "body")?;
     // Mentions only where the body still says them (a concurrent edit of the body may have moved
     // its text).
-    let mentions: Vec<kition_slide_model::Mention> = match replica.get(object, "mentions")? {
+    let mentions: Vec<kition_slide_model::CommentMention> = match replica.get(object, "mentions")? {
         Value::Null => Vec::new(),
         v => serde_json::from_value(v).unwrap_or_default(),
     };

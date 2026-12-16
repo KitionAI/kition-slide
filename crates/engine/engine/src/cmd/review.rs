@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use kdm_model::kition_kit::kdm::OriginKind;
-use kition_slide_model::{CharRange, Comment, CommentKept, Mention, ShapeId, comment_text};
+use kition_slide_model::{CharRange, Comment, CommentKept, CommentMention, ShapeId, comment_text};
 use serde_json::{Value, json};
 
 use super::*;
@@ -158,7 +158,7 @@ fn initials_of(name: &str) -> String {
 /// The people `body` mentions as a command gives them (`mentions: [{person, name, start,
 /// length}]`, `start` and `length` in UTF-16 units of `body`), refused unless each is the text
 /// "@" + its name there; `None` when the command gives none.
-fn mentions_param(p: &Value, body: &str, cmd: &str) -> Result<Option<Vec<Mention>>> {
+fn mentions_param(p: &Value, body: &str, cmd: &str) -> Result<Option<Vec<CommentMention>>> {
     let list = match p.get("mentions") {
         None | Some(Value::Null) => return Ok(None),
         Some(Value::Array(list)) => list,
@@ -167,9 +167,9 @@ fn mentions_param(p: &Value, body: &str, cmd: &str) -> Result<Option<Vec<Mention
     let mut mentions = Vec::with_capacity(list.len());
     for (i, m) in list.iter().enumerate() {
         let text = |key: &str| m.get(key).and_then(Value::as_str).map(str::to_owned);
-        let number = |key: &str| m.get(key).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
+        let number = |key: &str| m.get(key).and_then(Value::as_u64);
         match (text("person"), text("name"), number("start"), number("length")) {
-            (Some(person), Some(name), Some(start), Some(length)) => mentions.push(Mention { person, name, start, length }),
+            (Some(person), Some(name), Some(start), Some(length)) => mentions.push(CommentMention { person, name, start, length }),
             _ => return Err(bad(cmd, format!("`mentions[{i}]` is {m}: {{person, name, start, length}} (strings, then whole numbers)"))),
         }
     }
