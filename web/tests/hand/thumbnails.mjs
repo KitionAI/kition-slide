@@ -305,6 +305,81 @@ const list = [
     assert(await e.kit.getByTestId('kit-canvas-surface').isVisible(), 'Return opens it')
     assert.equal((await selection(e)).current, 5)
   }],
+  ['responsive-sidebar', async (e) => {
+    await prepare(e)
+    const panel = e.kit.getByTestId('slides-slides')
+    const resize = (width) => e.page.locator('#kit').evaluate((node, pixels) => {
+      node.style.width = pixels ? `${pixels}px` : ''
+      node.style.maxHeight = pixels ? '620px' : ''
+    }, width)
+    const expectMode = async (mode) => {
+      assert(await e.until(async () => await panel.getAttribute('data-sidebar') === mode), `the sidebar is ${mode}`)
+    }
+    const zoom = () => e.kit.locator('.slides-canvas-view').getAttribute('data-zoom')
+    const drawn = () => panel.locator('.slides-slides-list').getAttribute('data-drawn')
+    // Keep the outer page wide. Only the embedded editor and its available space change.
+    await clickThumb(e, 6)
+    await clickThumb(e, 7, ['Shift'])
+    await e.kit.getByTestId('ribbon-tab-review').click()
+    try {
+      await resize(1100)
+      await expectMode('docked')
+      const comments = e.kit.getByTestId('slides-show-comments')
+      await comments.click()
+      await expectMode('compact')
+      await comments.click()
+      await expectMode('docked')
+      await resize(899)
+      await expectMode('compact')
+      await resize(900)
+      await expectMode('docked')
+      assert(Math.abs((await panel.boundingBox()).width - 212) <= 1, 'the docked sidebar keeps its normal width')
+      const listBox = await panel.locator('.slides-slides-list').boundingBox()
+      const current = await thumb(e, 7).boundingBox()
+      assert(current.y >= listBox.y - 1 && current.y + current.height <= listBox.y + listBox.height + 1, 'the current slide is in view after docking')
+      assert.deepEqual(await selection(e), { slides: [6, 7], current: 7 }, 'resizing preserves the selection')
+
+      await resize(650)
+      await expectMode('compact')
+      const number = thumb(e, 2).locator('.slides-slide-number')
+      assert(await number.isHidden(), 'the small pictures have no number column')
+      const rail = await panel.boundingBox()
+      const picture = await thumb(e, 2).locator('canvas').boundingBox()
+      assert(picture.width >= 32 && picture.x >= rail.x && picture.x + picture.width <= rail.x + rail.width, 'the small picture fits without clipping')
+      await e.wait(300)
+      const surface = await e.surface()
+      assert(Math.abs(650 - surface.width - 64) <= 1, 'the small pictures reserve only 64px')
+      const scale = await zoom()
+      const at = await centre(e, 2)
+      await e.page.mouse.move(at.x, at.y)
+      await expectMode('floating')
+      assert(Math.abs((await panel.boundingBox()).width - 180) <= 1 && await number.isVisible(), 'the floating list has larger pictures and numbers')
+      assert.deepEqual(await e.surface(), surface, 'opening the list leaves the canvas in place')
+      assert.equal(await zoom(), scale, 'opening the list preserves zoom')
+      await e.wait(300)
+      const before = await drawn()
+      await e.page.mouse.move(surface.x + surface.width / 2, at.y)
+      await expectMode('compact')
+      await e.wait(300)
+      // Click before the hover delay expires. The same row should still be here afterwards.
+      await e.page.mouse.click(at.x, at.y)
+      await expectMode('floating')
+      await e.wait(300)
+      assert.equal(await drawn(), before, 'reopening the list reuses the same pictures')
+      assert.equal((await selection(e)).current, 2, 'a click before opening goes to the small picture')
+      assert(await thumb(e, 2).evaluate((node) => node.matches(':hover')), 'expanding keeps the same slide under the pointer')
+
+      await dragBy(e, 2, 150, 60)
+      await resize(1100)
+      await e.wait(250)
+      assert.equal(await panel.getAttribute('data-sidebar'), 'floating', 'a drag keeps its slots across the breakpoint')
+      await e.page.keyboard.press('Escape')
+      await e.page.mouse.up()
+      await expectMode('docked')
+    } finally {
+      await resize(0)
+    }
+  }],
 ]
 
 await segments('thumbnails', list, async (which) => {

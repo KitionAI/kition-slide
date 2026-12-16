@@ -11,7 +11,7 @@
  * laid out (in the list's own coordinates), so the same code serves the panel's column and the
  * sorter's grid.
  */
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 
 /** How far a press moves before it is a drag, in CSS pixels. */
 export const DRAG_START = 4
@@ -93,6 +93,8 @@ export function orderAfter(count: number, dragged: number[], gap: number) {
 }
 
 export type SlideDrag = {
+  /** Keep the panel layout steady from the press, even before the drag threshold. */
+  pressed: boolean
   /**
    * A press on thumbnail `index`: `dragged` is what a drag takes (null: no drag, as for a viewer),
    * `click` what the release does when the pointer never moved far.
@@ -108,6 +110,7 @@ export type SlideDrag = {
  */
 export function useSlideDrag(list: RefObject<HTMLElement | null>, drop: (dragged: number[], gap: number) => void): SlideDrag {
   const drag = useRef<Drag | null>(null)
+  const [pressed, setPressed] = useState(false)
   const latestDrop = useRef(drop)
   latestDrop.current = drop
 
@@ -159,6 +162,7 @@ export function useSlideDrag(list: RefObject<HTMLElement | null>, drop: (dragged
     const element = list.current
     const now = drag.current
     drag.current = null
+    setPressed(false)
     if (!element || !now?.started) return
     if (!animate) element.dataset.settling = 'true'
     for (const thumbnail of now.started.elements) {
@@ -219,7 +223,7 @@ export function useSlideDrag(list: RefObject<HTMLElement | null>, drop: (dragged
       const now = drag.current
       if (!now || event.pointerId !== now.pointer) return
       if (!now.started) {
-        drag.current = null
+        settle(false)
         now.click?.()
         return
       }
@@ -259,7 +263,9 @@ export function useSlideDrag(list: RefObject<HTMLElement | null>, drop: (dragged
   }, [list])
 
   return {
+    pressed,
     press: (event, index, dragged, click) => {
+      setPressed(true)
       drag.current = {
         pointer: event.pointerId,
         start: { x: event.clientX, y: event.clientY },

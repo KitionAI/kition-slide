@@ -109,4 +109,32 @@ await segments('viewer', [
     assert.equal((await e.state()).slide, 1, 'the viewer is back on the slide it showed from')
     assert.equal(await version(), before, 'nothing was written')
   }],
+
+  ['responsive-sidebar', async (e) => {
+    const panel = e.kit.getByTestId('slides-slides')
+    const compact = async () => await panel.getAttribute('data-sidebar') === 'compact'
+    await e.page.mouse.move(400, 400)
+    const frame = e.page.locator('#kit')
+    try {
+      await frame.evaluate((node) => { node.style.width = '650px' })
+      await e.page.evaluate(() => window.devHost.reload())
+      assert(await e.until(compact), 'a narrow preview starts with small thumbnails')
+      assert(await panel.getByRole('option', { name: 'Slide 2 of 3' }).isVisible(), 'the hidden page number remains accessible')
+      await e.goto(1)
+      assert.equal((await e.state()).slide, 1, 'a small thumbnail navigates directly')
+      await e.page.mouse.move(400, 400)
+      await e.kit.getByTestId('slides-more').focus()
+      assert(await e.until(compact), 'the pointer has left the list')
+      await e.page.keyboard.press('Tab')
+      assert(await e.until(async () => await panel.getAttribute('data-sidebar') === 'floating'), 'tabbing into the list expands it')
+      await e.page.keyboard.press('ArrowDown')
+      assert(await e.until(async () => (await e.state()).slide === 2), 'the expanded list takes the arrow keys')
+      await e.page.keyboard.press('Delete')
+      await e.page.keyboard.press('Escape')
+      assert(await e.until(compact), 'Escape dismisses the floating list')
+      assert.equal((await e.state()).slides, 3, 'the viewer cannot delete a slide')
+    } finally {
+      await frame.evaluate((node) => { node.style.width = '' })
+    }
+  }],
 ], start)

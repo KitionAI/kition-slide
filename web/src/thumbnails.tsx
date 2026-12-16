@@ -4,8 +4,8 @@
  * of what its picture is drawn from (`slideStamps`: the slide, its layout, master and theme, its
  * number, the footers); only the slides whose stamp moved are drawn again, the current one first.
  * Pictures are kept by slide id, so a slide moved keeps its picture at its new place. They are
- * drawn at the size they are shown (times the device pixel ratio), so the sorter's larger ones are
- * sharp, and as the slide shows: no placeholder prompts.
+ * drawn at least as large as they are shown (times the device pixel ratio). A smaller sidebar
+ * keeps the sharper pictures so that opening it again costs no redraw.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { KitEngine } from '@kition/sdk/editor'
@@ -98,7 +98,7 @@ export function useThumbnails(doc: KitEngine | null, revision: number, count: nu
         const stamp = now.stamps[at]
         if (id === undefined || stamp === undefined) continue
         const was = made.current.get(id)
-        if (was && was.stamp === stamp && was.width === width) continue
+        if (was && was.stamp === stamp && was.width >= width) continue
         if (stale) return
         try {
           const rgba = await doc.invoke<Uint8Array>('renderSlide', at, width)
