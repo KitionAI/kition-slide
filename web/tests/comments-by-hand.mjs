@@ -85,9 +85,21 @@ function blocked(name, why) {
   current?.blocked.push({ name, missing: false, detail: `blocked: ${why}` })
 }
 
+/**
+ * With --record, a picture of the page now, while what the step claims is on screen, as
+ * `<step id>-<what>.png`; `main` makes it the step's picture (else the picture at its end is).
+ */
+async function snap(what, main = false) {
+  if (!record || !current) return
+  const file = `${current.id}-${what}.png`
+  await page.screenshot({ path: join(record, file) }).catch(() => undefined)
+  current.shots.push(file)
+  if (main) current.shot = file
+}
+
 /** Runs step `id`: `body` does what the person does and checks it; a picture of the page follows. */
 async function step(id, rule, title, body) {
-  current = { id, failed: [], skipped: [], blocked: [] }
+  current = { id, failed: [], skipped: [], blocked: [], shots: [], shot: null }
   try {
     await body()
   } catch (error) {
@@ -101,9 +113,12 @@ async function step(id, rule, title, body) {
   if (first) entry.note = `${first.name}${first.detail ? ` (${String(first.detail).slice(0, 160)})` : ''}`
   else if (current.skipped.length) entry.note = `skipped: ${current.skipped.join('; ')}`
   if (record) {
-    const shot = `${id}.png`
-    await page.screenshot({ path: join(record, shot) }).catch(() => undefined)
-    entry.shot = shot
+    if (current.shot) entry.shot = current.shot
+    else {
+      entry.shot = `${id}.png`
+      await page.screenshot({ path: join(record, entry.shot) }).catch(() => undefined)
+    }
+    if (current.shots.length) entry.shots = current.shots
   }
   if (current.failed.length) failures += 1
   steps.push(entry)
@@ -230,6 +245,21 @@ async function pageBoxes(locator) {
   return (await boxes(locator)).map((b) => ({ ...b, x: b.x + offset.x, y: b.y + offset.y }))
 }
 
+/** Whether the thread shown beside a mark (`popover`) leaves the words of thread `id` in view. */
+async function clearOfWords(id, popover) {
+  const thread = await popover.boundingBox()
+  const words = await markerRects(id).evaluateAll((all) => all.map((each) => { const r = each.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } }))
+  if (!thread || !words.length) return true
+  const offset = await frameOffset()
+  return words.every((w) => {
+    const x = w.x + offset.x, y = w.y + offset.y
+    return x + w.width <= thread.x + 1 || x >= thread.x + thread.width - 1 || y + w.height <= thread.y + 1 || y >= thread.y + thread.height - 1
+  })
+}
+
+/** Where a person presses a flag: inside its triangle (its top-left corner), not on the triangle's edge at its middle. */
+const FLAG_SPOT = { x: 2, y: 3 }
+
 /** The shortcut New Comment has in this kit (Cmd+Alt+M; Ctrl+Alt+M outside the Mac). */
 async function newCommentKey() {
   const mac = await frame().evaluate(() => /Mac/.test(navigator.platform))
@@ -334,10 +364,13 @@ try {
     const pin = marker(first?.id)
     const hasFlag = await flag.isVisible().catch(() => false)
     check('the commented words have a mark to press (a flag at their start)', hasFlag, '', { missing: true })
-    await (hasFlag ? flag : pin).click()
+    await (hasFlag ? flag.click({ position: FLAG_SPOT }) : pin.click())
     const popover = kit.getByTestId(`slides-comment-marker-${first?.id}-popover`)
     check('the thread shows beside the mark', await until(() => popover.isVisible()))
     check('with its comment', ((await popover.textContent().catch(() => '')) ?? '').includes('Is it Lights or lights?'))
+    await wait(600)
+    check('and stays open, clear of the words', await popover.isVisible().catch(() => false) && await clearOfWords(first?.id, popover), JSON.stringify(await popover.boundingBox().catch(() => null)))
+    await snap('thread', true)
     await press('Escape')
     await until(async () => !(await popover.isVisible().catch(() => false)), 20)
   })
@@ -353,6 +386,7 @@ try {
     check('the commented words are selected', anchor, JSON.stringify(await selectionAnchor()))
     const selectedMark = await marker(first?.id).getAttribute('data-selected').catch(() => null)
     check('the mark is stronger', selectedMark != null, '', { missing: !(await markerRects(first?.id).count()) })
+    await snap('place', true)
   })
 
   await step('6-edit-follows', ['H8'], 'Type inside the commented word, delete part of it, type before it; then replace all of it, then delete its shape', async () => {
@@ -370,15 +404,20 @@ try {
     const widened = await range()
     check('typing in it widens the thread', widened && was && widened.start === was.start && widened.end === was.end + 2, JSON.stringify({ was, widened }))
     if (wasWidth > 0) check('and its mark', await until(async () => (await width()) > wasWidth + 4), String(await width()))
+    const widenedWidth = await width()
+    await snap('widened', true)
     for (let i = 0; i < 3; i += 1) await press('Backspace', 120)
     await wait(300)
     const narrowed = await range()
     check('deleting in it narrows the thread', narrowed && was && narrowed.start === was.start && narrowed.end === was.end - 1, JSON.stringify({ was, narrowed }))
+    check('and its mark', await until(async () => (await width()) > 0 && (await width()) < widenedWidth - 4), String(await width()))
+    await snap('narrowed')
     await press('Home')
     await page.keyboard.type('The ', { delay: 20 })
     await wait(400)
     const moved = await range()
     check('typing before it moves the thread', moved && narrowed && moved.start === narrowed.start + 4 && moved.end === narrowed.end + 4, JSON.stringify({ narrowed, moved }))
+    await snap('moved')
     // All of its words go: the thread is on the title's shape, marked by a pin at its corner.
     const all = (await frame().evaluate(() => /Mac/.test(navigator.platform))) ? 'Meta+KeyA' : 'Control+KeyA'
     await press(all)
@@ -388,6 +427,7 @@ try {
     check('once its words are gone the thread stays, on its shape', onShape != null && onShape.range == null && (onShape.ids?.length ?? 0) === 1, JSON.stringify(onShape))
     await deselect()
     check('marked by a pin on the shape', await until(async () => (await marker(first?.id).getAttribute('data-variant').catch(() => null)) === 'pin'))
+    await snap('on-shape')
     // Its shape deleted: the thread stays on the slide at a point; undo brings the shape back.
     // A click in the title edits its text; Escape leaves the text with the title selected.
     await click(480, TITLE_LINE)
@@ -396,6 +436,7 @@ try {
     const onSlide = (await threadOf(first?.id))?.anchor
     check('once its shape is deleted the thread stays on the slide, at a point', onSlide != null && onSlide.ids == null && onSlide.point != null && onSlide.page === '0', JSON.stringify(onSlide))
     check('still marked', await until(() => marker(first?.id).isVisible()))
+    await snap('on-slide')
     const undo = (await frame().evaluate(() => /Mac/.test(navigator.platform))) ? 'Meta+KeyZ' : 'Control+KeyZ'
     await press(undo, 500)
     check('undo puts the shape and the thread back', ((await threadOf(first?.id))?.anchor?.ids?.length ?? 0) === 1, JSON.stringify((await threadOf(first?.id))?.anchor))
@@ -421,6 +462,7 @@ try {
     else check('the context menu has New Comment for a commenter', how === 'menu', String(how))
     if (!how) await newCommentKey()
     check('the comment field opens', await until(composerOpen))
+    await snap('field')
     if (selects) check('the field quotes the selected words', anchor?.quote != null && (await composerQuote())?.trim() === anchor.quote.trim(), JSON.stringify(await composerQuote()))
     theirs = await composerOpen() ? await send('A commenter asks about this') : null
     check('the commenter\'s thread is made', theirs != null)
@@ -458,10 +500,11 @@ try {
 
   await step('9-entries', ['H3', 'H4'], 'Each entry on its own: the panel\'s New, the shortcut, the context menu, the selection\'s button', async () => {
     const count = (await threads()).length
-    const quoted = async (how) => {
+    const quoted = async (how, what) => {
       const open = await until(composerOpen, 30)
       const quote = open ? await composerQuote() : null
       const ok = check(`${how}: the field opens quoting the words`, open && quote?.trim() === 'Aurora', JSON.stringify(quote))
+      await snap(what)
       await press('Escape', 300)
       await showPanel(false)
       return ok
@@ -485,33 +528,34 @@ try {
     check('the panel has New', await newButton.isVisible().catch(() => false), '', { missing: true })
     if (await newButton.isVisible().catch(() => false)) {
       await newButton.click()
-      await quoted('the panel\'s New')
+      await quoted('the panel\'s New', 'panel-new')
     }
     // The shortcut.
     await showPanel(false)
     await selectAurora()
     await newCommentKey()
-    await quoted('the shortcut')
+    await quoted('the shortcut', 'shortcut')
     // The context menu's row.
     await selectAurora()
     const at = await toScreen(300, TITLE_LINE)
     await page.mouse.click(at.x, at.y, { button: 'right' })
     await until(() => kit.getByTestId('slides-context-menu').isVisible(), 20)
-    if (record) await page.screenshot({ path: join(record, '9-entries-menu.png') }).catch(() => undefined)
+    await snap('menu', true)
     const row = kit.getByTestId('slides-cm-newComment')
     const hasRow = await row.isVisible().catch(() => false)
     check('the text\'s context menu has New Comment', hasRow, '', { missing: true })
     if (hasRow) {
       await row.click()
-      await quoted('the context menu')
+      await quoted('the context menu', 'menu-field')
     } else await press('Escape')
     // The selection's button.
     await selectAurora()
     const hasButton = await until(() => miniComment().isVisible(), 15)
+    if (hasButton) await snap('bar')
     check('the selected words have a comment button', hasButton, '', { missing: true })
     if (hasButton) {
       await miniComment().click()
-      await quoted('the selection\'s button')
+      await quoted('the selection\'s button', 'button')
     }
     check('no thread was made', (await threads()).length === count, JSON.stringify((await threads()).map((t) => t.id)))
   })
@@ -526,10 +570,18 @@ try {
     check('the thread is where the person pressed', point != null && Math.abs(point.x - EMPTY[0]) < 4 && Math.abs(point.y - EMPTY[1]) < 4 && atPoint.anchor.ids == null, JSON.stringify(atPoint?.anchor))
     await showPanel(false)
     check('marked by a pin there', await until(() => marker(atPoint?.id).isVisible()))
+    // A pin that can be dragged to another point still opens its thread when pressed.
+    await marker(atPoint?.id).click()
+    const pinThread = kit.getByTestId(`slides-comment-marker-${atPoint?.id}-popover`)
+    check('pressing the pin shows its thread beside it', await until(() => pinThread.isVisible()))
+    await wait(600)
+    await snap('point')
+    await press('Escape', 300)
     // A caret in "borealis", nothing selected: the word at the caret.
     await click(560, TITLE_LINE)
     await newCommentKey()
     check('the field quotes the word at the caret', ((await composerQuote()) ?? '').trim() === 'borealis', JSON.stringify(await composerQuote()))
+    await snap('word', true)
     onWord = (await composerOpen()) ? await send('On the word') : null
     check('the thread is on the word at the caret', onWord?.anchor?.quote === 'borealis', JSON.stringify(onWord?.anchor))
     await showPanel(false)
@@ -544,11 +596,13 @@ try {
     await send('Typed after')
     await page.keyboard.type('1', { delay: 20 })
     check('after sending, the next key goes into the text', await until(async () => (await title()).endsWith('1'), 20), await title())
+    await snap('after-send')
     await newCommentKey()
     await until(composerOpen, 20)
     await press('Escape', 300)
     await page.keyboard.type('2', { delay: 20 })
     check('after Escape, the next key goes into the text', await until(async () => (await title()).endsWith('2'), 20), await title())
+    await snap('after-escape', true)
     await showPanel(false)
     await deselect()
   })
@@ -562,8 +616,12 @@ try {
     const shown = onWord?.id ?? first?.id
     check('the viewer sees the marks', await until(async () => (await markerRects(shown).count()) > 0 || (await marker(shown).count()) > 0))
     const flag = markerFlag(shown)
-    await ((await flag.isVisible().catch(() => false)) ? flag : marker(shown)).click()
-    check('and opens a thread beside its mark', await until(() => kit.getByTestId(`slides-comment-marker-${shown}-popover`).isVisible()))
+    await ((await flag.isVisible().catch(() => false)) ? flag.click({ position: FLAG_SPOT }) : marker(shown).click())
+    const opened = kit.getByTestId(`slides-comment-marker-${shown}-popover`)
+    check('and opens a thread beside its mark', await until(() => opened.isVisible()))
+    await wait(600)
+    check('which stays open, clear of the words', await opened.isVisible().catch(() => false) && await clearOfWords(shown, opened), JSON.stringify(await opened.boundingBox().catch(() => null)))
+    await snap('thread', true)
     await press('Escape')
     await kit.getByTestId('ribbon-tab-review').click().catch(() => undefined)
     check('the ribbon offers no New Comment', !(await kit.getByTestId('slides-new-comment').isEnabled().catch(() => false)))
@@ -573,6 +631,7 @@ try {
     await page.mouse.click(where.x, where.y, { button: 'right' })
     await until(() => kit.getByTestId('slides-context-menu').isVisible(), 20)
     check('the context menu has no New Comment', (await kit.getByTestId('slides-cm-newComment').count()) === 0)
+    await snap('menu')
     await press('Escape')
   })
 } catch (error) {

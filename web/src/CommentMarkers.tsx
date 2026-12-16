@@ -5,7 +5,7 @@ import { useSlides } from './slides'
 /**
  * The marks of comment threads (KitCommon CM-C8), with Tessera's `CommentMarker`:
  *
- * - a thread on words: those words tinted on the slide, exactly them, with a flag at their start,
+ * - a thread on words: those words tinted on the slide, exactly them, with a flag at their end,
  *   the rectangles of the slide's own layout of the text (the engine's `commentTextPlaces`), over
  *   the slide whether its text is being edited or not; the tint lets presses through to the text,
  *   the flag opens the thread beside it;
@@ -121,29 +121,36 @@ function Marker({ mark, style, small = false, drop }: { mark: Mark; style: CSSPr
   const [offset, setOffset] = useState<{ dx: number; dy: number } | null>(null)
   const props = comments?.markerProps(mark.id, { variant: 'pin' })
   if (!props) return null
+  // The drag is followed on the window, not by holding the pointer on the pin: a held pointer
+  // would make a plain press's click land on the holder, and the pin would not open its thread.
   const down = (event: PointerEvent<HTMLSpanElement>) => {
     event.stopPropagation()
     dragged.current = false
     if (!drop || event.button !== 0) return
-    drag.current = { x: event.clientX, y: event.clientY, dx: 0, dy: 0, moved: false }
-    event.currentTarget.setPointerCapture?.(event.pointerId)
-  }
-  const move = (event: PointerEvent<HTMLSpanElement>) => {
-    const d = drag.current
-    if (!d) return
-    d.dx = event.clientX - d.x
-    d.dy = event.clientY - d.y
-    if (!d.moved && Math.hypot(d.dx, d.dy) > 3) d.moved = true
-    if (d.moved) setOffset({ dx: d.dx, dy: d.dy })
-  }
-  const up = () => {
-    const d = drag.current
-    drag.current = null
-    setOffset(null)
-    if (d?.moved && drop) {
-      dragged.current = true
-      drop(d.dx, d.dy)
+    const d: Drag = { x: event.clientX, y: event.clientY, dx: 0, dy: 0, moved: false }
+    drag.current = d
+    const move = (moved: globalThis.PointerEvent) => {
+      if (drag.current !== d) return
+      d.dx = moved.clientX - d.x
+      d.dy = moved.clientY - d.y
+      if (!d.moved && Math.hypot(d.dx, d.dy) > 3) d.moved = true
+      if (d.moved) setOffset({ dx: d.dx, dy: d.dy })
     }
+    const end = (ended: globalThis.PointerEvent) => {
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerup', end, true)
+      window.removeEventListener('pointercancel', end, true)
+      if (drag.current !== d) return
+      drag.current = null
+      setOffset(null)
+      if (ended.type === 'pointerup' && d.moved && drop) {
+        dragged.current = true
+        drop(d.dx, d.dy)
+      }
+    }
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerup', end, true)
+    window.addEventListener('pointercancel', end, true)
   }
   const shown = offset ? { ...style, translate: `${offset.dx}px ${offset.dy}px` } : style
   return (
@@ -153,12 +160,6 @@ function Marker({ mark, style, small = false, drop }: { mark: Mark; style: CSSPr
       data-draggable={drop ? true : undefined}
       style={shown}
       onPointerDown={down}
-      onPointerMove={move}
-      onPointerUp={up}
-      onPointerCancel={() => {
-        drag.current = null
-        setOffset(null)
-      }}
       // A drag is not a press: the click it ends with does not open the thread.
       onClickCapture={(event) => {
         if (!dragged.current) return
@@ -180,12 +181,13 @@ function Marker({ mark, style, small = false, drop }: { mark: Mark; style: CSSPr
 }
 
 /**
- * A thread's words tinted on the slide (`rects`, in the marks' box), its flag at their start; the
- * flag of a thread on words another thread starts at too is moved along (`stack`, a step each).
+ * A thread's words tinted on the slide (`rects`, in the marks' box), its flag at the end of their
+ * first line, so the thread it opens beside itself leaves the words in view; the flag of a thread
+ * on words another thread starts at too is moved along (`stack`, a step each).
  */
 function Words({ mark, rects, stack }: { mark: Mark; rects: Box[]; stack: number }): ReactNode {
   const comments = useFrameComments()
-  const style = { position: 'absolute', left: 0, top: 0, '--slides-comment-stack': stack } as CSSProperties
+  const style = { position: 'absolute', left: 0, top: 0, '--slides-comment-stack': stack, '--slides-comment-end': `${rects[0]?.width ?? 0}px` } as CSSProperties
   const props = comments?.markerProps(mark.id, { variant: 'range', rects, style })
   if (!props) return null
   return <CommentMarker {...props} />

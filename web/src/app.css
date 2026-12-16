@@ -409,7 +409,7 @@
 /* Words a thread is on: tinted, their presses going through to the text; the flag opens the thread. */
 .slides-comment-words { position: absolute; inset: 0; }
 .slides-comment-words .kui-comment-rect { pointer-events: none; mix-blend-mode: multiply; }
-.slides-comment-words .kui-comment-flag { pointer-events: auto; translate: calc(var(--slides-comment-stack, 0) * 11px) 0; }
+.slides-comment-words .kui-comment-flag { pointer-events: auto; translate: calc(var(--slides-comment-end, 0px) + var(--slides-comment-stack, 0) * 11px) 0; }
 /* The thread selected (in the panel, by its flag): its words underlined and outlined too. */
 .slides-comment-words .kui-comment-marker[data-selected] .kui-comment-rect { box-shadow: inset 0 -2px 0 var(--kit-primary), 0 0 0 1px var(--kit-primary); }
 /* The words a comment being written will be on. */
