@@ -13,7 +13,8 @@ import { useSlides } from './slides'
  *   slide: a pin at its corner. A thread at a point is dragged to another point (`comment.move`); a
  *   thread on a shape or on words stays with them.
  *
- * The thread selected (in the panel, or by its mark) is marked stronger. While a new comment is
+ * A resolved thread is not marked, except while it is the one selected in the panel. The thread
+ * selected (in the panel, or by its mark) is marked stronger. While a new comment is
  * written, the words it will be on stay tinted (rule H4). The threads are the slides' own
  * (`comment.list`, through the editor frame); a press on a mark first goes to the thread's slide.
  */
@@ -22,14 +23,18 @@ type Box = { x: number; y: number; width: number; height: number }
 /** A thread to mark: its id, its slide (an index from 0), its anchor, and its shape's frame or its point, in slide points. */
 type Mark = { id: string; slide: number | null; anchor: CommentAnchor; rect: Box | null; point: { x: number; y: number } | null }
 
-/** The open threads of a `comment.list` answer by slide, made once per answer (the thumbnails share it). */
-const bySlide = new WeakMap<readonly CommentThreadData[], Map<number, Mark[]>>()
-function marksBySlide(threads: readonly CommentThreadData[]): Map<number, Mark[]> {
+/**
+ * The threads of a `comment.list` answer to mark, by slide: the open ones, and a resolved one only
+ * while it is the thread selected (in the panel); made once per answer and selection (the
+ * thumbnails share it).
+ */
+const bySlide = new WeakMap<readonly CommentThreadData[], { selected: string | null; marks: Map<number, Mark[]> }>()
+function marksBySlide(threads: readonly CommentThreadData[], selected: string | null): Map<number, Mark[]> {
   const made = bySlide.get(threads)
-  if (made) return made
+  if (made && made.selected === selected) return made.marks
   const out = new Map<number, Mark[]>()
   for (const thread of threads) {
-    if (thread.resolved) continue
+    if (thread.resolved && thread.id !== selected) continue
     const anchor = thread.anchor as CommentAnchor & { point?: { x: number; y: number }; frame?: Box }
     const slide = anchor.page !== undefined && anchor.page !== '' && Number.isInteger(Number(anchor.page)) ? Number(anchor.page) : null
     if (slide === null) continue
@@ -37,7 +42,7 @@ function marksBySlide(threads: readonly CommentThreadData[]): Map<number, Mark[]
     list.push({ id: thread.id, slide, anchor, rect: anchor.frame ?? null, point: anchor.point ?? null })
     out.set(slide, list)
   }
-  bySlide.set(threads, out)
+  bySlide.set(threads, { selected, marks: out })
   return out
 }
 
@@ -45,7 +50,7 @@ function marksBySlide(threads: readonly CommentThreadData[]): Map<number, Mark[]
 function useMarks(slide: number): Mark[] {
   const comments = useFrameComments()
   if (!comments) return []
-  return marksBySlide(comments.threads).get(slide) ?? []
+  return marksBySlide(comments.threads, comments.selected).get(slide) ?? []
 }
 
 /** Where a thread's pin goes on its slide, in slide points. */
