@@ -297,7 +297,7 @@ function Editor({ slides }: { slides: Slides }) {
   // Comments (CM-C; S5, owner 2026-12-03): threads in the slides (the shared CommentThread and
   // Comment of the replica, written to a .pptx as PowerPoint comments); a new thread goes on the
   // selected shapes, else the point last pressed on the slide, else the slide.
-  const { facts, commentPoint } = slides
+  const { commentPoint, query } = slides
   const { me: myId, name: myName } = slides.access
   const own = useCallback(
     (comment: { author: string; name?: string }) =>
@@ -314,25 +314,26 @@ function Editor({ slides }: { slides: Slides }) {
       searchable: true,
       filters: ['open', 'resolved', 'all', 'mine'],
       sort: 'position',
-      selectionAnchor: (): CommentAnchor | null => {
-        const shapes = facts.selection?.shapes ?? []
-        const point = !shapes.length && commentPoint.current?.slide === currentSlide ? commentPoint.current : null
-        return {
-          ...(shapes.length ? { ids: shapes.map(String) } : {}),
-          page: String(currentSlide),
-          ...(point ? { point: { x: Math.round(point.x), y: Math.round(point.y) } } : {}),
-          // The text selected in the shape: the engine puts the thread on that text.
-          label: t(shapes.length ? (state?.textSelected ? 'comments.onText' : 'comments.onShape') : 'comments.onSlide', { slide: currentSlide + 1 }),
-        }
+      // The place is fixed when New Comment is pressed (rule H4): the engine's `comment.anchor`
+      // gives the selected words (or the word at the caret) with their range and quote, the
+      // selected shapes, else the point last pressed on the slide, else the slide; `comment.add`
+      // takes it as it is, whatever becomes of the selection while the comment is written.
+      selectionAnchor: async (): Promise<CommentAnchor | null> => {
+        const point = commentPoint.current?.slide === currentSlide ? commentPoint.current : null
+        const found = await query<CommentAnchor | null>('comment.anchor', point ? { x: Math.round(point.x), y: Math.round(point.y) } : {})
+        if (!found) return null
+        const ids = found.ids ?? []
+        const kind = found.range || found.quote ? 'comments.onText' : ids.length > 1 && !ids.some((id) => id.startsWith('pt:')) ? 'comments.onShape' : 'comments.onSlide'
+        return { ...found, label: t(kind, { slide: Number(found.page ?? currentSlide) + 1 }) }
       },
-      markerVariant: () => 'pin',
+      markerVariant: (anchor) => (anchor.range ? 'range' : 'pin'),
       // A comment's text is changed only by its author, whatever the role (D4, 2026-12-14): by
       // principal id, or by display name for a comment read from a file. An editor deletes any;
       // a commenter only their own.
       canEdit: (comment) => own(comment),
       canDelete: (comment) => !slides.commenter || own(comment),
     }),
-    [commentPoint, currentSlide, facts.selection, state?.contentRevision, state?.textSelected, t, own, slides.commenter],
+    [commentPoint, currentSlide, query, state?.contentRevision, t, own, slides.commenter],
   )
   const tabs: FrameTab[] = [
     // File: Save a Copy…, Export…, Print…, Properties… (the host keeps Save, Open, and Close).

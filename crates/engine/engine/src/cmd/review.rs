@@ -267,13 +267,26 @@ pub fn read_anchor(s: &Session, cmd: &str, anchor: &Value) -> Result<AnchorPlace
         })?),
         Some(other) => return Err(bad(cmd, format!("`anchor.page` is {other}: a slide's index from 0 as a string (\"0\")"))),
     };
-    let mut ids = match map.get("ids").filter(|v| !v.is_null()) {
-        None => json!({ "ids": [] }),
-        Some(Value::Array(items)) => json!({ "ids": items }),
+    let items = match map.get("ids").filter(|v| !v.is_null()) {
+        None => Vec::new(),
+        Some(Value::Array(items)) => items.clone(),
         Some(other) => return Err(bad(cmd, format!("`anchor.ids` is {other}: a list of shape ids"))),
     };
+    // What `comment.anchor` answers names the slide and the point among the ids: a slide's id or
+    // object, and `pt:<x>,<y>`; a shape may be named by its object.
+    let named = named_in_ids(s, &items);
+    if let (Some(a), Some(b)) = (named.slides.first(), named.slides.iter().find(|b| **b != named.slides[0])) {
+        return Err(bad(cmd, format!("`anchor.ids` names slides {a} and {b} (from 0): an anchor is on one slide")));
+    }
+    let mut ids = json!({ "ids": named.rest });
     // Tool ids (`shape:<slideId>/<n>`) become numbers and name their slide.
     let implied = s.take_tool_ids(&mut ids)?;
+    let implied = match (implied, named.slides.first().copied()) {
+        (Some(a), Some(b)) if a != b => {
+            return Err(bad(cmd, format!("`anchor.ids` names slides {a} and {b} (from 0): an anchor is on one slide")));
+        }
+        (a, b) => a.or(b),
+    };
     let mut shapes = Vec::new();
     for item in ids["ids"].as_array().into_iter().flatten() {
         let id =
@@ -289,7 +302,7 @@ pub fn read_anchor(s: &Session, cmd: &str, anchor: &Value) -> Result<AnchorPlace
         (page, implied) => page.or(implied),
     };
     let point = match map.get("point").filter(|v| !v.is_null()) {
-        None => None,
+        None => named.point,
         Some(point) => {
             let coordinate = |key: &str| point.get(key).and_then(Value::as_f64).filter(|v| v.is_finite());
             match (coordinate("x"), coordinate("y")) {
@@ -309,6 +322,59 @@ pub fn read_anchor(s: &Session, cmd: &str, anchor: &Value) -> Result<AnchorPlace
         }
     };
     Ok(AnchorPlace { slide, shapes, point, range })
+}
+
+/// What an anchor's `ids` name beside shapes: its slide (by its id `slide:<n>` or its object) and
+/// a point (`pt:<x>,<y>`), as `comment.anchor` answers them; `rest` holds the other ids, a shape
+/// named by its object as its number.
+struct NamedInIds {
+    slides: Vec<usize>,
+    point: Option<(f64, f64)>,
+    rest: Vec<Value>,
+}
+
+fn named_in_ids(s: &Session, items: &[Value]) -> NamedInIds {
+    let mut named = NamedInIds { slides: Vec::new(), point: None, rest: Vec::new() };
+    let Ok(st) = s.doc() else {
+        named.rest = items.to_vec();
+        return named;
+    };
+    let ids = st.kdm().map(|kdm| kdm.model().ids());
+    for item in items {
+        let Some(text) = item.as_str() else {
+            named.rest.push(item.clone());
+            continue;
+        };
+        if let Some(point) = super::anchor::parse_point(text) {
+            named.point = Some(point);
+            continue;
+        }
+        if text.starts_with("slide:")
+            && let Some(index) = slide_id_of(item).and_then(|id| st.doc.slide_index(id))
+        {
+            named.slides.push(index);
+            continue;
+        }
+        let object = kdm_model::kition_kit::kdm::ObjectId::from_string(text.to_owned());
+        let found = ids.and_then(|ids| {
+            st.doc.slides.iter().enumerate().find_map(|(index, slide)| {
+                let owner = ids.slides.object(slide.id)?;
+                if *owner == object {
+                    return Some((index, None));
+                }
+                ids.shape_named(owner, &object).map(|shape| (index, Some(shape)))
+            })
+        });
+        match found {
+            Some((index, None)) => named.slides.push(index),
+            Some((index, Some(shape))) => {
+                named.slides.push(index);
+                named.rest.push(json!(shape.0));
+            }
+            None => named.rest.push(item.clone()),
+        }
+    }
+    named
 }
 
 /// Refuses a text range not in `shape`'s text (counted as [`comment_text`] counts it).
@@ -358,7 +424,7 @@ fn marker_corner(doc: &kition_slide_model::SlideFile, slide: &kition_slide_model
 }
 
 /// The (paragraph, character) of character `at` of a body's text (one between paragraphs).
-fn position(body: &kition_slide_model::TextBody, at: usize) -> (usize, usize) {
+pub fn position(body: &kition_slide_model::TextBody, at: usize) -> (usize, usize) {
     let mut left = at;
     for (i, p) in body.paragraphs.iter().enumerate() {
         let len = kition_slide_model::ParagraphExt::char_len(p);
@@ -771,14 +837,14 @@ fn list(s: &mut Session, p: &Value) -> Result<Value> {
 /// Shows thread `ti` of slide `si`: goes to its slide and selects its shape when it is on one that
 /// is there (not undoable, as `slide.go`); answers the thread's id and its slide's index from 0.
 fn show_thread(s: &mut Session, si: usize, ti: usize) -> Result<Value> {
-    let comment_only = s.comment_only.is_some();
     let (id, shape, text) = {
         let st = s.doc()?;
         let slide = st.doc.slides.get(si).ok_or(crate::EngineError::NoDocument)?;
         let c = slide.comments.get(ti).ok_or_else(|| bad("comment.goto", "no such comment"))?;
         let shape = c.shape.and_then(|id| kition_slide_model::find_shape(&slide.shapes, id));
-        // A thread on text selects its text (a person who may only comment, its shape).
-        let text = shape.zip(c.range).filter(|_| !comment_only).and_then(|(sh, range)| {
+        // A thread on text selects its text (for a person who may only comment too: they select
+        // text, and the slide refuses their edits).
+        let text = shape.zip(c.range).and_then(|(sh, range)| {
             let body = sh.text.as_ref()?;
             Some(crate::TextSel { shape: sh.id, anchor: position(body, range.start), caret: position(body, range.end), cell: None, notes: false })
         });

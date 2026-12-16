@@ -1,0 +1,25 @@
+format: 1
+id: slide.review.comments/commenter-selects
+feature: slide.review.comments
+intent: >-
+  In the engine a person who may only comment presses and drags to select shapes and words as
+  anyone does and comments on them, while the slides stay as they are: a drag that would move a
+  shape moves nothing, typing changes nothing, and comment.goto selects a thread's words for them
+  too.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/comments_by_hand.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: comments_by_hand
+      filter: a_commenter_selects_shapes_and_words_and_changes_nothing
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-16"
+timeout_s: 60

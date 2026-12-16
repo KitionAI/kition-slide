@@ -1,0 +1,32 @@
+format: 1
+id: slide.review.comments/by-hand
+feature: slide.review.comments
+intent: >-
+  A person comments on exactly what they selected, with the mouse and keyboard: words dragged over
+  in a title are quoted in the comment's field and stay tinted while it is written, whichever entry
+  starts it (the panel's New, Cmd+Alt+M, the context menu's New Comment, the floating bar's button);
+  the thread is on those words, which are tinted with the panel closed; its flag shows the thread
+  beside it; pressed in the panel the thread brings its slide back and selects its words, marked
+  stronger; the thread widens, narrows and moves with the words, is on its shape once they are gone
+  and at a point once the shape is deleted; with nothing selected it goes where the person pressed,
+  with a caret on the word there; the keys typed after sending or Escape go into the text; a viewer
+  sees the marks and opens a thread but is offered no New Comment.
+layer: gate
+source:
+  kind: synthetic
+  from: web/tests/comments-by-hand.mjs
+  license: Apache-2.0
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comments-by-hand.mjs, chromium]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comments-by-hand.mjs, webkit]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+tags: [browser]
+since: "2026-12-16"
+timeout_s: 300

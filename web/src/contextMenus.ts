@@ -6,6 +6,8 @@
  * the menu is for (`contextMenu`, the right-click's own selection); this file only lists the rows.
  * A read-only document's menus (a viewer's, a commenter's) hold only what reads: Copy, Select All,
  * Select Table, Exit Text and, for a commenter, New Comment; the rows that edit are left out.
+ * New Comment ends every menu of a person who may comment: on the selected words (or the word at
+ * the caret), a table's cell, the objects, and the empty slide.
  */
 import {
   ArrowDownIcon,
@@ -145,6 +147,8 @@ function editorModel(target: ContextTarget, from: MenuSources): MenuModel {
   const separator: MenuEntry = { kind: 'separator' }
   const link: MenuEntry = { kind: 'item', id: 'link', label: t('cm.link'), icon: LinkIcon, shortcut: from.linkShortcut, disabled: !enabled('link.insert'), run: from.link }
   const formatObject: MenuEntry = { kind: 'item', id: 'formatObject', label: t('cm.formatObject'), icon: SlidersHorizontalIcon, run: from.formatObject }
+  /** New Comment and the separator before it, for a person who may comment. */
+  const comment: MenuEntry[] = from.newComment ? [separator, { kind: 'item', id: 'newComment', label: t('cm.newComment'), icon: MessageSquarePlusIcon, run: from.newComment }] : []
 
   // On the empty slide there is nothing to copy or cut.
   const nothing = target.menu === 'slide'
@@ -174,6 +178,7 @@ function editorModel(target: ContextTarget, from: MenuSources): MenuModel {
         separator,
         link,
         formatObject,
+        ...comment,
       ],
     }
   }
@@ -203,6 +208,7 @@ function editorModel(target: ContextTarget, from: MenuSources): MenuModel {
         separator,
         link,
         item({ ...action('selectTable', 'cm.selectTable', SquareDashedMousePointerIcon, 'edit.select', table ? { ids: [table.id] } : {}, !table) }),
+        ...comment,
       ],
     }
   }
@@ -240,7 +246,7 @@ function editorModel(target: ContextTarget, from: MenuSources): MenuModel {
     }
     entries.push(link)
     if (shapes && single) entries.push(item(action('setDefault', 'cm.setDefault', PinIcon, 'shape.setDefault')))
-    entries.push(formatObject)
+    entries.push(formatObject, ...comment)
     return { bar, entries }
   }
 
@@ -283,7 +289,7 @@ function editorModel(target: ContextTarget, from: MenuSources): MenuModel {
     },
     { kind: 'item', id: 'ruler', label: t('cm.ruler'), icon: RulerIcon, checked: view.ruler, run: () => view.setRuler(!view.ruler) },
   ]
-  if (from.newComment) entries.push(separator, { kind: 'item', id: 'newComment', label: t('cm.newComment'), icon: MessageSquarePlusIcon, run: from.newComment })
+  entries.push(...comment)
   return { bar, entries }
 }
 

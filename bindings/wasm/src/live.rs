@@ -531,4 +531,36 @@ impl SlideDocument {
             .map(|r| bounds([Point::new(r.x0, r.y0), Point::new(r.x1, r.y1)]))
             .collect()
     }
+    /// Where the text a comment anchor is on (`{ids, page?, range}`, as `comment.list` lists it or
+    /// `comment.anchor` answers it) is on the slide shown, in slide points from its corner: a box per
+    /// line it covers, from the slide's own layout of that text. Nothing for an anchor on no text,
+    /// or on another slide.
+    pub fn comment_text_places(&self, anchor: &Value) -> Vec<Value> {
+        let Ok(st) = self.state() else { return Vec::new() };
+        if st.selection.target != Target::Slides {
+            return Vec::new();
+        }
+        let Ok(place) = kition_slide_engine::cmd::review::read_anchor(&self.session, "comment.place", anchor) else { return Vec::new() };
+        let (Some(range), Some(shape)) = (place.range, place.shapes.first().copied()) else { return Vec::new() };
+        if place.slide.is_some_and(|slide| slide != st.selection.slide) {
+            return Vec::new();
+        }
+        let Some(body) = st.shape(shape).and_then(|sh| sh.text.as_ref()) else { return Vec::new() };
+        let at = |n: usize| kition_slide_engine::cmd::review::position(body, n);
+        let text = TextSel { shape, anchor: at(range.start), caret: at(range.end), cell: None, notes: false };
+        if text.anchor == text.caret {
+            return Vec::new();
+        }
+        let Some((layout, m)) = self.text_space(st, &text) else { return Vec::new() };
+        let pos = |(para, ch): (usize, usize)| kition_slide_text::Pos { para, ch };
+        layout
+            .selection_rects(pos(text.anchor), pos(text.caret))
+            .into_iter()
+            .map(|r| {
+                let (a, b) = (m * Point::new(r.x0, r.y0), m * Point::new(r.x1, r.y1));
+                let (x0, y0, x1, y1) = (a.x.min(b.x), a.y.min(b.y), a.x.max(b.x), a.y.max(b.y));
+                rect(x0, y0, (x1 - x0).max(1.0), (y1 - y0).max(1.0))
+            })
+            .collect()
+    }
 }

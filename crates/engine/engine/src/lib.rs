@@ -717,10 +717,17 @@ impl Session {
 
     /// Mutate the active slide (copy-on-write) and bump the revision.
     pub fn edit<T>(&mut self, f: impl FnOnce(&mut SlideFile, &mut Selection) -> Result<T>) -> Result<T> {
+        let comment_only = self.comment_only.is_some();
         let st = self.doc_mut()?;
         let mut doc = (*st.doc).clone();
         let mut sel = st.selection.clone();
         let r = f(&mut doc, &mut sel)?;
+        // A person who may only comment changes comment threads and nothing else, whatever asks
+        // (a command, the pointer, a key): they select shapes and text as anyone does, and what
+        // they would change otherwise is refused before it shows.
+        if comment_only && !only_comments_changed(&st.doc, &doc) {
+            return Err(EngineError::Other("this person may only comment (read-only): the slides stay as they are".into()));
+        }
         // The comment threads on what the edit changed follow it.
         cmd::review::follow_edit(&st.doc, &mut doc);
         // A font the edit embedded draws the text laid out below.
@@ -751,6 +758,29 @@ impl Session {
         st.revision += 1;
         Ok(())
     }
+}
+
+/// Whether `after` differs from `before` only in the slides' comment threads.
+fn only_comments_changed(before: &SlideFile, after: &SlideFile) -> bool {
+    if before.slides.len() != after.slides.len() {
+        return false;
+    }
+    let mut probe = after.clone();
+    for (made, was) in probe.slides.iter_mut().zip(&before.slides) {
+        if Arc::ptr_eq(made, was) {
+            continue;
+        }
+        if made.id != was.id {
+            return false;
+        }
+        let mut same = (**made).clone();
+        same.comments = was.comments.clone();
+        if same != **was {
+            return false;
+        }
+        *made = was.clone();
+    }
+    probe == *before
 }
 
 /// Keep the selection pointing at things that exist.

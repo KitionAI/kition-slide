@@ -33,7 +33,7 @@ function repaints(change: KitChange, shown: { x: number; y: number; zoom: number
 const sameItems = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((item, index) => Object.is(item, b[index]))
 
 export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { canvas: RefObject<KitCanvasHandle | null>; viewMemory: RefObject<RasterView | null>; onZoom: (zoom: number) => void; onMenu: (menu: OpenMenu) => void; overlays: RasterDecoration | null }) {
-  const { host, session, view, peers, commentPoint, runWhenEnabled, contextMenu } = useSlides()
+  const { host, session, view, peers, commentPoint, runWhenEnabled, contextMenu, canNewComment } = useSlides()
   const tools = useKitTools()
   const [position, setShownPosition] = useState<RasterView>({ x: 0, y: 0, zoom: 1 })
   // The canvas reports its view after every frame it draws: only a moved one is news.
@@ -61,8 +61,8 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
   const dropping = useFileDrop(region)
   // A modifier pressed or let go during a drag counts at once.
   useGestureModifiers(region)
-  // The floating toolbars over selected words and over several objects; they only edit, so a
-  // read-only document has none.
+  // The floating toolbars over selected words and over several objects; they edit, so a read-only
+  // document has none, but for a person who may comment, whose bar holds New Comment alone.
   const floating = useFloatingBar(region, position)
   const readOnly = useReadOnly()
   /** A canvas point on the page, as the view shows it now. */
@@ -224,7 +224,7 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
         <SlideCollaboration host={host} peers={peers} doc={session.doc} revision={session.change.revision} area={area ?? null} view={position} />
       ) : null}
     </KitDocumentCanvas>
-    {floating.bar && !readOnly ? <MiniToolbar bar={floating.bar} element={floating.element} toClient={toClient} region={region} /> : null}
+    {floating.bar && (!readOnly || canNewComment) ? <MiniToolbar bar={floating.bar} element={floating.element} toClient={toClient} region={region} commentOnly={readOnly} onDone={floating.hide} /> : null}
   </div>
 }
 

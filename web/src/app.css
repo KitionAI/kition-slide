@@ -406,6 +406,14 @@
 
 /* Comment markers (Tessera's CommentMarker pins), the pin's pointed corner at the anchor. */
 .slides-comment-markers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+/* Words a thread is on: tinted, their presses going through to the text; the flag opens the thread. */
+.slides-comment-words { position: absolute; inset: 0; }
+.slides-comment-words .kui-comment-rect { pointer-events: none; mix-blend-mode: multiply; }
+.slides-comment-words .kui-comment-flag { pointer-events: auto; translate: calc(var(--slides-comment-stack, 0) * 11px) 0; }
+/* The thread selected (in the panel, by its flag): its words underlined and outlined too. */
+.slides-comment-words .kui-comment-marker[data-selected] .kui-comment-rect { box-shadow: inset 0 -2px 0 var(--kit-primary), 0 0 0 1px var(--kit-primary); }
+/* The words a comment being written will be on. */
+.slides-comment-pending { position: absolute; pointer-events: none; background: var(--kit-primary-soft); outline: 1px dashed var(--kit-primary); mix-blend-mode: multiply; }
 .slides-comment-marker { position: absolute; pointer-events: auto; transform: translateY(-100%); line-height: 0; }
 .slides-comment-marker[data-small='true'] { transform: translate(-50%, -50%); }
 .slides-comment-marker[data-small='true'] .kui-comment-marker { width: 10px; height: 10px; border-width: 1px; border-radius: 5px 5px 5px 1px; font-size: 0; }

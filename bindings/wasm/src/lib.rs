@@ -2668,6 +2668,16 @@ pub mod web {
             Ok(json!(targets.iter().map(|target| self.0.collaboration_places(target)).collect::<Vec<_>>()).to_string())
         }
 
+        /// Where the text each of `anchors` (a JSON array of comment anchors, as `comment.list`
+        /// lists them or `comment.anchor` answers them) is on, on the slide shown, in slide points:
+        /// a JSON array of rectangle lists, one rectangle per line, from the slide's layout; an
+        /// empty list for an anchor on no text there.
+        #[wasm_bindgen(js_name = commentTextPlaces)]
+        pub fn comment_text_places(&self, anchors: &str) -> Result<String, JsError> {
+            let anchors: Vec<serde_json::Value> = serde_json::from_str(anchors).map_err(|e| error(e.to_string()))?;
+            Ok(json!(anchors.iter().map(|anchor| self.0.comment_text_places(anchor)).collect::<Vec<_>>()).to_string())
+        }
+
         #[wasm_bindgen(js_name = textCaret)]
         pub fn text_caret(&mut self) -> Option<Vec<f64>> {
             self.0.text_caret().map(|line| line.to_vec())

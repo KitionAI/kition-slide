@@ -260,6 +260,14 @@ enum Drag {
     },
 }
 
+impl Drag {
+    /// Whether the drag only selects (words, cells, a marquee): all a person who may only comment
+    /// drags.
+    fn only_selects(&self) -> bool {
+        matches!(self, Drag::Marquee { .. } | Drag::TextSelect { .. } | Drag::Cells { .. })
+    }
+}
+
 /// Shape-gallery names that draw a freeform path instead of a preset.
 pub const FREEFORM_TOOLS: [(&str, &str); 3] = [("curve", "Curve"), ("freeform", "Freeform: Shape"), ("scribble", "Freeform: Scribble")];
 
@@ -562,6 +570,11 @@ impl Session {
         let tol = if ev.tol > 0.0 { ev.tol } else { 4.0 };
         let p = Point::new(ev.x, ev.y);
         if !(p.x.is_finite() && p.y.is_finite()) {
+            return Ok(Value::Null);
+        }
+        // A person who may only comment selects (shapes, words, cells, a marquee) and changes
+        // nothing: a drag that would move, size, turn or draw does nothing for them.
+        if self.comment_only.is_some() && matches!(ev.kind, PointerKind::Drag) && !self.tool.drag.as_ref().is_some_and(Drag::only_selects) {
             return Ok(Value::Null);
         }
         match ev.kind {

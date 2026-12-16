@@ -202,7 +202,25 @@ each person and the "@Name" range as `mentions` (KDM `kdm.CommentMentions`; in a
 says "@Name" and the people are in Kition's mentions extension), the panel marks them, and a host
 that serves `people.notify` is told about the people each posted comment adds. It does not declare `comment-anchors`
 (`web/src/main.tsx`), so a host that keeps comment threads of its own is never sent an anchor and
-none of its threads are shown; `comment.anchor` and `comment.place` stay for agents.
+none of its threads are shown; `comment.place` stays for agents.
+
+A person comments on what they selected (`web/tests/comments-by-hand.mjs` walks it with the mouse
+and keyboard). New Comment is in the comments panel, on Cmd+Alt+M (Ctrl+Alt+M elsewhere), in every
+context menu (the words, a table's cell, the objects, the empty slide) and on the floating bar over
+selected words; a person who may only comment gets that bar with New Comment alone. Its place is
+fixed when it is pressed: the editor asks `comment.anchor` (the selected words with their `range`
+and `quote`, else the word a caret is in, else the selected shapes, else the point last pressed on
+the slide, else the slide; words in a table's cell or the notes are quoted on their table or slide)
+and `comment.add` takes that answer as it is, its object ids and `pt:<x>,<y>` included. While the
+comment is written the words stay tinted and the field quotes them. A thread on words is marked by
+those words tinted, exactly them, with a flag at their start that opens the thread beside it; the
+rectangles come from the slide's own text layout (`commentTextPlaces` of the binding) and the tint
+lets presses through to the text. A thread on a shape, at a point or on the slide has a pin. The
+thread selected in the panel goes to its slide, selects its shape and words, and its mark is
+stronger. Once all its words are gone a thread is on its shape; once its shape is deleted it is on
+the slide at the shape's corner. In the engine a person who may only comment changes comment
+threads and nothing else (`Session::edit` refuses any other change, and a drag that would move,
+size or draw does nothing for them); the binding still refuses their pointer, keys and typing.
 
 ### The person's view
 

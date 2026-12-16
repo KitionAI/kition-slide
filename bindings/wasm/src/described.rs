@@ -393,7 +393,7 @@ pub fn describe(id: &str) -> &'static str {
         "table.rowHeight" => "Sets the height in points of row `row` (from 0) of the table.",
         "table.selectCells" => "Selects table cells from [row, col] `from` to `to` (from 0) for cell commands.",
         "comment.add" => {
-            "Starts a comment thread with `body` at `anchor` (a shape in `ids`, the slide `page` from 0 as a string, a `point` in points), else on the selected shape or the current slide; answers the thread's id and its first comment's."
+            "Starts a comment thread with `body` at `anchor` (a shape in `ids`, the slide `page` from 0 as a string, a `point` in points, a `range` of the shape's text; or what `comment.anchor` answered), else on the selected shape or the current slide; answers the thread's id and its first comment's."
         }
         "comment.reply" => "Adds a reply with `body` to comment thread `id` and answers the new comment's id.",
         "comment.edit" => {
@@ -414,7 +414,7 @@ pub fn describe(id: &str) -> &'static str {
         }
         "view.comments" => "Shows or hides the comments (`value`, else the other way) in this session and answers whether they are shown.",
         "comment.anchor" => {
-            "Answers the selected text, shapes, or point (`x`, `y`), else the current slide, as a comment anchor of object ids for a host that keeps comment threads."
+            "Answers the selected text (or the word at the caret), shapes, or point (`x`, `y`), else the current slide, as a comment anchor of object ids, for a host that keeps comment threads and for `comment.add`."
         }
         "comment.place" => {
             "Answers where each comment anchor in `anchors` is now: whether its object is found, its slide, and its shape's frame or point (in points)."

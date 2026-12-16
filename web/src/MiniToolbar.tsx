@@ -2,8 +2,9 @@
  * The floating toolbars. Words selected with the
  * mouse (a drag through them, a double click on a word, a triple click) bring a small two-row bar
  * up just above them: font, size, bold, italic, underline, font color, left, centre and right
- * alignment, bullets. Two or more objects selected bring the align bar above them: the six aligns,
- * the two distributes and Group. A single object has none.
+ * alignment, bullets, and New Comment on the words. Two or more objects selected bring the align
+ * bar above them: the six aligns, the two distributes and Group. A single object has none. A person
+ * who may only comment gets a bar with New Comment alone (a viewer gets none).
  *
  * The engine says which bar the selection has and where it is (`floatingBar`), in the input order
  * after the press that made the selection. A bar never takes the keyboard: a press on it keeps the
@@ -20,6 +21,7 @@ import {
   GroupIcon,
   ItalicIcon,
   ListIcon,
+  MessageSquarePlusIcon,
   TextAlignCenterIcon,
   TextAlignEndIcon,
   TextAlignStartIcon,
@@ -188,8 +190,28 @@ function BarButton({ icon: Icon, label, pressed, disabled, onClick, testId, chil
   )
 }
 
+/**
+ * New Comment on what the bar floats over (the words, the objects): the comment's field opens with
+ * them quoted, and the bar goes.
+ */
+function CommentButton({ onDone }: { onDone: () => void }) {
+  const { t, newComment, canNewComment } = useSlides()
+  if (!canNewComment) return null
+  return (
+    <BarButton
+      icon={MessageSquarePlusIcon}
+      label={t('cm.newComment')}
+      onClick={() => {
+        void newComment()
+        onDone()
+      }}
+      testId="slides-mini-comment"
+    />
+  )
+}
+
 /** The text bar's buttons. */
-function TextBar({ list, setList }: { list: string | null; setList: (list: string | null) => void }) {
+function TextBar({ list, setList, onDone }: { list: string | null; setList: (list: string | null) => void; onDone: () => void }) {
   const { t, run, enabled, format, session } = useSlides()
   const on = enabled('format.bold')
   const align = format.align ?? ''
@@ -231,6 +253,8 @@ function TextBar({ list, setList }: { list: string | null; setList: (list: strin
         {command('format.alignRight', TextAlignEndIcon, 'alignRight', align === 'right')}
         <span className="slides-mini-separator" />
         {command('format.bullets', ListIcon, 'bullets', format.bullets)}
+        <span className="slides-mini-separator" />
+        <CommentButton onDone={onDone} />
       </div>
     </>
   )
@@ -256,7 +280,7 @@ function ObjectsBar() {
  * the selected words, from their middle rightwards; the align
  * bar centred above the objects. Below them when there is no room above; always inside `region`.
  */
-export function MiniToolbar({ bar, element, toClient, region }: { bar: FloatingBar; element: RefObject<HTMLDivElement | null>; toClient: (x: number, y: number) => { x: number; y: number } | null; region: RefObject<HTMLElement | null> }) {
+export function MiniToolbar({ bar, element, toClient, region, commentOnly = false, onDone }: { bar: FloatingBar; element: RefObject<HTMLDivElement | null>; toClient: (x: number, y: number) => { x: number; y: number } | null; region: RefObject<HTMLElement | null>; commentOnly?: boolean; onDone: () => void }) {
   const { t } = useSlides()
   const [list, setList] = useState<string | null>(null)
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null)
@@ -308,7 +332,7 @@ export function MiniToolbar({ bar, element, toClient, region }: { bar: FloatingB
       }}
       onContextMenu={(event) => event.preventDefault()}
     >
-      {text ? <TextBar list={list} setList={setList} /> : <ObjectsBar />}
+      {commentOnly ? <div className="slides-mini-row"><CommentButton onDone={onDone} /></div> : text ? <TextBar list={list} setList={setList} onDone={onDone} /> : <ObjectsBar />}
     </div>
   )
 }

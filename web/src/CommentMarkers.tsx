@@ -1,20 +1,26 @@
-import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
-import { CommentMarker, useFrameComments, type CommentThreadData } from '@kition/sdk/editor'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { CommentMarker, useFrameComments, type CommentAnchor, type CommentThreadData } from '@kition/sdk/editor'
 import { useSlides } from './slides'
 
 /**
- * The markers of comment threads (KitCommon CM-C8): Tessera's `CommentMarker`, a pin, at the
- * thread's shape's top-right corner, at the point it was left at, or at the slide's corner. The
- * threads are the slides' own (`comment.list`, through the editor frame). A press opens a thread
- * beside its pin.
+ * The marks of comment threads (KitCommon CM-C8), with Tessera's `CommentMarker`:
  *
- * - A thread placed at a point on its slide is dragged to another point (`comment.move`); a
- *   thread on a shape or on text stays at its shape.
+ * - a thread on words: those words tinted on the slide, exactly them, with a flag at their start,
+ *   the rectangles of the slide's own layout of the text (the engine's `commentTextPlaces`), over
+ *   the slide whether its text is being edited or not; the tint lets presses through to the text,
+ *   the flag opens the thread beside it;
+ * - a thread on a shape: a pin at the shape's top-right corner; at a point: a pin there; on the
+ *   slide: a pin at its corner. A thread at a point is dragged to another point (`comment.move`); a
+ *   thread on a shape or on words stays with them.
+ *
+ * The thread selected (in the panel, or by its mark) is marked stronger. While a new comment is
+ * written, the words it will be on stay tinted (rule H4). The threads are the slides' own
+ * (`comment.list`, through the editor frame); a press on a mark first goes to the thread's slide.
  */
 
 type Box = { x: number; y: number; width: number; height: number }
-/** A thread to mark: its id, its slide (an index from 0), and its shape's frame or its point, in slide points. */
-type Mark = { id: string; slide: number | null; rect: Box | null; point: { x: number; y: number } | null }
+/** A thread to mark: its id, its slide (an index from 0), its anchor, and its shape's frame or its point, in slide points. */
+type Mark = { id: string; slide: number | null; anchor: CommentAnchor; rect: Box | null; point: { x: number; y: number } | null }
 
 /** The open threads of a `comment.list` answer by slide, made once per answer (the thumbnails share it). */
 const bySlide = new WeakMap<readonly CommentThreadData[], Map<number, Mark[]>>()
@@ -24,11 +30,11 @@ function marksBySlide(threads: readonly CommentThreadData[]): Map<number, Mark[]
   const out = new Map<number, Mark[]>()
   for (const thread of threads) {
     if (thread.resolved) continue
-    const anchor = thread.anchor as { page?: string; point?: { x: number; y: number }; frame?: Box }
+    const anchor = thread.anchor as CommentAnchor & { point?: { x: number; y: number }; frame?: Box }
     const slide = anchor.page !== undefined && anchor.page !== '' && Number.isInteger(Number(anchor.page)) ? Number(anchor.page) : null
     if (slide === null) continue
     const list = out.get(slide) ?? []
-    list.push({ id: thread.id, slide, rect: anchor.frame ?? null, point: anchor.point ?? null })
+    list.push({ id: thread.id, slide, anchor, rect: anchor.frame ?? null, point: anchor.point ?? null })
     out.set(slide, list)
   }
   bySlide.set(threads, out)
@@ -42,14 +48,14 @@ function useMarks(slide: number): Mark[] {
   return marksBySlide(comments.threads).get(slide) ?? []
 }
 
-/** Where a thread's marker goes on its slide, in slide points. */
+/** Where a thread's pin goes on its slide, in slide points. */
 function markAt(mark: Mark) {
   if (mark.rect) return { x: mark.rect.x + mark.rect.width, y: mark.rect.y }
   if (mark.point) return mark.point
   return { x: 0, y: 0 }
 }
 
-/** The slide's marks with where each goes, a mark that falls on another's moved along (`step`, screen pixels). */
+/** The slide's pins with where each goes, a pin that falls on another's moved along (`stack`, a step each). */
 function placed(marks: Mark[]) {
   const taken = new Map<string, number>()
   return marks.map((mark) => {
@@ -61,13 +67,46 @@ function placed(marks: Mark[]) {
   })
 }
 
+/**
+ * Where the words of each of `anchors` are on the slide shown, in slide points (a rectangle per
+ * line; none for an anchor on no words there), asked of the engine again when the slides change.
+ */
+function useTextPlaces(anchors: readonly CommentAnchor[]): Box[][] {
+  const { session } = useSlides()
+  const doc = session.doc
+  const revision = session.change.revision
+  const current = session.state?.current
+  const gesture = session.change.gesture === true
+  const key = JSON.stringify(anchors.map((anchor) => (anchor.range ? { ids: anchor.ids, page: anchor.page, range: anchor.range } : null)))
+  const [places, setPlaces] = useState<{ key: string; boxes: Box[][] }>({ key: '[]', boxes: [] })
+  useEffect(() => {
+    if (!doc || gesture) return undefined
+    const wanted = JSON.parse(key) as Array<CommentAnchor | null>
+    if (!wanted.some(Boolean)) {
+      setPlaces((was) => (was.key === key ? was : { key, boxes: wanted.map(() => []) }))
+      return undefined
+    }
+    let stale = false
+    void doc
+      .invoke<string>('commentTextPlaces', JSON.stringify(wanted.map((anchor) => anchor ?? {})))
+      .then((raw) => {
+        if (!stale) setPlaces({ key, boxes: JSON.parse(raw) as Box[][] })
+      })
+      .catch(() => undefined)
+    return () => {
+      stale = true
+    }
+  }, [doc, key, revision, current, gesture])
+  return places.key === key ? places.boxes : anchors.map(() => [])
+}
+
 /** A drag under way: where it started on the screen, and how far it went. */
 type Drag = { x: number; y: number; dx: number; dy: number; moved: boolean }
 
 /**
- * One marker: the frame's `CommentMarker` props, held where the kit puts it; a press first goes to
- * the thread's slide. `drop`, when given, makes the marker draggable: it is told how far it went,
- * in screen pixels.
+ * One pin: the frame's `CommentMarker` props, held where the kit puts it; a press first goes to
+ * the thread's slide. `drop`, when given, makes the pin draggable: it is told how far it went, in
+ * screen pixels.
  */
 function Marker({ mark, style, small = false, drop }: { mark: Mark; style: CSSProperties; small?: boolean; drop?: (dx: number, dy: number) => void }): ReactNode {
   const { session, run } = useSlides()
@@ -75,7 +114,7 @@ function Marker({ mark, style, small = false, drop }: { mark: Mark; style: CSSPr
   const drag = useRef<Drag | null>(null)
   const dragged = useRef(false)
   const [offset, setOffset] = useState<{ dx: number; dy: number } | null>(null)
-  const props = comments?.markerProps(mark.id)
+  const props = comments?.markerProps(mark.id, { variant: 'pin' })
   if (!props) return null
   const down = (event: PointerEvent<HTMLSpanElement>) => {
     event.stopPropagation()
@@ -135,17 +174,34 @@ function Marker({ mark, style, small = false, drop }: { mark: Mark; style: CSSPr
   )
 }
 
-/** The current slide's markers over the canvas, placed by the canvas's view (`x`, `y`, `zoom`). */
+/**
+ * A thread's words tinted on the slide (`rects`, in the marks' box), its flag at their start; the
+ * flag of a thread on words another thread starts at too is moved along (`stack`, a step each).
+ */
+function Words({ mark, rects, stack }: { mark: Mark; rects: Box[]; stack: number }): ReactNode {
+  const comments = useFrameComments()
+  const style = { position: 'absolute', left: 0, top: 0, '--slides-comment-stack': stack } as CSSProperties
+  const props = comments?.markerProps(mark.id, { variant: 'range', rects, style })
+  if (!props) return null
+  return <CommentMarker {...props} />
+}
+
+/** The current slide's marks over the canvas, placed by the canvas's view (`x`, `y`, `zoom`). */
 export function CanvasMarkers({ view }: { view: { x: number; y: number; zoom: number } }) {
   const { session, run } = useSlides()
   const comments = useFrameComments()
   const current = session.state?.current ?? 0
   const marks = useMarks(current)
+  // The words a comment being written will be on (the place fixed when New Comment was pressed).
+  const writing = comments?.panelProps.newThread ?? null
+  const pending = writing?.range && writing.page === String(current) ? ({ ...writing, ids: writing.ids ? [...writing.ids] : undefined } as CommentAnchor) : null
+  const places = useTextPlaces([...marks.map((mark) => mark.anchor), ...(pending ? [pending] : [])])
   const area = session.state?.area
-  if (!area || !marks.length) return null
+  if (!area || (!marks.length && !pending)) return null
   const width = area.x1 - area.x0
   const height = area.y1 - area.y0
-  // A thread at a point on its slide moves to where its marker is dropped, on the slide.
+  const onScreen = (box: Box): Box => ({ x: (area.x0 + box.x - view.x) * view.zoom, y: (area.y0 + box.y - view.y) * view.zoom, width: box.width * view.zoom, height: box.height * view.zoom })
+  // A thread at a point on its slide moves to where its pin is dropped, on the slide.
   const dropper = (mark: Mark, at: { x: number; y: number }) =>
     comments?.canComment && !mark.rect
       ? (dx: number, dy: number) => {
@@ -154,9 +210,29 @@ export function CanvasMarkers({ view }: { view: { x: number; y: number; zoom: nu
           void run('comment.move', { id: mark.id, anchor: { point: { x, y } } }).then(() => comments.refresh())
         }
       : undefined
+  // A thread on words that are on the slide is marked on them; the others by a pin.
+  const starts = new Map<string, number>()
+  const words = marks
+    .map((mark, index) => ({ mark, rects: (places[index] ?? []).map(onScreen) }))
+    .filter((entry) => entry.mark.anchor.range && entry.rects.length)
+    .map((entry) => {
+      const key = `${Math.round(entry.rects[0].x)},${Math.round(entry.rects[0].y)}`
+      const stack = starts.get(key) ?? 0
+      starts.set(key, stack + 1)
+      return { ...entry, stack }
+    })
+  const onWords = new Set(words.map((entry) => entry.mark.id))
+  const pins = marks.filter((mark) => !onWords.has(mark.id))
+  const pendingRects = pending ? (places[marks.length] ?? []).map(onScreen) : []
   return (
     <div className="slides-comment-markers" data-testid="slides-comment-markers">
-      {placed(marks).map(({ mark, at, stack }) => (
+      <div className="slides-comment-words">
+        {pendingRects.map((box, index) => (
+          <span key={`pending-${index}`} className="slides-comment-pending" style={{ left: box.x, top: box.y, width: box.width, height: box.height }} data-testid={`slides-comment-pending-rect-${index}`} />
+        ))}
+        {words.map(({ mark, rects, stack }) => <Words key={mark.id} mark={mark} rects={rects} stack={stack} />)}
+      </div>
+      {placed(pins).map(({ mark, at, stack }) => (
         <Marker
           key={mark.id}
           mark={mark}
@@ -168,7 +244,7 @@ export function CanvasMarkers({ view }: { view: { x: number; y: number; zoom: nu
   )
 }
 
-/** A slide's markers over its thumbnail, placed in proportion to the slide. */
+/** A slide's marks over its thumbnail, a pin each, placed in proportion to the slide. */
 export function ThumbMarkers({ slide }: { slide: number }) {
   const { session } = useSlides()
   const marks = useMarks(slide)
