@@ -23,7 +23,8 @@
 //  6 typing in the words widens the thread, deleting in them narrows it, typing before them moves
 //    it; once all its words are gone it is on its shape (a pin), and once its shape is deleted it is
 //    at a point on the slide (the kit's rule for .pptx);
-//  7 a person who may only comment selects words and comments on them in the same way;
+//  7 a person who may only comment selects a shape with a press (a drag from it moves nothing),
+//    selects words with a drag and comments on them in the same way;
 //  8 saved and opened again, the threads, their places and their marks are the same;
 //  9 each entry on its own (the panel's New, the shortcut, the context menu's row, the selection's
 //    button) starts a comment quoting the selected words;
@@ -76,16 +77,6 @@ function skip(name, why) {
 }
 
 /**
- * A check that waits for the owner: something the rules ask that an existing test of the kit fixes
- * the other way (`why` names it). The step shows it as failed with the reason; the test does not
- * fail on it.
- */
-function blocked(name, why) {
-  console.log(`BLOCKED [${current?.id ?? '-'}] ${name} - ${why}`)
-  current?.blocked.push({ name, missing: false, detail: `blocked: ${why}` })
-}
-
-/**
  * With --record, a picture of the page now, while what the step claims is on screen, as
  * `<step id>-<what>.png`; `main` makes it the step's picture (else the picture at its end is).
  */
@@ -99,14 +90,14 @@ async function snap(what, main = false) {
 
 /** Runs step `id`: `body` does what the person does and checks it; a picture of the page follows. */
 async function step(id, rule, title, body) {
-  current = { id, failed: [], skipped: [], blocked: [], shots: [], shot: null }
+  current = { id, failed: [], skipped: [], shots: [], shot: null }
   try {
     await body()
   } catch (error) {
     check('the step ran to its end', false, error instanceof Error ? error.message.split('\n').slice(0, 6).join(' | ') : String(error))
   }
   const missing = current.failed.find((f) => f.missing)
-  const shown = [...current.failed, ...current.blocked]
+  const shown = current.failed
   const status = shown.length === 0 ? 'pass' : missing ? 'missing' : 'fail'
   const first = missing ?? shown[0]
   const entry = { id, rule, title, status }
@@ -193,6 +184,10 @@ async function goto(index) {
   await kit.getByTestId(`slides-slide-${index}`).click()
   await until(async () => (await currentSlide()) === index)
   await wait(300)
+}
+/** Leaves text and selection by a press on the slide's empty space (a commenter's keys reach no tool). */
+async function deselectByClick() {
+  await click(...EMPTY)
 }
 /** Leaves text and selection: Escape until nothing is selected. */
 async function deselect() {
@@ -443,39 +438,70 @@ try {
     await deselect()
   })
 
-  await step('7-commenter', ['H9', 'H1', 'H3', 'H4', 'H5'], 'Reopen as a person who may only comment; select words, start a comment beside them, send it', async () => {
+  await step('7-commenter', ['H9', 'H1', 'H3', 'H4', 'H5'], 'Reopen as a person who may only comment; press a shape and drag it, select words, start a comment beside them, send it', async () => {
     const saved = await page.evaluate(() => window.commentsHost.connection.save())
     check('the editor\'s work is saved', saved?.saved === true, JSON.stringify(saved))
     await open('commenter')
     await goto(0)
+    // A press on a shape selects it, as anyone's does; a drag from it moves nothing.
+    const shapes = (await read('slide.inspect', { index: 0, select: false }))?.shapes ?? []
+    const box = shapes.find((shape) => shape.frame && !shape.text)?.frame ?? shapes[0]?.frame
+    const target = shapes.find((shape) => shape.frame === box)
+    if (box) {
+      const edge = [box.x + Math.min(30, box.width / 2), box.y + Math.min(30, box.height / 2)]
+      await click(...edge)
+      const on = await selectionAnchor()
+      check('a commenter\'s press selects a shape', (on?.ids ?? []).includes(target?.ref ?? String(target?.id)), JSON.stringify({ on, target: target?.ref ?? target?.id }))
+      await drag(edge, [edge[0] + 60, edge[1] + 40])
+      const after = (await read('slide.inspect', { index: 0, select: false }))?.shapes?.find((shape) => shape.id === target?.id)?.frame
+      check('a commenter\'s drag moves nothing', JSON.stringify(after) === JSON.stringify(box), JSON.stringify({ box, after }))
+    } else check('the first slide has a shape to press', false)
     await drag([380, TITLE_LINE], [200, TITLE_LINE])
     const anchor = await selectionAnchor()
-    const selects = typeof anchor?.quote === 'string' && anchor.quote.length > 0
-    // The kit's binding refuses a commenter's pointer (bindings/wasm/tests/comments.rs,
-    // a_commenter_changes_only_comment_objects, fixes it): until the owner decides, the words
-    // cannot be selected, and the checks that need them wait.
-    const POINTER = 'the binding refuses a commenter\'s pointer (bindings/wasm/tests/comments.rs a_commenter_changes_only_comment_objects)'
-    if (selects) check('a commenter selects words by dragging over them', true)
-    else blocked('a commenter selects words by dragging over them', POINTER)
+    check('a commenter selects words by dragging over them', typeof anchor?.quote === 'string' && anchor.quote.length > 0, JSON.stringify(anchor))
+    await snap('selected')
+    // Every entry an editor has, the commenter has: the panel's New, the shortcut, the context
+    // menu's row, each opening the field on the words; then the selection's button, to send.
+    const words = [[380, TITLE_LINE], [200, TITLE_LINE]]
+    const opens = async (how) => {
+      const open = await until(composerOpen, 30)
+      const quote = open ? await composerQuote() : null
+      check(`${how}: the commenter's field opens quoting the words`, open && quote?.trim() === anchor?.quote?.trim(), JSON.stringify(quote))
+      await press('Escape', 300)
+      await showPanel(false)
+      await deselectByClick()
+      await drag(...words)
+    }
+    await showPanel(true)
+    const newButton = kit.getByTestId('slides-comments-panel-new')
+    if (check('the panel has New for a commenter', await newButton.isVisible().catch(() => false), '', { missing: true })) {
+      await newButton.click()
+      await opens('the panel\'s New')
+    }
+    await showPanel(false)
+    await newCommentKey()
+    await opens('the shortcut')
+    const at = await toScreen(300, TITLE_LINE)
+    await page.mouse.click(at.x, at.y, { button: 'right' })
+    await until(() => kit.getByTestId('slides-context-menu').isVisible(), 20)
+    await snap('menu')
+    const row = kit.getByTestId('slides-cm-newComment')
+    if (check('the context menu has New Comment for a commenter', await row.isVisible().catch(() => false), '', { missing: true })) {
+      await row.click()
+      await opens('the context menu')
+    } else await press('Escape')
     const how = await startBesideSelection([300, TITLE_LINE])
-    if (selects) check('the selection has a comment button or a New Comment row in its context menu', how !== null, '', { missing: true })
-    else check('the context menu has New Comment for a commenter', how === 'menu', String(how))
+    check('the selected words have a comment button for a commenter', how === 'button', String(how), { missing: true })
     if (!how) await newCommentKey()
     check('the comment field opens', await until(composerOpen))
-    await snap('field')
-    if (selects) check('the field quotes the selected words', anchor?.quote != null && (await composerQuote())?.trim() === anchor.quote.trim(), JSON.stringify(await composerQuote()))
+    check('the field quotes the selected words', anchor?.quote != null && (await composerQuote())?.trim() === anchor.quote.trim(), JSON.stringify(await composerQuote()))
+    await snap('field', true)
     theirs = await composerOpen() ? await send('A commenter asks about this') : null
     check('the commenter\'s thread is made', theirs != null)
-    if (selects) {
-      check('the commenter\'s thread is on those words', theirs?.anchor?.quote != null && theirs.anchor.quote === anchor?.quote, JSON.stringify(theirs?.anchor))
-      await showPanel(false)
-      await deselect()
-      check('and they are tinted', (await markerRects(theirs?.id).count()) > 0, '', { missing: true })
-    } else {
-      blocked('the commenter\'s thread is on the words they selected', POINTER)
-      await showPanel(false)
-      check('the commenter\'s thread is marked', await until(() => marker(theirs?.id).isVisible()))
-    }
+    check('the commenter\'s thread is on those words', theirs?.anchor?.quote != null && theirs.anchor.quote === anchor?.quote, JSON.stringify(theirs?.anchor))
+    await showPanel(false)
+    await deselectByClick()
+    check('and they are tinted', await until(async () => (await markerRects(theirs?.id).count()) > 0), '', { missing: true })
     // Nothing else changed: the title is as the editor left it.
     check('a commenter changes nothing else', (await read('slide.inspect', { index: 0, select: false }))?.shapes?.[0]?.text === 'Aurora borealis')
   })

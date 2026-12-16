@@ -251,8 +251,18 @@ function Editor({ slides }: { slides: Slides }) {
   // The engine's overlays are drawn by the slide's own canvas decoration (SlideCanvas): handed to
   // kit-editor's canvas, each tool answer would draw the canvas once more before the slide's pixels
   // it changed came back.
+  // A person who may only comment selects with the Select tool (shapes, words) as anyone does: the
+  // engine changes nothing for them but comments (`./commenterPointer`). They have no other engine
+  // tool; a viewer has the hand tool alone (the frame's way for a read-only document).
+  const commenter = slides.commenter
+  const denyTools = engineTools.setDenied
+  const setDenied = useCallback(
+    (check: (id: string) => boolean, readOnly?: boolean) => (commenter ? denyTools((id) => id !== 'select' && !(id in HOST_TOOLS), false) : denyTools(check, readOnly)),
+    [commenter, denyTools],
+  )
   const tools = {
     ...engineTools,
+    setDenied,
     decorate: null,
     keyDown: (event: Parameters<typeof engineTools.keyDown>[0]) => {
       if (keys.beforeTool(event, engineTools.keyDown)) return true

@@ -218,9 +218,14 @@ rectangles come from the slide's own text layout (`commentTextPlaces` of the bin
 lets presses through to the text. A thread on a shape, at a point or on the slide has a pin. The
 thread selected in the panel goes to its slide, selects its shape and words, and its mark is
 stronger. Once all its words are gone a thread is on its shape; once its shape is deleted it is on
-the slide at the shape's corner. In the engine a person who may only comment changes comment
+the slide at the shape's corner. A person who may only comment selects as anyone does,
+and comments on what they selected with every entry an editor has: the editor gives them the
+Select tool, a press selects a shape and a drag selects words. In the engine they change comment
 threads and nothing else (`Session::edit` refuses any other change, and a drag that would move,
-size or draw does nothing for them); the binding still refuses their pointer, keys and typing.
+size or draw does nothing for them); the binding refuses their keys and typing. The SDK's engine
+worker refuses every pointer call of a read-only document, so the editor sends a commenter's
+pointer as the module's own `pointer` method (`web/src/commenterPointer.ts`), which the worker runs
+under its read-only backstop.
 
 ### The person's view
 

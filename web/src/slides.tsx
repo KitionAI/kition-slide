@@ -6,6 +6,7 @@ import { canvasColor } from './backdrop'
 import { clipboardCommand } from './clipboard'
 import { COPY_ROWS, copyPath } from './copyRows'
 import { agentLeaseScope, useRemovedEdits, useSlideLeases } from './leases'
+import { letCommenterPoint } from './commenterPointer'
 import kit from '../../kit.json'
 
 /**
@@ -203,6 +204,8 @@ function useSlidesState(host: HostConnection, t: Strings) {
   const view = useSlideView()
   const { doc, change } = session
   const { query } = editor
+  // A commenter selects shapes and words with the pointer as anyone does (`./commenterPointer`).
+  if (commenter && doc) letCommenterPoint(doc)
   const [format, setFormat] = useState<FormatState>({})
   const [facts, setFacts] = useState<DocumentFacts>({ layouts: [], slides: [], sections: [] })
   const [notes, setNotes] = useState('')

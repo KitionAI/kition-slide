@@ -9,8 +9,10 @@ intent: >-
   beside it; pressed in the panel the thread brings its slide back and selects its words, marked
   stronger; the thread widens, narrows and moves with the words, is on its shape once they are gone
   and at a point once the shape is deleted; with nothing selected it goes where the person pressed,
-  with a caret on the word there; the keys typed after sending or Escape go into the text; a viewer
-  sees the marks and opens a thread but is offered no New Comment.
+  with a caret on the word there; the keys typed after sending or Escape go into the text; a person
+  who may only comment selects a shape with a press (a drag moves nothing) and words with a drag, and
+  comments on the words through every one of those entries; a viewer sees the marks and opens a
+  thread but is offered no New Comment.
 layer: gate
 source:
   kind: synthetic
