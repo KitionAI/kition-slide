@@ -399,7 +399,7 @@ function Editor({ slides }: { slides: Slides }) {
             </Button>
           </>
         }
-        sidebar={view.mode !== 'sorter' ? ((state?.target.kind ?? 'slides') !== 'slides' ? <MasterPanel /> : <SlidesPanel />) : null}
+        sidebar={view.mode !== 'sorter' ? ((state?.target.kind ?? 'slides') !== 'slides' ? <MasterPanel /> : <SlidesPanel canvasRegion={canvasRegion} />) : null}
         panels={<TaskPane />}
       >
         <div className="kui-row">

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- In the editor and read-only preview, the slide panel shows smaller thumbnails when space is
+  limited. Hover over the panel or focus it with the keyboard to enlarge the thumbnails without
+  moving the slide.
+
 ## 0.2.3
 
 - Check inherited typography for editor formatting and enforce agent restrictions.

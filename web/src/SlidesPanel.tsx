@@ -12,7 +12,7 @@
  * - A drag moves the slides live (`slideDrag.ts`), and the right-click menu is `slideMenu.ts`'s.
  * - Pictures are drawn again only for slides that changed (`thumbnails.tsx`).
  */
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { Panel, RenameField, isMac, useReadOnly } from '@kition/sdk/editor'
 import { useSlides } from './slides'
 import { ThumbMarkers } from './CommentMarkers'
@@ -20,6 +20,7 @@ import { CanvasMenu } from './ContextMenu'
 import { slideMenuModel } from './slideMenu'
 import { useSlideDrag, orderAfter } from './slideDrag'
 import { Thumb, useThumbnails } from './thumbnails'
+import { useSlideSidebar } from './useSlideSidebar'
 
 type Menu = { index: number; x: number; y: number }
 
@@ -47,7 +48,7 @@ function SectionName({ name, label, onDone }: { name: string; label: string; onD
 /** Cmd on the Mac, Ctrl elsewhere: the key that adds a slide to the selection or takes it away. */
 const toggles = (event: { metaKey: boolean; ctrlKey: boolean }) => (isMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)
 
-export function SlidesPanel() {
+export function SlidesPanel({ canvasRegion }: { canvasRegion?: RefObject<HTMLDivElement | null> }) {
   const slides = useSlides()
   const { session, facts, query, t, view, enabled } = slides
   const { doc, change, state } = session
@@ -57,8 +58,14 @@ export function SlidesPanel() {
   const list = useRef<HTMLDivElement>(null)
   const readOnly = useReadOnly()
   const sorter = view.mode === 'sorter'
+  const area = state?.area
+  // Anchor the rows to the slide dimensions, even before their first pictures arrive.
+  const aspectRatio = area ? (area.x1 - area.x0) / (area.y1 - area.y0) : 16 / 9
   // Not while a pointer gesture is held (a drag's moves): its release draws what it changed.
-  const thumbs = useThumbnails(doc, change.revision, count, current, list, view.mode !== 'outline' && change.gesture !== true)
+  const thumbs = useThumbnails(doc, change.revision, count, current, list, {
+    active: view.mode !== 'outline' && change.gesture !== true,
+    reuseLarger: view.mode === 'normal',
+  })
   const [menu, setMenu] = useState<Menu | null>(null)
   /** The section being named (its index), while its name is a text field. */
   const [naming, setNaming] = useState<{ section: number; at: number } | null>(null)
@@ -78,11 +85,6 @@ export function SlidesPanel() {
       stale = true
     }
   }, [view.mode, count, change.revision, query, gesture])
-
-  // The current slide stays in view.
-  useEffect(() => {
-    list.current?.querySelector(`[data-index="${current}"]`)?.scrollIntoView({ block: 'nearest' })
-  }, [current])
 
   const act = (id: string, params: Record<string, unknown> = {}) => slides.run(id, params)
   const go = (index: number) => {
@@ -135,9 +137,20 @@ export function SlidesPanel() {
     const moved = act('slide.move', { ids: dragged.map(idOf), to: gap + 1 })
     void moved.finally(() => thumbs.refresh())
   })
+  const sidebar = useSlideSidebar({
+    canvasRegion: view.mode === 'normal' ? canvasRegion : undefined,
+    list, current, count, aspectRatio,
+    isLocked: drag.pressed || menu !== null,
+    isRenaming: naming !== null,
+  })
 
   const pointerDown = (event: ReactPointerEvent<HTMLDivElement>, index: number) => {
     if (event.button !== 0 || naming) return
+    // A swipe scrolls the narrow list. Only a tap that reaches pointerup changes slides.
+    if (event.pointerType === 'touch' && sidebar.mode === 'compact') {
+      drag.press(event, index, null, () => go(index))
+      return
+    }
     // Ctrl+click on the Mac is the right-click (the menu), not a selection.
     if (isMac() && event.ctrlKey) return
     const canDrag = !readOnly && view.mode !== 'outline'
@@ -219,14 +232,16 @@ export function SlidesPanel() {
 
   const several = (index: number) => selected.length > 1 && selected.includes(index)
 
-  return (
+  const panel = (
     <Panel
       side="left"
       className="slides-slides"
       data-mode={view.mode}
+      data-sidebar={sidebar.mode}
+      {...sidebar.panelProps}
       testId={sorter ? 'slides-sorter' : 'slides-slides'}
       bodyRef={list}
-      bodyProps={{ className: 'slides-slides-list', tabIndex: 0, onKeyDown: keyDown, role: 'listbox', 'aria-multiselectable': true, 'aria-label': t('group.slides'), 'data-drawn': thumbs.drawn }}
+      bodyProps={{ ...sidebar.listProps, className: 'slides-slides-list', tabIndex: 0, onKeyDown: keyDown, role: 'listbox', 'aria-multiselectable': true, 'aria-label': t('group.slides'), 'data-drawn': thumbs.drawn }}
       after={menu ? (
         <CanvasMenu
           at={{ x: menu.x, y: menu.y }}
@@ -287,6 +302,7 @@ export function SlidesPanel() {
                 data-hidden={facts.slides[index]?.hidden === true}
                 role="option"
                 aria-selected={selected.includes(index)}
+                aria-label={sidebar.mode === 'compact' ? t('slideOf', { slide: index + 1, slides: count }) : undefined}
                 onPointerDown={(event) => pointerDown(event, index)}
                 onDoubleClick={() => sorter && open(index)}
                 onContextMenu={(event) => {
@@ -300,7 +316,7 @@ export function SlidesPanel() {
                 {view.mode === 'outline' ? (
                   <div className="slides-outline-text">{(outline[index]?.length ? outline[index] : [facts.slides[index]?.title ?? t('slideOf', { slide: index + 1, slides: count })]).map((text, line) => <p key={line}>{text}</p>)}</div>
                 ) : (
-                  <div className="slides-thumb-frame">
+                  <div className="slides-thumb-frame" style={sidebar.mode ? { aspectRatio } : undefined}>
                     <Thumb image={id != null ? thumbs.images.get(id) ?? null : null} />
                     <ThumbMarkers slide={index} />
                   </div>
@@ -311,6 +327,11 @@ export function SlidesPanel() {
         })}
     </Panel>
   )
+  return canvasRegion ? (
+    <div ref={sidebar.slot} className="slides-sidebar-slot" data-narrow={sidebar.mode === 'compact' || sidebar.mode === 'floating'}>
+      {panel}
+    </div>
+  ) : panel
 }
 
 /** How many thumbnails the sorter's first row holds. */

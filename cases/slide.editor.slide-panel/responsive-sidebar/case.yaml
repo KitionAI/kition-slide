@@ -1,0 +1,31 @@
+format: 1
+id: slide.editor.slide-panel/responsive-sidebar
+feature: slide.editor.slide-panel
+intent: >-
+  In normal view, the editor and the read-only viewer show compact thumbnails when less than
+  900 px is available for the slide panel and canvas together. Opening comments can narrow
+  that space. Hover or keyboard focus expands the list over the canvas without changing the
+  zoom. Escape dismisses the floating list. Resizing preserves the selection.
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/thumbnails.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/thumbnails.mjs, chromium, responsive-sidebar]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/viewer.mjs, chromium, responsive-sidebar]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/thumbnails.mjs, webkit, responsive-sidebar]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/viewer.mjs, webkit, responsive-sidebar]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+tags: [browser]
+timeout_s: 180
+since: "2026-12-17"

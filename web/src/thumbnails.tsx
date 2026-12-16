@@ -4,14 +4,15 @@
  * of what its picture is drawn from (`slideStamps`: the slide, its layout, master and theme, its
  * number, the footers); only the slides whose stamp moved are drawn again, the current one first.
  * Pictures are kept by slide id, so a slide moved keeps its picture at its new place. They are
- * drawn at the size they are shown (times the device pixel ratio), so the sorter's larger ones are
- * sharp, and as the slide shows: no placeholder prompts.
+ * sized for the display's pixel density within the bounds below. Only the normal view keeps
+ * larger pictures when the sidebar shrinks, so opening it again costs no redraw.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { KitEngine } from '@kition/sdk/editor'
 
-/** The width a thumbnail is drawn at before its frame has been measured, in pixels. */
-const FIRST_WIDTH = 176
+// Keep the original thumbnail raster size as a floor. On Linux WebKit, smaller
+// bitmaps can leave pixels from another slide on the main canvas after scrolling.
+const MIN_WIDTH = 176
 /** A moment after a change, so a burst of keys draws once. */
 const AFTER_MS = 120
 /** The widest picture drawn, in pixels. */
@@ -33,9 +34,9 @@ export type Thumbnails = {
 /** The pixel width the thumbnails of `list` are shown at, in steps of 16 (a few pixels of resizing draws nothing again). */
 function shownWidth(list: HTMLElement | null) {
   const frame = list?.querySelector<HTMLElement>('.slides-thumb-frame')
-  if (!frame || !frame.clientWidth) return FIRST_WIDTH
+  if (!frame || !frame.clientWidth) return MIN_WIDTH
   const pixels = frame.clientWidth * (window.devicePixelRatio || 1)
-  return Math.min(MOST_WIDTH, Math.max(32, Math.ceil(pixels / 16) * 16))
+  return Math.min(MOST_WIDTH, Math.max(MIN_WIDTH, Math.ceil(pixels / 16) * 16))
 }
 
 /** Pairs `[id, stamp, id, stamp, …]` as ids and stamps. */
@@ -49,10 +50,13 @@ function pairs(flat: ArrayLike<number> | null | undefined) {
   return { ids, stamps }
 }
 
-export function useThumbnails(doc: KitEngine | null, revision: number, count: number, current: number, list: RefObject<HTMLElement | null>, active = true): Thumbnails {
+export function useThumbnails(
+  doc: KitEngine | null, revision: number, count: number, current: number, list: RefObject<HTMLElement | null>,
+  { active, reuseLarger }: { active: boolean; reuseLarger: boolean },
+): Thumbnails {
   const [ids, setIds] = useState<number[]>([])
   const [images, setImages] = useState<Map<number, ImageData>>(() => new Map())
-  const [width, setWidth] = useState(FIRST_WIDTH)
+  const [width, setWidth] = useState(MIN_WIDTH)
   const [fonts, setFonts] = useState(0)
   const [drawn, setDrawn] = useState(0)
   /** What each slide's picture was drawn from: its stamp and width. */
@@ -98,7 +102,7 @@ export function useThumbnails(doc: KitEngine | null, revision: number, count: nu
         const stamp = now.stamps[at]
         if (id === undefined || stamp === undefined) continue
         const was = made.current.get(id)
-        if (was && was.stamp === stamp && was.width === width) continue
+        if (was && was.stamp === stamp && (was.width === width || (reuseLarger && was.width > width))) continue
         if (stale) return
         try {
           const rgba = await doc.invoke<Uint8Array>('renderSlide', at, width)
@@ -118,7 +122,7 @@ export function useThumbnails(doc: KitEngine | null, revision: number, count: nu
       stale = true
       window.clearTimeout(timer)
     }
-  }, [doc, revision, count, current, width, fonts, active])
+  }, [doc, revision, count, current, width, fonts, active, reuseLarger])
 
   return { ids, images, drawn, reorder: setIds, refresh: () => setFonts((value) => value + 1) }
 }
@@ -132,5 +136,5 @@ export function Thumb({ image }: { image: ImageData | null }) {
     canvas.current.height = image.height
     canvas.current.getContext('2d')?.putImageData(image, 0, 0)
   }, [image])
-  return <canvas ref={canvas} className="slides-thumb" width={FIRST_WIDTH} height={Math.round((FIRST_WIDTH * 9) / 16)} />
+  return <canvas ref={canvas} className="slides-thumb" width={MIN_WIDTH} height={Math.round((MIN_WIDTH * 9) / 16)} />
 }

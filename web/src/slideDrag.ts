@@ -11,7 +11,7 @@
  * laid out (in the list's own coordinates), so the same code serves the panel's column and the
  * sorter's grid.
  */
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 
 /** How far a press moves before it is a drag, in CSS pixels. */
 export const DRAG_START = 4
@@ -26,24 +26,21 @@ type Point = { x: number; y: number }
 
 type Drag = {
   pointer: number
-  /** Where the press was, on the page. */
+  /** Pointer positions in viewport coordinates, for the drag threshold. */
   start: Point
-  /** The pointer now, on the page. */
   at: Point
+  /** The point held within the thumbnail, as fractions of its width and height. */
+  grab: Point
   /** The press's slide, and what a drag takes (in deck order) when it starts. */
   index: number
   dragged: number[]
   /** What a press that never became a drag does at its release. */
   click: (() => void) | null
-  /** Set when the drag started: the thumbnails, where they are laid out, and the scroll then. */
-  started: null | {
-    elements: HTMLElement[]
-    slots: Array<Point & { width: number; height: number }>
-    /** The list's scroll when the drag started, and the most it scrolls (the dragged thumbnails' transforms widen what it could). */
-    scrollLeft: number
-    scrollTop: number
-    most: number
-  }
+  started: ReturnType<typeof measureList> | null
+}
+
+function withinTapDistance({ start, at }: Drag) {
+  return Math.hypot(at.x - start.x, at.y - start.y) <= DRAG_START
 }
 
 /** The thumbnails' elements, in deck order. */
@@ -52,18 +49,29 @@ function thumbnails(list: HTMLElement) {
   return found.sort((a, b) => Number(a.dataset.index) - Number(b.dataset.index))
 }
 
-/** Where `element` is laid out in `list`'s content (transforms aside). */
-function slotOf(element: HTMLElement, list: HTMLElement) {
+/** Where `element` is laid out in the list's content (transforms aside). */
+function slotOf(element: HTMLElement, origin: Point) {
   const box = element.getBoundingClientRect()
-  const frame = list.getBoundingClientRect()
   const transform = getComputedStyle(element).transform
   const matrix = new DOMMatrixReadOnly(transform && transform !== 'none' ? transform : undefined)
   return {
-    x: box.left - frame.left + list.scrollLeft - matrix.e,
-    y: box.top - frame.top + list.scrollTop - matrix.f,
+    x: box.left - origin.x - matrix.e,
+    y: box.top - origin.y - matrix.f,
     width: box.width,
     height: box.height,
   }
+}
+
+function measureList(list: HTMLElement, frame: DOMRect) {
+  const origin = { x: frame.left - list.scrollLeft, y: frame.top - list.scrollTop }
+  const elements = thumbnails(list)
+  const slots = elements.map((element) => slotOf(element, origin))
+  // Transforms during a drag may inflate scrollHeight. Bound scrolling by the unshifted rows.
+  const bottom = slots.reduce((end, slot) => Math.max(end, slot.y + slot.height), 0)
+  const last = elements.at(-1)
+  const margin = last ? parseFloat(getComputedStyle(last).marginBottom) : 0
+  const contentHeight = bottom + margin + parseFloat(getComputedStyle(list).paddingBottom)
+  return { elements, slots, origin, width: frame.width, contentHeight }
 }
 
 /**
@@ -93,6 +101,8 @@ export function orderAfter(count: number, dragged: number[], gap: number) {
 }
 
 export type SlideDrag = {
+  /** Keep the panel layout steady from the press, even before the drag threshold. */
+  pressed: boolean
   /**
    * A press on thumbnail `index`: `dragged` is what a drag takes (null: no drag, as for a viewer),
    * `click` what the release does when the pointer never moved far.
@@ -108,33 +118,29 @@ export type SlideDrag = {
  */
 export function useSlideDrag(list: RefObject<HTMLElement | null>, drop: (dragged: number[], gap: number) => void): SlideDrag {
   const drag = useRef<Drag | null>(null)
+  const [pressed, setPressed] = useState(false)
   const latestDrop = useRef(drop)
   latestDrop.current = drop
 
-  /** How far the pressed thumbnail has moved in the list's content (the pointer and the scroll). */
-  const moved = (now: Drag, element: HTMLElement) => {
-    const started = now.started
-    if (!started) return { x: 0, y: 0 }
-    return { x: now.at.x - now.start.x + element.scrollLeft - started.scrollLeft, y: now.at.y - now.start.y + element.scrollTop - started.scrollTop }
-  }
-  /** The gap the pressed thumbnail is over now, or -1. */
-  const gapNow = (now: Drag, element: HTMLElement) => {
-    const pressed = now.started?.slots[now.index]
-    if (!now.started || !pressed) return -1
-    const by = moved(now, element)
-    return gapFor(now.started.slots, now.dragged, { x: pressed.x + pressed.width / 2 + by.x, y: pressed.y + pressed.height / 2 + by.y })
+  /** Preview and drop both use the current list origin, even when the toolbar moves the list. */
+  const placement = (now: Drag, element: HTMLElement, frame: DOMRect) => {
+    if (!now.started || now.started.width !== frame.width) now.started = measureList(element, frame)
+    const { slots, origin } = now.started
+    const pressed = slots[now.index]
+    if (!pressed) return null
+    origin.x = frame.left - element.scrollLeft
+    origin.y = frame.top - element.scrollTop
+    const x = now.at.x - origin.x - now.grab.x * pressed.width
+    const y = now.at.y - origin.y - now.grab.y * pressed.height
+    const gap = gapFor(slots, now.dragged, { x: x + pressed.width / 2, y: y + pressed.height / 2 })
+    return { x, y, gap }
   }
 
-  const layout = () => {
-    const now = drag.current
-    const element = list.current
-    if (!now?.started || !element) return
+  const layout = (now: Drag, element: HTMLElement, frame: DOMRect) => {
+    const at = placement(now, element, frame)
+    if (!at || !now.started) return
     const { elements, slots } = now.started
-    const pressed = slots[now.index]
-    if (!pressed) return
-    const by = moved(now, element)
-    const gap = gapNow(now, element)
-    const order = orderAfter(slots.length, now.dragged, gap)
+    const order = orderAfter(slots.length, now.dragged, at.gap)
     order.forEach((index, slot) => {
       const thumbnail = elements[index]
       const from = slots[index]
@@ -150,7 +156,7 @@ export function useSlideDrag(list: RefObject<HTMLElement | null>, drop: (dragged
       const from = slots[index]
       if (!thumbnail || !from) continue
       const stack = index === now.index ? 0 : (rank += 1) * STACK
-      thumbnail.style.transform = `translate(${pressed.x + by.x + stack - from.x}px, ${pressed.y + by.y + stack - from.y}px)`
+      thumbnail.style.transform = `translate(${at.x + stack - from.x}px, ${at.y + stack - from.y}px)`
     }
   }
 
@@ -159,6 +165,7 @@ export function useSlideDrag(list: RefObject<HTMLElement | null>, drop: (dragged
     const element = list.current
     const now = drag.current
     drag.current = null
+    setPressed(false)
     if (!element || !now?.started) return
     if (!animate) element.dataset.settling = 'true'
     for (const thumbnail of now.started.elements) {
@@ -172,7 +179,7 @@ export function useSlideDrag(list: RefObject<HTMLElement | null>, drop: (dragged
 
   useEffect(() => {
     let frame = 0
-    const scroll = () => {
+    const trackList = () => {
       frame = 0
       const now = drag.current
       const element = list.current
@@ -181,28 +188,29 @@ export function useSlideDrag(list: RefObject<HTMLElement | null>, drop: (dragged
       const above = now.at.y - box.top
       const below = box.bottom - now.at.y
       const step = above < EDGE ? -Math.ceil(((EDGE - above) / EDGE) * MOST_SCROLL) : below < EDGE ? Math.ceil(((EDGE - below) / EDGE) * MOST_SCROLL) : 0
-      if (!step) return
-      const before = element.scrollTop
-      element.scrollTop = Math.max(0, Math.min(now.started.most, before + step))
-      if (element.scrollTop !== before) layout()
-      frame = requestAnimationFrame(scroll)
+      const { contentHeight, width, origin } = now.started
+      if (step) element.scrollTop = Math.max(0, Math.min(contentHeight - element.clientHeight, element.scrollTop + step))
+      // A resize or a scroll can move the list under a stationary pointer.
+      if (width !== box.width || origin.x !== box.left - element.scrollLeft || origin.y !== box.top - element.scrollTop) {
+        layout(now, element, box)
+      }
+      frame = requestAnimationFrame(trackList)
     }
     const move = (event: PointerEvent) => {
       const now = drag.current
       const element = list.current
       if (!now || event.pointerId !== now.pointer || !element) return
       now.at = { x: event.clientX, y: event.clientY }
+      if (!now.started && withinTapDistance(now)) return
+      // A swipe cancels a pending tap even if the pointer returns to the starting point.
+      if (!now.dragged.length) {
+        now.click = null
+        return
+      }
+      const box = element.getBoundingClientRect()
       if (!now.started) {
-        if (!now.dragged.length) return
-        if (Math.hypot(now.at.x - now.start.x, now.at.y - now.start.y) <= DRAG_START) return
-        const elements = thumbnails(element)
-        now.started = {
-          elements,
-          slots: elements.map((thumbnail) => slotOf(thumbnail, element)),
-          scrollLeft: element.scrollLeft,
-          scrollTop: element.scrollTop,
-          most: Math.max(0, element.scrollHeight - element.clientHeight),
-        }
+        now.started = measureList(element, box)
+        const { elements } = now.started
         element.dataset.dragging = 'true'
         for (const index of now.dragged) {
           const thumbnail = elements[index]
@@ -212,22 +220,25 @@ export function useSlideDrag(list: RefObject<HTMLElement | null>, drop: (dragged
         if (pressed && now.dragged.length > 1) pressed.dataset.dragCount = String(now.dragged.length)
       }
       event.preventDefault()
-      layout()
-      if (!frame) frame = requestAnimationFrame(scroll)
+      layout(now, element, box)
+      if (!frame) frame = requestAnimationFrame(trackList)
     }
     const up = (event: PointerEvent) => {
       const now = drag.current
       if (!now || event.pointerId !== now.pointer) return
+      now.at = { x: event.clientX, y: event.clientY }
       if (!now.started) {
-        drag.current = null
-        now.click?.()
+        settle(false)
+        if (withinTapDistance(now)) now.click?.()
         return
       }
       const element = list.current
-      const gap = element ? gapNow(now, element) : -1
+      const at = element && placement(now, element, element.getBoundingClientRect())
+      if (!at) return settle(true)
+      const { gap } = at
       const dragged = now.dragged
-      const order = gap >= 0 ? orderAfter(now.started.slots.length, dragged, gap) : null
-      const changed = order != null && order.some((index, at) => index !== at)
+      const order = orderAfter(now.started.slots.length, dragged, gap)
+      const changed = order.some((index, at) => index !== at)
       settle(!changed)
       if (changed) latestDrop.current(dragged, gap)
     }
@@ -259,11 +270,16 @@ export function useSlideDrag(list: RefObject<HTMLElement | null>, drop: (dragged
   }, [list])
 
   return {
+    pressed,
     press: (event, index, dragged, click) => {
+      if (!(event.currentTarget instanceof HTMLElement)) return
+      const box = event.currentTarget.getBoundingClientRect()
+      setPressed(true)
       drag.current = {
         pointer: event.pointerId,
         start: { x: event.clientX, y: event.clientY },
         at: { x: event.clientX, y: event.clientY },
+        grab: { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height },
         index,
         // Nothing to drag (a viewer): only the click.
         dragged: dragged && dragged.includes(index) ? [...dragged].sort((a, b) => a - b) : dragged ? [index] : [],
