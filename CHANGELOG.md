@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.5
+
+- Changes since 0.2.4.
+
 ## 0.2.4
 
 - In the editor and read-only preview, the slide panel shows smaller thumbnails when space is
