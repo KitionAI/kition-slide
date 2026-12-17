@@ -121,13 +121,23 @@ try {
   await kit.getByTestId('slides-comments-panel-thread-reply-send').first().click()
   await until(async () => (await run('comment.list')).some((thread) => thread.comments.some((comment) => comment.body === 'A reply')))
   await until(async () => (await kit.getByTestId('slides-comments-panel-thread-comment').count()) >= 3)
-  const thread = (await run('comment.list')).find((item) => item.comments[0].body === 'Typed comment')
+  const listed = await run('comment.list')
+  const thread = listed.find((item) => item.comments[0].body === 'Typed comment')
+  // Open threads that start at one place have one marker, the first one's, with their count, and a
+  // press on it shows them all (the shared comments, `markerProps`): both threads above were added
+  // without an anchor, so they share the same place on the slide.
+  const placeOf = (anchor) => JSON.stringify([anchor?.ids ?? [], anchor?.field ?? null, anchor?.range?.start ?? null, anchor?.point ?? null, anchor?.page ?? null])
+  const together = listed.filter((item) => !item.resolved && placeOf(item.anchor) === placeOf(thread.anchor))
+  const lead = together[0]
   await kit.getByRole('button', { name: 'Show Comments', exact: true }).click()
-  await kit.getByTestId(`slides-comment-marker-${thread.id}`).click()
-  const popover = kit.getByTestId(`slides-comment-marker-${thread.id}-popover`)
+  const marker = kit.getByTestId(`slides-comment-marker-${lead.id}`)
+  await marker.waitFor({ state: 'visible' })
+  if (together.length > 1) assert.equal((await marker.locator('.kui-comment-pin-face').first().textContent())?.trim(), String(together.length))
+  await marker.click()
+  const popover = kit.getByTestId(`slides-comment-marker-${lead.id}-popover`)
   assert.match(await popover.innerText(), /Typed comment/)
   assert.equal(await kit.getByTestId('slides-comments-panel').isVisible(), false)
-  const reply = popover.getByRole('textbox')
+  const reply = popover.locator(`[data-thread="${thread.id}"]`).getByRole('textbox')
   await reply.fill('First line')
   await reply.press('Enter')
   await reply.pressSequentially('Second line')
