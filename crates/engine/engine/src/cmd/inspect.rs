@@ -173,8 +173,9 @@ fn slide(s: &mut Session, p: &Value) -> Result<Value> {
     // the editor reads for its own display). An agent's read never moves the editor: it names
     // the slide its later calls act on itself (`onSlide`, a run's `target` or `at.part`).
     let select = p.get("select").and_then(Value::as_bool).unwrap_or(true) && !s.acts_as_agent();
+    let index = index_param(p, "index", "slide.inspect")?;
     if select
-        && let Some(i) = usize_param(p, "index")
+        && let Some(i) = index
         && let Some(d) = s.active_mut()
         && i < d.doc.slides.len()
         && (d.selection.slide != i || !matches!(d.selection.target, crate::Target::Slides))
@@ -186,7 +187,7 @@ fn slide(s: &mut Session, p: &Value) -> Result<Value> {
         d.selection.cells = None;
     }
     let st = s.doc()?;
-    let i = usize_param(p, "index").unwrap_or(st.selection.slide);
+    let i = index.unwrap_or(st.selection.slide);
     let sl = st.doc.slides.get(i).ok_or_else(|| bad("slide.inspect", format!("no slide {i}")))?;
     let ctx = Ctx::for_slide(&st.doc, sl);
     let mut shapes: Vec<Value> = sl.shapes.iter().map(|sh| shape_summary(ctx.as_ref(), sh, 0)).collect();

@@ -364,7 +364,7 @@ fn go_to(s: &mut Session, i: usize) -> Result<Value> {
 }
 
 fn go(s: &mut Session, p: &Value) -> Result<Value> {
-    let i = match (usize_param(p, "index"), p.get("id").and_then(Value::as_u64)) {
+    let i = match (index_param(p, "index", "slide.go")?, p.get("id").and_then(Value::as_u64)) {
         (Some(i), _) => i,
         (None, Some(id)) => s.doc()?.doc.slide_index(SlideId(u32::try_from(id).unwrap_or(0))).ok_or_else(|| bad("slide.go", "no such slide"))?,
         _ => return Err(bad("slide.go", "missing `index`")),

@@ -137,8 +137,8 @@ fn build(p: &Value, slide: (f64, f64)) -> Result<Animation> {
         class: info.2,
         effect: info.0.to_string(),
         option: str_param(p, "option").map(String::from).or_else(|| info.5.first().map(|o| o.to_string())).unwrap_or_default(),
-        duration_ms: p.get("duration").and_then(Value::as_u64).map(|v| v.min(600_000) as u32).unwrap_or(info.4),
-        delay_ms: p.get("delay").and_then(Value::as_u64).map(|v| v.min(600_000) as u32).unwrap_or(0),
+        duration_ms: millis_param(p, "duration", "animation", 600_000)?.unwrap_or(info.4),
+        delay_ms: millis_param(p, "delay", "animation", 600_000)?.unwrap_or(0),
         preset_id: Some(info.3),
         ..Default::default()
     };
@@ -247,7 +247,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn remove(s: &mut Session, p: &Value) -> Result<Value> {
-    let index = usize_param(p, "index");
+    let index = index_param(p, "index", "animation.remove")?;
     let ids = if index.is_none() { targets(s, p)? } else { vec![] };
     s.edit(|doc, sel| {
         let sl = Arc::make_mut(doc.slides.get_mut(sel.slide).ok_or_else(|| bad("animation.remove", "no slide"))?);
@@ -264,8 +264,8 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn move_anim(s: &mut Session, p: &Value) -> Result<Value> {
-    let i = usize_param(p, "index").ok_or_else(|| bad("animation.move", "missing `index`"))?;
-    let to = usize_param(p, "to").ok_or_else(|| bad("animation.move", "missing `to`"))?;
+    let i = index_param(p, "index", "animation.move")?.ok_or_else(|| bad("animation.move", "missing `index`"))?;
+    let to = index_param(p, "to", "animation.move")?.ok_or_else(|| bad("animation.move", "missing `to`"))?;
     s.edit(|doc, sel| {
         let sl = Arc::make_mut(doc.slides.get_mut(sel.slide).ok_or_else(|| bad("animation.move", "no slide"))?);
         if i >= sl.animations.len() {
@@ -280,7 +280,7 @@ fn move_anim(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn each_target(s: &mut Session, p: &Value, f: impl Fn(&mut Animation) -> Result<()>) -> Result<Value> {
-    let index = usize_param(p, "index");
+    let index = index_param(p, "index", "animation.timing")?;
     let ids = if index.is_none() { targets(s, p)? } else { vec![] };
     s.edit(|doc, sel| {
         let sl = Arc::make_mut(doc.slides.get_mut(sel.slide).ok_or_else(|| bad("animation", "no slide"))?);
@@ -300,8 +300,8 @@ fn each_target(s: &mut Session, p: &Value, f: impl Fn(&mut Animation) -> Result<
 
 fn timing(s: &mut Session, p: &Value) -> Result<Value> {
     let start = start_of("animation.timing", p)?;
-    let dur = p.get("duration").and_then(Value::as_u64).map(|v| v.min(600_000) as u32);
-    let delay = p.get("delay").and_then(Value::as_u64).map(|v| v.min(600_000) as u32);
+    let dur = millis_param(p, "duration", "animation.timing", 600_000)?;
+    let delay = millis_param(p, "delay", "animation.timing", 600_000)?;
     let repeat = match p.get("repeat") {
         None | Some(Value::Null) => None,
         Some(Value::String(word)) if word == kition_slide_model::forms::repeat::UNTIL_NEXT_CLICK => Some(u32::MAX),
@@ -313,7 +313,7 @@ fn timing(s: &mut Session, p: &Value) -> Result<Value> {
         ),
     };
     let rewind = bool_param(p, "rewind");
-    let trigger = p.get("trigger").map(|_| id_param(p, "trigger"));
+    let trigger = if p.get("trigger").is_some() { Some(id_param(p, "trigger", "animation.timing")?) } else { None };
     each_target(s, p, |a| {
         if let Some(x) = start {
             a.start = x;
@@ -403,7 +403,7 @@ fn get(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn painter_pick(s: &mut Session, p: &Value) -> Result<Value> {
     let st = s.doc()?;
-    let id = id_param(p, "id")
+    let id = id_param(p, "id", "animation.painter")?
         .or_else(|| st.selection.shapes.first().copied())
         .ok_or_else(|| bad("animation.painter", "select an animated shape first"))?;
     let sl = st.current_slide().ok_or_else(|| bad("animation.painter", "no slide"))?;

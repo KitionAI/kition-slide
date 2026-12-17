@@ -207,7 +207,16 @@ fn colors(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn fonts(s: &mut Session, p: &Value) -> Result<Value> {
-    let scheme = if let Some(name) = str_param(p, "name") {
+    // Each is a font family's name, a string: `{"latin": …}` or any other form is refused, never
+    // read as left out (a `minor` left out is `major`).
+    const FAMILY: &str = "a font family's name, a string such as \"Arial\"";
+    let major = text_param(p, "major", "theme.fonts", FAMILY)?;
+    let minor = text_param(p, "minor", "theme.fonts", FAMILY)?;
+    let name = text_param(p, "name", "theme.fonts", "a theme font scheme's name, a string such as \"Office\"")?;
+    if name.is_some() && (major.is_some() || minor.is_some()) {
+        return Err(bad("theme.fonts", "give `name` (a theme font scheme), or `major` and `minor` (font families), not both"));
+    }
+    let scheme = if let Some(name) = name {
         builtin_font_schemes()
             .into_iter()
             .find(|f| f.name.eq_ignore_ascii_case(name))
@@ -216,8 +225,8 @@ fn fonts(s: &mut Session, p: &Value) -> Result<Value> {
                 bad("theme.fonts", format!("no font scheme `{name}`: `name` is a theme font scheme ({}); for a font family pass `major` and `minor`, e.g. {{\"major\": \"{name}\", \"minor\": \"{name}\"}}", names.join(", ")))
             })?
     } else {
-        let major = str_param(p, "major").ok_or_else(|| bad("theme.fonts", "give `name`, or `major` and `minor`"))?;
-        let minor = str_param(p, "minor").unwrap_or(major);
+        let major = major.ok_or_else(|| bad("theme.fonts", "give `name`, or `major` and `minor`"))?;
+        let minor = minor.unwrap_or(major);
         // The theme's own sets with their Latin font changed: their East Asian, complex-script and
         // per-script fonts stay, and an East Asian family becomes the East Asian font too (with
         // only the Latin one, a .pptx reader draws Han text in the old East Asian font; format.fontName).
@@ -240,7 +249,7 @@ fn fonts(s: &mut Session, p: &Value) -> Result<Value> {
         Ok(())
     })?;
     // A family this machine lacks is said, as format.fontName says it.
-    let notes: Vec<Value> = [str_param(p, "major"), str_param(p, "minor")].into_iter().flatten().filter_map(super::format::font_note).collect();
+    let notes: Vec<Value> = [major, minor].into_iter().flatten().filter_map(super::format::font_note).collect();
     if notes.is_empty() { ok() } else { Ok(json!({ "fonts": notes })) }
 }
 
@@ -260,7 +269,7 @@ fn background(s: &mut Session, p: &Value) -> Result<Value> {
         Some(Background::Fill { fill: Fill::None })
     } else if let Some(c) = p.get("color") {
         Some(Background::Fill { fill: Fill::solid(colour("slide.background", "color", c)?) })
-    } else if let Some(i) = usize_param(p, "style") {
+    } else if let Some(i) = index_param(p, "style", "slide.background")? {
         if !(1..=12).contains(&i) {
             return Err(bad("slide.background", format!("`style` is {i}: a background style from 1 to 12")));
         }
@@ -570,7 +579,7 @@ pub fn civil(z: i64) -> (i64, u32, u32) {
 
 fn master_view(s: &mut Session, p: &Value) -> Result<Value> {
     let st = s.doc()?;
-    let mut mi = usize_param(p, "master").unwrap_or_else(|| master_index(&st.doc, &st.selection));
+    let mut mi = index_param(p, "master", "view.slideMaster")?.unwrap_or_else(|| master_index(&st.doc, &st.selection));
     let layout = if p.get("layout").is_some_and(Value::is_null) {
         None
     } else if let Some((m, l)) = layout_param(st, p, "view.slideMaster")? {

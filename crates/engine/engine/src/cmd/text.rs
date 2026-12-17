@@ -698,11 +698,12 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn get(s: &mut Session, p: &Value) -> Result<Value> {
-    if p.get("id").is_some_and(|v| !v.is_null()) && id_param(p, "id").is_none() {
-        return Err(super::names_no_shape(s.doc()?, "text.get", &p["id"]));
-    }
+    let named = match id_param(p, "id", "text.get") {
+        Ok(named) => named,
+        Err(_) => return Err(super::names_no_shape(s.doc()?, "text.get", &p["id"])),
+    };
     let st = s.doc()?;
-    let id = match id_param(p, "id") {
+    let id = match named {
         Some(i) => i,
         None => match &st.selection.text {
             Some(t) => t.shape,

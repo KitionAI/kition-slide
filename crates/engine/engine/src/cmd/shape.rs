@@ -383,7 +383,7 @@ fn flip(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn adjust(s: &mut Session, p: &Value) -> Result<Value> {
-    let i = usize_param(p, "index").unwrap_or(0).min(16);
+    let i = index_param(p, "index", "shape.adjust")?.unwrap_or(0).min(16);
     let v = f64_param(p, "value").ok_or_else(|| bad("shape.adjust", "missing `value`"))?;
     edit_shapes(s, p, "shape.adjust", |sh| {
         kition_slide_model::set_adjust(&mut sh.geom, i, v);
@@ -847,7 +847,7 @@ pub fn quick_style_for(index: usize) -> (ShapeStyle, Option<Fill>, Option<Line>)
 }
 
 fn quick_style(s: &mut Session, p: &Value) -> Result<Value> {
-    let i = usize_param(p, "index").unwrap_or(1).min(41);
+    let i = index_param(p, "index", "shape.quickStyle")?.unwrap_or(1).min(41);
     let (st, f, l) = quick_style_for(i);
     edit_shapes(s, p, "shape.quickStyle", |sh| {
         members(sh, &|sh| {
@@ -1035,27 +1035,30 @@ fn media_options(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({}))
 }
 
-fn shape_id(p: &Value, key: &str) -> Option<kition_slide_model::ShapeId> {
-    super::id_param(p, key)
+fn shape_id(p: &Value, key: &str, cmd: &str) -> Result<Option<kition_slide_model::ShapeId>> {
+    super::id_param(p, key, cmd)
 }
 
 fn sites(s: &mut Session, p: &Value) -> Result<Value> {
-    let id = shape_id(p, "id").ok_or_else(|| bad("shape.sites", "missing `id`"))?;
+    let id = shape_id(p, "id", "shape.sites")?.ok_or_else(|| bad("shape.sites", "missing `id`"))?;
     let st = s.doc()?;
     let sh = st.shape(id).ok_or_else(|| bad("shape.sites", "no such shape"))?;
     Ok(json!(crate::connect::sites(&st.doc, &st.selection, sh).iter().map(|q| [q.x, q.y]).collect::<Vec<_>>()))
 }
 
 fn connect(s: &mut Session, p: &Value) -> Result<Value> {
-    let (Some(from), Some(to)) = (shape_id(p, "from"), shape_id(p, "to")) else { return Err(bad("shape.connect", "missing `from` / `to`")) };
+    let (Some(from), Some(to)) = (shape_id(p, "from", "shape.connect")?, shape_id(p, "to", "shape.connect")?) else {
+        return Err(bad("shape.connect", "missing `from` / `to`"));
+    };
     let st = s.doc()?;
     let site_list = |id| st.shape(id).map(|sh| crate::connect::sites(&st.doc, &st.selection, sh)).unwrap_or_default();
     let (a, b) = (site_list(from), site_list(to));
     if a.is_empty() || b.is_empty() {
         return Err(bad("shape.connect", "both shapes need connection sites (lines and groups have none)"));
     }
-    let pick = |v: &[kition_slide_geom::Point], key: &str| usize_param(p, key).filter(|i| *i < v.len());
-    let (ia, ib) = match (pick(&a, "fromSite"), pick(&b, "toSite")) {
+    let (from_site, to_site) = (index_param(p, "fromSite", "shape.connect")?, index_param(p, "toSite", "shape.connect")?);
+    let pick = |v: &[kition_slide_geom::Point], site: Option<usize>| site.filter(|i| *i < v.len());
+    let (ia, ib) = match (pick(&a, from_site), pick(&b, to_site)) {
         (Some(i), Some(j)) => (i, j),
         (fi, fj) => {
             let mut best = (f64::MAX, 0, 0);
@@ -1071,7 +1074,7 @@ fn connect(s: &mut Session, p: &Value) -> Result<Value> {
         }
     };
     let (p0, p1) = (a[ia], b[ib]);
-    let id = match shape_id(p, "id") {
+    let id = match shape_id(p, "id", "shape.connect")? {
         Some(id) => id,
         None => {
             let preset = str_param(p, "preset").unwrap_or("straightConnector1");

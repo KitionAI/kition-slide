@@ -34,7 +34,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             print
         ),
-        cmd!(query "file.render", "Render Slide", [], None, "{target?: {slide?, slideId?}, scale?, maxSize?, edit?: bool, click?: n (as the slide show shows it after n clicks)} → {png: base64, pixelWidth, pixelHeight, slide, slideId, scale, clicks}", has_doc, render),
+        cmd!(query "file.render", "Render Slide", [], None, "{target?: {slide?, slideId?, part?, objectId?, path?}, scale?, maxSize?, edit?: bool, click?: n (as the slide show shows it after n clicks)} → {png: base64, pixelWidth, pixelHeight, slide, slideId, scale, clicks}", has_doc, render),
         cmd!(noundo "file.close", "Close", ["File"], Some("Cmd+W"), "{}", has_doc, close),
         cmd!(
             "file.properties",
@@ -188,7 +188,7 @@ pub fn pdf_options(p: &Value, slides: Option<Vec<usize>>) -> kition_slide_pdf::P
     let mut o = kition_slide_pdf::PdfOptions { layout: kition_slide_pdf::PageLayout::Slides, ..Default::default() };
     o.layout = match str_param(p, "layout").unwrap_or("slides") {
         "notes" => kition_slide_pdf::PageLayout::Notes,
-        "handouts" => kition_slide_pdf::PageLayout::Handouts { per_page: usize_param(p, "perPage").unwrap_or(6).min(9) as u8 },
+        "handouts" => kition_slide_pdf::PageLayout::Handouts { per_page: p.get("perPage").and_then(whole_of).unwrap_or(6).min(9) as u8 },
         _ => kition_slide_pdf::PageLayout::Slides,
     };
     o.dpi = f64_or(p, "dpi", o.dpi).clamp(36.0, 600.0);
@@ -409,9 +409,14 @@ pub const RENDER_MAX_SCALE: f64 = 16.0;
 /// The sides `maxSize` may cap a render at, in pixels.
 pub const RENDER_MAX_SIZE: std::ops::RangeInclusive<u64> = 16..=8192;
 
+/// The members of a check's target (`slide_check`'s diagnostics): the slide by its id (`part`),
+/// and the object on it (`objectId`) or its field (`path`, `<object id>.<field>`).
+const CHECK_TARGET: [&str; 3] = ["part", "objectId", "path"];
+
 /// The slide `file.render` draws, by index from 0: `target.slide` (from 1) or `target.slideId`,
-/// else `slide` (from 0), else the first slide; never the current one, so the picture depends on
-/// the call alone.
+/// or a check's target as the check gives it (`{part, objectId, path}`, the slide its `part` names
+/// or the slide its object is on), else the first slide; never the current one, so the picture
+/// depends on the call alone.
 fn render_index(doc: &SlideFile, p: &Value) -> Result<usize> {
     const C: &str = "file.render";
     let count = doc.slides.len();
@@ -419,24 +424,42 @@ fn render_index(doc: &SlideFile, p: &Value) -> Result<usize> {
         return Err(bad(C, "the deck has no slides to draw"));
     }
     let target = p.get("target").filter(|t| !t.is_null());
+    let mut checked = None;
     let target = match target {
         None => None,
         Some(Value::Object(view)) => {
-            if let Some(other) = view.keys().find(|key| !matches!(key.as_str(), "slide" | "slideId" | "id")) {
+            if let Some(other) = view.keys().find(|key| !matches!(key.as_str(), "slide" | "slideId" | "id") && !CHECK_TARGET.contains(&key.as_str()))
+            {
                 return Err(bad(
                     C,
-                    format!("`target.{other}` is not a view it draws: `target` takes `id` (\"slide:<n>\"), `slide` (from 1) or `slideId`"),
+                    format!(
+                        "`target.{other}` is not a view it draws: `target` takes `id` (\"slide:<n>\"), `slide` (from 1) or `slideId`, or a slide_check target as it is (`part`, `objectId`, `path`)"
+                    ),
                 ));
             }
-            if view.len() > 1 {
-                return Err(bad(C, "`target` names the slide twice: give `slide` (from 1) or `slideId`"));
+            if view.keys().any(|key| CHECK_TARGET.contains(&key.as_str())) {
+                if let Some(own) = view.keys().find(|key| !CHECK_TARGET.contains(&key.as_str())) {
+                    return Err(bad(
+                        C,
+                        format!("`target` names the slide twice: give `{own}`, or a check's target (`part`, `objectId`, `path`), not both"),
+                    ));
+                }
+                checked = Some(view);
+                None
+            } else {
+                if view.len() > 1 {
+                    return Err(bad(C, "`target` names the slide twice: give `slide` (from 1) or `slideId`"));
+                }
+                view.iter().next().map(|(key, value)| (key.clone(), value.clone()))
             }
-            view.iter().next().map(|(key, value)| (key.clone(), value.clone()))
         }
         Some(other) => return Err(bad(C, format!("`target` is {other}: an object, `{{slide: n}}` (from 1) or `{{slideId: id}}`"))),
     };
     if p.get("slide").is_some_and(|v| !v.is_null()) {
         return Err(bad(C, "`slide` is not a parameter: name the slide in `target`, `{slide: n}` (from 1) or `{slideId}`"));
+    }
+    if let Some(view) = checked {
+        return check_target_index(doc, view);
     }
     let numbered = |n: Option<u64>, shown: &Value| {
         n.and_then(|n| usize::try_from(n).ok()).filter(|n| (1..=count).contains(n)).map(|n| n - 1).ok_or_else(|| {
@@ -456,6 +479,92 @@ fn render_index(doc: &SlideFile, p: &Value) -> Result<usize> {
             .and_then(|id| doc.slide_index(kition_slide_model::SlideId(id)))
             .ok_or_else(|| bad(C, format!("no slide has id {value}: slide ids are the `id`s slide_inspect lists for the slides"))),
         None => Ok(0),
+    }
+}
+
+/// The slide a check's target names (`{part, objectId, path}`, as `slide_check` gives it), by
+/// index from 0: the slide `part` names (`slide:<n>`), and the object `objectId` or `path` names
+/// must be on it (the slide itself, or one of its shapes, `shape:<identity>`); without `part`, the
+/// slide the object is on. A member that names nothing drawable is refused, naming the member.
+fn check_target_index(doc: &SlideFile, view: &serde_json::Map<String, Value>) -> Result<usize> {
+    const C: &str = "file.render";
+    let text = |key: &str, form: &str| -> Result<Option<&str>> {
+        match view.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(text)) => Ok(Some(text.as_str())),
+            Some(other) => Err(bad(C, format!("`target.{key}` is {other}: {form}"))),
+        }
+    };
+    const OBJECT: &str = "an object's id as slide_check gives it, \"shape:<identity>\" or \"slide:<n>\"";
+    let part = match text("part", "a slide's id, \"slide:<n>\", as slide_check gives it")? {
+        None => None,
+        Some(id) => Some(
+            id.strip_prefix("slide:").and_then(|n| n.parse::<u32>().ok()).and_then(|n| doc.slide_index(kition_slide_model::SlideId(n))).ok_or_else(
+                || {
+                    bad(
+                        C,
+                        format!(
+                            "`target.part` is \"{id}\": no slide has it; a slide's id is \"slide:<n>\", as slide_check and slide_inspect give it"
+                        ),
+                    )
+                },
+            )?,
+        ),
+    };
+    let object_id = text("objectId", OBJECT)?;
+    let path = text("path", "an object's id or its field, \"<object id>.<field>\", as slide_check gives it")?;
+    // `path` is the object, or one of its fields (`shape:<identity>.frame`).
+    let path_object = path.map(|path| path.split_once('.').map_or(path, |(object, _)| object));
+    if let (Some(object), Some(on)) = (object_id, path_object)
+        && object != on
+    {
+        return Err(bad(C, format!("`target.path` \"{}\" is not a field of `target.objectId` \"{object}\"", path.unwrap_or_default())));
+    }
+    let named = object_id.map(|object| ("objectId", object)).or(path_object.map(|object| ("path", object)));
+    let object_slide = match named {
+        None => None,
+        Some((member, object)) => Some(object_slide(doc, object).ok_or_else(|| {
+            bad(
+                C,
+                format!(
+                    "`target.{member}` is \"{}\": it names no slide or shape of this deck; it is {OBJECT}",
+                    view.get(member).and_then(Value::as_str).unwrap_or(object)
+                ),
+            )
+        })?),
+    };
+    match (part, object_slide) {
+        (Some(part), Some(on)) if part != on => {
+            let (member, _) = named.unwrap_or(("objectId", ""));
+            Err(bad(
+                C,
+                format!(
+                    "`target.{member}` is on slide {} and `target.part` names slide {} (counted from 1): a check's target names one slide",
+                    on + 1,
+                    part + 1
+                ),
+            ))
+        }
+        (Some(index), _) | (None, Some(index)) => Ok(index),
+        (None, None) => {
+            Err(bad(C, "`target` names no slide: a check's target gives `part` (\"slide:<n>\") or the object on it (`objectId`, `path`)"))
+        }
+    }
+}
+
+/// The slide (index from 0) the object `id` is: a slide (`slide:<n>`), or the slide a shape is on
+/// (`shape:<identity>`, or the address `shape:<slide id>/<n>`).
+fn object_slide(doc: &SlideFile, id: &str) -> Option<usize> {
+    match crate::ToolId::parse(id)? {
+        crate::ToolId::Slide(slide) => doc.slide_index(slide),
+        crate::ToolId::Shape(slide, shape) => {
+            doc.slide_index(slide).filter(|at| doc.slides.get(*at).is_some_and(|on| kition_slide_model::find_shape(&on.shapes, shape).is_some()))
+        }
+        crate::ToolId::Identity(identity) => doc.slides.iter().position(|slide| {
+            let mut found = false;
+            kition_slide_model::walk(&slide.shapes, &mut |shape, _| found |= shape.identity == identity);
+            found
+        }),
     }
 }
 
@@ -785,7 +894,7 @@ fn next_window(s: &mut Session, p: &Value) -> Result<Value> {
     if n == 0 {
         return ok();
     }
-    let i = usize_param(p, "index").unwrap_or_else(|| (s.active_index().unwrap_or(0) + 1) % n);
+    let i = index_param(p, "index", "window.next")?.unwrap_or_else(|| (s.active_index().unwrap_or(0) + 1) % n);
     s.set_active(i.min(n - 1));
     ok()
 }

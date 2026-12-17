@@ -191,8 +191,43 @@ pub(crate) fn word_param<'a>(p: &'a Value, key: &str, cmd: &str, choices: &[&str
         Some(other) => Err(bad(cmd, format!("`{key}` is {other}: give one of {}", choices.join(", ")))),
     }
 }
-pub(crate) fn usize_param(p: &Value, key: &str) -> Option<usize> {
-    p.get(key).and_then(Value::as_u64).and_then(|v| usize::try_from(v).ok())
+/// A whole number from 0 (`2`, or `2.0`), else `None`.
+pub(crate) fn whole_of(v: &Value) -> Option<u64> {
+    v.as_u64().or_else(|| v.as_f64().filter(|x| x.fract() == 0.0 && *x >= 0.0 && *x <= 9_007_199_254_740_991.0).map(|x| x as u64))
+}
+/// The whole number from 0 at `key` (a row, a column, a place counted from 0, a count): `None`
+/// when it is left out; anything else (`"2"`, `1.5`, `-1`) is refused, naming the parameter, never
+/// read as 0 or the default.
+pub(crate) fn index_param(p: &Value, key: &str, cmd: &str) -> Result<Option<usize>> {
+    match p.get(key).filter(|v| !v.is_null()) {
+        None => Ok(None),
+        Some(v) => whole_of(v)
+            .and_then(|n| usize::try_from(n).ok())
+            .map(Some)
+            .ok_or_else(|| bad(cmd, format!("`{key}` is {v}: a whole number from 0, such as 2"))),
+    }
+}
+/// Whole milliseconds from 0 to `max` at `key` (an animation's or a transition's `duration`,
+/// `delay`): `None` when it is left out; a fraction (`1.5`: seconds are not taken), a string or a
+/// value outside the range is refused, naming the parameter.
+pub(crate) fn millis_param(p: &Value, key: &str, cmd: &str, max: u32) -> Result<Option<u32>> {
+    match p.get(key).filter(|v| !v.is_null()) {
+        None => Ok(None),
+        Some(v) => whole_of(v)
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| *n <= max)
+            .map(Some)
+            .ok_or_else(|| bad(cmd, format!("`{key}` is {v}: whole milliseconds from 0 to {max}, such as 1500 for 1.5 seconds"))),
+    }
+}
+/// The string at `key`: `None` when it is left out; anything but a string is refused, naming the
+/// parameter.
+pub(crate) fn text_param<'a>(p: &'a Value, key: &str, cmd: &str, form: &str) -> Result<Option<&'a str>> {
+    match p.get(key).filter(|v| !v.is_null()) {
+        None => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text.as_str())),
+        Some(v) => Err(bad(cmd, format!("`{key}` is {v}: {form}"))),
+    }
 }
 /// A slide's id as a command takes it: `"slide:<n>"`, as slide_inspect lists it (or the number the
 /// tool interface makes of that id before the command reads it).
@@ -274,8 +309,16 @@ fn as_id(v: &Value) -> Option<ShapeId> {
     let n = v.as_u64().or_else(|| v.as_str().and_then(|s| s.trim().parse::<u64>().ok()))?;
     u32::try_from(n).ok().map(ShapeId)
 }
-pub(crate) fn id_param(p: &Value, key: &str) -> Option<ShapeId> {
-    p.get(key).and_then(as_id)
+/// The shape `key` names by its number (`13` or `"13"`; a tool id is made a number before the
+/// command reads it): `None` when it is left out; anything else is refused, naming the parameter,
+/// never taken for the selection.
+pub(crate) fn id_param(p: &Value, key: &str, cmd: &str) -> Result<Option<ShapeId>> {
+    match p.get(key).filter(|v| !v.is_null()) {
+        None => Ok(None),
+        Some(v) => as_id(v)
+            .map(Some)
+            .ok_or_else(|| bad(cmd, format!("`{key}` is {v}: a shape's id, its `toolId` as slide_inspect and drawing.describe list it"))),
+    }
 }
 pub(crate) fn ids_param(p: &Value, key: &str) -> Option<Vec<ShapeId>> {
     p.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(as_id).collect())

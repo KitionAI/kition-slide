@@ -41,7 +41,7 @@ pub fn describe(id: &str) -> &'static str {
             "Answers the slides to print as one PDF in base64 `data` for the host's print: `pages` (\"1-3,5\", from 1; else every slide shown), `copies` times over, as slides, notes pages or handouts."
         }
         "file.render" => {
-            "Answers one slide as a PNG (base64) with its size in pixels (`pixelWidth`, `pixelHeight`), the agent's preview: `target.slide` (from 1) or `target.slideId`, else the first slide, never the current one; `scale` pixels per point (default 1, at most 16), brought down so the longest side is at most `maxSize` pixels; date fields show 2000-01-01, so the same call answers the same bytes. `edit: true` draws placeholder prompts as the editor does. Without `click` the slide is drawn with every shape shown; `click: n` draws it as the slide show shows it after n clicks of its animations (0: as it comes up, with what starts before any click played), and `clicks` answers how many clicks the slide has."
+            "Answers one slide as a PNG (base64) with its size in pixels (`pixelWidth`, `pixelHeight`), the agent's preview: `target.slide` (from 1) or `target.slideId`, or a slide_check diagnostic's `target` as it is (`{part, objectId, path}`: the slide `part` names, or the slide its object is on), else the first slide, never the current one; `scale` pixels per point (default 1, at most 16), brought down so the longest side is at most `maxSize` pixels; date fields show 2000-01-01, so the same call answers the same bytes. `edit: true` draws placeholder prompts as the editor does. Without `click` the slide is drawn with every shape shown; `click: n` draws it as the slide show shows it after n clicks of its animations (0: as it comes up, with what starts before any click played), and `clicks` answers how many clicks the slide has."
         }
         "file.close" => "Closes the presentation in this session.",
         "file.properties" => {
@@ -580,10 +580,12 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("animation.timing", "repeat") => {
             r#"{"oneOf":[{"type":"integer","minimum":0,"maximum":4294967294},{"type":"string","enum":["untilNextClick"]}],"description":"how many times it plays, or untilNextClick"}"#
         }
+        ("theme.fonts", "major") => r#"{"type":"string","description":"the headings' font family, such as \"Georgia\""}"#,
+        ("theme.fonts", "minor") => r#"{"type":"string","description":"the body's font family, such as \"Arial\"; left out: `major`"}"#,
         ("file.openBytes", "data") => r#"{"type":"string","description":"the file as base64"}"#,
         ("file.saveAs", "format") => r#"{"type":"string","description":"kslide or pptx (else from the extension)","enum":["kslide","pptx"]}"#,
         ("file.render", "target") => {
-            r#"{"type":"object","description":"the slide to draw: `id` as slide_inspect lists it (`slide:<n>`); `slide` counted from 1 and `slideId` for a host that names slides by place","properties":{"id":{"type":"string","description":"the slide's id, slide:<n>"},"slide":{"type":"integer","description":"the slide, counted from 1"},"slideId":{"type":"integer","description":"the slide's id as a number"}},"additionalProperties":false}"#
+            r#"{"type":"object","description":"the slide to draw: `id` as slide_inspect lists it (`slide:<n>`); `slide` counted from 1 and `slideId` for a host that names slides by place; or a slide_check diagnostic's `target` as it is ({part, objectId, path}: the slide `part` names, with the object on it)","properties":{"id":{"type":"string","description":"the slide's id, slide:<n>"},"slide":{"type":"integer","description":"the slide, counted from 1"},"slideId":{"type":"integer","description":"the slide's id as a number"},"part":{"type":"string","description":"the slide's id, slide:<n>, as a slide_check diagnostic's target.part gives it"},"objectId":{"type":"string","description":"the object on that slide (shape:<identity>, or the slide slide:<n>), as a slide_check diagnostic's target.objectId gives it; without `part`, the slide it is on"},"path":{"type":"string","description":"the object or its field (<object id>.<field>), as a slide_check diagnostic's target.path gives it"}},"additionalProperties":false}"#
         }
         ("shape.insert", "adjust") => {
             r#"{"type":"object","additionalProperties":true,"description":"the preset's adjust values by guide name, in the guide's units, as a shape's geometry.adjust reads them: {\"adj\": 16667} for a preset with one, {\"adj1\": 25000, \"adj2\": 50000} for more"}"#
@@ -846,6 +848,52 @@ pub fn type_keys(id: &str, schema: &mut Value) {
             typed["required"] = Value::Bool(true);
         }
         *node = typed;
+    }
+    // A table's row and column are whole numbers counted from 0; the handlers refuse any other
+    // value (`"2"` is no row).
+    if id.starts_with("table.") {
+        for key in ["row", "column"] {
+            if let Some(node) = properties.get_mut(key).and_then(Value::as_object_mut)
+                && node.get("type").is_none_or(|kind| kind == "json")
+            {
+                node.insert("type".into(), serde_json::json!("integer"));
+                node.insert("minimum".into(), serde_json::json!(0));
+            }
+        }
+        // The editor's cell is the pair `[r, c]`; the handlers take the agent's `{row, column}`
+        // too, and nothing else.
+        for key in ["from", "to", "cell"] {
+            if let Some(node) = properties.get_mut(key)
+                && node.get("type").and_then(Value::as_str) == Some("array")
+            {
+                let mut cell = serde_json::json!({
+                    "oneOf": [
+                        { "type": "array", "items": { "type": "integer", "minimum": 0 }, "description": "[row, column]" },
+                        { "type": "object", "additionalProperties": false, "properties": {
+                            "row": { "type": "integer", "minimum": 0, "required": true },
+                            "column": { "type": "integer", "minimum": 0, "required": true }
+                        } }
+                    ],
+                    "description": "a cell, [row, column] or {row, column}, each counted from 0"
+                });
+                // `table.selectCells` starts at the first cell and ends where it starts when they are left out.
+                if node.get("required") == Some(&Value::Bool(true)) && id != "table.selectCells" {
+                    cell["required"] = Value::Bool(true);
+                }
+                *node = cell;
+            }
+        }
+    }
+    // Milliseconds are whole: the handlers refuse a fraction (`1.5` is no duration in ms).
+    let whole_ms: &[&str] = match id {
+        "animation.set" | "animation.add" | "animation.timing" => &["duration", "delay"],
+        "transition.set" | "transition.timing" => &["duration"],
+        _ => &[],
+    };
+    for key in whole_ms {
+        if let Some(node) = properties.get_mut(*key).and_then(Value::as_object_mut) {
+            node.insert("type".into(), serde_json::json!("integer"));
+        }
     }
     // These are the command handlers' clamps, not limits inferred from example decks.
     let limits: &[(&str, f64, f64)] = match id {

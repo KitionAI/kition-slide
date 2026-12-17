@@ -137,33 +137,44 @@ pub(super) fn cell_text(
 }
 
 /// A cell parameter: `{row, column}` (the form an agent names a cell in) or the editor's
-/// `[row, column]`, each counted from 0.
-pub(super) fn cell_param(p: &Value, key: &str) -> Option<(usize, usize)> {
-    cell_of(p.get(key)?)
+/// `[row, column]`, each counted from 0: `None` when it is left out; any other value (`{r, c}`,
+/// `[1]`, `{row, column, side}`) is refused, naming the parameter, never taken for the selection or
+/// the whole table.
+pub(super) fn cell_param(p: &Value, key: &str, cmd: &str) -> Result<Option<(usize, usize)>> {
+    match p.get(key).filter(|v| !v.is_null()) {
+        None => Ok(None),
+        Some(v) => cell_of(v)
+            .map(Some)
+            .ok_or_else(|| bad(cmd, format!("`{key}` is {v}: a cell is {{\"row\": r, \"column\": c}} (or the pair [r, c]), each counted from 0"))),
+    }
 }
 
-/// A cell given as `{row, column}` or `[row, column]`, each counted from 0.
+/// A cell given as `{row, column}` or `[row, column]`, each a whole number counted from 0, and
+/// nothing else.
 pub(super) fn cell_of(value: &Value) -> Option<(usize, usize)> {
-    let number = |v: Option<&Value>| v.and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
+    let number = |v: Option<&Value>| v.and_then(whole_of).and_then(|n| usize::try_from(n).ok());
     match value {
-        Value::Object(cell) => Some((number(cell.get("row"))?, number(cell.get("column"))?)),
-        Value::Array(pair) => Some((number(pair.first())?, number(pair.get(1))?)),
+        Value::Object(cell) if cell.len() == 2 => Some((number(cell.get("row"))?, number(cell.get("column"))?)),
+        Value::Array(pair) if pair.len() == 2 => Some((number(pair.first())?, number(pair.get(1))?)),
         _ => None,
     }
 }
 
-/// The table's row/column to act on: params, the edited cell, or the selected cells.
-fn at(s: &Session, p: &Value) -> (usize, usize) {
+/// The table's row/column to act on: params, the edited cell, or the selected cells. A `row` or
+/// `column` that is given but is no whole number from 0 is refused, never read as row 0.
+fn at(s: &Session, p: &Value, cmd: &str) -> Result<(usize, usize)> {
     let st = s.active();
-    let id = id_param(p, "id");
+    let id = id_param(p, "id", cmd)?;
     let cell = st
         .and_then(|d| d.selection.text.as_ref().filter(|t| id.is_none_or(|id| t.shape == id)).and_then(|t| t.cell))
         .or_else(|| st.and_then(|d| d.selection.cells.filter(|c| id.is_none_or(|id| c.0 == id)).map(|c| c.1)));
-    (usize_param(p, "row").or(cell.map(|c| c.0)).unwrap_or(0), usize_param(p, "column").or(cell.map(|c| c.1)).unwrap_or(0))
+    let row = index_param(p, "row", cmd)?;
+    let column = index_param(p, "column", cmd)?;
+    Ok((row.or(cell.map(|c| c.0)).unwrap_or(0), column.or(cell.map(|c| c.1)).unwrap_or(0)))
 }
 
 fn with_table(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut Table) -> Result<()>) -> Result<Value> {
-    let id = match id_param(p, "id") {
+    let id = match id_param(p, "id", cmd)? {
         Some(i) => i,
         None => {
             let st = s.doc()?;
@@ -217,7 +228,6 @@ fn with_table(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut Table) -> R
 }
 
 fn rows_cols(s: &mut Session, p: &Value, op: &str) -> Result<Value> {
-    let (r, c) = at(s, p);
     let op = op.to_string();
     let cmd = match op.as_str() {
         "rowAbove" => "table.insertRowAbove",
@@ -227,6 +237,7 @@ fn rows_cols(s: &mut Session, p: &Value, op: &str) -> Result<Value> {
         "delRow" => "table.deleteRow",
         _ => "table.deleteColumn",
     };
+    let (r, c) = at(s, p, cmd)?;
     with_table(s, p, cmd, move |t| {
         if r >= t.n_rows() {
             return Err(bad(cmd, format!("row {r} is outside the table, which has {} rows (counted from 0)", t.n_rows())));
@@ -258,10 +269,10 @@ fn rows_cols(s: &mut Session, p: &Value, op: &str) -> Result<Value> {
 }
 
 fn merge(s: &mut Session, p: &Value) -> Result<Value> {
-    let id = id_param(p, "id");
+    let id = id_param(p, "id", "table.merge")?;
     let sel = s.doc()?.selection.cells.filter(|(table, _, _)| id.is_none_or(|id| *table == id));
-    let from = cell_param(p, "from").or(sel.map(|c| c.1)).ok_or_else(|| bad("table.merge", "missing `from`"))?;
-    let to = cell_param(p, "to").or(sel.map(|c| c.2)).ok_or_else(|| bad("table.merge", "missing `to`"))?;
+    let from = cell_param(p, "from", "table.merge")?.or(sel.map(|c| c.1)).ok_or_else(|| bad("table.merge", "missing `from`"))?;
+    let to = cell_param(p, "to", "table.merge")?.or(sel.map(|c| c.2)).ok_or_else(|| bad("table.merge", "missing `to`"))?;
     with_table(
         s,
         p,
@@ -271,7 +282,10 @@ fn merge(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn split(s: &mut Session, p: &Value) -> Result<Value> {
-    let cell = cell_param(p, "cell").unwrap_or_else(|| at(s, p));
+    let cell = match cell_param(p, "cell", "table.split")? {
+        Some(cell) => cell,
+        None => at(s, p, "table.split")?,
+    };
     with_table(s, p, "table.split", move |t| if t.split(cell.0, cell.1) { Ok(()) } else { Err(bad("table.split", "that cell isn't merged")) })
 }
 
@@ -353,7 +367,7 @@ fn distribute(s: &mut Session, p: &Value, rows: bool) -> Result<Value> {
 }
 
 fn column_width(s: &mut Session, p: &Value) -> Result<Value> {
-    let (_, c) = at(s, p);
+    let (_, c) = at(s, p, "table.columnWidth")?;
     let w = f64_param(p, "width").ok_or_else(|| bad("table.columnWidth", "missing `width`"))?.clamp(4.0, 4000.0);
     with_table(s, p, "table.columnWidth", move |t| {
         let x = t.cols.get_mut(c).ok_or_else(|| bad("table.columnWidth", "no such column"))?;
@@ -363,7 +377,7 @@ fn column_width(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn row_height(s: &mut Session, p: &Value) -> Result<Value> {
-    let (r, _) = at(s, p);
+    let (r, _) = at(s, p, "table.rowHeight")?;
     let h = f64_param(p, "height").ok_or_else(|| bad("table.rowHeight", "missing `height`"))?.clamp(4.0, 4000.0);
     with_table(s, p, "table.rowHeight", move |t| {
         let x = t.rows.get_mut(r).ok_or_else(|| bad("table.rowHeight", "no such row"))?;
@@ -378,8 +392,8 @@ fn select_cells(s: &mut Session, p: &Value) -> Result<Value> {
     let ShapeKind::Table(table) = &sh.kind else {
         return Err(bad("table.selectCells", format!("shape {} is not a table: give a table's `id`", id.0)));
     };
-    let from = cell_param(p, "from").unwrap_or((0, 0));
-    let to = cell_param(p, "to").unwrap_or(from);
+    let from = cell_param(p, "from", "table.selectCells")?.unwrap_or((0, 0));
+    let to = cell_param(p, "to", "table.selectCells")?.unwrap_or(from);
     if table.cell(from.0, from.1).is_none() || table.cell(to.0, to.1).is_none() {
         let bad_cell = if table.cell(from.0, from.1).is_none() { from } else { to };
         return Err(selection::outside("table.selectCells", table, bad_cell.0, bad_cell.1));

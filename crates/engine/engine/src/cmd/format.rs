@@ -569,7 +569,7 @@ fn numbering(s: &mut Session, p: &Value) -> Result<Value> {
         words
     };
     let scheme = word_param(p, "scheme", "format.numbering", &STYLES)?.unwrap_or("arabicPeriod").to_string();
-    let start = p.get("start").and_then(Value::as_u64).map(|v| v.clamp(1, 32767) as u32).unwrap_or(1);
+    let start = index_param(p, "start", "format.numbering")?.map(|v| v.clamp(1, 32767) as u32).unwrap_or(1);
     format_para(s, &move |para| {
         if on {
             para.props.bullet = Some(Bullet::AutoNum { scheme: scheme.clone(), start_at: start });
@@ -699,7 +699,7 @@ fn direction(s: &mut Session, p: &Value) -> Result<Value> {
     format_body(s, &move |b| b.direction = Some(d))
 }
 fn columns(s: &mut Session, p: &Value) -> Result<Value> {
-    let n = p.get("count").and_then(Value::as_u64).unwrap_or(1).clamp(1, 16) as u32;
+    let n = index_param(p, "count", "format.columns")?.unwrap_or(1).clamp(1, 16) as u32;
     let sp = f64_or(p, "spacing", 0.0).max(0.0);
     format_body(s, &move |b| {
         b.columns = Some(n);

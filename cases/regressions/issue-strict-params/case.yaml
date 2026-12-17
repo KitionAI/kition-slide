@@ -1,0 +1,29 @@
+format: 1
+id: regressions/issue-strict-params
+feature: slide.agent.act
+intent: >-
+  A parameter in a form the command does not take is refused before anything changes, naming the
+  parameter, what it got and the form to send, for the person's calls as for an agent's: a table's
+  row "2" is not row 0, a cell {r, c} is not the whole table, a duration 1.5 is not the default
+  500 ms (durations are whole milliseconds), a theme's minor font {latin} is not the major font,
+  a number given as a string is not left out. A parameter left out keeps its default. The schemas
+  declare what the handlers take: a row and a column are whole numbers, the editor's cell is
+  [row, column] or {row, column}, a duration is whole milliseconds, a theme font is a name.
+layer: gate
+source:
+  kind: issue
+  from: vocabulary audit of parameters taken silently (2026-12-16)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, test: strict_params, filter: a_row_or_column_that_is_no_whole_number_is_refused_not_read_as_zero }
+  - cargo-test: { package: kition-slide-kit, test: strict_params, filter: a_cell_in_another_form_is_refused_not_taken_for_the_whole_table }
+  - cargo-test: { package: kition-slide-kit, test: strict_params, filter: a_duration_in_seconds_is_refused_not_stored_as_the_default }
+  - cargo-test: { package: kition-slide-kit, test: strict_params, filter: a_theme_font_that_is_no_family_name_is_refused_not_read_as_the_major }
+  - cargo-test: { package: kition-slide-kit, test: strict_params, filter: a_value_of_the_wrong_kind_is_refused_for_every_caller }
+  - cargo-test: { package: kition-slide-kit, test: strict_params, filter: the_schemas_declare_the_forms_the_handlers_take }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-16"

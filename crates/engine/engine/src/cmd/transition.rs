@@ -67,7 +67,7 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
             o
         }
     };
-    let duration = p.get("duration").and_then(Value::as_u64).map(|v| v.min(59_000) as u32);
+    let duration = millis_param(p, "duration", "transition.set", 59_000)?;
     let list = slides_param(s, p, "transition.set")?;
     s.edit(|doc, _| {
         for i in list {
@@ -132,20 +132,26 @@ fn options(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn timing(s: &mut Session, p: &Value) -> Result<Value> {
     let list = slides_param(s, p, "transition.timing")?;
+    let duration = millis_param(p, "duration", "transition.timing", 59_000)?;
+    let advance_on_click = bool_param(p, "advanceOnClick");
+    // `null` turns advancing after a time off; left out, it stays as it is.
+    let advance_after = match p.get("advanceAfter") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(_) => Some(Some(millis_param(p, "advanceAfter", "transition.timing", 86_400_000)?.unwrap_or_default())),
+    };
     s.edit(|doc, _| {
         for i in list {
             if let Some(sl) = doc.slides.get_mut(i) {
                 let t = Arc::make_mut(sl).transition.get_or_insert_with(Transition::default);
-                if let Some(d) = p.get("duration").and_then(Value::as_u64) {
-                    t.duration_ms = d.min(59_000) as u32;
+                if let Some(d) = duration {
+                    t.duration_ms = d;
                 }
-                if let Some(c) = bool_param(p, "advanceOnClick") {
+                if let Some(c) = advance_on_click {
                     t.advance_on_click = c;
                 }
-                match p.get("advanceAfter") {
-                    Some(Value::Null) => t.advance_after_ms = None,
-                    Some(v) => t.advance_after_ms = v.as_u64().map(|x| x.min(86_400_000) as u32),
-                    None => {}
+                if let Some(after) = advance_after {
+                    t.advance_after_ms = after;
                 }
             }
         }

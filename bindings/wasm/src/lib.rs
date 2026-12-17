@@ -314,6 +314,33 @@ fn command_failure(error: kition_slide_engine::EngineError) -> String {
     }
 }
 
+/// Refuses a top-level parameter given in another kind of value than its schema declares (a string
+/// for a number, `1` for a boolean, an object for a font's name), as kition-headless's gate does,
+/// for every caller: the command handlers read such a value as left out and would take the
+/// default instead. Only the kind is checked here (`number`, `integer`, `boolean`, `string`
+/// nodes); the handlers check ranges and words themselves.
+fn refuse_wrong_kind(command: &str, schema: &Value, params: &Value) -> Result<(), String> {
+    let (Some(nodes), Some(given)) = (schema.as_object(), params.as_object()) else { return Ok(()) };
+    let kinds: serde_json::Map<String, Value> = nodes
+        .iter()
+        .filter(|(key, _)| given.get(*key).is_some_and(|value| !value.is_null()))
+        .filter_map(|(key, node)| {
+            let kind = node.get("type").and_then(Value::as_str).filter(|kind| matches!(*kind, "number" | "integer" | "boolean" | "string"))?;
+            let mut only = json!({ "type": kind });
+            if let Some(description) = node.get("description") {
+                only["description"] = description.clone();
+            }
+            Some((key.clone(), only))
+        })
+        .collect();
+    let errors = kition_kit::schema::param_errors(&Value::Object(kinds), given);
+    if errors.is_empty() {
+        return Ok(());
+    }
+    let said: Vec<&str> = errors.iter().map(|error| error.message.as_str()).collect();
+    Err(params_failure(format!("invalid parameters for `{command}`: {}", said.join("; "))))
+}
+
 /// A command's parameters refused for a reason the engine's schema cannot state.
 fn params_failure(message: impl std::fmt::Display) -> String {
     kition_kit::failure::failure(kition_kit::failure::CommandFailure::InvalidParams, message)
@@ -488,7 +515,8 @@ impl SlideDocument {
         match schemas.get(command) {
             Some(schema) => {
                 agent::refuse_place(command, schema, params)?;
-                kition_kit::schema::refuse_unknown(command, schema, params)
+                kition_kit::schema::refuse_unknown(command, schema, params)?;
+                refuse_wrong_kind(command, schema, params)
             }
             None => Ok(()),
         }

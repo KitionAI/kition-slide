@@ -159,6 +159,6 @@ fn the_agents_commands_say_what_they_read_and_the_view_the_render_takes() {
     assert!(params("file.render").get("x-khp-reads").is_none());
     assert_eq!(params("drawing.format")["properties"]["ids"]["x-khp-role"], "targets");
     let view = params("file.render")["properties"]["target"]["properties"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
-    assert_eq!(view, ["id", "slide", "slideId"]);
+    assert_eq!(view, ["id", "objectId", "part", "path", "slide", "slideId"]);
     let _ = std::fs::remove_dir_all(root);
 }

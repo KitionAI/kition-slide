@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-check-target-preview
+feature: slide.agent.context
+intent: >-
+  A diagnostic's target, given to file.render as slide_check answers it ({part, objectId, path},
+  and {part} alone), draws the slide it names: the same picture as that slide's own id; an object
+  alone draws the slide it is on. A target naming no slide or shape of the deck, an object on
+  another slide than its part, a path that is no field of its objectId, or a target that also
+  gives the render's own id or slide, is refused naming the member. The render command declares
+  part, objectId and path, so the SDK's gate lets the check's target through.
+layer: gate
+source:
+  kind: issue
+  from: slide_inspect with preview true refused the target slide_check had just answered (vocabulary audit, 2026-12-16)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, test: check_target_render, filter: a_checks_target_draws_the_slide_it_names }
+  - cargo-test: { package: kition-slide-kit, test: check_target_render, filter: a_target_that_names_nothing_drawable_is_refused }
+  - cargo-test: { package: kition-slide-kit, test: check_target_render, filter: the_render_command_declares_a_checks_target }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-16"

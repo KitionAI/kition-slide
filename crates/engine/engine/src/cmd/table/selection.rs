@@ -18,7 +18,9 @@ pub(super) fn has_table(s: &Session) -> std::result::Result<(), String> {
 }
 
 pub(super) fn table_id(s: &Session, p: &Value) -> Result<ShapeId> {
-    id_param(p, "id").or_else(|| s.active().and_then(|st| st.selection.shapes.first().copied())).ok_or_else(|| bad("table", "select a table"))
+    id_param(p, "id", "table")?
+        .or_else(|| s.active().and_then(|st| st.selection.shapes.first().copied()))
+        .ok_or_else(|| bad("table", "select a table"))
 }
 
 pub fn selected_range(st: &crate::DocState, id: ShapeId) -> Option<((usize, usize), (usize, usize))> {
@@ -268,7 +270,7 @@ pub(super) fn clear_cells(s: &mut Session, p: &Value) -> Result<Value> {
 /// whole table.
 fn target_range(s: &Session, p: &Value, id: ShapeId, table: &Table, cmd: &str) -> Result<((usize, usize), (usize, usize))> {
     let whole = ((0, 0), (table.n_rows().saturating_sub(1), table.n_cols().saturating_sub(1)));
-    let range = match (super::cell_param(p, "from"), super::cell_param(p, "to")) {
+    let range = match (super::cell_param(p, "from", cmd)?, super::cell_param(p, "to", cmd)?) {
         (Some(a), b) => (a, b.unwrap_or(a)),
         (None, _) => selected_range(s.doc()?, id).unwrap_or(whole),
     };

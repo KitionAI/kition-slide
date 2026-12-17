@@ -526,8 +526,8 @@ fn table(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let data_rows = data.map_or(0, Vec::len);
     let data_cols = data.map_or(0, |rows| rows.iter().filter_map(Value::as_array).map(Vec::len).max().unwrap_or(0));
-    let rows = usize_param(p, "rows").unwrap_or(if data_rows > 0 { data_rows } else { 2 });
-    let cols = usize_param(p, "columns").unwrap_or(if data_cols > 0 { data_cols } else { 2 });
+    let rows = index_param(p, "rows", CMD)?.unwrap_or(if data_rows > 0 { data_rows } else { 2 });
+    let cols = index_param(p, "columns", CMD)?.unwrap_or(if data_cols > 0 { data_cols } else { 2 });
     if data_rows > rows || data_cols > cols {
         return Err(bad(
             CMD,
@@ -706,7 +706,7 @@ fn video(s: &mut Session, p: &Value) -> Result<Value> {
 fn art_text(s: &mut Session, p: &Value) -> Result<Value> {
     let text = str_param(p, "text").unwrap_or("Your text here");
     let size = s.doc()?.doc.slide_size;
-    let style = usize_param(p, "style").unwrap_or(0);
+    let style = index_param(p, "style", "artText.insert")?.unwrap_or(0);
     let mut shape = new_text_box(Xfrm::new(size.width * 0.2, size.height * 0.4, size.width * 0.6, 80.0), text);
     if let Some(t) = shape.text.as_mut() {
         for para in &mut t.paragraphs {
