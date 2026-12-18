@@ -1032,6 +1032,57 @@ fn a_commenter_comments_but_cannot_edit_and_writes_only_comment_objects() {
     assert_same(&mut a, &mut b, "the commenter's comments reach the editor");
 }
 
+/// The first comment of each thread, sorted.
+fn thread_bodies(s: &mut Session) -> Vec<String> {
+    let mut bodies: Vec<String> = threads(s).iter().map(|t| t["comments"][0]["body"].as_str().unwrap().to_owned()).collect();
+    bodies.sort();
+    bodies
+}
+
+// regressions/issue-commenter-reopen: a commenter's thread lives in the stored replica alone
+// (a read-only document's file is never written, Kit UI protocol UI-R7). Reopened with the file
+// unchanged since, the thread stays; with a file changed since, the file wins, its comments with it.
+#[test]
+fn a_commenters_thread_in_the_stored_replica_stays_while_the_file_is_unchanged() {
+    for format in ["kslide", "pptx"] {
+        let mut a = new_session();
+        a.execute("comment.add", &json!({"body": "Ann's thread", "author": "user:ann", "name": "Ann"})).unwrap();
+        let file = a.execute("file.saveBytes", &json!({"format": format})).unwrap();
+        let file = kition_slide_engine::cmd::base64_decode(file["data"].as_str().unwrap()).unwrap();
+        let (snapshot, blobs) = (a.snapshot().unwrap(), a.blobs().unwrap());
+
+        // The commenter opens the file with the replica stored with it and comments.
+        let mut b = Session::new();
+        b.open_with_replica_keeping(&file, &snapshot, blobs.clone(), true).unwrap();
+        b.set_comment_only(Some("user:bob".into()));
+        b.execute("comment.add", &json!({"body": "Bob's thread", "name": "Bob"})).unwrap();
+        let (theirs, their_blobs) = (b.snapshot().unwrap(), b.blobs().unwrap());
+
+        // Reopened with that replica, the file unchanged: both threads, nothing recorded.
+        let mut kept = Session::new();
+        kept.open_with_replica_keeping(&file, &theirs, their_blobs.clone(), true).unwrap();
+        assert_eq!(thread_bodies(&mut kept), vec!["Ann's thread", "Bob's thread"], "{format}: the commenter's thread stays");
+        assert_eq!(kept.doc_id(), a.doc_id(), "{format}: the stored replica opened");
+        assert_eq!(kept.version().unwrap(), b.version().unwrap(), "{format}: opening the unchanged file wrote a change");
+        assert!(!kept.active().unwrap().is_dirty(), "{format}: opening is clean");
+        assert_holds(&kept, &format!("{format}: the document is the replica's"));
+        // An editor's save then writes the commenter's thread into the file.
+        let written = kept.execute("file.saveBytes", &json!({"format": format})).unwrap();
+        let written = written["data"].as_str().unwrap().to_owned();
+        let mut back = Session::new();
+        back.execute("file.openBytes", &json!({"name": format!("Deck.{format}"), "data": written})).unwrap();
+        assert_eq!(thread_bodies(&mut back), vec!["Ann's thread", "Bob's thread"], "{format}: the save carries the commenter's thread");
+
+        // The file changed since (or the host cannot tell): the file wins, its comments with it.
+        let mut fresh = Session::new();
+        fresh.open_with_replica_keeping(&file, &theirs, their_blobs.clone(), false).unwrap();
+        assert_eq!(thread_bodies(&mut fresh), vec!["Ann's thread"], "{format}: the file's comments");
+        let mut plain = Session::new();
+        plain.open_with_replica(&file, &theirs, their_blobs).unwrap();
+        assert_eq!(thread_bodies(&mut plain), vec!["Ann's thread"], "{format}: the four-argument open lets the file win");
+    }
+}
+
 #[test]
 fn comments_copied_with_a_slide_are_their_own_threads() {
     let mut a = new_session();

@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-commenter-reopen
+feature: slide.review.comments
+intent: >-
+  A thread a person who may only comment posted lives in the document's stored replica alone (the
+  document is read-only for them, so its file is not written). Opened again with that replica while
+  the file is as it was when the replica was stored, the deck keeps the commenter's thread beside
+  the file's, opens clean, and an editor's save then writes it into the file, as a .kslide and as a
+  .pptx. When the file changed since, or the host does not say it is unchanged, the file wins with
+  its own comments.
+layer: gate
+source:
+  kind: issue
+  from: comments-by-hand step 8-reopen lost the commenter's thread on reopening (2026-12-17)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: a_commenters_thread_in_the_stored_replica_stays_while_the_file_is_unchanged
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-17"
+timeout_s: 120

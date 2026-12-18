@@ -1206,10 +1206,23 @@ impl Session {
     /// ordinary changes. When it holds the file's content, the document is the file with its own
     /// ids (the replica stores no number for masters, layouts, their shapes or media, and a fresh
     /// read would number them anew): an unchanged save writes the very file. The document opens
-    /// clean either way.
+    /// clean either way. The file wins in the comments too:
+    /// [`Session::open_with_replica_keeping`] keeps the replica's when the file is unchanged since.
     pub fn open_with_replica(&mut self, file: &[u8], snapshot: &[u8], blobs: MemoryBlobs) -> Result<usize> {
+        self.open_with_replica_keeping(file, snapshot, blobs, false)
+    }
+
+    /// [`Session::open_with_replica`], with `file_unchanged` (the frame's `fileUnchanged`): the
+    /// file is as it was when the replica was stored. A replica that holds the file's content
+    /// opens as there (the file's ids, an unchanged save writes the very file). One that holds
+    /// more is the file's content plus what only the replica keeps, a commenter's comments (a
+    /// read-only document's file is never written, Kit UI protocol UI-R7): it opens as it is,
+    /// nothing recorded, since recording the file would delete them. A file changed since wins
+    /// whole, its comments with it.
+    pub fn open_with_replica_keeping(&mut self, file: &[u8], snapshot: &[u8], blobs: MemoryBlobs, file_unchanged: bool) -> Result<usize> {
         // A `.kslide` is replica content: the file holding the replica's very state is that replica,
         // nothing to record (its media bytes are the ones it packs, if any).
+        let mut kslide_extra = None;
         if kdm_model::kslide::is_kslide(file) {
             let kept = kdm_model::kslide::read(file).map_err(kdm_error)?;
             let same = match (
@@ -1228,6 +1241,7 @@ impl Session {
                 self.doc_mut()?.kslide_extra = kept.extra;
                 return Ok(index);
             }
+            kslide_extra = Some(kept.extra);
         }
         let loaded = if file.is_empty() { None } else { Some(kdm_model::decode("", file).map_err(kdm_error)?) };
         // The file brings the bytes of the assets its replica names (its media).
@@ -1237,11 +1251,23 @@ impl Session {
                 blobs.0.entry(hash).or_insert(bytes);
             }
         }
+        if let Some(extra) = &kslide_extra {
+            for (hash, bytes) in kdm_model::kslide::packed_media(extra).0 {
+                blobs.0.entry(hash).or_insert(bytes);
+            }
+        }
         let index = self.open_snapshot(snapshot, blobs)?;
         let st = self.doc_mut()?;
         if let Some(mut slide_file) = loaded {
             let kdm = st.link.kdm.as_mut().ok_or_else(|| no_replica("the replica opened is gone"))?;
-            if kdm.holds(&slide_file).map_err(kdm_error)? {
+            let holds = kdm.holds(&slide_file).map_err(kdm_error)?;
+            if !holds && file_unchanged {
+                // The replica is the file plus what only it keeps (a commenter's comments): the
+                // document is the replica's, with the entries of the `.kslide` it came with.
+                if let Some(extra) = kslide_extra {
+                    st.kslide_extra = extra;
+                }
+            } else if holds {
                 // As a file opens alone (`file.openBytes`): its values as the file stores them.
                 crate::cmd::file::as_stored(&mut slide_file);
                 if kdm.take_ids_of(&slide_file).map_err(kdm_error)? {

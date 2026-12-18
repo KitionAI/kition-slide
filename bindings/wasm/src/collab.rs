@@ -80,8 +80,18 @@ impl SlideDocument {
     /// Empty `bytes` mean there is no file yet, only the replica (a host opening a shared
     /// slide for the first time from its sync room's snapshot, to save it as a new file):
     /// the slide is the replica's alone.
+    ///
+    /// The file wins in the comments too; [`SlideDocument::open_with_replica_keeping`] keeps the
+    /// replica's while the file is unchanged.
     pub fn open_with_replica(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
-        match restore(name, bytes, snapshot, blobs) {
+        Self::open_with_replica_keeping(name, bytes, snapshot, blobs, false)
+    }
+
+    /// [`SlideDocument::open_with_replica`], with `file_unchanged` (the frame's `fileUnchanged`):
+    /// the file is as it was when the replica was stored, so what only the replica holds (a
+    /// commenter's comments, which never reach a read-only document's file) stays.
+    pub fn open_with_replica_keeping(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8], file_unchanged: bool) -> Result<Self, String> {
+        match restore(name, bytes, snapshot, blobs, file_unchanged) {
             Ok(session) => Ok(Self::from_session(session)),
             Err(_) => Self::open(name, bytes),
         }
@@ -405,17 +415,17 @@ impl ReplicaPort for SlideDocument {
     /// A deck with no file yet (an agent's headless draft, a server's headless kit opening a sync
     /// room): the replica alone, failing rather than falling back to an empty deck.
     fn model_open_replica(name: &str, snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
-        restore(name, &[], snapshot, blobs).map(Self::from_session)
+        restore(name, &[], snapshot, blobs, false).map(Self::from_session)
     }
 }
 
 /// A session with the deck `snapshot` holds (and `bytes` on top, when given), saved to `name`.
-fn restore(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<Session, String> {
+fn restore(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8], file_unchanged: bool) -> Result<Session, String> {
     crate::served_by_host();
     check_no_blobs(blobs)?;
     let blobs = MemoryBlobs::default();
     let mut session = Session::new();
-    session.open_with_replica(bytes, snapshot, blobs).map_err(engine_error)?;
+    session.open_with_replica_keeping(bytes, snapshot, blobs, file_unchanged).map_err(engine_error)?;
     // The new slide is the active one, as after `open`, and is saved to `name`.
     session.doc_mut().map_err(engine_error)?.path = Some(name.to_owned());
     Ok(session)

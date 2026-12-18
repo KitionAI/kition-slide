@@ -25,6 +25,8 @@ type CommentsHost = {
   reopen: (role: string | null, path?: string) => Promise<void>
   /** Puts a file (its bytes in base64) in the workspace, for `reopen` to open. */
   put: (path: string, base64: string) => void
+  /** How many times the kit stored a document's replica (a commenter's comments live there). */
+  replicaWrites: number
 }
 
 declare global {
@@ -56,6 +58,7 @@ const host: CommentsHost = {
     const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
     files.set(path, { bytes: bytes.buffer, version: (files.get(path)?.version ?? 0) + 1 })
   },
+  replicaWrites: 0,
 }
 window.commentsHost = host
 
@@ -96,6 +99,7 @@ async function open(role: string | null, path = sample) {
       replicaRead: ({ path: wanted }) => replicas.get(wanted) ?? null,
       replicaWrite: ({ path: wanted, ...stored }) => {
         replicas.set(wanted, stored)
+        host.replicaWrites += 1
       },
       services: {
         'comment.create': ({ anchor }) => {

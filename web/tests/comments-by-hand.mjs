@@ -305,6 +305,8 @@ if (!commit) {
 let selected = null
 let first = null
 let theirs = null
+/** The host's count of stored replicas before the commenter sent their thread. */
+let writesBefore = null
 /** Step 10's thread on the word at the caret. */
 let onWord = null
 
@@ -496,6 +498,7 @@ try {
     check('the comment field opens', await until(composerOpen))
     check('the field quotes the selected words', anchor?.quote != null && (await composerQuote())?.trim() === anchor.quote.trim(), JSON.stringify(await composerQuote()))
     await snap('field', true)
+    writesBefore = await page.evaluate(() => window.commentsHost.replicaWrites)
     theirs = await composerOpen() ? await send('A commenter asks about this') : null
     check('the commenter\'s thread is made', theirs != null)
     check('the commenter\'s thread is on those words', theirs?.anchor?.quote != null && theirs.anchor.quote === anchor?.quote, JSON.stringify(theirs?.anchor))
@@ -508,14 +511,19 @@ try {
 
   await step('8-reopen', ['H5', 'H8'], 'Save, open again: the threads, their places and their marks', async () => {
     let before = (await threads()).map((t) => ({ id: t.id, anchor: t.anchor }))
-    // The commenter saves: the document is read-only for them, and the SDK keeps a document's
-    // replica (where their comment is) only with a save of its file.
+    // The commenter saves: the document is read-only for them, so their comment lives in the
+    // replica alone (UI-R7). An SDK that writes a commenter's replica (0.2.6 and later) has stored
+    // it by now, under the file's stamp, and the reopening below takes it with the file unchanged;
+    // one that keeps the replica only with a save of its file has not, and then the comment
+    // cannot be kept.
     const saved = await page.evaluate(() => window.commentsHost.connection.save().catch((error) => ({ error: String(error?.message ?? error) })))
-    if (saved?.saved !== true && /read-only/.test(saved?.error ?? '')) {
+    const refused = saved?.saved !== true && /read-only/.test(saved?.error ?? '')
+    const replicaKept = writesBefore != null && (await page.evaluate(() => window.commentsHost.replicaWrites)) > writesBefore
+    if (refused && !replicaKept) {
       skip('the commenter\'s comment is kept', 'the installed SDK writes the replica only with a save of the file, which a commenter may not make')
       before = before.filter((t) => t.id !== theirs?.id)
       theirs = null
-    } else check('the commenter\'s comment is saved', saved?.saved === true, JSON.stringify(saved))
+    } else if (!refused) check('the commenter\'s comment is saved', saved?.saved === true, JSON.stringify(saved))
     await open(null)
     await goto(0)
     const after = (await threads()).map((t) => ({ id: t.id, anchor: t.anchor }))
