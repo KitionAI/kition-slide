@@ -1,0 +1,22 @@
+format: 1
+id: slide.drawing.objects/save-reopen
+feature: slide.drawing.objects
+intent: >-
+  Drawing objects inserted, transformed, formatted, retyped, brought to front, connected and reconnected, grouped and ungrouped and deleted, and ink drawn and partly erased survive saving as .kslide and as .pptx and opening each again.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: roundtrip
+      filter: drawing_objects_survive_save_and_reopen
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-18"
+timeout_s: 60

@@ -1,0 +1,22 @@
+format: 1
+id: slide.masters.edit/save-reopen
+feature: slide.masters.edit
+intent: >-
+  A layout inserted and renamed on the slide master, with a picture placeholder inserted on it, and another layout deleted, survive saving as .kslide and as .pptx and opening each again; a slide on the new layout keeps the placeholder where the layout puts it.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: roundtrip
+      filter: master_layouts_and_placeholders_survive_save_and_reopen
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-18"
+timeout_s: 60
