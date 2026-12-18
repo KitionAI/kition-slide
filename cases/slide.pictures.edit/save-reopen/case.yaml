@@ -1,0 +1,22 @@
+format: 1
+id: slide.pictures.edit/save-reopen
+feature: slide.pictures.edit
+intent: >-
+  A cropped picture, a picture with its brightness, contrast, grayscale and opacity corrected, and a picture cropped, corrected and then reset survive saving as .kslide and as .pptx and opening each again, each still showing the picture it was given.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: roundtrip
+      filter: pictures_survive_save_and_reopen
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-18"
+timeout_s: 60

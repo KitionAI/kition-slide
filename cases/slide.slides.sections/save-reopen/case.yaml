@@ -1,0 +1,22 @@
+format: 1
+id: slide.slides.sections/save-reopen
+feature: slide.slides.sections
+intent: >-
+  Sections added, renamed, moved and removed by command, and all removed before that, survive saving as .kslide and as .pptx and opening each again, with each section's name, its slides and the slide order a moved section gives.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: roundtrip
+      filter: sections_survive_save_and_reopen
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-18"
+timeout_s: 60

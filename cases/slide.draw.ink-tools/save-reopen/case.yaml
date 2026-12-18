@@ -1,0 +1,22 @@
+format: 1
+id: slide.draw.ink-tools/save-reopen
+feature: slide.draw.ink-tools
+intent: >-
+  Ink strokes drawn with the pen and the highlighter picked up from the Draw tab, each in its own colour and width, survive saving as .kslide and as .pptx and opening each again.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: roundtrip
+      filter: draw_tab_pens_survive_save_and_reopen
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-18"
+timeout_s: 60

@@ -1,0 +1,22 @@
+format: 1
+id: slide.design.themes/save-reopen
+feature: slide.design.themes
+intent: >-
+  A theme, a colour scheme with a changed colour and theme fonts, a slide's own background with its background graphics hidden, a new slide size, and a footer and slide numbers kept off the title slide survive saving as .kslide and as .pptx and opening each again; the theme gallery reads the same.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: roundtrip
+      filter: themes_and_slide_design_survive_save_and_reopen
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-18"
+timeout_s: 60
