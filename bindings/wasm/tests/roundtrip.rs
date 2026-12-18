@@ -568,3 +568,188 @@ fn slide_show_settings_survive_save_and_reopen() {
     assert_read_survives(&mut doc, "the stored deck settings", stored_deck);
     assert_survives_save_and_reopen(&mut doc);
 }
+
+/// A 2 × 2 PNG made here, as `image.insert` takes it (base64); `seed` sets its colour.
+fn png_data(seed: u8) -> String {
+    fn crc(bytes: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFFu32;
+        for &byte in bytes {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+            }
+        }
+        !crc
+    }
+    fn chunk(out: &mut Vec<u8>, kind: &[u8], data: &[u8]) {
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        let body = [kind, data].concat();
+        out.extend_from_slice(&body);
+        out.extend_from_slice(&crc(&body).to_be_bytes());
+    }
+    // Two rows of two RGB pixels, each row after its filter byte, in one stored deflate block.
+    let row = [0, seed, 40, 200, seed, 40, 200];
+    let raw = [row, row].concat();
+    let (mut a, mut b) = (1u32, 0u32);
+    for &byte in &raw {
+        a = (a + u32::from(byte)) % 65_521;
+        b = (b + a) % 65_521;
+    }
+    let len = raw.len() as u16;
+    let mut zlib = vec![0x78, 0x01, 0x01];
+    zlib.extend_from_slice(&len.to_le_bytes());
+    zlib.extend_from_slice(&(!len).to_le_bytes());
+    zlib.extend_from_slice(&raw);
+    zlib.extend_from_slice(&((b << 16) | a).to_be_bytes());
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    chunk(&mut out, b"IHDR", &[0, 0, 0, 2, 0, 0, 0, 2, 8, 2, 0, 0, 0]);
+    chunk(&mut out, b"IDAT", &zlib);
+    chunk(&mut out, b"IEND", &[]);
+    kition_slide_engine::cmd::base64_encode(&out)
+}
+
+/// [`state`] with each picture's media reference replaced by the media it names (its name,
+/// content type and size): the reference is an object id, which saving and reopening renumbers in
+/// both formats, as it does a shape's id.
+fn state_with_pictures(doc: &mut SlideDocument) -> Value {
+    fn resolve(value: &mut Value, media: &[Value]) {
+        match value {
+            Value::Object(object) => {
+                if let Some(reference) = object.get_mut("picture").and_then(|picture| picture.get_mut("media")) {
+                    let key = reference.as_str().map_or_else(|| reference.to_string(), str::to_owned);
+                    let named = media.iter().find(|item| item["id"].as_str().map_or_else(|| item["id"].to_string(), str::to_owned) == key);
+                    *reference = named.map_or_else(
+                        || json!({ "missing": key }),
+                        |item| json!({ "name": item["name"], "contentType": item["contentType"], "bytes": item["bytes"] }),
+                    );
+                }
+                object.values_mut().for_each(|item| resolve(item, media));
+            }
+            Value::Array(items) => items.iter_mut().for_each(|item| resolve(item, media)),
+            _ => {}
+        }
+    }
+    let media = exec(doc, "file.inspect", json!({}))["media"].as_array().cloned().unwrap_or_default();
+    let mut state = state(doc);
+    resolve(&mut state, &media);
+    state
+}
+
+#[test]
+fn inserted_objects_survive_save_and_reopen() {
+    let mut doc = new_deck();
+    exec(&mut doc, "slide.new", json!({ "layout": "blank" }));
+    let first = slide_at(&mut doc, 0);
+    let shape = |doc: &mut SlideDocument, id: &Value| exec(doc, "shape.inspect", json!({ "id": id, "onSlide": 2 }))["shape"].clone();
+    let runs = |doc: &mut SlideDocument, id: &Value| shape(doc, id)["text"]["paragraphs"][0]["runs"].clone();
+    // A text box typed into at its end: the insertion point is where the next command puts text.
+    let typed_into = |doc: &mut SlideDocument, y: f64, text: &str| {
+        let id = id_of(&exec(doc, "textBox.insert", json!({ "frame": {"x": 60, "y": y, "width": 300, "height": 40}, "text": text })));
+        exec(doc, "text.edit", json!({ "id": id }));
+        id
+    };
+
+    let note = id_of(&exec(&mut doc, "textBox.insert", json!({ "frame": {"x": 60, "y": 20, "width": 300, "height": 40}, "text": "Agenda" })));
+    assert_eq!(runs(&mut doc, &note), json!([{ "text": "Agenda" }]));
+    let table = id_of(&exec(
+        &mut doc,
+        "table.insert",
+        json!({ "data": [["Item", "Price"], ["Tea", "3.50"]], "frame": {"x": 420, "y": 20, "width": 400, "height": 80} }),
+    ));
+    let cells = shape(&mut doc, &table)["table"]["rows"].to_string();
+    assert!(["Item", "Price", "Tea", "3.50"].iter().all(|text| cells.contains(text)), "{cells}");
+    let art = id_of(&exec(&mut doc, "artText.insert", json!({ "text": "Launch", "style": 2 })));
+    let run = runs(&mut doc, &art)[0].clone();
+    assert_eq!((run["fontSize"].clone(), run["color"].clone()), (json!(54.0), json!({ "theme": "accent2" })), "{run}");
+    assert!(!run["stroke"].is_null(), "{run}");
+
+    let page = typed_into(&mut doc, 300.0, "Page ");
+    exec(&mut doc, "field.insertSlideNumber", json!({}));
+    let today = typed_into(&mut doc, 340.0, "Today: ");
+    exec(&mut doc, "field.insertDateTime", json!({ "format": "MMMM d, yyyy" }));
+    let next = typed_into(&mut doc, 380.0, "Next ");
+    exec(&mut doc, "symbol.insert", json!({ "text": "→" }));
+    let back = typed_into(&mut doc, 420.0, "Back to ");
+    exec(&mut doc, "link.insert", json!({ "slide": first }));
+    exec(&mut doc, "text.exit", json!({}));
+    assert_eq!(runs(&mut doc, &page)[1]["field"], json!("slideNumber"), "{}", runs(&mut doc, &page));
+    let date = runs(&mut doc, &today)[1].clone();
+    assert_eq!((date["field"].clone(), date["format"].clone()), (json!("dateTime"), json!("MMMM d, yyyy")), "{date}");
+    assert_eq!(runs(&mut doc, &next), json!([{ "text": "Next →" }]));
+    let link = runs(&mut doc, &back)[1].clone();
+    assert_eq!((link["link"]["kind"].clone(), link["link"]["slide"].clone()), (json!("slide"), first.clone()), "{link}");
+
+    let card = id_of(&exec(&mut doc, "shape.insert", json!({ "preset": "rect", "frame": {"x": 420, "y": 300, "width": 120, "height": 60} })));
+    exec(&mut doc, "link.insert", json!({ "url": "https://example.com/", "tooltip": "Example", "ids": [card] }));
+    assert_eq!(shape(&mut doc, &card)["click"], json!({ "kind": "url", "url": "https://example.com/", "tooltip": "Example" }));
+    let graphic = id_of(&exec(
+        &mut doc,
+        "smartGraphic.insert",
+        json!({ "kind": "process", "items": ["Plan", "Build", "Ship"], "frame": {"x": 60, "y": 120, "width": 800, "height": 160} }),
+    ));
+    let made = shape(&mut doc, &graphic);
+    assert!(made["kind"] == json!("group") && ["Plan", "Build", "Ship"].iter().all(|item| made.to_string().contains(item)), "{made}");
+    let button =
+        id_of(&exec(&mut doc, "actionButton.insert", json!({ "kind": "forward", "frame": {"x": 840, "y": 460, "width": 48, "height": 48} })));
+    let made = shape(&mut doc, &button);
+    assert_eq!((made["geometry"]["preset"].clone(), made["click"]["kind"].clone()), (json!("actionButtonForwardNext"), json!("nextSlide")), "{made}");
+
+    // With no text being edited, the two fields turn on the slide number and the date for the slides.
+    exec(&mut doc, "field.insertSlideNumber", json!({}));
+    exec(&mut doc, "field.insertDateTime", json!({}));
+    let settings = stored_deck(&mut doc)["headerFooter"].clone();
+    assert_eq!((settings["slideNumber"].clone(), settings["date"].clone()), (json!(true), json!(true)), "{settings}");
+    assert_read_survives(&mut doc, "the stored deck settings", stored_deck);
+    assert_survives_save_and_reopen(&mut doc);
+}
+
+#[test]
+fn pictures_survive_save_and_reopen() {
+    let mut doc = new_deck();
+    exec(&mut doc, "slide.new", json!({ "layout": "blank" }));
+    let insert = |doc: &mut SlideDocument, x: f64, seed: u8| {
+        let name = format!("picture-{seed}.png");
+        id_of(&exec(doc, "image.insert", json!({ "name": name, "data": png_data(seed), "frame": {"x": x, "y": 100, "width": 200, "height": 200} })))
+    };
+    let picture = |doc: &mut SlideDocument, id: &Value| exec(doc, "shape.inspect", json!({ "id": id, "onSlide": 2 }))["shape"]["picture"].clone();
+    let (cropped, corrected, reset) = (insert(&mut doc, 60.0, 10), insert(&mut doc, 360.0, 120), insert(&mut doc, 660.0, 230));
+    let media = exec(&mut doc, "file.inspect", json!({}))["media"].clone();
+    let names: Vec<Value> = media.as_array().unwrap().iter().map(|item| item["name"].clone()).collect();
+    assert_eq!(names, [json!("picture-10.png"), json!("picture-120.png"), json!("picture-230.png")], "{media}");
+
+    exec(&mut doc, "image.crop", json!({ "ids": [cropped], "left": 0.1, "top": 0.2, "right": 0.05, "bottom": 0.15 }));
+    assert_eq!(picture(&mut doc, &cropped)["crop"], json!({ "left": 0.1, "top": 0.2, "right": 0.05, "bottom": 0.15 }));
+    exec(&mut doc, "image.adjust", json!({ "ids": [corrected], "brightness": 0.2, "contrast": -0.3, "grayscale": true, "opacity": 0.6 }));
+    assert_eq!(picture(&mut doc, &corrected)["adjust"], json!({ "brightness": 0.2, "contrast": -0.3, "grayscale": true, "opacity": 0.6 }));
+    exec(&mut doc, "image.crop", json!({ "ids": [reset], "left": 0.25 }));
+    exec(&mut doc, "image.adjust", json!({ "ids": [reset], "brightness": -0.4 }));
+    assert!(!picture(&mut doc, &reset)["crop"].is_null() && !picture(&mut doc, &reset)["adjust"].is_null(), "{}", picture(&mut doc, &reset));
+    exec(&mut doc, "image.reset", json!({ "ids": [reset] }));
+    let back = picture(&mut doc, &reset);
+    assert!(back["crop"].is_null() && back["adjust"].is_null() && !back["media"].is_null(), "{back}");
+    // Each picture compared with the media it shows: see `state_with_pictures`.
+    assert_read_survives(&mut doc, "the deck, each picture with the media it shows", state_with_pictures);
+}
+
+#[test]
+fn draw_tab_pens_survive_save_and_reopen() {
+    let mut doc = new_deck();
+    exec(&mut doc, "slide.new", json!({ "layout": "blank" }));
+    // Strokes drawn without their own tool, colour or width take the pen picked up last.
+    let pen = exec(&mut doc, "ink.pen", json!({ "color": {"rgb": "#C00000"}, "width": 3 }));
+    assert_eq!(pen, json!({ "tool": "pen", "color": {"rgb": "#C00000"}, "width": 3.0 }));
+    exec(&mut doc, "drawing.ink", json!({ "strokes": [{ "points": [[100, 400], [300, 400]] }] }));
+    let highlighter = exec(&mut doc, "ink.highlighter", json!({ "color": {"rgb": "#00B050"}, "width": 10 }));
+    assert_eq!(highlighter, json!({ "tool": "highlighter", "color": {"rgb": "#00B050"}, "width": 10.0 }));
+    exec(&mut doc, "drawing.ink", json!({ "strokes": [{ "points": [[100, 450], [300, 450]] }] }));
+    let layer = exec(&mut doc, "slide.inspect", json!({ "index": 1 }))["shapes"][0]["id"].clone();
+    let strokes = exec(&mut doc, "shape.inspect", json!({ "id": layer, "onSlide": 2 }))["shape"]["strokes"].clone();
+    let drawn: Vec<(Value, Value, Value)> =
+        strokes.as_array().unwrap().iter().map(|stroke| (stroke["tool"].clone(), stroke["color"].clone(), stroke["width"].clone())).collect();
+    assert_eq!(
+        drawn,
+        [(json!("pen"), json!({ "rgb": "#C00000" }), json!(3.0)), (json!("highlighter"), json!({ "rgb": "#00B050" }), json!(10.0)),],
+        "{strokes}"
+    );
+    assert_survives_save_and_reopen(&mut doc);
+}

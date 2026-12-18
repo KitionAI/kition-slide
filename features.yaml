@@ -307,7 +307,7 @@ features:
     paths: [crates/engine/engine/src/cmd/insert.rs, web/src/ribbon/InsertTab.tsx, bindings/wasm/src/files.rs, crates/engine/engine/src/sample.rs]
     target: "PowerPoint"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-3]
+    cases: [regressions/issue-3, slide.insert.objects/save-reopen]
     since: "2026-11-17"
   - id: slide.charts.edit
     title: "Chart type, data and elements"
@@ -329,6 +329,7 @@ features:
     paths: [crates/engine/engine/src/cmd/shape.rs, bindings/wasm/src/files.rs]
     target: "PowerPoint"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [slide.pictures.edit/save-reopen]
     since: "2026-11-17"
   - id: slide.media.playback
     title: "Audio, video and GIF playback, options and poster frames"
@@ -361,6 +362,7 @@ features:
     paths: [crates/engine/engine/src/cmd/ink.rs]
     target: "PowerPoint"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [slide.draw.ink-tools/save-reopen]
     since: "2026-11-17"
   - id: slide.arrange.objects
     title: "Order, group, align, distribute, rotate, flip and nudge objects"
