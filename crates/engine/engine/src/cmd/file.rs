@@ -12,8 +12,7 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(noundo "file.open", "Open…", ["File"], Some("Cmd+O"), "{path}", always, open),
         cmd!(noundo "file.openBytes", "Open Data", [], None, "{name, data: base64}", always, open_bytes),
         cmd!(noundo "file.save", "Save", ["File"], Some("Cmd+S"), "{path?, format?: kslide|pptx}", has_doc, save),
-        cmd!(noundo "file.saveAs", "Save As…", ["File"], Some("Cmd+Shift+S"), "{path, format?}", has_doc, save_as),
-        cmd!(noundo "file.saveTemplate", "Save as Template…", ["File"], None, "{path, format?}", has_doc, save_as),
+        cmd!(noundo "file.saveAs", "Save As…", ["File"], Some("Cmd+Shift+S"), "{path, format?: kslide|pptx|potx}", has_doc, save_as),
         cmd!(query "file.saveBytes", "Save to Data", [], None, "{format?: kslide|pptx} → {data: base64}", has_doc, save_bytes_cmd),
         cmd!(
             noundo "file.export",
@@ -156,7 +155,7 @@ fn open_bytes(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"document": i}))
 }
 
-/// Encode the slide in `format` (`kslide`, `pptx`, `outline`).
+/// Encode the slide in `format` (`kslide`, `pptx`, `potx`, `outline`).
 pub fn save_bytes(doc: &SlideFile, format: &str) -> Result<Vec<u8>> {
     match format {
         "pptx" | "potx" | "ppsx" => {
@@ -165,7 +164,8 @@ pub fn save_bytes(doc: &SlideFile, format: &str) -> Result<Vec<u8>> {
             // export projection only, never in the KDM state (tests/autofit_merge.rs).
             let mut exported = doc.clone();
             crate::autofit::repair(&mut exported);
-            kition_slide_pptx::export(&exported).map_err(|e| EngineError::Other(e.to_string()))
+            let written = if format == "potx" { kition_slide_pptx::export_template(&exported) } else { kition_slide_pptx::export(&exported) };
+            written.map_err(|e| EngineError::Other(e.to_string()))
         }
         "outline" | "txt" => Ok(kition_slide_format::slides_to_outline(doc).into_bytes()),
         "pdf" => kition_slide_pdf::export(doc, &Default::default()).map_err(|e| EngineError::Other(e.to_string())),
@@ -331,7 +331,9 @@ fn check_bool(command: &str, p: &Value, key: &str) -> Result<()> {
 
 pub fn format_for_path(path: &str) -> &'static str {
     let l = path.to_ascii_lowercase();
-    if l.ends_with(".pptx") || l.ends_with(".potx") || l.ends_with(".ppsx") {
+    if l.ends_with(".potx") {
+        "potx"
+    } else if l.ends_with(".pptx") || l.ends_with(".ppsx") {
         "pptx"
     } else if l.ends_with(".png") {
         "png"

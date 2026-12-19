@@ -208,6 +208,15 @@ features:
     paths: [bindings/headless/src/main.rs, bindings/headless/tests/identity.rs, kit.json, crates/formats/pptx/src/doc_id.rs, crates/formats/kslide/src/lib.rs, crates/kdm/kdm-model/src/kslide.rs, bindings/wasm/src/collab.rs, bindings/wasm/tests/doc_id.rs]
     cases: [slide.platform.document-identity/kslide-doc-id, slide.platform.document-identity/pptx-doc-id]
     since: "2026-11-20"
+  - id: slide.platform.templates
+    title: "A presentation is a template: template.instantiate writes a .potx or .potm as a .pptx (a .potm without its macros, reported as macros_dropped), with the creation and modification times of now, no revision, the author and title given, and its comments left out unless kept; forks a .kslide under a new internal id with no history; file.saveAs writes a .potx (KitTemplates 1.0)"
+    dimension: [platform, data-safety]
+    priority: P1
+    status: has
+    commands: [file.saveAs]
+    paths: [kit.json, bindings/wasm/src/instance.rs, bindings/headless/src/lib.rs, bindings/headless/src/main.rs, bindings/headless/tests/templates.rs, crates/formats/pptx/src/write/mod.rs, crates/engine/engine/src/cmd/file.rs]
+    cases: [slide.platform.templates/instantiate, slide.platform.templates/core-properties, slide.platform.templates/save-as-potx]
+    since: "2026-12-19"
   - id: slide.assets
     title: "Pictures, sound, video, embedded fonts and kept package parts are references to the host's assets (kition-asset:<sha256>): changes carry no bytes, the editor keeps the bytes in the host's store and hands the engine those it shows"
     dimension: [collab, data-safety]
@@ -244,15 +253,15 @@ features:
     cases: [slide.file.movie/timed-deck]
     since: "2026-12-14"
   - id: slide.file.export
-    title: "Export, render a slide and save as a template"
+    title: "Export and render a slide"
     dimension: [conversion]
     priority: P1
     status: partial
-    commands: [file.saveTemplate, file.export, file.saveCopy, file.print, file.render]
+    commands: [file.export, file.saveCopy, file.print, file.render]
     paths: [bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/review.rs]
     target: "PowerPoint"
     cases: [slide.file.export/export-bytes, regressions/issue-agent-file-export, regressions/issue-numbered-export-stem, slide.file.export/choose-folder-for-pictures]
-    gap: File › Export… (the shared export dialog) writes MP4, PDF, PNG, JPEG and an outline through the host (web/tests/flow.mjs); Save as Template has no case, and no case exports a template or a pptx copy from the editor.
+    gap: File › Export… (the shared export dialog) writes MP4, PDF, PNG, JPEG and an outline through the host (web/tests/flow.mjs); no case exports a pptx copy from the editor.
     since: "2026-11-17"
   - id: slide.edit.clipboard
     title: "Undo, redo, cut, copy, paste, duplicate, delete and select objects"

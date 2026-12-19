@@ -73,11 +73,8 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `file.save` (writes): Saves the presentation to its file, or to `path` in `format` (kslide or pptx).
   - `format` string, one of `kslide` | `pptx`
   - `path` file
-- `file.saveAs` (writes): Saves the presentation to a new file `path` (kslide or pptx by extension) and makes it the file being edited.
-  - `format` string, one of `kslide` | `pptx`, kslide or pptx (else from the extension)
-  - `path` file
-- `file.saveTemplate` (reads): Saves the presentation's theme, masters and layouts as a template file at `path`.
-  - `format` json
+- `file.saveAs` (writes): Saves the presentation to a new file `path` (kslide, pptx, or potx, a PowerPoint template, by extension) and makes it the file being edited.
+  - `format` string, one of `kslide` | `pptx` | `potx`, kslide, pptx, or potx, a PowerPoint template (else from the extension)
   - `path` file
 - `file.saveCopy` (reads): Writes a copy of the presentation in the kit's own format (.kslide) to `path`, or answers it as base64 `data`; the open presentation keeps its file and its unsaved state.
   - `path` file, Where to write the copy (.kslide). Without it the copy is answered as base64 `data`.

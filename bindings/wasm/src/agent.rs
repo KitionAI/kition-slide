@@ -435,7 +435,6 @@ pub(crate) const OFFERED: &[&str] = &[
     "file.save",
     "file.saveAs",
     "file.saveCopy",
-    "file.saveTemplate",
     "font.embed",
     "format.clear",
     "image.adjust",

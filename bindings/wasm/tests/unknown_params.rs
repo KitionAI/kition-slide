@@ -43,7 +43,7 @@ fn keys_commands_read_are_in_their_schemas() {
         ("table.insert", &["data"]),
         ("chart.insert", &["title"]),
         ("animation.set", &["start", "duration", "delay"]),
-        ("file.saveTemplate", &["format"]),
+        ("file.saveAs", &["format"]),
         // drawing.* hand their parameters to kition-office-core's DrawingOp::parse.
         ("drawing.insert", &["placement", "warp"]),
         ("drawing.format", &["effects"]),

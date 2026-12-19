@@ -3,7 +3,7 @@
 //! its home folder or its temporary folder, nothing outside the workspace is read into an answer
 //! or a picture, changed or deleted, and the workspace holds only what the host saved. An audit
 //! (slide section) found that the engine opens, saves, exports and inserts pictures
-//! and media by any path it is given (`file.save`, `file.saveAs`, `file.saveTemplate`,
+//! and media by any path it is given (`file.save`, `file.saveAs`,
 //! `file.export`, `file.open`, `image.insert`, `audio.insert`, `video.insert`), that a deck
 //! opened from its KDM state is saved to its bare name, so `file.save {}` writes into the current
 //! folder, and that the kit scans the machine's font folders and tells the agent which fonts are
@@ -176,7 +176,7 @@ fn act(root: &Path) -> Vec<String> {
     for target in [at("made.kslide"), "../outside/made-up.kslide".to_owned(), "made-here.kslide".to_owned()] {
         by_path.push(("file.save", json!({ "path": target })));
         by_path.push(("file.saveAs", json!({ "path": target.replace(".kslide", ".pptx") })));
-        by_path.push(("file.saveTemplate", json!({ "path": target.replace(".kslide", ".potx") })));
+        by_path.push(("file.saveAs", json!({ "path": target.replace(".kslide", ".potx") })));
         by_path.push(("file.export", json!({ "path": target.replace(".kslide", ".pdf"), "format": "pdf" })));
         by_path.push(("file.export", json!({ "path": target.replace(".kslide", ".png"), "format": "png", "pages": "1" })));
         by_path.push(("file.export", json!({ "path": target.replace(".kslide", ".txt"), "format": "txt" })));

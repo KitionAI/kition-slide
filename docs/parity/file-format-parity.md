@@ -16,7 +16,7 @@ PowerPoint opens and saves; Viewer = opens only).
 | Format | PowerPoint | Kition Slide read | Kition Slide write | Fidelity / notes | Tested by |
 |---|---|---|---|---|---|
 | `.pptx` slide | Editor | yes | yes | Broad (see below); never measured on real slides | `crates/formats/pptx/tests/roundtrip.rs`, `sample.rs`, `malformed.rs`, `sniff.rs`; generated files open in PowerPoint without repair (checked by hand) |
-| `.potx` template | Editor | yes (as a slide) | no: written with the `.pptx` content type | `file.saveTemplate` is Save As under another name | none |
+| `.potx` template | Editor | yes (edited and saved in place) | yes: `file.saveAs { format: "potx" }` writes the template's main part | A new presentation from a `.potx` is the host's `template.instantiate`, written as `.pptx`; `.potm` is not read | `templates.rs` |
 | `.ppsx` slide show | Editor | yes (as a slide file) | no: written as `.pptx` content | Doesn't start in show mode | none |
 | `.pptm` / `.potm` / `.ppsm` macro-enabled | Editor | no | no | Should open and keep `vbaProject.bin` without running it | none |
 | `.ppt` / `.pot` / `.pps` 97–2003 binary | Editor | no | no | Maintainer decision; import only would be enough | none |

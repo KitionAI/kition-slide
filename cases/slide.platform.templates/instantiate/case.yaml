@@ -1,0 +1,24 @@
+format: 1
+id: slide.platform.templates/instantiate
+feature: slide.platform.templates
+intent: >-
+  kition-headless's template conformance check (template_ready, with the page's steps) on sample
+  presentations, through template.instantiate as a host calls it: a .potx with a comment is written
+  as a .pptx without the comment by default and with it when comments is "keep"; a .potm is written
+  as a .pptx and reports macros_dropped; a plain .pptx stays a .pptx with no Kition id; a .kslide is
+  forked under an internal id of its own that refuses the other's changes, with no history; a file
+  of no presentation format is template_unsupported, a package of another kit's document
+  template_invalid, and an existing target is never replaced.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/headless/tests/templates.rs (presentations_instantiate_as_templates_by_the_rules)
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-slide, test: templates, filter: presentations_instantiate_as_templates_by_the_rules }
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-19"

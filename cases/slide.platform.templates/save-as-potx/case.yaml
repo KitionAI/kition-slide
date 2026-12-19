@@ -1,0 +1,20 @@
+format: 1
+id: slide.platform.templates/save-as-potx
+feature: slide.platform.templates
+intent: >-
+  file.saveAs with format potx (the bytes it writes) and a save to a .potx name write a PowerPoint
+  template's main part, which opens again as the same slides; a save to a .pptx name stays a
+  presentation.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/headless/tests/templates.rs (save_as_writes_a_potx)
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-slide, test: templates, filter: save_as_writes_a_potx }
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-19"

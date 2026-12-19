@@ -28,8 +28,9 @@ pub fn describe(id: &str) -> &'static str {
         "file.open" => "Opens a .kslide or .pptx file from the workspace as the presentation in this session.",
         "file.openBytes" => "Opens a presentation from base64 `data` named `name` (.kslide or .pptx) instead of a file path.",
         "file.save" => "Saves the presentation to its file, or to `path` in `format` (kslide or pptx).",
-        "file.saveAs" => "Saves the presentation to a new file `path` (kslide or pptx by extension) and makes it the file being edited.",
-        "file.saveTemplate" => "Saves the presentation's theme, masters and layouts as a template file at `path`.",
+        "file.saveAs" => {
+            "Saves the presentation to a new file `path` (kslide, pptx, or potx, a PowerPoint template, by extension) and makes it the file being edited."
+        }
         "file.saveBytes" => "Answers the presentation encoded as kslide or pptx (base64) without writing a file.",
         "file.export" => {
             "Exports the slides in `format` (pdf, mp4, png, jpg, or txt: the slides' text as an outline) without changing the presentation: to `path`, or without it answers the file as base64 `data` (several pictures as outputs). `pages` (\"1-3,5\", from 1) picks slides; a picture without it is the current slide. A parameter that does not apply to the format is refused."
@@ -451,7 +452,6 @@ pub fn describe(id: &str) -> &'static str {
 
 pub fn output(id: &str) -> Option<Value> {
     let schema = match id {
-        "file.saveTemplate" => r#"{"type":"object","additionalProperties":true,"properties":{"needsPath":{"type":"boolean"}}}"#,
         "file.saveBytes" => r#"{"type":"object","additionalProperties":true,"properties":{"bytes":{"type":"integer"},"data":{"type":"string"}}}"#,
         "file.export" => {
             r#"{"type":"object","additionalProperties":true,"properties":{"data":{"type":"string","description":"the file as base64, without path"},"extension":{"type":"string"},"bytes":{"type":"integer"},"outputs":{"type":"array","description":"several pictures without path: {id, suggestedName, mime, size}, taken with takeOutput"},"path":{"type":"string"},"files":{"type":"array","items":{"type":"string"}}}}"#
@@ -583,7 +583,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("theme.fonts", "major") => r#"{"type":"string","description":"the headings' font family, such as \"Georgia\""}"#,
         ("theme.fonts", "minor") => r#"{"type":"string","description":"the body's font family, such as \"Arial\"; left out: `major`"}"#,
         ("file.openBytes", "data") => r#"{"type":"string","description":"the file as base64"}"#,
-        ("file.saveAs", "format") => r#"{"type":"string","description":"kslide or pptx (else from the extension)","enum":["kslide","pptx"]}"#,
+        ("file.saveAs", "format") => {
+            r#"{"type":"string","description":"kslide, pptx, or potx, a PowerPoint template (else from the extension)","enum":["kslide","pptx","potx"]}"#
+        }
         ("file.render", "target") => {
             r#"{"type":"object","description":"the slide to draw: `id` as slide_inspect lists it (`slide:<n>`); `slide` counted from 1 and `slideId` for a host that names slides by place; or a slide_check diagnostic's `target` as it is ({part, objectId, path}: the slide `part` names, with the object on it)","properties":{"id":{"type":"string","description":"the slide's id, slide:<n>"},"slide":{"type":"integer","description":"the slide, counted from 1"},"slideId":{"type":"integer","description":"the slide's id as a number"},"part":{"type":"string","description":"the slide's id, slide:<n>, as a slide_check diagnostic's target.part gives it"},"objectId":{"type":"string","description":"the object on that slide (shape:<identity>, or the slide slide:<n>), as a slide_check diagnostic's target.objectId gives it; without `part`, the slide it is on"},"path":{"type":"string","description":"the object or its field (<object id>.<field>), as a slide_check diagnostic's target.path gives it"}},"additionalProperties":false}"#
         }

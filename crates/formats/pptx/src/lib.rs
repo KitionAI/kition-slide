@@ -65,6 +65,11 @@ pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
     write::export(p)
 }
 
+/// Write a `.potx` package: a `.pptx` package with the template's main part.
+pub fn export_template(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
+    write::export_template(p)
+}
+
 /// The notes master a file written from `p` reads back with when `p` has notes but no notes
 /// master of its own (the writer then writes a default one), so a model can hold, before it is
 /// saved, what its saved file opens as. Written and read with one slide

@@ -1,0 +1,21 @@
+format: 1
+id: slide.platform.templates/core-properties
+feature: slide.platform.templates
+intent: >-
+  The engine's instantiate_format on a .potx: the new .pptx has the presentation's main part content
+  type, no comment parts, the creation and modification times given as now, no revision number, and
+  the author and title given, which the answer names; a .potm's VBA project is neither in the new
+  package nor in its relationships, and is reported as macros_dropped.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/headless/tests/templates.rs (a_potx_becomes_a_presentation_with_new_core_properties)
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-slide, test: templates, filter: a_potx_becomes_a_presentation_with_new_core_properties }
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-19"

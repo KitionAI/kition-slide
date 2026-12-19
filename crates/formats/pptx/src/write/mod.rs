@@ -20,6 +20,8 @@ use crate::opc::{self, NS_A, NS_P, NS_P14, NS_R, PackageOut, RelsOut};
 use crate::xml::{A, W};
 
 const CT_PRES: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml";
+/// The main part of a PowerPoint template (`.potx`).
+const CT_TEMPLATE: &str = "application/vnd.openxmlformats-officedocument.presentationml.template.main+xml";
 const CT_SLIDE: &str = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml";
 const CT_LAYOUT: &str = "application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml";
 const CT_MASTER: &str = "application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml";
@@ -637,6 +639,17 @@ fn sanitized(p: &SlideFile) -> std::borrow::Cow<'_, SlideFile> {
 }
 
 pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
+    export_package(p, CT_PRES)
+}
+
+/// The presentation as a PowerPoint template (`.potx`): the same package with the template's main
+/// part.
+pub fn export_template(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
+    export_package(p, CT_TEMPLATE)
+}
+
+/// The package of `p` with the presentation part's content type `main`.
+fn export_package(p: &SlideFile, main: &str) -> Result<Vec<u8>, PptxError> {
     let p = sanitized(p);
     let p: &SlideFile = &p;
     let mut x = Exp {
@@ -867,7 +880,7 @@ pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
     let ts = crate::tables::table_styles_xml(&x.table_styles);
     x.pkg.xml_part("ppt/tableStyles.xml", CT_TABLE_STYLES, ts);
     let pxml = presentation_xml(&mut x, &mut pres, &master_rids, notes_master_rid.as_deref(), handout_master_rid.as_deref(), &slide_rids);
-    x.pkg.xml_part("ppt/presentation.xml", CT_PRES, pxml);
+    x.pkg.xml_part("ppt/presentation.xml", main, pxml);
     crate::kept_parts::write(p, &mut x.pkg, "presentation", &mut pres.rels);
     x.pkg.rels("ppt/presentation.xml", &pres.rels);
 

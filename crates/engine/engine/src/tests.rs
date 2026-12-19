@@ -559,7 +559,7 @@ fn every_command_survives_empty_and_hostile_params() {
     let ids: Vec<&str> = command_specs()
         .iter()
         .map(|c| c.id)
-        .filter(|id| !matches!(*id, "file.close" | "file.open" | "file.save" | "file.saveAs" | "file.export" | "file.saveTemplate"))
+        .filter(|id| !matches!(*id, "file.close" | "file.open" | "file.save" | "file.saveAs" | "file.export"))
         .collect();
     for p in [
         json!({}),

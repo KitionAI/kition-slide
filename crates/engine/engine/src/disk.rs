@@ -145,7 +145,7 @@ mod tests {
             ("file.save", json!({})),
             ("file.save", json!({ "path": dir.at("saved.kslide") })),
             ("file.saveAs", json!({ "path": dir.at("saved-as.pptx") })),
-            ("file.saveTemplate", json!({ "path": dir.at("template.potx") })),
+            ("file.saveAs", json!({ "path": dir.at("saved-as.potx") })),
             ("file.export", json!({ "path": dir.at("export.pdf"), "format": "pdf" })),
             ("file.export", json!({ "path": dir.at("export.png"), "format": "png", "pages": "1" })),
             ("file.saveCopy", json!({ "path": dir.at("export.kslide") })),

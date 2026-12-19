@@ -22,6 +22,7 @@ mod damage;
 pub mod described;
 mod files;
 pub mod gallery;
+mod instance;
 mod live;
 mod rests_deck;
 mod rests_drawing;
@@ -285,8 +286,7 @@ pub const EDITOR_STATE: &[&str] =
     &["/slide", "/selection", "/selectedKinds", "/target", "/editingText", "/textSelected", "/selectedSlides", "/contentRevision"];
 
 /// `file` commands that only produce bytes or files from the slide, leaving it as it is.
-const FILE_OUTPUTS: &[&str] =
-    &["file.saveBytes", "file.render", "file.export", "file.saveCopy", "file.print", "file.saveTemplate", "file.recovery.list", "file.inspect"];
+const FILE_OUTPUTS: &[&str] = &["file.saveBytes", "file.render", "file.export", "file.saveCopy", "file.print", "file.recovery.list", "file.inspect"];
 
 /// Whether running a command changes the slide (the catalog's `mutates`): its edits (the
 /// engine's undoable commands), undo and redo, and the `file` commands that replace, reload, close,
@@ -1838,6 +1838,20 @@ impl KitDocument for SlideDocument {
         Ok(Self::from_session(session))
     }
 
+    /// A `.kslide` under a new internal id; any other file as it is (`KitTemplates 1.0` TI1).
+    fn fork_file(bytes: &[u8], format: &str) -> Result<Vec<u8>, String> {
+        instance::fork_file(bytes, format)
+    }
+
+    /// A new presentation from a given one (`KitTemplates 1.0` TF2): see [`instance`].
+    fn instantiate_format(
+        bytes: &[u8],
+        format: &str,
+        params: &kition_kit::template::InstantiateFormatParams,
+    ) -> Result<kition_kit::template::InstantiatedFormat, kition_kit::template::TemplateError> {
+        instance::instantiate_format(bytes, format, params)
+    }
+
     /// New slides with a title slide, 16:9.
     fn create(name: &str, _width: u32, _height: u32) -> Result<Self, String> {
         served_by_host();
@@ -2372,8 +2386,8 @@ impl KitDocument for SlideDocument {
         cmd::command_specs().iter().filter(|spec| (spec.enabled)(&self.session).is_err()).map(|spec| spec.id.to_owned()).collect()
     }
 
-    /// The slides as `.kslide` (the engine's native format), or as `.pptx` when `name` ends
-    /// in `.pptx`.
+    /// The slides as `.kslide` (the engine's native format), or as `.pptx` or `.potx` when `name`
+    /// ends in that extension.
     fn save(&self, name: Option<&str>) -> Result<Vec<u8>, String> {
         if self.premise_plan {
             return Err("a premise planning copy cannot be saved".into());
@@ -2384,7 +2398,11 @@ impl KitDocument for SlideDocument {
             .map(|extension| extension.to_string_lossy().to_ascii_lowercase())
             .unwrap_or_default();
         // `kslide` is the engine's id for its native format, which `.kslide` files hold.
-        let format = if extension == "pptx" { "pptx" } else { "kslide" };
+        let format = match extension.as_str() {
+            "pptx" => "pptx",
+            "potx" => "potx",
+            _ => "kslide",
+        };
         let _ = st;
         // A PowerPoint package carries the document's id (S7): the KDM state's, else the one the
         // file was opened with. Kition Slide's own file is the KDM state's content (S2).
