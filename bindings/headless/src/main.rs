@@ -26,6 +26,7 @@ fn main() -> std::process::ExitCode {
         }
     };
     let backend = Headless::<kition_slide_kit::SlideDocument>::with_kdm_state_port(kit.clone())
+        .with_comment_members()
         .with_file_identity(FileIdentity::Embedded(std::sync::Arc::new(SlideFiles)));
     kition_headless::serve_backend(&kit, backend)
 }
