@@ -339,3 +339,21 @@ fn only_its_author_edits_a_comment_whatever_the_role() {
     let bodies: Vec<String> = threads(&mut s).iter().map(|t| t["comments"][0]["body"].as_str().unwrap().to_owned()).collect();
     assert_eq!(bodies, ["Bob's, edited"]);
 }
+
+// A step the editor runs for the person (an `ai/run` origin) names no agent: a comment it writes
+// without `author` or `name` carries the name of the person the session serves; any other agent
+// keeps its own name (`kition_kit::comments::Caller::serving`).
+#[test]
+fn a_step_the_editor_runs_for_the_person_carries_their_name() {
+    let (mut s, _) = deck_with_box("Box");
+    s.set_comment_name("Robin");
+    let name_of = |s: &mut Session, label: &str, body: &str| {
+        let previous = s.set_origin(Some(kition_slide_engine::Origin::agent("person:robin").with_label(label)));
+        s.execute("comment.add", &json!({ "body": body })).unwrap();
+        s.set_origin(previous);
+        let all = threads(s);
+        all.iter().find(|t| t["comments"][0]["body"] == body).unwrap()["comments"][0]["name"].clone()
+    };
+    assert_eq!(name_of(&mut s, kdm_model::kition_kit::comments::RUN_LABEL, "From the page"), "Robin");
+    assert_eq!(name_of(&mut s, "claude-code-x3k9", "From an agent"), "claude-code-x3k9");
+}

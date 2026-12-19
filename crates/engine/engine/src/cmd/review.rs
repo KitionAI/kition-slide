@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use kdm_model::kition_kit::comments::{Caller, Role};
 use kdm_model::kition_kit::kdm::OriginKind;
 use kition_slide_model::{CharRange, Comment, CommentKept, CommentMention, ShapeId, comment_text};
 use serde_json::{Value, json};
@@ -118,7 +119,10 @@ pub(crate) fn comment_only_allows(spec: &CommandSpec, params: &Value) -> bool {
 /// ([`Session::set_identity`]), and a person who may only comment as their principal, whatever
 /// `author` and `name` the call gives. Agents and the host (a command run as an agent's or the
 /// system's), and a session that knows no one, name the writer with `author` (the principal) and
-/// `name` (KitCommon CM-C5); without `name` the display name is the principal.
+/// `name` (KitCommon CM-C5); without `name` the display name is the principal. An agent's call that
+/// names neither writes as the agent (`kition_kit::comments::Caller::serving`): its principal, and
+/// its own name, or the person's on a step the editor runs for them (an `ai/run` origin, which
+/// names no agent).
 fn writer(s: &Session, p: &Value) -> (String, String) {
     let on_behalf = s.origin.as_ref().is_some_and(|o| matches!(o.kind, OriginKind::Agent | OriginKind::System));
     let given = |key: &str| str_param(p, key).filter(|v| !v.is_empty()).map(str::to_owned);
@@ -128,7 +132,14 @@ fn writer(s: &Session, p: &Value) -> (String, String) {
             (me.clone(), name.or_else(|| if on_behalf { given("name") } else { None }))
         }
         (_, Some((me, name))) if !on_behalf => (me.clone(), Some(name.clone()).filter(|n| !n.is_empty())),
-        _ => (given("author").unwrap_or_default(), given("name")),
+        _ => match (given("author"), given("name"), s.origin.as_ref().filter(|o| o.kind == OriginKind::Agent)) {
+            (None, None, Some(origin)) => {
+                let person = s.comment_name.as_deref().or(s.identity.as_ref().map(|(_, name)| name.as_str()).filter(|n| !n.is_empty()));
+                let caller = Caller::serving(origin, Role::Edit, person);
+                (caller.principal, caller.name)
+            }
+            (author, name, _) => (author.unwrap_or_default(), name),
+        },
     };
     let name = name.unwrap_or_else(|| principal.clone());
     let principal = if principal == name { String::new() } else { principal };
