@@ -56,9 +56,9 @@ pub fn settle_premise_batch(
     settle(tx, floor, blobs, missing, false)
 }
 
-/// The objects `replica` stores inside containers: what [`settle_batch`] takes as `existing`.
-pub fn stored_objects(replica: &kition_kit::kdm::Replica) -> BTreeSet<ObjectId> {
-    STORED_TYPES.iter().flat_map(|ty| replica.objects_of_type(ty)).collect()
+/// The objects `kdm_state` stores inside containers: what [`settle_batch`] takes as `existing`.
+pub fn stored_objects(kdm_state: &kition_kit::kdm::KdmState) -> BTreeSet<ObjectId> {
+    STORED_TYPES.iter().flat_map(|ty| kdm_state.objects_of_type(ty)).collect()
 }
 
 /// Deletes the objects of `existing` that no container holds any more.
@@ -612,7 +612,7 @@ fn live_shapes(tx: &Tx<'_>, owner: &ObjectId, field: &str, found: &mut Vec<Objec
 /// A slide id two slides hold after a merge, an undo or a redo (a draft and the document each added
 /// a slide from one version, each taking its next number): the first slide in slide order keeps it,
 /// each other one takes the next number above every slide's and every shape's, and its shapes'
-/// addresses follow. A function of the state, so every replica repairs alike. Answers whether it
+/// addresses follow. A function of the state, so every KDM state repairs alike. Answers whether it
 /// wrote.
 pub(crate) fn repeated_slide_ids(tx: &mut Tx<'_>) -> KdmResult<bool> {
     let root = root_id();

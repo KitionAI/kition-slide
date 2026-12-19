@@ -305,7 +305,7 @@ function Editor({ slides }: { slides: Slides }) {
     }
   }, [t, documentName, slideCount, currentSlide])
   // Comments (CM-C; S5, owner 2026-12-03): threads in the slides (the shared CommentThread and
-  // Comment of the replica, written to a .pptx as PowerPoint comments); a new thread goes on the
+  // Comment of the KDM state, written to a .pptx as PowerPoint comments); a new thread goes on the
   // selected shapes, else the point last pressed on the slide, else the slide.
   const { commentPoint, query } = slides
   const { me: myId, name: myName } = slides.access

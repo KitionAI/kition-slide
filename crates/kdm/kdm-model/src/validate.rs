@@ -1,5 +1,5 @@
 //! Deterministic repair after a merge, an undo or a redo ([`kition_kit::session::KitModel::validate`]):
-//! state only, so every replica writes the same repair for the same merged state.
+//! state only, so every KDM state writes the same repair for the same merged state.
 //!
 //! - A slide whose layout is gone gets the first layout of the master that listed it (or, if that
 //!   master is gone too, of the first master).
@@ -16,7 +16,7 @@
 //!   number) is kept by the first in slide order; each other one takes the next number above every
 //!   slide's and every shape's (`crate::stored::repeated_slide_ids`).
 //! - List entries naming deleted objects are removed, and so is every entry after the first of an
-//!   object listed twice in one list (a replica stored that way): the reader reads it once, at its
+//!   object listed twice in one list (a KDM state stored that way): the reader reads it once, at its
 //!   first place, so the view does not change.
 //!
 //! A change that deleted nothing can only have broken what it touched (a reference it wrote to
@@ -72,7 +72,7 @@ pub(crate) fn validate(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>) -> KdmResu
 /// What local writes left for the next repair after a deletion (local writes are not repaired, so
 /// a connector or animation may still name a shape the person deleted): the objects they wrote,
 /// the slides (their objects) whose objects they deleted, or `full` when that is not known (a new
-/// or opened replica, a migration, the deletion of an object no slide holds).
+/// or opened KDM state, a migration, the deletion of an object no slide holds).
 #[derive(Clone, Debug)]
 pub(crate) struct LocalRepair {
     full: bool,
@@ -416,7 +416,7 @@ pub(crate) mod tests {
     use std::collections::BTreeSet;
     use std::sync::Arc;
 
-    use kition_kit::kdm::{ActorId, ObjectId, Origin, OriginKind, Replica, UndoScope};
+    use kition_kit::kdm::{ActorId, KdmState, ObjectId, Origin, OriginKind, UndoScope};
     use kition_kit::session::MemoryBlobs;
     use kition_slide_model::text::{Hyperlink, TextBody, slide_action};
     use kition_slide_model::{Animation, Comment, CustomShow, Section, Shape, ShapeId, ShapeKind, SlideFile, Table, Xfrm, defaults};
@@ -436,22 +436,22 @@ pub(crate) mod tests {
         static DOING: RefCell<String> = const { RefCell::new(String::new()) };
     }
 
-    /// The state the full check leaves after `changed` changed `replica` (on a copy), when
+    /// The state the full check leaves after `changed` changed `kdm_state` (on a copy), when
     /// `CHECK` is on and the change deleted something; `None` otherwise.
-    pub(crate) fn full_repair(replica: &Replica, changed: &BTreeSet<ObjectId>) -> Option<String> {
-        if !CHECK.with(Cell::get) || !changed.iter().any(|object| !replica.exists(object)) {
+    pub(crate) fn full_repair(kdm_state: &KdmState, changed: &BTreeSet<ObjectId>) -> Option<String> {
+        if !CHECK.with(Cell::get) || !changed.iter().any(|object| !kdm_state.exists(object)) {
             return None;
         }
-        let mut copy = replica.fork(ActorId::random()).ok()?;
+        let mut copy = kdm_state.fork(ActorId::random()).ok()?;
         copy.transact(&Origin::system("repair"), validate_all).ok()?;
         copy.state_hash().ok()
     }
 
-    /// Holds the state the repair left in `replica` to the full check's `full`.
-    pub(crate) fn compare(full: Option<String>, replica: &Replica) {
+    /// Holds the state the repair left in `kdm_state` to the full check's `full`.
+    pub(crate) fn compare(full: Option<String>, kdm_state: &KdmState) {
         let Some(full) = full else { return };
         COMPARED.with(|count| count.set(count.get() + 1));
-        let repaired = replica.state_hash().unwrap_or_default();
+        let repaired = kdm_state.state_hash().unwrap_or_default();
         let doing = DOING.with(|doing| doing.borrow().clone());
         assert_eq!(repaired, full, "{doing}: the targeted repair differs from the full check");
     }

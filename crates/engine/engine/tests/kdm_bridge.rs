@@ -1,9 +1,9 @@
-//! The command bridge to each slide's KDM replica: every
+//! The command bridge to each slide's KDM state: every
 //! mutating command (or pointer gesture) replicates as one transaction that reproduces the slide in
 //! a peer, undo after a later edit from elsewhere keeps that edit, a drag is one undo step,
 //! selection-only changes write nothing, the history limit never loses an edit, a deletion from
 //! elsewhere of the selected slide moves the selection on, and two sessions taking turns at random
-//! commands on one line of changes keep the engine's slide equal to its own replica after every
+//! commands on one line of changes keep the engine's slide equal to its own KDM state after every
 //! step.
 
 use kition_slide_engine::model::{ShapeKind, SlideFile};
@@ -32,7 +32,7 @@ fn new_session() -> Session {
     s
 }
 
-/// A second session holding a replica of `a`'s active slide.
+/// A second session holding a KDM state of `a`'s active slide.
 fn peer(a: &mut Session) -> Session {
     let mut b = Session::new();
     b.prefs.snap_to_grid = false;
@@ -59,7 +59,7 @@ fn sync(a: &mut Session, b: &mut Session) {
             return;
         }
     }
-    panic!("the replicas did not converge");
+    panic!("the KDM states did not converge");
 }
 
 fn doc(s: &Session) -> &SlideFile {
@@ -72,24 +72,24 @@ fn canonical(p: &SlideFile) -> Value {
 
 /// `a` and `b` hold the same replicated state and the same slide (ids aside).
 fn assert_same(a: &mut Session, b: &mut Session, what: &str) {
-    assert_eq!(a.state_hash().unwrap(), b.state_hash().unwrap(), "{what}: replicas differ");
+    assert_eq!(a.state_hash().unwrap(), b.state_hash().unwrap(), "{what}: KDM states differ");
     assert!(canonical(doc(a)) == canonical(doc(b)), "{what}: slides differ:\n{:#?}", differences(&canonical(doc(a)), &canonical(doc(b))));
 }
 
-/// The slide as read back fresh from the session's replica, without flushing anything.
-fn replica_doc(s: &Session) -> SlideFile {
-    let kdm = s.kdm().expect("an edit made the replica");
-    kdm_model::read_document(kdm.replica(), kdm.blobs()).unwrap().0
+/// The slide as read back fresh from the session's KDM state, without flushing anything.
+fn kdm_state_doc(s: &Session) -> SlideFile {
+    let kdm = s.kdm().expect("an edit made the KDM state");
+    kdm_model::read_document(kdm.kdm_state(), kdm.blobs()).unwrap().0
 }
 
-/// The engine's slide is exactly what its replica holds.
+/// The engine's slide is exactly what its KDM state holds.
 fn assert_holds(s: &Session, what: &str) {
-    let (mine, held) = (canonical(doc(s)), canonical(&replica_doc(s)));
-    assert!(mine == held, "{what}: the slide is not what its replica holds:\n{:#?}", differences(&mine, &held));
+    let (mine, held) = (canonical(doc(s)), canonical(&kdm_state_doc(s)));
+    assert!(mine == held, "{what}: the slide is not what its KDM state holds:\n{:#?}", differences(&mine, &held));
 }
 
-/// The replica's own undo steps (one per undoable transaction).
-fn replica_steps(s: &Session) -> usize {
+/// The KDM state's own undo steps (one per undoable transaction).
+fn kdm_state_steps(s: &Session) -> usize {
     s.kdm().map_or(0, |k| k.steps().0)
 }
 
@@ -168,13 +168,13 @@ fn one_command_one_transaction_reproduces_in_a_peer() {
     for (name, run) in cases {
         let mut a = new_session();
         let mut b = peer(&mut a);
-        let steps = replica_steps(&a);
+        let steps = kdm_state_steps(&a);
         let entries = a.active().unwrap().history.undo.len();
         run(&mut a);
         let commands = a.active().unwrap().history.undo.len() - entries;
         assert!(commands >= 1, "{name}: an undo step");
         assert_eq!(last_steps(&a), 1, "{name}: exactly one transaction for the last step");
-        assert_eq!(replica_steps(&a) - steps, commands, "{name}: one transaction per step, nothing else");
+        assert_eq!(kdm_state_steps(&a) - steps, commands, "{name}: one transaction per step, nothing else");
         assert_holds(&a, name);
         send(&mut a, &mut b);
         assert_same(&mut a, &mut b, name);
@@ -192,7 +192,7 @@ fn a_drag_is_one_undo_step() {
     }
     s.pointer(ev(PointerKind::Up, 200.0, 110.0)).unwrap();
     assert_eq!(s.active().unwrap().history.undo.len(), entries + 1, "one history step");
-    assert_eq!(last_steps(&s), 1, "one replica step");
+    assert_eq!(last_steps(&s), 1, "one KDM state step");
     s.execute("edit.undo", &json!({})).unwrap();
     assert!(canonical(doc(&s)) == before, "one undo takes the whole drag back");
     assert_holds(&s, "after the undo");
@@ -200,7 +200,7 @@ fn a_drag_is_one_undo_step() {
     assert_eq!(s.active().unwrap().shapes()[0].xfrm.unwrap().x, 150.0);
 }
 
-/// The replica steps the history holds per scope agree with the replica's own (person, agent).
+/// The KDM state steps the history holds per scope agree with the KDM state's own (person, agent).
 fn assert_histories_agree(s: &Session, what: &str) {
     use kdm_model::kition_kit::kdm::UndoScope;
     let history = &s.active().unwrap().history;
@@ -329,9 +329,9 @@ fn type_keys(s: &mut Session, text: &str) {
     }
 }
 
-/// A run of typing is one undo step and one replica step, and an agent's
+/// A run of typing is one undo step and one KDM state step, and an agent's
 /// command in the middle of it is the agent's own step: the person's undo takes back only their
-/// typing, the agent's undo only its command, and the histories agree with the replica's.
+/// typing, the agent's undo only its command, and the histories agree with the KDM state's.
 #[test]
 fn an_agents_edit_in_the_middle_of_typing_is_its_own_step() {
     let mut a = new_session();
@@ -339,11 +339,11 @@ fn an_agents_edit_in_the_middle_of_typing_is_its_own_step() {
     let name = doc(&a).slides[1].name.clone();
     let id = shape_ids(&a)[0];
     a.execute("text.edit", &json!({"id": id})).unwrap();
-    let (entries, replica) = (a.active().unwrap().history.undo.len(), replica_steps(&a));
+    let (entries, kdm_state) = (a.active().unwrap().history.undo.len(), kdm_state_steps(&a));
     type_keys(&mut a, "bcd");
     assert_eq!(first_text(&a), "Abcd");
     assert_eq!(a.active().unwrap().history.undo.len(), entries + 1, "one history step");
-    assert_eq!(replica_steps(&a), replica + 1, "one replica step");
+    assert_eq!(kdm_state_steps(&a), kdm_state + 1, "one KDM state step");
     assert_histories_agree(&a, "after typing");
     a.execute_as("slide.rename", &json!({"name": "Agent", "id": slide_id(&a, 1)}), &agent).unwrap();
     type_keys(&mut a, "ef");
@@ -434,7 +434,7 @@ fn undo_back_to_the_saved_slide_file_is_clean() {
     s.execute("slide.rename", &json!({"name": "Dirty"})).unwrap();
     assert!(s.active().unwrap().is_dirty());
     s.execute("edit.undo", &json!({})).unwrap();
-    assert!(!s.active().unwrap().is_dirty(), "the replica's undo result is the saved slide");
+    assert!(!s.active().unwrap().is_dirty(), "the KDM state's undo result is the saved slide");
 }
 
 #[test]
@@ -478,10 +478,10 @@ fn every_edit_replicates_at_the_history_limit() {
     s.active_mut().unwrap().history.limit = 3;
     for i in 0..8 {
         s.execute("slide.rename", &json!({"name": format!("N{i}")})).unwrap();
-        assert_eq!(replica_doc(&s).slides[1].name, format!("N{i}"), "edit {i} replicated");
-        assert_eq!(last_steps(&s), 1, "edit {i}: one replica step");
+        assert_eq!(kdm_state_doc(&s).slides[1].name, format!("N{i}"), "edit {i} replicated");
+        assert_eq!(last_steps(&s), 1, "edit {i}: one KDM state step");
     }
-    assert_eq!(s.kdm().unwrap().steps().0, 3, "the replica keeps only the steps the history can take");
+    assert_eq!(s.kdm().unwrap().steps().0, 3, "the KDM state keeps only the steps the history can take");
     s.execute("edit.undo", &json!({})).unwrap();
     assert_eq!(doc(&s).slides[1].name, "N6", "undo reverts the last edit only");
     assert_holds(&s, "after the undo");
@@ -520,7 +520,7 @@ fn a_remote_deletion_of_the_selected_slide_fixes_the_selection() {
 /// KitModel 1.1 M12a and engine contract 2 E14a: an agent's edits are the agent's undo steps. The
 /// person's undo leaves them; the agent's (or `scope: agent`) takes them back.
 #[test]
-fn agent_edits_record_their_origin_and_undo_on_this_replica() {
+fn agent_edits_record_their_origin_and_undo_on_this_kdm_state() {
     let mut s = new_session();
     let agent = Origin::agent("test");
     s.execute_as("slide.rename", &json!({"name": "Agent"}), &agent).unwrap();
@@ -538,7 +538,7 @@ fn agent_edits_record_their_origin_and_undo_on_this_replica() {
 }
 
 /// An agent's undo takes back its own last step though the person edited after it: the person's
-/// later edit stays (the replica keeps it, as it keeps another replica's).
+/// later edit stays (the KDM state keeps it, as it keeps another KDM state's).
 #[test]
 fn an_agents_undo_keeps_the_persons_later_edit() {
     let mut s = new_session();
@@ -553,21 +553,21 @@ fn an_agents_undo_keeps_the_persons_later_edit() {
     s.execute("edit.undo", &json!({})).unwrap();
     let names: Vec<String> = doc(&s).slides.iter().map(|slide| slide.name.clone()).collect();
     assert!(!names.iter().any(|name| name == "By the person"), "the person's own undo takes theirs: {names:?}");
-    assert_holds(&s, "the replica and the document agree after both undos");
+    assert_holds(&s, "the KDM state and the document agree after both undos");
 }
 
-/// A person's redo whose slide an agent deleted since: the replica has nothing of it left to redo,
-/// and the document keeps its replica and shows what the replica holds.
+/// A person's redo whose slide an agent deleted since: the KDM state has nothing of it left to redo,
+/// and the document keeps its KDM state and shows what the KDM state holds.
 #[test]
-fn a_redo_whose_slide_is_gone_keeps_the_replica() {
+fn a_redo_whose_slide_is_gone_keeps_the_kdm_state() {
     let mut s = new_session();
     let doc_id = s.doc_id();
-    assert!(doc_id.is_some(), "the edits made the replica");
+    assert!(doc_id.is_some(), "the edits made the KDM state");
     s.execute("slide.rename", &json!({"name": "Renamed"})).unwrap();
     s.execute("edit.undo", &json!({})).unwrap();
     s.execute_as("slide.delete", &json!({"ids": [slide_id(&s, 1)]}), &Origin::agent("test")).unwrap();
     let _ = s.execute("edit.redo", &json!({}));
-    assert_eq!(s.kdm_resets(), 0, "the replica stays");
+    assert_eq!(s.kdm_resets(), 0, "the KDM state stays");
     assert_eq!(s.doc_id(), doc_id, "the same document");
     assert_holds(&s, "after the redo");
     assert!(doc(&s).slides.iter().all(|slide| slide.name != "Renamed"), "the deleted slide does not come back");
@@ -575,10 +575,10 @@ fn a_redo_whose_slide_is_gone_keeps_the_replica() {
     assert_holds(&s, "an edit after the redo");
 }
 
-/// A person's undo whose last step's slide an agent deleted since: the replica passes that step
+/// A person's undo whose last step's slide an agent deleted since: the KDM state passes that step
 /// over and takes back the one below in the same call, so the history takes both steps back
-/// together, the replica's undo steps and the history's stay in line, and the redo brings the
-/// step below back. The blob index follows the replica's stacks.
+/// together, the KDM state's undo steps and the history's stay in line, and the redo brings the
+/// step below back. The blob index follows the KDM state's stacks.
 #[test]
 fn an_undo_that_passes_over_a_step_takes_the_one_below_with_it() {
     let mut s = new_session();
@@ -591,7 +591,7 @@ fn an_undo_that_passes_over_a_step_takes_the_one_below_with_it() {
     s.execute("edit.undo", &json!({})).unwrap();
     assert_eq!(doc(&s).slides[0].name, original, "the step below is taken back");
     assert_eq!(person(&s), entries - 2, "both history steps are taken back together");
-    assert_eq!(s.kdm().unwrap().steps(), (undo - 2, redo + 1), "the replica's steps, as the index counts them");
+    assert_eq!(s.kdm().unwrap().steps(), (undo - 2, redo + 1), "the KDM state's steps, as the index counts them");
     assert_eq!(s.kdm_resets(), 0);
     assert_holds(&s, "after the undo");
     // The next undo takes back the step below those, exactly.
@@ -608,7 +608,7 @@ fn an_undo_that_passes_over_a_step_takes_the_one_below_with_it() {
     assert_holds(&s, "after the redos");
 }
 
-/// A new step clears only its own scope's redo steps, as the replica does.
+/// A new step clears only its own scope's redo steps, as the KDM state does.
 #[test]
 fn a_new_agent_step_keeps_the_persons_redo() {
     let mut s = new_session();
@@ -629,7 +629,7 @@ fn saved(s: &mut Session) -> Vec<u8> {
 }
 
 /// Two sessions that open the same `.kslide` and save without editing write byte-identical files,
-/// and the very file they opened; so does a session that opens it with its stored replica.
+/// and the very file they opened; so does a session that opens it with its stored KDM state.
 #[test]
 fn two_sessions_that_open_the_same_kslide_save_it_unchanged_byte_for_byte() {
     let mut a = new_session();
@@ -645,32 +645,32 @@ fn two_sessions_that_open_the_same_kslide_save_it_unchanged_byte_for_byte() {
     assert!(first == second, "two sessions' unchanged saves differ");
     assert!(first == original, "an unchanged save differs from the file it opened");
 
-    // Opened with the replica stored with that file (every reopen in Kition Desktop): the same
+    // Opened with the KDM state stored with that file (every reopen in Kition Desktop): the same
     // file again, with the file's slide, shape, layout, master and media ids.
     let snapshot = a.snapshot().unwrap();
     let blobs = a.blobs().unwrap();
     let mut kept = Session::new();
-    kept.open_with_replica(&original, &snapshot, blobs).unwrap();
+    kept.open_with_kdm_state(&original, &snapshot, blobs).unwrap();
     let again = saved(&mut kept);
-    let (file, replica) = (serde_json::to_value(doc(&one)).unwrap(), serde_json::to_value(doc(&kept)).unwrap());
-    assert!(again == original, "opened with its stored replica, an unchanged save differs from the file: {:#?}", differences(&file, &replica));
-    assert_eq!(kept.doc_id(), a.doc_id(), "the stored replica opened");
+    let (file, kdm_state) = (serde_json::to_value(doc(&one)).unwrap(), serde_json::to_value(doc(&kept)).unwrap());
+    assert!(again == original, "opened with its stored KDM state, an unchanged save differs from the file: {:#?}", differences(&file, &kdm_state));
+    assert_eq!(kept.doc_id(), a.doc_id(), "the stored KDM state opened");
     // Reopened, the document keeps every object id: opening the unchanged file wrote nothing.
     assert_eq!(kept.version().unwrap(), a.version().unwrap(), "opening the unchanged file wrote a change");
-    assert_eq!(kept.state_hash().unwrap(), a.state_hash().unwrap(), "the reopened replica holds the same objects");
-    assert_holds(&kept, "the file's ids map onto the replica's objects");
+    assert_eq!(kept.state_hash().unwrap(), a.state_hash().unwrap(), "the reopened KDM state holds the same objects");
+    assert_holds(&kept, "the file's ids map onto the KDM state's objects");
 
-    // Its edits still reach a peer of that replica.
+    // Its edits still reach a peer of that KDM state.
     let mut peer = Session::new();
     peer.open_snapshot(&snapshot, a.blobs().unwrap()).unwrap();
     kept.execute("slide.rename", &json!({"name": "Renamed"})).unwrap();
     kept.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 500, "y": 300, "width": 80, "height": 60}, "text": "C"})).unwrap();
     send(&mut kept, &mut peer);
-    assert_same(&mut kept, &mut peer, "an edit after opening with the stored replica");
+    assert_same(&mut kept, &mut peer, "an edit after opening with the stored KDM state");
 }
 
 #[test]
-fn a_file_newer_than_its_stored_replica_wins_on_open() {
+fn a_file_newer_than_its_stored_kdm_state_wins_on_open() {
     let mut a = new_session();
     let snapshot = a.snapshot().unwrap();
     let blobs = a.blobs().unwrap();
@@ -680,24 +680,24 @@ fn a_file_newer_than_its_stored_replica_wins_on_open() {
     let file = kition_slide_engine::cmd::base64_decode(file["data"].as_str().unwrap()).unwrap();
 
     let mut b = Session::new();
-    b.open_with_replica(&file, &snapshot, blobs.clone()).unwrap();
+    b.open_with_kdm_state(&file, &snapshot, blobs.clone()).unwrap();
     assert_eq!(doc(&b).slides[1].name, "Newer", "the file's content");
     assert!(canonical(doc(&b)) == canonical(doc(&a)), "the whole file");
-    assert_holds(&b, "recorded onto the replica");
-    assert_eq!(b.doc_id().unwrap(), doc_id, "the replica's own identity");
+    assert_holds(&b, "recorded onto the KDM state");
+    assert_eq!(b.doc_id().unwrap(), doc_id, "the KDM state's own identity");
     assert!(!b.active().unwrap().is_dirty(), "opening is clean");
     assert!(b.active().unwrap().history.undo.is_empty(), "opening is not an undo step");
 
     let mut c = Session::new();
-    c.open_with_replica(&[], &snapshot, blobs).unwrap();
+    c.open_with_kdm_state(&[], &snapshot, blobs).unwrap();
     send(&mut b, &mut c);
-    assert_same(&mut b, &mut c, "a peer of the older replica gets the file's content");
+    assert_same(&mut b, &mut c, "a peer of the older KDM state gets the file's content");
 }
 
 #[test]
 fn passthroughs_answer_before_any_edit() {
     let mut s = Session::with_new();
-    assert!(s.doc_id().is_none(), "no replica before anything asks for one");
+    assert!(s.doc_id().is_none(), "no KDM state before anything asks for one");
     let version = s.version().unwrap();
     assert!(s.doc_id().is_some());
     assert_eq!(s.kdm_resets(), 0);
@@ -855,10 +855,10 @@ fn random_command(s: &mut Session, rng: &mut Rng, picture: &str) -> String {
 
 /// Two sessions take turns at ~250 random commands with a history limit small enough to wrap,
 /// each taking the other's changes before its own command (one line of changes). After every
-/// command the slide is exactly what its own replica holds; after every exchange both hold the same
+/// command the slide is exactly what its own KDM state holds; after every exchange both hold the same
 /// replicated state and the same slide.
 #[test]
-fn random_commands_keep_slide_file_and_replica_equal() {
+fn random_commands_keep_slide_file_and_kdm_state_equal() {
     let picture = png();
     for seed in [3u64, 11, 2026] {
         let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
@@ -874,8 +874,8 @@ fn random_commands_keep_slide_file_and_replica_equal() {
                 log.push(format!("{name}: {what}"));
                 let context = || format!("seed {seed}, step {step}, {name}; last commands:\n{}", log[log.len().saturating_sub(6)..].join("\n"));
                 assert_eq!(s.kdm_resets(), 0, "{}", context());
-                let (mine, held) = (canonical(doc(s)), canonical(&replica_doc(s)));
-                assert!(mine == held, "the slide is not what its replica holds: {}\n{:#?}", context(), differences(&mine, &held));
+                let (mine, held) = (canonical(doc(s)), canonical(&kdm_state_doc(s)));
+                assert!(mine == held, "the slide is not what its KDM state holds: {}\n{:#?}", context(), differences(&mine, &held));
                 let st = s.active().unwrap();
                 assert!(st.selection.slide < st.doc.slides.len().max(1), "selection out of range: {}", context());
                 sync(s, other);
@@ -918,21 +918,21 @@ fn differences(a: &Value, b: &Value) -> Vec<String> {
 
 // --- Comment threads (Kition Kit Standard 2.0 rule M23) ------------------------------------------
 
-/// The objects (with their types) that importing `bytes` into a replica of `base` changes: the
+/// The objects (with their types) that importing `bytes` into a KDM state of `base` changes: the
 /// containers the change's operations write.
 fn touched_by(base: &[u8], bytes: &[u8]) -> Vec<(String, String)> {
-    use kdm_model::kition_kit::kdm::{ActorId, Replica};
+    use kdm_model::kition_kit::kdm::{ActorId, KdmState};
     use kdm_model::kition_kit::session::KitModel;
     let schema = <kdm_model::SlideModel as KitModel>::schema();
-    let mut replica = Replica::load(schema.clone(), base, ActorId::from_u64(99).unwrap()).unwrap();
-    let before = Replica::load(schema, base, ActorId::from_u64(98).unwrap()).unwrap();
-    let min = replica.min_schema_version();
-    let changed = replica.import_changes(bytes).unwrap();
-    assert_eq!(replica.min_schema_version(), min, "the change raises no schema version");
+    let mut kdm_state = KdmState::load(schema.clone(), base, ActorId::from_u64(99).unwrap()).unwrap();
+    let before = KdmState::load(schema, base, ActorId::from_u64(98).unwrap()).unwrap();
+    let min = kdm_state.min_schema_version();
+    let changed = kdm_state.import_changes(bytes).unwrap();
+    assert_eq!(kdm_state.min_schema_version(), min, "the change raises no schema version");
     changed
         .into_iter()
         .map(|object| {
-            (replica.object_type(&object).or_else(|_| before.object_type(&object)).unwrap_or_else(|_| "?".into()), object.as_str().to_owned())
+            (kdm_state.object_type(&object).or_else(|_| before.object_type(&object)).unwrap_or_else(|_| "?".into()), object.as_str().to_owned())
         })
         .collect()
 }
@@ -1039,11 +1039,11 @@ fn thread_bodies(s: &mut Session) -> Vec<String> {
     bodies
 }
 
-// regressions/issue-commenter-reopen: a commenter's thread lives in the stored replica alone
+// regressions/issue-commenter-reopen: a commenter's thread lives in the stored KDM state alone
 // (a read-only document's file is never written, Kit UI protocol UI-R7). Reopened with the file
 // unchanged since, the thread stays; with a file changed since, the file wins, its comments with it.
 #[test]
-fn a_commenters_thread_in_the_stored_replica_stays_while_the_file_is_unchanged() {
+fn a_commenters_thread_in_the_stored_kdm_state_stays_while_the_file_is_unchanged() {
     for format in ["kslide", "pptx"] {
         let mut a = new_session();
         a.execute("comment.add", &json!({"body": "Ann's thread", "author": "user:ann", "name": "Ann"})).unwrap();
@@ -1051,21 +1051,21 @@ fn a_commenters_thread_in_the_stored_replica_stays_while_the_file_is_unchanged()
         let file = kition_slide_engine::cmd::base64_decode(file["data"].as_str().unwrap()).unwrap();
         let (snapshot, blobs) = (a.snapshot().unwrap(), a.blobs().unwrap());
 
-        // The commenter opens the file with the replica stored with it and comments.
+        // The commenter opens the file with the KDM state stored with it and comments.
         let mut b = Session::new();
-        b.open_with_replica_keeping(&file, &snapshot, blobs.clone(), true).unwrap();
+        b.open_with_kdm_state_keeping(&file, &snapshot, blobs.clone(), true).unwrap();
         b.set_comment_only(Some("user:bob".into()));
         b.execute("comment.add", &json!({"body": "Bob's thread", "name": "Bob"})).unwrap();
         let (theirs, their_blobs) = (b.snapshot().unwrap(), b.blobs().unwrap());
 
-        // Reopened with that replica, the file unchanged: both threads, nothing recorded.
+        // Reopened with that KDM state, the file unchanged: both threads, nothing recorded.
         let mut kept = Session::new();
-        kept.open_with_replica_keeping(&file, &theirs, their_blobs.clone(), true).unwrap();
+        kept.open_with_kdm_state_keeping(&file, &theirs, their_blobs.clone(), true).unwrap();
         assert_eq!(thread_bodies(&mut kept), vec!["Ann's thread", "Bob's thread"], "{format}: the commenter's thread stays");
-        assert_eq!(kept.doc_id(), a.doc_id(), "{format}: the stored replica opened");
+        assert_eq!(kept.doc_id(), a.doc_id(), "{format}: the stored KDM state opened");
         assert_eq!(kept.version().unwrap(), b.version().unwrap(), "{format}: opening the unchanged file wrote a change");
         assert!(!kept.active().unwrap().is_dirty(), "{format}: opening is clean");
-        assert_holds(&kept, &format!("{format}: the document is the replica's"));
+        assert_holds(&kept, &format!("{format}: the document is the KDM state's"));
         // An editor's save then writes the commenter's thread into the file.
         let written = kept.execute("file.saveBytes", &json!({"format": format})).unwrap();
         let written = written["data"].as_str().unwrap().to_owned();
@@ -1075,10 +1075,10 @@ fn a_commenters_thread_in_the_stored_replica_stays_while_the_file_is_unchanged()
 
         // The file changed since (or the host cannot tell): the file wins, its comments with it.
         let mut fresh = Session::new();
-        fresh.open_with_replica_keeping(&file, &theirs, their_blobs.clone(), false).unwrap();
+        fresh.open_with_kdm_state_keeping(&file, &theirs, their_blobs.clone(), false).unwrap();
         assert_eq!(thread_bodies(&mut fresh), vec!["Ann's thread"], "{format}: the file's comments");
         let mut plain = Session::new();
-        plain.open_with_replica(&file, &theirs, their_blobs).unwrap();
+        plain.open_with_kdm_state(&file, &theirs, their_blobs).unwrap();
         assert_eq!(thread_bodies(&mut plain), vec!["Ann's thread"], "{format}: the four-argument open lets the file win");
     }
 }
@@ -1092,7 +1092,7 @@ fn comments_copied_with_a_slide_are_their_own_threads() {
     let ids: std::collections::HashSet<&str> = listed.iter().map(|t| t["id"].as_str().unwrap()).collect();
     assert_eq!(listed.len(), 2, "the copy carries the comment");
     assert_eq!(ids.len(), 2, "each copy has its own id");
-    assert_eq!(a.kdm().unwrap().replica().objects_of_type("CommentThread").len(), 2);
+    assert_eq!(a.kdm().unwrap().kdm_state().objects_of_type("CommentThread").len(), 2);
     assert_holds(&a, "after duplicating a slide with a comment");
     let mut b = peer(&mut a);
     assert_same(&mut a, &mut b, "a peer of it");
@@ -1120,7 +1120,7 @@ fn table_format_undo_keeps_later_cell_text_from_elsewhere_and_a_merge_from_elsew
     b.execute("table.merge", &json!({"from": [0, 0], "to": [0, 1]})).unwrap();
     sync(&mut a, &mut b);
     assert_eq!(a.active().unwrap().selection.text.as_ref().unwrap().cell, Some((0, 0)));
-    assert_same(&mut a, &mut b, "remote merge keeps both replicas aligned");
+    assert_same(&mut a, &mut b, "remote merge keeps both KDM states aligned");
 }
 
 /// A `.pptx` with no slides, its few shape ids low (as one saved from a presentation whose slides were
@@ -1137,22 +1137,22 @@ fn opened_empty_pptx() -> Session {
 }
 
 /// Regression (issue-empty-presentation-new-slide): the first slide added to a presentation with no slides is held
-/// in its replica. Its id, which it is written with (`p:sldId/@id`, the replica's `slideId`), was
-/// drawn from the file's low id counter, below 256: the replica refused the slide and none could be
+/// in its KDM state. Its id, which it is written with (`p:sldId/@id`, the KDM state's `slideId`), was
+/// drawn from the file's low id counter, below 256: the KDM state refused the slide and none could be
 /// made of the presentation again, so every later call on the document failed. Every way of adding slides
 /// works, and the slides save with ids from 256 up.
 #[test]
-fn slides_added_to_a_pptx_with_no_slides_are_held_in_its_replica() {
+fn slides_added_to_a_pptx_with_no_slides_are_held_in_its_kdm_state() {
     let mut s = opened_empty_pptx();
     s.execute("slide.new", &json!({})).unwrap();
     assert!(doc(&s).slides[0].id.0 >= 256, "a new slide's id is one it can be written with: {}", doc(&s).slides[0].id.0);
-    s.version().expect("the presentation is held in a replica after its first slide");
+    s.version().expect("the presentation is held in a KDM state after its first slide");
     assert_holds(&s, "after the first slide");
     s.execute("slide.fromOutline", &json!({"text": "One\nTwo"})).unwrap();
     s.execute("slide.duplicate", &json!({})).unwrap();
     s.execute("edit.copy", &json!({"scope": "slides"})).unwrap();
     s.execute("edit.paste", &json!({"scope": "slides"})).unwrap();
-    assert_eq!(s.kdm_resets(), 0, "the replica never refused a slide");
+    assert_eq!(s.kdm_resets(), 0, "the KDM state never refused a slide");
     assert_holds(&s, "after slides from an outline, a duplicate and a paste");
     assert!(doc(&s).slides.len() >= 5, "{}", doc(&s).slides.len());
     let mut b = peer(&mut s);
@@ -1169,12 +1169,12 @@ fn slides_added_to_a_pptx_with_no_slides_are_held_in_its_replica() {
     assert_eq!(doc(&again).slides.iter().map(|slide| slide.id.0).collect::<Vec<_>>(), ids);
 }
 
-/// Regression (issue-empty-presentation-new-slide): an edit whose result no replica can hold (here a
+/// Regression (issue-empty-presentation-new-slide): an edit whose result no KDM state can hold (here a
 /// pasted slide whose text has a list level out of range) is taken back and fails, saying why; the
-/// document stays as it was, held in a replica, and later reads and edits work. Before, the edit
-/// was kept and every later call on the document failed with "no replica".
+/// document stays as it was, held in a KDM state, and later reads and edits work. Before, the edit
+/// was kept and every later call on the document failed with "no KDM state".
 #[test]
-fn an_edit_no_replica_can_hold_is_taken_back_and_later_calls_work() {
+fn an_edit_no_kdm_state_can_hold_is_taken_back_and_later_calls_work() {
     let mut s = new_session();
     let before = doc(&s).clone();
     let undo = s.active().unwrap().history.undo.len();
@@ -1185,10 +1185,10 @@ fn an_edit_no_replica_can_hold_is_taken_back_and_later_calls_work() {
     text.paragraphs.first_mut().expect("a paragraph").level = 20;
     s.clipboard.slides = vec![slide];
     let error = s.execute("edit.paste", &json!({"scope": "slides"})).unwrap_err().to_string();
-    assert!(error.contains("kept as it was") && error.contains("can't be held in a replica"), "{error}");
+    assert!(error.contains("kept as it was") && error.contains("can't be held in a KDM state"), "{error}");
     assert!(canonical(doc(&s)) == canonical(&before), "the slide is as it was");
     assert_eq!(s.active().unwrap().history.undo.len(), undo, "no undo step of the refused edit");
-    s.version().expect("the document is held in a replica again");
+    s.version().expect("the document is held in a KDM state again");
     s.execute("slide.inspect", &json!({"index": 0})).unwrap();
     assert_holds(&s, "after the refused edit");
     s.execute("slide.new", &json!({})).unwrap();

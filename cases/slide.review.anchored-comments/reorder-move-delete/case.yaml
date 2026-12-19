@@ -5,7 +5,7 @@ intent: >-
   A comment anchor made from selected shapes, selected text or a point on a slide names KDM
   objects, so its marker is placed on the right slide and shape after the slide is reordered and
   the shape moved, falls back to the slide when the shape is deleted (reported not found), comes
-  back with undo, is found on another person's replica, and is not found once its slide is gone.
+  back with undo, is found on another person's KDM state, and is not found once its slide is gone.
 layer: gate
 source:
   kind: synthetic

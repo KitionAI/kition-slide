@@ -73,14 +73,14 @@ pub struct Ids {
     pub(crate) animations: HashMap<ObjectId, Vec<ObjectId>>,
     /// Every text body the view holds, by what holds it.
     pub(crate) bodies: HashMap<BodyOwner, BodyIds>,
-    /// Each paragraph's `text` field as last read or written (the replica's truth): what the next
+    /// Each paragraph's `text` field as last read or written (the KDM state's truth): what the next
     /// write diffs from, so it writes exactly the view's runs whatever marks a merge left.
     pub(crate) texts: HashMap<ObjectId, Truth>,
     /// The objects of the view's comment threads and comments, by their key in the view (an id
     /// the view holds, or one derived from the comment, `crate::comments`).
     pub(crate) comments: HashMap<String, ObjectId>,
     /// Threads whose comment list holds an entry twice or a deleted one, as the read listed them
-    /// (the read repair lists them so in the replica).
+    /// (the read repair lists them so in the KDM state).
     pub(crate) relist: Vec<crate::comments::Relist>,
     /// The `Section` objects behind the view's sections, in its order.
     pub(crate) sections: Vec<ObjectId>,
@@ -323,7 +323,7 @@ impl Known {
 
 impl Known {
     /// Gives a slide or shape the number a live repair stored for it (`crate::stored::live_numbers`),
-    /// so the next read names it as every other replica does.
+    /// so the next read names it as every other KDM state does.
     pub(crate) fn renumber(&mut self, renumbered: &crate::stored::Renumbered) {
         for (object, id) in &renumbered.slides {
             self.slides.insert(object.clone(), SlideId(*id));
@@ -336,7 +336,7 @@ impl Known {
     }
 
     /// What each object of `view` (read with `ids`) is called in `file`, when the two hold the
-    /// same content in the same order (a file opened with the replica stored with it): position
+    /// same content in the same order (a file opened with the KDM state stored with it): position
     /// by position, masters, layouts, slides and the shapes of each (groups included), and media
     /// by name, type and link. `None` when their shapes do not line up.
     pub(crate) fn as_in(view: &SlideFile, ids: &Ids, file: &SlideFile) -> Option<Known> {
@@ -403,7 +403,7 @@ fn shape_scopes(p: &SlideFile) -> Vec<&[Shape]> {
     scopes
 }
 
-/// Errs if `p` holds an id twice where a replica needs it unique (see [`crate::decode`]): writing
+/// Errs if `p` holds an id twice where a KDM state needs it unique (see [`crate::decode`]): writing
 /// it would merge the two into one object and lose one of them.
 pub(crate) fn check_unique(p: &SlideFile) -> KdmResult<()> {
     fn unique<T: std::hash::Hash + Eq>(what: &str, ids: impl Iterator<Item = T>) -> KdmResult<()> {

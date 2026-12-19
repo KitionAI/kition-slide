@@ -4,12 +4,12 @@ feature: slide.slides.manage
 intent: >-
   A .pptx with no slides takes new slides (slide.new, slide.fromOutline, a duplicate, a paste, an
   object-model batch that creates a slide), and every read and edit after them works. A new
-  slide's id, which it is written with (p:sldId/@id, the replica's slide `id`), is 256 or more. An
-  edit whose result no replica can hold is taken back and fails saying why, and the document
+  slide's id, which it is written with (p:sldId/@id, the KDM state's slide `id`), is 256 or more. An
+  edit whose result no KDM state can hold is taken back and fails saying why, and the document
   stays readable and editable. Before, the first slide added to such a presentation got an id below 256
-  from the file's low id counter, its replica refused it, none could be made of the presentation again,
+  from the file's low id counter, its KDM state refused it, none could be made of the presentation again,
   and every later call on the file (slide_inspect, slide_check, slide_query) failed with "the
-  slide has no replica and none could be made".
+  slide has no KDM state and none could be made".
 layer: gate
 source:
   kind: synthetic
@@ -20,11 +20,11 @@ steps:
   - cargo-test:
       package: kition-slide-engine
       test: kdm_bridge
-      filter: slides_added_to_a_pptx_with_no_slides_are_held_in_its_replica
+      filter: slides_added_to_a_pptx_with_no_slides_are_held_in_its_kdm_state
   - cargo-test:
       package: kition-slide-engine
       test: kdm_bridge
-      filter: an_edit_no_replica_can_hold_is_taken_back_and_later_calls_work
+      filter: an_edit_no_kdm_state_can_hold_is_taken_back_and_later_calls_work
   - cargo-test:
       package: kition-slide
       test: empty_presentation

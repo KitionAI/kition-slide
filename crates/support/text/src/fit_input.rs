@@ -1,4 +1,4 @@
-//! Stable receipts for saved autofit results. No replica identity or font-file state enters
+//! Stable receipts for saved autofit results. No KDM state identity or font-file state enters
 //! the receipt: peers keep the winning saved result when its semantic inputs still match.
 
 use kition_slide_geom::{Affine, Rect};

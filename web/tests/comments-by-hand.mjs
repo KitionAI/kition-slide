@@ -11,7 +11,7 @@
 // writes <dir>/result.json ({kit, browser, commit, steps: [{id, rule, title, status, note, shot}]}).
 // A step is `missing` when the editor has no way at all to do it (no such entry, no such mark).
 //
-// On the comments test host (tests/comments/host.html, which keeps the replica and reopens the
+// On the comments test host (tests/comments/host.html, which keeps the KDM state and reopens the
 // document as an editor, a commenter or a viewer), on the sample's first slide, whose title is
 // "Northern Lights":
 //  1 a drag over "Lights" selects it;
@@ -305,7 +305,7 @@ if (!commit) {
 let selected = null
 let first = null
 let theirs = null
-/** The host's count of stored replicas before the commenter sent their thread. */
+/** The host's count of stored KDM states before the commenter sent their thread. */
 let writesBefore = null
 /** Step 10's thread on the word at the caret. */
 let onWord = null
@@ -498,7 +498,7 @@ try {
     check('the comment field opens', await until(composerOpen))
     check('the field quotes the selected words', anchor?.quote != null && (await composerQuote())?.trim() === anchor.quote.trim(), JSON.stringify(await composerQuote()))
     await snap('field', true)
-    writesBefore = await page.evaluate(() => window.commentsHost.replicaWrites)
+    writesBefore = await page.evaluate(() => window.commentsHost.kdmStateWrites)
     theirs = await composerOpen() ? await send('A commenter asks about this') : null
     check('the commenter\'s thread is made', theirs != null)
     check('the commenter\'s thread is on those words', theirs?.anchor?.quote != null && theirs.anchor.quote === anchor?.quote, JSON.stringify(theirs?.anchor))
@@ -512,15 +512,15 @@ try {
   await step('8-reopen', ['H5', 'H8'], 'Save, open again: the threads, their places and their marks', async () => {
     let before = (await threads()).map((t) => ({ id: t.id, anchor: t.anchor }))
     // The commenter saves: the document is read-only for them, so their comment lives in the
-    // replica alone (UI-R7). An SDK that writes a commenter's replica (0.2.6 and later) has stored
+    // KDM state alone (UI-R7). An SDK that writes a commenter's KDM state (0.2.6 and later) has stored
     // it by now, under the file's stamp, and the reopening below takes it with the file unchanged;
-    // one that keeps the replica only with a save of its file has not, and then the comment
+    // one that keeps the KDM state only with a save of its file has not, and then the comment
     // cannot be kept.
     const saved = await page.evaluate(() => window.commentsHost.connection.save().catch((error) => ({ error: String(error?.message ?? error) })))
     const refused = saved?.saved !== true && /read-only/.test(saved?.error ?? '')
-    const replicaKept = writesBefore != null && (await page.evaluate(() => window.commentsHost.replicaWrites)) > writesBefore
-    if (refused && !replicaKept) {
-      skip('the commenter\'s comment is kept', 'the installed SDK writes the replica only with a save of the file, which a commenter may not make')
+    const kdmStateKept = writesBefore != null && (await page.evaluate(() => window.commentsHost.kdmStateWrites)) > writesBefore
+    if (refused && !kdmStateKept) {
+      skip('the commenter\'s comment is kept', 'the installed SDK writes the KDM state only with a save of the file, which a commenter may not make')
       before = before.filter((t) => t.id !== theirs?.id)
       theirs = null
     } else if (!refused) check('the commenter\'s comment is saved', saved?.saved === true, JSON.stringify(saved))

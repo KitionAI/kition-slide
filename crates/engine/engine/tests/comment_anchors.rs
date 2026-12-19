@@ -1,6 +1,6 @@
 //! Comment anchors (Kit UI protocol 2.6 section 7k): what the editor sends a host that keeps
 //! comment threads (`comment.create`) and where it marks them again (`comment.place`), through
-//! slide reorders, shape moves, deletions, undo, and another person's replica.
+//! slide reorders, shape moves, deletions, undo, and another person's KDM state.
 
 use kition_slide_engine::Session;
 use serde_json::{Value, json};
@@ -142,7 +142,7 @@ fn a_point_on_the_slide_is_kept_with_the_slide() {
 }
 
 #[test]
-fn another_persons_replica_places_the_same_anchor() {
+fn another_persons_kdm_state_places_the_same_anchor() {
     let mut a = session();
     let rect = shape_with(&mut a, Some("Northern lights"));
     a.execute("edit.select", &json!({"ids": [rect]})).unwrap();
@@ -167,11 +167,11 @@ fn malformed_and_unknown_anchors_are_not_found() {
 }
 
 #[test]
-fn placing_never_makes_the_replica_and_a_new_comment_does() {
+fn placing_never_makes_the_kdm_state_and_a_new_comment_does() {
     let mut s = Session::with_new();
     let placed = s.execute("comment.place", &json!({"anchors": [{"ids": ["x"]}]})).unwrap();
     assert_eq!(placed[0]["found"], false);
-    assert!(s.kdm().is_none(), "placing anchors made a replica");
+    assert!(s.kdm().is_none(), "placing anchors made a KDM state");
     let anchor = s.execute("comment.anchor", &json!({})).unwrap();
     assert!(s.kdm().is_some());
     assert_eq!(place(&mut s, &anchor)["found"], true, "{anchor}");

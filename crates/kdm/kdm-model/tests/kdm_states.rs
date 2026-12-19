@@ -1,5 +1,5 @@
-//! Replicas of one line of changes through `KitSession<SlideModel>`: undo restores a deleted
-//! shape with its ids, a chart is its own object whose members each replica takes in turn, and the
+//! KDM states of one line of changes through `KitSession<SlideModel>`: undo restores a deleted
+//! shape with its ids, a chart is its own object whose members each KDM state takes in turn, and the
 //! repair after a merged draft (data model 6.6) clears what names an object the document deleted
 //! meanwhile: an animation of a deleted shape goes, a trigger or a connector end at one is
 //! cleared, and a slide whose layout is gone gets its master's first layout.
@@ -9,7 +9,7 @@ mod common;
 use std::sync::Arc;
 
 use common::{
-    SharedBlobs, assert_no_dangling, assert_replica_clean, canonical, draft, edit, first, merge, peer, shape_named, shape_object, slide_file, sync,
+    SharedBlobs, assert_kdm_state_clean, assert_no_dangling, canonical, draft, edit, first, merge, peer, shape_named, shape_object, slide_file, sync,
 };
 use kition_slide_model::{Animation, ShapeKind};
 
@@ -21,10 +21,10 @@ fn pair() -> (SharedBlobs, common::Session, common::Session) {
 }
 
 fn assert_converged(a: &common::Session, b: &common::Session) {
-    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same replica state");
+    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same KDM state state");
     assert_eq!(canonical(&a.model().slide_file), canonical(&b.model().slide_file), "same view");
     assert_no_dangling(&a.model().slide_file);
-    assert_replica_clean(a.replica());
+    assert_kdm_state_clean(a.kdm_state());
 }
 
 #[test]
@@ -70,13 +70,13 @@ fn a_title_and_a_data_edit_of_one_chart_are_both_kept() {
     // Stored apart: the shape's `kind` register names the kind only; the chart object holds the
     // members.
     let object = shape_object(&a, 0, "Chart");
-    let kind = a.replica().get(&object, "kind").unwrap_or_else(|e| panic!("{e}"));
+    let kind = a.kdm_state().get(&object, "kind").unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(kind, serde_json::json!("chart"));
     assert!(common::SHAPE_MEMBERS.iter().all(|key| {
-        let member = a.replica().get(&object, key).unwrap_or_default();
+        let member = a.kdm_state().get(&object, key).unwrap_or_default();
         member.get("series").is_none() && member.get("plots").is_none() && member.get("kind") != Some(&serde_json::json!("chart"))
     }));
-    assert!(a.replica().get(&object, "chart").is_ok_and(|v| v.is_string()));
+    assert!(a.kdm_state().get(&object, "chart").is_ok_and(|v| v.is_string()));
     edit(&mut a, &blobs, |p| {
         let s = Arc::make_mut(&mut p.slides[0]);
         if let Some(ShapeKind::Chart(c)) = s.shapes.iter_mut().find(|s| s.name == "Chart").map(|s| &mut s.kind) {
@@ -99,15 +99,15 @@ fn a_title_and_a_data_edit_of_one_chart_are_both_kept() {
     assert_eq!(c.kept.xml.as_deref(), Some("<c:chartSpace>kept</c:chartSpace>"), "the kept part is kept");
     // Deleting the shape deletes its chart object.
     edit(&mut a, &blobs, |p| Arc::make_mut(&mut p.slides[0]).shapes.retain(|s| s.name != "Chart"));
-    assert_replica_clean(a.replica());
+    assert_kdm_state_clean(a.kdm_state());
 }
 
-/// The document's view is what its replica reads, and nothing names a deleted object.
+/// The document's view is what its KDM state reads, and nothing names a deleted object.
 fn assert_clean(s: &common::Session, blobs: &SharedBlobs) {
-    let (fresh, _) = kdm_model::read_document(s.replica(), blobs).unwrap_or_else(|error| panic!("read: {error}"));
-    assert_eq!(canonical(&fresh), canonical(&s.model().slide_file), "the view is the replica's");
+    let (fresh, _) = kdm_model::read_document(s.kdm_state(), blobs).unwrap_or_else(|error| panic!("read: {error}"));
+    assert_eq!(canonical(&fresh), canonical(&s.model().slide_file), "the view is the KDM state's");
     assert_no_dangling(&s.model().slide_file);
-    assert_replica_clean(s.replica());
+    assert_kdm_state_clean(s.kdm_state());
 }
 
 #[test]

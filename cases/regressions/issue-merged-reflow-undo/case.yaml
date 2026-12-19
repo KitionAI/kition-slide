@@ -4,11 +4,11 @@ feature: slide.collab.drafts
 intent: >-
   A draft turns shrink-on-overflow on for a text box the person made lower meanwhile: the merged
   fit is stale, and the engine reflows it. The reflow was written as a separate `system` change
-  after the merge, which the merge's Undo could not take back exactly (the replica keeps a value
+  after the merge, which the merge's Undo could not take back exactly (the KDM state keeps a value
   written since). Now the reflow is part of the merge's undo step: the text fits its box after the
   merge, the deck reopens without a repair, the PPTX stores the fit, one Undo gives back the exact
   state before and the Redo the reflowed one. A commenter shows and exports text whose fit is stale
-  without writing to the replica; an editor opening the same replica reflows it.
+  without writing to the KDM state; an editor opening the same KDM state reflows it.
 layer: gate
 source:
   kind: issue

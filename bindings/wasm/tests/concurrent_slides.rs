@@ -2,7 +2,7 @@
 //! the merge keeps both slides, each with an id of its own, settles at once, and undoes and
 //! redoes exactly.
 //!
-//! Both new slides take the same next number in their own replica, so after the merge both carry
+//! Both new slides take the same next number in their own KDM state, so after the merge both carry
 //! the same stored `id` (the id the file writes the slide with). The repair after the merge
 //! (`kdm_model`'s `stored::repeated_slide_ids`) gives the repeat the next id above every slide's,
 //! as part of the merge's undo step.
@@ -18,7 +18,7 @@ const NAME: &str = "Deck.kslide";
 
 /// The replicated state, for comparing states.
 fn state(doc: &mut SlideDocument) -> Value {
-    Exchange::new().replica(doc).unwrap().state_json().unwrap()
+    Exchange::new().kdm_state(doc).unwrap().state_json().unwrap()
 }
 
 fn file_ids(doc: &mut SlideDocument) -> Vec<Value> {
@@ -35,14 +35,14 @@ fn slides(doc: &mut SlideDocument) -> usize {
     KitDocument::execute(doc, "file.inspect", json!({})).unwrap()["slides"].as_array().unwrap().len()
 }
 
-/// A new deck's document and a draft of it: both open the file with the same stored replica, so
+/// A new deck's document and a draft of it: both open the file with the same stored KDM state, so
 /// the draft is at the document's version.
 fn pair() -> (SlideDocument, SlideDocument) {
     let file = SlideDocument::create(NAME, 960, 540).unwrap().save(None).unwrap();
     let mut seed = SlideDocument::open(NAME, &file).unwrap();
     let (snapshot, blobs) = (seed.snapshot().unwrap(), seed.blobs().unwrap());
-    let doc = SlideDocument::open_with_replica(NAME, &file, &snapshot, &blobs).unwrap();
-    let draft = SlideDocument::open_with_replica(NAME, &file, &snapshot, &blobs).unwrap();
+    let doc = SlideDocument::open_with_kdm_state(NAME, &file, &snapshot, &blobs).unwrap();
+    let draft = SlideDocument::open_with_kdm_state(NAME, &file, &snapshot, &blobs).unwrap();
     (doc, draft)
 }
 
@@ -68,13 +68,13 @@ fn a_draft_and_the_document_adding_a_slide_at_once_keep_a_file_id_each() {
         assert_eq!(distinct.len(), 3, "{ids:?}");
         assert!(ids.iter().all(Value::is_string), "{ids:?}");
         assert!(mine.iter().all(|id| ids.contains(id)), "the document's slides keep theirs: {mine:?} in {ids:?}");
-        // Settled: a read writes nothing, and the deck reopens with its replica as it is.
+        // Settled: a read writes nothing, and the deck reopens with its KDM state as it is.
         let merged = state(doc);
         let version = doc.version().unwrap();
         KitDocument::execute(doc, "file.inspect", json!({})).unwrap();
         assert_eq!(doc.version().unwrap(), version, "a read after the merge wrote a repair");
         let (file, snapshot, blobs) = (doc.save(None).unwrap(), doc.snapshot().unwrap(), doc.blobs().unwrap());
-        let mut reopened = SlideDocument::open_with_replica(NAME, &file, &snapshot, &blobs).unwrap();
+        let mut reopened = SlideDocument::open_with_kdm_state(NAME, &file, &snapshot, &blobs).unwrap();
         assert_eq!(reopened.version().unwrap(), version, "reopening wrote a repair");
         assert_eq!(state(&mut reopened), merged);
         // One undo takes the merge and its repair back, exactly; the redo brings both back.

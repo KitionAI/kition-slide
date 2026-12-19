@@ -3,7 +3,7 @@ id: regressions/issue-theme-font-codes
 feature: slide.agent.premises
 intent: >-
   A slide_run of several steps with `basis` plans its later steps on a copy of the deck opened from
-  its replica, so every deck read from a file must open there as it is: a run that sets a script in
+  its KDM state, so every deck read from a file must open there as it is: a run that sets a script in
   a theme font by DrawingML's code, in its own element (`<a:ea typeface="+mn-ea"/>`) or another
   script's (`<a:cs typeface="+mn-ea"/>`, `<a:latin typeface="+mj-ea"/>`, as real decks write
   them), is stored as `themeFont…` (`minorEastAsian` for another script's) and opens again, and a

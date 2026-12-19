@@ -1,4 +1,4 @@
-//! Replica -> `SlideFile`, in two passes: the first walks every list (skipping entries whose
+//! KDM state -> `SlideFile`, in two passes: the first walks every list (skipping entries whose
 //! object is gone, and every object after its first listing) and gives each object its local id
 //! — the one [`Known`] remembers for it, else a fresh one above every id the view ever used — so
 //! the second can translate every reference stored as data while it reads the fields.
@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use kition_kit::kdm::asset::AssetRef;
-use kition_kit::kdm::{KdmError, ObjectId, Replica, TextRun};
+use kition_kit::kdm::{KdmError, KdmState, ObjectId, TextRun};
 use kition_kit::session::BlobSource;
 use kition_slide_model::table::{Cell, Row};
 use kition_slide_model::text::{ListStyle, Paragraph, TextBody};
@@ -27,25 +27,25 @@ use crate::{KdmResult, MediaCache, kdm_err, root_id};
 const MAX_DEPTH: usize = 64;
 
 /// The id a slide's object holds (`id`, its tool id's value): what a read gives it when no view
-/// gave it one before, so every replica reads a slide with the id its tool id names.
-fn stored_slide_id(replica: &Replica, slide: &ObjectId) -> Option<u32> {
-    replica.get(slide, "id").ok()?.as_str()?.parse().ok()
+/// gave it one before, so every KDM state reads a slide with the id its tool id names.
+fn stored_slide_id(kdm_state: &KdmState, slide: &ObjectId) -> Option<u32> {
+    kdm_state.get(slide, "id").ok()?.as_str()?.parse().ok()
 }
 
 /// The part-local number is an address, separate from the persistent key.
-fn stored_shape_number(replica: &Replica, shape: &ObjectId) -> Option<u32> {
-    replica.get(shape, "address").ok()?.get("number")?.as_u64().and_then(|n| u32::try_from(n).ok())
+fn stored_shape_number(kdm_state: &KdmState, shape: &ObjectId) -> Option<u32> {
+    kdm_state.get(shape, "address").ok()?.get("number")?.as_u64().and_then(|n| u32::try_from(n).ok())
 }
 
 /// Reads the whole slide with fresh local ids.
-pub fn read_document(replica: &Replica, blobs: &dyn BlobSource) -> KdmResult<(SlideFile, Ids)> {
-    let (p, ids, _, _) = read_with(replica, blobs, &Known::default(), &MediaCache::new())?;
+pub fn read_document(kdm_state: &KdmState, blobs: &dyn BlobSource) -> KdmResult<(SlideFile, Ids)> {
+    let (p, ids, _, _) = read_with(kdm_state, blobs, &Known::default(), &MediaCache::new())?;
     Ok((p, ids))
 }
 
 /// Reads the whole slide, giving every object `known` remembers the local id it had.
-pub fn read_document_known(replica: &Replica, blobs: &dyn BlobSource, known: &Known) -> KdmResult<(SlideFile, Ids)> {
-    let (p, ids, _, _) = read_with(replica, blobs, known, &MediaCache::new())?;
+pub fn read_document_known(kdm_state: &KdmState, blobs: &dyn BlobSource, known: &Known) -> KdmResult<(SlideFile, Ids)> {
+    let (p, ids, _, _) = read_with(kdm_state, blobs, known, &MediaCache::new())?;
     Ok((p, ids))
 }
 
@@ -157,7 +157,7 @@ struct SlideNode {
 }
 
 struct Reader<'r> {
-    replica: &'r Replica,
+    kdm_state: &'r KdmState,
     known: &'r Known,
     used: HashSet<u32>,
     /// The ids of what is not a shape (masters, layouts, slides, media): a shape's number may
@@ -178,15 +178,15 @@ struct Reader<'r> {
 
 /// Also answers the media bytes it read, by hash, and the hashes of media blobs `blobs` does not
 /// hold yet: a peer's changes can arrive before their blobs, and such media reads as empty until
-/// they do (the replica is unaffected; [`crate::SlideSession::add_blobs`] reloads the view).
+/// they do (the KDM state is unaffected; [`crate::SlideSession::add_blobs`] reloads the view).
 pub(crate) fn read_with(
-    replica: &Replica,
+    kdm_state: &KdmState,
     blobs: &dyn BlobSource,
     known: &Known,
     cache: &MediaCache,
 ) -> KdmResult<(SlideFile, Ids, MediaCache, BTreeSet<String>)> {
     let mut r = Reader {
-        replica,
+        kdm_state,
         known,
         used: HashSet::new(),
         non_shapes: HashSet::new(),
@@ -200,7 +200,7 @@ pub(crate) fn read_with(
         conflict: false,
     };
     let root = root_id();
-    if !replica.exists(&root) {
+    if !kdm_state.exists(&root) {
         return Err(KdmError::NotFound(root.to_string()));
     }
 
@@ -208,8 +208,8 @@ pub(crate) fn read_with(
     // slides claim theirs first, as a `.pptx` read does, so the masters' and layouts' fresh ids
     // and their shapes' numbers, minted before the slides, never take one.
     let mut claimed = HashMap::new();
-    for object in replica.list(&root, "slides")?.into_iter().filter(|object| replica.exists(object)) {
-        if let Some(id) = known.slides.get(&object).map(|s| s.0).or_else(|| stored_slide_id(replica, &object))
+    for object in kdm_state.list(&root, "slides")?.into_iter().filter(|object| kdm_state.exists(object)) {
+        if let Some(id) = known.slides.get(&object).map(|s| s.0).or_else(|| stored_slide_id(kdm_state, &object))
             && id > 1
             && !claimed.contains_key(&object)
             && r.used.insert(id)
@@ -256,7 +256,7 @@ pub(crate) fn read_with(
     let mut media_cache = MediaCache::new();
     let mut missing = BTreeSet::new();
     for (object, id) in media_objects {
-        p.media.push(read_media(replica, &object, id, blobs, cache, &mut media_cache, &mut missing)?);
+        p.media.push(read_media(kdm_state, &object, id, blobs, cache, &mut media_cache, &mut missing)?);
     }
 
     for node in &masters {
@@ -267,7 +267,7 @@ pub(crate) fn read_with(
             let props: LayoutProps = from(r.translated(&layout.object, "props", false)?)?;
             layouts.push(kition_slide_model::Layout {
                 id: layout.id,
-                identity: replica.get(&layout.object, "id")?.as_str().unwrap_or("").to_owned(),
+                identity: kdm_state.get(&layout.object, "id")?.as_str().unwrap_or("").to_owned(),
                 name: props.name,
                 kind: props.kind,
                 shapes: r.shapes(&layout.shapes, 0)?,
@@ -290,10 +290,10 @@ pub(crate) fn read_with(
             body_style: styles.body,
             other_style: styles.other,
             layouts,
-            color_map: from(replica.get(&node.object, "colorMap")?)?,
+            color_map: from(kdm_state.get(&node.object, "colorMap")?)?,
             preserve: props.preserve,
             tags: props.tags,
-            raw_ext: serde_json::from_value(replica.get(&node.object, "rawExt")?).map_err(kdm_err)?,
+            raw_ext: serde_json::from_value(kdm_state.get(&node.object, "rawExt")?).map_err(kdm_err)?,
             hf: props.hf,
         }));
     }
@@ -305,7 +305,7 @@ pub(crate) fn read_with(
     // Comment threads live beside the slides (M23): each goes to the slide its anchor names.
     let mut holders: Vec<(ObjectId, &mut Vec<kition_slide_model::Comment>)> =
         slides.iter().zip(read_slides.iter_mut()).map(|(node, slide)| (node.object.clone(), &mut slide.comments)).collect();
-    crate::comments::read(replica, &mut holders, &mut r.ids)?;
+    crate::comments::read(kdm_state, &mut holders, &mut r.ids)?;
     p.slides = read_slides.into_iter().map(Arc::new).collect();
     p.next_id = r.used.iter().copied().max().unwrap_or(0).max(known.max);
     Ok((p, r.ids, media_cache, missing))
@@ -315,7 +315,7 @@ pub(crate) fn read_with(
 /// reference names; bytes `blobs` does not hold yet read as empty and are listed in `missing`, so
 /// the next read takes them.
 pub(crate) fn read_media(
-    replica: &Replica,
+    kdm_state: &KdmState,
     object: &ObjectId,
     id: MediaId,
     blobs: &dyn BlobSource,
@@ -323,10 +323,10 @@ pub(crate) fn read_media(
     out: &mut MediaCache,
     missing: &mut BTreeSet<String>,
 ) -> KdmResult<MediaItem> {
-    let props: MediaProps = from(replica.get(object, "props")?)?;
+    let props: MediaProps = from(kdm_state.get(object, "props")?)?;
     // The bytes the asset reference names, from the session's store; an asset the editor has not
     // handed over yet (it reads it from the host) reads as empty and is listed in `missing`.
-    let reference: Option<AssetRef> = match replica.get(object, "blob")? {
+    let reference: Option<AssetRef> = match kdm_state.get(object, "blob")? {
         Value::Null => None,
         v => serde_json::from_value(v).ok(),
     };
@@ -382,7 +382,7 @@ pub(crate) struct ReadSlides {
 /// place keeps it). Each slide's `comments` are empty: comment threads are read with the whole
 /// view.
 pub(crate) fn read_slides(
-    replica: &Replica,
+    kdm_state: &KdmState,
     known: &Known,
     guard: &HashSet<ObjectId>,
     context: Context,
@@ -390,7 +390,7 @@ pub(crate) fn read_slides(
     root: Option<&mut SlideFile>,
 ) -> KdmResult<Option<ReadSlides>> {
     let mut r = Reader {
-        replica,
+        kdm_state,
         known,
         used: context.used,
         non_shapes: context.non_shapes,
@@ -411,7 +411,7 @@ pub(crate) fn read_slides(
                 r.non_shapes.insert(id.0);
                 *id
             }
-            None => SlideId(r.mint(known.slides.get(object).map(|s| s.0).or_else(|| stored_slide_id(replica, object)))),
+            None => SlideId(r.mint(known.slides.get(object).map(|s| s.0).or_else(|| stored_slide_id(kdm_state, object)))),
         };
         r.seen.insert(object.clone());
         r.ids.slides.insert(object.clone(), id);
@@ -441,8 +441,8 @@ impl Reader<'_> {
     /// sections and custom shows (`crate::members`). The view properties are not replicated: `p`
     /// keeps its own.
     fn root_fields(&mut self, root: &ObjectId, p: &mut SlideFile) -> KdmResult<()> {
-        let props: RootProps = from(self.replica.get(root, "props")?)?;
-        p.props = from(self.replica.get(root, "properties")?)?;
+        let props: RootProps = from(self.kdm_state.get(root, "props")?)?;
+        p.props = from(self.kdm_state.get(root, "properties")?)?;
         p.custom_props = props.custom_props;
         p.slide_size = props.slide_size;
         p.notes_size = props.notes_size;
@@ -450,19 +450,19 @@ impl Reader<'_> {
         p.tags = props.tags;
         p.font_faces = props.font_faces;
         p.pres_props = props.pres_props;
-        p.show = from(self.replica.get(root, "show")?)?;
-        p.header_footer = from(self.replica.get(root, "headerFooter")?)?;
+        p.show = from(self.kdm_state.get(root, "show")?)?;
+        p.header_footer = from(self.kdm_state.get(root, "headerFooter")?)?;
         p.default_text_style = from(self.translated(root, "defaultTextStyle", false)?)?;
         // A slide belongs to one section at most: the first that lists it (see `crate::members`).
         p.sections = Vec::new();
         self.ids.sections = Vec::new();
         let mut placed = HashSet::new();
         for object in self.listed(root, "sections")? {
-            let mut slides = crate::members::read(self.replica.map_entries(&object, crate::members::MEMBERS)?, &self.locals);
+            let mut slides = crate::members::read(self.kdm_state.map_entries(&object, crate::members::MEMBERS)?, &self.locals);
             slides.retain(|slide| placed.insert(*slide));
             p.sections.push(kition_slide_model::Section {
-                identity: self.replica.get(&object, "id")?.as_str().unwrap_or("").to_owned(),
-                name: self.replica.get(&object, "name")?.as_str().unwrap_or("").to_owned(),
+                identity: self.kdm_state.get(&object, "id")?.as_str().unwrap_or("").to_owned(),
+                name: self.kdm_state.get(&object, "name")?.as_str().unwrap_or("").to_owned(),
                 slides,
             });
             self.ids.sections.push(object);
@@ -471,13 +471,13 @@ impl Reader<'_> {
         self.ids.shows = Vec::new();
         for object in self.listed(root, "customShows")? {
             p.custom_shows.push(kition_slide_model::CustomShow {
-                name: self.replica.get(&object, "name")?.as_str().unwrap_or("").to_owned(),
-                slides: crate::members::read(self.replica.map_entries(&object, crate::members::MEMBERS)?, &self.locals),
+                name: self.kdm_state.get(&object, "name")?.as_str().unwrap_or("").to_owned(),
+                slides: crate::members::read(self.kdm_state.map_entries(&object, crate::members::MEMBERS)?, &self.locals),
             });
             self.ids.shows.push(object);
         }
         p.embedded_fonts = Vec::new();
-        if let Value::Array(fonts) = self.replica.get(root, "embeddedFonts")? {
+        if let Value::Array(fonts) = self.kdm_state.get(root, "embeddedFonts")? {
             for font in fonts {
                 let (Some(name), Some(media)) = (font.get("name").and_then(Value::as_str), font.get("media")) else { continue };
                 let id = match media {
@@ -489,7 +489,7 @@ impl Reader<'_> {
                 }
             }
         }
-        p.embedded_font_list = serde_json::from_value(self.replica.get(root, "embeddedFontList")?).map_err(kdm_err)?;
+        p.embedded_font_list = serde_json::from_value(self.kdm_state.get(root, "embeddedFontList")?).map_err(kdm_err)?;
         p.embedded_font_rels = serde_json::from_value(self.translated(root, "embeddedFontRels", false)?).unwrap_or_default();
         p.kept_parts = serde_json::from_value(self.translated(root, "kept", false)?.get("parts").cloned().unwrap_or_default()).unwrap_or_default();
         for (field, master) in [("notesMaster", &mut p.notes_master), ("handoutMaster", &mut p.handout_master)] {
@@ -498,7 +498,7 @@ impl Reader<'_> {
             crate::look::list_styles_in(&mut v);
             *master = serde_json::from_value(v).map_err(kdm_err)?;
         }
-        p.raw_ext = serde_json::from_value(self.replica.get(root, "rawExt")?).map_err(kdm_err)?;
+        p.raw_ext = serde_json::from_value(self.kdm_state.get(root, "rawExt")?).map_err(kdm_err)?;
         Ok(())
     }
 
@@ -553,15 +553,15 @@ impl Reader<'_> {
     /// them).
     fn listed(&self, owner: &ObjectId, field: &str) -> KdmResult<Vec<ObjectId>> {
         let mut seen = HashSet::new();
-        Ok(self.replica.list(owner, field)?.into_iter().filter(|o| self.replica.exists(o) && seen.insert(o.clone())).collect())
+        Ok(self.kdm_state.list(owner, field)?.into_iter().filter(|o| self.kdm_state.exists(o) && seen.insert(o.clone())).collect())
     }
 
     /// The list's objects that exist and were not listed before (anywhere in this read).
     fn live(&mut self, owner: &ObjectId, field: &str) -> KdmResult<Vec<ObjectId>> {
-        let items = self.replica.list(owner, field)?;
+        let items = self.kdm_state.list(owner, field)?;
         let mut out = Vec::with_capacity(items.len());
         for o in items {
-            if !self.replica.exists(&o) {
+            if !self.kdm_state.exists(&o) {
                 continue;
             }
             if self.guard.is_some_and(|guard| guard.contains(&o)) {
@@ -576,7 +576,7 @@ impl Reader<'_> {
     }
 
     fn translated(&self, object: &ObjectId, field: &str, connectors: bool) -> KdmResult<Value> {
-        let mut v = self.replica.get(object, field)?;
+        let mut v = self.kdm_state.get(object, field)?;
         to_locals(&mut v, &self.locals, connectors);
         Ok(v)
     }
@@ -589,12 +589,12 @@ impl Reader<'_> {
         for object in self.live(owner, field)? {
             // The stored positional number wins when moving into a part required renumbering.
             let known = self.known.shapes.get(&object).map(|s| s.0);
-            let stored = stored_shape_number(self.replica, &object);
+            let stored = stored_shape_number(self.kdm_state, &object);
             let id = ShapeId(self.mint_shape_of(scope, stored, known));
             self.ids.insert_shape(scope, id, object.clone());
             self.locals.shapes.insert(object.clone(), id);
-            let props = crate::look::of(self.replica, &object)?;
-            let group = self.replica.get(&object, "kind")?.as_str() == Some("group");
+            let props = crate::look::of(self.kdm_state, &object)?;
+            let group = self.kdm_state.get(&object, "kind")?.as_str() == Some("group");
             let children = if group { self.shape_nodes(&object, "children", scope, depth + 1)? } else { Vec::new() };
             out.push(ShapeNode { object, id, props, children });
         }
@@ -606,7 +606,7 @@ impl Reader<'_> {
     }
 
     fn shape(&mut self, node: &ShapeNode, depth: usize) -> KdmResult<Shape> {
-        let replica = self.replica;
+        let kdm_state = self.kdm_state;
         let mut v = match &node.props {
             Value::Object(map) => Value::Object(map.clone()),
             _ => Value::Object(Default::default()),
@@ -616,18 +616,18 @@ impl Reader<'_> {
             map.insert("id".into(), Value::from(node.id.0));
             // Its persistent id: a slide's shape's `id` (its tool id `shape:<id>`), a layout's or
             // master's shape's `identity`.
-            let identity = match replica.get(&node.object, "id")? {
+            let identity = match kdm_state.get(&node.object, "id")? {
                 Value::String(identity) => Value::String(identity),
-                _ => match replica.get(&node.object, "identity")? {
+                _ => match kdm_state.get(&node.object, "identity")? {
                     Value::String(identity) => Value::String(identity),
                     _ => Value::String(String::new()),
                 },
             };
             map.insert("identity".into(), identity);
-            map.insert("name".into(), replica.get(&node.object, "name")?);
-            map.insert("frame".into(), replica.get(&node.object, "frame")?);
+            map.insert("name".into(), kdm_state.get(&node.object, "name")?);
+            map.insert("frame".into(), kdm_state.get(&node.object, "frame")?);
             // What the shape is: its `kind` register (a shape when it names none).
-            let kind = match replica.get(&node.object, "kind")? {
+            let kind = match kdm_state.get(&node.object, "kind")? {
                 Value::String(kind) => Value::String(kind),
                 _ => Value::String("shape".into()),
             };
@@ -635,7 +635,7 @@ impl Reader<'_> {
         }
         to_locals(&mut v, &self.locals, true);
         let mut shape: Shape = serde_json::from_value(v).map_err(kdm_err)?;
-        if let Value::String(body) = self.replica.get(&node.object, "text")?
+        if let Value::String(body) = self.kdm_state.get(&node.object, "text")?
             && let Some((text, memo)) = self.body_with_memo(BodyOwner::Shape(node.object.clone()), &ObjectId::from_string(body))?
         {
             shape.text = Some(text);
@@ -649,7 +649,7 @@ impl Reader<'_> {
         }
         // A chart's members are its `Chart` object's.
         if matches!(shape.kind, ShapeKind::Chart(_))
-            && let Some(parts) = crate::charts::read(replica, &node.object)?
+            && let Some(parts) = crate::charts::read(kdm_state, &node.object)?
         {
             let mut chart = Value::Object(parts);
             to_locals(&mut chart, &self.locals, false);
@@ -660,22 +660,22 @@ impl Reader<'_> {
 
     /// The table of the shape `shape`; an empty one if its object is gone.
     fn table(&mut self, shape: &ObjectId) -> KdmResult<Table> {
-        let Value::String(object) = self.replica.get(shape, "table")? else { return Ok(Table::default()) };
+        let Value::String(object) = self.kdm_state.get(shape, "table")? else { return Ok(Table::default()) };
         let object = ObjectId::from_string(object);
-        if !self.replica.exists(&object) {
+        if !self.kdm_state.exists(&object) {
             return Ok(Table::default());
         }
-        let mut table: Table = from(self.replica.get(&object, "props")?)?;
+        let mut table: Table = from(self.kdm_state.get(&object, "props")?)?;
         let cols = self.live(&object, "columns")?;
         let rows = self.live(&object, "rows")?;
-        let cells: HashMap<String, Value> = self.replica.map_entries(&object, "cells")?.into_iter().collect();
-        table.cols = cols.iter().map(|c| Ok(self.replica.get(c, "width")?.as_f64().unwrap_or(0.0))).collect::<KdmResult<_>>()?;
-        table.col_ids = cols.iter().map(|col| Ok(self.replica.get(col, "id")?.as_str().unwrap_or("").to_owned())).collect::<KdmResult<_>>()?;
+        let cells: HashMap<String, Value> = self.kdm_state.map_entries(&object, "cells")?.into_iter().collect();
+        table.cols = cols.iter().map(|c| Ok(self.kdm_state.get(c, "width")?.as_f64().unwrap_or(0.0))).collect::<KdmResult<_>>()?;
+        table.col_ids = cols.iter().map(|col| Ok(self.kdm_state.get(col, "id")?.as_str().unwrap_or("").to_owned())).collect::<KdmResult<_>>()?;
         table.rows = Vec::with_capacity(rows.len());
         for row in &rows {
-            let height = self.replica.get(row, "height")?.as_f64().unwrap_or(0.0);
+            let height = self.kdm_state.get(row, "height")?.as_f64().unwrap_or(0.0);
             let mut out =
-                Row { identity: self.replica.get(row, "id")?.as_str().unwrap_or("").to_owned(), height, cells: Vec::with_capacity(cols.len()) };
+                Row { identity: self.kdm_state.get(row, "id")?.as_str().unwrap_or("").to_owned(), height, cells: Vec::with_capacity(cols.len()) };
             for col in &cols {
                 let cell = match cells.get(&format!("{}:{}", row.as_str(), col.as_str())) {
                     Some(v) if !v.is_null() => {
@@ -703,7 +703,7 @@ impl Reader<'_> {
 
     /// The text body `owner` holds: the `TextBody` its `field` names, else none.
     fn text_of(&mut self, owner: BodyOwner, object: &ObjectId, field: &str) -> KdmResult<Option<TextBody>> {
-        match self.replica.get(object, field)? {
+        match self.kdm_state.get(object, field)? {
             Value::String(body) => self.body(owner, &ObjectId::from_string(body)),
             _ => Ok(None),
         }
@@ -717,7 +717,7 @@ impl Reader<'_> {
 
     /// [`Self::body`], with Slide's own members its `props` keeps beside the frame.
     fn body_with_memo(&mut self, owner: BodyOwner, object: &ObjectId) -> KdmResult<Option<(TextBody, crate::text::Memo)>> {
-        if !self.replica.exists(object) || self.replica.object_type(object)? != "TextBody" {
+        if !self.kdm_state.exists(object) || self.kdm_state.object_type(object)? != "TextBody" {
             return Ok(None);
         }
         let mut props = self.translated(object, "props", false)?;
@@ -727,7 +727,7 @@ impl Reader<'_> {
         let listed = self.live(object, "paragraphs")?;
         let mut deltas = Vec::with_capacity(listed.len());
         for item in &listed {
-            deltas.push(self.replica.text_delta(item, "text")?);
+            deltas.push(self.kdm_state.text_delta(item, "text")?);
         }
         // Split and merge anchors (`crate::pieces`): what each shown paragraph shows.
         let fields: HashMap<ObjectId, Composition> = listed.iter().zip(&deltas).map(|(item, delta)| (item.clone(), compose(delta))).collect();
@@ -779,17 +779,17 @@ impl Reader<'_> {
     }
 
     fn slide(&mut self, node: &SlideNode, fallback_layout: LayoutId) -> KdmResult<Slide> {
-        let replica = self.replica;
+        let kdm_state = self.kdm_state;
         let object = &node.object;
-        let props: SlideProps = from(replica.get(object, "props")?)?;
-        let layout = match replica.get(object, "layout")? {
+        let props: SlideProps = from(kdm_state.get(object, "props")?)?;
+        let layout = match kdm_state.get(object, "layout")? {
             Value::String(s) => self.layouts.get(&ObjectId::from_string(s)).copied().unwrap_or(fallback_layout),
             _ => fallback_layout,
         };
         let mut animations = Vec::new();
         let mut animation_objects = Vec::new();
         for item in self.live(object, "animations")? {
-            let mut v = replica.get(&item, "props")?;
+            let mut v = kdm_state.get(&item, "props")?;
             let Some(shape) = v.get("shape").and_then(|s| shape_in(s, &self.locals)) else { continue };
             if let Some(map) = v.as_object_mut() {
                 map.insert("shape".into(), shape);
@@ -818,7 +818,7 @@ impl Reader<'_> {
             notes_page: props.notes_page,
             comments: Vec::new(),
             tags: props.tags,
-            raw_ext: serde_json::from_value(replica.get(object, "rawExt")?).map_err(kdm_err)?,
+            raw_ext: serde_json::from_value(kdm_state.get(object, "rawExt")?).map_err(kdm_err)?,
             file_id: props.file_id,
         })
     }

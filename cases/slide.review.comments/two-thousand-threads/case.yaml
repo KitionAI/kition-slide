@@ -3,7 +3,7 @@ id: slide.review.comments/two-thousand-threads
 feature: slide.review.comments
 intent: >-
   A deck with 2,000 comment threads (a third with replies, a quarter resolved, many with the same
-  content, so their keys are derived from the same text) opens into a replica, lists its threads,
+  content, so their keys are derived from the same text) opens into a KDM state, lists its threads,
   takes an edit and lists them again, and saves as a .pptx, each step within a generous budget.
 layer: gate
 dimension: performance

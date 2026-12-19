@@ -2,7 +2,7 @@
 //! Run from the repository root: cargo run -p kition-slide-kit --example env_receipts
 use kition_kit::KitDocument;
 use kition_kit::kdm::reread;
-use kition_kit::session::model::{Exchange, ReplicaPort};
+use kition_kit::session::model::{Exchange, KdmStatePort};
 use kition_slide_kit::SlideDocument;
 use serde_json::{Value, json};
 
@@ -12,7 +12,7 @@ fn core(value: &Value) -> Value {
 
 /// Use the same public object loads as kit-env, so shapes are keyed by tool id.
 fn snapshot(exchange: &mut Exchange, doc: &mut SlideDocument) -> Result<Value, Box<dyn std::error::Error>> {
-    let state = exchange.replica(doc)?.state_json()?;
+    let state = exchange.kdm_state(doc)?.state_json()?;
     let loads: Vec<Value> = state["objects"].as_object().ok_or("no objects")?.keys().map(|id| json!({ "target": id })).collect();
     let answer = exchange.batch(doc, &json!({ "load": loads }), true)?;
     let mut objects = serde_json::Map::new();
@@ -75,14 +75,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let schema = doc.model_schema();
         let mut exchange = Exchange::new();
         let before = snapshot(&mut exchange, &mut doc)?;
-        let version = exchange.replica(&mut doc)?.version();
+        let version = exchange.kdm_state(&mut doc)?.version();
         let batch = json!({ "origin": { "kind": "agent", "principal": "probe" }, "ops": ops });
         if let Err(error) = exchange.batch(&mut doc, &batch, false) {
             println!("{name}: refused: {error}");
             continue;
         }
         let saved = doc.save(Some(&path))?;
-        let receipt = core(&exchange.replica(&mut doc)?.changes_since(&version)?.to_json());
+        let receipt = core(&exchange.kdm_state(&mut doc)?.changes_since(&version)?.to_json());
         let mut again = SlideDocument::open(&path, &saved)?;
         let after = snapshot(&mut Exchange::new(), &mut again)?;
         let disk = core(&reread::diff_paired(&schema, &before, &after).to_json());

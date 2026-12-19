@@ -110,7 +110,7 @@ impl Session {
     }
 
     /// Runs `edit`, one keystroke of a run of `kind`: the person's keystroke that goes on with the
-    /// run under way pushes no undo step and joins the run's one (and its replica step); one that
+    /// run under way pushes no undo step and joins the run's one (and its KDM state step); one that
     /// changed the document starts or goes on with the run. An agent's keystroke is a step of its
     /// own and ends the run.
     fn in_run(&mut self, kind: RunKind, edit: impl FnOnce(&mut Self) -> Result<Value>) -> Result<Value> {

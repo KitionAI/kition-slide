@@ -1,5 +1,5 @@
 //! Presence (Kit UI protocol section 7e): the person's selection as the KDM object ids every
-//! replica shares, and where the shapes other people selected are on the current slide. Engine
+//! KDM state shares, and where the shapes other people selected are on the current slide. Engine
 //! shape ids are local to a view, so only object ids travel between people.
 
 use std::collections::HashSet;
@@ -17,7 +17,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Selection for Presence",
             [],
             None,
-            "{} → {slide: object | null, objects: [object]} (the current slide's and the selected shapes' KDM object ids; none before the document has a replica)",
+            "{} → {slide: object | null, objects: [object]} (the current slide's and the selected shapes' KDM object ids; none before the document has a KDM state)",
             has_doc,
             selection
         ),
@@ -33,7 +33,7 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-/// The current slide's object, when the person edits slides and the document has a replica.
+/// The current slide's object, when the person edits slides and the document has a KDM state.
 fn current_slide(s: &Session) -> Result<Option<ObjectId>> {
     let st = s.doc()?;
     if st.selection.target != Target::Slides {

@@ -1205,7 +1205,7 @@ fn a_keyframed_timing_tree_is_written_back_while_its_animations_are_unchanged() 
     assert_eq!(again.slides[0].animations, slide.animations);
     assert_eq!(again.slides[0].timing.as_ref().map(|t| &t.digest), Some(&kept.digest));
 
-    // The shape renumbered (as a replica's reader mints ids): the tree names it by its new id.
+    // The shape renumbered (as a KDM state's reader mints ids): the tree names it by its new id.
     let mut renumbered = q.clone();
     {
         let s = Arc::make_mut(&mut renumbered.slides[0]);

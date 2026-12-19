@@ -2,7 +2,7 @@
 //! `comment.edit` take the people a comment mentions (`mentions: [{person, name, start, length}]`,
 //! UTF-16 units of the body, each where the body says "@" + the name), `comment.list` answers them,
 //! and they follow edits of their comment, a save as a .pptx in either form of comment part, the
-//! deck turning modern, and the replica.
+//! deck turning modern, and the KDM state.
 
 use std::sync::Arc;
 
@@ -139,9 +139,9 @@ fn has_part(bytes: &[u8], prefix: &str) -> bool {
 }
 
 // slide.review.comments/mentions-saved: mentions survive a save as a .pptx with modern comments,
-// one with legacy comments, the deck turning modern, and the replica (a .kslide).
+// one with legacy comments, the deck turning modern, and the KDM state (a .kslide).
 #[test]
-fn mentions_survive_saves_in_either_form_and_the_replica() {
+fn mentions_survive_saves_in_either_form_and_the_kdm_state() {
     let mut s = new_deck();
     let body = "@Bob Stone, see this";
     let added = s.execute("comment.add", &json!({"body": body, "mentions": [mention("user:bob", "Bob Stone", 0, 10)]})).unwrap();
@@ -149,12 +149,12 @@ fn mentions_survive_saves_in_either_form_and_the_replica() {
     s.execute("comment.reply", &json!({"id": id, "body": "Seen, @Ann Lee", "mentions": [mention("user:ann", "Ann Lee", 6, 8)]})).unwrap();
     let before = said(&mut s, body);
     assert_eq!(said(&mut reopened(&s, "pptx"), body), before, "a modern .pptx keeps them");
-    // The replica keeps them too.
+    // The KDM state keeps them too.
     s.version().unwrap();
     s.execute("comment.reply", &json!({"id": id, "body": "And @Cy", "mentions": [mention("user:cy", "Cy", 4, 3)]})).unwrap();
-    let with_replica = said(&mut s, body);
-    assert_eq!(with_replica.len(), 3);
-    assert_eq!(said(&mut reopened(&s, "kslide"), body), with_replica, "the replica keeps them");
+    let with_kdm_state = said(&mut s, body);
+    assert_eq!(with_kdm_state.len(), 3);
+    assert_eq!(said(&mut reopened(&s, "kslide"), body), with_kdm_state, "the KDM state keeps them");
 
     // A legacy deck stays legacy and keeps them.
     let mut s = Session::new();

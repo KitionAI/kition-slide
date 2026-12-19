@@ -4,12 +4,12 @@
  * slides, S5): it serves `comment.create` (a new thread per anchor, shown back to the kit with
  * `comments/show` as a host does once the person posts), hears `comments/activated`, and asks
  * `comments/locate`. For tests/comment-panel.mjs it also finds people to mention
- * (`people.mention`, from `people`) and records whom it is asked to tell (`people.notify`). It keeps the document's replica next to the file (capability `replica`), as a
+ * (`people.mention`, from `people`) and records whom it is asked to tell (`people.notify`). It keeps the document's KDM state next to the file (capability `kdm-state`), as a
  * co-editing host keeps its room, so anchors made in one session are found in the next; `reopen`
  * opens the document again, as `viewer` or `commenter` too, or another file `put` gave it.
  */
 import { mountKit, type KitConnection } from '@kition/sdk/host'
-import type { KitCommentAnchor, KitPerson, KitShownThread, StoredReplica } from '@kition/sdk/protocol'
+import type { KitCommentAnchor, KitPerson, KitShownThread, StoredKdmState } from '@kition/sdk/protocol'
 import { modesInit, roleInit } from '@kition/sdk/dev-host'
 
 type CommentsHost = {
@@ -25,8 +25,8 @@ type CommentsHost = {
   reopen: (role: string | null, path?: string) => Promise<void>
   /** Puts a file (its bytes in base64) in the workspace, for `reopen` to open. */
   put: (path: string, base64: string) => void
-  /** How many times the kit stored a document's replica (a commenter's comments live there). */
-  replicaWrites: number
+  /** How many times the kit stored a document's KDM state (a commenter's comments live there). */
+  kdmStateWrites: number
 }
 
 declare global {
@@ -58,7 +58,7 @@ const host: CommentsHost = {
     const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
     files.set(path, { bytes: bytes.buffer, version: (files.get(path)?.version ?? 0) + 1 })
   },
-  replicaWrites: 0,
+  kdmStateWrites: 0,
 }
 window.commentsHost = host
 
@@ -67,7 +67,7 @@ const frame = document.getElementById('kit') as HTMLIFrameElement
 const params = new URLSearchParams(location.search)
 const sample = 'Sample.kslide'
 const files = new Map<string, { bytes: ArrayBuffer; version: number }>()
-const replicas = new Map<string, StoredReplica>()
+const kdmStates = new Map<string, StoredKdmState>()
 
 async function open(role: string | null, path = sample) {
   host.connection?.close()
@@ -96,10 +96,10 @@ async function open(role: string | null, path = sample) {
         return { path: wanted, version: String(version) }
       },
       changed: () => {},
-      replicaRead: ({ path: wanted }) => replicas.get(wanted) ?? null,
-      replicaWrite: ({ path: wanted, ...stored }) => {
-        replicas.set(wanted, stored)
-        host.replicaWrites += 1
+      kdmStateRead: ({ path: wanted }) => kdmStates.get(wanted) ?? null,
+      kdmStateWrite: ({ path: wanted, ...stored }) => {
+        kdmStates.set(wanted, stored)
+        host.kdmStateWrites += 1
       },
       services: {
         'comment.create': ({ anchor }) => {

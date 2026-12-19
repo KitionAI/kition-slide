@@ -761,10 +761,10 @@ fn every_stored_value() -> SlideFile {
     p
 }
 
-/// What the conformance check reports of `replica`, and whether it is clean: the schema describes
+/// What the conformance check reports of `kdm_state`, and whether it is clean: the schema describes
 /// every value, every type it names resolves, and the content holds what it describes.
-fn conforms(replica: &kition_kit::kdm::Replica) -> (bool, String) {
-    let report = kition_kit::kdm::testing::conformance(replica).unwrap_or_else(|error| panic!("conformance: {error}"));
+fn conforms(kdm_state: &kition_kit::kdm::KdmState) -> (bool, String) {
+    let report = kition_kit::kdm::testing::conformance(kdm_state).unwrap_or_else(|error| panic!("conformance: {error}"));
     (report.is_clean(), report.to_string())
 }
 
@@ -776,8 +776,8 @@ fn conforms(replica: &kition_kit::kdm::Replica) -> (bool, String) {
 fn a_presentation_using_every_feature_conforms_to_the_schema() {
     let p = every_stored_value();
     let bytes = kslide::encode(&p).unwrap_or_else(|error| panic!("save: {error}"));
-    let replica = kslide::open(&bytes, common::actor(3)).unwrap_or_else(|error| panic!("open: {error}"));
-    let (clean, report) = conforms(&replica);
+    let kdm_state = kslide::open(&bytes, common::actor(3)).unwrap_or_else(|error| panic!("open: {error}"));
+    let (clean, report) = conforms(&kdm_state);
     assert!(clean, "{report}");
 
     // A paragraph split and a merge leave their anchors in the paragraphs' text.
@@ -801,11 +801,11 @@ fn a_presentation_using_every_feature_conforms_to_the_schema() {
         let b = s.shapes.iter_mut().find(|x| x.name == "B").unwrap_or_else(|| panic!("shape B"));
         b.text = Some(TextBody::plain("OneTwo"));
     });
-    let content: Value = serde_json::from_slice(&session.replica().content_snapshot().unwrap_or_else(|error| panic!("{error}")))
+    let content: Value = serde_json::from_slice(&session.kdm_state().content_snapshot().unwrap_or_else(|error| panic!("{error}")))
         .unwrap_or_else(|error| panic!("{error}"));
     let anchors = objects(&content, "Paragraph").into_iter().filter(|(_, o)| o["text"].to_string().contains("\"anchor\"")).count();
     assert!(anchors >= 2, "a split and a merge anchor: {content}");
-    let (clean, report) = conforms(session.replica());
+    let (clean, report) = conforms(session.kdm_state());
     assert!(clean, "{report}");
 }
 
@@ -844,8 +844,8 @@ fn a_notes_master_holding_a_smart_graphic_round_trips_and_conforms() {
     let (before, after) = (common::canonical(&p), common::canonical(&q));
     assert_eq!(after["notesMaster"], before["notesMaster"], "the notes master reads back");
     assert_eq!(after["handoutMaster"], before["handoutMaster"], "the handout master reads back");
-    let replica = kslide::open(&bytes, common::actor(5)).unwrap_or_else(|error| panic!("open: {error}"));
-    let (clean, report) = conforms(&replica);
+    let kdm_state = kslide::open(&bytes, common::actor(5)).unwrap_or_else(|error| panic!("open: {error}"));
+    let (clean, report) = conforms(&kdm_state);
     assert!(clean, "{report}");
 }
 
@@ -869,8 +869,8 @@ fn every_committed_deck_conforms_to_the_schema() {
     assert!(files.len() >= 20, "the committed decks: {files:?}");
     for file in files {
         let bytes = std::fs::read(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
-        let replica = kslide::open(&bytes, common::actor(4)).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
-        let (clean, report) = conforms(&replica);
+        let kdm_state = kslide::open(&bytes, common::actor(4)).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+        let (clean, report) = conforms(&kdm_state);
         assert!(clean, "{}:\n{report}", file.display());
     }
 }

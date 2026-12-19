@@ -515,7 +515,7 @@ impl Session {
     }
 
     /// Feed a pointer event to the active tool. Returns what happened (for agents). What it
-    /// changed is written to the document's replica (a gesture's when it ends: one step).
+    /// changed is written to the document's KDM state (a gesture's when it ends: one step).
     pub fn pointer(&mut self, ev: PointerEvent) -> Result<Value> {
         // A press (a click that puts the caret anywhere, even where it was) ends a run of typing
         // or nudges.

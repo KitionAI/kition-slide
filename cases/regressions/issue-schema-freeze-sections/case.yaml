@@ -2,9 +2,9 @@ format: 1
 id: regressions/issue-schema-freeze-sections
 feature: slide.slides.sections
 intent: >-
-  Sections and custom shows are their own objects in the replica, each a name and a map with one
+  Sections and custom shows are their own objects in the KDM state, each a name and a map with one
   entry per member slide; a custom show may list a slide twice, members added in turn by two
-  people are all kept, and every replica reads the same sections in the same order.
+  people are all kept, and every KDM state reads the same sections in the same order.
 layer: gate
 source:
   kind: synthetic

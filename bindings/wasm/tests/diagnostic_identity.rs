@@ -12,7 +12,7 @@ fn errors(doc: &SlideDocument) -> Vec<Value> {
 }
 
 #[test]
-fn existing_media_diagnostics_keep_their_identity_after_replica_initialization() {
+fn existing_media_diagnostics_keep_their_identity_after_kdm_state_initialization() {
     for (name, bytes) in [
         ("check-missing-media.kslide", include_bytes!("../../../conformance/check-missing-media.kslide").as_slice()),
         ("check-unreadable-picture.kslide", include_bytes!("../../../conformance/check-unreadable-picture.kslide").as_slice()),

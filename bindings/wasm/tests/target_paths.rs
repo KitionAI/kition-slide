@@ -5,14 +5,14 @@
 
 use kition_kit::KitDocument;
 use kition_kit::kdm::reread;
-use kition_kit::session::model::{Exchange, ReplicaPort};
+use kition_kit::session::model::{Exchange, KdmStatePort};
 use kition_slide_kit::SlideDocument;
 use serde_json::{Value, json};
 
 const RED: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4wcAAAAJcAMlDyBJGAAAAAElFTkSuQmCC";
 
 fn state(doc: &mut SlideDocument) -> Value {
-    Exchange::new().replica(doc).unwrap().state_json().unwrap()
+    Exchange::new().kdm_state(doc).unwrap().state_json().unwrap()
 }
 
 /// The fields `fields` of object `id` (every field when `None`), as `query` answers them.

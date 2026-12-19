@@ -1,8 +1,8 @@
 //! A `.pptx` with no slides takes new slides through the agent tools, in the real `kition-slide`
 //! process: `slide.new`, `slide.fromOutline` and an object-model batch that creates a slide, each
 //! on the presentation as opened, then every read works and the file saves with the slides. The first slide
-//! added to such a presentation had an id below 256, which its replica refused; from then on every call on
-//! the file failed with "the slide has no replica and none could be made".
+//! added to such a presentation had an id below 256, which its KDM state refused; from then on every call on
+//! the file failed with "the slide has no KDM state and none could be made".
 //!
 //! Case: `regressions/issue-empty-presentation-new-slide`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

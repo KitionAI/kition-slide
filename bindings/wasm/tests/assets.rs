@@ -19,8 +19,8 @@ fn bytes_of(base64: &str) -> Vec<u8> {
 fn a_picture_is_a_reference_and_changes_carry_no_bytes() {
     let mut a = SlideDocument::create("Deck.pptx", 960, 540).unwrap();
     a.version().unwrap();
-    let mut b = SlideDocument::open_with_replica("Deck.pptx", &[], &a.snapshot().unwrap(), &[]).unwrap();
-    assert!(b.has_replica());
+    let mut b = SlideDocument::open_with_kdm_state("Deck.pptx", &[], &a.snapshot().unwrap(), &[]).unwrap();
+    assert!(b.has_kdm_state());
     let since = b.version().unwrap();
 
     a.execute("image.insert", json!({ "name": "dot.png", "data": PICTURE })).unwrap();

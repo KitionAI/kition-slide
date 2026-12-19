@@ -3,12 +3,12 @@
 
 use kition_kit::KitDocument;
 use kition_kit::kdm::reread;
-use kition_kit::session::model::{Exchange, ReplicaPort};
+use kition_kit::session::model::{Exchange, KdmStatePort};
 use kition_slide_kit::SlideDocument;
 use serde_json::{Value, json};
 
 fn state(doc: &mut SlideDocument) -> Value {
-    Exchange::new().replica(doc).unwrap().state_json().unwrap()
+    Exchange::new().kdm_state(doc).unwrap().state_json().unwrap()
 }
 
 /// One line per object and field that differs.

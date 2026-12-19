@@ -1,5 +1,5 @@
-//! Shared test helpers: a small slide to edit, a blob store shared between replicas, and a
-//! multi-replica harness over `KitSession<SlideModel>`. Each `tests/*.rs` binary uses only some.
+//! Shared test helpers: a small slide to edit, a blob store shared between KDM states, and a
+//! multi-KDM-state harness over `KitSession<SlideModel>`. Each `tests/*.rs` binary uses only some.
 #![allow(dead_code)]
 
 use std::collections::HashMap;
@@ -7,14 +7,14 @@ use std::sync::{Arc, Mutex};
 
 use kdm_model::{Ids, SlideModel, write_changes, write_document};
 use kition_kit::kdm::asset::AssetRef;
-use kition_kit::kdm::{ActorId, DocId, ObjectId, Origin, Replica};
+use kition_kit::kdm::{ActorId, DocId, KdmState, ObjectId, Origin};
 use kition_kit::session::{BlobSink, BlobSource, KitError, KitModel, KitSession, sha256_hex};
 use kition_slide_model::text::TextBody;
 use kition_slide_model::{Animation, Shape, ShapeId, ShapeKind, SlideFile, Table, Xfrm, defaults};
 
 pub type Session = KitSession<SlideModel>;
 
-/// One blob store every replica of a test shares (blobs live outside the replica).
+/// One blob store every KDM state of a test shares (blobs live outside the KDM state).
 #[derive(Clone, Default)]
 pub struct SharedBlobs(pub Arc<Mutex<HashMap<String, Arc<[u8]>>>>);
 
@@ -89,20 +89,20 @@ pub fn slide_file() -> SlideFile {
     p
 }
 
-/// A fresh replica of `p` (its creating transaction, not an undo step) and the ids it minted.
-pub fn new_replica(p: &SlideFile, blobs: &SharedBlobs) -> (Replica, Ids) {
+/// A fresh KDM state of `p` (its creating transaction, not an undo step) and the ids it minted.
+pub fn new_kdm_state(p: &SlideFile, blobs: &SharedBlobs) -> (KdmState, Ids) {
     let mut ids = Ids::default();
     let mut sink = blobs.clone();
-    let (replica, ()) = Replica::create_with(SlideModel::schema(), DocId::new(), actor(1), &Origin::system("create"), |tx| {
+    let (kdm_state, ()) = KdmState::create_with(SlideModel::schema(), DocId::new(), actor(1), &Origin::system("create"), |tx| {
         write_document(tx, p, &mut ids, &mut sink).map(|_| ())
     })
     .unwrap_or_else(|error| panic!("create: {error}"));
-    (replica, ids)
+    (kdm_state, ids)
 }
 
 pub fn first(p: &SlideFile, blobs: &SharedBlobs) -> Session {
-    let (replica, _) = new_replica(p, blobs);
-    KitSession::from_replica(replica, Box::new(blobs.clone())).unwrap_or_else(|error| panic!("attach: {error}"))
+    let (kdm_state, _) = new_kdm_state(p, blobs);
+    KitSession::from_kdm_state(kdm_state, Box::new(blobs.clone())).unwrap_or_else(|error| panic!("attach: {error}"))
 }
 
 pub fn peer(of: &Session, value: u64, blobs: &SharedBlobs) -> Session {
@@ -159,17 +159,17 @@ pub fn sync_all(sessions: &mut [Session]) {
             return;
         }
     }
-    panic!("the replicas did not converge");
+    panic!("the KDM states did not converge");
 }
 
 pub fn sync(a: &mut Session, b: &mut Session) {
     send(a, b);
     send(b, a);
     send(a, b);
-    assert_eq!(a.version(), b.version(), "the replicas converged");
+    assert_eq!(a.version(), b.version(), "the KDM states converged");
 }
 
-/// The view as its id-blind JSON, for comparing views of different replicas.
+/// The view as its id-blind JSON, for comparing views of different KDM states.
 pub fn canonical(p: &SlideFile) -> serde_json::Value {
     serde_json::to_value(kdm_model::normalize(p)).unwrap_or_else(|error| panic!("serialize: {error}"))
 }
@@ -190,12 +190,12 @@ pub fn shape_object(session: &Session, slide: usize, name: &str) -> ObjectId {
     session.model().ids().shape(&slide_object, id).unwrap_or_else(|| panic!("shape object")).clone()
 }
 
-/// The replica itself holds no reference to a deleted object (what the repair after a merge
+/// The KDM state itself holds no reference to a deleted object (what the repair after a merge
 /// clears): list entries, slide layouts, animation shapes and triggers, connector ends, section and
 /// custom show members.
-pub fn assert_replica_clean(replica: &Replica) {
+pub fn assert_kdm_state_clean(kdm_state: &KdmState) {
     let gone =
-        |v: Option<&serde_json::Value>| matches!(v, Some(serde_json::Value::String(id)) if !replica.exists(&ObjectId::from_string(id.as_str())));
+        |v: Option<&serde_json::Value>| matches!(v, Some(serde_json::Value::String(id)) if !kdm_state.exists(&ObjectId::from_string(id.as_str())));
     let lists: &[(&str, &[&str])] = &[
         ("SlideFile", &["masters", "slides", "media", "sections", "customShows"]),
         ("Master", &["layouts", "shapes"]),
@@ -206,33 +206,33 @@ pub fn assert_replica_clean(replica: &Replica) {
         ("TextBody", &["paragraphs"]),
     ];
     for (ty, fields) in lists {
-        for object in replica.objects_of_type(ty) {
+        for object in kdm_state.objects_of_type(ty) {
             for field in *fields {
-                for item in replica.list(&object, field).unwrap_or_default() {
-                    assert!(replica.exists(&item), "{ty} {object}.{field} lists deleted {item}");
+                for item in kdm_state.list(&object, field).unwrap_or_default() {
+                    assert!(kdm_state.exists(&item), "{ty} {object}.{field} lists deleted {item}");
                 }
             }
         }
     }
-    for slide in replica.objects_of_type("Slide") {
-        assert!(!gone(Some(&replica.get(&slide, "layout").unwrap_or_default())), "slide {slide} names a deleted layout");
-        assert!(!gone(Some(&replica.get(&slide, "notesBody").unwrap_or_default())), "slide {slide} names deleted notes");
+    for slide in kdm_state.objects_of_type("Slide") {
+        assert!(!gone(Some(&kdm_state.get(&slide, "layout").unwrap_or_default())), "slide {slide} names a deleted layout");
+        assert!(!gone(Some(&kdm_state.get(&slide, "notesBody").unwrap_or_default())), "slide {slide} names deleted notes");
     }
-    for animation in replica.objects_of_type("Animation") {
-        let props = replica.get(&animation, "props").unwrap_or_default();
+    for animation in kdm_state.objects_of_type("Animation") {
+        let props = kdm_state.get(&animation, "props").unwrap_or_default();
         assert!(!gone(props.get("shape")), "animation {animation} names a deleted shape");
         assert!(!gone(props.get("trigger")), "animation {animation}'s trigger names a deleted shape");
     }
-    for shape in replica.objects_of_type("Shape") {
-        assert!(!gone(Some(&replica.get(&shape, "text").unwrap_or_default())), "shape {shape} names a deleted text body");
+    for shape in kdm_state.objects_of_type("Shape") {
+        assert!(!gone(Some(&kdm_state.get(&shape, "text").unwrap_or_default())), "shape {shape} names a deleted text body");
         for side in ["start", "end"] {
-            let end = replica.get(&shape, side).unwrap_or_default();
+            let end = kdm_state.get(&shape, side).unwrap_or_default();
             assert!(!gone(end.get("shape")), "connector {shape}'s {side} names a deleted shape");
         }
     }
     for ty in ["Section", "CustomShow"] {
-        for group in replica.objects_of_type(ty) {
-            for (key, _) in replica.map_entries(&group, "slides").unwrap_or_default() {
+        for group in kdm_state.objects_of_type(ty) {
+            for (key, _) in kdm_state.map_entries(&group, "slides").unwrap_or_default() {
                 let slide = key.split_once('#').map_or(key.as_str(), |(slide, _)| slide).to_owned();
                 assert!(!gone(Some(&serde_json::Value::String(slide))), "{ty} {group} names a deleted slide");
             }

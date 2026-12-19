@@ -4,7 +4,7 @@
 //! empty, shapes off or partly off the slide (measured by [`kition_slide_engine::fit`]), and
 //! pictures without alt text, slides the renderer fails on, and effects too large to draw. Shapes
 //! are named as `shape:<id>` (the ids the engine's commands take in `ids`) and, when the slide has a
-//! replica, by their object id (`model.describe`); slides count from 1.
+//! KDM state, by their object id (`model.describe`); slides count from 1.
 //!
 //! Every slide is drawn once, as the show draws it at 1:1 ([`kition_slide_render::probe_slide`]).
 //! Natively a renderer panic is caught and reported as `slide.render-failed`; a WebAssembly build
@@ -111,7 +111,7 @@ pub fn catalogue_json() -> serde_json::Value {
 }
 
 /// Everything the slide file's slides show that is worth fixing, errors first. Targets use the
-/// same stored tool ids before replica initialization and after saving and reopening.
+/// same stored tool ids before KDM state initialization and after saving and reopening.
 pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
     let mut found = Vec::new();
     let held: BTreeMap<MediaId, &kition_slide_model::MediaItem> = pres.media.iter().map(|item| (item.id, item)).collect();

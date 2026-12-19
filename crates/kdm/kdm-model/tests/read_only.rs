@@ -7,10 +7,10 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{SharedBlobs, new_replica, slide_file};
+use common::{SharedBlobs, new_kdm_state, slide_file};
 use kdm_model::{SlideModel, read_document};
-use kition_kit::kdm::batch::{self, BatchErrorCode, ReplicaTarget};
-use kition_kit::kdm::{ActorId, ObjectId, Replica, Schema};
+use kition_kit::kdm::batch::{self, BatchErrorCode, KdmStateTarget};
+use kition_kit::kdm::{ActorId, KdmState, ObjectId, Schema};
 use kition_kit::session::KitModel;
 use kition_slide_model::{ShapeKind, SlideFile};
 use serde_json::{Value, json};
@@ -28,32 +28,32 @@ fn kept_slide_file() -> SlideFile {
     p
 }
 
-fn shape_named(replica: &Replica, name: &str) -> ObjectId {
-    replica
+fn shape_named(kdm_state: &KdmState, name: &str) -> ObjectId {
+    kdm_state
         .objects_of_type("Shape")
         .into_iter()
-        .find(|id| replica.get(id, "name").ok() == Some(json!(name)))
+        .find(|id| kdm_state.get(id, "name").ok() == Some(json!(name)))
         .unwrap_or_else(|| panic!("shape {name}"))
 }
 
-fn refused(replica: &mut Replica, ops: Value) -> BatchErrorCode {
-    let before = replica.state_hash().unwrap_or_else(|error| panic!("hash: {error}"));
-    let error = batch::run(&mut ReplicaTarget(replica), &json!({ "ops": ops })).expect_err("the batch is refused");
-    assert_eq!(replica.state_hash().unwrap_or_else(|error| panic!("hash: {error}")), before, "a refused batch changed the document");
+fn refused(kdm_state: &mut KdmState, ops: Value) -> BatchErrorCode {
+    let before = kdm_state.state_hash().unwrap_or_else(|error| panic!("hash: {error}"));
+    let error = batch::run(&mut KdmStateTarget(kdm_state), &json!({ "ops": ops })).expect_err("the batch is refused");
+    assert_eq!(kdm_state.state_hash().unwrap_or_else(|error| panic!("hash: {error}")), before, "a refused batch changed the document");
     error.code
 }
 
 #[test]
 fn opaque_shapes_and_kept_xml_are_read_only_through_the_object_model() {
     let blobs = SharedBlobs::default();
-    let (mut replica, _) = new_replica(&kept_slide_file(), &blobs);
-    let opaque = shape_named(&replica, "B");
-    let drawn = shape_named(&replica, "A");
-    let slide = replica.objects_of_type("Slide").into_iter().next().unwrap_or_else(|| panic!("a slide"));
+    let (mut kdm_state, _) = new_kdm_state(&kept_slide_file(), &blobs);
+    let opaque = shape_named(&kdm_state, "B");
+    let drawn = shape_named(&kdm_state, "A");
+    let slide = kdm_state.objects_of_type("Slide").into_iter().next().unwrap_or_else(|| panic!("a slide"));
 
     // Reads answer kept content.
     let read = batch::run(
-        &mut ReplicaTarget(&mut replica),
+        &mut KdmStateTarget(&mut kdm_state),
         &json!({ "load": [{ "target": opaque.to_string() }, { "target": "root", "fields": ["rawExt"] }] }),
     )
     .unwrap_or_else(|error| panic!("load: {error}"));
@@ -70,19 +70,19 @@ fn opaque_shapes_and_kept_xml_are_read_only_through_the_object_model() {
         json!([{ "op": "set", "target": drawn.to_string(), "field": "kind", "value": "opaque" }]),
         json!([{ "op": "create", "type": "Shape", "in": format!("{slide}.shapes"), "fields": { "kind": "opaque", "name": "Fake" } }]),
     ] {
-        assert_eq!(refused(&mut replica, ops.clone()), BatchErrorCode::ReadOnly, "{ops}");
+        assert_eq!(refused(&mut kdm_state, ops.clone()), BatchErrorCode::ReadOnly, "{ops}");
     }
 
     // What the kit models stays writable, and placing the kept shape is the slide's to do.
     batch::run(
-        &mut ReplicaTarget(&mut replica),
+        &mut KdmStateTarget(&mut kdm_state),
         &json!({ "ops": [
             { "op": "set", "target": drawn.to_string(), "field": "name", "value": "A2" },
             { "op": "list.move", "target": slide.to_string(), "field": "shapes", "from": 0, "to": 1 },
         ] }),
     )
     .unwrap_or_else(|error| panic!("writable edits: {error}"));
-    let (read, _) = read_document(&replica, &blobs).unwrap_or_else(|error| panic!("read: {error}"));
+    let (read, _) = read_document(&kdm_state, &blobs).unwrap_or_else(|error| panic!("read: {error}"));
     let kept = read.slides[0].shapes.iter().find(|x| x.name == "B").unwrap_or_else(|| panic!("B kept"));
     assert!(matches!(&kept.kind, ShapeKind::Opaque { xml, .. } if xml == "<p:graphicFrame/>"));
     assert_eq!(read.raw_ext.as_deref(), Some("<p:extLst/>"));
@@ -115,12 +115,12 @@ fn a_reader_of_the_schema_without_the_marks_loads_the_document() {
     let plain = Arc::new(Schema::parse(&plain.to_string()).unwrap_or_else(|error| panic!("{error}")));
     assert_eq!(plain.schema_version, SlideModel::schema().schema_version);
     let blobs = SharedBlobs::default();
-    let (replica, _) = new_replica(&kept_slide_file(), &blobs);
-    let snapshot = replica.snapshot().unwrap_or_else(|error| panic!("{error}"));
+    let (kdm_state, _) = new_kdm_state(&kept_slide_file(), &blobs);
+    let snapshot = kdm_state.snapshot().unwrap_or_else(|error| panic!("{error}"));
     let actor = ActorId::from_u64(9).unwrap_or_else(|error| panic!("{error}"));
-    let old = Replica::load(plain, &snapshot, actor).unwrap_or_else(|error| panic!("the previous schema loads: {error}"));
-    assert_eq!(old.state_json().ok(), replica.state_json().ok());
-    let back = Replica::load(SlideModel::schema(), &old.snapshot().unwrap_or_else(|error| panic!("{error}")), actor)
+    let old = KdmState::load(plain, &snapshot, actor).unwrap_or_else(|error| panic!("the previous schema loads: {error}"));
+    assert_eq!(old.state_json().ok(), kdm_state.state_json().ok());
+    let back = KdmState::load(SlideModel::schema(), &old.snapshot().unwrap_or_else(|error| panic!("{error}")), actor)
         .unwrap_or_else(|error| panic!("{error}"));
     let (read, _) = read_document(&back, &blobs).unwrap_or_else(|error| panic!("read: {error}"));
     assert_eq!(read.raw_ext.as_deref(), Some("<p:extLst/>"));

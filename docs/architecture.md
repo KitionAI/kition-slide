@@ -20,7 +20,7 @@ or MCP server of its own.
 | L1 | `model`, `fonts` | Presentation, masters, layouts, slides, shapes, text, themes, tables, charts, transitions, animations, placeholder inheritance (`resolve`); font database (kition-fonts + system) with metric-compatible substitutes for Office fonts (Carlito for Calibri, Caladea for Cambria, Liberation for Arial/Times) |
 | L2 | `text`, `format`, `media` | Shaping (HarfRust), UAX #9 bidi, UAX #14 line breaking, autofit, caret hit testing; outline text; media probing, decoding, mixer and clock |
 | L3 | `render`, `pptx` | `vello_cpu` raster of slides, masters and layouts (fills, outlines, effects, pictures, tables, charts); PPTX import/export from ECMA-376 |
-| L4 | `pdf`, `kdm-model` | PDF export through krilla; the `kit.slide` KDM bridge (Kition's own: the slide file as a kition-sdk replica) |
+| L4 | `pdf`, `kdm-model` | PDF export through krilla; the `kit.slide` KDM bridge (Kition's own: the slide file as a kition-sdk KDM state) |
 | L5 | `engine` | Sessions, documents, selection, undo history on shared slide snapshots, the command registry (in `cmd/*`), pointer tools, keys, AutoRecover, the panic guard (`guard.rs`) |
 | L6 | `kition-slide-kit` (TABLE key `kit`) | Kition's in-page editor engine (Apache-2.0): the slides as a `KitDocument`, the pointer tools as `KitTools`. The kit's web editor sits above it, outside this Cargo workspace (`web/`) |
 | test tooling | `visual` | Renders slides clean and compares them with reference images (SSIM and pixel metrics); its `reference` test runs only with `KITION_SLIDE_REFERENCE_ROOT` set |
@@ -41,7 +41,7 @@ DrawingML properties; formatting resolves slide → layout → master → theme 
 Transitions live on slides; animations are the flat ordered list the Animation Pane shows, rebuilt
 into the PPTX timing tree on save.
 
-A document is stored as a `kit.slide` KDM replica (`crates/kdm/kdm-model/model/schema.json`): one
+A document is stored as a `kit.slide` KDM state (`crates/kdm/kdm-model/model/schema.json`): one
 object table, written to a `.kslide`'s `content.json`.
 
 ```text
@@ -84,7 +84,7 @@ SlideFile ─ masters ─ Master ─ layouts ─ Layout ─ shapes ─ Shape
   `effects`, `style`, `placeholder`… and the values its kind comes with (a picture's `picture`, a group's
   `child`, a connector's `start` and `end` as `{shape, site}`, a clip's `clip`, an object's `xml`,
   `preview`, `label`, `rels`; an ink layer's strokes in `inkStrokes`, one entry each).
-- Bytes are never in the replica: a `Media` object's `blob` is an asset reference
+- Bytes are never in the KDM state: a `Media` object's `blob` is an asset reference
   (`kition_kdm::asset::AssetRef`, `{"asset": "kition-asset:<sha256>", "mime": …, "name"?: …}`,
   `KitModel` M30); an external link is its own `props.link`.
 - The kit's own values (tables, animations, transitions, show settings) follow `KitModel` M28 and
@@ -113,13 +113,13 @@ The engine always builds to WebAssembly (`cargo xtask wasm`).
 Several people edit one slide file at once on a host's ordered log (Kit UI protocol `live-editing`,
 data model rules L1 to L9). The editor announces `live-editing` once the engine is open against a
 host that offers it; the engine's `startLive`, `exportLive`, `receiveLive`, `acceptLive` and
-`touchedObjects` come from the SDK's document export and reach the replica through the kit's own
+`touchedObjects` come from the SDK's document export and reach the KDM state through the kit's own
 `exportChanges` and `importChanges` (`kdm_bridge::Session::import_live`,
 `kdm_model::SlideSession::import_live`). Each screen is the agreed deck plus the person's pending
 edits. On receive, each of the writer's rebased transactions is repaired in itself
 (`stored::live_numbers`): a slide id or shape number that an agreed creation took is given the
 next free one, with the slide's file id and its shapes' addresses, and the writer's view follows,
-so every replica and every saved file names the slides alike. Enter inside a paragraph keeps the
+so every KDM state and every saved file names the slides alike. Enter inside a paragraph keeps the
 first half's paragraph object and puts a split anchor where the second half began; Backspace
 between two paragraphs keeps both objects, the second behind a merge anchor naming the first
 (`crates/kdm/kdm-model/src/pieces.rs`). So text another person types at the end of a paragraph
@@ -162,12 +162,12 @@ an export, a print or a thumbnail.
 
 ### Media is the host's assets
 
-The replica never holds bytes. A picture, sound, video, embedded font or package part kept verbatim
+The KDM state never holds bytes. A picture, sound, video, embedded font or package part kept verbatim
 is a `Media { blob, props }` object whose `blob` is an asset reference
 (`{"asset": "kition-asset:<sha256>", "mime": …, "name"?: …}`, kition-kdm's `AssetRef`, `KitModel`
 M30), so a change carries references only and the SDK's blob bundles (`blobs`, `blobsSince`,
 `addBlobs`) are always empty. The engine still needs the bytes to
-draw, play and write a `.pptx`: the session keeps them by hash, and a replica opened in the same
+draw, play and write a `.pptx`: the session keeps them by hash, and a KDM state opened in the same
 process finds those another session there holds. The editor (`web/src/assets.ts`) keeps every
 asset the slides name in the host's store once (`assets`, `assetBytes`, then `asset.put`; media
 inserted from the ribbon is kept before it is inserted, and refused where the host keeps no
@@ -178,7 +178,7 @@ then `addAsset`). A file brings the bytes of its own media, and a `.pptx` is sav
 ### Comments
 
 Comments are threads in the slides (owner decision S5, 2026-12-03): the shared `CommentThread`
-and `Comment` objects of the replica (`crates/kdm/kdm-model/src/comments.rs`), in a `.kslide`'s
+and `Comment` objects of the KDM state (`crates/kdm/kdm-model/src/comments.rs`), in a `.kslide`'s
 content and written to a `.pptx` as its comment parts (`crates/formats/pptx`). A `.pptx` holds one
 form of comments for all its slides (decision D1, 2026-12-14): modern ones ([MS-PPTX]
 `modernComment_*.xml`, `authors.xml`, the slide's `p188:commentRel`) when any comment was read
@@ -267,16 +267,16 @@ Object-click triggers require input and do not run in the movie.
   its group is unedited. A thumbnail and digital signatures are not kept.
   A `.pptx` carries the document's id in Kition's own custom XML part (`customXml/item<N>.xml`,
   `<kition xmlns="urn:kition:slide:1"><docId>`, `crates/formats/pptx/src/doc_id.rs`): read on open
-  (`SlideFile::doc_id`, the id of the replica made for it) and written on save; `file.identity`
+  (`SlideFile::doc_id`, the id of the KDM state made for it) and written on save; `file.identity`
   answers it (`FileIdentity::Embedded`).
 - **Native** (`.kslide`, owner decision S2 of 2026-12-03): Kition's shared container
   (`KitModel` M25 to M27, read and written by kition-sdk's `kition-container`; `crates/formats/kslide`
   holds the format's parameters): a ZIP of `mimetype` (stored,
   first), `meta.json` (`format`, `formatVersion`, `kit`, `kdm`, `schemaVersion`, `docId`) and
-  `content.json`, the slides' KDM content (the replica's state, no history), every entry at the
+  `content.json`, the slides' KDM content (the KDM state's state, no history), every entry at the
   fixed 1980 date. Media is an asset reference, never bytes (the host keeps them; above).
-  `crates/kdm/kdm-model/src/kslide.rs` opens a file as its replica (the same document id and object
-  ids) and writes a replica's content, so an unchanged document saves to the same bytes; entries
+  `crates/kdm/kdm-model/src/kslide.rs` opens a file as its KDM state (the same document id and object
+  ids) and writes a KDM state's content, so an unchanged document saves to the same bytes; entries
   this build does not know are written back as they were, and media bytes a file packs beside its
   content (`assets/<sha256>`, an AutoRecover entry) are read. A view of the presentation (a PPTX's
   view properties) is not in the file. The earlier layout (`slide.json` and `media/`) is not read,

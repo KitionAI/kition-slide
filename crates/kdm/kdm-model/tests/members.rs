@@ -1,12 +1,12 @@
 //! Sections and custom shows are objects with one entry per member slide (`src/members.rs`): a
-//! custom show may list a slide twice, every replica reads the same members in the same order,
+//! custom show may list a slide twice, every KDM state reads the same members in the same order,
 //! and the repair after a merged draft (data model 6.6) drops a member naming a slide the document
 //! deleted meanwhile, and keeps a slide the draft and the document moved to different sections in
 //! the first of them.
 
 mod common;
 
-use common::{SharedBlobs, assert_no_dangling, assert_replica_clean, canonical, draft, edit, first, merge, peer, slide_file, sync};
+use common::{SharedBlobs, assert_kdm_state_clean, assert_no_dangling, canonical, draft, edit, first, merge, peer, slide_file, sync};
 use kition_slide_model::{CustomShow, Section, SlideFile, SlideId};
 
 fn ids(p: &SlideFile) -> Vec<SlideId> {
@@ -34,29 +34,29 @@ fn pair() -> (SharedBlobs, common::Session, common::Session) {
 }
 
 fn assert_converged(a: &common::Session, b: &common::Session, blobs: &SharedBlobs) {
-    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same replica state");
+    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same KDM state state");
     assert_eq!(canonical(&a.model().slide_file), canonical(&b.model().slide_file), "same view");
     for s in [a, b] {
-        let (fresh, _) = kdm_model::read_document(s.replica(), blobs).unwrap_or_else(|error| panic!("read: {error}"));
-        assert_eq!(canonical(&fresh), canonical(&s.model().slide_file), "the view is the replica's");
+        let (fresh, _) = kdm_model::read_document(s.kdm_state(), blobs).unwrap_or_else(|error| panic!("read: {error}"));
+        assert_eq!(canonical(&fresh), canonical(&s.model().slide_file), "the view is the KDM state's");
         assert_no_dangling(&s.model().slide_file);
-        assert_replica_clean(s.replica());
+        assert_kdm_state_clean(s.kdm_state());
     }
 }
 
 #[test]
 fn sections_and_custom_shows_are_objects_with_one_entry_per_member() {
     let (_, a, _) = pair();
-    let replica = a.replica();
+    let kdm_state = a.kdm_state();
     let root = kition_kit::kdm::ObjectId::from_string("slide-file");
-    let sections = replica.list(&root, "sections").unwrap_or_else(|error| panic!("{error}"));
+    let sections = kdm_state.list(&root, "sections").unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(sections, a.model().ids().sections());
     assert_eq!(sections.len(), 2);
     let p = &a.model().slide_file;
     for (object, view) in sections.iter().zip(&p.sections) {
-        assert_eq!(replica.get(object, "name").unwrap_or_default(), view.name.as_str());
-        assert_eq!(replica.get(object, "id").unwrap_or_default(), view.identity.as_str());
-        let members = replica.map_entries(object, "slides").unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(kdm_state.get(object, "name").unwrap_or_default(), view.name.as_str());
+        assert_eq!(kdm_state.get(object, "id").unwrap_or_default(), view.identity.as_str());
+        let members = kdm_state.map_entries(object, "slides").unwrap_or_else(|error| panic!("{error}"));
         let objects: Vec<_> =
             view.slides.iter().map(|s| a.model().ids().slides.object(*s).unwrap_or_else(|| panic!("slide")).as_str().to_owned()).collect();
         let mut keys: Vec<_> = members.iter().map(|(key, _)| key.clone()).collect();
@@ -65,8 +65,8 @@ fn sections_and_custom_shows_are_objects_with_one_entry_per_member() {
         expected.sort();
         assert_eq!(keys, expected, "one entry per member slide, keyed by its object");
     }
-    assert!(replica.schema().field("SlideFile", "sections").is_ok_and(|def| def.kind.is_container()));
-    assert_eq!(replica.list(&root, "customShows").unwrap_or_default(), a.model().ids().custom_shows());
+    assert!(kdm_state.schema().field("SlideFile", "sections").is_ok_and(|def| def.kind.is_container()));
+    assert_eq!(kdm_state.list(&root, "customShows").unwrap_or_default(), a.model().ids().custom_shows());
 }
 
 #[test]
@@ -89,12 +89,12 @@ fn section<'a>(p: &'a SlideFile, name: &str) -> &'a Section {
     p.sections.iter().find(|s| s.name == name).unwrap_or_else(|| panic!("no section {name}: {:?}", p.sections))
 }
 
-/// The document's view is what its replica reads, and nothing names a deleted slide.
+/// The document's view is what its KDM state reads, and nothing names a deleted slide.
 fn assert_clean(s: &common::Session, blobs: &SharedBlobs) {
-    let (fresh, _) = kdm_model::read_document(s.replica(), blobs).unwrap_or_else(|error| panic!("read: {error}"));
-    assert_eq!(canonical(&fresh), canonical(&s.model().slide_file), "the view is the replica's");
+    let (fresh, _) = kdm_model::read_document(s.kdm_state(), blobs).unwrap_or_else(|error| panic!("read: {error}"));
+    assert_eq!(canonical(&fresh), canonical(&s.model().slide_file), "the view is the KDM state's");
     assert_no_dangling(&s.model().slide_file);
-    assert_replica_clean(s.replica());
+    assert_kdm_state_clean(s.kdm_state());
 }
 
 #[test]

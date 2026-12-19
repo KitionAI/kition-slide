@@ -2,11 +2,11 @@ format: 1
 id: regressions/issue-undo-passed-over-history
 feature: slide.edit.clipboard
 intent: >-
-  A person's undo whose last step's slide an agent deleted since: the replica passes that step
+  A person's undo whose last step's slide an agent deleted since: the KDM state passes that step
   over and takes back the one below in the same call (UndoOutcome). The engine's history takes
-  both of its steps back together, so the history and the replica's undo steps stay in line (the
+  both of its steps back together, so the history and the KDM state's undo steps stay in line (the
   next undo takes back exactly the step below them, the redos bring them back in order), and the
-  blob index drops the step passed over. Before, the history kept one step the replica had
+  blob index drops the step passed over. Before, the history kept one step the KDM state had
   already taken back, and every later undo took back the step below the one it named.
 layer: gate
 source:

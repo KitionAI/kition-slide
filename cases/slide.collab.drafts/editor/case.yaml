@@ -6,7 +6,7 @@ intent: >-
   draft) while the person types notes; the person accepts the draft (`draft/merge`, the agent's
   origin), both are kept, and one click of Undo takes the whole draft back and leaves the notes. A
   checkpoint recorded at a save, notes typed after it, the checkpoint restored
-  (`replica/restore`): the notes are the checkpoint's again, and one Undo takes the restore back.
+  (`KDM state/restore`): the notes are the checkpoint's again, and one Undo takes the restore back.
 layer: gate
 source:
   kind: probe

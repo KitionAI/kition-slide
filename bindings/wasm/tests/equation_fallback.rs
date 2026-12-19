@@ -1,5 +1,5 @@
 //! A text box with an equation keeps the picture its file gives readers without equations (its
-//! `mc:Fallback`) through open and save, through the replica too, while the equation is unchanged.
+//! `mc:Fallback`) through open and save, through the KDM state too, while the equation is unchanged.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
 use std::io::{Read, Write};
@@ -95,7 +95,7 @@ fn package() -> Vec<u8> {
 fn an_equations_picture_fallback_survives_open_and_save() {
     let bytes = package();
     assert!(fallback(&bytes).contains("<a:blip r:embed="), "the input's fallback is a picture");
-    // Saved without a change, and after an edit elsewhere through the replica.
+    // Saved without a change, and after an edit elsewhere through the KDM state.
     let untouched = SlideDocument::open("Deck.pptx", &bytes).unwrap().save(Some("Deck.pptx")).unwrap();
     assert!(fallback(&untouched).contains("<a:blip r:embed="), "{}", fallback(&untouched));
     assert_eq!(media_parts(&untouched), media_parts(&bytes));

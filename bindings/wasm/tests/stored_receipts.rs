@@ -3,12 +3,12 @@
 
 use kition_kit::KitDocument;
 use kition_kit::kdm::reread;
-use kition_kit::session::model::{Exchange, ReplicaPort};
+use kition_kit::session::model::{Exchange, KdmStatePort};
 use kition_slide_kit::SlideDocument;
 use serde_json::{Value, json};
 
 fn state(doc: &mut SlideDocument) -> Value {
-    Exchange::new().replica(doc).unwrap().state_json().unwrap()
+    Exchange::new().kdm_state(doc).unwrap().state_json().unwrap()
 }
 
 #[test]
@@ -20,7 +20,7 @@ fn creates_assign_stored_ids_and_defaults_before_the_receipt() {
             let mut exchange = Exchange::new();
             let first = doc.execute("slide.inspect", json!({"index": 0})).unwrap()["id"].as_str().unwrap().to_owned();
             let before = state(&mut doc);
-            let version = exchange.replica(&mut doc).unwrap().version();
+            let version = exchange.kdm_state(&mut doc).unwrap().version();
             let (place, fields) = if ty == "Slide" {
                 ("slide-file.slides".to_owned(), json!({}))
             } else {
@@ -35,7 +35,7 @@ fn creates_assign_stored_ids_and_defaults_before_the_receipt() {
             for list in ["created", "changed", "moved", "deleted"] {
                 assert_eq!(difference[list], json!([]), "{name} {ty}: {difference}");
             }
-            let receipt = exchange.replica(&mut doc).unwrap().changes_since(&version).unwrap().to_json();
+            let receipt = exchange.kdm_state(&mut doc).unwrap().changes_since(&version).unwrap().to_json();
             let disk = reread::diff_paired(&schema, &before, &state(&mut again)).to_json();
             for list in ["created", "changed", "moved", "deleted"] {
                 assert_eq!(receipt[list], disk[list], "{name} {ty} {list}");
@@ -94,7 +94,7 @@ fn cross_slide_moves_have_the_saved_identity_in_their_transaction() {
         let old = first["shapes"][index]["toolId"].clone();
         let before = state(&mut doc);
         let mut exchange = Exchange::new();
-        let version = exchange.replica(&mut doc).unwrap().version();
+        let version = exchange.kdm_state(&mut doc).unwrap().version();
         exchange
             .batch(
                 &mut doc,
@@ -116,7 +116,7 @@ fn cross_slide_moves_have_the_saved_identity_in_their_transaction() {
                 failures.push(format!("{name}: own move reread {list}: {}", extra[list]));
             }
         }
-        let receipt = exchange.replica(&mut doc).unwrap().changes_since(&version).unwrap().to_json();
+        let receipt = exchange.kdm_state(&mut doc).unwrap().changes_since(&version).unwrap().to_json();
         let actual = reread::diff_paired(&schema, &before, &disk).to_json();
         for list in ["created", "changed", "moved", "deleted"] {
             if receipt[list] != actual[list] {
@@ -284,11 +284,11 @@ fn the_paths_a_receipt_names_are_written_by_set() {
     let schema = doc.model_schema();
     for (command, params) in steps {
         let mut exchange = Exchange::new();
-        let version = exchange.replica(&mut doc).unwrap().version();
+        let version = exchange.kdm_state(&mut doc).unwrap().version();
         let before = state(&mut doc);
         doc.execute(command, params.clone()).unwrap();
         let after = state(&mut doc);
-        let receipt = exchange.replica(&mut doc).unwrap().changes_since(&version).unwrap().to_json();
+        let receipt = exchange.kdm_state(&mut doc).unwrap().changes_since(&version).unwrap().to_json();
         let changed = receipt["changed"].as_array().cloned().unwrap_or_default();
         assert!(!changed.is_empty(), "{command}: {receipt}");
         let writes = |side: &str| -> Value {

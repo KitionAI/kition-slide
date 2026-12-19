@@ -2,7 +2,7 @@ format: 1
 id: slide.assets/no-bytes-in-batches
 feature: slide.assets
 intent: >-
-  A picture inserted is a kition-asset:<sha256> reference in the replica; the changes carry the
+  A picture inserted is a kition-asset:<sha256> reference in the KDM state; the changes carry the
   reference and none of the picture's bytes, and the blob bundles are empty. A peer that takes the
   changes lists the reference as wanted until the bytes are handed over from the host's store
   (bytes that do not hash to the reference are refused), then shows the picture; saved as a .pptx,

@@ -5,7 +5,7 @@
 //! (slide section) found that the engine opens, saves, exports and inserts pictures
 //! and media by any path it is given (`file.save`, `file.saveAs`, `file.saveTemplate`,
 //! `file.export`, `file.open`, `image.insert`, `audio.insert`, `video.insert`), that a deck
-//! opened from its replica is saved to its bare name, so `file.save {}` writes into the current
+//! opened from its KDM state is saved to its bare name, so `file.save {}` writes into the current
 //! folder, and that the kit scans the machine's font folders and tells the agent which fonts are
 //! installed. The pictures and media a command names by path are read through the host now, so a
 //! picture in the workspace is placed and one outside it is not.
@@ -136,7 +136,7 @@ fn act(root: &Path) -> Vec<String> {
 
     let info = KitInfo::from_manifest(include_str!("../../../kit.json"), kition_slide_kit::SANDBOXED, kition_slide_kit::EDITOR_STATE).unwrap();
     let folder = HostFolder::new(&workspace).unwrap();
-    let mut agent = Agent { kit: Headless::<SlideDocument>::with_replica_port(info), folder, answers: Vec::new() };
+    let mut agent = Agent { kit: Headless::<SlideDocument>::with_kdm_state_port(info), folder, answers: Vec::new() };
     agent.kit.set_host(agent.folder.host());
     let id = agent.open(DECK);
 

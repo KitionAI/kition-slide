@@ -15,7 +15,7 @@ fn new_session() -> Session {
     s
 }
 
-/// A second session holding a replica of `a`'s active slide.
+/// A second session holding a KDM state of `a`'s active slide.
 fn peer(a: &mut Session) -> Session {
     let mut b = Session::new();
     let blobs = a.blobs().unwrap();
@@ -54,7 +54,7 @@ fn the_selection_travels_as_object_ids_that_a_peer_places_on_its_slide() {
 }
 
 #[test]
-fn nothing_is_shared_before_the_document_has_a_replica() {
+fn nothing_is_shared_before_the_document_has_a_kdm_state() {
     let mut s = Session::with_new();
     assert_eq!(s.execute("presence.selection", &json!({})).unwrap(), json!({ "slide": null, "objects": [] }));
     assert_eq!(s.execute("presence.locate", &json!({"ids": ["x"]})).unwrap(), json!([]));

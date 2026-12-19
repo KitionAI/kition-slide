@@ -14,7 +14,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use kition_kit::kdm::{ObjectId, Replica};
+use kition_kit::kdm::{KdmState, ObjectId};
 use kition_kit::session::BlobSource;
 use kition_slide_model::text::{Hyperlink, RunProps, TextBody, action_slide};
 use kition_slide_model::{MediaId, MediaItem, Shape, ShapeId, ShapeKind, SlideFile, SlideId};
@@ -54,9 +54,9 @@ impl Place {
 /// The types a slide and its contents are made of.
 const SLIDE_PARTS: &[&str] = &["Slide", "Shape", "TextBody", "Paragraph", "Table", "Row", "Column", "Animation"];
 
-/// Patches `model` after `changed` objects changed in `replica`. Answers `false`, leaving `model`
+/// Patches `model` after `changed` objects changed in `kdm_state`. Answers `false`, leaving `model`
 /// as it was, when only a full read can say what the view is now.
-pub(crate) fn patch(model: &mut SlideModel, replica: &Replica, changed: &BTreeSet<ObjectId>, blobs: &dyn BlobSource) -> bool {
+pub(crate) fn patch(model: &mut SlideModel, kdm_state: &KdmState, changed: &BTreeSet<ObjectId>, blobs: &dyn BlobSource) -> bool {
     let ids = &model.ids;
     if changed.is_empty() || !ids.relist.is_empty() {
         return false;
@@ -72,7 +72,7 @@ pub(crate) fn patch(model: &mut SlideModel, replica: &Replica, changed: &BTreeSe
     let mut deleted = BTreeSet::new();
     let mut media = false;
     for object in changed {
-        let exists = replica.exists(object);
+        let exists = kdm_state.exists(object);
         match places.get(object).copied() {
             Some(Place::Part(index)) => {
                 dirty.insert(index);
@@ -104,7 +104,7 @@ pub(crate) fn patch(model: &mut SlideModel, replica: &Replica, changed: &BTreeSe
                     return false;
                 }
             }
-            None => match replica.object_type(object) {
+            None => match kdm_state.object_type(object) {
                 Ok(ty) if SLIDE_PARTS.contains(&ty.as_str()) => fresh.push(object),
                 Ok(ty) if ty == "Media" => media = true,
                 _ => return false,
@@ -114,10 +114,10 @@ pub(crate) fn patch(model: &mut SlideModel, replica: &Replica, changed: &BTreeSe
     // A shape that comes (back) where a comment thread is anchored (a deletion undone): the thread
     // goes on it again, which only a full read places.
     if !fresh.is_empty() {
-        let anchored: HashSet<ObjectId> = replica
+        let anchored: HashSet<ObjectId> = kdm_state
             .objects_of_type(crate::comments::THREAD)
             .into_iter()
-            .filter_map(|thread| replica.get(&thread, "anchor").ok())
+            .filter_map(|thread| kdm_state.get(&thread, "anchor").ok())
             .filter_map(|anchor| crate::comments::anchor_objects(&anchor).0)
             .collect();
         if fresh.iter().any(|object| anchored.contains(*object)) {
@@ -138,10 +138,10 @@ pub(crate) fn patch(model: &mut SlideModel, replica: &Replica, changed: &BTreeSe
     let gone: HashSet<&ObjectId> = deleted.iter().filter_map(|index| before.get(*index)).collect();
     let order = if root {
         let masters: Option<Vec<ObjectId>> = p.masters.iter().map(|m| ids.masters.object(m.id).cloned()).collect();
-        if masters.is_none() || masters != live(replica, "masters") {
+        if masters.is_none() || masters != live(kdm_state, "masters") {
             return false;
         }
-        let Some(order) = live(replica, "slides") else { return false };
+        let Some(order) = live(kdm_state, "slides") else { return false };
         let listed: HashSet<&ObjectId> = order.iter().collect();
         // A slide left the view only by being deleted.
         if before.iter().any(|object| !listed.contains(object) && !gone.contains(object))
@@ -158,7 +158,7 @@ pub(crate) fn patch(model: &mut SlideModel, replica: &Replica, changed: &BTreeSe
     // The media list: kept items stay, changed and new ones are read; one that left the view
     // (others may still show it) takes the full read.
     let media_order = if root || media {
-        let Some(list) = live(replica, "media") else { return false };
+        let Some(list) = live(kdm_state, "media") else { return false };
         let listed: HashSet<&ObjectId> = list.iter().collect();
         if p.media.iter().any(|item| ids.media.object(item.id).is_none_or(|object| !listed.contains(object))) {
             return false;
@@ -207,7 +207,7 @@ pub(crate) fn patch(model: &mut SlideModel, replica: &Replica, changed: &BTreeSe
                     context.non_shapes.insert(id.0);
                     context.locals.media.insert(object.clone(), id);
                     new_ids.media.insert(object.clone(), id);
-                    match read::read_media(replica, object, id, blobs, &model.media, &mut fetched, &mut missing) {
+                    match read::read_media(kdm_state, object, id, blobs, &model.media, &mut fetched, &mut missing) {
                         Ok(item) => items.push(item),
                         Err(_) => return false,
                     }
@@ -218,7 +218,7 @@ pub(crate) fn patch(model: &mut SlideModel, replica: &Replica, changed: &BTreeSe
         view.next_id = view.next_id.max(next);
     }
 
-    let Ok(Some(read)) = read_slides(replica, &model.known, &guard, context, &slides, root.then_some(&mut view)) else {
+    let Ok(Some(read)) = read_slides(kdm_state, &model.known, &guard, context, &slides, root.then_some(&mut view)) else {
         return false;
     };
     // A changed object no slide read holds: listed in a place this read cannot see.
@@ -292,10 +292,10 @@ fn body_links_to(body: &TextBody, targets: &HashSet<SlideId>) -> bool {
 }
 
 /// The objects the slide's list `field` holds that exist, each at its first place.
-fn live(replica: &Replica, field: &str) -> Option<Vec<ObjectId>> {
-    let items = replica.list(&crate::root_id(), field).ok()?;
+fn live(kdm_state: &KdmState, field: &str) -> Option<Vec<ObjectId>> {
+    let items = kdm_state.list(&crate::root_id(), field).ok()?;
     let mut seen = HashSet::new();
-    Some(items.into_iter().filter(|object| replica.exists(object) && seen.insert(object.clone())).collect())
+    Some(items.into_iter().filter(|object| kdm_state.exists(object) && seen.insert(object.clone())).collect())
 }
 
 /// Every object of the view and where it is; `None` if the ids do not describe the view.

@@ -84,7 +84,7 @@ async fn a_kslide_is_its_document_and_a_pptx_without_an_id_forks_unchanged() {
     // A .pptx without an id forks into the same bytes, with no docId.
     let fork = kit.fork("Plan.pptx", "Fork.pptx", LIMIT).await.unwrap();
     assert_eq!(fork.doc_id, None);
-    assert_eq!(std::fs::read(dir.join("Fork.pptx")).unwrap(), pptx, "a file without a replica forks unchanged");
+    assert_eq!(std::fs::read(dir.join("Fork.pptx")).unwrap(), pptx, "a file without a KDM state forks unchanged");
     assert_eq!(std::fs::read(dir.join("Plan.pptx")).unwrap(), pptx, "the source is unchanged");
     for target in ["Fork.kslide", "Fork.pptx"] {
         let state = kit.open(target, true, LIMIT).await.unwrap();

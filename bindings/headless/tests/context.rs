@@ -18,7 +18,7 @@ fn params(value: Value) -> Map<String, Value> {
 
 /// The headless kit as the `kition-slide` executable makes it.
 fn kit() -> Headless<SlideDocument> {
-    Headless::<SlideDocument>::with_replica_port(
+    Headless::<SlideDocument>::with_kdm_state_port(
         KitInfo::from_manifest(include_str!("../../../kit.json"), &[], kition_slide_kit::EDITOR_STATE).unwrap(),
     )
 }

@@ -2,7 +2,7 @@
 //! keeps comment threads itself stores where each one points as `{ ids, range?, quote?, page? }`,
 //! and this kit makes and places them.
 //!
-//! The ids are KDM object ids, the same on every replica of the slide file (`KitPointer 1.0` PT7):
+//! The ids are KDM object ids, the same on every KDM state of the slide file (`KitPointer 1.0` PT7):
 //! the selected shapes, then their slide. Engine ids are local to a view, and a slide's index
 //! changes when slides move, so neither goes in an anchor. A point on a slide is the slide's id
 //! followed by `pt:<x>,<y>` (slide points), an id no object has. A text range is in the first
@@ -32,7 +32,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Comment Anchor",
             [],
             None,
-            "{x?, y?: slide points} → {ids, range?, quote?, page: slide index from 0 as a string} | null (the selected text, or the word a caret is in, or the selected shapes as a comment anchor, else the point, else the current slide; text in a table cell or the notes is quoted on its table or slide; makes the replica if there is none; null outside the slides)",
+            "{x?, y?: slide points} → {ids, range?, quote?, page: slide index from 0 as a string} | null (the selected text, or the word a caret is in, or the selected shapes as a comment anchor, else the point, else the current slide; text in a table cell or the notes is quoted on its table or slide; makes the KDM state if there is none; null outside the slides)",
             has_slide,
             anchor
         ),
@@ -41,7 +41,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Place Comment Anchors",
             [],
             None,
-            "{anchors: [{ids, range?}]} → [{found, slide: index | null, frame: {x, y, width, height} | null, point: {x, y} | null}] (found: the first id still exists; slide and frame where its marker goes now, in slide points; nothing is found before the document has a replica, and placing never makes one)",
+            "{anchors: [{ids, range?}]} → [{found, slide: index | null, frame: {x, y, width, height} | null, point: {x, y} | null}] (found: the first id still exists; slide and frame where its marker goes now, in slide points; nothing is found before the document has a KDM state, and placing never makes one)",
             has_doc,
             place
         ),
@@ -80,7 +80,7 @@ pub(crate) fn word_at_caret(body: &kition_slide_model::TextBody, caret: (usize, 
     Some(((para, start), (para, end)))
 }
 
-/// A new comment is the person's gesture, as the first edit is: the replica is made now if the
+/// A new comment is the person's gesture, as the first edit is: the KDM state is made now if the
 /// document has none yet (a read-only session's editor refuses that, and there is no anchor).
 fn anchor(s: &mut Session, p: &Value) -> Result<Value> {
     if s.doc()?.selection.target != Target::Slides || s.active_kdm(false).is_err() {
@@ -129,8 +129,8 @@ fn anchor(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn place(s: &mut Session, p: &Value) -> Result<Value> {
     let anchors = p.get("anchors").and_then(Value::as_array).cloned().unwrap_or_default();
-    // A host's threads name the replica's objects: without one there is nothing to find. Placing
-    // never makes the replica (a viewer's session must not change; the host decides when it is made).
+    // A host's threads name the KDM state's objects: without one there is nothing to find. Placing
+    // never makes the KDM state (a viewer's session must not change; the host decides when it is made).
     let st = s.doc()?;
     let Some(kdm) = st.kdm() else {
         return Ok(Value::Array(anchors.iter().map(|_| json!({ "found": false, "slide": null, "frame": null, "point": null })).collect()));

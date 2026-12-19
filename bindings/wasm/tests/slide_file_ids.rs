@@ -53,7 +53,7 @@ fn a_slide_keeps_its_file_id_that_a_shape_also_has_through_open_and_save() {
     let deck = kition_slide_engine::cmd::file::open_slide_file("Deck.pptx", &bytes).unwrap();
     assert_ne!(deck.slides[0].id.0, 400, "a slide's id is no shape's");
     assert_eq!(deck.slides[1].id.0, 300);
-    // Saved without a change, and saved after an edit through the replica: the file's ids stay.
+    // Saved without a change, and saved after an edit through the KDM state: the file's ids stay.
     let untouched = SlideDocument::open("Deck.pptx", &bytes).unwrap().save(Some("Deck.pptx")).unwrap();
     assert_eq!(slide_ids(&untouched), vec![400, 300]);
     let mut doc = SlideDocument::open("Deck.pptx", &untouched).unwrap();

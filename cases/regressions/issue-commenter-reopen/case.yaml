@@ -2,9 +2,9 @@ format: 1
 id: regressions/issue-commenter-reopen
 feature: slide.review.comments
 intent: >-
-  A thread a person who may only comment posted lives in the document's stored replica alone (the
-  document is read-only for them, so its file is not written). Opened again with that replica while
-  the file is as it was when the replica was stored, the deck keeps the commenter's thread beside
+  A thread a person who may only comment posted lives in the document's stored KDM state alone (the
+  document is read-only for them, so its file is not written). Opened again with that KDM state while
+  the file is as it was when the KDM state was stored, the deck keeps the commenter's thread beside
   the file's, opens clean, and an editor's save then writes it into the file, as a .kslide and as a
   .pptx. When the file changed since, or the host does not say it is unchanged, the file wins with
   its own comments.
@@ -18,7 +18,7 @@ steps:
   - cargo-test:
       package: kition-slide-engine
       test: kdm_bridge
-      filter: a_commenters_thread_in_the_stored_replica_stays_while_the_file_is_unchanged
+      filter: a_commenters_thread_in_the_stored_kdm_state_stays_while_the_file_is_unchanged
 expected:
   - actual: out:exit
     compare: exit

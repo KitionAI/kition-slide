@@ -1,4 +1,4 @@
-//! `SlideFile` -> replica: a full write (a new replica, an import) and an incremental diff (the
+//! `SlideFile` -> KDM state: a full write (a new KDM state, an import) and an incremental diff (the
 //! engine command bridge) that writes only what changed.
 //!
 //! Both run the same passes, a full write being a diff from nothing:
@@ -38,7 +38,7 @@ fn fields(pairs: Vec<(&str, Value)>) -> Map<String, Value> {
     pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()
 }
 
-/// Writes a whole slide into a fresh replica's creating transaction. Answers the
+/// Writes a whole slide into a fresh KDM state's creating transaction. Answers the
 /// `SlideFile` object's id.
 pub fn write_document(tx: &mut Tx<'_>, p: &SlideFile, ids: &mut Ids, blobs: &mut dyn BlobSink) -> KdmResult<ObjectId> {
     let root = root_id();
@@ -322,7 +322,7 @@ fn animation_props(a: &Animation, scope: &ObjectId, ids: &Ids) -> KdmResult<Valu
 
 /// A media item's fields: its asset reference (`kition_kdm::asset::AssetRef`, `KitModel` M30), its
 /// bytes kept in the session's store (the bytes the engine has, by hash) and never in the
-/// replica; and its own members (an external link; the name and type of an item without bytes).
+/// KDM state; and its own members (an external link; the name and type of an item without bytes).
 fn media_fields(m: &MediaItem, blobs: &mut dyn BlobSink) -> KdmResult<Fields> {
     if m.data.is_empty() {
         let props = MediaProps { link: &m.link, name: Some(m.name.as_str()).filter(|n| !n.is_empty()), mime: Some(m.content_type.as_str()) };
@@ -501,7 +501,7 @@ impl Writer<'_, '_> {
                         }
                         let values = fields(vec![("kind", json!(kind)), ("name", json!(name))]);
                         // The identity's id when it is free; a shape replacing one deleted with
-                        // its identity (a file newer than its replica) takes a fresh one.
+                        // its identity (a file newer than its KDM state) takes a fresh one.
                         let derived = kition_slide_model::identity::guid(&identity)
                             .map(|guid| ObjectId::from_string(guid.trim_matches(['{', '}']).to_ascii_lowercase()))
                             .and_then(|id| self.tx.create_with_id("Shape", &id, values.clone()).ok());

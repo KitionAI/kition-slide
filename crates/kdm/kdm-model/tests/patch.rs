@@ -1,6 +1,6 @@
 //! The view patched from what an import touched (Kit Standard 2.0, rule E11; `src/patch.rs`): the
 //! slides a change did not touch keep their very `Arc`s (so the engine's per-slide caches stay
-//! warm), and the view is the one a full read of the replica gives.
+//! warm), and the view is the one a full read of the KDM state gives.
 
 mod common;
 
@@ -11,7 +11,7 @@ use kition_slide_model::ShapeKind;
 use kition_slide_model::{Slide, SlideFile, defaults};
 
 fn assert_fresh(session: &Session, blobs: &SharedBlobs) {
-    let (fresh, _) = kdm_model::read_document(session.replica(), blobs).unwrap_or_else(|error| panic!("read: {error}"));
+    let (fresh, _) = kdm_model::read_document(session.kdm_state(), blobs).unwrap_or_else(|error| panic!("read: {error}"));
     assert_eq!(canonical(&session.model().slide_file), canonical(&fresh), "the patched view is what a full read gives");
 }
 

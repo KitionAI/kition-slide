@@ -130,8 +130,8 @@ pub fn fixture() -> (SlideDocument, Vec<(&'static str, String)>) {
     run(&mut doc, "section.add", json!({ "name": "Intro", "slide": s1 }));
     run(&mut doc, "section.add", json!({ "name": "Main", "slide": s2 }));
     run(&mut doc, "show.customShow", json!({ "name": "Short", "slides": [s1, s3] }));
-    // Slides and the objects without tool ids, by the replica's ids.
-    let state = Exchange::new().replica(&mut doc).unwrap().state_json().unwrap();
+    // Slides and the objects without tool ids, by the KDM state's ids.
+    let state = Exchange::new().kdm_state(&mut doc).unwrap().state_json().unwrap();
     let objects = state["objects"].as_object().unwrap().clone();
     let slides: Vec<Value> = run(&mut doc, "file.inspect", json!({}))["slides"].as_array().cloned().unwrap_or_default();
     for (role, slide) in ["$S1", "$S2", "$S3"].into_iter().zip(&slides) {
@@ -149,11 +149,11 @@ pub fn fixture() -> (SlideDocument, Vec<(&'static str, String)>) {
     (doc, roles)
 }
 
-/// A readable name for every object of the replica the roles leave out: `$Layout:<name>`, a
+/// A readable name for every object of the KDM state the roles leave out: `$Layout:<name>`, a
 /// layout's or master's shape `$Layout:<name>/<shape>` or `$Master/<shape>`, `$Media:<name>`,
 /// `$Section:<name>` (by its object id and its tool id), and otherwise `<type>:<id>`.
 pub fn labels(doc: &mut SlideDocument) -> Vec<(String, String)> {
-    let state = Exchange::new().replica(doc).unwrap().state_json().unwrap();
+    let state = Exchange::new().kdm_state(doc).unwrap().state_json().unwrap();
     let objects = state["objects"].as_object().unwrap();
     let mut out = Vec::new();
     for (id, object) in objects {

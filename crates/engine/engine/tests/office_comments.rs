@@ -165,7 +165,7 @@ fn comments_are_written_as_the_session_person_and_changed_by_role() {
     let read = Comment { author: "Bob".into(), text: "Bob's, from the file".into(), date: "2026-09-09T14:21:45.983".into(), ..Default::default() };
     let other = Comment { author: "Carol".into(), text: "Carol's".into(), date: "2026-09-09T14:22:45.983".into(), ..Default::default() };
     let mut s = opened(deck_with(vec![read, other]));
-    // The threads are shared (the replica holds them), so a commenter may change theirs.
+    // The threads are shared (the KDM state holds them), so a commenter may change theirs.
     s.version().unwrap();
     s.set_comment_only(Some("user:bob".into()));
     s.set_identity(Some(("user:bob".into(), "Bob".into())));
@@ -192,7 +192,7 @@ fn comments_are_written_as_the_session_person_and_changed_by_role() {
 }
 
 // slide.review.comments/two-thousand-threads: a deck with 2,000 comment threads (a third with
-// replies, a quarter resolved, many alike) opens into a replica, lists, takes an edit and lists
+// replies, a quarter resolved, many alike) opens into a KDM state, lists, takes an edit and lists
 // again, and saves, each within a generous budget (the real numbers are the weekly report's).
 #[test]
 fn two_thousand_threads_open_list_edit_and_save_in_time() {
@@ -229,7 +229,7 @@ fn two_thousand_threads_open_list_edit_and_save_in_time() {
         let took = at.elapsed();
         assert!(took < BUDGET, "{what} took {took:?}");
     };
-    time("making the replica", &mut s, &|s| {
+    time("making the KDM state", &mut s, &|s| {
         s.version().unwrap();
     });
     time("comment.list", &mut s, &|s| assert_eq!(threads(s).len(), 2000));
@@ -252,7 +252,7 @@ fn anchor_of(s: &mut Session, id: &str) -> Value {
 // slide.review.comments/text-anchors: a thread on text (an anchor's `range`, or the text the
 // person has selected) lists its range and what it holds; typing before it moves it, typing in it
 // widens it, typing at its end leaves it, deleting in it narrows it, and once its text is gone it
-// is on its shape; undo takes each back; comment.goto selects its text; the replica keeps it; a
+// is on its shape; undo takes each back; comment.goto selects its text; the KDM state keeps it; a
 // saved .pptx holds it as a text anchor read back the same.
 #[test]
 fn a_thread_on_text_follows_the_text_as_it_is_edited() {

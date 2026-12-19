@@ -31,7 +31,7 @@ macro_rules! row {
 }
 
 // Shared shape resolution: explicit ids/id (ids wins), otherwise selection; local numbers and
-// replica ids resolve in the current slide/layout/master tree. The call wrapper first resolves
+// KDM state ids resolve in the current slide/layout/master tree. The call wrapper first resolves
 // persistent identity globally or the old slide/number address, and chooses the implied slide.
 // edit_shapes materializes missing xfrm from placeholder inheritance, reads table text metrics,
 // and maps grouped members through every group's xfrm/child space before applying the mutation.
@@ -530,7 +530,7 @@ pub(super) const ROWS: &[Row] = &[
         true,
         &[
             "Metadata pinned from the declaration after review; the edited tree is Part; explicit or newly generated ids do not use the previous shape/text selection",
-            "ids or id required, no selection fallback; local numbers/replica/persistent ids in current tree; reads drawing kind then delegates edit.delete with exact resolved ids; deletes descendants/empty ancestor groups, explicit-id animations and dangling glue; comment anchors remain",
+            "ids or id required, no selection fallback; local numbers/KDM state/persistent ids in current tree; reads drawing kind then delegates edit.delete with exact resolved ids; deletes descendants/empty ancestor groups, explicit-id animations and dangling glue; comment anchors remain",
         ]
     ),
     row!(pinned

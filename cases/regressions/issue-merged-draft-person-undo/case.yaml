@@ -4,11 +4,11 @@ feature: slide.collab.drafts
 intent: >-
   A draft an agent made merges in as one undo step of the person who accepts it (data model rule
   M12a), although the host passes the agent's origin to mergeChanges. Before, the engine's history
-  and the replica's step index put the merge in the agent's scope while the replica recorded it in
+  and the KDM state's step index put the merge in the agent's scope while the KDM state recorded it in
   the person's, so the person's Undo skipped it and the agent's Undo took another step. Now the
   agent's Undo leaves it, the person's Undo gives back the exact state before (replicated state and
   the engine's view; the person's insert made meanwhile stays, before the draft's), the Redo the
-  merged state, and the engine's history and the replica's undo agree scope by scope. A restored
+  merged state, and the engine's history and the KDM state's undo agree scope by scope. A restored
   version is a step of its origin's scope and undoes exactly too.
 layer: gate
 source:

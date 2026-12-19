@@ -22,7 +22,7 @@ pub(crate) fn split(chart: &mut Value) -> Map<String, Value> {
     }
 }
 
-/// The id the chart of shape `shape` is made under: the same in every replica.
+/// The id the chart of shape `shape` is made under: the same in every KDM state.
 fn chart_id(shape: &ObjectId) -> ObjectId {
     let base: String = shape.as_str().chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '_' | '-')).take(120).collect();
     ObjectId::from_string(format!("{base}-chart"))
@@ -62,11 +62,11 @@ pub(crate) fn write(tx: &mut Tx<'_>, shape: &ObjectId, parts: &Map<String, Value
 }
 
 /// The members of shape `shape`'s chart object, or `None` when it has none.
-pub(crate) fn read(replica: &kition_kit::kdm::Replica, shape: &ObjectId) -> KdmResult<Option<Map<String, Value>>> {
-    let Value::String(object) = replica.get(shape, "chart")? else { return Ok(None) };
+pub(crate) fn read(kdm_state: &kition_kit::kdm::KdmState, shape: &ObjectId) -> KdmResult<Option<Map<String, Value>>> {
+    let Value::String(object) = kdm_state.get(shape, "chart")? else { return Ok(None) };
     let object = ObjectId::from_string(object);
-    if !replica.exists(&object) {
+    if !kdm_state.exists(&object) {
         return Ok(None);
     }
-    Ok(Some(replica.map_entries(&object, "parts")?.into_iter().collect()))
+    Ok(Some(kdm_state.map_entries(&object, "parts")?.into_iter().collect()))
 }

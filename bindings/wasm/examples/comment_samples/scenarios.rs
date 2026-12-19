@@ -467,8 +467,8 @@ fn editor_role() -> Result<Vec<Sample>, String> {
     Ok(vec![save(&mut doc, "editor-role")?])
 }
 
-/// A person who may only comment, on a replica of an editor's deck: their threads, replies and
-/// resolution reach the editor's replica, which saves.
+/// A person who may only comment, on a KDM state of an editor's deck: their threads, replies and
+/// resolution reach the editor's KDM state, which saves.
 fn commenter_role() -> Result<Vec<Sample>, String> {
     let mut editor = SlideDocument::create("deck.kslide", 960, 540)?;
     editor.set_identity("user:ann", "Ann Lee");
@@ -476,7 +476,7 @@ fn commenter_role() -> Result<Vec<Sample>, String> {
     let anns = add(&mut editor, "Ann asks for review", json!({"ids": [shape]}))?;
     let snapshot = editor.snapshot()?;
     let blobs = editor.blobs()?;
-    let mut commenter = SlideDocument::open_with_replica("deck.kslide", &[], &snapshot, &blobs)?;
+    let mut commenter = SlideDocument::open_with_kdm_state("deck.kslide", &[], &snapshot, &blobs)?;
     commenter.set_comment_only("user:cy");
     commenter.set_identity("user:cy", "Cy Commenter");
     if commenter.execute("shape.insert", json!({"preset": "rect", "frame": {"x": 10, "y": 10, "width": 40, "height": 40}})).is_ok() {

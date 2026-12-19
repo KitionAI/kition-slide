@@ -1,10 +1,10 @@
 format: 1
-id: regressions/issue-draft-replica-open
+id: regressions/issue-draft-kdm-state-open
 feature: slide.agent.draft
 intent: >-
-  `kition-slide` opens a deck from its replica (`model.open`, which `kit.json` lists): what
+  `kition-slide` opens a deck from its KDM state (`model.open`, which `kit.json` lists): what
   `model.export` answers for an open deck, its changes and the media they reference, opens again
-  as the same deck with no file. An agent's headless draft is such a replica; the kit refused
+  as the same deck with no file. An agent's headless draft is such a KDM state; the kit refused
   `model.open` and exported no media, so its drafts were copies of the file without the object
   difference a person reviews.
 layer: gate
@@ -16,8 +16,8 @@ input: []
 steps:
   - cargo-test:
       package: kition-slide
-      test: replica
-      filter: a_deck_opens_from_its_exported_replica_with_its_media
+      test: kdm_state
+      filter: a_deck_opens_from_its_exported_kdm_state_with_its_media
 expected:
   - actual: out:exit
     compare: exit

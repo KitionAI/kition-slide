@@ -82,8 +82,8 @@ fn an_unchanged_save_writes_the_same_bytes() {
     p.add_media("b.wav", "audio/wav", vec![5, 6, 7]);
     let original = kslide::encode(&p).unwrap_or_else(|error| panic!("save: {error}"));
     let again = |bytes: &[u8]| {
-        let replica = kslide::open(bytes, ActorId::random()).unwrap_or_else(|error| panic!("open: {error}"));
-        kslide::write(&replica, &kslide::read(bytes).unwrap_or_else(|error| panic!("read: {error}")).extra)
+        let kdm_state = kslide::open(bytes, ActorId::random()).unwrap_or_else(|error| panic!("open: {error}"));
+        kslide::write(&kdm_state, &kslide::read(bytes).unwrap_or_else(|error| panic!("read: {error}")).extra)
             .unwrap_or_else(|error| panic!("write: {error}"))
     };
     let (one, two) = (again(&original), again(&original));
@@ -97,9 +97,9 @@ fn an_unchanged_save_writes_the_same_bytes() {
 fn a_file_is_its_document_and_another_version_is_refused_unread() {
     let p = slide_file();
     let bytes = kslide::encode(&p).unwrap_or_else(|error| panic!("save: {error}"));
-    let replica = kslide::open(&bytes, ActorId::random()).unwrap_or_else(|error| panic!("open: {error}"));
+    let kdm_state = kslide::open(&bytes, ActorId::random()).unwrap_or_else(|error| panic!("open: {error}"));
     let q = kslide::decode(&bytes).unwrap_or_else(|error| panic!("load: {error}"));
-    assert_eq!(q.doc_id, Some(replica.doc_id().to_string()), "the slides carry the file's document id");
+    assert_eq!(q.doc_id, Some(kdm_state.doc_id().to_string()), "the slides carry the file's document id");
     assert_eq!(canonical(&q), canonical(&p));
     let mut parts: Vec<(String, Vec<u8>)> = entries(&bytes);
     let mut meta: serde_json::Value = serde_json::from_slice(&parts[1].1).unwrap_or_else(|error| panic!("meta: {error}"));

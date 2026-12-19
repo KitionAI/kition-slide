@@ -23,7 +23,7 @@ fn budgets() {
     let per_change = report.remote_ms / report.remote_changes.max(1) as f64;
     assert!(per_change < 10.0, "a remote change: {per_change:.2} ms, budget 10 ms");
     assert!(report.keystroke_p95_ms < 50.0, "keystroke to paint p95: {:.1} ms, budget 50 ms", report.keystroke_p95_ms);
-    assert!(report.memory_bytes.is_some_and(|bytes| bytes < 16 << 20), "memory per replica over 16 MB");
+    assert!(report.memory_bytes.is_some_and(|bytes| bytes < 16 << 20), "memory per KDM state over 16 MB");
 }
 
 /// A remote edit of one object (a shape moved, resized or filled, text typed or set) patches only

@@ -37,8 +37,8 @@ pub fn specs() -> Vec<CommandSpec> {
 
 /// Undo or redo one step of a scope (engine contract 2 E14a, KitModel 1.1 M12a): `scope` names it
 /// (`person` or `agent`), else the one the command runs for. The step is that scope's last, which
-/// need not be on top: the other scope's later steps stay. On a document with a replica, the
-/// replica steps back (or forward) the transactions the step took in that scope and the document
+/// need not be on top: the other scope's later steps stay. On a document with a KDM state, the
+/// KDM state steps back (or forward) the transactions the step took in that scope and the document
 /// becomes its result, which keeps every collaborator's and the other scope's edit since
 /// ([`crate::kdm_bridge`]). Without one, only a step on top can be taken: its snapshot would lose
 /// the later steps.
@@ -54,14 +54,14 @@ fn restore(s: &mut Session, redo: bool, p: &Value) -> Result<Value> {
     // An interaction cut short belongs to the step on top, like any change not written yet.
     st.interaction = None;
     st.sync_kdm(&origin, false);
-    let replica = st.link_holds_replica();
+    let kdm_state = st.link_holds_kdm_state();
     let (from, to) = if redo { (&mut st.history.redo, &mut st.history.undo) } else { (&mut st.history.undo, &mut st.history.redo) };
     let Some(index) = from.iter().rposition(|e| e.agent == agent) else { return ok() };
     let on_top = index + 1 == from.len();
-    if !on_top && !replica {
+    if !on_top && !kdm_state {
         let whose = if agent { "the agent's" } else { "the person's" };
         return Err(crate::EngineError::Other(format!(
-            "{whose} last step has later steps of the other scope on top of it, and this document has no replica to keep them: undo those first"
+            "{whose} last step has later steps of the other scope on top of it, and this document has no KDM state to keep them: undo those first"
         )));
     }
     let e = from.remove(index);
@@ -73,7 +73,7 @@ fn restore(s: &mut Session, redo: bool, p: &Value) -> Result<Value> {
         st.selection = e.selection;
     }
     st.step_kdm(e.steps, !redo, floor, e.agent);
-    // The replica's result is a new copy: when it holds just what the step's own snapshot did (no
+    // The KDM state's result is a new copy: when it holds just what the step's own snapshot did (no
     // collaborator's edit came in between), a document saved at that snapshot is clean again.
     if Arc::ptr_eq(&reference, &st.saved_doc) && !Arc::ptr_eq(&st.doc, &reference) {
         let mut doc = (*st.doc).clone();

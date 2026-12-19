@@ -367,7 +367,7 @@ fn world(setup: &str, command: &str) -> (SlideDocument, Vec<(String, String)>, B
     let mut roles: Vec<(String, String)> = named.iter().map(|(role, id)| ((*role).to_owned(), id.clone())).collect();
     let initial = super::fixture::labels(&mut doc);
     // A layout or section named in a call's parameters is given by its id as commands take it
-    // (`layout:<identity>`, `section:<identity>`), so those come before its replica object id.
+    // (`layout:<identity>`, `section:<identity>`), so those come before its KDM state object id.
     let tool = |id: &str| id.starts_with("layout:") || id.starts_with("section:");
     let tool_first = initial.iter().filter(|(id, _)| tool(id)).chain(initial.iter().filter(|(id, _)| !tool(id)));
     for (id, label) in tool_first {

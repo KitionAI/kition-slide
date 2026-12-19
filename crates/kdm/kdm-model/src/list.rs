@@ -1,4 +1,4 @@
-//! Ordered lists: making a replica list hold exactly the objects a view holds with as few
+//! Ordered lists: making a KDM state list hold exactly the objects a view holds with as few
 //! operations as possible ([`sync_list`]), and pairing up the elements of two versions of a list
 //! whose elements have no ids of their own ([`align`]: table rows and columns, animations).
 
@@ -134,10 +134,10 @@ pub(crate) fn align<V: PartialEq, K: PartialEq>(before: &[(V, K)], after: &[(V, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kition_kit::kdm::{ActorId, DocId, Origin, Replica};
+    use kition_kit::kdm::{ActorId, DocId, KdmState, Origin};
 
-    fn replica() -> Replica {
-        Replica::create(
+    fn kdm_state() -> KdmState {
+        KdmState::create(
             <crate::SlideModel as kition_kit::session::KitModel>::schema(),
             DocId::new(),
             ActorId::from_u64(1).unwrap_or_else(|_| panic!("actor")),
@@ -145,8 +145,8 @@ mod tests {
         .unwrap_or_else(|error| panic!("create: {error}"))
     }
 
-    fn with_list(n: usize) -> (Replica, Vec<ObjectId>) {
-        let mut r = replica();
+    fn with_list(n: usize) -> (KdmState, Vec<ObjectId>) {
+        let mut r = kdm_state();
         let root = crate::root_id();
         let objects = r
             .transact(&Origin::system("t"), |tx| {
@@ -163,7 +163,7 @@ mod tests {
         (r, objects)
     }
 
-    fn sync(r: &mut Replica, target: &[ObjectId]) -> usize {
+    fn sync(r: &mut KdmState, target: &[ObjectId]) -> usize {
         let root = crate::root_id();
         let ops = r.transact(&Origin::system("t"), |tx| sync_list(tx, &root, "slides", target)).unwrap_or_else(|error| panic!("{error}"));
         assert_eq!(r.list(&root, "slides").unwrap_or_default(), target);

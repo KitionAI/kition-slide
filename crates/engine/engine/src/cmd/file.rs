@@ -68,7 +68,7 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
     let mut doc = defaults::blank_slide_file(size, theme, !bool_or(p, "blank", false));
     as_stored(&mut doc);
     // A new presentation is a new document from the start: its first `.pptx`, saved before any
-    // edit, already names it (Kition's custom XML docId part), and a later replica takes that id.
+    // edit, already names it (Kition's custom XML docId part), and a later KDM state takes that id.
     doc.doc_id = Some(kdm_model::kition_kit::kdm::DocId::new().to_string());
     let title = s.next_untitled();
     let i = s.add_document(DocState::new(doc, None, title));
@@ -160,17 +160,17 @@ fn open_bytes(s: &mut Session, p: &Value) -> Result<Value> {
 pub fn save_bytes(doc: &SlideFile, format: &str) -> Result<Vec<u8>> {
     match format {
         "pptx" | "potx" | "ppsx" => {
-            // A commenter may hold text whose fit is stale (a replica stored before an editor's
+            // A commenter may hold text whose fit is stale (a KDM state stored before an editor's
             // reflow) and may not write its fit: the derived scales are materialized in this
-            // export projection only, never in the replica (tests/autofit_merge.rs).
+            // export projection only, never in the KDM state (tests/autofit_merge.rs).
             let mut exported = doc.clone();
             crate::autofit::repair(&mut exported);
             kition_slide_pptx::export(&exported).map_err(|e| EngineError::Other(e.to_string()))
         }
         "outline" | "txt" => Ok(kition_slide_format::slides_to_outline(doc).into_bytes()),
         "pdf" => kition_slide_pdf::export(doc, &Default::default()).map_err(|e| EngineError::Other(e.to_string())),
-        // Slides with no replica of their own: one made for them now (`Session::document_bytes`
-        // writes an open document's own replica).
+        // Slides with no KDM state of their own: one made for them now (`Session::document_bytes`
+        // writes an open document's own KDM state).
         _ => {
             // As the file stores the slides (identities, fit receipts settled), as a file read
             // gives them: what it holds reads back the same.

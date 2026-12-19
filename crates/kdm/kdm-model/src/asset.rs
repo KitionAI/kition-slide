@@ -2,7 +2,7 @@
 //! `asset.put` and `asset.get`): a picture's, sound's, video's, embedded font's or kept package
 //! part's bytes (a `Media` object) are named by an asset reference
 //! (`{"asset":"kition-asset:<sha256>","mime":…,"name"?:…}`, kition-kdm's [`AssetRef`]) in the
-//! replica, never held in it. The bytes are the host's (the
+//! KDM state, never held in it. The bytes are the host's (the
 //! workspace's `.kition/objects/` on the person's machine, the object store on Kition One); the
 //! editor reads the ones the document needs through the host and hands them to the engine, which
 //! keeps them by hash for this session only (the session's blob store), and a change carries
@@ -45,7 +45,7 @@ impl Held {
 }
 
 /// The asset bytes some session or slide file of this process holds, by hash, as long as one
-/// does: a replica opened in the same process (a premise plan's copy, a replica opened beside its
+/// does: a KDM state opened in the same process (a premise plan's copy, a KDM state opened beside its
 /// file, a `.kslide` reopened) finds them here before the editor hands them over, as it would in
 /// the host's store. Every holder of a hash is noted: two sessions or files may hold the same
 /// bytes, and the bytes stay found while either does.

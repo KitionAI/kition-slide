@@ -8,7 +8,7 @@
 //! group's `child`, a connector's `start` and `end`, an object's `xml`…). An ink layer's strokes are
 //! entries of its `inkStrokes` map, so strokes a draft and the document draw on one slide both stay.
 
-use kition_kit::kdm::{ObjectId, Replica, Tx};
+use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use serde_json::{Map, Value};
 
 use crate::KdmResult;
@@ -68,16 +68,16 @@ pub(crate) fn write(tx: &mut Tx<'_>, object: &ObjectId, before: Option<&Value>, 
 }
 
 /// `object`'s members: its member fields that are set, and an ink layer's `strokes`.
-pub(crate) fn of(replica: &Replica, object: &ObjectId) -> KdmResult<Value> {
+pub(crate) fn of(kdm_state: &KdmState, object: &ObjectId) -> KdmResult<Value> {
     let mut v: Map<String, Value> = Map::new();
     for name in MEMBERS {
-        let x = replica.get(object, name)?;
+        let x = kdm_state.get(object, name)?;
         if !x.is_null() {
             v.insert(name.into(), x);
         }
     }
     let mut strokes: Vec<(f64, String, Value)> = Vec::new();
-    for (k, x) in replica.map_entries(object, INK).unwrap_or_default() {
+    for (k, x) in kdm_state.map_entries(object, INK).unwrap_or_default() {
         let n = x.get("n").and_then(Value::as_f64).unwrap_or(0.0);
         strokes.push((n, k, x.get("stroke").cloned().unwrap_or(Value::Null)));
     }

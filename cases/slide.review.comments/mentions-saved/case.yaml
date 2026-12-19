@@ -6,7 +6,7 @@ intent: >-
   and their ranges are Kition's own extension in the extension list of the comment or reply that
   says them (`p188:extLst` of a modern comment, `p:extLst` of a legacy one), read back once and
   only where the text still says them; they survive a legacy deck staying legacy, a deck turning
-  modern, and the replica (.kslide).
+  modern, and the KDM state (.kslide).
 layer: gate
 dimension: conversion
 source:
@@ -21,7 +21,7 @@ steps:
   - cargo-test:
       package: kition-slide-engine
       test: comment_mentions
-      filter: mentions_survive_saves_in_either_form_and_the_replica
+      filter: mentions_survive_saves_in_either_form_and_the_kdm_state
 expected:
   - actual: out:exit
     compare: exit

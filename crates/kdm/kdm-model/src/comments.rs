@@ -16,16 +16,16 @@
 //!   its own comment's), minted by the engine ([`kition_slide_model::SlideFile::fill_comment_ids`]).
 //!   A view comment without a usable id (empty, or held by another comment) is written under an id
 //!   derived from its content, the same in every write of that view.
-//! - A comment listed twice in its thread, or listed but gone (a replica stored that way), reads
+//! - A comment listed twice in its thread, or listed but gone (a KDM state stored that way), reads
 //!   once, or not at all; the session's read repair ([`repair`]) lists the thread's comments so in
-//!   the replica.
+//!   the KDM state.
 //! - A thread that goes (deleted, its slide deleted, merged into a sibling) keeps its object,
 //!   listing no comment, so a reply a draft adds to it (merged after the thread went, data model
 //!   6.6) is not lost: the thread reads again with it.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use kition_kit::kdm::{ObjectId, Replica, Tx};
+use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use kition_slide_model::{Comment, CommentKept, ShapeId, SlideFile};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -365,25 +365,25 @@ struct ReadThread {
     comments: Vec<(ObjectId, Comment)>,
 }
 
-fn read_thread(replica: &Replica, id: ObjectId, relist: &mut Vec<Relist>) -> KdmResult<ReadThread> {
+fn read_thread(kdm_state: &KdmState, id: ObjectId, relist: &mut Vec<Relist>) -> KdmResult<ReadThread> {
     let mut comments = Vec::new();
     let mut listed = HashSet::new();
-    let items = replica.list(&id, "comments")?;
+    let items = kdm_state.list(&id, "comments")?;
     for item in &items {
-        if replica.exists(item) && replica.object_type(item)? == COMMENT && listed.insert(item.clone()) {
-            comments.push((item.clone(), read_comment(replica, item)?));
+        if kdm_state.exists(item) && kdm_state.object_type(item)? == COMMENT && listed.insert(item.clone()) {
+            comments.push((item.clone(), read_comment(kdm_state, item)?));
         }
     }
     if items.len() != comments.len() {
         relist.push(Relist { thread: id.clone(), order: comments.iter().map(|(object, _)| object.clone()).collect() });
     }
-    Ok(ReadThread { anchor: replica.get(&id, "anchor")?, resolved: replica.get(&id, "resolved")?.as_bool().unwrap_or(false), id, comments })
+    Ok(ReadThread { anchor: kdm_state.get(&id, "anchor")?, resolved: kdm_state.get(&id, "resolved")?.as_bool().unwrap_or(false), id, comments })
 }
 
-/// Reads the replica's comment threads into the slides holding them (`slides`: each slide's
+/// Reads the KDM state's comment threads into the slides holding them (`slides`: each slide's
 /// object and its comments, empty), recording every thread and comment in `ids`. A thread whose
-/// slide is gone stays in the replica, unread.
-pub(crate) fn read(replica: &Replica, slides: &mut [(ObjectId, &mut Vec<Comment>)], ids: &mut Ids) -> KdmResult<()> {
+/// slide is gone stays in the KDM state, unread.
+pub(crate) fn read(kdm_state: &KdmState, slides: &mut [(ObjectId, &mut Vec<Comment>)], ids: &mut Ids) -> KdmResult<()> {
     let index: HashMap<ObjectId, usize> = slides.iter().enumerate().map(|(i, (object, _))| (object.clone(), i)).collect();
     let mut shapes: HashMap<ObjectId, (ObjectId, ShapeId)> = HashMap::new();
     for ((owner, shape), object) in ids.shape_entries() {
@@ -393,8 +393,8 @@ pub(crate) fn read(replica: &Replica, slides: &mut [(ObjectId, &mut Vec<Comment>
     }
     ids.relist.clear();
     let mut threads: Vec<ReadThread> = Vec::new();
-    for id in replica.objects_of_type(THREAD) {
-        threads.push(read_thread(replica, id, &mut ids.relist)?);
+    for id in kdm_state.objects_of_type(THREAD) {
+        threads.push(read_thread(kdm_state, id, &mut ids.relist)?);
     }
     let mut found: Vec<(usize, Comment)> = Vec::new();
     for thread in threads {
@@ -454,23 +454,23 @@ pub(crate) fn repair(tx: &mut Tx<'_>, threads: &[Relist]) -> KdmResult<bool> {
     Ok(wrote)
 }
 
-fn read_comment(replica: &Replica, object: &ObjectId) -> KdmResult<Comment> {
-    let text = |field: &str| replica.get(object, field).map(|v| v.as_str().map(str::to_owned));
+fn read_comment(kdm_state: &KdmState, object: &ObjectId) -> KdmResult<Comment> {
+    let text = |field: &str| kdm_state.get(object, field).map(|v| v.as_str().map(str::to_owned));
     let author = text("author")?.unwrap_or_default();
     let name = text("name")?;
-    let props: CommentProps = match replica.get(object, "props")? {
+    let props: CommentProps = match kdm_state.get(object, "props")? {
         Value::Null => CommentProps::default(),
         v => serde_json::from_value(v).unwrap_or_default(),
     };
-    let point = |key: &str| replica.get(object, "anchor").ok().and_then(|anchor| anchor.get("point")?.get(key)?.as_f64());
+    let point = |key: &str| kdm_state.get(object, "anchor").ok().and_then(|anchor| anchor.get("point")?.get(key)?.as_f64());
     let author_id = match &name {
         Some(name) if *name != author => author.clone(),
         _ => String::new(),
     };
-    let body = replica.text(object, "body")?;
+    let body = kdm_state.text(object, "body")?;
     // Mentions only where the body still says them (a concurrent edit of the body may have moved
     // its text).
-    let mentions: Vec<kition_slide_model::CommentMention> = match replica.get(object, "mentions")? {
+    let mentions: Vec<kition_slide_model::CommentMention> = match kdm_state.get(object, "mentions")? {
         Value::Null => Vec::new(),
         v => serde_json::from_value(v).unwrap_or_default(),
     };

@@ -1,7 +1,7 @@
 /**
  * The slides' media (pictures, sound, video, embedded fonts, package parts kept verbatim) in the
  * host's asset store (Kit UI protocol section 7k, `asset.put` and `asset.get`; the kit asset
- * standard). The replica names them `kition-asset:<sha256>` and a change carries only that
+ * standard). The KDM state names them `kition-asset:<sha256>` and a change carries only that
  * reference, never the bytes: the host keeps the bytes (on the person's machine in the
  * workspace's `.kition/objects/`, on Kition One in its object store).
  *
@@ -10,7 +10,7 @@
  *   picture, video or sound inserted from the ribbon is kept first ([`keepMedia`]), and refused
  *   with the person's notice where the host keeps no assets ([`MediaUnavailable`]).
  * - The engine draws pictures and plays media itself, so it is handed the bytes of those it shows
- *   and lacks (a collaborator's picture, slides opened from their replica), read from the host
+ *   and lacks (a collaborator's picture, slides opened from their KDM state), read from the host
  *   (`wantedAssets`, then `addAsset`; not an edit).
  *
  * The host and the engine come in as plain functions, so this module runs without a browser.

@@ -1,6 +1,6 @@
 [package]
 name = "kdm-model"
-description = "Bridges Kition Slide's SlideFile to a kit.slide KDM replica (kition-sdk session)."
+description = "Bridges Kition Slide's SlideFile to a kit.slide KDM state (kition-sdk session)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

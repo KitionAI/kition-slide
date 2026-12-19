@@ -135,8 +135,8 @@ fn owner_object(st: &crate::DocState) -> Option<kdm_model::kition_kit::kdm::Obje
     }
 }
 
-/// A shape's `KitDrawing 1.0` id (DR2): its object in the replica, the same on every replica of
-/// the slide file; this replica's shape number while the slide file has no replica yet.
+/// A shape's `KitDrawing 1.0` id (DR2): its object in the KDM state, the same on every KDM state of
+/// the slide file; this KDM state's shape number while the slide file has no KDM state yet.
 pub fn object_id(st: &crate::DocState, id: ShapeId) -> String {
     if let Some(shape) = st.shape(id).filter(|shape| !shape.identity.is_empty()) {
         return super::inspect::shape_tool_id(shape);
@@ -144,7 +144,7 @@ pub fn object_id(st: &crate::DocState, id: ShapeId) -> String {
     owner_object(st).and_then(|owner| st.kdm()?.model().ids().shape(&owner, id).map(|o| o.as_str().to_owned())).unwrap_or_else(|| id.0.to_string())
 }
 
-/// The shape a `KitDrawing 1.0` id names on the slide being edited: its replica object's id, or
+/// The shape a `KitDrawing 1.0` id names on the slide being edited: its KDM state object's id, or
 /// (as Slide's other commands take it) its number here.
 pub(crate) fn local_id(st: &crate::DocState, text: &str) -> Option<ShapeId> {
     if let Some(identity) = text.strip_prefix("shape:").and_then(kition_slide_model::identity::canonical) {
@@ -766,7 +766,7 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
         }
         changes.push((*id, before, after));
     }
-    // A connector's glued ends (`drawing.reconnect`), by this replica's shape ids.
+    // A connector's glued ends (`drawing.reconnect`), by this KDM state's shape ids.
     let mut ends = Vec::new();
     for (id, before, after) in &changes {
         if after.connection == before.connection {
@@ -963,8 +963,8 @@ fn ungroup(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({ "ids": members.into_iter().map(|id| object_id(st, id)).collect::<Vec<_>>() }))
 }
 
-/// After a top-level `drawing.insert` was written to the replica: its result names the new shape
-/// by its `KitDrawing 1.0` id (its replica object, which the write just made).
+/// After a top-level `drawing.insert` was written to the KDM state: its result names the new shape
+/// by its `KitDrawing 1.0` id (its KDM state object, which the write just made).
 /// The answer, with what format.fontName says (fix 25) for every run font this machine lacks, so a font
 /// set through KitDrawing text is said as one set through format.fontName is.
 /// `answer` with `design`: what a designer would change about the object the command made (the
@@ -1529,7 +1529,7 @@ mod tests {
         assert_eq!(updated.raw_text3d, old.raw_text3d);
     }
 
-    /// This replica's shape for a KitDrawing id.
+    /// This KDM state's shape for a KitDrawing id.
     fn sid(s: &Session, id: &str) -> ShapeId {
         local_id(s.doc().unwrap(), id).unwrap()
     }
@@ -1614,7 +1614,7 @@ mod tests {
         let bytes = file::save_bytes(&s.doc().unwrap().doc, "pptx").unwrap();
         let mut back = Session::new();
         file::add_opened(&mut back, "d.pptx", None, file::open_slide_file("d.pptx", &bytes).unwrap());
-        // A file opened without its replica starts a new one: its shapes have new ids (DR2).
+        // A file opened without its KDM state starts a new one: its shapes have new ids (DR2).
         let d = back.execute("drawing.describe", &json!({})).unwrap();
         let o: DrawingObject =
             serde_json::from_value(d["objects"].as_array().unwrap().iter().find(|o| o["geometry"]["preset"] == "roundRect").unwrap().clone())

@@ -38,7 +38,7 @@ pub(super) const ROWS: &[Row] = &[
         false,
         [
             "Metadata pinned from the declaration after review: undo/redo follow and clamp selection; text.set holds positional addresses in under and ignores sibling shifts for persistent ids while holding geometry as content",
-            "scope or current actor: restore latest matching history entry/replica transactions; read history and replica, whole current doc for redo and identity floor, saved snapshot; writes document/selection/history/revision; no target params or caller part determines restored document"
+            "scope or current actor: restore latest matching history entry/KDM state transactions; read history and KDM state, whole current doc for redo and identity floor, saved snapshot; writes document/selection/history/revision; no target params or caller part determines restored document"
         ]
     ),
     reviewed!(
@@ -50,7 +50,7 @@ pub(super) const ROWS: &[Row] = &[
         false,
         [
             "Metadata pinned from the declaration after review: undo/redo follow and clamp selection; text.set holds positional addresses in under and ignores sibling shifts for persistent ids while holding geometry as content",
-            "scope or current actor: restore latest matching redo entry/replica transactions; read history/current document/identity floor/saved snapshot; writes document/selection/history/revision"
+            "scope or current actor: restore latest matching redo entry/KDM state transactions; read history/current document/identity floor/saved snapshot; writes document/selection/history/revision"
         ]
     ),
     row!(

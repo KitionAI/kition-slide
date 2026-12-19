@@ -7,9 +7,9 @@ mod common;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use common::{SharedBlobs, actor, canonical, new_replica, person, slide_file};
+use common::{SharedBlobs, actor, canonical, new_kdm_state, person, slide_file};
 use kdm_model::{SlideModel, SlideSession, read_document};
-use kition_kit::kdm::{ObjectId, Replica};
+use kition_kit::kdm::{KdmState, ObjectId};
 use kition_kit::session::{KitModel, MemoryBlobs};
 use kition_slide_model::{Comment, CommentKept, SlideFile};
 use serde_json::{Value, json};
@@ -39,8 +39,8 @@ fn memory(blobs: &SharedBlobs) -> MemoryBlobs {
 
 fn session_of(p: &SlideFile) -> (SlideSession, SharedBlobs) {
     let blobs = SharedBlobs::default();
-    let (replica, _) = new_replica(p, &blobs);
-    let snapshot = replica.snapshot().unwrap_or_else(|error| panic!("snapshot: {error}"));
+    let (kdm_state, _) = new_kdm_state(p, &blobs);
+    let snapshot = kdm_state.snapshot().unwrap_or_else(|error| panic!("snapshot: {error}"));
     (SlideSession::open_snapshot(&snapshot, memory(&blobs)).unwrap_or_else(|error| panic!("open: {error}")), blobs)
 }
 
@@ -50,44 +50,44 @@ fn record_with(s: &mut SlideSession, who: &str, f: impl FnOnce(&mut SlideFile)) 
     s.record(&person(who), &after).unwrap_or_else(|error| panic!("record: {error}"));
 }
 
-fn view_is_replica(s: &SlideSession) {
-    let (fresh, _) = read_document(s.replica(), s.blobs()).unwrap_or_else(|error| panic!("read: {error}"));
-    assert_eq!(canonical(&fresh), canonical(s.slide_file()), "the view is the replica's");
+fn view_is_kdm_state(s: &SlideSession) {
+    let (fresh, _) = read_document(s.kdm_state(), s.blobs()).unwrap_or_else(|error| panic!("read: {error}"));
+    assert_eq!(canonical(&fresh), canonical(s.slide_file()), "the view is the KDM state's");
 }
 
-/// The objects a change touches, as a replica importing it reports them (the containers its
+/// The objects a change touches, as a KDM state importing it reports them (the containers its
 /// operations write), with their types there.
 fn touched(from: &SlideSession, since: &kition_kit::kdm::Version, base: &[u8]) -> BTreeSet<(String, String)> {
-    let mut other = Replica::load(SlideModel::schema(), base, actor(77)).unwrap_or_else(|error| panic!("load: {error}"));
+    let mut other = KdmState::load(SlideModel::schema(), base, actor(77)).unwrap_or_else(|error| panic!("load: {error}"));
     let before = other.state_json().unwrap_or_else(|error| panic!("{error}"));
     let changed =
         other.import_changes(&from.export_changes(since).unwrap_or_else(|error| panic!("{error}"))).unwrap_or_else(|error| panic!("{error}"));
     let after = other.state_json().unwrap_or_else(|error| panic!("{error}"));
-    let base_replica = Replica::load(SlideModel::schema(), base, actor(78)).unwrap_or_else(|error| panic!("load: {error}"));
+    let base_kdm_state = KdmState::load(SlideModel::schema(), base, actor(78)).unwrap_or_else(|error| panic!("load: {error}"));
     // Outside the objects (the document's meta, its schema version) nothing moves.
     let outside = |state: &Value| {
         state.as_object().map(|map| map.iter().filter(|(key, _)| key.as_str() != "objects").map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>())
     };
     assert_eq!(outside(&before), outside(&after), "the change writes outside the objects");
-    assert_eq!(other.min_schema_version(), base_replica.min_schema_version());
+    assert_eq!(other.min_schema_version(), base_kdm_state.min_schema_version());
     changed
         .into_iter()
         .map(|object| {
-            let ty = other.object_type(&object).or_else(|_| base_replica.object_type(&object)).unwrap_or_else(|_| "?".into());
+            let ty = other.object_type(&object).or_else(|_| base_kdm_state.object_type(&object)).unwrap_or_else(|_| "?".into());
             (ty, object.as_str().to_owned())
         })
         .collect()
 }
 
 /// No comment is left, and every thread object left lists none.
-fn assert_no_threads(replica: &Replica) {
-    assert!(replica.objects_of_type("Comment").is_empty());
-    assert_eq!(listing(replica), 0);
+fn assert_no_threads(kdm_state: &KdmState) {
+    assert!(kdm_state.objects_of_type("Comment").is_empty());
+    assert_eq!(listing(kdm_state), 0);
 }
 
 /// How many threads list a comment.
-fn listing(replica: &Replica) -> usize {
-    replica.objects_of_type("CommentThread").iter().filter(|t| !replica.list(t, "comments").unwrap_or_default().is_empty()).count()
+fn listing(kdm_state: &KdmState) -> usize {
+    kdm_state.objects_of_type("CommentThread").iter().filter(|t| !kdm_state.list(t, "comments").unwrap_or_default().is_empty()).count()
 }
 
 fn only_comments(touched: &BTreeSet<(String, String)>) {
@@ -120,12 +120,12 @@ fn threads_are_objects_beside_the_slides_and_read_back() {
     assert_eq!(read[0].id, first.id, "a thread's id is its object's");
     assert_eq!((read[0].head.as_str(), read[0].replies[0].id.as_str()), (first.head.as_str(), first.replies[0].id.as_str()));
 
-    let replica = s.replica();
-    assert_eq!(replica.objects_of_type("CommentThread").len(), 2);
-    assert_eq!(replica.objects_of_type("Comment").len(), 3);
-    assert!(replica.schema().field("Slide", "comments").is_err(), "no comments on a slide");
+    let kdm_state = s.kdm_state();
+    assert_eq!(kdm_state.objects_of_type("CommentThread").len(), 2);
+    assert_eq!(kdm_state.objects_of_type("Comment").len(), 3);
+    assert!(kdm_state.schema().field("Slide", "comments").is_err(), "no comments on a slide");
     let object = ObjectId::from_string(first.id.as_str());
-    let anchor = replica.get(&object, "anchor").unwrap_or_default();
+    let anchor = kdm_state.get(&object, "anchor").unwrap_or_default();
     let view = s.slide_file();
     let slide = s.model().ids().slides.object(view.slides[1].id).unwrap_or_else(|| panic!("slide")).clone();
     let shape_object = s
@@ -140,7 +140,7 @@ fn threads_are_objects_beside_the_slides_and_read_back() {
     assert_eq!((anchor.get("ids"), anchor.get("page")), (Some(&json!([shape_object.as_str()])), Some(&json!(slide.as_str()))));
     assert_eq!((point("x"), point("y")), (Some(120.0), Some(64.0)));
     // The convention's own reader sees the same threads.
-    let threads = kition_kit::kdm::comment::threads(replica).unwrap_or_else(|error| panic!("{error}"));
+    let threads = kition_kit::kdm::comment::threads(kdm_state).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(threads.len(), 2);
     assert!(threads[0].resolved);
     let people: Vec<(&str, Option<&str>, &str)> =
@@ -158,7 +158,7 @@ fn comment_edits_touch_only_comment_objects_and_undo() {
     let id = opened.id.clone();
     record_with(&mut s, "ann", |p| Arc::make_mut(&mut p.slides[0]).comments.push(opened.clone()));
     only_comments(&touched(&s, &since, &base));
-    view_is_replica(&s);
+    view_is_kdm_state(&s);
 
     let base = s.snapshot().unwrap_or_else(|error| panic!("{error}"));
     let since = s.version();
@@ -170,7 +170,7 @@ fn comment_edits_touch_only_comment_objects_and_undo() {
     let touched_now = touched(&s, &since, &base);
     only_comments(&touched_now);
     assert!(touched_now.iter().any(|(ty, object)| ty == "CommentThread" && *object == id));
-    view_is_replica(&s);
+    view_is_kdm_state(&s);
 
     // Deleting a reply, then the thread.
     let base = s.snapshot().unwrap_or_else(|error| panic!("{error}"));
@@ -180,14 +180,14 @@ fn comment_edits_touch_only_comment_objects_and_undo() {
     });
     record_with(&mut s, "ann", |p| Arc::make_mut(&mut p.slides[0]).comments.clear());
     only_comments(&touched(&s, &since, &base));
-    assert_no_threads(s.replica());
+    assert_no_threads(s.kdm_state());
 
     // Undo brings them back, one step at a time.
     assert!(s.undo().unwrap_or_else(|error| panic!("{error}")).0);
     assert_eq!(s.slide_file().slides[0].comments.len(), 1);
     assert!(s.undo().unwrap_or_else(|error| panic!("{error}")).0);
     assert_eq!(s.slide_file().slides[0].comments[0].replies.len(), 1);
-    view_is_replica(&s);
+    view_is_kdm_state(&s);
 }
 
 #[test]
@@ -214,7 +214,7 @@ fn a_commenter_shaped_change_touches_only_comment_objects() {
     only_comments(&touched);
     assert_eq!(touched.iter().filter(|(ty, _)| ty == "Comment").count(), 2, "two comments written: {touched:?}");
     // The commenter's own comments name them as their author (what the server checks).
-    let threads = kition_kit::kdm::comment::threads(s.replica()).unwrap_or_else(|error| panic!("{error}"));
+    let threads = kition_kit::kdm::comment::threads(s.kdm_state()).unwrap_or_else(|error| panic!("{error}"));
     let bob: Vec<&str> = threads.iter().flat_map(|t| &t.comments).filter(|c| c.body != "Open question").map(|c| c.author.as_str()).collect();
     assert_eq!(bob, vec!["user:bob", "user:bob"]);
     assert!(s.comment_only());
@@ -230,10 +230,10 @@ fn deleting_a_slide_deletes_its_threads_and_undo_restores_them() {
     record_with(&mut s, "ann", |p| {
         p.slides.remove(2);
     });
-    assert_no_threads(s.replica());
+    assert_no_threads(s.kdm_state());
     assert!(s.undo().unwrap_or_else(|error| panic!("{error}")).0);
     assert_eq!(s.slide_file().slides[2].comments[0].replies[0].text, "Reply");
-    view_is_replica(&s);
+    view_is_kdm_state(&s);
 }
 
 #[test]
@@ -249,9 +249,9 @@ fn comments_copied_with_a_slide_get_their_own_objects() {
         copy.shapes.clear();
         p.slides.push(Arc::new(copy));
     });
-    assert_eq!(s.replica().objects_of_type("CommentThread").len(), 2);
-    assert_eq!(s.replica().objects_of_type("Comment").len(), 2);
-    let (fresh, _) = read_document(s.replica(), s.blobs()).unwrap_or_else(|error| panic!("read: {error}"));
+    assert_eq!(s.kdm_state().objects_of_type("CommentThread").len(), 2);
+    assert_eq!(s.kdm_state().objects_of_type("Comment").len(), 2);
+    let (fresh, _) = read_document(s.kdm_state(), s.blobs()).unwrap_or_else(|error| panic!("read: {error}"));
     assert_eq!(fresh.slides.iter().map(|s| s.comments.len()).sum::<usize>(), 2);
     assert_eq!(canonical(&fresh), canonical(s.slide_file()));
 }

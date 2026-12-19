@@ -1,7 +1,7 @@
 //! Integer object ids must remain premises after an SDK update.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use kition_kit::session::model::ReplicaPort;
+use kition_kit::session::model::KdmStatePort;
 use kition_kit::{KitDocument, testing::check_id_params};
 use kition_slide_kit::SlideDocument;
 

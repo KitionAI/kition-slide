@@ -1982,8 +1982,8 @@ fn undo_steps(s: &Session) -> usize {
     s.doc().unwrap().history.undo.len()
 }
 
-/// The replica's own undo steps.
-fn replica_undo_steps(s: &Session) -> usize {
+/// The KDM state's own undo steps.
+fn kdm_state_undo_steps(s: &Session) -> usize {
     s.kdm().map_or(0, |k| k.steps().0)
 }
 
@@ -1999,11 +1999,11 @@ fn redo(s: &mut Session) {
 fn typing_is_one_undo_step() {
     let mut s = session();
     let id = typing_box(&mut s);
-    let (steps, replica) = (undo_steps(&s), replica_undo_steps(&s));
+    let (steps, kdm_state) = (undo_steps(&s), kdm_state_undo_steps(&s));
     type_keys(&mut s, "one two three");
     assert_eq!(text_of(&mut s, id), "one two three");
     assert_eq!(undo_steps(&s), steps + 1, "one history step for the whole run");
-    assert_eq!(replica_undo_steps(&s), replica + 1, "one replica step");
+    assert_eq!(kdm_state_undo_steps(&s), kdm_state + 1, "one KDM state step");
     assert_eq!(s.doc().unwrap().history.undo.last().map(|e| e.steps), Some(1));
     undo(&mut s);
     assert_eq!(text_of(&mut s, id), "", "one undo takes the whole run back");
@@ -2029,7 +2029,7 @@ fn text_typed_over_a_selection_takes_its_first_characters_formatting() {
 }
 
 #[test]
-fn a_run_longer_than_the_replicas_step_limit_is_still_one_step() {
+fn a_run_longer_than_the_kdm_states_step_limit_is_still_one_step() {
     let mut s = session();
     let id = typing_box(&mut s);
     let long = "abcdefghij ".repeat(15);

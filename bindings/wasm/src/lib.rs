@@ -410,7 +410,7 @@ impl SlideDocument {
     }
 
     /// Guard references use the journal's canonical tool ids, including list-order anchors.
-    /// The replica's UUID is still used internally to look up layout-owned shape/body objects.
+    /// The KDM state's UUID is still used internally to look up layout-owned shape/body objects.
     fn name_layout_premises(&self, under: &mut kition_kit::Under) {
         let Some(state) = self.session.active() else { return };
         let Some(session) = state.kdm() else { return };
@@ -559,7 +559,7 @@ impl SlideDocument {
     /// `document.comments`): `me` is their principal id, the author of what they write. Commands
     /// that edit the slides, the engine tools' keys and typed text, and saving are refused; the
     /// pointer selects shapes and words and changes nothing else; the `comment.*` commands run,
-    /// and the replica takes only comment changes. Empty `me`: no principal known.
+    /// and the KDM state takes only comment changes. Empty `me`: no principal known.
     pub fn set_comment_only(&mut self, me: &str) {
         self.session.set_comment_only(Some(me.to_owned()));
     }
@@ -1027,11 +1027,11 @@ impl SlideDocument {
     fn current_batch_media(&self) -> BatchMedia {
         let mut media = BatchMedia { blobs: self.blob_sizes(), ..Default::default() };
         if let Some(session) = self.session.active().and_then(|state| state.kdm()) {
-            let replica = session.replica();
-            media.existing = kdm_model::stored_objects(replica);
-            for id in replica.objects_of_type("Media") {
-                if replica.get(&id, "blob").is_ok_and(|asset| asset.is_null())
-                    && let Ok(props) = replica.get(&id, "props")
+            let kdm_state = session.kdm_state();
+            media.existing = kdm_model::stored_objects(kdm_state);
+            for id in kdm_state.objects_of_type("Media") {
+                if kdm_state.get(&id, "blob").is_ok_and(|asset| asset.is_null())
+                    && let Ok(props) = kdm_state.get(&id, "props")
                     && props.get("link").and_then(Value::as_str).is_none_or(str::is_empty)
                 {
                     media.missing.insert(id, props);
@@ -1849,8 +1849,8 @@ impl KitDocument for SlideDocument {
         // first save, so the first save changes nothing an agent was told.
         let format = kition_slide_engine::cmd::file::format_for_path(name);
         if format == "kslide" {
-            // Kition Slide's own file holds the replica's content: the new slides open as that
-            // replica, so the first save writes what the first read gave (S2).
+            // Kition Slide's own file holds the KDM state's content: the new slides open as that
+            // KDM state, so the first save writes what the first read gave (S2).
             let bytes = kition_slide_engine::cmd::file::save_bytes(&state.doc, format).map_err(engine_error)?;
             let mut session = Session::new();
             session.open_kslide(name, &bytes, None).map_err(engine_error)?;
@@ -1885,7 +1885,7 @@ impl KitDocument for SlideDocument {
         self.session.active().map_or(0, |state| state.revision)
     }
 
-    /// Never for a person who may only comment: their comments travel through the replica, and
+    /// Never for a person who may only comment: their comments travel through the KDM state, and
     /// the file is not theirs to save.
     fn dirty(&self) -> bool {
         self.session.comment_only().is_none() && self.session.active().is_some_and(DocState::is_dirty)
@@ -2386,8 +2386,8 @@ impl KitDocument for SlideDocument {
         // `kslide` is the engine's id for its native format, which `.kslide` files hold.
         let format = if extension == "pptx" { "pptx" } else { "kslide" };
         let _ = st;
-        // A PowerPoint package carries the document's id (S7): the replica's, else the one the
-        // file was opened with. Kition Slide's own file is the replica's content (S2).
+        // A PowerPoint package carries the document's id (S7): the KDM state's, else the one the
+        // file was opened with. Kition Slide's own file is the KDM state's content (S2).
         self.session.document_bytes_now(format).map_err(engine_error)
     }
 
@@ -2901,36 +2901,36 @@ pub mod web {
         }
 
         /// What changed since the version `since` (a receipt): `{"changes": StateDiff}`, or
-        /// `{"changes": null, "unavailable"}` when the replica's log does not hold it.
+        /// `{"changes": null, "unavailable"}` when the KDM state's log does not hold it.
         #[wasm_bindgen(js_name = changesSince)]
         pub fn changes_since(&self, since: &[u8]) -> String {
             self.0.changes_since(since).to_string()
         }
 
-        /// Opens a file with the replica a host stored for it (the Kit UI protocol's `replica`
-        /// capability); a replica that does not open is ignored and the file opens plainly.
-        /// `fileUnchanged`: the file is as it was when the replica was stored, so the replica's
+        /// Opens a file with the KDM state a host stored for it (the Kit UI protocol's `kdm-state`
+        /// capability); a KDM state that does not open is ignored and the file opens plainly.
+        /// `fileUnchanged`: the file is as it was when the KDM state was stored, so the KDM state's
         /// comments (a commenter's among them) stay.
-        #[wasm_bindgen(js_name = openWithReplica)]
-        pub fn open_with_replica(
+        #[wasm_bindgen(js_name = openWithKdmState)]
+        pub fn open_with_kdm_state(
             name: &str,
             bytes: &[u8],
             snapshot: &[u8],
             blobs: &[u8],
             file_unchanged: Option<bool>,
         ) -> Result<WebDocument, JsError> {
-            crate::SlideDocument::open_with_replica_keeping(name, bytes, snapshot, blobs, file_unchanged == Some(true)).map(Self).map_err(error)
+            crate::SlideDocument::open_with_kdm_state_keeping(name, bytes, snapshot, blobs, file_unchanged == Some(true)).map(Self).map_err(error)
         }
 
-        /// Whether the slide has made its replica yet (it makes one on the first shared
+        /// Whether the slide has made its KDM state yet (it makes one on the first shared
         /// edit).
-        #[wasm_bindgen(getter, js_name = hasReplica)]
-        pub fn has_replica(&self) -> bool {
-            self.0.has_replica()
+        #[wasm_bindgen(getter, js_name = hasKdmState)]
+        pub fn has_kdm_state(&self) -> bool {
+            self.0.has_kdm_state()
         }
 
-        /// The replica's own document id, for the Kit UI protocol's `replica/info` message.
-        /// `undefined` before the slide has made a replica yet.
+        /// The KDM state's own document id, for the Kit UI protocol's `kdmState/info` message.
+        /// `undefined` before the slide has made a KDM state yet.
         #[wasm_bindgen(getter, js_name = docId)]
         pub fn doc_id(&self) -> Option<String> {
             self.0.doc_id()

@@ -1,4 +1,4 @@
-//! A shrink-on-overflow fit stays current through duplication, so a recovered replica has nothing
+//! A shrink-on-overflow fit stays current through duplication, so a recovered KDM state has nothing
 //! to repair.
 
 use kition_slide_engine::Session;

@@ -83,7 +83,7 @@ try {
   const saved = await version()
   await kit.getByTestId('slides-save').click()
   await until(async () => (await version()) > saved, 'saved')
-  await until(() => page.evaluate((path) => window.devHost.history.replica(path) !== null, path), 'the replica is stored with the save')
+  await until(() => page.evaluate((path) => window.devHost.history.kdmState(path) !== null, path), 'the KDM state is stored with the save')
   const checkpoint = await page.evaluate(() => window.devHost.recordCheckpoint({ origin: 'save' }))
   assert.ok(checkpoint?.id, 'a checkpoint is recorded')
   await typeNotes('After the checkpoint')

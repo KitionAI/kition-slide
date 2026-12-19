@@ -1,6 +1,6 @@
 //! [`normalize`]: an id-blind form of a [`SlideFile`], for comparing views. Local ids are minted
 //! by every read (never replicated), so two views of the same content — a round trip, or two
-//! replicas that converged — almost never share them; nor are a view's own view properties.
+//! KDM states that converged — almost never share them; nor are a view's own view properties.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -139,7 +139,7 @@ pub fn normalize(p: &SlideFile) -> SlideFile {
                 }
                 if let Some(comments) = s.get_mut("comments") {
                     each_comment_shape(comments, &mut |id| remap(id, &scope), 0);
-                    // Comment ids are object ids (minted, never compared), and a replica reads a
+                    // Comment ids are object ids (minted, never compared), and a KDM state reads a
                     // slide's threads oldest first.
                     if let Value::Array(items) = comments {
                         for item in items.iter_mut() {

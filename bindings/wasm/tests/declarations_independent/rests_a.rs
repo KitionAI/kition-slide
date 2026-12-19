@@ -34,7 +34,7 @@ pub const ROWS: &[Rest] = &[
     r("file.recovery.discard", r#"{"uid": 1}"#, "", &[]),
     // file.revert: the deck becomes the saved snapshot and the history is cleared: the deck is replaced whole.
     r("file.revert", r#"{}"#, "", &[("root", "*", "*")]),
-    // edit.undo: restore(): the scope's last step's snapshot replaces the deck (or the replica steps back): the whole deck.
+    // edit.undo: restore(): the scope's last step's snapshot replaces the deck (or the KDM state steps back): the whole deck.
     r("edit.undo", r#"{}"#, "", &[("root", "*", "*")]),
     r("edit.undo", r#"{"scope": "agent"}"#, "", &[("root", "*", "*")]),
     // edit.redo: as undo, forward; with nothing to redo it returns before changing anything.

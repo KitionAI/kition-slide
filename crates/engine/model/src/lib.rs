@@ -989,7 +989,7 @@ pub enum Background {
 
 /// A comment on a slide: a slide's top-level comment opens a thread (its `replies` follow it).
 ///
-/// In a replica a thread is a `CommentThread` object beside the slide and each comment a
+/// In a KDM state a thread is a `CommentThread` object beside the slide and each comment a
 /// `Comment` object (Kition Kit Standard 2.0 rule M23): `id` is the thread's object id for a
 /// top-level comment (`head` its own comment's) and the comment's object id for a reply. Empty or
 /// repeated ids (a file read outside an editor, a copied slide) are replaced by
@@ -1069,7 +1069,7 @@ pub fn mention_error(text: &str, mentions: &[CommentMention]) -> Option<String> 
 }
 
 /// The mentions of `mentions` that still fit `text` (each where its text names it, none
-/// overlapping an earlier one), in their order: what a file or a replica gives is kept only where
+/// overlapping an earlier one), in their order: what a file or a KDM state gives is kept only where
 /// it is true of the text.
 pub fn fitting_mentions(text: &str, mentions: &[CommentMention]) -> Vec<CommentMention> {
     let mut out: Vec<CommentMention> = Vec::new();
@@ -1549,7 +1549,7 @@ pub struct SlideFile {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kept_parts: Vec<KeptPart>,
     /// The Kition document id the file carried (a `.pptx`'s Kition custom XML part), and the one a
-    /// save writes there: the document's replica id, not content (never in the replica).
+    /// save writes there: the document's KDM state id, not content (never in the KDM state).
     #[serde(skip)]
     pub doc_id: Option<String>,
 }
@@ -1567,9 +1567,9 @@ impl SlideFile {
         self.next_id
     }
     /// A fresh id for a slide: [`SlideFile::alloc_id`], never below [`MIN_SLIDE_ID`]. A slide is
-    /// written with its own id (`p:sldId/@id`, its replica's `slideId`), which must be at least
+    /// written with its own id (`p:sldId/@id`, its KDM state's `slideId`), which must be at least
     /// 256; a file with no slides (or none whose id was kept) and few shapes reads with a lower
-    /// `next_id`, and its first new slide could not be written or held in a replica.
+    /// `next_id`, and its first new slide could not be written or held in a KDM state.
     pub fn alloc_slide_id(&mut self) -> SlideId {
         self.next_id = self.next_id.max(MIN_SLIDE_ID - 1);
         SlideId(self.alloc_id())

@@ -145,7 +145,7 @@ trims and fades). The kit's own other units:
 - an animation's `amount` is in the effect's own unit: degrees for a spin, a scale for a grow or
   shrink, a fraction for a transparency;
 - a slide's `id` is its number, written as a string (its tool id is `slide:<id>`); a shape's
-  `address` is its slide's number and its own number there, kept so every replica numbers a shape
+  `address` is its slide's number and its own number there, kept so every KDM state numbers a shape
   alike;
 - a preset shape's `adjust` values are the geometry's guide values, as the shared `office.Geometry`
   says.

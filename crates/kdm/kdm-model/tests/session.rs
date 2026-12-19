@@ -1,4 +1,4 @@
-//! `SlideSession`: the engine bridge's replica: `Send`, record/undo/redo and
+//! `SlideSession`: the engine bridge's KDM state: `Send`, record/undo/redo and
 //! the exchange with a peer, media as references to the host's assets (a change carries no bytes;
 //! the bytes come from the host's store), kept in the session until no reachable undo step needs
 //! them.
@@ -67,7 +67,7 @@ fn a_new_picture_is_a_reference_and_its_change_carries_no_bytes() {
     let changes = a.export_changes(&since).unwrap();
     let hash = kition_kit::session::sha256_hex(&[0x89, b'P', b'N', b'G', 9, 9, 9]);
     assert!(!changes.windows(7).any(|window| window == [0x89, b'P', b'N', b'G', 9, 9, 9]), "the change carries no bytes");
-    assert_eq!(a.assets().len(), 2, "the replica names both pictures");
+    assert_eq!(a.assets().len(), 2, "the KDM state names both pictures");
     assert!(a.assets().contains(&hash));
     // Without the bytes the picture reads as empty and is wanted from the host.
     b.import_changes(&changes).unwrap();

@@ -1,6 +1,6 @@
 //! A slide's kept timing tree (keyframes and the rest of `p:timing` the
 //! animation list does not model) replicates in the slide's `props` register, with the shapes it
-//! names as object ids, so a replica whose reader minted other shape ids still writes the tree back
+//! names as object ids, so a KDM state whose reader minted other shape ids still writes the tree back
 //! naming the right shapes. Additive: a 0.4.x reader ignores the key and builds the timing from the
 //! animations.
 
@@ -8,7 +8,7 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{SharedBlobs, canonical, edit, first, new_replica, peer, slide_file, sync};
+use common::{SharedBlobs, canonical, edit, first, new_kdm_state, peer, slide_file, sync};
 use kdm_model::read_document;
 use kition_slide_model::SlideFile;
 use kition_slide_model::anim::{KeptTiming, TimingTarget, timing_digest};
@@ -50,14 +50,14 @@ fn written(p: &SlideFile) -> Option<(u32, u32)> {
 fn a_kept_timing_tree_reads_back_with_the_readers_shape_ids() {
     let p = timed();
     let blobs = SharedBlobs::default();
-    let (replica, _) = new_replica(&p, &blobs);
-    let (read, _) = read_document(&replica, &blobs).unwrap_or_else(|error| panic!("read: {error}"));
+    let (kdm_state, _) = new_kdm_state(&p, &blobs);
+    let (read, _) = read_document(&kdm_state, &blobs).unwrap_or_else(|error| panic!("read: {error}"));
     assert_eq!(canonical(&read), canonical(&p), "the same slide, ids aside (the tree's shapes renumbered with the rest)");
     let kept = read.slides[0].timing.as_ref().unwrap_or_else(|| panic!("kept"));
     let a = read.slides[0].shapes.iter().find(|x| x.name == "A").map(|x| x.id).unwrap_or_else(|| panic!("A"));
     assert!(kept.targets.iter().any(|t| t.spid == 9 && t.shape == a), "{:?}", kept.targets);
     assert_eq!(kept.digest, p.slides[0].timing.as_ref().map(|t| t.digest.clone()).unwrap_or_default());
-    // Saved from the replica's view: the tree, naming shape A by the id it is written with.
+    // Saved from the KDM state's view: the tree, naming shape A by the id it is written with.
     let (spid, a_written) = written(&read).unwrap_or_else(|| panic!("the kept tree is written"));
     assert_eq!(spid, a_written);
 }
@@ -85,9 +85,9 @@ struct OldSlideProps {
 fn a_0_4_reader_reads_slide_props_with_a_kept_timing_tree() {
     let p = timed();
     let blobs = SharedBlobs::default();
-    let (replica, ids) = new_replica(&p, &blobs);
+    let (kdm_state, ids) = new_kdm_state(&p, &blobs);
     let slide = ids.slides.object(p.slides[0].id).cloned().unwrap_or_else(|| panic!("slide"));
-    let props = replica.get(&slide, "props").unwrap_or_else(|error| panic!("props: {error}"));
+    let props = kdm_state.get(&slide, "props").unwrap_or_else(|error| panic!("props: {error}"));
     let shape = props.pointer("/timing/targets/0/shape").cloned().unwrap_or_default();
     assert!(shape.is_string(), "the shape is named by its object: {props}");
     let old: OldSlideProps = serde_json::from_value(props).unwrap_or_else(|error| panic!("old slide props: {error}"));

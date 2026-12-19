@@ -1,9 +1,9 @@
-//! Comment threads between two replicas of one slide, driven as a host drives the
+//! Comment threads between two KDM states of one slide, driven as a host drives the
 //! editor's engine (`SlideDocument`'s commands and contract 2 members): a commenter's changes touch
 //! only comment objects (what a sync server takes from the `commenter` role, kition-sync 1.6).
 
 use kition_kit::KitDocument;
-use kition_kit::kdm::{ActorId, Replica};
+use kition_kit::kdm::{ActorId, KdmState};
 use kition_kit::session::KitModel;
 use kition_kit::tools::{KitTools, PointerAction, PointerButton, ToolMods, ToolPointer};
 use kition_slide_kit::SlideDocument;
@@ -15,14 +15,14 @@ fn run(doc: &mut SlideDocument, command: &str, params: Value) -> Value {
     doc.execute(command, params).unwrap_or_else(|error| panic!("{command}: {error}"))
 }
 
-/// A slide file with a shape on its first slide, and a second replica of it.
-fn two_replicas() -> (SlideDocument, SlideDocument) {
+/// A slide file with a shape on its first slide, and a second KDM state of it.
+fn two_kdm_states() -> (SlideDocument, SlideDocument) {
     let mut a = SlideDocument::create(NAME, 0, 0).unwrap_or_else(|error| panic!("{error}"));
     run(&mut a, "shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 300, "width": 120, "height": 80}, "text": "box" }));
     let snapshot = a.snapshot().unwrap_or_else(|error| panic!("{error}"));
     let blobs = a.blobs().unwrap_or_else(|error| panic!("{error}"));
-    let b = SlideDocument::open_with_replica(NAME, &[], &snapshot, &blobs).unwrap_or_else(|error| panic!("{error}"));
-    assert!(b.has_replica());
+    let b = SlideDocument::open_with_kdm_state(NAME, &[], &snapshot, &blobs).unwrap_or_else(|error| panic!("{error}"));
+    assert!(b.has_kdm_state());
     (a, b)
 }
 
@@ -38,15 +38,16 @@ fn sync(a: &mut SlideDocument, b: &mut SlideDocument) {
         send(a, b);
         send(b, a);
     }
-    assert_eq!(a.version().ok(), b.version().ok(), "the replicas converged");
+    assert_eq!(a.version().ok(), b.version().ok(), "the KDM states converged");
 }
 
 /// The replicated state's hash, from a snapshot.
 fn state_hash(doc: &mut SlideDocument) -> String {
     let snapshot = doc.snapshot().unwrap_or_else(|error| panic!("{error}"));
-    let replica = Replica::load(<kdm_model::SlideModel as KitModel>::schema(), &snapshot, ActorId::from_u64(40).unwrap_or_else(|_| panic!("actor")))
-        .unwrap_or_else(|error| panic!("{error}"));
-    replica.state_hash().unwrap_or_else(|error| panic!("{error}"))
+    let kdm_state =
+        KdmState::load(<kdm_model::SlideModel as KitModel>::schema(), &snapshot, ActorId::from_u64(40).unwrap_or_else(|_| panic!("actor")))
+            .unwrap_or_else(|error| panic!("{error}"));
+    kdm_state.state_hash().unwrap_or_else(|error| panic!("{error}"))
 }
 
 fn threads(doc: &mut SlideDocument) -> Vec<Value> {
@@ -54,8 +55,8 @@ fn threads(doc: &mut SlideDocument) -> Vec<Value> {
 }
 
 #[test]
-fn comment_revision_follows_edits_and_anchors_across_replicas() {
-    let (mut a, mut b) = two_replicas();
+fn comment_revision_follows_edits_and_anchors_across_kdm_states() {
+    let (mut a, mut b) = two_kdm_states();
     let revision = |doc: &SlideDocument| doc.inspect().unwrap()["contentRevision"].as_u64().unwrap();
     let before = revision(&a);
     let peer_before = revision(&b);
@@ -76,7 +77,7 @@ fn comment_revision_follows_edits_and_anchors_across_replicas() {
 
 #[test]
 fn a_commenter_changes_only_comment_objects() {
-    let (mut a, mut b) = two_replicas();
+    let (mut a, mut b) = two_kdm_states();
     let opened = run(&mut a, "comment.add", json!({ "body": "Please check", "author": "user:ann", "name": "Ann" }));
     let thread = opened["id"].as_str().unwrap_or_default().to_owned();
     sync(&mut a, &mut b);
@@ -113,17 +114,17 @@ fn a_commenter_changes_only_comment_objects() {
     // names B as its author.
     let changes = b.export_changes(&since).unwrap_or_else(|error| panic!("{error}"));
     let schema = <kdm_model::SlideModel as KitModel>::schema();
-    let mut replica =
-        Replica::load(schema.clone(), &base, ActorId::from_u64(41).unwrap_or_else(|_| panic!("actor"))).unwrap_or_else(|error| panic!("{error}"));
-    let min = replica.min_schema_version();
-    let changed = replica.import_changes(&changes).unwrap_or_else(|error| panic!("{error}"));
+    let mut kdm_state =
+        KdmState::load(schema.clone(), &base, ActorId::from_u64(41).unwrap_or_else(|_| panic!("actor"))).unwrap_or_else(|error| panic!("{error}"));
+    let min = kdm_state.min_schema_version();
+    let changed = kdm_state.import_changes(&changes).unwrap_or_else(|error| panic!("{error}"));
     assert!(!changed.is_empty());
-    assert_eq!(replica.min_schema_version(), min);
+    assert_eq!(kdm_state.min_schema_version(), min);
     for object in &changed {
-        let ty = replica.object_type(object).unwrap_or_else(|error| panic!("{object}: {error}"));
+        let ty = kdm_state.object_type(object).unwrap_or_else(|error| panic!("{object}: {error}"));
         assert!(ty == "CommentThread" || ty == "Comment", "the commenter's change touched {ty} {object}");
-        if ty == "Comment" && replica.text(object, "body").unwrap_or_default() != "Please check" {
-            assert_eq!(replica.get(object, "author").unwrap_or_default(), json!("user:bob"));
+        if ty == "Comment" && kdm_state.text(object, "body").unwrap_or_default() != "Please check" {
+            assert_eq!(kdm_state.get(object, "author").unwrap_or_default(), json!("user:bob"));
         }
     }
     sync(&mut a, &mut b);

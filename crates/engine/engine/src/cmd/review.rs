@@ -225,7 +225,7 @@ fn comment_in(thread: &Comment, id: &str, comment: &str) -> Option<Option<usize>
         .map(Some)
 }
 
-/// A person who may only comment cannot change a thread the shared replica does not hold yet (one
+/// A person who may only comment cannot change a thread the shared KDM state does not hold yet (one
 /// an older build kept on its slide, until an editor's edit brings it over).
 fn check_shared(s: &Session, si: usize, ti: usize, cmd: &str) -> Result<()> {
     if s.comment_only.is_none() {
@@ -234,7 +234,7 @@ fn check_shared(s: &Session, si: usize, ti: usize, cmd: &str) -> Result<()> {
     let st = s.doc()?;
     let Some(kdm) = st.kdm() else { return Ok(()) };
     let id = st.doc.slides.get(si).and_then(|slide| slide.comments.get(ti)).map(|c| c.id.clone()).unwrap_or_default();
-    if kdm.replica().exists(&kdm_model::kition_kit::kdm::ObjectId::from_string(id)) {
+    if kdm.kdm_state().exists(&kdm_model::kition_kit::kdm::ObjectId::from_string(id)) {
         Ok(())
     } else {
         Err(bad(cmd, "this comment thread is read-only until an editor opens the slide"))

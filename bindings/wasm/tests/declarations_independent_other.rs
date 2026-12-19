@@ -13,7 +13,7 @@ fn poster_holds_referenced_blob_for_explicit_and_discovered_targets() {
     let bytes = include_bytes!("../../../crates/media/media/tests/fixtures/clip-h264.mp4");
     doc.execute("video.insert", json!({"name": "clip.mp4", "data": kition_slide_engine::cmd::base64_encode(bytes)})).unwrap();
     doc.execute("slide.go", json!({"index": 1})).unwrap();
-    let state = Exchange::new().replica(&mut doc).unwrap().state_json().unwrap();
+    let state = Exchange::new().kdm_state(&mut doc).unwrap().state_json().unwrap();
     let shape = state["objects"].as_object().unwrap().values().find(|object| object["$type"] == "Shape" && object["kind"] == "media").unwrap();
     let media = shape["media"].as_str().unwrap();
     let target = format!("shape:{}", shape["id"].as_str().unwrap());

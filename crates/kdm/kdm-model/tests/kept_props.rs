@@ -3,13 +3,13 @@
 //! the slide properties, a chart's carried parts and default paragraph styles. All of it lives in registers, so a peer whose model lacks these keys
 //! still reads every register it knows. The view properties (last view, zoom, guides) are the
 //! opening person's own: they stay in that person's view (and the file it saves), never in the
-//! replica.
+//! KDM state.
 
 mod common;
 
 use std::sync::Arc;
 
-use common::{SharedBlobs, canonical, edit, first, new_replica, peer, slide_file, sync};
+use common::{SharedBlobs, canonical, edit, first, new_kdm_state, peer, slide_file, sync};
 use kdm_model::read_document;
 
 use kition_slide_model::chart::{PlotKind, sample};
@@ -53,11 +53,11 @@ fn chart_rels(p: &SlideFile) -> Vec<KeptRel> {
 }
 
 #[test]
-fn kept_properties_read_back_from_a_replica() {
+fn kept_properties_read_back_from_a_kdm_state() {
     let p = rich();
     let blobs = SharedBlobs::default();
-    let (replica, _) = new_replica(&p, &blobs);
-    let (read, _) = read_document(&replica, &blobs).unwrap_or_else(|error| panic!("read: {error}"));
+    let (kdm_state, _) = new_kdm_state(&p, &blobs);
+    let (read, _) = read_document(&kdm_state, &blobs).unwrap_or_else(|error| panic!("read: {error}"));
     assert_eq!(canonical(&read), canonical(&p));
     assert_eq!(read.view_props, None, "the view properties are not replicated");
     let rels = chart_rels(&read);
@@ -122,21 +122,21 @@ struct OldTheme {
 fn a_0_4_reader_reads_registers_with_the_new_keys() {
     let p = rich();
     let blobs = SharedBlobs::default();
-    let (replica, ids) = new_replica(&p, &blobs);
+    let (kdm_state, ids) = new_kdm_state(&p, &blobs);
     let root = kition_kit::kdm::ObjectId::from_string("slide-file");
-    let props = replica.get(&root, "props").unwrap_or_else(|error| panic!("props: {error}"));
+    let props = kdm_state.get(&root, "props").unwrap_or_else(|error| panic!("props: {error}"));
     assert!(props.get("presProps").is_some(), "{props}");
     assert!(props.get("viewProps").is_none(), "the view properties are not replicated: {props}");
     let old: OldRootProps = serde_json::from_value(props).unwrap_or_else(|error| panic!("old root props: {error}"));
     assert_eq!(old.first_slide_number, p.first_slide_number);
 
     let slide = ids.slides.object(p.slides[0].id).cloned().unwrap_or_else(|| panic!("slide"));
-    let props = replica.get(&slide, "props").unwrap_or_else(|error| panic!("props: {error}"));
+    let props = kdm_state.get(&slide, "props").unwrap_or_else(|error| panic!("props: {error}"));
     assert!(props.get("notesPage").is_some(), "{props}");
     let old: OldNamed = serde_json::from_value(props).unwrap_or_else(|error| panic!("old slide props: {error}"));
     assert_eq!(old.name, p.slides[0].name);
 
-    let handout = replica.get(&root, "handoutMaster").unwrap_or_else(|error| panic!("handout: {error}"));
+    let handout = kdm_state.get(&root, "handoutMaster").unwrap_or_else(|error| panic!("handout: {error}"));
     assert!(handout.get("hf").is_some(), "{handout}");
     let old: OldNamed = serde_json::from_value(handout.clone()).unwrap_or_else(|error| panic!("old handout master: {error}"));
     assert_eq!(old.name, "Handout Master");

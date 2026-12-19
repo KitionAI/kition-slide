@@ -1,10 +1,10 @@
-//! Round trips: a slide written to a replica reads back with the same content (ids aside), for the
+//! Round trips: a slide written to a KDM state reads back with the same content (ids aside), for the
 //! web editor's sample, a slide exercising every replicated reference, and (when
 //! `KITION_SLIDE_CORPUS=<dir>` is set) up to 40 `.pptx` files of a local corpus.
 
 mod common;
 
-use common::{SharedBlobs, canonical, new_replica, slide_file};
+use common::{SharedBlobs, canonical, new_kdm_state, slide_file};
 use kdm_model::{SlideModel, decode, read_document, write_changes};
 use kition_kit::kdm::ActorId;
 use kition_kit::session::{KitModel, KitSession};
@@ -15,13 +15,13 @@ use kition_slide_model::SlideFile;
 /// field is compared) writes nothing.
 fn round_trip(p: &SlideFile) -> SlideFile {
     let blobs = SharedBlobs::default();
-    let (mut replica, _) = new_replica(p, &blobs);
-    let (read, mut ids) = read_document(&replica, &blobs).unwrap_or_else(|error| panic!("read: {error}"));
+    let (mut kdm_state, _) = new_kdm_state(p, &blobs);
+    let (read, mut ids) = read_document(&kdm_state, &blobs).unwrap_or_else(|error| panic!("read: {error}"));
     let mut copy = read.clone();
     copy.slides = copy.slides.iter().map(|s| std::sync::Arc::new((**s).clone())).collect();
     copy.masters = copy.masters.iter().map(|m| std::sync::Arc::new((**m).clone())).collect();
     let mut sink = blobs.clone();
-    let wrote = replica
+    let wrote = kdm_state
         .transact(&common::person("t"), |tx| write_changes(tx, &read, &copy, &mut ids, &mut sink))
         .unwrap_or_else(|error| panic!("write_changes: {error}"));
     assert!(!wrote, "an unchanged view wrote changes");

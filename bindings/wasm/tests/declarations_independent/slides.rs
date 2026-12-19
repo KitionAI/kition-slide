@@ -616,7 +616,7 @@ pub(super) const ROWS: &[Row] = &[
         blind: false,
         paths: &[
             "Metadata pinned from the declaration after review: `id` names a comment thread, never a shape or slide",
-            "thread id searched globally, else @slide:index positional fallback; comment-only requires thread replica existence; read the call's author/name and principal; append reply to resolved thread",
+            "thread id searched globally, else @slide:index positional fallback; comment-only requires thread KDM state existence; read the call's author/name and principal; append reply to resolved thread",
         ],
     },
     Row {
@@ -658,7 +658,7 @@ pub(super) const ROWS: &[Row] = &[
         blind: false,
         paths: &[
             "Metadata pinned from the declaration after review: `id` names a comment thread",
-            "thread globally by id or @slide:index; check comment-only replica existence; set resolved flag to supplied value/default true",
+            "thread globally by id or @slide:index; check comment-only KDM state existence; set resolved flag to supplied value/default true",
         ],
     },
     Row {

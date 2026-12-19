@@ -1,7 +1,7 @@
 //! Shrink-on-overflow text whose fit the document does not hold any more: a merged draft that
 //! turns shrink on for text the document resized meanwhile is reflowed in the merge's own undo
 //! step (so one undo gives back the exact state before, and the redo the reflowed one), and a
-//! commenter shows and exports text whose fit is stale without writing to the replica.
+//! commenter shows and exports text whose fit is stale without writing to the KDM state.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
@@ -46,11 +46,11 @@ fn scale(shape: &Shape) -> Option<f64> {
     }
 }
 
-/// The engine's slide is exactly what its replica holds.
+/// The engine's slide is exactly what its KDM state holds.
 fn assert_holds(s: &Session, what: &str) {
     let kdm = s.kdm().unwrap();
-    let replica = kdm_model::read_document(kdm.replica(), kdm.blobs()).unwrap().0;
-    assert_eq!(kdm_model::normalize(&s.doc().unwrap().doc), kdm_model::normalize(&replica), "{what}");
+    let kdm_state = kdm_model::read_document(kdm.kdm_state(), kdm.blobs()).unwrap().0;
+    assert_eq!(kdm_model::normalize(&s.doc().unwrap().doc), kdm_model::normalize(&kdm_state), "{what}");
 }
 
 /// A slide with one text box of three lines in Inter 20 pt (rect `[10, 10, 150, 100]`, fits
@@ -86,7 +86,7 @@ fn a_merged_draft_turning_shrink_on_for_text_resized_meanwhile_is_reflowed_in_it
     assert_eq!(scale(&last_shape(&a)), None);
     let (before_hash, before_text) = (a.state_hash().unwrap(), text(&a));
     let entries = a.active().unwrap().history.undo.len();
-    let depth = a.kdm().unwrap().replica().undo_depth(UndoScope::Person);
+    let depth = a.kdm().unwrap().kdm_state().undo_depth(UndoScope::Person);
     a.merge_changes(&changes, &Origin::agent("agent:drafter")).unwrap();
     // The merged text is reflowed for the box it is in now.
     assert!(!layout(&a).overflow, "the merged fit is reflowed");
@@ -95,14 +95,14 @@ fn a_merged_draft_turning_shrink_on_for_text_resized_meanwhile_is_reflowed_in_it
     assert_eq!(last_shape(&a).xfrm.unwrap().height, 40.0, "the person's resize stays");
     assert_eq!(text(&a), before_text);
     assert_holds(&a, "after the merge");
-    // One step, the merge and its reflow: the reflow joined the merge's replica undo step
-    // (`Replica::transact_in_step`), so it is one step of the replica's too.
+    // One step, the merge and its reflow: the reflow joined the merge's KDM state undo step
+    // (`KdmState::transact_in_step`), so it is one step of the KDM state's too.
     let history = &a.active().unwrap().history;
     assert_eq!(history.undo.len(), entries + 1);
     assert_eq!(history.undo.last().map(|e| (e.agent, e.steps)), Some((false, 1)));
-    assert_eq!(a.kdm().unwrap().replica().undo_depth(UndoScope::Person), depth + 1, "the reflow is in the merge's replica step");
+    assert_eq!(a.kdm().unwrap().kdm_state().undo_depth(UndoScope::Person), depth + 1, "the reflow is in the merge's KDM state step");
     let merged_hash = a.state_hash().unwrap();
-    // Settled: reopening the replica writes nothing.
+    // Settled: reopening the KDM state writes nothing.
     let version = a.version().unwrap();
     let mut reopened = Session::new();
     reopened.open_snapshot(&a.snapshot().unwrap(), a.blobs().unwrap()).unwrap();
@@ -135,7 +135,7 @@ fn a_commenter_shows_and_exports_text_whose_fit_is_stale_without_writing() {
     a.execute("format.fontSize", &json!({"fontSize": 20})).unwrap();
     a.execute("format.autofit", &json!({"kind": "shrink"})).unwrap();
     assert!(!layout(&a).overflow);
-    // A replica whose text has grown past its fit (the fit and its receipt are the one-line
+    // A KDM state whose text has grown past its fit (the fit and its receipt are the one-line
     // text's): what a commenter, who may not write the fit, can be given to open.
     let mut stale = (*a.doc().unwrap().doc).clone();
     {
@@ -163,7 +163,7 @@ fn a_commenter_shows_and_exports_text_whose_fit_is_stale_without_writing() {
     let mut viewer = Session::new();
     viewer.set_comment_only(Some("person:viewer".into()));
     viewer.open_snapshot(&snapshot, blobs.clone()).unwrap();
-    assert_eq!(viewer.version().unwrap(), version, "opening read-only must not repair the replica");
+    assert_eq!(viewer.version().unwrap(), version, "opening read-only must not repair the KDM state");
     assert_eq!(viewer.state_hash().unwrap(), hash);
     assert_eq!(text(&viewer), "Base\nFrom A\nFrom B");
     assert!(!layout(&viewer).overflow, "the stale fit is laid out afresh");
@@ -173,11 +173,11 @@ fn a_commenter_shows_and_exports_text_whose_fit_is_stale_without_writing() {
     let exported = scale(reopened.slides[0].shapes.last().unwrap()).unwrap();
     assert!((exported - layout(&viewer).font_scale).abs() < 0.00001, "the export holds the fit the layout shows");
     assert!(exported < 1.0);
-    assert_eq!(viewer.state_hash().unwrap(), hash, "export must not mutate a comment-only replica");
+    assert_eq!(viewer.state_hash().unwrap(), hash, "export must not mutate a comment-only KDM state");
     assert_eq!(viewer.version().unwrap(), version);
     assert_eq!(viewer.kdm_resets(), 0);
 
-    // An editor opening the same replica writes the reflow (not an undo step).
+    // An editor opening the same KDM state writes the reflow (not an undo step).
     let mut editor = Session::new();
     editor.open_snapshot(&snapshot, blobs).unwrap();
     assert_ne!(editor.version().unwrap(), version, "the editor repairs the fit");

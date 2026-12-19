@@ -1,4 +1,4 @@
-//! Ordered server batches carried through Slide's replica port, two and three engines driven
+//! Ordered server batches carried through Slide's KDM state port, two and three engines driven
 //! directly (the development host has no ordering transport): every writer's screen is the agreed
 //! deck plus its own pending edits, and once everything is acknowledged every engine holds the same
 //! bytes, also after a cold reopen of a saved checkpoint.
@@ -19,13 +19,13 @@ fn read(doc: &mut SlideDocument, request: LiveRequest) -> Vec<u8> {
     request.through(|ticket| doc.export_changes(ticket), str::to_owned).unwrap()
 }
 
-/// Saves `doc` with its replica and opens that checkpoint cold: the same version, snapshot and file
+/// Saves `doc` with its KDM state and opens that checkpoint cold: the same version, snapshot and file
 /// bytes, nothing to save.
 fn checkpoint(doc: &mut SlideDocument) -> SlideDocument {
     let file = doc.save(None).unwrap();
     let snapshot = doc.snapshot().unwrap();
     let blobs = doc.blobs().unwrap();
-    let mut back = SlideDocument::open_with_replica(FILE, &file, &snapshot, &blobs).unwrap();
+    let mut back = SlideDocument::open_with_kdm_state(FILE, &file, &snapshot, &blobs).unwrap();
     assert_eq!(back.version().unwrap(), doc.version().unwrap(), "reopening the checkpoint moved its version");
     assert!(back.snapshot().unwrap() == snapshot, "the checkpoint reopens with other snapshot bytes");
     assert!(back.save(None).unwrap() == file, "the checkpoint reopens with other file bytes");
@@ -157,7 +157,7 @@ fn live_editing_two_writers_keep_their_edits_of_different_shapes() {
     let (mut docs, [first, second, _]) = pair();
     let mut seq = 0;
     run(&mut docs[0], "shape.fill", json!({ "ids": [first], "color": {"rgb": "#ff0000"} }));
-    // The host can ask which objects a batch touched, on a replica at the batch's base.
+    // The host can ask which objects a batch touched, on a KDM state at the batch's base.
     let batch = read(&mut docs[0], LiveRequest::Export);
     let touched: Vec<Vec<String>> = serde_json::from_slice(&read(&mut docs[1], LiveRequest::TouchedObjects(vec![batch]))).unwrap();
     run(&mut docs[0], "edit.select", json!({ "ids": [first] }));

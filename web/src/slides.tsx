@@ -192,8 +192,8 @@ function useSlidesState(host: HostConnection, t: Strings) {
     () => slidesManifest(commenter ? (access.me ?? '') : null, access.me ? { me: access.me, name: access.name ?? '' } : null),
     [commenter, access],
   )
-  // The host hands over the stored replica whatever the file's stamp (UI-R1); the engine records a
-  // file changed outside Kition onto it as one `import` change (`open_with_replica`).
+  // The host hands over the stored KDM state whatever the file's stamp (UI-R1); the engine records a
+  // file changed outside Kition onto it as one `import` change (`open_with_kdm_state`).
   const described = useMemo(steadyDescribe, [])
   // Live editing (Kit UI protocol `live-editing`): the SDK offers it once the engine is open; an
   // edit of what someone else may be editing takes its leases first (`./leases`).

@@ -18,7 +18,7 @@ fn indexed_reads_are_published_as_places_and_resolve_the_slide() {
     assert!(under.within.is_empty(), "a slide named by its id is no place: {under:?}");
     assert!(under.premises.iter().any(|premise| premise.id == expected["id"]), "the slide is held by its id: {under:?}");
     std::fs::write(folder.path().join("Deck.pptx"), doc.save(None).unwrap()).unwrap();
-    let mut kit = Headless::<SlideDocument>::with_replica_port(
+    let mut kit = Headless::<SlideDocument>::with_kdm_state_port(
         KitInfo::from_manifest(include_str!("../../../kit.json"), &[], kition_slide_kit::EDITOR_STATE).unwrap(),
     );
     let host = HostFolder::new(folder.path()).unwrap();

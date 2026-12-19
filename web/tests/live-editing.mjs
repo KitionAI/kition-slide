@@ -42,8 +42,8 @@ await page.addInitScript(() => {
   window.messages = []
   const post = MessagePort.prototype.postMessage
   MessagePort.prototype.postMessage = function (message, ...args) {
-    if (message?.method === 'replica/changed') window.changedCount++
-    if (['host/leaseAcquire', 'host/leaseRelease', 'host/notify', 'replica/changed'].includes(message?.method)) window.messages.push(message)
+    if (message?.method === 'kdmState/changed') window.changedCount++
+    if (['host/leaseAcquire', 'host/leaseRelease', 'host/notify', 'kdmState/changed'].includes(message?.method)) window.messages.push(message)
     return post.call(this, message, ...args)
   }
 })
@@ -70,7 +70,7 @@ const agentId = async (x, y) => (await run('drawing.describe', {})).objects.find
 const inspect = () => page.evaluate(async () => (await window.devHost.connection().ai.inspect({ origin: 'system' })).details)
 const state = async () => JSON.parse(await (await frame()).evaluate(() => window.workerCall({ method: 'invoke', name: 'collaborationState', args: [] })))
 const scopesFor = async (request) => JSON.parse(await (await frame()).evaluate((request) => window.workerCall({ method: 'invoke', name: 'collaborationScopes', args: [JSON.stringify(request)] }), request))
-const version = () => page.evaluate(async () => Array.from(new Uint8Array(await window.devHost.connection().replica.version())))
+const version = () => page.evaluate(async () => Array.from(new Uint8Array(await window.devHost.connection().kdmState.version())))
 const peer = { principal: 'ada', name: 'Ada', color: '#bd4776' }
 const peers = (presence, scopes = []) => page.evaluate(({ presence, scopes, peer }) => window.devHost.setPeers(
   presence ? [{ ...peer, selection: [], ...presence }] : [],
@@ -183,7 +183,7 @@ try {
   await notified('nudging a held shape')
   await clearMessages()
   await assert.rejects(run('slide.delete', { ids: [(await inspect()).slides[slide].id] }), /Ada/, 'deleting the slide a held shape is on')
-  assert.deepEqual(await version(), before, 'refusals leave the replica version')
+  assert.deepEqual(await version(), before, 'refusals leave the KDM state version')
   assert.equal((await state()).undo, undo, 'refusals leave the undo history')
   // The other shapes stay editable.
   await host('shape.fill', { ids: [other.id], color: { rgb: '#336699' } })
@@ -208,11 +208,11 @@ try {
     const batch = await connection.live.export()
     if (batch.changes.byteLength) await connection.live.accept(1, batch.changes)
     await connection.save()
-    const stored = window.devHost.history.replica('Sample.kslide')
+    const stored = window.devHost.history.kdmState('Sample.kslide')
     const module = await import('/engine/kition_slide_kit.js')
     await module.default()
-    // A replica carries no media bytes (they are the host's assets): no blob bundle.
-    const writer = module.SlideDocument.openWithReplica('Sample.kslide', new Uint8Array(), new Uint8Array(stored.snapshot), new Uint8Array())
+    // A KDM state carries no media bytes (they are the host's assets): no blob bundle.
+    const writer = module.SlideDocument.openWithKdmState('Sample.kslide', new Uint8Array(), new Uint8Array(stored.snapshot), new Uint8Array())
     writer.startLive(1n)
     window.seq = 1
     window.remote = async (command, params) => {

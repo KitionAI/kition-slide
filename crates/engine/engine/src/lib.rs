@@ -125,8 +125,8 @@ pub struct HistoryEntry {
     pub label: String,
     pub doc: Arc<SlideFile>,
     pub selection: Selection,
-    /// How many of the document's KDM replica undo steps this step took ([`kdm_bridge`]): 0 for
-    /// a step that changed nothing the replica keeps, or that was taken before a reset.
+    /// How many of the document's KDM state undo steps this step took ([`kdm_bridge`]): 0 for
+    /// a step that changed nothing the KDM state keeps, or that was taken before a reset.
     pub steps: u32,
     /// The step is an agent's (its undo scope, KitModel 1.1 M12a): the person's undo and redo
     /// leave it, the agent's take it (engine contract 2 E14a).
@@ -148,7 +148,7 @@ pub struct History {
 
 impl History {
     /// Pushes a new undo step of the scope running now (clearing that scope's redo steps, as the
-    /// replica does; dropping the oldest past the limit).
+    /// KDM state does; dropping the oldest past the limit).
     pub fn push(&mut self, mut entry: HistoryEntry) {
         entry.agent = self.agent;
         let agent = self.agent;
@@ -190,7 +190,7 @@ pub struct DocState {
     pub interaction: Option<Interaction>,
     pub uid: u64,
     pub title: String,
-    /// The document's KDM replica and what it last saw ([`kdm_bridge`]).
+    /// The document's KDM state and what it last saw ([`kdm_bridge`]).
     pub(crate) link: kdm_bridge::Link,
     /// The run of typing, deleting or nudging under way ([`keys`]): the person's next keystroke
     /// of the same kind joins its undo step. Session state, never written.
@@ -420,12 +420,12 @@ pub struct Session {
     pub media_status: std::collections::HashMap<ShapeId, MediaStatus>,
     /// Animated GIF pictures paused with `media.gifPlay` (the others play).
     pub gif_paused: std::collections::HashSet<ShapeId>,
-    /// Who the commands act for on the replicas ([`kdm_bridge`]); `None`: the local person.
+    /// Who the commands act for on the KDM states ([`kdm_bridge`]); `None`: the local person.
     origin: Option<Origin>,
     /// Set when the person may only comment (the Kit UI protocol's `document.comments` for a
     /// commenter): their principal id. Every command that edits the slide is refused but
     /// the `comment.*` ones (and undo and redo of their own steps), which write as that person,
-    /// and the replica takes only comment changes. Set it with [`Session::set_comment_only`].
+    /// and the KDM state takes only comment changes. Set it with [`Session::set_comment_only`].
     pub(crate) comment_only: Option<String>,
     /// Who the person is (their principal id and display name, the host's `document.comments`):
     /// the author of the comments they write, whatever a command names (decision D5). Agents and
@@ -446,7 +446,7 @@ pub struct Session {
     /// ([`Session::import_changes`] in live editing): the editor tells the person each time.
     pub removed_edits: u64,
     /// A copy that only plans which objects an edit would change ([`Session::planning_copy`]):
-    /// it never writes a replica.
+    /// it never writes a KDM state.
     pub(crate) planning: bool,
 }
 
@@ -490,7 +490,7 @@ impl Session {
     /// A copy of the active document and the person's state around it (selection, gesture under
     /// way, typing run, clipboard, tool, painters), for running an edit only to see which objects
     /// it would change (the leases an edit needs in live editing): it shares the slides with this
-    /// session until it changes them, has no history and never writes a replica.
+    /// session until it changes them, has no history and never writes a KDM state.
     pub fn planning_copy(&self) -> Result<Session> {
         let st = self.doc()?;
         let mut copy = Session::new();
@@ -586,7 +586,7 @@ impl Session {
 
     /// Run command `id`. A panic inside it becomes [`EngineError::Internal`] and leaves the
     /// slide as it was.
-    /// Afterwards (at the top level) what it changed is written to the document's replica.
+    /// Afterwards (at the top level) what it changed is written to the document's KDM state.
     pub fn execute(&mut self, id: &str, params: &Value) -> Result<Value> {
         let before = (self.depth == 0).then(|| self.edit_mark()).flatten();
         let r = self.guarded(id, |s| s.execute_unguarded(id, params));
@@ -599,7 +599,7 @@ impl Session {
         if self.depth == 0 {
             self.drop_left_box();
         }
-        // A new drawing object's KitDrawing id is its replica object, made by the write above.
+        // A new drawing object's KitDrawing id is its KDM state object, made by the write above.
         if id == "drawing.insert"
             && self.depth == 0
             && let (Ok(v), Some(st)) = (&r, self.active())

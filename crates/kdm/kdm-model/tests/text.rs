@@ -1,11 +1,11 @@
-//! Text bodies in the paragraph form: typing at a bold run's end extends it, on a replica that
+//! Text bodies in the paragraph form: typing at a bold run's end extends it, on a KDM state that
 //! took the bold from another.
 
 mod common;
 
 use std::sync::Arc;
 
-use common::{SharedBlobs, assert_replica_clean, canonical, edit, first, peer, person, shape_named, shape_object, slide_file, sync};
+use common::{SharedBlobs, assert_kdm_state_clean, canonical, edit, first, peer, person, shape_named, shape_object, slide_file, sync};
 use kdm_model::BodyOwner;
 use kition_slide_model::SlideFile;
 use kition_slide_model::text::{Paragraph, ParagraphExt, Run, RunProps, TextBody};
@@ -47,9 +47,9 @@ fn pair_with(p: &SlideFile) -> (SharedBlobs, common::Session, common::Session) {
 }
 
 fn assert_converged(a: &common::Session, b: &common::Session) {
-    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same replica state");
+    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same KDM state state");
     assert_eq!(canonical(&a.model().slide_file), canonical(&b.model().slide_file), "same view");
-    assert_replica_clean(a.replica());
+    assert_kdm_state_clean(a.kdm_state());
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn typing_at_a_bold_runs_end_extends_it() {
     // expands `after`.
     let shape = shape_object(&b, 0, "A");
     let paragraph = b.model().ids().body(&BodyOwner::Shape(shape)).unwrap_or_else(|| panic!("a body")).paragraphs[0].clone();
-    // `execute`, not `record`: the write comes from the replica, so the view must take it too.
+    // `execute`, not `record`: the write comes from the KDM state, so the view must take it too.
     b.execute(&person("b"), |_, tx| Ok(tx.text_insert(&paragraph, "text", 4, "er")?)).unwrap_or_else(|error| panic!("{error}"));
     sync(&mut a, &mut b);
     assert_converged(&a, &b);

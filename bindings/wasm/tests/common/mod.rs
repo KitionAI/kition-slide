@@ -1,13 +1,13 @@
 //! Kition Slide's adapter for the kit suite's performance mode (`kition-convergence`'s `perf`): the
 //! slide driven as a host drives it, through `SlideDocument`'s commands and its contract 2
-//! members (`open_with_replica`, `export_changes`, `import_changes`, `snapshot`) and its assets
+//! members (`open_with_kdm_state`, `export_changes`, `import_changes`, `snapshot`) and its assets
 //! (`assets`, `asset_bytes`, `wanted_assets`, `add_asset`).
 
 #![allow(dead_code)]
 
 use kition_convergence::{Blobs, KitAdapter, Rng, Script};
 use kition_kit::KitDocument;
-use kition_kit::kdm::{ActorId, Replica};
+use kition_kit::kdm::{ActorId, KdmState};
 use kition_kit::session::{KitModel, MemoryBlobs};
 use kition_slide_kit::SlideDocument;
 use serde_json::{Value, json};
@@ -21,7 +21,7 @@ const EMOJI_GRIN: char = '\u{1F600}';
 
 pub struct SlideKit;
 
-/// One replica as a host holds it: the engine, and the host's asset store for the document. A
+/// One KDM state as a host holds it: the engine, and the host's asset store for the document. A
 /// change carries only references to assets (`kition-asset:<sha256>`), so a host keeps every
 /// asset the engine names in its store and hands the engine the ones it wants after every import
 /// or join, as an editor does with the host's `asset.put` and `asset.get`.
@@ -231,10 +231,10 @@ impl KitAdapter for SlideKit {
     }
 
     fn join(&self, snapshot: &[u8], blobs: &Blobs) -> Result<Host, String> {
-        let doc = SlideDocument::open_with_replica(NAME, &[], snapshot, &[])?;
-        // `open_with_replica` falls back to a plain open; make sure the replica is the one given.
-        if !doc.has_replica() {
-            return Err("the snapshot did not open as a replica".into());
+        let doc = SlideDocument::open_with_kdm_state(NAME, &[], snapshot, &[])?;
+        // `open_with_kdm_state` falls back to a plain open; make sure the KDM state is the one given.
+        if !doc.has_kdm_state() {
+            return Err("the snapshot did not open as a KDM state".into());
         }
         let mut host = Host { doc, store: blobs.clone() };
         hand_wanted(&mut host)?;
@@ -263,8 +263,8 @@ impl KitAdapter for SlideKit {
 
     fn state(&self, doc: &mut Host) -> Result<Value, String> {
         let snapshot = doc.snapshot()?;
-        let replica = Replica::load(kdm_model::SlideModel::schema(), &snapshot, ActorId::random()).map_err(|e| e.to_string())?;
-        replica.state_json().map_err(|e| e.to_string())
+        let kdm_state = KdmState::load(kdm_model::SlideModel::schema(), &snapshot, ActorId::random()).map_err(|e| e.to_string())?;
+        kdm_state.state_json().map_err(|e| e.to_string())
     }
 
     fn undo(&self, doc: &mut Host) -> Result<bool, String> {
@@ -406,10 +406,10 @@ impl KitAdapter for SlideKit {
             memory.0.insert(hash, std::sync::Arc::from(bytes.as_slice()));
         }
         let session = kdm_model::SlideSession::open_snapshot(&snapshot, memory).map_err(|e| e.to_string())?;
-        if session.holds(&slide_file).map_err(|e| e.to_string())? { Ok(()) } else { Err("the engine's slide differs from its replica".into()) }
+        if session.holds(&slide_file).map_err(|e| e.to_string())? { Ok(()) } else { Err("the engine's slide differs from its KDM state".into()) }
     }
 
-    /// The assets the replica names, as the host's store holds them.
+    /// The assets the KDM state names, as the host's store holds them.
     fn blobs(&self, doc: &mut Host) -> Result<Blobs, String> {
         let mut out = doc.store.clone();
         out.extend(own_assets(&doc.doc));

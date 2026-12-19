@@ -5,7 +5,7 @@
 //! write on an object that differs only so is refused as `changed`.
 //!
 //! For each deck and each representative command applied to it (in turn, on one open document),
-//! the replica after the command and the replica of the saved file opened again are compared as
+//! the KDM state after the command and the KDM state of the saved file opened again are compared as
 //! the guard compares two reads of a file: paired by tool id and by place
 //! (`kition_kdm::reread::diff_paired`, which lists every change and hides none in a count). The
 //! first check of each deck is the no-op case: open, save, open again equals open.
@@ -20,7 +20,7 @@ use std::time::Instant;
 
 use kition_kit::KitDocument;
 use kition_kit::kdm::{Schema, reread};
-use kition_kit::session::model::{Exchange, ReplicaPort};
+use kition_kit::session::model::{Exchange, KdmStatePort};
 use kition_slide_kit::SlideDocument;
 use kition_slide_model::text::Autofit;
 use kition_slide_model::{Shape, ShapeKind, SlideFile};
@@ -46,9 +46,9 @@ const CORPUS: &[&str] = &[
     "shape/列表1-2项/列表1-2项.pptx",
 ];
 
-/// The replica the document holds now, as `{ objects }`.
+/// The KDM state the document holds now, as `{ objects }`.
 fn state(doc: &mut SlideDocument) -> Result<Value, String> {
-    Exchange::new().replica(doc).map_err(|error| error.message)?.state_json().map_err(|error| error.to_string())
+    Exchange::new().kdm_state(doc).map_err(|error| error.message)?.state_json().map_err(|error| error.to_string())
 }
 
 /// What differs between the model in memory and the model of the saved file, one line per object

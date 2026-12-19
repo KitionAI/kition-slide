@@ -134,7 +134,7 @@ pub(crate) fn from_runs(delta: &[TextRun], fix: &dyn Fn(&mut Value)) -> KdmResul
 /// A paragraph object's field as last read or written: what the next write diffs from.
 pub(crate) type Truth = Arc<Vec<TextRun>>;
 
-/// Runs without empty ones, mark values in the form the replica stores them (whole floats as
+/// Runs without empty ones, mark values in the form the KDM state stores them (whole floats as
 /// integers), adjacent runs with the same marks joined: the form a field's delta takes, so two run
 /// lists of one text compare equal, and a write sets only marks whose value really changed.
 pub(crate) fn canon(runs: Vec<TextRun>) -> Vec<TextRun> {
@@ -154,7 +154,7 @@ pub(crate) fn canon(runs: Vec<TextRun>) -> Vec<TextRun> {
     out
 }
 
-/// `value` as the replica stores it: whole floats as integers (object keys are sorted already).
+/// `value` as the KDM state stores it: whole floats as integers (object keys are sorted already).
 fn canonical(value: Value) -> Value {
     const SAFE: f64 = 9_007_199_254_740_992.0;
     match value {

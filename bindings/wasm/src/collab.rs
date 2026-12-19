@@ -1,7 +1,7 @@
 //! Kition's collaboration members (engine contract 2): the slide
-//! as a KDM replica.
+//! as a KDM state.
 //!
-//! The engine keeps its own `Session` (the command bridge to the replica,
+//! The engine keeps its own `Session` (the command bridge to the KDM state,
 //! `kition_slide_engine::kdm_bridge`), not a `kition_kit::session::KitSession` directly, so
 //! `kition_kit::export_kit_session!` does not apply here; these members are added by hand with
 //! the exact JS names and shapes `kition-sdk`'s `session::web` gives
@@ -20,7 +20,7 @@ use std::sync::Arc;
 use kdm_model::SlideModel;
 use kition_kit::kdm::Schema;
 use kition_kit::session::KitModel;
-use kition_kit::session::model::ReplicaPort;
+use kition_kit::session::model::KdmStatePort;
 use kition_kit::{KitCommand, KitDocument};
 use kition_slide_engine::{Damage, MemoryBlobs, Origin, Session, Version};
 use serde_json::{Value, json};
@@ -32,7 +32,7 @@ impl SlideDocument {
         use kition_kit::kdm::UndoScope;
 
         let state = self.session.doc().map_err(engine_error)?;
-        let kdm = state.kdm().ok_or("the slide has no replica for premise planning")?;
+        let kdm = state.kdm().ok_or("the slide has no KDM state for premise planning")?;
         // Snapshot loading does not copy undo stacks or an in-progress gesture. Keep the
         // SDK's existing fallback for sessions that need those rather than claiming equivalence.
         if state.is_dirty()
@@ -44,7 +44,7 @@ impl SlideDocument {
         {
             return Err("premise snapshot requires a clean session without undo history or a live gesture".into());
         }
-        let snapshot = kdm.replica().snapshot().map_err(engine_error)?;
+        let snapshot = kdm.kdm_state().snapshot().map_err(engine_error)?;
         let mut session = Session::new();
         session.open_snapshot(&snapshot, kdm.blobs().clone()).map_err(engine_error)?;
         if let Some(editor) = self.session.editor_state() {
@@ -69,50 +69,50 @@ impl SlideDocument {
         Ok(fork)
     }
 
-    /// Opens a file with the replica a host stored for it (the Kit UI protocol's `replica`
-    /// capability: `.kslide`/`.pptx` cannot carry their own replica): the slide is the
-    /// replica's, so it keeps its KDM identity across saves. The host vouches that the replica was
+    /// Opens a file with the KDM state a host stored for it (the Kit UI protocol's `kdm-state`
+    /// capability: `.kslide`/`.pptx` cannot carry their own KDM state): the slide is the
+    /// KDM state's, so it keeps its KDM identity across saves. The host vouches that the KDM state was
     /// saved with these bytes; when they disagree (an older save, a slide edited outside the
-    /// replica) the engine records the file on top as one import. A replica that does not open
+    /// KDM state) the engine records the file on top as one import. A KDM state that does not open
     /// (damaged, a newer schema) is ignored and the file opens as [`SlideDocument::open`] opens
     /// it.
     ///
-    /// Empty `bytes` mean there is no file yet, only the replica (a host opening a shared
+    /// Empty `bytes` mean there is no file yet, only the KDM state (a host opening a shared
     /// slide for the first time from its sync room's snapshot, to save it as a new file):
-    /// the slide is the replica's alone.
+    /// the slide is the KDM state's alone.
     ///
-    /// The file wins in the comments too; [`SlideDocument::open_with_replica_keeping`] keeps the
-    /// replica's while the file is unchanged.
-    pub fn open_with_replica(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
-        Self::open_with_replica_keeping(name, bytes, snapshot, blobs, false)
+    /// The file wins in the comments too; [`SlideDocument::open_with_kdm_state_keeping`] keeps the
+    /// KDM state's while the file is unchanged.
+    pub fn open_with_kdm_state(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
+        Self::open_with_kdm_state_keeping(name, bytes, snapshot, blobs, false)
     }
 
-    /// [`SlideDocument::open_with_replica`], with `file_unchanged` (the frame's `fileUnchanged`):
-    /// the file is as it was when the replica was stored, so what only the replica holds (a
+    /// [`SlideDocument::open_with_kdm_state`], with `file_unchanged` (the frame's `fileUnchanged`):
+    /// the file is as it was when the KDM state was stored, so what only the KDM state holds (a
     /// commenter's comments, which never reach a read-only document's file) stays.
-    pub fn open_with_replica_keeping(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8], file_unchanged: bool) -> Result<Self, String> {
+    pub fn open_with_kdm_state_keeping(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8], file_unchanged: bool) -> Result<Self, String> {
         match restore(name, bytes, snapshot, blobs, file_unchanged) {
             Ok(session) => Ok(Self::from_session(session)),
             Err(_) => Self::open(name, bytes),
         }
     }
 
-    /// Whether the slide has made its replica yet: it makes one lazily, on the first
+    /// Whether the slide has made its KDM state yet: it makes one lazily, on the first
     /// shared edit or when asked for it ([`SlideDocument::version`] and the rest).
-    pub fn has_replica(&self) -> bool {
+    pub fn has_kdm_state(&self) -> bool {
         self.session.active().is_some_and(|state| state.kdm().is_some())
     }
 
-    /// The replica's own document id (a `kition-sdk` `DocId`, stable across saves and across
-    /// opening another replica of the same document — never Kition Slide's own `.kslide`
-    /// path/name): Kit UI's generic runtime reads this for the Kit UI protocol's `replica/info`
+    /// The KDM state's own document id (a `kition-sdk` `DocId`, stable across saves and across
+    /// opening another KDM state of the same document — never Kition Slide's own `.kslide`
+    /// path/name): Kit UI's generic runtime reads this for the Kit UI protocol's `kdmState/info`
     /// message. `None` (`undefined` in JS, through [`crate::web`]) before the slide has
-    /// made a replica yet ([`SlideDocument::has_replica`]).
+    /// made a KDM state yet ([`SlideDocument::has_kdm_state`]).
     pub fn doc_id(&self) -> Option<String> {
         self.session.doc_id()
     }
 
-    /// The slide's replica version (empty before it has made one).
+    /// The slide's KDM state version (empty before it has made one).
     pub fn version(&mut self) -> Result<Vec<u8>, String> {
         Ok(self.session.version().map_err(engine_error)?.encode())
     }
@@ -129,14 +129,14 @@ impl SlideDocument {
         self.session.import_changes(bytes).map_err(engine_error)
     }
 
-    /// The slide's replica as a snapshot, for a peer to open as a new replica of the same
+    /// The slide's KDM state as a snapshot, for a peer to open as a new KDM state of the same
     /// slide ([`SlideDocument::open`]'ing the saved bytes does not: `.kslide` carries
-    /// no replica).
+    /// no KDM state).
     pub fn snapshot(&mut self) -> Result<Vec<u8>, String> {
         self.session.snapshot().map_err(engine_error)
     }
 
-    /// Undoes the slide's last local step on its replica. `done` is `false`, not an error,
+    /// Undoes the slide's last local step on its KDM state. `done` is `false`, not an error,
     /// when there is nothing to undo.
     pub fn undo(&mut self) -> Result<(bool, Damage), String> {
         let done = self.can_undo();
@@ -162,8 +162,8 @@ impl SlideDocument {
         self.session.active().is_some_and(|state| !state.history.redo.is_empty())
     }
 
-    /// Runs a command as `origin` (a person, an agent): the replica records it as theirs, and it
-    /// undoes as that replica's own step. Contract 1's [`SlideDocument::execute`](kition_kit::KitDocument::execute)
+    /// Runs a command as `origin` (a person, an agent): the KDM state records it as theirs, and it
+    /// undoes as that KDM state's own step. Contract 1's [`SlideDocument::execute`](kition_kit::KitDocument::execute)
     /// is this with the local person.
     pub fn execute_as(&mut self, command: &str, params: Value, origin: &Origin) -> Result<Value, String> {
         let agent = origin.kind == kition_kit::kdm::OriginKind::Agent;
@@ -182,7 +182,7 @@ impl SlideDocument {
     }
 
     /// The blobs a change needs: none, an empty bundle. Media is a reference to an asset the host
-    /// keeps (`kition-asset:<sha256>`), and every replica reads the bytes by hash from the host
+    /// keeps (`kition-asset:<sha256>`), and every KDM state reads the bytes by hash from the host
     /// ([`SlideDocument::add_asset`]).
     pub fn blobs(&mut self) -> Result<Vec<u8>, String> {
         Ok(Vec::new())
@@ -199,9 +199,9 @@ impl SlideDocument {
     }
 
     /// Every asset the slide names, as asset references `[{"asset", "mime"}]` sorted by address: its media (pictures,
-    /// sound, video, embedded fonts, kept package parts) as the replica names them
+    /// sound, video, embedded fonts, kept package parts) as the KDM state names them
     /// (`kition-asset:<sha256>`). The editor keeps each in the host's store (`asset.put`, with
-    /// [`SlideDocument::asset_bytes`]) so other replicas and later sessions read them from there.
+    /// [`SlideDocument::asset_bytes`]) so other KDM states and later sessions read them from there.
     pub fn assets(&self) -> Value {
         let Some(state) = self.session.active() else { return Value::Array(Vec::new()) };
         let mut cache = self.asset_hashes.borrow_mut();
@@ -243,8 +243,8 @@ impl SlideDocument {
             .unwrap_or_default()
     }
 
-    /// The references of the assets the replica names whose bytes the engine was not given (media
-    /// a collaborator inserted, a slide opened from its replica alone): the editor reads them from
+    /// The references of the assets the KDM state names whose bytes the engine was not given (media
+    /// a collaborator inserted, a slide opened from its KDM state alone): the editor reads them from
     /// the host's store and hands them over ([`SlideDocument::add_asset`]).
     pub fn wanted_assets(&self) -> Vec<String> {
         self.session.wanted_assets().iter().map(|hash| kdm_model::asset::asset_ref(hash)).collect()
@@ -269,14 +269,14 @@ impl SlideDocument {
         Ok(true)
     }
 
-    /// The replicated state, the replica made first if there is none yet.
+    /// The replicated state, the KDM state made first if there is none yet.
     fn replicated_state(&mut self) -> Result<Value, String> {
         self.session.version().map_err(engine_error)?;
-        let kdm = self.session.kdm().ok_or("the slide has no replica")?;
-        kdm.replica().state_json().map_err(engine_error)
+        let kdm = self.session.kdm().ok_or("the slide has no KDM state")?;
+        kdm.kdm_state().state_json().map_err(engine_error)
     }
 
-    /// Takes a draft's changes (from a replica forked from this one) in as one undo step of
+    /// Takes a draft's changes (from a KDM state forked from this one) in as one undo step of
     /// `origin`'s scope (`mergeChanges`, as `kition-sdk`'s `export_kit_session!` answers it): the
     /// engine's slide follows, and Undo takes the whole draft back. Add the draft's blobs first.
     /// Answers `{"damage", "scope", "summary"}`: `scope` the undo scope the step went to
@@ -293,18 +293,18 @@ impl SlideDocument {
     }
 
     /// What merging a draft's changes would change in the slide now, as `StateDiff` JSON, the
-    /// replica's repair of the merged state included as the merge runs it
+    /// KDM state's repair of the merged state included as the merge runs it
     /// (`SlideSession::merged_state`), so the preview is what accepting gives; nothing changes.
     /// Refuses what [`SlideDocument::merge_changes`] refuses.
     pub fn compare_changes(&self, bytes: &[u8]) -> Result<Value, String> {
-        let kdm = self.session.kdm().ok_or("the slide has no replica, so no draft of it")?;
-        let before = kdm.replica().state_json().map_err(engine_error)?;
+        let kdm = self.session.kdm().ok_or("the slide has no KDM state, so no draft of it")?;
+        let before = kdm.kdm_state().state_json().map_err(engine_error)?;
         let after = kdm.merged_state(bytes).map_err(engine_error)?;
         Ok(kition_kit::kdm::diff::diff_states(&before, &after).to_json())
     }
 
     /// Writes the state a snapshot holds (a checkpoint of this slide, the Kit UI protocol's
-    /// `replica/restore`) over the slide by object id, as one undo step of `origin`'s scope: the
+    /// `kdmState/restore`) over the slide by object id, as one undo step of `origin`'s scope: the
     /// engine's slide follows. Add the blobs it references first. Nothing changes when the states
     /// are equal; another document's snapshot is refused.
     pub fn restore_state(&mut self, snapshot: &[u8], origin: &Origin) -> Result<Damage, String> {
@@ -314,7 +314,7 @@ impl SlideDocument {
     }
 
     /// An agent's reply (JSON text) with every object id it holds as a value or a key named as
-    /// the tool interface names it (its tool id, KitObjectModel OM9); unchanged without a replica,
+    /// the tool interface names it (its tool id, KitObjectModel OM9); unchanged without a KDM state,
     /// when it names no object, or when the schema declares no tool ids. The slide keeps its own
     /// ids. The editor sends every `ai/inspect`, `document/check` and `ai/run` reply through this,
     /// so the tool ids are read at the objects the reply names alone (`ToolIds::show_reply`), not
@@ -322,37 +322,37 @@ impl SlideDocument {
     pub fn model_reply(&self, value: &str) -> Result<String, String> {
         let value: Value = serde_json::from_str(value).map_err(|error| format!("the reply is not JSON: {error}"))?;
         let Some(kdm) = self.session.kdm() else { return Ok(value.to_string()) };
-        Ok(kition_kit::kdm::tool_ids::ToolIds::show_reply(kdm.replica(), &value).to_string())
+        Ok(kition_kit::kdm::tool_ids::ToolIds::show_reply(kdm.kdm_state(), &value).to_string())
     }
 
-    /// What changed since the version `since` (empty bytes: since the replica began), a receipt as
+    /// What changed since the version `since` (empty bytes: since the KDM state began), a receipt as
     /// `kition-sdk`'s `changesSince` answers it: `{"changes": StateDiff}`, or `{"changes": null,
-    /// "unavailable": "<why>"}` when the replica's log does not hold `since` (or there is no
-    /// replica yet), never an empty change set in its place.
+    /// "unavailable": "<why>"}` when the KDM state's log does not hold `since` (or there is no
+    /// KDM state yet), never an empty change set in its place.
     pub fn changes_since(&self, since: &[u8]) -> Value {
-        let Some(kdm) = self.session.kdm() else { return json!({ "changes": null, "unavailable": "the slide has no replica yet" }) };
-        let replica = kdm.replica();
+        let Some(kdm) = self.session.kdm() else { return json!({ "changes": null, "unavailable": "the slide has no KDM state yet" }) };
+        let kdm_state = kdm.kdm_state();
         let since = if since.is_empty() { Ok(Version::empty()) } else { Version::decode(since) };
-        match since.and_then(|since| replica.changes_since(&since)) {
-            Ok(changes) => json!({ "changes": changes.to_recorded_json(replica.schema()) }),
+        match since.and_then(|since| kdm_state.changes_since(&since)) {
+            Ok(changes) => json!({ "changes": changes.to_recorded_json(kdm_state.schema()) }),
             Err(error) => json!({ "changes": null, "unavailable": error.to_string() }),
         }
     }
 
-    /// How many times the slide left its replica because it refused a write or an undo (a
+    /// How many times the slide left its KDM state because it refused a write or an undo (a
     /// slide it cannot hold, or a bug). The slide keeps working, undoing from its
-    /// own history; the next shared edit makes a fresh replica, which collaborators must resync
+    /// own history; the next shared edit makes a fresh KDM state, which collaborators must resync
     /// (its full [`SlideDocument::snapshot`]). Hosts watch this.
     pub fn kdm_resets(&self) -> u32 {
         u32::try_from(self.session.kdm_resets()).unwrap_or(u32::MAX)
     }
 }
 
-/// The replica a file of this kit embeds (`file.identity`, Kit Process Protocol section 5.6): a
+/// The KDM state a file of this kit embeds (`file.identity`, Kit Process Protocol section 5.6): a
 /// `.kslide` holds it (its content, S2); a `.pptx` naming a Kition document id is that document,
 /// its content as the file holds it (S7); one naming none (another program's) carries none. The
-/// replica is the KDM content (`Replica::content_snapshot`).
-pub fn embedded_replica(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
+/// KDM state is the KDM content (`KdmState::content_snapshot`).
+pub fn embedded_kdm_state(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
     if file.is_empty() {
         return Ok(None);
     }
@@ -364,24 +364,24 @@ pub fn embedded_replica(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
     }
     let slide_file = kdm_model::decode("deck.pptx", file).map_err(engine_error)?;
     let session = kdm_model::SlideSession::create(&slide_file).map_err(engine_error)?;
-    session.replica().content_snapshot().map(Some).map_err(engine_error)
+    session.kdm_state().content_snapshot().map(Some).map_err(engine_error)
 }
 
 /// `file` carrying the document `snapshot` (KDM content) is instead (`file.fork`): a `.kslide`
 /// holds the snapshot's content and docId, its unknown entries kept; a `.pptx`'s Kition part
 /// names the snapshot's document id, every other part as it was.
-pub fn replace_replica(file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, String> {
+pub fn replace_kdm_state(file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, String> {
     if kdm_model::kslide::is_kslide(file) {
-        return kdm_model::kslide::replace_replica(file, snapshot).map_err(engine_error);
+        return kdm_model::kslide::replace_kdm_state(file, snapshot).map_err(engine_error);
     }
-    let replica = kition_kit::kdm::Replica::load(SlideModel::schema(), snapshot, kition_kit::kdm::ActorId::random()).map_err(engine_error)?;
-    kdm_model::pptx_with_doc_id(file, &replica.doc_id().to_string()).map_err(engine_error)
+    let kdm_state = kition_kit::kdm::KdmState::load(SlideModel::schema(), snapshot, kition_kit::kdm::ActorId::random()).map_err(engine_error)?;
+    kdm_model::pptx_with_doc_id(file, &kdm_state.doc_id().to_string()).map_err(engine_error)
 }
 
 /// The object model (`KitObjectModel 1.0`) over the slide file's change exchange: `kition-slide`
 /// serves `model.describe` and `model.batch` headless through `kition_kit::session::model::Exchange`,
 /// and `model.open`, `model.import` and `model.export` with the media the changes reference.
-impl ReplicaPort for SlideDocument {
+impl KdmStatePort for SlideDocument {
     fn model_schema(&self) -> Arc<Schema> {
         <SlideModel as KitModel>::schema()
     }
@@ -413,8 +413,8 @@ impl ReplicaPort for SlideDocument {
     }
 
     /// A deck with no file yet (an agent's headless draft, a server's headless kit opening a sync
-    /// room): the replica alone, failing rather than falling back to an empty deck.
-    fn model_open_replica(name: &str, snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
+    /// room): the KDM state alone, failing rather than falling back to an empty deck.
+    fn model_open_kdm_state(name: &str, snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
         restore(name, &[], snapshot, blobs, false).map(Self::from_session)
     }
 }
@@ -425,7 +425,7 @@ fn restore(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8], file_unchang
     check_no_blobs(blobs)?;
     let blobs = MemoryBlobs::default();
     let mut session = Session::new();
-    session.open_with_replica_keeping(bytes, snapshot, blobs, file_unchanged).map_err(engine_error)?;
+    session.open_with_kdm_state_keeping(bytes, snapshot, blobs, file_unchanged).map_err(engine_error)?;
     // The new slide is the active one, as after `open`, and is saved to `name`.
     session.doc_mut().map_err(engine_error)?.path = Some(name.to_owned());
     Ok(session)
@@ -449,8 +449,8 @@ mod tests {
         doc.save(None).unwrap()
     }
 
-    /// The same slides as a `.pptx` that never had a replica: a file that embeds none (a `.kslide`
-    /// is its replica since S2, owner 2026-12-03).
+    /// The same slides as a `.pptx` that never had a KDM state: a file that embeds none (a `.kslide`
+    /// is its KDM state since S2, owner 2026-12-03).
     fn plain_fixture() -> Vec<u8> {
         let mut doc = SlideDocument::create("Slide.pptx", 960, 540).unwrap();
         doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 80, "height": 80} })).unwrap();
@@ -488,29 +488,29 @@ mod tests {
     }
 
     #[test]
-    fn check_names_shapes_by_their_object_once_there_is_a_replica() {
+    fn check_names_shapes_by_their_object_once_there_is_a_kdm_state() {
         let mut doc = SlideDocument::create("Slide.kslide", 960, 540).unwrap();
         let plain: Vec<_> = doc.check().into_iter().filter(|d| d.target.path.as_deref().is_some_and(|p| p.starts_with("shape:"))).collect();
         assert!(!plain.is_empty(), "a new slide's empty placeholders are reported");
-        // Diagnostics name stored tool ids before the replica exists, and the same ids after it.
-        assert!(plain.iter().all(|d| d.target.object_id.is_some()), "no replica, still stored object ids");
+        // Diagnostics name stored tool ids before the KDM state exists, and the same ids after it.
+        assert!(plain.iter().all(|d| d.target.object_id.is_some()), "no KDM state, still stored object ids");
         doc.version().unwrap();
         let named: Vec<_> = doc.check().into_iter().filter(|d| d.target.path.as_deref().is_some_and(|p| p.starts_with("shape:"))).collect();
         assert_eq!(named.len(), plain.len());
         let before: Vec<_> = plain.iter().map(|d| d.target.object_id.clone()).collect();
         let after: Vec<_> = named.iter().map(|d| d.target.object_id.clone()).collect();
-        assert_eq!(after, before, "the replica keeps the stored object ids");
+        assert_eq!(after, before, "the KDM state keeps the stored object ids");
         let ids: std::collections::BTreeSet<_> = named.iter().map(|d| d.target.object_id.clone().expect("an object id")).collect();
         assert_eq!(ids.len(), named.len(), "each shape names its own object");
     }
 
     #[test]
-    fn version_and_snapshot_force_a_replica_lazily() {
+    fn version_and_snapshot_force_a_kdm_state_lazily() {
         let mut doc = SlideDocument::open("Slide.pptx", &plain_fixture()).unwrap();
-        assert!(!doc.has_replica(), "opening a .pptx plainly makes no replica");
+        assert!(!doc.has_kdm_state(), "opening a .pptx plainly makes no KDM state");
         let version = doc.version().unwrap();
-        assert!(doc.has_replica());
-        assert_eq!(doc.version().unwrap(), version, "asking twice makes no further replica");
+        assert!(doc.has_kdm_state());
+        assert_eq!(doc.version().unwrap(), version, "asking twice makes no further KDM state");
         let snap = doc.snapshot().unwrap();
         assert!(!snap.is_empty());
     }
@@ -550,7 +550,7 @@ mod tests {
     fn the_editors_reads_and_an_agents_keep_the_person_in_slide_master_view() {
         use kition_kit::KitDocument;
         let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
-        doc.version().unwrap(); // with its replica, as in the editor
+        doc.version().unwrap(); // with its KDM state, as in the editor
         let agent = Origin::agent("agent");
         KitDocument::execute(&mut doc, "slide.new", json!({})).unwrap();
         KitDocument::execute(&mut doc, "view.slideMaster", json!({ "master": 0, "layout": null })).unwrap();
@@ -589,45 +589,45 @@ mod tests {
         assert_eq!(moved["selection"]["slide"], 1, "{moved}");
     }
 
-    /// `docId` is `None` before any replica exists, and the replica's own id (not the file's
-    /// `name`, and stable across a save/reopen with that same replica) once one does.
+    /// `docId` is `None` before any KDM state exists, and the KDM state's own id (not the file's
+    /// `name`, and stable across a save/reopen with that same KDM state) once one does.
     #[test]
-    fn doc_id_is_none_until_a_replica_exists_then_the_replicas_own_id() {
+    fn doc_id_is_none_until_a_kdm_state_exists_then_the_kdm_states_own_id() {
         let mut doc = SlideDocument::open("Slide.pptx", &plain_fixture()).unwrap();
-        assert_eq!(doc.doc_id(), None, "no replica yet");
-        doc.version().unwrap(); // makes the replica lazily
-        let id = doc.doc_id().unwrap_or_else(|| panic!("doc_id should be set once a replica exists"));
+        assert_eq!(doc.doc_id(), None, "no KDM state yet");
+        doc.version().unwrap(); // makes the KDM state lazily
+        let id = doc.doc_id().unwrap_or_else(|| panic!("doc_id should be set once a KDM state exists"));
         assert!(!id.is_empty());
         assert_eq!(doc.doc_id().as_deref(), Some(id.as_str()), "stable across further asks");
 
         let bytes = doc.save(None).unwrap();
         let snapshot = doc.snapshot().unwrap();
         let blobs = doc.blobs().unwrap();
-        let reopened = SlideDocument::open_with_replica("Slide.kslide", &bytes, &snapshot, &blobs).unwrap();
-        assert_eq!(reopened.doc_id(), Some(id), "the reopened replica keeps the same document id");
+        let reopened = SlideDocument::open_with_kdm_state("Slide.kslide", &bytes, &snapshot, &blobs).unwrap();
+        assert_eq!(reopened.doc_id(), Some(id), "the reopened KDM state keeps the same document id");
     }
 
-    /// With no file yet (empty bytes), the replica alone opens: a peer's full change export
+    /// With no file yet (empty bytes), the KDM state alone opens: a peer's full change export
     /// becomes the same slide, same identity, and it saves as a new `.kslide`.
     #[test]
-    fn a_replica_opens_without_a_file() {
+    fn a_kdm_state_opens_without_a_file() {
         let mut a = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
         extra_edit(&mut a);
         let changes = a.export_changes(&[]).unwrap();
-        let mut b = SlideDocument::open_with_replica("Shared.kslide", &[], &changes, &a.blobs().unwrap()).unwrap();
+        let mut b = SlideDocument::open_with_kdm_state("Shared.kslide", &[], &changes, &a.blobs().unwrap()).unwrap();
         assert_eq!(b.doc_id(), a.doc_id());
         assert_eq!(b.version().unwrap(), a.version().unwrap());
         assert!(!b.dirty());
         assert!(SlideDocument::open("Shared.kslide", &b.save(None).unwrap()).is_ok());
-        assert!(SlideDocument::open_with_replica("Shared.kslide", &[], b"not a replica", &[]).is_err());
+        assert!(SlideDocument::open_with_kdm_state("Shared.kslide", &[], b"not a KDM state", &[]).is_err());
     }
 
-    /// A receipt names what changed since a version the replica's log holds, and says so when it
-    /// cannot (no replica yet, a version of another line).
+    /// A receipt names what changed since a version the KDM state's log holds, and says so when it
+    /// cannot (no KDM state yet, a version of another line).
     #[test]
     fn changes_since_answers_a_receipt_or_why_not() {
         let mut doc = SlideDocument::open("Slide.pptx", &plain_fixture()).unwrap();
-        assert!(doc.changes_since(&[])["changes"].is_null(), "no replica yet");
+        assert!(doc.changes_since(&[])["changes"].is_null(), "no KDM state yet");
         let since = doc.version().unwrap();
         extra_edit(&mut doc);
         let receipt = doc.changes_since(&since);
@@ -644,14 +644,14 @@ mod tests {
         doc.execute("slide.inspect", json!({ "index": 0, "select": false })).unwrap()["shapes"].as_array().unwrap().len()
     }
 
-    /// A draft (a replica forked from the slide's) merges in as one step of the person's Undo: the
+    /// A draft (a KDM state forked from the slide's) merges in as one step of the person's Undo: the
     /// comparison beforehand names what the merge does and changes nothing, the engine's slide
     /// follows the merge, an edit made here meanwhile stays, and a refused merge changes nothing.
     #[test]
     fn a_draft_merges_in_as_one_undo_step_and_the_slide_follows() {
         let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
         let base = doc.version().unwrap();
-        let mut draft = SlideDocument::open_with_replica("Slide.kslide", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
+        let mut draft = SlideDocument::open_with_kdm_state("Slide.kslide", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
         draft.execute("shape.insert", json!({ "preset": "star5", "frame": {"x": 300, "y": 300, "width": 50, "height": 50} })).unwrap();
         let changes = draft.export_changes(&base).unwrap();
         let first = doc.execute("file.inspect", json!({})).unwrap()["slides"][0]["id"].clone();
@@ -685,7 +685,7 @@ mod tests {
         state["objects"].as_object().map_or(0, |objects| objects.values().filter(|object| object["$type"] == "Animation").count())
     }
 
-    /// A draft's preview runs the replica's repair as the merge does: a draft animates the shape
+    /// A draft's preview runs the KDM state's repair as the merge does: a draft animates the shape
     /// the document deleted meanwhile (and adds a star), the merge's repair deletes that animation (it names a
     /// deleted shape), and the preview's merged state is the state after actually merging (the
     /// unrepaired merge still holds the animation), its comparison the merge's summary.
@@ -696,7 +696,7 @@ mod tests {
             doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 300, "y": 300, "width": 60, "height": 60} })).unwrap()["id"]
                 .clone();
         let base = doc.version().unwrap();
-        let mut draft = SlideDocument::open_with_replica("Slide.kslide", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
+        let mut draft = SlideDocument::open_with_kdm_state("Slide.kslide", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
         draft.execute("animation.add", json!({ "ids": [shape.clone()], "effect": "fade" })).unwrap();
         // Something the repair keeps, so the merge is an undo step of its own.
         draft.execute("shape.insert", json!({ "preset": "star5", "frame": {"x": 500, "y": 300, "width": 50, "height": 50} })).unwrap();
@@ -706,7 +706,7 @@ mod tests {
         let exactly_before = exact(&mut doc);
         let version = doc.version().unwrap();
         let kdm = doc.session.kdm().unwrap();
-        let unrepaired = kdm.replica().merged_state(&changes).unwrap();
+        let unrepaired = kdm.kdm_state().merged_state(&changes).unwrap();
         let preview = kdm.merged_state(&changes).unwrap();
         assert_eq!(animations(&unrepaired), animations(&before) + 1, "the merge alone keeps the drafted animation");
         assert_eq!(animations(&preview), animations(&before), "the preview has the repair: the animation of the deleted shape goes");
@@ -720,7 +720,7 @@ mod tests {
     }
 
     /// The person's own records of the document: the engine's undo and redo labels (with each
-    /// step's replica steps and scope), the selection, and the step index of the replica's blobs.
+    /// step's KDM state steps and scope), the selection, and the step index of the KDM state's blobs.
     fn records(doc: &SlideDocument) -> (Vec<(String, u32, bool)>, Vec<(String, u32, bool)>, String, (usize, usize)) {
         let st = doc.session.doc().unwrap();
         let entries = |steps: &[kition_slide_engine::HistoryEntry]| steps.iter().map(|e| (e.label.clone(), e.steps, e.agent)).collect::<Vec<_>>();
@@ -731,7 +731,7 @@ mod tests {
     /// data model 6.6): a draft animates a shape, and the person deletes the shape meanwhile (a
     /// named step); the repair deletes the drafted animation (it names a deleted shape), so the
     /// merge leaves the document as it was. The answer has no scope and an empty summary; the
-    /// state hash, the version, the replica's undo depth and the engine's history, labels and
+    /// state hash, the version, the KDM state's undo depth and the engine's history, labels and
     /// selection stay; the next Undo is the person's deletion and takes exactly it back.
     #[test]
     fn a_draft_its_repair_takes_back_entirely_merges_as_no_step() {
@@ -741,7 +741,7 @@ mod tests {
             doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 300, "y": 300, "width": 60, "height": 60} })).unwrap()["id"]
                 .clone();
         let base = doc.version().unwrap();
-        let mut draft = SlideDocument::open_with_replica("Slide.kslide", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
+        let mut draft = SlideDocument::open_with_kdm_state("Slide.kslide", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
         draft.execute("animation.add", json!({ "ids": [shape.clone()], "effect": "fade" })).unwrap();
         let changes = draft.export_changes(&base).unwrap();
         let before_delete = exact(&mut doc);
@@ -750,7 +750,7 @@ mod tests {
         let deleted = doc.session.doc().unwrap().history.undo.last().unwrap().label.clone();
         let state = doc.replicated_state().unwrap();
         let (hash, version) = (doc.session.kdm().unwrap().state_hash().unwrap(), doc.version().unwrap());
-        let depth = doc.session.kdm().unwrap().replica().undo_depth(UndoScope::Person);
+        let depth = doc.session.kdm().unwrap().kdm_state().undo_depth(UndoScope::Person);
         let records_before = records(&doc);
         let answer = doc.merge_changes(&changes, &Origin::agent("agent:drafter")).unwrap();
         assert!(answer["scope"].is_null(), "no step: {answer}");
@@ -759,7 +759,7 @@ mod tests {
         let kdm = doc.session.kdm().unwrap();
         assert_eq!(kdm.state_hash().unwrap(), hash, "the state is as it was");
         assert_eq!(doc.version().unwrap(), version, "the version stays");
-        assert_eq!(doc.session.kdm().unwrap().replica().undo_depth(UndoScope::Person), depth, "no undo step");
+        assert_eq!(doc.session.kdm().unwrap().kdm_state().undo_depth(UndoScope::Person), depth, "no undo step");
         assert_eq!(records(&doc), records_before, "the history, its labels and the selection stay");
         assert_eq!(doc.session.doc().unwrap().history.undo.last().unwrap().label, deleted, "the next Undo is named for the deletion");
         assert!(doc.undo().unwrap().0);
@@ -779,8 +779,8 @@ mod tests {
     }
 
     /// The engine's repair after a merge is in the merge's undo step (kition-sdk's
-    /// `Replica::transact_in_step`): a draft and the document each add a slide, both with the same
-    /// next slide id; the merge renumbers the draft's (`kdm_model`'s `stored::repeated_slide_ids`), as one replica
+    /// `KdmState::transact_in_step`): a draft and the document each add a slide, both with the same
+    /// next slide id; the merge renumbers the draft's (`kdm_model`'s `stored::repeated_slide_ids`), as one KDM state
     /// undo step with the merge; one Undo gives back the exact state hash before the merge, the
     /// Redo the merged one.
     #[test]
@@ -789,8 +789,8 @@ mod tests {
         let file = SlideDocument::create("Slide.kslide", 960, 540).unwrap().save(None).unwrap();
         let mut seed = SlideDocument::open("Slide.kslide", &file).unwrap();
         let (snapshot, blobs) = (seed.snapshot().unwrap(), seed.blobs().unwrap());
-        let mut doc = SlideDocument::open_with_replica("Slide.kslide", &file, &snapshot, &blobs).unwrap();
-        let mut draft = SlideDocument::open_with_replica("Slide.kslide", &file, &snapshot, &blobs).unwrap();
+        let mut doc = SlideDocument::open_with_kdm_state("Slide.kslide", &file, &snapshot, &blobs).unwrap();
+        let mut draft = SlideDocument::open_with_kdm_state("Slide.kslide", &file, &snapshot, &blobs).unwrap();
         let base = doc.version().unwrap();
         draft.execute("slide.new", json!({})).unwrap();
         doc.execute("slide.new", json!({})).unwrap();
@@ -799,21 +799,21 @@ mod tests {
         let theirs = file_ids(&mut draft);
         assert_eq!(mine, theirs, "both new slides took the same next file id");
         let hash = doc.session.kdm().unwrap().state_hash().unwrap();
-        let depth = doc.session.kdm().unwrap().replica().undo_depth(UndoScope::Person);
+        let depth = doc.session.kdm().unwrap().kdm_state().undo_depth(UndoScope::Person);
         let answer = doc.merge_changes(&changes, &Origin::agent("agent:drafter")).unwrap();
         assert_eq!(answer["scope"], "person", "{answer}");
         let ids = file_ids(&mut doc);
         let mut distinct = ids.clone();
         distinct.dedup();
         assert_eq!((ids.len(), distinct.len()), (3, 3), "the repeat is renumbered: {ids:?}");
-        assert_eq!(doc.session.kdm().unwrap().replica().undo_depth(UndoScope::Person), depth + 1, "the renumbering joined the merge's step");
+        assert_eq!(doc.session.kdm().unwrap().kdm_state().undo_depth(UndoScope::Person), depth + 1, "the renumbering joined the merge's step");
         let top = doc.session.doc().unwrap().history.undo.last().unwrap();
         assert_eq!((top.label.as_str(), top.steps, top.agent), ("Merge Draft", 1, false));
         assert_histories_agree(&doc, "after the merge");
         let merged = doc.session.kdm().unwrap().state_hash().unwrap();
         assert!(doc.undo().unwrap().0);
         assert_eq!(doc.session.kdm().unwrap().state_hash().unwrap(), hash, "one Undo gives back the exact state before the merge");
-        assert_eq!(doc.session.kdm().unwrap().replica().undo_depth(UndoScope::Person), depth);
+        assert_eq!(doc.session.kdm().unwrap().kdm_state().undo_depth(UndoScope::Person), depth);
         assert!(doc.redo().unwrap().0);
         assert_eq!(doc.session.kdm().unwrap().state_hash().unwrap(), merged, "the Redo gives back the merged state");
         assert_eq!(file_ids(&mut doc), ids);
@@ -821,10 +821,10 @@ mod tests {
     }
 
     /// An earlier state (a checkpoint's snapshot) is written over the slide by object id as one
-    /// undo step: the replica holds that state again, with the same ids, and Undo takes it back.
+    /// undo step: the KDM state holds that state again, with the same ids, and Undo takes it back.
     #[test]
     fn a_restored_state_keeps_the_ids_and_undoes_as_one_step() {
-        use kition_kit::kdm::{ActorId, Replica};
+        use kition_kit::kdm::{ActorId, KdmState};
         let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
         doc.version().unwrap();
         let checkpoint = doc.snapshot().unwrap();
@@ -836,7 +836,7 @@ mod tests {
         let damage = doc.restore_state(&checkpoint, &origin).unwrap();
         assert_ne!(damage, Damage::None);
         assert_eq!(shape_count(&mut doc), before, "the engine's slide follows the restore");
-        let then = Replica::load(<SlideModel as KitModel>::schema(), &checkpoint, ActorId::random()).unwrap().state_json().unwrap();
+        let then = KdmState::load(<SlideModel as KitModel>::schema(), &checkpoint, ActorId::random()).unwrap().state_json().unwrap();
         assert_eq!(doc.replicated_state().unwrap()["objects"], then["objects"], "the checkpoint's objects, under their ids");
         let at = doc.version().unwrap();
         assert_eq!(doc.restore_state(&checkpoint, &origin).unwrap(), Damage::None, "the same state again changes nothing");
@@ -856,14 +856,14 @@ mod tests {
         (state, view)
     }
 
-    /// The replica steps the engine's history holds for one scope: (undo, redo).
+    /// The KDM state steps the engine's history holds for one scope: (undo, redo).
     fn engine_steps(doc: &SlideDocument, agent: bool) -> (usize, usize) {
         let history = &doc.session.doc().unwrap().history;
         let sum = |steps: &[kition_slide_engine::HistoryEntry]| steps.iter().filter(|e| e.agent == agent).map(|e| e.steps as usize).sum::<usize>();
         (sum(&history.undo), sum(&history.redo))
     }
 
-    /// The engine's history and the replica's undo agree, scope by scope.
+    /// The engine's history and the KDM state's undo agree, scope by scope.
     fn assert_histories_agree(doc: &SlideDocument, what: &str) {
         use kition_kit::kdm::UndoScope;
         let kdm = doc.session.kdm().unwrap();
@@ -879,14 +879,14 @@ mod tests {
 
     /// Rule M12a: a draft an agent made merges in as one undo step of the person who accepts it
     /// (the host passes the agent's origin). The agent's undo leaves it; the person's undo gives
-    /// back the exact state before (replica and engine view), and the redo the merged one. The
+    /// back the exact state before (KDM state and engine view), and the redo the merged one. The
     /// person's edit made meanwhile (another shape on the same slide) stays, before the draft's.
     #[test]
     fn a_merged_agent_draft_is_one_step_of_the_persons_undo_and_undoes_exactly() {
         use kition_kit::kdm::UndoScope;
         let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
         let base = doc.version().unwrap();
-        let mut draft = SlideDocument::open_with_replica("Slide.kslide", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
+        let mut draft = SlideDocument::open_with_kdm_state("Slide.kslide", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
         draft.execute("shape.insert", json!({ "preset": "star5", "frame": {"x": 300, "y": 300, "width": 50, "height": 50} })).unwrap();
         let changes = draft.export_changes(&base).unwrap();
         doc.execute("shape.insert", json!({ "preset": "ellipse", "frame": {"x": 20, "y": 20, "width": 40, "height": 40} })).unwrap();
@@ -894,13 +894,13 @@ mod tests {
         let before = exact(&mut doc);
         let agent = Origin::agent("agent:drafter");
         let answer = doc.merge_changes(&changes, &agent).unwrap();
-        assert_eq!(answer["scope"], "person", "the replica recorded the step as the person's: {answer}");
+        assert_eq!(answer["scope"], "person", "the KDM state recorded the step as the person's: {answer}");
         assert_eq!(last_lefts(&doc, 3), vec![100.0, 20.0, 300.0], "both inserts are kept, the document's first");
         let merged = exact(&mut doc);
         let top = doc.session.doc().unwrap().history.undo.last().unwrap();
         assert!(!top.agent, "the merge is the person's step");
         assert_eq!(top.label, "Merge Draft");
-        assert_eq!(doc.session.kdm().unwrap().steps_in(UndoScope::Agent), (0, 0), "the replica holds no agent step");
+        assert_eq!(doc.session.kdm().unwrap().steps_in(UndoScope::Agent), (0, 0), "the KDM state holds no agent step");
         assert_histories_agree(&doc, "after the merge");
         assert!(doc.execute_as("edit.undo", json!({}), &agent).is_err(), "the agent has nothing to undo: the merge is the person's");
         assert_eq!(exact(&mut doc), merged, "the agent's undo leaves the merged draft");
@@ -956,7 +956,7 @@ mod tests {
         let state = doc.replicated_state().unwrap();
         let objects: Vec<String> = state["objects"].as_object().unwrap().keys().cloned().collect();
         assert!(objects.len() > 60, "{} objects", objects.len());
-        let full = kition_kit::kdm::tool_ids::ToolIds::of_replica(doc.session.kdm().unwrap().replica());
+        let full = kition_kit::kdm::tool_ids::ToolIds::of_kdm_state(doc.session.kdm().unwrap().kdm_state());
         assert!(full.is_active());
         let typed = |ty: &str| objects.iter().find(|id| state["objects"][id.as_str()]["$type"] == ty).cloned();
         assert!(typed("Slide").is_some() && typed("Shape").is_some(), "{state}");
@@ -1009,18 +1009,18 @@ mod tests {
         assert!(a.add_blobs(&[1, 2, 3]).is_err());
     }
 
-    /// A `.kslide` saved with its replica reopens as that replica: same version, same
+    /// A `.kslide` saved with its KDM state reopens as that KDM state: same version, same
     /// rendered pixels, not dirty, and it takes new edits (which undo) at once.
     #[test]
-    fn a_slide_file_reopens_with_its_stored_replica() {
+    fn a_slide_file_reopens_with_its_stored_kdm_state() {
         let mut a = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
         extra_edit(&mut a);
         let bytes = a.save(None).unwrap();
         let (snapshot, blobs) = (a.snapshot().unwrap(), a.blobs().unwrap());
         let version = a.version().unwrap();
 
-        let mut b = SlideDocument::open_with_replica("Slide.kslide", &bytes, &snapshot, &blobs).unwrap();
-        assert!(b.has_replica());
+        let mut b = SlideDocument::open_with_kdm_state("Slide.kslide", &bytes, &snapshot, &blobs).unwrap();
+        assert!(b.has_kdm_state());
         assert_eq!(b.version().unwrap(), version);
         assert_eq!(b.render(0.0, 0.0, 1.0, b.width(), b.height()).unwrap(), a.render(0.0, 0.0, 1.0, a.width(), a.height()).unwrap());
         assert!(!b.dirty());
@@ -1032,21 +1032,21 @@ mod tests {
         assert!(SlideDocument::open("Slide.kslide", &b.save(None).unwrap()).is_ok(), "it still saves as .kslide");
     }
 
-    /// A damaged (or missing) stored replica never stops the file from opening: it opens plainly,
+    /// A damaged (or missing) stored KDM state never stops the file from opening: it opens plainly,
     /// never as a blank slide.
     #[test]
-    fn a_damaged_stored_replica_opens_the_file_plainly() {
+    fn a_damaged_stored_kdm_state_opens_the_file_plainly() {
         let bytes = plain_fixture();
         let a = SlideDocument::open("Slide.pptx", &bytes).unwrap();
         for (snapshot, blobs) in [(&b"not a snapshot"[..], &[][..]), (&[][..], &[1u8, 2, 3][..])] {
-            let doc = SlideDocument::open_with_replica("Slide.pptx", &bytes, snapshot, blobs).unwrap();
+            let doc = SlideDocument::open_with_kdm_state("Slide.pptx", &bytes, snapshot, blobs).unwrap();
             assert_eq!((doc.width(), doc.height()), (a.width(), a.height()));
-            assert!(!doc.has_replica(), "the file opened plainly");
+            assert!(!doc.has_kdm_state(), "the file opened plainly");
         }
-        assert!(SlideDocument::open_with_replica("Slide.pptx", b"not a slide", b"not a snapshot", &[]).is_err());
+        assert!(SlideDocument::open_with_kdm_state("Slide.pptx", b"not a slide", b"not a snapshot", &[]).is_err());
     }
 
-    /// `a` saves with its replica; `b` opens with it, so both start from the same replica
+    /// `a` saves with its KDM state; `b` opens with it, so both start from the same KDM state
     /// identity. `a` edits further;
     /// `b.importChanges(a.exportChanges(b.version()))` brings `b` to the same replicated
     /// state as `a`, through the public SDK surface alone.
@@ -1058,8 +1058,8 @@ mod tests {
         let snapshot = a.snapshot().unwrap();
         let blobs = a.blobs().unwrap();
 
-        let mut b = SlideDocument::open_with_replica("Slide.kslide", &bytes, &snapshot, &blobs).unwrap();
-        assert_eq!(b.version().unwrap(), a.version().unwrap(), "b starts from a's own replica");
+        let mut b = SlideDocument::open_with_kdm_state("Slide.kslide", &bytes, &snapshot, &blobs).unwrap();
+        assert_eq!(b.version().unwrap(), a.version().unwrap(), "b starts from a's own KDM state");
 
         a.execute("shape.insert", json!({ "preset": "star5", "frame": {"x": 300, "y": 300, "width": 50, "height": 50} })).unwrap();
 
@@ -1072,7 +1072,7 @@ mod tests {
         assert_eq!(
             a.render(0.0, 0.0, 1.0, a.width(), a.height()).unwrap(),
             b.render(0.0, 0.0, 1.0, b.width(), b.height()).unwrap(),
-            "replicas at one version render the same slide"
+            "KDM states at one version render the same slide"
         );
     }
 
@@ -1085,7 +1085,7 @@ mod tests {
         a.execute("slide.new", json!({ "layout": "blank" })).unwrap();
         a.execute("shape.insert", json!({ "preset": "star5", "frame": {"x": 50, "y": 50, "width": 60, "height": 60} })).unwrap();
         a.execute("slide.new", json!({ "layout": "blank" })).unwrap();
-        let mut b = SlideDocument::open_with_replica("Slide.kslide", &[], &a.snapshot().unwrap(), &a.blobs().unwrap()).unwrap();
+        let mut b = SlideDocument::open_with_kdm_state("Slide.kslide", &[], &a.snapshot().unwrap(), &a.blobs().unwrap()).unwrap();
         let slides = |doc: &SlideDocument| doc.session.active().unwrap().doc.slides.clone();
         let before = slides(&b);
         assert_eq!(before.len(), 3);
@@ -1102,7 +1102,7 @@ mod tests {
         assert_eq!(a.render(0.0, 0.0, 1.0, a.width(), a.height()).unwrap(), b.render(0.0, 0.0, 1.0, b.width(), b.height()).unwrap());
     }
 
-    /// `kition-slide` serves the object model through [`ReplicaPort`]: reads, a set, and a command
+    /// `kition-slide` serves the object model through [`KdmStatePort`]: reads, a set, and a command
     /// in one batch reach the engine, and a read-only batch refuses writes.
     #[test]
     fn serves_the_object_model_over_its_change_exchange() {

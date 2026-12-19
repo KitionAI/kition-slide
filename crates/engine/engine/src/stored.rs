@@ -35,7 +35,7 @@ pub(crate) fn settle(doc: &mut SlideFile, old: Option<&SlideFile>) -> bool {
     let kept: HashSet<*const Slide> = old.map(|old| old.slides.iter().map(Arc::as_ptr).collect()).unwrap_or_default();
     let mut changed = false;
     // On open, identities are derived (the same file, the same ids); an edit's new shapes draw
-    // theirs, as the replica draws object ids.
+    // theirs, as the KDM state draws object ids.
     changed |= match old {
         None => kition_slide_model::identity::settle(doc),
         Some(old) => {
@@ -84,8 +84,8 @@ fn in_place<T: Clone>(arc: &mut Arc<T>, settle: impl Fn(&mut T) -> bool) -> bool
     }
 }
 
-/// [`settle`] for a document read from its replica after changes another replica made (an
-/// import). A slide id two slides took is repaired in the replica (`kdm_model`'s validate).
+/// [`settle`] for a document read from its KDM state after changes another KDM state made (an
+/// import). A slide id two slides took is repaired in the KDM state (`kdm_model`'s validate).
 pub(crate) fn settle_merged(doc: &mut SlideFile, old: &SlideFile) -> bool {
     settle(doc, Some(old))
 }

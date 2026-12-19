@@ -3,12 +3,12 @@ id: regressions/issue-concurrent-slide-ids
 feature: slide.slides.manage
 intent: >-
   A draft and the document each add a slide (an agent's draft made while the person adds one):
-  both new slides took the same next number in their own replica, so after the merge both carried
+  both new slides took the same next number in their own KDM state, so after the merge both carried
   the same file id. The merge keeps both slides, the repair after it gives the draft's slide the
   next id above every slide's (the document's slides keep theirs), the merged deck settles at once
   (a read or a reopen writes nothing), and one undo gives back the exact state before the merge,
   one redo the merged state. Restored on one line of changes: before, two editors of one room
-  adding a slide at once made every replica write a repair the other undid, without end.
+  adding a slide at once made every KDM state write a repair the other undid, without end.
 layer: gate
 source:
   kind: issue

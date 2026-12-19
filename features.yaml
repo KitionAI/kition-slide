@@ -96,9 +96,9 @@ features:
     dimension: [ai]
     priority: P1
     status: has
-    paths: [bindings/wasm/src/collab.rs, bindings/headless/tests/replica.rs]
+    paths: [bindings/wasm/src/collab.rs, bindings/headless/tests/kdm_state.rs]
     requirements: [AX13]
-    cases: [regressions/issue-draft-replica-open, slide.agent.draft/closing-slide]
+    cases: [regressions/issue-draft-kdm-state-open, slide.agent.draft/closing-slide]
     since: "2026-11-17"
   - id: slide.agent.context
     title: An agent's call names the slide and shapes it acts on, and leaves the editor's current slide and selection as they were
@@ -166,8 +166,8 @@ features:
     priority: P1
     status: partial
     paths: [bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs, crates/engine/engine/src/kdm_bridge.rs, crates/kdm/kdm-model/src/session.rs, web/tests/drafts.mjs]
-    target: "Kit UI protocol sections 7d and 7m (draft/merge, replica/restore); engine contract members mergeChanges, compareChanges, restoreState, modelReply"
-    gap: A draft is merged, undone and restored in the editor only through the dev host; Kition's own draft and version panels are not driven by a case. A draft's preview (compareChanges, through SlideSession::merged_state on Replica::merged_state_repaired) runs the replica's repair of the merged state but not what the engine writes from its view after the merge, in the merge's undo step (the text reflow and shrink-on-overflow fit (autofit::repair), the stored values settled and a repeated slide file id renumbered (stored::settle_merged), and the read repair of a paragraph or comment listed twice (siblings, comments::repair)); a draft that needs one previews without it, so its preview can differ from the merge in those fields.
+    target: "Kit UI protocol sections 7d and 7m (draft/merge, kdmState/restore); engine contract members mergeChanges, compareChanges, restoreState, modelReply"
+    gap: A draft is merged, undone and restored in the editor only through the dev host; Kition's own draft and version panels are not driven by a case. A draft's preview (compareChanges, through SlideSession::merged_state on KDM state::merged_state_repaired) runs the KDM state's repair of the merged state but not what the engine writes from its view after the merge, in the merge's undo step (the text reflow and shrink-on-overflow fit (autofit::repair), the stored values settled and a repeated slide file id renumbered (stored::settle_merged), and the read repair of a paragraph or comment listed twice (siblings, comments::repair)); a draft that needs one previews without it, so its preview can differ from the merge in those fields.
     cases: [regressions/issue-merged-draft-person-undo, regressions/issue-merged-reflow-undo, regressions/issue-draft-preview-repaired, regressions/issue-merge-changing-nothing, regressions/issue-merge-follow-up-in-step, slide.collab.drafts/editor]
     since: "2026-11-25"
   - id: slide.collab.live
@@ -180,14 +180,14 @@ features:
     gap: The development host has no ordering transport, so several writers are tested on engines driven directly and the editor with simulated peers and a second engine. A text box that resizes to fit its text rewrites its whole frame as one value when typing grows it, so a move another person makes at the same moment can be lost.
     cases: [slide.collab.live/ordered-writers, slide.collab.live/peer-colours, slide.collab.live/lease-commit, slide.collab.live/paragraph-split-merge]
     since: "2026-12-02"
-  - id: slide.collab.replica-merges-file
-    title: "A presentation changed outside Kition keeps its history: the stored replica opens and the newer .kslide or .pptx is recorded onto it as one import change"
+  - id: slide.collab.kdm-state-merges-file
+    title: "A presentation changed outside Kition keeps its history: the stored KDM state opens and the newer .kslide or .pptx is recorded onto it as one import change"
     dimension: [collab, data-safety]
     priority: P1
     status: has
-    paths: [web/src/slides.tsx, crates/engine/engine/src/kdm_bridge.rs, crates/engine/engine/tests/kdm_bridge.rs, web/tests/replica.mjs]
+    paths: [web/src/slides.tsx, crates/engine/engine/src/kdm_bridge.rs, crates/engine/engine/tests/kdm_bridge.rs, web/tests/kdm-state.mjs]
     target: "Kit UI protocol section 7, UI-R1"
-    cases: [regressions/issue-replica-merges-file]
+    cases: [regressions/issue-kdm-state-merges-file]
     since: "2026-11-24"
   - id: slide.file.presentations
     title: "New, open, save, save as, revert, close, properties and AutoRecover"
@@ -214,7 +214,7 @@ features:
     priority: P0
     status: partial
     paths: [crates/kdm/kdm-model/src/asset.rs, crates/kdm/kdm-model/src/write.rs, crates/kdm/kdm-model/src/read.rs, bindings/wasm/src/collab.rs, web/src/assets.ts, web/src/hostAssets.ts, web/src/App.tsx]
-    gap: The headless kit cannot read assets from the host yet (kition-headless has no asset.get), so a deck opened headless from its replica alone shows only the media some session of its process holds; a pasted or dropped picture is kept in the host after it is inserted, and is not refused where the host keeps no assets; media playback reads the bytes from the engine (mediaData), not from the host (assetUrl).
+    gap: The headless kit cannot read assets from the host yet (kition-headless has no asset.get), so a deck opened headless from its KDM state alone shows only the media some session of its process holds; a pasted or dropped picture is kept in the host after it is inserted, and is not refused where the host keeps no assets; media playback reads the bytes from the engine (mediaData), not from the host (assetUrl).
     cases: [slide.assets/no-bytes-in-batches]
     since: "2026-12-03"
   - id: slide.editor.view-state
@@ -263,7 +263,7 @@ features:
     paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/cmd/drawing.rs, crates/engine/engine/src/keys.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/kdm_bridge.rs]
     target: "PowerPoint"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-redo-passed-over-keeps-replica, regressions/issue-undo-passed-over-history, regressions/issue-edit-during-drag]
+    cases: [regressions/issue-redo-passed-over-keeps-kdm-state, regressions/issue-undo-passed-over-history, regressions/issue-edit-during-drag]
     since: "2026-11-17"
   - id: slide.slides.manage
     title: "New, duplicate, delete, move, hide, rename and navigate slides; layouts, notes and outline import"
@@ -565,7 +565,7 @@ features:
     cases: [regressions/issue-align-direct, regressions/issue-mode-step-down, regressions/issue-zh-format-tab]
     since: "2026-11-27"
   - id: slide.editor.undo-runs
-    title: "Undo steps: a run of typing is one step however long and whatever the pauses in it, Backspace or Delete pressed in a row is one, an arrow key held on a selection (or pressed again with nothing between) is one; moving the caret, a click, Enter, switching between typing and deleting, another command, formatting, leaving the text, another shape or another selection end the run; every commit of an input method, a single character too, is a step of its own; an agent's edit in the middle is the agent's own step, and a collaborator's change, a merged draft or a restored version ends the run; each run is one step of the document's replica too, however long"
+    title: "Undo steps: a run of typing is one step however long and whatever the pauses in it, Backspace or Delete pressed in a row is one, an arrow key held on a selection (or pressed again with nothing between) is one; moving the caret, a click, Enter, switching between typing and deleting, another command, formatting, leaving the text, another shape or another selection end the run; every commit of an input method, a single character too, is a step of its own; an agent's edit in the middle is the agent's own step, and a collaborator's change, a merged draft or a restored version ends the run; each run is one step of the document's KDM state too, however long"
     dimension: [function, data-safety]
     priority: P1
     status: has

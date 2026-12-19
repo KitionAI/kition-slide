@@ -3,7 +3,7 @@ id: regressions/issue-reread-keeps-media-numbers
 feature: slide.agent.premises
 intent: >-
   A history-bearing reread that retains the session's layout numbers must also retain the local
-  number of media whose bytes and part are unchanged. Otherwise the replica recreates the media,
+  number of media whose bytes and part are unchanged. Otherwise the KDM state recreates the media,
   and a colleague's table-cell edit is reported, and refused, as a change of an unrelated picture.
 layer: gate
 source:

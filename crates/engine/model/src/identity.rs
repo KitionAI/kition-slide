@@ -14,7 +14,7 @@ pub fn canonical(value: &str) -> Option<String> {
     (text.len() == 32 && text.bytes().all(|c| c.is_ascii_hexdigit()) && text.bytes().any(|c| c != b'0')).then(|| text.to_ascii_lowercase())
 }
 
-/// A new member identity for an edit, unique across independently editing replicas: a new
+/// A new member identity for an edit, unique across independently editing KDM states: a new
 /// kition-kdm object id (UUID v7; counted from `KITION_REPRODUCIBLE_IDS` in a build with
 /// kition-kdm's `reproducible-ids`, so the kit's file writers save the same bytes every run).
 pub fn fresh() -> String {
@@ -79,9 +79,9 @@ pub fn settle(doc: &mut SlideFile) -> bool {
 }
 
 /// [`settle`], giving a shape that has no identity yet (one an edit made, or a copy) the one
-/// `fresh` draws: unique across replicas, where two replicas creating a shape at one place from
+/// `fresh` draws: unique across KDM states, where two KDM states creating a shape at one place from
 /// one snapshot would derive the same deterministic one. Repeated identities are still repaired
-/// deterministically, so that every replica repairs them alike.
+/// deterministically, so that every KDM state repairs them alike.
 ///
 /// With `old` (the document before an edit), the slides and masters the edit left as they were
 /// (shared with `old`) keep their identities as they are and are settled first: an edit changes

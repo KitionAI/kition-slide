@@ -20,7 +20,7 @@ fn a_media_item_that_only_matches_now_is_absent_from_the_historical_match_set() 
     let mut doc = SlideDocument::create("History.pptx", 960, 540).unwrap();
     let shape = doc.execute("shape.insert", json!({"preset":"rect", "frame":{"x": 10, "y": 10, "width": 50, "height": 50}})).unwrap()["id"].clone();
     doc.execute("image.insert", json!({"name":"red.png", "data":red, "frame":{"x": 100, "y": 10, "width": 50, "height": 50}})).unwrap();
-    let state = Exchange::new().replica(&mut doc).unwrap().state_json().unwrap();
+    let state = Exchange::new().kdm_state(&mut doc).unwrap().state_json().unwrap();
     let media = state["objects"].as_object().unwrap().iter().find(|(_, object)| object["$type"] == "Media").unwrap().0.clone();
     let asked = CoveredAsk {
         id: json!(media),

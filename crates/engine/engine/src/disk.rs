@@ -137,7 +137,7 @@ mod tests {
         let mut s = Session::with_new();
         s.set_host_files_only(true);
         assert!(s.host_files_only());
-        // A deck saved to a path, as a replica opened headless is (its file's name).
+        // A deck saved to a path, as a KDM state opened headless is (its file's name).
         s.doc_mut().unwrap().path = Some(dir.at("replica.kslide"));
         let documents = s.documents().len();
         let refused = [

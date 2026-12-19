@@ -220,7 +220,7 @@ pub(crate) fn invalidate(doc: &mut SlideFile, old: &SlideFile) {
 }
 
 /// Reconcile stale computed results after a character-level merge. Imported results have
-/// no receipt and are authoritative. The caller must record repairs into its replica.
+/// no receipt and are authoritative. The caller must record repairs into its KDM state.
 pub(crate) fn repair(doc: &mut SlideFile) -> bool {
     let old = doc.clone();
     update(doc, &old, true)

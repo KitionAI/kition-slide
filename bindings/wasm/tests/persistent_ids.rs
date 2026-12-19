@@ -3,12 +3,12 @@
 
 use kition_kit::KitDocument;
 use kition_kit::kdm::reread;
-use kition_kit::session::model::{Exchange, ReplicaPort};
+use kition_kit::session::model::{Exchange, KdmStatePort};
 use kition_slide_kit::SlideDocument;
 use serde_json::{Value, json};
 
 fn state(doc: &mut SlideDocument) -> Value {
-    Exchange::new().replica(doc).unwrap().state_json().unwrap()
+    Exchange::new().kdm_state(doc).unwrap().state_json().unwrap()
 }
 
 fn fixture(name: &str) -> SlideDocument {
@@ -34,7 +34,7 @@ fn moves_keep_the_held_identity_and_the_saved_receipt() {
             assert!(!id.contains('/'), "shape identity must be independent of its slide: {id}");
             let before = state(&mut doc);
             let mut exchange = Exchange::new();
-            let version = exchange.replica(&mut doc).unwrap().version();
+            let version = exchange.kdm_state(&mut doc).unwrap().version();
             if command {
                 doc.execute("shape.move", json!({"ids": [id], "toSlide": second["id"]})).unwrap();
             } else {
@@ -52,7 +52,7 @@ fn moves_keep_the_held_identity_and_the_saved_receipt() {
             }
             assert_eq!(held(&mut doc, 1)["toolId"], id);
             let memory = state(&mut doc);
-            let receipt = exchange.replica(&mut doc).unwrap().changes_since(&version).unwrap().to_json();
+            let receipt = exchange.kdm_state(&mut doc).unwrap().changes_since(&version).unwrap().to_json();
             let mut again = SlideDocument::open(name, &doc.save(Some(name)).unwrap()).unwrap();
             assert_eq!(held(&mut again, 1)["toolId"], id);
             let disk = state(&mut again);
@@ -156,7 +156,7 @@ fn group_moves_keep_endpoint_animation_and_comment_targets() {
         let id = first["shapes"][index]["toolId"].clone();
         let before = state(&mut doc);
         let mut exchange = Exchange::new();
-        let version = exchange.replica(&mut doc).unwrap().version();
+        let version = exchange.kdm_state(&mut doc).unwrap().version();
         if command {
             doc.execute("shape.move", json!({"ids": [id], "toSlide": second["id"]})).unwrap();
         } else {
@@ -171,7 +171,7 @@ fn group_moves_keep_endpoint_animation_and_comment_targets() {
                 )
                 .unwrap();
         }
-        let receipt = exchange.replica(&mut doc).unwrap().changes_since(&version).unwrap().to_json();
+        let receipt = exchange.kdm_state(&mut doc).unwrap().changes_since(&version).unwrap().to_json();
         let bytes = doc.save(Some(name)).unwrap();
         let disk = state(&mut SlideDocument::open(name, &bytes).unwrap());
         let actual = reread::diff_paired(&doc.model_schema(), &before, &disk).to_json();

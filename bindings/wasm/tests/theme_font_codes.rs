@@ -98,9 +98,9 @@ fn a_multi_step_run_on_runs_with_theme_font_codes_plans_and_saves_the_codes() {
         ("drawing.text", json!({ "ids": [edited], "text": {"paragraphs": [{"runs": [{"text": "Changed"}]}]} })),
         ("drawing.transform", json!({ "ids": [untouched], "dx": 1 })),
     ];
-    // The premise plan of a run of several steps: the deck as its replica holds it, opened again.
+    // The premise plan of a run of several steps: the deck as its KDM state holds it, opened again.
     // Refused before: "a theme font is `themeFont…`: `major` or `minor`, not the font family `+mj-ea`".
-    Exchange::new().replica(&mut doc).unwrap();
+    Exchange::new().kdm_state(&mut doc).unwrap();
     let mut plan = doc.fork_for_premises().unwrap_or_else(|error| panic!("the plan opens the deck: {error}"));
     for (command, params) in &steps {
         plan.execute_as(command, params.clone(), &agent()).unwrap_or_else(|error| panic!("{command} in the plan: {error:?}"));
@@ -168,7 +168,7 @@ fn a_slide_keeps_its_id_in_the_plan_when_the_layouts_number_every_id_below_it() 
         (0..2).map(|index| doc.execute("slide.inspect", json!({ "index": index, "select": false })).unwrap()["id"].clone()).collect()
     };
     assert_eq!(ids(&mut doc), [json!("slide:256"), json!("slide:257")], "the file's ids");
-    Exchange::new().replica(&mut doc).unwrap();
+    Exchange::new().kdm_state(&mut doc).unwrap();
     let mut plan = doc.fork_for_premises().unwrap();
     assert_eq!(ids(&mut plan), ids(&mut doc), "the plan's slides are the deck's");
     let shape = shape_on(&mut plan);

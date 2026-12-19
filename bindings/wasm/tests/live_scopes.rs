@@ -33,7 +33,7 @@ fn plan(doc: &mut SlideDocument, command: &str, params: Value) -> Vec<String> {
     let version = doc.version().unwrap();
     let (dirty, undo) = (doc.dirty(), doc.can_undo());
     let scopes = doc.collaboration_scopes(&json!({ "command": command, "params": params })).unwrap();
-    assert_eq!(doc.version().unwrap(), version, "planning {command} changed the replica");
+    assert_eq!(doc.version().unwrap(), version, "planning {command} changed the KDM state");
     assert_eq!((doc.dirty(), doc.can_undo()), (dirty, undo), "planning {command} changed the document");
     for scope in &scopes {
         let parsed: Value = serde_json::from_str(scope).unwrap_or_else(|_| panic!("{command}: {scope} is not a JSON scope"));
@@ -50,7 +50,7 @@ fn rect(doc: &mut SlideDocument, x: i64, words: &str) -> Value {
     id
 }
 
-/// A deck with a blank first slide holding four shapes and a second blank slide, with its replica.
+/// A deck with a blank first slide holding four shapes and a second blank slide, with its KDM state.
 fn deck() -> (SlideDocument, [Value; 4]) {
     let mut doc = SlideDocument::create("Leases.kslide", 960, 540).unwrap();
     run(&mut doc, "slide.new", json!({ "layout": "blank" }));
