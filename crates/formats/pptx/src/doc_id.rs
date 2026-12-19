@@ -30,7 +30,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_part_round_trips_and_refuses_other_parts() {
+    fn an_older_files_part_is_recognised_and_other_parts_are_not() {
         assert!(is_part(br#"<kition xmlns="urn:kition:slide:1"><docId>0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b</docId></kition>"#));
         assert!(!is_part(br#"<b:Sources xmlns:b="http://schemas.openxmlformats.org/officeDocument/2006/bibliography"/>"#));
         assert!(!is_part(br#"<kition xmlns="urn:kition:doc:1"><docId>x</docId></kition>"#), "another kit's namespace");

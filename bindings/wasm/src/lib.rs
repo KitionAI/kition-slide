@@ -2555,6 +2555,7 @@ impl KitTools for SlideDocument {
 pub const NO_PIXELS: ToolDamage = ToolDamage { x0: -2.0, y0: -2.0, x1: -1.0, y1: -1.0 };
 
 kition_kit::export_kit_document!(SlideDocument as "SlideDocument");
+kition_kit::export_comment_members!(__kition_kit_export::WebDocument as "SlideDocument");
 kition_kit::export_kit_tools!(SlideDocument as "SlideDocument");
 
 /// Adds a font file's faces (TTF, OTF, TTC) for text the embedded faces do not cover, such as

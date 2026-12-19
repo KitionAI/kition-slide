@@ -100,7 +100,7 @@ async fn a_kslide_is_its_document_and_a_pptx_without_an_id_forks_unchanged() {
 /// (document-data A1): it and a byte copy name no document, and its fork is the same bytes, with no
 /// id, that open as a deck.
 #[tokio::test]
-async fn a_pptx_naming_its_document_is_that_document_and_forks_under_a_new_id() {
+async fn a_pptx_names_no_document_and_forks_as_the_same_bytes() {
     let dir = workspace("pptx");
     let pptx = deck("Plan.pptx");
     assert!(!holds_doc_id(&pptx), "a new .pptx names no document");

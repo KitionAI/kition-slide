@@ -432,6 +432,13 @@ pub struct Session {
     /// the host (commands run as an agent's or the system's) still name the author themselves.
     /// Set it with [`Session::set_identity`].
     pub(crate) identity: Option<(String, String)>,
+    /// The person may not even comment (the comment role `view`, KitCommon CM-C12): every comment
+    /// write is refused. Set it with [`Session::set_comment_view`].
+    pub(crate) comment_view: bool,
+    /// The person's display name as the editor gives it (`document.comments.name`,
+    /// `setCommentName`): a comment read from a file, its author only a name, is theirs under it
+    /// when [`Session::identity`] gives no name. Set it with [`Session::set_comment_name`].
+    pub(crate) comment_name: Option<String>,
     /// A host owns every file (Kition's headless kit): no file is read or written by path
     /// ([`Session::set_host_files_only`]).
     host_files_only: bool,
@@ -479,6 +486,8 @@ impl Session {
             origin: None,
             comment_only: None,
             identity: None,
+            comment_view: false,
+            comment_name: None,
             host_files_only: false,
             host_read: None,
             outputs: Default::default(),
@@ -506,6 +515,8 @@ impl Session {
         copy.origin = self.origin.clone();
         copy.comment_only = self.comment_only.clone();
         copy.identity = self.identity.clone();
+        copy.comment_view = self.comment_view;
+        copy.comment_name = self.comment_name.clone();
         copy.host_files_only = true;
         copy.host_read = self.host_read;
         copy.comments_shown = self.comments_shown;
@@ -613,6 +624,10 @@ impl Session {
         let spec = find_command(id).ok_or_else(|| EngineError::UnknownCommand(id.into()))?;
         if self.comment_only.is_some() && self.depth == 0 && !cmd::review::comment_only_allows(spec, params) {
             return Err(EngineError::Other(format!("`{id}` is not allowed: this person may only comment (read-only)")));
+        }
+        // The comment role `view` (KitCommon CM-C12): not even a comment is written.
+        if self.comment_view && self.depth == 0 && id.starts_with("comment.") && spec.undoable {
+            return Err(EngineError::Other(format!("`{id}` is not allowed: this person may only view")));
         }
         // Formatting acts on the selection; named shapes (`ids`/`id`) are selected for the command
         // only, so an agent formats a shape's text in one step, and the selection is as it was

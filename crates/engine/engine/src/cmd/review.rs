@@ -136,7 +136,18 @@ fn editor_of_own(s: &Session) -> Option<(String, String)> {
     if on_behalf {
         return commenter(s);
     }
-    commenter(s).or_else(|| s.identity.clone().filter(|(me, _)| !me.is_empty()))
+    commenter(s).or_else(|| s.identity.clone().filter(|(me, _)| !me.is_empty()).map(|(me, name)| named(s, me, name)))
+}
+
+/// `(principal, name)` with the editor's display name (`setCommentName`) when `name` is empty: by
+/// it a comment read from a file, its author only a name, is the person's (KitCommon CM-C12). An
+/// agent's or the host's call keeps the name it has.
+fn named(s: &Session, me: String, name: String) -> (String, String) {
+    let on_behalf = s.origin.as_ref().is_some_and(|o| matches!(o.kind, OriginKind::Agent | OriginKind::System));
+    match &s.comment_name {
+        Some(given) if name.is_empty() && !on_behalf => (me, given.clone()),
+        _ => (me, name),
+    }
 }
 
 /// The person who may only comment, as `(principal, display name)`: they delete and move only
@@ -144,7 +155,7 @@ fn editor_of_own(s: &Session) -> Option<(String, String)> {
 fn commenter(s: &Session) -> Option<(String, String)> {
     let me = s.comment_only.clone()?;
     let name = s.identity.as_ref().filter(|(id, _)| *id == me).map(|(_, name)| name.clone()).unwrap_or_default();
-    Some((me, name))
+    Some(named(s, me, name))
 }
 
 fn created(p: &Value) -> String {
@@ -765,6 +776,78 @@ fn comment_json(c: &Comment, id: &str) -> Value {
     out
 }
 
+/// Every comment of the active deck as a `mirror` comments part is matched with (Kit UI protocol
+/// UI-R8, `kition_kit::comments::reconcile_own`): `{threads: [{comments: [{id, author, name, body,
+/// mentions?}]}]}`, ids as `comment.list` gives them (a modern comment's own id, which the `.pptx`
+/// keeps), no anchors.
+pub fn comments_listed(s: &Session) -> Result<Value> {
+    let st = s.doc()?;
+    let mut comments = Vec::new();
+    for (si, slide) in st.doc.slides.iter().enumerate() {
+        for (ti, c) in slide.comments.iter().enumerate() {
+            let id = thread_id(c, si, ti);
+            comments.push(comment_json(c, &head_id(c, &id)));
+            for (ri, r) in c.replies.iter().enumerate() {
+                comments.push(comment_json(r, &reply_id(r, &id, ri)));
+            }
+        }
+    }
+    Ok(json!({"threads": [{"comments": comments}]}))
+}
+
+/// The id `comment.list` gives a thread's first comment.
+fn head_id(c: &Comment, thread: &str) -> String {
+    if c.head.is_empty() { format!("{thread}:0") } else { c.head.clone() }
+}
+
+/// The id `comment.list` gives reply `ri` of thread `thread`.
+fn reply_id(r: &Comment, thread: &str, ri: usize) -> String {
+    if r.id.is_empty() { format!("{thread}:{}", ri + 1) } else { r.id.clone() }
+}
+
+/// Gives the comments of `doc` what a `mirror` comments part gives back (`restorations`, by the
+/// ids [`comments_listed`] gives): an author's principal, and the people a comment mentions by
+/// their user ids. Answers whether anything changed.
+pub fn give_back_comments(doc: &mut kition_slide_model::SlideFile, restorations: &[kdm_model::kition_kit::comments::Restoration]) -> bool {
+    let by_id: std::collections::HashMap<&str, &kdm_model::kition_kit::comments::Restoration> =
+        restorations.iter().map(|restored| (restored.id.as_str(), restored)).collect();
+    let give = |c: &mut Comment, key: &str| -> bool {
+        let Some(restored) = by_id.get(key) else { return false };
+        let mut changed = false;
+        if let Some(author) = restored.author.as_ref().filter(|author| **author != c.author_id) {
+            c.author_id = author.clone();
+            changed = true;
+        }
+        if let Some(mentions) = restored.mentions.as_ref().filter(|mentions| **mentions != c.mentions) {
+            c.mentions = mentions.clone();
+            changed = true;
+        }
+        changed
+    };
+    let mut changed = false;
+    for si in 0..doc.slides.len() {
+        let named = doc.slides[si].comments.iter().enumerate().any(|(ti, c)| {
+            let id = thread_id(c, si, ti);
+            by_id.contains_key(head_id(c, &id).as_str())
+                || c.replies.iter().enumerate().any(|(ri, r)| by_id.contains_key(reply_id(r, &id, ri).as_str()))
+        });
+        if !named {
+            continue;
+        }
+        let slide = Arc::make_mut(&mut doc.slides[si]);
+        for (ti, c) in slide.comments.iter_mut().enumerate() {
+            let id = thread_id(c, si, ti);
+            let head = head_id(c, &id);
+            changed |= give(c, &head);
+            for (ri, r) in c.replies.iter_mut().enumerate() {
+                let key = reply_id(r, &id, ri);
+                changed |= give(r, &key);
+            }
+        }
+    }
+    changed
+}
+
 /// Whether `c` was written by principal `author` (or, for a comment from a file, by that name).
 fn by(c: &Comment, author: &str) -> bool {
     if c.author_id.is_empty() { c.author == author } else { c.author_id == author }
@@ -823,10 +906,9 @@ fn list(s: &mut Session, p: &Value) -> Result<Value> {
                     map.insert("quote".into(), json!(quote));
                 }
             }
-            let head = if c.head.is_empty() { format!("{id}:0") } else { c.head.clone() };
-            let mut comments = vec![comment_json(c, &head)];
+            let mut comments = vec![comment_json(c, &head_id(c, &id))];
             for (ri, r) in c.replies.iter().enumerate() {
-                comments.push(comment_json(r, &if r.id.is_empty() { format!("{id}:{}", ri + 1) } else { r.id.clone() }));
+                comments.push(comment_json(r, &reply_id(r, &id, ri)));
             }
             out.push(json!({"id": id, "anchor": anchor, "resolved": c.resolved, "comments": comments}));
         }

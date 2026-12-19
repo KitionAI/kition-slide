@@ -29,7 +29,7 @@ fn holds_doc_id(package: &[u8]) -> bool {
 }
 
 #[test]
-fn a_saved_pptx_carries_the_document_id_and_opens_as_the_same_document() {
+fn a_saved_pptx_carries_no_document_id_and_opens_as_a_new_kdm_state() {
     let mut doc = SlideDocument::create("Plan.pptx", 960, 540).unwrap();
     doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
     doc.version().unwrap();
@@ -69,7 +69,7 @@ fn kition_slide_pptx_free() -> Vec<u8> {
 /// the one a host's New uses). Edited, it saves as a PowerPoint package that carries no Kition
 /// identity (document-data A1); opened again and saved again, edited or not, it still carries none.
 #[test]
-fn a_new_presentation_is_a_pptx_that_keeps_its_document_id() {
+fn a_new_presentation_is_a_pptx_that_carries_no_document_id() {
     let manifest: serde_json::Value = serde_json::from_str(include_str!("../../../kit.json")).unwrap();
     let new = &manifest["creates"][0];
     assert_eq!(new["extension"], "pptx", "New makes a .pptx: {new}");
@@ -97,7 +97,7 @@ fn a_new_presentation_is_a_pptx_that_keeps_its_document_id() {
 /// Desktop's New, then an autosave) carries no document id either; the deck's own KDM state, made on
 /// its first edit, takes the id the deck was given at creation.
 #[test]
-fn an_unedited_new_pptx_carries_its_document_id_and_reopens_as_the_same_document() {
+fn an_unedited_new_pptx_carries_no_document_id_and_reopens() {
     let name = "Untitled presentation.pptx";
     let new = SlideDocument::create(name, 960, 540).unwrap();
     let saved = new.save(Some(name)).unwrap();

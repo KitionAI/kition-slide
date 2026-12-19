@@ -718,6 +718,35 @@ impl Session {
         self.origin.clone().unwrap_or_else(local_person)
     }
 
+    /// Gives the active deck's comments back what their file holds no place for (a `mirror`
+    /// comments part's authors' and mentioned people's user ids, on opening): `edit` changes the
+    /// deck's comments and answers whether it changed any. Written as one `system` change labelled
+    /// `comments` that no undo takes back: every undo and redo snapshot gets the same edit. A deck
+    /// clean before stays clean. Answers whether anything changed.
+    pub fn restore_comments(&mut self, edit: impl Fn(&mut SlideFile) -> bool) -> Result<bool> {
+        let st = self.doc_mut()?;
+        let mut doc = (*st.doc).clone();
+        if !edit(&mut doc) {
+            return Ok(false);
+        }
+        for entry in st.history.undo.iter_mut().chain(st.history.redo.iter_mut()) {
+            edit(Arc::make_mut(&mut entry.doc));
+        }
+        let clean = !st.is_dirty();
+        st.doc = Arc::new(doc);
+        if clean {
+            st.saved_doc = st.doc.clone();
+        }
+        if st.link.kdm.is_some() {
+            let after = st.doc.clone();
+            let _ = st.record_kdm(&Origin::system("comments"), &after);
+        } else {
+            // The KDM state made later is made from what it last saw: with the ids.
+            st.link.synced = st.doc.clone();
+        }
+        Ok(true)
+    }
+
     /// Sets who the following commands act for (`None`: the local person); answers the previous
     /// setting, to put back.
     pub fn set_origin(&mut self, origin: Option<Origin>) -> Option<Origin> {
@@ -808,6 +837,17 @@ impl Session {
     /// theirs whatever a command names; see [`Session::identity`].
     pub fn set_identity(&mut self, identity: Option<(String, String)>) {
         self.identity = identity.filter(|(me, _)| !me.is_empty());
+    }
+
+    /// The person may not write comments at all (the comment role `view`, `true`), or may again.
+    pub fn set_comment_view(&mut self, on: bool) {
+        self.comment_view = on;
+    }
+
+    /// The person's display name (`setCommentName`; empty clears it): a comment whose author is
+    /// only this name is theirs.
+    pub fn set_comment_name(&mut self, name: &str) {
+        self.comment_name = (!name.trim().is_empty()).then(|| name.to_owned());
     }
 
     /// The person's principal id and display name, when the host gave them.

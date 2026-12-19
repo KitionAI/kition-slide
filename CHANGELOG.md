@@ -6,6 +6,7 @@
 - No user id of the host goes into a `.pptx`: Kition's comments extension keeps no author principal id, and a mention is written by its name (KitCommon CM-C13); read back, the name stands for the person.
 - The comments panel follows the SDK's one permission rule (KitCommon CM-C12); Slide's own `canEdit`/`canDelete` and `othersReadOnly` are gone.
 - The development host is opened with `?kdm-state=1` (was `?replica=1`).
+- The engine exports `reconcileComments`, `setCommentRole` and `setCommentName` (`kition_kit::export_comment_members!`). On opening, a `mirror` comments part gives the comments of the `.pptx` back their authors' user ids and, while a comment's body is the part's, the mentioned people's, matched by the comment id `comment.list` gives, as one `system` change that no undo takes back; the deck stays clean. `setCommentRole`: `comment` = commenting only, `view` refuses every comment write. `setCommentName` gives the person's display name, by which a comment read from a file under that name is theirs.
 
 ## 0.2.6
 
