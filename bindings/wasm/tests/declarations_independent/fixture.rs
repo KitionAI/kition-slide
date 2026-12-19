@@ -118,7 +118,15 @@ pub fn fixture() -> (SlideDocument, Vec<(&'static str, String)>) {
     ] {
         roles.push((role, id.clone()));
     }
-    roles.push(("$Thread", thread["id"].as_str().unwrap_or_else(|| panic!("no thread in {thread}")).to_owned()));
+    // A thread and a comment are named `thread:<id>` and `comment:<id>` (as comment.list lists
+    // them) and held as their KDM objects (the bare ids): the first form is what a role stands
+    // for in parameters, both read back as the role.
+    for (role, key, prefix) in [("$Thread", "id", "thread:"), ("$Head", "comment", "comment:")] {
+        let named = thread[key].as_str().unwrap_or_else(|| panic!("no {key} in {thread}")).to_owned();
+        let object = named.strip_prefix(prefix).unwrap_or_else(|| panic!("{named} is not {prefix}<id>")).to_owned();
+        roles.push((role, named));
+        roles.push((role, object));
+    }
     // Slide 3.
     run(&mut doc, "slide.new", json!({ "layout": "blank", "at": 3 }));
     run(&mut doc, "slide.go", json!({ "index": 2 }));

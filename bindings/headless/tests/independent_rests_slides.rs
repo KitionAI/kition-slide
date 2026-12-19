@@ -226,19 +226,27 @@ async fn properties_hold_the_replaced_property_only() {
     }
 }
 
-/// A read of a slide's place: `@2:0` names the first thread of the slide second in the deck;
-/// slides reordered, it names another thread. A colleague's rename moves nothing.
+/// A thread is named by its id (`thread:<id>`), not by its place: slides reordered, the reply
+/// still goes to it; the thread deleted meanwhile, the reply is refused.
 #[tokio::test(flavor = "multi_thread")]
-async fn positional_reply_holds_the_slides_place() {
+async fn a_reply_holds_its_thread_not_the_slides_place() {
     for related in [true, false] {
         let f = Fixture::new();
         let basis = f.basis(2).await;
-        f.rewrite(|deck| if related { deck.slides.swap(0, 1) } else { Arc::make_mut(&mut deck.slides[2]).name = "Colleague's name".into() });
-        f.run(&basis, json!({ "command": "comment.reply", "params": { "id": "@1:0", "body": "Mine", "name": "Reader" } }), related).await;
+        let target = f.deck().slides[1].comments[0].id.clone();
+        f.rewrite(|deck| {
+            if related {
+                Arc::make_mut(&mut deck.slides[1]).comments.remove(0);
+            } else {
+                deck.slides.swap(0, 1)
+            }
+        });
+        let id = format!("thread:{target}");
+        f.run(&basis, json!({ "command": "comment.reply", "params": { "id": id, "body": "Mine", "name": "Reader" } }), related).await;
         if !related {
             let deck = f.deck();
-            assert_eq!(deck.slides[2].name, "Colleague's name");
-            assert_eq!(deck.slides[1].comments[0].replies.last().unwrap().text, "Mine");
+            let thread = deck.slides[0].comments.iter().find(|thread| thread.id == target).expect("the thread, on its slide now first");
+            assert_eq!(thread.replies.last().unwrap().text, "Mine");
         }
         f.kits.shutdown().await;
     }

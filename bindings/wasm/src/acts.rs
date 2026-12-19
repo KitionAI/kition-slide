@@ -299,7 +299,7 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
         "comment.add" => &[("anchor.ids", SHAPE)],
         "comment.move" => &[("id", &["CommentThread"]), ("anchor.ids", SHAPE)],
         "comment.reply" | "comment.resolve" | "comment.goto" | "comment.next" | "comment.previous" => &[("id", &["CommentThread"])],
-        "comment.delete" | "comment.edit" => &[("id", &["CommentThread"]), ("comment", &["Comment", "CommentThread"])],
+        "comment.delete" | "comment.edit" => &[("id", &["CommentThread"]), ("comment", &["Comment"])],
         "file.render" => &[("target.id", SLIDE), ("target.slideId", SLIDE)],
         "section.add" => &[("slide", SLIDE)],
         "link.insert" => &[("slide", SLIDE), ("ids", SHAPE)],

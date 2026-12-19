@@ -946,7 +946,7 @@ pub fn schema(id: &str) -> Option<Value> {
         "Who writes, for an agent or the host: the writer's principal. A person always writes as themselves (the session's identity), whatever this says.",
     );
     let name = text("The writer's display name, for an agent or the host; without it the principal is shown. A person's own name is the session's.");
-    let thread = |what: &str| required(text(&format!("The comment thread {what}, by the id comment.list answers.")));
+    let thread = |what: &str| required(text(&format!("The comment thread {what}, by the id comment.list answers (thread:<id>).")));
     let mentions = |description: &str| {
         json!({
             "type": "array",
@@ -1067,7 +1067,7 @@ pub fn schema(id: &str) -> Option<Value> {
         }),
         "comment.edit" => json!({
             "id": thread("the comment is in"),
-            "comment": required(text("The comment to change: the thread's first comment or a reply, by the id comment.list answers.")),
+            "comment": required(text("The comment to change: the thread's first comment or a reply, by the id comment.list answers (comment:<id>).")),
             "body": required(text("The comment's new text.")),
             "mentions": mentions("The people the new text mentions, replacing the comment's: give them again to keep them. Without it the comment mentions no one."),
             "author": author,
@@ -1078,8 +1078,8 @@ pub fn schema(id: &str) -> Option<Value> {
             "resolved": { "type": "boolean", "default": true, "description": "false opens the thread again." },
         }),
         "comment.delete" => json!({
-            "id": text("The comment thread, by the id comment.list answers; without `comment` the whole thread goes."),
-            "comment": text("One comment of the thread to delete: its first comment or a reply."),
+            "id": text("The comment thread, by the id comment.list answers (thread:<id>); without `comment` the whole thread goes."),
+            "comment": text("One comment of the thread to delete: its first comment or a reply, by the id comment.list answers (comment:<id>)."),
             "all": flag("Every thread of the presentation, in one edit (not for a person who may only comment)."),
         }),
         "comment.move" => json!({
@@ -1091,7 +1091,9 @@ pub fn schema(id: &str) -> Option<Value> {
             "author": text("Only the threads this principal wrote in."),
         }),
         "comment.goto" => json!({ "id": thread("to show") }),
-        "comment.next" | "comment.previous" => json!({ "id": text("The thread to go on from; without it, the current slide.") }),
+        "comment.next" | "comment.previous" => {
+            json!({ "id": text("The thread to go on from (thread:<id>, as comment.list answers it); without it, the current slide.") })
+        }
         "view.comments" => json!({ "value": flag("Shown (true) or hidden (false); without it, the other way.") }),
         _ => return None,
     };

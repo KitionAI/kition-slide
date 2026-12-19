@@ -132,3 +132,43 @@ fn a_commenter_changes_only_comment_objects() {
     assert_eq!(listed.len(), 2);
     assert_eq!(state_hash(&mut a), state_hash(&mut b));
 }
+
+#[test]
+fn ids_are_thread_and_comment_kdm_object_ids_and_only_those_forms_are_taken() {
+    let (mut a, mut b) = two_kdm_states();
+    let added = run(&mut a, "comment.add", json!({ "body": "Here", "author": "user:ann", "name": "Ann" }));
+    let (thread, head) = (added["id"].as_str().unwrap().to_owned(), added["comment"].as_str().unwrap().to_owned());
+    let (bare, bare_head) =
+        (thread.strip_prefix("thread:").unwrap_or_else(|| panic!("{added}")), head.strip_prefix("comment:").unwrap_or_else(|| panic!("{added}")));
+    let reply = run(&mut a, "comment.reply", json!({ "id": thread, "body": "There", "author": "user:bob", "name": "Bob" }))["comment"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let listed = threads(&mut a);
+    assert_eq!(listed[0]["id"], json!(thread));
+    assert_eq!((listed[0]["comments"][0]["id"].clone(), listed[0]["comments"][1]["id"].clone()), (json!(head), json!(reply)));
+    // The ids are the KDM objects', as a peer reads them.
+    sync(&mut a, &mut b);
+    let snapshot = b.snapshot().unwrap_or_else(|error| panic!("{error}"));
+    let schema = <kdm_model::SlideModel as KitModel>::schema();
+    let kdm_state =
+        KdmState::load(schema, &snapshot, ActorId::from_u64(43).unwrap_or_else(|_| panic!("actor"))).unwrap_or_else(|error| panic!("{error}"));
+    let object = |id: &str| kition_kit::kdm::ObjectId::from_string(id);
+    assert_eq!(kdm_state.object_type(&object(bare)).ok().as_deref(), Some("CommentThread"));
+    assert_eq!(kdm_state.object_type(&object(bare_head)).ok().as_deref(), Some("Comment"));
+    assert_eq!(kdm_state.object_type(&object(reply.trim_start_matches("comment:"))).ok().as_deref(), Some("Comment"));
+    assert_eq!(threads(&mut b), threads(&mut a), "a peer lists the same ids");
+    // A bare id, a place, or a comment's id where a thread's is asked names no thread; a bare id
+    // or the thread's names no comment.
+    for id in [json!(bare), json!("@0:0"), json!(head)] {
+        assert!(a.execute("comment.resolve", json!({ "id": id })).is_err(), "{id} is no thread's id");
+    }
+    for comment in [json!(bare_head), json!(thread), json!(format!("{thread}:0"))] {
+        assert!(a.execute("comment.edit", json!({ "id": thread, "comment": comment, "body": "x" })).is_err(), "{comment} is no comment's id");
+    }
+    // By its ids the comment is edited, and the answers name them so.
+    run(&mut a, "comment.edit", json!({ "id": thread, "comment": head, "body": "Here, edited" }));
+    assert_eq!(threads(&mut a)[0]["comments"][0]["body"], "Here, edited");
+    let went = run(&mut a, "comment.goto", json!({ "id": thread }));
+    assert_eq!(went["id"], json!(thread));
+}

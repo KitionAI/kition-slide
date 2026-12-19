@@ -767,18 +767,17 @@ pub const ROWS: &[Rest] = &[
     r("comment.add", r##"{"body": "Hi", "anchor": {"page": "2"}}"##, "", &[("$S3", "-", "*")]),
     pinned(r("comment.add", r##"{"body": "Hi", "anchor": {"page": "1", "ids": ["$Rect"]}}"##, "", &[("$S2", "-", "*"), ("$Rect", "-", "-")])),
     pinned(r("comment.add", r##"{"body": "Hi", "anchor": {"ids": [263], "page": "1"}}"##, "", &[("$S2", "-", "*"), ("$Rect", "-", "address")])),
-    // comment.reply: thread `id` by id on any slide (or `@slide:index`); a reply appended.
+    // comment.reply: thread `id` (`thread:<id>`) on any slide; a reply appended.
     r("comment.reply", r##"{"id": "$Thread", "body": "Re"}"##, "", &[("$Thread", "-", "-")]),
-    r("comment.reply", r##"{"id": "@1:0", "body": "Re"}"##, "", &[("$S2", "-", "*"), ("root", "~commentOrder.$S2.0", "-")]),
     // comment.edit: thread `id` as comment.reply; the comment `comment` is found in its comment list and its text replaced.
-    pinned(r("comment.edit", r##"{"id": "$Thread", "comment": "$Thread", "body": "New"}"##, "", &[("$Thread", "comments", "-")])),
+    pinned(r("comment.edit", r##"{"id": "$Thread", "comment": "$Head", "body": "New"}"##, "", &[("$Thread", "comments", "-")])),
     // comment.delete: `id` (+`comment`): a reply removed, the first comment replaced by its first reply, or the whole thread;
     //   `all`: every thread.
     r("comment.delete", r##"{"id": "$Thread"}"##, "", &[("$Thread", "comments", "-")]),
     rs(
         r#"[["comment.reply", {"id": "$Thread", "body": "Re"}]]"#,
         "comment.delete",
-        r##"{"id": "$Thread", "comment": "$Thread"}"##,
+        r##"{"id": "$Thread", "comment": "$Head"}"##,
         "",
         &[("$Thread", "comments", "-")],
     ),
@@ -786,7 +785,6 @@ pub const ROWS: &[Rest] = &[
     pinned(r("comment.delete", r##"{"all": true}"##, "", &[("root", "~commentOrder,~slideOrder", "-"), ("$Thread", "comments", "-")])),
     // comment.resolve: the thread as comment.reply; replaces its resolved flag.
     r("comment.resolve", r##"{"id": "$Thread"}"##, "", &[("$Thread", "resolved", "-")]),
-    r("comment.resolve", r##"{"id": "@1:0"}"##, "", &[("$S2", "-", "*"), ("root", "~commentOrder.$S2.0", "-"), ("$Thread", "resolved", "-")]),
     // comment.move: the thread as comment.reply, its anchor replaced; the new slide `anchor.page` (else its own) and shape.
     pinned(r("comment.move", r##"{"id": "$Thread", "anchor": {"page": "2"}}"##, "", &[("$Thread", "anchor", "-"), ("$S3", "-", "*")])),
     pinned(r(

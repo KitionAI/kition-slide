@@ -1,5 +1,5 @@
-//! Blind positional projections of review.rs::find_thread (a thread by its id or `@slide:index`).
-//! These compare resolution only, not the complete field/editor-state read set.
+//! Blind projections of review.rs::find_thread (a thread by its id, `thread:<KDM object id>`, on
+//! any slide). These compare resolution only, not the complete field/editor-state read set.
 use kition_kit::KitDocument;
 use kition_slide_kit::SlideDocument;
 use serde_json::{Value, json};
@@ -7,14 +7,10 @@ use serde_json::{Value, json};
 struct Projection {
     command: &'static str,
     params: Value,
-    thread: Value,
-    ordinal: Option<String>,
 }
 
 fn projections() -> (SlideDocument, Vec<Projection>) {
     let mut doc = SlideDocument::create("Comment-read.pptx", 960, 540).unwrap();
-    // A valid comment index must also be a valid but DIFFERENT slide index.
-    // This makes accidental interpretation as a slide index observable.
     let mut threads = Vec::new();
     for slide in 0..3 {
         if slide > 0 {
@@ -24,27 +20,27 @@ fn projections() -> (SlideDocument, Vec<Projection>) {
             let added = doc
                 .execute("comment.add", json!({"anchor": {"page": slide.to_string()}, "body": format!("{slide}:{index}"), "name": "Reader"}))
                 .unwrap();
+            assert!(added["id"].as_str().is_some_and(|id| id.starts_with("thread:")), "a thread's id is thread:<id>: {added}");
             threads.push(added["id"].clone());
         }
     }
     doc.execute("slide.go", json!({"index": 2})).unwrap();
     let slides = doc.execute("file.inspect", json!({})).unwrap()["slides"].clone();
     let derived = doc.derived(&[json!("slide-file")], &["commentOrder".into()]).unwrap();
+    // The order holds the threads' KDM objects (their ids less `thread:`).
+    let object = |thread: &Value| json!(thread.as_str().unwrap().trim_start_matches("thread:"));
     let expected_order = json!({
-        (slides[0]["id"].as_str().unwrap()): [threads[0], threads[1]],
-        (slides[1]["id"].as_str().unwrap()): [threads[2], threads[3]],
-        (slides[2]["id"].as_str().unwrap()): [threads[4], threads[5]]
+        (slides[0]["id"].as_str().unwrap()): [object(&threads[0]), object(&threads[1])],
+        (slides[1]["id"].as_str().unwrap()): [object(&threads[2]), object(&threads[3])],
+        (slides[2]["id"].as_str().unwrap()): [object(&threads[4]), object(&threads[5])]
     });
     assert_eq!(derived.len(), 1);
     assert_eq!(derived[0].id, json!("slide-file"));
     assert_eq!(derived[0].values.get("commentOrder"), Some(&expected_order));
-    let ordinal = |slide: usize, index: usize| format!("~commentOrder.{}.{}", slides[slide]["id"].as_str().unwrap(), index);
     let mut rows = Vec::new();
     for command in ["comment.reply", "comment.edit", "comment.delete", "comment.resolve", "comment.move"] {
-        // review.rs (thread_at) searches the whole deck for a stable thread id.
-        rows.push(Projection { command, params: json!({"id": threads[1]}), thread: threads[1].clone(), ordinal: None });
-        // review.rs (thread_at) interprets BOTH numbers in @slide:index positionally.
-        rows.push(Projection { command, params: json!({"id": "@1:0"}), thread: threads[2].clone(), ordinal: Some(ordinal(1, 0)) });
+        // review.rs (thread_at) searches the whole deck for the thread's id.
+        rows.push(Projection { command, params: json!({"id": threads[1]}) });
     }
     (doc, rows)
 }
@@ -53,58 +49,16 @@ fn projections() -> (SlideDocument, Vec<Projection>) {
 fn comment_resolution_matches_blind_handler_projections() {
     let (doc, rows) = projections();
     let mut differing = std::collections::BTreeSet::new();
-    let mut less = std::collections::BTreeSet::new();
-    let mut more = std::collections::BTreeSet::new();
     for row in &rows {
         let under = doc.under(row.command, &row.params).unwrap().unwrap_or_default();
-        // An ordinal reads the identity at that position, even when its new target
-        // was untouched by the change that shifted it (review.rs:126-136).
-        let holds_ordinal = row.ordinal.as_ref().is_none_or(|field| {
-            under
-                .premises
-                .iter()
-                .any(|premise| premise.id == json!("slide-file") && premise.fields.as_ref().is_some_and(|fields| fields.contains(field)))
-        });
-        let actual = &under.objects;
-        // @1:0 reads slide 1's position; index uses the current part instead.
-        let expected_windows = if row.params["id"] == json!("@1:0") {
-            vec![kition_kit::Within { parent: json!("slide-file"), field: "slides".into(), from: 1, to: 2, ..Default::default() }]
-        } else {
-            Vec::new()
-        };
-        let holds_window = under.within == expected_windows;
-        let expected = if row.params["id"].as_str().is_some_and(|id| id.starts_with('@')) { vec![row.thread.clone()] } else { Vec::new() };
-        if *actual != expected || !holds_ordinal || !holds_window {
+        // A thread named by its id is held by its premises alone: no place, no window.
+        if !under.objects.is_empty() || !under.within.is_empty() {
             differing.insert(row.command);
-            if expected.iter().any(|id| !actual.contains(id))
-                || !holds_ordinal
-                || expected_windows.iter().any(|window| !under.within.contains(window))
-            {
-                less.insert(row.command);
-            }
-            if actual.iter().any(|id| !expected.contains(id)) || under.within.iter().any(|window| !expected_windows.contains(window)) {
-                more.insert(row.command);
-            }
-            eprintln!(
-                "{} {}: expected resolved {expected:?}, got {actual:?}; ordinal held {holds_ordinal}; window held {holds_window}",
-                row.command, row.params
-            );
+            eprintln!("{} {}: objects {:?}, windows {:?}", row.command, row.params, under.objects, under.within);
         }
     }
-    let both = less.intersection(&more).count();
-    eprintln!(
-        "comment resolution: {} projections / 5 measured commands (196 writes overall); {} differing; less {}, more {}, both {both}",
-        rows.len(),
-        differing.len(),
-        less.len(),
-        more.len()
-    );
-    // Baseline. These ceilings may only decrease. The 191 other
-    // writes and the fields/editor-state of these five are NOT measured here.
-    const CEILINGS: [usize; 4] = [0, 0, 0, 0];
-    for (actual, ceiling) in [differing.len(), less.len(), more.len(), both].into_iter().zip(CEILINGS) {
-        assert!(actual <= ceiling, "comment resolution regressed: {differing:?}; less {less:?}; more {more:?}");
-    }
-    assert_eq!(rows.len(), 10);
+    eprintln!("comment resolution: {} projections / 5 measured commands (196 writes overall); {} differing", rows.len(), differing.len());
+    assert!(differing.is_empty(), "comment resolution regressed: {differing:?}");
+    assert_eq!(rows.len(), 5);
     assert_eq!(doc.commands().iter().filter(|command| command.mutates).count(), 196);
 }

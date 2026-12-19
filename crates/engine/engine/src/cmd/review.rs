@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use kdm_model::kition_kit::comments::{Caller, Role};
+use kdm_model::kition_kit::comments::{COMMENT, Caller, Role, THREAD};
 use kdm_model::kition_kit::kdm::OriginKind;
 use kition_slide_model::{CharRange, Comment, CommentKept, CommentMention, ShapeId, comment_text};
 use serde_json::{Value, json};
@@ -218,41 +218,47 @@ fn text_param<'a>(p: &'a Value, key: &str, cmd: &str) -> Result<&'a str> {
     }
 }
 
-/// The slide and index of thread `id` (a thread's id, or `@<slide>:<index>` for one that has none).
+/// The slide and index of thread `id`: `thread:<its KDM object id>`, as comment.list lists it.
 fn find_thread(s: &Session, p: &Value, cmd: &str) -> Result<(usize, usize)> {
-    let id = text_param(p, "id", cmd)?;
-    thread_at(s, id).ok_or_else(|| bad(cmd, format!("no comment thread has id `{id}`: comment.list lists the threads' ids")))
+    let named = text_param(p, "id", cmd)?;
+    let id = named
+        .strip_prefix(THREAD)
+        .ok_or_else(|| bad(cmd, format!("`id` \"{named}\" is no thread's id: a thread's id is thread:<id>, as comment.list lists it")))?;
+    thread_at(s, id).ok_or_else(|| bad(cmd, format!("no comment thread has id `{named}`: comment.list lists the threads' ids")))
 }
 
+/// The slide and index of the thread whose KDM object id is `id`.
 fn thread_at(s: &Session, id: &str) -> Option<(usize, usize)> {
     let st = s.doc().ok()?;
-    for (si, slide) in st.doc.slides.iter().enumerate() {
-        if let Some(ti) = slide.comments.iter().position(|c| !c.id.is_empty() && c.id == id) {
-            return Some((si, ti));
-        }
-    }
-    let (si, ti) = id.strip_prefix('@')?.split_once(':')?;
-    let (si, ti) = (si.parse::<usize>().ok()?, ti.parse::<usize>().ok()?);
-    st.doc.slides.get(si).is_some_and(|slide| ti < slide.comments.len()).then_some((si, ti))
+    st.doc.slides.iter().enumerate().find_map(|(si, slide)| slide.comments.iter().position(|c| !c.id.is_empty() && c.id == id).map(|ti| (si, ti)))
 }
 
-/// A thread's id as the commands answer it: its own, or `@<slide>:<index>` for one that has none.
-fn thread_id(c: &Comment, si: usize, ti: usize) -> String {
-    if c.id.is_empty() { format!("@{si}:{ti}") } else { c.id.clone() }
+/// A thread's id as the commands take and answer it: `thread:<its KDM object id>`. Every comment
+/// has its id once a command is done (`SlideFile::fill_comment_ids`, on open and before each
+/// write to the KDM state).
+pub fn thread_id(c: &Comment) -> String {
+    format!("{THREAD}{}", c.id)
 }
 
-/// Which comment of `thread` (whose id is `id`) `comment` names: `Some(None)` its first comment
-/// (its `head`, or the thread's id), `Some(Some(r))` reply `r`; `None` for no comment of it.
-fn comment_in(thread: &Comment, id: &str, comment: &str) -> Option<Option<usize>> {
-    if (!thread.head.is_empty() && comment == thread.head) || comment == id || (thread.head.is_empty() && comment == format!("{id}:0")) {
+/// A comment's id as the commands take and answer it: `comment:<its KDM object id>` (a thread's
+/// first comment is its `head`).
+fn comment_id(id: &str) -> String {
+    format!("{COMMENT}{id}")
+}
+
+/// Which comment of `thread` `comment` (`comment:<its KDM object id>`) names: `Some(None)` its
+/// first comment, `Some(Some(r))` reply `r`; `None` for no comment of it.
+fn comment_in(thread: &Comment, comment: &str) -> Option<Option<usize>> {
+    let id = comment.strip_prefix(COMMENT).filter(|id| !id.is_empty())?;
+    if thread.head == id {
         return Some(None);
     }
-    thread
-        .replies
-        .iter()
-        .enumerate()
-        .position(|(ri, r)| if r.id.is_empty() { comment == format!("{id}:{}", ri + 1) } else { r.id == comment })
-        .map(Some)
+    thread.replies.iter().position(|r| r.id == id).map(Some)
+}
+
+/// The refusal of a `comment` that names no comment of `thread`.
+fn no_comment(cmd: &str, thread: &Comment, comment: &str) -> crate::EngineError {
+    bad(cmd, format!("thread `{}` has no comment `{comment}`: a comment's id is comment:<id>, as comment.list lists it", thread_id(thread)))
 }
 
 /// A person who may only comment cannot change a thread the shared KDM state does not hold yet (one
@@ -592,7 +598,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
         sl.comments.push(Comment { author, author_id, initials, text, date, x, y, shape, range, id, head, kept, mentions, ..Default::default() });
         Ok(())
     })?;
-    Ok(json!({"id": thread, "comment": first}))
+    Ok(json!({"id": format!("{THREAD}{thread}"), "comment": comment_id(&first)}))
 }
 
 fn reply(s: &mut Session, p: &Value) -> Result<Value> {
@@ -613,7 +619,7 @@ fn reply(s: &mut Session, p: &Value) -> Result<Value> {
         c.replies.push(Comment { author, author_id, initials, text, date, id, kept, mentions, ..Default::default() });
         Ok(())
     })?;
-    Ok(json!({"comment": answer}))
+    Ok(json!({"comment": comment_id(&answer)}))
 }
 
 /// Whether `c` (a thread's first comment or a reply) was written by `me` (principal, display
@@ -641,8 +647,7 @@ fn edit_comment(s: &mut Session, p: &Value) -> Result<Value> {
     s.edit(|doc, _| {
         let sl = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
         let thread = sl.comments.get_mut(ti).ok_or_else(|| bad(C, "no such comment"))?;
-        let id = thread_id(thread, si, ti);
-        let which = comment_in(thread, &id, &comment).ok_or_else(|| bad(C, format!("thread `{id}` has no comment `{comment}`")))?;
+        let which = comment_in(thread, &comment).ok_or_else(|| no_comment(C, thread, &comment))?;
         let target = match which {
             None => thread,
             Some(r) => thread.replies.get_mut(r).ok_or_else(|| bad(C, "no such comment"))?,
@@ -669,10 +674,9 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
             .edit(|doc, _| {
                 let sl = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
                 let thread = sl.comments.get_mut(ti).ok_or_else(|| bad(C, "no such comment"))?;
-                let id = thread_id(thread, si, ti);
                 let which = match comment.as_deref() {
                     None => None,
-                    Some(comment) => Some(comment_in(thread, &id, comment).ok_or_else(|| bad(C, "no such comment"))?),
+                    Some(comment) => Some(comment_in(thread, comment).ok_or_else(|| no_comment(C, thread, comment))?),
                 };
                 let mine = |c: &Comment| me.as_ref().is_none_or(|me| written_by(c, me));
                 match which {
@@ -798,31 +802,20 @@ fn comment_json(c: &Comment, id: &str) -> Value {
 
 /// Every comment of the active deck as a `mirror` comments part is matched with (Kit UI protocol
 /// UI-R8, `kition_kit::comments::reconcile_own`): `{threads: [{comments: [{id, author, name, body,
-/// mentions?}]}]}`, ids as `comment.list` gives them (a modern comment's own id, which the `.pptx`
-/// keeps), no anchors.
+/// mentions?}]}]}`, ids as `comment.list` gives them (`comment:<KDM object id>`, a modern
+/// comment's own id, which the `.pptx` keeps), no anchors.
 pub fn comments_listed(s: &Session) -> Result<Value> {
     let st = s.doc()?;
     let mut comments = Vec::new();
-    for (si, slide) in st.doc.slides.iter().enumerate() {
-        for (ti, c) in slide.comments.iter().enumerate() {
-            let id = thread_id(c, si, ti);
-            comments.push(comment_json(c, &head_id(c, &id)));
-            for (ri, r) in c.replies.iter().enumerate() {
-                comments.push(comment_json(r, &reply_id(r, &id, ri)));
+    for slide in &st.doc.slides {
+        for c in &slide.comments {
+            comments.push(comment_json(c, &comment_id(&c.head)));
+            for r in &c.replies {
+                comments.push(comment_json(r, &comment_id(&r.id)));
             }
         }
     }
     Ok(json!({"threads": [{"comments": comments}]}))
-}
-
-/// The id `comment.list` gives a thread's first comment.
-fn head_id(c: &Comment, thread: &str) -> String {
-    if c.head.is_empty() { format!("{thread}:0") } else { c.head.clone() }
-}
-
-/// The id `comment.list` gives reply `ri` of thread `thread`.
-fn reply_id(r: &Comment, thread: &str, ri: usize) -> String {
-    if r.id.is_empty() { format!("{thread}:{}", ri + 1) } else { r.id.clone() }
 }
 
 /// Gives the comments of `doc` what a `mirror` comments part gives back (`restorations`, by the
@@ -846,21 +839,19 @@ pub fn give_back_comments(doc: &mut kition_slide_model::SlideFile, restorations:
     };
     let mut changed = false;
     for si in 0..doc.slides.len() {
-        let named = doc.slides[si].comments.iter().enumerate().any(|(ti, c)| {
-            let id = thread_id(c, si, ti);
-            by_id.contains_key(head_id(c, &id).as_str())
-                || c.replies.iter().enumerate().any(|(ri, r)| by_id.contains_key(reply_id(r, &id, ri).as_str()))
-        });
+        let named = doc.slides[si]
+            .comments
+            .iter()
+            .any(|c| by_id.contains_key(comment_id(&c.head).as_str()) || c.replies.iter().any(|r| by_id.contains_key(comment_id(&r.id).as_str())));
         if !named {
             continue;
         }
         let slide = Arc::make_mut(&mut doc.slides[si]);
-        for (ti, c) in slide.comments.iter_mut().enumerate() {
-            let id = thread_id(c, si, ti);
-            let head = head_id(c, &id);
+        for c in &mut slide.comments {
+            let head = comment_id(&c.head);
             changed |= give(c, &head);
-            for (ri, r) in c.replies.iter_mut().enumerate() {
-                let key = reply_id(r, &id, ri);
+            for r in &mut c.replies {
+                let key = comment_id(&r.id);
                 changed |= give(r, &key);
             }
         }
@@ -891,7 +882,7 @@ fn list(s: &mut Session, p: &Value) -> Result<Value> {
     let st = s.doc()?;
     let mut out = Vec::new();
     for (si, slide) in st.doc.slides.iter().enumerate() {
-        for (ti, c) in slide.comments.iter().enumerate() {
+        for c in &slide.comments {
             if resolved.is_some_and(|resolved| resolved != c.resolved) {
                 continue;
             }
@@ -901,7 +892,7 @@ fn list(s: &mut Session, p: &Value) -> Result<Value> {
             {
                 continue;
             }
-            let id = thread_id(c, si, ti);
+            let id = thread_id(c);
             let shape = c.shape.and_then(|id| kition_slide_model::find_shape(&slide.shapes, id));
             let mut anchor = json!({"page": si.to_string(), "point": {"x": c.x, "y": c.y}, "label": format!("Slide {}", si + 1)});
             if let (Some(sh), Some(map)) = (shape, anchor.as_object_mut()) {
@@ -926,9 +917,9 @@ fn list(s: &mut Session, p: &Value) -> Result<Value> {
                     map.insert("quote".into(), json!(quote));
                 }
             }
-            let mut comments = vec![comment_json(c, &head_id(c, &id))];
-            for (ri, r) in c.replies.iter().enumerate() {
-                comments.push(comment_json(r, &reply_id(r, &id, ri)));
+            let mut comments = vec![comment_json(c, &comment_id(&c.head))];
+            for r in &c.replies {
+                comments.push(comment_json(r, &comment_id(&r.id)));
             }
             out.push(json!({"id": id, "anchor": anchor, "resolved": c.resolved, "comments": comments}));
         }
@@ -950,7 +941,7 @@ fn show_thread(s: &mut Session, si: usize, ti: usize) -> Result<Value> {
             let body = sh.text.as_ref()?;
             Some(crate::TextSel { shape: sh.id, anchor: position(body, range.start), caret: position(body, range.end), cell: None, notes: false })
         });
-        (thread_id(c, si, ti), shape.map(|sh| sh.id), text)
+        (thread_id(c), shape.map(|sh| sh.id), text)
     };
     s.select(|doc, sel| {
         sel.target = crate::Target::Slides;

@@ -1,4 +1,4 @@
-//! Comment ordinals are not slide ordinals (review.rs::find_thread).
+//! A thread is named by its id, `thread:<KDM object id>`, never by its place (review.rs::find_thread).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod parts;
@@ -71,47 +71,54 @@ impl Fixture {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn comment_ordinals_hold_thread_identity_but_allow_unrelated_slide_names() {
+async fn a_thread_named_by_its_id_is_that_thread_whatever_changed_beside_it() {
     for command in ["comment.reply", "comment.delete", "comment.resolve"] {
-        for positional in [json!({"id": "@2:1"})] {
-            for related in [true, false] {
-                let f = Fixture::new();
-                let seen = f.call("inspect", json!({"target": {"slide": 3}})).await.unwrap();
-                let basis = seen["revision"].as_str().unwrap();
-                let target = f.deck().slides[2].comments[1].id.clone();
-                f.rewrite(|deck| {
-                    if related {
-                        Arc::make_mut(&mut deck.slides[2]).comments.remove(0);
-                    } else {
-                        Arc::make_mut(&mut deck.slides[0]).name = "Colleague's unrelated name".into();
-                    }
-                });
-                let before = std::fs::read(f.file()).unwrap();
-                let mut params = positional.clone();
-                if command == "comment.reply" {
-                    params["body"] = json!("My reply");
-                    params["name"] = json!("Reader");
-                }
-                let result =
-                    f.call("run", json!({"basis": basis, "steps": [{"command": command, "params": params, "at": {"part": {"slide": 3}}}]})).await;
-                f.kits.shutdown().await;
+        for related in [true, false] {
+            let f = Fixture::new();
+            let seen = f.call("inspect", json!({"target": {"slide": 3}})).await.unwrap();
+            let basis = seen["revision"].as_str().unwrap();
+            let target = f.deck().slides[2].comments[1].id.clone();
+            f.rewrite(|deck| {
                 if related {
-                    let error = result.expect_err(&format!("{command} {positional} wrote to a different thread after the ordinal changed"));
-                    assert_eq!(error["error"]["code"], "conflict", "{command} {positional}: {error}");
-                    assert_eq!(std::fs::read(f.file()).unwrap(), before, "refusal wrote bytes");
+                    // Another thread on the same slide goes: the named one moves up a place.
+                    Arc::make_mut(&mut deck.slides[2]).comments.remove(0);
                 } else {
-                    result.unwrap_or_else(|error| panic!("{command} {positional}: unrelated slide name refused: {error}"));
-                    let deck = f.deck();
-                    assert_eq!(deck.slides[0].name, "Colleague's unrelated name");
-                    let thread = deck.slides[2].comments.iter().find(|thread| thread.id == target);
-                    match command {
-                        "comment.reply" => assert_eq!(thread.unwrap().replies.last().unwrap().text, "My reply"),
-                        "comment.resolve" => assert!(thread.unwrap().resolved),
-                        "comment.delete" => assert!(thread.is_none()),
-                        _ => unreachable!(),
-                    }
+                    Arc::make_mut(&mut deck.slides[0]).name = "Colleague's unrelated name".into();
                 }
+            });
+            let mut params = json!({"id": format!("thread:{target}")});
+            if command == "comment.reply" {
+                params["body"] = json!("My reply");
+                params["name"] = json!("Reader");
             }
+            let result =
+                f.call("run", json!({"basis": basis, "steps": [{"command": command, "params": params, "at": {"part": {"slide": 3}}}]})).await;
+            f.kits.shutdown().await;
+            result.unwrap_or_else(|error| panic!("{command} {params} (related {related}): {error}"));
+            let deck = f.deck();
+            let thread = deck.slides[2].comments.iter().find(|thread| thread.id == target);
+            match command {
+                "comment.reply" => assert_eq!(thread.unwrap().replies.last().unwrap().text, "My reply"),
+                "comment.resolve" => assert!(thread.unwrap().resolved),
+                "comment.delete" => assert!(thread.is_none()),
+                _ => unreachable!(),
+            }
+            // Only the named thread changed: the other threads of the slide are as they were.
+            let left = if related { 2 } else { 3 };
+            assert_eq!(deck.slides[2].comments.len(), left - usize::from(command == "comment.delete"));
         }
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_named_by_its_place_or_its_bare_id_is_refused() {
+    let f = Fixture::new();
+    let target = f.deck().slides[2].comments[1].id.clone();
+    let before = std::fs::read(f.file()).unwrap();
+    for id in ["@2:1".to_owned(), target.clone(), format!("comment:{target}")] {
+        let result = f.call("run", json!({"steps": [{"command": "comment.resolve", "params": {"id": id}, "at": {"part": {"slide": 3}}}]})).await;
+        assert!(result.is_err(), "{id} names no thread: a thread's id is thread:<id>");
+        assert_eq!(std::fs::read(f.file()).unwrap(), before, "a refusal wrote bytes");
+    }
+    f.kits.shutdown().await;
 }

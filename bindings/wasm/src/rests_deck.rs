@@ -836,6 +836,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             let own = params
                 .get("id")
                 .and_then(Value::as_str)
+                .and_then(|id| id.strip_prefix(kition_kit::comments::THREAD))
                 .and_then(|id| deck.slides.iter().position(|slide| slide.comments.iter().any(|comment| comment.id == id)));
             let named = !ids.is_null();
             let at = page.or(named.then_some(on)).or(own);
@@ -1128,24 +1129,13 @@ fn comments(state: &DocState, command: &str, params: &Value, holds: &mut Holds) 
         "comment.move" => &["anchor"],
         _ => &[],
     };
+    // A thread is named `thread:<its KDM object id>` (cmd/review.rs); what is held is the object.
     let thread = params.get("id").and_then(Value::as_str);
-    if let Some(thread) = thread.filter(|id| deck.slides.iter().any(|slide| slide.comments.iter().any(|comment| comment.id == *id))) {
+    if let Some(thread) = thread
+        .and_then(|id| id.strip_prefix(kition_kit::comments::THREAD))
+        .filter(|id| deck.slides.iter().any(|slide| slide.comments.iter().any(|comment| comment.id == *id)))
+    {
         holds.read(thread, field);
-        return;
-    }
-    let place = thread
-        .and_then(|id| id.strip_prefix('@'))
-        .and_then(|rest| rest.split_once(':'))
-        .and_then(|(slide, at)| Some((slide.parse::<usize>().ok()?, at.parse::<usize>().ok()?)));
-    if let Some((si, at)) = place {
-        let Some(slide) = deck.slides.get(si) else { return };
-        // The ordinal names whichever thread is there: hold the slot, then the thread it names.
-        holds.read_owned(ROOT, [format!("~commentOrder.slide:{}.{at}", slide.id.0)]);
-        holds.read(&slide_id(slide), &[]);
-        holds.placed(&slide_id(slide));
-        if let Some(comment) = slide.comments.get(at) {
-            holds.read(&comment.id, field);
-        }
         return;
     }
     if command == "comment.delete" && thread.is_none() && params.get("all") == Some(&json!(true)) {

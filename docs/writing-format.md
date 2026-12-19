@@ -219,12 +219,12 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `id` string, a slide's id, "slide:<n>", as slide_inspect lists it
 - `comment.edit` (writes): Changes the text of comment `comment` (the thread's first comment or a reply) of thread `id` to `body`; a person who may only comment edits only their own.
   - `body` string, required, The comment's new text.
-  - `comment` string, required, The comment to change: the thread's first comment or a reply, by the id comment.list answers.
-  - `id` string, required, The comment thread the comment is in, by the id comment.list answers.
+  - `comment` string, required, The comment to change: the thread's first comment or a reply, by the id comment.list answers (comment:<id>).
+  - `id` string, required, The comment thread the comment is in, by the id comment.list answers (thread:<id>).
   - `name` string, The writer's display name; without it the principal is shown.
 - `comment.move` (writes): Gives comment thread `id` another anchor: another slide (`page`), a shape on it (`ids`) or a point.
   - `anchor` object, required, The thread's new place. Without `page` it stays on its slide; without `ids` it is on the slide; without `point` it keeps its point.
-  - `id` string, required, The comment thread to move, by the id comment.list answers.
+  - `id` string, required, The comment thread to move, by the id comment.list answers (thread:<id>).
 - `comment.list` (reads): Lists every comment thread in deck order with its anchor (shape tool id, slide index from 0 as `page`, point, label, shape frame), its resolved state and its comments; `resolved` and `author` filter.
   - `author` string, Only the threads this principal wrote in.
   - `resolved` boolean, Only the threads in this state.
@@ -635,17 +635,17 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `name` string, The writer's display name; without it the principal is shown.
 - `comment.delete` (writes): Deletes comment `comment` of thread `id`, the whole thread without `comment`, or every thread with `all: true`.
   - `all` boolean, Every thread of the presentation, in one edit (not for a person who may only comment).
-  - `comment` string, One comment of the thread to delete: its first comment or a reply.
-  - `id` string, The comment thread, by the id comment.list answers; without `comment` the whole thread goes.
+  - `comment` string, One comment of the thread to delete: its first comment or a reply, by the id comment.list answers (comment:<id>).
+  - `id` string, The comment thread, by the id comment.list answers (thread:<id>); without `comment` the whole thread goes.
 
 ### Comments
 
 - `comment.reply` (writes): Adds a reply with `body` to comment thread `id` and answers the new comment's id.
   - `body` string, required, The reply's text.
-  - `id` string, required, The comment thread to reply in, by the id comment.list answers.
+  - `id` string, required, The comment thread to reply in, by the id comment.list answers (thread:<id>).
   - `name` string, The writer's display name; without it the principal is shown.
 - `comment.resolve` (writes): Marks comment thread `id` resolved, or open again with `resolved: false`.
-  - `id` string, required, The comment thread to resolve or reopen, by the id comment.list answers.
+  - `id` string, required, The comment thread to resolve or reopen, by the id comment.list answers (thread:<id>).
   - `resolved` boolean, default `true`, false opens the thread again.
 
 ### Slide Show > Start Slide Show

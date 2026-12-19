@@ -67,39 +67,9 @@ pub(super) fn derived(doc: &SlideDocument, requested: &[Value], names: &[String]
 pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition_kit::Under) -> Result<(), String> {
     match command {
         "slide.new" => new_slide(doc, params, found)?,
-        "comment.reply" | "comment.edit" | "comment.delete" | "comment.resolve" | "comment.move" => comment_place(doc, params, found)?,
         "slide.layout" | "slide.reset" => layout_change(doc, command, params, found)?,
         _ => {}
     }
-    Ok(())
-}
-
-/// A thread named by its place (`id` `@<slide>:<index>`, for a thread without an id of its own):
-/// the thread there at `basis` and the window of its slide. A thread named by its id needs none.
-fn comment_place(doc: &SlideDocument, params: &Value, found: &mut kition_kit::Under) -> Result<(), String> {
-    let state = doc.state()?;
-    // A stable id wins over the positional spelling, just as find_thread does.
-    let Some(thread) = params.get("id").and_then(Value::as_str) else { return Ok(()) };
-    if state.doc.slides.iter().any(|slide| slide.comments.iter().any(|comment| comment.id == thread)) {
-        return Ok(());
-    }
-    let place = thread
-        .strip_prefix('@')
-        .and_then(|rest| rest.split_once(':'))
-        .and_then(|(slide, at)| Some((slide.parse::<usize>().ok()?, at.parse::<usize>().ok()?)));
-    let Some((si, at)) = place else { return Ok(()) };
-    let Some(slide) = state.doc.slides.get(si) else { return Ok(()) };
-    // The slot (`~commentOrder`, held by settle) and the thread there at `basis`.
-    if let Some(comment) = slide.comments.get(at) {
-        found.objects.push(json!(comment.id));
-    }
-    found.within.push(kition_kit::Within {
-        parent: json!("slide-file"),
-        field: "slides".into(),
-        from: si,
-        to: si.saturating_add(1),
-        ..Default::default()
-    });
     Ok(())
 }
 
