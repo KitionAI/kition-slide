@@ -54,7 +54,7 @@ pub fn members<'a>(items: impl IntoIterator<Item = &'a mut String>, seed: &str) 
     changed
 }
 
-/// A deterministic UUID from a namespaced seed; also used for CRDT-created shapes.
+/// A deterministic UUID from a namespaced seed.
 pub fn from_seed(seed: &str) -> String {
     let mut bytes = Sha256::digest(format!("kition-slide/shape/1/{seed}").as_bytes());
     if let Some(byte) = bytes.get_mut(6) {
