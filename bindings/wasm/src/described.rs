@@ -397,7 +397,7 @@ pub fn describe(id: &str) -> &'static str {
         }
         "comment.reply" => "Adds a reply with `body` to comment thread `id` and answers the new comment's id.",
         "comment.edit" => {
-            "Changes the text of comment `comment` (the thread's first comment or a reply) of thread `id` to `body`; a person edits only their own comments, whatever their role (an agent or the host keeps its rights)."
+            "Changes the text of comment `comment` (the thread's first comment or a reply) of thread `id` to `body`, and the people it mentions to `mentions` (none without it); a person edits only their own comments, whatever their role (an agent or the host keeps its rights)."
         }
         "comment.delete" => "Deletes comment `comment` of thread `id`, the whole thread without `comment`, or every thread with `all: true`.",
         "comment.resolve" => "Marks comment thread `id` resolved, or open again with `resolved: false`.",
@@ -1049,7 +1049,7 @@ pub fn schema(id: &str) -> Option<Value> {
         }
         "comment.add" => json!({
             "body": required(text("The comment's text.")),
-            "mentions": mentions("The people the text mentions: each where the body says \"@\" + their name; refused otherwise."),
+            "mentions": mentions("The people the text mentions: each where the body says \"@\" + their name, letter case aside; refused otherwise."),
             "anchor": anchor("Where the thread goes. Without it: the first selected shape on the current slide, else the current slide; the point defaults to 10, 10."),
             "author": author,
             "name": name,
@@ -1058,7 +1058,7 @@ pub fn schema(id: &str) -> Option<Value> {
         "comment.reply" => json!({
             "id": thread("to reply in"),
             "body": required(text("The reply's text.")),
-            "mentions": mentions("The people the reply mentions: each where the body says \"@\" + their name; refused otherwise."),
+            "mentions": mentions("The people the reply mentions: each where the body says \"@\" + their name, letter case aside; refused otherwise."),
             "author": author,
             "name": name,
             "created": text("When it was written, ISO 8601; without it now."),
@@ -1067,7 +1067,7 @@ pub fn schema(id: &str) -> Option<Value> {
             "id": thread("the comment is in"),
             "comment": required(text("The comment to change: the thread's first comment or a reply, by the id comment.list answers.")),
             "body": required(text("The comment's new text.")),
-            "mentions": mentions("The people the new text mentions, replacing the comment's. Without it the comment's mentions follow its text: one the change touches goes."),
+            "mentions": mentions("The people the new text mentions, replacing the comment's: give them again to keep them. Without it the comment mentions no one."),
             "author": author,
             "name": name,
         }),

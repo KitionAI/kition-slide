@@ -743,7 +743,7 @@ fn mention(body: &str, person: &str, name: &str) -> Result<Value, String> {
 }
 
 /// A thread mentioning two people (one with a CJK name, after an emoji), a reply mentioning its
-/// author, and the first comment edited so its mentions move with the text.
+/// author, and the first comment edited, its mentions given again where the new text has them.
 fn mentions_modern() -> Result<Vec<Sample>, String> {
     let mut doc = new_deck("user:ann", "Ann Lee")?;
     let shape = rect(&mut doc, 80, "Budget")?;
@@ -755,7 +755,9 @@ fn mentions_modern() -> Result<Vec<Sample>, String> {
     let answer = "Checked, @Ann Lee";
     run(&mut doc, "comment.reply", json!({"id": thread, "body": answer, "mentions": [mention(answer, "user:ann", "Ann Lee")?]}))?;
     doc.set_identity("user:ann", "Ann Lee");
-    run(&mut doc, "comment.edit", json!({"id": thread, "comment": head, "body": format!("Please: {body}")}))?;
+    let edited = format!("Please: {body}");
+    let again = json!([mention(&edited, "user:zhang", "张伟")?, mention(&edited, "user:bob", "Bob Stone")?]);
+    run(&mut doc, "comment.edit", json!({"id": thread, "comment": head, "body": edited, "mentions": again}))?;
     Ok(vec![save(&mut doc, "mentions-modern")?])
 }
 

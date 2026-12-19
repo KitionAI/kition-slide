@@ -1039,7 +1039,8 @@ pub use kition_kdm::comment::CommentMention;
 pub const MAX_MENTIONS: usize = 256;
 
 /// Why `mentions` do not fit `text`, or `None` when they do: each names a person and a name,
-/// holds "@" + its name at its range of `text` (UTF-16 units), and no two overlap.
+/// holds "@" + its name at its range of `text` (UTF-16 units; letter case aside), and no two
+/// overlap.
 pub fn mention_error(text: &str, mentions: &[CommentMention]) -> Option<String> {
     if mentions.len() > MAX_MENTIONS {
         return Some(format!("{} mentions: at most {MAX_MENTIONS}", mentions.len()));
@@ -1057,7 +1058,9 @@ pub fn mention_error(text: &str, mentions: &[CommentMention]) -> Option<String> 
         };
         let said = units.get(start..end).and_then(|slice| String::from_utf16(slice).ok());
         let wanted = format!("@{}", m.name);
-        if said.as_deref() != Some(wanted.as_str()) {
+        // `@` and the name, letter case aside (KitCommon CM-C13).
+        let lower = |text: &str| text.chars().flat_map(char::to_lowercase).collect::<String>();
+        if said.as_deref().map(lower) != Some(lower(&wanted)) {
             return Some(format!("mention {i} names {wanted:?}, but the text there is {:?}", said.unwrap_or_default()));
         }
         if taken.iter().any(|(a, b)| start < *b && *a < end) {
@@ -1081,27 +1084,6 @@ pub fn fitting_mentions(text: &str, mentions: &[CommentMention]) -> Vec<CommentM
         }
     }
     out
-}
-
-/// The mentions of a comment whose text `old` became `new`: a mention before the changed part
-/// keeps its place, one after it moves with the text, and one the change touches goes.
-pub fn moved_mentions(old: &str, new: &str, mentions: &[CommentMention]) -> Vec<CommentMention> {
-    let (a, b): (Vec<u16>, Vec<u16>) = (old.encode_utf16().collect(), new.encode_utf16().collect());
-    let prefix = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
-    let suffix = a.iter().rev().zip(b.iter().rev()).take_while(|(x, y)| x == y).count().min(a.len() - prefix).min(b.len() - prefix);
-    // The part that changed: `[prefix, a.len() - suffix)` of the old text, in UTF-16 units as a
-    // mention counts them.
-    let (prefix, changed_to, new_to) = (prefix as u64, (a.len() - suffix) as u64, (b.len() - suffix) as u64);
-    let moved = mentions.iter().filter_map(|m| {
-        if m.start.saturating_add(m.length) <= prefix {
-            Some(m.clone())
-        } else if m.start >= changed_to {
-            Some(CommentMention { start: m.start - changed_to + new_to, ..m.clone() })
-        } else {
-            None
-        }
-    });
-    fitting_mentions(new, &moved.collect::<Vec<_>>())
 }
 
 /// A .pptx comment's own data, kept so a saved file says what the read one said.

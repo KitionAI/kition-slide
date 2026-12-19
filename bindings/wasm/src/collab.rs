@@ -514,7 +514,8 @@ mod tests {
         assert_eq!(listed[0]["comments"][1]["id"], threads[0]["comments"][1]["id"], "the file keeps the comments' ids");
         // The reply's body changed since the part was taken: it keeps its mentions as they are.
         let reply = listed[0]["comments"][1]["id"].clone();
-        again.execute("comment.edit", json!({ "id": listed[0]["id"], "comment": reply, "body": "Ask @Ann later" })).unwrap();
+        let by_name = json!([{ "person": "Ann", "name": "Ann", "start": 4, "length": 4 }]);
+        again.execute("comment.edit", json!({ "id": listed[0]["id"], "comment": reply, "body": "Ask @Ann later", "mentions": by_name })).unwrap();
         let edited = again.save(Some("Slide.pptx")).unwrap();
         let mut again = SlideDocument::open("Slide.pptx", &edited).unwrap();
         let comments = |doc: &mut SlideDocument| doc.execute("comment.list", json!({})).unwrap()[0]["comments"].clone();

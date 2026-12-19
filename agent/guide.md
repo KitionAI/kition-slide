@@ -307,8 +307,9 @@ every thread with its `id`, its anchor and its comments; `comment.reply`, `comme
 `comment.resolve`, `comment.delete` and `comment.move` name a thread by that `id`, and
 `comment.edit` and `comment.delete` one of its comments by `comment`. `comment.add`,
 `comment.reply` and `comment.edit` take `mentions: [{person, name, start, length}]`: the people the
-body mentions, each where it says "@" + their name, `start` and `length` in UTF-16 units of the body
-(as a JavaScript string counts); any other is refused. `file.properties` reads the
+body mentions, each where it says "@" + their name (letter case aside), `start` and `length` in
+UTF-16 units of the body (as a JavaScript string counts); any other is refused. `comment.edit`
+replaces them: give them again to keep them; without `mentions` the comment mentions no one. `file.properties` reads the
 presentation's facts and metadata; it changes metadata only with `set`.
 
 The kit reads and writes files only in the workspace, through the host: `drawing.insert`'s

@@ -4,9 +4,9 @@ feature: slide.review.comments
 intent: >-
   `comment.add`, `comment.reply` and `comment.edit` take the people a comment mentions
   (`mentions: [{person, name, start, length}]`, `start` and `length` in UTF-16 units of the body)
-  only where the body says "@" + the name, refusing any other, and `comment.list` answers them;
-  editing a comment without `mentions` moves each mention with the text and drops one the edit
-  touches, undo brings it back, and given `mentions` replace the comment's.
+  only where the body says "@" + the name (letter case aside), refusing any other, and
+  `comment.list` answers them; an edit replaces the comment's mentions (none when it gives none),
+  undo brings them back, and a reply that opens its thread keeps its own.
 layer: gate
 source:
   kind: synthetic
@@ -21,7 +21,15 @@ steps:
   - cargo-test:
       package: kition-slide-engine
       test: comment_mentions
-      filter: mentions_follow_edits_of_their_comment
+      filter: an_edit_replaces_its_comments_mentions
+  - cargo-test:
+      package: kition-slide-engine
+      test: comment_mentions
+      filter: a_mention_covers_the_name_whatever_its_letter_case
+  - cargo-test:
+      package: kition-slide-engine
+      test: comment_mentions
+      filter: a_reply_that_opens_the_thread_keeps_its_mentions
 expected:
   - actual: out:exit
     compare: exit

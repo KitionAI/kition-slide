@@ -1,8 +1,9 @@
 //! Mentions in comments (office-comments-1214 I1): `comment.add`, `comment.reply` and
 //! `comment.edit` take the people a comment mentions (`mentions: [{person, name, start, length}]`,
-//! UTF-16 units of the body, each where the body says "@" + the name), `comment.list` answers them,
-//! and they follow edits of their comment, a save as a .pptx in either form of comment part (by name
-//! only: the file holds no user id), the deck turning modern, and the KDM state.
+//! UTF-16 units of the body, each where the body says "@" + the name, letter case aside),
+//! `comment.list` answers them, an edit replaces them (none when it gives none), and they follow a
+//! save as a .pptx in either form of comment part (by name only: the file holds no user id), the
+//! deck turning modern, and the KDM state.
 
 use std::sync::Arc;
 
@@ -106,11 +107,11 @@ fn mentions_are_taken_where_the_body_says_them_and_listed() {
     assert_eq!(threads(&mut s).len(), 1, "a refused command adds nothing");
 }
 
-// slide.review.comments/mentions: editing a comment without `mentions` keeps each mention its
-// edit leaves alone (moving it with the text) and drops one the edit touches; with `mentions` the
-// comment holds those.
+// slide.review.comments/mentions: an edit replaces its comment's mentions (KitCommon CM-C13):
+// given, the comment holds those, checked against the new text; left out, it mentions no one; undo
+// brings the old ones back.
 #[test]
-fn mentions_follow_edits_of_their_comment() {
+fn an_edit_replaces_its_comments_mentions() {
     let mut s = new_deck();
     let body = "Ask @Bob and @Cy";
     let added =
@@ -118,25 +119,46 @@ fn mentions_follow_edits_of_their_comment() {
     let (id, head) = (added["id"].as_str().unwrap().to_owned(), added["comment"].as_str().unwrap().to_owned());
     let mentions = |s: &mut Session| threads(s)[0]["comments"][0].get("mentions").cloned().unwrap_or(json!([]));
 
-    // Text typed before both moves both.
+    // Given again where the new text has them, they are the comment's.
+    let moved = json!([mention("user:bob", "Bob", 11, 4), mention("user:cy", "Cy", 20, 3)]);
+    s.execute("comment.edit", &json!({"id": id, "comment": head, "body": "Please ask @Bob and @Cy", "mentions": moved})).unwrap();
+    assert_eq!(mentions(&mut s), moved);
+    // Left out, the comment mentions no one, the text unchanged too.
     s.execute("comment.edit", &json!({"id": id, "comment": head, "body": "Please ask @Bob and @Cy"})).unwrap();
-    assert_eq!(mentions(&mut s), json!([mention("user:bob", "Bob", 11, 4), mention("user:cy", "Cy", 20, 3)]));
-    // Text changed between them leaves the first and moves the second.
-    s.execute("comment.edit", &json!({"id": id, "comment": head, "body": "Please ask @Bob, then @Cy"})).unwrap();
-    assert_eq!(mentions(&mut s), json!([mention("user:bob", "Bob", 11, 4), mention("user:cy", "Cy", 22, 3)]));
-    // An edit of a mention's own text drops it.
-    s.execute("comment.edit", &json!({"id": id, "comment": head, "body": "Please ask @Rob, then @Cy"})).unwrap();
-    assert_eq!(mentions(&mut s), json!([mention("user:cy", "Cy", 22, 3)]));
-    // Undo brings the mention back with its text.
+    assert_eq!(mentions(&mut s), json!([]));
+    // Undo brings them back.
     s.execute("edit.undo", &json!({})).unwrap();
-    assert_eq!(mentions(&mut s), json!([mention("user:bob", "Bob", 11, 4), mention("user:cy", "Cy", 22, 3)]));
-    // Given mentions replace the comment's, checked against the new text.
+    assert_eq!(mentions(&mut s), moved);
+    // Given mentions are checked against the new text; `[]` clears them.
     let given = json!([mention("user:dee", "Dee", 0, 4)]);
     s.execute("comment.edit", &json!({"id": id, "comment": head, "body": "@Dee instead", "mentions": given})).unwrap();
     assert_eq!(mentions(&mut s), given);
     assert!(s.execute("comment.edit", &json!({"id": id, "comment": head, "body": "No one", "mentions": given})).is_err());
     s.execute("comment.edit", &json!({"id": id, "comment": head, "body": "No one", "mentions": []})).unwrap();
     assert_eq!(mentions(&mut s), json!([]));
+}
+
+// A mention covers "@" and the name, letter case aside (KitCommon CM-C13).
+#[test]
+fn a_mention_covers_the_name_whatever_its_letter_case() {
+    let mut s = new_deck();
+    let body = "Ask @bob stone";
+    let bob = mention("user:bob", "Bob Stone", 4, 10);
+    s.execute("comment.add", &json!({"body": body, "mentions": [bob]})).unwrap();
+    assert_eq!(said(&mut s, body), [(body.to_owned(), json!([bob]))]);
+    assert!(s.execute("comment.add", &json!({"body": "Ask @Rob Stone", "mentions": [bob]})).is_err(), "another name is refused");
+}
+
+// A thread's first comment deleted, its first reply opens the thread with the people it mentions.
+#[test]
+fn a_reply_that_opens_the_thread_keeps_its_mentions() {
+    let mut s = new_deck();
+    let added = s.execute("comment.add", &json!({"body": "First"})).unwrap();
+    let (id, head) = (added["id"].as_str().unwrap().to_owned(), added["comment"].as_str().unwrap().to_owned());
+    let reply = mention("user:cy", "Cy", 6, 3);
+    s.execute("comment.reply", &json!({"id": id, "body": "Done, @Cy", "mentions": [reply]})).unwrap();
+    s.execute("comment.delete", &json!({"id": id, "comment": head})).unwrap();
+    assert_eq!(said(&mut s, "Done, @Cy"), [("Done, @Cy".to_owned(), json!([reply]))]);
 }
 
 /// A deck as read from a .pptx with a legacy comment.

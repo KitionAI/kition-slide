@@ -21,7 +21,15 @@ pub fn specs() -> Vec<CommandSpec> {
             add
         ),
         cmd!("comment.reply", "Reply", ["Comments"], None, "{id: thread, body, mentions?, author?, name?, created?} → {comment}", has_slide, reply),
-        cmd!("comment.edit", "Edit Comment", [], None, "{id: thread, comment, body, mentions?, author?, name?}", has_slide, edit_comment),
+        cmd!(
+            "comment.edit",
+            "Edit Comment",
+            [],
+            None,
+            "{id: thread, comment, body, mentions?, author?, name?} (`mentions` replaces the comment's: give them again to keep them; without it the comment mentions no one)",
+            has_slide,
+            edit_comment
+        ),
         cmd!("comment.delete", "Delete Comment", ["Review", "Comments"], None, "{id: thread, comment?} | {all: true}", has_slide, delete),
         cmd!("comment.resolve", "Resolve Thread", ["Comments"], None, "{id: thread, resolved?: bool}", has_slide, resolve),
         cmd!("comment.move", "Move Comment", [], None, "{id: thread, anchor: {ids?, page?, point?, range?}}", has_slide, move_thread),
@@ -631,8 +639,8 @@ fn edit_comment(s: &mut Session, p: &Value) -> Result<Value> {
         if me.as_ref().is_some_and(|me| !written_by(target, me)) {
             return Err(bad(C, "only its author may edit a comment"));
         }
-        // Without `mentions`, the comment's mentions follow the text as it changed.
-        target.mentions = given.unwrap_or_else(|| kition_slide_model::moved_mentions(&target.text, &body, &target.mentions));
+        // `mentions` replaces the comment's; without it the comment mentions no one (KitCommon CM-C13).
+        target.mentions = given.unwrap_or_default();
         target.text = body;
         Ok(())
     })?;
@@ -677,6 +685,7 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
                         thread.text = next.text;
                         thread.date = next.date;
                         thread.kept = next.kept;
+                        thread.mentions = next.mentions;
                     }
                     _ => {
                         if !mine(thread) || !thread.replies.iter().all(mine) {
