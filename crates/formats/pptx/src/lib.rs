@@ -23,7 +23,6 @@ mod opc;
 mod png;
 pub(crate) mod read;
 pub mod stored;
-pub use doc_id::{NAMESPACE as DOC_ID_NAMESPACE, doc_id_of, with_doc_id};
 mod tables;
 mod write;
 mod xml;

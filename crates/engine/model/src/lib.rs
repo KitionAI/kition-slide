@@ -1548,8 +1548,8 @@ pub struct SlideFile {
     /// The package parts Kition does not model, written back as read (see [`KeptPart`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kept_parts: Vec<KeptPart>,
-    /// The Kition document id the file carried (a `.pptx`'s Kition custom XML part), and the one a
-    /// save writes there: the document's KDM state id, not content (never in the KDM state).
+    /// The document's KDM state id (a `.kslide`'s, or a new presentation's), not content (never in
+    /// the KDM state). A `.pptx` carries none (document-data A1).
     #[serde(skip)]
     pub doc_id: Option<String>,
 }

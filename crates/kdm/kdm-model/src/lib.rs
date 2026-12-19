@@ -173,10 +173,8 @@ pub fn decode(name: &str, bytes: &[u8]) -> Result<SlideFile> {
     Ok(p)
 }
 
-pub use kition_slide_pptx::{doc_id_of as pptx_doc_id, with_doc_id as pptx_with_doc_id};
-
-/// The document id `slide_file` carried (a `.pptx`'s Kition part, S7), or a new one: a KDM state
-/// made for it is that document.
+/// The document id `slide_file` names (a `.kslide`'s or a new presentation's), or a new one: a KDM
+/// state made for it is that document. A `.pptx` names none (document-data A1).
 pub fn doc_id_of(slide_file: &SlideFile) -> DocId {
     slide_file.doc_id.as_deref().and_then(|id| DocId::parse(id).ok()).unwrap_or_default()
 }

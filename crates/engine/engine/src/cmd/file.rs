@@ -67,8 +67,8 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
         .unwrap_or(defaults::WIDE);
     let mut doc = defaults::blank_slide_file(size, theme, !bool_or(p, "blank", false));
     as_stored(&mut doc);
-    // A new presentation is a new document from the start: its first `.pptx`, saved before any
-    // edit, already names it (Kition's custom XML docId part), and a later KDM state takes that id.
+    // A new presentation is a new document from the start: a later KDM state (and a `.kslide`
+    // saved before one) takes this id. A `.pptx` carries none (document-data A1).
     doc.doc_id = Some(kdm_model::kition_kit::kdm::DocId::new().to_string());
     let title = s.next_untitled();
     let i = s.add_document(DocState::new(doc, None, title));

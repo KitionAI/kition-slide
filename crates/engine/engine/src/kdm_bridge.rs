@@ -844,32 +844,16 @@ impl Session {
         Some(self.kdm()?.doc_id().to_string())
     }
 
-    /// The document id a `.pptx` of the active document carries (S7): the KDM state's, else the one
-    /// the file was opened with (`opened`). A presentation opened from a file without one and not
-    /// changed since carries none, so saving it unchanged adds no part to the file.
-    fn saved_doc_id(&self, opened: Option<String>) -> Option<String> {
-        let changed = self.doc().is_ok_and(|st| st.history.pushed > 0 || st.is_dirty());
-        if opened.is_none() && !changed {
-            return None;
-        }
-        self.doc_id().or(opened)
-    }
-
     /// The active document as a file in `format` (`cmd::file::format_for_path`'s ids). A `.kslide`
     /// is the document's KDM state's content (made now if there is none yet), with the entries the
-    /// file it was opened from had and this build does not know; a `.pptx` carries the KDM state's
-    /// document id, else the one the file was opened with (S7).
+    /// file it was opened from had and this build does not know; a `.pptx` carries no Kition
+    /// identity (document-data A1).
     pub fn document_bytes(&mut self, format: &str) -> Result<Vec<u8>> {
         match format {
             "kslide" => {
                 let extra = self.doc()?.kslide_extra.clone();
                 let kdm = self.active_kdm(true)?;
                 kdm_model::kslide::write(kdm.kdm_state(), &extra).map_err(kdm_error)
-            }
-            "pptx" | "potx" | "ppsx" => {
-                let mut doc = (*self.doc()?.doc).clone();
-                doc.doc_id = self.saved_doc_id(doc.doc_id.take());
-                crate::cmd::file::save_bytes(&doc, format)
             }
             _ => crate::cmd::file::save_bytes(&self.doc()?.doc, format),
         }
@@ -893,11 +877,6 @@ impl Session {
                 }
                 None => crate::cmd::file::save_bytes(&st.doc, format),
             },
-            "pptx" | "potx" | "ppsx" => {
-                let mut doc = (*st.doc).clone();
-                doc.doc_id = self.saved_doc_id(doc.doc_id.take());
-                crate::cmd::file::save_bytes(&doc, format)
-            }
             _ => crate::cmd::file::save_bytes(&st.doc, format),
         }
     }

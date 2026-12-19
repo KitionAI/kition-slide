@@ -307,13 +307,9 @@ function Editor({ slides }: { slides: Slides }) {
   // Comments (CM-C; S5, owner 2026-12-03): threads in the slides (the shared CommentThread and
   // Comment of the KDM state, written to a .pptx as PowerPoint comments); a new thread goes on the
   // selected shapes, else the point last pressed on the slide, else the slide.
+  // Who edits and deletes which comment is the one rule of the shared comment commands (KitCommon
+  // CM-C12), the panel's default: Slide gives no canEdit or canDelete of its own.
   const { commentPoint, query } = slides
-  const { me: myId, name: myName } = slides.access
-  const own = useCallback(
-    (comment: { author: string; name?: string }) =>
-      myId != null && (comment.author === myId || (!!myName && comment.author === myName && (comment.name ?? comment.author) === myName)),
-    [myId, myName],
-  )
   const commentOptions = useMemo<CommentsOptions>(
     () => ({
       markers: 'kit',
@@ -337,13 +333,8 @@ function Editor({ slides }: { slides: Slides }) {
         return { ...found, label: t(kind, { slide: Number(found.page ?? currentSlide) + 1 }) }
       },
       markerVariant: (anchor) => (anchor.range ? 'range' : 'pin'),
-      // A comment's text is changed only by its author, whatever the role (D4, 2026-12-14): by
-      // principal id, or by display name for a comment read from a file. An editor deletes any;
-      // a commenter only their own.
-      canEdit: (comment) => own(comment),
-      canDelete: (comment) => !slides.commenter || own(comment),
     }),
-    [commentPoint, currentSlide, query, state?.contentRevision, t, own, slides.commenter],
+    [commentPoint, currentSlide, query, state?.contentRevision, t],
   )
   const tabs: FrameTab[] = [
     // File: Save a Copy…, Export…, Print…, Properties… (the host keeps Save, Open, and Close).

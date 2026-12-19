@@ -869,9 +869,6 @@ pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
     let pxml = presentation_xml(&mut x, &mut pres, &master_rids, notes_master_rid.as_deref(), handout_master_rid.as_deref(), &slide_rids);
     x.pkg.xml_part("ppt/presentation.xml", CT_PRES, pxml);
     crate::kept_parts::write(p, &mut x.pkg, "presentation", &mut pres.rels);
-    if let Some(id) = p.doc_id.as_deref().filter(|id| !id.is_empty()) {
-        crate::doc_id::write(id, &mut x.pkg, &mut pres.rels);
-    }
     x.pkg.rels("ppt/presentation.xml", &pres.rels);
 
     // Document properties and package relationships.
@@ -1014,8 +1011,8 @@ const NS_AC: &str = "http://schemas.microsoft.com/office/drawing/2013/main/comma
 const EXT_THREADING: &str = "{C676402C-5697-4E1C-873F-D02D1690AC5C}";
 
 /// The people a comment or reply mentions, as Kition's own extension in its extension list
-/// (`p:ext` with [`crate::comments_ext::MENTIONS_URI`]): `k:mention` per person with their
-/// principal (`person`), display name and the UTF-16 range of the text "@" + name. The standard
+/// (`p:ext` with [`crate::comments_ext::MENTIONS_URI`]): `k:mention` per person with their display
+/// name and the UTF-16 range of the text "@" + name, and no user id (KitCommon CM-C13). The standard
 /// part says only the text, which holds "@Name" either way; a reader that does not know the
 /// extension skips it.
 fn mentions_ext(w: &mut W, c: &Comment) {
@@ -1027,7 +1024,7 @@ fn mentions_ext(w: &mut W, c: &Comment) {
     w.open("p:ext", A::new().a("uri", uri));
     w.open("k:mentions", A::new().a("xmlns:k", uri));
     for m in &mentions {
-        w.empty("k:mention", A::new().a("person", &m.person).a("name", &m.name).a("start", m.start).a("length", m.length));
+        w.empty("k:mention", A::new().a("name", &m.name).a("start", m.start).a("length", m.length));
     }
     w.close("k:mentions");
     w.close("p:ext");
@@ -1166,7 +1163,7 @@ impl ModernAuthors {
 
 /// The modern author of `c`, added once: an author read from a modern part keeps its GUID, user
 /// id and identity provider; any other is the name's, with no identity provider (`None`) and
-/// the name as its user id. Kition's principal id stays in Kition's own extension.
+/// the name as its user id. Kition's principal id is not written (KitCommon CM-C13).
 fn modern_author(c: &Comment, authors: &mut ModernAuthors) -> String {
     let kept = c.kept.as_deref().filter(|k| !k.author_guid.is_empty());
     let name = comment_author(c);

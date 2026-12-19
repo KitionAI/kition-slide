@@ -34,9 +34,8 @@ Kition Slide edits two kinds of file:
   and `damaged` (a missing entry, an unsafe or repeated entry name, encryption, ZIP64, a size or
   count over the limits, a `meta.json` whose `docId` is not the content's).
 - **`.pptx`**, the Office Open XML presentation, is the other editable file and what new slides
-  are made as. It carries the document's id in Kition's own custom XML part
-  (`customXml/item<N>.xml`, `<kition xmlns="urn:kition:slide:1"><docId>…</docId></kition>`), so a
-  `.pptx` opens as the same document every time. What it keeps is under "Round trip".
+  are made as. It carries no Kition identity and no user id of the host (document-data A1, KitCommon
+  CM-C13). What it keeps is under "Round trip".
 
 ## The kit's own value types
 

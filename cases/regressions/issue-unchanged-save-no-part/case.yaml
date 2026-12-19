@@ -3,8 +3,8 @@ id: regressions/issue-unchanged-save-no-part
 feature: slide.file.presentations
 intent: >-
   A presentation another program wrote, opened and saved without a change, keeps its parts: no
-  Kition part with a fresh document id is added, however often it is saved; once changed it names
-  its document, and keeps that one id in later saves.
+  Kition part with a fresh document id is added, however often it is saved; changed, it still
+  names no document (document-data A1) and gains no part in later saves.
 layer: gate
 source:
   kind: synthetic

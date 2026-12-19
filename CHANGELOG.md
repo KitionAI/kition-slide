@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A `.pptx` carries no Kition identity: the document id is no longer written into a custom XML part, and one an older file holds is not read and is dropped on save. Only a `.kslide` answers `file.identity` and `file.fork` with its document.
+- No user id of the host goes into a `.pptx`: Kition's comments extension keeps no author principal id, and a mention is written by its name (KitCommon CM-C13); read back, the name stands for the person.
+- The comments panel follows the SDK's one permission rule (KitCommon CM-C12); Slide's own `canEdit`/`canDelete` and `othersReadOnly` are gone.
+- The development host is opened with `?kdm-state=1` (was `?replica=1`).
+
 ## 0.2.6
 
 - Changes since 0.2.5.

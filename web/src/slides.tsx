@@ -50,16 +50,16 @@ export function slidesManifest(commentOnlyAs: string | null = null, identity: { 
 }
 
 /** Who comments here and how (Kit UI protocol `document.comments`, Kit Standard 2.0 rule M23). */
-export type CommentAccess = { me: string | null; name?: string; canComment: boolean; othersReadOnly: boolean }
+export type CommentAccess = { me: string | null; name?: string; canComment: boolean }
 
 /**
- * The host's `document.comments`; without it the person is unknown, may comment unless the
- * document is read-only, and others' threads are writable.
+ * The host's `document.comments`; without it the person is unknown and may comment unless the
+ * document is read-only. What they may change of others' comments is the shared rule (CM-C12).
  */
 export function commentAccess(host: HostConnection): CommentAccess {
   const given = host.init.document.comments
-  if (!given) return { me: null, canComment: host.readOnly !== true, othersReadOnly: false }
-  return { me: given.me ?? null, ...(given.name ? { name: given.name } : {}), canComment: given.canComment === true, othersReadOnly: given.othersReadOnly === true }
+  if (!given) return { me: null, canComment: host.readOnly !== true }
+  return { me: given.me ?? null, ...(given.name ? { name: given.name } : {}), canComment: given.canComment === true }
 }
 
 /**

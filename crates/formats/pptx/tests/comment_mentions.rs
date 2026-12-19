@@ -1,5 +1,5 @@
 //! Where a comment's mentions live in a .pptx (office-comments-1214 I1): the standard part holds
-//! only the text "@Name"; the people and their ranges are Kition's own extension
+//! only the text "@Name"; the names and their ranges (no user id, KitCommon CM-C13) are Kition's own extension
 //! (`https://kition.ai/ns/slide/mentions/1`) in the extension list of the comment or reply that
 //! says them, in a modern comment (`p188:extLst`) and a legacy one (`p:extLst`) alike.
 
@@ -68,6 +68,26 @@ fn mentions(p: &SlideFile) -> Vec<Value> {
     out
 }
 
+/// `mentions` as the file gives them back: each named by its name (the file holds no user id).
+fn by_name(mentions: Vec<Value>) -> Vec<Value> {
+    mentions
+        .into_iter()
+        .map(|list| {
+            Value::Array(
+                list.as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|mut m| {
+                        m["person"] = m["name"].clone();
+                        m
+                    })
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
 fn thread(modern: bool) -> Comment {
     let kept = if modern { json!({"modern": true}) } else { Value::Null };
     comment(json!({
@@ -84,7 +104,8 @@ fn thread(modern: bool) -> Comment {
 }
 
 // slide.review.comments/mentions-saved: a modern comment and its reply say their mentions in
-// their own `p188:extLst`; the text is the plain "@Name"; read again, each keeps its mentions.
+// their own `p188:extLst`, by name only; the text is the plain "@Name"; read again, each keeps its
+// mentions, the name standing for the person.
 #[test]
 fn modern_comments_keep_their_mentions_in_their_extension_lists() {
     let p = deck(vec![thread(true)]);
@@ -92,21 +113,19 @@ fn modern_comments_keep_their_mentions_in_their_extension_lists() {
     let xml = part_text(&bytes, "ppt/comments/modernComment_");
     let reply = xml.split("<p188:reply ").nth(1).expect("a reply").split("</p188:reply>").next().expect("closed");
     assert!(
-        reply.contains(&format!(
-            r#"<p188:extLst>{EXT}<k:mention person="user:ann" name="Ann Lee" start="6" length="8"/></k:mentions></p:ext></p188:extLst>"#
-        )),
+        reply.contains(&format!(r#"<p188:extLst>{EXT}<k:mention name="Ann Lee" start="6" length="8"/></k:mentions></p:ext></p188:extLst>"#)),
         "{reply}"
     );
     let cm = xml.split("</p188:replyLst>").nth(1).expect("after the replies");
     assert!(cm.contains(r#"<a:t>@Bob Stone &amp; @Zoë: check</a:t>"#), "the text says the names: {cm}");
     assert!(
         cm.contains(&format!(
-            r#"{EXT}<k:mention person="user:bob" name="Bob Stone" start="0" length="10"/><k:mention person="user:zoe" name="Zoë" start="13" length="4"/></k:mentions></p:ext>"#
+            r#"{EXT}<k:mention name="Bob Stone" start="0" length="10"/><k:mention name="Zoë" start="13" length="4"/></k:mentions></p:ext>"#
         )),
         "{cm}"
     );
     let q = kition_slide_pptx::import(&bytes).expect("import");
-    assert_eq!(mentions(&q), mentions(&p));
+    assert_eq!(mentions(&q), by_name(mentions(&p)));
     let again = kition_slide_pptx::export(&q).expect("export");
     assert_eq!(part_text(&again, "ppt/comments/modernComment_").matches("slide/mentions/1\"><k:mentions").count(), 2, "written once each");
 }
@@ -119,10 +138,10 @@ fn legacy_comments_keep_their_mentions_in_their_extension_lists() {
     let bytes = kition_slide_pptx::export(&p).expect("export");
     let xml = part_text(&bytes, "ppt/comments/comment");
     assert!(xml.contains("<p:cmLst") && xml.contains("<p:text>@Bob Stone &amp; @Zoë: check</p:text>"), "{xml}");
-    assert!(xml.contains(&format!(r#"<p:extLst>{EXT}<k:mention person="user:bob""#)), "{xml}");
-    assert!(xml.contains(&format!(r#"</p15:threadingInfo></p:ext>{EXT}<k:mention person="user:ann""#)), "{xml}");
+    assert!(xml.contains(&format!(r#"<p:extLst>{EXT}<k:mention name="Bob Stone""#)), "{xml}");
+    assert!(xml.contains(&format!(r#"</p15:threadingInfo></p:ext>{EXT}<k:mention name="Ann Lee""#)), "{xml}");
     let q = kition_slide_pptx::import(&bytes).expect("import");
-    assert_eq!(mentions(&q), mentions(&p));
+    assert_eq!(mentions(&q), by_name(mentions(&p)));
     assert!(q.slides[0].comments[0].kept.as_deref().is_none_or(|k| k.ext_xml.is_none()), "not kept as an unknown extension");
 }
 
@@ -134,5 +153,5 @@ fn a_mention_the_text_no_longer_says_is_not_read() {
     let bytes =
         edit_part(&bytes, "ppt/comments/modernComment_", "<a:t>@Bob Stone &amp; @Zoë: check</a:t>", "<a:t>@Rob Stone &amp; @Zoë: check</a:t>");
     let q = kition_slide_pptx::import(&bytes).expect("import");
-    assert_eq!(mentions(&q)[0], json!([{"person": "user:zoe", "name": "Zoë", "start": 13, "length": 4}]));
+    assert_eq!(mentions(&q)[0], json!([{"person": "Zoë", "name": "Zoë", "start": 13, "length": 4}]));
 }

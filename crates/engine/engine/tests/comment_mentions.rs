@@ -1,8 +1,8 @@
 //! Mentions in comments (office-comments-1214 I1): `comment.add`, `comment.reply` and
 //! `comment.edit` take the people a comment mentions (`mentions: [{person, name, start, length}]`,
 //! UTF-16 units of the body, each where the body says "@" + the name), `comment.list` answers them,
-//! and they follow edits of their comment, a save as a .pptx in either form of comment part, the
-//! deck turning modern, and the KDM state.
+//! and they follow edits of their comment, a save as a .pptx in either form of comment part (by name
+//! only: the file holds no user id), the deck turning modern, and the KDM state.
 
 use std::sync::Arc;
 
@@ -27,6 +27,26 @@ fn said(s: &mut Session, body: &str) -> Vec<(String, Value)> {
         .unwrap()
         .iter()
         .map(|c| (c["body"].as_str().unwrap().to_owned(), c.get("mentions").cloned().unwrap_or(json!([]))))
+        .collect()
+}
+
+/// `said` as a .pptx gives it back: each mention named by its name (the file holds no user id,
+/// KitCommon CM-C13; the comments part gives the ids back).
+fn by_name(said: Vec<(String, Value)>) -> Vec<(String, Value)> {
+    said.into_iter()
+        .map(|(body, mentions)| {
+            let named = mentions
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|mut m| {
+                    m["person"] = m["name"].clone();
+                    m
+                })
+                .collect();
+            (body, Value::Array(named))
+        })
         .collect()
 }
 
@@ -148,7 +168,7 @@ fn mentions_survive_saves_in_either_form_and_the_kdm_state() {
     let id = added["id"].as_str().unwrap().to_owned();
     s.execute("comment.reply", &json!({"id": id, "body": "Seen, @Ann Lee", "mentions": [mention("user:ann", "Ann Lee", 6, 8)]})).unwrap();
     let before = said(&mut s, body);
-    assert_eq!(said(&mut reopened(&s, "pptx"), body), before, "a modern .pptx keeps them");
+    assert_eq!(said(&mut reopened(&s, "pptx"), body), by_name(before), "a modern .pptx keeps them, by name");
     // The KDM state keeps them too.
     s.version().unwrap();
     s.execute("comment.reply", &json!({"id": id, "body": "And @Cy", "mentions": [mention("user:cy", "Cy", 4, 3)]})).unwrap();
@@ -165,10 +185,10 @@ fn mentions_survive_saves_in_either_form_and_the_kdm_state() {
     let bytes = save_bytes(&s.doc().unwrap().doc, "pptx").unwrap();
     assert!(has_part(&bytes, "ppt/comments/comment1.xml") && !has_part(&bytes, "ppt/comments/modernComment"), "saved with legacy comments");
     let before = said(&mut s, "Read");
-    assert_eq!(said(&mut reopened(&s, "pptx"), "Read"), before, "a legacy .pptx keeps them");
+    assert_eq!(said(&mut reopened(&s, "pptx"), "Read"), by_name(before.clone()), "a legacy .pptx keeps them, by name");
     // Resolved, the deck turns modern and keeps them.
     s.execute("comment.resolve", &json!({"id": read})).unwrap();
     let bytes = save_bytes(&s.doc().unwrap().doc, "pptx").unwrap();
     assert!(has_part(&bytes, "ppt/comments/modernComment"), "saved with modern comments");
-    assert_eq!(said(&mut reopened(&s, "pptx"), "Read"), before, "turned modern, it keeps them");
+    assert_eq!(said(&mut reopened(&s, "pptx"), "Read"), by_name(before), "turned modern, it keeps them, by name");
 }

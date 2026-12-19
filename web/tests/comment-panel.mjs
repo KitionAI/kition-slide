@@ -10,8 +10,9 @@
 //   once per post about the people it adds; the thread is resolved, the panel goes to another
 //   thread's slide, and a thread is deleted there;
 // - saved as a .pptx, the comment text says "@Name" and Kition's mentions extension holds each
-//   person and range; the document saved through the host and the .pptx are each opened again and
-//   `comment.list` gives the same threads and mentions, which the panel marks again.
+//   name and range, with no user id; the document saved through the host and the .pptx are each
+//   opened again and `comment.list` gives the same threads and mentions (the .pptx alone by name),
+//   which the panel marks again.
 import { inflateRawSync } from 'node:zlib'
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
@@ -202,14 +203,15 @@ try {
   const before = await threads()
   step('the host was told once per post', (await notified()).length === 3, JSON.stringify(await notified()))
 
-  // Saved as a .pptx: "@Name" in the text, the people and ranges in Kition's extension.
+  // Saved as a .pptx: "@Name" in the text, the names and ranges in Kition's extension, no user id.
   const pptx = await host('file.saveBytes', { format: 'pptx' })
   const parts = unzip(Buffer.from(pptx?.data ?? '', 'base64'))
   const commentParts = [...parts].filter(([name]) => /^ppt\/comments\/[^/]+\.xml$/.test(name)).map(([, xml]) => xml)
   const xml = commentParts.join('\n')
-  const mentionTag = (m) => new RegExp(`<k:mention person="${m.person}" name="${m.name}" start="${m.start}" length="${m.length}"\\s*/>`)
+  const mentionTag = (m) => new RegExp(`<k:mention name="${m.name}" start="${m.start}" length="${m.length}"\\s*/>`)
   step('a .pptx says "@Name" in the comment text', xml.includes(`>${editedBody}<`) && xml.includes('>Thanks @Grace Hopper<'), commentParts.map((part) => part.slice(0, 300)).join(' | '))
   step('and holds the mentions in Kition\'s extension', xml.includes('uri="https://kition.ai/ns/slide/mentions/1"') && [ada, alan, grace].every((m) => mentionTag(m).test(xml)), xml.match(/<k:mentions[\s\S]*?<\/k:mentions>/g)?.join(' | ') ?? 'none')
+  step('and no user id of the host', !/user:/.test(xml), xml.match(/user:[^"<]*/g)?.join(' | ') ?? '')
 
   // Saved through the host and opened again: the threads and mentions are there and marked.
   const saved = await page.evaluate(() => window.commentsHost.connection.save())
@@ -227,11 +229,12 @@ try {
   await kit.getByTestId('slides-show-comments').click()
   step('and the panel marks the mentions', await until(async () => (await kit.getByTestId('slides-comments-panel').locator('.kui-comment-mention[data-person="user:ada"]').count()) >= 1))
 
-  // The .pptx opened: the same mentions.
+  // The .pptx opened alone: the same mentions, each named by its name (the file holds no user id).
   await page.evaluate(([p, data]) => window.commentsHost.put(p, data), ['Mentions.pptx', pptx?.data ?? ''])
   kit = await openAs(null, 'Mentions.pptx')
   const fromPptx = await threads()
-  step('the .pptx opened again gives the same threads and mentions', same(strip(fromPptx), strip(before)), JSON.stringify(fromPptx))
+  const byName = (list) => strip(list).map((t) => ({ ...t, comments: t.comments.map((c) => ({ ...c, mentions: c.mentions.map((m) => ({ ...m, person: m.name })) })) }))
+  step('the .pptx opened again gives the same threads and mentions by name', same(strip(fromPptx), byName(before)), JSON.stringify(fromPptx))
 } catch (error) {
   failures += 1
   console.log(`FAIL ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`)

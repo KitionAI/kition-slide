@@ -558,11 +558,11 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
     }
 
     p.header_footer = header_footer(&p);
-    // Kition's own part names the document (S7); it is read, not kept.
+    // The part an older build wrote to name the document is neither read nor kept (document-data
+    // A1: a file carries no Kition identity).
     let own = crate::doc_id::find(&pkg, &pres_path);
     let mut own_parts: Vec<String> = Vec::new();
-    if let Some((item, id)) = &own {
-        p.doc_id = Some(id.clone());
+    if let Some(item) = &own {
         own_parts.push(item.clone());
         own_parts.extend(pkg.rels(item).items.iter().filter(|r| !r.external).map(|r| opc::norm(&r.target)));
     }

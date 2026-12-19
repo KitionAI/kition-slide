@@ -192,7 +192,11 @@ names; agents and the host name the author (decision D5). A comment's text is ed
 author, whatever the person's role (decision D4, revised 2026-12-14): their own by principal id,
 or by display name for a comment read from a file. An editor resolves, moves and deletes any
 thread; a person who may only comment deletes and moves only their own; only an editor deletes
-every thread. Agents and the host keep their rights. The editor
+every thread. Agents and the host keep their rights. The comments panel offers what the SDK's one
+rule allows (KitCommon CM-C12); Slide gives it no `canEdit` or `canDelete` of its own. A `.pptx`
+holds no user id of the host (KitCommon CM-C13): Kition's comments extension keeps no author
+principal id, and a mention is written by its name, its name standing for the person when it is
+read back; the document's comments part keeps the ids. The editor
 shows them in the frame's comments panel and marks them on the
 canvas and the thumbnails (`web/src/CommentMarkers.tsx`). The panel has a search field (a thread's
 text, quote and authors), the filters Open, Resolved, All and Mine (threads the person wrote or that
@@ -265,10 +269,10 @@ Object-click triggers require input and do not run in the movie.
   part) are kept (`SlideFile::kept_parts`, `kept_parts.rs`) and written back byte for byte under
   their own names with their own relationships, and a smart graphic's diagram parts likewise while
   its group is unedited. A thumbnail and digital signatures are not kept.
-  A `.pptx` carries the document's id in Kition's own custom XML part (`customXml/item<N>.xml`,
-  `<kition xmlns="urn:kition:slide:1"><docId>`, `crates/formats/pptx/src/doc_id.rs`): read on open
-  (`SlideFile::doc_id`, the id of the KDM state made for it) and written on save; `file.identity`
-  answers it (`FileIdentity::Embedded`).
+  A `.pptx` carries no Kition identity (document-data A1): no document id is written, and the part
+  an older build wrote (`<kition xmlns="urn:kition:slide:1"><docId>`,
+  `crates/formats/pptx/src/doc_id.rs`) is not read and is dropped on save; `file.identity` answers
+  none for it.
 - **Native** (`.kslide`, owner decision S2 of 2026-12-03): Kition's shared container
   (`KitModel` M25 to M27, read and written by kition-sdk's `kition-container`; `crates/formats/kslide`
   holds the format's parameters): a ZIP of `mimetype` (stored,
@@ -283,13 +287,13 @@ Object-click triggers require input and do not run in the movie.
   and a newer format or schema is refused (`too-new`). `file.identity` answers a `.kslide`'s
   `docId`, and `file.fork` writes its content under a new one.
 - **New slides** are a `.pptx` (`kit.json`'s first `creates` entry, owner 2026-12-04), edited,
-  autosaved and saved as a `.pptx` carrying the document id; a `.kslide` is for an explicit choice
+  autosaved and saved as a `.pptx`, which carries no document id; a `.kslide` is for an explicit choice
   (its own `creates` entry, Save as Kition Presentation) and for Kition One. Opening a `.pptx` asks
   nothing about converting it. The File menu has the other format as rows of
   the kit's own (`web/src/copyRows.ts`): with a `.pptx` open, Save as Kition Presentation writes a
   `.kslide` beside it and asks the host to open it in the same tab (`host/open`); with a `.kslide`
   open, Export › PowerPoint Presentation writes a `.pptx` (media in `ppt/media/`, comments as
-  PowerPoint comments, the document id in Kition's part). The slides open stay as they are.
+  PowerPoint comments). The slides open stay as they are.
 - Formats and their gaps: [file-format-parity.md](parity/file-format-parity.md).
 
 ## Never crash

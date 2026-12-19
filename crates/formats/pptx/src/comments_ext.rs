@@ -1,4 +1,9 @@
 //! Preserve comment identities and native metadata while the standard part stays unchanged.
+//!
+//! No user id of the host goes into the file (KitCommon CM-C13, document-data A1): the state this
+//! extension keeps holds no author principal id (`author_id`), and a mention is written by its name,
+//! its name standing for the person when it is read back. The document's comments part keeps the
+//! ids and gives them back by comment id.
 
 use kition_slide_model::Comment;
 use sha2::{Digest, Sha256};
@@ -27,12 +32,10 @@ pub(crate) fn read_mentions(list: Option<&El>, text: &str) -> Vec<kition_slide_m
         .flat_map(|list| list.children_named("mention"))
         .take(kition_slide_model::MAX_MENTIONS)
         .filter_map(|m| {
-            Some(kition_slide_model::CommentMention {
-                person: m.attr("person")?.to_owned(),
-                name: m.attr("name")?.to_owned(),
-                start: number(m, "start")?,
-                length: number(m, "length")?,
-            })
+            // The file holds no user id: the name stands for the person (an older file's `person`
+            // is not read).
+            let name = m.attr("name")?.to_owned();
+            Some(kition_slide_model::CommentMention { person: name.clone(), name, start: number(m, "start")?, length: number(m, "length")? })
         })
         .collect();
     kition_slide_model::fitting_mentions(text, &read)
@@ -59,11 +62,23 @@ fn digest(root: &El, authors: &HashMap<String, [String; 4]>) -> String {
     format!("{:x}", hash.finalize())
 }
 
+/// `c` as the file keeps it: no author principal id, each mention named by its name, its replies
+/// alike.
+fn without_user_ids(c: &Comment) -> Comment {
+    Comment {
+        author_id: String::new(),
+        mentions: c.mentions.iter().map(|m| kition_slide_model::CommentMention { person: m.name.clone(), ..m.clone() }).collect(),
+        replies: c.replies.iter().map(without_user_ids).collect(),
+        ..c.clone()
+    }
+}
+
 pub(crate) fn write(bytes: Vec<u8>, comments: &[Comment], authors: &HashMap<String, [String; 4]>) -> Result<Vec<u8>, PptxError> {
     if comments.iter().all(|c| c.id.is_empty()) {
         return Ok(bytes);
     }
-    let state = serde_json::to_string(comments).map_err(|error| PptxError::Write(error.to_string()))?;
+    let kept: Vec<Comment> = comments.iter().map(without_user_ids).collect();
+    let state = serde_json::to_string(&kept).map_err(|error| PptxError::Write(error.to_string()))?;
     if state.len() > MAX_STATE {
         return Err(PptxError::Write("comment state exceeds 16 MiB".into()));
     }
@@ -172,6 +187,30 @@ mod tests {
         let body = doc.root.elements_mut().next().unwrap().elements_mut().find(|e| e.is("text")).unwrap();
         body.children = vec![Node::Text("After".into())];
         assert!(read(&doc.root, &authors).is_none());
+    }
+
+    #[test]
+    fn the_native_state_holds_no_user_id() {
+        let mention = kition_slide_model::CommentMention { person: "user:bo".into(), name: "Bo".into(), start: 0, length: 3 };
+        let reply =
+            Comment { author: "Ann".into(), author_id: "user:ann".into(), text: "@Bo".into(), mentions: vec![mention.clone()], ..Default::default() };
+        let comment = Comment {
+            id: "thread".into(),
+            head: "head".into(),
+            author: "Cy".into(),
+            author_id: "user:cy".into(),
+            text: "@Bo".into(),
+            mentions: vec![mention],
+            replies: vec![reply],
+            ..Default::default()
+        };
+        let authors = HashMap::new();
+        let bytes = write(b"<p:cmLst xmlns:p=\"urn:test\"><p:cm><p:text>@Bo</p:text></p:cm></p:cmLst>".to_vec(), &[comment], &authors).unwrap();
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        assert!(!text.contains("user:"), "{text}");
+        let back = read(&crate::xml::parse(&bytes).unwrap().root, &authors).unwrap();
+        assert_eq!((back[0].author_id.as_str(), back[0].mentions[0].person.as_str()), ("", "Bo"));
+        assert_eq!((back[0].replies[0].author_id.as_str(), back[0].replies[0].mentions[0].person.as_str()), ("", "Bo"));
     }
 
     #[test]

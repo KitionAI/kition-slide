@@ -2,13 +2,10 @@ format: 1
 id: slide.platform.document-identity/pptx-doc-id
 feature: slide.platform.document-identity
 intent: >-
-  A .pptx saved from a deck that has its KDM state holds Kition's custom XML part
-  (customXml/item1.xml, <kition xmlns="urn:kition:slide:1"><docId>, with its properties part,
-  related from the presentation and listed in the content types) naming the KDM state's document id.
-  Opened by another engine, as in another workspace, it is the same document; saved again, edited or
-  not, it carries the same id once, and the part is not kept as another program's part. The KDM state
-  the file embeds (file.identity) is that document, and its fork names the fork's document instead.
-  A package naming no id carries no KDM state.
+  A .pptx saved from a deck that has its KDM state carries no Kition identity (document-data A1): no
+  customXml part naming a document id. Opened by another engine, as in another workspace, it is a
+  new KDM state of the same slides; saved again, edited or not, it still carries none. A .pptx
+  embeds no KDM state (file.identity answers none), and only a .kslide forks under a new id.
 layer: gate
 source:
   kind: synthetic

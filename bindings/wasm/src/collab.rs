@@ -349,33 +349,23 @@ impl SlideDocument {
 }
 
 /// The KDM state a file of this kit embeds (`file.identity`, Kit Process Protocol section 5.6): a
-/// `.kslide` holds it (its content, S2); a `.pptx` naming a Kition document id is that document,
-/// its content as the file holds it (S7); one naming none (another program's) carries none. The
-/// KDM state is the KDM content (`KdmState::content_snapshot`).
+/// `.kslide` holds it (its content, S2); a `.pptx` carries no Kition identity (document-data A1),
+/// nor does an empty file. The KDM state is the KDM content (`KdmState::content_snapshot`).
 pub fn embedded_kdm_state(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
-    if file.is_empty() {
+    if file.is_empty() || !kdm_model::kslide::is_kslide(file) {
         return Ok(None);
     }
-    if kdm_model::kslide::is_kslide(file) {
-        return kdm_model::kslide::read(file).map(|read| Some(read.content)).map_err(engine_error);
-    }
-    if kdm_model::pptx_doc_id(file).is_none() {
-        return Ok(None);
-    }
-    let slide_file = kdm_model::decode("deck.pptx", file).map_err(engine_error)?;
-    let session = kdm_model::SlideSession::create(&slide_file).map_err(engine_error)?;
-    session.kdm_state().content_snapshot().map(Some).map_err(engine_error)
+    kdm_model::kslide::read(file).map(|read| Some(read.content)).map_err(engine_error)
 }
 
-/// `file` carrying the document `snapshot` (KDM content) is instead (`file.fork`): a `.kslide`
-/// holds the snapshot's content and docId, its unknown entries kept; a `.pptx`'s Kition part
-/// names the snapshot's document id, every other part as it was.
+/// `file` (a `.kslide`) carrying the document `snapshot` (KDM content) instead (`file.fork`): it
+/// holds the snapshot's content and docId, its unknown entries kept. Only a `.kslide` embeds a KDM
+/// state; any other file is refused.
 pub fn replace_kdm_state(file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, String> {
-    if kdm_model::kslide::is_kslide(file) {
-        return kdm_model::kslide::replace_kdm_state(file, snapshot).map_err(engine_error);
+    if !kdm_model::kslide::is_kslide(file) {
+        return Err("only a .kslide embeds a KDM state: this file carries no document identity".into());
     }
-    let kdm_state = kition_kit::kdm::KdmState::load(SlideModel::schema(), snapshot, kition_kit::kdm::ActorId::random()).map_err(engine_error)?;
-    kdm_model::pptx_with_doc_id(file, &kdm_state.doc_id().to_string()).map_err(engine_error)
+    kdm_model::kslide::replace_kdm_state(file, snapshot).map_err(engine_error)
 }
 
 /// The object model (`KitObjectModel 1.0`) over the slide file's change exchange: `kition-slide`
@@ -454,9 +444,7 @@ mod tests {
     fn plain_fixture() -> Vec<u8> {
         let mut doc = SlideDocument::create("Slide.pptx", 960, 540).unwrap();
         doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 80, "height": 80} })).unwrap();
-        let mut file = kition_slide_engine::cmd::file::open_slide_file("Slide.pptx", &doc.save(Some("Slide.pptx")).unwrap()).unwrap();
-        file.doc_id = None;
-        kition_slide_engine::cmd::file::save_bytes(&file, "pptx").unwrap()
+        doc.save(Some("Slide.pptx")).unwrap()
     }
 
     fn extra_edit(doc: &mut SlideDocument) {

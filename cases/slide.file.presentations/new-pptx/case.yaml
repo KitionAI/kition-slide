@@ -3,8 +3,8 @@ id: slide.file.presentations/new-pptx
 feature: slide.file.presentations
 intent: >-
   New makes a .pptx (the first entry of kit.json's creates). Edited, the new presentation saves as a
-  PowerPoint package carrying its document id; saved again with no edit it carries the same id;
-  opened again it is the same document, and saved again, edited or not, it keeps that id.
+  PowerPoint package that carries no Kition identity (document-data A1); saved again, reopened and
+  saved again, edited or not, it still carries none. Each new presentation is its own document.
 layer: gate
 source:
   kind: synthetic

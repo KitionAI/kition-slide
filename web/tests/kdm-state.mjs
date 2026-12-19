@@ -1,7 +1,7 @@
 // A file changed outside Kition keeps its stored KDM state (Kit UI protocol UI-R1): the engine
 // records the newer file onto it as one `import` change, so the document keeps its identity and
 // its objects their ids. Runs for the kit's own .kslide and for a PPTX, through the development
-// host with `?replica=1`: node tests/kdm-state.mjs [chromium|webkit]
+// host with `?kdm-state=1`: node tests/kdm-state.mjs [chromium|webkit]
 import assert from 'node:assert/strict'
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
@@ -80,7 +80,7 @@ async function changedOutside(path, format) {
 }
 
 try {
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/dev.html?modes=classic&locale=en-US&replica=1`)
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/dev.html?modes=classic&locale=en-US&kdm-state=1`)
   await opened()
   await page.waitForTimeout(1000)
   await changedOutside('Sample.kslide', 'kslide')

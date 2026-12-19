@@ -1,5 +1,5 @@
 // Two people edit one slide file at once, through the development host's ordered log
-// (`?live=1&leases=1&presence=1&replica=1`): the other person's selection, caret and held shape in
+// (`?live=1&leases=1&presence=1&kdm-state=1`): the other person's selection, caret and held shape in
 // their colour (light and dark, by screenshot), the refusal of a held shape with its holder's name
 // and colour and nothing else changed, a remote change during a drag, a composition and while the
 // shape being typed in is deleted, a group and its members, and a reopened checkpoint that has
@@ -106,7 +106,7 @@ async function picture(scheme, kind) {
 }
 
 try {
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/dev.html?locale=en-US&live=1&leases=1&replica=1&presence=1`)
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/dev.html?locale=en-US&live=1&leases=1&kdm-state=1&presence=1`)
   await ready()
   await kit.getByTestId('kit-canvas-surface').waitFor()
   assert(await page.evaluate(() => !!window.devHost.connection().live), 'the editor negotiates live editing')
