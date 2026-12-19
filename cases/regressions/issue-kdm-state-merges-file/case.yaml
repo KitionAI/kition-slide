@@ -5,7 +5,7 @@ intent: >-
   A .kslide or .pptx changed outside Kition does not start its history over (Kit UI protocol UI-R1):
   the host hands over the stored KDM state whatever the file's stamp, so on reopen the editor opens
   with it and the engine records the newer file onto it as one `import` change. Through the dev host
-  (`?replica=1`): edit, save, another program changes the file, `devHost.reopenChanged`; the outside
+  (`?kdm-state=1`): edit, save, another program changes the file, `devHost.reopenChanged`; the outside
   change shows, the document keeps its KDM state id, a shape from before keeps its id, and the next
   save continues the same KDM state. Before, the editor opened such a file without its KDM state, as
   another document.
