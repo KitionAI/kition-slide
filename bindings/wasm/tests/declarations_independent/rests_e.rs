@@ -770,7 +770,9 @@ pub const ROWS: &[Rest] = &[
     // comment.reply: thread `id` (`thread:<id>`) on any slide; a reply appended.
     r("comment.reply", r##"{"id": "$Thread", "body": "Re"}"##, "", &[("$Thread", "-", "-")]),
     // comment.edit: thread `id` as comment.reply; the comment `comment` is found in its comment list and its text replaced.
-    pinned(r("comment.edit", r##"{"id": "$Thread", "comment": "$Head", "body": "New"}"##, "", &[("$Thread", "comments", "-")])),
+    //   `comment` names the Comment object itself (`comment:<id>`, since the comment ids are their KDM object ids): the
+    //   handler reads that comment (its author, for who may edit it) and replaces its body, so the comment is held.
+    pinned(r("comment.edit", r##"{"id": "$Thread", "comment": "$Head", "body": "New"}"##, "", &[("$Thread", "comments", "-"), ("$Head", "*", "*")])),
     // comment.delete: `id` (+`comment`): a reply removed, the first comment replaced by its first reply, or the whole thread;
     //   `all`: every thread.
     r("comment.delete", r##"{"id": "$Thread"}"##, "", &[("$Thread", "comments", "-")]),
@@ -779,7 +781,8 @@ pub const ROWS: &[Rest] = &[
         "comment.delete",
         r##"{"id": "$Thread", "comment": "$Head"}"##,
         "",
-        &[("$Thread", "comments", "-")],
+        // The named comment (`comment:<id>`), read for who may delete it, and removed from its place.
+        &[("$Thread", "comments", "-"), ("$Head", "*", "*")],
     ),
     // normalized after review: the handler walks the deck's slide list (crates/engine/engine/src/cmd/review.rs, delete); the fields it reads of each slide are held on the slide, and `slides` would hold every slide's content: the list is `~slideOrder`
     pinned(r("comment.delete", r##"{"all": true}"##, "", &[("root", "~commentOrder,~slideOrder", "-"), ("$Thread", "comments", "-")])),
