@@ -38,9 +38,7 @@ pub(crate) fn settle(doc: &mut SlideFile, old: Option<&SlideFile>) -> bool {
     // theirs, as the KDM state draws object ids.
     changed |= match old {
         None => kition_slide_model::identity::settle(doc),
-        Some(old) => {
-            kition_slide_model::identity::settle_with(doc, &mut || Some(kdm_model::kition_kit::kdm::ObjectId::new().as_str().to_owned()), Some(old))
-        }
+        Some(old) => kition_slide_model::identity::settle_with(doc, &mut || Some(kition_slide_model::identity::fresh()), Some(old)),
     };
     for slide in &mut doc.slides {
         if kept.contains(&Arc::as_ptr(slide)) {

@@ -14,11 +14,12 @@ pub fn canonical(value: &str) -> Option<String> {
     (text.len() == 32 && text.bytes().all(|c| c.is_ascii_hexdigit()) && text.bytes().any(|c| c != b'0')).then(|| text.to_ascii_lowercase())
 }
 
-/// A new member identity for an edit, unique across independently editing KDM states: a new
-/// kition-kdm object id (UUID v7; counted from `KITION_REPRODUCIBLE_IDS` in a build with
-/// kition-kdm's `reproducible-ids`, so the kit's file writers save the same bytes every run).
+/// A new member identity for an edit, unique across independently editing KDM states: the value
+/// of a new kition-kdm object id (UUID v7; counted from `KITION_REPRODUCIBLE_IDS` in a build with
+/// kition-kdm's `reproducible-ids`, so the kit's file writers save the same bytes every run) in
+/// the canonical spelling, 32 lowercase hex digits, whatever form the object id is written in.
 pub fn fresh() -> String {
-    kition_kdm::ObjectId::new().as_str().chars().filter(|c| *c != '-').collect()
+    format!("{:032x}", kition_kdm::ObjectId::new().to_u128().unwrap_or_default())
 }
 
 /// Whether every member has a distinct, canonicalizable stored identity.

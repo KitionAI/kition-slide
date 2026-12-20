@@ -87,9 +87,7 @@ pub fn now() -> String {
     #[cfg(not(target_arch = "wasm32"))]
     let millis = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
     #[cfg(target_arch = "wasm32")]
-    let millis = new_comment_id().chars().filter(char::is_ascii_hexdigit).take(12).collect::<String>();
-    #[cfg(target_arch = "wasm32")]
-    let millis = i64::from_str_radix(&millis, 16).unwrap_or(0);
+    let millis = kdm_model::kition_kit::kdm::ObjectId::new().to_u128().map_or(0, |value| (value >> 80) as i64);
     let secs = millis.div_euclid(1000);
     let (y, m, d) = super::design::civil(secs.div_euclid(86_400));
     let t = secs.rem_euclid(86_400);
