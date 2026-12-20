@@ -45,9 +45,23 @@ fn the_sample_scenarios_save_decks_that_reopen_with_the_same_comments() {
         for sample in &samples {
             assert!(sample.comments.as_array().is_some_and(|threads| !threads.is_empty()), "{}: no threads", sample.name);
             let again = scenarios::reopened(sample).unwrap_or_else(|error| panic!("{}: {error}", sample.name));
-            assert_eq!(again, sample.comments, "{} reopens with the comments it was saved with", sample.name);
+            assert_eq!(again, by_name(&sample.comments), "{} reopens with the comments it was saved with", sample.name);
         }
     }
+}
+
+/// `comments` as a .pptx holds them: it names a mentioned person by name only, so a mention read
+/// back has its name as its person (a .pptx carries no user ids, e730185).
+fn by_name(comments: &serde_json::Value) -> serde_json::Value {
+    let mut comments = comments.clone();
+    for thread in comments.as_array_mut().into_iter().flatten() {
+        for comment in thread["comments"].as_array_mut().into_iter().flatten() {
+            for mention in comment.get_mut(2).and_then(serde_json::Value::as_array_mut).into_iter().flatten() {
+                mention["person"] = mention["name"].clone();
+            }
+        }
+    }
+    comments
 }
 
 /// A deck from elsewhere gets one reply and keeps every thread it had.
