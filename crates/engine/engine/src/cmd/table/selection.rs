@@ -121,7 +121,7 @@ pub fn cell_layout(st: &crate::DocState, id: ShapeId, cell: (usize, usize)) -> O
     let (r, c) = table.cell_owner(cell.0, cell.1)?;
     let ctx = super::super::text::ctx_for(&st.doc, &st.selection)?;
     let body = kition_slide_render::table_cell_body(&ctx, table, r, c, table.cell(r, c)?);
-    let shape = kition_slide_model::Shape { text: Some(body.clone()), ..Default::default() };
+    let shape = kition_slide_render::table_cell_shape(&body);
     let transform = super::super::text::text_shape_transform(&ctx, st.shapes(), id, kition_slide_geom::Affine::IDENTITY, 0)
         .unwrap_or_else(|| kition_slide_model::resolve::xfrm(&ctx, table_shape).affine());
     Some(kition_slide_text::layout_with_transform(

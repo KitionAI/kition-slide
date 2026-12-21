@@ -432,7 +432,7 @@
           "members": {
             "autofitSaved": {
               "kind": "boolean",
-              "description": "The shrink result (`fontScale`, `lineReduction`) is a saved layout result, valid until the text or the box is edited.",
+              "description": "The shrink result (`fontScale`, `lineSpacingReduction`) is a saved layout result, valid until the text or the box is edited.",
               "optional": true
             },
             "autofitInput": {

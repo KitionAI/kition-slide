@@ -731,7 +731,7 @@ tool id `slide:` + `id`.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `autofitSaved` | boolean |  |  | The shrink result (`fontScale`, `lineReduction`) is a saved layout result, valid until the text or the box is edited. |
+| `autofitSaved` | boolean |  |  | The shrink result (`fontScale`, `lineSpacingReduction`) is a saved layout result, valid until the text or the box is edited. |
 | `autofitInput` | string |  |  | A digest of the layout inputs a shrink result was computed from; left out for one read from a file. |
 
 ## Definitions

@@ -101,6 +101,13 @@ fn edges(sizes: &[f64]) -> Vec<f64> {
         .collect()
 }
 
+/// The shape a cell's text is laid out in. No step fits a cell's text, so a shrink scale a cell
+/// stores is the file's saved result, as an imported shape's is (`Shape::autofit_saved`): it
+/// applies as stored, whether or not the text fits in it.
+pub fn cell_shape(body: &TextBody) -> Shape {
+    Shape { text: Some(body.clone()), autofit_saved: Some(true), ..Default::default() }
+}
+
 /// A cell's text as drawn: its margins, anchor and direction, plus the table style's text colour and bold.
 pub fn cell_body(rctx: &Ctx, t: &Table, r: usize, c: usize, cell: &Cell) -> TextBody {
     let lk = look(rctx, t, r, c);
@@ -144,7 +151,7 @@ pub fn row_heights(rctx: &Ctx, t: &Table, fields: &dyn Fields) -> Vec<f64> {
             let c1 = ci.saturating_add(cell.grid_span.max(1) as usize).min(t.cols.len());
             let (Some(x0), Some(x1)) = (xs.get(ci), xs.get(c1)) else { continue };
             let body = cell_body(rctx, t, ri, ci, cell);
-            let tmp = Shape { text: Some(body.clone()), ..Default::default() };
+            let tmp = cell_shape(&body);
             let need = kition_slide_text::fit_height(rctx, &tmp, &body, Rect::new(*x0, 0.0, *x1, h.max(1.0)), fields);
             if need.is_finite() {
                 h = h.max(need.min(20_000.0));
@@ -246,7 +253,7 @@ pub fn draw(ctx: &mut RenderContext, pres: &SlideFile, rctx: &Ctx, t: &Table, m:
             continue;
         }
         let body = cell_body(rctx, t, *r, *c, cell);
-        let tmp = Shape { text: Some(body.clone()), ..Default::default() };
+        let tmp = cell_shape(&body);
         crate::draw_text(ctx, rctx, &tmp, &body, *rect, m, fields, None);
         let _ = peniko::Fill::NonZero;
     }

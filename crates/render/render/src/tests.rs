@@ -158,6 +158,35 @@ fn custom_path_parse() {
 }
 
 #[test]
+fn a_cells_stored_shrink_is_the_saved_result_even_when_the_text_overflows() {
+    // No engine step fits a cell's text: its stored scale is the file's saved result, as an
+    // imported shape's is. A merged cell keeps its stored height, so its text can overflow.
+    let text = (0..10).map(|i| format!("Line {i}")).collect::<Vec<_>>().join("\n");
+    let table = |row: f64| {
+        let mut t = Table::new(2, 1, 300.0, row);
+        let top = t.cell_mut(0, 0).unwrap();
+        top.text = TextBody::plain(&text);
+        top.text.autofit = Some(kition_slide_model::text::Autofit::Shrink { font_scale: 0.9, line_spacing_reduction: 0.0 });
+        top.row_span = 2;
+        t.cell_mut(1, 0).unwrap().v_merge = true;
+        t
+    };
+    let placed_layout = |t: Table| {
+        let h = t.rows.iter().map(|r| r.height).sum();
+        let tbl = Shape { id: ShapeId(611), xfrm: Some(Xfrm::new(0.0, 0.0, 300.0, h)), kind: ShapeKind::Table(t), ..Default::default() };
+        let p = slide_file_with(vec![tbl]);
+        place_slide(&p, 0).texts.into_iter().next().expect("the cell's text").layout
+    };
+    let roomy = placed_layout(table(1000.0));
+    assert_eq!(roomy.font_scale, 0.9);
+    // Rows 5% short of the text at the stored scale.
+    let short = (roomy.content_height / 1.05 + 7.2) / 2.0;
+    let l = placed_layout(table(short));
+    assert_eq!(l.font_scale, 0.9);
+    assert!(l.overflow);
+}
+
+#[test]
 fn table_rows_of_zero_height_grow_to_fit_text() {
     // pandoc and python-pptx write `<a:tr h="0">`: the stored row height is only a minimum.
     let mut t = Table::new(3, 2, 300.0, 0.0);

@@ -1134,23 +1134,28 @@ pub fn layout_with_transform(ctx: &Ctx, shape: &Shape, body: &TextBody, opts: &O
         && l.overflow
         && !saved
     {
-        // Binary search the largest scale that fits (steps like 90%, 80%… with line reduction).
+        // Binary search the largest scale that fits (steps like 90%, 80%… with line reduction),
+        // down to 10%, never past the scale the text starts from (a file stores scales down to
+        // 1%), and never with less line reduction than it starts from: the text only shrinks.
         // Each scale tried is one a file can store (1/100,000), so the result the model keeps is
         // the one its saved file reads back.
-        let (mut lo, mut hi) = (0.1_f64, scale0);
-        let mut best = None;
-        for _ in 0..12 {
-            let mid = kition_slide_geom::stored::fraction((lo + hi) / 2.0);
-            let red: f64 = kition_slide_geom::stored::fraction(((1.0 - mid) * 0.8_f64).min(0.2).max(reduce0));
-            let t = layout_scaled(ctx, shape, body, &bp, opts, mid, red, ea_vertical, true);
-            if t.overflow {
-                hi = mid;
-            } else {
-                lo = mid;
-                best = Some(t);
+        let reduction = |scale: f64| kition_slide_geom::stored::fraction(((1.0 - scale) * 0.8_f64).min(0.2).max(reduce0));
+        let floor = 0.1_f64.min(scale0);
+        if floor < scale0 {
+            let (mut lo, mut hi) = (floor, scale0);
+            let mut best = None;
+            for _ in 0..12 {
+                let mid = kition_slide_geom::stored::fraction((lo + hi) / 2.0);
+                let t = layout_scaled(ctx, shape, body, &bp, opts, mid, reduction(mid), ea_vertical, true);
+                if t.overflow {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                    best = Some(t);
+                }
             }
+            l = best.unwrap_or_else(|| layout_scaled(ctx, shape, body, &bp, opts, floor, reduction(floor), ea_vertical, true));
         }
-        l = best.unwrap_or_else(|| layout_scaled(ctx, shape, body, &bp, opts, 0.1, 0.2, ea_vertical, true));
     }
     l
 }

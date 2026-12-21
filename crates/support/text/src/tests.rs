@@ -514,6 +514,27 @@ fn a_recorded_shrink_that_overflows_at_all_is_fitted_again() {
 }
 
 #[test]
+fn a_recorded_shrink_below_the_search_floor_that_overflows_never_grows() {
+    // A file stores scales down to 1%; the search for a smaller scale starts at 10%.
+    let text = (0..10).map(|i| format!("Line {i}")).collect::<Vec<_>>().join("\n");
+    let (p, mut sh) = setup(&text, 600.0, 2000.0);
+    for para in &mut sh.text.as_mut().unwrap().paragraphs {
+        para.end_props.font_size = Some(100.0);
+        for run in &mut para.runs {
+            run.props.font_size = Some(100.0);
+        }
+    }
+    sh.text.as_mut().unwrap().autofit = Some(Autofit::Shrink { font_scale: 0.05, line_spacing_reduction: 0.2 });
+    let roomy = lay(&p, &sh, 600.0, 2000.0);
+    assert_eq!(roomy.font_scale, 0.05);
+    // A box a little short of the text at the recorded scale.
+    let h = roomy.content_height / 1.05 + (2000.0 - roomy.inner.height());
+    let l = lay(&p, &sh, 600.0, h);
+    assert!(l.font_scale <= 0.05, "{}", l.font_scale);
+    assert!(l.content_height <= roomy.content_height + 1e-6, "{} grew past {}", l.content_height, roomy.content_height);
+}
+
+#[test]
 fn bold_east_asian_text_in_a_fallback_face_is_emboldened() {
     let db = FontDb::global();
     if !db.has_family(kition_slide_fonts::CJK_FALLBACK_FAMILY) {
