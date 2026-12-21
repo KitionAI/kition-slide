@@ -430,10 +430,6 @@ fn face_chain(ctx: &Ctx, st: &Style, slot: FontSlot, script: Option<ScriptTag>) 
 /// Height of a single-spaced line, in font sizes.
 const SINGLE_LINE: f64 = 1.2;
 
-/// Compatibility heuristic for legacy models that do not distinguish a saved layout result
-/// from an autofit request. Imported shape bodies use explicit saved-result metadata instead.
-const STORED_FIT_SLACK: f64 = 1.15;
-
 fn spacing_pts(s: Option<Spacing>, size: f64, reduce: f64) -> f64 {
     match s {
         Some(Spacing::Lines { value: p }) => p * size * SINGLE_LINE * (1.0 - reduce),
@@ -1120,7 +1116,7 @@ pub fn layout_with_transform(ctx: &Ctx, shape: &Shape, body: &TextBody, opts: &O
     let autofit = bp.autofit.unwrap_or(Autofit::None);
     // Imported scales are saved layout results, including an explicit/default 100%.
     // Font substitution can overflow that box without making the saved layout stale.
-    // Editing invalidates this state; unmarked legacy models retain their old heuristic.
+    // Editing invalidates this state. An unmarked scale applies while the text fits in it.
     let (saved, input) = resolve::autofit_saved(ctx, shape);
     let stale = input.as_ref().is_some_and(|input| *input != autofit_input_with_transform(ctx, shape, body, opts.rect, transform));
     let saved = saved == Some(true) && !stale;
@@ -1134,11 +1130,9 @@ pub fn layout_with_transform(ctx: &Ctx, shape: &Shape, body: &TextBody, opts: &O
     };
     let (scale0, reduce0) = stored.unwrap_or((1.0, 0.0));
     let mut l = layout_scaled(ctx, shape, body, &bp, opts, scale0, reduce0, ea_vertical, true);
-    let far_over = |t: &TextLayout| t.content_height > t.inner.height() * STORED_FIT_SLACK + 0.5;
     if let (Autofit::Shrink { .. }, false) = (autofit, opts.no_shrink)
         && l.overflow
         && !saved
-        && (stored.is_none() || far_over(&l))
     {
         // Binary search the largest scale that fits (steps like 90%, 80%… with line reduction).
         // Each scale tried is one a file can store (1/100,000), so the result the model keeps is
