@@ -146,29 +146,29 @@ and [`kition` guide](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/c
 build of your own (working on the kit itself), see
 [docs/development.md](docs/development.md#the-headless-kit-for-an-agent).
 
-A real session on a copy of the showcase's seed pitch deck, abridged:
+A real session on a copy of the showcase's seed pitch deck, abridged (a shape's id is `shape:` and 32
+hex digits; `slide_inspect` without a target lists the slides and their shapes by id):
 
 ```text
-> slide_inspect {"path":"pitch.pptx","target":{"slide":7}}
+> slide_inspect {"path":"pitch.pptx","target":{"id":"slide:333"}}
 Opened `pitch.pptx`: 7 slides, 960 × 540 pt
 {…,"part":{…,"design":[{"code":"design.small-text",
   "message":"\"TextBox 1\" has text under 15 pt, hard to read when presented. Keep body text at 18 pt or more.",
-  "shapes":[322],"try":["format.fontSize {ids, fontSize}"]}],…,"layout":"Blank",
+  "shapes":["shape:bcf89cce…"],"try":["drawing.text {ids, text} (a run's fontSize)"]}],…,
+  "id":"slide:333","layout":"blank",
   "notes":"Close on the milestone: 40,000 units makes the Series A story.",
-  "shapes":[…,{"id":322,"kind":"textBox","name":"TextBox 1","text":"THE ASK",…},
-    {"id":323,"kind":"textBox","name":"TextBox 2","text":"Raising $2.5M",…}, …]},"revision":"vif0",…}
+  "shapes":[…,{…,"id":"shape:bcf89cce…","kind":"textBox","name":"TextBox 1","text":"THE ASK"},
+    {…,"id":"shape:dbf76b78…","kind":"textBox","name":"TextBox 2","text":"Raising $2.5M"}, …]},"revision":"bkr0",…}
 
-> slide_run {"path":"pitch.pptx","basis":"vif0","steps":[
-    {"command":"text.set","at":{"part":{"slide":7}},"params":{"id":323,"text":"Raising $3M"}},
-    {"command":"format.fontSize","params":{"ids":[322],"onSlide":7,"fontSize":18}}]}
-Ran 2 commands on `pitch.pptx` (saved): 7 slides, 960 × 540 pt Changes: objects 2 changed.
+> slide_run {"path":"pitch.pptx","basis":"bkr0","target":{"id":"slide:333"},"steps":[
+    {"command":"drawing.text","params":{"ids":["shape:dbf76b78…"],
+      "text":{"paragraphs":[{"runs":[{"text":"Raising $3M"}]}]}}},
+    {"command":"drawing.text","params":{"ids":["shape:bcf89cce…"],
+      "text":{"paragraphs":[{"runs":[{"text":"THE ASK","fontSize":18}]}]}}}]}
+Ran 2 commands on `pitch.pptx` (saved): 7 slides, 960 × 540 pt Changes: objects 2 changed; 0 new diagnostic(s), 1 resolved.
 
-> slide_check {"path":"pitch.pptx"}
-Checked `pitch.pptx`: the kit found nothing wrong.
-{"diagnostics":[]}
-
-> slide_inspect {"path":"pitch.pptx","target":{"slide":7}}
-{…,"part":{…,"design":[],…,"shapes":[…,{"id":323,…,"text":"Raising $3M",…}, …]},"revision":"vif1",…}
+> slide_inspect {"path":"pitch.pptx","target":{"id":"slide:333"}}
+{…,"part":{…,"design":[],…,"shapes":[…,{…,"id":"shape:dbf76b78…",…,"text":"Raising $3M"}, …]},"revision":"…",…}
 ```
 
 The agent changed the amount on the closing slide, kept its font and size, and took the design
