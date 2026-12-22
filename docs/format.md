@@ -31,8 +31,9 @@ Kition Slide edits two kinds of file:
   A reader refuses a file, opening nothing, with one of three codes: `not-a-slide` (no stored
   `mimetype` first entry naming the slides' media type, or a `meta.json` that names another
   format), `too-new` (a newer `formatVersion`, or a minimum schema version newer than the kit's)
-  and `damaged` (a missing entry, an unsafe or repeated entry name, encryption, ZIP64, a size or
-  count over the limits, a `meta.json` whose `docId` is not the content's).
+  and `damaged` (a missing entry, a `content.json` with a `version`, which is a host's snapshot,
+  an unsafe or repeated entry name, encryption, ZIP64, a size or count over the limits, a
+  `meta.json` whose `docId` is not the content's).
 - **`.pptx`**, the Office Open XML presentation, is the other editable file and what new slides
   are made as. It carries no Kition identity and no user id of the host (document-data A1, KitCommon
   CM-C13). What it keeps is under "Round trip".

@@ -125,6 +125,22 @@ fn another_format_and_garbage_are_errors_not_panics() {
     assert!(kslide::decode(&bytes).is_err());
 }
 
+/// A file holds content, no host's snapshot (KDM C10): one whose `content.json` is a snapshot is
+/// damaged. A fork, which is given a snapshot, still writes content.
+#[test]
+fn a_file_holding_a_host_snapshot_is_damaged() {
+    let bytes = kslide::encode(&SlideFile::default()).unwrap_or_else(|error| panic!("save: {error}"));
+    let snapshot =
+        kslide::open(&bytes, ActorId::random()).and_then(|state| Ok(state.snapshot()?)).unwrap_or_else(|error| panic!("snapshot: {error}"));
+    let mut parts = entries(&bytes);
+    let content = parts.iter_mut().find(|(name, _)| name == "content.json").unwrap_or_else(|| panic!("content.json"));
+    content.1 = snapshot.clone();
+    let error = kslide::read(&zip_of(&parts)).err().map(|error| error.to_string()).unwrap_or_default();
+    assert!(error.starts_with("damaged:"), "{error}");
+    let forked = kslide::replace_kdm_state(&bytes, &snapshot).unwrap_or_else(|error| panic!("fork: {error}"));
+    assert!(kslide::read(&forked).is_ok(), "a fork's file opens");
+}
+
 /// Members unlike their default come back from the file (a slide not showing its master's shapes,
 /// a hidden slide, notes, a run's bold, a table cell's text, a locked group member, a show not
 /// using timings, a section).

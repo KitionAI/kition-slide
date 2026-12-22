@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `slide_inspect` without a `target` lists what is on each slide: its objects with `id`, `kind`, `name` and `text`, a table's `cells` and a chart's `title`. It listed the slides alone. In a long deck the slides past the first 24,000 characters answer `shapeCount`; read them with a `target`.
+- A `.kslide` whose `content.json` is a host's snapshot (it holds a `version`) is refused as `damaged`.
 
 ## 0.2.7
 
