@@ -26,9 +26,9 @@
 
 use std::sync::Arc;
 
-use kdm_model::SlideSession;
 use kdm_model::kition_kit::kdm::{Origin, OriginKind, UndoScope, Version};
-use kdm_model::kition_kit::session::{Damage, MemoryBlobs};
+use kdm_model::kition_kit::session::Damage;
+use kdm_model::{MemoryBlobs, SlideSession};
 use kition_slide_model::{ShapeKind, SlideFile};
 
 use crate::{DocState, EngineError, Result, Selection, Session, Target};

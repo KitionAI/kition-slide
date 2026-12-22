@@ -225,9 +225,6 @@ pub struct SlideDocument {
     premise_plan: bool,
     /// A live batch's available parts, refreshed between its command and model operations.
     batch_media: RefCell<Weak<Mutex<BatchMedia>>>,
-    /// The hashes of the media bytes the slide held when [`SlideDocument::assets`] last looked,
-    /// so unchanged media is not hashed again.
-    asset_hashes: RefCell<Vec<(Arc<Vec<u8>>, String)>>,
     /// The slide a gesture started on; it stays the target until the gesture ends.
     gesture_slide: Option<usize>,
     /// Pointer position (canvas points) for the overlays' hover state.
@@ -235,6 +232,8 @@ pub struct SlideDocument {
     cache: RefCell<HashMap<usize, Cached>>,
     /// The canvas at the last scale other than 1:1 it was drawn whole at ([`Scaled`]).
     scaled: RefCell<Option<Scaled>>,
+    /// The scale the canvas was last drawn at.
+    drawn_at: Cell<f64>,
     /// Counts the frames drawn from the cache, so the least recently drawn images go first.
     frame: Cell<u64>,
     /// The tool the host was last told is active (see [`KitTools::state`]).
@@ -544,11 +543,11 @@ impl SlideDocument {
             content_revision: RefCell::default(),
             premise_plan: false,
             batch_media: RefCell::new(Weak::new()),
-            asset_hashes: RefCell::new(Vec::new()),
             gesture_slide: None,
             zoom: 1.0,
             cache: RefCell::new(HashMap::new()),
             scaled: RefCell::new(None),
+            drawn_at: Cell::new(1.0),
             frame: Cell::new(0),
             reported: RefCell::new("select".into()),
             requests: RefCell::new(Vec::new()),
@@ -689,6 +688,29 @@ impl SlideDocument {
         over(&mut out, &image.pixels);
         straight(&mut out);
         Ok(out)
+    }
+
+    /// Decodes the pictures of slide `index` at the size the canvas was last drawn at (up to 1:1,
+    /// where the canvas is a reduction of the slide's own drawing, that drawing is made and kept), so
+    /// that going there does not wait for them: a large photo takes the engine a quarter of a
+    /// second. Answers how many it decoded: none in a presentation without a large picture, whose
+    /// slides are drawn at once anyway.
+    pub fn prepare_slide(&self, index: usize) -> u32 {
+        const LARGE: usize = 1 << 20;
+        let Some(pres) = self.pres().filter(|pres| index < pres.slides.len()) else { return 0 };
+        if !pres.media.iter().any(|item| item.data.len() > LARGE && item.content_type.starts_with("image/")) {
+            return 0;
+        }
+        let before = kition_slide_render::decoded();
+        let ((width, height), scale) = (self.slide_size(), self.drawn_at.get());
+        if scale <= 1.0 {
+            self.slide_image(index);
+        } else if width * scale * height * scale <= SCALED_PIXELS as f64 {
+            let side = |length: f64| (length * scale).round() as u32;
+            let opts = RenderOpts { scale, edit: false, size: Some((side(width), side(height))), ..RenderOpts::default() };
+            kition_slide_render::render_slide(pres, index, &opts);
+        }
+        kition_slide_render::decoded().wrapping_sub(before)
     }
 
     /// The animation steps of slide `index` as the slide show plays them
@@ -1061,7 +1083,7 @@ impl SlideDocument {
                 .media
                 .iter()
                 .filter(|media| !media.data.is_empty())
-                .map(|media| (kition_kit::session::sha256_hex(&media.data), media.data.len() as u64))
+                .map(|media| (kdm_model::asset::hash_of(&media.data), media.data.len() as u64))
                 .collect(),
         }
     }
@@ -1921,6 +1943,7 @@ impl KitDocument for SlideDocument {
     fn render(&self, x: f64, y: f64, scale: f64, width: u32, height: u32) -> Result<Vec<u8>, String> {
         let (width, height) = (width.clamp(1, MAX_RENDER_SIDE), height.clamp(1, MAX_RENDER_SIDE));
         let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+        self.drawn_at.set(scale);
         if scale < 1.0 {
             let (x0, y0) = (x.floor() as i32, y.floor() as i32);
             let span_x = ((f64::from(width) / scale).ceil() as i32).max(1);
@@ -2764,6 +2787,13 @@ pub mod web {
             self.0.render_slide(index as usize, width).map_err(error)
         }
 
+        /// Decodes the pictures of a slide ahead of going there; answers how many. See
+        /// `SlideDocument::prepare_slide`.
+        #[wasm_bindgen(js_name = prepareSlide)]
+        pub fn prepare_slide(&self, index: u32) -> u32 {
+            self.0.prepare_slide(index as usize)
+        }
+
         /// The animation steps of one slide, as JSON (`SlideDocument::slide_playback`).
         #[wasm_bindgen(js_name = slidePlayback)]
         pub fn slide_playback(&self, index: u32) -> Result<String, JsError> {
@@ -2871,6 +2901,20 @@ pub mod web {
         #[wasm_bindgen(js_name = assetBytes)]
         pub fn asset_bytes(&self, reference: &str) -> Vec<u8> {
             self.0.asset_bytes(reference)
+        }
+
+        /// Those of [`WebDocument::assets`] the host's store needs: see
+        /// `SlideDocument::assets_to_keep`.
+        #[wasm_bindgen(js_name = assetsToKeep)]
+        pub fn assets_to_keep(&self) -> String {
+            self.0.assets_to_keep().to_string()
+        }
+
+        /// Hashes at most `most` bytes of the slide's media ahead of the first change; answers
+        /// whether there is more. See `SlideDocument::hash_media`.
+        #[wasm_bindgen(js_name = hashMedia)]
+        pub fn hash_media(&self, most: usize) -> bool {
+            self.0.hash_media(most)
         }
 
         /// The references of the assets the slide shows whose bytes the engine was not given, as

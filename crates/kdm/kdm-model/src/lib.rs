@@ -107,9 +107,11 @@ use kition_kit::kdm::{ActorId, DocId, KdmError, KdmState, ObjectId, Origin, Sche
 use kition_kit::session::{BlobSink, BlobSource, Damage, KitError, KitModel};
 use kition_slide_model::SlideFile;
 
+use asset::MediaBytes;
+pub use asset::MemoryBlobs;
 pub use compare::normalize;
 pub use ids::{BodyIds, BodyOwner, Ids, Known, TableIds};
-pub use read::{read_document, read_document_known};
+pub use read::read_document;
 pub use refs::renumber_media;
 pub use session::SlideSession;
 pub use stored::{settle_batch, settle_premise_batch, stored_objects};
@@ -142,18 +144,13 @@ pub(crate) fn kdm_err(error: impl std::fmt::Display) -> KdmError {
 }
 
 /// Media bytes the view already holds, by blob hash, so a reload does not copy them again.
-pub(crate) type MediaCache = HashMap<String, Arc<Vec<u8>>>;
+pub(crate) type MediaCache = HashMap<String, MediaBytes>;
 
 /// The media bytes a slide file holds, by hash: what a file brings of the assets its KDM state
 /// names.
-pub fn document_blobs(slide_file: &SlideFile) -> kition_kit::session::MemoryBlobs {
-    let mut out = kition_kit::session::MemoryBlobs::default();
-    for media in &slide_file.media {
-        if !media.data.is_empty() {
-            out.0.entry(kition_kit::session::sha256_hex(&media.data)).or_insert_with(|| Arc::from(media.data.as_slice()));
-        }
-    }
-    out
+pub fn document_blobs(slide_file: &SlideFile) -> MemoryBlobs {
+    let held = slide_file.media.iter().filter(|media| !media.data.is_empty());
+    MemoryBlobs(held.map(|media| (asset::hash_of(&media.data), media.data.clone().into())).collect())
 }
 
 /// A file's slide, as [`KitModel::import`] reads it: `.kslide` or `.pptx`
@@ -214,6 +211,24 @@ impl SlideModel {
         &self.ids
     }
 
+    /// The view of a whole KDM state, its media the bytes `blobs` holds (shared, not copied).
+    pub(crate) fn open(kdm_state: &KdmState, blobs: &MemoryBlobs) -> Result<Self> {
+        Self::read(kdm_state, blobs, &blobs.0)
+    }
+
+    fn read(kdm_state: &KdmState, blobs: &dyn BlobSource, held: &MediaCache) -> Result<Self> {
+        let (slide_file, ids, media, missing) = read::read_with(kdm_state, blobs, &Known::default(), held).map_err(kit_err)?;
+        let mut model = Self::from_parts(slide_file, ids);
+        model.media = media;
+        model.missing = missing;
+        Ok(model)
+    }
+
+    /// Lets the next read take the bytes `blobs` holds as they are, instead of a copy of each.
+    pub(crate) fn share(&mut self, blobs: &MemoryBlobs) {
+        self.media.clone_from(&blobs.0);
+    }
+
     fn reload(&mut self, kdm_state: &KdmState, blobs: &dyn BlobSource) -> Result<()> {
         let (mut slide_file, ids, media, missing) = read::read_with(kdm_state, blobs, &self.known, &self.media).map_err(kit_err)?;
         // The view properties are this view's own, never replicated.
@@ -242,8 +257,8 @@ impl SlideModel {
     }
 
     /// Whether `blobs` now holds a media blob the view read as empty: the view needs a reload.
-    pub fn awaits_any_of(&self, blobs: &dyn BlobSource) -> bool {
-        self.missing.iter().any(|hash| blobs.get(hash).is_some())
+    pub fn awaits_any_of(&self, blobs: &MemoryBlobs) -> bool {
+        self.missing.iter().any(|hash| blobs.0.contains_key(hash))
     }
 }
 
@@ -260,11 +275,7 @@ impl KitModel for SlideModel {
     }
 
     fn load(kdm_state: &KdmState, blobs: &dyn BlobSource) -> Result<Self> {
-        let (slide_file, ids, media, missing) = read::read_with(kdm_state, blobs, &Known::default(), &MediaCache::new()).map_err(kit_err)?;
-        let mut model = Self::from_parts(slide_file, ids);
-        model.media = media;
-        model.missing = missing;
-        Ok(model)
+        Self::read(kdm_state, blobs, &MediaCache::new())
     }
 
     /// Patches the view: reads again only the slides `changed` touched when it can

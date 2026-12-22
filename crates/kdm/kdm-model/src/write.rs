@@ -328,6 +328,8 @@ fn media_fields(m: &MediaItem, blobs: &mut dyn BlobSink) -> KdmResult<Fields> {
         let props = MediaProps { link: &m.link, name: Some(m.name.as_str()).filter(|n| !n.is_empty()), mime: Some(m.content_type.as_str()) };
         return Ok(vec![("blob", Value::Null), ("props", value(&props)?)]);
     }
+    // Hashed by its holder first: the session's store then takes the very bytes (`MemoryBlobs`).
+    crate::asset::hash_of(&m.data);
     let mut asset = blobs.put(&m.data, &m.content_type);
     asset.name = Some(m.name.clone()).filter(|n| !n.is_empty());
     Ok(vec![("blob", value(&asset)?), ("props", value(&MediaProps { link: &m.link, name: None, mime: None })?)])

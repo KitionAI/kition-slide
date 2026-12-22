@@ -56,3 +56,25 @@ fn a_picture_is_a_reference_and_changes_carry_no_bytes() {
     });
     assert!(found, "the picture's bytes are in the package: {names:?}");
 }
+
+/// Every asset of a deck was hashed, copied out of the engine and stored by the host as soon as the
+/// deck was opened, though nothing but its file named them: 300 MB for a look at it.
+#[test]
+fn a_pptx_only_looked_at_gives_the_host_nothing_and_its_first_change_gives_all() {
+    let mut made = SlideDocument::create("Deck.pptx", 960, 540).unwrap();
+    made.execute("image.insert", json!({ "name": "dot.png", "data": PICTURE })).unwrap();
+    let file = made.save(Some("Deck.pptx")).unwrap();
+    let kslide = made.save(Some("Deck.kslide")).unwrap();
+    drop(made);
+    let reference = json!(format!("kition-asset:{}", kition_kit::session::sha256_hex(&bytes_of(PICTURE))));
+    let names = |assets: serde_json::Value| assets.as_array().unwrap().iter().any(|asset| asset["asset"] == reference);
+
+    let mut deck = SlideDocument::open("Deck.pptx", &file).unwrap();
+    assert!(names(deck.assets()));
+    assert_eq!(deck.assets_to_keep(), json!([]));
+    deck.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 100, "y": 100, "width": 80, "height": 80} })).unwrap();
+    assert!(names(deck.assets_to_keep()));
+
+    let native = SlideDocument::open("Deck.kslide", &kslide).unwrap();
+    assert!(names(native.assets_to_keep()), "a .kslide names the media, it does not hold it");
+}

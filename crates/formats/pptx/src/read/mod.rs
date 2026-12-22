@@ -19,7 +19,7 @@ use kition_slide_model::{
 };
 
 use crate::PptxError;
-use crate::opc::{self, Package, Rels};
+use crate::opc::{self, Limits, Package, Rels};
 use crate::xml::{Doc, El, Node};
 
 /// Import state shared by all parts.
@@ -65,16 +65,16 @@ impl Imp<'_> {
         if let Some(m) = self.media_by_part.get(&key) {
             return Some(*m);
         }
-        let mut data = self.pkg.get(part)?.to_vec();
+        let mut data = self.pkg.shared(part)?;
         let name = opc::file_of(self.pkg.original_name(part).unwrap_or(part)).to_string();
         let content_type = self.pkg.content_type(part).filter(|c| !c.is_empty()).unwrap_or_else(|| crate::mime_for(&name).to_string());
         // The pixel the writer gives an image with no bytes, under a name that is no PNG's: the
         // image had none (`write::media_part`).
-        if !content_type.contains("png") && data == crate::png::transparent_1x1() {
-            data.clear();
+        if !content_type.contains("png") && *data == crate::png::transparent_1x1() {
+            data = Arc::default();
         }
         let id = MediaId(self.alloc());
-        self.media.push(MediaItem { id, name, content_type, data: Arc::new(data), link: None });
+        self.media.push(MediaItem { id, name, content_type, data, link: None });
         self.media_by_part.insert(key, id);
         Some(id)
     }
@@ -266,16 +266,33 @@ fn max_cnvpr(el: &El, m: &mut u32) {
 }
 
 pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
-    let pkg = Package::open(bytes)?;
+    import_within(bytes, Limits::default())
+}
+
+fn import_within(bytes: &[u8], limits: Limits) -> Result<SlideFile, PptxError> {
+    let pkg = Package::open_within(bytes, limits)?;
+    let read = read_package(&pkg);
+    // Too much of something, or a part too large to parse, is content the slides would be missing
+    // and a save would lose.
+    match pkg.refused() {
+        Some(refused) => Err(refused),
+        None => read,
+    }
+}
+
+/// Most slides read; a presentation with more is refused.
+const MAX_SLIDES: usize = 10_000;
+
+fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
     let root_rels = pkg.rels("");
     let pres_path = root_rels.first_of("officeDocument").map(|r| r.target.clone()).unwrap_or_else(|| "ppt/presentation.xml".into());
-    let pres_doc = load(&pkg, &pres_path).ok_or_else(|| PptxError::NotPptx(format!("missing or unreadable {pres_path}")))?;
+    let pres_doc = load(pkg, &pres_path).ok_or_else(|| PptxError::NotPptx(format!("missing or unreadable {pres_path}")))?;
     let pres_el = &pres_doc.root;
     if !pres_el.is("presentation") {
         return Err(PptxError::NotPptx(format!("{pres_path} is not a slide part")));
     }
-    let pres_part = Part::new(&pkg, &pres_path, &pres_doc);
-    let authors = read_authors(&pkg, &pres_part);
+    let pres_part = Part::new(pkg, &pres_path, &pres_doc);
+    let authors = read_authors(pkg, &pres_part);
 
     // Masters, layouts and slides to read.
     let master_paths: Vec<String> = pres_el
@@ -287,8 +304,11 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
     let slide_entries: Vec<(u32, String)> = pres_el
         .child("sldIdLst")
         .map(|l| {
+            if l.children_named("sldId").nth(MAX_SLIDES).is_some() {
+                pkg.too_many("slides", MAX_SLIDES);
+            }
             l.children_named("sldId")
-                .take(10_000)
+                .take(MAX_SLIDES)
                 .filter_map(|s| Some((s.u32("id").unwrap_or(0), pres_part.rels.target(s.attr("r:id").unwrap_or(""))?.to_string())))
                 .collect()
         })
@@ -307,7 +327,7 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
         if docs.contains_key(&key) {
             continue;
         }
-        if let Some(d) = load(&pkg, p) {
+        if let Some(d) = load(pkg, p) {
             max_cnvpr(&d.root, &mut max_id);
             cnvpr_ids(&d.root, &mut shape_ids);
             let reserved = crate::diagram_ids::reserved(&d.root);
@@ -318,7 +338,7 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
     }
 
     let mut imp = Imp {
-        pkg: &pkg,
+        pkg,
         media: vec![],
         media_by_part: HashMap::new(),
         next: max_id.max(1),
@@ -415,7 +435,7 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
     let mut file_slide_ids: HashMap<u32, SlideId> = HashMap::new();
     for (file_id, path, id) in &slide_ids {
         let Some(doc) = docs.get(&opc::norm(path)) else { continue };
-        let part = Part::new(&pkg, path, doc);
+        let part = Part::new(pkg, path, doc);
         let layout = part.rels.first_of("slideLayout").and_then(|r| layout_by_part.get(&opc::norm(&r.target)).copied()).unwrap_or(fallback_layout);
         let mut slide = read_slide(&mut imp, &part, doc, *id, layout);
         // A file id the slide could not keep as its own (a shape has that number) is kept beside
@@ -426,9 +446,9 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
         }
         // Notes.
         if let Some(n) = part.rels.first_of("notesSlide")
-            && let Some(nd) = load(&pkg, &n.target)
+            && let Some(nd) = load(pkg, &n.target)
         {
-            let np = Part::new(&pkg, &n.target, &nd);
+            let np = Part::new(pkg, &n.target, &nd);
             slide.notes = read_notes(&mut imp, &np, &nd.root);
             // A notes page without notes keeps its own placeholders (written back while the
             // notes stay empty), when it names no part besides its master and slide.
@@ -529,10 +549,10 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
     }
     // Notes and handout masters.
     if let Some(r) = pres_part.rels.first_of("notesMaster") {
-        p.notes_master = read_aux_master(&mut imp, &pkg, &r.target, "notesMaster", "Notes Master").map(Arc::new);
+        p.notes_master = read_aux_master(&mut imp, pkg, &r.target, "notesMaster", "Notes Master").map(Arc::new);
     }
     if let Some(r) = pres_part.rels.first_of("handoutMaster") {
-        p.handout_master = read_aux_master(&mut imp, &pkg, &r.target, "handoutMaster", "Handout Master").map(Arc::new);
+        p.handout_master = read_aux_master(&mut imp, pkg, &r.target, "handoutMaster", "Handout Master").map(Arc::new);
     }
     // Document properties.
     if let Some(r) = root_rels.first_of("core-properties")
@@ -560,13 +580,13 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
     p.header_footer = header_footer(&p);
     // The part an older build wrote to name the document is neither read nor kept (document-data
     // A1: a file carries no Kition identity).
-    let own = crate::doc_id::find(&pkg, &pres_path);
+    let own = crate::doc_id::find(pkg, &pres_path);
     let mut own_parts: Vec<String> = Vec::new();
     if let Some(item) = &own {
         own_parts.push(item.clone());
         own_parts.extend(pkg.rels(item).items.iter().filter(|r| !r.external).map(|r| opc::norm(&r.target)));
     }
-    p.kept_parts = crate::kept_parts::read(&pkg, &pres_path, &mut imp, &|part| own_parts.contains(&opc::norm(part)));
+    p.kept_parts = crate::kept_parts::read(pkg, &pres_path, &mut imp, &|part| own_parts.contains(&opc::norm(part)));
     p.media = std::mem::take(&mut imp.media);
     for slide in &mut p.slides {
         shapes::settle_fallbacks(&mut Arc::make_mut(slide).shapes, &p.media, 0);
@@ -1298,4 +1318,98 @@ fn header_footer(p: &SlideFile) -> HeaderFooter {
         }
     }
     hf
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fmt::Write as _;
+    use std::sync::Arc;
+
+    use kition_slide_model::defaults;
+
+    use super::*;
+
+    /// A deck of one slide whose master shows a picture, as a file.
+    fn deck() -> Vec<u8> {
+        let mut deck = defaults::new_slide_file(None);
+        let picture = deck.add_media("photo.jpg", "image/jpeg", vec![7; 1000]);
+        let mut master = (*deck.masters[0]).clone();
+        master.background =
+            Some(Background::Fill { fill: kition_slide_model::style::Fill::Picture(Box::new(kition_slide_model::style::picture_fill(picture))) });
+        deck.masters[0] = Arc::new(master);
+        crate::export(&deck).unwrap()
+    }
+
+    /// The parts of `file`, with `name`'s text changed by `change`, and `more` parts.
+    fn changed(file: &[u8], name: &str, change: impl Fn(String) -> String, more: &[(String, Vec<u8>)]) -> Vec<u8> {
+        use std::io::{Cursor, Read, Write};
+        let mut from = zip::ZipArchive::new(Cursor::new(file)).unwrap();
+        let mut to = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default();
+        for i in 0..from.len() {
+            let mut entry = from.by_index(i).unwrap();
+            let mut bytes = Vec::new();
+            entry.read_to_end(&mut bytes).unwrap();
+            if entry.name() == name {
+                bytes = change(String::from_utf8(bytes).unwrap()).into_bytes();
+            }
+            to.start_file(entry.name(), options).unwrap();
+            to.write_all(&bytes).unwrap();
+        }
+        for (name, bytes) in more {
+            to.start_file(name.as_str(), options).unwrap();
+            to.write_all(bytes).unwrap();
+        }
+        to.finish().unwrap().into_inner()
+    }
+
+    fn refusal(file: &[u8]) -> String {
+        let refused = import(file).expect_err("refused").to_string();
+        assert!(refused.starts_with("too-large: "), "{refused}");
+        refused
+    }
+
+    #[test]
+    fn a_picture_is_the_bytes_that_were_unpacked_not_a_copy() {
+        let pkg = Package::open(&deck()).unwrap();
+        let read = read_package(&pkg).unwrap();
+        let item = read.media.iter().find(|item| item.content_type == "image/jpeg").unwrap();
+        let part = pkg.shared(&format!("ppt/media/{}", item.name)).unwrap();
+        assert!(Arc::ptr_eq(&item.data, &part));
+    }
+
+    /// The slide opened empty, and the next save wrote it empty.
+    #[test]
+    fn a_slide_too_large_to_parse_refuses_the_file() {
+        let file = changed(&deck(), "ppt/slides/slide1.xml", |slide| slide + &" ".repeat(2 << 20), &[]);
+        assert_eq!(import(&file).unwrap().slides.len(), 1);
+        let refused = import_within(&file, Limits { xml_part: 1 << 20, ..Limits::default() }).expect_err("refused").to_string();
+        assert!(refused.starts_with("too-large: the part ppt/slides/slide1.xml is 3 MB"), "{refused}");
+        assert!(refused.contains("at most 1 MB"), "{refused}");
+    }
+
+    /// Each was cut at the limit without a word.
+    #[test]
+    fn too_many_slides_objects_or_kept_parts_refuse_the_file() {
+        let slides = changed(
+            &deck(),
+            "ppt/presentation.xml",
+            |xml| xml.replace("</p:sldIdLst>", &format!("{}</p:sldIdLst>", "<p:sldId id=\"300\"/>".repeat(MAX_SLIDES))),
+            &[],
+        );
+        assert!(refusal(&slides).contains("more than 10000 slides"));
+
+        let objects =
+            changed(&deck(), "ppt/slides/slide1.xml", |xml| xml.replace("</p:spTree>", &format!("{}</p:spTree>", "<p:cxnSp/>".repeat(20_001))), &[]);
+        assert!(refusal(&objects).contains("more than 20000 objects in ppt/slides/slide1.xml"));
+
+        let (mut names, mut parts) = (String::new(), Vec::new());
+        for n in 0..4097 {
+            let _ = write!(names, "<Relationship Id=\"k{n}\" Type=\"urn:kept\" Target=\"kept/{n}.bin\"/>");
+            parts.push((format!("ppt/kept/{n}.bin"), vec![1]));
+        }
+        let kept =
+            changed(&deck(), "ppt/_rels/presentation.xml.rels", |xml| xml.replace("</Relationships>", &format!("{names}</Relationships>")), &parts);
+        assert!(refusal(&kept).contains("more than 4096 parts"));
+    }
 }

@@ -724,3 +724,40 @@ fn overlapping_text_is_reported_and_neighbours_are_not() {
     doc.execute("shape.hide", json!({ "ids": [b], "hidden": true })).unwrap();
     assert!(overlaps(&doc).is_empty(), "{:?}", overlaps(&doc));
 }
+
+/// Each step through a deck of photos waited for the next photo to be decoded. Whatever the zoom,
+/// the slide shows what was decoded ahead.
+#[test]
+fn a_slide_made_ready_ahead_decodes_nothing_when_it_shows() {
+    let mut seed = 7u32;
+    let photo = image::RgbImage::from_fn(900, 600, |_, _| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        image::Rgb([(seed >> 24) as u8, (seed >> 16) as u8, (seed >> 8) as u8])
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    photo.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let png = kition_slide_engine::cmd::base64_encode(png.get_ref());
+    for zoom in [0.7, 1.0, 2.0] {
+        let mut doc = SlideDocument::create("Deck.pptx", 960, 540).unwrap();
+        doc.set_single(true);
+        let draw = |doc: &SlideDocument| {
+            let before = kition_slide_render::decoded();
+            doc.render(0.0, 0.0, zoom, 1200, 900).unwrap();
+            kition_slide_render::decoded() - before
+        };
+        doc.execute("slide.new", json!({})).unwrap();
+        doc.execute("slide.go", json!({ "index": 0 })).unwrap();
+        draw(&doc);
+        assert_eq!(doc.prepare_slide(1), 0, "nothing to make ready without a large picture");
+
+        doc.execute("slide.go", json!({ "index": 1 })).unwrap();
+        doc.execute("image.insert", json!({ "name": "photo.png", "data": png })).unwrap();
+        doc.execute("slide.go", json!({ "index": 0 })).unwrap();
+        assert_eq!(draw(&doc), 0);
+        assert_eq!(doc.prepare_slide(1), 1);
+        assert_eq!(doc.prepare_slide(1), 0, "it is ready");
+        assert_eq!(doc.prepare_slide(9), 0, "no such slide");
+        doc.execute("slide.go", json!({ "index": 1 })).unwrap();
+        assert_eq!(draw(&doc), 0, "the slide shows what was decoded ahead at zoom {zoom}");
+    }
+}

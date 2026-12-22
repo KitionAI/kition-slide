@@ -32,9 +32,10 @@ use serde_json::Value;
 
 pub use cmd::{CommandInfo, CommandSpec, command_specs, find_command};
 pub use context::{CallSlide, EditorState, ToolId};
+pub use kdm_model::MemoryBlobs;
 use kdm_model::kition_kit::kdm::OriginKind;
 pub use kdm_model::kition_kit::kdm::{Origin, Version};
-pub use kdm_model::kition_kit::session::{Damage, MemoryBlobs};
+pub use kdm_model::kition_kit::session::Damage;
 pub use kition_slide_geom as geom;
 pub use kition_slide_media as media;
 pub use kition_slide_model as model;

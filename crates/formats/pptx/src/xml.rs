@@ -244,6 +244,10 @@ impl Doc {
     }
 }
 
+fn too_many_nodes() -> PptxError {
+    PptxError::TooLarge(format!("one part of the presentation has more than {MAX_NODES} elements"))
+}
+
 /// Parse XML bytes into a DOM. Bounded depth and node count; entity references are resolved.
 pub fn parse(bytes: &[u8]) -> Result<Doc, PptxError> {
     // Skip a UTF-8 BOM; UTF-16 parts (rare) are decoded first.
@@ -275,15 +279,18 @@ pub fn parse(bytes: &[u8]) -> Result<Doc, PptxError> {
             }
             Event::Start(b) => {
                 nodes += 1;
-                if nodes > MAX_NODES || stack.len() >= MAX_DEPTH {
-                    return Err(PptxError::Xml("document too large or too deeply nested".into()));
+                if nodes > MAX_NODES {
+                    return Err(too_many_nodes());
+                }
+                if stack.len() >= MAX_DEPTH {
+                    return Err(PptxError::Xml("too deeply nested".into()));
                 }
                 stack.push(start_el(&b, &reader));
             }
             Event::Empty(b) => {
                 nodes += 1;
                 if nodes > MAX_NODES {
-                    return Err(PptxError::Xml("document too large".into()));
+                    return Err(too_many_nodes());
                 }
                 let el = start_el(&b, &reader);
                 match stack.last_mut() {

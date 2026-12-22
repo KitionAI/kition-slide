@@ -5,11 +5,11 @@
 //! The container itself is `kition-slide-kslide`'s (kition-sdk's `kition-container`, bytes only).
 
 use kition_kit::kdm::{ActorId, KDM_VERSION, KdmError, KdmState};
-use kition_kit::session::{KitError, KitModel, MemoryBlobs, Result};
+use kition_kit::session::{KitError, KitModel, Result};
 use kition_slide_kslide::{self as kslide, Container, Meta};
 use kition_slide_model::SlideFile;
 
-use crate::SlideModel;
+use crate::{MemoryBlobs, SlideModel};
 
 /// The kit a `.kslide` file is for.
 const KIT: &str = "kit.slide";
@@ -130,7 +130,7 @@ pub fn packed_media(extra: &[(String, Vec<u8>)]) -> MemoryBlobs {
         if let Some(hash) = name.strip_prefix(KEPT_MEDIA).filter(|hash| crate::asset::is_asset_hash(hash))
             && kition_kit::session::sha256_hex(data) == hash
         {
-            blobs.0.insert(hash.to_owned(), std::sync::Arc::from(data.as_slice()));
+            blobs.0.insert(hash.to_owned(), data.clone().into());
         }
     }
     blobs

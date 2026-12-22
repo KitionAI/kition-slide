@@ -198,7 +198,7 @@ impl Exp<'_> {
         } else {
             part_name(&self.pkg, "ppt/media", &m.name, &ext, &mut self.n_media, |n| format!("ppt/media/media{n}.{ext}"))
         };
-        self.pkg.binary(&name, &ct, m.data.as_ref().clone());
+        self.pkg.binary(&name, &ct, m.data.clone());
         self.media_parts.insert(id, name.clone());
         Some(name)
     }
@@ -318,16 +318,16 @@ impl Exp<'_> {
             let stem: String = m.name.chars().take_while(|c| c.is_ascii_alphabetic()).take(32).collect();
             let stem = if stem.is_empty() { "diagram" } else { stem.as_str() };
             let name = part_name(&self.pkg, "ppt/diagrams", &m.name, &ext, &mut self.n_diagram, |n| format!("ppt/diagrams/{stem}{n}.{ext}"));
-            self.pkg.binary(&name, &ct, m.data.as_ref().clone());
+            self.pkg.binary(&name, &ct, m.data.clone());
             name
         } else if ty.ends_with("/font") {
             let name = part_name(&self.pkg, "ppt/fonts", &m.name, &ext, &mut self.n_font, |n| format!("ppt/fonts/font{n}.{ext}"));
-            self.pkg.binary(&name, &ct, m.data.as_ref().clone());
+            self.pkg.binary(&name, &ct, m.data.clone());
             name
         } else if ty.ends_with("/tags") {
             self.n_tags += 1;
             let name = format!("ppt/tags/tag{}.xml", self.n_tags);
-            self.pkg.xml_part(&name, &ct, m.data.as_ref().clone());
+            self.pkg.xml_part(&name, &ct, m.data.clone());
             name
         } else {
             let stem: String = m
@@ -342,7 +342,7 @@ impl Exp<'_> {
             let stem = stem.trim_end_matches(|c: char| c.is_ascii_digit());
             let stem = if stem.is_empty() { "object" } else { stem };
             let name = part_name(&self.pkg, "ppt/embeddings", &m.name, &ext, &mut self.n_embed, |n| format!("ppt/embeddings/{stem}{n}.{ext}"));
-            self.pkg.binary(&name, &ct, m.data.as_ref().clone());
+            self.pkg.binary(&name, &ct, m.data.clone());
             name
         };
         self.media_parts.insert(id, name.clone());
@@ -411,7 +411,7 @@ impl Exp<'_> {
             } else {
                 let part = part_name(&self.pkg, "ppt/charts", &m.name, "xml", &mut self.n_embed, |n| format!("ppt/charts/{stem}{n}.xml"));
                 let ct = if m.content_type.contains('/') { m.content_type.clone() } else { crate::mime_for(&part).to_string() };
-                self.pkg.xml_part(&part, &ct, m.data.as_ref().clone());
+                self.pkg.xml_part(&part, &ct, m.data.clone());
                 self.media_parts.insert(m.id, part.clone());
                 part
             };

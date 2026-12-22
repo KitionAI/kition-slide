@@ -2,13 +2,14 @@
 //! the requested size level and adjustments, so each picture is decoded once per size.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use kition_slide_model::style::PictureAdjust;
 use vello_cpu::Pixmap;
 
 #[cfg(test)]
 mod bilevel_tests;
+mod shrink;
 
 const BUDGET: usize = 512 << 20;
 
@@ -24,6 +25,8 @@ struct Cache {
     bytes: usize,
     clock: u64,
     bad: HashMap<usize, Arc<Vec<u8>>>,
+    /// Pictures' average colours by bytes address, as long as the bytes are held ([`average_color`]).
+    averages: HashMap<usize, (Weak<Vec<u8>>, Option<[u8; 3]>)>,
     /// GIFs by bytes address and adjustments (`None`: not animated); the bytes stay alive with them.
     anims: HashMap<(usize, u64), (Arc<Vec<u8>>, Option<Arc<Anim>>)>,
 }
@@ -118,23 +121,61 @@ fn duotone_rgb(a: &PictureAdjust) -> Option<(kition_slide_color::Rgba, kition_sl
 /// Decode encoded bytes (PNG, JPEG, GIF, WebP, BMP, TIFF, and WMF/EMF metafiles drawn at up to
 /// 1024 pixels) to straight RGBA.
 pub fn decode(bytes: &[u8]) -> Option<image::RgbaImage> {
-    decode_at(bytes, 1024.0)
+    decode_at(bytes, 1024.0).map(image::DynamicImage::into_rgba8)
 }
 
-/// [`decode`], drawing a metafile with its longer side near `want` pixels.
-fn decode_at(bytes: &[u8], want: f64) -> Option<image::RgbaImage> {
+/// [`decode`] in the pixels the format has (a photo's have no alpha), drawing a metafile with its
+/// longer side near `want` pixels.
+fn decode_at(bytes: &[u8], want: f64) -> Option<image::DynamicImage> {
     if bytes.len() > 512 << 20 {
         return None;
     }
     if crate::metafile::is_metafile(bytes) {
-        return crate::metafile::rasterize(bytes, want);
+        return crate::metafile::rasterize(bytes, want).map(image::DynamicImage::ImageRgba8);
     }
     let img = image::load_from_memory(bytes).ok()?;
     let (w, h) = (img.width(), img.height());
     if w == 0 || h == 0 || (w as u64) * (h as u64) > 400_000_000 {
         return None;
     }
-    Some(img.to_rgba8())
+    Some(img)
+}
+
+/// The average colour of a picture's opaque pixels, worked out once per picture: from the pixels
+/// decoded to draw it when it was drawn, so that asking about a slide does not decode its photo again.
+pub fn average_color(bytes: &Arc<Vec<u8>>) -> Option<[u8; 3]> {
+    if let Some(color) = with(|c| c.averages.get(&(Arc::as_ptr(bytes) as usize)).filter(|(of, _)| of.strong_count() > 0).map(|(_, color)| *color)) {
+        return color;
+    }
+    DECODED.set(DECODED.get().wrapping_add(1));
+    let color = decode(bytes).and_then(|image| average(image.width(), image.height(), |x, y| image.get_pixel(x, y).0));
+    note_average(bytes, color);
+    color
+}
+
+fn note_average(bytes: &Arc<Vec<u8>>, color: Option<[u8; 3]>) {
+    with(|c| {
+        c.averages.retain(|_, (of, _)| of.strong_count() > 0);
+        c.averages.insert(Arc::as_ptr(bytes) as usize, (Arc::downgrade(bytes), color));
+    });
+}
+
+/// The average of some 40,000 pixels spread over a picture, those that are opaque.
+fn average(width: u32, height: u32, pixel: impl Fn(u32, u32) -> [u8; 4]) -> Option<[u8; 3]> {
+    let (mut sum, mut n) = ([0u64; 3], 0u64);
+    let count = u64::from(width) * u64::from(height);
+    let step = usize::try_from(count / 40_000).unwrap_or(usize::MAX).max(1);
+    for at in (0..count).step_by(step) {
+        let pixel = pixel((at % u64::from(width)) as u32, (at / u64::from(width)) as u32);
+        if pixel[3] < 128 {
+            continue;
+        }
+        for (total, channel) in sum.iter_mut().zip(pixel) {
+            *total += u64::from(channel);
+        }
+        n += 1;
+    }
+    (n > 0).then(|| sum.map(|total| u8::try_from(total / n).unwrap_or(u8::MAX)))
 }
 
 /// The size a picture shows at 100 % (a tile's size at scale 1), in points: its pixels at the
@@ -172,6 +213,15 @@ fn resolution(b: &[u8]) -> Option<(f64, f64)> {
     None
 }
 
+thread_local! {
+    static DECODED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// How many pictures this thread decoded to draw slides, those kept from before not counted.
+pub fn decoded() -> u32 {
+    DECODED.get()
+}
+
 /// A premultiplied pixmap of the picture, downsampled so its longer side is near `want` px.
 pub fn decode_for(bytes: &Arc<Vec<u8>>, want: f64, adj: &PictureAdjust) -> Option<Arc<Pixmap>> {
     let addr = Arc::as_ptr(bytes) as usize;
@@ -191,19 +241,35 @@ pub fn decode_for(bytes: &Arc<Vec<u8>>, want: f64, adj: &PictureAdjust) -> Optio
     }) {
         return Some(pm);
     }
-    let Some(mut img) = decode_at(bytes, (1u32 << bucket) as f64) else {
+    DECODED.set(DECODED.get().wrapping_add(1));
+    let Some(img) = decode_at(bytes, (1u32 << bucket) as f64) else {
         with(|c| {
             c.bad.insert(addr, bytes.clone());
         });
         return None;
     };
+    match &img {
+        image::DynamicImage::ImageRgb8(rgb) => note_average(
+            bytes,
+            average(rgb.width(), rgb.height(), |x, y| {
+                let [r, g, b] = rgb.get_pixel(x, y).0;
+                [r, g, b, 255]
+            }),
+        ),
+        image::DynamicImage::ImageRgba8(rgba) if !crate::metafile::is_metafile(bytes) => {
+            note_average(bytes, average(rgba.width(), rgba.height(), |x, y| rgba.get_pixel(x, y).0));
+        }
+        _ => {}
+    }
     let target = 1u32 << bucket;
-    let (w, h) = img.dimensions();
-    if w.max(h) > target.max(16) && w.max(h) > 4096.min(target * 2) {
+    let (w, h) = (img.width(), img.height());
+    let mut img = if w.max(h) > target.max(16) && w.max(h) > 4096.min(target * 2) {
         let k = target as f64 / w.max(h) as f64;
         let (nw, nh) = (((w as f64 * k).round() as u32).max(1), ((h as f64 * k).round() as u32).max(1));
-        img = image::imageops::resize(&img, nw, nh, image::imageops::FilterType::Triangle);
-    }
+        shrink::shrink(&img, nw, nh)
+    } else {
+        img.into_rgba8()
+    };
     apply_adjust(&mut img, adj);
     let (w, h) = img.dimensions();
     let pm = pixmap(&img)?;
@@ -393,6 +459,32 @@ mod tests {
             out.splice(33..33, c);
         }
         out
+    }
+
+    /// Going to a slide decoded its photo to draw it, and again to say what colour its text is on.
+    #[test]
+    fn a_drawn_picture_gives_its_average_colour_without_being_decoded_again() {
+        let mut seed = 7u32;
+        let mut noise = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 24) as u8
+        };
+        let clear = image::RgbaImage::from_fn(600, 400, |x, _| image::Rgba([noise(), (x / 3) as u8, noise() / 2, noise()]));
+        let clear = image::DynamicImage::ImageRgba8(clear);
+        for picture in [clear.to_rgb8().into(), clear] {
+            let mut png = std::io::Cursor::new(Vec::new());
+            picture.write_to(&mut png, image::ImageFormat::Png).expect("png");
+            let (drawn, asked) = (Arc::new(png.get_ref().clone()), Arc::new(png.into_inner()));
+            decode_for(&drawn, 100.0, &PictureAdjust::default()).expect("decodes");
+            let before = decoded();
+            let color = average_color(&drawn);
+            assert_eq!(decoded(), before, "drawn already");
+            assert!(color.is_some());
+            assert_eq!(color, average_color(&asked), "the colour of the same picture that was never drawn");
+            assert_eq!(decoded(), before + 1);
+            average_color(&asked);
+            assert_eq!(decoded(), before + 1, "once");
+        }
     }
 
     #[test]

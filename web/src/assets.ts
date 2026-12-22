@@ -6,8 +6,10 @@
  * workspace's `.kition/objects/`, on Kition One in its object store).
  *
  * - Every asset the slides name is kept in the host's store once ([`SlideAssets.sync`]): media
- *   inserted, pasted or dropped, and what a `.pptx` or `.kslide` brought when it was opened. A
- *   picture, video or sound inserted from the ribbon is kept first ([`keepMedia`]), and refused
+ *   inserted, pasted or dropped, and what a `.pptx` or `.kslide` brought when it was opened. The
+ *   media a `.pptx` brought goes there with the first change (the engine's `assetsToKeep`): until
+ *   then nothing but the file names it, and looking at a presentation of several hundred MB copies
+ *   nothing. A picture, video or sound inserted from the ribbon is kept first ([`keepMedia`]), and refused
  *   with the person's notice where the host keeps no assets ([`MediaUnavailable`]).
  * - The engine draws pictures and plays media itself, so it is handed the bytes of those it shows
  *   and lacks (a collaborator's picture, slides opened from their KDM state), read from the host
@@ -25,7 +27,7 @@ export type AssetStore = {
 
 /** The engine's asset members. */
 export type AssetEngine = {
-  /** `[{asset, mime}]`: every asset the slides name, as asset references. */
+  /** `[{asset, mime}]`: every asset the host is to keep for the slides, as asset references. */
   assets(): Promise<Array<{ asset: string; mime: string }>>
   /** The bytes of one, when the slides hold them (else empty). */
   bytes(ref: string): Promise<Uint8Array>

@@ -42,6 +42,10 @@ pub enum PptxError {
     Write(String),
     #[error("malformed XML: {0}")]
     Xml(String),
+    /// More than the kit opens. A host tells the person by the words `too-large:` and
+    /// `at most <n> MB`, so both stay in the text.
+    #[error("too-large: {0}")]
+    TooLarge(String),
 }
 
 /// Does this look like an OOXML package (zip with `[Content_Types].xml`)?

@@ -1,0 +1,35 @@
+format: 1
+id: slide.file.large-files/first-change
+feature: slide.file.large-files
+intent: >-
+  The media of a presentation is in the engine's memory once: a picture is the bytes that were
+  unpacked, the session shares them, and the file is written into one buffer that never grows. The
+  media is hashed ahead of the first change in steps, each no longer than it was given, and the
+  first change hashes none of it again. A `.pptx` only looked at gives the host's store nothing;
+  its first change gives all it names.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/kdm/kdm-model/src/asset.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      filter: a_picture_is_the_bytes_that_were_unpacked_not_a_copy
+  - cargo-test:
+      package: kition-slide-pptx
+      filter: a_file_is_written_into_one_buffer_that_never_grows
+  - cargo-test:
+      package: kdm-model
+      filter: media_hashed_ahead_is_neither_hashed_again_nor_copied_by_the_first_change
+  - cargo-test:
+      package: kition-slide-kit
+      test: assets
+      filter: a_pptx_only_looked_at_gives_the_host_nothing_and_its_first_change_gives_all
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-22"
+timeout_s: 180

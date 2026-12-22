@@ -18,6 +18,7 @@ use crate::xml::El;
 /// File shape ids at or above this are reassigned.
 pub const MAX_KEPT_ID: u32 = 1 << 30;
 const MAX_TREE_DEPTH: usize = 32;
+/// Most objects read from one slide; a presentation with more on one is refused.
 const MAX_SHAPES: usize = 20_000;
 
 /// Shape id bookkeeping for one part.
@@ -63,7 +64,7 @@ pub fn sp_tree(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, tree: &El, depth: us
     }
     for e in tree.elements() {
         if ctx.count >= MAX_SHAPES {
-            log::warn!("pptx: too many shapes in {}", part.name);
+            imp.pkg.too_many(&format!("objects in {}", part.name), MAX_SHAPES);
             break;
         }
         let s = match e.local() {

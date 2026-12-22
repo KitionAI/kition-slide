@@ -13,12 +13,15 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use kition_kit::kdm::{ActorId, DocId, KdmError, KdmState, ObjectId, Origin, OriginKind, Tx, UndoOutcome, UndoScope, Version};
-use kition_kit::session::{BlobSource, Damage, KitModel, MemoryBlobs};
+use kition_kit::session::{Damage, KitModel};
 use kition_slide_model::SlideFile;
 
 use crate::blob_gc::{BlobIndex, Moved};
+use crate::read::read_shared;
 use crate::validate::LocalRepair;
-use crate::{Ids, Result, SlideModel, kdm_err, kit_err, normalize, read_document, siblings, write_changes, write_comment_changes, write_document};
+use crate::{
+    Ids, Known, MemoryBlobs, Result, SlideModel, kdm_err, kit_err, normalize, siblings, write_changes, write_comment_changes, write_document,
+};
 
 /// One open slide as a KDM state and the engine's view of it. See the module docs.
 pub struct SlideSession {
@@ -61,12 +64,12 @@ impl SlideSession {
 
     /// Opens a snapshot (or a full change export) of another KDM state as a new KDM state of a fresh
     /// actor. `blobs` must hold the blobs it references.
-    pub fn open_snapshot(bytes: &[u8], blobs: MemoryBlobs) -> Result<Self> {
+    pub fn open_snapshot(bytes: &[u8], blobs: impl Into<MemoryBlobs>) -> Result<Self> {
         let mut kdm_state = KdmState::load(SlideModel::schema(), bytes, ActorId::random()).map_err(kit_err)?;
         kdm_state.take_changed();
         let index = BlobIndex::build(&kdm_state);
         // Bytes another session of this process holds are as good as the host's (`crate::asset`).
-        let mut blobs = blobs;
+        let mut blobs = blobs.into();
         for hash in index.referenced() {
             if !blobs.0.contains_key(&hash)
                 && let Some(bytes) = crate::asset::recall(&hash)
@@ -75,7 +78,7 @@ impl SlideSession {
             }
         }
         crate::asset::remember(&blobs);
-        let model = SlideModel::load(&kdm_state, &blobs)?;
+        let model = SlideModel::open(&kdm_state, &blobs)?;
         let mut session = Self { kdm_state, model, blobs, index, comment_only: false, local: LocalRepair::unknown() };
         // Best effort: a KDM state merged elsewhere may need the read repair; a failure leaves it.
         let _ = session.repair_read(&mut None);
@@ -180,7 +183,7 @@ impl SlideSession {
     }
 
     /// Whether the KDM state holds `slide_file`'s content, compared id-blind ([`normalize`]) as
-    /// [`read_document`] reads both back. Errs if `slide_file` cannot be written to a KDM state.
+    /// [`crate::read_document`] reads both back. Errs if `slide_file` cannot be written to a KDM state.
     pub fn holds(&self, slide_file: &SlideFile) -> Result<bool> {
         let mut blobs = MemoryBlobs::default();
         let mut ids = Ids::default();
@@ -188,8 +191,8 @@ impl SlideSession {
             write_document(tx, slide_file, &mut ids, &mut blobs).map(|_| ())
         })
         .map_err(kit_err)?;
-        let (theirs, _) = read_document(&scratch, &blobs).map_err(kit_err)?;
-        let (mine, _) = read_document(&self.kdm_state, &self.blobs).map_err(kit_err)?;
+        let (theirs, _) = read_shared(&scratch, &blobs, &Known::default()).map_err(kit_err)?;
+        let (mine, _) = read_shared(&self.kdm_state, &self.blobs, &Known::default()).map_err(kit_err)?;
         let value = |p: &SlideFile| serde_json::to_value(normalize(p)).map_err(kit_err);
         Ok(value(&theirs)? == value(&mine)?)
     }
@@ -202,7 +205,7 @@ impl SlideSession {
     /// Answers whether it did; otherwise the view is left as it was.
     pub fn take_ids_of(&mut self, file: &SlideFile) -> Result<bool> {
         let Some(known) = crate::Known::as_in(&self.model.slide_file, self.model.ids(), file) else { return Ok(false) };
-        let (read, ids) = crate::read_document_known(&self.kdm_state, &self.blobs, &known).map_err(kit_err)?;
+        let (read, ids) = read_shared(&self.kdm_state, &self.blobs, &known).map_err(kit_err)?;
         // Exactly the file but for what a KDM state does not hold: the id counter and the view properties.
         let comparable = |p: &SlideFile| {
             let mut p = p.clone();
@@ -342,8 +345,8 @@ impl SlideSession {
         if settled {
             self.local = LocalRepair::settled();
         }
-        let blobs: &dyn BlobSource = &self.blobs;
-        self.model.renumber(&renumbered, &self.kdm_state, blobs)?;
+        self.model.share(&self.blobs);
+        self.model.renumber(&renumbered, &self.kdm_state, &self.blobs)?;
         let (damage, _) = self.settle_with(false, &mut None);
         self.index.imported();
         self.index.collect_garbage(&mut self.blobs);
@@ -450,7 +453,7 @@ impl SlideSession {
 
     /// Whether the view matches the KDM state as it is now (its own read succeeds).
     pub fn view_loaded(&self) -> bool {
-        read_document(&self.kdm_state, &self.blobs).is_ok()
+        read_shared(&self.kdm_state, &self.blobs, &Known::default()).is_ok()
     }
 
     pub fn export_changes(&self, since: &Version) -> Result<Vec<u8>> {
@@ -527,8 +530,8 @@ impl SlideSession {
         if !self.model.awaits_any_of(blobs) {
             return Ok(false);
         }
-        let store: &dyn BlobSource = &self.blobs;
-        self.model.apply(&self.kdm_state, &BTreeSet::new(), store)?;
+        self.model.share(&self.blobs);
+        self.model.apply(&self.kdm_state, &BTreeSet::new(), &self.blobs)?;
         Ok(true)
     }
 
@@ -618,7 +621,7 @@ impl SlideSession {
         if changed.is_empty() {
             return Ok(Damage::None);
         }
-        let blobs: &dyn BlobSource = &self.blobs;
-        self.model.apply(&self.kdm_state, changed, blobs)
+        self.model.share(&self.blobs);
+        self.model.apply(&self.kdm_state, changed, &self.blobs)
     }
 }

@@ -1,17 +1,19 @@
 //! Open Packaging Conventions: the zip container, part names, relationships and content types.
 
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};
+use std::sync::Arc;
 
 use crate::PptxError;
 use crate::xml::{self, A, W};
 
-/// Largest single part we decompress (media included).
-pub const MAX_PART: u64 = 512 * 1024 * 1024;
-/// Largest XML part we parse.
-pub const MAX_XML_PART: usize = 96 * 1024 * 1024;
-/// Total decompressed bytes accepted for one package.
-pub const MAX_TOTAL: u64 = 2 * 1024 * 1024 * 1024;
+/// Largest XML part we parse. A package that needs a larger one is refused.
+pub const MAX_XML_PART: usize = 96 << 20;
+/// Total decompressed bytes accepted for one package; a larger one is refused, never opened with
+/// parts missing. The editor's engine has 4 GB of addresses, and needs the parts beside the file
+/// they are read from, then beside the file they are saved to.
+pub const MAX_TOTAL: u64 = if usize::BITS == 32 { 1 << 30 } else { 2 << 30 };
 /// Maximum number of zip entries.
 pub const MAX_ENTRIES: usize = 50_000;
 
@@ -29,16 +31,58 @@ pub const RT_BASE: &str = "http://schemas.openxmlformats.org/officeDocument/2006
 pub const RT_MEDIA: &str = "http://schemas.microsoft.com/office/2007/relationships/media";
 pub const RT_CORE: &str = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties";
 
+/// How much of a package is taken; the kit's own limits by default, smaller ones in tests.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    /// Bytes of the whole package, unpacked.
+    pub total: u64,
+    /// Bytes of one XML part.
+    pub xml_part: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self { total: MAX_TOTAL, xml_part: MAX_XML_PART }
+    }
+}
+
 /// The files of a package, keyed by normalised part name (no leading slash, lowercase).
 pub struct Package {
-    parts: HashMap<String, (String, Vec<u8>)>,
+    parts: HashMap<String, (String, Arc<Vec<u8>>)>,
+    limits: Limits,
+    /// The first refusal of something the reader met and does not take ([`Package::refused`]).
+    refused: RefCell<Option<PptxError>>,
+    types: OnceCell<ContentTypes>,
+}
+
+/// `[Content_Types].xml`: the types of parts by name (with a leading slash) and by extension, both
+/// in lower case; the first entry of each counts.
+#[derive(Default)]
+struct ContentTypes {
+    overrides: HashMap<String, Option<String>>,
+    defaults: HashMap<String, Option<String>>,
+}
+
+fn too_large(what: &str, size: u64, most: u64) -> PptxError {
+    PptxError::TooLarge(format!("{what} is {} MB; the Slide kit opens at most {} MB", size.div_ceil(1 << 20), most >> 20))
 }
 
 impl Package {
+    #[cfg(test)]
     pub fn open(bytes: &[u8]) -> Result<Self, PptxError> {
+        Self::open_within(bytes, Limits::default())
+    }
+    pub fn open_within(bytes: &[u8], limits: Limits) -> Result<Self, PptxError> {
+        const UNPACKED: &str = "the presentation, unpacked,";
+        let most = limits.total;
         let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| PptxError::NotPptx(format!("{e}")))?;
         if zip.len() > MAX_ENTRIES {
-            return Err(PptxError::NotPptx(format!("too many entries ({})", zip.len())));
+            return Err(PptxError::TooLarge(format!("more than {MAX_ENTRIES} parts")));
+        }
+        // What the archive says it holds, before anything is unpacked.
+        let stated = (0..zip.len()).filter_map(|i| zip.by_index_raw(i).ok().map(|f| f.size())).fold(0, u64::saturating_add);
+        if stated > most {
+            return Err(too_large(UNPACKED, stated, most));
         }
         let mut parts = HashMap::new();
         let mut total: u64 = 0;
@@ -54,18 +98,18 @@ impl Package {
                 continue;
             }
             let name = f.name().trim_start_matches('/').to_string();
-            let declared = f.size();
-            if declared > MAX_PART {
-                log::warn!("pptx: skipping oversized part {name} ({declared} bytes)");
-                continue;
+            // Room for the whole part at once (a video that grew its buffer by doubling took twice
+            // its size), unless it says it unpacks to more than deflate can.
+            let stated = f.size().min(f.compressed_size().saturating_mul(1100).saturating_add(1 << 16));
+            let mut data = Vec::new();
+            if usize::try_from(stated).is_err() || data.try_reserve_exact(stated as usize).is_err() {
+                let size = total.saturating_add(stated).div_ceil(1 << 20);
+                return Err(PptxError::TooLarge(format!("there is not enough memory for the presentation ({size} MB or more, unpacked)")));
             }
-            let mut data = Vec::with_capacity(declared.min(16 * 1024 * 1024) as usize);
-            let cap = MAX_PART.min(MAX_TOTAL.saturating_sub(total));
-            match (&mut f).take(cap.saturating_add(1)).read_to_end(&mut data) {
-                Ok(_) if data.len() as u64 > cap => {
-                    log::warn!("pptx: part {name} exceeds size limits; skipped");
-                    continue;
-                }
+            let left = most.saturating_sub(total);
+            match (&mut f).take(left.saturating_add(1)).read_to_end(&mut data) {
+                // It holds more than it says.
+                Ok(_) if data.len() as u64 > left => return Err(too_large(UNPACKED, total.saturating_add(data.len() as u64), most)),
                 Ok(_) => {}
                 Err(e) => {
                     log::warn!("pptx: could not read {name}: {e}");
@@ -73,9 +117,28 @@ impl Package {
                 }
             }
             total = total.saturating_add(data.len() as u64);
-            parts.insert(name.to_ascii_lowercase(), (name, data));
+            parts.insert(name.to_ascii_lowercase(), (name, Arc::new(data)));
         }
-        Ok(Package { parts })
+        Ok(Package { parts, limits, refused: RefCell::default(), types: OnceCell::new() })
+    }
+    /// The bytes of a part, shared: a presentation is mostly its media, and the document holds the
+    /// very bytes that were unpacked.
+    pub fn shared(&self, name: &str) -> Option<Arc<Vec<u8>>> {
+        self.parts.get(&norm(name)).map(|(_, d)| d.clone())
+    }
+    /// Notes that the reader leaves something out because there is too much of it: what was read
+    /// is then not the presentation, and a save would lose the rest.
+    pub fn refuse(&self, why: PptxError) {
+        log::warn!("pptx: {why}");
+        self.refused.borrow_mut().get_or_insert(why);
+    }
+    /// [`Package::refuse`]: `what` has more than the `most` of them the reader takes.
+    pub fn too_many(&self, what: &str, most: usize) {
+        self.refuse(PptxError::TooLarge(format!("more than {most} {what}")));
+    }
+    /// The first refusal noted while the package was read; it is then not opened.
+    pub fn refused(&self) -> Option<PptxError> {
+        self.refused.take()
     }
     pub fn get(&self, name: &str) -> Option<&[u8]> {
         self.parts.get(&norm(name)).map(|(_, d)| d.as_slice())
@@ -83,12 +146,16 @@ impl Package {
     /// Parse an XML part.
     pub fn xml(&self, name: &str) -> Option<xml::Doc> {
         let b = self.get(name)?;
-        if b.len() > MAX_XML_PART {
-            log::warn!("pptx: XML part {name} too large");
+        if b.len() > self.limits.xml_part {
+            self.refuse(too_large(&format!("the part {name}"), b.len() as u64, self.limits.xml_part as u64));
             return None;
         }
         match xml::parse(b) {
             Ok(d) => Some(d),
+            Err(e @ PptxError::TooLarge(_)) => {
+                self.refuse(e);
+                None
+            }
             Err(e) => {
                 log::warn!("pptx: {name}: {e}");
                 None
@@ -111,18 +178,22 @@ impl Package {
     }
     /// Content types: (extension defaults, part overrides).
     pub fn content_type(&self, part: &str) -> Option<String> {
-        let doc = self.xml("[Content_Types].xml")?;
-        let p = format!("/{}", norm(part));
-        for o in doc.root.children_named("Override") {
-            if o.attr("PartName").is_some_and(|n| n.to_ascii_lowercase() == p) {
-                return o.attr("ContentType").map(String::from);
-            }
-        }
+        let types = self.types.get_or_init(|| {
+            let mut types = ContentTypes::default();
+            let Some(doc) = self.xml("[Content_Types].xml") else { return types };
+            let entries = |element: &'static str, key: &'static str, into: &mut HashMap<String, Option<String>>| {
+                for entry in doc.root.children_named(element) {
+                    if let Some(name) = entry.attr(key) {
+                        into.entry(name.to_ascii_lowercase()).or_insert_with(|| entry.attr("ContentType").map(String::from));
+                    }
+                }
+            };
+            entries("Override", "PartName", &mut types.overrides);
+            entries("Default", "Extension", &mut types.defaults);
+            types
+        });
         let ext = part.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-        doc.root
-            .children_named("Default")
-            .find(|d| d.attr("Extension").is_some_and(|e| e.eq_ignore_ascii_case(&ext)))
-            .and_then(|d| d.attr("ContentType").map(String::from))
+        types.overrides.get(&format!("/{}", norm(part))).or_else(|| types.defaults.get(&ext)).cloned().flatten()
     }
     pub fn original_name(&self, name: &str) -> Option<&str> {
         self.parts.get(&norm(name)).map(|(n, _)| n.as_str())
@@ -294,7 +365,7 @@ impl RelsOut {
 
 /// A package being written.
 pub struct PackageOut {
-    files: Vec<(String, Vec<u8>, bool)>,
+    files: Vec<(String, Arc<Vec<u8>>, bool)>,
     defaults: Vec<(String, String)>,
     overrides: Vec<(String, String)>,
 }
@@ -318,29 +389,35 @@ impl PackageOut {
         self.files.iter().any(|(n, _, _)| n == name)
     }
     /// Add an XML part with its content type override.
-    pub fn xml_part(&mut self, name: &str, content_type: &str, data: Vec<u8>) {
+    pub fn xml_part(&mut self, name: &str, content_type: &str, data: impl Into<Arc<Vec<u8>>>) {
         self.overrides.push((format!("/{name}"), content_type.to_string()));
-        self.files.push((name.to_string(), data, true));
+        self.files.push((name.to_string(), data.into(), true));
     }
     pub fn rels(&mut self, part: &str, rels: &RelsOut) {
         if rels.items.is_empty() {
             return;
         }
-        self.files.push((rels_path(part), rels.to_xml(), true));
+        self.files.push((rels_path(part), Arc::new(rels.to_xml()), true));
     }
     /// Add a part whose content type the package's defaults give (a relationships part kept as read).
     pub fn raw(&mut self, name: &str, data: Vec<u8>) {
-        self.files.push((name.to_string(), data, true));
+        self.files.push((name.to_string(), Arc::new(data), true));
     }
-    /// Add a binary part; its extension gets a Default content type.
-    pub fn binary(&mut self, name: &str, content_type: &str, data: Vec<u8>) {
+    /// Add a binary part; its extension gets a Default content type. A media item's bytes are
+    /// shared with the document until they are written.
+    pub fn binary(&mut self, name: &str, content_type: &str, data: impl Into<Arc<Vec<u8>>>) {
         let ext = name.rsplit('.').next().unwrap_or("bin").to_ascii_lowercase();
         if !self.defaults.iter().any(|(e, _)| *e == ext) {
             self.defaults.push((ext, content_type.to_string()));
         } else if !self.defaults.iter().any(|(e, c)| *e == ext && c == content_type) {
             self.overrides.push((format!("/{name}"), content_type.to_string()));
         }
-        self.files.push((name.to_string(), data, false));
+        self.files.push((name.to_string(), data.into(), false));
+    }
+    /// Room for the whole file: compressed XML is smaller than its bytes, and a name is written twice.
+    fn room(&self) -> usize {
+        let types = self.defaults.iter().chain(&self.overrides).map(|(of, is)| of.len() + is.len() + 64).sum::<usize>();
+        self.files.iter().map(|(name, data, _)| data.len() + 2 * name.len() + 256).sum::<usize>() + types + 4096
     }
     pub fn finish(self) -> Result<Vec<u8>, PptxError> {
         let mut ct = W::new();
@@ -352,7 +429,11 @@ impl PackageOut {
             ct.empty("Override", A::new().a("PartName", p).a("ContentType", c));
         }
         ct.close("Types");
-        let mut zw = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        // The whole file at once: a buffer that grew by doubling took up to three times a large file.
+        let room = self.room();
+        let mut file = Vec::new();
+        file.try_reserve_exact(room).map_err(|_| PptxError::Write(format!("not enough memory for a file of {} MB", room >> 20)))?;
+        let mut zw = zip::ZipWriter::new(Cursor::new(file));
         let deflate = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
         let err = |e: &dyn std::fmt::Display| PptxError::Write(e.to_string());
@@ -384,5 +465,61 @@ mod tests {
         assert_eq!(relative("ppt/slides/slide1.xml", "ppt/media/image1.png"), "../media/image1.png");
         assert_eq!(relative("ppt/presentation.xml", "ppt/slides/slide1.xml"), "slides/slide1.xml");
         assert_eq!(relative("ppt/slides/slide1.xml", "ppt/slides/slide2.xml"), "slide2.xml");
+    }
+
+    fn zip_of(parts: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, bytes) in parts {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored)).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    fn total(megabytes: u64) -> Limits {
+        Limits { total: megabytes << 20, ..Limits::default() }
+    }
+
+    fn refusal(opened: Result<Package, PptxError>) -> String {
+        opened.err().expect("refused").to_string()
+    }
+
+    /// The film was skipped with a line in the log, and the next save wrote the file without it.
+    #[test]
+    fn a_package_over_the_limit_is_refused_and_never_opened_without_a_part() {
+        let film = vec![7u8; 3 << 20];
+        let bytes = zip_of(&[("ppt/presentation.xml", b"<p/>"), ("ppt/media/film.mp4", &film)]);
+        let refused = refusal(Package::open_within(&bytes, total(2)));
+        assert!(refused.starts_with("too-large: "), "{refused}");
+        assert!(refused.contains("at most 2 MB"), "{refused}");
+        let whole = Package::open_within(&bytes, total(4)).unwrap();
+        assert_eq!(whole.get("ppt/media/film.mp4"), Some(film.as_slice()));
+    }
+
+    #[test]
+    fn a_package_that_holds_more_than_it_says_is_refused() {
+        let mut bytes = zip_of(&[("ppt/presentation.xml", b"<p/>"), ("ppt/media/film.mp4", &vec![7u8; 3 << 20])]);
+        // The unpacked size the archive's directory gives for its last entry, the film.
+        let entry = bytes.windows(4).rposition(|word| word == b"PK\x01\x02").unwrap();
+        bytes[entry + 24..entry + 28].copy_from_slice(&10u32.to_le_bytes());
+        let refused = refusal(Package::open_within(&bytes, total(2)));
+        assert!(refused.starts_with("too-large: ") && refused.contains("at most 2 MB"), "{refused}");
+    }
+
+    /// The buffer grew by doubling: a 300 MB file took up to 900 MB while it was written.
+    #[test]
+    fn a_file_is_written_into_one_buffer_that_never_grows() {
+        let mut out = PackageOut::default();
+        for n in 0..300 {
+            out.xml_part(
+                &format!("ppt/slides/slide{n}.xml"),
+                "application/vnd.openxmlformats-officedocument.presentationml.slide+xml",
+                b"<p:sld/>".to_vec(),
+            );
+        }
+        out.binary("ppt/media/film.mp4", "video/mp4", vec![7u8; 3 << 20]);
+        let room = out.room();
+        let file = out.finish().unwrap();
+        assert_eq!(file.capacity(), room);
     }
 }

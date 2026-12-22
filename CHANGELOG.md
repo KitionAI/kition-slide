@@ -4,6 +4,10 @@
 
 - `slide_inspect` without a `target` lists what is on each slide: its objects with `id`, `kind`, `name` and `text`, a table's `cells` and a chart's `title`. It listed the slides alone. In a long deck the slides past the first 24,000 characters answer `shapeCount`; read them with a `target`.
 - A `.kslide` whose `content.json` is a host's snapshot (it holds a `version`) is refused as `damaged`.
+- A presentation of 300 to 500 MB is edited without waits of seconds. Its pictures and videos are in the engine's memory once and are hashed a little at a time after it opened, not all at the first key; the slide panel draws the slides in view first and leaves the engine free between the others, and the large photos of the next slide are decoded ahead. Reading a slide no longer decodes the photo it shows a second time.
+- A `.pptx` with more than the kit takes is refused with `too-large:` and the limit: 1024 MB unpacked in the editor (2048 MB in the headless kit), 96 MB in one XML part, 10,000 slides, 20,000 objects on a slide, 4096 parts the kit does not edit. What was over a limit used to be left out with a line in the log, and the next save lost it.
+- A `.pptx` opened to be read copies nothing into the host's asset store; its media goes there with the first change. The engine exports `assetsToKeep`, `hashMedia` and `prepareSlide`.
+- A presentation that takes long to save is saved less often while it is edited: eight times what the last save took after the last change, at most 30 seconds.
 
 ## 0.2.7
 

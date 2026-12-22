@@ -32,7 +32,7 @@ const PRESENTATION_MADE: &[&str] = &[
     "font",
     "tags",
 ];
-/// At most this many parts are kept.
+/// At most this many parts are kept; a presentation with more is refused.
 const MAX_KEPT: usize = 4096;
 
 /// Whether `part` is one the writer makes afresh (so a kept part's relationship to it is not followed).
@@ -78,7 +78,7 @@ pub(crate) fn read(pkg: &Package, pres_path: &str, imp: &mut Imp<'_>, skip: &dyn
     while let Some((target, from, rel_type)) = queue.get(at).cloned() {
         at += 1;
         if out.len() >= MAX_KEPT {
-            log::warn!("pptx: more than {MAX_KEPT} parts to keep; the rest are dropped");
+            pkg.too_many("parts the kit does not edit", MAX_KEPT);
             break;
         }
         let key = opc::norm(&target);
@@ -115,7 +115,7 @@ pub(crate) fn write(p: &SlideFile, pkg: &mut PackageOut, from: &str, rels: &mut 
         }
         let Some(m) = p.media(kept.media) else { continue };
         let content_type = if kept.content_type.is_empty() { crate::mime_for(name).to_string() } else { kept.content_type.clone() };
-        pkg.binary(name, &content_type, m.data.as_ref().clone());
+        pkg.binary(name, &content_type, m.data.clone());
         if let Some(own) = &kept.rels {
             pkg.raw(&opc::rels_path(name), own.as_bytes().to_vec());
         }

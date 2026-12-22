@@ -1,0 +1,31 @@
+format: 1
+id: slide.file.large-files/pictures
+feature: slide.file.large-files
+intent: >-
+  A photo made smaller for a slide or its thumbnail has the very pixels the image library's
+  triangle filter gives, in less time. The large pictures of the next slide are decoded
+  ahead at the size the canvas is drawn at, so going there decodes nothing; a presentation without
+  a large picture is spared the work. A picture drawn gives its average colour, which the slide's
+  design notes use, without being decoded again.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/render/render/src/images/shrink.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      filter: it_gives_the_very_pixels_of_the_crates_resampler
+  - cargo-test:
+      package: kition-slide-render
+      filter: a_drawn_picture_gives_its_average_colour_without_being_decoded_again
+  - cargo-test:
+      package: kition-slide-kit
+      filter: a_slide_made_ready_ahead_decodes_nothing_when_it_shows
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-22"
+timeout_s: 120

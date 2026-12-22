@@ -55,6 +55,7 @@ import type { ContextTarget } from './contextMenus'
 import { PICTURE_FORMATS, exportsSeveralFiles } from './exportFiles'
 import { SlideAssets } from './assets'
 import { hostAssetStore } from './hostAssets'
+import { useMediaHashes, useNextSlides, useSaveDelay } from './largeFiles'
 import { useSlideViewState } from './viewState'
 import { copyRows } from './copyRows'
 
@@ -144,7 +145,7 @@ function Editor({ slides }: { slides: Slides }) {
     () =>
       doc
         ? new SlideAssets(assetStore, {
-            assets: async () => JSON.parse(await doc.invoke<string>('assets')) as Array<{ asset: string; mime: string }>,
+            assets: async () => JSON.parse(await doc.invoke<string>('assetsToKeep')) as Array<{ asset: string; mime: string }>,
             bytes: (ref) => doc.invoke<Uint8Array>('assetBytes', ref),
             wanted: async () => JSON.parse(await doc.invoke<string>('wantedAssets')) as string[],
             give: (ref, bytes) => doc.invoke<boolean>('addAsset', ref, bytes),
@@ -152,6 +153,9 @@ function Editor({ slides }: { slides: Slides }) {
         : null,
     [assetStore, doc],
   )
+  useMediaHashes(slides.host.readOnly === true ? null : doc)
+  useNextSlides(doc, state?.current ?? 0, state?.slides ?? 0)
+  const autosave = useSaveDelay(session.saving)
   const settleTool = session.tool
   // Whether a pointer button is held in the editor: asset hand-over waits for its release.
   const pointerHeld = useRef(false)
@@ -377,7 +381,7 @@ function Editor({ slides }: { slides: Slides }) {
         zoom={doc ? zoom : null}
         onFit={() => canvas.current && fitSlide(canvas.current, state?.area)}
         zoomControl={ZOOM_CONTROL}
-        autosave
+        autosave={autosave}
         exportOptions={exportOptions}
         commentOptions={commentOptions}
         ownKeys={manifest.ui.keys}

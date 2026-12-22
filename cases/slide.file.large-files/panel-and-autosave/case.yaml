@@ -1,0 +1,24 @@
+format: 1
+id: slide.file.large-files/panel-and-autosave
+feature: slide.file.large-files
+intent: >-
+  The slide panel draws the current slide first, then the slides in view, then the rest with a rest
+  after each slow one, so a key or a click does not wait for a hundred pictures; slides scrolled
+  into view go ahead. The panel's pictures, the next slides' photos and the names of the media go to
+  the engine one at a time, whoever asks. A presentation that takes long to save is saved less
+  often, at the latest half a minute after a change.
+layer: gate
+source:
+  kind: synthetic
+  from: web/src/thumbnailOrder.test.mjs
+  license: Apache-2.0
+input: []
+steps:
+  - exec:
+      cmd: [node, --test, web/src/thumbnailOrder.test.mjs, web/src/saveDelay.test.mjs, web/src/background.test.mjs]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+since: "2026-12-22"
+timeout_s: 60

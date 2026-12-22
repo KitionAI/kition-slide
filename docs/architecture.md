@@ -168,10 +168,14 @@ is a `Media { blob, props }` object whose `blob` is an asset reference
 M30), so a change carries references only and the SDK's blob bundles (`blobs`, `blobsSince`,
 `addBlobs`) are always empty. The engine still needs the bytes to
 draw, play and write a `.pptx`: the session keeps them by hash, and a KDM state opened in the same
-process finds those another session there holds. The editor (`web/src/assets.ts`) keeps every
-asset the slides name in the host's store once (`assets`, `assetBytes`, then `asset.put`; media
-inserted from the ribbon is kept before it is inserted, and refused where the host keeps no
-assets), and hands the engine the bytes of those it shows and lacks (`wantedAssets`, `asset.get`,
+process finds those another session there holds. The slides and the session share one copy of them
+(`MediaBytes`), and each is hashed once: a presentation of several hundred MB is its media. The
+editor (`web/src/assets.ts`) keeps every
+asset the slides name in the host's store once (`assetsToKeep`, `assetBytes`, then `asset.put`;
+media inserted from the ribbon is kept before it is inserted, and refused where the host keeps no
+assets). The media of a `.pptx` goes there with the first change: until then nothing but the file
+names it. The names are worked out ahead of that change, 32 MB at a time (`hashMedia`). The editor
+hands the engine the bytes of those it shows and lacks (`wantedAssets`, `asset.get`,
 then `addAsset`). A file brings the bytes of its own media, and a `.pptx` is saved with them in
 `ppt/media/`.
 

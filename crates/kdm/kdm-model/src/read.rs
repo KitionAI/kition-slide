@@ -22,7 +22,7 @@ use serde_json::Value;
 use crate::ids::{BodyIds, BodyOwner, Ids, Known, TableIds};
 use crate::pieces::{Composition, Piece, compose, layout};
 use crate::refs::{Locals, shape_in, to_locals};
-use crate::{KdmResult, MediaCache, kdm_err, root_id};
+use crate::{KdmResult, MediaCache, MemoryBlobs, kdm_err, root_id};
 
 const MAX_DEPTH: usize = 64;
 
@@ -43,9 +43,10 @@ pub fn read_document(kdm_state: &KdmState, blobs: &dyn BlobSource) -> KdmResult<
     Ok((p, ids))
 }
 
-/// Reads the whole slide, giving every object `known` remembers the local id it had.
-pub fn read_document_known(kdm_state: &KdmState, blobs: &dyn BlobSource, known: &Known) -> KdmResult<(SlideFile, Ids)> {
-    let (p, ids, _, _) = read_with(kdm_state, blobs, known, &MediaCache::new())?;
+/// Reads the whole slide, its media the bytes `blobs` holds (shared, not copied), giving every
+/// object `known` remembers the local id it had.
+pub(crate) fn read_shared(kdm_state: &KdmState, blobs: &MemoryBlobs, known: &Known) -> KdmResult<(SlideFile, Ids)> {
+    let (p, ids, _, _) = read_with(kdm_state, blobs, known, &blobs.0)?;
     Ok((p, ids))
 }
 
@@ -332,10 +333,11 @@ pub(crate) fn read_media(
     };
     let data = match reference.as_ref().and_then(AssetRef::hash).map(str::to_owned) {
         None => Arc::new(Vec::new()),
-        Some(hash) => match cache.get(&hash).cloned().or_else(|| blobs.get(&hash).map(|bytes| Arc::new(bytes.to_vec()))) {
+        Some(hash) => match cache.get(&hash).cloned().or_else(|| blobs.get(&hash).map(|bytes| bytes.to_vec().into())) {
             Some(data) => {
-                out.insert(hash, data.clone());
-                data
+                let shared = data.shared().clone();
+                out.insert(hash, data);
+                shared
             }
             None => {
                 missing.insert(hash);

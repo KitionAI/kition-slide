@@ -16,8 +16,9 @@
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 use kition_kit::kdm::{KdmState, ObjectId, UndoScope};
-use kition_kit::session::MemoryBlobs;
 use serde_json::Value;
+
+use crate::MemoryBlobs;
 
 /// The blob hashes one KDM state operation stopped and started referencing.
 #[derive(Default)]

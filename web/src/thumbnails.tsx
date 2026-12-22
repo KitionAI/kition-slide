@@ -2,13 +2,16 @@
  * The slide panel's pictures: each thumbnail is drawn
  * again only when its slide's picture changed. After a change the engine says, per slide, a stamp
  * of what its picture is drawn from (`slideStamps`: the slide, its layout, master and theme, its
- * number, the footers); only the slides whose stamp moved are drawn again, the current one first.
+ * number, the footers); only the slides whose stamp moved are drawn again: the current one first,
+ * then those in view or near it, then the rest, with rests between slow ones (`thumbnailOrder.ts`).
  * Pictures are kept by slide id, so a slide moved keeps its picture at its new place. They are
  * sized for the display's pixel density within the bounds below. Only the normal view keeps
  * larger pictures when the sidebar shrinks, so opening it again costs no redraw.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { KitEngine } from '@kition/sdk/editor'
+import { inBackground } from './background'
+import { nextThumbnail, restAfter } from './thumbnailOrder'
 
 // Keep the original thumbnail raster size as a floor. On Linux WebKit, smaller
 // bitmaps can leave pixels from another slide on the main canvas after scrolling.
@@ -73,6 +76,26 @@ export function useThumbnails(
     return () => observer.disconnect()
   }, [list, count])
 
+  // The slides in the panel's view, and those one panel's height above and below it.
+  const inView = useRef(new Set<number>())
+  /** Ends the rest the drawing takes, when a slide comes into view. */
+  const wake = useRef<() => void>(() => undefined)
+  useEffect(() => {
+    const element = list.current
+    inView.current.clear()
+    if (!element || !active || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const at = Number((entry.target as HTMLElement).dataset.index)
+        if (entry.isIntersecting) inView.current.add(at)
+        else inView.current.delete(at)
+      }
+      wake.current()
+    }, { root: element, rootMargin: '100% 0px' })
+    for (const row of element.querySelectorAll('.slides-slide')) observer.observe(row)
+    return () => observer.disconnect()
+  }, [list, count, active])
+
   // Fonts that came later change what text looks like: every picture is drawn again.
   useEffect(() => {
     if (!doc) return
@@ -96,17 +119,40 @@ export function useThumbnails(
       const now = pairs(flat)
       setIds((previous) => (previous.length === now.ids.length && previous.every((id, at) => id === now.ids[at]) ? previous : now.ids))
       for (const id of [...made.current.keys()]) if (!now.ids.includes(id)) made.current.delete(id)
-      const order = [current, ...now.ids.map((_, at) => at).filter((at) => at !== current)]
-      for (const at of order) {
+      const left = now.ids.flatMap((id, at) => {
+        const was = made.current.get(id)
+        return was && was.stamp === now.stamps[at] && (was.width === width || (reuseLarger && was.width > width)) ? [] : [at]
+      })
+      let rest = 0
+      while (!stale) {
+        const next = nextThumbnail(left, current, inView.current)
+        if (!next) return
+        if (!next.inView && rest) {
+          // The panel may be scrolled meanwhile: what to draw is asked again after the rest.
+          await new Promise<void>((done) => {
+            const over = window.setTimeout(done, rest)
+            wake.current = () => {
+              window.clearTimeout(over)
+              done()
+            }
+          })
+          rest = 0
+          continue
+        }
+        const { at } = next
+        left.splice(left.indexOf(at), 1)
         const id = now.ids[at]
         const stamp = now.stamps[at]
         if (id === undefined || stamp === undefined) continue
-        const was = made.current.get(id)
-        if (was && was.stamp === stamp && (was.width === width || (reuseLarger && was.width > width))) continue
-        if (stale) return
         try {
-          const rgba = await doc.invoke<Uint8Array>('renderSlide', at, width)
-          if (stale) return
+          const rgba = await inBackground(doc, async () => {
+            if (stale) return null
+            const began = performance.now()
+            const drawn = await doc.invoke<Uint8Array>('renderSlide', at, width)
+            rest = restAfter(performance.now() - began)
+            return drawn
+          })
+          if (stale || !rgba) return
           const height = Math.round(rgba.length / 4 / width)
           if (!height) continue
           const image = new ImageData(new Uint8ClampedArray(rgba.buffer as ArrayBuffer, rgba.byteOffset, width * height * 4), width, height)
@@ -121,6 +167,7 @@ export function useThumbnails(
     return () => {
       stale = true
       window.clearTimeout(timer)
+      wake.current()
     }
   }, [doc, revision, count, current, width, fonts, active, reuseLarger])
 

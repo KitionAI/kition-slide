@@ -91,32 +91,9 @@ fn fill_color(ctx: &Ctx, shape: &Shape) -> Option<[u8; 3]> {
     }
 }
 
-/// The average colour of a picture's opaque pixels, worked out once per picture (by its bytes'
-/// allocation, which a deck's copies share).
+/// The average colour of a picture's opaque pixels.
 fn picture_color(pres: &SlideFile, media: kition_slide_model::MediaId) -> Option<[u8; 3]> {
-    use std::sync::{Arc, Mutex, Weak};
-    static SEEN: Mutex<Vec<(Weak<Vec<u8>>, Option<[u8; 3]>)>> = Mutex::new(Vec::new());
-    let data = &pres.media(media)?.data;
-    {
-        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-        seen.retain(|(weak, _)| weak.strong_count() > 0);
-        if let Some((_, color)) = seen.iter().find(|(weak, _)| weak.upgrade().is_some_and(|d| Arc::ptr_eq(&d, data))) {
-            return *color;
-        }
-    }
-    let color = kition_slide_render::decode_image(data).and_then(|image| {
-        let (mut sum, mut n) = ([0u64; 3], 0u64);
-        let step = ((image.width() * image.height()) as usize / 40_000).max(1);
-        for pixel in image.pixels().step_by(step).filter(|p| p.0[3] >= 128) {
-            for (total, channel) in sum.iter_mut().zip(pixel.0) {
-                *total += u64::from(channel);
-            }
-            n += 1;
-        }
-        (n > 0).then(|| sum.map(|total| u8::try_from(total / n).unwrap_or(u8::MAX)))
-    });
-    SEEN.lock().unwrap_or_else(|e| e.into_inner()).push((Arc::downgrade(data), color));
-    color
+    kition_slide_render::average_color(&pres.media(media)?.data)
 }
 
 /// The colour the slide shows behind its own shapes: its background (a picture's average colour,

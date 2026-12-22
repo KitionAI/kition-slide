@@ -204,20 +204,27 @@ impl SlideDocument {
     /// [`SlideDocument::asset_bytes`]) so other KDM states and later sessions read them from there.
     pub fn assets(&self) -> Value {
         let Some(state) = self.session.active() else { return Value::Array(Vec::new()) };
-        let mut cache = self.asset_hashes.borrow_mut();
         let mut out = std::collections::BTreeMap::new();
-        let mut kept = Vec::new();
         for media in state.doc.media.iter().filter(|media| !media.data.is_empty()) {
-            let hash = match cache.iter().find(|(held, _)| Arc::ptr_eq(held, &media.data)) {
-                Some((_, hash)) => hash.clone(),
-                None => kition_kit::session::sha256_hex(&media.data),
-            };
-            kept.push((media.data.clone(), hash.clone()));
+            let hash = kdm_model::asset::hash_of(&media.data);
             let mime = if media.content_type.is_empty() { "application/octet-stream" } else { media.content_type.as_str() };
             out.entry(kdm_model::asset::asset_ref(&hash)).or_insert_with(|| mime.to_owned());
         }
-        *cache = kept;
         Value::Array(out.into_iter().map(|(reference, mime)| json!({ "asset": reference, "mime": mime })).collect())
+    }
+
+    /// [`SlideDocument::assets`] as far as the host's store needs them: none while a `.pptx` is only
+    /// looked at. Its file holds its media, and nothing else names it before the first change makes
+    /// the KDM state; a `.kslide` (its slides carry a document id) names media it does not hold.
+    pub fn assets_to_keep(&self) -> Value {
+        let named = self.has_kdm_state() || self.session.active().is_some_and(|state| state.doc.doc_id.is_some());
+        if named { self.assets() } else { Value::Array(Vec::new()) }
+    }
+
+    /// Hashes at most `most` bytes of the slide's media ahead of the first change, which names every
+    /// asset by its hash; answers whether there is more.
+    pub fn hash_media(&self, most: usize) -> bool {
+        self.session.active().is_some_and(|state| kdm_model::asset::hash_ahead(&state.doc, most))
     }
 
     /// The bytes of the asset `reference` names, when the slide holds them (empty otherwise).
@@ -227,20 +234,8 @@ impl SlideDocument {
         if let Some(bytes) = state.kdm().and_then(|kdm| kdm.blobs().0.get(hash)) {
             return bytes.to_vec();
         }
-        let cache = self.asset_hashes.borrow();
-        state
-            .doc
-            .media
-            .iter()
-            .filter(|media| !media.data.is_empty())
-            .find(|media| {
-                cache
-                    .iter()
-                    .find(|(held, _)| Arc::ptr_eq(held, &media.data))
-                    .map_or_else(|| kition_kit::session::sha256_hex(&media.data) == hash, |(_, known)| known == hash)
-            })
-            .map(|media| media.data.to_vec())
-            .unwrap_or_default()
+        let mut held = state.doc.media.iter().filter(|media| !media.data.is_empty());
+        held.find(|media| kdm_model::asset::hash_of(&media.data) == hash).map(|media| media.data.to_vec()).unwrap_or_default()
     }
 
     /// The references of the assets the KDM state names whose bytes the engine was not given (media
@@ -264,7 +259,7 @@ impl SlideDocument {
             return Ok(false);
         }
         let mut blobs = MemoryBlobs::default();
-        blobs.0.insert(hash, Arc::from(bytes));
+        blobs.0.insert(hash, bytes.to_vec().into());
         self.session.add_blobs(&blobs).map_err(engine_error)?;
         Ok(true)
     }

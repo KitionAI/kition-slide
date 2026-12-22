@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-kition-104
+feature: slide.file.large-files
+intent: >-
+  A presentation of 300 to 500 MB opens and saves. One that holds more than the kit takes (its size
+  unpacked, one XML part, or its slides, objects on a slide or kept parts) is refused with
+  `too-large:` and the limit; the part over the limit was left out with a line in the log, and the
+  next save wrote the file without it.
+layer: gate
+source:
+  kind: issue
+  from: https://github.com/KitionAI/kition/issues/104
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      filter: refuse
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-22"
+timeout_s: 120
