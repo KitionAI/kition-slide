@@ -12,6 +12,7 @@ mod parts;
 
 use std::path::{Path, PathBuf};
 
+use kition_kit::session::sha256_hex;
 use kition_kits::tools::{self, CallOptions};
 use kition_kits::{KitDefinition, KitManager};
 use serde_json::{Value, json};
@@ -57,8 +58,9 @@ async fn slide_create_makes_a_pptx_the_kit_edits_and_saves_as_pptx() {
     let workspace = tempfile::tempdir().unwrap();
     let kits = kits(workspace.path());
     let created = call(&kits, "slide_create", json!({ "path": "Kition 简介.pptx", "size": { "width": 960, "height": 540 } })).await;
-    assert_eq!(created["files"], json!([{ "path": "Kition 简介.pptx", "created": true }]), "{created}");
     let file = workspace.path().join("Kition 简介.pptx");
+    let version = sha256_hex(&std::fs::read(&file).unwrap());
+    assert_eq!(created["files"], json!([{ "path": "Kition 简介.pptx", "created": true, "version": version }]), "{created}");
     assert!(is_pptx(&std::fs::read(&file).unwrap()), "the new file is a .pptx package");
 
     let seen = call(&kits, "slide_inspect", json!({ "path": "Kition 简介.pptx" })).await;
@@ -91,8 +93,8 @@ async fn a_kslide_is_made_when_its_path_names_one() {
     let workspace = tempfile::tempdir().unwrap();
     let kits = kits(workspace.path());
     let created = call(&kits, "slide_create", json!({ "path": "Deck.kslide" })).await;
-    assert_eq!(created["files"], json!([{ "path": "Deck.kslide", "created": true }]), "{created}");
     let bytes = std::fs::read(workspace.path().join("Deck.kslide")).unwrap();
+    assert_eq!(created["files"], json!([{ "path": "Deck.kslide", "created": true, "version": sha256_hex(&bytes) }]), "{created}");
     assert!(bytes.starts_with(b"PK\x03\x04") && !is_pptx(&bytes), "Kition's own format");
     kits.shutdown().await;
 }
