@@ -57,7 +57,7 @@ features:
     status: has
     commands: [drawing.describe, text.get, animation.get, table.state, file.inspect, slide.inspect, shape.inspect, command.list]
     requirements: [AX13]
-    cases: [slide.agent.observe/echo-title, regressions/issue-4]
+    cases: [slide.agent.observe/echo-title, regressions/issue-4, regressions/issue-inspect-whole-deck]
     since: "2026-11-17"
   - id: slide.agent.act
     title: An agent builds slides with the deck's placeholders

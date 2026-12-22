@@ -295,6 +295,17 @@ fn changes_document(spec: &cmd::CommandSpec) -> bool {
     spec.undoable || matches!(spec.id, "edit.undo" | "edit.redo" | "text.edit") || (spec.id.starts_with("file.") && !FILE_OUTPUTS.contains(&spec.id))
 }
 
+/// The deck's `slides` as `inspect` lists them, each with its objects
+/// ([`cmd::inspect::deck_outline`]).
+fn with_objects(mut slides: Vec<Value>, deck: &kition_slide_model::SlideFile) -> Vec<Value> {
+    for (slide, objects) in slides.iter_mut().zip(cmd::inspect::deck_outline(deck)) {
+        if let (Some(slide), Value::Object(objects)) = (slide.as_object_mut(), objects) {
+            slide.extend(objects);
+        }
+    }
+    slides
+}
+
 fn engine_error(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
@@ -2344,6 +2355,9 @@ impl KitDocument for SlideDocument {
                 json!({ "index": index, "id": st.doc.slides.get(index).map(|slide| cmd::inspect::slide_tool_id(slide.id)), "area": area })
             })
             .collect();
+        // A process that serves agents reads what is on the slides too ([`KitDocument::agent_inspect`]);
+        // the editor, which asks after every step, draws from its own reads.
+        let slides = if agent::agents_only() { with_objects(slides, &st.doc) } else { slides };
         Ok(json!({
             "title": st.title(),
             "contentRevision": content.1,
@@ -2367,6 +2381,17 @@ impl KitDocument for SlideDocument {
             "canUndo": !st.history.undo.is_empty(),
             "canRedo": !st.history.redo.is_empty(),
         }))
+    }
+
+    /// [`KitDocument::inspect`] with what is on each slide, as an agent reads the deck (KHP A52).
+    fn agent_inspect(&self) -> Result<Value, String> {
+        let mut read = self.inspect()?;
+        if !agent::agents_only()
+            && let Some(slides) = read.get_mut("slides").and_then(Value::as_array_mut)
+        {
+            *slides = with_objects(std::mem::take(slides), &self.state()?.doc);
+        }
+        Ok(read)
     }
 
     fn commands(&self) -> Vec<KitCommand> {

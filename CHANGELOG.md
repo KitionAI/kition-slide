@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `slide_inspect` without a `target` lists what is on each slide: its objects with `id`, `kind`, `name` and `text`, a table's `cells` and a chart's `title`. It listed the slides alone. In a long deck the slides past the first 24,000 characters answer `shapeCount`; read them with a `target`.
+
 ## 0.2.7
 
 - A `.pptx` carries no Kition identity: the document id is no longer written into a custom XML part, and one an older file holds is not read and is dropped on save. Only a `.kslide` answers `file.identity` and `file.fork` with its document.

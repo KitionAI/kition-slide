@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-inspect-whole-deck
+feature: slide.agent.observe
+intent: >-
+  slide_inspect without a target answers what the deck says: each slide's objects with their ids,
+  kinds, names and text, a table with its cells, headless and through the person's editor (it
+  listed the slides alone, so an edit did not show in it). A deck too long for one answer lists its
+  first slides and gives the others by their object count.
+layer: gate
+source:
+  kind: issue
+  from: Kition Slide regression suite
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide
+      test: inspect_content
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-22"
+timeout_s: 120

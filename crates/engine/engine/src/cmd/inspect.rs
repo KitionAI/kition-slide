@@ -1,7 +1,7 @@
 //! Inspection for agents: the slide file, slides and shapes as JSON (verify work without screenshots).
 
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::{Shape, ShapeKind};
+use kition_slide_model::{Shape, ShapeKind, SlideFile};
 use serde_json::{Value, json};
 
 use super::*;
@@ -114,6 +114,66 @@ fn summary_at(sh: &Shape, x: kition_slide_geom::Xfrm, depth: usize) -> Value {
             }
             _ => {}
         }
+    }
+    v
+}
+
+/// The most characters (of JSON) [`deck_outline`] lists objects in: about 6,000 tokens.
+pub const OUTLINE_LIMIT: usize = 24_000;
+
+/// What is on each slide, for a reader of the whole deck (KHP A52): `{shapes}`, its objects in
+/// drawing order, each with its `id`, `kind`, `name`, `placeholder` role and text (a table's `cells`,
+/// a chart's `title`), a group's under `children`. Once the lists reach [`OUTLINE_LIMIT`], the slides
+/// that follow, and a slide too long to fit, answer `{shapeCount}` alone.
+pub fn deck_outline(doc: &SlideFile) -> Vec<Value> {
+    let mut left = OUTLINE_LIMIT;
+    let mut full = false;
+    doc.slides
+        .iter()
+        .map(|slide| {
+            if !full {
+                let shapes = json!({ "shapes": slide.shapes.iter().map(|shape| outlined(shape, 0)).collect::<Vec<_>>() });
+                let length = shapes.to_string().len();
+                if length <= left {
+                    left -= length;
+                    return shapes;
+                }
+                // The deck is read from its start: no slide after the first left out is listed.
+                full = true;
+            }
+            let mut count = 0usize;
+            kition_slide_model::walk(&slide.shapes, &mut |_, _| count += 1);
+            json!({ "shapeCount": count })
+        })
+        .collect()
+}
+
+fn outlined(shape: &Shape, depth: usize) -> Value {
+    let kind = match shape.kind_name() {
+        "placeholder" if shape.text_box => "textBox",
+        "placeholder" => "shape",
+        kind => kind,
+    };
+    let mut v = json!({ "id": shape_tool_id(shape), "kind": kind });
+    if !shape.name.is_empty() {
+        v["name"] = json!(shape.name);
+    }
+    if let Some(placeholder) = &shape.ph {
+        v["placeholder"] = serde_json::to_value(placeholder.kind).unwrap_or_default();
+    }
+    if let Some(text) = shape.text.as_ref().filter(|text| !text.is_empty()) {
+        v["text"] = json!(text.text());
+    }
+    if shape.hidden {
+        v["hidden"] = json!(true);
+    }
+    match &shape.kind {
+        ShapeKind::Table(table) => {
+            v["cells"] = table.rows.iter().map(|row| row.cells.iter().map(|cell| cell.text.text()).collect::<Vec<_>>()).collect();
+        }
+        ShapeKind::Chart(chart) => v["title"] = json!(chart.title),
+        ShapeKind::Group { children, .. } if depth < 8 => v["children"] = children.iter().map(|child| outlined(child, depth + 1)).collect(),
+        _ => {}
     }
     v
 }

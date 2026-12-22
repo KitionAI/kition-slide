@@ -80,7 +80,7 @@ slide_run {"path": "Review.pptx", "target": {"id": "slide:257"}, "steps": [
 
 ### Change an existing presentation
 
-1. `slide_inspect {"path": …}` lists the slides; `"target": {"id": "slide:…"}` lists one's objects.
+1. `slide_inspect {"path": …}` lists the slides, their objects and text; `target` one slide's frames.
 2. `drawing.describe {"ids": ["shape:…"]}` gives each shape's `text` object, such as:
    ```json
    {"paragraphs": [{"runs": [{"text": "Revenue grew "}, {"text": "31%", "bold": true}]}]}
@@ -112,9 +112,8 @@ the slide; about 60 words a slide at most; alt text on pictures.
   top-left corner. A new deck's slide is 960 × 540 pt; `slide_inspect {path}` answers `slideSize`.
   A `frame` is `{x, y, width, height}`, with `rotation` (degrees, clockwise) and `flipH`/`flipV`
   when it has them: what `slide_inspect` and `drawing.describe` read and the commands take.
-- **One id per object.** `slide_inspect {path}` lists each slide by `id` (`"slide:<n>"`), and
-  `slide_inspect {path, target: {id: "slide:<n>"}}` that slide's shapes by `id`, a shape's
-  `"shape:<identity>"` (32 hex digits).
+- **One id per object.** `slide_inspect {path}` lists each slide by `id` (`"slide:<n>"`) and its
+  shapes by `id`, a shape's `"shape:<identity>"` (32 hex digits).
   Receipts, `others`, `conflicts`, diagnostics and `slide_query` name them the same
   way, and every command takes that id: `ids` on commands that act on several objects, `id` on
   those that act on one. A shape's id names its slide, stays the same across saves, moves to
@@ -255,8 +254,10 @@ narrow scenario set does not close these gaps.
 
 ## Workflow
 
-1. `slide_inspect {path}`: the slides, layouts and size. `slide_inspect {path, target: {id: "slide:<n>"}}`
-   lists that slide's objects with `id`, `kind`, `frame`, `text` and `fill`; `drawing.describe`
+1. `slide_inspect {path}`: the slides, layouts and size, and each slide's objects under `shapes` with
+   `id`, `kind`, `name` and `text` (a table's `cells`). In a long deck, the slides past the first
+   24,000 characters answer only `shapeCount`. `slide_inspect {path, target: {id: "slide:<n>"}}`
+   lists one slide's objects with `id`, `kind`, `frame`, `text` and `fill`; `drawing.describe`
    reads them in full, in the form the `drawing.*` commands take back; `preview: true` draws the
    slide. Reading moves nothing.
 2. `slide_commands {path, query}` finds a command and lists its members; `slide_query {path,
