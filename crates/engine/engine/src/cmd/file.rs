@@ -1,6 +1,6 @@
 //! File menu: new, open, save, export, close, properties.
 
-use kition_slide_model::{SlideFile, defaults};
+use kition_slide_model::{Rect, Rgba, ShapeId, SlideFile, defaults};
 use serde_json::{Value, json};
 
 use super::*;
@@ -415,11 +415,17 @@ pub const RENDER_MAX_SIZE: std::ops::RangeInclusive<u64> = 16..=8192;
 /// and the object on it (`objectId`) or its field (`path`, `<object id>.<field>`).
 const CHECK_TARGET: [&str; 3] = ["part", "objectId", "path"];
 
-/// The slide `file.render` draws, by index from 0: `target.slide` (from 1) or `target.slideId`,
-/// or a check's target as the check gives it (`{part, objectId, path}`, the slide its `part` names
-/// or the slide its object is on), else the first slide; never the current one, so the picture
-/// depends on the call alone.
-fn render_index(doc: &SlideFile, p: &Value) -> Result<usize> {
+/// What `file.render` shows around an object it draws, in points.
+const OBJECT_MARGIN: f64 = 8.0;
+/// What `file.render` shows beside the slide, where an object reaches past its edge.
+const BESIDE_SLIDE: Rgba = Rgba { r: 0xE6, g: 0xE6, b: 0xE6, a: 0xFF };
+
+/// What `file.render` draws: a slide, by index from 0, and the object on it to draw instead of the
+/// whole slide. `target.slide` (from 1) or `target.slideId` names a slide, a check's target as the
+/// check gives it (`{part, objectId, path}`) its object, or the slide its `part` names when it is
+/// about the slide itself; else the first slide; never the current one, so the picture depends on
+/// the call alone.
+fn render_target(doc: &SlideFile, p: &Value) -> Result<(usize, Option<ShapeId>)> {
     const C: &str = "file.render";
     let count = doc.slides.len();
     if count == 0 {
@@ -461,14 +467,14 @@ fn render_index(doc: &SlideFile, p: &Value) -> Result<usize> {
         return Err(bad(C, "`slide` is not a parameter: name the slide in `target`, `{slide: n}` (from 1) or `{slideId}`"));
     }
     if let Some(view) = checked {
-        return check_target_index(doc, view);
+        return check_target(doc, view);
     }
     let numbered = |n: Option<u64>, shown: &Value| {
         n.and_then(|n| usize::try_from(n).ok()).filter(|n| (1..=count).contains(n)).map(|n| n - 1).ok_or_else(|| {
             bad(C, format!("`target.slide` is {shown}: the deck has {count} slide{}, counted from 1", if count == 1 { "" } else { "s" }))
         })
     };
-    match target {
+    let index = match target {
         Some((key, value)) if key == "slide" => numbered(value.as_u64(), &value),
         // The slide by its id, as slide_inspect lists it (`slide:<n>`).
         Some((key, value)) if key == "id" => super::slide_id_of(&value)
@@ -481,14 +487,16 @@ fn render_index(doc: &SlideFile, p: &Value) -> Result<usize> {
             .and_then(|id| doc.slide_index(kition_slide_model::SlideId(id)))
             .ok_or_else(|| bad(C, format!("no slide has id {value}: slide ids are the `id`s slide_inspect lists for the slides"))),
         None => Ok(0),
-    }
+    }?;
+    Ok((index, None))
 }
 
-/// The slide a check's target names (`{part, objectId, path}`, as `slide_check` gives it), by
-/// index from 0: the slide `part` names (`slide:<n>`), and the object `objectId` or `path` names
-/// must be on it (the slide itself, or one of its shapes, `shape:<identity>`); without `part`, the
-/// slide the object is on. A member that names nothing drawable is refused, naming the member.
-fn check_target_index(doc: &SlideFile, view: &serde_json::Map<String, Value>) -> Result<usize> {
+/// What a check's target names (`{part, objectId, path}`, as `slide_check` gives it): the slide
+/// `part` names (`slide:<n>`), by index from 0, and the shape `objectId` or `path` names
+/// (`shape:<identity>`), which must be on it, or none when they name the slide itself; without
+/// `part`, the slide the object is on. A member that names nothing drawable is refused, naming the
+/// member.
+fn check_target(doc: &SlideFile, view: &serde_json::Map<String, Value>) -> Result<(usize, Option<ShapeId>)> {
     const C: &str = "file.render";
     let text = |key: &str, form: &str| -> Result<Option<&str>> {
         match view.get(key) {
@@ -523,9 +531,9 @@ fn check_target_index(doc: &SlideFile, view: &serde_json::Map<String, Value>) ->
         return Err(bad(C, format!("`target.path` \"{}\" is not a field of `target.objectId` \"{object}\"", path.unwrap_or_default())));
     }
     let named = object_id.map(|object| ("objectId", object)).or(path_object.map(|object| ("path", object)));
-    let object_slide = match named {
+    let object = match named {
         None => None,
-        Some((member, object)) => Some(object_slide(doc, object).ok_or_else(|| {
+        Some((member, object)) => Some(object_place(doc, object).ok_or_else(|| {
             bad(
                 C,
                 format!(
@@ -535,8 +543,8 @@ fn check_target_index(doc: &SlideFile, view: &serde_json::Map<String, Value>) ->
             )
         })?),
     };
-    match (part, object_slide) {
-        (Some(part), Some(on)) if part != on => {
+    match (part, object) {
+        (Some(part), Some((on, _))) if part != on => {
             let (member, _) = named.unwrap_or(("objectId", ""));
             Err(bad(
                 C,
@@ -547,38 +555,67 @@ fn check_target_index(doc: &SlideFile, view: &serde_json::Map<String, Value>) ->
                 ),
             ))
         }
-        (Some(index), _) | (None, Some(index)) => Ok(index),
+        (_, Some(place)) => Ok(place),
+        (Some(index), None) => Ok((index, None)),
         (None, None) => {
             Err(bad(C, "`target` names no slide: a check's target gives `part` (\"slide:<n>\") or the object on it (`objectId`, `path`)"))
         }
     }
 }
 
-/// The slide (index from 0) the object `id` is: a slide (`slide:<n>`), or the slide a shape is on
-/// (`shape:<identity>`, or the address `shape:<slide id>/<n>`).
-fn object_slide(doc: &SlideFile, id: &str) -> Option<usize> {
+/// Where the object `id` is: the slide (index from 0) and the shape on it, none for a slide
+/// (`slide:<n>`); a shape is `shape:<identity>`, or the address `shape:<slide id>/<n>`.
+fn object_place(doc: &SlideFile, id: &str) -> Option<(usize, Option<ShapeId>)> {
     match crate::ToolId::parse(id)? {
-        crate::ToolId::Slide(slide) => doc.slide_index(slide),
+        crate::ToolId::Slide(slide) => Some((doc.slide_index(slide)?, None)),
         crate::ToolId::Shape(slide, shape) => {
-            doc.slide_index(slide).filter(|at| doc.slides.get(*at).is_some_and(|on| kition_slide_model::find_shape(&on.shapes, shape).is_some()))
+            let at = doc.slide_index(slide)?;
+            kition_slide_model::find_shape(&doc.slides.get(at)?.shapes, shape).map(|shape| (at, Some(shape.id)))
         }
-        crate::ToolId::Identity(identity) => doc.slides.iter().position(|slide| {
-            let mut found = false;
-            kition_slide_model::walk(&slide.shapes, &mut |shape, _| found |= shape.identity == identity);
-            found
+        crate::ToolId::Identity(identity) => doc.slides.iter().enumerate().find_map(|(at, slide)| {
+            let mut found = None;
+            kition_slide_model::walk(&slide.shapes, &mut |shape, _| {
+                if shape.identity == identity {
+                    found = Some(shape.id);
+                }
+            });
+            found.map(|shape| (at, Some(shape)))
         }),
     }
 }
 
-/// One slide as a PNG, a pure function of the slide file and the call: the slide `render_index`
-/// picks, at `scale` pixels per point (default 1, at most [`RENDER_MAX_SCALE`]), brought down so
+/// The part of slide `index` the shape `id` covers, in points: its box on the slide with the text
+/// drawn past it, and [`OBJECT_MARGIN`] around them.
+fn object_area(doc: &SlideFile, index: usize, id: ShapeId) -> Option<Rect> {
+    let slide = doc.slides.get(index)?;
+    let shape = kition_slide_model::find_shape(&slide.shapes, id)?;
+    let on_slide = crate::Selection { slide: index, ..Default::default() };
+    let mut area = crate::fit::bounds(&slide_xfrm_of(doc, &on_slide, shape));
+    // The lines of a group's member are in its group's coordinates, not on the slide.
+    if slide.shapes.iter().any(|top| top.id == id)
+        && let Some(ctx) = kition_slide_model::resolve::Ctx::for_slide(doc, slide)
+    {
+        area = crate::fit::text_lines(&ctx, shape).into_iter().fold(area, |area, line| area.union(line));
+    }
+    let area = area.inflate(OBJECT_MARGIN, OBJECT_MARGIN);
+    area.is_finite().then_some(area)
+}
+
+/// One slide, or the part of it an object covers, as a PNG, a pure function of the slide file and
+/// the call: what `render_target` picks, at `scale` pixels per point (default 1, at most [`RENDER_MAX_SCALE`]), brought down so
 /// neither side exceeds `maxSize` pixels, with date fields showing [`RENDER_DATE`]. The current
 /// slide, the selection and the clock change nothing in it.
 fn render(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "file.render";
     let st = s.doc()?;
     let doc = &st.doc;
-    let index = render_index(doc, p)?;
+    let (index, object) = render_target(doc, p)?;
+    let area = object.and_then(|id| object_area(doc, index, id));
+    let longest = match area {
+        Some(area) => area.width().max(area.height()),
+        None => doc.slide_size.width.max(doc.slide_size.height),
+    }
+    .max(1.0);
     let mut scale = match p.get("scale").filter(|v| !v.is_null()) {
         None => 1.0,
         Some(v) => v
@@ -590,9 +627,13 @@ fn render(s: &mut Session, p: &Value) -> Result<Value> {
         let max = v.as_u64().filter(|m| RENDER_MAX_SIZE.contains(m)).ok_or_else(|| {
             bad(C, format!("`maxSize` is {v}: the longest side in pixels, {} to {}", RENDER_MAX_SIZE.start(), RENDER_MAX_SIZE.end()))
         })?;
-        let longest = doc.slide_size.width.max(doc.slide_size.height).max(1.0);
         scale = scale.min(max as f64 / longest);
     }
+    // An object can be far larger than the slide it is on.
+    if area.is_some() {
+        scale = scale.min(*RENDER_MAX_SIZE.end() as f64 / longest);
+    }
+    let side = |points: f64| (points * scale).round().max(1.0) as u32;
     // The slide show's steps: what plays as the slide comes up, then one per click.
     let playback = kition_slide_render::Playback::new(doc, index);
     let steps = playback.built();
@@ -615,6 +656,9 @@ fn render(s: &mut Session, p: &Value) -> Result<Value> {
         scale,
         edit: bool_or(p, "edit", false),
         now: Some(kition_slide_text::datetime::DateTime::new(y, m, d, 0, 0, 0)),
+        offset: area.map_or((0.0, 0.0), |area| (-area.x0 * scale, -area.y0 * scale)),
+        size: area.map(|area| (side(area.width()), side(area.height()))),
+        clear: area.map(|_| BESIDE_SLIDE),
         ..Default::default()
     };
     let img = match click {

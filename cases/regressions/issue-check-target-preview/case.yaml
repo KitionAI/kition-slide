@@ -2,9 +2,9 @@ format: 1
 id: regressions/issue-check-target-preview
 feature: slide.agent.context
 intent: >-
-  A diagnostic's target, given to file.render as slide_check answers it ({part, objectId, path},
-  and {part} alone), draws the slide it names: the same picture as that slide's own id; an object
-  alone draws the slide it is on. A target naming no slide or shape of the deck, an object on
+  A diagnostic's target, given to file.render as slide_check answers it ({part, objectId, path}),
+  draws the object it names (KHP A24), the same with the object alone; one that names the slide, and
+  {part} alone, draws the slide, the same picture as that slide's own id. A target naming no slide or shape of the deck, an object on
   another slide than its part, a path that is no field of its objectId, or a target that also
   gives the render's own id or slide, is refused naming the member. The render command declares
   part, objectId and path, so the SDK's gate lets the check's target through.

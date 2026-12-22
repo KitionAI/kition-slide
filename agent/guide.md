@@ -371,7 +371,8 @@ slide_check {"path": "Pitch.kslide"}
 command step to run as it is. Act on the code, not on the message. A `fix` is a suggestion: run it
 only when it is what the person asked for. A diagnostic's `target` (`{part, objectId, path}`)
 previews as it is: `slide_inspect {"path": …, "target": <the diagnostic's target>, "preview": true}`
-draws the slide it is on. Every code the kit reports is on the
+draws the object it is about, with a little of the slide around it, or the slide when it is about
+the slide. Every code the kit reports is on the
 [checks page](/kits/slide/checks/).
 
 | Code | Severity | What to do |

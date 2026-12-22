@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `kit.json` claims conformance level `agent-ready`: a preview of a `slide_check` diagnostic's `target` that names an object shows that object, with a little of the slide around it and the text drawn past its box; it showed the whole slide. A target that names a slide shows the slide, as before.
 - `slide_inspect` without a `target` lists what is on each slide: its objects with `id`, `kind`, `name` and `text`, a table's `cells` and a chart's `title`. It listed the slides alone. In a long deck the slides past the first 24,000 characters answer `shapeCount`; read them with a `target`.
 - A `.kslide` whose `content.json` is a host's snapshot (it holds a `version`) is refused as `damaged`.
 - A presentation of 300 to 500 MB is edited without waits of seconds. Its pictures and videos are in the engine's memory once and are hashed a little at a time after it opened, not all at the first key; the slide panel draws the slides in view first and leaves the engine free between the others, and the large photos of the next slide are decoded ahead. Reading a slide no longer decodes the photo it shows a second time.

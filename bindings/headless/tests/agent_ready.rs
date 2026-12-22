@@ -1,10 +1,6 @@
 //! The KHP Agent-ready phases (KHP `spec/conformance.md`) through kition-sdk's shared check
 //! (`kition_headless::agent_ready`), against the backend `kition-slide` serves over the Kit
 //! Protocol, on the fixtures in `conformance/`.
-//!
-//! kit.json still claims `basic`: `khp check` also asks that a diagnostic's target that names an
-//! object is not drawn as the whole slide (KHP A24), and `file.render` draws the slide the object is
-//! on. Everything else of the tier is kept here, so the manifest is read as if it claimed the tier.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use std::path::Path;
@@ -24,10 +20,8 @@ fn kit() -> Headless<SlideDocument> {
 #[test]
 fn passes_the_shared_agent_ready_check() {
     kition_slide_kit::serve_agents_only();
-    let mut claimed: serde_json::Value = serde_json::from_str(MANIFEST).unwrap();
-    claimed["level"] = "agent-ready".into();
     let repo = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-    if let Err(failures) = kition_headless::agent_ready::check(&claimed.to_string(), repo, kit) {
+    if let Err(failures) = kition_headless::agent_ready::check(MANIFEST, repo, kit) {
         panic!("{failures:#?}");
     }
 }

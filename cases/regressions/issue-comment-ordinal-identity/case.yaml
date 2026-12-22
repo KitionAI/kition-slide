@@ -2,9 +2,9 @@ format: 1
 id: regressions/issue-comment-ordinal-identity
 feature: slide.agent.premises
 intent: >-
-  Reply, delete and resolve refuse when an independent file writer removes a thread
-  before the named comment ordinal, and allow an unrelated slide rename. Both the
-  current-slide index and @slide:index must keep the observed thread identity.
+  Reply, delete and resolve act on the thread their id names (thread:<id>), and on no other, when an
+  independent file writer removed a thread before it or renamed another slide. A thread named by its
+  place (@slide:index), by its bare id or by another kind's id is refused, and nothing is written.
 layer: gate
 source:
   kind: synthetic
@@ -15,7 +15,11 @@ steps:
   - cargo-test:
       package: kition-slide
       test: independent_comments
-      filter: comment_ordinals_hold_thread_identity_but_allow_unrelated_slide_names
+      filter: a_thread_named_by_its_id_is_that_thread_whatever_changed_beside_it
+  - cargo-test:
+      package: kition-slide
+      test: independent_comments
+      filter: a_thread_named_by_its_place_or_its_bare_id_is_refused
 expected:
   - actual: out:exit
     compare: exit

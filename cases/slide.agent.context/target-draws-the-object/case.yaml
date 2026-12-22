@@ -1,0 +1,22 @@
+format: 1
+id: slide.agent.context/target-draws-the-object
+feature: slide.agent.context
+intent: >-
+  A preview of a slide_check diagnostic's target that names an object draws the part of the slide
+  that object covers, as the slide's own picture shows it there, with 8 points around it; the text
+  drawn past its box is in it, and so is an object that lies outside the slide. maxSize caps that
+  picture's longer side.
+layer: gate
+dimension: ai
+source:
+  kind: spec
+  from: KHP 202612 spec/agent.md A24, A39
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, test: check_target_render, filter: an_objects_ }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-22"
