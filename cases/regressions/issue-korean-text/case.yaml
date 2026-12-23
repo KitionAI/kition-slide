@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-korean-text
+feature: slide.text.edit
+intent: >-
+  Korean text draws in Nanum Gothic when the font it asks for is missing (it showed a box for
+  every syllable in the editor), and text the engine already drew keeps its face. The editor gives
+  its engine that font only once a deck's text has a character no other face covers, and draws the
+  slide again then.
+layer: gate
+source:
+  kind: issue
+  from: Korean text showed as boxes in the editor (2026-12-22)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-fonts, filter: hangul_takes_the_korean_face_and_what_the_chinese_face_draws_stays_in_it }
+  - cargo-test: { package: kition-slide-kit, test: korean_text }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-23"

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Korean text shows in the editor: the package carries Nanum Gothic (2 MB), loaded only once a deck has text the other fonts cannot draw. Every syllable was a box. Chinese and Japanese text looks as before.
 - The volume, loop, autoplay, playing across slides, hiding and full screen of an audio or video clip are saved in a `.pptx` and read from one; they were lost on save, and a file's own were not read. Rewind after playing is still kept in `.kslide` only.
 - A picture, sound or video inserted without a description has no alt text, and `slide_check` reports a picture's as `slide.missing-alt-text`; it was given its file's name.
 - The `fix` of `slide.text-off-slide` brings the text back on the slide when its box is already on it: it wraps the text, shrinks it to the box or moves the box. It gave the frame the box had. A `fix` that moves an object keeps it mirrored and places a turned one by what it covers.

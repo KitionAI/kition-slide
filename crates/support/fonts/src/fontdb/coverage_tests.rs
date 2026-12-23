@@ -50,3 +50,44 @@ fn range_symbols_do_not_block_later_character_fallback_or_requested_faces() {
     *db.faces.write().unwrap() = vec![symbolic];
     assert!(db.fallback_for('A', u32::MAX).is_none());
 }
+
+/// Korean text takes the Korean face, and nothing else moves to it: what the Chinese face draws
+/// (ideographs, kana, its few syllables) stays in that one, whose faces are given first. Until the
+/// Korean face is there the text asks for it (`wantsFonts`), which Latin and Chinese text do not.
+#[test]
+fn hangul_takes_the_korean_face_and_what_the_chinese_face_draws_stays_in_it() {
+    let bytes = |family: &str| {
+        let font = crate::KITION_FONTS.iter().find(|font| font.family == family);
+        font.unwrap_or_else(|| panic!("{family} is embedded from the kition-fonts checkout (KITION_FONTS_DIR)")).bytes.to_vec()
+    };
+    let db = FontDb::with_font_dirs(vec![]);
+    db.set_system_fallback(false);
+    db.faces.write().unwrap().retain(|face| face.is_named("Inter"));
+    let inter = db.face("Inter", "Regular");
+    let drawn = |c: char| db.cascade(&[c], std::slice::from_ref(&inter), "Regular");
+    assert!(db.add_font(bytes(CJK_FALLBACK_FAMILY)) > 0);
+    // The ideograph "middle", a hiragana, a full stop and the first syllable, "ga".
+    let chinese = ['\u{4E2D}', '\u{3042}', '\u{3002}', '\u{AC00}'];
+    // "annyeonghaseyo", "hangug-eo".
+    let korean = "\u{C548}\u{B155}\u{D558}\u{C138}\u{C694}\u{D55C}\u{AD6D}\u{C5B4}";
+    for c in chinese {
+        assert_eq!(drawn(c).family, CJK_FALLBACK_FAMILY, "{c}");
+    }
+    assert_eq!(drawn('A').family, inter.family);
+    assert!(!db.take_wanted(), "no character was missing");
+    assert_eq!(drawn('\u{C548}').glyph_for('\u{C548}'), 0, "the missing-glyph box");
+    assert!(db.take_wanted(), "a character no face has");
+    assert!(!db.take_wanted(), "asking clears it");
+
+    assert!(db.add_font(bytes("NanumGothic")) > 0);
+    for c in korean.chars() {
+        let face = drawn(c);
+        assert_eq!(face.family, "NanumGothic", "{c}");
+        assert_ne!(face.glyph_for(c), 0, "{c}");
+    }
+    for c in chinese {
+        assert_eq!(drawn(c).family, CJK_FALLBACK_FAMILY, "{c}");
+    }
+    assert_eq!(drawn('A').family, inter.family);
+    assert!(!db.take_wanted());
+}

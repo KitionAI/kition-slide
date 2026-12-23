@@ -2,7 +2,7 @@
 //! time a lookup needs them, native only), outline cache.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use kurbo::BezPath;
@@ -57,8 +57,9 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
     }
 }
 
-/// The bundled face (kition-fonts, Apache-2.0) that draws Chinese, Japanese and Korean text when
-/// the family a document asks for is missing.
+/// The bundled face (kition-fonts, Apache-2.0) that draws Chinese and Japanese text when the family
+/// a document asks for is missing. It has almost no Hangul: Korean text it cannot draw goes on to
+/// the other loaded faces ([`FontDb::fallback_for`]), NanumGothic (kition-fonts, OFL-1.1) among them.
 pub const CJK_FALLBACK_FAMILY: &str = "Droid Sans Fallback";
 
 /// What kind of East Asian face a family name asks for.
@@ -371,6 +372,8 @@ pub struct FontDb {
     /// name, and the faces' ids.
     named: RwLock<Vec<(String, u32)>>,
     outlines: Mutex<HashMap<(u32, u32), Arc<BezPath>>>,
+    /// A character no loaded face covers was asked for since [`FontDb::take_wanted`].
+    wanted: AtomicBool,
     #[cfg(not(target_arch = "wasm32"))]
     catalog: RwLock<Vec<CatalogEntry>>,
     /// The folders the system font scan reads (the platform's font folders for [`FontDb::global`]).
@@ -728,6 +731,7 @@ impl FontDb {
             faces: RwLock::new(faces),
             named: RwLock::new(Vec::new()),
             outlines: Mutex::new(HashMap::new()),
+            wanted: AtomicBool::new(false),
             #[cfg(not(target_arch = "wasm32"))]
             catalog: RwLock::new(Vec::new()),
             font_dirs,
@@ -1088,7 +1092,17 @@ impl FontDb {
         if self.system_fallback(c) {
             return self.loaded_fallback(c, exclude);
         }
+        if !c.is_control() && !c.is_whitespace() {
+            self.wanted.store(true, Ordering::Relaxed);
+        }
         None
+    }
+
+    /// Whether text laid out since the last call had a character no loaded face covers (it drew as
+    /// a missing glyph); the call clears it. The web editor gives the engine the fonts it keeps for
+    /// such text only then (engine contract E9a, `wantsFonts`).
+    pub fn take_wanted(&self) -> bool {
+        self.wanted.swap(false, Ordering::Relaxed)
     }
 
     fn loaded_fallback(&self, c: char, exclude: u32) -> Option<Arc<FontFace>> {

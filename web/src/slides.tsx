@@ -3,11 +3,15 @@ import { toast, useKitEditorState, useKitSession, usePresence, useRemoteSelectio
 import { seriesLooksInEntries } from './chartSeries'
 import { useSlideView } from './useSlideView'
 import { canvasColor } from './backdrop'
+import { FONTS, LAZY_FONTS } from './fonts'
 import { clipboardCommand } from './clipboard'
 import { COPY_ROWS, copyPath } from './copyRows'
 import { agentLeaseScope, useRemovedEdits, useSlideLeases } from './leases'
 import { letCommenterPoint } from './commenterPointer'
 import kit from '../../kit.json'
+
+/** Where the package serves font files from. */
+const served = (files: string[]) => files.map((file) => new URL(`./fonts/${file}`, document.baseURI).href)
 
 /**
  * The engine, from this package's own folder: one slide at a time, on the host's canvas color.
@@ -20,23 +24,8 @@ export function slidesManifest(commentOnlyAs: string | null = null, identity: { 
     base: new URL('./engine/', document.baseURI).href,
     module: 'kition_slide_kit',
     documentClass: 'SlideDocument',
-    // The web build embeds only a Japanese CJK face and Inter: build-engine.sh copies these from
-    // kition-fonts, Chinese and the metric-compatible stand-ins for the fonts slides ask for.
-    fonts: [
-      'DroidSansFallbackFull.ttf',
-      'Carlito-Regular.ttf',
-      'Carlito-Bold.ttf',
-      'Carlito-Italic.ttf',
-      'Carlito-BoldItalic.ttf',
-      'Caladea-Regular.ttf',
-      'Caladea-Bold.ttf',
-      'Arimo-Variable.ttf',
-      'Arimo-Italic-Variable.ttf',
-      'Tinos-Regular.ttf',
-      'Tinos-Bold.ttf',
-      'Cousine-Regular.ttf',
-      'Cousine-Bold.ttf',
-    ].map((file) => new URL(`./fonts/${file}`, document.baseURI).href),
+    fonts: served(FONTS),
+    lazyFonts: served(LAZY_FONTS),
     setup: [
       { method: 'setSingle', args: [true] },
       ...(canvas ? [{ method: 'setBackdrop', args: [canvas] }] : []),

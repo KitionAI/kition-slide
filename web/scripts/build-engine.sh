@@ -34,6 +34,16 @@ if [ -f "$fonts/DroidSansFallbackFull.ttf" ]; then
 else
   echo "warning: no kition-fonts checkout at $fonts; some Chinese text will show as boxes" >&2
 fi
+# Korean: Droid Sans Fallback has almost no Hangul. The editor gives the engine this one once a
+# deck's text wants it (src/fonts.ts).
+korean="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts/nanum-gothic"
+if [ -f "$korean/NanumGothic-Regular.ttf" ]; then
+  mkdir -p "$web/public/fonts"
+  cp "$korean/NanumGothic-Regular.ttf" "$web/public/fonts/"
+  cp "$korean/OFL.txt" "$web/public/fonts/nanum-gothic-OFL.txt"
+else
+  echo "warning: no kition-fonts checkout at $korean; Korean text will show as boxes" >&2
+fi
 # Open, metric-compatible stand-ins for Calibri, Cambria, Arial, Times New Roman and Courier New:
 # text set in those fonts breaks into the same lines as with the fonts they stand in for.
 metric="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts"

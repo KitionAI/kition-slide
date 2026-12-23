@@ -144,8 +144,9 @@ struct SlideArea {
 
 /// One cached 1:1 slide image and what it was rendered from.
 struct Cached {
-    /// The slide, its masters, the slide count, and the shape whose text is edited on it.
-    key: (usize, usize, usize, Option<u32>),
+    /// The slide, its masters, the slide count, the shape whose text is edited on it, and the
+    /// fonts it was drawn with ([`FONTS_ADDED`]).
+    key: (usize, usize, usize, Option<u32>, u64),
     image: Image,
     /// The frame that last drew it ([`SlideDocument::frame`]).
     used: u64,
@@ -1241,14 +1242,15 @@ impl SlideDocument {
         out
     }
 
-    /// A slide at 1:1, from the cache when the slide, its layout and master, and its number are
-    /// unchanged.
+    /// A slide at 1:1, from the cache when the slide, its layout and master, its number and the
+    /// fonts are unchanged.
     fn slide_image(&self, index: usize) -> Option<std::cell::Ref<'_, Image>> {
         let pres = self.drawn()?;
         let slide = pres.slides.get(index)?;
         let masters = pres.masters.iter().fold(0usize, |hash, master| hash.rotate_left(5) ^ (std::sync::Arc::as_ptr(master) as usize));
         let editing = self.editing_on(index);
-        let key = (std::sync::Arc::as_ptr(slide) as usize, masters, pres.slides.len(), editing.map(|id| id.0));
+        let fonts = FONTS_ADDED.load(std::sync::atomic::Ordering::Relaxed);
+        let key = (std::sync::Arc::as_ptr(slide) as usize, masters, pres.slides.len(), editing.map(|id| id.0), fonts);
         let frame = self.frame.get();
         let fresh = self.cache.borrow_mut().get_mut(&index).filter(|cached| cached.key == key).map(|cached| cached.used = frame).is_some();
         if !fresh {
@@ -2632,6 +2634,12 @@ pub fn add_font(bytes: &[u8]) -> usize {
     kition_slide_fonts::FontDb::global().add_font(bytes.to_vec())
 }
 
+/// Whether text laid out since the last call had a character no face covers (it drew as a missing
+/// glyph); the call clears it (engine contract E9a: the editor loads its `lazyFonts` then).
+pub fn wants_fonts() -> bool {
+    kition_slide_fonts::FontDb::global().take_wanted()
+}
+
 /// Slide's own additions to the exported class, for its embedded editor.
 #[cfg(target_arch = "wasm32")]
 pub mod web {
@@ -2644,6 +2652,12 @@ pub mod web {
     #[wasm_bindgen(js_name = addFont, wasm_bindgen = kition_kit::wasm_bindgen)]
     pub fn add_font(bytes: &[u8]) -> u32 {
         crate::add_font(bytes) as u32
+    }
+
+    /// Whether text laid out since the last call had a character no face covers; the call clears it.
+    #[wasm_bindgen(js_name = wantsFonts, wasm_bindgen = kition_kit::wasm_bindgen)]
+    pub fn wants_fonts() -> bool {
+        crate::wants_fonts()
     }
 
     fn error(message: String) -> JsError {
