@@ -1,7 +1,7 @@
 //! Slide transitions (`p:transition`) and animations (`p:timing`).
 
-use kition_slide_model::Shape;
 use kition_slide_model::anim::{AnimClass, AnimStart, Animation, KeptTiming, TextBuild, TimingTarget, Transition};
+use kition_slide_model::{Shape, ShapeKind, find_shape};
 
 use super::shapes::IdCtx;
 use super::{Imp, Part, dml};
@@ -74,6 +74,22 @@ fn collect<'a>(e: &'a El, trigger: Option<u32>, out: &mut Vec<Found<'a>>, depth:
     }
 }
 
+/// The shapes the main sequence starts with playing, each a clip's autoplay (see
+/// [`crate::playback`]) and no effect of the animation list; `clip` says whether a file id names a
+/// clip.
+pub(crate) fn leading_plays(timing: &El, clip: &dyn Fn(u32) -> bool) -> Vec<u32> {
+    let mut found = vec![];
+    if let Some(tn) = timing.child("tnLst") {
+        collect(tn, None, &mut found, 0);
+    }
+    plays(&found, clip)
+}
+
+fn plays(found: &[Found], clip: &dyn Fn(u32) -> bool) -> Vec<u32> {
+    let main = found.iter().filter(|f| f.trigger.is_none());
+    main.map_while(|f| crate::playback::autoplayed(f.ctn).filter(|spid| clip(*spid))).collect()
+}
+
 fn max_dur(e: &El, depth: usize) -> Option<u32> {
     if depth > 64 {
         return None;
@@ -94,7 +110,7 @@ fn max_dur(e: &El, depth: usize) -> Option<u32> {
 }
 
 /// Flatten the timing tree into the Animation Pane list.
-pub fn animations(ctx: &IdCtx, timing: &El, _shapes: &[Shape]) -> Vec<Animation> {
+pub fn animations(ctx: &IdCtx, timing: &El, shapes: &[Shape]) -> Vec<Animation> {
     let Some(tn) = timing.child("tnLst") else { return vec![] };
     let mut found = vec![];
     collect(tn, None, &mut found, 0);
@@ -108,8 +124,15 @@ pub fn animations(ctx: &IdCtx, timing: &El, _shapes: &[Shape]) -> Vec<Animation>
                 .collect()
         })
         .unwrap_or_default();
+    let clip = |spid: u32| ctx.lookup(spid).and_then(|id| find_shape(shapes, id)).is_some_and(|shape| matches!(shape.kind, ShapeKind::Media(_)));
+    let mut autoplays = plays(&found, &clip).len();
     let mut out: Vec<(Animation, u32, String)> = vec![];
     for f in found {
+        // A clip that plays by itself says so itself (`MediaClip::autoplay`).
+        if autoplays > 0 && f.trigger.is_none() {
+            autoplays -= 1;
+            continue;
+        }
         let c = f.ctn;
         let class = AnimClass::from_xml(c.attr("presetClass").unwrap_or("entr"));
         let preset = c.u32("presetID").unwrap_or(0);

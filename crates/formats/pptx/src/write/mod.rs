@@ -965,10 +965,11 @@ fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> 
     if let Some(t) = &s.transition {
         timing::transition(&mut w, x, o, t);
     }
-    // The timing tree the slide was read with while its animations are unchanged; else built.
-    if let Some(kept) = s.timing.as_ref().and_then(|k| timing::kept_xml(k, &s.animations, &ids)) {
+    // The timing tree the slide was read with while its animations and how its clips play are
+    // unchanged; else built.
+    if let Some(kept) = s.timing.as_ref().and_then(|k| timing::kept_xml(k, &s.animations, &s.shapes, &ids)) {
         w.raw(&kept);
-    } else if !s.animations.is_empty() {
+    } else {
         timing::timing(&mut w, &s.animations, &s.shapes, &ids);
     }
     let mut extensions = W::frag();

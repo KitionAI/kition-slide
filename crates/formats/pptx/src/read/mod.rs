@@ -996,6 +996,7 @@ fn read_slide(imp: &mut Imp, part: &Part, doc: &Doc, id: SlideId, layout: Layout
         s.transition = timing::transition(imp, part, t);
     }
     if let Some(t) = root.child("timing") {
+        crate::playback::apply(t, &mut s.shapes, &|spid| ctx.lookup(spid));
         s.animations = timing::animations(&ctx, t, &s.shapes);
         s.timing = timing::kept(part, &ctx, t, &s.animations);
     }

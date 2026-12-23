@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-clip-playback-saved
+feature: slide.media.playback
+intent: >-
+  The volume, loop, autoplay, playing across slides, hiding while not playing and full screen of a
+  clip (media.options) are saved in a .pptx, in the clip's media node of the slide's timing tree
+  and, for autoplay, the play effect its main sequence starts with; they are read from there, from
+  another program's file too, and a file's tree is written back as read while neither the
+  animations nor the clips change.
+layer: gate
+source:
+  kind: issue
+  from: autoplay, loop and volume were not written into a .pptx (2026-12-22)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, test: clip_playback }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-23"

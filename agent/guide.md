@@ -385,7 +385,7 @@ the slide. Every code the kit reports is on the
 | `slide.effects-dropped` | warning | Reduce the shadow, glow, soft edge or reflection size |
 | `slide.font-substituted` | warning or info | Embed the font file from the workspace with [`font.embed`](/kits/slide/commands/font.embed/) `{path}`, or choose a family the kit has in [`drawing.text`](/kits/slide/commands/drawing.text/) (a run's `fontFamily`) (info: a stand-in with the same metrics) |
 | `slide.off-slide` | warning | `fix`: [`drawing.transform`](/kits/slide/commands/drawing.transform/) `{ids, dx, dy}` puts it back on the slide; or delete it |
-| `slide.text-off-slide` | warning | `fix`: [`drawing.transform`](/kits/slide/commands/drawing.transform/) `{ids: [one id], frame}` brings the box inside the slide; or narrow it so its text wraps |
+| `slide.text-off-slide` | warning | `fix`: [`drawing.transform`](/kits/slide/commands/drawing.transform/) `{ids: [one id], frame}` moves the box so its text is inside the slide, or, for a box on the slide whose text runs out of it, [`drawing.text`](/kits/slide/commands/drawing.text/) `{ids, text}` wraps the text or shrinks it to the box |
 | `slide.empty-placeholder` | info | Fill it with [`drawing.text`](/kits/slide/commands/drawing.text/), or `fix`: [`drawing.delete`](/kits/slide/commands/drawing.delete/) `{ids}` |
 | `slide.small-text` | info | Enlarge the named text and its box |
 | `slide.low-contrast` | info | Change the text colour or its backing |

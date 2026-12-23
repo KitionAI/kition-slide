@@ -20,6 +20,7 @@ mod layout_id;
 mod maps;
 mod member_ids;
 mod opc;
+mod playback;
 mod png;
 pub(crate) mod read;
 pub mod stored;

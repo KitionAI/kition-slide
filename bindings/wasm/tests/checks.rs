@@ -11,7 +11,7 @@ use kition_kit::KitDocument;
 use kition_kit::diagnostics::{Severity, check_diagnostics};
 use kition_slide_kit::SlideDocument;
 use kition_slide_kit::check::{CATALOGUE, UNCATALOGUED, catalogue_json};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn repo() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
@@ -110,4 +110,33 @@ fn check_composition() {
     }
     doc.execute("drawing.insert", json!({"kind":"chart","frame":{"x":300,"y":220,"width":500,"height":250}})).unwrap();
     assert!(doc.check().iter().all(|d| d.code != "slide.repeated-layout"));
+}
+
+/// A picture put on a slide without a description has none, and the check asks for one
+/// (problems-1223): it was given its file's name, which says nothing of the picture and kept the
+/// check quiet. One given a description is not reported.
+#[test]
+fn a_picture_inserted_without_a_description_is_asked_for_one() {
+    const RED: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4wcAAAAJcAMlDyBJGAAAAAElFTkSuQmCC";
+    let dir = std::env::temp_dir().join(format!("slide-alt-text-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("IMG_2041.png");
+    std::fs::write(&path, kition_slide_engine::cmd::base64_decode(RED).unwrap()).unwrap();
+    let missing = |slides: &SlideDocument| slides.check().iter().filter(|diagnostic| diagnostic.code == "slide.missing-alt-text").count();
+    let mut slides = SlideDocument::create("Deck.kslide", 960, 540).unwrap();
+    slides.execute("slide.layout", json!({ "layout": "blank" })).unwrap();
+    let frame = json!({ "x": 60, "y": 100, "width": 200, "height": 100 });
+    let given = json!({ "path": path, "description": "A red square" });
+    slides.execute("drawing.insert", json!({ "kind": "picture", "frame": frame, "picture": given })).unwrap();
+    assert_eq!(missing(&slides), 0);
+    slides.execute("drawing.insert", json!({ "kind": "picture", "frame": frame, "picture": { "path": path } })).unwrap();
+    assert_eq!(missing(&slides), 1);
+    slides.execute("image.insert", json!({ "name": "IMG_2041.png", "data": RED })).unwrap();
+    assert_eq!(missing(&slides), 2);
+    // So has a sound or a video, which the accessibility list asks for.
+    let clip = kition_slide_engine::cmd::base64_encode(include_bytes!("../../../crates/media/media/tests/fixtures/clip-h264.mp4"));
+    let clip = slides.execute("video.insert", json!({ "name": "MOV_0007.mp4", "data": clip })).unwrap()["id"].clone();
+    let asked = slides.execute("accessibility.check", json!({})).unwrap();
+    assert!(asked.as_array().unwrap().iter().any(|entry| entry["shape"] == clip), "{asked}");
+    let _ = std::fs::remove_dir_all(dir);
 }

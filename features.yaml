@@ -57,7 +57,7 @@ features:
     status: has
     commands: [drawing.describe, text.get, animation.get, table.state, file.inspect, slide.inspect, shape.inspect, command.list]
     requirements: [AX13]
-    cases: [slide.agent.observe/echo-title, regressions/issue-4, regressions/issue-inspect-whole-deck]
+    cases: [slide.agent.observe/echo-title, regressions/issue-4, regressions/issue-inspect-whole-deck, regressions/issue-text-off-slide-fix, regressions/issue-picture-alt-text]
     since: "2026-11-17"
   - id: slide.agent.act
     title: An agent builds slides with the deck's placeholders
@@ -357,7 +357,7 @@ features:
     paths: [crates/engine/engine/src/cmd/media.rs, crates/engine/engine/src/cmd/shape.rs]
     target: "PowerPoint"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-video-feed-seek, slide.media.playback/apv-probe]
+    cases: [regressions/issue-video-feed-seek, slide.media.playback/apv-probe, regressions/issue-clip-playback-saved]
     since: "2026-11-17"
   - id: slide.drawing.objects
     title: "Drawing objects: insert, transform, format, connect, group, arrange; ink"

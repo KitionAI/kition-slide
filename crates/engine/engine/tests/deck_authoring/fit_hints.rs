@@ -92,3 +92,66 @@ fn text_set_into_a_small_box_answers_the_overflow() {
         .unwrap();
     assert_eq!(finding(&answer, "slide.text-overflow")["fix"]["command"], "drawing.text", "{answer}");
 }
+
+/// Applies the fix of `answer`'s `slide.text-off-slide` finding and says what is then found.
+fn after_the_text_fix(s: &mut Session, answer: &Value) -> (Value, Vec<String>) {
+    let found = finding(answer, "slide.text-off-slide").clone();
+    let fixed = apply_fix(s, &found);
+    (found["fix"].clone(), codes(&fixed))
+}
+
+/// The fix of text drawn past the slide's edge changes something and brings the text back, also
+/// when the box is on the slide and only its text runs out of it (problems-1223): it gave the
+/// frame the box already had.
+#[test]
+fn text_running_out_of_a_box_on_the_slide_is_brought_back_by_the_fix() {
+    let mut s = Session::with_new();
+    let mut insert = |frame: Value, text: Value| {
+        let answer = s.execute("drawing.insert", &json!({ "kind": "textBox", "frame": frame, "text": text })).unwrap();
+        let (fix, left) = after_the_text_fix(&mut s, &answer);
+        assert!(!left.iter().any(|code| code == "slide.text-off-slide"), "{fix} left {left:?}");
+        (fix, left)
+    };
+    let runs = |text: &str| json!([{ "runs": [{ "text": text, "fontSize": 24 }] }]);
+    let long = "A sentence that is a good deal longer than the box it was put into";
+    // One line that does not wrap runs past the right edge from a box on the slide.
+    let (fix, left) = insert(json!({ "x": 700, "y": 100, "width": 220, "height": 160 }), json!({ "wrap": false, "paragraphs": runs(long) }));
+    assert_eq!(fix["params"]["text"], json!({ "wrap": true }), "{fix}");
+    assert_eq!(left, Vec::<String>::new());
+    // A box near the bottom whose text is taller than it.
+    let (fix, left) = insert(json!({ "x": 60, "y": 480, "width": 300, "height": 50 }), json!({ "wrap": true, "paragraphs": runs(long) }));
+    assert_eq!(fix["params"]["text"], json!({ "autofit": { "kind": "shrink" } }), "{fix}");
+    assert_eq!(left, Vec::<String>::new());
+}
+
+/// A box that grows to its text, made elsewhere shorter than its text, is given its text's height
+/// and moved up.
+#[test]
+fn a_box_that_grows_to_its_text_is_moved_up_with_the_height_of_its_text() {
+    let mut s = Session::with_new();
+    let text = json!({ "wrap": true, "autofit": { "kind": "resize" }, "paragraphs": [{ "runs": [{ "text": "A sentence that is a good deal longer than the box it was put into", "fontSize": 24 }] }] });
+    let id = s
+        .execute("drawing.insert", &json!({ "kind": "textBox", "frame": { "x": 60, "y": 100, "width": 300, "height": 50 }, "text": text }))
+        .unwrap()["id"]
+        .clone();
+    let answer = s.execute("drawing.transform", &json!({ "ids": [id], "frame": { "x": 60, "y": 500, "width": 300, "height": 30 } })).unwrap();
+    let (fix, left) = after_the_text_fix(&mut s, &answer);
+    assert!(fix["params"]["frame"]["height"].as_f64().unwrap() > 60.0, "{fix}");
+    assert_eq!(left, Vec::<String>::new(), "{fix}");
+}
+
+/// The fix keeps a mirrored shape mirrored, and moves a turned one by the box it covers.
+#[test]
+fn the_fix_keeps_a_shape_mirrored_and_moves_a_turned_one_by_what_it_covers() {
+    let mut s = Session::with_new();
+    let mirrored = json!({ "x": 900, "y": 100, "width": 200, "height": 80, "flipH": true });
+    let answer = s.execute("drawing.insert", &json!({ "kind": "shape", "geometry": { "preset": "rightArrow" }, "frame": mirrored })).unwrap();
+    apply_fix(&mut s, finding(&answer, "slide.partly-off-slide"));
+    let frame = s.execute("drawing.describe", &json!({ "ids": [answer["id"]] })).unwrap()["objects"][0]["frame"].clone();
+    assert_eq!((frame["x"].clone(), frame["flipH"].clone()), (json!(760.0), json!(true)), "{frame}");
+    // Turned by 90 degrees, the box on the slide covers more than the slide is high there.
+    let turned = json!({ "x": 100, "y": 440, "width": 300, "height": 60, "rotation": 90 });
+    let answer = s.execute("drawing.insert", &json!({ "kind": "shape", "frame": turned })).unwrap();
+    let fixed = apply_fix(&mut s, finding(&answer, "slide.partly-off-slide"));
+    assert_eq!(codes(&fixed), Vec::<String>::new(), "{fixed}");
+}

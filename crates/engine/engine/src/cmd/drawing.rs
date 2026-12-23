@@ -460,7 +460,8 @@ fn table_text_size(cells: &[Vec<String>], widths: &[f64], heights: &[f64], slide
 }
 
 /// `drawing.insert {kind: "picture", frame?, picture: {path, description?}}`: the picture of an
-/// image file in the workspace, its alternative text `description` (left out: the file's name).
+/// image file in the workspace, its alternative text `description` (left out: none, which
+/// `slide_check` reports).
 /// The document keeps one copy of the same bytes, so a picture described (`picture.media`) and
 /// inserted again from its file is the same media.
 fn insert_picture(s: &mut Session, o: &DrawingObject, frame: Option<kition_slide_model::Xfrm>) -> Result<Value> {

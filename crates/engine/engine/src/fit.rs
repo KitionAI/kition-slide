@@ -147,15 +147,7 @@ fn overflow(ctx: &Ctx, slide: &Slide, number: u32, shape: &Shape, x: &Xfrm) -> O
     if body.text().trim().is_empty() || !matches!(shape.kind, ShapeKind::Shape) {
         return None;
     }
-    let geo = kition_slide_render::shape_geometry(shape, x.width, x.height);
-    let opts = kition_slide_text::Opts {
-        rect: geo.text_rect,
-        fields: &kition_slide_text::NoFields,
-        prompt_color: None,
-        no_shrink: false,
-        empty_bullets: false,
-    };
-    if !kition_slide_text::layout(ctx, shape, body, &opts).overflow {
+    if text_fits(ctx, shape, x) {
         return None;
     }
     let name = &shape.name;
@@ -177,10 +169,6 @@ fn overflow(ctx: &Ctx, slide: &Slide, number: u32, shape: &Shape, x: &Xfrm) -> O
         return None;
     }
     let height = needed_height(ctx, shape, x)?;
-    let mut frame = json!({ "x": x.x, "y": x.y, "width": x.width, "height": height });
-    if x.rotation != 0.0 {
-        frame["rotation"] = json!(x.rotation);
-    }
     Some(Finding {
         code: "slide.text-overflow",
         warning: true,
@@ -189,19 +177,118 @@ fn overflow(ctx: &Ctx, slide: &Slide, number: u32, shape: &Shape, x: &Xfrm) -> O
             x.height.round(),
             if runs_over { " over another object" } else { "" }
         ),
-        fix: Some(("drawing.transform", fix_params(shape, number, json!({ "frame": frame })))),
+        fix: Some(frame_fix(shape, number, &Xfrm { height, ..*x })),
     })
 }
 
-/// A frame of the same size moved inside the slide (shrunk to the slide where it is larger).
-fn inside(x: &Xfrm, w: f64, h: f64) -> Value {
-    let (width, height) = (x.width.min(w), x.height.min(h));
-    let mut frame =
-        json!({ "x": x.x.clamp(0.0, (w - width).max(0.0)), "y": x.y.clamp(0.0, (h - height).max(0.0)), "width": width, "height": height });
+/// The frame of the same size moved inside the slide (shrunk to the slide where it is larger); a
+/// turned one by the box it covers.
+fn inside(x: &Xfrm, w: f64, h: f64) -> Xfrm {
+    let covered = bounds(x);
+    let turned = (covered.width() - x.width).abs() > 0.01 || (covered.height() - x.height).abs() > 0.01;
+    let (width, height) = if turned {
+        let scale = (w / covered.width()).min(h / covered.height()).min(1.0);
+        (x.width * scale, x.height * scale)
+    } else {
+        (x.width.min(w), x.height.min(h))
+    };
+    // A turned box shrinks about its centre; any other keeps its corner.
+    let corner = if turned { (x.x + (x.width - width) / 2.0, x.y + (x.height - height) / 2.0) } else { (x.x, x.y) };
+    let mut out = Xfrm { x: corner.0, y: corner.1, width, height, ..*x };
+    let covered = bounds(&out);
+    out.x += covered.x0.clamp(0.0, (w - covered.width()).max(0.0)) - covered.x0;
+    out.y += covered.y0.clamp(0.0, (h - covered.height()).max(0.0)) - covered.y0;
+    out
+}
+
+/// Whether two frames place an object at the same place and size.
+fn same_place(a: &Xfrm, b: &Xfrm) -> bool {
+    [(a.x, b.x), (a.y, b.y), (a.width, b.width), (a.height, b.height)].iter().all(|(a, b)| (a - b).abs() < 0.01)
+}
+
+/// The fix that gives `shape` the frame `x`, whole, as `drawing.transform` takes it.
+fn frame_fix(shape: &Shape, number: u32, x: &Xfrm) -> (&'static str, Value) {
+    let mut frame = json!({ "x": x.x, "y": x.y, "width": x.width, "height": x.height });
     if x.rotation != 0.0 {
         frame["rotation"] = json!(x.rotation);
     }
-    frame
+    for (key, flipped) in [("flipH", x.flip_h), ("flipV", x.flip_v)] {
+        if flipped {
+            frame[key] = json!(true);
+        }
+    }
+    ("drawing.transform", fix_params(shape, number, json!({ "frame": frame })))
+}
+
+/// How far the text of `shape` is drawn past each edge of the slide; `None` when it is not.
+fn text_past(ctx: &Ctx, shape: &Shape, w: f64, h: f64) -> Option<[f64; 4]> {
+    let text = text_lines(ctx, shape).into_iter().reduce(|a, b| a.union(b))?;
+    Some(past(text, w, h)).filter(|p| p.iter().any(|by| *by > EDGE))
+}
+
+/// Whether the text of `shape`, in the frame `x`, fits its box.
+fn text_fits(ctx: &Ctx, shape: &Shape, x: &Xfrm) -> bool {
+    let Some(body) = &shape.text else { return true };
+    let geo = kition_slide_render::shape_geometry(shape, x.width, x.height);
+    let opts = kition_slide_text::Opts {
+        rect: geo.text_rect,
+        fields: &kition_slide_text::NoFields,
+        prompt_color: None,
+        no_shrink: false,
+        empty_bullets: false,
+    };
+    !kition_slide_text::layout(ctx, shape, body, &opts).overflow
+}
+
+/// The change that brings the text of `shape` (in the frame `x`) back on the slide, tried by laying
+/// the text out again: the box moved inside the slide, or, where the box is on the slide and its
+/// text runs out of it, the text wrapped, shrunk to the box, both, or the box moved by as much as
+/// the text is past the edge. One that leaves the text in its box comes first. `None` when none of
+/// them does it, so a fix is never the change of nothing.
+fn text_back_on_slide(ctx: &Ctx, number: u32, shape: &Shape, x: &Xfrm, w: f64, h: f64) -> Option<(&'static str, Value)> {
+    let body = shape.text.as_ref()?;
+    let look = resolve::body(ctx, shape);
+    let framed = |x: Xfrm| (Shape { xfrm: Some(x), ..shape.clone() }, frame_fix(shape, number, &x));
+    let laid = |wrap: bool, shrink: bool| {
+        let mut changed = body.clone();
+        let mut layout = json!({});
+        if wrap {
+            changed.wrap = Some(true);
+            layout["wrap"] = json!(true);
+        }
+        if shrink {
+            changed.autofit = Some(Autofit::SHRINK);
+            layout["autofit"] = json!({ "kind": "shrink" });
+        }
+        (Shape { text: Some(changed), ..shape.clone() }, ("drawing.text", text_fix_params(shape, number, json!({ "text": layout }))))
+    };
+    let mut tries = Vec::new();
+    let moved = inside(x, w, h);
+    if !same_place(&moved, x) {
+        tries.push(framed(moved));
+    }
+    // A box that grows to its text is given the height of its text first.
+    if look.autofit == Some(Autofit::Resize)
+        && let Some(height) = needed_height(ctx, shape, x)
+    {
+        tries.push(framed(inside(&Xfrm { height, ..*x }, w, h)));
+    }
+    let wraps = body.wrap == Some(false);
+    let shrinks = !matches!(look.autofit, Some(Autofit::Shrink { .. }));
+    for (wrap, shrink) in [(wraps, false), (false, shrinks), (wraps, shrinks)] {
+        if wrap || shrink {
+            tries.push(laid(wrap, shrink));
+        }
+    }
+    if let Some([left, top, right, bottom]) = text_past(ctx, shape, w, h) {
+        let shifted = inside(&Xfrm { x: x.x + left - right, y: x.y + top - bottom, ..*x }, w, h);
+        if !same_place(&shifted, x) {
+            tries.push(framed(shifted));
+        }
+    }
+    let back: Vec<_> = tries.into_iter().filter(|(shape, _)| text_past(ctx, shape, w, h).is_none()).collect();
+    let fits = back.iter().position(|(shape, _)| text_fits(ctx, shape, &shape.xfrm.unwrap_or(*x))).unwrap_or(0);
+    back.into_iter().nth(fits).map(|(_, fix)| fix)
 }
 
 /// What `slide_check` reports about the object `shape` on slide `slide` (counted from 1 as
@@ -234,10 +321,9 @@ pub fn findings(pres: &SlideFile, slide: &Slide, number: u32, shape: &Shape) -> 
             )),
         });
     } else {
-        let lines = text_lines(&ctx, shape);
-        let text = lines.iter().copied().reduce(|a, b| a.union(b)).map(|r| past(r, w, h)).filter(|p| p.iter().any(|by| *by > EDGE));
-        let fix = Some(("drawing.transform", fix_params(shape, number, json!({ "frame": inside(&x, w, h) }))));
-        if let Some(text) = text {
+        let moved = inside(&x, w, h);
+        let into_slide = (!same_place(&moved, &x)).then(|| frame_fix(shape, number, &moved));
+        if let Some(text) = text_past(&ctx, shape, w, h) {
             out.push(Finding {
                 code: "slide.text-off-slide",
                 warning: true,
@@ -245,7 +331,7 @@ pub fn findings(pres: &SlideFile, slide: &Slide, number: u32, shape: &Shape) -> 
                     "The text of \"{name}\" is drawn {} of the slide, so the show cuts it off there: move its box inside the slide, or narrow it so the text wraps.",
                     edges(text)
                 ),
-                fix,
+                fix: text_back_on_slide(&ctx, number, shape, &x, w, h).or(into_slide),
             });
         } else if x.width > 0.0 && x.height > 0.0 && past(frame, w, h).iter().any(|by| *by > EDGE) {
             out.push(Finding {
@@ -255,7 +341,7 @@ pub fn findings(pres: &SlideFile, slide: &Slide, number: u32, shape: &Shape) -> 
                     "\"{name}\" reaches {} of the slide; the show cuts it at the edge. Keep it so for a deliberate bleed; otherwise move it inside.",
                     edges(past(frame, w, h))
                 ),
-                fix,
+                fix: into_slide,
             });
         }
     }

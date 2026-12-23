@@ -400,7 +400,7 @@ fn fit_within(b: Xfrm, w: f64, h: f64) -> Xfrm {
 }
 
 /// A picture of the image file at `path` on the slide, in `frame` (left out: its own size, fitted
-/// to the slide), with alternative text `alt` (left out: the file's name), as one step.
+/// to the slide), with alternative text `alt` (left out: none, so the checks ask for it), as one step.
 pub(crate) fn picture_shape(s: &mut Session, path: &str, frame: Option<Xfrm>, alt: Option<&str>) -> Result<ShapeId> {
     const CMD: &str = "drawing.insert";
     let (name, bytes) = media_bytes(s, &json!({ "path": path }), CMD)?;
@@ -417,7 +417,7 @@ pub(crate) fn picture_shape(s: &mut Session, path: &str, frame: Option<Xfrm>, al
     let shape = Shape {
         xfrm: Some(rect),
         kind: ShapeKind::Picture { fill: kition_slide_model::style::picture_fill(media) },
-        alt_text: alt.unwrap_or(&name).to_owned(),
+        alt_text: alt.unwrap_or_default().to_owned(),
         ..Default::default()
     };
     add_shape(s, shape, true)
@@ -488,7 +488,6 @@ fn picture(s: &mut Session, p: &Value) -> Result<Value> {
     let shape = Shape {
         xfrm: Some(rect),
         kind: ShapeKind::Picture { fill: PictureFill { crop, ..kition_slide_model::style::picture_fill(media) } },
-        alt_text: name.clone(),
         ..Default::default()
     };
     if let Some((ph_id, ..)) = target_ph {
@@ -504,7 +503,8 @@ fn picture(s: &mut Session, p: &Value) -> Result<Value> {
                     p
                 });
                 sh.text = None;
-                sh.alt_text = name.clone();
+                // The placeholder's own text described the empty place, not the picture.
+                sh.alt_text.clear();
             }
             sel.shapes = vec![ph_id];
             Ok(())
@@ -712,7 +712,7 @@ fn media(s: &mut Session, p: &Value, video: bool) -> Result<Value> {
         Ok((media, poster))
     })?;
     let clip = MediaClip { media, video, poster, volume: 1.0, duration_ms, width, height, ..Default::default() };
-    let id = add_shape(s, Shape { xfrm: Some(rect), kind: ShapeKind::Media(clip), alt_text: name, ..Default::default() }, true)?;
+    let id = add_shape(s, Shape { xfrm: Some(rect), kind: ShapeKind::Media(clip), ..Default::default() }, true)?;
     if let Some(w) = &warning {
         s.ui_requests.push(crate::UiRequest::Message { text: w.clone() });
     }

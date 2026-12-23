@@ -146,16 +146,8 @@ fn fixture(code: &str) -> SlideDocument {
             run(&mut slides, "slide.new", json!({}));
         }
         "slide.missing-alt-text" => {
-            // The editor names an inserted picture's alt text after its file; one made elsewhere
-            // may carry none.
-            let shown = picture(&mut slides, None);
-            let file = file_mut(&mut slides);
-            let slide = Arc::make_mut(&mut file.slides[0]);
-            for shape in &mut slide.shapes {
-                if u64::from(shape.id.0) == shown {
-                    shape.alt_text.clear();
-                }
-            }
+            // A picture inserted without a description has no alt text.
+            picture(&mut slides, None);
         }
         "slide.card-empty-fill" | "slide.card-centered-body" => {
             run(

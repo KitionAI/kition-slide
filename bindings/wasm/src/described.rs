@@ -191,7 +191,7 @@ pub fn describe(id: &str) -> &'static str {
             "Replaces the picture with another file or base64 data, keeping size and position. Applies to the shapes in `ids` or else the selection."
         }
         "media.options" => {
-            "Sets audio/video playback options (autoplay, loop, rewind, volume, trim, fade). Applies to the shapes in `ids` or else the selection."
+            "Sets audio/video playback options (autoplay, loop, volume, acrossSlides, hide, fullScreen, trim, fade, rewind); a .pptx holds all of them but rewind. Applies to the shapes in `ids` or else the selection."
         }
         "drawing.describe" => {
             "Answers the drawing objects (shapes, text boxes, connectors, groups, charts) in KitDrawing form: geometry, frame, fill, stroke, text. Defaults to the selection, else every object on the current slide."

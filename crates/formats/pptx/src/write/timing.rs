@@ -6,6 +6,7 @@ use kition_slide_model::{Shape, ShapeKind, find_shape};
 use super::shapes::IdMap;
 use super::{Exp, Out};
 use crate::opc::{NS_MC, NS_P14, NS_P15, NS_P159};
+use crate::playback::Playback;
 use crate::xml::{A, W};
 
 pub fn transition(w: &mut W, x: &mut Exp, o: &mut Out, t: &Transition) {
@@ -110,7 +111,8 @@ struct Eff<'a> {
     spid: u32,
     start: AnimStart,
     paragraph: Option<u32>,
-    grp: u32,
+    /// The effect's build group; `None` for a clip's own autoplay, which is no effect of the list.
+    grp: Option<u32>,
 }
 
 struct Ids(u32);
@@ -455,7 +457,7 @@ fn effect_par(w: &mut W, ids: &mut Ids, e: &Eff, first_in_click: bool) {
             .o("decel", decel)
             .t("autoRev", a.auto_reverse)
             .a("fill", "hold")
-            .a("grpId", e.grp)
+            .o("grpId", e.grp)
             .a("nodeType", node),
     );
     w.open0("p:stCondLst");
@@ -553,10 +555,30 @@ fn para_count(s: &Shape) -> u32 {
     s.text.as_ref().map(|t| t.paragraphs.iter().filter(|p| !p.is_empty()).count()).unwrap_or(0).min(10_000) as u32
 }
 
-/// Write `p:timing` for a slide's animations.
+/// Write `p:timing` for a slide's animations and how its audio and video play (nothing when it has
+/// no animations and every clip plays as one the tree does not name).
 pub fn timing(w: &mut W, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
     let mut grp_count: std::collections::HashMap<u32, u32> = Default::default();
-    let mut main: Vec<Eff> = vec![];
+    // The clips the tree says something of. Those that play by themselves start the main sequence
+    // together, before its animations, which do not wait for them.
+    let clips: Vec<(u32, &kition_slide_model::MediaClip, Playback)> = crate::playback::clips(shapes)
+        .into_iter()
+        .filter_map(|(id, clip)| Some((idmap.get(id)?, clip, Playback::of(clip))))
+        .filter(|(_, _, playback)| *playback != Playback::default())
+        .collect();
+    let play = Animation { class: AnimClass::Media, effect: "play".into(), duration_ms: 0, ..Default::default() };
+    let mut main: Vec<Eff> = clips
+        .iter()
+        .filter(|(_, _, playback)| playback.autoplay)
+        .enumerate()
+        .map(|(at, (spid, ..))| Eff {
+            a: &play,
+            spid: *spid,
+            start: if at == 0 { AnimStart::AfterPrevious } else { AnimStart::WithPrevious },
+            paragraph: None,
+            grp: None,
+        })
+        .collect();
     let mut triggered: Vec<(u32, Vec<Eff>)> = vec![];
     let mut bld: Vec<(u32, u32, bool)> = vec![];
     for a in anims.iter().take(10_000) {
@@ -589,10 +611,10 @@ pub fn timing(w: &mut W, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
                 } else {
                     AnimStart::AfterPrevious
                 };
-                effs.push(Eff { a, spid, start, paragraph: Some(pi), grp });
+                effs.push(Eff { a, spid, start, paragraph: Some(pi), grp: Some(grp) });
             }
         } else {
-            effs.push(Eff { a, spid, start: a.start, paragraph: a.paragraph, grp });
+            effs.push(Eff { a, spid, start: a.start, paragraph: a.paragraph, grp: Some(grp) });
         }
         if matches!(shape.kind, ShapeKind::Shape) && shape.text.is_some() {
             bld.push((spid, grp, by_para));
@@ -605,7 +627,7 @@ pub fn timing(w: &mut W, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
             None => main.extend(effs),
         }
     }
-    if main.is_empty() && triggered.is_empty() {
+    if main.is_empty() && triggered.is_empty() && clips.is_empty() {
         return;
     }
     let mut ids = Ids(0);
@@ -687,6 +709,9 @@ pub fn timing(w: &mut W, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
         w.close("p:nextCondLst");
         w.close("p:seq");
     }
+    for (spid, clip, playback) in clips {
+        playback.write(w, ids.next(), spid, clip.video);
+    }
     w.close("p:childTnLst");
     w.close("p:cTn");
     w.close("p:par");
@@ -702,14 +727,18 @@ pub fn timing(w: &mut W, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
 }
 
 /// A slide's kept timing tree (see [`kition_slide_model::anim::KeptTiming`]) with its shape ids as
-/// written, while `anims` are still the animations it was read with and every shape it names is
-/// still on the slide. `None`: build the timing from the animations.
-pub fn kept_xml(k: &kition_slide_model::anim::KeptTiming, anims: &[Animation], idmap: &IdMap) -> Option<String> {
+/// written, while `anims` are still the animations it was read with, the clips of `shapes` play as
+/// it says and every shape it names is still on the slide. `None`: build the timing from the
+/// animations and the clips.
+pub fn kept_xml(k: &kition_slide_model::anim::KeptTiming, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) -> Option<String> {
     if kition_slide_model::anim::timing_digest(anims, &k.targets)? != k.digest {
         return None;
     }
     let mut root = crate::xml::parse(k.xml.as_bytes()).ok()?.root;
     if !root.is("timing") {
+        return None;
+    }
+    if !crate::playback::agrees(&root, shapes, &|spid| k.targets.iter().find(|t| t.spid == spid).map(|t| t.shape)) {
         return None;
     }
     let written = |spid: u32| k.targets.iter().find(|t| t.spid == spid).and_then(|t| idmap.get(t.shape));

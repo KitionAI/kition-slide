@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The volume, loop, autoplay, playing across slides, hiding and full screen of an audio or video clip are saved in a `.pptx` and read from one; they were lost on save, and a file's own were not read. Rewind after playing is still kept in `.kslide` only.
+- A picture, sound or video inserted without a description has no alt text, and `slide_check` reports a picture's as `slide.missing-alt-text`; it was given its file's name.
+- The `fix` of `slide.text-off-slide` brings the text back on the slide when its box is already on it: it wraps the text, shrinks it to the box or moves the box. It gave the frame the box had. A `fix` that moves an object keeps it mirrored and places a turned one by what it covers.
 - `slide.notes` takes its `text` as a plain string and refuses any other form; given the text object `{paragraphs}` it answered `ok` and emptied the notes. The agent's catalogue says `text` is a string there and in `slide.fromOutline`; it offered the text object. A text or a name left out of `slide.notes`, `slide.fromOutline`, `slide.rename` or `section.rename` is asked for, not taken as empty. A cell of `table.insert`, a category, name, value or total of `chart.insert` and `chart.data`, and an item of `smartGraphic.insert` in another form is refused; it was left blank or dropped.
 - Slides opened again on a busy machine show the zoom you left. They could open fitted to the window instead, and that zoom was then kept.
 - `kit.json` claims conformance level `agent-ready`: a preview of a `slide_check` diagnostic's `target` that names an object shows that object, with a little of the slide around it and the text drawn past its box; it showed the whole slide. A target that names a slide shows the slide, as before.

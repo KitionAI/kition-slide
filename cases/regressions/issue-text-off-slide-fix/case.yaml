@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-text-off-slide-fix
+feature: slide.agent.observe
+intent: >-
+  The fix of a slide.text-off-slide finding changes something and brings the text back on the
+  slide, also when the box is on the slide and only its text runs out of it: the text is wrapped or
+  shrunk to its box, a box that grows to its text gets its text's height and moves up. It gave the
+  frame the box already had. A fix that moves an object keeps it mirrored and places a turned one
+  by the box it covers.
+layer: gate
+source:
+  kind: issue
+  from: the fix of a text off the slide changed nothing (2026-12-22)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-engine, test: deck_authoring, filter: text_running_out_of_a_box_on_the_slide_is_brought_back_by_the_fix }
+  - cargo-test: { package: kition-slide-engine, test: deck_authoring, filter: a_box_that_grows_to_its_text_is_moved_up_with_the_height_of_its_text }
+  - cargo-test: { package: kition-slide-engine, test: deck_authoring, filter: the_fix_keeps_a_shape_mirrored_and_moves_a_turned_one_by_what_it_covers }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-23"

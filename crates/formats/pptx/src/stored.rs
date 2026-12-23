@@ -111,14 +111,15 @@ pub fn settle_slide(slide: &mut Slide) -> bool {
             }
         }
     }
-    if slide.animations.is_empty() && slide.timing.is_none() {
+    changed |= crate::playback::settle(&mut slide.shapes);
+    if slide.animations.is_empty() && slide.timing.is_none() && !crate::playback::any(&slide.shapes) {
         return changed;
     }
     let ids = IdMap::build(&slide.shapes);
     let mut xml = W::frag();
-    if let Some(kept) = slide.timing.as_ref().and_then(|kept| write::kept_xml(kept, &slide.animations, &ids)) {
+    if let Some(kept) = slide.timing.as_ref().and_then(|kept| write::kept_xml(kept, &slide.animations, &slide.shapes, &ids)) {
         xml.raw(&kept);
-    } else if !slide.animations.is_empty() {
+    } else {
         write::timing(&mut xml, &slide.animations, &slide.shapes, &ids);
     }
     let (animations, timing) = match crate::xml::parse(xml.s.as_bytes()) {
