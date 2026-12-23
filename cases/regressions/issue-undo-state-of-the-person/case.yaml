@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-undo-state-of-the-person
+feature: slide.edit.clipboard
+intent: >-
+  `canUndo` and `canRedo` say whether the person has a step to undo or redo, and undo() and redo()
+  take only theirs: after only an agent's edit both are false and the agent's own edit.undo takes
+  it. They counted everyone's steps, so Undo was enabled after an agent's edit and did nothing.
+layer: gate
+source:
+  kind: issue
+  from: Undo was enabled after an agent's edit (2026-12-23)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, filter: can_undo_is_the_persons }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-23"

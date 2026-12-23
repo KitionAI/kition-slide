@@ -2403,8 +2403,9 @@ impl KitDocument for SlideDocument {
             // The slides selected in the slide panel (indexes from 0, in deck order): the current
             // one alone unless several were chosen.
             "selectedSlides": selected_slides(st),
-            "canUndo": !st.history.undo.is_empty(),
-            "canRedo": !st.history.redo.is_empty(),
+            // The person's own steps, not an agent's.
+            "canUndo": self.can_undo(),
+            "canRedo": self.can_redo(),
         }))
     }
 

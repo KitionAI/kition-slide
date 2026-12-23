@@ -136,8 +136,8 @@ impl SlideDocument {
         self.session.snapshot().map_err(engine_error)
     }
 
-    /// Undoes the slide's last local step on its KDM state. `done` is `false`, not an error,
-    /// when there is nothing to undo.
+    /// Undoes the person's last step on the document's KDM state. `done` is `false`, not an error,
+    /// when they have none; an agent's step is not theirs (engine contract 2 E14a).
     pub fn undo(&mut self) -> Result<(bool, Damage), String> {
         let done = self.can_undo();
         if done {
@@ -154,12 +154,15 @@ impl SlideDocument {
         Ok((done, if done { Damage::Full } else { Damage::None }))
     }
 
+    /// Whether the person has a step to undo: what their Undo button says and takes. An agent's
+    /// steps are its own, undone by its own `edit.undo` (engine contract 2 E14a).
     pub fn can_undo(&self) -> bool {
-        self.session.active().is_some_and(|state| !state.history.undo.is_empty())
+        self.session.active().is_some_and(|state| state.history.undo.iter().any(|step| !step.agent))
     }
 
+    /// [`SlideDocument::can_undo`] for redo.
     pub fn can_redo(&self) -> bool {
-        self.session.active().is_some_and(|state| !state.history.redo.is_empty())
+        self.session.active().is_some_and(|state| state.history.redo.iter().any(|step| !step.agent))
     }
 
     /// Runs a command as `origin` (a person, an agent): the KDM state records it as theirs, and it
@@ -597,6 +600,38 @@ mod tests {
         let (done, damage) = doc.undo().unwrap();
         assert!(!done);
         assert_eq!(damage, Damage::None);
+    }
+
+    /// `canUndo` and `canRedo` are the person's: a step of an agent lights neither, and the
+    /// agent's own `edit.undo` and `edit.redo` still take it.
+    #[test]
+    fn can_undo_is_the_persons() {
+        let mut doc = SlideDocument::open("Slide.kslide", &fixture()).unwrap();
+        doc.version().unwrap(); // with its KDM state, as in the editor
+        let agent = Origin::agent("agent");
+        let can = |doc: &SlideDocument| {
+            let read = doc.inspect().unwrap();
+            assert_eq!((&read["canUndo"], &read["canRedo"]), (&json!(doc.can_undo()), &json!(doc.can_redo())));
+            (doc.can_undo(), doc.can_redo())
+        };
+        let shapes = |doc: &SlideDocument| doc.session.active().unwrap().doc.slides[0].shapes.len();
+        let before = shapes(&doc);
+        let shape = json!({ "kind": "shape", "geometry": { "preset": "ellipse" }, "frame": {"x": 10, "y": 10, "width": 20, "height": 20} });
+        doc.execute_as("drawing.insert", shape.clone(), &agent).unwrap();
+        assert_eq!((can(&doc), shapes(&doc)), ((false, false), before + 1));
+        assert!(!doc.undo().unwrap().0, "the person has nothing to undo");
+        assert_eq!(shapes(&doc), before + 1);
+        doc.execute_as("edit.undo", json!({}), &agent).unwrap();
+        assert_eq!((can(&doc), shapes(&doc)), ((false, false), before));
+        assert!(!doc.redo().unwrap().0, "nor to redo");
+        doc.execute_as("edit.redo", json!({}), &agent).unwrap();
+        assert_eq!(shapes(&doc), before + 1);
+        // The person's own step is theirs, under the agent's next one too.
+        doc.execute("shape.insert", json!({ "preset": "rect", "frame": {"x": 50, "y": 10, "width": 20, "height": 20} })).unwrap();
+        doc.execute_as("drawing.insert", shape, &agent).unwrap();
+        assert_eq!((can(&doc), shapes(&doc)), ((true, false), before + 3));
+        assert!(doc.undo().unwrap().0);
+        assert_eq!((can(&doc), shapes(&doc)), ((false, true), before + 2));
     }
 
     #[test]
