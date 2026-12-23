@@ -589,12 +589,15 @@ fn object_place(doc: &SlideFile, id: &str) -> Option<(usize, Option<ShapeId>)> {
 fn object_area(doc: &SlideFile, index: usize, id: ShapeId) -> Option<Rect> {
     let slide = doc.slides.get(index)?;
     let shape = kition_slide_model::find_shape(&slide.shapes, id)?;
-    let on_slide = crate::Selection { slide: index, ..Default::default() };
-    let mut area = crate::fit::bounds(&slide_xfrm_of(doc, &on_slide, shape));
+    let ctx = kition_slide_model::resolve::Ctx::for_slide(doc, slide)?;
+    let mut own = shape.xfrm.unwrap_or_else(|| kition_slide_model::resolve::xfrm(&ctx, shape));
+    if let kition_slide_model::ShapeKind::Table(table) = &shape.kind {
+        // A table is as tall as its rows are drawn.
+        own.height = own.height.max(kition_slide_render::table_row_heights(&ctx, table, &kition_slide_text::NoFields).iter().sum());
+    }
+    let mut area = crate::fit::bounds(&out_of_groups(&slide.shapes, id, own));
     // The lines of a group's member are in its group's coordinates, not on the slide.
-    if slide.shapes.iter().any(|top| top.id == id)
-        && let Some(ctx) = kition_slide_model::resolve::Ctx::for_slide(doc, slide)
-    {
+    if slide.shapes.iter().any(|top| top.id == id) {
         area = crate::fit::text_lines(&ctx, shape).into_iter().fold(area, |area, line| area.union(line));
     }
     let area = area.inflate(OBJECT_MARGIN, OBJECT_MARGIN);

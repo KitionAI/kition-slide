@@ -495,8 +495,15 @@ pub fn xfrm_of(doc: &kition_slide_model::SlideFile, sel: &crate::Selection, shap
 /// (as slide.inspect lists it and its handles are drawn), any other shape's own box.
 pub fn slide_xfrm_of(doc: &kition_slide_model::SlideFile, sel: &crate::Selection, shape: &kition_slide_model::Shape) -> Xfrm {
     let x = xfrm_of(doc, sel, shape);
-    current_shapes(doc, sel)
-        .and_then(|shapes| group_chain(shapes, shape.id, 0))
+    match current_shapes(doc, sel) {
+        Some(shapes) => out_of_groups(shapes, shape.id, x),
+        None => x,
+    }
+}
+
+/// `x`, the box of the shape `id` of `shapes` in its group's child space, on the slide.
+fn out_of_groups(shapes: &[kition_slide_model::Shape], id: kition_slide_model::ShapeId, x: Xfrm) -> Xfrm {
+    group_chain(shapes, id, 0)
         .unwrap_or_default()
         .iter()
         .rev()
