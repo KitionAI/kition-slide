@@ -503,11 +503,7 @@ pub fn slide_xfrm_of(doc: &kition_slide_model::SlideFile, sel: &crate::Selection
 
 /// `x`, the box of the shape `id` of `shapes` in its group's child space, on the slide.
 fn out_of_groups(shapes: &[kition_slide_model::Shape], id: kition_slide_model::ShapeId, x: Xfrm) -> Xfrm {
-    group_chain(shapes, id, 0)
-        .unwrap_or_default()
-        .iter()
-        .rev()
-        .fold(x, |x, (group, child)| arrange::child_to_parent(group, child, &x))
+    group_chain(shapes, id, 0).unwrap_or_default().iter().rev().fold(x, |x, (group, child)| arrange::child_to_parent(group, child, &x))
 }
 
 /// Row heights of table `t` as drawn: a stored height is a minimum, rows grow to fit their text.
