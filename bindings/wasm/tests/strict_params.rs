@@ -258,6 +258,11 @@ fn an_effect_in_another_form_is_refused_not_taken_away() {
 #[test]
 fn a_cell_or_place_of_the_text_in_another_form_is_refused_not_read_as_the_first() {
     let (mut doc, table, rect) = deck();
+    for command in doc.commands().iter().filter(|command| matches!(command.id.as_str(), "text.edit" | "text.set")) {
+        let cell = command.schema.as_ref().map(|schema| schema["cell"].clone()).unwrap_or_default();
+        let forms: Vec<&str> = cell["oneOf"].as_array().unwrap().iter().filter_map(|form| form["type"].as_str()).collect();
+        assert_eq!(forms, ["array", "object"], "{} cell: {cell}", command.id);
+    }
     for cell in [json!({ "r": 2, "c": 0 }), json!([2]), json!("2,0"), json!(["2", 0])] {
         refused(&mut doc, "text.edit", json!({ "id": table, "cell": cell }), &["`cell`"]);
         refused(&mut doc, "text.set", json!({ "id": table, "cell": cell, "text": "x" }), &["`cell`"]);

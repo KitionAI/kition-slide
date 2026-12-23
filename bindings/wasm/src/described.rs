@@ -885,8 +885,10 @@ pub fn type_keys(id: &str, schema: &mut Value) {
                 node.insert("minimum".into(), serde_json::json!(0));
             }
         }
-        // The editor's cell is the pair `[r, c]`; the handlers take the agent's `{row, column}`
-        // too, and nothing else.
+    }
+    // The editor's cell is the pair `[r, c]`; the handlers take the agent's `{row, column}` too,
+    // and nothing else.
+    if id.starts_with("table.") || matches!(id, "text.edit" | "text.set") {
         for key in ["from", "to", "cell"] {
             if let Some(node) = properties.get_mut(key)
                 && node.get("type").and_then(Value::as_str) == Some("array")
