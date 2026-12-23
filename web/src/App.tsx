@@ -211,7 +211,7 @@ function Editor({ slides }: { slides: Slides }) {
   const [zoom, setZoom] = useState(1)
   // The person's view (the slide shown and the zoom), kept by the host and put back on open.
   const go = useCallback((index: number) => slides.run('slide.go', { index }), [slides])
-  const keptView = useSlideViewState({ host: slides.host, doc, slides: slides.facts.slides, current: state?.current ?? 0, zoom, go, canvas })
+  const keptView = useSlideViewState({ host: slides.host, doc, slides: slides.facts.slides, current: state?.current ?? 0, zoom, go, canvas, viewMemory })
   slides.keptView.current = keptView.current
   const [tab, setTab] = useState('home')
   /** The last tab the person chose that is not a contextual one: where a contextual tab goes back to. */

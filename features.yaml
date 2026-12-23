@@ -241,7 +241,7 @@ features:
     priority: P1
     status: has
     paths: [web/src/slideView.ts, web/src/viewState.ts, web/src/App.tsx, web/src/slides.tsx, web/tests/view-state.mjs]
-    cases: [slide.editor.view-state/reopen]
+    cases: [slide.editor.view-state/reopen, regressions/issue-view-lost-late-size]
     since: "2026-12-03"
   - id: slide.platform.common
     title: "The commands every kit answers the same way (KitCommon 1.0): one file.export for every format, Save a Copy, Print, Properties, and the comment commands with one anchor structure"

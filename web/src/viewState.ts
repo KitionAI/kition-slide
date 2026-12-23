@@ -20,10 +20,15 @@ type Options = {
   /** Shows the slide at a place (`slide.go`: view state, no edit). */
   go: (index: number) => Promise<unknown>
   canvas: { current: KitCanvasHandle | null }
+  /** The canvas's view from the first one it is placed with on; null before. */
+  viewMemory: { current: unknown }
 }
 
+/** How many frames a slide view without a canvas (another mode) is waited for. */
+const CANVAS_FRAMES = 120
+
 /** Reads the kept view as the slides open and keeps the person's view as it changes. */
-export function useSlideViewState({ host, doc, slides, current, zoom, go, canvas }: Options): { current: () => KitViewState | undefined } {
+export function useSlideViewState({ host, doc, slides, current, zoom, go, canvas, viewMemory }: Options): { current: () => KitViewState | undefined } {
   const path = host.init.document.path
   const keeps = host.files.viewState !== undefined
   const latest = useRef({ slides, current, zoom, go })
@@ -42,8 +47,9 @@ export function useSlideViewState({ host, doc, slides, current, zoom, go, canvas
       const index = keptSlide(kept, latest.current.slides)
       if (live && index !== null && index !== latest.current.current) await latest.current.go(index).catch(() => undefined)
       if (live && kept?.zoom !== undefined) {
-        // The canvas lays out (and fits the slide) as it opens: the zoom goes on after that.
-        for (let frame = 0; frame < 120 && live && !canvas.current?.view(); frame += 1) await new Promise((done) => requestAnimationFrame(() => done(null)))
+        // The canvas fits the slide once it knows its size, however late on a busy machine: the
+        // zoom goes on after that, or it would be fitted over.
+        for (let frame = 0; live && !viewMemory.current && (canvas.current || frame < CANVAS_FRAMES); frame += 1) await new Promise((done) => requestAnimationFrame(() => done(null)))
         if (live) canvas.current?.zoomTo(kept.zoom)
       }
       if (live) ready.current = doc

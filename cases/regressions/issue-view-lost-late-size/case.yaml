@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-view-lost-late-size
+feature: slide.editor.view-state
+intent: >-
+  Slides opened again show the zoom the person left also when the canvas learns its size late, as on
+  a busy machine, and the host still keeps that zoom. Before, the zoom was put back first, and
+  placing the canvas then fitted the slide over it and wrote that as the kept zoom.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: web/tests/view-state.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/view-state.mjs, chromium]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+since: "2026-12-22"

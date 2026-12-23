@@ -86,9 +86,15 @@ try {
   const slideIds = (await page.evaluate(async () => (await window.devHost.connection().ai.inspect()).details.slides)).map((slide) => slide.id)
   await run('slide.delete', { ids: [slideIds[1], slideIds[2]] })
   step('the slides are saved without it', await save())
+  // Deleting it showed the next slide, which the host keeps now: this device still remembers the
+  // deleted one, since another one deleted it.
+  await until(async () => (await kept())?.slide !== slideIds[1])
+  await page.evaluate(({ path, state }) => window.devHost.history.handlers().viewState.write({ path, state }), { path: await path(), state: { v: 1, slide: slideIds[1], index: 1, zoom: zoomed } })
   await page.evaluate(() => window.devHost.reload())
   step('the slides open a third time', await opened())
   step('the remembered slide is gone: the first slide shows', await until(async () => (await current()) === 0), String(await current()))
+  step('at the zoom they left, so the view was put back', await until(async () => Math.abs((await zoom()) - zoomed) < 1e-6), `${await zoom()} vs ${zoomed}`)
+  step('and it still shows the first slide', (await current()) === 0, String(await current()))
 
   // A person who may only read keeps a view too.
   await page.goto(`${origin}/dev.html?modes=classic&locale=en-US&view-state=1&role=viewer`)
@@ -96,6 +102,30 @@ try {
   await kit.getByTestId('slides-zoom-in').click()
   const read = await zoom()
   step('a reader\'s zoom is kept', await until(async () => Math.abs(((await kept())?.zoom ?? 0) - read) < 1e-6, 50), JSON.stringify(await kept()))
+
+  // On a busy machine the canvas can draw before it learns its size: the zoom is put back after the
+  // slide is fitted, not before, where fitting would overwrite it.
+  await page.addInitScript(() => {
+    const Real = window.ResizeObserver
+    window.ResizeObserver = class extends Real {
+      constructor(callback) {
+        let waiting = true
+        super((entries, observer) => {
+          if (!waiting || !entries.some((entry) => entry.target.tagName === 'CANVAS')) return callback(entries, observer)
+          setTimeout(() => {
+            waiting = false
+            callback(entries, observer)
+            window.sizedLate = true
+          }, 1500)
+        })
+      }
+    }
+  })
+  await page.evaluate(() => window.devHost.reload())
+  step('the slides open with a canvas that learns its size late', await until(() => kit.locator('body').evaluate(() => window.sizedLate === true), 200) && await opened())
+  await page.waitForTimeout(1500)
+  step('at the zoom the reader left', await until(async () => Math.abs((await zoom()) - read) < 1e-6, 30), `${await zoom()} vs ${read}`)
+  step('and the host still keeps it', Math.abs(((await kept())?.zoom ?? 0) - read) < 1e-6, JSON.stringify(await kept()))
 } catch (error) {
   failures += 1
   console.log(`FAIL ${error instanceof Error ? error.stack : error}`)
