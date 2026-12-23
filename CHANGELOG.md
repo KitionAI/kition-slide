@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.8
+
 - Undo and Redo are enabled only when you have a step of your own to take. After an agent's edit Undo looked enabled and did nothing; the agent undoes its own steps, as before.
 - Korean text shows in the editor: the package carries Nanum Gothic (2 MB), loaded only once a deck has text the other fonts cannot draw. Every syllable was a box. Chinese and Japanese text looks as before.
 - The parameters of `slide.background` and `shape.fill` say that a gradient's stop is `{position, color}`, and `section.move` says that `to` counts from 1. They said `pos` and "from 0", and a call written so was refused.
