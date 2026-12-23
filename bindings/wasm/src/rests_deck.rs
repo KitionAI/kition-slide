@@ -617,7 +617,10 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                     holds.read(&id, &["background", "layout", "shapes"]);
                     layout = Some(slide.layout);
                 } else {
-                    holds.read(&id, &["layout", "shapes"]);
+                    // The shapes that are no placeholders stay as they are: which shapes there are and
+                    // their order, not what each holds.
+                    holds.read(&id, &["layout", "~shapeCount"]);
+                    holds.order(&id, "shapes", slide.shapes.iter().map(|shape| json!(cmd::inspect::shape_tool_id(shape))).collect());
                 }
                 if placed {
                     holds.placed(&id);

@@ -199,7 +199,7 @@ try {
   await card(mine.id).getByTestId('slides-comments-panel-thread-body').first().click()
   step('a thread pressed in the panel shows its slide', await until(async () => (await kit.getByTestId('slides-status').textContent())?.startsWith('Slide 1 of')))
   await card(typo.id).getByTestId('slides-comments-panel-thread-delete').first().click()
-  step('deletes a thread', await until(async () => !(await threads()).some((t) => t.id === typo.id)) && (await card(typo.id).count()) === 0)
+  step('deletes a thread', await until(async () => !(await threads()).some((t) => t.id === typo.id)) && await until(async () => (await card(typo.id).count()) === 0))
   const before = await threads()
   step('the host was told once per post', (await notified()).length === 3, JSON.stringify(await notified()))
 

@@ -616,7 +616,7 @@ pub const ROWS: &[Rest] = &[
         r#"{"layout": "twoContent", "ids": ["$S2"]}"#,
         "part",
         &[
-            ("$S2", "layout,shapes", "-"),
+            ("$S2", "layout,@order(shapes),~shapeCount", "-"),
             ("$Title", "text,placeholder,frame", "-"),
             ("$Body", "text,placeholder,frame", "-"),
             ("$Layout:Title Slide", "props.kind", "-"),
@@ -640,7 +640,7 @@ pub const ROWS: &[Rest] = &[
         r#"{"layout": "twoContent"}"#,
         "part,selection",
         &[
-            ("$S2", "layout,shapes", "-"),
+            ("$S2", "layout,@order(shapes),~shapeCount", "-"),
             ("$Title", "text,placeholder,frame", "-"),
             ("$Body", "text,placeholder,frame", "-"),
             ("$Layout:Title Slide", "props.kind", "-"),
@@ -664,7 +664,7 @@ pub const ROWS: &[Rest] = &[
         r#"{"layout": "titleOnly", "ids": ["$S3"]}"#,
         "part",
         &[
-            ("$S3", "layout,shapes", "-"),
+            ("$S3", "layout,@order(shapes),~shapeCount", "-"),
             ("$S2", "layout", "-"),
             ("$Layout:Title Slide", "props.kind", "-"),
             ("$Layout:Title and Content", "props.kind", "-"),
