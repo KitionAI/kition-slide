@@ -182,7 +182,7 @@ function AccessibilityGroup() {
   const { t } = useSlides()
   return (
     <RibbonGroup label={t('group.accessibility')} icon={ScanTextIcon}>
-      <CommandButton command="shape.altText" icon={ScanTextIcon} label={t('altText')} size="large" ask />
+      <CommandButton command="shape.altText" icon={ScanTextIcon} label={t('altText')} size="large" />
     </RibbonGroup>
   )
 }

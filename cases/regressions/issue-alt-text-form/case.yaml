@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-alt-text-form
+feature: slide.editor.arrange-and-size
+intent: "Shape Format > Alt Text opens with the selected shape's own text and decorative mark: ticking Decorative keeps the text, and emptying the field clears it (the form opened empty, and running it erased the text)."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/format.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/format.mjs, chromium, alt-text-form]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-12-23"

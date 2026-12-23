@@ -297,6 +297,17 @@ function useSlidesState(host: HostConnection, t: Strings) {
       setLinking(true)
       return null
     }
+    // The Alt Text form opens with the selected shape's own text and mark: what is left in it stays,
+    // and an emptied field, which the form leaves out, clears the text. Of several shapes it opens
+    // empty, and their texts change only by what is written in it.
+    if (id === 'shape.altText' && params?.altText === undefined) {
+      const selected = facts.selection?.shapes ?? []
+      const one = selected.length === 1 && params?.ids === undefined
+      if (params !== undefined) return editor.run(id, one ? { ...params, altText: '' } : params)
+      const read = one ? await query<{ shape?: { altText?: string; decorative?: boolean } }>('shape.inspect', { id: selected[0] }) : null
+      editor.ask(id, { altText: read?.shape?.altText, decorative: read?.shape?.decorative === true })
+      return null
+    }
     if (['media.play', 'media.pause', 'media.stop'].includes(id)) {
       view.setPane('media')
       view.setMediaAction((previous) => ({ kind: id.slice(6), revision: previous.revision + 1 }))

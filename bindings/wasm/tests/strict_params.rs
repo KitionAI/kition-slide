@@ -201,6 +201,81 @@ fn a_border_or_bevel_in_another_form_is_refused_not_passed_over() {
     refused(&mut doc, "shape.effects", json!({ "ids": [rect], "bevel": true }), &["`bevel`"]);
 }
 
+/// The alternative text and the decorative mark change only when they are given: marking a shape
+/// decorative leaves its text, and "" clears it.
+#[test]
+fn a_shape_marked_decorative_keeps_its_alternative_text() {
+    let (mut doc, _, rect) = deck();
+    let read = |doc: &mut SlideDocument| {
+        let shape = doc.execute("shape.inspect", json!({ "id": rect })).unwrap()["shape"].clone();
+        (shape["altText"].as_str().unwrap_or_default().to_owned(), shape["decorative"].as_bool().unwrap_or(false))
+    };
+    doc.execute_as("shape.altText", json!({ "ids": [rect], "altText": "A red box" }), &person()).unwrap();
+    assert_eq!(read(&mut doc), ("A red box".to_owned(), false));
+    doc.execute_as("shape.altText", json!({ "ids": [rect], "decorative": true }), &person()).unwrap();
+    assert_eq!(read(&mut doc), ("A red box".to_owned(), true));
+    refused(&mut doc, "shape.altText", json!({ "ids": [rect], "altText": { "text": "A box" } }), &["`altText`"]);
+    refused(&mut doc, "shape.altText", json!({ "ids": [rect], "altText": "A box", "decorative": "yes" }), &["`decorative`"]);
+    refused(&mut doc, "shape.altText", json!({ "ids": [rect] }), &["`altText`", "`decorative`"]);
+    doc.execute_as("shape.altText", json!({ "ids": [rect], "altText": "" }), &person()).unwrap();
+    assert_eq!(read(&mut doc), (String::new(), true));
+}
+
+/// An effect in a form the command does not take is refused: it took the effect away, or put the
+/// `outer` shadow in its place.
+#[test]
+fn an_effect_in_another_form_is_refused_not_taken_away() {
+    let (mut doc, _, rect) = deck();
+    let look = json!({ "ids": [rect], "shadow": "center", "glow": 6, "softEdges": 3 });
+    doc.execute_as("shape.effects", look, &person()).unwrap();
+    for (key, value) in [
+        ("shadow", json!("soft")),
+        ("shadow", json!(true)),
+        ("shadow", json!({ "blur": "8" })),
+        ("shadow", json!({ "inner": "yes" })),
+        ("glow", json!(true)),
+        ("glow", json!("6")),
+        ("glow", json!({ "size": "6" })),
+        ("softEdges", json!("3")),
+        ("softEdges", json!(false)),
+    ] {
+        let mut params = json!({ "ids": [rect] });
+        params[key] = value;
+        refused(&mut doc, "shape.effects", params, &[&format!("`{key}")]);
+    }
+    // The words and forms the command does take still take an effect away.
+    let effects = |doc: &mut SlideDocument| doc.execute("shape.inspect", json!({ "id": rect })).unwrap()["shape"]["effects"].clone();
+    let held = effects(&mut doc);
+    assert!(held["shadow"].is_object() && held["glow"].is_object() && held["softEdge"].is_number(), "{held}");
+    doc.execute_as("shape.effects", json!({ "ids": [rect], "shadow": "none", "glow": null, "softEdges": 0 }), &person()).unwrap();
+    let left = effects(&mut doc);
+    assert!(left["shadow"].is_null() && left["glow"].is_null() && left["softEdge"].is_null(), "{left}");
+}
+
+/// The cell of `text.edit` and `text.set` is taken in both forms the schema names, and any other
+/// form, of a cell as of a place in the text, is refused: `text.edit` went to the first cell, and
+/// to the end of the text.
+#[test]
+fn a_cell_or_place_of_the_text_in_another_form_is_refused_not_read_as_the_first() {
+    let (mut doc, table, rect) = deck();
+    for cell in [json!({ "r": 2, "c": 0 }), json!([2]), json!("2,0"), json!(["2", 0])] {
+        refused(&mut doc, "text.edit", json!({ "id": table, "cell": cell }), &["`cell`"]);
+        refused(&mut doc, "text.set", json!({ "id": table, "cell": cell, "text": "x" }), &["`cell`"]);
+    }
+    doc.execute_as("text.set", json!({ "id": table, "cell": { "row": 1, "column": 0 }, "text": "one" }), &person()).unwrap();
+    doc.execute_as("text.set", json!({ "id": table, "cell": [2, 0], "text": "two" }), &person()).unwrap();
+    doc.execute_as("text.edit", json!({ "id": table, "cell": { "row": 2, "column": 0 } }), &person()).unwrap();
+    doc.execute_as("text.insert", json!({ "text": "!" }), &person()).unwrap();
+    let cells = table_cells(&mut doc, table)["cells"].clone();
+    assert_eq!(cells, json!([["r0"], ["one"], ["two!"]]));
+    doc.execute_as("text.set", json!({ "id": rect, "text": "Three words here" }), &person()).unwrap();
+    refused(&mut doc, "text.edit", json!({ "id": rect, "at": { "paragraph": 0, "character": 2 } }), &["`at`"]);
+    doc.execute_as("text.edit", json!({ "id": rect, "at": [0, 0] }), &person()).unwrap();
+    refused(&mut doc, "text.select", json!({ "anchor": [0, 0], "caret": 5 }), &["`caret`"]);
+    refused(&mut doc, "text.selectWord", json!({ "at": "2" }), &["`at`"]);
+    refused(&mut doc, "text.selectParagraph", json!({ "at": [0] }), &["`at`"]);
+}
+
 /// Every command's `text` says its form: a text the schema left open was offered to an agent as
 /// the text object `{paragraphs}`, which these commands do not take. (`drawing.chart`'s is the
 /// marks its text takes, `office.Chart.TextMarks`.)

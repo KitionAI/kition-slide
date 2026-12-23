@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-effect-and-cell-forms
+feature: slide.agent.act
+intent: >-
+  An effect of shape.effects in a form the command does not take (`glow: true`, an unknown shadow
+  word, a blur given as text) is refused: it took the effect away or put the outer shadow there. A
+  table's cell in text.edit and text.set is taken as [row, column] or {row, column}, and any other
+  form, of a cell as of a place in the text, is refused: text.edit went to the first cell, and
+  text.set answered that the table needs a cell.
+layer: gate
+source:
+  kind: issue
+  from: slide review of parameters read as something else (2026-12-23)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, test: strict_params, filter: an_effect_in_another_form_is_refused_not_taken_away }
+  - cargo-test: { package: kition-slide-kit, test: strict_params, filter: a_cell_or_place_of_the_text_in_another_form_is_refused_not_read_as_the_first }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-23"

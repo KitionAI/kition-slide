@@ -65,7 +65,7 @@ features:
     priority: P0
     status: has
     requirements: [AX13]
-    cases: [slide.agent.act/next-steps, regressions/issue-drawing-text-body, regressions/issue-string-shape-id, regressions/issue-text-on-group-refused, regressions/issue-slide-id-reload, regressions/issue-hyperlink-explicit-shapes, regressions/issue-grouped-shapes-align, regressions/issue-animation-paint-buffer, regressions/issue-guide-footer, regressions/issue-strict-params, regressions/issue-notes-text-form, regressions/issue-described-gradient-position]
+    cases: [slide.agent.act/next-steps, regressions/issue-drawing-text-body, regressions/issue-string-shape-id, regressions/issue-text-on-group-refused, regressions/issue-slide-id-reload, regressions/issue-hyperlink-explicit-shapes, regressions/issue-grouped-shapes-align, regressions/issue-animation-paint-buffer, regressions/issue-guide-footer, regressions/issue-strict-params, regressions/issue-notes-text-form, regressions/issue-described-gradient-position, regressions/issue-alt-text-kept, regressions/issue-effect-and-cell-forms]
     since: "2026-11-17"
   - id: slide.agent.components
     title: Compose and verify editable pages from a message and a deck style
@@ -580,7 +580,7 @@ features:
     status: has
     paths: [web/src/ribbon/ArrangeMenu.tsx, web/src/ribbon/ShapeFormatTab.tsx, web/src/ribbon/common.tsx, web/src/ribbon/HomeTab.tsx, web/src/App.tsx, web/src/slides.tsx, web/src/i18n/locales/en-US/format.json, web/src/i18n/locales/zh-CN/format.json, crates/engine/engine/src/cmd/arrange.rs, crates/engine/engine/src/keys.rs, bindings/wasm/src/lib.rs, web/tests/hand/format.mjs]
     gap: "The rare commands (alt text, text box margins, paragraph, text outline, quick style, custom crop and corrections) stay in More with their parameter forms, whose fields keep the parameters' English names. While text is edited no tab comes forward (its formatting is on Home; there is no Text Tools tab). Change Shape offers 18 common shapes, not every preset. No eyedropper or More Colors dialog. Clicking a loaded Format Painter again loads it again rather than putting it down (Escape puts it down)."
-    cases: [regressions/issue-align-direct, regressions/issue-mode-step-down, regressions/issue-zh-format-tab]
+    cases: [regressions/issue-align-direct, regressions/issue-mode-step-down, regressions/issue-zh-format-tab, regressions/issue-alt-text-form]
     since: "2026-11-27"
   - id: slide.editor.undo-runs
     title: "Undo steps: a run of typing is one step however long and whatever the pauses in it, Backspace or Delete pressed in a row is one, an arrow key held on a selection (or pressed again with nothing between) is one; moving the caret, a click, Enter, switching between typing and deleting, another command, formatting, leaving the text, another shape or another selection end the run; every commit of an input method, a single character too, is a step of its own; an agent's edit in the middle is the agent's own step, and a collaborator's change, a merged draft or a restored version ends the run; each run is one step of the document's KDM state too, however long"

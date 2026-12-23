@@ -419,6 +419,31 @@ const list = [
       await zh.close()
     }
   }],
+  ['alt-text-form', async (e) => {
+    const [a] = await fresh(e, [{ preset: 'rect', frame: { x: 100, y: 100, width: 160, height: 100 } }])
+    await e.ask('shape.altText', { ids: [a], altText: 'A red box' })
+    await e.click(180, 150)
+    await tabIs(e, 'shapeFormat', 'the selection brings Shape Format forward')
+    await e.wait(400)
+    const shape = async () => (await e.ask('shape.inspect', { id: a }))?.shape
+    const field = e.kit.locator('#param-altText')
+    const openForm = async () => {
+      await e.kit.getByTestId('slides-cmd-shape.altText').first().click()
+      await field.waitFor()
+    }
+    await openForm()
+    assert.equal(await field.inputValue(), 'A red box', "the form shows the shape's own text")
+    await e.kit.locator('#param-decorative').check()
+    await e.kit.getByTestId('command-dialog-run').click()
+    assert(await e.until(async () => (await shape()).decorative === true), 'the shape is marked decorative')
+    assert.equal((await shape()).altText, 'A red box', 'and keeps its text')
+    await openForm()
+    assert.equal(await e.kit.locator('#param-decorative').isChecked(), true, 'the form shows the mark')
+    await field.fill('')
+    await e.kit.getByTestId('command-dialog-run').click()
+    assert(await e.until(async () => !(await shape()).altText), 'an emptied field clears the text')
+    assert.equal((await shape()).decorative, true, 'and leaves the mark')
+  }],
 ]
 
 await segments('format', list, (which) => open({ which }))

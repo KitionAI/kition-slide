@@ -681,9 +681,19 @@ fn line(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
+/// The number member `key` of the effect parameter `effect` (a shadow's `blur`, a glow's `size`):
+/// `None` when it is left out; anything but a number is refused, naming it.
+fn effect_number(effect: &str, o: &serde_json::Map<String, Value>, key: &str) -> Result<Option<f64>> {
+    match o.get(key).filter(|v| !v.is_null()) {
+        None => Ok(None),
+        Some(v) => v.as_f64().map(Some).ok_or_else(|| bad("shape.effects", format!("`{effect}.{key}` is {v}: give a number"))),
+    }
+}
+
 /// A shadow parameter: a preset name, or `{color, blur, distance, angle, inner?}` as a stored
-/// shadow writes them; with whether it is an inner shadow.
-fn shadow_preset(v: &Value) -> Option<Option<(Shadow, bool)>> {
+/// shadow writes them; with whether it is an inner shadow. `None` is no shadow (`"none"`); a word
+/// or a form it does not know is refused, never read as another shadow or as none.
+fn shadow_of(v: &Value) -> Result<Option<(Shadow, bool)>> {
     let black = |a: f64| Color::from(Rgba::BLACK).with_alpha(a);
     let base = Shadow {
         blur: 4.0,
@@ -693,9 +703,18 @@ fn shadow_preset(v: &Value) -> Option<Option<(Shadow, bool)>> {
         rotate_with_shape: false,
         ..Shadow::new(black(0.4))
     };
+    let unknown = || {
+        bad(
+            "shape.effects",
+            format!(
+                "`shadow` is {v}: give one of none, outer, bottom, center, inner, perspective, or {{\"color\", \"blur\", \"distance\", \"angle\", \"inner\"}}"
+            ),
+        )
+    };
     match v {
-        Value::String(s) => Some(match s.as_str() {
+        Value::String(s) => Ok(match s.as_str() {
             "none" => None,
+            "outer" => Some((base, false)),
             "inner" => Some((base, true)),
             "perspective" => Some((
                 Shadow {
@@ -711,44 +730,57 @@ fn shadow_preset(v: &Value) -> Option<Option<(Shadow, bool)>> {
             )),
             "bottom" => Some((Shadow { angle: 90.0, ..base }, false)),
             "center" => Some((Shadow { distance: 0.0, blur: 8.0, ..base }, false)),
-            _ => Some((base, false)),
+            _ => return Err(unknown()),
         }),
-        Value::Object(o) => Some(Some((
-            Shadow {
-                color: o.get("color").and_then(|c| kition_office_core::model::colour_object(c).ok()).unwrap_or(black(0.4)),
-                blur: o.get("blur").and_then(Value::as_f64).unwrap_or(4.0).clamp(0.0, 200.0),
-                distance: o.get("distance").and_then(Value::as_f64).unwrap_or(3.0).clamp(0.0, 200.0),
-                angle: o.get("angle").and_then(Value::as_f64).unwrap_or(45.0),
+        Value::Object(o) => {
+            let inner = match o.get("inner").filter(|v| !v.is_null()) {
+                None => false,
+                Some(v) => v.as_bool().ok_or_else(|| bad("shape.effects", format!("`shadow.inner` is {v}: true or false")))?,
+            };
+            let shadow = Shadow {
+                color: o.get("color").map(|c| colour("shape.effects", "shadow.color", c)).transpose()?.unwrap_or(black(0.4)),
+                blur: effect_number("shadow", o, "blur")?.unwrap_or(4.0).clamp(0.0, 200.0),
+                distance: effect_number("shadow", o, "distance")?.unwrap_or(3.0).clamp(0.0, 200.0),
+                angle: effect_number("shadow", o, "angle")?.unwrap_or(45.0),
                 ..base
-            },
-            o.get("inner").and_then(Value::as_bool).unwrap_or(false),
-        ))),
-        _ => None,
+            };
+            Ok(Some((shadow, inner)))
+        }
+        _ => Err(unknown()),
+    }
+}
+
+/// A glow parameter: its size in points or `{color, size}`; `None` is no glow (`"none"` or null).
+/// Any other form is refused, never read as none.
+fn glow_of(v: &Value) -> Result<Option<Glow>> {
+    let glow = |color: Option<Color>, size: Option<f64>| Glow {
+        color: color.unwrap_or(Color::theme(SchemeSlot::Accent1).with_alpha(0.4)),
+        size: size.unwrap_or(8.0).clamp(0.0, 150.0),
+    };
+    match v {
+        Value::Null => Ok(None),
+        Value::String(s) if s == "none" => Ok(None),
+        Value::Number(n) => Ok(Some(glow(None, n.as_f64()))),
+        Value::Object(o) => {
+            let color = o.get("color").map(|c| colour("shape.effects", "glow.color", c)).transpose()?;
+            Ok(Some(glow(color, effect_number("glow", o, "size")?)))
+        }
+        _ => Err(bad("shape.effects", format!("`glow` is {v}: give its size in points, {{\"color\", \"size\"}}, or \"none\""))),
     }
 }
 
 fn effects(s: &mut Session, p: &Value) -> Result<Value> {
-    for key in ["shadow", "glow"] {
-        if let Some(c) = p.get(key).and_then(|v| v.get("color")) {
-            colour("shape.effects", &format!("{key}.color"), c)?;
-        }
-    }
     let reset = bool_or(p, "reset", false);
-    let shadow = p.get("shadow").and_then(shadow_preset);
-    let glow: Option<Option<Glow>> = p.get("glow").map(|g| match g {
-        Value::Object(o) => Some(Glow {
-            color: o
-                .get("color")
-                .and_then(|c| kition_office_core::model::colour_object(c).ok())
-                .unwrap_or(Color::theme(SchemeSlot::Accent1).with_alpha(0.4)),
-            size: o.get("size").and_then(Value::as_f64).unwrap_or(8.0).clamp(0.0, 150.0),
-        }),
-        Value::Number(n) => {
-            Some(Glow { color: Color::theme(SchemeSlot::Accent1).with_alpha(0.4), size: n.as_f64().unwrap_or(8.0).clamp(0.0, 150.0) })
+    let shadow = p.get("shadow").filter(|v| !v.is_null()).map(shadow_of).transpose()?;
+    let glow = p.get("glow").map(glow_of).transpose()?;
+    // Zero removes the soft edges.
+    let soft = match p.get("softEdges").filter(|v| !v.is_null()) {
+        None => None,
+        Some(v) => {
+            let size = v.as_f64().ok_or_else(|| bad("shape.effects", format!("`softEdges` is {v}: give a radius in points, 0 for none")))?;
+            Some(Some(size).filter(|x| *x > 0.0).map(|x| x.min(100.0)))
         }
-        _ => None,
-    });
-    let soft = p.get("softEdges").map(|v| v.as_f64().filter(|x| *x > 0.0).map(|x| x.min(100.0)));
+    };
     let refl = word_param(p, "reflection", "shape.effects", &["none", "tight", "half", "full"])?.map(|r| match r {
         "none" => None,
         "half" => Some(Reflection { blur: 0.5, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.55, distance: 4.0, sy: -1.0, ..Default::default() }),
@@ -872,11 +904,22 @@ fn rename(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
+/// The alternative text and the decorative mark, each only when it is given: `altText` "" clears
+/// the text, and `decorative` alone leaves it.
 fn alt_text(s: &mut Session, p: &Value) -> Result<Value> {
-    let text = str_param(p, "altText").unwrap_or("").to_string();
-    let deco = bool_param(p, "decorative");
-    edit_shapes(s, p, "shape.altText", |sh| {
-        sh.alt_text = text.clone();
+    const CMD: &str = "shape.altText";
+    let text = text_param(p, "altText", CMD, "a string, \"\" for none")?.map(str::to_string);
+    let deco = match p.get("decorative").filter(|v| !v.is_null()) {
+        None => None,
+        Some(v) => Some(v.as_bool().ok_or_else(|| bad(CMD, format!("`decorative` is {v}: true or false")))?),
+    };
+    if text.is_none() && deco.is_none() {
+        return Err(bad(CMD, "missing `altText` or `decorative`"));
+    }
+    edit_shapes(s, p, CMD, |sh| {
+        if let Some(text) = &text {
+            sh.alt_text.clone_from(text);
+        }
         if let Some(d) = deco {
             sh.decorative = d;
         }

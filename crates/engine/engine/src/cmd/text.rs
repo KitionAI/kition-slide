@@ -243,9 +243,14 @@ pub fn layout_for(st: &DocState, t: &TextSel) -> Option<kition_slide_text::TextL
     ))
 }
 
-fn pos_param(p: &Value, key: &str) -> Option<Pos> {
-    let a = p.get(key)?.as_array()?;
-    Some((a.first()?.as_u64()? as usize, a.get(1)?.as_u64()? as usize))
+fn pos_param(p: &Value, key: &str, cmd: &str) -> Result<Option<Pos>> {
+    let Some(v) = p.get(key).filter(|v| !v.is_null()) else { return Ok(None) };
+    let number = |v: &Value| whole_of(v).and_then(|n| usize::try_from(n).ok());
+    let at = match v.as_array().map(Vec::as_slice) {
+        Some([paragraph, character]) => number(paragraph).zip(number(character)),
+        _ => None,
+    };
+    at.map(Some).ok_or_else(|| bad(cmd, format!("`{key}` is {v}: a place in the text is [paragraph, character], each counted from 0")))
 }
 
 fn edit(s: &mut Session, p: &Value) -> Result<Value> {
@@ -259,7 +264,7 @@ fn edit(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let id = id_or_selected(s, p, "text.edit", "select a shape with text")?;
     let sh = shape_of(s, id)?;
-    let cell = p.get("cell").and_then(Value::as_array).and_then(|a| Some((a.first()?.as_u64()? as usize, a.get(1)?.as_u64()? as usize)));
+    let cell = super::table::cell_param(p, "cell", "text.edit")?;
     let cell = if let ShapeKind::Table(table) = &sh.kind {
         let requested = cell.or_else(|| super::table::selected_range(s.doc().ok()?, id).map(|range| range.0)).unwrap_or((0, 0));
         Some(table.cell_owner(requested.0, requested.1).ok_or_else(|| bad("text.edit", "no such cell"))?)
@@ -274,7 +279,7 @@ fn edit(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let end = ed::end(&body);
     let all = bool_or(p, "all", false);
-    let at = pos_param(p, "at").filter(|_| !all).unwrap_or(end);
+    let at = pos_param(p, "at", "text.edit")?.filter(|_| !all).unwrap_or(end);
     // A shape without a text body gets one on first edit.
     if sh.text.is_none() && cell.is_none() {
         s.edit(|doc, sel| {
@@ -589,8 +594,8 @@ fn move_caret(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn select(s: &mut Session, p: &Value) -> Result<Value> {
-    let a = pos_param(p, "anchor").ok_or_else(|| bad("text.select", "missing `anchor`"))?;
-    let c = pos_param(p, "caret").unwrap_or(a);
+    let a = pos_param(p, "anchor", "text.select")?.ok_or_else(|| bad("text.select", "missing `anchor`"))?;
+    let c = pos_param(p, "caret", "text.select")?.unwrap_or(a);
     s.select(|_, sel| {
         if let Some(t) = sel.text.as_mut() {
             t.anchor = a;
@@ -616,7 +621,7 @@ fn select_all(s: &mut Session, _p: &Value) -> Result<Value> {
 fn select_word(s: &mut Session, p: &Value) -> Result<Value> {
     let st = s.doc()?;
     let t = st.selection.text.clone().ok_or_else(|| bad("text.selectWord", "not editing text"))?;
-    let at = pos_param(p, "at").unwrap_or(t.caret);
+    let at = pos_param(p, "at", "text.selectWord")?.unwrap_or(t.caret);
     let body = body_of(st, &t).cloned().unwrap_or_default();
     let (a, b) = ed::word_at(&body, at);
     s.select(|_, sel| {
@@ -631,7 +636,7 @@ fn select_word(s: &mut Session, p: &Value) -> Result<Value> {
 fn select_para(s: &mut Session, p: &Value) -> Result<Value> {
     let st = s.doc()?;
     let t = st.selection.text.clone().ok_or_else(|| bad("text.selectParagraph", "not editing text"))?;
-    let at = pos_param(p, "at").unwrap_or(t.caret);
+    let at = pos_param(p, "at", "text.selectParagraph")?.unwrap_or(t.caret);
     let n = body_of(st, &t).and_then(|b| b.paragraphs.get(at.0)).map(|x| x.char_len()).unwrap_or(0);
     s.select(|_, sel| {
         if let Some(t) = sel.text.as_mut() {
@@ -645,7 +650,7 @@ fn select_para(s: &mut Session, p: &Value) -> Result<Value> {
 fn set(s: &mut Session, p: &Value) -> Result<Value> {
     let text = str_param(p, "text").ok_or_else(|| bad("text.set", "missing `text`"))?.to_string();
     let id = id_or_selected(s, p, "text.set", "missing `id` (or select a shape)")?;
-    let cell = p.get("cell").and_then(Value::as_array).and_then(|a| Some((a.first()?.as_u64()? as usize, a.get(1)?.as_u64()? as usize)));
+    let cell = super::table::cell_param(p, "cell", "text.set")?;
     edit_shapes(s, &json!({"id": id}), "text.set", |sh| {
         let target = match (&mut sh.kind, cell) {
             (ShapeKind::Table(t), Some((r, c))) => t.cell_owner(r, c).and_then(|(r, c)| t.cell_mut(r, c)).map(|x| &mut x.text),

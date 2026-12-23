@@ -174,11 +174,13 @@ pub fn describe(id: &str) -> &'static str {
             "Sets the outline: color or none, width in points, dash, caps, joins and arrowheads. Applies to the shapes in `ids` or else the selection."
         }
         "shape.effects" => {
-            "Sets shadow, glow, soft edges, reflection, bevel or 3-D rotation effects. The shadow presets: `outer` is Offset: Bottom Right (black at 40 %, blurred 4 pt, 3 pt down and right; subtle by design), `bottom` is Offset: Bottom, `center` is Offset: Center; give {color, blur, dist, dir} (points, degrees) for a stronger one. Applies to the shapes in `ids` or else the selection."
+            "Sets shadow, glow, soft edges, reflection, bevel or 3-D rotation effects. The shadow presets: `outer` is Offset: Bottom Right (black at 40 %, blurred 4 pt, 3 pt down and right; subtle by design), `bottom` is Offset: Bottom, `center` is Offset: Center; give {color, blur, distance, angle} (points, degrees) for a stronger one. Applies to the shapes in `ids` or else the selection."
         }
         "shape.quickStyle" => "Applies a theme quick style (0..41: style row × accent color). Applies to the shapes in `ids` or else the selection.",
         "shape.rename" => "Sets the name of shape `id` (else the selected shape), as shown in the selection pane.",
-        "shape.altText" => "Sets alternative text, or marks the shapes decorative. Applies to the shapes in `ids` or else the selection.",
+        "shape.altText" => {
+            "Sets the alternative text (`altText`, \"\" for none) and whether the shapes are decorative (`decorative`); the one left out stays as it is. Applies to the shapes in `ids` or else the selection."
+        }
         "shape.hide" => "Shows or hides shapes on the slide. Applies to the shapes in `ids` or else the selection.",
         "shape.lock" => "Locks shapes against moving and editing, or unlocks them. Applies to the shapes in `ids` or else the selection.",
         "shape.setDefault" => "Makes the formatting of shape `id` (else the selected shape) the default for new shapes drawn in this session.",
@@ -676,7 +678,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("shape.line", "tail") => r#"{"type":"string","description":"arrowhead at the line's end: none, triangle, stealth, diamond, oval, arrow"}"#,
         ("shape.effects", "reset") => r#"{"type":"boolean","description":"remove every effect"}"#,
         ("shape.effects", "shadow") => {
-            r#"{"oneOf":[{"type":"string"},{"type":"object","additionalProperties":false,"properties":{"color":{"type":"json"},"blur":{"type":"number","minimum":0,"maximum":200},"distance":{"type":"number","minimum":0,"maximum":200},"angle":{"type":"number"},"inner":{"type":"boolean"}}}],"description":"shadow preset or custom shadow"}"#
+            r#"{"oneOf":[{"type":"string","enum":["none","outer","bottom","center","inner","perspective"]},{"type":"object","additionalProperties":false,"properties":{"color":{"type":"json"},"blur":{"type":"number","minimum":0,"maximum":200},"distance":{"type":"number","minimum":0,"maximum":200},"angle":{"type":"number"},"inner":{"type":"boolean"}}}],"description":"shadow preset or custom shadow"}"#
         }
         ("shape.effects", "glow") => {
             r#"{"oneOf":[{"type":"number","minimum":0,"maximum":150},{"type":"object","additionalProperties":false,"properties":{"color":{"type":"json"},"size":{"type":"number","minimum":0,"maximum":150}}},{"type":"null"},{"type":"string","enum":["none"]}],"description":"glow size in points or custom glow; null or none removes it"}"#
