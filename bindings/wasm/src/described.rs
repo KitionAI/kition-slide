@@ -623,8 +623,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("slide.new" | "slide.layout", "layout") => {
             r#"{"oneOf":[{"type":"integer","description":"a layout's id, as file.inspect lists it; it holds only while the file is open"},{"type":"string","description":"\"name:<name>\", a layout's name as file.inspect lists it (one layout of the deck, else of the current master, must have it); a layout type, the master's first layout of that type: title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption, titleAndVerticalText or verticalTitleAndText; or layout:<identity> (file.inspect's `ref`, as receipts write it). Names, types and identities still hold after the file is saved and opened again"}],"description":"the layout: its name, type, identity or id"}"#
         }
-        ("section.add", "at") => r#"{"type":"integer","description":"the slide the section starts at (from 0)"}"#,
-        ("section.move", "to") => r#"{"type":"integer","description":"the section position (from 0)"}"#,
+        ("section.move", "to") => r#"{"type":"integer","description":"the position among the sections (from 1)"}"#,
         ("image.insert", "data") => r#"{"type":"string","description":"the picture as base64, instead of path"}"#,
         ("audio.insert", "data") => r#"{"type":"string","description":"the audio as base64, instead of path"}"#,
         ("video.insert", "data") => r#"{"type":"string","description":"the video as base64, instead of path"}"#,

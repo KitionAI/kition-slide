@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-described-gradient-position
+feature: slide.agent.act
+intent: >-
+  A gradient and a position written as the command's parameters describe them are taken. Every stop
+  and `path` of slide.background and shape.fill, written from the described members, runs; a command
+  and its parameter count a position from the same number, that number is the first place, and 0 is
+  refused where the count starts at 1. The parameters said a stop has `pos` (it is `position`), and
+  section.move's `to` said "from 0" (it counts from 1).
+layer: gate
+source:
+  kind: issue
+  from: a gradient and a section position written as described were refused (2026-12-23)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, test: commands, filter: a_gradient_is_taken_as_it_is_described }
+  - cargo-test: { package: kition-slide-kit, test: commands, filter: a_position_is_counted_as_it_is_described }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-23"

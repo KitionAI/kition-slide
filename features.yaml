@@ -65,7 +65,7 @@ features:
     priority: P0
     status: has
     requirements: [AX13]
-    cases: [slide.agent.act/next-steps, regressions/issue-drawing-text-body, regressions/issue-string-shape-id, regressions/issue-text-on-group-refused, regressions/issue-slide-id-reload, regressions/issue-hyperlink-explicit-shapes, regressions/issue-grouped-shapes-align, regressions/issue-animation-paint-buffer, regressions/issue-guide-footer, regressions/issue-strict-params, regressions/issue-notes-text-form]
+    cases: [slide.agent.act/next-steps, regressions/issue-drawing-text-body, regressions/issue-string-shape-id, regressions/issue-text-on-group-refused, regressions/issue-slide-id-reload, regressions/issue-hyperlink-explicit-shapes, regressions/issue-grouped-shapes-align, regressions/issue-animation-paint-buffer, regressions/issue-guide-footer, regressions/issue-strict-params, regressions/issue-notes-text-form, regressions/issue-described-gradient-position]
     since: "2026-11-17"
   - id: slide.agent.components
     title: Compose and verify editable pages from a message and a deck style

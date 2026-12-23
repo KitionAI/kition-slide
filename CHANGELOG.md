@@ -4,6 +4,7 @@
 
 - Undo and Redo are enabled only when you have a step of your own to take. After an agent's edit Undo looked enabled and did nothing; the agent undoes its own steps, as before.
 - Korean text shows in the editor: the package carries Nanum Gothic (2 MB), loaded only once a deck has text the other fonts cannot draw. Every syllable was a box. Chinese and Japanese text looks as before.
+- The parameters of `slide.background` and `shape.fill` say that a gradient's stop is `{position, color}`, and `section.move` says that `to` counts from 1. They said `pos` and "from 0", and a call written so was refused.
 - `animation.timing` keeps `rewind`: it is saved in a `.pptx` and read from one. The command took it and nothing changed.
 - The volume, loop, autoplay, rewind after playing, playing across slides, hiding and full screen of an audio or video clip are saved in a `.pptx` and read from one; they were lost on save, and a file's own were not read.
 - A picture, sound or video inserted without a description has no alt text, and `slide_check` reports a picture's as `slide.missing-alt-text`; it was given its file's name.

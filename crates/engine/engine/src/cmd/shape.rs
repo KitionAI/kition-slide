@@ -77,7 +77,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shape Fill",
             ["Shape Format", "Shape Styles"],
             None,
-            "{color? | none?: true | gradient?: {stops: [{pos: 0..1, color}], angle?: deg, path?: circle|rectangle|shape, focus?, rotateWithShape?} | picture?: base64 | pattern?: {preset, fg, bg} | group?: true (the group's fill) | background?: true (the slide's background) | opacity?: 0..1 (1 = opaque) | reset?: true, ids?} (the fill slide.inspect reads is written back as it reads)",
+            "{color? | none?: true | gradient?: {stops: [{position: 0..1, color}], angle?: deg, path?: circle|rectangle|shape, focus?, rotateWithShape?} | picture?: base64 | pattern?: {preset, fg, bg} | group?: true (the group's fill) | background?: true (the slide's background) | opacity?: 0..1 (1 = opaque) | reset?: true, ids?} (the fill slide.inspect reads is written back as it reads)",
             has_selection,
             fill
         ),
