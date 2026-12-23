@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-rewind-saved
+feature: slide.animations.set
+intent: >-
+  Every parameter of animation.timing (start, duration, delay, repeat, rewind, trigger), set alone,
+  is what animation.get answers at once and after saving as .pptx and opening again. Rewind was
+  taken and lost. Rewind after playing of an audio or video clip (media.options) is saved too.
+layer: gate
+source:
+  kind: issue
+  from: rewind set on an animation had no effect and no error (2026-12-23)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, test: animation_timing }
+  - cargo-test: { package: kition-slide-pptx, test: clip_playback, filter: a_clip_that_rewinds_is_saved_so }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-23"

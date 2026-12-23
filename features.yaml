@@ -476,7 +476,7 @@ features:
     paths: [crates/engine/engine/src/cmd/animation.rs, crates/engine/engine/src/sample.rs, web/src/ribbon/AnimationsTab.tsx, crates/engine/engine/src/tools.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for adding an entrance animation; the feature's other commands are covered by engine tests only.
-    cases: [slide.animations.set/save-reopen, regressions/issue-7, regressions/issue-appear-timing]
+    cases: [slide.animations.set/save-reopen, regressions/issue-7, regressions/issue-appear-timing, regressions/issue-rewind-saved]
     since: "2026-11-17"
   - id: slide.tables.edit
     title: "Table rows, columns, cells, merging, borders, shading and styles"

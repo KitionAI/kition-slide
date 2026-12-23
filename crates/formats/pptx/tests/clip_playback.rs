@@ -153,6 +153,28 @@ fn how_a_clip_plays_is_read_from_another_programs_tree_and_the_tree_is_kept() {
     assert!(xml.contains(r#"dur="2345""#) && xml.contains(r#"vol="80000""#), "{xml}");
 }
 
+/// Rewind after playing is in the clip's media node too, beside whatever else is set there.
+#[test]
+fn a_clip_that_rewinds_is_saved_so() {
+    let (mut s, [film, sound, other]) = deck();
+    run(&mut s, "media.options", json!({ "ids": [film], "rewind": true }));
+    run(&mut s, "media.options", json!({ "ids": [sound], "rewind": true, "loop": true }));
+    let held = file(&s);
+    let rewinds = |file: &SlideFile| [&film, &sound, &other].map(|id| clip(file, id).rewind);
+    assert_eq!(rewinds(&held), [true, true, false]);
+    let bytes = kition_slide_pptx::export(&held).expect("export");
+    let again = kition_slide_pptx::import(&bytes).expect("import");
+    assert_eq!(rewinds(&again), [true, true, false]);
+    assert_eq!((clip(&again, &film).loop_play, clip(&again, &sound).loop_play), (false, true));
+    let xml = slide_xml(&bytes);
+    assert_eq!((xml.matches("<p:cMediaNode ").count(), xml.matches(r#"fill="remove" display="0""#).count()), (2, 2), "{xml}");
+    let mut s = Session::new();
+    run(&mut s, "file.openBytes", json!({ "name": "Deck.pptx", "data": base64_encode(&bytes) }));
+    run(&mut s, "media.options", json!({ "ids": [film], "rewind": false }));
+    let again = kition_slide_pptx::import(&kition_slide_pptx::export(&file(&s)).expect("export")).expect("import");
+    assert_eq!(rewinds(&again), [false, true, false]);
+}
+
 /// A play effect put on a clip by hand is an effect of the animation list, not autoplay.
 #[test]
 fn a_play_effect_of_the_animation_list_stays_one() {

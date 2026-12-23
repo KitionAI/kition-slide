@@ -1,4 +1,4 @@
-//! How a slide's audio and video play: the volume, loop, slides, hiding and full screen of a
+//! How a slide's audio and video play: the volume, loop, rewind, slides, hiding and full screen of a
 //! clip's media node in the slide's timing tree (`p:video`, `p:audio`), and the automatic play
 //! effect the main sequence starts with where the clip plays by itself. Trims, fades and bookmarks
 //! are the picture's own (`p14:media`).
@@ -14,6 +14,7 @@ pub(crate) struct Playback {
     volume: u32,
     pub(crate) autoplay: bool,
     loop_play: bool,
+    rewind: bool,
     across_slides: bool,
     hide: bool,
     full_screen: bool,
@@ -21,11 +22,22 @@ pub(crate) struct Playback {
 
 impl Default for Playback {
     fn default() -> Self {
-        Playback { volume: FULL, autoplay: false, loop_play: false, across_slides: false, hide: false, full_screen: false }
+        Playback { volume: FULL, autoplay: false, loop_play: false, rewind: false, across_slides: false, hide: false, full_screen: false }
     }
 }
 
 const FULL: u32 = 100_000;
+
+/// What a time node leaves once it has played (`fill`): what it changed stays, or, rewound, all is
+/// as before it played.
+pub(crate) fn fill(rewind: bool) -> &'static str {
+    if rewind { "remove" } else { "hold" }
+}
+
+/// Whether an effect's or a clip's time node rewinds when it has played (see [`fill`]).
+pub(crate) fn rewinds(time: &El) -> bool {
+    time.attr("fill") == Some("remove")
+}
 
 /// The slides a clip playing across slides plays over (`numSld`), as other programs write it.
 const ALL_SLIDES: u32 = 999;
@@ -36,6 +48,7 @@ impl Playback {
             volume: (clip.volume.clamp(0.0, 1.0) * f64::from(FULL)).round() as u32,
             autoplay: clip.autoplay,
             loop_play: clip.loop_play,
+            rewind: clip.rewind,
             across_slides: clip.play_across_slides,
             hide: clip.hide_while_not_playing,
             // Only a video's node has the attribute.
@@ -49,6 +62,7 @@ impl Playback {
         clip.volume = f64::from(self.volume) / f64::from(FULL);
         clip.autoplay = self.autoplay;
         clip.loop_play = self.loop_play;
+        clip.rewind = self.rewind;
         clip.play_across_slides = self.across_slides;
         clip.hide_while_not_playing = self.hide;
         clip.full_screen = self.full_screen;
@@ -63,7 +77,7 @@ impl Playback {
             "p:cMediaNode",
             A::new().a("vol", self.volume).o("numSld", self.across_slides.then_some(ALL_SLIDES)).o("showWhenStopped", self.hide.then_some(0)),
         );
-        w.open("p:cTn", A::new().a("id", id).o("repeatCount", self.loop_play.then_some("indefinite")).a("fill", "hold").a("display", 0));
+        w.open("p:cTn", A::new().a("id", id).o("repeatCount", self.loop_play.then_some("indefinite")).a("fill", fill(self.rewind)).a("display", 0));
         w.open0("p:stCondLst");
         w.empty("p:cond", A::new().a("delay", "indefinite"));
         w.close("p:stCondLst");
@@ -84,6 +98,7 @@ fn node(media: &El) -> Option<(u32, Playback)> {
         volume,
         autoplay: false,
         loop_play: node.child("cTn").and_then(|time| time.attr("repeatCount")) == Some("indefinite"),
+        rewind: node.child("cTn").is_some_and(rewinds),
         across_slides: node.u32("numSld").is_some_and(|slides| slides > 1),
         hide: node.bool("showWhenStopped") == Some(false),
         full_screen: media.is("video") && media.bool("fullScrn") == Some(true),

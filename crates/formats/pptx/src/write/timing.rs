@@ -456,7 +456,7 @@ fn effect_par(w: &mut W, ids: &mut Ids, e: &Eff, first_in_click: bool) {
             .o("accel", accel)
             .o("decel", decel)
             .t("autoRev", a.auto_reverse)
-            .a("fill", "hold")
+            .a("fill", crate::playback::fill(a.rewind))
             .o("grpId", e.grp)
             .a("nodeType", node),
     );

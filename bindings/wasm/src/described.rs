@@ -191,7 +191,7 @@ pub fn describe(id: &str) -> &'static str {
             "Replaces the picture with another file or base64 data, keeping size and position. Applies to the shapes in `ids` or else the selection."
         }
         "media.options" => {
-            "Sets audio/video playback options (autoplay, loop, volume, acrossSlides, hide, fullScreen, trim, fade, rewind); a .pptx holds all of them but rewind. Applies to the shapes in `ids` or else the selection."
+            "Sets audio/video playback options (autoplay, loop, volume, acrossSlides, hide, fullScreen, trim, fade, rewind). Applies to the shapes in `ids` or else the selection."
         }
         "drawing.describe" => {
             "Answers the drawing objects (shapes, text boxes, connectors, groups, charts) in KitDrawing form: geometry, frame, fill, stroke, text. Defaults to the selection, else every object on the current slide."
@@ -692,6 +692,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("media.options", "hide") => r#"{"type":"boolean","description":"hide while not playing"}"#,
         ("media.options", "loop") => r#"{"type":"boolean"}"#,
         ("media.options", "rewind") => r#"{"type":"boolean","description":"rewind after playing"}"#,
+        ("animation.timing", "rewind") => {
+            r#"{"type":"boolean","description":"when it has played, the object is again as it was before it; saved in the file, but Kition's own show does not play it"}"#
+        }
         ("drawing.transform", "flipH") => r#"{"type":"boolean"}"#,
         ("drawing.transform", "flipV") => r#"{"type":"boolean"}"#,
         ("drawing.transform", "rotateBy") => r#"{"type":"number","description":"degrees"}"#,
@@ -822,6 +825,7 @@ const TYPED_OBJECTS: &[(&str, &str)] = &[
     ("shape.effects", "glow"),
     ("shape.effects", "softEdges"),
     ("animation.timing", "repeat"),
+    ("animation.timing", "rewind"),
 ];
 
 /// Gives the untyped keys of a command's schema their types from `key_type`, keeping `required`.
