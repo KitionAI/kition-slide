@@ -144,9 +144,8 @@ struct SlideArea {
 
 /// One cached 1:1 slide image and what it was rendered from.
 struct Cached {
-    /// The slide, its masters, the slide count, the shape whose text is edited on it, and the
-    /// fonts it was drawn with ([`FONTS_ADDED`]).
-    key: (usize, usize, usize, Option<u32>, u64),
+    /// The slide, its masters, the slide count, and the shape whose text is edited on it.
+    key: (usize, usize, usize, Option<u32>),
     image: Image,
     /// The frame that last drew it ([`SlideDocument::frame`]).
     used: u64,
@@ -231,6 +230,8 @@ pub struct SlideDocument {
     /// Pointer position (canvas points) for the overlays' hover state.
     zoom: f64,
     cache: RefCell<HashMap<usize, Cached>>,
+    /// The fonts the cached slides were drawn with ([`FONTS_ADDED`]): a face added since changes them.
+    cache_fonts: std::cell::Cell<u64>,
     /// The canvas at the last scale other than 1:1 it was drawn whole at ([`Scaled`]).
     scaled: RefCell<Option<Scaled>>,
     /// The scale the canvas was last drawn at.
@@ -547,6 +548,7 @@ impl SlideDocument {
             gesture_slide: None,
             zoom: 1.0,
             cache: RefCell::new(HashMap::new()),
+            cache_fonts: std::cell::Cell::new(0),
             scaled: RefCell::new(None),
             drawn_at: Cell::new(1.0),
             frame: Cell::new(0),
@@ -1250,7 +1252,10 @@ impl SlideDocument {
         let masters = pres.masters.iter().fold(0usize, |hash, master| hash.rotate_left(5) ^ (std::sync::Arc::as_ptr(master) as usize));
         let editing = self.editing_on(index);
         let fonts = FONTS_ADDED.load(std::sync::atomic::Ordering::Relaxed);
-        let key = (std::sync::Arc::as_ptr(slide) as usize, masters, pres.slides.len(), editing.map(|id| id.0), fonts);
+        if self.cache_fonts.replace(fonts) != fonts {
+            self.cache.borrow_mut().clear();
+        }
+        let key = (std::sync::Arc::as_ptr(slide) as usize, masters, pres.slides.len(), editing.map(|id| id.0));
         let frame = self.frame.get();
         let fresh = self.cache.borrow_mut().get_mut(&index).filter(|cached| cached.key == key).map(|cached| cached.used = frame).is_some();
         if !fresh {
