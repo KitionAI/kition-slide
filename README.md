@@ -76,7 +76,7 @@ Every sample is built with Slide's own commands. [See all of them](https://githu
 
 | Opens | Creates | Exports |
 | --- | --- | --- |
-| `.kslide`, `.pptx` (edits and saves both) | `.pptx`, `.kslide` | `.mp4`, `.pdf`, `.png`, `.jpg`, `.txt` (an outline) |
+| `.kslide`, `.pptx`, `.potx` (edits and saves them; a new deck from a `.potx` or `.potm` is a `.pptx`); `.potm` (to read) | `.pptx`, `.kslide` | `.mp4`, `.pdf`, `.png`, `.jpg`, `.txt` (an outline) |
 
 ## Quick start
 
@@ -181,7 +181,7 @@ Version 0.2.7 · KHP 202612, conformance level `agent-ready`.
 
 | Works today | Partly there | Not yet |
 | --- | --- | --- |
-| Slides, layouts and speaker notes<br />Text and its formatting: fonts, bullets, numbering, columns, autofit<br />Shapes: size, rotate, flip, fill, outline, effects<br />Tables: rows, columns, merging, borders, shading, styles<br />Setting transitions and animations; agent tools with drafts | Themes and slide masters<br />Charts, pictures, audio and video<br />Comments<br />The slide show and the presenter view<br />Export to MP4, PDF, PNG, JPEG and an outline<br />Printing, through a host that prints | Playing transitions, animations and media in the slide show<br />Pasting pictures from the system clipboard<br />Legacy `.ppt` files and OpenDocument `.odp`<br />Exporting animated GIFs |
+| Slides, layouts and speaker notes<br />Text and its formatting: fonts, bullets, numbering, columns, autofit<br />Shapes: size, rotate, flip, fill, outline, effects<br />Tables: rows, columns, merging, borders, shading, styles<br />Setting transitions and animations; agent tools with drafts | Themes and slide masters<br />Charts, pictures, audio and video<br />Comments<br />The slide show, which plays the slides' animations, and the presenter view<br />Export to MP4, PDF, PNG, JPEG and an outline<br />Printing, through a host that prints | Playing transitions, sound and video in the slide show<br />Pasting pictures from the system clipboard<br />Legacy `.ppt` files and OpenDocument `.odp`<br />Exporting animated GIFs |
 
 Known gaps: [docs/gaps.md](docs/gaps.md). What's next: [docs/roadmap.md](docs/roadmap.md).
 
