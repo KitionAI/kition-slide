@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-notes-text-form
+feature: slide.agent.act
+intent: >-
+  A text in a form the command does not take is refused with the form to send, never written as an
+  empty one: slide.notes with the text object {paragraphs} answered ok and emptied the slide's
+  notes, slide.fromOutline read an outline in that form as no outline, a table's cell given as a
+  number was left blank, and a chart's values or a smart graphic's items in another form were
+  dropped. A text or a name the command cannot do without is asked for. The `text` of every
+  command declares its form, so an agent is offered the notes as the string they are.
+layer: gate
+source:
+  kind: issue
+  from: slide.notes answered ok and emptied the notes (2026-12-22)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, test: strict_params, filter: text_in_another_form_is_refused_not_written_as_empty }
+  - cargo-test: { package: kition-slide-kit, test: strict_params, filter: a_text_left_out_is_asked_for_not_written_as_empty }
+  - cargo-test: { package: kition-slide-kit, test: strict_params, filter: a_list_item_in_another_form_is_refused_not_left_out }
+  - cargo-test: { package: kition-slide-kit, test: strict_params, filter: a_border_or_bevel_in_another_form_is_refused_not_passed_over }
+  - cargo-test: { package: kition-slide-kit, test: strict_params, filter: every_text_parameter_declares_its_form }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-23"

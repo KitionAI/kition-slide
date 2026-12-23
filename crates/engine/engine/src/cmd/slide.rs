@@ -554,10 +554,10 @@ fn reset(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn notes(s: &mut Session, p: &Value) -> Result<Value> {
     let i = slide_param(s, p, "slide.notes")?;
-    let text = str_param(p, "text").unwrap_or("").to_string();
+    let text = needed_text(p, "text", "slide.notes", "a string, the notes as plain text (\"\" clears them; a line break starts a paragraph)")?;
     s.edit(|doc, _| {
         if let Some(sl) = doc.slides.get_mut(i) {
-            Arc::make_mut(sl).notes = TextBody::plain(&text);
+            Arc::make_mut(sl).notes = TextBody::plain(text);
         }
         Ok(())
     })?;
@@ -566,7 +566,7 @@ fn notes(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn rename(s: &mut Session, p: &Value) -> Result<Value> {
     let i = slide_param(s, p, "slide.rename")?;
-    let name = str_param(p, "name").unwrap_or("").to_string();
+    let name = needed_text(p, "name", "slide.rename", "a string, the slide's name (\"\" clears it)")?.to_string();
     s.edit(|doc, _| {
         if let Some(sl) = doc.slides.get_mut(i) {
             Arc::make_mut(sl).name = name;
@@ -615,7 +615,7 @@ fn section_add(s: &mut Session, p: &Value) -> Result<Value> {
             })?
         }
     };
-    let name = str_param(p, "name").unwrap_or("Untitled Section").to_string();
+    let name = text_param(p, "name", "section.add", "a string, the section's name")?.unwrap_or("Untitled Section").to_string();
     s.edit(|doc, _| {
         let at = at.min(doc.slides.len().saturating_sub(1));
         let ids: Vec<SlideId> = doc.slides.iter().map(|x| x.id).collect();
@@ -650,7 +650,7 @@ fn section_add(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn section_rename(s: &mut Session, p: &Value) -> Result<Value> {
     let i = section_param(s, p, "section.rename")?;
-    let name = str_param(p, "name").unwrap_or("").to_string();
+    let name = needed_text(p, "name", "section.rename", "a string, the section's name")?.to_string();
     s.edit(|doc, _| {
         let sec = doc.sections.get_mut(i).ok_or_else(|| bad("section.rename", "no such section"))?;
         sec.name = name;
@@ -710,10 +710,15 @@ fn section_move(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn from_outline(s: &mut Session, p: &Value) -> Result<Value> {
-    let text = str_param(p, "text").unwrap_or("").to_string();
+    let text = needed_text(
+        p,
+        "text",
+        "slide.fromOutline",
+        "a string, the outline: a line for each slide's title, and under it its bullets, each indented by a tab",
+    )?;
     s.edit(|doc, sel| {
         let before = doc.slides.len();
-        let n = kition_slide_format::outline_to_slides(doc, &text);
+        let n = kition_slide_format::outline_to_slides(doc, text);
         // outline_to_slides appends; move them after the current slide.
         let at = (sel.slide + 1).min(before);
         let new: Vec<_> = doc.slides.drain(before..).collect();

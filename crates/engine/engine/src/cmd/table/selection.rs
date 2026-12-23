@@ -192,7 +192,7 @@ pub(super) fn cell_format(s: &mut Session, p: &Value) -> Result<Value> {
             Ok(result)
         })
         .transpose()?;
-    let border = match str_param(p, "border") {
+    let border = match text_param(p, "border", "table.cellFormat", "a string, the edges to draw, such as \"all\" or \"none\"")? {
         Some(name) => Some(border_change(p, name, "table.cellFormat")?),
         None => None,
     };

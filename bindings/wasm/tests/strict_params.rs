@@ -135,3 +135,88 @@ fn the_schemas_declare_the_forms_the_handlers_take() {
         }
     }
 }
+
+/// A deck whose slide has speaker notes.
+fn deck_with_notes() -> SlideDocument {
+    let (mut doc, _, _) = deck();
+    doc.execute_as("slide.notes", json!({ "text": "Speak slowly" }), &person()).unwrap();
+    doc
+}
+
+/// Text in another form than a string is refused, never written as no text: the notes, an
+/// outline and a name stay as they were (problems-1223).
+#[test]
+fn text_in_another_form_is_refused_not_written_as_empty() {
+    let mut doc = deck_with_notes();
+    let office = json!({ "paragraphs": [{ "runs": [{ "text": "Welcome everyone" }] }] });
+    refused(&mut doc, "slide.notes", json!({ "text": office }), &["`text`", "string"]);
+    refused(&mut doc, "slide.notes", json!({ "text": ["Welcome"] }), &["`text`", "string"]);
+    refused(&mut doc, "slide.fromOutline", json!({ "text": office }), &["`text`", "string"]);
+    refused(&mut doc, "slide.fromOutline", json!({ "text": ["One", "Two"] }), &["`text`", "string"]);
+    refused(&mut doc, "edit.pasteText", json!({ "text": office }), &["`text`", "string"]);
+    refused(&mut doc, "artText.insert", json!({ "text": office }), &["`text`", "string"]);
+    // An empty string is the way to clear the notes; it is a text.
+    doc.execute_as("slide.notes", json!({ "text": "" }), &person()).unwrap();
+}
+
+/// A text or a name the command cannot do without is asked for, not taken as empty.
+#[test]
+fn a_text_left_out_is_asked_for_not_written_as_empty() {
+    let mut doc = deck_with_notes();
+    refused(&mut doc, "slide.notes", json!({}), &["missing `text`"]);
+    refused(&mut doc, "slide.fromOutline", json!({}), &["missing `text`"]);
+    refused(&mut doc, "slide.rename", json!({}), &["missing `name`"]);
+    let section = doc.execute_as("section.add", json!({ "name": "Opening" }), &person()).unwrap()["id"].clone();
+    refused(&mut doc, "section.rename", json!({ "id": section }), &["missing `name`"]);
+}
+
+/// The texts and numbers inside a list: one in another form is refused, not dropped or left blank.
+#[test]
+fn a_list_item_in_another_form_is_refused_not_left_out() {
+    let (mut doc, _, _) = deck();
+    refused(&mut doc, "table.insert", json!({ "data": [["Region", 12]] }), &["`data`", "12"]);
+    refused(&mut doc, "table.insert", json!({ "data": ["Region"] }), &["`data`", "Region"]);
+    refused(&mut doc, "smartGraphic.insert", json!({ "items": ["Plan", { "text": "Build" }] }), &["`items`", "Build"]);
+    let series = |series: Value| json!({ "kind": "column", "categories": ["A", "B"], "series": [series] });
+    refused(&mut doc, "chart.insert", series(json!({ "name": "Sales", "values": "1, 2" })), &["`series.values`"]);
+    refused(&mut doc, "chart.insert", series(json!({ "name": "Sales", "values": [1, "2"] })), &["`series.values`", "\"2\""]);
+    refused(&mut doc, "chart.insert", series(json!({ "name": { "ref": "B1" }, "values": [1, 2] })), &["`series.name`"]);
+    refused(&mut doc, "chart.insert", series(json!({ "name": "Sales", "values": [1, 2], "kind": 3 })), &["`series.kind`"]);
+    refused(&mut doc, "chart.insert", series(json!({ "name": "Sales", "values": [1, 2], "totals": ["1"] })), &["`series.totals`"]);
+    refused(&mut doc, "chart.insert", json!({ "kind": "column", "categories": [{ "text": "A" }] }), &["`categories`"]);
+    refused(&mut doc, "chart.insert", json!({ "kind": "column", "title": { "text": "Sales" } }), &["`title`"]);
+    // A gap in the values and a year as a category are what they say.
+    let chart = doc
+        .execute_as("chart.insert", json!({ "categories": [2024, "2025"], "series": [{ "name": "Sales", "values": [1, null] }] }), &person())
+        .unwrap();
+    refused(&mut doc, "chart.data", json!({ "id": chart["id"], "categories": [["A"]] }), &["`categories`"]);
+    refused(&mut doc, "chart.data", json!({ "id": chart["id"], "series": [{ "name": "Sales", "values": { "0": 1 } }] }), &["`series.values`"]);
+}
+
+/// A kind of border or bevel in another form is refused, not passed over.
+#[test]
+fn a_border_or_bevel_in_another_form_is_refused_not_passed_over() {
+    let (mut doc, table, rect) = deck();
+    refused(&mut doc, "table.cellFormat", json!({ "id": table, "border": { "edges": "all" } }), &["`border`"]);
+    refused(&mut doc, "shape.effects", json!({ "ids": [rect], "bevel": true }), &["`bevel`"]);
+}
+
+/// Every command's `text` says its form: a text the schema left open was offered to an agent as
+/// the text object `{paragraphs}`, which these commands do not take. (`drawing.chart`'s is the
+/// marks its text takes, `office.Chart.TextMarks`.)
+#[test]
+fn every_text_parameter_declares_its_form() {
+    let doc = SlideDocument::create("Deck.kslide", 960, 540).unwrap();
+    let open: Vec<String> = doc
+        .commands()
+        .iter()
+        .filter(|command| command.id != "drawing.chart" && command.schema.as_ref().is_some_and(|schema| schema["text"]["type"] == "json"))
+        .map(|command| command.id.to_string())
+        .collect();
+    assert_eq!(open, Vec::<String>::new(), "commands whose `text` has no declared form");
+    let commands = doc.commands();
+    for id in ["slide.notes", "slide.fromOutline"] {
+        let schema = commands.iter().find(|command| command.id == id).and_then(|command| command.schema.clone()).unwrap();
+        assert_eq!(schema["text"]["type"], "string", "{id}: {schema}");
+    }
+}

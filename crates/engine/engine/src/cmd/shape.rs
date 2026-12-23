@@ -755,7 +755,8 @@ fn effects(s: &mut Session, p: &Value) -> Result<Value> {
         "full" => Some(Reflection { blur: 0.5, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.9, distance: 4.0, sy: -1.0, ..Default::default() }),
         _ => Some(Reflection { blur: 0.5, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.35, distance: 0.0, sy: -1.0, ..Default::default() }),
     });
-    let bevel = str_param(p, "bevel").map(|b| if b == "none" { None } else { Some(b.to_string()) });
+    let bevel = text_param(p, "bevel", "shape.effects", "a string, a bevel's name or \"none\"")?
+        .map(|b| if b == "none" { None } else { Some(b.to_string()) });
     edit_shapes(s, p, "shape.effects", |sh| {
         members(sh, &|sh| {
             if reset {

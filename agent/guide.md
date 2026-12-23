@@ -281,6 +281,7 @@ that part its own run.
 | Blank slide | [`slide.new`](/kits/slide/commands/slide.new/) `{layout: "blank"}` |
 | Shape, text box, chart, table, picture | [`drawing.insert`](/kits/slide/commands/drawing.insert/) `{kind, geometry, frame, fill, stroke, text, chart, table, picture}` |
 | Text and its look | [`drawing.text`](/kits/slide/commands/drawing.text/) `{ids, text}`; a run's `link` (`{"kind": "url", "url": "https://…"}` or `{"kind": "slide", "slide": "slide:<n>"}`) links its words |
+| Speaker notes | [`slide.notes`](/kits/slide/commands/slide.notes/) `{id, text}`: `text` is a plain string, not a text object; a line break starts a paragraph |
 | A table cell's text | [`drawing.text`](/kits/slide/commands/drawing.text/) `{ids: [table], cell: {row, column}, text}`, each counted from 0 as `table.cells[row][column]` of `drawing.describe` |
 | Fill, outline, geometry | [`drawing.format`](/kits/slide/commands/drawing.format/) `{ids, fill, stroke, geometry, effects}` |
 | Frame, move, turn | [`drawing.transform`](/kits/slide/commands/drawing.transform/) `{ids: [one id], frame}` or `{ids, dx, dy}` |

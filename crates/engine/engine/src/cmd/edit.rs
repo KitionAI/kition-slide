@@ -339,7 +339,8 @@ fn paste_plain(s: &mut Session, text: &str) -> Result<Value> {
 }
 
 fn paste_text(s: &mut Session, p: &Value) -> Result<Value> {
-    let t = str_param(p, "text").map(String::from).unwrap_or_else(|| s.clipboard.plain.clone());
+    let t = text_param(p, "text", "edit.pasteText", "a string, the plain text to paste (left out: the clipboard's)")?;
+    let t = t.map(String::from).unwrap_or_else(|| s.clipboard.plain.clone());
     paste_plain(s, &t)
 }
 

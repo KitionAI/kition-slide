@@ -98,7 +98,9 @@ pub fn describe(id: &str) -> &'static str {
             "Applies a layout (its type, such as titleAndContent, or a custom layout's layout:<identity>) to the slides in `ids` (else the selected slides, else the current one), keeping placeholder content."
         }
         "slide.reset" => "Resets the placeholders of slide `id` (else the current one) to their layout's position, size and formatting.",
-        "slide.notes" => "Sets the speaker notes of slide `id` (else the current one) to `text`.",
+        "slide.notes" => {
+            "Sets the speaker notes of slide `id` (else the current one) to `text`, a plain string; a line break in it starts a paragraph and \"\" clears the notes."
+        }
         "slide.rename" => "Sets the name of slide `id` (else the current one).",
         "section.add" => {
             "Adds a section starting at slide `slide` (its id, else the current slide), optionally named, and answers the section's `id`."
@@ -107,7 +109,9 @@ pub fn describe(id: &str) -> &'static str {
         "section.remove" => "Removes section `id`, keeping its slides unless `slides: true`.",
         "section.removeAll" => "Removes every section; the slides stay.",
         "section.move" => "Moves section `id` with its slides to section position `to` (from 1).",
-        "slide.fromOutline" => "Adds slides from an outline `text`: each top-level line becomes a slide title and indented lines its bullets.",
+        "slide.fromOutline" => {
+            "Adds slides from an outline `text`, a plain string: each top-level line becomes a slide title and the lines under it, indented by a tab, its bullets."
+        }
         "shape.insert" => {
             "Inserts a preset shape (rect, roundRect, ellipse, rightArrow, star5, …; see `shape.presets`) on the current slide at `frame` {x, y, width, height} in points, with optional text and the preset's `adjust` values (as `geometry.adjust` reads them), selects it and answers its id."
         }
@@ -603,7 +607,18 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("edit.copy", "scope") => r#"{"type":"string","description":"slides: act on the selected slides","enum":["slides"]}"#,
         ("edit.paste", "scope") => r#"{"type":"string","description":"slides: paste as slides","enum":["slides"]}"#,
         ("edit.delete", "scope") => r#"{"type":"string","description":"slides: delete the selected slides","enum":["slides"]}"#,
-        ("edit.paste", "text") => r#"{"type":"string","description":"plain text to paste instead of the clipboard"}"#,
+        ("edit.paste" | "edit.pasteText", "text") => r#"{"type":"string","description":"plain text to paste instead of the clipboard"}"#,
+        // A bare `text` stays open and is then offered to an agent as the text object
+        // (`office.TextBody`), which these commands do not take.
+        ("slide.notes", "text") => r#"{"type":"string","description":"the notes as plain text; a line break starts a paragraph, \"\" clears them"}"#,
+        ("slide.fromOutline", "text") => {
+            r#"{"type":"string","description":"the outline as plain text: a line for each slide's title and, under it, its bullets, each indented by a tab"}"#
+        }
+        ("artText.insert", "text") => r#"{"type":"string","description":"the art text, plain"}"#,
+        ("text.insert", "text") => r#"{"type":"string","description":"the plain text to insert at the caret"}"#,
+        ("text.set", "text") => {
+            r#"{"type":"string","description":"the whole text, plain; a line break starts a paragraph, leading tabs set its level"}"#
+        }
         ("slide.new" | "slide.layout", "page") => include_str!("page-schema.json"),
         ("slide.new" | "slide.layout", "layout") => {
             r#"{"oneOf":[{"type":"integer","description":"a layout's id, as file.inspect lists it; it holds only while the file is open"},{"type":"string","description":"\"name:<name>\", a layout's name as file.inspect lists it (one layout of the deck, else of the current master, must have it); a layout type, the master's first layout of that type: title, titleAndContent, sectionHeader, twoContent, comparison, titleOnly, blank, contentWithCaption, pictureWithCaption, titleAndVerticalText or verticalTitleAndText; or layout:<identity> (file.inspect's `ref`, as receipts write it). Names, types and identities still hold after the file is saved and opened again"}],"description":"the layout: its name, type, identity or id"}"#
@@ -620,6 +635,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         }
         ("chart.insert", "kind") => {
             r#"{"type":"string","description":"a chart type; an unknown one is refused","enum":["column","stackedColumn","percentColumn","bar","stackedBar","percentBar","line","lineMarkers","stackedLine","area","stackedArea","pie","doughnut","scatter","bubble","radar","filledRadar","waterfall","funnel","histogram","pareto","treemap","sunburst","boxWhisker","stock","surface","combo"]}"#
+        }
+        ("chart.insert", "title") => {
+            r#"{"oneOf":[{"type":"string"},{"type":"null"}],"description":"the chart's title, null for none; left out, one series' name, else none"}"#
         }
         ("artText.insert", "style") => r#"{"type":"integer","description":"the art text gallery style, from 0"}"#,
         ("field.insertDateTime", "format") => {

@@ -229,6 +229,11 @@ pub(crate) fn text_param<'a>(p: &'a Value, key: &str, cmd: &str, form: &str) -> 
         Some(v) => Err(bad(cmd, format!("`{key}` is {v}: {form}"))),
     }
 }
+/// The string at `key`, which the command cannot do without: left out or in another form it is
+/// refused, saying `form`; it is never read as an empty text.
+pub(crate) fn needed_text<'a>(p: &'a Value, key: &str, cmd: &str, form: &str) -> Result<&'a str> {
+    text_param(p, key, cmd, form)?.ok_or_else(|| bad(cmd, format!("missing `{key}`: {form}")))
+}
 /// A slide's id as a command takes it: `"slide:<n>"`, as slide_inspect lists it (or the number the
 /// tool interface makes of that id before the command reads it).
 pub fn slide_id_of(v: &Value) -> Option<kition_slide_model::SlideId> {

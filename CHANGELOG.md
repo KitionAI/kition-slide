@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `slide.notes` takes its `text` as a plain string and refuses any other form; given the text object `{paragraphs}` it answered `ok` and emptied the notes. The agent's catalogue says `text` is a string there and in `slide.fromOutline`; it offered the text object. A text or a name left out of `slide.notes`, `slide.fromOutline`, `slide.rename` or `section.rename` is asked for, not taken as empty. A cell of `table.insert`, a category, name, value or total of `chart.insert` and `chart.data`, and an item of `smartGraphic.insert` in another form is refused; it was left blank or dropped.
 - Slides opened again on a busy machine show the zoom you left. They could open fitted to the window instead, and that zoom was then kept.
 - `kit.json` claims conformance level `agent-ready`: a preview of a `slide_check` diagnostic's `target` that names an object shows that object, with a little of the slide around it and the text drawn past its box; it showed the whole slide. A target that names a slide shows the slide, as before.
 - `slide_inspect` without a `target` lists what is on each slide: its objects with `id`, `kind`, `name` and `text`, a table's `cells` and a chart's `title`. It listed the slides alone. In a long deck the slides past the first 24,000 characters answer `shapeCount`; read them with a `target`.

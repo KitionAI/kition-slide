@@ -285,7 +285,7 @@ pub(crate) fn new_text_box(rect: Xfrm, text: &str) -> Shape {
 }
 
 fn text_box(s: &mut Session, p: &Value) -> Result<Value> {
-    let text = str_param(p, "text").unwrap_or("");
+    let text = text_param(p, "text", "textBox.insert", "a string, the box's text")?.unwrap_or("");
     let rect = frame_param(p, "textBox.insert")?.unwrap_or_else(|| default_rect(s, 216.0, 36.0));
     let mut shape = new_text_box(rect, text);
     // Click-to-create (no width) text boxes grow sideways without wrapping.
@@ -545,12 +545,14 @@ fn table(s: &mut Session, p: &Value) -> Result<Value> {
     let rect =
         frame_param(p, "table.insert")?.unwrap_or(Xfrm::new(size.width * 0.1, (size.height - rh * rows as f64).max(0.0) / 2.0, w, rh * rows as f64));
     let mut t = Table::new(rows, cols, rect.width, rect.height / rows as f64);
-    if let Some(data) = p.get("data").and_then(Value::as_array) {
-        for (r, row) in data.iter().enumerate() {
-            for (c, v) in row.as_array().map(|a| a.as_slice()).unwrap_or(&[]).iter().enumerate() {
-                if let (Some(cell), Some(text)) = (t.cell_mut(r, c), v.as_str()) {
-                    cell.text = TextBody::plain(text);
-                }
+    for (r, row) in data.into_iter().flatten().enumerate() {
+        let row = row.as_array().ok_or_else(|| bad(CMD, format!("row {r} of `data` is {row}: a list of cell texts")))?;
+        for (c, v) in row.iter().enumerate() {
+            let text = v.as_str().ok_or_else(|| {
+                bad(CMD, format!("row {r}, column {c} of `data` is {v}: a cell's text is a string, such as \"12\" (\"\" for an empty cell)"))
+            })?;
+            if let Some(cell) = t.cell_mut(r, c) {
+                cell.text = TextBody::plain(text);
             }
         }
     }
@@ -577,27 +579,52 @@ fn palette(name: &str) -> Option<String> {
     (ok("colorful", 4) || ok("monochrome", 13)).then(|| name.to_string())
 }
 
-/// Series from `series: [{name, values, color?, type?, totals?}]`.
+/// The names along the category axis, from `categories: [text or number]`.
+fn categories_param(p: &Value, cmd: &str) -> Result<Option<Vec<String>>> {
+    let Some(list) = p.get("categories").filter(|v| !v.is_null()) else { return Ok(None) };
+    let list = list.as_array().ok_or_else(|| bad(cmd, format!("`categories` is {list}: a list of names, such as [\"Q1\", \"Q2\"]")))?;
+    list.iter()
+        .map(|v| match v {
+            Value::String(name) => Ok(name.clone()),
+            Value::Number(number) => Ok(number.to_string()),
+            _ => Err(bad(cmd, format!("`categories` holds {v}: a category is a string or a number, such as \"Q1\" or 2025"))),
+        })
+        .collect::<Result<_>>()
+        .map(Some)
+}
+
+/// Series from `series: [{name, values, color?, kind?, totals?}]`.
 fn series_param(p: &Value, cmd: &str) -> Result<Option<Vec<kition_slide_model::chart::Series>>> {
     let Some(list) = p.get("series").filter(|v| !v.is_null()) else { return Ok(None) };
     let list = list.as_array().ok_or_else(|| bad(cmd, "`series` is [{name, values, color?, type?, totals?}]"))?;
     let mut out = vec![];
     for sv in list.iter().take(255) {
+        let part = |key: &str, form: &str| bad(cmd, format!("`series.{key}` is {}: {form}", sv.get(key).unwrap_or(&Value::Null)));
+        let given = |key: &str| sv.get(key).filter(|v| !v.is_null());
+        let name = given("name").map(|v| v.as_str().ok_or_else(|| part("name", "a string"))).transpose()?;
+        let numbers = "a list of numbers (null for a gap), such as [12, 15.5, null]";
+        let values = match given("values") {
+            None => vec![],
+            Some(Value::Array(values)) if values.iter().all(|v| v.is_null() || v.is_number()) => values.iter().map(Value::as_f64).collect(),
+            Some(_) => return Err(part("values", numbers)),
+        };
         let mut x = kition_slide_model::chart::Series {
-            name: SeriesName::Text(sv.get("name").and_then(Value::as_str).unwrap_or("Series").to_string()),
-            values: NumberData::Values(sv.get("values").and_then(Value::as_array).map(|a| a.iter().map(Value::as_f64).collect()).unwrap_or_default()),
+            name: SeriesName::Text(name.unwrap_or("Series").to_string()),
+            values: NumberData::Values(values),
             ..Default::default()
         };
         if let Some(c) = sv.get("color").filter(|v| !v.is_null()) {
             x.fill = Some(Fill::solid(colour(cmd, "series.color", c)?));
         }
-        if let Some(t) = sv.get("kind").and_then(Value::as_str) {
-            let plot = chart_type(t, cmd)?;
+        if let Some(t) = given("kind") {
+            let plot = chart_type(t.as_str().ok_or_else(|| part("kind", "a chart type's name"))?, cmd)?;
             x.kind = Some(plot.kind());
             x.grouping = Some(plot.grouping()).filter(|g| !g.is_clustered());
         }
-        if let Some(t) = sv.get("totals").and_then(Value::as_array) {
-            x.totals = t.iter().filter_map(Value::as_u64).map(|i| i as usize).collect();
+        if let Some(t) = given("totals") {
+            let at = |v: &Value| v.as_u64().and_then(|i| usize::try_from(i).ok());
+            let list = t.as_array().and_then(|list| list.iter().map(at).collect::<Option<Vec<usize>>>());
+            x.totals = list.ok_or_else(|| part("totals", "a list of the total points' positions, counted from 0"))?;
         }
         out.push(x);
     }
@@ -607,8 +634,8 @@ fn series_param(p: &Value, cmd: &str) -> Result<Option<Vec<kition_slide_model::c
 fn chart(s: &mut Session, p: &Value) -> Result<Value> {
     let kind = chart_type(str_param(p, "kind").unwrap_or("column"), "chart.insert")?;
     let mut c = kition_slide_model::chart::sample(kind);
-    if let Some(cats) = p.get("categories").and_then(Value::as_array) {
-        c.categories = cats.iter().map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).collect();
+    if let Some(categories) = categories_param(p, "chart.insert")? {
+        c.categories = categories;
     }
     if let Some(series) = series_param(p, "chart.insert")? {
         // A chart given its data has no placeholder title: one series is titled with its name
@@ -623,8 +650,8 @@ fn chart(s: &mut Session, p: &Value) -> Result<Value> {
             c.set_combo_defaults();
         }
     }
-    if let Some(t) = p.get("title") {
-        c.title = t.as_str().map(String::from);
+    if p.get("title").is_some() {
+        c.title = text_param(p, "title", "chart.insert", "a string, or null for no title")?.map(String::from);
     }
     let size = s.doc()?.doc.slide_size;
     let rect = frame_param(p, "chart.insert")?.unwrap_or(Xfrm::new(size.width * 0.15, size.height * 0.15, size.width * 0.7, size.height * 0.7));
@@ -704,7 +731,7 @@ fn video(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn art_text(s: &mut Session, p: &Value) -> Result<Value> {
-    let text = str_param(p, "text").unwrap_or("Your text here");
+    let text = text_param(p, "text", "artText.insert", "a string, the art text")?.unwrap_or("Your text here");
     let size = s.doc()?.doc.slide_size;
     let style = index_param(p, "style", "artText.insert")?.unwrap_or(0);
     let mut shape = new_text_box(Xfrm::new(size.width * 0.2, size.height * 0.4, size.width * 0.6, 80.0), text);
@@ -865,10 +892,7 @@ fn chart_type_cmd(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn chart_data(s: &mut Session, p: &Value) -> Result<Value> {
-    let cats: Option<Vec<String>> = p
-        .get("categories")
-        .and_then(Value::as_array)
-        .map(|a| a.iter().map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).collect());
+    let cats = categories_param(p, "chart.data")?;
     let series = series_param(p, "chart.data")?;
     let given: Vec<(bool, bool, bool)> = p
         .get("series")
@@ -1006,8 +1030,15 @@ fn smart_graphic(s: &mut Session, p: &Value) -> Result<Value> {
     let kind = word_param(p, "kind", "smartGraphic.insert", &["list", "process", "cycle", "hierarchy", "pyramid", "matrix"])?
         .unwrap_or("process")
         .to_string();
-    let items: Vec<String> =
-        p.get("items").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default();
+    let items: Vec<String> = match p.get("items").filter(|v| !v.is_null()) {
+        None => vec![],
+        Some(list) => {
+            let list = list.as_array().ok_or_else(|| bad("smartGraphic.insert", format!("`items` is {list}: a list of texts")))?;
+            let text =
+                |v: &Value| v.as_str().map(String::from).ok_or_else(|| bad("smartGraphic.insert", format!("`items` holds {v}: an item is a string")));
+            list.iter().map(text).collect::<Result<_>>()?
+        }
+    };
     let items = if items.is_empty() { vec!["Text".to_string(); 3] } else { items };
     let n = items.len().clamp(1, 12);
     let size = s.doc()?.doc.slide_size;
