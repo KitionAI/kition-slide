@@ -25,13 +25,13 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use kition_kit::kdm::list::sync_list;
 use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use kition_slide_model::{Comment, CommentKept, ShapeId, SlideFile};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::ids::Ids;
-use crate::list::sync_list;
 use crate::{KdmResult, kdm_err};
 
 pub(crate) const THREAD: &str = "CommentThread";

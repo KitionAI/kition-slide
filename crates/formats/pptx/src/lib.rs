@@ -9,7 +9,6 @@
 
 mod autofit_ext;
 mod comments_ext;
-mod custgeom;
 mod custom_props;
 mod diagram_ids;
 mod doc_id;

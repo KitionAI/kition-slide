@@ -198,9 +198,9 @@ fn sp_pr(imp: &mut Imp, part: &Part, s: &mut Shape, pr: &El) {
             .xfrm
             .map(|x| (kition_slide_geom::pt_to_emu(x.width) as f64, kition_slide_geom::pt_to_emu(x.height) as f64))
             .unwrap_or((21600.0, 21600.0));
-        let paths = crate::custgeom::read_cust_geom(cg, w, h);
+        let paths = kition_office_core::custgeom::read_cust_geom(cg, w, h);
         if !paths.is_empty() {
-            let source = crate::custgeom::has_more_than_paths(cg).then(|| part.keep(cg));
+            let source = kition_office_core::custgeom::has_more_than_paths(cg).then(|| part.keep(cg));
             s.geom = Geom::Custom { paths, source };
         }
     }

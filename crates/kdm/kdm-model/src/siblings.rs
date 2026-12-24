@@ -14,11 +14,11 @@
 
 use std::collections::HashSet;
 
+use kition_kit::kdm::list::sync_list;
 use kition_kit::kdm::{KdmState, ObjectId, Tx};
 
 use crate::KdmResult;
 use crate::ids::Ids;
-use crate::list::sync_list;
 
 /// One write of the repair.
 #[derive(Clone, Debug, PartialEq)]

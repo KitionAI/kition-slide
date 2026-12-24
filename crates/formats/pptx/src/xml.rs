@@ -33,7 +33,7 @@ fn local_of(name: &str) -> &str {
     name.rsplit_once(':').map(|(_, l)| l).unwrap_or(name)
 }
 
-/// Slide's tree as the readers the Office kits share read it (diagram data models).
+/// Slide's tree as the readers the Office kits share read it (diagram data models, custom shapes).
 impl kition_office_core::xml::Xml for El {
     fn qname(&self) -> &str {
         &self.name

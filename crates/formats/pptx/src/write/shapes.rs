@@ -125,14 +125,14 @@ pub fn geometry(w: &mut W, g: &Geom, size: (f64, f64)) {
             w.close("a:prstGeom");
         }
         Geom::Custom { paths, source } => {
-            if let Some(src) = source.as_deref().and_then(|src| crate::custgeom::source_if_current(src, paths, size.0, size.1)) {
+            if let Some(src) = source.as_deref().and_then(|src| kition_office_core::custgeom::source_if_current(src, paths, size.0, size.1)) {
                 w.raw(src);
             } else if paths.is_empty() {
                 w.open("a:prstGeom", A::new().a("prst", "rect"));
                 w.empty0("a:avLst");
                 w.close("a:prstGeom");
             } else {
-                crate::custgeom::write_cust_geom(w, paths);
+                kition_office_core::custgeom::write_cust_geom(&mut w.s, paths);
             }
         }
     }

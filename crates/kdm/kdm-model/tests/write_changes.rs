@@ -121,7 +121,7 @@ fn moving_a_slide_is_one_list_move() {
     let first = expected.remove(0);
     expected.push(first);
     assert_eq!(ops, expected);
-    // That it took exactly one `list_move` is `list::tests` (the list sync counts its operations).
+    // That it took exactly one `list_move` is a test of `kition_kit::kdm::list` (`sync_list` counts its operations).
 }
 
 /// A split keeps the first half's object, with a split anchor where the second half began, and

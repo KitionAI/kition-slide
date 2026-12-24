@@ -13,6 +13,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use kition_kit::kdm::list::{align, sync_list};
 use kition_kit::kdm::{ObjectId, TextRun, Tx};
 use kition_kit::session::{BlobSink, write_rich_text};
 use kition_slide_model::table::Cell;
@@ -22,7 +23,6 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::ids::{BodyIds, BodyOwner, Ids, TableIds, check_unique};
-use crate::list::{align, sync_list};
 use crate::pieces::{Composition, Mark, Piece, anchor, assign, char_len, compose, layout, slice, text_of};
 use crate::refs::{shape_out, to_objects};
 use crate::text::{Memo, align_paragraphs, body_props, canon, paragraph_props, to_runs};
