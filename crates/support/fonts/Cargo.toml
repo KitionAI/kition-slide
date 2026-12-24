@@ -15,3 +15,4 @@ skrifa = { workspace = true }
 harfrust = { workspace = true }
 unicode-bidi = { workspace = true }
 log = { workspace = true }
+kition-fontbook = { workspace = true }

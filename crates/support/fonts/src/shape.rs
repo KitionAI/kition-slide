@@ -49,8 +49,19 @@ pub fn shape_range(face: &FontFace, para: &str, range: Range<usize>, params: &Sh
         return Vec::new();
     };
     let mut out = Vec::with_capacity(text.len());
-    let shaped = face.hb().map(|hb| {
-        let shaper = face.shaper.shaper(&hb).instance(face.instance.as_ref()).build();
+    if let Some(at) = face.place_to_come() {
+        // The font's file is still to come: ask for it, and hold a guessed room for the text.
+        if !text.is_empty() {
+            crate::package::want(at);
+        }
+        one_glyph_each(&mut out, face, text, range.start, params, |c| {
+            let c = map(c);
+            (if face.covers(c) { u32::from(c) } else { 0 }, (crate::package::guessed_width(c) * face.upem) as f32)
+        });
+        return out;
+    }
+    let shaped = face.hb().zip(face.shaper.as_ref()).map(|(hb, data)| {
+        let shaper = data.shaper(&hb).instance(face.instance.as_ref()).build();
         let mut buf = UnicodeBuffer::new();
         buf.set_pre_context(pre);
         buf.set_post_context(post);
@@ -90,23 +101,31 @@ pub fn shape_range(face: &FontFace, para: &str, range: Range<usize>, params: &Sh
         // No shaper for this face: one glyph per character from the cmap, in visual order.
         let cmap = f.charmap();
         let gm = f.glyph_metrics(Size::unscaled(), face.location());
-        for (i, c) in text.char_indices() {
+        one_glyph_each(&mut out, face, text, range.start, params, |c| {
             let g = cmap.map(map(c)).unwrap_or_default();
-            let adv = gm.advance_width(g).unwrap_or(face.upem as f32 * 0.5);
-            out.push(ShapedGlyph {
-                gid: g.to_u32(),
-                cluster: range.start + i,
-                x_advance: if params.vertical { 0 } else { adv.round() as i32 },
-                y_advance: if params.vertical { -(face.upem.round() as i32) } else { 0 },
-                x_offset: if params.vertical { -(adv / 2.0).round() as i32 } else { 0 },
-                y_offset: if params.vertical { -(face.ascent.round() as i32) } else { 0 },
-            });
-        }
-        if params.rtl && !params.vertical {
-            out.reverse();
-        }
+            (g.to_u32(), gm.advance_width(g).unwrap_or(face.upem as f32 * 0.5))
+        });
     }
     out
+}
+
+/// One glyph for each character of `text` (at byte `start` of its paragraph), without a shaper:
+/// `glyph` answers its id and advance.
+fn one_glyph_each(out: &mut Vec<ShapedGlyph>, face: &FontFace, text: &str, start: usize, params: &ShapeParams, glyph: impl Fn(char) -> (u32, f32)) {
+    for (i, c) in text.char_indices() {
+        let (gid, adv) = glyph(c);
+        out.push(ShapedGlyph {
+            gid,
+            cluster: start + i,
+            x_advance: if params.vertical { 0 } else { adv.round() as i32 },
+            y_advance: if params.vertical { -(face.upem.round() as i32) } else { 0 },
+            x_offset: if params.vertical { -(adv / 2.0).round() as i32 } else { 0 },
+            y_offset: if params.vertical { -(face.ascent.round() as i32) } else { 0 },
+        });
+    }
+    if params.rtl && !params.vertical {
+        out.reverse();
+    }
 }
 
 #[cfg(test)]

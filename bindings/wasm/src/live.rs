@@ -325,7 +325,7 @@ fn rect(x: f64, y: f64, width: f64, height: f64) -> Value {
 impl SlideDocument {
     /// A copy that runs an edit only to see what it would change ([`Session::planning_copy`]),
     /// with this view's canvas state, so pointer events land as they would here.
-    fn planning(&self) -> Result<SlideDocument, String> {
+    pub(crate) fn planning(&self) -> Result<SlideDocument, String> {
         let mut copy = SlideDocument::from_session(self.session.planning_copy().map_err(|error| error.to_string())?);
         copy.single = self.single;
         copy.zoom = self.zoom;

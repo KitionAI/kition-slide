@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-package-fonts
+feature: slide.file.export
+intent: >-
+  A deck loads the fonts of the editor's package its text needs, each on its own (engine contract E9c;
+  every deck loaded 9.2 MiB of them before it opened, and the engine carried a Japanese font of 4.5 MiB).
+  The engine names the file before it measures a text, since a text box that fits its text keeps its
+  height in the deck: for a command's text, font and style, and for the text, tables and charts of a deck
+  just opened. The boxes stored and the slides drawn are those of an engine that had every font from the
+  start, and a font still to come measures as its file does.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: kition-sdk issue 16
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-fonts, filter: "package::tests::" }
+  - cargo-test: { package: kition-slide-kit, test: package_fonts }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-24"

@@ -267,9 +267,9 @@ features:
     priority: P1
     status: partial
     commands: [file.export, file.saveCopy, file.print, file.render]
-    paths: [bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/review.rs]
+    paths: [bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/review.rs, bindings/wasm/src/package_fonts.rs, crates/support/fonts/src/package.rs]
     target: "PowerPoint"
-    cases: [slide.file.export/export-bytes, regressions/issue-agent-file-export, regressions/issue-numbered-export-stem, regressions/issue-host-fonts, slide.file.export/choose-folder-for-pictures]
+    cases: [slide.file.export/export-bytes, regressions/issue-agent-file-export, regressions/issue-numbered-export-stem, regressions/issue-host-fonts, regressions/issue-package-fonts, slide.file.export/choose-folder-for-pictures]
     gap: File › Export… (the shared export dialog) writes MP4, PDF, PNG, JPEG and an outline through the host (web/tests/flow.mjs); no case exports a pptx copy from the editor.
     since: "2026-11-17"
   - id: slide.edit.clipboard

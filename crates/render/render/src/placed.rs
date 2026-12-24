@@ -30,6 +30,27 @@ pub struct Placed {
     pub links: Vec<PlacedLink>,
 }
 
+/// Lays out all the text slide `index` shows, a chart's too, as drawing it does, and draws nothing:
+/// the fonts it is drawn with are asked for ([`kition_slide_fonts::package`]).
+pub fn lay_out_text(pres: &SlideFile, index: usize) {
+    place_slide(pres, index);
+    let Some(slide) = pres.slides.get(index) else { return };
+    let Some(rctx) = Ctx::for_slide(pres, slide) else { return };
+    let (show_layout, show_master) = resolve::show_master_shapes(slide, rctx.layout);
+    let master = show_master.then(|| (Ctx::for_master(pres, rctx.master), rctx.master.shapes.as_slice()));
+    let layout = rctx.layout.filter(|_| show_layout).map(|layout| (Ctx::for_layout(pres, rctx.master, layout), layout.shapes.as_slice()));
+    for (ctx, shapes) in master.into_iter().chain(layout).chain([(rctx, slide.shapes.as_slice())]) {
+        kition_slide_model::walk(shapes, &mut |shape, _| {
+            if let ShapeKind::Chart(chart) = &shape.kind {
+                let settings = vello_cpu::RenderSettings { num_threads: 0, ..Default::default() };
+                let mut nowhere = vello_cpu::RenderContext::new_with(1, 1, settings);
+                let size = resolve::xfrm(&ctx, shape);
+                crate::chart::draw(&mut nowhere, &ctx, chart, Affine::IDENTITY, size.width, size.height);
+            }
+        });
+    }
+}
+
 /// Text and links of slide `index` (master and layout graphics first, as rendered).
 pub fn place_slide(pres: &SlideFile, index: usize) -> Placed {
     let mut out = Placed::default();

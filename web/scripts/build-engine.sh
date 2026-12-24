@@ -22,9 +22,10 @@ fi
 cd "$repo"
 wasm-pack build bindings/wasm --target web --release --no-typescript --out-dir "$web/public/engine"
 rm -f "$web/public/engine/.gitignore" "$web/public/engine/package.json"
-# Simplified Chinese needs more than the bundled Japanese face: the editor gives the engine this
-# one (from the kition-fonts checkout next to the repository, or KITION_FONTS_DIR) before it opens.
-# Not Noto CJK, which docs/attribution.md rules out.
+# The fonts below are files of the package, from the kition-fonts checkout next to the repository or
+# KITION_FONTS_DIR: the engine knows what each has (crates/support/fonts/src/package.rs) and the
+# editor reads the ones a deck's text needs. Chinese and Japanese: not Noto CJK, which
+# docs/attribution.md rules out.
 fonts="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts/droid-sans-fallback"
 rm -rf "$web/public/fonts"
 if [ -f "$fonts/DroidSansFallbackFull.ttf" ]; then
@@ -32,10 +33,9 @@ if [ -f "$fonts/DroidSansFallbackFull.ttf" ]; then
   cp "$fonts/DroidSansFallbackFull.ttf" "$web/public/fonts/"
   cp "$fonts/NOTICE" "$web/public/fonts/DroidSansFallback-NOTICE.txt"
 else
-  echo "warning: no kition-fonts checkout at $fonts; some Chinese text will show as boxes" >&2
+  echo "warning: no kition-fonts checkout at $fonts; Chinese and Japanese text will show as boxes" >&2
 fi
-# Korean: Droid Sans Fallback has almost no Hangul. The editor gives the engine this one once a
-# deck's text wants it (src/fonts.ts).
+# Korean: Droid Sans Fallback has almost no Hangul.
 korean="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts/nanum-gothic"
 if [ -f "$korean/NanumGothic-Regular.ttf" ]; then
   mkdir -p "$web/public/fonts"
@@ -45,11 +45,12 @@ else
   echo "warning: no kition-fonts checkout at $korean; Korean text will show as boxes" >&2
 fi
 # Open, metric-compatible stand-ins for Calibri, Cambria, Arial, Times New Roman and Courier New:
-# text set in those fonts breaks into the same lines as with the fonts they stand in for.
+# text set in those fonts breaks into the same lines as with the fonts they stand in for. And the
+# face for text set in a Japanese font.
 metric="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts"
 for f in carlito/Carlito-Regular carlito/Carlito-Bold carlito/Carlito-Italic carlito/Carlito-BoldItalic \
   caladea/Caladea-Regular caladea/Caladea-Bold arimo/Arimo-Variable arimo/Arimo-Italic-Variable \
-  tinos/Tinos-Regular tinos/Tinos-Bold cousine/Cousine-Regular cousine/Cousine-Bold; do
+  tinos/Tinos-Regular tinos/Tinos-Bold cousine/Cousine-Regular cousine/Cousine-Bold biz-udpgothic/BIZUDPGothic-Regular; do
   if [ -f "$metric/$f.ttf" ]; then
     mkdir -p "$web/public/fonts"
     cp "$metric/$f.ttf" "$web/public/fonts/"

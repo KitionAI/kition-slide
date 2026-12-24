@@ -48,7 +48,7 @@ use vello_cpu::{RenderContext, Resources, peniko};
 pub use images::{average_color, decode as decode_image, decoded, gif_frame};
 pub use morph_path::PathMorph;
 pub use morph_text::TextMorph;
-pub use placed::{Placed, PlacedLink, PlacedText, place_slide};
+pub use placed::{Placed, PlacedLink, PlacedText, lay_out_text, place_slide};
 pub use playback::{Moment, Playback, Step};
 pub use table::{cell_body as table_cell_body, cell_rects as table_cell_rects, cell_shape as table_cell_shape, row_heights as table_row_heights};
 

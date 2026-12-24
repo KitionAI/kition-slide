@@ -25,6 +25,7 @@ pub mod gallery;
 mod instance;
 mod lent_fonts;
 mod live;
+mod package_fonts;
 mod rests_deck;
 mod rests_drawing;
 mod rests_media;
@@ -175,12 +176,13 @@ const SCALED_PIXELS: u64 = 8 << 20;
 /// A request at least this part of the whole canvas draws the whole canvas into [`Scaled`].
 const SCALED_SHARE: f64 = 0.4;
 
-/// Font files added since the engine started ([`add_font`]): drawings kept from before may lack
+/// Font files that came since the engine started: drawings kept from before may lack
 /// glyphs they now have.
 static FONTS_ADDED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// What a slide's thumbnail was drawn from ([`SlideDocument::slide_stamps`]): the slide itself,
-/// the masters (with their layouts and theme), its number, the slide size and the footer settings.
+/// the masters (with their layouts and theme), its number, the slide size, the footer settings and
+/// the fonts.
 /// The slide and masters are held, not only their addresses, so a freed slide's address taken by
 /// another is never taken for it.
 struct Drawn {
@@ -189,6 +191,8 @@ struct Drawn {
     number: u32,
     size: (u64, u64),
     footer: kition_slide_model::HeaderFooter,
+    /// [`FONTS_ADDED`] then.
+    fonts: u64,
     stamp: u32,
 }
 
@@ -252,6 +256,8 @@ pub struct SlideDocument {
     pointer_at: Option<Point>,
     /// What each slide's thumbnail shows now, by slide id ([`SlideDocument::slide_stamps`]).
     drawn: RefCell<HashMap<kition_slide_model::SlideId, Drawn>>,
+    /// The slides whose text asked for its fonts ([`package_fonts`]).
+    looked_through: RefCell<package_fonts::LookedThrough>,
     /// The last stamp given.
     stamps: Cell<u32>,
     /// What the canvas showed before the tool event being answered ([`damage`]).
@@ -559,6 +565,7 @@ impl SlideDocument {
             pasteboard: PASTEBOARD,
             pointer_at: None,
             drawn: RefCell::new(HashMap::new()),
+            looked_through: RefCell::default(),
             stamps: Cell::new(0),
             picture_before: None,
             revision_before: 0,
@@ -759,7 +766,7 @@ impl SlideDocument {
 
     /// Each slide's id and a stamp of what its thumbnail shows, in deck order (`[id, stamp, id,
     /// stamp, …]`): the stamp changes when the slide's picture may have (the slide, its layout,
-    /// master or theme, its number, the slide size, the footers changed), and only then, so the
+    /// master or theme, its number, the slide size, the footers, the fonts changed), and only then, so the
     /// slide panel draws again only the thumbnails that changed.
     pub fn slide_stamps(&self) -> Vec<u32> {
         let Some(pres) = self.pres() else {
@@ -767,6 +774,7 @@ impl SlideDocument {
             return Vec::new();
         };
         let size = (pres.slide_size.width.to_bits(), pres.slide_size.height.to_bits());
+        let fonts = FONTS_ADDED.load(std::sync::atomic::Ordering::Relaxed);
         let mut drawn = self.drawn.borrow_mut();
         drawn.retain(|id, _| pres.slides.iter().any(|slide| slide.id == *id));
         let mut out = Vec::with_capacity(pres.slides.len() * 2);
@@ -776,6 +784,7 @@ impl SlideDocument {
                 Arc::ptr_eq(&was.slide, slide)
                     && was.number == number
                     && was.size == size
+                    && was.fonts == fonts
                     && was.masters.len() == pres.masters.len()
                     && was.masters.iter().zip(&pres.masters).all(|(a, b)| Arc::ptr_eq(a, b))
                     && was.footer == pres.header_footer
@@ -785,7 +794,7 @@ impl SlideDocument {
                 self.stamps.set(stamp);
                 drawn.insert(
                     slide.id,
-                    Drawn { slide: Arc::clone(slide), masters: pres.masters.clone(), number, size, footer: pres.header_footer.clone(), stamp },
+                    Drawn { slide: Arc::clone(slide), masters: pres.masters.clone(), number, size, footer: pres.header_footer.clone(), fonts, stamp },
                 );
             }
             out.push(slide.id.0);
@@ -1997,8 +2006,40 @@ impl KitDocument for SlideDocument {
         let added = kition_slide_fonts::FontDb::global().add_lent_fonts(files.into_iter().map(|file| (file.bytes, file.indices)).collect());
         if added > 0 {
             FONTS_ADDED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            package_fonts::faces_changed();
         }
         added
+    }
+
+    /// The fonts a command needs while it runs: those its host can lend, and in a page those of the
+    /// kit's own files that have not come (engine contract E9b, E9c).
+    fn command_fonts(&self, command: &str, params: &Value) -> Vec<kition_kit::fonts::FontUse> {
+        package_fonts::of_command(self, command, params)
+    }
+
+    /// The files of the kit's `fonts/` folder the deck's text needs and that have not come (engine
+    /// contract E9c); none in a build with every font compiled in.
+    fn package_fonts(&self) -> Vec<String> {
+        if let Some(pres) = self.pres() {
+            self.looked_through.borrow_mut().update(pres);
+        }
+        kition_slide_fonts::package::wanted()
+    }
+
+    /// A file of the kit's `fonts/` folder, or nothing when it could not be read (engine contract
+    /// E9c).
+    fn add_package_font(file: &str, bytes: Vec<u8>) -> usize {
+        let added = kition_slide_fonts::package::add(file, bytes);
+        FONTS_ADDED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if added == 0 {
+            package_fonts::faces_changed();
+        }
+        added
+    }
+
+    /// Where the shapes draw is read again: their text may have been measured without its font.
+    fn fonts_came(&mut self) {
+        self.footprints = damage::Footprints::default();
     }
 
     /// The families the host can lend: a command that sets one does not say it is missing.
@@ -2655,18 +2696,10 @@ kition_kit::export_kit_document!(SlideDocument as "SlideDocument");
 kition_kit::export_comment_members!(__kition_kit_export::WebDocument as "SlideDocument");
 kition_kit::export_kit_tools!(SlideDocument as "SlideDocument");
 
-/// Adds a font file's faces (TTF, OTF, TTC) for text the embedded faces do not cover, such as
-/// simplified Chinese beyond the bundled Japanese face in a web build, which has no system fonts
-/// (standard E9). Returns the faces added.
+/// Adds a font file's faces (TTF, OTF, TTC) to this process. Returns the faces added.
 pub fn add_font(bytes: &[u8]) -> usize {
     FONTS_ADDED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     kition_slide_fonts::FontDb::global().add_font(bytes.to_vec())
-}
-
-/// Whether text laid out since the last call had a character no face covers (it drew as a missing
-/// glyph); the call clears it (engine contract E9a: the editor loads its `lazyFonts` then).
-pub fn wants_fonts() -> bool {
-    kition_slide_fonts::FontDb::global().take_wanted()
 }
 
 /// Slide's own additions to the exported class, for its embedded editor.
@@ -2676,18 +2709,6 @@ pub mod web {
     use serde_json::json;
 
     use crate::__kition_kit_export::WebDocument;
-
-    /// Adds a font file's faces for text the embedded faces do not cover; returns how many.
-    #[wasm_bindgen(js_name = addFont, wasm_bindgen = kition_kit::wasm_bindgen)]
-    pub fn add_font(bytes: &[u8]) -> u32 {
-        crate::add_font(bytes) as u32
-    }
-
-    /// Whether text laid out since the last call had a character no face covers; the call clears it.
-    #[wasm_bindgen(js_name = wantsFonts, wasm_bindgen = kition_kit::wasm_bindgen)]
-    pub fn wants_fonts() -> bool {
-        crate::wants_fonts()
-    }
 
     fn error(message: String) -> JsError {
         JsError::new(&message)

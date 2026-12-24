@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A deck opens with the fonts its text needs and no others: the editor loaded eleven megabytes of them, and carried a Japanese font of five more inside its engine, for every deck. One in English loads none or the stand-in of its Office font.
+- Chinese text without a Chinese font of its own is drawn in one face in the editor, Droid Sans Fallback, as in an export. The editor drew the characters a Japanese font has in that one.
 - Text is drawn, checked and exported in the fonts the host lends, found by any of their names (`微软雅黑`) and out of a collection (`.ttc`). It was drawn in the kit's own faces, Chinese in Droid Sans Fallback, whatever the host lent. A font whose licence forbids embedding is drawn and is not written into the PDF.
 
 ## 0.2.8

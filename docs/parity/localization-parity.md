@@ -23,7 +23,7 @@ English is complete; slide-text script support is partly there.
 | Language | Code | UI strings translated | Dialogs / tooltips / help | Script support (slide text) | Native review | Status |
 |---|---|---|---|---|---|---|
 | English | en | ~1,000 / ~1,000 (100%) | yes / yes / no help | full | yes | **full** |
-| Simplified Chinese (Mandarin) | zh-Hans | 0 (0%) | no | renders with Droid Sans Fallback, which the editor gives the engine at run time (asset policy excludes Noto CJK from builds); UAX #14 breaking; input methods compose in the SDK editor's text field (`TextSink`); no true vertical layout | no | none |
+| Simplified Chinese (Mandarin) | zh-Hans | 0 (0%) | no | renders with Droid Sans Fallback, which the editor reads once a deck needs it (asset policy excludes Noto CJK from builds); UAX #14 breaking; input methods compose in the SDK editor's text field (`TextSink`); no true vertical layout | no | none |
 | Spanish | es | 0 (0%) | no | full (Latin) | no | none |
 | Hindi | hi | 0 (0%) | no | Devanagari shaping through HarfRust, untested; no bundled Devanagari font | no | none |
 | Arabic | ar | 0 (0%) | no | bidi, contextual shaping, kashida justification, RTL bullets and caret; **UI not mirrored**; browser export shows boxes | no | none |

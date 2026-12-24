@@ -10,6 +10,7 @@
 
 mod fallback;
 mod fontdb;
+pub mod package;
 pub mod script;
 mod shape;
 

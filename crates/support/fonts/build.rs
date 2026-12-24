@@ -1,9 +1,8 @@
 //! Optional kition-fonts build input (https://github.com/KitionAI/kition-fonts), the same
-//! repository the web editor serves Droid Sans Fallback from at run time
-//! (`web/scripts/build-engine.sh`). With `KITION_FONTS_DIR=<checkout>` the fonts in its
+//! repository the web editor serves its fonts from at run time (`web/scripts/build-engine.sh`). With `KITION_FONTS_DIR=<checkout>` the fonts in its
 //! `fonts/latin-manifest.txt` (slide fonts, if present) and `fonts/manifest.txt` are
 //! embedded as `KITION_FONTS`, Latin first; unset, `KITION_FONTS` is empty. Web (wasm32) builds
-//! embed only Inter Regular/Bold and BIZ UDPGothic Regular, to stay within the web size budget.
+//! embed only Inter: the others are files of the package there (`src/package.rs`).
 //! It only reads the local checkout: no network.
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -64,7 +63,7 @@ fn manifest(dir: &std::path::Path, manifest: &std::path::Path) -> Result<String,
         if EXCLUDED_FAMILIES.contains(family) {
             continue;
         }
-        if wasm && !matches!((*family, *style), ("BIZ UDPGothic", "Regular") | ("Inter", "Regular" | "Bold" | "Variable")) {
+        if wasm && !matches!((*family, *style), ("Inter", "Regular" | "Bold" | "Variable")) {
             continue;
         }
         let path = dir.join(file).canonicalize().map_err(|e| format!("{file}: {e}"))?;
