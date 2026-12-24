@@ -53,7 +53,8 @@ pub fn bundled_families(script: ScriptTag) -> Vec<&'static str> {
 impl FontDb {
     /// The face for one grapheme cluster: the first of `chain` that draws all of it, else the
     /// bundled face for its script, else an installed face for the script, else any loaded
-    /// face that draws it, else `chain[0]` (or the default face if `chain` is empty).
+    /// face that draws it, else `chain[0]` (or the default face if `chain` is empty). A face the
+    /// host lent is only ever one of `chain`.
     pub fn cascade(&self, cluster: &[char], chain: &[Arc<FontFace>], style: &str) -> Arc<FontFace> {
         if let Some(f) = chain.iter().find(|f| covers_cluster(f, cluster)) {
             return f.clone();
@@ -67,8 +68,7 @@ impl FontDb {
         if let Some(s) = script.filter(|s| !os_families(*s).is_empty()) {
             let bundled = bundled_families(s);
             for fam in &bundled {
-                let f = self.face(fam, style);
-                if f.family.eq_ignore_ascii_case(fam) && covers_cluster(&f, cluster) {
+                if let Some(f) = self.stand_in(fam, style).filter(|f| f.family.eq_ignore_ascii_case(fam) && covers_cluster(f, cluster)) {
                     return f;
                 }
             }
@@ -76,11 +76,8 @@ impl FontDb {
                 if bundled.contains(fam) {
                     continue;
                 }
-                if self.is_loaded(fam) || self.has_family(fam) {
-                    let f = self.face(fam, style);
-                    if f.family.eq_ignore_ascii_case(fam) && covers_cluster(&f, cluster) {
-                        return f;
-                    }
+                if let Some(f) = self.stand_in(fam, style).filter(|f| f.family.eq_ignore_ascii_case(fam) && covers_cluster(f, cluster)) {
+                    return f;
                 }
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -105,9 +102,9 @@ impl FontDb {
             let mut v: Vec<&Arc<FontFace>> = faces
                 .iter()
                 .filter(|f| !bundled.iter().any(|b| f.family.eq_ignore_ascii_case(b)) && !KITION_FONTS.iter().any(|c| c.family == f.family))
-                .filter(|f| covers_cluster(f, cluster))
+                .filter(|f| !f.is_lent() && covers_cluster(f, cluster))
                 .collect();
-            v.sort_by_key(|f| (f.is_lent(), f.italic, (f.weight - 400.0).abs() as i32));
+            v.sort_by_key(|f| (f.italic, (f.weight - 400.0).abs() as i32));
             v.first().map(|f| (*f).clone())
         };
         if let Some(f) = pick(self) {

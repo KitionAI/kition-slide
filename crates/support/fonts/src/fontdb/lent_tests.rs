@@ -98,13 +98,17 @@ fn a_collection_lends_the_faces_asked_for_by_any_of_their_names() {
 }
 
 #[test]
-fn a_lent_face_is_the_last_to_draw_what_other_faces_lack() {
+fn a_lent_face_never_draws_what_other_faces_lack() {
     let db = database();
     let before = db.fallback_for('A', u32::MAX).unwrap().id();
-    assert_eq!(db.add_lent_fonts(vec![(renamed(crate::HACK_REGULAR, "Kition Test Hei", "测试黑体"), vec![])]), 1);
+    // Thonburi is a family the kit looks for by name when a text's own font has no Thai.
+    let lent = ["Kition Test Hei", "Thonburi"].map(|family| (renamed(crate::HACK_REGULAR, family, family), vec![]));
+    assert_eq!(db.add_lent_fonts(lent.into()), 2);
     assert_eq!(db.fallback_for('A', u32::MAX).unwrap().id(), before, "a shipped face draws it still");
+    assert!(db.face("Thonburi", "Regular").is_lent(), "text that names it is drawn with it");
+    assert!(db.stand_in("Thonburi", "Regular").is_none(), "text that does not is not");
     let only = FontDb { faces: RwLock::new(db.read_faces().iter().filter(|face| face.is_lent()).cloned().collect()), ..database() };
-    assert!(only.fallback_for('A', u32::MAX).is_some_and(|face| face.is_lent()), "with no other face it draws it");
+    assert!(only.fallback_for('A', u32::MAX).is_none(), "nor with no other face");
 }
 
 #[test]

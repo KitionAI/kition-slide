@@ -923,9 +923,9 @@ impl FontDb {
     /// Adds the faces of font files the host lent (engine contract E9b), all at once: a lookup
     /// sees the whole batch or none of it. Each file comes with the indices of its faces to add,
     /// every face when there are none. A lent face is found before a face of the same name the
-    /// kit ships; for a character another face lacks it is tried after every other face, so what
-    /// draws such a character does not depend on which families other text asked for. A face lent
-    /// before is skipped. Returns how many faces were added.
+    /// kit ships, and draws only text that names its family: it never draws a character another
+    /// face lacks, so what a deck looks like does not depend on which families other text asked
+    /// for. A face lent before is skipped. Returns how many faces were added.
     pub fn add_lent_fonts(&self, files: Vec<(Vec<u8>, Vec<u32>)>) -> usize {
         let mut new: Vec<Arc<FontFace>> = Vec::new();
         for (bytes, indices) in files {
@@ -1181,9 +1181,9 @@ impl FontDb {
     }
 
     /// `Style {wght:650,wdth:90}`: the named style's font at those axis values, made on first use.
-    fn instance(&self, family: &str, style: &str) -> Option<Arc<FontFace>> {
+    fn instance(&self, family: &str, style: &str, may: impl Fn(&FontFace) -> bool) -> Option<Arc<FontFace>> {
         let open = style.find('{')?;
-        let base = self.find(family, style[..open].trim())?;
+        let base = self.find_among(family, style[..open].trim(), may)?;
         if base.skrifa().is_none_or(|f| f.axes().is_empty()) {
             return Some(base);
         }
@@ -1207,19 +1207,41 @@ impl FontDb {
         Some(f)
     }
 
+    /// The face of `family` nearest `style`, for text that names the family.
     fn find(&self, family: &str, style: &str) -> Option<Arc<FontFace>> {
+        self.find_among(family, style, |_| true)
+    }
+
+    /// The face of `family` nearest `style` for text that does not name the family (a stand-in for
+    /// a character its own faces lack): never one the host lent ([`FontDb::add_lent_fonts`]).
+    pub(crate) fn stand_in(&self, family: &str, style: &str) -> Option<Arc<FontFace>> {
+        let own = |f: &FontFace| !f.lent;
+        if let Some(f) = self.find_among(family, style, own) {
+            return Some(f);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.load_cataloged(family);
+            if let Some(f) = self.find_among(family, style, own) {
+                return Some(f);
+            }
+        }
+        None
+    }
+
+    fn find_among(&self, family: &str, style: &str, may: impl Fn(&FontFace) -> bool) -> Option<Arc<FontFace>> {
         if style.contains('{') {
             {
                 let faces = self.read_faces();
-                if let Some(f) = faces.iter().find(|f| f.is_named(family) && f.style == style) {
+                if let Some(f) = faces.iter().find(|f| may(f) && f.is_named(family) && f.style == style) {
                     return Some(f.clone());
                 }
             }
-            return self.instance(family, style);
+            return self.instance(family, style, may);
         }
         let extra = self.named_ids(family);
         let faces = self.read_faces();
-        let cands: Vec<&Arc<FontFace>> = faces.iter().filter(|f| f.is_named(family) || extra.contains(&f.id)).collect();
+        let cands: Vec<&Arc<FontFace>> = faces.iter().filter(|f| may(f) && (f.is_named(family) || extra.contains(&f.id))).collect();
         if cands.is_empty() {
             return None;
         }
@@ -1238,8 +1260,9 @@ impl FontDb {
             .map(|f| (*f).clone())
     }
 
-    /// First face (fallback family first, then load order) that covers `c`; on native, system
-    /// fonts are cataloged and loaded lazily the first time no loaded face covers a character.
+    /// First face (fallback family first, then load order) that covers `c`, never one the host
+    /// lent ([`FontDb::add_lent_fonts`]); on native, system fonts are cataloged and loaded lazily
+    /// the first time no loaded face covers a character.
     pub fn fallback_for(&self, c: char, exclude: u32) -> Option<Arc<FontFace>> {
         if let Some(f) = self.loaded_fallback(c, exclude) {
             return Some(f);
@@ -1253,8 +1276,8 @@ impl FontDb {
 
     fn loaded_fallback(&self, c: char, exclude: u32) -> Option<Arc<FontFace>> {
         let faces = self.read_faces();
-        let mut order: Vec<&Arc<FontFace>> = faces.iter().filter(|f| f.id != exclude).collect();
-        order.sort_by_key(|f| (f.lent, !f.family.eq_ignore_ascii_case(FALLBACK_FAMILY), f.italic, (f.weight - 400.0).abs() as i32));
+        let mut order: Vec<&Arc<FontFace>> = faces.iter().filter(|f| f.id != exclude && !f.lent).collect();
+        order.sort_by_key(|f| (!f.family.eq_ignore_ascii_case(FALLBACK_FAMILY), f.italic, (f.weight - 400.0).abs() as i32));
         order.into_iter().find(|f| f.covers(c)).cloned()
     }
 
@@ -1271,7 +1294,7 @@ impl FontDb {
                 return false;
             }
         }
-        let covered = |db: &FontDb| db.read_faces().iter().any(|f| f.covers(c));
+        let covered = |db: &FontDb| db.read_faces().iter().any(|f| !f.lent && f.covers(c));
         let cataloged: Vec<String> = self.read_catalog().iter().map(|e| e.family.clone()).collect();
         for fam in SYSTEM_FALLBACKS {
             if !self.is_loaded(fam) && cataloged.iter().any(|f| f.eq_ignore_ascii_case(fam)) {
