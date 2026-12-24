@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Text is drawn, checked and exported in the fonts the host lends, found by any of their names (`微软雅黑`) and out of a collection (`.ttc`). It was drawn in the kit's own faces, Chinese in Droid Sans Fallback, whatever the host lent. A font whose licence forbids embedding is drawn and is not written into the PDF.
+
 ## 0.2.8
 
 - Undo and Redo are enabled only when you have a step of your own to take. After an agent's edit Undo looked enabled and did nothing; the agent undoes its own steps, as before.

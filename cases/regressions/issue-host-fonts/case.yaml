@@ -1,0 +1,30 @@
+format: 1
+id: regressions/issue-host-fonts
+feature: slide.file.export
+intent: >-
+  Slide never asked its host for a font (engine contract E9b), so Chinese text whose font the host
+  lends was drawn, checked and exported in the kit's own fallback face. The text is now in the lent
+  face, found by its Chinese name and out of a collection; a font whose licence forbids embedding is
+  drawn and stays out of the PDF.
+layer: unit
+source:
+  kind: synthetic
+  from: kition-sdk issue 16
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide
+      test: lent_fonts
+      filter: chinese_text_is_drawn_checked_and_exported_in_the_fonts_the_host_lends
+  - cargo-test:
+      package: kition-slide-fonts
+      filter: lent_tests
+  - cargo-test:
+      package: kition-slide-kit
+      filter: a_deck_asks_for_the_families_its_theme_text_and_tables_name
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-24"

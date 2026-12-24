@@ -313,7 +313,8 @@ fn font(s: &mut Session, p: &Value) -> Result<Value> {
 /// the kit nor other apps had, and the kit's preview (Inter) was not what other apps showed.
 pub(crate) fn font_note(family: &str) -> Option<Value> {
     let db = kition_slide_fonts::FontDb::global();
-    if db.has_family(family) {
+    // A family the host lends is asked for once the command ran, and drawn from then on.
+    if db.has_family(family) || db.can_lend(family) {
         return None;
     }
     let east_asian = kition_slide_fonts::east_asian_substitutes(family);

@@ -107,7 +107,7 @@ impl FontDb {
                 .filter(|f| !bundled.iter().any(|b| f.family.eq_ignore_ascii_case(b)) && !KITION_FONTS.iter().any(|c| c.family == f.family))
                 .filter(|f| covers_cluster(f, cluster))
                 .collect();
-            v.sort_by_key(|f| (f.italic, (f.weight - 400.0).abs() as i32));
+            v.sort_by_key(|f| (f.is_lent(), f.italic, (f.weight - 400.0).abs() as i32));
             v.first().map(|f| (*f).clone())
         };
         if let Some(f) = pick(self) {

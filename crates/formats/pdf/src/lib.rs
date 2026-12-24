@@ -227,6 +227,14 @@ fn grey(v: u8, opacity: f32) -> Fill {
     }
 }
 
+/// A loaded face that draws `c` and may be embedded, other than the face `not`.
+fn embeddable_face(c: char, not: u32) -> Option<std::sync::Arc<kition_slide_fonts::FontFace>> {
+    if c.is_whitespace() {
+        return None;
+    }
+    FontDb::global().fallback_for(c, not).filter(|face| face.embeddable())
+}
+
 impl Exporter<'_> {
     fn font(&mut self, face: &kition_slide_fonts::FontFace) -> Option<Font> {
         self.fonts.entry(face.id()).or_insert_with(|| Font::new(face.data().to_vec().into(), face.index())).clone()
@@ -298,10 +306,22 @@ impl Exporter<'_> {
             if text.trim().is_empty() {
                 continue;
             }
-            let Some(font) = self.font(&run.face) else { continue };
+            // A font whose licence forbids embedding is not written into the file: another face
+            // carries the invisible text, at the same places.
+            let stand_in = if run.face.embeddable() {
+                None
+            } else {
+                let Some(face) = text.chars().find_map(|c| embeddable_face(c, run.face.id())) else { continue };
+                Some(face)
+            };
+            let Some(font) = self.font(stand_in.as_deref().unwrap_or(&run.face)) else { continue };
             let n = run.glyphs.len();
             let char_starts: Vec<usize> = text.char_indices().map(|(b, _)| b).chain(std::iter::once(text.len())).collect();
             let one_to_one = char_starts.len() - 1 == n;
+            let glyph_id = |gi: usize, own: u32| match &stand_in {
+                Some(face) => GlyphId::new(text.chars().nth(gi).map_or(0, |c| face.glyph_for(c))),
+                None => GlyphId::new(own),
+            };
             if run.upright {
                 for (gi, g) in run.glyphs.iter().enumerate() {
                     let range = if one_to_one {
@@ -312,7 +332,7 @@ impl Exporter<'_> {
                         text.len()..text.len()
                     };
                     let advance = (run.face.advance(g.0) / run.face.upem.max(1.0)) as f32;
-                    let glyph = KrillaGlyph::new(GlyphId::new(g.0), advance, 0.0, 0.0, 0.0, range, None);
+                    let glyph = KrillaGlyph::new(glyph_id(gi, g.0), advance, 0.0, 0.0, 0.0, range, None);
                     let origin = Affine::translate((g.1, g.2)) * Affine::rotate(-std::f64::consts::FRAC_PI_2);
                     s.push_transform(&tf(view * pt.transform * origin));
                     s.set_fill(Some(grey(0, 0.0)));
@@ -336,7 +356,7 @@ impl Exporter<'_> {
                     } else {
                         text.len()..text.len()
                     };
-                    KrillaGlyph::new(GlyphId::new(g.0), ((next - g.1) / run.size) as f32, 0.0, ((g.2 - y0) / run.size) as f32, 0.0, range, None)
+                    KrillaGlyph::new(glyph_id(gi, g.0), ((next - g.1) / run.size) as f32, 0.0, ((g.2 - y0) / run.size) as f32, 0.0, range, None)
                 })
                 .collect();
             s.push_transform(&tf(view * pt.transform * Affine::translate((x0, y0))));

@@ -23,6 +23,7 @@ pub mod described;
 mod files;
 pub mod gallery;
 mod instance;
+mod lent_fonts;
 mod live;
 mod rests_deck;
 mod rests_drawing;
@@ -1982,6 +1983,28 @@ impl KitDocument for SlideDocument {
         let result = self.run_named(command, params, agent::agents_only(), |session, params| session.execute(command, params));
         self.take_requests();
         result
+    }
+
+    /// The font families the presentation's text is drawn with (engine contract E9b): what its
+    /// host is asked to lend.
+    fn font_families(&self) -> Vec<kition_kit::fonts::FontUse> {
+        self.pres().map(lent_fonts::families).unwrap_or_default()
+    }
+
+    /// The font files the host lent, ahead of the faces Kition Slide ships under the same names
+    /// (engine contract E9b).
+    fn add_fonts(files: Vec<kition_kit::fonts::FontFile>) -> usize {
+        let added = kition_slide_fonts::FontDb::global().add_lent_fonts(files.into_iter().map(|file| (file.bytes, file.indices)).collect());
+        if added > 0 {
+            FONTS_ADDED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        added
+    }
+
+    /// The families the host can lend: a command that sets one does not say it is missing.
+    fn set_font_families(families: &[kition_kit::fonts::FontFamilyEntry]) {
+        kition_slide_fonts::FontDb::global()
+            .set_lendable(families.iter().map(|entry| (entry.font_family.clone(), entry.local_name.clone())).collect());
     }
 
     /// A host owns every file (engine contract E22, KHP A29): the engine writes no file by path

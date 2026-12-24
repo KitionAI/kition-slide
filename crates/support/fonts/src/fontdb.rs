@@ -206,6 +206,8 @@ pub struct FontFace {
     bmp: std::sync::OnceLock<Box<[u64]>>,
     /// OpenType generic range symbols do not establish real character coverage.
     symbolic_ranges: bool,
+    /// The host lent it (engine contract E9b, [`FontDb::add_lent_fonts`]).
+    lent: bool,
 }
 
 /// A cheap `Copy` handle to a face. Faces are never unloaded, so the handle lives for the rest of
@@ -293,6 +295,15 @@ impl FontFace {
     pub fn index(&self) -> u32 {
         self.index
     }
+    /// Whether the font's licence lets a file carry the glyphs it uses (`OS/2` fsType: not the
+    /// restricted licence alone, not "no subsetting", and not bitmap embedding only).
+    pub fn embeddable(&self) -> bool {
+        self.skrifa().and_then(|f| f.os2().ok().map(|os2| os2.fs_type())).is_none_or(|kind| kind & 0x000F != 0x0002 && kind & 0x0300 == 0)
+    }
+    /// Whether the host lent it ([`FontDb::add_lent_fonts`]).
+    pub fn is_lent(&self) -> bool {
+        self.lent
+    }
     /// Unique id of this face within the process.
     pub fn id(&self) -> u32 {
         self.id
@@ -372,6 +383,9 @@ pub struct FontDb {
     /// name, and the faces' ids.
     named: RwLock<Vec<(String, u32)>>,
     outlines: Mutex<HashMap<(u32, u32), Arc<BezPath>>>,
+    /// The families the host can lend, each with its name in another language when the font has
+    /// one ([`FontDb::set_lendable`]).
+    lendable: RwLock<Vec<(String, Option<String>)>>,
     /// A character no loaded face covers was asked for since [`FontDb::take_wanted`].
     wanted: AtomicBool,
     #[cfg(not(target_arch = "wasm32"))]
@@ -676,6 +690,7 @@ fn make_face(bytes: FontBytes, index: u32, family: String, style: String, coords
         index,
         bmp: std::sync::OnceLock::new(),
         symbolic_ranges,
+        lent: false,
     })
 }
 
@@ -731,6 +746,7 @@ impl FontDb {
             faces: RwLock::new(faces),
             named: RwLock::new(Vec::new()),
             outlines: Mutex::new(HashMap::new()),
+            lendable: RwLock::new(Vec::new()),
             wanted: AtomicBool::new(false),
             #[cfg(not(target_arch = "wasm32"))]
             catalog: RwLock::new(Vec::new()),
@@ -805,6 +821,46 @@ impl FontDb {
     /// every face was already present).
     pub fn add_font(&self, bytes: Vec<u8>) -> usize {
         self.add_files(vec![bytes])
+    }
+
+    /// Adds the faces of font files the host lent (engine contract E9b), all at once: a lookup
+    /// sees the whole batch or none of it. Each file comes with the indices of its faces to add,
+    /// every face when there are none. A lent face is found before a face of the same name the
+    /// kit ships; for a character another face lacks it is tried after every other face, so what
+    /// draws such a character does not depend on which families other text asked for. A face lent
+    /// before is skipped. Returns how many faces were added.
+    pub fn add_lent_fonts(&self, files: Vec<(Vec<u8>, Vec<u32>)>) -> usize {
+        let mut new: Vec<Arc<FontFace>> = Vec::new();
+        for (bytes, indices) in files {
+            let data = Arc::new(bytes);
+            for (i, family, style, coords) in enumerate_faces(&data) {
+                let same = |f: &Arc<FontFace>| f.lent && f.family.eq_ignore_ascii_case(&family) && f.style.eq_ignore_ascii_case(&style);
+                if !(indices.is_empty() || indices.contains(&i)) || new.iter().any(same) || self.read_faces().iter().any(same) {
+                    continue;
+                }
+                let face = make_face(FontBytes::Owned(data.clone()), i, family, style, coords);
+                if let Some(face) = face.filter(has_outlines) {
+                    new.push(Arc::new(FontFace { lent: true, ..face }));
+                }
+            }
+        }
+        let added = new.len();
+        if added > 0 {
+            self.faces.write().unwrap_or_else(|e| e.into_inner()).splice(0..0, new);
+        }
+        added
+    }
+
+    /// Sets the families the host can lend (engine contract E9b), each with its name in another
+    /// language when the font has one.
+    pub fn set_lendable(&self, families: Vec<(String, Option<String>)>) {
+        *self.lendable.write().unwrap_or_else(|e| e.into_inner()) = families;
+    }
+
+    /// Whether the host said it can lend `family`: its text is drawn with it once a document uses it.
+    pub fn can_lend(&self, family: &str) -> bool {
+        let lendable = self.lendable.read().unwrap_or_else(|e| e.into_inner());
+        lendable.iter().any(|(name, local)| name.eq_ignore_ascii_case(family) || local.as_deref().is_some_and(|l| l.eq_ignore_ascii_case(family)))
     }
 
     /// [`FontDb::add_font`], and the file's faces are found by `name` as well as by their own
@@ -1046,7 +1102,7 @@ impl FontDb {
             }
         }
         let f = make_face(base.bytes.clone(), base.index, base.family.clone(), style.to_string(), coords)?;
-        let f = Arc::new(f);
+        let f = Arc::new(FontFace { lent: base.lent, ..f });
         self.faces.write().unwrap_or_else(|e| e.into_inner()).push(f.clone());
         Some(f)
     }
@@ -1108,7 +1164,7 @@ impl FontDb {
     fn loaded_fallback(&self, c: char, exclude: u32) -> Option<Arc<FontFace>> {
         let faces = self.read_faces();
         let mut order: Vec<&Arc<FontFace>> = faces.iter().filter(|f| f.id != exclude).collect();
-        order.sort_by_key(|f| (!f.family.eq_ignore_ascii_case(FALLBACK_FAMILY), f.italic, (f.weight - 400.0).abs() as i32));
+        order.sort_by_key(|f| (f.lent, !f.family.eq_ignore_ascii_case(FALLBACK_FAMILY), f.italic, (f.weight - 400.0).abs() as i32));
         order.into_iter().find(|f| f.covers(c)).cloned()
     }
 
@@ -1186,6 +1242,17 @@ impl FontDb {
         cache.insert(key, p.clone());
         p
     }
+}
+
+/// Whether a face has outlines to draw. One without (bitmaps only, an unknown format) would draw
+/// nothing: its text keeps the face it is drawn in without it.
+fn has_outlines(face: &FontFace) -> bool {
+    let Some(font) = face.skrifa() else { return false };
+    let glyphs = font.outline_glyphs();
+    glyphs.iter().take(500).any(|(_, glyph)| {
+        let mut pen = FlipPen(BezPath::new());
+        glyph.draw(DrawSettings::unhinted(Size::unscaled(), face.location()), &mut pen).is_ok() && !pen.0.elements().is_empty()
+    })
 }
 
 struct FlipPen(BezPath);
@@ -1272,3 +1339,6 @@ mod math_substitution_tests {
 
 #[cfg(test)]
 mod coverage_tests;
+
+#[cfg(test)]
+mod lent_tests;
