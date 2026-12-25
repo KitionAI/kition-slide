@@ -1,4 +1,5 @@
-//! Raw prefixes may be incomplete only in an isolated premise plan.
+//! Raw prefixes may be incomplete only in an isolated premise plan, and the plan's copy is made of
+//! a slide as it is, with its media, whatever was edited before.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use kition_kit::KitDocument;
@@ -31,4 +32,31 @@ fn detached_prefix_is_only_allowed_in_an_unsaveable_isolated_plan() {
     assert!(result.is_err() && !wrote, "a plan must never write a file through a command: {result:?}");
     assert_eq!(Exchange::new().kdm_state(&mut source).unwrap().state_json().unwrap(), before);
     assert_eq!(source.save(None).unwrap(), bytes);
+}
+
+/// The copy of a deck that holds media and has edits to undo, saved or not, holds what the deck
+/// holds, the media's bytes with it; the deck and its undo history stay as they are.
+#[test]
+fn a_deck_with_media_is_copied_after_an_edit() {
+    const RED: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4wcAAAAJcAMlDyBJGAAAAAElFTkSuQmCC";
+    let created = SlideDocument::create("Plan.pptx", 960, 540).unwrap();
+    let mut source = SlideDocument::open("Plan.pptx", &created.save(Some("Plan.pptx")).unwrap()).unwrap();
+    let frame = json!({"x": 100, "y": 100, "width": 50, "height": 50});
+    source.execute("image.insert", json!({"name": "red.png", "data": RED, "frame": frame})).unwrap();
+    for commenter in [None, Some("person:reader")] {
+        if let Some(me) = commenter {
+            source.set_comment_only(me);
+        }
+        let before = Exchange::new().kdm_state(&mut source).unwrap().state_json().unwrap();
+        let (assets, undo) = (source.assets(), source.can_undo());
+        let mut plan = source.fork_for_premises().unwrap();
+        assert_eq!(Exchange::new().kdm_state(&mut plan).unwrap().state_json().unwrap(), before);
+        assert_eq!(assets.as_array().map(Vec::len), Some(1), "{assets}");
+        assert_eq!((plan.assets(), plan.wanted_assets()), (assets.clone(), Vec::new()), "the picture's bytes are there");
+        assert!(!plan.can_undo(), "the copy has no history of its own");
+        let edit = json!({"kind": "shape", "frame": {"x": 1, "y": 1, "width": 9, "height": 9}, "geometry": {"kind": "preset", "preset": "rect"}});
+        let _ = plan.execute("drawing.insert", edit);
+        assert_eq!(Exchange::new().kdm_state(&mut source).unwrap().state_json().unwrap(), before);
+        assert_eq!((source.assets(), source.can_undo()), (assets, undo));
+    }
 }

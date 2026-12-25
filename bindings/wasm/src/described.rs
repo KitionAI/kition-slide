@@ -710,7 +710,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
             r#"{"type":"integer","description":"the connection site of the object to glue this end to, from 0, in the order its geometry lists them (shape.sites lists each site's point): a rectangle's are 0 top, 1 left, 2 bottom, 3 right. Left out: the nearest pair of sites"}"#
         }
         ("drawing.insert", "picture") => {
-            r#"{"type":"object","additionalProperties":false,"properties":{"path":{"type":"file","access":"read","accept":["png","jpg","jpeg","gif","webp","bmp","tif","tiff","svg","emf","wmf"],"description":"the image file, in the workspace"},"description":{"type":"string","description":"its alternative text"}},"description":"kind picture: the image file it shows"}"#
+            r#"{"type":"object","additionalProperties":false,"properties":{"path":{"type":"file","access":"read","accept":["png","jpg","jpeg","gif","webp","bmp","tif","tiff","svg","emf","wmf"],"description":"the image file, by its path in the workspace"},"media":{"type":"string","description":"a picture the presentation holds, by the media id drawing.describe gives it"},"description":{"type":"string","description":"its alternative text"}},"description":"kind picture: an image file to insert (`path`) or a picture the presentation holds (`media`); one of them"}"#
         }
         ("drawing.chart", "categories") => {
             r#"{"type":"array","items":{"type":"string"},"description":"the categories; a scatter chart's X values, numbers as texts (\"0.5\"), one per value"}"#
@@ -827,6 +827,7 @@ const TYPED_OBJECTS: &[(&str, &str)] = &[
     ("shape.effects", "softEdges"),
     ("animation.timing", "repeat"),
     ("animation.timing", "rewind"),
+    ("drawing.insert", "picture"),
 ];
 
 /// Gives the untyped keys of a command's schema their types from `key_type`, keeping `required`.

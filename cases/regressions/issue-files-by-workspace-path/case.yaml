@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-files-by-workspace-path
+feature: slide.agent.act
+intent: >-
+  For a deck in a folder of the workspace, a picture, sound or video had to be named from the deck's folder,
+  and one outside it could not be named at all (`assets/a.png` was no such file, `../assets/a.png` was
+  refused). An agent names a file by its path in the workspace, whatever folder the deck is in, with and
+  without a basis; a path from the deck's folder names nothing, and an error names the file as it was given.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: a user's test report of 2026-12-25 (PPTX-03)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide
+      test: media_files
+      filter: a_file_is_named_by_its_workspace_path
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 120

@@ -316,9 +316,9 @@ replaces them: give them again to keep them; without `mentions` the comment ment
 presentation's facts and metadata; it changes metadata only with `set`.
 
 The kit reads and writes files only in the workspace, through the host: `drawing.insert`'s
-`picture.path`, and the `path` of `image.change`, `audio.insert` and `video.insert`, name a file in
-the workspace (relative to the presentation's folder); a path outside the workspace is refused. The host opens, saves and
-exports presentations. Use `kit_export` with `path` and `to` for an MP4, PDF or PNG. For a picture of one
+`picture.path`, and the `path` of `image.change`, `audio.insert`, `video.insert` and `font.embed`,
+name a file by its path in the workspace (`assets/logo.png`), whatever folder the presentation is
+in; a path outside the workspace is refused. The host opens, saves and exports presentations. Use `kit_export` with `path` and `to` for an MP4, PDF or PNG. For a picture of one
 slide, pass its number from 1 in `options`, for example `{"pages":"2"}`.
 A picture a presentation links (rather than holds) is never read.
 

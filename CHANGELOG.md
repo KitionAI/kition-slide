@@ -7,6 +7,8 @@
 - Text is drawn, checked and exported in the fonts the host lends, found by any of their names (`微软雅黑`) and out of a collection (`.ttc`). It was drawn in the kit's own faces, Chinese in Droid Sans Fallback, whatever the host lent. A lent font draws only the text that names it, so a deck looks the same whatever other decks were open. A font whose licence forbids embedding is drawn and is not written into the PDF.
 - The built-in themes and font schemes use fonts the kit has: Lora, Caladea, Bricolage Grotesque, Carlito, Arimo, Tinos and Inter. Six themes and seven schemes named others (Merriweather, Montserrat, Poppins, Roboto), so their decks were drawn in Inter, and `theme.fonts` with a scheme's `name` said nothing of it. It answers `fonts` for a missing one now, as for `major` and `minor`.
 - `slide.font-substituted` for a Chinese family names the font its Chinese is drawn with as well as the one of its Latin letters.
+- A run with a `basis` and two steps or more edits a deck that holds a picture, sound or video, whatever was edited before in the session. Every one after the first edit was refused ("the bundle must be empty").
+- An agent names a picture, sound, video or font file by its path in the workspace (`assets/logo.png`), whatever folder the presentation is in. It had to be named from the presentation's folder, and a file outside that folder could not be used.
 
 ## 0.2.8
 

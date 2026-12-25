@@ -1828,7 +1828,7 @@ const MAX_LENT: u64 = 1 << 30;
 
 /// What a path outside the workspace answers, whatever its form (an absolute path, a drive, a
 /// `file:` URL, a `..` climb past the workspace) and whether or not a file is there.
-const NOT_LENT: &str = "this file is not available to the kit: a path outside the workspace is not available; give a path in the workspace, relative to the presentation's folder";
+const NOT_LENT: &str = "this file is not available to the kit: a path outside the workspace is not available; give a path in the workspace";
 
 /// Whether `path` is written as a place on the machine rather than in the workspace: from the
 /// root of a file system (`/`, `\`), on a drive (`C:`), or as a URL (`file:`).
@@ -1844,8 +1844,10 @@ fn lent_error(error: String) -> String {
 }
 
 /// A picture or media file a command names by path, as the host lends it (`kition_kit::host`): a
-/// path in the workspace, relative to the deck's folder. Any other is refused with one sentence
-/// ([`NOT_LENT`]) before the host is asked, so the answer never tells whether a file is there.
+/// file in the workspace, named from the deck's folder. An agent names it by its workspace path,
+/// which the harness writes in that form (KHP A29). A path that names the machine is refused with
+/// one sentence ([`NOT_LENT`]) before the host is asked, so the answer never tells whether a file
+/// is there.
 fn lent_file(path: &str) -> Result<Vec<u8>, String> {
     if names_the_machine(path) {
         return Err(NOT_LENT.to_owned());

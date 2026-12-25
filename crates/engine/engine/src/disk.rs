@@ -14,9 +14,10 @@ use crate::{EngineError, Result, Session};
 /// What a refused by-path access answers when a host owns every file.
 const HOSTED: &str = "this kit reads and writes no file by path here: its host opens, saves and exports documents";
 
-/// Reads a file the host lends by the path a command names (a path in the workspace, relative to
-/// the deck's folder): `kition_kit::host::read` in the headless kit, which refuses any path outside
-/// the workspace the same way whether or not it exists.
+/// Reads a file the host lends by the path a command names (a file in the workspace, named from
+/// the deck's folder; the harness writes an agent's workspace path so): `kition_kit::host::read` in
+/// the headless kit, which refuses any path outside the workspace the same way whether or not it
+/// exists.
 pub type HostRead = fn(&str) -> std::result::Result<Vec<u8>, String>;
 
 impl Session {

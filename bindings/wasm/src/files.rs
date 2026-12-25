@@ -37,4 +37,16 @@ mod tests {
         let problems = kition_kit::files::check(&doc.commands(), FILES, NOT_FILES);
         assert!(problems.is_empty(), "{problems:#?}");
     }
+
+    /// The file of an inserted picture is a member of a parameter, which the table cannot name: it
+    /// is typed where the parameter is (`described::key_type`).
+    #[test]
+    fn the_file_of_an_inserted_picture_is_declared() {
+        let doc = crate::SlideDocument::create("Untitled.kslide", 64, 64).unwrap_or_else(|error| panic!("{error}"));
+        for commands in [doc.commands(), doc.agent_commands()] {
+            let insert = commands.iter().find(|command| command.id == "drawing.insert").and_then(|command| command.schema.as_ref());
+            let path = insert.map(|schema| schema["picture"]["properties"]["path"].clone()).unwrap_or_default();
+            assert!(kition_kit::schema::names_file(&path) && path["access"] == "read", "{path}");
+        }
+    }
 }

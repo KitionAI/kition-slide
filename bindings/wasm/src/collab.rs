@@ -29,20 +29,13 @@ use crate::{SlideDocument, engine_error};
 
 impl SlideDocument {
     pub(crate) fn premise_fork(&self) -> Result<Self, String> {
-        use kition_kit::kdm::UndoScope;
-
         let state = self.session.doc().map_err(engine_error)?;
         let kdm = state.kdm().ok_or("the slide has no KDM state for premise planning")?;
-        // Snapshot loading does not copy undo stacks or an in-progress gesture. Keep the
-        // SDK's existing fallback for sessions that need those rather than claiming equivalence.
-        if state.is_dirty()
-            || state.interaction.is_some()
-            || !state.history.undo.is_empty()
-            || !state.history.redo.is_empty()
-            || self.session.comment_only().is_some()
-            || [UndoScope::Person, UndoScope::Agent].iter().any(|scope| kdm.can_undo_in(*scope) || kdm.can_redo_in(*scope))
-        {
-            return Err("premise snapshot requires a clean session without undo history or a live gesture".into());
+        // The copy starts from what the slide holds now, saved or not, with the bytes of its media,
+        // and has no undo history of its own: a plan that undoes an earlier call says so when it
+        // gets there. An unfinished gesture is in no snapshot, and only an editor has one.
+        if state.interaction.is_some() {
+            return Err("premise snapshot requires a slide without a live gesture".into());
         }
         let snapshot = kdm.kdm_state().snapshot().map_err(engine_error)?;
         let mut session = Session::new();
@@ -54,6 +47,7 @@ impl SlideDocument {
         Arc::make_mut(&mut copied.doc).next_id = state.doc.next_id;
         copied.saved_doc = copied.doc.clone();
         copied.path.clone_from(&state.path);
+        session.set_comment_only(self.session.comment_only().map(str::to_owned));
         session.prefs = self.session.prefs.clone();
         session.clipboard = self.session.clipboard.clone();
         session.tool = self.session.tool.clone();
