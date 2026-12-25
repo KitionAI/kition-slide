@@ -1678,13 +1678,13 @@ pub fn trend_fn(t: &Trendline, pts: &[(f64, f64)]) -> Option<Box<dyn Fn(f64) -> 
         if let Some(b) = intercept {
             let sxx: f64 = pts.iter().map(|(x, _)| x * x).sum();
             let sxy: f64 = pts.iter().map(|(x, y)| x * (y - b)).sum();
-            return (sxx.abs() > 1e-12).then(|| (sxy / sxx, b));
+            return (sxx.abs() > 1e-12).then_some((sxy / sxx, b));
         }
         let mx = pts.iter().map(|p| p.0).sum::<f64>() / n;
         let my = pts.iter().map(|p| p.1).sum::<f64>() / n;
         let sxx: f64 = pts.iter().map(|(x, _)| (x - mx).powi(2)).sum();
         let sxy: f64 = pts.iter().map(|(x, y)| (x - mx) * (y - my)).sum();
-        (sxx.abs() > 1e-12).then(|| (sxy / sxx, my - sxy / sxx * mx))
+        (sxx.abs() > 1e-12).then_some((sxy / sxx, my - sxy / sxx * mx))
     };
     match t.kind.as_str() {
         "exponential" => {
