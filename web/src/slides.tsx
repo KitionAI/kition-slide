@@ -20,7 +20,6 @@ export function slidesManifest(commentOnlyAs: string | null = null, identity: { 
     base: new URL('./engine/', document.baseURI).href,
     module: 'kition_slide_kit',
     documentClass: 'SlideDocument',
-    locked: true,
     setup: [
       { method: 'setSingle', args: [true] },
       ...(canvas ? [{ method: 'setBackdrop', args: [canvas] }] : []),
