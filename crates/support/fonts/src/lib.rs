@@ -14,10 +14,10 @@ pub mod package;
 pub mod script;
 mod shape;
 
-pub use fallback::{bundled_families, covers_cluster, ligature_carets};
+pub use fallback::{covers_cluster, ligature_carets};
 pub use fontdb::{
-    CJK_FALLBACK_FAMILY, FALLBACK_FAMILY, FaceRef, FontDb, FontFace, LAST_RESORT_FAMILY, base_style, bundled, east_asian_substitutes,
-    no_system_fonts, substitutes, system_font_dirs,
+    CJK_FALLBACK_FAMILY, FALLBACK_FAMILY, FaceRef, FontDb, FontFace, LAST_RESORT_FAMILY, base_style, east_asian_substitutes, no_system_fonts,
+    substitutes, system_font_dirs,
 };
 pub use harfrust::Feature;
 use harfrust::Tag;
@@ -30,41 +30,8 @@ pub use shape::{ShapeParams, ShapedGlyph, shape_range};
 pub static UBUNTU_LIGHT: &[u8] = include_bytes!("../../../../assets/fonts/Ubuntu-Light.ttf");
 
 /// Hack Regular (`assets/fonts/Hack-Regular.ttf`, MIT and Bitstream Vera licences): never a
-/// bundled face; tests install it as a font the kit doesn't already have.
+/// face of the kit; tests install it as a font the kit doesn't already have.
 pub static HACK_REGULAR: &[u8] = include_bytes!("../../../../assets/fonts/Hack-Regular.ttf");
-
-/// A font from the optional kition-fonts build input (https://github.com/KitionAI/kition-fonts;
-/// empty unless built with `KITION_FONTS_DIR`, see `build.rs`).
-pub struct KitionFont {
-    pub family: &'static str,
-    pub style: &'static str,
-    /// ISO 15924 scripts the font is for, e.g. `"Jpan"`.
-    pub scripts: &'static [&'static str],
-    pub bytes: &'static [u8],
-}
-
-include!(concat!(env!("OUT_DIR"), "/kition_fonts.rs"));
-
-/// The kition-fonts faces for Japanese (`"Jpan"`), in manifest order. Empty without kition-fonts.
-pub fn japanese_fonts() -> impl Iterator<Item = &'static KitionFont> {
-    KITION_FONTS.iter().filter(|f| f.scripts.contains(&"Jpan"))
-}
-
-/// Japanese faces in document-fallback order: Mincho (serif) families first, matching the
-/// serif default text font, then the others; Regular before other styles.
-pub fn japanese_document_fonts() -> Vec<&'static KitionFont> {
-    let mut v: Vec<_> = japanese_fonts().collect();
-    v.sort_by_key(|f| (!f.family.contains("Mincho"), f.style != "Regular"));
-    v
-}
-
-/// Japanese faces in UI order: BIZ UDPGothic first (the UI face), then the others; `bold` puts
-/// bold styles before regular ones.
-pub fn japanese_ui_fonts(bold: bool) -> Vec<&'static KitionFont> {
-    let mut v: Vec<_> = japanese_fonts().collect();
-    v.sort_by_key(|f| (f.family != "BIZ UDPGothic", (f.style == "Bold") != bold));
-    v
-}
 
 /// The default theme's font.
 pub const DEFAULT_FAMILY: &str = "Inter";
@@ -181,7 +148,7 @@ mod tests {
     #[test]
     fn east_asian_families_have_open_substitutes() {
         // Chinese and Korean families, by Latin name (weights and PDF subset tags included) or
-        // written in Han or Hangul, take the bundled CJK face.
+        // written in Han or Hangul, take the kit's CJK face.
         for family in
             ["Microsoft YaHei", "Microsoft YaHei Light", "DengXian", "SimSun", "PingFang SC", "MiSans Bold", "ABCDEF+DengXian-Bold", "Gulim"]
         {
@@ -256,8 +223,8 @@ mod tests {
 
     #[test]
     fn kition_fonts_latin_when_present() {
-        if !KITION_FONTS.iter().any(|f| f.family == "Inter") {
-            eprintln!("skipped: built without kition-fonts' Latin manifest (set KITION_FONTS_DIR)");
+        if !package::checkout().iter().any(|(font, _)| font.family == "Inter") {
+            eprintln!("skipped: no kition-fonts checkout (set KITION_FONTS_DIR)");
             return;
         }
         let db = FontDb::with_font_dirs(Vec::new());
@@ -268,7 +235,7 @@ mod tests {
         for (asked, open) in
             [("Calibri", "Carlito"), ("Cambria", "Caladea"), ("Arial", "Arimo"), ("Times New Roman", "Tinos"), ("Courier New", "Cousine")]
         {
-            if KITION_FONTS.iter().any(|f| f.family == open) {
+            if package::checkout().iter().any(|(font, _)| font.family == open) {
                 assert_eq!(db.face(asked, "Bold").family, open, "{asked}");
             }
         }

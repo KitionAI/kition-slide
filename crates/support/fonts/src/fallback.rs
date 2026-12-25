@@ -3,11 +3,11 @@
 //! The cascade for a cluster (a base character with its marks, never split across faces) is:
 //! 1. the faces the document asks for, in order (the run's slot typeface, then the theme's script
 //!    font, `a:font[@script="Arab"]`);
-//! 2. for scripts with a platform cascade (Arabic, Hebrew, Thai, Devanagari): the kition-fonts face
-//!    bundled for the script (Noto Naskh Arabic for Arabic), so every machine draws the same; then
+//! 2. for scripts with a platform cascade (Arabic, Hebrew, Thai, Devanagari): the kit's face for the
+//!    script (Noto Sans Arabic for Arabic), so every machine draws the same; then
 //!    openly licensed or OS-native families found by name among the installed fonts (no platform
 //!    API is called); then any installed face covering the cluster;
-//! 3. any loaded face (bundled first: Japanese keeps its kition-fonts faces), then the first
+//! 3. any loaded face (the kit's first), then the first
 //!    requested face (drawn as .notdef).
 
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use std::sync::Arc;
 use skrifa::raw::TableProvider;
 
 use crate::script::{ScriptTag, script_of};
-use crate::{FontDb, FontFace, KITION_FONTS};
+use crate::{FontDb, FontFace, package};
 
 /// Characters that never decide a face: they're drawn by whatever face the cluster gets.
 fn ignorable(c: char) -> bool {
@@ -29,7 +29,7 @@ pub fn covers_cluster(face: &FontFace, cluster: &[char]) -> bool {
     cluster.iter().all(|c| ignorable(*c) || face.covers(*c))
 }
 
-/// Installed families tried by name for a script after the bundled face, before scanning every
+/// Installed families tried by name for a script after the kit's own, before scanning every
 /// installed font. Microsoft font names are not listed (docs/attribution.md, Policy); an installed one is
 /// still used by the scan when nothing earlier covers the cluster.
 fn os_families(script: ScriptTag) -> &'static [&'static str] {
@@ -42,17 +42,9 @@ fn os_families(script: ScriptTag) -> &'static [&'static str] {
     }
 }
 
-/// The kition-fonts families for a script (manifest order), e.g. Noto Naskh Arabic for `Arab`.
-pub fn bundled_families(script: ScriptTag) -> Vec<&'static str> {
-    let tag = std::str::from_utf8(&script).unwrap_or("");
-    let mut v: Vec<&'static str> = KITION_FONTS.iter().filter(|f| f.scripts.contains(&tag)).map(|f| f.family).collect();
-    v.dedup();
-    v
-}
-
 impl FontDb {
     /// The face for one grapheme cluster: the first of `chain` that draws all of it, else the
-    /// bundled face for its script, else an installed face for the script, else any loaded
+    /// kit's face for its script, else an installed face for the script, else any loaded
     /// face that draws it, else `chain[0]` (or the default face if `chain` is empty). A face the
     /// host lent is only ever one of `chain`.
     pub fn cascade(&self, cluster: &[char], chain: &[Arc<FontFace>], style: &str) -> Arc<FontFace> {
@@ -62,18 +54,17 @@ impl FontDb {
         let first = || chain.first().cloned().unwrap_or_else(|| self.face(crate::DEFAULT_FAMILY, style));
         let Some(key) = cluster.iter().copied().find(|c| !ignorable(*c)) else { return first() };
         let script = cluster.iter().find_map(|c| script_of(*c));
-        // Scripts with a platform cascade (Arabic, Hebrew, Thai, Devanagari): the bundled face,
-        // then installed ones; the others keep the loaded-faces-first order (Japanese documents
-        // prefer the bundled kition-fonts faces).
+        // Scripts with a platform cascade (Arabic, Hebrew, Thai, Devanagari): the kit's face,
+        // then installed ones; the others keep the loaded-faces-first order.
         if let Some(s) = script.filter(|s| !os_families(*s).is_empty()) {
-            let bundled = bundled_families(s);
-            for fam in &bundled {
+            let own = package::families_for(s);
+            for fam in own {
                 if let Some(f) = self.stand_in(fam, style).filter(|f| f.family.eq_ignore_ascii_case(fam) && covers_cluster(f, cluster)) {
                     return f;
                 }
             }
             for fam in os_families(s) {
-                if bundled.contains(fam) {
+                if own.contains(fam) {
                     continue;
                 }
                 if let Some(f) = self.stand_in(fam, style).filter(|f| f.family.eq_ignore_ascii_case(fam) && covers_cluster(f, cluster)) {
@@ -81,7 +72,7 @@ impl FontDb {
                 }
             }
             #[cfg(not(target_arch = "wasm32"))]
-            if let Some(f) = self.system_face_for(key, cluster, &bundled) {
+            if let Some(f) = self.system_face_for(key, cluster) {
                 return f;
             }
         }
@@ -93,17 +84,14 @@ impl FontDb {
         }
     }
 
-    /// An installed (non-bundled) face covering the cluster, loading one from the system catalog
+    /// An installed face (not one of the kit's) covering the cluster, loading one from the system catalog
     /// if no loaded face does.
     #[cfg(not(target_arch = "wasm32"))]
-    fn system_face_for(&self, key: char, cluster: &[char], bundled: &[&str]) -> Option<Arc<FontFace>> {
+    fn system_face_for(&self, key: char, cluster: &[char]) -> Option<Arc<FontFace>> {
         let pick = |db: &FontDb| {
             let faces = db.read_faces();
-            let mut v: Vec<&Arc<FontFace>> = faces
-                .iter()
-                .filter(|f| !bundled.iter().any(|b| f.family.eq_ignore_ascii_case(b)) && !KITION_FONTS.iter().any(|c| c.family == f.family))
-                .filter(|f| !f.is_lent() && covers_cluster(f, cluster))
-                .collect();
+            let mut v: Vec<&Arc<FontFace>> =
+                faces.iter().filter(|f| !package::has(&f.family) && !f.is_lent() && covers_cluster(f, cluster)).collect();
             v.sort_by_key(|f| (f.italic, (f.weight - 400.0).abs() as i32));
             v.first().map(|f| (*f).clone())
         };
@@ -165,7 +153,7 @@ mod tests {
         if covers_cluster(&f, &cluster) {
             assert!(f.covers('\u{0628}'));
         } else {
-            eprintln!("skipped: no installed or bundled face covers Arabic");
+            eprintln!("skipped: no face covers Arabic (no kition-fonts checkout)");
         }
     }
 

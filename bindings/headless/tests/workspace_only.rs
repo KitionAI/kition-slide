@@ -37,8 +37,8 @@ const OUTSIDE_RGB: [u8; 3] = [17, 233, 71];
 const INSIDE_RGB: [u8; 3] = [201, 40, 160];
 /// Text only files outside the workspace hold: it must reach no answer.
 const SECRET: &str = "SENTINEL-5c2e";
-/// A font family no kit build bundles (crates/support/fonts embeds kition-fonts' families and
-/// Ubuntu Light): installed only in the child's home font folders.
+/// A font family the kit does not have (`resources.lock.json`, and Ubuntu Light in
+/// crates/support/fonts): installed only in the child's home font folders.
 const HOME_FONT: &str = "Hack";
 /// The decks that link a picture outside the workspace, and what each links.
 const LINKED: [(&str, &str); 3] = [("linked-absolute.pptx", "absolute"), ("linked-up.pptx", "../outside/secret.png"), ("linked-url.pptx", "file")];

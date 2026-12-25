@@ -22,6 +22,8 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 
 [dev-dependencies]
+# The tests draw with the kit's fonts, which a host brings to the kit itself.
+kition-slide-fonts = { workspace = true, features = ["testing"] }
 kition-slide-engine = { workspace = true }
 kition-slide-color = { workspace = true }
 kition-slide-geom = { workspace = true }

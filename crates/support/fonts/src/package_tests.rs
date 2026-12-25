@@ -1,11 +1,8 @@
 use super::*;
 
-/// The package's files, from the kition-fonts checkout beside the repository.
+/// A file of the kit's, from the kition-fonts checkout.
 fn read(file: &str) -> Option<Vec<u8>> {
-    let fonts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../kition-fonts/fonts");
-    ["droid-sans-fallback", "carlito", "caladea", "arimo", "tinos", "cousine", "biz-udpgothic", "nanum-gothic"]
-        .iter()
-        .find_map(|folder| std::fs::read(fonts.join(folder).join(file)).ok())
+    checkout().iter().find(|(font, _)| font.file == file).map(|(_, bytes)| bytes.to_vec())
 }
 
 /// A face as text is laid out with it.
@@ -21,7 +18,7 @@ fn a_font_to_come_measures_as_its_file_does() {
     for (at, shipped) in PACKAGE.iter().enumerate() {
         let font = shipped.font;
         let Some(bytes) = read(font.file) else {
-            eprintln!("skipped: no kition-fonts checkout beside the repository");
+            eprintln!("skipped: no {} in the kition-fonts checkout", font.file);
             return;
         };
         let stood = FontFace::to_come(at, shipped);
@@ -44,7 +41,7 @@ fn a_file_that_cannot_be_read_leaves_no_face_and_no_name() {
     let db = FontDb::with_font_dirs(Vec::new());
     db.set_system_fallback(false);
     db.keep_and_add(|_| true, to_come());
-    let nanum = PACKAGE.len() - 1;
+    let nanum = PACKAGE.iter().position(|shipped| shipped.font.family == "NanumGothic").unwrap();
     assert_eq!(db.fallback_for('\u{C548}', u32::MAX).map(|face| face.family.clone()).as_deref(), Some("NanumGothic"));
     let others = db.read_faces().iter().filter(|face| face.place_to_come() != Some(nanum)).count();
     assert_eq!(db.settle_package(nanum, Vec::new()), 0);
@@ -54,7 +51,12 @@ fn a_file_that_cannot_be_read_leaves_no_face_and_no_name() {
 
 #[test]
 fn a_guess_leaves_marks_and_joiners_no_room() {
+    assert_eq!(
+        guessed_width(&NANUM_GOTHIC_REGULAR, '\u{C548}'),
+        f64::from(NANUM_GOTHIC_REGULAR.full_width.unwrap()) / 1000.0,
+        "the width the font has"
+    );
     for (c, width) in [('a', 0.5), ('\u{4E2D}', 1.0), ('\u{C548}', 1.0), ('\u{2014}', 0.5), ('\u{0301}', 0.0), ('\u{200D}', 0.0), ('\u{FF66}', 0.5)] {
-        assert_eq!(guessed_width(c), width, "{c:?}");
+        assert_eq!(guessed_width(&INTER_VARIABLE, c), width, "{c:?}");
     }
 }

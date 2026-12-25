@@ -4,10 +4,15 @@ version.workspace = true
 publish = false
 edition.workspace = true
 license.workspace = true
-description = "Kition Slide fonts: font database (kition-fonts + system), substitutes for Office fonts, metrics, outlines, shaping"
+description = "Kition Slide fonts: font database (the kit's files + system), substitutes for Office fonts, metrics, outlines, shaping"
 
 [lints]
 workspace = true
+
+[features]
+# The files of the kit's fonts, read from the kition-fonts checkout `KITION_FONTS_DIR` names (or the one
+# beside the repository), for the tests of the crates that draw text and the visual comparison tool.
+testing = []
 
 [dependencies]
 kurbo = { workspace = true }

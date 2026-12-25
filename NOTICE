@@ -8,12 +8,14 @@ DeckCraft contributors, dual-licensed under MIT or Apache-2.0 and used here unde
 
 Third-party material
 
-- Droid Sans Fallback (compiled into native builds, shipped in resources/fonts/): Copyright (c) 2005-2008,
-  The Android Open Source Project, Apache License 2.0 (LICENSE).
-- Fonts compiled into the engine or shipped in resources/fonts/: Inter, Lora, JetBrains Mono, Bricolage
-  Grotesque, Carlito, Caladea, Tinos, Cousine, Arimo, Noto Color Emoji, Ma Shan Zheng, BIZ
-  UDPGothic, BIZ UDMincho, Noto Sans Arabic, Shippori Mincho, NanumGothic: SIL Open Font License
-  1.1 (below, with each font's copyright).
+- The fonts the editor and the kition-slide executable draw text with are not in their packages:
+  resources.lock.json lists them, each with its license file, and the host brings both from the packages
+  it names. They are:
+  - Droid Sans Fallback: Copyright (c) 2005-2008, The Android Open Source Project, Apache License 2.0
+    (LICENSE).
+  - Inter, Lora, JetBrains Mono, Bricolage Grotesque, Carlito, Caladea, Tinos, Cousine, Arimo, Ma Shan
+    Zheng, BIZ UDPGothic, BIZ UDMincho, Noto Sans Arabic, Shippori Mincho, NanumGothic, Smiley Sans,
+    Screen Sans SC: SIL Open Font License 1.1 (below, with each font's copyright).
 - Ubuntu Light (assets/fonts/Ubuntu-Light.ttf, compiled into the engine as the last-resort face):
   Copyright 2011 Canonical Ltd., Ubuntu Font Licence 1.0 (below).
 - Hack Regular (assets/fonts/Hack-Regular.ttf, used by tests only): Copyright (c) 2018 Source
@@ -58,7 +60,6 @@ Copyright 2012 The Caladea Project Authors (https://github.com/huertatipografica
 Copyright 2026 The Tinos Project Authors (https://github.com/googlefonts/tinos)
 Copyright 2026 The Cousine Project Authors (https://github.com/googlefonts/cousine)
 Copyright 2026 The Arimo Project Authors (https://github.com/googlefonts/arimo)
-Copyright 2022 Google Inc. (Noto Color Emoji, https://github.com/googlefonts/noto-emoji)
 Copyright 2018 The Ma Shan Zheng Project Authors (https://github.com/googlefonts/mashanzheng)
 Copyright 2022 The BIZ UDGothic Project Authors (https://github.com/googlefonts/morisawa-biz-ud-mincho)
 Copyright 2022 The BIZ UDMincho Project Authors (https://github.com/googlefonts/morisawa-biz-ud-mincho)
@@ -67,6 +68,10 @@ Copyright 2021 The Shippori Mincho Project Authors (https://github.com/fontdasu/
 Copyright (c) 2010, NHN Corporation (http://www.nhncorp.com), with Reserved Font Name Nanum, Naver Nanum,
 NanumGothic, Naver NanumGothic, NanumMyeongjo, Naver NanumMyeongjo, NanumBrush, Naver NanumBrush,
 NanumPen, Naver NanumPen.
+Copyright (c) 2022--2024, atelierAnchor <https://atelier-anchor.com>, with Reserved Font Name <Smiley>
+and <得意黑>.
+Copyright © 2017 IBM Corp. with Reserved Font Name "Plex" (Screen Sans SC, a GB 2312 subset of IBM Plex
+Sans SC, renamed as the license asks).
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

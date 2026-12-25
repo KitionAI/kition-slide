@@ -1,4 +1,4 @@
-//! Font database: bundled OFL fonts, user fonts, the installed system fonts (cataloged the first
+//! Font database: the kit's fonts, user fonts, the installed system fonts (cataloged the first
 //! time a lookup needs them, native only), outline cache.
 
 use std::collections::HashMap;
@@ -23,12 +23,32 @@ pub const FALLBACK_FAMILY: &str = "Inter";
 /// `assets/fonts/Ubuntu-Light.ttf`; licence in docs/attribution.md).
 pub const LAST_RESORT_FAMILY: &str = "Ubuntu";
 
-/// Compiled-in font files: the kition-fonts faces (Latin slide fonts, then Japanese;
-/// empty without `KITION_FONTS_DIR`), then the last-resort face.
-pub fn bundled() -> Vec<&'static [u8]> {
-    let mut v: Vec<&'static [u8]> = crate::KITION_FONTS.iter().map(|f| f.bytes).collect();
-    v.push(crate::UBUNTU_LIGHT);
-    v
+/// The faces a database starts with: the kit's, whose files the host brings ([`package`]), then the
+/// last-resort face. In the tests, which have no host, those of a checkout (`package::checkout`).
+fn first_faces() -> Vec<Arc<FontFace>> {
+    let mut faces = if package::in_use() { package::to_come() } else { at_hand() };
+    faces.extend(last_resort());
+    faces
+}
+
+#[cfg(any(test, feature = "testing"))]
+fn at_hand() -> Vec<Arc<FontFace>> {
+    package::checkout().iter().flat_map(|(_, bytes)| faces_of(bytes)).collect()
+}
+
+#[cfg(not(any(test, feature = "testing")))]
+fn at_hand() -> Vec<Arc<FontFace>> {
+    Vec::new()
+}
+
+/// The compiled-in last-resort face.
+pub(crate) fn last_resort() -> Vec<Arc<FontFace>> {
+    faces_of(crate::UBUNTU_LIGHT)
+}
+
+fn faces_of(data: &'static [u8]) -> Vec<Arc<FontFace>> {
+    let found = enumerate_faces(data).into_iter();
+    found.filter_map(|(i, family, style, coords)| make_face(FontBytes::Static(data), i, family, style, coords)).map(Arc::new).collect()
 }
 
 /// Open substitutes for families documents often ask for but we can't ship (metric-compatible
@@ -61,7 +81,7 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
     }
 }
 
-/// The bundled face (kition-fonts, Apache-2.0) that draws Chinese and Japanese text when the family
+/// The kit's face (kition-fonts, Apache-2.0) that draws Chinese and Japanese text when the family
 /// a document asks for is missing. It has almost no Hangul: Korean text it cannot draw goes on to
 /// the other loaded faces ([`FontDb::fallback_for`]), NanumGothic (kition-fonts, OFL-1.1) among them.
 pub const CJK_FALLBACK_FAMILY: &str = "Droid Sans Fallback";
@@ -157,9 +177,9 @@ fn east_asian_kind(family: &str) -> Option<EastAsianKind> {
 }
 
 /// Open substitutes for East Asian families documents ask for but we can't ship (Microsoft
-/// YaHei, DengXian, SimSun, PingFang, Source Han…): bundled or openly licensed CJK faces that
-/// draw their Han, kana and Hangul characters, tried in order (the Japanese BIZ UD faces when
-/// kition-fonts provides them, then the bundled CJK face). Empty for other families. Only East
+/// YaHei, DengXian, SimSun, PingFang, Source Han…): the kit's CJK faces, which
+/// draw their Han, kana and Hangul characters, tried in order (for a Japanese family the BIZ UD
+/// faces, then the kit's Chinese one). Empty for other families. Only East
 /// Asian text uses them: these faces have no Latin letters, so the family's Latin text takes
 /// the general fallback of [`FontDb::face`].
 pub fn east_asian_substitutes(family: &str) -> &'static [&'static str] {
@@ -213,7 +233,7 @@ pub struct FontFace {
     symbolic_ranges: bool,
     /// The host lent it (engine contract E9b, [`FontDb::add_lent_fonts`]).
     lent: bool,
-    /// A font of the package whose file is still to come, with its place there ([`crate::package`]).
+    /// A font of the kit whose file is still to come, with its place in [`package::PACKAGE`].
     to_come: Option<(usize, &'static PackagedFont)>,
 }
 
@@ -273,10 +293,11 @@ impl std::fmt::Debug for FontFace {
 }
 
 impl FontFace {
-    /// The faces of a font of the package whose file is still to come, as the file gives them: one
+    /// The faces of a font of the kit whose file is still to come, as the file gives them: one
     /// for each style a variable font names.
     pub(crate) fn to_come(at: usize, shipped: &Shipped) -> Vec<FontFace> {
         let font = shipped.font;
+        let axes = shipped.axes();
         let face = |style: &str, weight: u16, variable: bool| FontFace {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             family: font.family.to_owned(),
@@ -290,9 +311,9 @@ impl FontFace {
             ascent: shipped.ascent,
             descent: shipped.descent,
             cap_height: shipped.cap_height,
-            x_height: shipped.x_height,
+            x_height: shipped.x_height(weight),
             shaper: None,
-            coords: if variable { vec![(*b"wght", f32::from(weight))] } else { Vec::new() },
+            coords: axes.iter().filter(|_| variable).map(|(tag, _, _, named)| (*tag, named.unwrap_or(f32::from(weight)))).collect(),
             location: Location::default(),
             instance: None,
             bmp: std::sync::OnceLock::new(),
@@ -306,7 +327,7 @@ impl FontFace {
         font.instances.iter().map(|(style, weight)| face(style, *weight, true)).collect()
     }
 
-    /// The place in the package of a face whose file is still to come.
+    /// The place in [`package::PACKAGE`] of a face whose file is still to come.
     pub fn place_to_come(&self) -> Option<usize> {
         self.to_come.map(|(at, _)| at)
     }
@@ -396,8 +417,8 @@ impl FontFace {
     }
     /// Advance width of glyph `gid` in font units.
     pub fn advance(&self, gid: u32) -> f64 {
-        if self.to_come.is_some() {
-            return self.upem * char::from_u32(gid).map_or(0.5, package::guessed_width);
+        if let Some((_, font)) = self.to_come {
+            return self.upem * char::from_u32(gid).map_or(0.5, |c| package::guessed_width(font, c));
         }
         self.skrifa()
             .and_then(|f| f.glyph_metrics(Size::unscaled(), self.location()).advance_width(GlyphId::new(gid)))
@@ -589,7 +610,7 @@ static NO_SYSTEM_FONTS: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 /// nothing outside its workspace and its own package (KHP A29, section 10.6), and what its text
 /// is drawn with and its answers say must not depend on the fonts this machine has. From here on
 /// [`system_font_dirs`] is empty, the system font catalog of [`FontDb::global`] is empty and never
-/// scanned again, and no system font is loaded as a fallback; the compiled-in faces and the fonts
+/// scanned again, and no system font is loaded as a fallback; the kit's faces and the fonts
 /// added with [`FontDb::add_font`] stay. Faces read from the machine before the call stay
 /// loaded, so call it before the first document is opened.
 pub fn no_system_fonts() {
@@ -785,20 +806,10 @@ fn style_italic(style: &str) -> bool {
 }
 
 impl FontDb {
-    /// A database holding the bundled fonts, then the kition-fonts Japanese faces (Mincho first,
-    /// so they are the fallback for Japanese text after the requested and bundled fonts; empty
-    /// without `KITION_FONTS_DIR`), whose system font scan reads `font_dirs`.
+    /// A database holding the kit's fonts, whose system font scan reads `font_dirs`.
     pub fn with_font_dirs(font_dirs: Vec<std::path::PathBuf>) -> Self {
-        let mut faces = Vec::new();
-        for data in bundled() {
-            for (i, family, style, coords) in enumerate_faces(data) {
-                if let Some(f) = make_face(FontBytes::Static(data), i, family, style, coords) {
-                    faces.push(Arc::new(f));
-                }
-            }
-        }
         Self {
-            faces: RwLock::new(faces),
+            faces: RwLock::new(first_faces()),
             named: RwLock::new(Vec::new()),
             outlines: Mutex::new(HashMap::new()),
             lendable: RwLock::new(Vec::new()),
@@ -823,19 +834,12 @@ impl FontDb {
         let _ = on;
     }
 
-    /// Process-wide database: the bundled fonts, then the installed system fonts, cataloged the
+    /// Process-wide database: the kit's fonts, then the installed system fonts, cataloged the
     /// first time a lookup by family name needs them (or ahead of time by
     /// [`FontDb::scan_in_background`]).
     pub fn global() -> &'static FontDb {
         static DB: std::sync::OnceLock<FontDb> = std::sync::OnceLock::new();
-        DB.get_or_init(|| {
-            let db = FontDb::with_font_dirs(system_font_dirs());
-            // In a page most of the fonts are files of the package, read once a text needs them.
-            if package::in_use() {
-                db.write_faces().extend(package::to_come());
-            }
-            db
-        })
+        DB.get_or_init(|| FontDb::with_font_dirs(system_font_dirs()))
     }
 
     fn write_faces(&self) -> std::sync::RwLockWriteGuard<'_, Vec<Arc<FontFace>>> {
@@ -849,7 +853,7 @@ impl FontDb {
         held.extend(faces);
     }
 
-    /// The font at `at` in the package came: its faces take the places of those that stood for
+    /// The file of the kit's font at `at` came: its faces take the places of those that stood for
     /// them, under every name these were added. A file that could not be read (`bytes` is empty or
     /// no font) leaves no face. Returns how many faces came.
     pub(crate) fn settle_package(&self, at: usize, bytes: Vec<u8>) -> usize {
@@ -923,7 +927,7 @@ impl FontDb {
     /// Adds the faces of font files the host lent (engine contract E9b), all at once: a lookup
     /// sees the whole batch or none of it. Each file comes with the indices of its faces to add,
     /// every face when there are none. A lent face is found before a face of the same name the
-    /// kit ships, and draws only text that names its family: it never draws a character another
+    /// kit brings, and draws only text that names its family: it never draws a character another
     /// face lacks, so what a deck looks like does not depend on which families other text asked
     /// for. A face lent before is skipped. Returns how many faces were added.
     pub fn add_lent_fonts(&self, files: Vec<(Vec<u8>, Vec<u32>)>) -> usize {
@@ -1166,8 +1170,11 @@ impl FontDb {
     /// A variable font's axes: (tag, name, min, default, max), empty for static fonts.
     pub fn axes(&self, family: &str, style: &str) -> Vec<(String, String, f32, f32, f32)> {
         let face = self.face(family, base_style(style));
-        if let Some((_, PackagedFont { weight, weights: Some((lightest, heaviest)), .. })) = face.to_come {
-            return vec![("wght".into(), "Weight".into(), f32::from(*lightest), f32::from(*weight), f32::from(*heaviest))];
+        if let Some(shipped) = face.place_to_come().and_then(|at| package::PACKAGE.get(at)) {
+            let axis = |(tag, name, [least, default, most], _): package::Axis| {
+                (String::from_utf8_lossy(&tag).into_owned(), name.to_owned(), least, default, most)
+            };
+            return shipped.axes().into_iter().map(axis).collect();
         }
         let Some(f) = face.skrifa() else { return vec![] };
         f.axes()

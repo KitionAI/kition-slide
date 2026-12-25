@@ -56,7 +56,7 @@ pub fn shape_range(face: &FontFace, para: &str, range: Range<usize>, params: &Sh
         }
         one_glyph_each(&mut out, face, text, range.start, params, |c| {
             let c = map(c);
-            (if face.covers(c) { u32::from(c) } else { 0 }, (crate::package::guessed_width(c) * face.upem) as f32)
+            (if face.covers(c) { u32::from(c) } else { 0 }, face.advance(u32::from(c)) as f32)
         });
         return out;
     }

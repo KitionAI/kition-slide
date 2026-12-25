@@ -1,4 +1,4 @@
-//! The page has most of the kit's fonts as files (Kition platform E9c): a deck asks for the files its
+//! The kit's fonts are files its host brings (Kition platform E9c): a deck asks for the files its
 //! text needs and no others, before anything is measured with them, since a text box that fits its
 //! text keeps its height in the deck (regressions/issue-package-fonts). A test binary of its own, in
 //! one test: the fonts are the process's.
@@ -6,14 +6,16 @@
 
 use kition_kit::KitDocument;
 use kition_slide_fonts::package;
-use kition_slide_kit::SlideDocument;
+use kition_slide_kit::{SlideDocument, fonts_from_package};
 use serde_json::{Value, json};
 
-const DROID: &str = "DroidSansFallbackFull.ttf";
-const NANUM: &str = "NanumGothic-Regular.ttf";
-const BIZ: &str = "BIZUDPGothic-Regular.ttf";
-const CARLITO: &str = "Carlito-Regular.ttf";
-const CARLITO_BOLD: &str = "Carlito-Bold.ttf";
+/// The default theme's font.
+const INTER: &str = "inter/Inter-Variable.ttf";
+const DROID: &str = "droid-sans-fallback/DroidSansFallbackFull.ttf";
+const NANUM: &str = "nanum-gothic/NanumGothic-Regular.ttf";
+const KAI: &str = "ma-shan-zheng/MaShanZheng-Regular.ttf";
+const CARLITO: &str = "carlito/Carlito-Regular.ttf";
+const CARLITO_BOLD: &str = "carlito/Carlito-Bold.ttf";
 
 /// The font files a document needs of the kit's package, by name.
 trait FontsWanted {
@@ -40,10 +42,7 @@ const CHINESE: &str = "\u{5b63}\u{5ea6}\u{8ba1}\u{5212} Q3 \u{5b63}\u{5ea6}\u{8b
 const KOREAN: &str = "\u{c548}\u{b155}\u{d558}\u{c138}\u{c694}";
 
 fn read(file: &str) -> Option<Vec<u8>> {
-    let fonts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-fonts/fonts");
-    ["droid-sans-fallback", "nanum-gothic", "carlito", "caladea", "arimo", "tinos", "cousine", "biz-udpgothic"]
-        .iter()
-        .find_map(|folder| std::fs::read(fonts.join(folder).join(file)).ok())
+    package::checkout().iter().find(|(font, _)| font.file == file).map(|(_, bytes)| bytes.to_vec())
 }
 
 fn give(file: &str) {
@@ -96,14 +95,14 @@ fn write() -> (SlideDocument, Vec<(Vec<String>, Vec<String>)>) {
 
 #[test]
 fn a_deck_asks_for_the_fonts_its_text_needs_before_it_measures_it() {
-    if [DROID, NANUM, CARLITO].iter().any(|file| read(file).is_none()) || kition_slide_fonts::KITION_FONTS.is_empty() {
-        eprintln!("skipped: no kition-fonts checkout beside the repository, or built without it");
+    if [INTER, DROID, NANUM, CARLITO].iter().any(|file| read(file).is_none()) {
+        eprintln!("skipped: no kition-fonts checkout");
         return;
     }
 
     // What an engine with every font from the start makes.
-    package::as_in_a_page();
-    [DROID, NANUM, CARLITO, CARLITO_BOLD].into_iter().for_each(give);
+    fonts_from_package();
+    [INTER, DROID, NANUM, CARLITO, CARLITO_BOLD].into_iter().for_each(give);
     let (every, asked) = write();
     assert!(asked.iter().all(|(before, after)| before.is_empty() && after.is_empty()), "{asked:?}");
     let every_font = stored_and_drawn(&every);
@@ -111,11 +110,11 @@ fn a_deck_asks_for_the_fonts_its_text_needs_before_it_measures_it() {
 
     // A page reads each file with the command that first needs it: before it runs when it measures
     // the text, after it when the text is only drawn.
-    package::as_in_a_page();
+    fonts_from_package();
     let (doc, asked) = write();
     let none = Vec::<String>::new();
     let one = |file: &str| vec![file.to_owned()];
-    assert_eq!(asked[1], (none.clone(), none.clone()), "Latin text in the deck's own font");
+    assert_eq!(asked[1], (one(INTER), none.clone()), "Latin text in the deck's own font");
     assert_eq!(asked[2], (one(DROID), none.clone()), "Chinese");
     assert_eq!(asked[4], (one(CARLITO), none.clone()), "the stand-in of Calibri");
     assert_eq!(asked[5], (one(CARLITO_BOLD), none.clone()), "its bold");
@@ -123,10 +122,10 @@ fn a_deck_asks_for_the_fonts_its_text_needs_before_it_measures_it() {
     assert_eq!(stored_and_drawn(&doc), every_font);
 
     // The file asks for all of them once it is open, before it is drawn, and stores the same boxes.
-    package::as_in_a_page();
+    fonts_from_package();
     let mut opened = SlideDocument::open("Fonts.kslide", &file).unwrap();
     let files = opened.fonts_wanted();
-    assert_eq!(files, [DROID, CARLITO_BOLD, NANUM]);
+    assert_eq!(files, [DROID, INTER, CARLITO_BOLD, NANUM]);
     let stamps = opened.slide_stamps();
     let without = stored_and_drawn(&opened);
     assert_eq!(without.0, every_font.0, "the boxes are the file's");
@@ -138,19 +137,21 @@ fn a_deck_asks_for_the_fonts_its_text_needs_before_it_measures_it() {
     assert!(opened.slide_stamps() != stamps, "the thumbnails are drawn again");
 
     // A file that could not be read is not asked for again: the next font that has its text is.
-    package::as_in_a_page();
+    fonts_from_package();
     let opened = SlideDocument::open("Fonts.kslide", &file).unwrap();
-    assert_eq!(opened.fonts_wanted().len(), 3);
+    assert_eq!(opened.fonts_wanted().len(), 4);
+    give(INTER);
     for file in [DROID, CARLITO_BOLD, NANUM] {
         assert!(!give_font(file, Vec::new()), "{file}");
     }
-    assert_eq!(opened.fonts_wanted(), [CARLITO, BIZ], "the family's other style, and the next font with Chinese characters");
-    assert_eq!(opened.fonts_wanted(), [CARLITO, BIZ], "asked again until they came");
+    assert_eq!(opened.fonts_wanted(), [CARLITO, KAI], "the family's other style, and the next font with Chinese characters");
+    assert_eq!(opened.fonts_wanted(), [CARLITO, KAI], "asked again until they came");
     drop(opened);
 
     // Commands that leave the text alone, only read, or only write a family's name wait for nothing;
     // one that cannot run by itself is asked about by what it says.
-    package::as_in_a_page();
+    fonts_from_package();
+    give(INTER);
     let mut doc = SlideDocument::create("Fonts.kslide", 960, 540).unwrap();
     let id = doc.execute("textBox.insert", text_box("Report", 20)).unwrap()["id"].clone();
     let cases = [

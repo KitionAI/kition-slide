@@ -19,3 +19,7 @@ kurbo = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 log = { workspace = true }
+
+[dev-dependencies]
+# The tests draw with the kit's fonts, which a host brings to the kit itself.
+kition-slide-fonts = { workspace = true, features = ["testing"] }

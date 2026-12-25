@@ -2,7 +2,7 @@ format: 1
 id: regressions/issue-package-fonts
 feature: slide.file.export
 intent: >-
-  A deck loads the fonts of the editor's package its text needs, each on its own (engine contract E9c;
+  A deck loads the fonts its text needs, each on its own, of the files the kit brings (engine contract E9c;
   every deck loaded 9.2 MiB of them before it opened, and the engine carried a Japanese font of 4.5 MiB).
   The engine names the file before it measures a text, since a text box that fits its text keeps its
   height in the deck: for a command's text, font and style, and for the text, tables and charts of a deck

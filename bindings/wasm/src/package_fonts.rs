@@ -1,6 +1,6 @@
-//! The files of the kit's own `resources/fonts/` folder a deck needs (engine contract E9c): what a page's
-//! engine asks for once the deck opened, after each change, and before a command measures text. The
-//! faces are `kition_slide_fonts::package`'s; here is what of a deck uses them.
+//! The files the kit brings that a deck needs (engine contract E9c): what the engine asks for once
+//! the deck opened, after each change, and before a command measures text. The faces are
+//! `kition_slide_fonts::package`'s; here is what of a deck uses them.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -61,7 +61,7 @@ impl LookedThrough {
 const LEAVE_TEXT: &[&str] = &["animation", "arrange", "comment", "image", "ink", "media", "section", "transition"];
 
 /// The families whose fonts `command` needs while it runs and the engine has not got: those a host
-/// can lend that its parameters name, and in a page those of the package's files, and those a host
+/// can lend that its parameters name, those of the files the kit brings, and those a host
 /// can lend, that the deck needs once it ran (a text box that fits its text keeps the height it is
 /// given). The command runs on a copy for that; one that cannot run by itself (a step on what a
 /// step before it makes) needs what its parameters may be drawn with.

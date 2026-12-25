@@ -25,6 +25,8 @@ kition-slide-color = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+# The tests draw with the kit's fonts, which a host brings to the kit itself.
+kition-slide-fonts = { workspace = true, features = ["testing"] }
 # The conformance writer (`KITION_WRITE_CONFORMANCE=1 cargo test -p kition-slide-kit conformance`)
 # counts the ids a .kslide names (document id, actors, object ids) from KITION_REPRODUCIBLE_IDS, so
 # every run writes the same bytes (kition-kdm `reproducible-ids`, never in [dependencies]).

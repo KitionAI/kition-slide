@@ -15,7 +15,11 @@ kition-headless = { workspace = true }
 kition-kit-server = { workspace = true }
 kition-kit = { workspace = true, features = ["session"] }
 
+[build-dependencies]
+kition-resources = { workspace = true }
+
 [dev-dependencies]
+kition-resources = { workspace = true }
 serde_json = { workspace = true }
 kition-kits = { workspace = true }
 # file.identity and file.fork through the real process (tests/identity.rs).
@@ -28,4 +32,5 @@ kition-slide-engine = { workspace = true }
 kition-slide-model = { workspace = true }
 # workspace_only.rs: pictures as PNG, and a font no kit build bundles, installed in the test's home.
 image = { workspace = true }
-kition-slide-fonts = { workspace = true }
+# The fonts of the tests that lay a deck out in their own process.
+kition-slide-fonts = { workspace = true, features = ["testing"] }

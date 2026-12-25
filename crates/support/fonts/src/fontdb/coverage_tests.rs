@@ -57,8 +57,8 @@ fn range_symbols_do_not_block_later_character_fallback_or_requested_faces() {
 #[test]
 fn hangul_takes_the_korean_face_and_what_the_chinese_face_draws_stays_in_it() {
     let bytes = |family: &str| {
-        let font = crate::KITION_FONTS.iter().find(|font| font.family == family);
-        font.unwrap_or_else(|| panic!("{family} is embedded from the kition-fonts checkout (KITION_FONTS_DIR)")).bytes.to_vec()
+        let font = crate::package::checkout().iter().find(|(font, _)| font.family == family);
+        font.unwrap_or_else(|| panic!("{family} is in the kition-fonts checkout (KITION_FONTS_DIR)")).1.to_vec()
     };
     let db = FontDb::with_font_dirs(vec![]);
     db.set_system_fallback(false);

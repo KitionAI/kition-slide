@@ -1,5 +1,6 @@
-# Local development builds embed the kition-fonts checkout next to this repo when it exists
-# (build.rs warns and continues without it).
+# The kition-fonts checkout next to this repository: a build of the headless program puts the fonts the
+# kit brings beside it from there (bindings/headless/build.rs warns and continues without it), and the
+# tests that draw text read them there.
 [env]
 KITION_FONTS_DIR = { value = "../kition-fonts", relative = true }
 

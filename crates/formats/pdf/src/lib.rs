@@ -227,12 +227,13 @@ fn grey(v: u8, opacity: f32) -> Fill {
     }
 }
 
-/// A loaded face that draws `c` and may be embedded, other than the face `not`.
+/// A face that draws `c` and may be embedded, other than the face `not`. A font of the kit whose file
+/// is still to come is asked for with it ([`kition_slide_fonts::FontFace::glyph_for`]).
 fn embeddable_face(c: char, not: u32) -> Option<std::sync::Arc<kition_slide_fonts::FontFace>> {
     if c.is_whitespace() {
         return None;
     }
-    FontDb::global().fallback_for(c, not).filter(|face| face.embeddable())
+    FontDb::global().fallback_for(c, not).filter(|face| face.embeddable() && face.glyph_for(c) != 0)
 }
 
 impl Exporter<'_> {

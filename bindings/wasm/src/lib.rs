@@ -18,6 +18,7 @@ pub use agent::serve_agents_only;
 pub mod check;
 pub mod collab;
 pub use kdm_model;
+pub use kition_slide_fonts::package::fonts_from_package;
 mod damage;
 pub mod described;
 mod files;
@@ -2011,14 +2012,14 @@ impl KitDocument for SlideDocument {
         added
     }
 
-    /// The fonts a command needs while it runs: those its host can lend, and in a page those of the
-    /// kit's own files that have not come (engine contract E9b, E9c).
+    /// The fonts a command needs while it runs: those its host can lend, and those of the kit's own
+    /// files that have not come (engine contract E9b, E9c).
     fn command_fonts(&self, command: &str, params: &Value) -> Vec<kition_kit::fonts::FontUse> {
         package_fonts::of_command(self, command, params)
     }
 
-    /// The files of the kit's `resources/fonts/` folder the deck's text needs and that have not come (engine
-    /// contract E9c); none in a build with every font compiled in.
+    /// The files the kit brings that the deck's text needs and that have not come (engine contract
+    /// E9c); none in a process that does not take them ([`fonts_from_package`]).
     fn package_resources(&self) -> Vec<String> {
         if let Some(pres) = self.pres() {
             self.looked_through.borrow_mut().update(pres);
@@ -2026,8 +2027,7 @@ impl KitDocument for SlideDocument {
         kition_kit::resources::paths(kition_kit::resources::FONTS, kition_slide_fonts::package::wanted())
     }
 
-    /// A file of the kit's `resources/fonts/` folder, or nothing when it could not be read (engine contract
-    /// E9c).
+    /// A file the kit brings, or nothing when it could not be read (engine contract E9c).
     fn add_package_resource(path: &str, bytes: Vec<u8>) -> bool {
         kition_kit::resources::file_of(kition_kit::resources::FONTS, path).is_some_and(|file| {
             let added = kition_slide_fonts::package::add(file, bytes);

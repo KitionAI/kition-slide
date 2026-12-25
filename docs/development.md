@@ -61,9 +61,15 @@ cargo build --release -p kition-slide                  # the headless kit: targe
 cd web && pnpm install && pnpm engine && pnpm test:flow
 ```
 
-`pnpm engine` builds `bindings/wasm` into `web/public/engine` and copies fonts from a
-[kition-fonts](https://github.com/KitionAI/kition-fonts) checkout next to this repository (or the
-one `KITION_FONTS_DIR` names). `pnpm dev` serves `dev.html`, which hosts the editor the way Kition
+`pnpm engine` builds `bindings/wasm` into `web/public/engine`. Neither the engine nor the headless program
+holds a font but the last-resort face (`assets/fonts/Ubuntu-Light.ttf`). `kit.json` names the groups the kit
+draws with (`resources`), and `resources.lock.json` lists their files with their SHA-256, license and npm
+package; kition-sdk's `tools/resources.mjs lock --kit .` writes it from a
+[kition-fonts](https://github.com/KitionAI/kition-fonts) checkout next to this repository (or the one
+`KITION_FONTS_DIR` names). `pnpm engine` copies them into `web/public/resources/`, and
+`bindings/headless/build.rs` beside the program it builds, each named by its SHA-256; the packages have the
+list and not the fonts, which the host lends once a deck's text needs one. The tests of the crates that
+draw text read them from the checkout (feature `testing` of `kition-slide-fonts`). `pnpm dev` serves `dev.html`, which hosts the editor the way Kition
 does; `web/package.json` lists the other browser tests (`test:ribbon`, `test:scroll`,
 `test:table`, `test:chart`, …).
 

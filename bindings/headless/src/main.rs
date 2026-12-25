@@ -18,7 +18,11 @@ const VOLATILE: &[&str] = kition_slide_kit::EDITOR_STATE;
 fn main() -> std::process::ExitCode {
     // This process serves agents: its catalogue lists what an agent calls, one way each.
     kition_slide_kit::serve_agents_only();
-    let kit = match KitInfo::from_manifest(include_str!("../../../kit.json"), SANDBOXED, VOLATILE) {
+    // Its fonts are files the kit brings, asked of the host once a deck's text needs one, as in a page.
+    kition_slide_kit::fonts_from_package();
+    let kit = KitInfo::from_manifest(include_str!("../../../kit.json"), SANDBOXED, VOLATILE)
+        .and_then(|kit| kit.with_resources(include_str!("../../../resources.lock.json")));
+    let kit = match kit {
         Ok(kit) => kit,
         Err(error) => {
             eprintln!("kit: {error}");

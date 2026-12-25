@@ -13,6 +13,8 @@ rust-version = "1.95"
 # kition-sdk, pinned by commit (one revision for every crate of it)
 kition-kit = { git = "https://github.com/KitionAI/kition-sdk", rev = "0a76ab86284206d45ac8601386e5b4d72a9657f0" }
 kition-headless = { git = "https://github.com/KitionAI/kition-sdk", rev = "0a76ab86284206d45ac8601386e5b4d72a9657f0" }
+# The files the kit brings, beside the program a build writes.
+kition-resources = { git = "https://github.com/KitionAI/kition-sdk", rev = "0a76ab86284206d45ac8601386e5b4d72a9657f0" }
 kition-fontbook = { git = "https://github.com/KitionAI/kition-sdk", rev = "0a76ab86284206d45ac8601386e5b4d72a9657f0" }
 kition-convergence = { git = "https://github.com/KitionAI/kition-sdk", rev = "0a76ab86284206d45ac8601386e5b4d72a9657f0" }
 kition-kit-server = { git = "https://github.com/KitionAI/kition-sdk", rev = "0a76ab86284206d45ac8601386e5b4d72a9657f0" }

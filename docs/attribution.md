@@ -34,7 +34,7 @@ renders from those.
   material, and anything whose license cannot be proved from its original source.
 - Screenshots of Kition Slide are contributor-original; everything visible in them is itself
   allowed (the kit's UI, Tessera's icons, OFL fonts, slides built only from allowed assets).
-- Every asset file (committed, fetched at build time from kition-fonts, or bundled through a Cargo
+- Every asset file (committed, brought by the host from kition-fonts, or bundled through a Cargo
   dependency) has a row here with its author, source (URL and version or commit), license and use;
   `NOTICE` keeps the notices the licenses require. Fonts live in
   [KitionAI/kition-fonts](https://github.com/KitionAI/kition-fonts); this repository holds only
@@ -72,35 +72,28 @@ break these rules is removed from the repository and from every output at once.
 | `assets/readme/made-4.png` | the Kition authors | Rendered by Kition Slide from the showcase sample history-of-writing-timeline (its `thumb.png`) | Apache-2.0 | README picture |
 | `assets/fonts/Ubuntu-Light.ttf` (Ubuntu Light 0.83) | Copyright 2011 Canonical Ltd. (designed by Dalton Maag) | https://design.ubuntu.com/font (Ubuntu font family 0.83, by Canonical and Dalton Maag), unmodified (SHA-256 80307b8d…7a70) | Ubuntu Font Licence 1.0 (`assets/fonts/UFL.txt`) | Last-resort text face when no other font is available (`crates/support/fonts`) |
 | `assets/fonts/UFL.txt` | Canonical Ltd. | the licence text shipped with the font | Ubuntu Font Licence 1.0 | The licence of `Ubuntu-Light.ttf` |
-| `assets/fonts/Hack-Regular.ttf` (Hack 3.003) | Copyright (c) 2018 Source Foundry Authors; Copyright (c) 2003 Bitstream, Inc. | https://github.com/source-foundry/Hack (release v3.003, by Source Foundry), unmodified (SHA-256 15f55cc0…7125) | MIT and Bitstream Vera (`assets/fonts/Hack-Regular.txt`) | Tests only: a face `add_font` never has already bundled, regardless of `KITION_FONTS_DIR` (`bindings/wasm/src/tests.rs`, `bindings/headless/tests/workspace_only.rs`, `crates/support/fonts/tests/concurrent_lookup.rs`) |
+| `assets/fonts/Hack-Regular.ttf` (Hack 3.003) | Copyright (c) 2018 Source Foundry Authors; Copyright (c) 2003 Bitstream, Inc. | https://github.com/source-foundry/Hack (release v3.003, by Source Foundry), unmodified (SHA-256 15f55cc0…7125) | MIT and Bitstream Vera (`assets/fonts/Hack-Regular.txt`) | Tests only: a font the kit does not have (`bindings/wasm/src/tests.rs`, `bindings/headless/tests/workspace_only.rs`, `crates/support/fonts/tests/concurrent_lookup.rs`) |
 | `assets/fonts/Hack-Regular.txt` | Source Foundry Authors; Bitstream, Inc. | the licence text shipped with the font | MIT and Bitstream Vera | The licence of `Hack-Regular.ttf` |
 
-## Embedded from kition-fonts (`KITION_FONTS_DIR`)
+## From kition-fonts
 
-[KitionAI/kition-fonts](https://github.com/KitionAI/kition-fonts) is the one checkout both this
-repository's build and the web editor use, next to this repository (`../kition-fonts`; per-file
-author, source, SHA-256 and license are in kition-fonts' own ATTRIBUTION.md). Not committed here
-(`.gitignore`, `web/.gitignore`).
+The fonts the editor and the headless program draw text with come from
+[KitionAI/kition-fonts](https://github.com/KitionAI/kition-fonts) (per-file author, source and SHA-256 in its
+ATTRIBUTION.md), not from this repository. Neither the WebAssembly engine nor the `kition-slide` executable
+has one compiled in, and neither package holds one: `kit.json` names their groups (`resources`),
+`resources.lock.json` lists each file with its SHA-256, its license file and the npm package it comes in,
+and the host lends the ones a deck's text needs. The engine knows what each of them has
+(`crates/support/fonts/src/package.rs`). A family the Policy rules out (Adobe-derived) is in none of the
+groups.
 
-- `crates/support/fonts/build.rs` embeds every family in its `fonts/manifest.txt` (and
-  `fonts/latin-manifest.txt`, if kition-fonts ever adds one) into native builds (including
-  `bindings/headless`), except the families it excludes (Adobe-derived, see Policy); web
-  (wasm32) builds embed only Inter of them. Today that is every family in the table below for
-  native builds, and Inter (variable) for the web engine.
-- The web editor's build (`web/scripts/build-engine.sh`) copies Droid Sans Fallback, the
-  metric-compatible Carlito, Caladea, Arimo, Tinos and Cousine faces, BIZ UDPGothic Regular and
-  NanumGothic Regular from the same checkout, each with its license file, into the package's
-  `resources/fonts/`. The engine knows what each of them has (`crates/support/fonts/src/package.rs`) and asks
-  the editor for the files a deck's text needs, and no others.
-
-[NOTICE](../NOTICE) carries each font's copyright line and the license texts the package does not
-ship as separate files.
+[NOTICE](../NOTICE) carries each font's copyright line and the license text.
 
 | Family | License | Notes |
 |---|---|---|
-| Droid Sans Fallback | Apache-2.0 | Simplified and Traditional Chinese, Japanese kana; also served to the web engine from `resources/fonts/`, once text needs it |
-| NanumGothic | OFL-1.1 | Korean; native builds; Regular also served to the web engine from `resources/fonts/`, once text needs it |
-| BIZ UDPGothic | OFL-1.1 | Text set in a Japanese font; native builds; Regular also served to the web engine from `resources/fonts/`, once text needs it |
-| Inter (variable) | OFL-1.1 | Native builds; the only kition-fonts face the web engine embeds |
-| Lora, JetBrains Mono, Bricolage Grotesque, Noto Color Emoji, Ma Shan Zheng | OFL-1.1 | Native builds |
-| Carlito, Caladea, Arimo, Tinos, Cousine | OFL-1.1 | Native builds; also served to the web engine from `resources/fonts/`, once text needs it (metric-compatible stand-ins for Calibri, Cambria, Arial, Times New Roman, Courier New) |
+| Droid Sans Fallback | Apache-2.0 | Simplified and Traditional Chinese, Japanese kana |
+| NanumGothic | OFL-1.1 | Korean |
+| Inter (variable) | OFL-1.1 | The default theme's font, and text whose font is not there |
+| Carlito, Caladea, Arimo, Tinos, Cousine | OFL-1.1 | Metric-compatible stand-ins for Calibri, Cambria, Arial, Times New Roman, Courier New |
+| BIZ UDPGothic, BIZ UDMincho, Shippori Mincho | OFL-1.1 | Text set in a Japanese font |
+| Noto Sans Arabic | OFL-1.1 | Arabic |
+| Lora, JetBrains Mono, Bricolage Grotesque, Ma Shan Zheng, Smiley Sans, Screen Sans SC | OFL-1.1 | Text that names them |
