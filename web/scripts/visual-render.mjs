@@ -38,7 +38,7 @@ try {
 // A file that is not there is given as nothing: the engine then draws with the next font.
 for (let files; (files = JSON.parse(doc.packageResources())).length; ) {
   for (const file of files) {
-    const from = path.join(resources, `${locked.find((entry) => entry.path === file)?.sha256}${path.extname(file)}`)
+    const from = path.join(resources, 'fonts', `${locked.find((entry) => entry.path === file)?.sha256}${path.extname(file)}`)
     engine.SlideDocument.addPackageResource(file, fs.existsSync(from) ? fs.readFileSync(from) : new Uint8Array())
   }
 }

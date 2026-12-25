@@ -11,8 +11,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const web = fileURLToPath(new URL('..', import.meta.url))
 const resources = path.join(web, 'public/resources')
 const { files: locked } = JSON.parse(fs.readFileSync(path.join(web, '../resources.lock.json'), 'utf8'))
-/** Where a file the lock lists is: a folder of files named by their content. */
-const placeOf = (file) => path.join(resources, `${locked.find((entry) => entry.path === file)?.sha256}${path.extname(file)}`)
+/** Where a file the lock lists is: in the folder of its kind, named by its content. */
+const placeOf = (file) => path.join(resources, 'fonts', `${locked.find((entry) => entry.path === file)?.sha256}${path.extname(file)}`)
 const engineDir = path.join(web, 'public/engine')
 const LATIN = 'inter/Inter-Variable.ttf'
 const CHINESE = 'droid-sans-fallback/DroidSansFallbackFull.ttf'
