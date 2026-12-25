@@ -232,11 +232,13 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
                 "so its lines may wrap differently, and apps without it substitute their own font; use an installed family for the same look everywhere",
             )
         };
-        found.push(Diagnostic::new(
-            "slide.font-substituted",
-            severity,
-            format!("The font \"{family}\" is not available here; its text is drawn with \"{used}\", {advice}."),
-        ));
+        // The family's Chinese, Japanese or Korean text has a face of its own: the stand-in has no such glyphs.
+        let east_asian = kition_slide_fonts::east_asian_substitutes(&family).iter().find(|stand_in| db.has_family(stand_in));
+        let drawn = match east_asian {
+            Some(face) => format!("its East Asian text is drawn with \"{face}\" and its other text with \"{used}\""),
+            None => format!("its text is drawn with \"{used}\""),
+        };
+        found.push(Diagnostic::new("slide.font-substituted", severity, format!("The font \"{family}\" is not available here; {drawn}, {advice}.")));
     }
     // A slide is named by its id (`agent.partIds`): the part a finding is on is `target.part`.
     for diagnostic in &mut found {

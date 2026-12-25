@@ -5,6 +5,8 @@
 - A deck opens with the fonts its text needs and no others: the editor loaded eleven megabytes of them, and carried a Japanese font of five more inside its engine, for every deck. One in English loads none or the stand-in of its Office font.
 - Chinese text without a Chinese font of its own is drawn in one face in the editor, Droid Sans Fallback, as in an export. The editor drew the characters a Japanese font has in that one.
 - Text is drawn, checked and exported in the fonts the host lends, found by any of their names (`微软雅黑`) and out of a collection (`.ttc`). It was drawn in the kit's own faces, Chinese in Droid Sans Fallback, whatever the host lent. A lent font draws only the text that names it, so a deck looks the same whatever other decks were open. A font whose licence forbids embedding is drawn and is not written into the PDF.
+- The built-in themes and font schemes use fonts the kit has: Lora, Caladea, Bricolage Grotesque, Carlito, Arimo, Tinos and Inter. Six themes and seven schemes named others (Merriweather, Montserrat, Poppins, Roboto), so their decks were drawn in Inter, and `theme.fonts` with a scheme's `name` said nothing of it. It answers `fonts` for a missing one now, as for `major` and `minor`.
+- `slide.font-substituted` for a Chinese family names the font its Chinese is drawn with as well as the one of its Latin letters.
 
 ## 0.2.8
 

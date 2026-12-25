@@ -243,13 +243,15 @@ fn fonts(s: &mut Session, p: &Value) -> Result<Value> {
         };
         kition_slide_model::theme::FontScheme { name: "Custom".into(), major: set(current.major, major), minor: set(current.minor, minor) }
     };
+    let mut families = vec![scheme.major.latin.clone(), scheme.minor.latin.clone()];
+    families.dedup();
     s.edit(|doc, sel| {
         let mi = master_index(doc, sel);
         Arc::make_mut(doc.masters.get_mut(mi).ok_or_else(|| bad("theme.fonts", "no master"))?).theme.fonts = scheme;
         Ok(())
     })?;
     // A family this machine lacks is said, as format.fontName says it.
-    let notes: Vec<Value> = [major, minor].into_iter().flatten().filter_map(super::format::font_note).collect();
+    let notes: Vec<Value> = families.iter().filter_map(|family| super::format::font_note(family)).collect();
     if notes.is_empty() { ok() } else { Ok(json!({ "fonts": notes })) }
 }
 

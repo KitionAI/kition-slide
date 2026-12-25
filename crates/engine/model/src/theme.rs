@@ -70,7 +70,8 @@ pub fn default_format() -> FormatScheme {
     }
 }
 
-/// Our original built-in themes (shown in Design ▸ Themes). Colours and names are our own.
+/// Our original built-in themes (shown in Design ▸ Themes). Colours and names are our own. Their fonts
+/// are the kit's own (`resources.lock.json`), so a deck looks the same on every computer.
 pub fn builtin_themes() -> Vec<Theme> {
     let t = |name: &str, colors: ColorScheme, major: &str, minor: &str| Theme {
         name: name.into(),
@@ -114,14 +115,14 @@ pub fn builtin_themes() -> Vec<Theme> {
                 "Harbor",
                 ["0B1F2A", "FFFFFF", "12384D", "E4EEF2", "1B7FA6", "36B3A8", "F2C14E", "F78154", "5D576B", "8AA29E", "1B7FA6", "5D576B"],
             ),
-            "Merriweather",
-            "Open Sans",
+            "Lora",
+            "Inter",
         ),
         t(
             "Ember",
             scheme("Ember", ["1A1A1A", "FFFCF7", "3D2B1F", "F6EDE3", "D9480F", "F59F00", "A61E4D", "5C940D", "1971C2", "862E9C", "D9480F", "862E9C"]),
-            "Montserrat",
-            "Lato",
+            "Bricolage Grotesque",
+            "Carlito",
         ),
         t(
             "Meadow",
@@ -129,8 +130,8 @@ pub fn builtin_themes() -> Vec<Theme> {
                 "Meadow",
                 ["14281D", "FFFFFF", "2D4A37", "EEF5EE", "4C9A2A", "A4C639", "2F6F4E", "E9B44C", "9B2915", "50A2A7", "2F6F4E", "9B2915"],
             ),
-            "Merriweather",
-            "Open Sans",
+            "Caladea",
+            "Inter",
         ),
         t(
             "Nocturne",
@@ -144,8 +145,8 @@ pub fn builtin_themes() -> Vec<Theme> {
         t(
             "Paper",
             scheme("Paper", ["262626", "FFFFFF", "404040", "F2F2F2", "595959", "8C8C8C", "C0504D", "4F81BD", "9BBB59", "F79646", "4F81BD", "8064A2"]),
-            "Playfair Display",
-            "Lato",
+            "Lora",
+            "Carlito",
         ),
         t(
             "Coral Reef",
@@ -153,14 +154,14 @@ pub fn builtin_themes() -> Vec<Theme> {
                 "Coral Reef",
                 ["0F2A33", "FFFFFF", "0E4D64", "FDF1EC", "FF6F59", "254441", "43AA8B", "B2B09B", "EF3054", "3F88C5", "3F88C5", "EF3054"],
             ),
-            "Poppins",
-            "Nunito Sans",
+            "Bricolage Grotesque",
+            "Inter",
         ),
         t(
             "Slate",
             scheme("Slate", ["111827", "FFFFFF", "374151", "F3F4F6", "6366F1", "0EA5E9", "10B981", "F59E0B", "EF4444", "8B5CF6", "6366F1", "8B5CF6"]),
-            "Roboto",
-            "Roboto",
+            "Arimo",
+            "Arimo",
         ),
     ]
 }
@@ -204,7 +205,7 @@ pub fn builtin_color_schemes() -> Vec<ColorScheme> {
     v
 }
 
-/// Named font pairs for Design ▸ Variants ▸ Fonts.
+/// Named font pairs for Design ▸ Variants ▸ Fonts, of the kit's own fonts (`resources.lock.json`).
 pub fn builtin_font_schemes() -> Vec<FontScheme> {
     let f = |name: &str, major: &str, minor: &str| FontScheme {
         name: name.into(),
@@ -213,13 +214,13 @@ pub fn builtin_font_schemes() -> Vec<FontScheme> {
     };
     vec![
         f("Inter", "Inter", "Inter"),
-        f("Classic", "Merriweather", "Open Sans"),
-        f("Geometric", "Montserrat", "Lato"),
-        f("Editorial", "Playfair Display", "Lato"),
-        f("Humanist", "Merriweather", "Open Sans"),
-        f("Friendly", "Poppins", "Nunito Sans"),
-        f("Neutral", "Roboto", "Roboto"),
+        f("Classic", "Lora", "Inter"),
+        f("Geometric", "Bricolage Grotesque", "Carlito"),
+        f("Editorial", "Lora", "Carlito"),
+        f("Humanist", "Caladea", "Carlito"),
+        f("Friendly", "Bricolage Grotesque", "Inter"),
+        f("Neutral", "Arimo", "Arimo"),
         f("Office Compatible", "Carlito", "Carlito"),
-        f("Times / Arial", "Liberation Serif", "Liberation Sans"),
+        f("Times / Arial", "Tinos", "Arimo"),
     ]
 }

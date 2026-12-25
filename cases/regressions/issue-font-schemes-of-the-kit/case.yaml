@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-font-schemes-of-the-kit
+feature: slide.design.themes
+intent: >-
+  Seven of the nine built-in font schemes and six built-in themes named fonts the kit does not have
+  (Merriweather, Montserrat, Poppins, Roboto and others), so a deck set to one was drawn in Inter, two
+  schemes were the same pair, and theme.fonts with a scheme's name said nothing of the missing font.
+  Every scheme and theme now names fonts of the kit, theme.fonts answers a note for a scheme's font that
+  is missing as it does for major and minor, and the check of a missing Chinese family names the font
+  its Chinese is drawn with beside the one of its Latin letters.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: a user's test report of 2026-12-25 (PPTX-05)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: theme_fonts
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 60
