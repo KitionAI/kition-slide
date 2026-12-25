@@ -69,3 +69,45 @@ fn new_and_edited_charts_are_saved_with_a_workbook_of_their_data() {
     assert_eq!(rels.matches("relationships/package").count(), 1, "{rels}");
     assert_eq!(chart_of(&kition_slide_pptx::import(&again).unwrap()).series[0].vals(), vec![Some(30.0), Some(40.0)]);
 }
+
+/// What each chart part of a package names, by the parts' paths from the chart.
+fn named_by_charts(bytes: &[u8]) -> Vec<String> {
+    parts_like(bytes, "ppt/charts/_rels/")
+        .iter()
+        .flat_map(|(_, x)| {
+            String::from_utf8_lossy(x).split("Target=\"").skip(1).filter_map(|t| t.split('"').next()).map(str::to_string).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+#[test]
+fn a_copied_chart_is_saved_with_parts_of_its_own() {
+    // A chart with a workbook of its data and, as PowerPoint writes it, a style and a colour
+    // style part.
+    let mut pres = SlideFile::default();
+    let mut chart = kition_slide_model::chart::sample(PlotKind::Column);
+    for (rel, root) in [("chartStyle", "chartStyle"), ("chartColorStyle", "colorStyle")] {
+        let part = format!(r#"<cs:{root} xmlns:cs="http://schemas.microsoft.com/office/drawing/2012/chartStyle"/>"#);
+        let media = pres.add_media("", "application/xml", part.into_bytes());
+        let rel_type = format!("http://schemas.microsoft.com/office/2011/relationships/{rel}");
+        chart.kept.rels.push(kition_slide_model::KeptRel { id: format!("rId{}", media.key()), rel_type, media: media.key(), rels: vec![] });
+    }
+    Arc::make_mut(&mut pres.slides[0]).shapes = vec![Shape { id: ShapeId(900), kind: ShapeKind::Chart(Box::new(chart)), ..Default::default() }];
+    // Read back, the chart keeps those parts as media items, which a copy of the chart names too.
+    let mut deck = kition_slide_pptx::import(&kition_slide_pptx::export(&pres).unwrap()).unwrap();
+    assert_eq!(chart_of(&deck).kept.rels.len(), 3);
+    let slide = Arc::make_mut(&mut deck.slides[0]);
+    let mut copy = slide.shapes.iter().find(|s| matches!(s.kind, ShapeKind::Chart(_))).unwrap().clone();
+    copy.id = ShapeId(901);
+    slide.shapes.push(copy);
+    // PowerPoint does not open a file in which two charts name one of these parts.
+    let distinct = |bytes: &[u8]| {
+        let named = named_by_charts(bytes);
+        assert_eq!(named.len(), 6, "{named:?}");
+        assert_eq!(named.iter().collect::<std::collections::HashSet<_>>().len(), 6, "{named:?}");
+    };
+    let bytes = kition_slide_pptx::export(&deck).unwrap();
+    distinct(&bytes);
+    // And so it stays, saved again.
+    distinct(&kition_slide_pptx::export(&kition_slide_pptx::import(&bytes).unwrap()).unwrap());
+}
