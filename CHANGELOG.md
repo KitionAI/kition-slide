@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A `.pptx` with a copied chart (a duplicated slide, a duplicated or pasted chart) opens in PowerPoint. The copy and the original named one workbook, one chart style and one colour style part, and PowerPoint did not open the file.
+
 ## 0.2.8
 
 - Undo and Redo are enabled only when you have a step of your own to take. After an agent's edit Undo looked enabled and did nothing; the agent undoes its own steps, as before.
