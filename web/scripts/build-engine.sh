@@ -27,20 +27,20 @@ rm -f "$web/public/engine/.gitignore" "$web/public/engine/package.json"
 # editor reads the ones a deck's text needs. Chinese and Japanese: not Noto CJK, which
 # docs/attribution.md rules out.
 fonts="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts/droid-sans-fallback"
-rm -rf "$web/public/fonts"
+rm -rf "$web/public/resources/fonts"
 if [ -f "$fonts/DroidSansFallbackFull.ttf" ]; then
-  mkdir -p "$web/public/fonts"
-  cp "$fonts/DroidSansFallbackFull.ttf" "$web/public/fonts/"
-  cp "$fonts/NOTICE" "$web/public/fonts/DroidSansFallback-NOTICE.txt"
+  mkdir -p "$web/public/resources/fonts"
+  cp "$fonts/DroidSansFallbackFull.ttf" "$web/public/resources/fonts/"
+  cp "$fonts/NOTICE" "$web/public/resources/fonts/DroidSansFallback-NOTICE.txt"
 else
   echo "warning: no kition-fonts checkout at $fonts; Chinese and Japanese text will show as boxes" >&2
 fi
 # Korean: Droid Sans Fallback has almost no Hangul.
 korean="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts/nanum-gothic"
 if [ -f "$korean/NanumGothic-Regular.ttf" ]; then
-  mkdir -p "$web/public/fonts"
-  cp "$korean/NanumGothic-Regular.ttf" "$web/public/fonts/"
-  cp "$korean/OFL.txt" "$web/public/fonts/nanum-gothic-OFL.txt"
+  mkdir -p "$web/public/resources/fonts"
+  cp "$korean/NanumGothic-Regular.ttf" "$web/public/resources/fonts/"
+  cp "$korean/OFL.txt" "$web/public/resources/fonts/nanum-gothic-OFL.txt"
 else
   echo "warning: no kition-fonts checkout at $korean; Korean text will show as boxes" >&2
 fi
@@ -52,9 +52,9 @@ for f in carlito/Carlito-Regular carlito/Carlito-Bold carlito/Carlito-Italic car
   caladea/Caladea-Regular caladea/Caladea-Bold arimo/Arimo-Variable arimo/Arimo-Italic-Variable \
   tinos/Tinos-Regular tinos/Tinos-Bold cousine/Cousine-Regular cousine/Cousine-Bold biz-udpgothic/BIZUDPGothic-Regular; do
   if [ -f "$metric/$f.ttf" ]; then
-    mkdir -p "$web/public/fonts"
-    cp "$metric/$f.ttf" "$web/public/fonts/"
-    cp "$metric/${f%%/*}/OFL.txt" "$web/public/fonts/${f%%/*}-OFL.txt"
+    mkdir -p "$web/public/resources/fonts"
+    cp "$metric/$f.ttf" "$web/public/resources/fonts/"
+    cp "$metric/${f%%/*}/OFL.txt" "$web/public/resources/fonts/${f%%/*}-OFL.txt"
   else
     echo "warning: no $f in the kition-fonts checkout; its documents' text will reflow" >&2
   fi

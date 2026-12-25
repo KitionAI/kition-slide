@@ -26,12 +26,12 @@ pub use script::{FontSlot, ScriptTag};
 pub use shape::{ShapeParams, ShapedGlyph, shape_range};
 
 /// Ubuntu Light (`assets/fonts/Ubuntu-Light.ttf`, Ubuntu Font Licence 1.0): the always-available
-/// last-resort face ([`LAST_RESORT_FAMILY`]).
-pub const UBUNTU_LIGHT: &[u8] = include_bytes!("../../../../assets/fonts/Ubuntu-Light.ttf");
+/// last-resort face ([`LAST_RESORT_FAMILY`]). A static, not a constant, which every use may copy.
+pub static UBUNTU_LIGHT: &[u8] = include_bytes!("../../../../assets/fonts/Ubuntu-Light.ttf");
 
 /// Hack Regular (`assets/fonts/Hack-Regular.ttf`, MIT and Bitstream Vera licences): never a
 /// bundled face; tests install it as a font the kit doesn't already have.
-pub const HACK_REGULAR: &[u8] = include_bytes!("../../../../assets/fonts/Hack-Regular.ttf");
+pub static HACK_REGULAR: &[u8] = include_bytes!("../../../../assets/fonts/Hack-Regular.ttf");
 
 /// A font from the optional kition-fonts build input (https://github.com/KitionAI/kition-fonts;
 /// empty unless built with `KITION_FONTS_DIR`, see `build.rs`).

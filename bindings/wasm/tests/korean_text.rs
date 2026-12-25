@@ -7,13 +7,28 @@ use kition_kit::KitDocument;
 use kition_slide_kit::SlideDocument;
 use serde_json::json;
 
+/// The font files a document needs of the kit's package, by name.
+trait FontsWanted {
+    fn fonts_wanted(&self) -> Vec<String>;
+}
+
+impl FontsWanted for SlideDocument {
+    fn fonts_wanted(&self) -> Vec<String> {
+        font_files(self.package_resources())
+    }
+}
+
+fn font_files(paths: Vec<String>) -> Vec<String> {
+    paths.iter().map(|path| kition_kit::resources::file_of(kition_kit::resources::FONTS, path).expect("a font of the package").to_owned()).collect()
+}
+
 /// The deck's slide with `text` on it, drawn at 480 x 270.
 fn drawn(text: &str) -> Vec<u8> {
     let mut doc = SlideDocument::create("Korean.kslide", 0, 0).unwrap();
     doc.execute("textBox.insert", json!({ "frame": { "x": 100, "y": 100, "width": 600, "height": 200 }, "text": text })).unwrap();
     doc.execute("edit.selectAll", json!({})).unwrap();
     let picture = doc.render_slide_clean(0, 480, 270, None).unwrap();
-    assert!(doc.package_fonts().is_empty(), "{text}: nothing is asked for");
+    assert!(doc.fonts_wanted().is_empty(), "{text}: nothing is asked for");
     picture
 }
 

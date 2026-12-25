@@ -1,4 +1,4 @@
-//! The files of the kit's own `fonts/` folder a deck needs (engine contract E9c): what a page's
+//! The files of the kit's own `resources/fonts/` folder a deck needs (engine contract E9c): what a page's
 //! engine asks for once the deck opened, after each change, and before a command measures text. The
 //! faces are `kition_slide_fonts::package`'s; here is what of a deck uses them.
 

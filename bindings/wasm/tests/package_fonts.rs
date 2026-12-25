@@ -14,6 +14,27 @@ const NANUM: &str = "NanumGothic-Regular.ttf";
 const BIZ: &str = "BIZUDPGothic-Regular.ttf";
 const CARLITO: &str = "Carlito-Regular.ttf";
 const CARLITO_BOLD: &str = "Carlito-Bold.ttf";
+
+/// The font files a document needs of the kit's package, by name.
+trait FontsWanted {
+    fn fonts_wanted(&self) -> Vec<String>;
+}
+
+impl FontsWanted for SlideDocument {
+    fn fonts_wanted(&self) -> Vec<String> {
+        font_files(self.package_resources())
+    }
+}
+
+fn font_files(paths: Vec<String>) -> Vec<String> {
+    paths.iter().map(|path| kition_kit::resources::file_of(kition_kit::resources::FONTS, path).expect("a font of the package").to_owned()).collect()
+}
+
+/// Gives the engine a font file of the kit's package: whether it has something new.
+fn give_font(file: &str, bytes: Vec<u8>) -> bool {
+    SlideDocument::add_package_resource(&format!("{}/{file}", kition_kit::resources::FONTS), bytes)
+}
+
 /// "Plan of the quarter", and enough of it to take more than one line in a narrow box.
 const CHINESE: &str = "\u{5b63}\u{5ea6}\u{8ba1}\u{5212} Q3 \u{5b63}\u{5ea6}\u{8ba1}\u{5212}\u{5b63}\u{5ea6}\u{8ba1}\u{5212}";
 const KOREAN: &str = "\u{c548}\u{b155}\u{d558}\u{c138}\u{c694}";
@@ -26,7 +47,7 @@ fn read(file: &str) -> Option<Vec<u8>> {
 }
 
 fn give(file: &str) {
-    assert!(SlideDocument::add_package_font(file, read(file).unwrap()) > 0, "{file}");
+    assert!(give_font(file, read(file).unwrap()), "{file}");
 }
 
 fn families(doc: &SlideDocument, command: &str, params: &Value) -> Vec<String> {
@@ -36,10 +57,10 @@ fn families(doc: &SlideDocument, command: &str, params: &Value) -> Vec<String> {
 /// Runs a command as the page's worker does: the fonts it needs are read before it runs, then those
 /// the deck asks for. Answers the files read before and after.
 fn run(doc: &mut SlideDocument, command: &str, params: &Value) -> (Vec<String>, Vec<String>) {
-    let before = if families(doc, command, params).is_empty() { Vec::new() } else { doc.package_fonts() };
+    let before = if families(doc, command, params).is_empty() { Vec::new() } else { doc.fonts_wanted() };
     before.iter().for_each(|file| give(file));
     doc.execute(command, params.clone()).unwrap_or_else(|error| panic!("{command}: {error}"));
-    let after = doc.package_fonts();
+    let after = doc.fonts_wanted();
     after.iter().for_each(|file| give(file));
     (before, after)
 }
@@ -104,27 +125,27 @@ fn a_deck_asks_for_the_fonts_its_text_needs_before_it_measures_it() {
     // The file asks for all of them once it is open, before it is drawn, and stores the same boxes.
     package::as_in_a_page();
     let mut opened = SlideDocument::open("Fonts.kslide", &file).unwrap();
-    let files = opened.package_fonts();
+    let files = opened.fonts_wanted();
     assert_eq!(files, [DROID, CARLITO_BOLD, NANUM]);
     let stamps = opened.slide_stamps();
     let without = stored_and_drawn(&opened);
     assert_eq!(without.0, every_font.0, "the boxes are the file's");
     assert!(without.1 != every_font.1, "text whose font is on its way is not drawn");
     files.iter().for_each(|file| give(file));
-    opened.fonts_came();
+    opened.resources_came();
     assert_eq!(stored_and_drawn(&opened), every_font);
-    assert_eq!(opened.package_fonts(), none);
+    assert_eq!(opened.fonts_wanted(), none);
     assert!(opened.slide_stamps() != stamps, "the thumbnails are drawn again");
 
     // A file that could not be read is not asked for again: the next font that has its text is.
     package::as_in_a_page();
     let opened = SlideDocument::open("Fonts.kslide", &file).unwrap();
-    assert_eq!(opened.package_fonts().len(), 3);
+    assert_eq!(opened.fonts_wanted().len(), 3);
     for file in [DROID, CARLITO_BOLD, NANUM] {
-        assert_eq!(SlideDocument::add_package_font(file, Vec::new()), 0, "{file}");
+        assert!(!give_font(file, Vec::new()), "{file}");
     }
-    assert_eq!(opened.package_fonts(), [CARLITO, BIZ], "the family's other style, and the next font with Chinese characters");
-    assert_eq!(opened.package_fonts(), [CARLITO, BIZ], "asked again until they came");
+    assert_eq!(opened.fonts_wanted(), [CARLITO, BIZ], "the family's other style, and the next font with Chinese characters");
+    assert_eq!(opened.fonts_wanted(), [CARLITO, BIZ], "asked again until they came");
     drop(opened);
 
     // Commands that leave the text alone, only read, or only write a family's name wait for nothing;

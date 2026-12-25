@@ -1,4 +1,4 @@
-// The font files of the editor's package its engine asks for (src/slides.tsx `packageFonts`), with the
+// The font files of the editor's package its engine asks for (`packageResources`), with the
 // built engine and no browser:
 //   node tests/fonts.mjs
 // Every file the engine asks for is in the package with its licence; a deck of Latin text asks for
@@ -10,7 +10,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const web = fileURLToPath(new URL('..', import.meta.url))
-const fonts = path.join(web, 'public/fonts')
+const fonts = path.join(web, 'public/resources/fonts')
 const engineDir = path.join(web, 'public/engine')
 const CHINESE = 'DroidSansFallbackFull.ttf'
 const KOREAN = 'NanumGothic-Regular.ttf'
@@ -27,14 +27,20 @@ async function newEngine() {
   await engine.default({ module_or_path: fs.readFileSync(path.join(engineDir, 'kition_slide_kit_bg.wasm')) })
   return engine
 }
-const wanted = (doc) => JSON.parse(doc.packageFonts())
+/** The font files the engine asks for, by name; the page reads each from its package's `resources/` folder. */
+const FONTS = 'fonts/'
+const names = (paths) => JSON.parse(paths).map((file) => {
+  if (!file.startsWith(FONTS)) throw new Error(`${file} is no font`)
+  return file.slice(FONTS.length)
+})
+const wanted = (doc) => names(doc.packageResources())
 /** Gives the engine what `doc` asks for, but `without`, which could not be read; answers what it asked for. */
 function give(engine, doc, without = []) {
   const asked = []
   for (let files; (files = wanted(doc)).length; ) {
     for (const file of files) {
       asked.push(file)
-      engine.SlideDocument.addPackageFont(file, without.includes(file) ? new Uint8Array() : fs.readFileSync(path.join(fonts, file)))
+      engine.SlideDocument.addPackageResource(FONTS + file, without.includes(file) ? new Uint8Array() : fs.readFileSync(path.join(fonts, file)))
     }
   }
   return asked

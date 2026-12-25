@@ -99,7 +99,7 @@ export function useThumbnails(
   // Fonts that came later change what text looks like: every picture is drawn again.
   useEffect(() => {
     if (!doc) return
-    return doc.onFonts(() => {
+    return doc.onResources(() => {
       made.current.clear()
       setFonts((value) => value + 1)
     })

@@ -90,7 +90,7 @@ author, source, SHA-256 and license are in kition-fonts' own ATTRIBUTION.md). No
 - The web editor's build (`web/scripts/build-engine.sh`) copies Droid Sans Fallback, the
   metric-compatible Carlito, Caladea, Arimo, Tinos and Cousine faces, BIZ UDPGothic Regular and
   NanumGothic Regular from the same checkout, each with its license file, into the package's
-  `fonts/`. The engine knows what each of them has (`crates/support/fonts/src/package.rs`) and asks
+  `resources/fonts/`. The engine knows what each of them has (`crates/support/fonts/src/package.rs`) and asks
   the editor for the files a deck's text needs, and no others.
 
 [NOTICE](../NOTICE) carries each font's copyright line and the license texts the package does not
@@ -98,9 +98,9 @@ ship as separate files.
 
 | Family | License | Notes |
 |---|---|---|
-| Droid Sans Fallback | Apache-2.0 | Simplified and Traditional Chinese, Japanese kana; also served to the web engine from `fonts/`, once text needs it |
-| NanumGothic | OFL-1.1 | Korean; native builds; Regular also served to the web engine from `fonts/`, once text needs it |
-| BIZ UDPGothic | OFL-1.1 | Text set in a Japanese font; native builds; Regular also served to the web engine from `fonts/`, once text needs it |
+| Droid Sans Fallback | Apache-2.0 | Simplified and Traditional Chinese, Japanese kana; also served to the web engine from `resources/fonts/`, once text needs it |
+| NanumGothic | OFL-1.1 | Korean; native builds; Regular also served to the web engine from `resources/fonts/`, once text needs it |
+| BIZ UDPGothic | OFL-1.1 | Text set in a Japanese font; native builds; Regular also served to the web engine from `resources/fonts/`, once text needs it |
 | Inter (variable) | OFL-1.1 | Native builds; the only kition-fonts face the web engine embeds |
 | Lora, JetBrains Mono, Bricolage Grotesque, Noto Color Emoji, Ma Shan Zheng | OFL-1.1 | Native builds |
-| Carlito, Caladea, Arimo, Tinos, Cousine | OFL-1.1 | Native builds; also served to the web engine from `fonts/`, once text needs it (metric-compatible stand-ins for Calibri, Cambria, Arial, Times New Roman, Courier New) |
+| Carlito, Caladea, Arimo, Tinos, Cousine | OFL-1.1 | Native builds; also served to the web engine from `resources/fonts/`, once text needs it (metric-compatible stand-ins for Calibri, Cambria, Arial, Times New Roman, Courier New) |

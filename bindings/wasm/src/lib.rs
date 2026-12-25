@@ -2017,28 +2017,30 @@ impl KitDocument for SlideDocument {
         package_fonts::of_command(self, command, params)
     }
 
-    /// The files of the kit's `fonts/` folder the deck's text needs and that have not come (engine
+    /// The files of the kit's `resources/fonts/` folder the deck's text needs and that have not come (engine
     /// contract E9c); none in a build with every font compiled in.
-    fn package_fonts(&self) -> Vec<String> {
+    fn package_resources(&self) -> Vec<String> {
         if let Some(pres) = self.pres() {
             self.looked_through.borrow_mut().update(pres);
         }
-        kition_slide_fonts::package::wanted()
+        kition_kit::resources::paths(kition_kit::resources::FONTS, kition_slide_fonts::package::wanted())
     }
 
-    /// A file of the kit's `fonts/` folder, or nothing when it could not be read (engine contract
+    /// A file of the kit's `resources/fonts/` folder, or nothing when it could not be read (engine contract
     /// E9c).
-    fn add_package_font(file: &str, bytes: Vec<u8>) -> usize {
-        let added = kition_slide_fonts::package::add(file, bytes);
-        FONTS_ADDED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if added == 0 {
-            package_fonts::faces_changed();
-        }
-        added
+    fn add_package_resource(path: &str, bytes: Vec<u8>) -> bool {
+        kition_kit::resources::file_of(kition_kit::resources::FONTS, path).is_some_and(|file| {
+            let added = kition_slide_fonts::package::add(file, bytes);
+            FONTS_ADDED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if added == 0 {
+                package_fonts::faces_changed();
+            }
+            added > 0
+        })
     }
 
     /// Where the shapes draw is read again: their text may have been measured without its font.
-    fn fonts_came(&mut self) {
+    fn resources_came(&mut self) {
         self.footprints = damage::Footprints::default();
     }
 

@@ -20,8 +20,6 @@ export function slidesManifest(commentOnlyAs: string | null = null, identity: { 
     base: new URL('./engine/', document.baseURI).href,
     module: 'kition_slide_kit',
     documentClass: 'SlideDocument',
-    // The engine asks for the files a deck's text needs, by name (`crates/support/fonts/src/package.rs`).
-    packageFonts: new URL('./fonts/', document.baseURI).href,
     setup: [
       { method: 'setSingle', args: [true] },
       ...(canvas ? [{ method: 'setBackdrop', args: [canvas] }] : []),
