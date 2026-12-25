@@ -1,8 +1,8 @@
-# The kition-fonts checkout next to this repository: a build of the headless program puts the fonts the
+# The kition-resources checkout next to this repository: a build of the headless program puts the fonts the
 # kit brings beside it from there (bindings/headless/build.rs warns and continues without it), and the
 # tests that draw text read them there.
 [env]
-KITION_FONTS_DIR = { value = "../kition-fonts", relative = true }
+KITION_RESOURCES_DIR = { value = "../kition-resources", relative = true }
 
 [alias]
 xtask = "run --package xtask --"

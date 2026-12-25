@@ -140,11 +140,11 @@ fn holds(pdf: &[u8], text: &str) -> bool {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn chinese_text_is_drawn_checked_and_exported_in_the_fonts_the_host_lends() {
-    let fonts = std::env::var_os("KITION_FONTS_DIR")
+    let fonts = std::env::var_os("KITION_RESOURCES_DIR")
         .filter(|dir| !dir.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../kition-fonts")));
-    let han = std::fs::read(fonts.join("fonts/ma-shan-zheng/MaShanZheng-Regular.ttf")).expect("needs the kition-fonts checkout");
+        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../kition-resources")));
+    let han = std::fs::read(fonts.join("fonts/ma-shan-zheng/MaShanZheng-Regular.ttf")).expect("needs the kition-resources checkout");
     let installed = tempfile::tempdir().unwrap();
     let hei = installed.path().join("hei.ttc");
     let song = renamed(kition_slide_fonts::HACK_REGULAR, "Kition Test Song", "测试宋体", "KitionTestSong", 8);

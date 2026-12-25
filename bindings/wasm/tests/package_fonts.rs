@@ -96,7 +96,7 @@ fn write() -> (SlideDocument, Vec<(Vec<String>, Vec<String>)>) {
 #[test]
 fn a_deck_asks_for_the_fonts_its_text_needs_before_it_measures_it() {
     if [INTER, DROID, NANUM, CARLITO].iter().any(|file| read(file).is_none()) {
-        eprintln!("skipped: no kition-fonts checkout");
+        eprintln!("skipped: no kition-resources checkout");
         return;
     }
 

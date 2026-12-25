@@ -34,11 +34,11 @@ renders from those.
   material, and anything whose license cannot be proved from its original source.
 - Screenshots of Kition Slide are contributor-original; everything visible in them is itself
   allowed (the kit's UI, Tessera's icons, OFL fonts, slides built only from allowed assets).
-- Every asset file (committed, brought by the host from kition-fonts, or bundled through a Cargo
+- Every asset file (committed, brought by the host from kition-resources, or bundled through a Cargo
   dependency) has a row here with its author, source (URL and version or commit), license and use;
   `NOTICE` keeps the notices the licenses require. Fonts live in
-  [KitionAI/kition-fonts](https://github.com/KitionAI/kition-fonts); this repository holds only
-  `assets/fonts/` (see below), and new fonts go to kition-fonts.
+  [KitionAI/kition-resources](https://github.com/KitionAI/kition-resources); this repository holds only
+  `assets/fonts/` (see below), and new fonts go to kition-resources.
 
 To add an asset: find it under an allowed license at its original source and record the exact
 version or commit; keep its license text; add the file, its license file and a row here; run
@@ -75,10 +75,10 @@ break these rules is removed from the repository and from every output at once.
 | `assets/fonts/Hack-Regular.ttf` (Hack 3.003) | Copyright (c) 2018 Source Foundry Authors; Copyright (c) 2003 Bitstream, Inc. | https://github.com/source-foundry/Hack (release v3.003, by Source Foundry), unmodified (SHA-256 15f55cc0…7125) | MIT and Bitstream Vera (`assets/fonts/Hack-Regular.txt`) | Tests only: a font the kit does not have (`bindings/wasm/src/tests.rs`, `bindings/headless/tests/workspace_only.rs`, `crates/support/fonts/tests/concurrent_lookup.rs`) |
 | `assets/fonts/Hack-Regular.txt` | Source Foundry Authors; Bitstream, Inc. | the licence text shipped with the font | MIT and Bitstream Vera | The licence of `Hack-Regular.ttf` |
 
-## From kition-fonts
+## From kition-resources
 
 The fonts the editor and the headless program draw text with come from
-[KitionAI/kition-fonts](https://github.com/KitionAI/kition-fonts) (per-file author, source and SHA-256 in its
+[KitionAI/kition-resources](https://github.com/KitionAI/kition-resources) (per-file author, source and SHA-256 in its
 ATTRIBUTION.md), not from this repository. Neither the WebAssembly engine nor the `kition-slide` executable
 has one compiled in, and neither package holds one: `kit.json` names their groups (`resources`),
 `resources.lock.json` lists each file with its SHA-256, its license file and the npm package it comes in,

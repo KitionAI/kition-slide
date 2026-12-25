@@ -1,6 +1,6 @@
 use super::*;
 
-/// A file of the kit's, from the kition-fonts checkout.
+/// A file of the kit's, from the kition-resources checkout.
 fn read(file: &str) -> Option<Vec<u8>> {
     checkout().iter().find(|(font, _)| font.file == file).map(|(_, bytes)| bytes.to_vec())
 }
@@ -18,7 +18,7 @@ fn a_font_to_come_measures_as_its_file_does() {
     for (at, shipped) in PACKAGE.iter().enumerate() {
         let font = shipped.font;
         let Some(bytes) = read(font.file) else {
-            eprintln!("skipped: no {} in the kition-fonts checkout", font.file);
+            eprintln!("skipped: no {} in the kition-resources checkout", font.file);
             return;
         };
         let stood = FontFace::to_come(at, shipped);

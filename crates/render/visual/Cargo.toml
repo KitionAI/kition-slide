@@ -13,7 +13,7 @@ workspace = true
 kition-slide-model = { workspace = true }
 kition-slide-render = { workspace = true }
 kition-slide-pptx = { workspace = true }
-# A tool of the repository, with no host: it reads the fonts from the kition-fonts checkout.
+# A tool of the repository, with no host: it reads the fonts from the kition-resources checkout.
 kition-slide-fonts = { workspace = true, features = ["testing"] }
 kition-slide-text = { workspace = true }
 image = { workspace = true }

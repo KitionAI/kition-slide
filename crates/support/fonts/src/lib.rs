@@ -1,4 +1,4 @@
-//! Kition Slide fonts: the font database (kition-fonts families, user and system fonts, and open
+//! Kition Slide fonts: the font database (kition-resources families, user and system fonts, and open
 //! substitutes for the Office fonts slides ask for), vertical metrics, glyph outlines and
 //! OpenType shaping, script/slot classification and per-cluster fallback.
 //!
@@ -224,7 +224,7 @@ mod tests {
     #[test]
     fn kition_fonts_latin_when_present() {
         if !package::checkout().iter().any(|(font, _)| font.family == "Inter") {
-            eprintln!("skipped: no kition-fonts checkout (set KITION_FONTS_DIR)");
+            eprintln!("skipped: no kition-resources checkout (set KITION_RESOURCES_DIR)");
             return;
         }
         let db = FontDb::with_font_dirs(Vec::new());

@@ -153,7 +153,7 @@ mod tests {
         if covers_cluster(&f, &cluster) {
             assert!(f.covers('\u{0628}'));
         } else {
-            eprintln!("skipped: no face covers Arabic (no kition-fonts checkout)");
+            eprintln!("skipped: no face covers Arabic (no kition-resources checkout)");
         }
     }
 

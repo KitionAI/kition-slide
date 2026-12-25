@@ -243,8 +243,8 @@ fn the_single_slide_view_shows_the_current_slide_and_thumbnails_render() {
 fn takes_a_font_for_text_its_own_faces_do_not_cover() {
     assert_eq!(add_font(b"not a font"), 0);
     // Hack Regular: a file of crates/support/fonts (assets/fonts, docs/attribution.md) that it never
-    // loads as a bundled face, unlike kition-fonts' families, so this is deterministically new
-    // regardless of what KITION_FONTS_DIR points at.
+    // loads as a bundled face, unlike kition-resources' families, so this is deterministically new
+    // regardless of what KITION_RESOURCES_DIR points at.
     let bytes = kition_slide_fonts::HACK_REGULAR;
     assert!(add_font(bytes) > 0);
     // A face it already has is not added twice.

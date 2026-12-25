@@ -615,7 +615,7 @@ fn text_overlaps(ctx: &Ctx, shapes: &[Shape], number: u32, on: &dyn Fn(&Shape) -
     }
 }
 
-/// Families and the bundled stand-ins drawn with their metrics (Kition Fonts, the Chrome OS core
+/// Families and the bundled stand-ins drawn with their metrics (Kition Resources, the Chrome OS core
 /// fonts): text set in either breaks its lines in the same places.
 const METRIC_COMPATIBLE: &[(&str, &str)] = &[
     ("Calibri", "Carlito"),

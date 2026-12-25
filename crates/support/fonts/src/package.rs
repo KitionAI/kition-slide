@@ -223,14 +223,14 @@ pub(crate) fn has(family: &str) -> bool {
 }
 
 /// The kit's files in a process that takes none from a host: what the tests of the crates that draw
-/// text draw it with (feature `testing`), from the kition-fonts checkout `KITION_FONTS_DIR` names or the
+/// text draw it with (feature `testing`), from the kition-resources checkout `KITION_RESOURCES_DIR` names or the
 /// one beside the repository. Each with its font, in the order of the kit's; none without a checkout.
 #[cfg(any(test, feature = "testing"))]
 pub fn checkout() -> &'static [(&'static PackagedFont, &'static [u8])] {
     static FILES: std::sync::OnceLock<Vec<(&'static PackagedFont, &'static [u8])>> = std::sync::OnceLock::new();
     FILES.get_or_init(|| {
-        let named = std::env::var_os("KITION_FONTS_DIR").filter(|dir| !dir.is_empty()).map(std::path::PathBuf::from);
-        let fonts = named.unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../kition-fonts").into()).join("fonts");
+        let named = std::env::var_os("KITION_RESOURCES_DIR").filter(|dir| !dir.is_empty()).map(std::path::PathBuf::from);
+        let fonts = named.unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../kition-resources").into()).join("fonts");
         FONTS.iter().filter_map(|font| Some((*font, &*std::fs::read(fonts.join(font.file)).ok()?.leak()))).collect()
     })
 }

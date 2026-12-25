@@ -30,7 +30,7 @@ English is complete; slide-text script support is partly there.
 | French | fr | 0 (0%) | no | full (Latin) | no | none |
 | Portuguese | pt | 0 (0%) | no | full (Latin) | no | none |
 | Indonesian | id | 0 (0%) | no | full (Latin) | no | none |
-| Japanese | ja | 0 (0%) | no | renders with Droid Sans Fallback from kition-fonts (it covers Japanese); input methods compose in the SDK editor's text field; vertical text is rotated, not laid out vertically | no | none |
+| Japanese | ja | 0 (0%) | no | renders with Droid Sans Fallback from kition-resources (it covers Japanese); input methods compose in the SDK editor's text field; vertical text is rotated, not laid out vertically | no | none |
 | German | de | 0 (0%) | no | full (Latin) | no | none |
 | Korean | ko | 0 (0%) | no | renders with NanumGothic, Regular only in the editor, which gives it to the engine once a deck has Korean text; input methods compose in the SDK editor's text field | no | none |
 | Vietnamese | vi | 0 (0%) | no | stacked diacritics through HarfRust | no | none |

@@ -81,9 +81,9 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
     }
 }
 
-/// The kit's face (kition-fonts, Apache-2.0) that draws Chinese and Japanese text when the family
+/// The kit's face (kition-resources, Apache-2.0) that draws Chinese and Japanese text when the family
 /// a document asks for is missing. It has almost no Hangul: Korean text it cannot draw goes on to
-/// the other loaded faces ([`FontDb::fallback_for`]), NanumGothic (kition-fonts, OFL-1.1) among them.
+/// the other loaded faces ([`FontDb::fallback_for`]), NanumGothic (kition-resources, OFL-1.1) among them.
 pub const CJK_FALLBACK_FAMILY: &str = "Droid Sans Fallback";
 
 /// What kind of East Asian face a family name asks for.

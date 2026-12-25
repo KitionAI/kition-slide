@@ -538,7 +538,7 @@ fn a_recorded_shrink_below_the_search_floor_that_overflows_never_grows() {
 fn bold_east_asian_text_in_a_fallback_face_is_emboldened() {
     let db = FontDb::global();
     if !db.has_family(kition_slide_fonts::CJK_FALLBACK_FAMILY) {
-        eprintln!("skipped: built without the bundled CJK face (set KITION_FONTS_DIR)");
+        eprintln!("skipped: built without the bundled CJK face (set KITION_RESOURCES_DIR)");
         return;
     }
     let (p, mut sh) = two_lines("Microsoft YaHei", 20.0, "Ab\u{4E2D}\u{6587}");
@@ -561,7 +561,7 @@ fn bold_east_asian_text_in_a_fallback_face_is_emboldened() {
 #[test]
 fn east_asian_commas_hang_at_the_line_end() {
     if !FontDb::global().has_family(kition_slide_fonts::CJK_FALLBACK_FAMILY) {
-        eprintln!("skipped: built without the bundled CJK face (set KITION_FONTS_DIR)");
+        eprintln!("skipped: built without the bundled CJK face (set KITION_RESOURCES_DIR)");
         return;
     }
     // Five ideographs fill the line exactly; the comma after them hangs instead of taking the

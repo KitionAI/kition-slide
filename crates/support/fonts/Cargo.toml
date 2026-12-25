@@ -10,7 +10,7 @@ description = "Kition Slide fonts: font database (the kit's files + system), sub
 workspace = true
 
 [features]
-# The files of the kit's fonts, read from the kition-fonts checkout `KITION_FONTS_DIR` names (or the one
+# The files of the kit's fonts, read from the kition-resources checkout `KITION_RESOURCES_DIR` names (or the one
 # beside the repository), for the tests of the crates that draw text and the visual comparison tool.
 testing = []
 
