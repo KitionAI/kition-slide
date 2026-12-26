@@ -137,21 +137,32 @@ impl SlideDocument {
 
     /// Undoes the person's last step on the document's KDM state. `done` is `false`, not an error,
     /// when they have none, or nothing of it is left to change (someone else deleted it); an agent's
-    /// step is not theirs (engine contract 2 E14a).
+    /// step is not theirs (engine contract 2 E14a). What went stale on screen is told by the slides,
+    /// not by `done`: a step the KDM state passes over can take what is under it along.
     pub fn undo(&mut self) -> Result<(bool, Damage), String> {
-        let done = self.can_undo() && !self.execute("edit.undo", json!({}))?["label"].is_null();
-        Ok((done, if done { Damage::Full } else { Damage::None }))
+        if self.can_undo() { self.step_back("edit.undo") } else { Ok((false, Damage::None)) }
     }
 
     pub fn redo(&mut self) -> Result<(bool, Damage), String> {
-        let done = self.can_redo() && !self.execute("edit.redo", json!({}))?["label"].is_null();
-        Ok((done, if done { Damage::Full } else { Damage::None }))
+        if self.can_redo() { self.step_back("edit.redo") } else { Ok((false, Damage::None)) }
     }
 
-    /// Whether the person has a step to undo: what their Undo button says and takes. An agent's
-    /// steps are its own, undone by its own `edit.undo` (engine contract 2 E14a).
+    fn step_back(&mut self, command: &str) -> Result<(bool, Damage), String> {
+        let shown = |doc: &Self| doc.session.active().map(|state| state.doc.clone());
+        let before = shown(self);
+        let done = !self.execute(command, json!({}))?["label"].is_null();
+        let same = match (&before, &shown(self)) {
+            (Some(before), Some(now)) => std::sync::Arc::ptr_eq(before, now),
+            (before, now) => before.is_none() && now.is_none(),
+        };
+        Ok((done, if same { Damage::None } else { Damage::Full }))
+    }
+
+    /// Whether the person has a step to undo (or a gesture under way, which is one when it ends):
+    /// what their Undo button says and takes. An agent's steps are its own, undone by its own
+    /// `edit.undo` (engine contract 2 E14a).
     pub fn can_undo(&self) -> bool {
-        self.session.active().is_some_and(|state| state.history.undo.iter().any(|step| !step.agent))
+        self.session.active().is_some_and(|state| state.can_undo(false))
     }
 
     /// [`SlideDocument::can_undo`] for redo.

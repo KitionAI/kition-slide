@@ -16,7 +16,8 @@ use kition_kit::kdm::{ActorId, DocId, KdmError, KdmState, ObjectId, Origin, Tx, 
 use kition_kit::session::{Damage, KitModel};
 use kition_slide_model::{MediaId, SlideFile};
 
-use crate::blob_gc::{BlobIndex, Moved};
+use crate::blob_gc::{BlobIndex, Moved, Part, Step};
+use crate::live_steps::{self, change_number};
 use crate::read::read_shared;
 use crate::validate::LocalRepair;
 use crate::{
@@ -37,6 +38,8 @@ pub struct SlideSession {
     local: LocalRepair,
     /// The scope whose step the open undo group is ([`SlideSession::record_grouped`]), once it has one.
     grouped: Option<UndoScope>,
+    /// The edit the changes written now are of ([`SlideSession::writes_for`]).
+    edit: u64,
 }
 
 impl std::fmt::Debug for SlideSession {
@@ -61,7 +64,7 @@ impl SlideSession {
         let index = BlobIndex::build(&kdm_state);
         crate::asset::remember(&blobs);
         let model = SlideModel::from_parts(slide_file.clone(), ids);
-        Ok(Self { kdm_state, model, blobs, index, comment_only: false, local: LocalRepair::unknown(), grouped: None })
+        Ok(Self { kdm_state, model, blobs, index, comment_only: false, local: LocalRepair::unknown(), grouped: None, edit: 0 })
     }
 
     /// Opens a snapshot (or a full change export) of another KDM state as a new KDM state of a fresh
@@ -81,7 +84,7 @@ impl SlideSession {
         }
         crate::asset::remember(&blobs);
         let model = SlideModel::open(&kdm_state, &blobs)?;
-        let mut session = Self { kdm_state, model, blobs, index, comment_only: false, local: LocalRepair::unknown(), grouped: None };
+        let mut session = Self { kdm_state, model, blobs, index, comment_only: false, local: LocalRepair::unknown(), grouped: None, edit: 0 };
         // Best effort: a KDM state merged elsewhere may need the read repair; a failure leaves it.
         let _ = session.repair_read(&mut None);
         session.index.collect_garbage(&mut session.blobs);
@@ -95,6 +98,12 @@ impl SlideSession {
 
     pub fn model(&self) -> &SlideModel {
         &self.model
+    }
+
+    /// What is written from now on is part of `edit`, the caller's number for it: an undo step
+    /// tells the edits it holds changes of ([`SlideSession::edits_in`]).
+    pub fn writes_for(&mut self, edit: u64) {
+        self.edit = edit;
     }
 
     /// Writes what differs between the view and `after` as one transaction of `origin`, then
@@ -153,15 +162,16 @@ impl SlideSession {
         let mut steps = 0;
         if let Some(scope) = UndoScope::of(origin.kind).filter(|_| wrote) {
             let grouping = self.kdm_state.in_undo_group();
+            let part = Part { seq: change_number(&self.kdm_state.version()), edit: self.edit };
             if grouping && self.grouped == Some(scope) {
-                self.index.join_step(scope, moved);
+                self.index.join_step(scope, Some(part), moved);
             } else {
-                self.index.push_step(scope, moved);
+                self.index.push_step(scope, vec![part], moved);
                 self.grouped = grouping.then_some(scope);
                 steps = 1;
             }
         }
-        self.index.collect_garbage(&mut self.blobs);
+        self.drop_unneeded();
         crate::asset::remember(&self.blobs);
         Ok(steps)
     }
@@ -179,6 +189,7 @@ impl SlideSession {
         self.end_group();
         let comment_only = self.comment_only;
         let mut ids = self.model.ids().clone();
+        let before = self.kdm_state.version();
         let (model, blobs) = (&self.model, &mut self.blobs);
         let result = self.kdm_state.transact_in_step(scope, origin, |tx| {
             if comment_only {
@@ -199,11 +210,13 @@ impl SlideSession {
         let kdm_state = &self.kdm_state;
         self.local.wrote(&changed, |object| kdm_state.exists(object), self.model.ids());
         self.model.adopt(after.clone(), ids);
+        let now = self.kdm_state.version();
+        let part = (now != before).then(|| Part { seq: change_number(&now), edit: self.edit });
         match kept {
-            Some(scope) => self.index.join_step(scope, moved),
+            Some(scope) => self.index.join_step(scope, part, moved),
             None => self.index.drop_step(scope),
         }
-        self.index.collect_garbage(&mut self.blobs);
+        self.drop_unneeded();
         Ok(kept)
     }
 
@@ -303,12 +316,15 @@ impl SlideSession {
         if !can {
             return Ok((UndoOutcome::default(), Damage::None));
         }
+        let before = self.kdm_state.version();
         let outcome = if undo { self.kdm_state.undo_in(scope) } else { self.kdm_state.redo_in(scope) }.map_err(kit_err)?;
+        let now = self.kdm_state.version();
+        let change = (now != before).then(|| change_number(&now));
         let (damage, moved) = self.settle();
         // The steps the call took off the KDM state's stack leave the index's too; with one taken
         // back they become the one step on the other stack.
-        self.index.stepped(scope, undo, outcome.steps(), outcome.is_done(), moved);
-        self.index.collect_garbage(&mut self.blobs);
+        self.index.stepped(scope, undo, outcome.steps(), outcome.is_done(), change, moved);
+        self.drop_unneeded();
         Ok((outcome, damage?))
     }
 
@@ -323,18 +339,20 @@ impl SlideSession {
     }
 
     pub fn can_undo_in(&self, scope: UndoScope) -> bool {
-        self.kdm_state.can_undo_in(scope) && self.index.undo_steps_in(scope) > 0
+        self.kdm_state.can_undo_in(scope) && !self.index.steps(scope).undo.is_empty()
     }
 
     pub fn can_redo_in(&self, scope: UndoScope) -> bool {
-        self.kdm_state.can_redo_in(scope) && self.index.redo_steps_in(scope) > 0
+        self.kdm_state.can_redo_in(scope) && !self.index.steps(scope).redo.is_empty()
     }
 
     /// Keeps only the newest `undo` undo steps and the next `redo` redo steps reachable (the
     /// engine history's own) and drops the blobs only older steps needed: this is what keeps a long
     /// session's media bounded.
     pub fn retain_steps(&mut self, undo: usize, redo: usize) {
-        self.index.retain(undo, redo);
+        for scope in [UndoScope::Person, UndoScope::Agent] {
+            self.index.retain_in(scope, undo, redo);
+        }
         self.index.collect_garbage(&mut self.blobs);
     }
 
@@ -355,8 +373,29 @@ impl SlideSession {
     /// [`SlideSession::retain_steps_in`] left that the KDM state still holds. It keeps the newest
     /// hundred of each scope, and none after an import that ends its histories.
     pub fn steps_in(&self, scope: UndoScope) -> (usize, usize) {
-        let held = &self.kdm_state;
-        (self.index.undo_steps_in(scope).min(held.undo_depth(scope)), self.index.redo_steps_in(scope).min(held.redo_depth(scope)))
+        let steps = self.index.steps(scope);
+        (steps.undo.len(), steps.redo.len())
+    }
+
+    /// The edits ([`SlideSession::writes_for`]) each of those steps holds changes of, the newest
+    /// first: of the undo steps and of the redo steps, the next to take first. The steps are the
+    /// KDM state's own, whatever live editing made of them: those the others agreed to at once are
+    /// one step of several edits, one agreed to in part is two of the same edit, and one whose
+    /// objects another deleted is gone.
+    pub fn edits_in(&self, scope: UndoScope) -> (Vec<Vec<u64>>, Vec<Vec<u64>>) {
+        let steps = self.index.steps(scope);
+        let edits = |stack: &[Step]| stack.iter().rev().map(Step::edits).collect();
+        (edits(&steps.undo), edits(&steps.redo))
+    }
+
+    /// Lets go of the steps the KDM state holds no more (the oldest beyond a hundred of a scope,
+    /// those its log cannot take back any longer, all after an import that ends its histories),
+    /// then of the blobs nothing needs.
+    fn drop_unneeded(&mut self) {
+        for scope in [UndoScope::Person, UndoScope::Agent] {
+            self.index.retain_in(scope, self.kdm_state.undo_depth(scope), self.kdm_state.redo_depth(scope));
+        }
+        self.index.collect_garbage(&mut self.blobs);
     }
 
     /// Imports remote or stored changes (their blobs added first, [`SlideSession::add_blobs`]),
@@ -367,7 +406,7 @@ impl SlideSession {
         self.kdm_state.import_changes(bytes).map_err(kit_err)?;
         let (damage, _) = self.settle();
         self.index.imported();
-        self.index.collect_garbage(&mut self.blobs);
+        self.drop_unneeded();
         damage
     }
 
@@ -381,13 +420,12 @@ impl SlideSession {
         use kition_kit::kdm::live_port::LiveRequest;
         let mut renumbered = crate::stored::Renumbered::default();
         let mut settled = false;
-        let receive = matches!(request, LiveRequest::Receive(..));
-        let depths = |kdm_state: &KdmState| {
-            [UndoScope::Person, UndoScope::Agent].map(|scope| (scope, kdm_state.undo_depth(scope), kdm_state.redo_depth(scope)))
-        };
-        let before = depths(&self.kdm_state);
         match request {
             LiveRequest::Receive(seq, bytes, check) => {
+                let span = live_steps::span(&bytes);
+                let last = change_number(&self.kdm_state.version());
+                // What the pending changes do, to know those that are left of them.
+                let pending = if span.is_some_and(|(agreed, _)| agreed < last) { live_steps::pending(&self.kdm_state) } else { Vec::new() };
                 let (ids, local) = (self.model.ids(), &self.local);
                 self.kdm_state
                     .receive_live_repaired(seq, &bytes, |tx, changed| {
@@ -400,21 +438,30 @@ impl SlideSession {
                         Ok(())
                     })
                     .map_err(kit_err)?;
+                if let Some((agreed, count)) = span
+                    && !pending.is_empty()
+                {
+                    let now = live_steps::pending(&self.kdm_state);
+                    // The step of a gesture under way goes on, unless nothing of it is left.
+                    if now.len() < pending.len() {
+                        self.end_group();
+                    }
+                    self.index.rebased(agreed, &live_steps::renumbered(&pending, &now, agreed, agreed.saturating_add(count)));
+                }
+            }
+            LiveRequest::Accept(seq, bytes) => {
+                let span = live_steps::span(&bytes);
+                self.kdm_state.accept_live(seq, &bytes).map_err(kit_err)?;
+                if let Some((after, count)) = span {
+                    self.index.agreed(after, after.saturating_add(count));
+                }
+                // What the others agreed to is a step: a gesture under way goes on in another.
+                self.end_group();
             }
             other => {
                 other.apply(&mut self.kdm_state, |_, _| Ok(())).map_err(kit_err)?;
+                self.end_group();
             }
-        }
-        let after = depths(&self.kdm_state);
-        // The steps may be others in number now: those submitted together are one, and one the
-        // others have agreed to in part is two. A gesture goes on in its step while only others'
-        // changes came in.
-        for ((scope, undo, redo), (_, undo_now, redo_now)) in before.into_iter().zip(after) {
-            let (held, held_redo) = (self.index.undo_steps_in(scope), self.index.redo_steps_in(scope));
-            self.index.recount(scope, (held + undo_now).saturating_sub(undo), (held_redo + redo_now).saturating_sub(redo));
-        }
-        if !receive || before != after {
-            self.end_group();
         }
         if settled {
             self.local = LocalRepair::settled();
@@ -423,7 +470,7 @@ impl SlideSession {
         self.model.renumber(&renumbered, &self.kdm_state, &self.blobs)?;
         let (damage, _) = self.settle_with(false, &mut None);
         self.index.imported();
-        self.index.collect_garbage(&mut self.blobs);
+        self.drop_unneeded();
         damage
     }
 
@@ -522,10 +569,11 @@ impl SlideSession {
         let mut step = scope.filter(|_| wrote);
         let (damage, moved) = self.settle_with(false, &mut step);
         if let Some(scope) = step {
-            self.index.push_step(scope, moved);
+            let changes = change_number(&before).saturating_add(1)..=change_number(&self.kdm_state.version());
+            self.index.push_step(scope, changes.map(|seq| Part { seq, edit: self.edit }).collect(), moved);
         }
         self.index.imported();
-        self.index.collect_garbage(&mut self.blobs);
+        self.drop_unneeded();
         damage.map(|damage| (step, damage))
     }
 

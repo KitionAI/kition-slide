@@ -108,7 +108,7 @@ pub fn has_text_or_shapes(s: &Session) -> std::result::Result<(), String> {
 /// Whether the one the command runs for (the person, or an agent, E14a) has a step to undo.
 pub fn can_undo(s: &Session) -> std::result::Result<(), String> {
     let agent = s.acts_as_agent();
-    if s.active().is_some_and(|d| d.history.undo.iter().any(|e| e.agent == agent)) { Ok(()) } else { Err("nothing to undo".into()) }
+    if s.active().is_some_and(|d| d.can_undo(agent)) { Ok(()) } else { Err("nothing to undo".into()) }
 }
 pub fn can_redo(s: &Session) -> std::result::Result<(), String> {
     let agent = s.acts_as_agent();

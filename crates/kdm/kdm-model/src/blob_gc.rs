@@ -12,8 +12,12 @@
 //! step keeps the blobs its transaction displaced (to undo it) and added (to redo it after an
 //! undo, even if a collaborator overwrote them meanwhile); a redo step keeps the same for the undo
 //! that made it.
+//!
+//! The steps are the KDM state's own, change for change ([`Step`]): each knows its changes by
+//! their number and the edit that made each, so the engine finds the steps of an edit also after
+//! live editing cut one in two, joined several or dropped one.
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use kition_kit::kdm::{KdmState, ObjectId, UndoScope};
 use serde_json::Value;
@@ -35,14 +39,51 @@ impl Moved {
     }
 }
 
+/// One change of a step: its number among the KDM state's changes, and the edit it was written
+/// for ([`crate::SlideSession::writes_for`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Part {
+    pub seq: u64,
+    pub edit: u64,
+}
+
+/// One undo or redo step of the KDM state.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Step {
+    /// Its changes, oldest first; none when the undo or redo that made it changed nothing.
+    parts: Vec<Part>,
+    /// The edits of the steps an undo or a redo made it of, the one it took back first.
+    of: Vec<u64>,
+    /// The blobs it can bring back.
+    blobs: HashSet<String>,
+}
+
+impl Step {
+    /// The edits the step holds changes of, the newest first.
+    pub fn edits(&self) -> Vec<u64> {
+        let mut edits: Vec<u64> = Vec::new();
+        for edit in self.parts.iter().rev().map(|part| part.edit).chain(self.of.iter().copied()) {
+            if !edits.contains(&edit) {
+                edits.push(edit);
+            }
+        }
+        edits
+    }
+}
+
+/// The steps of one undo scope (KitModel M12a), the next to take last.
+#[derive(Debug, Default)]
+pub(crate) struct Steps {
+    pub undo: Vec<Step>,
+    pub redo: Vec<Step>,
+}
+
 #[derive(Default)]
 pub(crate) struct BlobIndex {
     by_object: HashMap<ObjectId, Vec<String>>,
     refs: HashMap<String, u32>,
-    /// What each undo step can bring back, with its undo scope (KitModel M12a), oldest first.
-    undo: VecDeque<(UndoScope, HashSet<String>)>,
-    /// What each redo step can bring back, with its scope, the next redo last.
-    redo: Vec<(UndoScope, HashSet<String>)>,
+    person: Steps,
+    agent: Steps,
     /// Blobs added for changes not imported yet.
     pending: HashSet<String>,
 }
@@ -76,20 +117,6 @@ fn object_blobs(kdm_state: &KdmState, id: &ObjectId) -> Vec<String> {
         collect(&value, &mut out);
     }
     out
-}
-
-/// `steps`, the next to take last, as `count` steps: the next ones joined, or the next one's repeated.
-fn as_many(mut steps: Vec<HashSet<String>>, count: usize) -> Vec<HashSet<String>> {
-    while steps.len() > count
-        && let Some(next) = steps.pop()
-    {
-        if let Some(under) = steps.last_mut() {
-            under.extend(next);
-        }
-    }
-    let next = steps.last().cloned().unwrap_or_default();
-    steps.resize(count, next);
-    steps
 }
 
 impl BlobIndex {
@@ -159,84 +186,119 @@ impl BlobIndex {
         moved
     }
 
-    /// A transaction of `scope` that became a new undo step: it clears that scope's redo steps,
-    /// as the KDM state does; the other scope's stay (M12a).
-    pub fn push_step(&mut self, scope: UndoScope, moved: Moved) {
-        self.undo.push_back((scope, moved.all()));
-        self.redo.retain(|(of, _)| *of != scope);
+    pub fn steps(&self, scope: UndoScope) -> &Steps {
+        match scope {
+            UndoScope::Person => &self.person,
+            UndoScope::Agent => &self.agent,
+        }
     }
 
-    /// A transaction that joined the top undo step of `scope` (`KdmState::transact_in_step`): the
-    /// step keeps what it moved too.
-    pub fn join_step(&mut self, scope: UndoScope, moved: Moved) {
-        if let Some((_, blobs)) = self.undo.iter_mut().rev().find(|(of, _)| *of == scope) {
-            blobs.extend(moved.all());
+    fn steps_mut(&mut self, scope: UndoScope) -> &mut Steps {
+        match scope {
+            UndoScope::Person => &mut self.person,
+            UndoScope::Agent => &mut self.agent,
+        }
+    }
+
+    /// A transaction of `scope` that became a new undo step: it clears that scope's redo steps,
+    /// as the KDM state does; the other scope's stay (M12a).
+    pub fn push_step(&mut self, scope: UndoScope, parts: Vec<Part>, moved: Moved) {
+        let steps = self.steps_mut(scope);
+        steps.undo.push(Step { parts, of: Vec::new(), blobs: moved.all() });
+        steps.redo.clear();
+    }
+
+    /// A transaction that joined the top undo step of `scope` (an open undo group's, or
+    /// `KdmState::transact_in_step`), with its change when it wrote one: the step keeps what it
+    /// moved too.
+    pub fn join_step(&mut self, scope: UndoScope, part: Option<Part>, moved: Moved) {
+        if let Some(step) = self.steps_mut(scope).undo.last_mut() {
+            step.parts.extend(part);
+            step.blobs.extend(moved.all());
         }
     }
 
     /// The top undo step of `scope` was dropped: with what joined it, it changed nothing.
     pub fn drop_step(&mut self, scope: UndoScope) {
-        if let Some(i) = self.undo.iter().rposition(|(of, _)| *of == scope) {
-            self.undo.remove(i);
-        }
+        self.steps_mut(scope).undo.pop();
     }
 
     /// An undo (`undo`) or a redo of `scope` took `taken` steps off the KDM state's stack: the steps
     /// it passed over (their objects gone since) and, when `done`, the one it took back. They leave
     /// this stack too; with one taken back, they become that scope's one next step on the other
-    /// stack, keeping what any of them can bring back and what the call moved.
-    pub fn stepped(&mut self, scope: UndoScope, undo: bool, taken: usize, done: bool, moved: Moved) {
-        let mut kept = moved.all();
-        for _ in 0..taken {
-            let from_undo = if undo { self.undo.iter().rposition(|(of, _)| *of == scope) } else { None };
-            let from_redo = if undo { None } else { self.redo.iter().rposition(|(of, _)| *of == scope) };
-            let step = match (from_undo, from_redo) {
-                (Some(i), _) => self.undo.remove(i).map(|(_, blobs)| blobs),
-                (_, Some(i)) => Some(self.redo.remove(i).1),
-                (None, None) => None,
-            };
-            match step {
-                Some(blobs) => kept.extend(blobs),
-                None => break,
-            }
-        }
+    /// stack, keeping what any of them can bring back and what the call moved. `change`: the
+    /// change it wrote, when it wrote one.
+    pub fn stepped(&mut self, scope: UndoScope, undo: bool, taken: usize, done: bool, change: Option<u64>, moved: Moved) {
+        let steps = self.steps_mut(scope);
+        let (from, to) = if undo { (&mut steps.undo, &mut steps.redo) } else { (&mut steps.redo, &mut steps.undo) };
+        let held = from.len().min(taken);
+        let off = from.split_off(from.len() - held);
         if !done {
             return;
         }
-        if undo {
-            self.redo.push((scope, kept));
-        } else {
-            self.undo.push_back((scope, kept));
+        let mut made = Step { blobs: moved.all(), ..Step::default() };
+        // The one taken back is the oldest of them; one this index let go of has no edit here.
+        if held == taken {
+            for edit in off.iter().flat_map(Step::edits) {
+                if !made.of.contains(&edit) {
+                    made.of.push(edit);
+                }
+            }
+        }
+        for step in off {
+            made.blobs.extend(step.blobs);
+        }
+        let edit = made.of.first().copied().unwrap_or_default();
+        made.parts.extend(change.map(|seq| Part { seq, edit }));
+        to.push(made);
+    }
+
+    /// The others agreed to the changes after `after` up to `end` (`KdmState::accept_live`): the
+    /// KDM state ends the step they end in there, even in the middle of an edit, and makes the
+    /// steps wholly within them one.
+    pub fn agreed(&mut self, after: u64, end: u64) {
+        for steps in [&mut self.person, &mut self.agent] {
+            let undo = &mut steps.undo;
+            let cut = undo.iter().enumerate().find_map(|(at, step)| {
+                let within = step.parts.partition_point(|part| part.seq <= end);
+                (within > 0 && within < step.parts.len()).then_some((at, within))
+            });
+            if let Some((at, within)) = cut
+                && let Some(step) = undo.get_mut(at)
+            {
+                let later = Step { parts: step.parts.split_off(within), of: Vec::new(), blobs: step.blobs.clone() };
+                undo.insert(at + 1, later);
+            }
+            let within = |step: &Step| step.parts.iter().all(|part| part.seq > after && part.seq <= end);
+            let Some(start) = undo.iter().position(within) else { continue };
+            let count = undo.iter().skip(start).take_while(|step| within(step)).count();
+            let more: Vec<Step> = undo.drain(start + 1..start + count).collect();
+            let Some(first) = undo.get_mut(start) else { continue };
+            for step in more {
+                first.parts.extend(step.parts);
+                let older = std::mem::replace(&mut first.of, step.of);
+                first.of.extend(older);
+                first.blobs.extend(step.blobs);
+            }
         }
     }
 
-    /// Makes `scope`'s steps `undo` to undo and `redo` to redo, as the KDM state counts them after
-    /// it made one step of several or several of one, and keeps what any of them can bring back.
-    pub fn recount(&mut self, scope: UndoScope, undo: usize, redo: usize) {
-        let mut mine: Vec<HashSet<String>> = Vec::new();
-        self.undo.retain(|(of, blobs)| {
-            if *of == scope {
-                mine.push(blobs.clone());
+    /// Another's changes came in under those after `agreed` (`KdmState::receive_live`): `now` is
+    /// the number each of these has now, and those not in it are gone, their objects deleted; so
+    /// is a step with none left.
+    pub fn rebased(&mut self, agreed: u64, now: &HashMap<u64, u64>) {
+        for steps in [&mut self.person, &mut self.agent] {
+            for stack in [&mut steps.undo, &mut steps.redo] {
+                for step in stack.iter_mut() {
+                    step.parts.retain_mut(|part| {
+                        let kept = if part.seq <= agreed { Some(part.seq) } else { now.get(&part.seq).copied() };
+                        part.seq = kept.unwrap_or(part.seq);
+                        kept.is_some()
+                    });
+                }
+                stack.retain(|step| !step.parts.is_empty());
             }
-            *of != scope
-        });
-        self.undo.extend(as_many(mine, undo).into_iter().map(|blobs| (scope, blobs)));
-        let mut mine: Vec<HashSet<String>> = Vec::new();
-        self.redo.retain(|(of, blobs)| {
-            if *of == scope {
-                mine.push(blobs.clone());
-            }
-            *of != scope
-        });
-        self.redo.extend(as_many(mine, redo).into_iter().map(|blobs| (scope, blobs)));
-    }
-
-    pub fn undo_steps_in(&self, scope: UndoScope) -> usize {
-        self.undo.iter().filter(|(of, _)| *of == scope).count()
-    }
-
-    pub fn redo_steps_in(&self, scope: UndoScope) -> usize {
-        self.redo.iter().filter(|(of, _)| *of == scope).count()
+        }
     }
 
     /// Every hash the current state references (not the extra copies undo, redo or a pending
@@ -245,28 +307,14 @@ impl BlobIndex {
         self.refs.keys().cloned().collect()
     }
 
-    /// Keeps only the newest `undo` undo steps and the next `redo` redo steps: the older ones
-    /// can no longer be taken, so their blobs can go.
-    pub fn retain(&mut self, undo: usize, redo: usize) {
-        for scope in [UndoScope::Person, UndoScope::Agent] {
-            self.retain_in(scope, undo, redo);
-        }
-    }
-
-    /// [`BlobIndex::retain`] for one scope's steps, the other scope's untouched.
+    /// Keeps only the newest `undo` undo steps and the next `redo` redo steps of `scope`: the older
+    /// ones can no longer be taken, so their blobs can go.
     pub fn retain_in(&mut self, scope: UndoScope, undo: usize, redo: usize) {
-        let mut extra = self.undo_steps_in(scope).saturating_sub(undo);
-        self.undo.retain(|(of, _)| {
-            let drop = *of == scope && extra > 0;
-            extra -= usize::from(drop);
-            !drop
-        });
-        let mut extra = self.redo_steps_in(scope).saturating_sub(redo);
-        self.redo.retain(|(of, _)| {
-            let drop = *of == scope && extra > 0;
-            extra -= usize::from(drop);
-            !drop
-        });
+        let steps = self.steps_mut(scope);
+        for (stack, keep) in [(&mut steps.undo, undo), (&mut steps.redo, redo)] {
+            let extra = stack.len().saturating_sub(keep);
+            stack.drain(..extra);
+        }
     }
 
     pub fn protect(&mut self, hashes: impl IntoIterator<Item = String>) {
@@ -282,8 +330,7 @@ impl BlobIndex {
         blobs.0.retain(|hash, _| {
             self.refs.contains_key(hash)
                 || self.pending.contains(hash)
-                || self.undo.iter().any(|(_, s)| s.contains(hash))
-                || self.redo.iter().any(|(_, s)| s.contains(hash))
+                || [&self.person, &self.agent].iter().any(|steps| steps.undo.iter().chain(&steps.redo).any(|step| step.blobs.contains(hash)))
         });
     }
 }

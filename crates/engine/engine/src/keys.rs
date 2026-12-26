@@ -36,12 +36,16 @@ pub(crate) struct EditRun {
     pushed: u64,
     undo: usize,
     redo: usize,
+    /// The history step the run is ([`crate::HistoryEntry::id`]).
+    step: u64,
 }
 
 impl EditRun {
+    /// The run after a keystroke whose history step is the last one.
     fn after(kind: RunKind, st: &DocState) -> Self {
         EditRun {
             kind,
+            step: last_step(st),
             doc: st.doc.clone(),
             selection: st.selection.clone(),
             pushed: st.history.pushed,
@@ -57,8 +61,14 @@ impl EditRun {
             && self.pushed == st.history.pushed
             && self.undo == st.history.undo.len()
             && self.redo == st.history.redo.len()
+            && self.step == last_step(st)
             && st.history.undo.last().is_some_and(|e| !e.agent)
     }
+}
+
+/// The history step on top; 0 for none.
+fn last_step(st: &DocState) -> u64 {
+    st.history.undo.last().map_or(0, |e| e.id)
 }
 
 /// Does a shortcut like `Cmd+Shift+]` match `key` + `mods`?
@@ -119,14 +129,17 @@ impl Session {
         let run = st.run.take();
         let joins = person && run.is_some_and(|run| run.goes_on(kind, st));
         st.link.join = joins;
-        let (uid, before) = (st.uid, st.doc.clone());
+        let (uid, before, step) = (st.uid, st.doc.clone(), last_step(st));
         let r = edit(self);
         self.sync_all_kdm();
         if let Some(st) = self.active_mut()
             && st.uid == uid
         {
             st.link.join = false;
-            if person && r.is_ok() && (joins || !Arc::ptr_eq(&before, &st.doc)) {
+            // A run that has come back to where it began, or a keystroke that changed nothing, is
+            // no step: the next keystroke is one of its own, and does not join the step below.
+            let going = if joins { last_step(st) == step } else { !Arc::ptr_eq(&before, &st.doc) && last_step(st) != step };
+            if person && r.is_ok() && going {
                 st.run = Some(EditRun::after(kind, st));
             }
         }

@@ -53,13 +53,18 @@ fn restore(s: &mut Session, redo: bool, p: &Value) -> Result<Value> {
         None => s.acts_as_agent(),
     };
     let origin = s.origin();
-    let st = s.doc_mut()?;
-    // An interaction cut short belongs to the step on top, like any change not written yet. One of
-    // the other scope goes on: an agent's undo leaves what the person is dragging.
-    let beside = st.interaction.as_ref().is_some_and(|i| (i.origin.kind == OriginKind::Agent) != agent);
-    if !beside {
-        st.interaction = None;
+    // A gesture of the same scope ends where it is, as the step on top: that is the one an undo
+    // takes. One of the other scope goes on: an agent's undo leaves what the person is dragging.
+    let gesture = s.doc()?.interaction.as_ref().map(|i| i.origin.clone());
+    let beside = gesture.as_ref().is_some_and(|by| (by.kind == OriginKind::Agent) != agent);
+    if let Some(by) = gesture.filter(|_| !beside) {
+        let runs_as = std::mem::replace(&mut s.doc_mut()?.history.agent, agent);
+        s.end_gesture();
+        let st = s.doc_mut()?;
+        st.history.agent = runs_as;
+        st.sync_kdm(&by, false);
     }
+    let st = s.doc_mut()?;
     st.sync_kdm(&origin, beside);
     let kdm_state = st.link_holds_kdm_state();
     let stack = if redo { &st.history.redo } else { &st.history.undo };

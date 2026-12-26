@@ -706,8 +706,14 @@ impl Session {
         if let Some(st) = self.active_mut()
             && st.interaction.is_none()
         {
-            st.interaction =
-                Some(crate::Interaction { label: label.into(), doc: st.doc.clone(), selection: st.selection.clone(), origin, followed: false });
+            st.interaction = Some(crate::Interaction {
+                id: crate::next_edit(),
+                label: label.into(),
+                doc: st.doc.clone(),
+                selection: st.selection.clone(),
+                origin,
+                followed: false,
+            });
         }
     }
 
@@ -752,9 +758,9 @@ impl Session {
         if let Some(st) = self.active_mut()
             && let Some(i) = st.interaction.take()
             && !Arc::ptr_eq(&i.doc, &st.doc)
-            && !(i.followed && st.only_followed())
+            && !(i.followed && st.only_followed(&i))
         {
-            crate::push_undo(st, HistoryEntry { label: i.label, doc: i.doc, selection: i.selection, steps: 0, agent: false });
+            crate::push_undo(st, HistoryEntry { label: i.label, doc: i.doc, selection: i.selection, id: i.id, steps: 0, agent: false });
         }
     }
 

@@ -6,7 +6,7 @@
 
 use kition_kit::KitDocument;
 use kition_kit::kdm::live_port::LiveRequest;
-use kition_kit::tools::KitTools;
+use kition_kit::tools::{KitTools, PointerAction, PointerButton, ToolMods, ToolPointer};
 use kition_slide_kit::SlideDocument;
 use serde_json::{Value, json};
 
@@ -466,4 +466,136 @@ fn live_editing_typing_agreed_to_in_part_is_undone_whole() {
     assert!(!docs[0].can_undo(), "nothing is left to undo");
     settle(&mut docs, &mut seq);
     assert_eq!(text(&mut docs[1], 0, &first), "ab");
+}
+
+/// A pointer event at (`x`, `y`) of the slide shown, whose canvas has a margin of 40 around it.
+fn point(doc: &mut SlideDocument, action: PointerAction, x: f64, y: f64) {
+    let (x, y) = (x + 40.0, y + 40.0);
+    let event = ToolPointer { action, x, y, mods: ToolMods::default(), pressure: 1.0, zoom: 1.0, button: PointerButton::default(), clicks: 1 };
+    doc.pointer(&event).unwrap();
+}
+
+/// Presses the third shape of [`pair`] above its word and drags it by `by`; the pointer stays down.
+fn drag_third(doc: &mut SlideDocument, by: f64) {
+    point(doc, PointerAction::Down, 620.0, 52.0);
+    point(doc, PointerAction::Drag, 620.0 + by, 52.0);
+}
+
+fn left(doc: &mut SlideDocument, id: &Value) -> Option<f64> {
+    shape(doc, 0, id)["frame"]["x"].as_f64()
+}
+
+fn escape(doc: &mut SlideDocument) {
+    KitTools::key(doc, "Escape", ToolMods::default(), 1.0).unwrap();
+}
+
+/// Regression (issue-undo-follows-the-steps): the others agree to the first letter of a word while a
+/// shape is dragged after it was typed. The word is two steps of its writer then; the second was
+/// taken for the drag's, and Escape took the last letter back with the drag, for good.
+#[test]
+fn live_editing_escape_in_a_drag_leaves_typing_agreed_to_in_part_meanwhile() {
+    let (mut docs, [first, _, third]) = pair();
+    let mut seq = 1;
+    run(&mut docs[0], "text.edit", json!({ "id": first, "at": [0, 2] }));
+    KitTools::text(&mut docs[0], "x", 1.0).unwrap();
+    let changes = read(&mut docs[0], LiveRequest::Export);
+    KitTools::text(&mut docs[0], "y", 1.0).unwrap();
+    drag_third(&mut docs[0], 60.0);
+    write(&mut docs[0], LiveRequest::Accept(seq, changes.clone()));
+    let receive = kition_kit::session::__live_receive(&docs[1], seq, &changes);
+    write(&mut docs[1], receive);
+    assert_ne!(left(&mut docs[0], &third), Some(560.0), "the shape is dragged");
+    escape(&mut docs[0]);
+    assert_eq!(left(&mut docs[0], &third), Some(560.0), "Escape puts it back");
+    assert_eq!(text(&mut docs[0], 0, &first), "abxy", "and takes nothing else back");
+    assert!(docs[0].undo().unwrap().0);
+    assert_eq!(text(&mut docs[0], 0, &first), "ab", "the whole word is one step to undo");
+    assert!(!docs[0].can_undo());
+    assert!(docs[0].redo().unwrap().0);
+    assert_eq!(text(&mut docs[0], 0, &first), "abxy");
+    settle(&mut docs, &mut seq);
+    for doc in &mut docs {
+        assert_eq!((text(doc, 0, &first), left(doc, &third)), ("abxy".into(), Some(560.0)));
+    }
+}
+
+/// Regression (issue-undo-follows-the-steps): somebody deletes the shape being dragged, and the drag
+/// has nothing left. The typing before it was taken for gone instead: Escape took it back.
+#[test]
+fn live_editing_a_drag_of_a_shape_another_deletes_leaves_the_steps_before_it() {
+    for let_go in [false, true] {
+        let (mut docs, [first, _, third]) = pair();
+        let mut seq = 0;
+        type_at(&mut docs[0], &first, [0, 2], "x");
+        drag_third(&mut docs[0], 60.0);
+        run(&mut docs[1], "shape.delete", json!({ "ids": [third] }));
+        submit(&mut docs, 1, &mut seq);
+        assert!(shape(&mut docs[0], 0, &third).is_null(), "the shape is gone");
+        if let_go {
+            point(&mut docs[0], PointerAction::Up, 680.0, 52.0);
+        } else {
+            escape(&mut docs[0]);
+        }
+        assert_eq!(text(&mut docs[0], 0, &first), "abx", "the typing stays");
+        assert!(docs[0].undo().unwrap().0, "and is what Undo takes");
+        assert_eq!(text(&mut docs[0], 0, &first), "ab");
+        assert!(!docs[0].can_undo());
+        assert!(docs[0].redo().unwrap().0);
+        settle(&mut docs, &mut seq);
+        for doc in &mut docs {
+            assert_eq!(text(doc, 0, &first), "abx");
+        }
+    }
+}
+
+/// Regression (issue-undo-follows-the-steps): the others agree to typing and to the drag after it at
+/// once, which makes them one step. Escape leaves the typing; what they agreed to of the drag is
+/// undone with it.
+#[test]
+fn live_editing_escape_in_a_drag_agreed_to_with_the_typing_before_it_leaves_the_typing() {
+    let (mut docs, [first, second, third]) = pair();
+    let mut seq = 0;
+    type_at(&mut docs[0], &first, [0, 2], "x");
+    drag_third(&mut docs[0], 60.0);
+    // Another's change comes in, and the drag is written so far before it.
+    run(&mut docs[1], "shape.fill", json!({ "ids": [second], "color": {"rgb": "#0000ff"} }));
+    submit(&mut docs, 1, &mut seq);
+    submit(&mut docs, 0, &mut seq);
+    escape(&mut docs[0]);
+    assert_eq!(text(&mut docs[0], 0, &first), "abx", "the typing stays");
+    assert!(docs[0].undo().unwrap().0);
+    assert_eq!((text(&mut docs[0], 0, &first), left(&mut docs[0], &third)), ("ab".into(), Some(560.0)), "one step, undone whole");
+    assert!(!docs[0].can_undo());
+    settle(&mut docs, &mut seq);
+    for doc in &mut docs {
+        assert_eq!((text(doc, 0, &first), left(doc, &third)), ("ab".into(), Some(560.0)));
+        assert!(fill(doc, 0, &second).contains("0000ff"), "the other writer's fill stays");
+    }
+}
+
+/// Regression (issue-undo-follows-the-steps): what the others agree to while a drag lasts ends a step
+/// each time. After a hundred of them the drag was not to be undone.
+#[test]
+fn live_editing_a_drag_agreed_to_in_many_parts_is_one_undo() {
+    let (mut docs, [first, _, third]) = pair();
+    let mut seq = 0;
+    type_at(&mut docs[0], &first, [0, 2], "x");
+    drag_third(&mut docs[0], 60.0);
+    for step in 1..=120 {
+        point(&mut docs[0], PointerAction::Drag, 680.0 + f64::from(step), 52.0);
+        submit(&mut docs, 0, &mut seq);
+    }
+    assert!(seq > 100, "{seq} batches");
+    point(&mut docs[0], PointerAction::Up, 800.0, 52.0);
+    let moved = left(&mut docs[0], &third);
+    assert_ne!(moved, Some(560.0));
+    assert!(docs[0].undo().unwrap().0);
+    assert_eq!((left(&mut docs[0], &third), text(&mut docs[0], 0, &first)), (Some(560.0), "abx".into()), "the whole drag");
+    assert!(docs[0].undo().unwrap().0);
+    assert_eq!(text(&mut docs[0], 0, &first), "ab", "then the typing");
+    assert!(docs[0].redo().unwrap().0 && docs[0].redo().unwrap().0);
+    settle(&mut docs, &mut seq);
+    for doc in &mut docs {
+        assert_eq!((left(doc, &third), text(doc, 0, &first)), (moved, "abx".into()));
+    }
 }

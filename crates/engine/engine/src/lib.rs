@@ -128,8 +128,10 @@ pub struct HistoryEntry {
     pub label: String,
     pub doc: Arc<SlideFile>,
     pub selection: Selection,
-    /// How many of the document's KDM state undo steps this step took ([`kdm_bridge`]): 0 for
-    /// a step that changed nothing the KDM state keeps, or that was taken before a reset.
+    /// Names the edit ([`next_edit`]): the KDM state steps written for it are known by it.
+    pub id: u64,
+    /// How many of the document's KDM state undo steps are this step's ([`kdm_bridge`]): 0 while
+    /// the document has no KDM state, or none that holds the step.
     pub steps: u32,
     /// The step is an agent's (its undo scope, KitModel 1.1 M12a): the person's undo and redo
     /// leave it, the agent's take it (engine contract 2 E14a).
@@ -147,6 +149,44 @@ pub struct History {
     /// The commands running now are an agent's ([`Session::set_origin`]): the steps they push are
     /// the agent's.
     pub agent: bool,
+    /// The redo steps [`History::push`] took off since the bridge last looked: they are to be
+    /// redone after all when what was pushed changed nothing.
+    pub(crate) cleared: Vec<HistoryEntry>,
+}
+
+/// The number of a new edit ([`HistoryEntry::id`]); 0 is none.
+pub(crate) fn next_edit() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Counts the KDM state steps each history step of one scope in `stack` holds, `steps` being the
+/// edits of the KDM state's steps, the next to take first. A step belongs to its newest edit
+/// that is in the history; one of no edit there to the history step under it. A history step with
+/// none is gone: taking it would change nothing. Answers how many steps `gesture`, the edit under
+/// way that is not in the history yet, has on top of them.
+fn count_steps(stack: &mut Vec<HistoryEntry>, agent: bool, steps: &[Vec<u64>], gesture: Option<u64>) -> u32 {
+    let mut mine: Vec<&mut HistoryEntry> = stack.iter_mut().rev().filter(|entry| entry.agent == agent).collect();
+    for entry in &mut mine {
+        entry.steps = 0;
+    }
+    let (mut under_way, mut loose, mut top) = (0u32, 0u32, None);
+    for edits in steps {
+        let from = top.unwrap_or(0);
+        let holder = edits.iter().find_map(|edit| mine.iter().skip(from).position(|entry| entry.id == *edit)).map(|at| at + from);
+        if let Some(at) = holder
+            && let Some(entry) = mine.get_mut(at)
+        {
+            entry.steps = entry.steps.saturating_add(std::mem::take(&mut loose)).saturating_add(1);
+            top = Some(at);
+        } else if top.is_none() && gesture.is_some_and(|gesture| edits.contains(&gesture)) {
+            under_way = under_way.saturating_add(std::mem::take(&mut loose)).saturating_add(1);
+        } else {
+            loose = loose.saturating_add(1);
+        }
+    }
+    stack.retain(|entry| entry.agent != agent || entry.steps > 0);
+    under_way
 }
 
 impl History {
@@ -156,7 +196,9 @@ impl History {
         entry.agent = self.agent;
         let agent = self.agent;
         self.undo.push(entry);
-        self.redo.retain(|e| e.agent != agent);
+        let (cleared, kept) = std::mem::take(&mut self.redo).into_iter().partition(|e| e.agent == agent);
+        self.redo = kept;
+        self.cleared.extend(cleared);
         self.pushed = self.pushed.saturating_add(1);
         let excess = self.undo.len().saturating_sub(self.limit.max(1));
         self.undo.drain(..excess);
@@ -170,37 +212,20 @@ impl History {
         len.saturating_sub(new)..len
     }
 
-    /// Lets go of the steps of one scope that need more than the newest `undo` and the next `redo`
-    /// KDM state steps: taking them would change nothing. With them go those older still, and those
-    /// that changed nothing the KDM state keeps.
-    pub(crate) fn keep_kdm_steps(&mut self, agent: bool, (undo, redo): (usize, usize)) {
-        for (stack, mut left) in [(&mut self.undo, undo), (&mut self.redo, redo)] {
-            let (mut oldest, mut cut) = (stack.len(), false);
-            for (at, step) in stack.iter().enumerate().rev().filter(|(_, step)| step.agent == agent) {
-                let Some(rest) = left.checked_sub(step.steps as usize) else {
-                    cut = true;
-                    break;
-                };
-                left = rest;
-                if step.steps > 0 {
-                    oldest = at;
-                }
-            }
-            if cut {
-                let mut at = 0;
-                stack.retain(|step| {
-                    let keep = step.agent != agent || at >= oldest;
-                    at += 1;
-                    keep
-                });
-            }
-        }
+    /// Makes the history of one scope that of the KDM state, whose undo and redo steps hold changes
+    /// of the edits `undo` and `redo` ([`kdm_model::SlideSession::edits_in`]), as [`count_steps`]
+    /// says; answers the undo steps of `gesture`.
+    pub(crate) fn follow_kdm(&mut self, agent: bool, (undo, redo): (&[Vec<u64>], &[Vec<u64>]), gesture: Option<u64>) -> u32 {
+        count_steps(&mut self.redo, agent, redo, None);
+        count_steps(&mut self.undo, agent, undo, gesture)
     }
 }
 
 /// A live pointer interaction: the document before it began (one undo step at the end).
 #[derive(Clone, Debug)]
 pub struct Interaction {
+    /// Names the edit: the history step it ends as has it ([`HistoryEntry::id`]).
+    pub id: u64,
     pub label: String,
     pub doc: Arc<SlideFile>,
     pub selection: Selection,
@@ -754,7 +779,7 @@ impl Session {
             && outer
             && !st.link.join
         {
-            push_undo(st, HistoryEntry { label: spec.label.to_string(), doc: old, selection: sel, steps: 0, agent: false });
+            push_undo(st, HistoryEntry { label: spec.label.to_string(), doc: old, selection: sel, id: next_edit(), steps: 0, agent: false });
         }
         Ok(r)
     }

@@ -1,0 +1,55 @@
+format: 1
+id: regressions/issue-undo-follows-the-steps
+feature: slide.edit.clipboard
+intent: >-
+  Undo, Redo and Escape take the very steps the edits are, whatever the presentation's shared state
+  made of them. While others edit, an edit they agree to in part is two steps, several they agree
+  to at once are one, and one whose shape somebody deletes is none: Escape in a drag leaves the
+  typing before it, and Undo takes the drag or the typing whole. An agent's hundred commands in the
+  middle of a drag leave it one step, Undo before the pointer is let go takes the drag alone, and an
+  edit that changes nothing is no step and ends no redo. The engine told the steps apart by how
+  many there were, and took one for another.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-26)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kdm-model
+      filter: the_changes_left_are_told_by_what_they_do
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: a_drag_with_more_agent_commands_in_between_than_the_kdm_state_keeps_steps_is_one_step
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: undo_in_the_middle_of_ones_own_drag_takes_the_drag_back
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: an_edit_that_changes_nothing_is_no_step_and_ends_no_redo
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: a_run_that_comes_back_to_where_it_began_is_no_step
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: a_picture_that_comes_in_the_middle_of_a_drag_leaves_the_drag
+  - cargo-test:
+      package: kition-slide-kit
+      test: live_editing
+      filter: live_editing_escape_in_a_drag_
+  - cargo-test:
+      package: kition-slide-kit
+      test: live_editing
+      filter: live_editing_a_drag_
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 420

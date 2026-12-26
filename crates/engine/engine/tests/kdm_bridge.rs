@@ -200,15 +200,25 @@ fn a_drag_is_one_undo_step() {
     assert_eq!(s.active().unwrap().shapes()[0].xfrm.unwrap().x, 150.0);
 }
 
-/// The KDM state steps the history holds per scope agree with the KDM state's own (person, agent).
+/// The KDM state steps the history holds per scope are those the KDM state holds (person, agent), no
+/// more and no less.
 fn assert_histories_agree(s: &Session, what: &str) {
+    assert_histories_agree_but(s, what, 0);
+}
+
+/// [`assert_histories_agree`], but for `gone` steps of the person's that only the KDM state could
+/// redo: those of a gesture Escape took back, which it holds until the next edit.
+fn assert_histories_agree_but(s: &Session, what: &str, gone: usize) {
     use kdm_model::kition_kit::kdm::UndoScope;
     let history = &s.active().unwrap().history;
     let sum =
         |steps: &[kition_slide_engine::HistoryEntry], agent: bool| steps.iter().filter(|e| e.agent == agent).map(|e| e.steps as usize).sum::<usize>();
     let kdm = s.kdm().unwrap();
     for (agent, scope) in [(false, UndoScope::Person), (true, UndoScope::Agent)] {
-        assert_eq!((sum(&history.undo, agent), sum(&history.redo, agent)), kdm.steps_in(scope), "{what}: {scope:?}");
+        let steps = (sum(&history.undo, agent), sum(&history.redo, agent));
+        assert_eq!(steps, kdm.steps_in(scope), "{what}: {scope:?}");
+        let (held, gone) = (kdm.kdm_state(), if agent { 0 } else { gone });
+        assert_eq!(steps, (held.undo_depth(scope), held.redo_depth(scope) - gone), "{what}: {scope:?}, the KDM state's own");
     }
 }
 
@@ -1280,7 +1290,7 @@ fn escape_in_a_drag_keeps_what_others_changed_meanwhile() {
         let history = &a.active().unwrap().history;
         assert_eq!((history.undo.len(), history.redo.len()), (entries, 0), "no step of the drag");
         assert_holds(&a, "after Escape");
-        assert_histories_agree(&a, "after Escape");
+        assert_histories_agree_but(&a, "after Escape", 1);
         a.execute("edit.undo", &json!({})).unwrap();
         assert!(doc(&a).slides[2].shapes.iter().all(|x| !matches!(x.kind, ShapeKind::Table(_))), "Undo takes the step before the drag");
         assert_holds(&a, "after an undo");
@@ -1295,10 +1305,185 @@ fn escape_in_a_drag_keeps_what_others_changed_meanwhile() {
     assert!(a.cancel_gesture());
     assert_eq!((first_x(&a), doc(&a).slides[0].name.as_str()), (100.0, "Agent"));
     assert_holds(&a, "after Escape");
-    assert_histories_agree(&a, "after Escape");
+    assert_histories_agree_but(&a, "after Escape", 1);
     a.execute_as("edit.undo", &json!({}), &agent).unwrap();
     assert_eq!((first_x(&a), doc(&a).slides[0].name.clone()), (100.0, name), "the agent's step is its own to undo");
+    assert_histories_agree_but(&a, "after the agent's undo", 1);
+}
+
+/// Drags "A" by 20, then 1 further after each of `commands` commands an agent runs meanwhile (a new
+/// name of the first slide). The pointer is still down after it.
+fn drag_beside_an_agent(a: &mut Session, commands: usize) {
+    let agent = Origin::agent("test");
+    a.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
+    a.pointer(ev(PointerKind::Drag, 170.0, 110.0)).unwrap();
+    for i in 1..=commands {
+        a.execute_as("slide.rename", &json!({"name": format!("Agent {i}"), "id": slide_id(a, 0)}), &agent).unwrap();
+        a.pointer(ev(PointerKind::Drag, 170.0 + i as f64, 110.0)).unwrap();
+    }
+}
+
+/// Regression (issue-undo-follows-the-steps): each command of an agent in the middle of a drag ends
+/// the KDM state step the drag is written in. After a hundred of them the drag needed more steps than
+/// the KDM state keeps, and could not be undone at all.
+#[test]
+fn a_drag_with_more_agent_commands_in_between_than_the_kdm_state_keeps_steps_is_one_step() {
+    let mut a = new_session();
+    let agent = Origin::agent("test");
+    let name = doc(&a).slides[2].name.clone();
+    a.execute("slide.rename", &json!({"name": "Mine", "id": slide_id(&a, 2)})).unwrap();
+    let before = labels(&a);
+    drag_beside_an_agent(&mut a, 130);
+    a.pointer(ev(PointerKind::Up, 300.0, 110.0)).unwrap();
+    let shown = |s: &Session| (first_x(s), doc(s).slides[0].name.clone(), doc(s).slides[2].name.clone());
+    assert_eq!(shown(&a), (250.0, "Agent 130".into(), "Mine".into()));
+    assert_eq!(labels(&a).len(), before.len() + 1, "one history step");
+    assert!(last_steps(&a) <= 8, "in a few KDM state steps: {}", last_steps(&a));
+    assert_histories_agree(&a, "after the drag");
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(shown(&a), (100.0, "Agent 130".into(), "Mine".into()), "the whole drag undoes, the agent's edits stay");
+    assert_holds(&a, "after the undo");
+    assert_histories_agree(&a, "after the undo");
+    a.execute("edit.redo", &json!({})).unwrap();
+    assert_eq!(first_x(&a), 250.0);
+    assert_holds(&a, "after the redo");
+    a.execute("edit.undo", &json!({})).unwrap();
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(shown(&a), (100.0, "Agent 130".into(), name), "then the edit before the drag");
+    a.execute_as("edit.undo", &json!({}), &agent).unwrap();
+    assert_eq!(doc(&a).slides[0].name, "Agent 129", "the agent's steps are its own");
     assert_histories_agree(&a, "after the agent's undo");
+
+    // Escape instead of letting go.
+    let mut a = new_session();
+    let before = labels(&a);
+    drag_beside_an_agent(&mut a, 130);
+    assert!(a.cancel_gesture());
+    assert_eq!((first_x(&a), doc(&a).slides[0].name.as_str()), (100.0, "Agent 130"));
+    assert_eq!(labels(&a), before, "nothing of the drag to undo, and nothing before it lost");
+    assert!(a.active().unwrap().history.redo.is_empty());
+    assert_holds(&a, "after Escape");
+}
+
+/// Regression (issue-undo-follows-the-steps): Undo before the pointer is let go ends the drag and
+/// takes it back, and nothing else. What was dragged so far was counted with the step before it, and
+/// both were taken back together.
+#[test]
+fn undo_in_the_middle_of_ones_own_drag_takes_the_drag_back() {
+    let mut a = new_session();
+    a.execute("slide.rename", &json!({"name": "Mine", "id": slide_id(&a, 0)})).unwrap();
+    let before = labels(&a);
+    a.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
+    a.pointer(ev(PointerKind::Drag, 170.0, 110.0)).unwrap();
+    let shown = |s: &Session| (first_x(s), doc(s).slides[0].name.clone());
+    assert_eq!(shown(&a), (120.0, "Mine".into()));
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(shown(&a), (100.0, "Mine".into()), "the drag is taken back, the name stays");
+    assert_eq!(labels(&a), before);
+    assert_histories_agree(&a, "after the undo");
+    // The drag is over: the rest of it moves nothing.
+    a.pointer(ev(PointerKind::Drag, 190.0, 110.0)).unwrap();
+    a.pointer(ev(PointerKind::Up, 190.0, 110.0)).unwrap();
+    assert_eq!((shown(&a), labels(&a)), ((100.0, "Mine".into()), before.clone()));
+    a.execute("edit.redo", &json!({})).unwrap();
+    assert_eq!(shown(&a), (120.0, "Mine".into()), "Redo brings back what was dragged");
+    a.execute("edit.undo", &json!({})).unwrap();
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(first_x(&a), 100.0);
+    assert_ne!(doc(&a).slides[0].name, "Mine", "the next undo takes the name back");
+    assert_histories_agree(&a, "after the undos");
+
+    // With nothing to undo before it.
+    let mut a = peer(&mut new_session());
+    a.execute("slide.go", &json!({"index": 1})).unwrap();
+    assert!(a.execute("edit.undo", &json!({})).is_err(), "nothing to undo");
+    a.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
+    a.pointer(ev(PointerKind::Drag, 170.0, 110.0)).unwrap();
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(first_x(&a), 100.0);
+    assert_holds(&a, "after the undo of the first step");
+}
+
+/// Regression (issue-undo-follows-the-steps): an edit that changes nothing, and one of the host's
+/// that is nobody's to undo, are no steps, and what could be redone before them still can. They
+/// were offered to undo, and ended the redo steps.
+#[test]
+fn an_edit_that_changes_nothing_is_no_step_and_ends_no_redo() {
+    let mut s = new_session();
+    s.execute("slide.rename", &json!({"name": "First", "id": slide_id(&s, 0)})).unwrap();
+    s.execute("slide.rename", &json!({"name": "Renamed", "id": slide_id(&s, 1)})).unwrap();
+    s.execute("edit.undo", &json!({})).unwrap();
+    let steps = |s: &Session| (labels(s), s.active().unwrap().history.redo.len());
+    let (before, version) = (steps(&s), s.version().unwrap());
+    assert_eq!(before.1, 1);
+    s.execute("slide.rename", &json!({"name": "First", "id": slide_id(&s, 0)})).unwrap();
+    assert_eq!((s.version().unwrap(), steps(&s)), (version, before.clone()), "the name it has already");
+    s.execute_as("slide.rename", &json!({"name": "By the host", "id": slide_id(&s, 0)}), &Origin::system("host")).unwrap();
+    assert_eq!((doc(&s).slides[0].name.as_str(), steps(&s)), ("By the host", before));
+    assert_histories_agree(&s, "after both");
+    s.execute("edit.redo", &json!({})).unwrap();
+    assert_eq!(doc(&s).slides[1].name, "Renamed", "the redo is still there");
+    assert_histories_agree(&s, "after the redo");
+}
+
+/// Regression (issue-undo-follows-the-steps): nudges that come back to where they began are no step,
+/// and the next nudge is one of its own: it does not join the step before them.
+#[test]
+fn a_run_that_comes_back_to_where_it_began_is_no_step() {
+    let mut s = new_session();
+    s.execute("slide.rename", &json!({"name": "First", "id": slide_id(&s, 0)})).unwrap();
+    s.execute("edit.select", &json!({"ids": [shape_ids(&s)[0]]})).unwrap();
+    let before = labels(&s);
+    s.key("ArrowRight", Mods::default()).unwrap();
+    assert_eq!(labels(&s).len(), before.len() + 1);
+    s.key("ArrowLeft", Mods::default()).unwrap();
+    assert_eq!((first_x(&s), labels(&s)), (100.0, before.clone()), "nothing to undo of the two");
+    assert_histories_agree(&s, "after the two");
+    s.key("ArrowRight", Mods::default()).unwrap();
+    s.key("ArrowRight", Mods::default()).unwrap();
+    assert_eq!(labels(&s).len(), before.len() + 1, "a step of its own");
+    assert_histories_agree(&s, "after two more");
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!((first_x(&s), doc(&s).slides[0].name.as_str()), (100.0, "First"), "the step before it stays");
+}
+
+/// Regression (issue-undo-follows-the-steps): the bytes of a picture that come while a shape is
+/// dragged show the picture and leave the drag. What had been dragged and not written yet was gone,
+/// and the drag ended without a step to undo.
+#[test]
+fn a_picture_that_comes_in_the_middle_of_a_drag_leaves_the_drag() {
+    let (snapshot, bytes) = {
+        let mut a = new_session();
+        a.execute("image.insert", &json!({"data": png(), "name": "red.png", "frame": {"x": 600, "y": 300, "width": 40, "height": 40}})).unwrap();
+        // Copies: what this session holds goes with it, as a picture nobody has here yet.
+        let bytes: Vec<(String, Vec<u8>)> = a.blobs().unwrap().0.iter().map(|(hash, bytes)| (hash.clone(), bytes.to_vec())).collect();
+        (a.snapshot().unwrap(), bytes)
+    };
+    for escape in [false, true] {
+        let mut a = Session::new();
+        a.prefs.snap_to_grid = false;
+        a.prefs.smart_guides = false;
+        a.open_snapshot(&snapshot, MemoryBlobs::default()).unwrap();
+        a.execute("slide.go", &json!({"index": 1})).unwrap();
+        assert_eq!(a.wanted_assets().len(), 1, "the picture is not here yet");
+        a.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
+        a.pointer(ev(PointerKind::Drag, 170.0, 110.0)).unwrap();
+        a.add_blobs(&MemoryBlobs(bytes.iter().map(|(hash, bytes)| (hash.clone(), bytes.clone().into())).collect())).unwrap();
+        assert!(a.wanted_assets().is_empty() && doc(&a).media.iter().all(|item| !item.data.is_empty()), "the picture is shown");
+        assert_eq!(first_x(&a), 120.0, "the shape stays under the pointer");
+        if escape {
+            assert!(a.cancel_gesture());
+            assert_eq!((first_x(&a), labels(&a).len()), (100.0, 0));
+        } else {
+            a.pointer(ev(PointerKind::Up, 170.0, 110.0)).unwrap();
+            assert_eq!((first_x(&a), labels(&a).len()), (120.0, 1), "the drag is a step");
+            assert_histories_agree(&a, "after the drag");
+            a.execute("edit.undo", &json!({})).unwrap();
+            assert_eq!(first_x(&a), 100.0);
+        }
+        assert!(doc(&a).media.iter().all(|item| !item.data.is_empty()), "and the picture stays shown");
+        assert_holds(&a, "at the end");
+    }
 }
 
 /// A handle pressed and let go where it was, while somebody else's change came in, is no step.
