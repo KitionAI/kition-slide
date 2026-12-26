@@ -214,9 +214,92 @@ fn holds_more(page: &El) -> bool {
         || csld.child("spTree").is_some_and(|tree| tree.elements().any(|e| !matches!(e.local(), "nvGrpSpPr" | "grpSpPr") && !placeholder(e)))
 }
 
+/// The part a notes page or another of its parts names `name`.
+fn kept<'a>(parts: &'a [KeptPart], name: &str) -> Option<&'a KeptPart> {
+    parts.iter().find(|kept| crate::kept_parts::of_notes_page(kept) && kept.name == name)
+}
+
+/// The kept part a page names in place of a relationship's id.
+fn part_named(named: &str) -> Option<&str> {
+    named.split_once(' ')?.1.strip_prefix("part:")
+}
+
+/// Those of the kept parts `all` that the notes page `page` names, and those they name.
+pub fn parts(all: &[KeptPart], page: &str) -> Vec<KeptPart> {
+    let Ok(mut page) = parse(page.as_bytes()) else { return vec![] };
+    let mut names = vec![];
+    map_rel_refs(&mut page.root, &mut |named| {
+        names.extend(part_named(named).map(String::from));
+        Some(named.to_string())
+    });
+    let mut found: Vec<KeptPart> = vec![];
+    let mut at = 0;
+    while let Some(name) = names.get(at).cloned() {
+        at += 1;
+        if found.iter().any(|part| part.name == name) {
+            continue;
+        }
+        let Some(part) = kept(all, &name) else { continue };
+        if let Some(rels) = part.rels.as_deref().and_then(|rels| parse(rels.as_bytes()).ok()) {
+            names.extend(opc::rels_of(&rels.root, &name).items.into_iter().filter(|r| !r.external).map(|r| r.target));
+        }
+        found.push(part.clone());
+    }
+    found
+}
+
+/// Puts `parts`, the kept parts the notes page `page` names in another presentation, into `p`,
+/// which holds their media already; the page as it names them here. A presentation's parts are
+/// known by their names: where `p` has another part of one of those names, all of these are kept
+/// in a folder of their own.
+pub fn bring(p: &mut SlideFile, page: &str, parts: &[KeptPart]) -> String {
+    let bytes = |p: &SlideFile, part: &KeptPart| p.media(part.media).map(|m| (m.data.clone(), m.link.clone()));
+    let free = |p: &SlideFile, part: &KeptPart| match p.kept_parts.iter().find(|here| here.name == part.name) {
+        None => true,
+        Some(here) => KeptPart { media: part.media, ..here.clone() } == *part && bytes(p, here) == bytes(p, part),
+    };
+    let mut folder = String::new();
+    let mut placed = parts.to_vec();
+    for n in 1..=p.kept_parts.len() + 1 {
+        if placed.iter().all(|part| free(p, part)) {
+            break;
+        }
+        folder = format!("copy{n}/");
+        placed = parts.iter().map(|part| in_folder(&folder, part)).collect();
+    }
+    for part in placed {
+        if !p.kept_parts.iter().any(|here| here.name == part.name) {
+            p.kept_parts.push(part);
+        }
+    }
+    let Some(mut doc) = (!folder.is_empty()).then(|| parse(page.as_bytes()).ok()).flatten() else { return page.to_string() };
+    map_rel_refs(&mut doc.root, &mut |named| {
+        Some(match (part_named(named), named.split_once(' ')) {
+            (Some(name), Some((ty, _))) => format!("{ty} part:{folder}{name}"),
+            _ => named.to_string(),
+        })
+    });
+    doc.root.to_xml()
+}
+
+/// `part` in `folder`. A relative name of its relationships finds the part beside its own there;
+/// one from the package's root is given the folder.
+fn in_folder(folder: &str, part: &KeptPart) -> KeptPart {
+    let rels = part.rels.as_deref().map(|rels| {
+        let Ok(mut doc) = parse(rels.as_bytes()) else { return rels.to_string() };
+        for rel in doc.root.elements_mut().filter(|rel| rel.attr("TargetMode").is_none_or(|mode| !mode.eq_ignore_ascii_case("external"))) {
+            if let Some(target) = rel.attr("Target").and_then(|target| target.strip_prefix('/')).map(|target| format!("/{folder}{target}")) {
+                rel.set_attr("Target", &target);
+            }
+        }
+        doc.root.to_xml()
+    });
+    KeptPart { name: format!("{folder}{}", part.name), rels, ..part.clone() }
+}
+
 /// The relationship of type `ty` to the kept part `name`, with that part's own.
 fn kept_rel(p: &SlideFile, ty: &str, name: &str) -> Option<KeptRel> {
-    let find = |name: &str| p.kept_parts.iter().find(|kept| crate::kept_parts::of_notes_page(kept) && kept.name == name);
+    let find = |name: &str| kept(&p.kept_parts, name);
     let rel = |id: &str, ty: &str, kept: &KeptPart, rels| KeptRel { id: id.into(), rel_type: ty.into(), media: kept.media.key(), rels };
     let kept = find(name)?;
     let own = match &kept.rels {

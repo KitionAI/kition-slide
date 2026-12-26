@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-pasted-kept-objects
+feature: slide.edit.clipboard
+intent: >-
+  A slide or an object cut in one presentation and pasted into another brings the parts of the
+  objects kept as their file has them, their pictures, and the parts of the slide's notes page.
+  They were left behind, so the object became an empty box, or showed whatever had the same id
+  there.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/clipboard_between_documents.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: clipboard_between_documents
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 120

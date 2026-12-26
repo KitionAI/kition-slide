@@ -219,19 +219,69 @@ pub(crate) fn each_comment_shape(value: &mut Value, f: &mut dyn FnMut(&mut Value
     }
 }
 
+/// The media `value` names as data (the keys [`walk`] finds), each once, as they come.
+pub fn media_named(value: &impl serde::Serialize) -> Vec<MediaId> {
+    let mut found = Vec::new();
+    if let Ok(mut value) = serde_json::to_value(value) {
+        walk(&mut value, false, &mut |kind, v| {
+            if let (Ref::Media, Some(n)) = (kind, local_media(v))
+                && !found.contains(&MediaId(n))
+            {
+                found.push(MediaId(n));
+            }
+            Fix::Keep
+        });
+    }
+    found
+}
+
+/// `slide` with every media id it names as data that `map` has replaced by the one there; `None`
+/// when the model's serde form does not carry the slide.
+pub fn slide_with_media(slide: &kition_slide_model::Slide, map: &HashMap<MediaId, MediaId>) -> Option<kition_slide_model::Slide> {
+    if map.is_empty() {
+        return Some(slide.clone());
+    }
+    let mut value = serde_json::to_value(slide).ok()?;
+    renumber(&mut value, map);
+    let mut out: kition_slide_model::Slide = serde_json::from_value(value).ok()?;
+    // What a file gave and the serde form leaves out (`Shape::title`, an animation's preset).
+    titles(&slide.shapes, &mut out.shapes, 0);
+    for (from, to) in slide.animations.iter().zip(&mut out.animations) {
+        (to.preset_id, to.preset_subtype) = (from.preset_id, from.preset_subtype);
+    }
+    Some(out)
+}
+
+fn titles(from: &[kition_slide_model::Shape], to: &mut [kition_slide_model::Shape], depth: usize) {
+    if depth > MAX_DEPTH {
+        return;
+    }
+    for (from, to) in from.iter().zip(to) {
+        to.title.clone_from(&from.title);
+        if let Some(children) = to.children_mut() {
+            titles(from.children(), children, depth + 1);
+        }
+    }
+}
+
+/// Every media id `value` stores as data, by `map`.
+fn renumber(value: &mut Value, map: &HashMap<MediaId, MediaId>) {
+    walk(value, true, &mut |kind, v| match (kind, local_media(v)) {
+        // A string stays a string: a picture fill's and a kept relationship's media key.
+        (Ref::Media, Some(n)) => {
+            map.get(&MediaId(n)).map_or(Fix::Keep, |to| Fix::Set(if v.is_string() { Value::from(to.key()) } else { Value::from(to.0) }))
+        }
+        _ => Fix::Keep,
+    });
+}
+
 /// `doc` with its media items renumbered by `map` (a local media id to the one it takes), and every
 /// media id it stores as data with them: the keys [`walk`] finds and the embedded fonts. `None`
 /// when the model's serde form does not carry `doc` exactly, so that no reference can be lost.
 pub fn renumber_media(doc: &kition_slide_model::SlideFile, map: &HashMap<MediaId, MediaId>) -> Option<kition_slide_model::SlideFile> {
     let rewrite = |map: &HashMap<MediaId, MediaId>| -> Option<kition_slide_model::SlideFile> {
         let mut value = serde_json::to_value(doc).ok()?;
-        walk(&mut value, true, &mut |kind, v| match (kind, local_media(v)) {
-            // A string stays a string: a picture fill's and a kept relationship's media key.
-            (Ref::Media, Some(n)) => {
-                map.get(&MediaId(n)).map_or(Fix::Keep, |to| Fix::Set(if v.is_string() { Value::from(to.key()) } else { Value::from(to.0) }))
-            }
-            _ => Fix::Keep,
-        });
+        renumber(&mut value, map);
         let mut out: kition_slide_model::SlideFile = serde_json::from_value(value).ok()?;
         // Not serialized: the document's KDM state id (not content).
         out.doc_id.clone_from(&doc.doc_id);

@@ -1,9 +1,10 @@
 //! Edit menu: undo/redo, clipboard, duplicate, delete, select all.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use kition_slide_geom::Vec2;
-use kition_slide_model::{MediaId, Shape, ShapeId, Slide, SlideId};
+use kition_slide_model::{KeptPart, MediaId, MediaItem, Shape, ShapeId, Slide, SlideId};
 use serde_json::{Value, json};
 
 use super::*;
@@ -101,24 +102,6 @@ fn slides_scope(s: &Session, p: &Value) -> bool {
         || s.active().is_some_and(|d| d.selection.shapes.is_empty() && d.selection.text.is_none() && !d.selection.slides.is_empty())
 }
 
-fn media_of_shapes(shapes: &[Shape], out: &mut Vec<MediaId>) {
-    kition_slide_model::walk(shapes, &mut |s, _| {
-        match &s.kind {
-            kition_slide_model::ShapeKind::Picture { fill } => out.push(kition_slide_model::style::picture_media(fill)),
-            kition_slide_model::ShapeKind::Media(m) => {
-                out.push(m.media);
-                if let Some(p) = m.poster {
-                    out.push(p);
-                }
-            }
-            _ => {}
-        }
-        if let Some(kition_slide_model::Fill::Picture(pf)) = &s.fill {
-            out.push(kition_slide_model::style::picture_media(pf));
-        }
-    });
-}
-
 fn copy_inner(s: &mut Session, p: &Value) -> Result<String> {
     let st = s.doc()?;
     // Text selection.
@@ -139,13 +122,21 @@ fn copy_inner(s: &mut Session, p: &Value) -> Result<String> {
         // In deck order, whatever order they were selected in: they paste as they were.
         ids.sort_by_key(|id| st.doc.slide_index(*id).unwrap_or(usize::MAX));
         let slides: Vec<Slide> = ids.iter().filter_map(|id| st.doc.slide(*id).cloned()).collect();
-        let mut mids = vec![];
-        for sl in &slides {
-            media_of_shapes(&sl.shapes, &mut mids);
+        let mut parts: Vec<KeptPart> = vec![];
+        for part in slides
+            .iter()
+            .filter_map(|slide| slide.notes_page.as_deref())
+            .flat_map(|page| kition_slide_pptx::notes_page::parts(&st.doc.kept_parts, page))
+        {
+            if !parts.iter().any(|had| had.name == part.name) {
+                parts.push(part);
+            }
         }
+        let mut mids = kdm_model::media_named(&slides);
+        mids.extend(parts.iter().map(|part| part.media));
         let media = st.doc.media.iter().filter(|m| mids.contains(&m.id)).cloned().collect();
         let plain = slides.iter().map(|x| x.title()).collect::<Vec<_>>().join("\n");
-        s.clipboard = crate::Clipboard { slides, media, plain: plain.clone(), ..Default::default() };
+        s.clipboard = crate::Clipboard { slides, media, parts, uid: st.uid, plain: plain.clone(), ..Default::default() };
         return Ok(plain);
     }
     let shapes: Vec<Shape> = st
@@ -161,11 +152,10 @@ fn copy_inner(s: &mut Session, p: &Value) -> Result<String> {
             })
         })
         .collect();
-    let mut mids = vec![];
-    media_of_shapes(&shapes, &mut mids);
+    let mids = kdm_model::media_named(&shapes);
     let media = st.doc.media.iter().filter(|m| mids.contains(&m.id)).cloned().collect();
     let plain = shapes.iter().filter_map(|x| x.text.as_ref().map(|t| t.text())).collect::<Vec<_>>().join("\n");
-    s.clipboard = crate::Clipboard { shapes, media, plain: plain.clone(), ..Default::default() };
+    s.clipboard = crate::Clipboard { shapes, media, uid: st.uid, plain: plain.clone(), ..Default::default() };
     Ok(plain)
 }
 
@@ -226,9 +216,9 @@ pub(crate) fn copy_slide(doc: &mut kition_slide_model::SlideFile, slide: &Slide)
 
 /// Give pasted shapes fresh ids (groups included) and map connector ends: the new id of each old
 /// one.
-pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]) -> std::collections::HashMap<ShapeId, ShapeId> {
-    let mut map = std::collections::HashMap::new();
-    fn rec(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape], map: &mut std::collections::HashMap<ShapeId, ShapeId>, depth: usize) {
+pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]) -> HashMap<ShapeId, ShapeId> {
+    let mut map = HashMap::new();
+    fn rec(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape], map: &mut HashMap<ShapeId, ShapeId>, depth: usize) {
         if depth > 64 {
             return;
         }
@@ -243,7 +233,7 @@ pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]
         }
     }
     rec(doc, shapes, &mut map, 0);
-    fn ends(shapes: &mut [Shape], map: &std::collections::HashMap<ShapeId, ShapeId>, depth: usize) {
+    fn ends(shapes: &mut [Shape], map: &HashMap<ShapeId, ShapeId>, depth: usize) {
         if depth > 64 {
             return;
         }
@@ -262,18 +252,41 @@ pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]
     map
 }
 
-fn bring_media(doc: &mut kition_slide_model::SlideFile, media: &[kition_slide_model::MediaItem]) {
-    for m in media {
-        if doc.media(m.id).is_none_or(|x| x.data != m.data) {
-            if doc.media(m.id).is_none() {
-                doc.media.push(m.clone());
-            } else {
-                // Id clash with different bytes: unusual (other slide); keep ours, add theirs as new.
-                let id = doc.add_media(&m.name, &m.content_type, m.data.as_ref().clone());
-                let _ = id;
-            }
+/// Puts the copied `media` into `doc`; the id each has there, where it is another: media ids are
+/// one presentation's own, and another may use the same one for something else. `own` when they
+/// were copied in this document.
+fn bring_media(doc: &mut kition_slide_model::SlideFile, media: &[MediaItem], own: bool) -> HashMap<MediaId, MediaId> {
+    let same = |a: &MediaItem, b: &MediaItem| a.link == b.link && (Arc::ptr_eq(&a.data, &b.data) || a.data == b.data);
+    let mut map = HashMap::new();
+    for item in media {
+        // Bytes that had not come when it was copied may have come since.
+        if doc.media(item.id).is_some_and(|here| same(here, item) || (own && item.data.is_empty())) {
+            continue;
         }
+        let held =
+            (!item.data.is_empty() || item.link.is_some()).then(|| doc.media.iter().find(|here| same(here, item)).map(|here| here.id)).flatten();
+        let id = held.unwrap_or_else(|| {
+            let id = MediaId(doc.alloc_id());
+            doc.media.push(MediaItem { id, ..item.clone() });
+            id
+        });
+        map.insert(item.id, id);
     }
+    map
+}
+
+/// The copied `slide` with the media it names as they are in `doc` (`media`, see [`bring_media`]),
+/// and with the parts its notes page names.
+fn brought(doc: &mut kition_slide_model::SlideFile, slide: &Slide, media: &HashMap<MediaId, MediaId>, parts: &[KeptPart]) -> Result<Slide> {
+    let mut slide =
+        kdm_model::slide_with_media(slide, media).ok_or_else(|| bad("edit.paste", "what was copied cannot be put into this presentation"))?;
+    if let Some(page) = &slide.notes_page {
+        let numbered: Vec<KeptPart> =
+            parts.iter().map(|part| KeptPart { media: media.get(&part.media).copied().unwrap_or(part.media), ..part.clone() }).collect();
+        let named = kition_slide_pptx::notes_page::parts(&numbered, page);
+        slide.notes_page = Some(kition_slide_pptx::notes_page::bring(doc, page, &named));
+    }
+    Ok(slide)
 }
 
 fn paste(s: &mut Session, p: &Value) -> Result<Value> {
@@ -292,13 +305,15 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
         return paste_plain(s, &plain);
     }
     let clip = s.clipboard.clone();
+    let own = s.doc()?.uid == clip.uid;
     if !clip.slides.is_empty() {
         let at = s.doc()?.selection.slide + 1;
         return s.edit(|doc, sel| {
-            bring_media(doc, &clip.media);
+            let media = bring_media(doc, &clip.media, own);
             let mut new_ids = vec![];
             for (k, sl) in clip.slides.iter().enumerate() {
-                let mut sl = copy_slide(doc, sl);
+                let sl = brought(doc, sl, &media, &clip.parts)?;
+                let mut sl = copy_slide(doc, &sl);
                 if doc.layout(sl.layout).is_none() {
                     sl.layout = doc.masters.first().and_then(|m| m.layouts.first()).map(|l| l.id).unwrap_or_default();
                 }
@@ -319,8 +334,8 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
         let same_slide = s.doc().ok().is_some_and(|d| clip.shapes.iter().any(|c| d.shape(c.id).is_some()));
         let off = if same_slide { off } else { 0.0 };
         return s.edit(|doc, sel| {
-            bring_media(doc, &clip.media);
-            let mut shapes = clip.shapes.clone();
+            let media = bring_media(doc, &clip.media, own);
+            let mut shapes = brought(doc, &Slide { shapes: clip.shapes.clone(), ..Default::default() }, &media, &[])?.shapes;
             reid(doc, &mut shapes);
             for sh in &mut shapes {
                 if let Some(x) = sh.xfrm.as_mut() {

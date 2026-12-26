@@ -19,7 +19,7 @@ mod kept_parts;
 mod layout_id;
 mod maps;
 mod member_ids;
-mod notes_page;
+pub mod notes_page;
 mod opc;
 mod playback;
 mod png;

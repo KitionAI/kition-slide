@@ -377,8 +377,12 @@ pub struct MediaStatus {
 pub struct Clipboard {
     pub shapes: Vec<Shape>,
     pub slides: Vec<Slide>,
-    /// Media the copied shapes/slides reference.
+    /// Media the copied shapes/slides, and the parts below, reference.
     pub media: Vec<kition_slide_model::MediaItem>,
+    /// The parts the notes pages of the copied slides name.
+    pub parts: Vec<kition_slide_model::KeptPart>,
+    /// The document they were copied in (`DocState::uid`), whose media ids they name.
+    pub uid: u64,
     pub text: Option<kition_slide_model::TextBody>,
     pub plain: String,
     /// How many times the shapes were pasted (each paste offsets further).

@@ -1,0 +1,166 @@
+//! What is cut in one presentation and pasted into another comes whole: the parts of an object kept
+//! as its file has it, and those of a slide's notes page, whatever ids and names the other
+//! presentation uses for its own.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+use std::sync::Arc;
+
+use kition_slide_engine::{DocState, Session};
+use kition_slide_geom::Xfrm;
+use kition_slide_model::text::TextBody;
+use kition_slide_model::{KeptPart, KeptRel, MediaId, Shape, ShapeId, ShapeKind, SlideFile};
+use serde_json::json;
+
+const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const FUNNEL: &str = r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><mc:Choice xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex" Requires="cx1"><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Funnel"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="127000" y="254000"/><a:ext cx="1270000" cy="635000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/drawing/2014/chartex"><cx:chart xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" r:id="rId1"/></a:graphicData></a:graphic></p:graphicFrame></mc:Choice><mc:Fallback><p:pic><p:nvPicPr><p:cNvPr id="4" name="Funnel"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="127000" y="254000"/><a:ext cx="1270000" cy="635000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></mc:Fallback></mc:AlternateContent>"#;
+const CHART: &[u8] = br#"<cx:chartSpace xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex"><cx:chartData><cx:externalData xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"/></cx:chartData></cx:chartSpace>"#;
+const SKETCH: &str = "ppt/media/sketch.png";
+
+/// A picture of its own for each `n`.
+fn png(n: u8) -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(2, 2, image::Rgb([n; 3])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}
+
+/// A notes page with the picture `SKETCH` on it.
+fn page() -> String {
+    format!(
+        r#"<p:notes xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="{REL}"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes"/><p:cNvSpPr/><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/></p:txBody></p:sp><p:pic><p:nvPicPr><p:cNvPr id="4" name="Sketch"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="{REL}/image part:{SKETCH}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr/></p:pic></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>"#
+    )
+}
+
+fn sketch(p: &mut SlideFile, n: u8) {
+    let media = p.add_media("sketch.png", "image/png", png(n));
+    p.kept_parts.push(KeptPart {
+        name: SKETCH.into(),
+        content_type: "image/png".into(),
+        media,
+        from: String::new(),
+        rel_type: format!("{REL}/image"),
+        rels: None,
+    });
+}
+
+/// Two slides; the second has a funnel chart, kept with its workbook and its picture, and notes on
+/// a page with a sketch.
+fn from() -> SlideFile {
+    let mut p = SlideFile::default();
+    let picture = p.add_media("funnel.png", "image/png", png(1));
+    let chart = p.add_media("chartEx1.xml", "application/vnd.ms-office.chartex+xml", CHART.to_vec());
+    let book = p.add_media("book.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", b"the workbook".to_vec());
+    sketch(&mut p, 2);
+    let mut slide = p.slides[0].as_ref().clone();
+    slide.id = p.alloc_slide_id();
+    let rel = |id: &str, rel_type: &str, media: MediaId, rels| KeptRel { id: id.into(), rel_type: rel_type.into(), media: media.key(), rels };
+    let workbook = rel("rId1", &format!("{REL}/package"), book, vec![]);
+    slide.shapes = vec![Shape {
+        id: ShapeId(p.alloc_id()),
+        name: "Funnel".into(),
+        xfrm: Some(Xfrm::new(10.0, 20.0, 100.0, 50.0)),
+        kind: ShapeKind::Opaque {
+            xml: FUNNEL.into(),
+            preview: Some(picture),
+            preview_adjust: None,
+            label: "Chart".into(),
+            rels: vec![
+                rel("rId1", "http://schemas.microsoft.com/office/2014/relationships/chartEx", chart, vec![workbook]),
+                rel("rId2", &format!("{REL}/image"), picture, vec![]),
+            ],
+        },
+        ..Default::default()
+    }];
+    slide.notes = TextBody::plain("Say this");
+    slide.notes_page = Some(page());
+    p.slides.push(Arc::new(slide));
+    p
+}
+
+/// A presentation whose media have the ids of the other's, and whose notes page has another
+/// sketch of the same name.
+fn to() -> SlideFile {
+    let mut p = SlideFile::default();
+    for n in 10..13 {
+        p.add_media(&format!("own{n}.png"), "image/png", png(n));
+    }
+    sketch(&mut p, 13);
+    let slide = Arc::make_mut(&mut p.slides[0]);
+    slide.notes = TextBody::plain("Its own notes");
+    slide.notes_page = Some(page());
+    p
+}
+
+fn session() -> (Session, usize, usize) {
+    let mut s = Session::new();
+    let first = s.add_document(DocState::new(from(), None, "From".into()));
+    let second = s.add_document(DocState::new(to(), None, "To".into()));
+    s.set_active(first);
+    let st = s.doc_mut().unwrap();
+    st.selection.slide = 1;
+    (s, first, second)
+}
+
+/// The kept chart on slide `at` of `p` has its own parts and picture.
+fn assert_funnel(p: &SlideFile, at: usize) {
+    let shape = p.slides[at].shapes.iter().find(|shape| shape.name == "Funnel").expect("the chart");
+    let ShapeKind::Opaque { preview, rels, .. } = &shape.kind else { panic!("{:?}", shape.kind) };
+    let bytes = |id: MediaId| p.media(id).unwrap_or_else(|| panic!("no media {id}")).data.as_ref().clone();
+    let named = |rel: &KeptRel| bytes(MediaId::parse(&rel.media));
+    assert_eq!(bytes(preview.expect("a picture")), png(1));
+    let chart = rels.iter().find(|rel| rel.rel_type.ends_with("/chartEx")).expect("its chart part");
+    assert_eq!((named(chart), named(&chart.rels[0])), (CHART.to_vec(), b"the workbook".to_vec()));
+}
+
+/// The notes page of slide `at` has its text and its own sketch.
+fn assert_page(p: &SlideFile, at: usize, notes: &str, n: u8) {
+    let slide = &p.slides[at];
+    let page = slide.notes_page.as_deref().expect("its page");
+    let parts = kition_slide_pptx::notes_page::parts(&p.kept_parts, page);
+    assert_eq!((slide.notes.text().as_str(), parts.len()), (notes, 1));
+    assert_eq!(*p.media(parts[0].media).unwrap().data, png(n));
+}
+
+#[test]
+fn a_slide_cut_into_another_presentation_keeps_its_objects_and_its_notes_page() {
+    let (mut s, first, second) = session();
+    s.execute("edit.cut", &json!({"scope": "slides"})).unwrap();
+    assert_eq!(s.doc().unwrap().doc.slides.len(), 1);
+    s.set_active(second);
+    s.execute("edit.paste", &json!({})).unwrap();
+    let held = s.doc().unwrap().doc.clone();
+    let saved = kition_slide_pptx::import(&kition_slide_pptx::export(&held).unwrap()).unwrap();
+    for p in [&*held, &saved] {
+        assert_eq!(p.slides.len(), 2);
+        assert_page(p, 0, "Its own notes", 13);
+        assert_funnel(p, 1);
+        assert_page(p, 1, "Say this", 2);
+    }
+    // Pasted once more, it brings nothing twice.
+    s.execute("edit.paste", &json!({})).unwrap();
+    let twice = s.doc().unwrap().doc.clone();
+    assert_eq!((twice.media.len(), twice.kept_parts.len()), (held.media.len(), held.kept_parts.len()));
+    assert_funnel(&twice, 2);
+    assert_page(&twice, 2, "Say this", 2);
+
+    // Where it was cut, everything is there already.
+    s.set_active(first);
+    let media = s.doc().unwrap().doc.media.len();
+    s.execute("edit.paste", &json!({})).unwrap();
+    let back = s.doc().unwrap().doc.clone();
+    assert_eq!((back.media.len(), back.kept_parts.len()), (media, 1));
+    assert_funnel(&back, 1);
+    assert_page(&back, 1, "Say this", 2);
+}
+
+#[test]
+fn an_object_copied_into_another_presentation_keeps_its_parts() {
+    let (mut s, _, second) = session();
+    let st = s.doc_mut().unwrap();
+    st.selection.shapes = vec![st.doc.slides[1].shapes[0].id];
+    s.execute("edit.copy", &json!({})).unwrap();
+    s.set_active(second);
+    s.execute("edit.paste", &json!({})).unwrap();
+    let held = s.doc().unwrap().doc.clone();
+    assert_funnel(&held, 0);
+    assert_funnel(&kition_slide_pptx::import(&kition_slide_pptx::export(&held).unwrap()).unwrap(), 0);
+}
