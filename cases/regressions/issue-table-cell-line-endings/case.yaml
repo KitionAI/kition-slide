@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-table-cell-line-endings
+feature: slide.tables.edit
+intent: >-
+  A Windows line ending or a lone carriage return in a table cell starts one new
+  paragraph, just as when typing in the editor. Inserting a table, replacing its
+  cells and inserting rows all keep empty lines and leave no carriage return in a run.
+  The same paragraphs survive saving and reopening a PowerPoint presentation.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: "Table cells with mixed line endings", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-engine, test: deck_authoring, filter: table_cells_use_the_editors_line_endings }
+  - cargo-test: { package: kition-slide-engine, test: deck_authoring, filter: table_insert_uses_the_same_line_endings_as_drawing_insert }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-26"
