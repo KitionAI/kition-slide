@@ -44,6 +44,7 @@ test('the slides\' assets go to the host once, and the engine is handed the ones
   }
   const engine = {
     assets: async () => [{ asset: refOf(PNG), mime: 'image/png' }],
+    all: async () => [{ asset: refOf(PNG), mime: 'image/png' }],
     bytes: async (ref) => (ref === refOf(PNG) ? PNG : new Uint8Array()),
     wanted: async () => (given.length ? [] : [refOf(other)]),
     give: async (ref, bytes) => {
@@ -57,4 +58,29 @@ test('the slides\' assets go to the host once, and the engine is handed the ones
   assert.ok(store.objects.has(refOf(PNG)))
   assert.equal(await assets.sync(), false)
   assert.equal(puts, 1, 'kept once')
+})
+
+/** An engine that has only opened a file with the picture `PNG`: it asks the host to keep nothing. */
+const opened = (wanted = []) => ({
+  assets: async () => [],
+  all: async () => [{ asset: refOf(PNG), mime: 'image/png' }],
+  bytes: async (ref) => (ref === refOf(PNG) ? PNG : new Uint8Array()),
+  wanted: async () => wanted,
+  give: async () => true,
+})
+
+test('every picture is in the host before a file that only names them is written', async () => {
+  const store = host()
+  const assets = new SlideAssets(store, opened())
+  await assets.sync()
+  assert.equal(store.objects.size, 0, 'looking at a file keeps nothing')
+  assert.equal(await assets.keepAll(), 0)
+  assert.ok(store.objects.has(refOf(PNG)))
+})
+
+test('pictures the host could not keep, or cannot give, are counted', async () => {
+  const full = { ...host(), put: async () => { throw new Error('the disk is full') } }
+  assert.equal(await new SlideAssets(full, opened()).keepAll(), 1)
+  assert.equal(await new SlideAssets(host(false), opened()).keepAll(), 1)
+  assert.equal(await new SlideAssets(host(), opened(['kition-asset:gone'])).keepAll(), 1)
 })

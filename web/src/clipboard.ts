@@ -56,6 +56,8 @@ export type ClipboardEditor = {
   /** The engine's read-only commands (`slide.inspect`, `file.inspect`). */
   query: <T>(command: string, params?: Record<string, unknown>) => Promise<T | null | undefined>
   inOrder: <R>(work: () => Promise<R>) => Promise<R>
+  /** Keeps a picture in the host's store before it is inserted; false, and the person told, when it is not. */
+  keepPicture: (bytes: Uint8Array, name: string) => Promise<boolean>
   doc: KitEngine | null
   readOnly: boolean
   editingText: boolean
@@ -296,14 +298,15 @@ function insertPicture(editor: ClipboardEditor, image: File, at: { x: number; y:
     return Promise.resolve(null)
   }
   return editor.inOrder(async () => {
-    const data = base64(new Uint8Array(await image.arrayBuffer()))
+    const bytes = new Uint8Array(await image.arrayBuffer())
+    const name = image.name && image.name !== 'image.png' ? image.name : `${editor.t('picture.pasted')}.${(image.type.split('/')[1] ?? 'png').replace('svg+xml', 'svg').replace('jpeg', 'jpg')}`
+    if (!(await editor.keepPicture(bytes, name))) return null
     const area = editor.area
     const frame = at && area ? await droppedFrame(image, at, area) : null
     // A pasted picture goes into the slide's empty content or picture placeholder, if it has one;
     // a dropped one stays where it was dropped.
     if (!at) await selectEmptyPlaceholder(editor.query, (command, params) => editor.run(command, params, { inOrder: true }))
-    const name = image.name && image.name !== 'image.png' ? image.name : `${editor.t('picture.pasted')}.${(image.type.split('/')[1] ?? 'png').replace('svg+xml', 'svg').replace('jpeg', 'jpg')}`
-    return editor.run('image.insert', { data, name, ...(frame ? { frame } : {}) }, { inOrder: true })
+    return editor.run('image.insert', { data: base64(bytes), name, ...(frame ? { frame } : {}) }, { inOrder: true })
   })
 }
 

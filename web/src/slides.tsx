@@ -4,7 +4,9 @@ import { seriesLooksInEntries } from './chartSeries'
 import { useSlideView } from './useSlideView'
 import { canvasColor } from './backdrop'
 import { clipboardCommand } from './clipboard'
+import { SlideAssets } from './assets'
 import { COPY_ROWS, copyPath } from './copyRows'
+import { hostAssetStore } from './hostAssets'
 import { agentLeaseScope, useRemovedEdits, useSlideLeases } from './leases'
 import { letCommenterPoint } from './commenterPointer'
 import kit from '../../kit.json'
@@ -187,6 +189,20 @@ function useSlidesState(host: HostConnection, t: Strings) {
   const view = useSlideView()
   const { doc, change } = session
   const { query } = editor
+  // The slides' media in the host's asset store (assets.ts).
+  const assets = useMemo(
+    () =>
+      doc
+        ? new SlideAssets(hostAssetStore(host), {
+            assets: async () => JSON.parse(await doc.invoke<string>('assetsToKeep')) as Array<{ asset: string; mime: string }>,
+            all: async () => JSON.parse(await doc.invoke<string>('assets')) as Array<{ asset: string; mime: string }>,
+            bytes: (ref) => doc.invoke<Uint8Array>('assetBytes', ref),
+            wanted: async () => JSON.parse(await doc.invoke<string>('wantedAssets')) as string[],
+            give: (ref, bytes) => doc.invoke<boolean>('addAsset', ref, bytes),
+          })
+        : null,
+    [host, doc],
+  )
   // A commenter selects shapes and words with the pointer as anyone does (`./commenterPointer`).
   if (commenter && doc) letCommenterPoint(doc)
   const [format, setFormat] = useState<FormatState>({})
@@ -262,11 +278,18 @@ function useSlidesState(host: HostConnection, t: Strings) {
   const locate = useCallback((id: string) => boxes.get(id) ?? null, [boxes])
   const remoteSelections = useRemoteSelections(peers, locate)
 
-  /** Writes the slides in `extension`'s format beside them, through the host, and says where (`./copyRows`). */
+  /**
+   * Writes the slides in `extension`'s format beside them, through the host, and says where
+   * (`./copyRows`). A `.kslide` names its pictures and media: each is in the host's store first.
+   * A `.pptx` holds them, and the engine refuses one while it lacks some.
+   */
   const writeCopy = async (extension: string): Promise<string | null> => {
-    if (!doc) return null
+    if (!doc || !assets) return null
     try {
       const { path, name } = host.init.document
+      const lacking = extension === 'kslide' ? await assets.keepAll() : 0
+      if (lacking) throw new Error(t('copyMediaNotKept', { count: lacking }))
+      await assets.sync()
       const bytes = await doc.invoke<Uint8Array>('bytesAs', `slides.${extension}`)
       const written = await host.exportFile(copyPath(path, name, extension), bytes)
       toast('success', t('copyWritten', { name: written.slice(written.lastIndexOf('/') + 1) }))
@@ -318,6 +341,8 @@ function useSlidesState(host: HostConnection, t: Strings) {
       view.setPane(id === 'spelling.check' ? 'spelling' : 'accessibility')
       return null
     }
+    // What an export draws is here before it is drawn (the engine refuses one that lacks a picture).
+    if (id === 'file.print' || (id === 'file.export' && params !== undefined)) await assets?.sync()
     // Agent schemas keep conditional parameters optional. In the editor, a field-based
     // command still needs a form unless its native button intentionally uses defaults.
     const command = editor.byId.get(id)
@@ -342,6 +367,7 @@ function useSlidesState(host: HostConnection, t: Strings) {
     /** The frame's run without the editor's own routes (the clipboard's commands go through it). */
     plainRun: editor.run,
     session,
+    assets,
     format,
     facts,
     notes,

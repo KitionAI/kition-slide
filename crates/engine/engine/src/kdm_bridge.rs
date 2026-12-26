@@ -895,8 +895,25 @@ impl Session {
                 let kdm = self.active_kdm(true)?;
                 kdm_model::kslide::write(kdm.kdm_state(), &extra).map_err(kdm_error)
             }
-            _ => crate::cmd::file::save_bytes(&self.doc()?.doc, format),
+            _ => {
+                if !matches!(format, "outline" | "txt") {
+                    self.media_here()?;
+                }
+                crate::cmd::file::save_bytes(&self.doc()?.doc, format)
+            }
         }
+    }
+
+    /// Refuses to write the document as a file that holds its media, or as pictures, while it names
+    /// pictures, sound or video whose bytes are not here ([`Session::wanted_assets`]): the file
+    /// would be without them for good. A `.kslide` of the KDM state names them as it does.
+    pub fn media_here(&self) -> Result<()> {
+        let lacking = self.wanted_assets().len();
+        if lacking == 0 {
+            return Ok(());
+        }
+        let what = if lacking == 1 { "1 picture or media file".to_owned() } else { format!("{lacking} pictures or media files") };
+        Err(EngineError::Other(format!("missing-media: {what} of the presentation cannot be read yet, so nothing was written without them")))
     }
 
     /// [`Session::document_bytes`] without making a KDM state: a `.kslide` is the KDM state's content
@@ -911,13 +928,20 @@ impl Session {
                 // A change the KDM state has not taken yet (a gesture under way, a change made
                 // outside a call): the document as it is, under the KDM state's id.
                 Some(kdm) => {
+                    // It holds the bytes of its media, not the names of those that are not here.
+                    self.media_here()?;
                     let mut doc = (*st.doc).clone();
                     doc.doc_id = Some(kdm.doc_id().to_string());
                     crate::cmd::file::save_bytes(&doc, format)
                 }
                 None => crate::cmd::file::save_bytes(&st.doc, format),
             },
-            _ => crate::cmd::file::save_bytes(&st.doc, format),
+            _ => {
+                if !matches!(format, "outline" | "txt") {
+                    self.media_here()?;
+                }
+                crate::cmd::file::save_bytes(&st.doc, format)
+            }
         }
     }
 

@@ -751,6 +751,9 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
         }
         Some(other) => return Err(bad(C, format!("`path` is {other}: a file path"))),
     };
+    if format != "txt" {
+        s.media_here()?;
+    }
     let st = s.doc()?;
     let count = st.doc.slides.len();
     let pages = pages_param(C, p, count)?;
@@ -810,7 +813,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
 fn save_copy(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "file.saveCopy";
     only_known(C, p, &["path"])?;
-    let bytes = save_bytes(&s.doc()?.doc, "kslide")?;
+    let bytes = s.document_bytes_now("kslide")?;
     match given(p, "path") {
         None => Ok(file_answer(&bytes, "kslide")),
         Some(Value::String(path)) => {
@@ -848,6 +851,7 @@ fn print(s: &mut Session, p: &Value) -> Result<Value> {
     for _ in 0..copies {
         repeated.extend_from_slice(&slides);
     }
+    s.media_here()?;
     let bytes = pdf_bytes(&st.doc, p, Some(repeated))?;
     Ok(file_answer(&bytes, "pdf"))
 }

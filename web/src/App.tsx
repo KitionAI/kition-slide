@@ -53,8 +53,7 @@ import { useSystemClipboard } from './clipboard'
 import { SlideContextMenu, type OpenMenu } from './ContextMenu'
 import type { ContextTarget } from './contextMenus'
 import { PICTURE_FORMATS, exportsSeveralFiles } from './exportFiles'
-import { SlideAssets } from './assets'
-import { hostAssetStore } from './hostAssets'
+import { keptForInsert } from './hostAssets'
 import { useMediaHashes, useNextSlides, useSaveDelay } from './largeFiles'
 import { useSlideViewState } from './viewState'
 import { copyRows } from './copyRows'
@@ -140,19 +139,7 @@ function Editor({ slides }: { slides: Slides }) {
   const { doc, change, state } = session
   // The slides' media in the host's asset store (assets.ts): kept there once, and the engine
   // handed the bytes of what it shows and lacks, at open and after every change.
-  const assetStore = useMemo(() => hostAssetStore(slides.host), [slides.host])
-  const slideAssets = useMemo(
-    () =>
-      doc
-        ? new SlideAssets(assetStore, {
-            assets: async () => JSON.parse(await doc.invoke<string>('assetsToKeep')) as Array<{ asset: string; mime: string }>,
-            bytes: (ref) => doc.invoke<Uint8Array>('assetBytes', ref),
-            wanted: async () => JSON.parse(await doc.invoke<string>('wantedAssets')) as string[],
-            give: (ref, bytes) => doc.invoke<boolean>('addAsset', ref, bytes),
-          })
-        : null,
-    [assetStore, doc],
-  )
+  const slideAssets = slides.assets
   useMediaHashes(slides.host.readOnly === true ? null : doc)
   useNextSlides(doc, state?.current ?? 0, state?.slides ?? 0)
   const autosave = useSaveDelay(session.saving)
@@ -196,7 +183,7 @@ function Editor({ slides }: { slides: Slides }) {
   // A viewer's or a commenter's document: fixed for the session (UI-K7).
   const readOnly = slides.host.readOnly === true
   // The system clipboard: its key listener goes before the keyboard's safety net.
-  useSystemClipboard({ run: slides.plainRun, query: slides.query, inOrder: session.inOrder, doc, readOnly, editingText: state?.editingText === true, textSelected: state?.textSelected === true, area: state?.area ?? null, canvas, t })
+  useSystemClipboard({ keepPicture: (bytes, name) => keptForInsert(slides.host, bytes, name, t), run: slides.plainRun, query: slides.query, inOrder: session.inOrder, doc, readOnly, editingText: state?.editingText === true, textSelected: state?.textSelected === true, area: state?.area ?? null, canvas, t })
   useKeyboardFallback()
   usePopupEscape()
   // The slides just opened have the keyboard.

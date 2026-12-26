@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-kslide-copy-lacks-pictures
+feature: slide.file.export
+intent: >-
+  A .kslide names its pictures and does not hold them, so the editor gives every one of them to
+  the host's store before it writes the file, and a picture pasted or dropped before the slide
+  shows it; when one cannot be stored nothing is written and the person is told. A copy of a .pptx
+  only looked at named pictures no store held.
+layer: gate
+source:
+  kind: synthetic
+  from: web/src/assets.test.mjs
+  license: Apache-2.0
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/assets.test.mjs]
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 120

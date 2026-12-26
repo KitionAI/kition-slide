@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-export-lacks-pictures
+feature: slide.file.export
+intent: >-
+  A presentation whose pictures, sound or video are not all here is not written as a .pptx, PDF or
+  picture and not printed: the call is refused with their number. Each was written with a
+  one-pixel picture in the place of what was still being fetched, and stayed so.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/export_media.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: export_media
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 120

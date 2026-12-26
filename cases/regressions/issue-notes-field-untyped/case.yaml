@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-notes-field-untyped
+feature: slide.slides.manage
+intent: >-
+  The notes field shows another's change while nothing was typed in it, and leaving it writes only
+  what was typed. A field that had the focus kept the notes it showed at first and wrote them over
+  the change when it was left.
+layer: gate
+source:
+  kind: synthetic
+  from: web/src/notesDraft.test.mjs
+  license: Apache-2.0
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/notesDraft.test.mjs]
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 120

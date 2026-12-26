@@ -15,6 +15,9 @@
 - A slide or layout with a colour mapping of its own is drawn by it and keeps it in the saved `.pptx`. Its colours were its master's, so light text could turn dark, and the mapping was gone after a save.
 - A notes page keeps everything on it when the notes change: pictures, drawings, a header, placeholders where they were put. The saved page held the slide's picture, the notes and the page number alone.
 - A chart of a kind the kit does not read (funnel, waterfall, treemap), a 3D model, a zoom and ink stay what they are in the saved `.pptx`; the picture kept for other readers took their place. They show as that picture, and move and are resized with it.
+- Export, Print and saving as a `.pptx` wait for the presentation's pictures, sound and video, and are refused with `missing-media:` and their number when some cannot be had. A picture that had not come yet was written as one pixel.
+- Save as Kition Presentation keeps every picture in the host's store before it writes the `.kslide`, which names them; so does a picture pasted or dropped on a slide. When one cannot be kept, nothing is written and the editor says so. Such a file could name pictures that were nowhere.
+- Leaving the notes field without typing in it writes nothing. It wrote the notes it had shown over a change made meanwhile by an agent or another person.
 
 ## 0.2.2026122601
 

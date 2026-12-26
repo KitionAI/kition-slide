@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useReadOnly } from '@kition/sdk/editor'
+import { notesToWrite, shownNotes, type NotesDraft } from './notesDraft'
 import { useSlides } from './slides'
 
 const SAVE_MS = 600
@@ -13,20 +14,34 @@ export function NotesPane() {
   const index = session.state?.current ?? 0
   // A viewer reads the notes; only an editor writes them.
   const readOnly = useReadOnly()
-  const [text, setText] = useState(notes)
-  const editing = useRef(false)
+  const slide = facts.slides[index]?.id
+  // What is typed here and not yet the slide's notes; else the field shows those (`./notesDraft`).
+  const [draft, setDraft] = useState<NotesDraft | null>(null)
+  const latest = useRef({ draft, slide, notes })
+  latest.current = { draft, slide, notes }
   const timer = useRef<number | undefined>(undefined)
 
-  // The engine's notes win unless the person is typing in this pane.
-  useEffect(() => {
-    if (!editing.current) setText(notes)
-  }, [notes, index])
-
-  const commit = (value: string, slide: number) => {
-    window.clearTimeout(timer.current)
-    const id = facts.slides[slide]?.id
-    if (value !== notes && id) void run('slide.notes', { text: value, id })
+  const type = (next: NotesDraft | null) => {
+    latest.current.draft = next
+    setDraft(next)
   }
+  const write = useCallback(() => {
+    window.clearTimeout(timer.current)
+    const { draft: typed, slide: shown, notes: now } = latest.current
+    if (!typed || typed.written) return
+    const due = notesToWrite(typed, shown, now)
+    type(due ? { ...typed, written: true } : null)
+    if (due) void run('slide.notes', due)
+  }, [run])
+  const writeNow = useRef(write)
+  writeNow.current = write
+
+  // Once written, the notes are the slide's again.
+  useEffect(() => {
+    if (latest.current.draft?.written) type(null)
+  }, [notes, slide])
+  // A pane closed before the pause in typing writes what was typed.
+  useEffect(() => () => writeNow.current(), [])
 
   if (readOnly) {
     if (!notes.trim()) return null
@@ -40,22 +55,17 @@ export function NotesPane() {
   return (
     <div className="slides-notes" data-testid="slides-notes">
       <textarea
-        value={text}
+        value={shownNotes(draft, slide, notes)}
         placeholder={t('notesPlaceholder')}
         aria-label={t('notes')}
         spellCheck={false}
-        onFocus={() => {
-          editing.current = true
-        }}
-        onBlur={() => {
-          editing.current = false
-          commit(text, index)
-        }}
+        onBlur={write}
         onChange={(event) => {
-          const value = event.target.value
-          setText(value)
+          // Typed for another slide a moment ago: that goes to it first.
+          if (latest.current.draft?.slide !== slide) write()
+          type({ slide, text: event.target.value, written: false })
           window.clearTimeout(timer.current)
-          timer.current = window.setTimeout(() => commit(value, index), SAVE_MS)
+          timer.current = window.setTimeout(() => writeNow.current(), SAVE_MS)
         }}
         data-testid="slides-notes-text"
       />

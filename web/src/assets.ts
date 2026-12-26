@@ -9,8 +9,10 @@
  *   inserted, pasted or dropped, and what a `.pptx` or `.kslide` brought when it was opened. The
  *   media a `.pptx` brought goes there with the first change (the engine's `assetsToKeep`): until
  *   then nothing but the file names it, and looking at a presentation of several hundred MB copies
- *   nothing. A picture, video or sound inserted from the ribbon is kept first ([`keepMedia`]), and refused
- *   with the person's notice where the host keeps no assets ([`MediaUnavailable`]).
+ *   nothing. A picture, video or sound inserted, pasted or dropped is kept first ([`keepMedia`]), and
+ *   refused with the person's notice where the host keeps no assets ([`MediaUnavailable`]).
+ * - A `.kslide` names its media and holds none, so before the slides are written as one every asset
+ *   they name is kept ([`SlideAssets.keepAll`]), and it is not written while one is not.
  * - The engine draws pictures and plays media itself, so it is handed the bytes of those it shows
  *   and lacks (a collaborator's picture, slides opened from their KDM state), read from the host
  *   (`wantedAssets`, then `addAsset`; not an edit).
@@ -29,6 +31,8 @@ export type AssetStore = {
 export type AssetEngine = {
   /** `[{asset, mime}]`: every asset the host is to keep for the slides, as asset references. */
   assets(): Promise<Array<{ asset: string; mime: string }>>
+  /** Every asset the slides name, a `.pptx` only looked at included. */
+  all(): Promise<Array<{ asset: string; mime: string }>>
   /** The bytes of one, when the slides hold them (else empty). */
   bytes(ref: string): Promise<Uint8Array>
   /** The references of the assets it shows and lacks. */
@@ -129,14 +133,31 @@ export class SlideAssets {
     this.kept.add(ref)
   }
 
+  /**
+   * Keeps every asset the slides name in the host's store, before they are written as a file that
+   * only names them. Answers how many the store does not hold: that file would show nothing there.
+   */
+  async keepAll(): Promise<number> {
+    await this.sync()
+    const lacking = new Set(await this.engine.wanted())
+    for (const { asset: ref, mime } of await this.engine.all()) {
+      if (!(await this.keep(ref, mime))) lacking.add(ref)
+    }
+    return lacking.size
+  }
+
+  /** Whether the host's store holds `ref`, put there now unless it was before. */
+  private async keep(ref: string, mime: string): Promise<boolean> {
+    if (this.kept.has(ref)) return true
+    if (!this.store.keeps()) return false
+    const bytes = await this.engine.bytes(ref).catch(() => new Uint8Array())
+    if (bytes.byteLength && (await this.store.put(bytes, mime).catch(() => null)) === ref) this.kept.add(ref)
+    return this.kept.has(ref)
+  }
+
   private async once(): Promise<boolean> {
     if (!this.store.keeps()) return false
-    for (const { asset: ref, mime } of await this.engine.assets().catch(() => [])) {
-      if (this.kept.has(ref)) continue
-      const bytes = await this.engine.bytes(ref).catch(() => new Uint8Array())
-      if (!bytes.byteLength) continue
-      if ((await this.store.put(bytes, mime).catch(() => null)) === ref) this.kept.add(ref)
-    }
+    for (const { asset, mime } of await this.engine.assets().catch(() => [])) await this.keep(asset, mime)
     let took = false
     for (const ref of await this.engine.wanted().catch(() => [] as string[])) {
       const asset = await this.store.get(ref).catch(() => null)
