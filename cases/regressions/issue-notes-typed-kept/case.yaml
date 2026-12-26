@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-notes-typed-kept
+feature: slide.slides.manage
+intent: >-
+  Speaker notes typed belong to the slide they were typed on, and stay in the field until the
+  engine took them. They counted as written before the command had run, so what it refused was
+  gone at the next slide; typed before the editor knew the slide's id, they went to the slide
+  shown when they were written.
+layer: gate
+source:
+  kind: synthetic
+  from: web/src/notesDraft.test.mjs
+  license: Apache-2.0
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/notesDraft.test.mjs]
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 120

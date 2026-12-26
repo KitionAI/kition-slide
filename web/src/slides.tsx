@@ -7,6 +7,7 @@ import { clipboardCommand } from './clipboard'
 import { NotKept, SlideAssets } from './assets'
 import { COPY_ROWS, copyPath } from './copyRows'
 import { hostAssetStore } from './hostAssets'
+import { NotesDrafts, type SlideNotes } from './notesDraft'
 import { useOwnFile } from './ownFile'
 import { agentLeaseScope, useRemovedEdits, useSlideLeases } from './leases'
 import { letCommenterPoint } from './commenterPointer'
@@ -64,6 +65,8 @@ export type SlidesInfo = {
   slides: number
   contentRevision: number
   current: number
+  /** The current slide's id (`slide:<n>`). */
+  currentId?: string
   /** The current slide on the canvas. */
   area: SlideArea | null
   selected: number
@@ -101,7 +104,7 @@ function keep<T>(set: (update: (was: T) => T) => void, next: T) {
 }
 
 function describe(info: KitEngineInfo): SlidesInfo {
-  const inspected = info.inspected as { contentRevision?: number; slides?: Array<{ area?: { x: number; y: number; width: number; height: number } | null }>; slide?: number; selection?: number; editingText?: boolean; textSelected?: boolean; selectedKinds?: string[]; selectedSlides?: number[]; target?: SlidesInfo['target']; masters?: SlidesInfo['masters'] }
+  const inspected = info.inspected as { contentRevision?: number; slides?: Array<{ id?: string; area?: { x: number; y: number; width: number; height: number } | null }>; slide?: number; selection?: number; editingText?: boolean; textSelected?: boolean; selectedKinds?: string[]; selectedSlides?: number[]; target?: SlidesInfo['target']; masters?: SlidesInfo['masters'] }
   const slides = inspected.slides ?? []
   const current = inspected.slide ?? 0
   const area = slides[current]?.area
@@ -109,6 +112,7 @@ function describe(info: KitEngineInfo): SlidesInfo {
     slides: slides.length,
     contentRevision: inspected.contentRevision ?? 0,
     current,
+    currentId: slides[current]?.id,
     area: area ? { x0: area.x, y0: area.y, x1: area.x + area.width, y1: area.y + area.height } : null,
     selected: inspected.selection ?? 0,
     editingText: inspected.editingText === true,
@@ -212,7 +216,10 @@ function useSlidesState(host: HostConnection, t: Strings) {
   if (commenter && doc) letCommenterPoint(doc)
   const [format, setFormat] = useState<FormatState>({})
   const [facts, setFacts] = useState<DocumentFacts>({ layouts: [], slides: [], sections: [] })
-  const [notes, setNotes] = useState('')
+  const [notes, setNotes] = useState<SlideNotes>({ slide: undefined, text: '' })
+  /** The speaker notes typed and not yet the slides' (`./notesDraft`): kept while the pane is closed. */
+  const commands = useRef<typeof editor.run | null>(null)
+  const [notesDrafts] = useState(() => new NotesDrafts(async (call) => ((await commands.current?.('slide.notes', call)) ?? null) !== null))
   /** Whether the link dialog (Insert › Link, Cmd+K) is open. */
   const [linking, setLinking] = useState(false)
   /** Opens the slide's context menu for the selection as it is (Shift+F10): the canvas sets it. */
@@ -221,6 +228,7 @@ function useSlidesState(host: HostConnection, t: Strings) {
   // After every change: the selection's formatting, the slides' facts, the slide's notes. Not for
   // each step of a pointer gesture (`change.gesture`: a drag's moves): its release asks once.
   const current = session.state?.current ?? 0
+  const currentId = session.state?.currentId
   const gesture = change.gesture === true
   useEffect(() => {
     if (!doc || gesture) return
@@ -229,17 +237,19 @@ function useSlidesState(host: HostConnection, t: Strings) {
       const [state, inspected, slide] = await Promise.all([
         query<FormatStateRead>('format.state'),
         query<DocumentFacts>('file.inspect'),
-        query<{ notes?: string }>('slide.inspect', { index: current, select: false }),
+        query<{ id?: string; notes?: string }>('slide.inspect', { index: current, select: false }),
       ])
       if (stale) return
       keep(setFormat, state ? { ...state.effective, painter: state.painter } : {})
+      if (inspected) notesDrafts.only((inspected.slides ?? []).map((slide) => slide.id))
       if (inspected) keep(setFacts, { layouts: inspected.layouts ?? [], slides: inspected.slides ?? [], sections: inspected.sections ?? [], fonts: inspected.fonts, theme: inspected.theme, selection: inspected.selection })
-      setNotes(slide?.notes ?? '')
+      keep(setNotes, { slide: slide?.id ?? currentId, text: slide?.notes ?? '' })
     })()
     return () => {
       stale = true
     }
-  }, [change.revision, current, doc, query, gesture])
+  }, [change.revision, current, currentId, doc, query, gesture, notesDrafts])
+  useEffect(() => notesDrafts.read(notes), [notesDrafts, notes])
 
   /** Where the person last pressed on the current slide with nothing under the pointer, in slide points. */
   const commentPoint = useRef<{ slide: number; x: number; y: number } | null>(null)
@@ -361,6 +371,7 @@ function useSlidesState(host: HostConnection, t: Strings) {
     }
     return editor.run(id, params)
   }
+  commands.current = run
   /** New Comment (Insert, Review, the context menu, Cmd+Alt+M): the frame's panel, a thread in the slides (S5). */
   const newComment = () => run('comment.add')
   return {
@@ -374,7 +385,9 @@ function useSlidesState(host: HostConnection, t: Strings) {
     assets,
     format,
     facts,
-    notes,
+    /** The current slide's speaker notes, and what was typed as notes and is not written yet. */
+    notes: notes.text,
+    notesDrafts,
     view,
     linking,
     setLinking,
