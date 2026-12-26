@@ -425,7 +425,6 @@ fn slide_size(s: &mut Session, p: &Value) -> Result<Value> {
 fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
     s.edit(|doc, sel| {
         let hf = &mut doc.header_footer;
-        let hidden_on_title = hf.hide_on_title;
         if let Some(v) = bool_param(p, "date") {
             hf.date = v;
         }
@@ -451,7 +450,9 @@ fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
             date: date_text || bool_param(p, "date").is_some(),
             footer: footer_text || bool_param(p, "footer").is_some(),
             slide_number: bool_param(p, "slideNumber").is_some(),
-            title_slides: bool_param(p, "hideOnTitle").is_some_and(|hide| hide || hidden_on_title),
+            // Whatever the deck's own setting said before: a .pptx keeps none, and it may have been
+            // given for one slide alone.
+            title_slides: bool_param(p, "hideOnTitle").is_some(),
             date_text,
             footer_text,
         };
@@ -472,7 +473,7 @@ pub(crate) struct FootersAsked {
     pub date: bool,
     pub footer: bool,
     pub slide_number: bool,
-    /// The whole row of the title slides: whether they hide it changed.
+    /// The whole row of the title slides: whether they hide it is said.
     pub title_slides: bool,
     /// The date, or the footer, already shown takes the deck's text.
     pub date_text: bool,

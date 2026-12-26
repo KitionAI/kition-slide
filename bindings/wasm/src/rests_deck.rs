@@ -1031,8 +1031,8 @@ fn header_footer(state: &DocState, params: &Value, holds: &mut Holds) {
         (PhType::SlideNum, given("slideNumber").is_some(), flag("slideNumber", hf.slide_number)),
     ];
     let hide_on_title = flag("hideOnTitle", hf.hide_on_title);
-    // Title slides that show the row again: all of it is asked for on them.
-    let shown_on_title = hf.hide_on_title && given("hideOnTitle") == Some(false);
+    // Title slides told to show the row: all of it is asked for on them.
+    let shown_on_title = given("hideOnTitle") == Some(false);
     let list: Vec<usize> = if all { (0..deck.slides.len()).collect() } else { vec![state.selection.slide] };
     for slide in list.iter().filter_map(|at| deck.slides.get(*at)) {
         holds.read(&slide_id(slide), &["layout", "shapes"]);

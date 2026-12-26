@@ -546,6 +546,21 @@ pub const ROWS: &[Rest] = &[
             ("$Layout:Blank/Footer Placeholder", "placeholder,name", "-"),
         ],
     )),
+    // Told to show the row, title slides get all of it whatever the deck's own flag was, so which slides are title slides is read.
+    pinned(r(
+        "slide.headerFooter",
+        r##"{"hideOnTitle": false}"##,
+        "",
+        &[
+            ("root", "headerFooter,~slideOrder", "-"),
+            ("$S1", "layout,shapes", "-"),
+            ("$S2", "layout,shapes", "-"),
+            ("$S3", "layout,shapes", "-"),
+            ("$Layout:Title Slide", "props.kind", "-"),
+            ("$Layout:Title and Content", "props.kind", "-"),
+            ("$Layout:Blank", "props.kind", "-"),
+        ],
+    )),
     // master.insertLayout: the current slide's master (or the edited one); a Custom layout with a copy of the master's title placeholder,
     //   appended (normal view) or after the edited layout (Slide Master view).
     r(

@@ -728,6 +728,44 @@ fn title_slides_hide_their_footer_row_and_show_it_again() {
     assert_eq!((footer_row(&s, title), footer_row(&s, last)), (was.clone(), was));
 }
 
+/// Told to show the footer row, title slides do whatever the deck says of it: a .pptx does not say
+/// that they hide it, and the setting may have been given for another slide alone.
+#[test]
+fn title_slides_show_their_footer_row_after_a_reopen_or_a_call_for_one_slide() {
+    let decked = || {
+        let mut s = session();
+        s.execute("slide.new", &json!({"layout": "title"})).unwrap();
+        s.execute("slide.new", &json!({"layout": "titleAndContent"})).unwrap();
+        s.execute("slide.headerFooter", &json!({"slideNumber": true, "footerText": "Draft"})).unwrap();
+        s.execute("slide.headerFooter", &json!({"hideOnTitle": true})).unwrap();
+        s
+    };
+    let title = |s: &Session| {
+        let doc = &s.doc().unwrap().doc;
+        doc.slides.iter().position(|x| doc.layout(x.layout).unwrap().1.kind == LayoutType::Title).unwrap()
+    };
+    let last = |s: &Session| s.doc().unwrap().doc.slides.len() - 1;
+    let kinds = |s: &Session, at: usize| footer_row(s, at).into_iter().map(|(kind, ..)| kind).collect::<Vec<_>>();
+    let row = vec![PhType::Footer, PhType::SlideNum];
+
+    let s = decked();
+    let pptx = crate::cmd::file::save_bytes(&s.doc().unwrap().doc, "pptx").unwrap();
+    let mut again = Session::new();
+    let opened = crate::cmd::file::open_slide_file("Deck.pptx", &pptx).unwrap();
+    crate::cmd::file::add_opened(&mut again, "Deck.pptx", None, opened);
+    assert_eq!((kinds(&again, title(&again)), kinds(&again, last(&again))), (vec![], row.clone()));
+    again.execute("slide.headerFooter", &json!({"hideOnTitle": false, "all": true})).unwrap();
+    assert_eq!((kinds(&again, title(&again)), kinds(&again, last(&again))), (row.clone(), row.clone()));
+
+    let mut s = decked();
+    let at = last(&s);
+    s.execute("slide.go", &json!({"index": at})).unwrap();
+    s.execute("slide.headerFooter", &json!({"hideOnTitle": false, "all": false})).unwrap();
+    assert_eq!(kinds(&s, title(&s)), vec![], "the call was for the last slide");
+    s.execute("slide.headerFooter", &json!({"hideOnTitle": false})).unwrap();
+    assert_eq!(kinds(&s, title(&s)), row);
+}
+
 /// What an object kept as its file has it cannot be given is refused, not shown until the file is
 /// opened again; with other shapes selected, those take it.
 #[test]

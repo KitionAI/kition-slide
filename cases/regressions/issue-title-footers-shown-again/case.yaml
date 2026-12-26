@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-title-footers-shown-again
+feature: slide.design.themes
+intent: >-
+  slide.headerFooter told to show the footer row on title slides shows it, whatever the
+  presentation's own setting was: after a .pptx, which does not keep that setting, is opened
+  again, and after the same was said for one other slide. Both left the title slides without
+  their footers.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/src/tests.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      filter: title_slides_show_their_footer_row_after_a_reopen_or_a_call_for_one_slide
+  - cargo-test:
+      package: kition-slide-kit
+      filter: every_write_rests_on_what_its_handler_reads
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 120
