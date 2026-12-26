@@ -32,12 +32,24 @@ pub fn specs() -> Vec<CommandSpec> {
             border
         ),
         cmd!("table.clearCells", "Clear Cells", [], None, "{cells?: [[r,c],…], id?} (default: selected cells)", has_table, clear_cells),
-        cmd!("table.insertRowAbove", "Insert Above", ["Table Layout", "Rows & Columns"], None, "{row?, id?}", has_table, |s, p| rows_cols(
-            s, p, "rowAbove"
-        )),
-        cmd!("table.insertRowBelow", "Insert Below", ["Table Layout", "Rows & Columns"], None, "{row?, id?}", has_table, |s, p| rows_cols(
-            s, p, "rowBelow"
-        )),
+        cmd!(
+            "table.insertRowAbove",
+            "Insert Above",
+            ["Table Layout", "Rows & Columns"],
+            None,
+            "{row?, id?, cells?: [[string]]}",
+            has_table,
+            |s, p| rows_cols(s, p, "rowAbove")
+        ),
+        cmd!(
+            "table.insertRowBelow",
+            "Insert Below",
+            ["Table Layout", "Rows & Columns"],
+            None,
+            "{row?, id?, cells?: [[string]]}",
+            has_table,
+            |s, p| rows_cols(s, p, "rowBelow")
+        ),
         cmd!("table.insertColumnLeft", "Insert Left", ["Table Layout", "Rows & Columns"], None, "{column?, id?}", has_table, |s, p| rows_cols(
             s, p, "colLeft"
         )),
@@ -271,6 +283,21 @@ fn with_table(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut Table) -> R
     Ok(r)
 }
 
+const NEW_ROWS: &str =
+    "`cells` is the new rows' texts, a row of strings for each, a string for each column: [[\"Desk\", \"120.00\"], [\"Lamp\", \"35.50\"]]";
+
+/// Writes `words` in the cell at `(row, column)` of `t`, given at `cells[i][j]`, in the look it has.
+fn write_words(cmd: &str, t: &mut Table, (row, column): (usize, usize), (i, j): (usize, usize), words: &str) -> Result<()> {
+    if let Some((r, c)) = t.cell_owner(row, column).filter(|owner| *owner != (row, column)) {
+        return Err(bad(cmd, format!("`cells[{i}][{j}]` is part of the merged cell {{row: {r}, column: {c}}}: write its words there and \"\" here")));
+    }
+    if let Some(cell) = t.cell_mut(row, column) {
+        let paragraphs = kition_office_core::model::TextBody::plain(words).paragraphs;
+        cell.text = super::drawing::cell_paragraphs(cmd, cell.text.clone(), &paragraphs)?;
+    }
+    Ok(())
+}
+
 fn rows_cols(s: &mut Session, p: &Value, op: &str) -> Result<Value> {
     let op = op.to_string();
     let cmd = match op.as_str() {
@@ -282,6 +309,11 @@ fn rows_cols(s: &mut Session, p: &Value, op: &str) -> Result<Value> {
         _ => "table.deleteColumn",
     };
     let (r, c) = at(s, p, cmd)?;
+    // The words of new rows, a list of texts for each; without them one empty row.
+    let rows = match p.get("cells").filter(|cells| !cells.is_null() && op.starts_with("row")) {
+        Some(cells) => kition_office_core::ops::rows_of_texts(cells, NEW_ROWS).map_err(|e| bad(cmd, e.message))?,
+        None => Vec::new(),
+    };
     with_table(s, p, cmd, move |t| {
         if r >= t.n_rows() {
             return Err(bad(cmd, format!("row {r} is outside the table, which has {} rows (counted from 0)", t.n_rows())));
@@ -289,13 +321,30 @@ fn rows_cols(s: &mut Session, p: &Value, op: &str) -> Result<Value> {
         if c >= t.n_cols() {
             return Err(bad(cmd, format!("column {c} is outside the table, which has {} columns (counted from 0)", t.n_cols())));
         }
-        if ((op == "rowAbove" || op == "rowBelow") && t.n_rows() >= 1000) || ((op == "colLeft" || op == "colRight") && t.n_cols() >= 1000) {
+        let new = rows.len().max(1);
+        if (op.starts_with("row") && t.n_rows() + new > 1000) || (op.starts_with("col") && t.n_cols() >= 1000) {
             return Err(bad(cmd, "table dimension limit reached (1000 rows or columns)"));
         }
         match op.as_str() {
-            "rowAbove" => t.insert_row(r),
-            "rowBelow" => t.insert_row(r + 1),
-            "colLeft" => t.insert_col(c),
+            "rowAbove" | "rowBelow" => {
+                if let Some((i, row)) = rows.iter().enumerate().find(|(_, row)| row.len() != t.n_cols()) {
+                    let (has, columns) = (row.len(), t.n_cols());
+                    return Err(bad(
+                        cmd,
+                        format!("`cells[{i}]` has {has} texts, and the table has {columns} columns: give a text for each, \"\" for an empty one"),
+                    ));
+                }
+                let at = r + usize::from(op == "rowBelow");
+                for _ in 0..new {
+                    t.insert_row_like(at, r);
+                }
+                for (i, row) in rows.iter().enumerate() {
+                    for (c, words) in row.iter().enumerate().filter(|(_, words)| !words.is_empty()) {
+                        write_words(cmd, t, (at + i, c), (i, c), words)?;
+                    }
+                }
+            }
+            "colLeft" => t.insert_col_like(c, c),
             "colRight" => t.insert_col(c + 1),
             "delRow" => {
                 if !t.delete_row(r) {

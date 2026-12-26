@@ -250,7 +250,7 @@ features:
     status: has
     commands: [file.export, file.saveCopy, file.print, file.properties, comment.add, comment.reply, comment.edit, comment.resolve, comment.delete, comment.move, comment.list, comment.goto, comment.next, comment.previous, view.comments]
     paths: [crates/engine/engine/src/cmd/file.rs, crates/engine/engine/src/cmd/review.rs, crates/kdm/kdm-model/src/comments.rs, bindings/wasm/src/described.rs, bindings/wasm/src/files.rs, kit.json, web/src/App.tsx, web/src/CommentMarkers.tsx, web/src/slides.tsx, web/tests/common.mjs]
-    cases: [slide.platform.common/commands, slide.platform.common/editor]
+    cases: [slide.platform.common/commands, slide.platform.common/editor, regressions/issue-no-whole-file-answer]
     since: "2026-12-01"
   - id: slide.file.movie
     title: Timed MP4 export with embedded video and mixed audio
@@ -487,7 +487,7 @@ features:
     paths: [crates/engine/engine/src/cmd/table.rs, crates/engine/engine/src/cmd/table/selection.rs, crates/engine/engine/src/keys.rs, crates/engine/engine/src/tools/table.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for inserting a table, setting cell text and inserting a row; the feature's other commands are covered by engine tests only.
-    cases: [slide.tables.edit/save-reopen, slide.tables.edit/whole-table]
+    cases: [slide.tables.edit/save-reopen, slide.tables.edit/whole-table, regressions/issue-new-row-look]
     since: "2026-11-17"
   - id: slide.review.comments
     title: "Comments and threads"

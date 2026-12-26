@@ -188,6 +188,7 @@
       "kdm.Color": ["rgb", "theme"]
     },
     "editorOnly": {
+      "file.saveCopy": "slide_create {path, from}: a new file made of this one (slide_run saves the open one after each call)",
       "shape.insert": "drawing.insert {kind: \"shape\", geometry: {preset}, frame, fill, stroke, text}",
       "textBox.insert": "drawing.insert {kind: \"textBox\", frame, text}",
       "chart.insert": "drawing.insert {kind: \"chart\", frame, chart}",

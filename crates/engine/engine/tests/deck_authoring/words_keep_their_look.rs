@@ -81,6 +81,92 @@ fn the_cells_a_merge_covers_take_no_words() {
     assert!(error.contains("`cells[0][1]` is part of the merged cell {row: 0, column: 0}"), "{error}");
 }
 
+/// The table `id` names, as the engine holds it.
+fn table_of(s: &Session, id: &Value) -> kition_slide_model::Table {
+    match &table_shape(s, id).kind {
+        ShapeKind::Table(table) => table.clone(),
+        other => panic!("not a table: {other:?}"),
+    }
+}
+
+fn table_shape<'a>(s: &'a Session, id: &Value) -> &'a Shape {
+    let st = s.doc().unwrap();
+    let named = |sh: &&Shape| Some(kition_slide_engine::cmd::drawing::object_id(st, sh.id).as_str()) == id.as_str();
+    st.shapes().iter().find(named).unwrap()
+}
+
+/// A new row or column looks as the one beside it, and new rows are written with their words.
+#[test]
+fn a_new_row_looks_as_the_one_beside_it_and_takes_its_words() {
+    let mut s = Session::with_new();
+    let frame = json!({ "x": 40, "y": 40, "width": 600, "height": 120 });
+    let table = json!({ "cells": [["Workstream", "Cost"], ["Sample one", "10.00"]] });
+    let id = s.execute("drawing.insert", &json!({ "kind": "table", "frame": frame, "table": table })).unwrap()["id"].clone();
+    let look =
+        json!({ "paragraphs": [{ "align": "right", "runs": [{ "text": "10.00", "fontSize": 15, "italic": true, "color": { "rgb": "#166534" } }] }] });
+    s.execute("drawing.text", &json!({ "ids": [id], "cell": { "row": 1, "column": 1 }, "text": look })).unwrap();
+    // What `table.*` names the table by in the engine.
+    let number = table_shape(&s, &id).id.0;
+    s.execute("table.cellFill", &json!({ "id": number, "cells": [[1, 1]], "fill": { "color": { "rgb": "#DCFCE7" } } })).unwrap();
+    let source = table_of(&s, &id).rows[1].cells[1].clone();
+    let kept = |cell: &kition_slide_model::Cell, words: &str| {
+        let paragraph = &cell.text.paragraphs[0];
+        assert_eq!(paragraph.props.align, Some(kition_slide_model::text::Align::Right), "{cell:?}");
+        let (props, written) = (&paragraph.runs[0].props, paragraph.runs.iter().map(|run| run.text.as_str()).collect::<String>());
+        assert_eq!((written.as_str(), props.font_size, props.italic), (words, Some(15.0), Some(true)), "{cell:?}");
+        assert_eq!(props, &source.text.paragraphs[0].runs[0].props, "the colour and the font too");
+        assert!(cell.fill.is_some() && (&cell.fill, &cell.borders) == (&source.fill, &source.borders), "{cell:?}");
+    };
+
+    let rows = json!([["Dredging", "120.00"], ["Piling", "35.50"]]);
+    s.execute("table.insertRowBelow", &json!({ "id": number, "row": 1, "cells": rows })).unwrap();
+    let all = json!([["Workstream", "Cost"], ["Sample one", "10.00"], ["Dredging", "120.00"], ["Piling", "35.50"]]);
+    assert_eq!(described(&mut s, &id)["table"]["cells"], all);
+    let t = table_of(&s, &id);
+    kept(&t.rows[2].cells[1], "120.00");
+    kept(&t.rows[3].cells[1], "35.50");
+    // One step of its own to undo.
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(table_of(&s, &id).rows.len(), 2);
+
+    // Without words the look waits for them, and a new column takes it from the one beside it.
+    s.execute("table.insertRowAbove", &json!({ "id": number, "row": 1 })).unwrap();
+    s.execute("table.insertColumnRight", &json!({ "id": number, "row": 1, "column": 1 })).unwrap();
+    let words = json!([["Workstream", "Cost", "Paid"], ["Survey", "8.00", "7.00"], ["Sample one", "10.00", "9.00"]]);
+    s.execute("drawing.text", &json!({ "ids": [id], "cells": words })).unwrap();
+    assert_eq!(described(&mut s, &id)["table"]["cells"], words);
+    let t = table_of(&s, &id);
+    for (cell, words) in [((1, 1), "8.00"), ((1, 2), "7.00"), ((2, 2), "9.00")] {
+        kept(&t.rows[cell.0].cells[cell.1], words);
+    }
+}
+
+/// Words that do not fit the table are refused, and nothing of them is written.
+#[test]
+fn new_rows_that_do_not_fit_leave_the_table_as_it_was() {
+    let mut s = Session::with_new();
+    let frame = json!({ "x": 40, "y": 40, "width": 600, "height": 120 });
+    let table = json!({ "cells": [["Plan", "", "Owner"], ["A", "", "C"], ["D", "E", "F"]] });
+    let id = s.execute("drawing.insert", &json!({ "kind": "table", "frame": frame, "table": table })).unwrap()["id"].clone();
+    let number = table_shape(&s, &id).id.0;
+    s.execute("table.merge", &json!({ "id": number, "from": [0, 0], "to": [1, 0] })).unwrap();
+    let before = table_of(&s, &id);
+    for (given, says) in [
+        (json!([["Works", "x", "y"], ["Survey", "Ada"]]), "`cells[1]` has 2 texts, and the table has 3 columns"),
+        (json!([["Works", null, "y"]]), "`cells[0][1]` is null"),
+        (json!(["Works", "x", "y"]), "`cells[0]` is \"Works\""),
+        (json!([]), "`cells` is the new rows' texts"),
+        // Below the merge's first row the new one is a part of it.
+        (json!([["Works", "x", "y"]]), "`cells[0][0]` is part of the merged cell {row: 0, column: 0}: write its words there"),
+    ] {
+        let error = s.execute("table.insertRowBelow", &json!({ "id": number, "row": 0, "cells": given })).unwrap_err().to_string();
+        assert!(error.contains(says), "{error}");
+        assert_eq!(table_of(&s, &id), before);
+    }
+    s.execute("table.insertRowBelow", &json!({ "id": number, "row": 0, "cells": [["", "x", "y"]] })).unwrap();
+    assert_eq!(described(&mut s, &id)["table"]["cells"][1], json!(["", "x", "y"]));
+}
+
 /// A picture, its left half black and its right half white.
 fn halves() -> Vec<u8> {
     let image = image::RgbImage::from_fn(96, 54, |x, _| image::Rgb(if x < 48 { [0, 0, 0] } else { [255, 255, 255] }));

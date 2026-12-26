@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-new-row-look
+feature: slide.tables.edit
+intent: >-
+  A list in a table grows as it was made: a new row or column looks as the one beside it, its words
+  included, and the words of new rows are written with them in one step, a text for each cell. A new
+  row's words lost the alignment, the size, the font and the colour of the others.
+layer: gate
+dimension: function
+source: { kind: probe, from: "models that added rows to lists of files they had not seen", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-engine, test: deck_authoring, filter: "words_keep_their_look::" }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+timeout_s: 300
+since: "2026-12-25"

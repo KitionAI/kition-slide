@@ -381,8 +381,12 @@ pub fn describe(id: &str) -> &'static str {
         }
         "table.border" => "Sets borders on edges (all, outside, inside, top, …) of the selected or given cells of a table.",
         "table.clearCells" => "Clears the text of the given (else selected) cells of a table.",
-        "table.insertRowAbove" => "Inserts a row above row `row` (from 0, else the selected row) of the table `id` or the selected table.",
-        "table.insertRowBelow" => "Inserts a row below row `row` (from 0, else the selected row) of the table.",
+        "table.insertRowAbove" => {
+            "Inserts a row above row `row` (from 0, else the selected row) of the table `id` or the selected table, looking as that row; with `cells` a row for each list of texts, with those words in it."
+        }
+        "table.insertRowBelow" => {
+            "Inserts a row below row `row` (from 0, else the selected row) of the table, looking as that row; with `cells` a row for each list of texts, with those words in it."
+        }
         "table.insertColumnLeft" => "Inserts a column left of column `column` (from 0, else the selected column) of the table.",
         "table.insertColumnRight" => "Inserts a column right of column `column` (from 0, else the selected column) of the table.",
         "table.deleteRow" => "Deletes row `row` (from 0, else the selected rows) of the table.",

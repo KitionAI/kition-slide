@@ -309,17 +309,28 @@ impl Table {
     pub fn height(&self) -> f64 {
         self.rows.iter().map(|r| r.height).sum()
     }
+    /// A new row at `at` that looks as the one before it.
     pub fn insert_row(&mut self, at: usize) {
-        self.edit_grid(at, true, true);
+        self.insert_row_like(at, at.saturating_sub(1));
     }
+    /// A new row at `at` that looks as row `like`: its height, its cells' fill, borders and margins,
+    /// and its words' look, without the words.
+    pub fn insert_row_like(&mut self, at: usize, like: usize) {
+        self.edit_grid(at, true, true, like);
+    }
+    /// A new column at `at` that looks as the one before it.
     pub fn insert_col(&mut self, at: usize) {
-        self.edit_grid(at, false, true);
+        self.insert_col_like(at, at.saturating_sub(1));
+    }
+    /// A new column at `at` that looks as column `like`.
+    pub fn insert_col_like(&mut self, at: usize, like: usize) {
+        self.edit_grid(at, false, true, like);
     }
     pub fn delete_row(&mut self, at: usize) -> bool {
-        self.edit_grid(at, true, false)
+        self.edit_grid(at, true, false, at)
     }
     pub fn delete_col(&mut self, at: usize) -> bool {
-        self.edit_grid(at, false, false)
+        self.edit_grid(at, false, false, at)
     }
     /// Merge the rectangle (r0,c0)–(r1,c1) inclusive into its top-left cell.
     pub fn merge(&mut self, r0: usize, c0: usize, r1: usize, c1: usize) -> bool {

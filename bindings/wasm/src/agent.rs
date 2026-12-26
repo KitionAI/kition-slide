@@ -55,8 +55,12 @@ pub(crate) fn notation(command: &str) -> Option<&'static str> {
         "table.cellFill" => {
             "{id: the table's id, fill: {color} | {none: true} (as drawing.format takes a fill), cells?: [{row, column}, …] (each counted from 0, as table.cells[row][column] of drawing.describe; left out: every cell)}"
         }
-        "table.insertRowAbove" => "{id: the table's id, row: the row (counted from 0) the new row goes above}",
-        "table.insertRowBelow" => "{id: the table's id, row: the row (counted from 0) the new row goes below}",
+        "table.insertRowAbove" => {
+            "{id: the table's id, row: the row (counted from 0) the new rows go above and look as, cells?: [[string]] (the words of the new rows, a list for each with a text for each column; left out: one empty row)}"
+        }
+        "table.insertRowBelow" => {
+            "{id: the table's id, row: the row (counted from 0) the new rows go below and look as, cells?: [[string]] (the words of the new rows, a list for each with a text for each column; left out: one empty row)}"
+        }
         "table.insertColumnLeft" => "{id: the table's id, column: the column (counted from 0) the new column goes left of}",
         "table.insertColumnRight" => "{id: the table's id, column: the column (counted from 0) the new column goes right of}",
         "table.deleteRow" => "{id: the table's id, row: the row to delete (counted from 0)}",
@@ -98,7 +102,9 @@ pub(crate) fn check_table(command: &str, params: &Value) -> Result<(), String> {
             return Err(format!("{command}: `{key}` is {given}: a cell is {{\"row\": r, \"column\": c}}, each counted from 0"));
         }
     }
-    if let Some(given) = params.get("cells").filter(|given| !given.as_array().is_some_and(|cells| cells.iter().all(is_cell))) {
+    // New rows' `cells` are their texts.
+    let named = params.get("cells").filter(|_| !command.starts_with("table.insertRow"));
+    if let Some(given) = named.filter(|given| !given.as_array().is_some_and(|cells| cells.iter().all(is_cell))) {
         return Err(format!("{command}: `cells` is {given}: a list of cells, each {{\"row\": r, \"column\": c}} counted from 0"));
     }
     Ok(())
@@ -438,7 +444,6 @@ pub(crate) const OFFERED: &[&str] = &[
     "file.properties",
     "file.save",
     "file.saveAs",
-    "file.saveCopy",
     "font.embed",
     "format.clear",
     "image.adjust",

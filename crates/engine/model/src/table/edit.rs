@@ -1,6 +1,24 @@
 //! Grid edits keep merged cells attached to their content and formatting.
 
 use super::{Cell, Row, Table};
+use crate::text::{Paragraph, RunKind, TextBody};
+
+impl Cell {
+    /// A cell without words that looks as this one: its fill, borders and margins, its first
+    /// paragraph's formatting, and on that paragraph's mark its words'. It is part of no merge.
+    fn emptied(&self) -> Cell {
+        let paragraph = self.text.paragraphs.first().map(|first| {
+            let shown = || first.runs.iter().filter(|run| matches!(run.kind, RunKind::Text) && !run.text.trim().is_empty());
+            // Not a raised number's or a link's, where the words have others.
+            let words = shown().find(|run| run.props.baseline.is_none() && run.props.link.is_none()).or_else(|| shown().next());
+            let mut end_props = words.map_or_else(|| first.end_props.clone(), |run| run.props.clone());
+            end_props.link = None;
+            Paragraph { props: first.props.clone(), level: first.level, runs: Vec::new(), end_props }
+        });
+        let text = TextBody { paragraphs: vec![paragraph.unwrap_or_default()], ..self.text.clone() };
+        Cell { text, grid_span: 1, row_span: 1, h_merge: false, v_merge: false, ..self.clone() }
+    }
+}
 
 impl Table {
     /// The visible owner of a coordinate, including a covered part of a merged cell.
@@ -30,7 +48,14 @@ impl Table {
         out
     }
 
-    pub(super) fn edit_grid(&mut self, at: usize, rows: bool, insert: bool) -> bool {
+    /// A cell without words that looks as the one at `(row, col)`: as the merged one that covers it,
+    /// where one does.
+    fn look_of(&self, row: usize, col: usize) -> Cell {
+        self.cell_owner(row, col).and_then(|(row, col)| self.cell(row, col)).map_or_else(|| Cell::new(""), Cell::emptied)
+    }
+
+    /// Inserts (looking as row or column `like`) or deletes the row or column at `at`.
+    pub(super) fn edit_grid(&mut self, at: usize, rows: bool, insert: bool, like: usize) -> bool {
         let size = if rows { self.n_rows() } else { self.n_cols() };
         if (insert && size >= 1000) || (!insert && (size <= 1 || at >= size)) {
             return false;
@@ -57,17 +82,19 @@ impl Table {
             .collect();
         if rows {
             if insert {
-                let height = self.rows.get(at.saturating_sub(1)).map_or(30.0, |r| r.height);
-                self.rows.insert(at, Row { identity: crate::identity::fresh(), height, cells: (0..self.n_cols()).map(|_| Cell::new("")).collect() });
+                let height = self.rows.get(like).map_or(30.0, |r| r.height);
+                let cells = (0..self.n_cols()).map(|c| self.look_of(like, c)).collect();
+                self.rows.insert(at, Row { identity: crate::identity::fresh(), height, cells });
             } else {
                 self.rows.remove(at);
             }
         } else if insert {
-            let width = self.cols.get(at.saturating_sub(1)).copied().unwrap_or(80.0);
+            let width = self.cols.get(like).copied().unwrap_or(80.0);
             self.cols.insert(at, width);
             self.col_ids.insert(at, crate::identity::fresh());
-            for row in &mut self.rows {
-                row.cells.insert(at.min(row.cells.len()), Cell::new(""));
+            let looks: Vec<Cell> = (0..self.n_rows()).map(|r| self.look_of(r, like)).collect();
+            for (row, new) in self.rows.iter_mut().zip(looks) {
+                row.cells.insert(at.min(row.cells.len()), new);
             }
         } else {
             self.cols.remove(at);

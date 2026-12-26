@@ -66,3 +66,14 @@ async fn each_command_and_parameter_kept_for_a_person_is_refused_naming_the_kept
     assert_eq!(std::fs::read(&file).unwrap(), before, "a refused call leaves the file as it was");
     kits.shutdown().await;
 }
+
+/// A command that answers a whole file, as base64 text, is the person's: an agent's copy is made by
+/// `slide_create` with `from`, and a PDF by `slide_export`. Its answer took hundreds of thousands of
+/// characters of what the agent can read.
+#[test]
+fn a_whole_file_is_never_answered_to_an_agent() {
+    let closed = closed();
+    for command in ["file.saveCopy", "file.print", "file.saveBytes"] {
+        assert!(closed.iter().any(|(key, _)| key == command), "{command} is in agent.editorOnly");
+    }
+}

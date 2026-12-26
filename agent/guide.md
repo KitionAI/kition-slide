@@ -80,14 +80,13 @@ slide_run {"path": "Review.pptx", "target": {"id": "slide:257"}, "steps": [
 
 ### A template, or a presentation to change
 
-1. `slide_create {"path", "from"}` makes a deck from a template. One `slide_inspect` reads it whole:
-   each slide's shapes with `id`, `frame`, words and their look (named in `formats`), and what each
-   layout holds.
-2. Write all of it in one `slide_run`. New words take the look of those they replace, so give the words
+1. `slide_create {"path", "from"}` copies a template. One `slide_inspect` reads it whole: each shape's
+   `id`, `frame`, words and look (named in `formats`), and what each layout holds.
+2. Write it all in one `slide_run`. New words take the look of those they replace, so give words
    alone: `drawing.text {"ids": ["shape:…"], "text": {"paragraphs": [{"runs": [{"text": "…"}]}]}}`; a
-   whole table's `{"ids", "cells": [["…", "…"], …]}`. A chart: `drawing.chart {"ids", "title",
-   "categories", "series"}`; slides: `slide.new {"layout"}`, `slide.delete {"ids"}`, `slide.move
-   {"ids", "to"}`.
+   whole table's `{"ids", "cells": [["…", "…"], …]}`; new rows: `table.insertRowBelow {"id", "row",
+   "cells"}`. A chart: `drawing.chart {"ids", "title", "categories", "series"}`. Slides: `slide.new`,
+   `slide.delete`, `slide.move {"ids", "to"}`.
 3. Look at the slides, then `slide_check`: is sample text left?
 
 ### When something is wrong
@@ -278,8 +277,9 @@ keeps the look of the words they replace (font, size, bold, colour, bullet, list
 paragraph more than there was, which looks as the last one does. To give part of a paragraph another
 look, give that part its own run. A whole table is written in one step, each cell keeping its look:
 `{ids: [table], cells: [["Task", "Owner"], ["Draft", "Lin"]]}`, a list for each row and a text for each
-cell of the table's size (`table.insertRowBelow` and `table.deleteRow` first when it has too few or too many
-rows); a cell under a merged one is `""`.
+cell of the table's size; a cell under a merged one is `""`. A table with too few rows takes more with
+`table.insertRowBelow {id, row, cells: [["Review", "Ada"], ["Print", "Sam"]]}`, a row for each, looking as
+row `row`, with those words in it; one with too many, `table.deleteRow` first.
 
 ## Common tasks
 
