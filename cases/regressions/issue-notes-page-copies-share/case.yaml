@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-notes-page-copies-share
+feature: slide.file.export
+intent: >-
+  The copies of a printed notes page share the slide's notes, laid out once, and each page
+  writes the text of its own lines without looking through the rest. Every copy laid the notes
+  out anew and kept them until the PDF was finished, so many copies of long notes ran out of
+  memory.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/formats/pdf/src/tests.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pdf
+      filter: copies_of_a_notes_page_share_the_notes_and_each_page_has_its_own_lines_runs
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 120

@@ -93,6 +93,39 @@ fn long_notes_take_more_pages() {
     }
 }
 
+/// Every copy of a slide laid out its notes anew and kept them until the file was finished, and each
+/// page looked through all of their runs.
+#[test]
+fn copies_of_a_notes_page_share_the_notes_and_each_page_has_its_own_lines_runs() {
+    let mut p = slide_file(2);
+    let words: String = (0..3000).map(|n| if n % 7 == 0 { format!("字{n} ") } else { format!("word{n} ") }).collect();
+    Arc::make_mut(&mut p.slides[0]).notes = TextBody::plain(&format!("{words}\n\n{}", words.trim_end()));
+    let pages = plan(&p, &opts(PageLayout::Notes), &[0, 1, 0, 1, 0]);
+    let parts: Vec<&NotesPart> = pages.iter().filter_map(|page| page.notes.as_ref()).collect();
+    let of = |slide: usize| parts.iter().filter(move |part| part.slide == slide);
+    for slide in [0, 1] {
+        let first = of(slide).next().unwrap();
+        assert!(of(slide).all(|part| Rc::ptr_eq(&part.text, &first.text) && Rc::ptr_eq(&part.paragraphs, &first.paragraphs)));
+    }
+    let copies: Vec<&&NotesPart> = of(0).collect();
+    assert!(copies.len() > 6 && copies.len().is_multiple_of(3));
+    let layout = &copies[0].text.layout;
+    let (mut line, mut run) = (0, 0);
+    for part in &copies[..copies.len() / 3] {
+        assert_eq!((part.lines.start, part.runs.start), (line, run), "each goes on where the last one ends");
+        (line, run) = (part.lines.end, part.runs.end);
+        let (first, last) = (&layout.lines[part.lines.start], &layout.lines[part.lines.end - 1]);
+        let baselines: Vec<f64> = layout.runs[part.runs.clone()].iter().filter_map(|run| run.glyphs.first().map(|glyph| glyph.2)).collect();
+        assert!(!baselines.is_empty() && baselines.iter().all(|y| (first.top..last.bottom).contains(y)), "{baselines:?}");
+    }
+    assert_eq!((line, run), (layout.lines.len(), layout.runs.len()));
+    for run in &layout.runs {
+        let whole: String = copies[0].text.body.paragraphs[run.para].runs.iter().map(|run| run.text.as_str()).collect();
+        let said: String = whole.chars().skip(run.chars.0).take(run.chars.1 - run.chars.0).collect();
+        assert_eq!(copies[0].paragraphs[run.para].between(run.chars), said);
+    }
+}
+
 #[test]
 fn empty_range_is_an_error() {
     let p = slide_file(1);

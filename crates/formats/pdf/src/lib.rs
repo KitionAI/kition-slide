@@ -14,7 +14,7 @@ use std::rc::Rc;
 
 use kition_slide_fonts::FontDb;
 use kition_slide_model::SlideFile;
-use kition_slide_model::text::Action as ClickAction;
+use kition_slide_model::text::{Action as ClickAction, TextBody};
 use kition_slide_render::{PlacedText, RenderOpts};
 use krilla::action::{Action, LinkAction};
 use krilla::annotation::{Annotation, LinkAnnotation, Target};
@@ -177,9 +177,31 @@ struct Page {
 struct NotesPart {
     slide: usize,
     text: Rc<PlacedText>,
+    paragraphs: Rc<Vec<ParagraphText>>,
     lines: Range<usize>,
+    /// The runs of the text that are on those lines.
+    runs: Range<usize>,
     /// Where they stand (page points).
     area: Rect,
+}
+
+/// A paragraph's text, and where in it each of its characters begins.
+struct ParagraphText {
+    text: String,
+    starts: Vec<usize>,
+}
+
+impl ParagraphText {
+    fn all_of(body: &TextBody) -> Vec<Self> {
+        let of = |text: String| ParagraphText { starts: text.char_indices().map(|(at, _)| at).collect(), text };
+        body.paragraphs.iter().map(|p| of(p.runs.iter().map(|run| run.text.as_str()).collect())).collect()
+    }
+
+    /// Its characters from the one to the other.
+    fn between(&self, (from, to): (usize, usize)) -> &str {
+        let at = |n: usize| self.starts.get(n).copied().unwrap_or(self.text.len());
+        self.text.get(at(from)..at(to.max(from))).unwrap_or_default()
+    }
 }
 
 /// Height of the notes' text.
@@ -201,18 +223,37 @@ fn plan(pres: &SlideFile, opts: &PdfOptions, slides: &[usize]) -> Vec<Page> {
             let k = ((right - left) / sw).min(ph / 2.0 / sh);
             let x = (pw - sw * k) / 2.0;
             let slide_box = Rect::new(x, top, x + sw * k, top + sh * k);
+            // A slide printed in several copies has its notes laid out once.
+            let mut laid_out = HashMap::new();
             let mut pages = Vec::new();
             for &i in slides {
                 let first = pages.len();
                 pages.push(Page { slides: vec![(i, slide_box)], notes: None });
-                let Some(text) = kition_slide_render::lay_out_notes(pres, i, right - left, NOTES_SIZE).map(Rc::new) else { continue };
+                let notes = &*laid_out.entry(i).or_insert_with(|| {
+                    let text = kition_slide_render::lay_out_notes(pres, i, right - left, NOTES_SIZE)?;
+                    let paragraphs = ParagraphText::all_of(&text.body);
+                    Some((Rc::new(text), Rc::new(paragraphs)))
+                });
+                let Some((text, paragraphs)) = notes else { continue };
                 let lines = &text.layout.lines;
                 let mut area = Rect::new(left, slide_box.y1 + 36.0, right, bottom);
-                let mut from = 0;
+                let (mut from, mut run) = (0, 0);
                 while from < lines.len() {
                     // As many lines as the area holds; one, however tall it is.
                     let fits = lines[from..].iter().take_while(|line| line.bottom - lines[from].top <= area.height()).count().max(1);
-                    let part = NotesPart { slide: i, text: Rc::clone(&text), lines: from..from + fits, area };
+                    // The runs come in the order of their lines: those up to the first one below.
+                    let end = lines[from + fits - 1].bottom;
+                    let below = |on: &kition_slide_text::GlyphRun| on.glyphs.first().is_some_and(|glyph| glyph.2 >= end);
+                    let next = text.layout.runs[run..].iter().position(below).map_or(text.layout.runs.len(), |n| run + n);
+                    let part = NotesPart {
+                        slide: i,
+                        text: Rc::clone(text),
+                        paragraphs: Rc::clone(paragraphs),
+                        lines: from..from + fits,
+                        runs: run..next,
+                        area,
+                    };
+                    run = next;
                     match pages.get_mut(first).filter(|_| from == 0) {
                         Some(page) => page.notes = Some(part),
                         None => pages.push(Page { slides: vec![], notes: Some(part) }),
@@ -338,33 +379,23 @@ impl Exporter<'_> {
 
     /// Invisible glyphs exactly over the rasterised text.
     fn text_layer(&mut self, s: &mut Surface, pt: &PlacedText, view: Affine) {
-        self.glyphs(s, pt, view, None, &grey(0, 0.0));
+        self.glyphs(s, pt, &ParagraphText::all_of(&pt.body), 0..pt.layout.runs.len(), view, &grey(0, 0.0));
     }
 
     /// The lines of a slide's notes on this page, as text.
     fn notes(&mut self, s: &mut Surface, part: &NotesPart) {
-        let lines = &part.text.layout.lines[part.lines.clone()];
-        let (Some(first), Some(last)) = (lines.first(), lines.last()) else { return };
+        let Some(first) = part.text.layout.lines.get(part.lines.start) else { return };
         let view = Affine::translate((part.area.x0, part.area.y0 - first.top));
-        self.glyphs(s, &part.text, view, Some(first.top..last.bottom), &grey(0x20, 1.0));
+        self.glyphs(s, &part.text, &part.paragraphs, part.runs.clone(), view, &grey(0x20, 1.0));
     }
 
-    /// The glyphs of `pt` painted with `fill`; with `rows`, those whose baseline is in it.
-    fn glyphs(&mut self, s: &mut Surface, pt: &PlacedText, view: Affine, rows: Option<Range<f64>>, fill: &Fill) {
-        for run in &pt.layout.runs {
-            if run.glyphs.is_empty() || run.size <= 0.0 || rows.as_ref().is_some_and(|rows| !rows.contains(&run.glyphs[0].2)) {
+    /// The glyphs of the `runs` of `pt` painted with `fill`; `paragraphs` is the text of its body.
+    fn glyphs(&mut self, s: &mut Surface, pt: &PlacedText, paragraphs: &[ParagraphText], runs: Range<usize>, view: Affine, fill: &Fill) {
+        for run in &pt.layout.runs[runs] {
+            if run.glyphs.is_empty() || run.size <= 0.0 {
                 continue;
             }
-            let text: String = pt
-                .body
-                .paragraphs
-                .get(run.para)
-                .map(|p| p.runs.iter().map(|r| r.text.as_str()).collect::<String>())
-                .unwrap_or_default()
-                .chars()
-                .skip(run.chars.0)
-                .take(run.chars.1.saturating_sub(run.chars.0))
-                .collect();
+            let text = paragraphs.get(run.para).map_or("", |paragraph| paragraph.between(run.chars));
             if text.trim().is_empty() {
                 continue;
             }
@@ -398,7 +429,7 @@ impl Exporter<'_> {
                     let origin = Affine::translate((g.1, g.2)) * Affine::rotate(-std::f64::consts::FRAC_PI_2);
                     s.push_transform(&tf(view * pt.transform * origin));
                     s.set_fill(Some(fill.clone()));
-                    s.draw_glyphs(Point::from_xy(0.0, 0.0), &[glyph], font.clone(), &text, run.size as f32, false);
+                    s.draw_glyphs(Point::from_xy(0.0, 0.0), &[glyph], font.clone(), text, run.size as f32, false);
                     s.set_fill(None);
                     s.pop();
                 }
@@ -423,7 +454,7 @@ impl Exporter<'_> {
                 .collect();
             s.push_transform(&tf(view * pt.transform * Affine::translate((x0, y0))));
             s.set_fill(Some(fill.clone()));
-            s.draw_glyphs(Point::from_xy(0.0, 0.0), &kg, font, &text, run.size as f32, false);
+            s.draw_glyphs(Point::from_xy(0.0, 0.0), &kg, font, text, run.size as f32, false);
             s.set_fill(None);
             s.pop();
         }
