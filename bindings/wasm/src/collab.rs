@@ -132,20 +132,15 @@ impl SlideDocument {
     }
 
     /// Undoes the person's last step on the document's KDM state. `done` is `false`, not an error,
-    /// when they have none; an agent's step is not theirs (engine contract 2 E14a).
+    /// when they have none, or nothing of it is left to change (someone else deleted it); an agent's
+    /// step is not theirs (engine contract 2 E14a).
     pub fn undo(&mut self) -> Result<(bool, Damage), String> {
-        let done = self.can_undo();
-        if done {
-            self.execute("edit.undo", json!({}))?;
-        }
+        let done = self.can_undo() && !self.execute("edit.undo", json!({}))?["label"].is_null();
         Ok((done, if done { Damage::Full } else { Damage::None }))
     }
 
     pub fn redo(&mut self) -> Result<(bool, Damage), String> {
-        let done = self.can_redo();
-        if done {
-            self.execute("edit.redo", json!({}))?;
-        }
+        let done = self.can_redo() && !self.execute("edit.redo", json!({}))?["label"].is_null();
         Ok((done, if done { Damage::Full } else { Damage::None }))
     }
 

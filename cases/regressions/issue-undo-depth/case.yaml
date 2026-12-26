@@ -1,0 +1,39 @@
+format: 1
+id: regressions/issue-undo-depth
+feature: slide.edit.clipboard
+intent: >-
+  Undo and Redo are offered for the steps the presentation's shared state can still take, a
+  hundred of each writer, and for no others: each takes an edit back, an edit written in more
+  parts than that is one step, and none is offered after a newer snapshot of the document ended
+  the histories. After an edit that is refused, Undo takes the edit before it. The engine counted
+  a history of its own, up to five hundred steps: Undo stayed on for the older edits and changed
+  nothing.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-26)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: undo_is_offered_as_long_as_it_takes_something_back
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: a_drag_with_more_changes_in_between_than_the_kdm_state_keeps_steps_is_one_step
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: a_newer_snapshot_taken_in_ends_both_histories
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: undo_goes_on_after_an_edit_no_kdm_state_can_hold
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 240

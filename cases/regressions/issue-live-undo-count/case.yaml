@@ -1,0 +1,29 @@
+format: 1
+id: regressions/issue-live-undo-count
+feature: slide.collab.live
+intent: >-
+  While several people edit, the edits of one writer the others agreed to together are one step,
+  and a word whose first letter was agreed to while the rest was typed is one too: one Undo takes
+  all of it back and is offered no longer than there is something to take. Undo stayed on and
+  changed nothing, or left part of the word.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-26)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: live_editing
+      filter: live_editing_edits_submitted_together_are_one_undo
+  - cargo-test:
+      package: kition-slide-kit
+      test: live_editing
+      filter: live_editing_typing_agreed_to_in_part_is_undone_whole
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 240

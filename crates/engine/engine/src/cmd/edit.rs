@@ -8,7 +8,7 @@ use kition_slide_model::{KeptPart, MediaId, MediaItem, Shape, ShapeId, Slide, Sl
 use serde_json::{Value, json};
 
 use super::*;
-use crate::{HistoryEntry, Result, Session};
+use crate::{OriginKind, Result, Session};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -42,7 +42,8 @@ pub fn specs() -> Vec<CommandSpec> {
 /// KDM state steps back (or forward) the transactions the step took in that scope and the document
 /// becomes its result, which keeps every collaborator's and the other scope's edit since
 /// ([`crate::kdm_bridge`]). Without one, only a step on top can be taken: its snapshot would lose
-/// the later steps.
+/// the later steps. Answers the `label` of the step taken, `null` when nothing it changed is left
+/// to change (an agent deleted the slide it renamed): the presentation is as it was.
 fn restore(s: &mut Session, redo: bool, p: &Value) -> Result<Value> {
     let agent = match str_param(p, "scope") {
         Some("agent") => true,
@@ -52,42 +53,27 @@ fn restore(s: &mut Session, redo: bool, p: &Value) -> Result<Value> {
     };
     let origin = s.origin();
     let st = s.doc_mut()?;
-    // An interaction cut short belongs to the step on top, like any change not written yet.
-    st.interaction = None;
-    st.sync_kdm(&origin, false);
+    // An interaction cut short belongs to the step on top, like any change not written yet. One of
+    // the other scope goes on: an agent's undo leaves what the person is dragging.
+    let beside = st.interaction.as_ref().is_some_and(|i| (i.origin.kind == OriginKind::Agent) != agent);
+    if !beside {
+        st.interaction = None;
+    }
+    st.sync_kdm(&origin, beside);
     let kdm_state = st.link_holds_kdm_state();
-    let (from, to) = if redo { (&mut st.history.redo, &mut st.history.undo) } else { (&mut st.history.undo, &mut st.history.redo) };
-    let Some(index) = from.iter().rposition(|e| e.agent == agent) else { return ok() };
-    let on_top = index + 1 == from.len();
-    if !on_top && !kdm_state {
+    let stack = if redo { &st.history.redo } else { &st.history.undo };
+    let Some(index) = stack.iter().rposition(|e| e.agent == agent) else { return ok() };
+    if index + 1 != stack.len() && !kdm_state {
         let whose = if agent { "the agent's" } else { "the person's" };
         return Err(crate::EngineError::Other(format!(
             "{whose} last step has later steps of the other scope on top of it, and this document has no KDM state to keep them: undo those first"
         )));
     }
-    let e = from.remove(index);
-    to.push(HistoryEntry { label: e.label.clone(), doc: st.doc.clone(), selection: st.selection.clone(), steps: e.steps, agent: e.agent });
-    let floor = st.doc.next_id;
-    let reference = if on_top { e.doc.clone() } else { st.doc.clone() };
-    if on_top {
-        st.doc = e.doc;
-        st.selection = e.selection;
-    }
-    st.step_kdm(e.steps, !redo, floor, e.agent);
-    // The KDM state's result is a new copy: when it holds just what the step's own snapshot did (no
-    // collaborator's edit came in between), a document saved at that snapshot is clean again.
-    if Arc::ptr_eq(&reference, &st.saved_doc) && !Arc::ptr_eq(&st.doc, &reference) {
-        let mut doc = (*st.doc).clone();
-        doc.next_id = reference.next_id;
-        if doc == *reference {
-            st.saved_doc = st.doc.clone();
-        }
-    }
-    crate::kdm_bridge::follow_selection(&reference, &mut st.selection, &st.doc);
+    let label = st.step_history(index, !redo, false);
     crate::clamp_selection(st);
     crate::kdm_bridge::clamp_text_and_cells(st);
     st.revision += 1;
-    Ok(json!({"label": e.label}))
+    Ok(json!({"label": label}))
 }
 
 fn undo(s: &mut Session, p: &Value) -> Result<Value> {

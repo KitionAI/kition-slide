@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-undo-of-a-gone-step
+feature: slide.edit.clipboard
+intent: >-
+  An undo whose last step's slide someone else deleted takes the step below and says so by its
+  name, and the steps under it keep theirs; a step partly gone is taken back as far as it is left,
+  the step below stays; with nothing left to change, Undo changes nothing, answers no label, and
+  is not offered again. The step below was named by the one that was gone, and a step of two parts
+  took the step below with it.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-26)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: an_undo_
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 240

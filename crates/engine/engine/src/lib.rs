@@ -169,6 +169,33 @@ impl History {
         let len = self.undo.len();
         len.saturating_sub(new)..len
     }
+
+    /// Lets go of the steps of one scope that need more than the newest `undo` and the next `redo`
+    /// KDM state steps: taking them would change nothing. With them go those older still, and those
+    /// that changed nothing the KDM state keeps.
+    pub(crate) fn keep_kdm_steps(&mut self, agent: bool, (undo, redo): (usize, usize)) {
+        for (stack, mut left) in [(&mut self.undo, undo), (&mut self.redo, redo)] {
+            let (mut oldest, mut cut) = (stack.len(), false);
+            for (at, step) in stack.iter().enumerate().rev().filter(|(_, step)| step.agent == agent) {
+                let Some(rest) = left.checked_sub(step.steps as usize) else {
+                    cut = true;
+                    break;
+                };
+                left = rest;
+                if step.steps > 0 {
+                    oldest = at;
+                }
+            }
+            if cut {
+                let mut at = 0;
+                stack.retain(|step| {
+                    let keep = step.agent != agent || at >= oldest;
+                    at += 1;
+                    keep
+                });
+            }
+        }
+    }
 }
 
 /// A live pointer interaction: the document before it began (one undo step at the end).
@@ -180,6 +207,9 @@ pub struct Interaction {
     /// Who began it (the person at the pointer): what it changed so far is written as theirs
     /// when another's edit comes in before it ends ([`kdm_bridge`]).
     pub origin: Origin,
+    /// Another's edit came in since it began: `doc` lacks it, so taking the gesture back is not
+    /// going back to `doc` ([`DocState::cancel_interaction`]).
+    pub(crate) followed: bool,
 }
 
 #[derive(Debug)]
@@ -695,6 +725,7 @@ impl Session {
             && let Some(origin) = st.interaction.as_ref().map(|i| i.origin.clone())
         {
             st.sync_kdm(&origin, true);
+            st.follow_gesture();
         }
         let before = self.active().map(|d| (d.uid, d.doc.clone(), d.selection.clone()));
         self.depth += 1;

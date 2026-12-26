@@ -6,6 +6,7 @@
 
 use kition_kit::KitDocument;
 use kition_kit::kdm::live_port::LiveRequest;
+use kition_kit::tools::KitTools;
 use kition_slide_kit::SlideDocument;
 use serde_json::{Value, json};
 
@@ -420,4 +421,49 @@ fn live_editing_typing_in_paragraphs_another_writer_merges_keeps_every_character
             assert_eq!(text(&mut cold, 0, &id), "hello,\nwo-rld!");
         }
     }
+}
+
+/// What the others agreed to at once is one step of its writer: Undo takes all of it back and is then
+/// not offered. The editor offered an undo for each edit, and the later ones changed nothing.
+#[test]
+fn live_editing_edits_submitted_together_are_one_undo() {
+    let (mut docs, ids) = pair();
+    let mut seq = 0;
+    let xs = |doc: &mut SlideDocument| ids.iter().map(|id| shape(doc, 0, id)["frame"]["x"].as_f64().unwrap()).collect::<Vec<_>>();
+    let before = xs(&mut docs[0]);
+    for id in &ids {
+        run(&mut docs[0], "shape.move", json!({ "ids": [id], "dx": 10, "dy": 0 }));
+    }
+    let moved = xs(&mut docs[0]);
+    submit(&mut docs, 0, &mut seq);
+    assert!(docs[0].undo().unwrap().0);
+    assert_eq!(xs(&mut docs[0]), before, "one undo takes the three back");
+    assert!(!docs[0].can_undo(), "nothing is left to undo");
+    assert!(docs[0].redo().unwrap().0);
+    assert_eq!(xs(&mut docs[0]), moved);
+    assert!(!docs[0].can_redo() && docs[0].can_undo());
+    settle(&mut docs, &mut seq);
+    assert_eq!(xs(&mut docs[1]), moved, "the other writer sees them");
+}
+
+/// A word whose first letter the others agree to while the rest is typed is one step: one undo takes
+/// all of it back.
+#[test]
+fn live_editing_typing_agreed_to_in_part_is_undone_whole() {
+    let (mut docs, [first, ..]) = pair();
+    let mut seq = 1;
+    run(&mut docs[0], "text.edit", json!({ "id": first, "at": [0, 2] }));
+    KitTools::text(&mut docs[0], "x", 1.0).unwrap();
+    let changes = read(&mut docs[0], LiveRequest::Export);
+    KitTools::text(&mut docs[0], "y", 1.0).unwrap();
+    write(&mut docs[0], LiveRequest::Accept(seq, changes.clone()));
+    let receive = kition_kit::session::__live_receive(&docs[1], seq, &changes);
+    write(&mut docs[1], receive);
+    KitTools::text(&mut docs[0], "z", 1.0).unwrap();
+    assert_eq!(text(&mut docs[0], 0, &first), "abxyz");
+    assert!(docs[0].undo().unwrap().0);
+    assert_eq!(text(&mut docs[0], 0, &first), "ab", "the whole word is taken back");
+    assert!(!docs[0].can_undo(), "nothing is left to undo");
+    settle(&mut docs, &mut seq);
+    assert_eq!(text(&mut docs[1], 0, &first), "ab");
 }

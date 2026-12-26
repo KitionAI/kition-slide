@@ -38,6 +38,8 @@
 - A table's texts given back as they were read leave the cells as they are. A cell whose text holds a carriage return lost the look of all its runs but the first. Setting one cell's text and a slide composed with a table take every line ending, too.
 - The text size of a new table counts each line of its cells; two short lines in a low row were too large for it. A text of more than 100,000 lines is refused for a cell; opened again, a `.pptx` had only the first 100,000.
 - A `.pptx` keeps that the title slides hide their footer, date and slide number. Opened again, a footer asked for later came to them.
+- Undo and Redo are offered for the steps they can take, the last hundred, and each takes an edit back. Undo stayed on for older edits, after a change that was refused, and while several people edit, and changed nothing. When the slide of the last step was deleted by someone else, Undo takes the step before it and names that one.
+- Escape while dragging puts the object back and keeps what an agent or another person changed meanwhile. Their change was taken back too. An agent's undo no longer ends your drag.
 
 ## 0.2.2026122601
 

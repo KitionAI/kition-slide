@@ -706,7 +706,8 @@ impl Session {
         if let Some(st) = self.active_mut()
             && st.interaction.is_none()
         {
-            st.interaction = Some(crate::Interaction { label: label.into(), doc: st.doc.clone(), selection: st.selection.clone(), origin });
+            st.interaction =
+                Some(crate::Interaction { label: label.into(), doc: st.doc.clone(), selection: st.selection.clone(), origin, followed: false });
         }
     }
 
@@ -727,7 +728,7 @@ impl Session {
     }
 
     /// Escape mid-gesture: drop the drag and put back what its live preview changed (no undo
-    /// step). Returns whether a gesture was under way.
+    /// step); what someone else changed meanwhile stays. Returns whether a gesture was under way.
     pub fn cancel_gesture(&mut self) -> bool {
         if self.tool.drag.is_none() || self.tool.drawing_freeform() {
             return false;
@@ -742,9 +743,7 @@ impl Session {
         if let Some(st) = self.active_mut()
             && let Some(i) = st.interaction.take()
         {
-            st.doc = i.doc;
-            st.selection = i.selection;
-            st.revision += 1;
+            st.cancel_interaction(i);
         }
         true
     }
@@ -753,6 +752,7 @@ impl Session {
         if let Some(st) = self.active_mut()
             && let Some(i) = st.interaction.take()
             && !Arc::ptr_eq(&i.doc, &st.doc)
+            && !(i.followed && st.only_followed())
         {
             crate::push_undo(st, HistoryEntry { label: i.label, doc: i.doc, selection: i.selection, steps: 0, agent: false });
         }

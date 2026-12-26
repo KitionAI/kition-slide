@@ -12,7 +12,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use kition_kit::kdm::{ActorId, DocId, KdmError, KdmState, ObjectId, Origin, OriginKind, Tx, UndoOutcome, UndoScope, Version};
+use kition_kit::kdm::{ActorId, DocId, KdmError, KdmState, ObjectId, Origin, Tx, UndoOutcome, UndoScope, Version};
 use kition_kit::session::{Damage, KitModel};
 use kition_slide_model::{MediaId, SlideFile};
 
@@ -35,6 +35,8 @@ pub struct SlideSession {
     comment_only: bool,
     /// What local writes left for the next repair after a deletion ([`LocalRepair`]).
     local: LocalRepair,
+    /// The scope whose step the open undo group is ([`SlideSession::record_grouped`]), once it has one.
+    grouped: Option<UndoScope>,
 }
 
 impl std::fmt::Debug for SlideSession {
@@ -59,7 +61,7 @@ impl SlideSession {
         let index = BlobIndex::build(&kdm_state);
         crate::asset::remember(&blobs);
         let model = SlideModel::from_parts(slide_file.clone(), ids);
-        Ok(Self { kdm_state, model, blobs, index, comment_only: false, local: LocalRepair::unknown() })
+        Ok(Self { kdm_state, model, blobs, index, comment_only: false, local: LocalRepair::unknown(), grouped: None })
     }
 
     /// Opens a snapshot (or a full change export) of another KDM state as a new KDM state of a fresh
@@ -79,7 +81,7 @@ impl SlideSession {
         }
         crate::asset::remember(&blobs);
         let model = SlideModel::open(&kdm_state, &blobs)?;
-        let mut session = Self { kdm_state, model, blobs, index, comment_only: false, local: LocalRepair::unknown() };
+        let mut session = Self { kdm_state, model, blobs, index, comment_only: false, local: LocalRepair::unknown(), grouped: None };
         // Best effort: a KDM state merged elsewhere may need the read repair; a failure leaves it.
         let _ = session.repair_read(&mut None);
         session.index.collect_garbage(&mut session.blobs);
@@ -100,6 +102,33 @@ impl SlideSession {
     /// replicated changed or `origin` is a `system`/`import` one (never an undo step). On failure
     /// nothing is written and the view is unchanged.
     pub fn record(&mut self, origin: &Origin, after: &SlideFile) -> Result<u32> {
+        // A step of its own, also in the middle of a gesture; what is no step ends none.
+        if UndoScope::of(origin.kind).is_some() {
+            self.end_group();
+        }
+        self.write(origin, after)
+    }
+
+    /// [`SlideSession::record`] of a part of one edit written in several (a gesture that others'
+    /// changes come in the middle of): the parts are one undo step of their scope, however many
+    /// they are, until [`SlideSession::end_group`] or a write that is a step of its own. Answers 1
+    /// for the part that made the step and 0 for one that joined it.
+    pub fn record_grouped(&mut self, origin: &Origin, after: &SlideFile) -> Result<u32> {
+        if !self.kdm_state.in_undo_group() {
+            self.grouped = None;
+            self.kdm_state.begin_undo_group().map_err(kit_err)?;
+        }
+        self.write(origin, after)
+    }
+
+    /// Ends the undo step [`SlideSession::record_grouped`] writes into: what is written next is a
+    /// step of its own.
+    pub fn end_group(&mut self) {
+        self.kdm_state.end_undo_group();
+        self.grouped = None;
+    }
+
+    fn write(&mut self, origin: &Origin, after: &SlideFile) -> Result<u32> {
         let comment_only = self.comment_only;
         let mut ids = self.model.ids().clone();
         let before = self.kdm_state.version();
@@ -121,13 +150,20 @@ impl SlideSession {
         self.local.wrote(&changed, |object| kdm_state.exists(object), self.model.ids());
         self.model.adopt(after.clone(), ids);
         let wrote = self.kdm_state.version() != before;
-        let undoable = wrote && !matches!(origin.kind, OriginKind::System | OriginKind::Import);
-        if undoable {
-            self.index.push_step(UndoScope::of(origin.kind).unwrap_or(UndoScope::Person), moved);
+        let mut steps = 0;
+        if let Some(scope) = UndoScope::of(origin.kind).filter(|_| wrote) {
+            let grouping = self.kdm_state.in_undo_group();
+            if grouping && self.grouped == Some(scope) {
+                self.index.join_step(scope, moved);
+            } else {
+                self.index.push_step(scope, moved);
+                self.grouped = grouping.then_some(scope);
+                steps = 1;
+            }
         }
         self.index.collect_garbage(&mut self.blobs);
         crate::asset::remember(&self.blobs);
-        Ok(u32::from(undoable))
+        Ok(steps)
     }
 
     /// [`SlideSession::record`] as a transaction that joins the top undo step of `scope` instead
@@ -140,6 +176,7 @@ impl SlideSession {
     /// scope the step is in: `None` when the step, with these writes, changes nothing anymore and
     /// was dropped (no undo step is left of the merge). On failure the view is unchanged.
     pub fn record_in_step(&mut self, scope: UndoScope, origin: &Origin, after: &SlideFile) -> Result<Option<UndoScope>> {
+        self.end_group();
         let comment_only = self.comment_only;
         let mut ids = self.model.ids().clone();
         let (model, blobs) = (&self.model, &mut self.blobs);
@@ -294,8 +331,8 @@ impl SlideSession {
     }
 
     /// Keeps only the newest `undo` undo steps and the next `redo` redo steps reachable (the
-    /// engine history's own) and drops the blobs only older steps needed: the KDM state has no
-    /// limit of its own, so this is what keeps a long session's media bounded.
+    /// engine history's own) and drops the blobs only older steps needed: this is what keeps a long
+    /// session's media bounded.
     pub fn retain_steps(&mut self, undo: usize, redo: usize) {
         self.index.retain(undo, redo);
         self.index.collect_garbage(&mut self.blobs);
@@ -308,14 +345,18 @@ impl SlideSession {
         self.index.collect_garbage(&mut self.blobs);
     }
 
-    /// Undo and redo steps reachable, as [`SlideSession::retain_steps`] left them.
+    /// Undo and redo steps reachable, both scopes' together ([`SlideSession::steps_in`]).
     pub fn steps(&self) -> (usize, usize) {
-        (self.index.undo_steps(), self.index.redo_steps())
+        let ((undo, redo), (agent_undo, agent_redo)) = (self.steps_in(UndoScope::Person), self.steps_in(UndoScope::Agent));
+        (undo + agent_undo, redo + agent_redo)
     }
 
-    /// [`SlideSession::steps`] of one undo scope: the person's or the agent's.
+    /// Undo and redo steps of one scope, the person's or the agent's, that can be taken: those
+    /// [`SlideSession::retain_steps_in`] left that the KDM state still holds. It keeps the newest
+    /// hundred of each scope, and none after an import that ends its histories.
     pub fn steps_in(&self, scope: UndoScope) -> (usize, usize) {
-        (self.index.undo_steps_in(scope), self.index.redo_steps_in(scope))
+        let held = &self.kdm_state;
+        (self.index.undo_steps_in(scope).min(held.undo_depth(scope)), self.index.redo_steps_in(scope).min(held.redo_depth(scope)))
     }
 
     /// Imports remote or stored changes (their blobs added first, [`SlideSession::add_blobs`]),
@@ -340,6 +381,11 @@ impl SlideSession {
         use kition_kit::kdm::live_port::LiveRequest;
         let mut renumbered = crate::stored::Renumbered::default();
         let mut settled = false;
+        let receive = matches!(request, LiveRequest::Receive(..));
+        let depths = |kdm_state: &KdmState| {
+            [UndoScope::Person, UndoScope::Agent].map(|scope| (scope, kdm_state.undo_depth(scope), kdm_state.redo_depth(scope)))
+        };
+        let before = depths(&self.kdm_state);
         match request {
             LiveRequest::Receive(seq, bytes, check) => {
                 let (ids, local) = (self.model.ids(), &self.local);
@@ -358,6 +404,17 @@ impl SlideSession {
             other => {
                 other.apply(&mut self.kdm_state, |_, _| Ok(())).map_err(kit_err)?;
             }
+        }
+        let after = depths(&self.kdm_state);
+        // The steps may be others in number now: those submitted together are one, and one the
+        // others have agreed to in part is two. A gesture goes on in its step while only others'
+        // changes came in.
+        for ((scope, undo, redo), (_, undo_now, redo_now)) in before.into_iter().zip(after) {
+            let (held, held_redo) = (self.index.undo_steps_in(scope), self.index.redo_steps_in(scope));
+            self.index.recount(scope, (held + undo_now).saturating_sub(undo), (held_redo + redo_now).saturating_sub(redo));
+        }
+        if !receive || before != after {
+            self.end_group();
         }
         if settled {
             self.local = LocalRepair::settled();
@@ -379,6 +436,9 @@ impl SlideSession {
     /// ([`SlideSession::add_blobs`]). Answers the undo scope of the step it made (`None`: none)
     /// and the damage. A refused merge, or one whose repair fails, changes nothing.
     pub fn merge_changes(&mut self, bytes: &[u8], origin: &Origin) -> Result<(Option<UndoScope>, Damage)> {
+        if UndoScope::of(origin.kind).is_some() {
+            self.end_group();
+        }
         let before = self.kdm_state.version();
         let (ids, local) = (self.model.ids(), &self.local);
         let mut settled = false;
@@ -420,6 +480,7 @@ impl SlideSession {
     /// Refuses another document's snapshot. Add the blobs it references first. Answers the undo
     /// scope of the step it made and the damage.
     pub fn restore_state(&mut self, snapshot: &[u8], origin: &Origin) -> Result<(Option<UndoScope>, Damage)> {
+        self.end_group();
         let schema = SlideModel::schema();
         let loaded = KdmState::load(Arc::clone(&schema), snapshot, ActorId::random()).map_err(kit_err)?;
         if loaded.doc_id() != self.kdm_state.doc_id() {

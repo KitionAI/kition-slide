@@ -78,6 +78,20 @@ fn object_blobs(kdm_state: &KdmState, id: &ObjectId) -> Vec<String> {
     out
 }
 
+/// `steps`, the next to take last, as `count` steps: the next ones joined, or the next one's repeated.
+fn as_many(mut steps: Vec<HashSet<String>>, count: usize) -> Vec<HashSet<String>> {
+    while steps.len() > count
+        && let Some(next) = steps.pop()
+    {
+        if let Some(under) = steps.last_mut() {
+            under.extend(next);
+        }
+    }
+    let next = steps.last().cloned().unwrap_or_default();
+    steps.resize(count, next);
+    steps
+}
+
 impl BlobIndex {
     /// Indexes every object of a freshly loaded or created KDM state.
     pub fn build(kdm_state: &KdmState) -> Self {
@@ -196,12 +210,25 @@ impl BlobIndex {
         }
     }
 
-    pub fn undo_steps(&self) -> usize {
-        self.undo.len()
-    }
-
-    pub fn redo_steps(&self) -> usize {
-        self.redo.len()
+    /// Makes `scope`'s steps `undo` to undo and `redo` to redo, as the KDM state counts them after
+    /// it made one step of several or several of one, and keeps what any of them can bring back.
+    pub fn recount(&mut self, scope: UndoScope, undo: usize, redo: usize) {
+        let mut mine: Vec<HashSet<String>> = Vec::new();
+        self.undo.retain(|(of, blobs)| {
+            if *of == scope {
+                mine.push(blobs.clone());
+            }
+            *of != scope
+        });
+        self.undo.extend(as_many(mine, undo).into_iter().map(|blobs| (scope, blobs)));
+        let mut mine: Vec<HashSet<String>> = Vec::new();
+        self.redo.retain(|(of, blobs)| {
+            if *of == scope {
+                mine.push(blobs.clone());
+            }
+            *of != scope
+        });
+        self.redo.extend(as_many(mine, redo).into_iter().map(|blobs| (scope, blobs)));
     }
 
     pub fn undo_steps_in(&self, scope: UndoScope) -> usize {

@@ -1197,3 +1197,268 @@ fn an_edit_no_kdm_state_can_hold_is_taken_back_and_later_calls_work() {
     s.execute("edit.undo", &json!({})).unwrap();
     assert!(canonical(doc(&s)) == canonical(&before), "undo of the next edit");
 }
+
+/// Undo is offered as long as it takes something back and no longer: the KDM state keeps the newest
+/// hundred steps, and the engine offered its own, longer history, whose older steps changed nothing.
+#[test]
+fn undo_is_offered_as_long_as_it_takes_something_back() {
+    let mut s = new_session();
+    let id = shape_ids(&s)[0];
+    for _ in 0..130 {
+        s.execute("shape.move", &json!({"ids": [id], "dx": 1, "dy": 0})).unwrap();
+    }
+    let steps = |s: &Session| (s.active().unwrap().history.undo.len(), s.active().unwrap().history.redo.len());
+    assert_eq!((first_x(&s), steps(&s)), (230.0, (100, 0)), "the steps the KDM state holds");
+    assert_histories_agree(&s, "after the moves");
+    for taken in 1..=100 {
+        let done = s.execute("edit.undo", &json!({})).unwrap();
+        assert!(done["label"].is_string(), "undo {taken}: {done}");
+        assert_eq!((first_x(&s), steps(&s)), (230.0 - f64::from(taken), (100 - taken as usize, taken as usize)), "undo {taken}");
+    }
+    assert_histories_agree(&s, "after the undos");
+    let error = s.execute("edit.undo", &json!({})).unwrap_err().to_string();
+    assert!(error.contains("nothing to undo"), "{error}");
+    assert_eq!((first_x(&s), steps(&s)), (130.0, (0, 100)), "nothing is left to undo");
+    for taken in 1..=100 {
+        s.execute("edit.redo", &json!({})).unwrap();
+        assert_eq!((first_x(&s), steps(&s)), (130.0 + f64::from(taken), (taken as usize, 100 - taken as usize)), "redo {taken}");
+    }
+    assert_holds(&s, "after the redos");
+    assert_histories_agree(&s, "after the redos");
+    assert_eq!(s.kdm_resets(), 0);
+}
+
+/// Drags "A" by 20, then 1 further for each of `others` changes somebody else makes meanwhile (a new
+/// name of the first slide). The pointer is still down after it.
+fn drag_while_others_change(a: &mut Session, others: usize) {
+    a.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
+    a.pointer(ev(PointerKind::Drag, 170.0, 110.0)).unwrap();
+    for i in 1..=others {
+        let base = a.version().unwrap();
+        let mut other = peer(a);
+        other.execute("slide.rename", &json!({"name": format!("Other {i}"), "id": slide_id(&other, 0)})).unwrap();
+        let changes = other.export_changes(&base).unwrap();
+        a.pointer(ev(PointerKind::Drag, 170.0 + i as f64, 110.0)).unwrap();
+        a.import_changes(&changes).unwrap();
+    }
+}
+
+/// A drag is written in a part before each change that comes in while it lasts: more parts than the
+/// KDM state keeps steps are one step all the same, which Undo takes back whole.
+#[test]
+fn a_drag_with_more_changes_in_between_than_the_kdm_state_keeps_steps_is_one_step() {
+    let mut a = new_session();
+    let entries = a.active().unwrap().history.undo.len();
+    drag_while_others_change(&mut a, 130);
+    a.pointer(ev(PointerKind::Up, 300.0, 110.0)).unwrap();
+    assert_eq!((first_x(&a), doc(&a).slides[0].name.as_str()), (250.0, "Other 130"));
+    assert_eq!(a.active().unwrap().history.undo.len(), entries + 1, "one history step");
+    assert_eq!(last_steps(&a), 1, "one KDM state step");
+    assert_histories_agree(&a, "after the drag");
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!((first_x(&a), doc(&a).slides[0].name.as_str()), (100.0, "Other 130"), "the whole drag undoes, the others' changes stay");
+    assert_holds(&a, "after the undo");
+    a.execute("edit.redo", &json!({})).unwrap();
+    assert_eq!(first_x(&a), 250.0);
+    assert_holds(&a, "after the redo");
+    assert_histories_agree(&a, "after the redo");
+}
+
+/// Regression (issue-cancelled-drag-keeps-others-edits): Escape in a drag puts the shape back and
+/// leaves what somebody else changed since the press, an agent's command too; there is nothing of
+/// the drag to undo or to redo. The slide went back to what it was at the press, their change with it.
+#[test]
+fn escape_in_a_drag_keeps_what_others_changed_meanwhile() {
+    for others in [1, 130] {
+        let mut a = new_session();
+        let entries = a.active().unwrap().history.undo.len();
+        drag_while_others_change(&mut a, others);
+        // A part of the drag no change has come in since.
+        a.pointer(ev(PointerKind::Drag, 400.0, 110.0)).unwrap();
+        assert!(a.cancel_gesture());
+        assert_eq!((first_x(&a), doc(&a).slides[0].name.clone()), (100.0, format!("Other {others}")));
+        let history = &a.active().unwrap().history;
+        assert_eq!((history.undo.len(), history.redo.len()), (entries, 0), "no step of the drag");
+        assert_holds(&a, "after Escape");
+        assert_histories_agree(&a, "after Escape");
+        a.execute("edit.undo", &json!({})).unwrap();
+        assert!(doc(&a).slides[2].shapes.iter().all(|x| !matches!(x.kind, ShapeKind::Table(_))), "Undo takes the step before the drag");
+        assert_holds(&a, "after an undo");
+    }
+    let mut a = new_session();
+    let agent = Origin::agent("test");
+    let name = doc(&a).slides[0].name.clone();
+    a.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
+    a.pointer(ev(PointerKind::Drag, 170.0, 110.0)).unwrap();
+    a.execute_as("slide.rename", &json!({"name": "Agent", "id": slide_id(&a, 0)}), &agent).unwrap();
+    a.pointer(ev(PointerKind::Drag, 190.0, 110.0)).unwrap();
+    assert!(a.cancel_gesture());
+    assert_eq!((first_x(&a), doc(&a).slides[0].name.as_str()), (100.0, "Agent"));
+    assert_holds(&a, "after Escape");
+    assert_histories_agree(&a, "after Escape");
+    a.execute_as("edit.undo", &json!({}), &agent).unwrap();
+    assert_eq!((first_x(&a), doc(&a).slides[0].name.clone()), (100.0, name), "the agent's step is its own to undo");
+    assert_histories_agree(&a, "after the agent's undo");
+}
+
+/// A handle pressed and let go where it was, while somebody else's change came in, is no step.
+#[test]
+fn a_press_that_moves_nothing_is_no_step_though_a_change_came_in() {
+    let mut a = new_session();
+    a.execute("edit.select", &json!({"ids": [shape_ids(&a)[0]]})).unwrap();
+    let base = a.version().unwrap();
+    let mut other = peer(&mut a);
+    other.execute("slide.rename", &json!({"name": "Other", "id": slide_id(&other, 0)})).unwrap();
+    let entries = a.active().unwrap().history.undo.len();
+    a.pointer(ev(PointerKind::Down, 200.0, 180.0)).unwrap();
+    assert!(a.active().unwrap().interaction.is_some(), "the press took the handle");
+    a.import_changes(&other.export_changes(&base).unwrap()).unwrap();
+    a.pointer(ev(PointerKind::Up, 200.0, 180.0)).unwrap();
+    assert_eq!(doc(&a).slides[0].name, "Other");
+    assert_eq!(a.active().unwrap().history.undo.len(), entries, "no step");
+    assert_histories_agree(&a, "after the press");
+}
+
+/// An agent's undo while the person drags takes the agent's step and leaves the drag under way.
+#[test]
+fn an_agents_undo_leaves_the_persons_drag_under_way() {
+    let mut a = new_session();
+    let agent = Origin::agent("test");
+    let name = doc(&a).slides[0].name.clone();
+    a.execute_as("slide.rename", &json!({"name": "Agent", "id": slide_id(&a, 0)}), &agent).unwrap();
+    a.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
+    a.pointer(ev(PointerKind::Drag, 170.0, 110.0)).unwrap();
+    a.execute_as("edit.undo", &json!({}), &agent).unwrap();
+    assert_eq!((first_x(&a), doc(&a).slides[0].name.clone()), (120.0, name.clone()));
+    a.pointer(ev(PointerKind::Drag, 190.0, 110.0)).unwrap();
+    a.pointer(ev(PointerKind::Up, 190.0, 110.0)).unwrap();
+    assert_eq!(first_x(&a), 140.0, "the drag went on");
+    assert_holds(&a, "after the drag");
+    assert_histories_agree(&a, "after the drag");
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!((first_x(&a), doc(&a).slides[0].name.clone()), (100.0, name), "the person's undo takes the whole drag");
+    assert_histories_agree(&a, "after the person's undo");
+}
+
+/// The labels of the person's steps to undo, the next one last.
+fn labels(s: &Session) -> Vec<String> {
+    s.active().unwrap().history.undo.iter().filter(|e| !e.agent).map(|e| e.label.clone()).collect()
+}
+
+/// Regression (issue-undo-of-a-gone-step): an undo that passes over a step whose slide is gone says
+/// which step it took back, and the steps below keep their own names.
+#[test]
+fn an_undo_that_passes_over_a_step_names_the_one_it_took() {
+    let mut s = new_session();
+    s.execute("slide.rename", &json!({"name": "D", "id": slide_id(&s, 0)})).unwrap();
+    s.execute("shape.move", &json!({"ids": [shape_ids(&s)[0]], "dx": 5, "dy": 0})).unwrap();
+    s.execute_as("slide.delete", &json!({"ids": [slide_id(&s, 1)]}), &Origin::agent("test")).unwrap();
+    let named = labels(&s);
+    let [.., table, rename, moved] = named.as_slice() else { panic!("{named:?}") };
+    assert!(rename != moved && table != rename, "{named:?}");
+    let done = s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(done, json!({"label": rename}), "the move is gone with its slide; the new name is taken back");
+    assert_eq!(labels(&s).last(), Some(table));
+    let redo: Vec<&str> = s.active().unwrap().history.redo.iter().filter(|e| !e.agent).map(|e| e.label.as_str()).collect();
+    assert_eq!(redo, [rename.as_str()], "only what was taken back can be redone");
+    assert_histories_agree(&s, "after the undo");
+    let done = s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(done, json!({"label": table}));
+    assert_histories_agree(&s, "after the second undo");
+}
+
+/// A step written in two parts, one of whose slides is gone since: Undo takes back what is left of
+/// it, whichever part that is, and not the step below.
+#[test]
+fn an_undo_of_a_step_partly_gone_leaves_the_step_below() {
+    for gone_last in [true, false] {
+        let mut s = new_session();
+        let name = doc(&s).slides[2].name.clone();
+        s.execute("slide.rename", &json!({"name": "D", "id": slide_id(&s, 0)})).unwrap();
+        let (first, second) = if gone_last { (2, 1) } else { (1, 2) };
+        s.execute("slide.rename", &json!({"name": "E", "id": slide_id(&s, first)})).unwrap();
+        // The rest of the step, written into the document as a panel does.
+        let st = s.active_mut().unwrap();
+        let slide = std::sync::Arc::make_mut(&mut st.doc).slides.get_mut(second).unwrap();
+        std::sync::Arc::make_mut(slide).name = "E".into();
+        s.version().unwrap();
+        assert_eq!(last_steps(&s), 2, "two KDM state steps");
+        s.execute_as("slide.delete", &json!({"ids": [slide_id(&s, 1)]}), &Origin::agent("test")).unwrap();
+        s.execute("edit.undo", &json!({})).unwrap();
+        let names = |s: &Session| doc(s).slides.iter().map(|slide| slide.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&s), ["D".to_owned(), name.clone()], "gone last {gone_last}: the part left is taken back, the step below stays");
+        assert_holds(&s, "after the undo");
+        assert_histories_agree(&s, "after the undo");
+        s.execute("edit.redo", &json!({})).unwrap();
+        assert_eq!(names(&s), ["D", "E"], "gone last {gone_last}: and comes back");
+        assert_histories_agree(&s, "after the redo");
+        s.execute("edit.undo", &json!({})).unwrap();
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!(names(&s).last(), Some(&name));
+        assert_ne!(names(&s)[0], "D", "the next undo takes the step below");
+        assert_histories_agree(&s, "after two more undos");
+    }
+}
+
+/// An undo with nothing left to change changes nothing, says so, and is not offered again; nor is
+/// there anything to redo.
+#[test]
+fn an_undo_with_nothing_left_to_change_is_over() {
+    let mut s = peer(&mut new_session());
+    s.execute("slide.rename", &json!({"name": "Renamed", "id": slide_id(&s, 1)})).unwrap();
+    s.execute_as("slide.delete", &json!({"ids": [slide_id(&s, 1)]}), &Origin::agent("test")).unwrap();
+    let version = s.version().unwrap();
+    assert_eq!(s.execute("edit.undo", &json!({})).unwrap(), json!({"label": null}));
+    assert_eq!(s.version().unwrap(), version, "nothing changed");
+    let history = &s.active().unwrap().history;
+    assert_eq!((labels(&s).len(), history.redo.len()), (0, 0), "nothing of the person's to undo or to redo");
+    assert_holds(&s, "after the undo");
+    assert_histories_agree(&s, "after the undo");
+}
+
+/// A newer snapshot of the document taken in ends the KDM state's histories, and the engine's with
+/// them: neither Undo nor Redo is offered for a step that could change nothing. The next edit is
+/// the first step again.
+#[test]
+fn a_newer_snapshot_taken_in_ends_both_histories() {
+    let mut a = new_session();
+    a.execute("slide.rename", &json!({"name": "Mine", "id": slide_id(&a, 0)})).unwrap();
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(a.active().unwrap().history.redo.len(), 1);
+    let mut b = peer(&mut a);
+    b.execute("slide.rename", &json!({"name": "Theirs", "id": slide_id(&b, 0)})).unwrap();
+    a.import_changes(&b.snapshot().unwrap()).unwrap();
+    assert_eq!(doc(&a).slides[0].name, "Theirs");
+    let history = &a.active().unwrap().history;
+    assert_eq!((history.undo.len(), history.redo.len()), (0, 0));
+    assert_histories_agree(&a, "after the snapshot");
+    a.execute("slide.rename", &json!({"name": "Mine", "id": slide_id(&a, 0)})).unwrap();
+    assert_eq!(a.active().unwrap().history.undo.len(), 1);
+    assert_histories_agree(&a, "after an edit");
+    a.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(doc(&a).slides[0].name, "Theirs");
+    assert_holds(&a, "after its undo");
+    assert_eq!(a.kdm_resets(), 0);
+}
+
+/// After an edit no KDM state can hold is taken back, Undo takes the edit before it: the document
+/// keeps its KDM state with its steps. It got a new one, whose Undo changed nothing.
+#[test]
+fn undo_goes_on_after_an_edit_no_kdm_state_can_hold() {
+    let mut s = new_session();
+    let name = doc(&s).slides[0].name.clone();
+    s.execute("slide.rename", &json!({"name": "Before", "id": slide_id(&s, 0)})).unwrap();
+    let mut slide = (*doc(&s).slides[1]).clone();
+    let text = slide.shapes.iter_mut().find_map(|shape| shape.text.as_mut().filter(|t| !t.paragraphs.is_empty())).expect("a shape with text");
+    text.paragraphs.first_mut().expect("a paragraph").level = 20;
+    s.clipboard.slides = vec![slide];
+    assert!(s.execute("edit.paste", &json!({"scope": "slides"})).is_err());
+    assert_eq!(s.kdm_resets(), 0, "the KDM state the document had");
+    assert_histories_agree(&s, "after the refused edit");
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(doc(&s).slides[0].name, name, "the edit before it is taken back");
+    assert_holds(&s, "after the undo");
+    s.execute("edit.redo", &json!({})).unwrap();
+    assert_eq!(doc(&s).slides[0].name, "Before");
+    assert_histories_agree(&s, "after the redo");
+}
