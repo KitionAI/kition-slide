@@ -57,27 +57,58 @@ pub(crate) fn keep(imp: &mut Imp, part: &Part, file: &El, read: &El, notes: &Tex
         holder.children.retain(|c| !is(c, "Fallback"));
         child_mut(holder, "txBody")?.children.retain(|c| !is(c, "p"));
     }
-    let named = map_rel_refs(&mut page, &mut |id| {
-        let rel = part.rels.get(id)?;
-        let target = if rel.external {
+    let named = name_targets(&mut page, &part.rels, &mut |rel| {
+        Some(if rel.external {
             format!("link:{}", rel.target)
         } else if rel.kind == "slide" {
             slide_ref(*imp.slide_by_part.get(&opc::norm(&rel.target))?)
         } else {
             format!("part:{}", keep_part(imp, rel, parts)?)
-        };
-        Some(format!("{} {target}", rel.ty))
+        })
     });
-    if !named {
+    if named == Named::Lost {
         log::warn!("pptx: {} names a part the file does not hold; the page is not kept", part.name);
         return None;
     }
-    let kept = part.keep(&page);
-    if kept.len() > MAX_NOTES_PAGE {
+    let kept = (named == Named::All).then(|| part.keep(&page)).filter(|kept| kept.len() <= MAX_NOTES_PAGE);
+    let Some(kept) = kept else {
         imp.pkg.too_many("bytes in a slide's notes page", MAX_NOTES_PAGE);
         return None;
-    }
+    };
     (Some(kept.as_str()) != own_page()).then_some(kept)
+}
+
+/// What became of the relationship ids of a page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Named {
+    All,
+    /// One names nothing the file holds.
+    Lost,
+    /// Their targets alone are more than a page is kept with.
+    TooLong,
+}
+
+/// Writes in `page` what each relationship id names, its type and `target` of it, in place of the
+/// id. Many ids may name one long target: what they come to is counted before each is written.
+fn name_targets(page: &mut El, rels: &opc::Rels, target: &mut dyn FnMut(&opc::Rel) -> Option<String>) -> Named {
+    let mut room = MAX_NOTES_PAGE;
+    let mut too_long = false;
+    let named = map_rel_refs(page, &mut |id| {
+        let rel = rels.get(id)?;
+        // A slide is named by its number, whatever its part is called.
+        let length = if rel.kind == "slide" && !rel.external { 0 } else { rel.target.len() };
+        let Some(left) = room.checked_sub(rel.ty.len().saturating_add(length)) else {
+            too_long = true;
+            return None;
+        };
+        room = left;
+        Some(format!("{} {}", rel.ty, target(rel)?))
+    });
+    match (named, too_long) {
+        (true, _) => Named::All,
+        (false, true) => Named::TooLong,
+        (false, false) => Named::Lost,
+    }
 }
 
 /// Adds the part `rel` names, and the parts that one names, to `parts`; its name there. A part
@@ -316,4 +347,32 @@ fn kept_rel(p: &SlideFile, ty: &str, name: &str) -> Option<KeptRel> {
         }
     };
     Some(rel("", ty, kept, own))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    /// Each link was written out in full before the page was measured: a page of a few kilobytes
+    /// came to gigabytes.
+    #[test]
+    fn a_page_of_many_links_to_one_long_address_stops_growing_at_the_limit() {
+        let links = "<a:hlinkClick r:id=\"rId1\"/>".repeat(10_000);
+        let whole = parse(format!("<p:notes>{links}</p:notes>").as_bytes()).unwrap().root;
+        let page = |address: &str| {
+            let rels = format!(
+                "<Relationships><Relationship Id=\"rId1\" Type=\"urn:hyperlink\" Target=\"{address}\" TargetMode=\"External\"/></Relationships>"
+            );
+            let rels = opc::rels_of(&parse(rels.as_bytes()).unwrap().root, "ppt/notesSlides/notesSlide1.xml");
+            let mut page = whole.clone();
+            let named = name_targets(&mut page, &rels, &mut |rel| Some(format!("link:{}", rel.target)));
+            (named, page.to_xml().len() - whole.to_xml().len())
+        };
+        assert_eq!(page("https://a.example").0, Named::All);
+        let (named, grown) = page(&format!("https://a.example/{}", "x".repeat(100 << 10)));
+        assert_eq!(named, Named::TooLong);
+        assert!(grown <= MAX_NOTES_PAGE, "the page grew by {grown} bytes");
+    }
 }

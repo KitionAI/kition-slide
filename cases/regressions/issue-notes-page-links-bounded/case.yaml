@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-notes-page-links-bounded
+feature: slide.file.large-files
+intent: >-
+  What a notes page's links and pictures name is written in the kept page in their place, and
+  counted before each is written, so a small page of many links to one long address stops at the
+  limit a page is kept with and the file is refused. It grew to gigabytes before it was
+  measured.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/formats/pptx/src/notes_page.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      filter: a_page_of_many_links_to_one_long_address_stops_growing_at_the_limit
+  - cargo-test:
+      package: kition-slide-pptx
+      filter: a_notes_page_whose_links_come_to_more_than_is_kept_refuses_the_file
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 120

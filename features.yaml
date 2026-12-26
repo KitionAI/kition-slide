@@ -233,7 +233,7 @@ features:
     status: partial
     paths: [crates/formats/pptx/src/opc.rs, crates/formats/pptx/src/read/mod.rs, crates/kdm/kdm-model/src/asset.rs, crates/render/render/src/images.rs, crates/render/render/src/images/shrink.rs, bindings/wasm/src/collab.rs, web/src/thumbnails.tsx, web/src/thumbnailOrder.ts, web/src/background.ts, web/src/largeFiles.ts, web/src/saveDelay.ts]
     gap: A .pptx is written whole at every save, so a key pressed while a 500 MB presentation saves waits up to about a second (autosave starts only after the person has paused); so does one typed in the first seconds after such a presentation opened, while its media is still being hashed. Every time a presentation that was edited before is opened again, the editor gives the host's store all of its media once more, because a host cannot be asked whether it has an asset. The tests check the order of the work and the number of copies on small files; no test in CI opens a file of several hundred MB.
-    cases: [regressions/issue-kition-104, slide.file.large-files/first-change, slide.file.large-files/panel-and-autosave, slide.file.large-files/pictures]
+    cases: [regressions/issue-kition-104, slide.file.large-files/first-change, slide.file.large-files/panel-and-autosave, slide.file.large-files/pictures, regressions/issue-notes-page-links-bounded]
     since: "2026-12-22"
   - id: slide.editor.view-state
     title: "The slide shown and the zoom kept per person and device by the host (never in the file), put back when the slides open: a slide that is gone leaves the slide the file opens on"

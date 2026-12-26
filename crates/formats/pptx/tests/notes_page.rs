@@ -127,3 +127,17 @@ fn a_notes_page_past_what_is_kept_refuses_the_file() {
     let refused = kition_slide_pptx::import(&deck("What to say", &long)).map(|_| ()).expect_err("refused").to_string();
     assert!(refused.starts_with("too-large: ") && refused.contains("notes page"), "{refused}");
 }
+
+/// The page itself is small: what it comes to is its links' one long address, written at each.
+#[test]
+fn a_notes_page_whose_links_come_to_more_than_is_kept_refuses_the_file() {
+    let page = deck("What to say", &DRAWN.repeat(20));
+    let long = |bytes: usize| {
+        repack(&page, |parts| {
+            edit(parts, RELS, |xml| xml.replace("https://example.com/a?b=1", &format!("https://example.com/{}", "x".repeat(bytes))))
+        })
+    };
+    assert!(kition_slide_pptx::import(&long(1 << 10)).unwrap().slides[0].notes_page.is_some());
+    let refused = kition_slide_pptx::import(&long(100 << 10)).map(|_| ()).expect_err("refused").to_string();
+    assert!(refused.starts_with("too-large: ") && refused.contains("notes page"), "{refused}");
+}
