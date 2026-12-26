@@ -1,0 +1,29 @@
+format: 1
+id: slide.file.presentations/pptx-unchanged-parts
+feature: slide.file.presentations
+intent: >-
+  A .pptx another program wrote, with part names, relationship ids, comments, properties and a part
+  Slide does not know, is opened and saved. With nothing changed, or a change undone, the saved file
+  is the file byte for byte. With one slide's words, notes, link or visibility changed, a slide
+  deleted, moved or duplicated, every other slide, layout, master, theme and picture is byte for byte
+  as it was, and the saved presentation reads as the edited one. A new title changes the title alone.
+  The same holds after a save, after a save that did not reach the file, for a template of the
+  presentation, for a file opened with its stored KDM state and for one read again while it is open.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/unchanged_parts.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: unchanged_parts
+  - cargo-test:
+      package: kition-slide-pptx
+      test: unchanged_parts
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-26"

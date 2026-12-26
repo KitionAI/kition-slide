@@ -204,8 +204,7 @@ impl SlideSession {
     /// numbers what the KDM state stores no number for (masters, layouts, their shapes, media) anew.
     /// Answers whether it did; otherwise the view is left as it was.
     pub fn take_ids_of(&mut self, file: &SlideFile) -> Result<bool> {
-        let Some(known) = crate::Known::as_in(&self.model.slide_file, self.model.ids(), file) else { return Ok(false) };
-        let (read, ids) = read_shared(&self.kdm_state, &self.blobs, &known).map_err(kit_err)?;
+        let Some((read, ids)) = self.numbered_in(file)? else { return Ok(false) };
         // Exactly the file but for what a KDM state does not hold: the id counter and the view properties.
         let comparable = |p: &SlideFile| {
             let mut p = p.clone();
@@ -218,6 +217,24 @@ impl SlideSession {
         }
         self.model.adopt(file.clone(), ids);
         Ok(true)
+    }
+
+    /// Gives what the KDM state and `file` both have the numbers `file` gives it, where the two line
+    /// up object by object: a KDM state that holds more than its file (a commenter's comments). What
+    /// a KDM state has no place for, the view properties, is `file`'s. Answers whether it did.
+    pub fn number_as(&mut self, file: &SlideFile) -> Result<bool> {
+        let Some((mut read, ids)) = self.numbered_in(file)? else { return Ok(false) };
+        read.view_props.clone_from(&file.view_props);
+        read.next_id = read.next_id.max(file.next_id);
+        self.model.adopt(read, ids);
+        Ok(true)
+    }
+
+    /// The KDM state's content with the numbers `file` gives the same objects; `None` where they do
+    /// not line up.
+    fn numbered_in(&self, file: &SlideFile) -> Result<Option<(SlideFile, Ids)>> {
+        let Some(known) = crate::Known::as_in(&self.model.slide_file, self.model.ids(), file) else { return Ok(None) };
+        read_shared(&self.kdm_state, &self.blobs, &known).map(Some).map_err(kit_err)
     }
 
     /// Undoes the person's last undo step on this KDM state (never imports or repairs; an agent's

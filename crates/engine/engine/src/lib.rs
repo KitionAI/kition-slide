@@ -19,6 +19,7 @@ pub mod guard;
 pub mod ime;
 pub mod kdm_bridge;
 pub mod keys;
+pub mod opened;
 pub mod reach;
 pub mod recovery;
 pub mod sample;
@@ -206,6 +207,8 @@ pub struct DocState {
     /// The entries the `.kslide` file the slides were opened from had that this build does not
     /// know, written back with them.
     pub kslide_extra: Vec<(String, Vec<u8>)>,
+    /// The PowerPoint file the slides were opened from, for a save over it ([`opened`]).
+    pub opened: opened::Opened,
 }
 
 static NEXT_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -228,6 +231,7 @@ impl DocState {
             carets: std::collections::HashMap::new(),
             preedit: None,
             kslide_extra: Vec::new(),
+            opened: opened::Opened::default(),
             uid: NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             title,
         }
@@ -539,6 +543,7 @@ impl Session {
             carets: st.carets.clone(),
             preedit: st.preedit.clone(),
             kslide_extra: st.kslide_extra.clone(),
+            opened: opened::Opened::default(),
         });
         copy.active = Some(0);
         Ok(copy)

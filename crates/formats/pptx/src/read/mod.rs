@@ -19,6 +19,7 @@ use kition_slide_model::{
 };
 
 use crate::PptxError;
+use crate::names::Names;
 use crate::opc::{self, Limits, Package, Rels};
 use crate::xml::{Doc, El, Node};
 
@@ -32,6 +33,8 @@ pub struct Imp<'a> {
     pub custom_show_names: HashMap<String, String>,
     /// How often each (slot, typeface) came with each set of face attributes.
     pub faces: HashMap<(String, String), HashMap<FaceAttrs, usize>>,
+    /// Which part holds what, for a save over the file.
+    pub names: Names,
 }
 
 /// A typeface's PANOSE number, character set and pitch and family, as a file gives them.
@@ -295,8 +298,30 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
 }
 
 fn import_within(bytes: &[u8], limits: Limits) -> Result<SlideFile, PptxError> {
+    read_within(bytes, limits, |_, p, _| p)
+}
+
+/// The presentation, and what its file calls its parts.
+pub fn import_named(bytes: &[u8]) -> Result<(SlideFile, Names), PptxError> {
+    read_within(bytes, Limits::default(), |pkg, p, names| (p, names.of_file(pkg.parts())))
+}
+
+/// The extension of a file whose presentation part has this content type.
+fn format_of(content_type: &str) -> &'static str {
+    let macros = content_type.contains("macroEnabled");
+    match (content_type.contains("template"), content_type.contains("slideshow"), macros) {
+        (true, _, false) => "potx",
+        (true, _, true) => "potm",
+        (_, true, false) => "ppsx",
+        (_, true, true) => "ppsm",
+        (_, _, false) => "pptx",
+        (_, _, true) => "pptm",
+    }
+}
+
+fn read_within<T>(bytes: &[u8], limits: Limits, take: impl FnOnce(&Package, SlideFile, Names) -> T) -> Result<T, PptxError> {
     let pkg = Package::open_within(bytes, limits)?;
-    let read = read_package(&pkg);
+    let read = read_package(&pkg).map(|(p, names)| take(&pkg, p, names));
     // Too much of something, or a part that cannot be read or is too large to parse, is content the
     // slides would be missing and a save would lose.
     match pkg.refused() {
@@ -380,7 +405,7 @@ fn blank_layout(next: &mut u32) -> Layout {
     Layout { id: LayoutId(*next), name: "Blank".into(), kind: LayoutType::Blank, show_master_shapes: true, ..Default::default() }
 }
 
-fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
+fn read_package(pkg: &Package) -> Result<(SlideFile, Names), PptxError> {
     let root_rels = pkg.rels("");
     let pres_path = root_rels.first_of("officeDocument").map(|r| r.target.clone()).unwrap_or_else(|| "ppt/presentation.xml".into());
     let pres_doc = load(pkg, &pres_path).ok_or_else(|| PptxError::NotPptx(format!("missing or unreadable {pres_path}")))?;
@@ -443,6 +468,11 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
         slide_by_part: HashMap::new(),
         custom_show_names: HashMap::new(),
         faces: HashMap::new(),
+        names: Names {
+            format: format_of(&pkg.content_type(&pres_path).unwrap_or_default()),
+            presentation: Some(pres_path.clone()),
+            ..Default::default()
+        },
     };
     // Slide ids first so hyperlinks anywhere can point at slides. A slide keeps its file id
     // (`p:sldId/@id`) when it is valid, unique and no shape's id, so an id read from one copy of
@@ -472,6 +502,8 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
             imp.alloc()
         }));
         imp.slide_by_part.insert(opc::norm(path), id);
+        // Of two slides with one number the first keeps it.
+        imp.names.slides.entry(id).or_insert_with(|| path.clone());
         slide_ids.push((*file_id, path.clone(), id));
     }
     if let Some(l) = pres_el.child("custShowLst") {
@@ -498,7 +530,7 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
         p.notes_size = Size::new(sane_len(w, 540.0), sane_len(h, 720.0));
     }
     p.first_slide_number = pres_el.u32("firstSlideNum").unwrap_or(1).min(9999);
-    p.tags = tags(&imp, &pres_part, pres_el.child("custDataLst"));
+    p.tags = tags(&mut imp, &pres_part, pres_el.child("custDataLst"));
     if let Some(dts) = pres_el.child("defaultTextStyle") {
         p.default_text_style = dml::list_style(&mut imp, &pres_part, dts);
     }
@@ -516,6 +548,7 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
     for mp in &master_paths {
         let Some(doc) = docs.get(&opc::norm(mp)) else { continue };
         let master = read_master(&mut imp, mp, doc, &docs, &stray_layouts, &mut layout_by_part);
+        imp.names.masters.insert(master.id, mp.clone());
         p.masters.push(Arc::new(master));
     }
     if p.masters.is_empty() {
@@ -535,6 +568,11 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
         let part = Part::new(pkg, path, doc);
         let layout = part.rels.first_of("slideLayout").and_then(|r| layout_by_part.get(&opc::norm(&r.target)).copied());
         let layout = layout.unwrap_or_else(|| *fallback.get_or_insert_with(|| fallback_layout(&mut p, &mut imp.next, &stray)));
+        // A layout made for it is one its master does not list, or its master the presentation.
+        if !imp.names.layouts.contains_key(&layout) {
+            let master = p.masters.first().and_then(|master| imp.names.masters.get(&master.id));
+            imp.names.mended.insert(opc::norm(master.unwrap_or(&pres_path)));
+        }
         let mut slide = read_slide(&mut imp, &part, doc, *id, layout);
         // A file id the slide could not keep as its own (a shape has that number) is kept beside
         // it, and the slide is written with it again; a file id another slide kept is not (the
@@ -702,7 +740,15 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
     crate::font_faces_ext::read(pres_el, &mut p.font_faces);
     p.next_id = imp.next;
     p.fix_next_id();
-    Ok(p)
+    let mut media: Vec<(&String, &MediaId)> = imp.media_by_part.iter().collect();
+    media.sort();
+    for (part, id) in media {
+        // A picture the file names and does not hold has no part.
+        if let Some(name) = pkg.original_name(part) {
+            imp.names.media.entry(*id).or_insert_with(|| name.to_string());
+        }
+    }
+    Ok((p, imp.names))
 }
 
 /// A notes or handout master: its theme, background, shapes, colour map, notes text style and
@@ -925,22 +971,22 @@ const MAX_TAG_LISTS: usize = 256;
 const MAX_TAGS: usize = 10_000;
 
 /// The tag lists a `p:custDataLst` names (`p:tags r:id` → `ppt/tags/tag#.xml`).
-pub fn tags(imp: &Imp, part: &Part, list: Option<&El>) -> Vec<kition_slide_model::TagList> {
+pub fn tags(imp: &mut Imp, part: &Part, list: Option<&El>) -> Vec<kition_slide_model::TagList> {
     let Some(list) = list else { return vec![] };
-    list.children_named("tags")
-        .take(MAX_TAG_LISTS)
-        .filter_map(|t| part.rels.get(t.attr("r:id").unwrap_or("")))
-        .filter(|r| !r.external)
-        .filter_map(|r| imp.pkg.xml(&r.target))
-        .filter(|d| d.root.is("tagLst"))
-        .map(|d| {
-            d.root
-                .children_named("tag")
-                .take(MAX_TAGS)
-                .map(|t| (t.attr("name").unwrap_or("").to_string(), t.attr("val").unwrap_or("").to_string()))
-                .collect()
-        })
-        .collect()
+    let named = list.children_named("tags").take(MAX_TAG_LISTS).filter_map(|t| part.rels.get(t.attr("r:id").unwrap_or("")));
+    let mut out = vec![];
+    for r in named.filter(|r| !r.external) {
+        let Some(d) = imp.pkg.xml(&r.target).filter(|d| d.root.is("tagLst")) else { continue };
+        let tags: kition_slide_model::TagList = d
+            .root
+            .children_named("tag")
+            .take(MAX_TAGS)
+            .map(|t| (t.attr("name").unwrap_or("").to_string(), t.attr("val").unwrap_or("").to_string()))
+            .collect();
+        imp.names.tags.entry((opc::norm(&part.name), tags.clone())).or_default().push(r.target.clone());
+        out.push(tags);
+    }
+    out
 }
 
 fn color_map(cm: &El) -> kition_slide_model::ColorMap {
@@ -1040,6 +1086,7 @@ fn read_master(
         let lpart = Part::new(pkg, lp, ld);
         let l = read_layout(imp, &lpart, ld);
         layout_by_part.insert(key, l.id);
+        imp.names.layouts.insert(l.id, lp.clone());
         m.layouts.push(l);
     }
     if m.layouts.is_empty() {
@@ -1482,7 +1529,7 @@ mod tests {
     #[test]
     fn a_picture_is_the_bytes_that_were_unpacked_not_a_copy() {
         let pkg = Package::open(&deck()).unwrap();
-        let read = read_package(&pkg).unwrap();
+        let (read, _) = read_package(&pkg).unwrap();
         let item = read.media.iter().find(|item| item.content_type == "image/jpeg").unwrap();
         let part = pkg.shared(&format!("ppt/media/{}", item.name)).unwrap();
         assert!(Arc::ptr_eq(&item.data, &part));

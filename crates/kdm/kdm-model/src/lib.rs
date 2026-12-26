@@ -157,16 +157,22 @@ pub fn document_blobs(slide_file: &SlideFile) -> MemoryBlobs {
 /// slide, layout, master and media id unique in the slide file, and every shape id unique on its slide,
 /// layout or master).
 pub fn decode(name: &str, bytes: &[u8]) -> Result<SlideFile> {
+    decode_named(name, bytes).map(|(slide_file, _)| slide_file)
+}
+
+/// [`decode`], with what a `.pptx` calls its parts, for a save over it.
+pub fn decode_named(name: &str, bytes: &[u8]) -> Result<(SlideFile, Option<kition_slide_pptx::Names>)> {
     let lower = name.to_ascii_lowercase();
     // Kition Slide's own file: the slides its content holds (media read as empty until the editor
     // hands their bytes over, `kslide::decode`).
-    let mut p = if kslide::is_kslide(bytes) || !(kition_slide_pptx::sniff(bytes) || lower.ends_with(".pptx")) {
-        kslide::decode(bytes)?
+    let (mut p, names) = if kslide::is_kslide(bytes) || !(kition_slide_pptx::sniff(bytes) || lower.ends_with(".pptx")) {
+        (kslide::decode(bytes)?, None)
     } else {
-        kition_slide_pptx::import(bytes).map_err(kit_err)?
+        let (p, names) = kition_slide_pptx::import_named(bytes).map_err(kit_err)?;
+        (p, Some(names))
     };
     ids::dedupe(&mut p);
-    Ok(p)
+    Ok((p, names))
 }
 
 /// The document id `slide_file` names (a `.kslide`'s or a new presentation's), or a new one: a KDM

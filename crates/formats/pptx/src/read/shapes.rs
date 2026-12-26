@@ -489,6 +489,8 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
             && let Some(rel) = part.rels.get(c.attr("r:id").unwrap_or(""))
             && let Some(chart) = chart_part(imp, &rel.target)
         {
+            // Of two objects with one number the first keeps it.
+            imp.names.charts.entry((crate::opc::norm(&part.name), s.id)).or_insert_with(|| rel.target.clone());
             s.kind = ShapeKind::Chart(Box::new(chart));
             return s;
         }

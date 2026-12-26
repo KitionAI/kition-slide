@@ -6,9 +6,10 @@ pub(crate) mod shapes;
 mod theme;
 pub(crate) mod timing;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
+use kition_office_core::original::{self, File, Rules, Saved};
 use kition_slide_geom::Xfrm;
 use kition_slide_model::text::{Paragraph, TextBody};
 use kition_slide_model::{
@@ -16,6 +17,7 @@ use kition_slide_model::{
 };
 
 use crate::PptxError;
+use crate::names::Names;
 use crate::opc::{self, NS_A, NS_P, NS_P14, NS_R, PackageOut, RelsOut};
 use crate::xml::{A, W};
 
@@ -52,8 +54,16 @@ pub struct Exp<'a> {
     n_tags: u32,
     n_font: u32,
     n_diagram: u32,
+    /// What the file the slides were read from calls its parts.
+    names: &'a Names,
+    /// What this package calls them.
+    written: Names,
+    /// The names given to parts, written yet or not.
+    given: HashSet<String>,
+    /// How many parts of the same tags in the same part are written.
+    tags_written: HashMap<(String, kition_slide_model::TagList), usize>,
     /// Kept parts whose own relationships are written already.
-    rels_written: std::collections::HashSet<String>,
+    rels_written: HashSet<String>,
     pub slide_parts: HashMap<SlideId, String>,
     pub table_styles: Vec<String>,
     placeholder: Option<String>,
@@ -96,12 +106,6 @@ fn slide_ids(p: &SlideFile) -> Vec<u32> {
 pub struct Out {
     pub name: String,
     pub rels: RelsOut,
-}
-
-impl Out {
-    fn new(name: &str) -> Self {
-        Out { name: name.to_string(), rels: RelsOut::default() }
-    }
 }
 
 fn ext_for(content_type: &str, name: &str, data: &[u8]) -> String {
@@ -147,7 +151,7 @@ fn ext_for(content_type: &str, name: &str, data: &[u8]) -> String {
 /// The part name for a media item named `name` in folder `dir`: its own name when that is a plain
 /// file name with extension `ext` that no part has yet, so the file read again names the item as
 /// it was; else `numbered(n)` for the next `n` of `counter` that no part has.
-fn part_name(pkg: &PackageOut, dir: &str, name: &str, ext: &str, counter: &mut u32, numbered: impl Fn(u32) -> String) -> String {
+fn part_name(free: impl Fn(&str) -> bool, dir: &str, name: &str, ext: &str, counter: &mut u32, numbered: impl Fn(u32) -> String) -> String {
     let plain = !name.is_empty()
         && name.len() <= 96
         && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
@@ -155,20 +159,65 @@ fn part_name(pkg: &PackageOut, dir: &str, name: &str, ext: &str, counter: &mut u
         && name.rsplit_once('.').is_some_and(|(stem, e)| !stem.is_empty() && e.eq_ignore_ascii_case(ext));
     if plain {
         let own = format!("{dir}/{name}");
-        if !pkg.has_part(&own) {
+        if free(&own) {
             return own;
         }
     }
     loop {
         *counter += 1;
         let candidate = numbered(*counter);
-        if !pkg.has_part(&candidate) || *counter == u32::MAX {
+        if free(&candidate) || *counter == u32::MAX {
             return candidate;
         }
     }
 }
 
+/// [`Exp::free`] where a counter of the same [`Exp`] is written meanwhile.
+macro_rules! free {
+    ($x:expr) => {
+        |name: &str| !$x.pkg.has_part(name) && !$x.names.has(name) && !$x.given.contains(&opc::norm(name))
+    };
+}
+
 impl Exp<'_> {
+    /// The part `name` to write, whose relationships keep the ids the file gives them.
+    fn out(&self, name: &str) -> Out {
+        Out { name: name.to_string(), rels: RelsOut::of(name, self.names.rels(name)) }
+    }
+    /// Whether a new part may be called `name`: none written has that name, and none of the file's.
+    fn free(&self, name: &str) -> bool {
+        free!(self)(name)
+    }
+    /// The name of a part: `kept`, what the file calls it, else the first of `numbered` from `n` that
+    /// is free.
+    fn named(&mut self, kept: Option<&String>, n: usize, numbered: impl Fn(usize) -> String) -> String {
+        let name = match kept.filter(|name| !self.given.contains(&opc::norm(name))) {
+            Some(name) => name.clone(),
+            None => (n..).map(numbered).find(|name| self.free(name)).unwrap_or_default(),
+        };
+        self.given.insert(opc::norm(&name));
+        name
+    }
+    /// The name of the theme of the part `of`, else a new one from `n`.
+    fn theme_name(&mut self, of: &str, n: usize) -> String {
+        let names = self.names;
+        self.named(names.only(of, |r| r.kind == "theme"), n, |n| format!("ppt/theme/theme{n}.xml"))
+    }
+    /// The name of the one part `of` leads to as its `kind`; `usual` where the file has none.
+    fn sole(&mut self, of: &str, kind: &str, usual: &str) -> String {
+        let names = self.names;
+        let (stem, ext) = usual.rsplit_once('.').unwrap_or((usual, "xml"));
+        self.named(names.only(of, |r| r.kind == kind), 0, |n| if n == 0 { usual.to_string() } else { format!("{stem}{n}.{ext}") })
+    }
+    /// The name the file has for the part of a media item.
+    fn media_name(&self, id: MediaId) -> Option<String> {
+        self.names.media.get(&id).filter(|name| !self.pkg.has_part(name)).cloned()
+    }
+    /// Notes the part of a media item.
+    fn media_is(&mut self, id: MediaId, part: &str) {
+        self.media_parts.insert(id, part.to_string());
+        self.written.media.insert(id, part.to_string());
+    }
     fn media_part(&mut self, id: MediaId) -> Option<String> {
         if let Some(p) = self.media_parts.get(&id) {
             return Some(p.clone());
@@ -182,9 +231,11 @@ impl Exp<'_> {
                 return None;
             }
             let ext = ext_for(&m.content_type, &m.name, &m.data);
-            let name = part_name(&self.pkg, "ppt/media", &m.name, &ext, &mut self.n_image, |n| format!("ppt/media/image{n}.{ext}"));
+            let name = self
+                .media_name(id)
+                .unwrap_or_else(|| part_name(free!(self), "ppt/media", &m.name, &ext, &mut self.n_image, |n| format!("ppt/media/image{n}.{ext}")));
             self.pkg.binary(&name, &m.content_type, crate::png::transparent_1x1());
-            self.media_parts.insert(id, name.clone());
+            self.media_is(id, &name);
             return Some(name);
         }
         let ext = ext_for(&m.content_type, &m.name, &m.data);
@@ -193,13 +244,15 @@ impl Exp<'_> {
         } else {
             m.content_type.clone()
         };
-        let name = if ct.starts_with("image/") {
-            part_name(&self.pkg, "ppt/media", &m.name, &ext, &mut self.n_image, |n| format!("ppt/media/image{n}.{ext}"))
+        let name = if let Some(name) = self.media_name(id) {
+            name
+        } else if ct.starts_with("image/") {
+            part_name(free!(self), "ppt/media", &m.name, &ext, &mut self.n_image, |n| format!("ppt/media/image{n}.{ext}"))
         } else {
-            part_name(&self.pkg, "ppt/media", &m.name, &ext, &mut self.n_media, |n| format!("ppt/media/media{n}.{ext}"))
+            part_name(free!(self), "ppt/media", &m.name, &ext, &mut self.n_media, |n| format!("ppt/media/media{n}.{ext}"))
         };
         self.pkg.binary(&name, &ct, m.data.clone());
-        self.media_parts.insert(id, name.clone());
+        self.media_is(id, &name);
         Some(name)
     }
     /// A relationship from `o` to a media item (embedded part, or external link).
@@ -229,7 +282,7 @@ impl Exp<'_> {
         let part = match &self.placeholder {
             Some(p) => p.clone(),
             None => {
-                let name = part_name(&self.pkg, "ppt/media", "", "png", &mut self.n_image, |n| format!("ppt/media/image{n}.png"));
+                let name = part_name(free!(self), "ppt/media", "", "png", &mut self.n_image, |n| format!("ppt/media/image{n}.png"));
                 self.pkg.binary(&name, "image/png", crate::png::transparent_1x1());
                 self.placeholder = Some(name.clone());
                 name
@@ -309,9 +362,11 @@ impl Exp<'_> {
         } else {
             "application/vnd.openxmlformats-officedocument.drawingml.diagramData+xml".to_string()
         };
-        let name = part_name(&self.pkg, "ppt/diagrams", &m.name, "xml", &mut self.n_diagram, |n| format!("ppt/diagrams/data{n}.xml"));
+        let name = self
+            .media_name(m.id)
+            .unwrap_or_else(|| part_name(free!(self), "ppt/diagrams", &m.name, "xml", &mut self.n_diagram, |n| format!("ppt/diagrams/data{n}.xml")));
         self.pkg.binary(&name, &ct, data);
-        self.media_parts.insert(m.id, name.clone());
+        self.media_is(m.id, &name);
         self.part_rels(&name, &r.rels);
         Some(o.rels.add(&r.rel_type, &opc::relative(&o.name, &name), false))
     }
@@ -322,20 +377,26 @@ impl Exp<'_> {
         let m = self.p.media(id)?;
         let ext = ext_for(&m.content_type, &m.name, &m.data);
         let ct = if m.content_type.contains('/') { m.content_type.clone() } else { crate::mime_for(&format!("x.{ext}")).to_string() };
-        let name = if ty.contains("/diagram") {
+        let name = if let Some(name) = self.media_name(id) {
+            if ty.ends_with("/tags") {
+                self.pkg.xml_part(&name, &ct, m.data.clone());
+            } else {
+                self.pkg.binary(&name, &ct, m.data.clone());
+            }
+            name
+        } else if ty.contains("/diagram") {
             // Diagram parts (data, layout, quickStyle, colors, drawing) in their usual parts.
             let stem: String = m.name.chars().take_while(|c| c.is_ascii_alphabetic()).take(32).collect();
             let stem = if stem.is_empty() { "diagram" } else { stem.as_str() };
-            let name = part_name(&self.pkg, "ppt/diagrams", &m.name, &ext, &mut self.n_diagram, |n| format!("ppt/diagrams/{stem}{n}.{ext}"));
+            let name = part_name(free!(self), "ppt/diagrams", &m.name, &ext, &mut self.n_diagram, |n| format!("ppt/diagrams/{stem}{n}.{ext}"));
             self.pkg.binary(&name, &ct, m.data.clone());
             name
         } else if ty.ends_with("/font") {
-            let name = part_name(&self.pkg, "ppt/fonts", &m.name, &ext, &mut self.n_font, |n| format!("ppt/fonts/font{n}.{ext}"));
+            let name = part_name(free!(self), "ppt/fonts", &m.name, &ext, &mut self.n_font, |n| format!("ppt/fonts/font{n}.{ext}"));
             self.pkg.binary(&name, &ct, m.data.clone());
             name
         } else if ty.ends_with("/tags") {
-            self.n_tags += 1;
-            let name = format!("ppt/tags/tag{}.xml", self.n_tags);
+            let name = self.tags_name();
             self.pkg.xml_part(&name, &ct, m.data.clone());
             name
         } else {
@@ -350,17 +411,25 @@ impl Exp<'_> {
             // Numbered afresh (`Workbook1` is written as `Workbook<n>`, not `Workbook1<n>`).
             let stem = stem.trim_end_matches(|c: char| c.is_ascii_digit());
             let stem = if stem.is_empty() { "object" } else { stem };
-            let name = part_name(&self.pkg, "ppt/embeddings", &m.name, &ext, &mut self.n_embed, |n| format!("ppt/embeddings/{stem}{n}.{ext}"));
+            let name = part_name(free!(self), "ppt/embeddings", &m.name, &ext, &mut self.n_embed, |n| format!("ppt/embeddings/{stem}{n}.{ext}"));
             self.pkg.binary(&name, &ct, m.data.clone());
             name
         };
-        self.media_parts.insert(id, name.clone());
+        self.media_is(id, &name);
         Some(name)
+    }
+    /// A name for a new tag list part.
+    fn tags_name(&mut self) -> String {
+        part_name(free!(self), "", "", "", &mut self.n_tags, |n| format!("ppt/tags/tag{n}.xml"))
     }
     /// A tag list part and a relationship from `o` to it.
     pub fn tags_rel(&mut self, o: &mut Out, tags: &kition_slide_model::TagList) -> String {
-        self.n_tags += 1;
-        let name = format!("ppt/tags/tag{}.xml", self.n_tags);
+        let holds = (opc::norm(&o.name), tags.clone());
+        let written = self.tags_written.entry(holds.clone()).or_default();
+        let kept = self.names.tags.get(&holds).and_then(|names| names.get(*written)).filter(|name| !self.pkg.has_part(name));
+        *written += 1;
+        let name = kept.cloned().unwrap_or_else(|| self.tags_name());
+        self.written.tags.entry(holds).or_default().push(name.clone());
         let mut w = W::new();
         root_open(&mut w, "p:tagLst", A::new());
         for (k, v) in tags {
@@ -370,11 +439,13 @@ impl Exp<'_> {
         self.pkg.xml_part(&name, CT_TAGS, w.finish());
         o.rels.add_new("tags", &opc::relative(&o.name, &name), false)
     }
-    pub fn chart_rel(&mut self, o: &mut Out, c: &kition_slide_model::Chart) -> String {
-        self.n_chart += 1;
-        let n = self.n_chart;
-        let name = format!("ppt/charts/chart{n}.xml");
-        let mut co = Out::new(&name);
+    /// The part of the chart the object `shape` of `o` shows, and a relationship from `o` to it.
+    pub fn chart_rel(&mut self, o: &mut Out, shape: kition_slide_model::ShapeId, c: &kition_slide_model::Chart) -> String {
+        let shown = (opc::norm(&o.name), shape);
+        let kept = self.names.charts.get(&shown).filter(|name| !self.pkg.has_part(name));
+        let name = kept.cloned().unwrap_or_else(|| part_name(free!(self), "", "", "", &mut self.n_chart, |n| format!("ppt/charts/chart{n}.xml")));
+        self.written.charts.insert(shown, name.clone());
+        let mut co = self.out(&name);
         let mut xml = chart::chart_xml(c, self, &mut co);
         // A chart without a kept part is written from the model: the formatting the writer leaves
         // out (axis scales and formats, label positions, series' lines and markers) is patched in.
@@ -393,13 +464,7 @@ impl Exp<'_> {
             const PLACEHOLDER: &str = "rIdKitionData";
             if let Ok(bound) = kition_office_core::chart::codec::bind_workbook(text, PLACEHOLDER) {
                 // Numbered as the other embedded parts are, so no name is taken twice.
-                let book = loop {
-                    self.n_embed += 1;
-                    let name = format!("ppt/embeddings/Microsoft_Excel_Worksheet{}.xlsx", self.n_embed);
-                    if !self.pkg.has_part(&name) {
-                        break name;
-                    }
-                };
+                let book = part_name(free!(self), "", "", "", &mut self.n_embed, |n| format!("ppt/embeddings/Microsoft_Excel_Worksheet{n}.xlsx"));
                 let rid = co.rels.add(kition_office_core::chart::workbook::PACKAGE_REL, &opc::relative(&name, &book), false);
                 self.pkg.binary(&book, kition_office_core::chart::workbook::XLSX_CONTENT_TYPE, kition_office_core::chart::workbook::workbook(&spec));
                 xml = bound.replace(&format!(r#"r:id="{PLACEHOLDER}""#), &format!(r#"r:id="{rid}""#)).into_bytes();
@@ -418,10 +483,12 @@ impl Exp<'_> {
             let part = if let Some(part) = self.media_parts.get(&m.id) {
                 part.clone()
             } else {
-                let part = part_name(&self.pkg, "ppt/charts", &m.name, "xml", &mut self.n_embed, |n| format!("ppt/charts/{stem}{n}.xml"));
+                let part = self.media_name(m.id).unwrap_or_else(|| {
+                    part_name(free!(self), "ppt/charts", &m.name, "xml", &mut self.n_embed, |n| format!("ppt/charts/{stem}{n}.xml"))
+                });
                 let ct = if m.content_type.contains('/') { m.content_type.clone() } else { crate::mime_for(&part).to_string() };
                 self.pkg.xml_part(&part, &ct, m.data.clone());
-                self.media_parts.insert(m.id, part.clone());
+                self.media_is(m.id, &part);
                 part
             };
             co.rels.add(&r.rel_type, &opc::relative(&name, &part), false);
@@ -661,17 +728,65 @@ fn sanitized(p: &SlideFile) -> std::borrow::Cow<'_, SlideFile> {
 }
 
 pub fn export(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
-    export_package(p, CT_PRES)
+    export_package(p, CT_PRES, &Names::default())?.0.finish()
 }
 
 /// The presentation as a PowerPoint template (`.potx`): the same package with the template's main
 /// part.
 pub fn export_template(p: &SlideFile) -> Result<Vec<u8>, PptxError> {
-    export_package(p, CT_TEMPLATE)
+    export_package(p, CT_TEMPLATE, &Names::default())?.0.finish()
 }
 
-/// The package of `p` with the presentation part's content type `main`.
-fn export_package(p: &SlideFile, main: &str) -> Result<Vec<u8>, PptxError> {
+/// How much of the file a save unpacks: as the reader does.
+const UNPACKED: original::Limits = original::Limits { total: opc::MAX_TOTAL, parts: opc::MAX_ENTRIES };
+/// What is wrong once a slide changed: the picture of the first one. (Signatures always are.)
+const NEVER: &[&str] = &["thumbnail"];
+
+/// The content type of the presentation part of a file with the extension `format`.
+fn main_type(format: &str) -> &'static str {
+    if format.eq_ignore_ascii_case("potx") { CT_TEMPLATE } else { CT_PRES }
+}
+
+/// The presentation as a file, over the file it was read from: what nobody changed is as the file
+/// has it. `base` is the presentation as that file reads and `names` what the file calls its parts;
+/// the answer has the names of the new file's.
+pub fn export_over<K>(p: &SlideFile, base: &SlideFile, file: &File<K>, names: &Names, format: &str) -> Result<(Vec<u8>, Names), PptxError> {
+    let (base, _) = export_package(base, main_type(&file.format), names)?;
+    let (now, mut called) = export_package(p, main_type(format), names)?;
+    called.format = if format.eq_ignore_ascii_case("potx") { "potx" } else { "pptx" };
+    let (base, now) = (base.into_parts(), now.into_parts());
+    // The reader's mending is no change.
+    let mended = if file.format == format && base.alike(&now) { &BTreeSet::new() } else { &names.mended };
+    match original::save(file, format, &base, &now, UNPACKED, &Rules { never: NEVER, own: mended }) {
+        Saved::Same => Ok((file.bytes.to_vec(), names.clone())),
+        Saved::Parts(parts) => {
+            let bytes = pack(&parts)?;
+            Ok((bytes, called.of_file(parts.names().filter_map(|name| Some((name, parts.get(name)?))))))
+        }
+    }
+}
+
+/// A new presentation `p` made from the file that reads as `base`: its slides, layouts and pictures
+/// are the file's where they are the same, and what tells of the file itself (its properties, who
+/// commented in it) is `p`'s alone.
+pub fn export_from<K>(p: &SlideFile, base: &SlideFile, file: &File<K>, names: &Names, format: &str) -> Result<Vec<u8>, PptxError> {
+    let (base, _) = export_package(base, main_type(&file.format), names)?;
+    let (now, _) = export_package(p, main_type(format), names)?;
+    let now = now.into_parts();
+    let own = names.rels("").iter().filter(|r| !r.external).map(|r| opc::norm(&r.target)).chain(names.mended.iter().cloned()).collect();
+    match original::Parts::unpack_like(&file.bytes, UNPACKED, &now) {
+        Ok(theirs) => pack(&original::over(&theirs, &base.into_parts(), &now, &Rules { never: NEVER, own: &own })),
+        Err(_) => pack(&now),
+    }
+}
+
+fn pack(parts: &original::Parts) -> Result<Vec<u8>, PptxError> {
+    parts.pack().map_err(|e| PptxError::Write(e.to_string()))
+}
+
+/// The package of `p` with the presentation part's content type `main`, its parts called as `names`
+/// says, and what it calls them.
+fn export_package(p: &SlideFile, main: &str, names: &Names) -> Result<(PackageOut, Names), PptxError> {
     let p = sanitized(p);
     let p: &SlideFile = &p;
     let mut x = Exp {
@@ -685,42 +800,57 @@ fn export_package(p: &SlideFile, main: &str) -> Result<Vec<u8>, PptxError> {
         n_tags: 0,
         n_font: 0,
         n_diagram: 0,
-        rels_written: std::collections::HashSet::new(),
+        names,
+        written: Names::default(),
+        given: HashSet::new(),
+        tags_written: HashMap::new(),
+        rels_written: HashSet::new(),
         slide_parts: HashMap::new(),
         table_styles: vec![],
         placeholder: None,
         faces: p.font_faces.iter().map(|f| ((f.slot.as_str(), f.typeface.as_str()), f)).collect(),
         sld_ids: slide_ids(p),
     };
+    let mut slide_names = vec![];
     for (i, s) in p.slides.iter().enumerate() {
-        x.slide_parts.insert(s.id, format!("ppt/slides/slide{}.xml", i + 1));
+        let name = x.named(names.slides.get(&s.id), i + 1, |n| format!("ppt/slides/slide{n}.xml"));
+        x.slide_parts.insert(s.id, name.clone());
+        slide_names.push(name);
     }
-    let mut pres = Out::new("ppt/presentation.xml");
+    let pres_name = x.named(names.presentation.as_ref(), 0, |n| match n {
+        0 => "ppt/presentation.xml".to_string(),
+        n => format!("ppt/presentation{n}.xml"),
+    });
+    let mut pres = x.out(&pres_name);
 
     // Masters, themes and layouts.
     let mut master_rids = vec![];
     let mut layout_parts: HashMap<LayoutId, String> = HashMap::new();
-    let mut n_layout = 0u32;
+    let mut n_layout = 0;
+    let mut first_theme = None;
     let mut big_id: u64 = 2_147_483_648;
     for (mi, m) in p.masters.iter().enumerate() {
-        let mname = format!("ppt/slideMasters/slideMaster{}.xml", mi + 1);
-        let tname = format!("ppt/theme/theme{}.xml", mi + 1);
-        let mut mo = Out::new(&mname);
+        let mname = x.named(names.masters.get(&m.id), mi + 1, |n| format!("ppt/slideMasters/slideMaster{n}.xml"));
+        x.written.masters.insert(m.id, mname.clone());
+        let tname = x.theme_name(&mname, mi + 1);
+        first_theme.get_or_insert_with(|| tname.clone());
+        let mut mo = x.out(&mname);
         let mut lrids = vec![];
         for l in &m.layouts {
             n_layout += 1;
-            let lname = format!("ppt/slideLayouts/slideLayout{n_layout}.xml");
+            let lname = x.named(names.layouts.get(&l.id), n_layout, |n| format!("ppt/slideLayouts/slideLayout{n}.xml"));
+            x.written.layouts.insert(l.id, lname.clone());
             layout_parts.insert(l.id, lname.clone());
             let rid = mo.rels.add("slideLayout", &opc::relative(&mname, &lname), false);
             lrids.push(rid);
-            let mut lo = Out::new(&lname);
+            let mut lo = x.out(&lname);
             lo.rels.add("slideMaster", &opc::relative(&lname, &mname), false);
             let xml = layout_xml(&mut x, &mut lo, l);
             x.pkg.xml_part(&lname, CT_LAYOUT, xml);
             x.pkg.rels(&lname, &lo.rels);
         }
         mo.rels.add("theme", &opc::relative(&mname, &tname), false);
-        let mut to = Out::new(&tname);
+        let mut to = x.out(&tname);
         let txml = theme::theme_xml(&mut x, &mut to, &m.theme);
         x.pkg.xml_part(&tname, CT_THEME, txml);
         x.pkg.rels(&tname, &to.rels);
@@ -734,20 +864,22 @@ fn export_package(p: &SlideFile, main: &str) -> Result<Vec<u8>, PptxError> {
         let xml = master_xml(&mut x, &mut mo, m, &layout_ids);
         x.pkg.xml_part(&mname, CT_MASTER, xml);
         x.pkg.rels(&mname, &mo.rels);
-        master_rids.push((master_id, pres.rels.add("slideMaster", &opc::relative("ppt/presentation.xml", &mname), false)));
+        master_rids.push((master_id, pres.rels.add("slideMaster", &opc::relative(&pres_name, &mname), false)));
     }
 
     // Notes master when any slide has notes, or the file had one: its own shapes, background,
     // colour map and notes text style, else the defaults.
     let has_notes = p.notes_master.is_some() || p.slides.iter().any(|s| !s.notes.is_empty() || s.notes_page.is_some());
-    let notes_master = "ppt/notesMasters/notesMaster1.xml";
+    let kept = names.only(&pres_name, |r| r.kind == "notesMaster");
+    let notes_master = x.named(kept, 1, |n| format!("ppt/notesMasters/notesMaster{n}.xml"));
+    let notes_master = notes_master.as_str();
     let mut notes_master_rid = None;
     if has_notes {
-        let tname = format!("ppt/theme/theme{}.xml", p.masters.len() + 1);
-        let mut no = Out::new(notes_master);
+        let tname = x.theme_name(notes_master, p.masters.len() + 1);
+        let mut no = x.out(notes_master);
         no.rels.add("theme", &opc::relative(notes_master, &tname), false);
         let theme = p.notes_master.as_ref().map(|m| m.theme.clone()).or_else(|| p.masters.first().map(|m| m.theme.clone())).unwrap_or_default();
-        let mut to = Out::new(&tname);
+        let mut to = x.out(&tname);
         let txml = theme::theme_xml(&mut x, &mut to, &theme);
         x.pkg.xml_part(&tname, CT_THEME, txml);
         x.pkg.rels(&tname, &to.rels);
@@ -768,17 +900,19 @@ fn export_package(p: &SlideFile, main: &str) -> Result<Vec<u8>, PptxError> {
         w.close("p:notesMaster");
         x.pkg.xml_part(notes_master, CT_NOTES_MASTER, w.finish());
         x.pkg.rels(notes_master, &no.rels);
-        notes_master_rid = Some(pres.rels.add("notesMaster", &opc::relative("ppt/presentation.xml", notes_master), false));
+        notes_master_rid = Some(pres.rels.add("notesMaster", &opc::relative(&pres_name, notes_master), false));
     }
 
     // The file's handout master: its theme, background, shapes, colour map and switches.
     let mut handout_master_rid = None;
     if let Some(m) = p.handout_master.as_deref() {
-        let name = "ppt/handoutMasters/handoutMaster1.xml";
-        let tname = format!("ppt/theme/theme{}.xml", p.masters.len() + 1 + usize::from(has_notes));
-        let mut ho = Out::new(name);
+        let kept = names.only(&pres_name, |r| r.kind == "handoutMaster");
+        let name = x.named(kept, 1, |n| format!("ppt/handoutMasters/handoutMaster{n}.xml"));
+        let name = name.as_str();
+        let tname = x.theme_name(name, p.masters.len() + 1 + usize::from(has_notes));
+        let mut ho = x.out(name);
         ho.rels.add("theme", &opc::relative(name, &tname), false);
-        let mut to = Out::new(&tname);
+        let mut to = x.out(&tname);
         let txml = theme::theme_xml(&mut x, &mut to, &m.theme);
         x.pkg.xml_part(&tname, CT_THEME, txml);
         x.pkg.rels(&tname, &to.rels);
@@ -796,7 +930,7 @@ fn export_package(p: &SlideFile, main: &str) -> Result<Vec<u8>, PptxError> {
         w.close("p:handoutMaster");
         x.pkg.xml_part(name, CT_HANDOUT_MASTER, w.finish());
         x.pkg.rels(name, &ho.rels);
-        handout_master_rid = Some(pres.rels.add("handoutMaster", &opc::relative("ppt/presentation.xml", name), false));
+        handout_master_rid = Some(pres.rels.add("handoutMaster", &opc::relative(&pres_name, name), false));
     }
 
     // Comment authors. A slide any of whose comments came from a modern comment part, or whose
@@ -807,23 +941,23 @@ fn export_package(p: &SlideFile, main: &str) -> Result<Vec<u8>, PptxError> {
         s.comments.iter().any(|c| c.shape.is_some() || c.range.is_some() || c.resolved || c.is_modern() || c.replies.iter().any(Comment::is_modern))
     });
     let mut modern_authors = ModernAuthors::default();
-    let mut n_comments = 0u32;
+    let mut n_comments = 0;
 
     // Slides.
     let mut slide_rids = vec![];
-    for (i, s) in p.slides.iter().enumerate() {
-        let sname = format!("ppt/slides/slide{}.xml", i + 1);
-        let mut so = Out::new(&sname);
+    for (i, (s, sname)) in p.slides.iter().zip(&slide_names).enumerate() {
+        let mut so = x.out(sname);
         if let Some(lp) = layout_parts.get(&s.layout) {
-            so.rels.add("slideLayout", &opc::relative(&sname, lp), false);
+            so.rels.add("slideLayout", &opc::relative(sname, lp), false);
         }
         // The notes page: the file's own, with the slide's notes in it, else built for them.
         if !s.notes.is_empty() || s.notes_page.is_some() {
-            let nname = format!("ppt/notesSlides/notesSlide{}.xml", i + 1);
-            so.rels.add("notesSlide", &opc::relative(&sname, &nname), false);
-            let mut no = Out::new(&nname);
+            let kept = names.only(sname, |r| r.kind == "notesSlide");
+            let nname = x.named(kept, i + 1, |n| format!("ppt/notesSlides/notesSlide{n}.xml"));
+            so.rels.add("notesSlide", &opc::relative(sname, &nname), false);
+            let mut no = x.out(&nname);
             no.rels.add("notesMaster", &opc::relative(&nname, notes_master), false);
-            no.rels.add("slide", &opc::relative(&nname, &sname), false);
+            no.rels.add("slide", &opc::relative(&nname, sname), false);
             let xml = match crate::notes_page::write(&mut x, &mut no, s) {
                 Some(xml) => xml,
                 None => notes_xml(&mut x, &mut no, &s.notes),
@@ -836,12 +970,16 @@ fn export_package(p: &SlideFile, main: &str) -> Result<Vec<u8>, PptxError> {
         let comment_part = (!s.comments.is_empty()).then(|| {
             n_comments += 1;
             if modern {
-                let cname = format!("ppt/comments/modernComment_{:X}_{:08X}.xml", x.sld_ids[i], fnv(&[&sname]) as u32);
-                let rid = so.rels.add(RT_MODERN_COMMENTS, &opc::relative(&sname, &cname), false);
+                let kept = names.only(sname, |r| r.ty == RT_MODERN_COMMENTS);
+                let hash = fnv(&[sname]) as u32;
+                let id = x.sld_ids[i];
+                let cname = x.named(kept, 0, |n| format!("ppt/comments/modernComment_{id:X}_{:08X}.xml", hash.wrapping_add(n as u32)));
+                let rid = so.rels.add(RT_MODERN_COMMENTS, &opc::relative(sname, &cname), false);
                 (cname, Some(rid))
             } else {
-                let cname = format!("ppt/comments/comment{n_comments}.xml");
-                so.rels.add("comments", &opc::relative(&sname, &cname), false);
+                let kept = names.only(sname, |r| r.kind == "comments" && r.ty != RT_MODERN_COMMENTS);
+                let cname = x.named(kept, n_comments, |n| format!("ppt/comments/comment{n}.xml"));
+                so.rels.add("comments", &opc::relative(sname, &cname), false);
                 (cname, None)
             }
         });
@@ -857,20 +995,20 @@ fn export_package(p: &SlideFile, main: &str) -> Result<Vec<u8>, PptxError> {
                 x.pkg.xml_part(&cname, CT_COMMENTS, crate::comments_ext::write(xml, &s.comments, &state)?);
             }
         }
-        x.pkg.xml_part(&sname, CT_SLIDE, xml);
-        x.pkg.rels(&sname, &so.rels);
-        slide_rids.push(pres.rels.add("slide", &opc::relative("ppt/presentation.xml", &sname), false));
+        x.pkg.xml_part(sname, CT_SLIDE, xml);
+        x.pkg.rels(sname, &so.rels);
+        slide_rids.push(pres.rels.add("slide", &opc::relative(&pres_name, sname), false));
     }
     if !authors.list.is_empty() {
-        let name = "ppt/commentAuthors.xml";
+        let name = x.sole(&pres_name, "commentAuthors", "ppt/commentAuthors.xml");
         let mut w = W::new();
         root_open(&mut w, "p:cmAuthorLst", A::new());
         for (i, (n, ini, last)) in authors.list.iter().enumerate() {
             w.empty("p:cmAuthor", A::new().a("id", i).a("name", n).a("initials", ini).a("lastIdx", last).a("clrIdx", i % 8));
         }
         w.close("p:cmAuthorLst");
-        x.pkg.xml_part(name, CT_AUTHORS, w.finish());
-        pres.rels.add("commentAuthors", "commentAuthors.xml", false);
+        x.pkg.xml_part(&name, CT_AUTHORS, w.finish());
+        pres.rels.add("commentAuthors", &opc::relative(&pres_name, &name), false);
     }
     if !modern_authors.list.is_empty() {
         let mut w = W::new();
@@ -882,39 +1020,45 @@ fn export_package(p: &SlideFile, main: &str) -> Result<Vec<u8>, PptxError> {
             );
         }
         w.close("p188:authorLst");
-        x.pkg.xml_part("ppt/authors.xml", CT_MODERN_AUTHORS, w.finish());
-        pres.rels.add(RT_MODERN_AUTHORS, "authors.xml", false);
+        let name = x.sole(&pres_name, "authors", "ppt/authors.xml");
+        x.pkg.xml_part(&name, CT_MODERN_AUTHORS, w.finish());
+        pres.rels.add(RT_MODERN_AUTHORS, &opc::relative(&pres_name, &name), false);
     }
 
     // SlideFile-level parts.
-    let theme1 = "theme/theme1.xml";
-    pres.rels.add("theme", theme1, false);
-    pres.rels.add("presProps", "presProps.xml", false);
-    pres.rels.add("viewProps", "viewProps.xml", false);
-    pres.rels.add("tableStyles", "tableStyles.xml", false);
-    x.pkg.xml_part("ppt/presProps.xml", CT_PRES_PROPS, pres_props_xml(p));
-    x.pkg.xml_part("ppt/viewProps.xml", CT_VIEW_PROPS, view_props_xml(p));
-    let ts = crate::tables::table_styles_xml(&x.table_styles);
-    x.pkg.xml_part("ppt/tableStyles.xml", CT_TABLE_STYLES, ts);
+    if let Some(theme) = first_theme {
+        pres.rels.add("theme", &opc::relative(&pres_name, &theme), false);
+    }
+    let styles = crate::tables::table_styles_xml(&x.table_styles);
+    for (kind, name, content_type, xml) in [
+        ("presProps", "ppt/presProps.xml", CT_PRES_PROPS, pres_props_xml(p)),
+        ("viewProps", "ppt/viewProps.xml", CT_VIEW_PROPS, view_props_xml(p)),
+        ("tableStyles", "ppt/tableStyles.xml", CT_TABLE_STYLES, styles),
+    ] {
+        let name = x.sole(&pres_name, kind, name);
+        pres.rels.add(kind, &opc::relative(&pres_name, &name), false);
+        x.pkg.xml_part(&name, content_type, xml);
+    }
     let pxml = presentation_xml(&mut x, &mut pres, &master_rids, notes_master_rid.as_deref(), handout_master_rid.as_deref(), &slide_rids);
-    x.pkg.xml_part("ppt/presentation.xml", main, pxml);
-    crate::kept_parts::write(p, &mut x.pkg, "presentation", &mut pres.rels);
-    x.pkg.rels("ppt/presentation.xml", &pres.rels);
+    x.pkg.xml_part(&pres_name, main, pxml);
+    crate::kept_parts::write(p, &mut x.pkg, "presentation", &pres_name, &mut pres.rels);
+    x.pkg.rels(&pres_name, &pres.rels);
 
     // Document properties and package relationships.
     x.pkg.xml_part("docProps/core.xml", CT_CORE, core_xml(p));
     x.pkg.xml_part("docProps/app.xml", CT_APP, app_xml(p));
     let mut root = RelsOut::default();
-    root.add("officeDocument", "ppt/presentation.xml", false);
+    root.add("officeDocument", &opc::relative("", &pres_name), false);
     root.add(opc::RT_CORE, "docProps/core.xml", false);
     root.add("extended-properties", "docProps/app.xml", false);
     if let Some(custom) = crate::custom_props::write(&p.props.custom, p.custom_props.as_deref()) {
         x.pkg.xml_part("docProps/custom.xml", CT_CUSTOM, custom.into_bytes());
         root.add("custom-properties", "docProps/custom.xml", false);
     }
-    crate::kept_parts::write(p, &mut x.pkg, "package", &mut root);
+    crate::kept_parts::write(p, &mut x.pkg, "package", "", &mut root);
     x.pkg.rels("", &root);
-    x.pkg.finish()
+    let slides = std::mem::take(&mut x.slide_parts);
+    Ok((x.pkg, Names { presentation: Some(pres_name), slides, ..x.written }))
 }
 
 fn layout_xml(x: &mut Exp, o: &mut Out, l: &Layout) -> Vec<u8> {
@@ -1178,7 +1322,7 @@ struct ModernAuthor {
 #[derive(Default)]
 struct ModernAuthors {
     list: Vec<ModernAuthor>,
-    guids: std::collections::HashSet<String>,
+    guids: HashSet<String>,
 }
 
 impl ModernAuthors {
@@ -1471,7 +1615,7 @@ fn embedded_font_list(x: &mut Exp, o: &mut Out) -> Option<String> {
             continue;
         }
         let Some(eot) = crate::fontdata::eot(&m.data, family) else { continue };
-        let part = part_name(&x.pkg, "ppt/fonts", "", "fntdata", &mut x.n_font, |n| format!("ppt/fonts/font{n}.fntdata"));
+        let part = part_name(free!(x), "ppt/fonts", "", "fntdata", &mut x.n_font, |n| format!("ppt/fonts/font{n}.fntdata"));
         x.pkg.binary(&part, CT_FONT, eot);
         let rid = o.rels.add(RT_FONT, &opc::relative(&o.name, &part), false);
         if let Some((.., faces)) = added.get_mut(at) {
@@ -1547,7 +1691,7 @@ fn presentation_xml(x: &mut Exp, o: &mut Out, masters: &[(u64, String)], notes: 
             w.open0("p:sldLst");
             for sid in &cs.slides {
                 if let Some(part) = x.slide_parts.get(sid).cloned() {
-                    let rid = o.rels.add("slide", &opc::relative("ppt/presentation.xml", &part), false);
+                    let rid = o.rels.add("slide", &opc::relative(&o.name, &part), false);
                     w.empty("p:sld", A::new().a("r:id", rid));
                 }
             }

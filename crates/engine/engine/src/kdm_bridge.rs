@@ -395,6 +395,17 @@ impl DocState {
         step
     }
 
+    /// The document is saved over `file`, which reads as `read` and calls its parts `names`.
+    fn read_over(&mut self, file: &[u8], names: Option<kition_slide_pptx::Names>, read: SlideFile) {
+        let Some(names) = names else { return };
+        let numbered = retained_part_numbers(&self.doc, &read);
+        let opened = crate::opened::Opened::read(file, names, Arc::new(read));
+        self.opened = match numbered {
+            Some(numbered) => opened.numbered_as(&Arc::new(numbered)),
+            None => opened,
+        };
+    }
+
     /// After an import: the document follows the KDM state, and the selection follows it.
     fn follow_kdm(&mut self) {
         self.follow_kdm_as(&Origin::system("autofit"), None);
@@ -634,6 +645,15 @@ fn follow_text(st: &mut DocState, before: &SlideFile, before_selection: &Selecti
     if let Some(text) = st.selection.text.as_mut() {
         text.anchor = shift(was.anchor);
         text.caret = shift(was.caret);
+    }
+}
+
+/// `st` as a file in `format`, any but Kition Slide's own: a PowerPoint file over the one it was
+/// read from.
+fn saved_as(st: &DocState, format: &str) -> Result<Vec<u8>> {
+    match format {
+        "pptx" | "potx" | "ppsx" => st.opened.write(&st.doc, format),
+        _ => crate::cmd::file::save_bytes(&st.doc, format),
     }
 }
 
@@ -947,7 +967,7 @@ impl Session {
     /// their place (what it lacks: [`Session::lacking_assets`]).
     pub fn own_file_bytes(&self, format: &str) -> Result<Vec<u8>> {
         let st = self.doc()?;
-        let Some(kdm) = st.kdm().filter(|_| format == "kslide") else { return crate::cmd::file::save_bytes(&st.doc, format) };
+        let Some(kdm) = st.kdm().filter(|_| format == "kslide") else { return saved_as(st, format) };
         // The KDM state holds the document as it is (every call writes what it changed).
         if Arc::ptr_eq(&st.link.synced, &st.doc) {
             return kdm_model::kslide::write(kdm.kdm_state(), &st.kslide_extra).map_err(kdm_error);
@@ -1209,7 +1229,8 @@ impl Session {
     /// another program renumbered them (a shape's number now on another shape's identity), or in
     /// a comment-only session, `false`: nothing changed, and the host refuses the reread rather
     /// than drop the history. The document is clean afterwards.
-    pub fn reread_file(&mut self, fresh: &SlideFile, selection: &Selection) -> Result<bool> {
+    pub fn reread_file(&mut self, read: &DocState, selection: &Selection) -> Result<bool> {
+        let fresh: &SlideFile = &read.doc;
         if self.comment_only.is_some() {
             return Ok(false);
         }
@@ -1220,8 +1241,9 @@ impl Session {
         crate::embedded_fonts::register(fresh);
         if st.history.undo.is_empty() && st.history.redo.is_empty() {
             let comment_only = st.link.comment_only;
-            st.doc = Arc::new(fresh.clone());
+            st.doc = read.doc.clone();
             st.saved_doc = st.doc.clone();
+            st.opened = read.opened.numbered_as(&st.doc);
             st.link = Link::new(&st.doc);
             st.link.comment_only = comment_only;
             st.selection = selection.clone();
@@ -1244,6 +1266,7 @@ impl Session {
             clamp_text_and_cells(st);
         }
         st.saved_doc = st.doc.clone();
+        st.opened = read.opened.numbered_as(&Arc::new(fresh));
         st.trim_kdm();
         Ok(true)
     }
@@ -1306,7 +1329,12 @@ impl Session {
             }
             kslide_extra = Some(kept.extra);
         }
-        let loaded = if file.is_empty() { None } else { Some(kdm_model::decode("", file).map_err(kdm_error)?) };
+        let (loaded, names) = if file.is_empty() {
+            (None, None)
+        } else {
+            let (slide_file, names) = kdm_model::decode_named("", file).map_err(kdm_error)?;
+            (Some(slide_file), names)
+        };
         // The file brings the bytes of the assets its KDM state names (its media).
         let mut blobs = blobs;
         if let Some(slide_file) = &loaded {
@@ -1323,29 +1351,40 @@ impl Session {
         let st = self.doc_mut()?;
         if let Some(mut slide_file) = loaded {
             let kdm = st.link.kdm.as_mut().ok_or_else(|| no_kdm_state("the KDM state opened is gone"))?;
-            let holds = kdm.holds(&slide_file).map_err(kdm_error)?;
-            if !holds && file_unchanged {
-                // The KDM state is the file plus what only it keeps (a commenter's comments): the
-                // document is the KDM state's, with the entries of the `.kslide` it came with.
-                if let Some(extra) = kslide_extra {
+            // A file opened alone has its values as it stores them (`file.openBytes`), and so has a KDM
+            // state made of it.
+            let mut stored = slide_file.clone();
+            crate::cmd::file::as_stored(&mut stored);
+            let holds = kdm.holds(&stored).map_err(kdm_error)? || kdm.holds(&slide_file).map_err(kdm_error)?;
+            if holds || file_unchanged {
+                // One that holds more is the file plus what only a KDM state keeps (a commenter's
+                // comments): the document is the KDM state's, with the entries of the `.kslide` it
+                // came with.
+                if let Some(extra) = kslide_extra.filter(|_| !holds) {
                     st.kslide_extra = extra;
                 }
-            } else if holds {
-                // As a file opens alone (`file.openBytes`): its values as the file stores them.
-                crate::cmd::file::as_stored(&mut slide_file);
-                if kdm.take_ids_of(&slide_file).map_err(kdm_error)? {
-                    st.doc = Arc::new(slide_file);
+                let doc = if holds && kdm.take_ids_of(&stored).map_err(kdm_error)? {
+                    Some(Arc::new(stored.clone()))
+                } else if names.is_some() && kdm.number_as(&stored).map_err(kdm_error)? {
+                    Some(view_of(kdm, st.doc.next_id))
+                } else {
+                    None
+                };
+                if let Some(doc) = doc {
+                    st.doc = doc;
                     st.saved_doc = st.doc.clone();
                     st.link.synced = st.doc.clone();
                     st.selection = Selection::default();
                 }
+                st.read_over(file, names, stored);
             } else {
                 kdm.record(&Origin::system("import"), &slide_file).map_err(kdm_error)?;
                 slide_file.next_id = slide_file.next_id.max(st.doc.next_id);
-                st.doc = Arc::new(slide_file);
+                st.doc = Arc::new(slide_file.clone());
                 st.saved_doc = st.doc.clone();
                 st.link.synced = st.doc.clone();
                 st.selection = Selection::default();
+                st.read_over(file, names, slide_file);
             }
         }
         Ok(index)

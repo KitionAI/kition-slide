@@ -56,8 +56,9 @@ pub(crate) fn instantiate_format(bytes: &[u8], format: &str, params: &Instantiat
     if written != "pptx" {
         return Err(TemplateError::unsupported(format!("a new presentation is written as .pptx, not .{written}")));
     }
-    let mut doc = kition_slide_engine::cmd::file::open_slide_file(&format!("template.{format}"), bytes)
+    let read = kition_slide_engine::cmd::file::read_document(&format!("template.{format}"), None, bytes)
         .map_err(|error| TemplateError::invalid(error.to_string()))?;
+    let mut doc = (*read.doc).clone();
     let mut lossy = Vec::new();
     let before = doc.kept_parts.len();
     doc.kept_parts.retain(|part| !part.content_type.starts_with(MACROS) && !part.rel_type.ends_with("/vbaProject"));
@@ -89,6 +90,7 @@ pub(crate) fn instantiate_format(bytes: &[u8], format: &str, params: &Instantiat
             }
         }
     }
-    let bytes = kition_slide_engine::cmd::file::save_bytes(&doc, "pptx").map_err(|error| TemplateError::invalid(error.to_string()))?;
+    // What the new presentation does not change is as the template has it.
+    let bytes = read.opened.new_from(&doc).map_err(|error| TemplateError::invalid(error.to_string()))?;
     Ok(InstantiatedFormat { bytes, format: "pptx".into(), lossy, properties })
 }

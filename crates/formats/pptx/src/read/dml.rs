@@ -853,6 +853,7 @@ mod tests {
             slide_by_part: Default::default(),
             custom_show_names: Default::default(),
             faces: Default::default(),
+            names: Default::default(),
         };
         paragraph(&mut imp, &part, &doc.root)
     }

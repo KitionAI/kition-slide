@@ -2,10 +2,12 @@
 
 use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
+
+use kition_office_core::original::Parts;
 
 use crate::PptxError;
 use crate::xml::{self, A, W};
@@ -46,6 +48,14 @@ impl Default for Limits {
     fn default() -> Self {
         Self { total: MAX_TOTAL, xml_part: MAX_XML_PART }
     }
+}
+
+/// The part whose relationships the part `name` holds; empty for the package's own, `None` for any
+/// other part.
+pub fn owner_of(name: &str) -> Option<String> {
+    let (dir, file) = name.trim_start_matches('/').rsplit_once('/')?;
+    let file = file.strip_suffix(".rels")?;
+    if dir == "_rels" { Some(file.to_string()) } else { dir.strip_suffix("/_rels").map(|dir| format!("{dir}/{file}")) }
 }
 
 /// The files of a package, keyed by normalised part name (no leading slash, lowercase).
@@ -243,6 +253,10 @@ impl Package {
         let ext = part.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
         types.overrides.get(&format!("/{}", norm(part))).or_else(|| types.defaults.get(&ext)).cloned().flatten()
     }
+    /// Every part with the name the file gives it.
+    pub fn parts(&self) -> impl Iterator<Item = (&str, &Arc<Vec<u8>>)> {
+        self.parts.values().chain(self.cased.values()).map(|(name, data)| (name.as_str(), data))
+    }
     pub fn original_name(&self, name: &str) -> Option<&str> {
         self.part(name).map(|(n, _)| n.as_str())
     }
@@ -374,6 +388,17 @@ pub fn relative(from: &str, to: &str) -> String {
         out.push('/');
     }
     out.push_str(file_of(to));
+    escaped(&out)
+}
+
+/// A part's name as a relationship writes it: a space, or a letter outside ASCII, as `%` and its
+/// bytes.
+fn escaped(name: &str) -> String {
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"/._-~!$&'()*+,;=:@".contains(&byte);
+    let mut out = String::with_capacity(name.len());
+    for byte in name.bytes() {
+        if plain(byte) { out.push(char::from(byte)) } else { out.push_str(&format!("%{byte:02X}")) }
+    }
     out
 }
 
@@ -384,16 +409,43 @@ pub fn relative(from: &str, to: &str) -> String {
 #[derive(Default)]
 pub struct RelsOut {
     pub items: Vec<(String, String, String, bool)>,
+    /// The folder of the part.
+    dir: String,
+    /// The ids the file gives the part's relationships, by type, target (a part's normalised name)
+    /// and whether that is outside the package.
+    known: HashMap<(String, String, bool), Vec<String>>,
+    /// All of those ids: a new relationship takes none of them.
+    reserved: HashSet<String>,
 }
 
 impl RelsOut {
+    /// For the part `name`, whose relationships the file has as `known`: each keeps its id.
+    pub fn of(name: &str, known: &[Rel]) -> Self {
+        let mut out = RelsOut { dir: dir_of(name), ..Default::default() };
+        for r in known {
+            let target = if r.external { r.target.clone() } else { norm(&r.target) };
+            out.known.entry((r.ty.clone(), target, r.external)).or_default().push(r.id.clone());
+            out.reserved.insert(r.id.clone());
+        }
+        out
+    }
+    /// The id of a new relationship: the file's for one like it, else a free one.
+    fn id_for(&self, ty: &str, target: &str, external: bool) -> String {
+        if self.known.is_empty() {
+            return self.free_id();
+        }
+        let target = if external { target.to_string() } else { norm(&resolve(&self.dir, target)) };
+        let known = self.known.get(&(ty.to_string(), target, external));
+        let unused = |id: &&String| !self.items.iter().any(|(taken, ..)| taken == *id);
+        known.and_then(|ids| ids.iter().find(unused)).cloned().unwrap_or_else(|| self.free_id())
+    }
     /// Add (or reuse) a relationship; `kind` is a full type URI or a suffix of the standard base.
     pub fn add(&mut self, kind: &str, target: &str, external: bool) -> String {
         let ty = if kind.starts_with("http") { kind.to_string() } else { format!("{RT_BASE}{kind}") };
         if let Some((id, ..)) = self.items.iter().find(|(_, t, tg, e)| *t == ty && tg == target && *e == external) {
             return id.clone();
         }
-        let id = self.free_id();
+        let id = self.id_for(&ty, target, external);
         self.items.push((id.clone(), ty, target.to_string(), external));
         id
     }
@@ -402,7 +454,7 @@ impl RelsOut {
         let mut n = self.items.len() + 1;
         loop {
             let id = format!("rId{n}");
-            if !self.items.iter().any(|(taken, ..)| *taken == id) {
+            if !self.reserved.contains(&id) && !self.items.iter().any(|(taken, ..)| *taken == id) {
                 return id;
             }
             n += 1;
@@ -411,7 +463,7 @@ impl RelsOut {
     /// Always add a new relationship even if an identical one exists.
     pub fn add_new(&mut self, kind: &str, target: &str, external: bool) -> String {
         let ty = if kind.starts_with("http") { kind.to_string() } else { format!("{RT_BASE}{kind}") };
-        let id = self.free_id();
+        let id = self.id_for(&ty, target, external);
         self.items.push((id.clone(), ty, target.to_string(), external));
         id
     }
@@ -433,6 +485,7 @@ impl RelsOut {
 /// A package being written.
 pub struct PackageOut {
     files: Vec<(String, Arc<Vec<u8>>, bool)>,
+    names: HashSet<String>,
     defaults: Vec<(String, String)>,
     overrides: Vec<(String, String)>,
 }
@@ -441,6 +494,7 @@ impl Default for PackageOut {
     fn default() -> Self {
         PackageOut {
             files: vec![],
+            names: HashSet::new(),
             defaults: vec![
                 ("rels".into(), "application/vnd.openxmlformats-package.relationships+xml".into()),
                 ("xml".into(), "application/xml".into()),
@@ -454,22 +508,26 @@ impl PackageOut {
     /// Whether a part of this name, whatever its letters' case, is written already: two names of a
     /// package that differ only in case name one part.
     pub fn has_part(&self, name: &str) -> bool {
-        self.files.iter().any(|(n, _, _)| n.eq_ignore_ascii_case(name))
+        self.names.contains(&norm(name))
+    }
+    fn push(&mut self, name: &str, data: Arc<Vec<u8>>, compress: bool) {
+        self.names.insert(norm(name));
+        self.files.push((name.to_string(), data, compress));
     }
     /// Add an XML part with its content type override.
     pub fn xml_part(&mut self, name: &str, content_type: &str, data: impl Into<Arc<Vec<u8>>>) {
         self.overrides.push((format!("/{name}"), content_type.to_string()));
-        self.files.push((name.to_string(), data.into(), true));
+        self.push(name, data.into(), true);
     }
     pub fn rels(&mut self, part: &str, rels: &RelsOut) {
         if rels.items.is_empty() {
             return;
         }
-        self.files.push((rels_path(part), Arc::new(rels.to_xml()), true));
+        self.push(&rels_path(part), Arc::new(rels.to_xml()), true);
     }
     /// Add a part whose content type the package's defaults give (a relationships part kept as read).
     pub fn raw(&mut self, name: &str, data: Vec<u8>) {
-        self.files.push((name.to_string(), Arc::new(data), true));
+        self.push(name, Arc::new(data), true);
     }
     /// Add a binary part; its extension gets a Default content type. A media item's bytes are
     /// shared with the document until they are written.
@@ -480,14 +538,15 @@ impl PackageOut {
         } else if !self.defaults.iter().any(|(e, c)| *e == ext && c == content_type) {
             self.overrides.push((format!("/{name}"), content_type.to_string()));
         }
-        self.files.push((name.to_string(), data.into(), false));
+        self.push(name, data.into(), false);
     }
     /// Room for the whole file: compressed XML is smaller than its bytes, and a name is written twice.
     fn room(&self) -> usize {
         let types = self.defaults.iter().chain(&self.overrides).map(|(of, is)| of.len() + is.len() + 64).sum::<usize>();
         self.files.iter().map(|(name, data, _)| data.len() + 2 * name.len() + 256).sum::<usize>() + types + 4096
     }
-    pub fn finish(self) -> Result<Vec<u8>, PptxError> {
+    /// The table of the parts' types.
+    fn types(&self) -> Vec<u8> {
         let mut ct = W::new();
         ct.open("Types", A::new().a("xmlns", "http://schemas.openxmlformats.org/package/2006/content-types"));
         for (e, c) in &self.defaults {
@@ -497,6 +556,18 @@ impl PackageOut {
             ct.empty("Override", A::new().a("PartName", p).a("ContentType", c));
         }
         ct.close("Types");
+        ct.finish()
+    }
+    /// The parts, to be compared with the file's.
+    pub fn into_parts(self) -> Parts {
+        let mut out = Parts::default();
+        out.put("[Content_Types].xml", self.types());
+        for (name, data, _) in self.files {
+            out.put(&name, data);
+        }
+        out
+    }
+    pub fn finish(self) -> Result<Vec<u8>, PptxError> {
         // The whole file at once: a buffer that grew by doubling took up to three times a large file.
         let room = self.room();
         let mut file = Vec::new();
@@ -506,7 +577,7 @@ impl PackageOut {
         let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
         let err = |e: &dyn std::fmt::Display| PptxError::Write(e.to_string());
         zw.start_file("[Content_Types].xml", deflate).map_err(|e| err(&e))?;
-        zw.write_all(&ct.finish()).map_err(|e| err(&e))?;
+        zw.write_all(&self.types()).map_err(|e| err(&e))?;
         for (name, data, compress) in &self.files {
             let large = data.len() as u64 >= u32::MAX as u64 / 2;
             let opts = if *compress { deflate } else { stored }.large_file(large);
@@ -533,6 +604,35 @@ mod tests {
         assert_eq!(relative("ppt/slides/slide1.xml", "ppt/media/image1.png"), "../media/image1.png");
         assert_eq!(relative("ppt/presentation.xml", "ppt/slides/slide1.xml"), "slides/slide1.xml");
         assert_eq!(relative("ppt/slides/slide1.xml", "ppt/slides/slide2.xml"), "slide2.xml");
+        let spaced = relative("ppt/slides/slide1.xml", "ppt/media/My é.png");
+        assert_eq!(spaced, "../media/My%20%C3%A9.png");
+        assert_eq!(resolve("ppt/slides", &spaced), "ppt/media/My é.png");
+        assert_eq!(owner_of("ppt/slides/_rels/slide1.xml.rels").as_deref(), Some("ppt/slides/slide1.xml"));
+        assert_eq!(owner_of("_rels/.rels").as_deref(), Some(""));
+        assert_eq!(owner_of("ppt/slides/slide1.xml"), None);
+    }
+
+    #[test]
+    fn a_relationship_the_file_has_keeps_its_id_and_a_new_one_takes_none_of_the_files() {
+        let known = |id: &str, kind: &str, target: &str, external| Rel {
+            id: id.into(),
+            kind: kind.into(),
+            ty: format!("{RT_BASE}{kind}"),
+            target: target.into(),
+            external,
+        };
+        let file = [
+            known("rId1", "image", "ppt/media/Image5.png", false),
+            known("rId2", "hyperlink", "https://example.org", true),
+            known("rId7", "image", "ppt/media/image5.png", false),
+        ];
+        let mut rels = RelsOut::of("ppt/slides/slide1.xml", &file);
+        assert_eq!(rels.add("slideLayout", "../slideLayouts/slideLayout1.xml", false), "rId3");
+        assert_eq!(rels.add("hyperlink", "https://example.org", true), "rId2");
+        assert_eq!(rels.add("image", "../media/image5.png", false), "rId1");
+        assert_eq!(rels.add("image", "../media/image5.png", false), "rId1");
+        assert_eq!(rels.add_new("image", "../media/image5.png", false), "rId7");
+        assert_eq!(rels.add_new("image", "../media/image5.png", false), "rId5");
     }
 
     fn zip_of(parts: &[(&str, &[u8])]) -> Vec<u8> {

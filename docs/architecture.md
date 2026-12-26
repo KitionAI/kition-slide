@@ -280,6 +280,18 @@ Object-click triggers require input and do not run in the movie.
   part) are kept (`SlideFile::kept_parts`, `kept_parts.rs`) and written back byte for byte under
   their own names with their own relationships, and a smart graphic's diagram parts likewise while
   its group is unedited. A thumbnail and digital signatures are not kept.
+- **Saved over its file**: a `.pptx` opened is kept in memory (`opened.rs`), and a save writes what
+  nobody changed as that file has it (kition-sdk `kition_office_core::original`). The kit writes the
+  package twice, for the presentation as the file was read and as it is, and takes every part that is
+  the same in both from the file, with its relationships and what only those lead to: a slide no one
+  touched is the file's very bytes, with what the reader does not know. With nothing changed the
+  saved file is the file, its thumbnail and signatures too; where only the title or another property
+  changed, that value is. This holds because a part keeps its name and its relationships their ids
+  (`Names`, read with the presentation): a slide is the same part when one before it goes, and a new
+  one takes a name the file does not use. The file is the one saved last once the host says it was
+  written (`mark_saved`), and the one read last when it is read again. It is no part of the document
+  or its KDM state. An object the kit writes again in a slide that did change (another shape on it)
+  is written from the model.
   A `.pptx` carries no Kition identity (document-data A1): no document id is written, and the part
   an older build wrote (`<kition xmlns="urn:kition:slide:1"><docId>`,
   `crates/formats/pptx/src/doc_id.rs`) is not read and is dropped on save; `file.identity` answers

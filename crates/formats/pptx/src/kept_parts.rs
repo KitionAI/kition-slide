@@ -109,11 +109,11 @@ pub(crate) fn read(pkg: &Package, pres_path: &str, imp: &mut Imp<'_>, skip: &dyn
     out
 }
 
-/// Writes those of `p`'s kept parts that `from` names (`presentation`, else the package's and
+/// Writes those of `p`'s kept parts that `from` (the part `by`) names (`presentation`, else the package's and
 /// those only another kept part names) into `pkg`, each under its own name with its own
 /// relationships part, and the relationship that names it into `rels`. A part whose name the writer
 /// used already is left out, and so are the parts of notes pages.
-pub(crate) fn write(p: &SlideFile, pkg: &mut PackageOut, from: &str, rels: &mut RelsOut) {
+pub(crate) fn write(p: &SlideFile, pkg: &mut PackageOut, from: &str, by: &str, rels: &mut RelsOut) {
     for kept in p.kept_parts.iter().filter(|kept| !of_notes_page(kept) && (kept.from == "presentation") == (from == "presentation")) {
         let name = kept.name.trim_start_matches('/');
         if name.is_empty() || made(name) || pkg.has_part(name) {
@@ -128,10 +128,10 @@ pub(crate) fn write(p: &SlideFile, pkg: &mut PackageOut, from: &str, rels: &mut 
         }
         match kept.from.as_str() {
             "package" => {
-                rels.add_new(&kept.rel_type, name, false);
+                rels.add_new(&kept.rel_type, &opc::relative("", name), false);
             }
             "presentation" => {
-                rels.add_new(&kept.rel_type, &opc::relative("ppt/presentation.xml", name), false);
+                rels.add_new(&kept.rel_type, &opc::relative(by, name), false);
             }
             _ => {}
         }

@@ -19,6 +19,7 @@ mod kept_parts;
 mod layout_id;
 mod maps;
 mod member_ids;
+mod names;
 pub mod notes_page;
 mod opc;
 mod playback;
@@ -30,6 +31,9 @@ mod write;
 mod xml;
 
 use kition_slide_model::SlideFile;
+
+pub use names::Names;
+pub use write::{export_from, export_over};
 
 /// Extension URI of the `p14` section list in `presentation.xml`.
 pub(crate) const SECTION_EXT_URI: &str = "{521415D9-36F7-43E2-AB2F-B90AF26B5E84}";
@@ -68,6 +72,11 @@ pub fn sniff(bytes: &[u8]) -> bool {
 /// Read a `.pptx` / `.potx` / `.ppsx` package.
 pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
     read::import(bytes)
+}
+
+/// Read a `.pptx` / `.potx` / `.ppsx` package, and what it calls its parts, for a save over it.
+pub fn import_named(bytes: &[u8]) -> Result<(SlideFile, Names), PptxError> {
+    read::import_named(bytes)
 }
 
 /// Write a `.pptx` package.

@@ -4,6 +4,7 @@ use kition_slide_model::{Rect, Rgba, ShapeId, SlideFile, defaults};
 use serde_json::{Value, json};
 
 use super::*;
+use crate::opened::Opened;
 use crate::reach::Written;
 use crate::{DocState, EngineError, Result, Session};
 
@@ -77,17 +78,22 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
 
 /// Recognise and read slide bytes (native, PPTX).
 pub fn open_slide_file(name: &str, bytes: &[u8]) -> Result<SlideFile> {
+    read_slide_file(name, bytes).map(|(p, _)| p)
+}
+
+/// [`open_slide_file`], with what a PowerPoint file calls its parts ([`crate::opened`]).
+fn read_slide_file(name: &str, bytes: &[u8]) -> Result<(SlideFile, Option<kition_slide_pptx::Names>)> {
     if kdm_model::kslide::is_kslide(bytes) {
         // Kition Slide's own file: the slides its content holds (S2).
         let mut p = kdm_model::kslide::decode(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
         as_stored(&mut p);
-        return Ok(p);
+        return Ok((p, None));
     }
     if kition_slide_pptx::sniff(bytes) {
-        let mut p = kition_slide_pptx::import(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
+        let (mut p, names) = kition_slide_pptx::import_named(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
         kition_slide_format::repair(&mut p);
         as_stored(&mut p);
-        return Ok(p);
+        return Ok((p, Some(names)));
     }
     let lower = name.to_ascii_lowercase();
     if lower.ends_with(".txt") || lower.ends_with(".md") {
@@ -97,7 +103,7 @@ pub fn open_slide_file(name: &str, bytes: &[u8]) -> Result<SlideFile> {
         if p.slides.is_empty() {
             p = defaults::new_slide_file(None);
         }
-        return Ok(p);
+        return Ok((p, None));
     }
     Err(EngineError::Other(format!("{name}: not a slide file Kition Slide can read")))
 }
@@ -126,6 +132,23 @@ pub fn add_opened(s: &mut Session, name: &str, path: Option<String>, p: SlideFil
     s.add_document(DocState::new(p, path, document_stem(name).to_owned()))
 }
 
+/// Reads the slide file `bytes` called `name` and opens it, to be saved to `path`. What nobody
+/// changes in a PowerPoint file is saved as it has it ([`crate::opened`]).
+pub fn open_file(s: &mut Session, name: &str, path: Option<String>, bytes: &[u8]) -> Result<usize> {
+    let st = read_document(name, path, bytes)?;
+    Ok(s.add_document(st))
+}
+
+/// The document [`open_file`] opens.
+pub fn read_document(name: &str, path: Option<String>, bytes: &[u8]) -> Result<DocState> {
+    let (p, names) = read_slide_file(name, bytes)?;
+    let mut st = DocState::new(p, path, document_stem(name).to_owned());
+    if let Some(names) = names {
+        st.opened = Opened::read(bytes, names, st.doc.clone());
+    }
+    Ok(st)
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn open(s: &mut Session, p: &Value) -> Result<Value> {
     let path = str_param(p, "path").ok_or_else(|| bad("file.open", "missing `path`"))?;
@@ -135,9 +158,8 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
         let i = s.open_kslide(path, &bytes, Some(path.to_string()))?;
         return Ok(json!({"document": i, "slides": s.doc()?.doc.slides.len()}));
     }
-    let doc = open_slide_file(path, &bytes)?;
     let native = kdm_model::kslide::is_kslide(&bytes) || kition_slide_pptx::sniff(&bytes);
-    let i = add_opened(s, path, native.then(|| path.to_string()), doc);
+    let i = open_file(s, path, native.then(|| path.to_string()), &bytes)?;
     Ok(json!({"document": i, "slides": s.doc()?.doc.slides.len()}))
 }
 #[cfg(target_arch = "wasm32")]
@@ -151,23 +173,30 @@ fn open_bytes(s: &mut Session, p: &Value) -> Result<Value> {
     if kdm_model::kslide::is_kslide(&data) {
         return Ok(json!({"document": s.open_kslide(name, &data, None)?}));
     }
-    let doc = open_slide_file(name, &data)?;
-    let i = add_opened(s, name, None, doc);
+    let i = open_file(s, name, None, &data)?;
     Ok(json!({"document": i}))
 }
 
-/// Encode the slide in `format` (`kslide`, `pptx`, `potx`, `outline`).
+/// `doc` as a PowerPoint file has it. A commenter may hold text whose fit is stale (a KDM state
+/// stored before an editor's reflow) and may not write its fit: the derived scales are materialized
+/// in this export projection only, never in the KDM state (tests/autofit_merge.rs).
+pub(crate) fn fitted(doc: &SlideFile) -> SlideFile {
+    let mut exported = doc.clone();
+    crate::autofit::repair(&mut exported);
+    exported
+}
+
+/// A [`fitted`] presentation as a PowerPoint file of its own.
+pub(crate) fn powerpoint(fitted: &SlideFile, format: &str) -> Result<Vec<u8>> {
+    let written = if format == "potx" { kition_slide_pptx::export_template(fitted) } else { kition_slide_pptx::export(fitted) };
+    written.map_err(|e| EngineError::Other(e.to_string()))
+}
+
+/// Encode the slide in `format` (`kslide`, `pptx`, `potx`, `outline`), as a file of its own; an open
+/// presentation is saved over the file it was read from ([`Session::document_bytes`]).
 pub fn save_bytes(doc: &SlideFile, format: &str) -> Result<Vec<u8>> {
     match format {
-        "pptx" | "potx" | "ppsx" => {
-            // A commenter may hold text whose fit is stale (a KDM state stored before an editor's
-            // reflow) and may not write its fit: the derived scales are materialized in this
-            // export projection only, never in the KDM state (tests/autofit_merge.rs).
-            let mut exported = doc.clone();
-            crate::autofit::repair(&mut exported);
-            let written = if format == "potx" { kition_slide_pptx::export_template(&exported) } else { kition_slide_pptx::export(&exported) };
-            written.map_err(|e| EngineError::Other(e.to_string()))
-        }
+        "pptx" | "potx" | "ppsx" => powerpoint(&fitted(doc), format),
         "outline" | "txt" => Ok(kition_slide_format::slides_to_outline(doc).into_bytes()),
         "pdf" => kition_slide_pdf::export(doc, &Default::default()).map_err(|e| EngineError::Other(e.to_string())),
         // Slides with no KDM state of their own: one made for them now (`Session::document_bytes`
@@ -357,6 +386,7 @@ pub fn format_for_path(path: &str) -> &'static str {
 fn mark_saved(s: &mut Session, path: Option<String>) -> Result<()> {
     let st = s.doc_mut()?;
     st.saved_doc = st.doc.clone();
+    st.opened.saved();
     if path.is_some() {
         st.path = path;
     }

@@ -1936,9 +1936,8 @@ impl KitDocument for SlideDocument {
             session.open_kslide(name, bytes, None).map_err(engine_error)?;
             return Ok(Self::from_session(session).of_file(name));
         }
-        let pres = cmd::file::open_slide_file(name, bytes).map_err(engine_error)?;
         let mut session = Session::new();
-        cmd::file::add_opened(&mut session, name, None, pres);
+        cmd::file::open_file(&mut session, name, None, bytes).map_err(engine_error)?;
         Ok(Self::from_session(session).of_file(name))
     }
 
@@ -2135,7 +2134,7 @@ impl KitDocument for SlideDocument {
     /// editor state ([`kition_slide_engine::Session::reread_file`]).
     fn reconcile_reread(&mut self, fresh: &Self) -> Result<bool, String> {
         let Some(state) = fresh.session.active() else { return Ok(false) };
-        self.session.reread_file(&state.doc, &state.selection).map_err(engine_error)
+        self.session.reread_file(state, &state.selection).map_err(engine_error)
     }
 
     /// Sets the slide a call acts in (`part`: `{slide: n}` counted from 1, or `{slideId}` as
@@ -2576,6 +2575,7 @@ impl KitDocument for SlideDocument {
     fn mark_saved(&mut self) {
         if let Ok(state) = self.session.doc_mut() {
             state.saved_doc = state.doc.clone();
+            state.opened.saved();
         }
     }
 
