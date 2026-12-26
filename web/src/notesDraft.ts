@@ -47,7 +47,7 @@ export class NotesDrafts {
   }
 
   /** Forgets what was typed on slides the deck (`slides`) no longer has. */
-  only(slides: readonly string[]): void {
+  keepThose(slides: readonly string[]): void {
     for (const slide of this.drafts.keys()) if (!slides.includes(slide)) this.drafts.delete(slide)
   }
 

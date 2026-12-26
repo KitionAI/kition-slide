@@ -103,7 +103,7 @@ test('what was typed on a slide the deck no longer has is forgotten', async () =
   const { engine, drafts } = field()
   drafts.read({ slide: FIRST, text: '' })
   drafts.type(FIRST, 'Gone')
-  drafts.only([SECOND])
+  drafts.keepThose([SECOND])
   await drafts.write()
   assert.deepEqual(engine.calls, [])
 })

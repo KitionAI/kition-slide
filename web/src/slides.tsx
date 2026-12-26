@@ -241,7 +241,7 @@ function useSlidesState(host: HostConnection, t: Strings) {
       ])
       if (stale) return
       keep(setFormat, state ? { ...state.effective, painter: state.painter } : {})
-      if (inspected) notesDrafts.only((inspected.slides ?? []).map((slide) => slide.id))
+      if (inspected) notesDrafts.keepThose((inspected.slides ?? []).map((slide) => slide.id))
       if (inspected) keep(setFacts, { layouts: inspected.layouts ?? [], slides: inspected.slides ?? [], sections: inspected.sections ?? [], fonts: inspected.fonts, theme: inspected.theme, selection: inspected.selection })
       keep(setNotes, { slide: slide?.id ?? currentId, text: slide?.notes ?? '' })
     })()
