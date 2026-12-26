@@ -10,7 +10,7 @@ use kition_slide_model::{Geom, PhType, Shape, ShapeId, ShapeKind, ShapeStyle, wa
 use super::dml::{self, emu, emu_pos};
 use super::{Exp, Out};
 use crate::opc::NS_MC;
-use crate::xml::{A, W};
+use crate::xml::{A, El, Node, W};
 
 /// cNvPr ids for one part.
 pub struct IdMap {
@@ -675,17 +675,33 @@ fn opaque(
     if let Ok(mut doc) = crate::xml::parse(xml.as_bytes())
         && matches!(doc.root.local(), "graphicFrame" | "sp" | "grpSp" | "cxnSp" | "contentPart" | "AlternateContent")
         && !zoom_of_none(x, &doc.root)
-        && relink(x, o, &mut doc.root, rels)
     {
-        let mut root = doc.root;
-        let id = cx.id_for(s);
-        set_cnvpr_id(&mut root, id);
-        set_creation_id(&mut root, &s.identity);
-        if let Some(xf) = &s.xfrm {
-            place(&mut root, xf);
+        // A link of the object that is another now goes before the parts it names are carried.
+        let links = [("hlinkClick", &s.click), ("hlinkHover", &s.hover)].map(|(tag, link)| {
+            let changed = kept_link(x, &doc.root, rels, tag).is_some_and(|kept| kept.as_ref() != link.as_ref());
+            if changed {
+                own_properties(&mut doc.root, &mut |own| own.children.retain(|c| !matches!(c, Node::El(e) if e.is(tag))));
+            }
+            (tag, link.as_ref().filter(|_| changed))
+        });
+        if relink(x, o, &mut doc.root, rels) {
+            let mut root = doc.root;
+            let id = cx.id_for(s);
+            set_cnvpr_id(&mut root, id);
+            describe(&mut root, s);
+            for (tag, link) in links {
+                let Some(link) = link else { continue };
+                let mut element = W::frag();
+                dml::hyperlink(&mut element, x, o, &format!("a:{tag}"), link);
+                let Ok(element) = crate::xml::parse(element.s.as_bytes()) else { continue };
+                own_properties(&mut root, &mut |own| {
+                    let after = own.children.iter().rposition(|c| matches!(c, Node::El(e) if e.is("hlinkClick"))).map_or(0, |at| at + 1);
+                    own.children.insert(after, Node::El(element.root.clone()));
+                });
+            }
+            w.raw(&root.to_xml());
+            return;
         }
-        w.raw(&root.to_xml());
-        return;
     }
     log::warn!("pptx: object '{label}' written as its preview picture");
     let id = cx.id_for(s);
@@ -693,13 +709,9 @@ fn opaque(
     if p.name.is_empty() {
         p.name = label.to_string();
     }
-    match preview {
-        Some(m) if x.p.media(m).is_some() => {
-            let adjust = match &s.kind {
-                ShapeKind::Opaque { preview_adjust, .. } => preview_adjust.clone().unwrap_or_default(),
-                _ => Default::default(),
-            };
-            p.kind = ShapeKind::Picture { fill: kition_slide_model::style::PictureFill { adjust, ..kition_slide_model::style::picture_fill(m) } };
+    match s.kept_picture().filter(|_| preview.is_some_and(|m| x.p.media(m).is_some())) {
+        Some(fill) => {
+            p.kind = ShapeKind::Picture { fill };
             p.ph = None;
             shape_with_id(w, x, o, cx, &p, id);
         }
@@ -715,17 +727,17 @@ fn opaque(
 }
 
 /// Whether kept XML is a zoom into a slide the presentation no longer has.
-fn zoom_of_none(x: &Exp, root: &crate::xml::El) -> bool {
+fn zoom_of_none(x: &Exp, root: &El) -> bool {
     root.find("sldZmObj").and_then(|zoom| zoom.u32("sldId")).is_some_and(|id| !x.sld_ids.contains(&id))
 }
 
 /// Takes the links to slides the presentation no longer has out of kept XML.
-fn drop_gone_links(x: &Exp, el: &mut crate::xml::El, depth: usize) {
+fn drop_gone_links(x: &Exp, el: &mut El, depth: usize) {
     if depth > crate::xml::MAX_DEPTH {
         return;
     }
     el.children.retain(|c| match c {
-        crate::xml::Node::El(link) if matches!(link.local(), "hlinkClick" | "hlinkHover" | "hlinkMouseOver") => {
+        Node::El(link) if matches!(link.local(), "hlinkClick" | "hlinkHover" | "hlinkMouseOver") => {
             link.attr("r:id").is_none_or(|id| !id.starts_with("slide:") || x.kept_slide(id).is_some())
         }
         _ => true,
@@ -737,7 +749,7 @@ fn drop_gone_links(x: &Exp, el: &mut crate::xml::El, depth: usize) {
 
 /// Point the relationship references of kept XML at relationships of `o` (adding the parts they
 /// target); `false` (nothing added) when one names no kept relationship or cannot be written.
-pub(super) fn relink(x: &mut Exp, o: &mut Out, root: &mut crate::xml::El, rels: &[kition_slide_model::KeptRel]) -> bool {
+pub(super) fn relink(x: &mut Exp, o: &mut Out, root: &mut El, rels: &[kition_slide_model::KeptRel]) -> bool {
     if !crate::read::has_rel_refs(root) {
         return true;
     }
@@ -787,7 +799,7 @@ fn shape_with_id(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, i
 }
 
 /// The `xfrm` that says where the kept object `el` is.
-pub(crate) fn frame_of(el: &crate::xml::El) -> Option<&crate::xml::El> {
+pub(crate) fn frame_of(el: &El) -> Option<&El> {
     match el.local() {
         "graphicFrame" | "contentPart" => el.child("xfrm"),
         "sp" | "cxnSp" | "pic" => el.path(&["spPr", "xfrm"]),
@@ -796,9 +808,19 @@ pub(crate) fn frame_of(el: &crate::xml::El) -> Option<&crate::xml::El> {
     }
 }
 
+/// The form of the kept object `root` that says what it is (an `mc:AlternateContent`'s first
+/// choice), and the one it has for other readers.
+pub(crate) fn read_forms(root: &El) -> (Option<&El>, Option<&El>) {
+    if !root.is("AlternateContent") {
+        return (Some(root), None);
+    }
+    let fallback = root.child("Fallback").and_then(|f| f.elements().next());
+    (root.child("Choice").and_then(|c| c.elements().next()).or(fallback), fallback)
+}
+
 /// Calls `f` on the object kept XML holds: the element itself, or each form of an
 /// `mc:AlternateContent`.
-fn each_form(root: &mut crate::xml::El, f: &mut dyn FnMut(&mut crate::xml::El)) {
+fn each_form(root: &mut El, f: &mut dyn FnMut(&mut El)) {
     if root.is("AlternateContent") {
         root.elements_mut().filter_map(|branch| branch.elements_mut().next()).for_each(f);
     } else {
@@ -806,33 +828,178 @@ fn each_form(root: &mut crate::xml::El, f: &mut dyn FnMut(&mut crate::xml::El)) 
     }
 }
 
-/// Kept XML at the shape's place and size (the editor may have moved or resized it). The forms of
-/// one object lie a little differently in some files: they are left so while it is where it was.
-pub(crate) fn place(root: &mut crate::xml::El, xf: &Xfrm) {
-    let (off, ext) = ([emu(xf.x), emu(xf.y)], [emu_pos(xf.width), emu_pos(xf.height)]);
-    let mut moved = None;
+/// The name, description and links of one form of a kept object (`p:cNvPr`).
+fn own(form: &El) -> Option<&El> {
+    form.elements().find(|c| c.local().starts_with("nv"))?.child("cNvPr")
+}
+
+/// Calls `f` on the name, description and links (`p:cNvPr`) of every form of a kept object.
+fn own_properties(root: &mut El, f: &mut dyn FnMut(&mut El)) {
     each_form(root, &mut |form| {
-        let there = |frame: &crate::xml::El| {
-            frame.child("off").is_some_and(|c| c.i64("x") == Some(off[0]) && c.i64("y") == Some(off[1]))
-                && frame.child("ext").is_some_and(|c| c.i64("cx") == Some(ext[0]) && c.i64("cy") == Some(ext[1]))
+        let nv = form.elements_mut().find(|c| c.local().starts_with("nv"));
+        if let Some(own) = nv.and_then(|nv| nv.elements_mut().find(|c| c.is("cNvPr"))) {
+            f(own);
+        }
+    });
+}
+
+/// What the link `tag` of kept XML does, as it was read: its first form's, else the one for other
+/// readers. `None` when it names a part that is no slide or address.
+fn kept_link(x: &Exp, root: &El, rels: &[kition_slide_model::KeptRel], tag: &str) -> Option<Option<kition_slide_model::text::Hyperlink>> {
+    use crate::read::dml::LinkTarget;
+    let (form, fallback) = read_forms(root);
+    for link in [form, fallback].into_iter().flatten().filter_map(|form| own(form)?.child(tag)) {
+        let id = link.attr("r:id").unwrap_or("");
+        let slide = id.strip_prefix("slide:").and_then(|id| id.parse().ok()).map(kition_slide_model::SlideId);
+        let target = match rels.iter().find(|r| r.id == id) {
+            _ if slide.is_some() => Some(LinkTarget { slide, external: false, address: "" }),
+            Some(rel) => {
+                Some(LinkTarget { slide: None, external: true, address: x.p.media(kition_slide_model::style::rel_media(rel))?.link.as_deref()? })
+            }
+            None => None,
         };
-        if !*moved.get_or_insert_with(|| !frame_of(form).is_some_and(there)) {
+        let kept = crate::read::dml::link(link, target, |_| None);
+        if kept.is_some() {
+            return Some(kept);
+        }
+    }
+    Some(None)
+}
+
+/// Kept XML as the shape is: its place, name, alternative text, visibility and lock, and its
+/// identity, in every form. What is as the object was read stays as its file wrote it.
+pub(crate) fn describe(root: &mut El, s: &Shape) {
+    let read = read_forms(root).0.and_then(own);
+    let said = |name: &str| read.and_then(|own| own.attr(name)).unwrap_or("");
+    let name = (said("name") != s.name).then_some(s.name.as_str());
+    let alt_text = (said("descr") != s.alt_text).then_some(s.alt_text.as_str());
+    let hidden = (read.and_then(|own| own.bool("hidden")).unwrap_or(false) != s.hidden).then_some(s.hidden);
+    let decorative = read.and_then(|own| own.find("decorative")).and_then(|d| d.bool("val")).unwrap_or(false) != s.decorative;
+    own_properties(root, &mut |own| {
+        if let Some(name) = name {
+            own.set_attr("name", name);
+        }
+        for (attr, value) in [("descr", alt_text), ("hidden", hidden.map(|hidden| if hidden { "1" } else { "" }))] {
+            match value {
+                Some("") => own.attrs.retain(|(name, _)| name != attr),
+                Some(value) => own.set_attr(attr, value),
+                None => {}
+            }
+        }
+        if decorative {
+            let mark = r#"<adec:decorative xmlns:adec="http://schemas.microsoft.com/office/drawing/2017/decorative" val="1"/>"#;
+            set_extension(own, "{C183D7F6-B498-43B3-948B-1728B52AA6E4}", s.decorative.then_some(mark));
+        }
+    });
+    lock(root, s.locked);
+    set_creation_id(root, &s.identity);
+    if let Some(xf) = &s.xfrm {
+        place(root, xf);
+    }
+}
+
+/// Has the extension `uri` of `el` hold `content`, or leaves it out.
+fn set_extension(el: &mut El, uri: &str, content: Option<&str>) {
+    let extension = |node: &Node| matches!(node, Node::El(e) if e.is("ext") && e.attr("uri") == Some(uri));
+    let new = content.and_then(|content| crate::xml::parse(format!(r#"<a:ext uri="{uri}">{content}</a:ext>"#).as_bytes()).ok());
+    if el.child("extLst").is_none() {
+        if new.is_none() {
             return;
         }
+        el.children.push(Node::El(El { name: "a:extLst".into(), ..Default::default() }));
+    }
+    if let Some(list) = el.elements_mut().find(|e| e.is("extLst")) {
+        list.children.retain(|node| !extension(node));
+        list.children.extend(new.map(|new| Node::El(new.root)));
+    }
+    // A list of no extensions is not written.
+    el.children.retain(|node| !matches!(node, Node::El(e) if e.is("extLst") && e.elements().next().is_none()));
+}
+
+/// The locks element a form's `p:cNv…Pr` has.
+fn locks_name(properties: &El) -> Option<&'static str> {
+    Some(match properties.local() {
+        "cNvGraphicFramePr" => "a:graphicFrameLocks",
+        "cNvPicPr" => "a:picLocks",
+        "cNvSpPr" => "a:spLocks",
+        "cNvGrpSpPr" => "a:grpSpLocks",
+        "cNvCxnSpPr" => "a:cxnSpLocks",
+        "cNvContentPartPr" => "a14:cpLocks",
+        _ => return None,
+    })
+}
+
+/// Has every form of a kept object say whether it can be moved and resized, when its first form
+/// says another thing than `locked`.
+fn lock(root: &mut El, locked: bool) {
+    let read = read_forms(root).0.and_then(|form| form.elements().find(|c| c.local().starts_with("nv")));
+    let locks = read.and_then(|nv| nv.elements().find(|c| locks_name(c).is_some())).and_then(|c| c.elements().next());
+    if locks.is_some_and(|l| l.bool("noMove") == Some(true) && l.bool("noResize") == Some(true)) == locked {
+        return;
+    }
+    each_form(root, &mut |form| {
+        let nv = form.elements_mut().find(|c| c.local().starts_with("nv"));
+        let Some((properties, tag)) = nv.and_then(|nv| nv.elements_mut().find_map(|c| locks_name(c).map(|tag| (c, tag)))) else { return };
+        if !properties.elements().next().is_some_and(|e| e.local().ends_with("Locks")) {
+            if !locked {
+                return;
+            }
+            let mut locks = El { name: tag.into(), ..Default::default() };
+            if tag.starts_with("a14:") {
+                locks.set_attr("xmlns:a14", crate::opc::NS_A14);
+            }
+            properties.children.insert(0, Node::El(locks));
+        }
+        if let Some(locks) = properties.elements_mut().next() {
+            for name in ["noMove", "noResize"] {
+                if locked {
+                    locks.set_attr(name, "1");
+                } else {
+                    locks.attrs.retain(|(had, _)| had != name);
+                }
+            }
+        }
+    });
+}
+
+/// Kept XML at the shape's place and size, turned and flipped as it is (the editor may have moved
+/// it). The forms of one object lie a little differently in some files: they are left so while it
+/// is as it was read.
+pub(crate) fn place(root: &mut El, xf: &Xfrm) {
+    let units = |x: &Xfrm| ([emu(x.x), emu(x.y)], [emu_pos(x.width), emu_pos(x.height)], dml::ang(x.rotation), [x.flip_h, x.flip_v]);
+    let now = units(xf);
+    let (form, fallback) = read_forms(root);
+    let read = form.and_then(frame_of).or_else(|| fallback.and_then(frame_of)).map(|frame| crate::read::dml::xfrm(frame).0);
+    if read.is_some_and(|read| units(&read) == now) {
+        return;
+    }
+    let (off, ext, rotation, flips) = now;
+    each_form(root, &mut |form| {
         let holder = match form.local() {
             "graphicFrame" | "contentPart" => Some(form),
             "grpSp" => form.elements_mut().find(|c| c.is("grpSpPr")),
             _ => form.elements_mut().find(|c| c.is("spPr")),
         };
-        let Some(x) = holder.and_then(|h| h.elements_mut().find(|c| c.is("xfrm"))) else { return };
-        for c in x.elements_mut() {
-            let (names, values) = match c.local() {
-                "off" => (["x", "y"], off),
-                "ext" => (["cx", "cy"], ext),
-                _ => continue,
-            };
-            for (name, value) in names.into_iter().zip(values) {
-                c.set_attr(name, &value.to_string());
+        let Some(holder) = holder else { return };
+        if holder.is("spPr") && holder.child("xfrm").is_none() {
+            holder.children.insert(0, Node::El(El { name: "a:xfrm".into(), ..Default::default() }));
+        }
+        let Some(frame) = holder.elements_mut().find(|c| c.is("xfrm")) else { return };
+        for (name, value) in [("rot", rotation), ("flipH", i64::from(flips[0])), ("flipV", i64::from(flips[1]))] {
+            if value != 0 {
+                frame.set_attr(name, &value.to_string());
+            } else {
+                frame.attrs.retain(|(had, _)| had != name);
+            }
+        }
+        for (at, (name, attrs, values)) in [("off", ["x", "y"], off), ("ext", ["cx", "cy"], ext)].into_iter().enumerate() {
+            if frame.child(name).is_none() {
+                frame.children.insert(at.min(frame.children.len()), Node::El(El { name: format!("a:{name}"), ..Default::default() }));
+            }
+            if let Some(part) = frame.elements_mut().find(|c| c.is(name)) {
+                for (attr, value) in attrs.into_iter().zip(values) {
+                    part.set_attr(attr, &value.to_string());
+                }
             }
         }
     });
@@ -884,10 +1051,7 @@ fn diagram(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, d: &kit
     }
     let mut root = doc.root;
     set_cnvpr_id(&mut root, cx.id_for(s));
-    set_creation_id(&mut root, &s.identity);
-    if let Some(xf) = &s.xfrm {
-        place(&mut root, xf);
-    }
+    describe(&mut root, s);
     w.raw(&root.to_xml());
     true
 }
@@ -907,8 +1071,8 @@ fn fallback(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, kept: &kiti
     true
 }
 
-pub(crate) fn set_cnvpr_id(el: &mut crate::xml::El, id: u32) {
-    fn rec(e: &mut crate::xml::El, id: u32, depth: usize) -> bool {
+pub(crate) fn set_cnvpr_id(el: &mut El, id: u32) {
+    fn rec(e: &mut El, id: u32, depth: usize) -> bool {
         if depth > 8 {
             return false;
         }
@@ -923,8 +1087,7 @@ pub(crate) fn set_cnvpr_id(el: &mut crate::xml::El, id: u32) {
     });
 }
 
-pub(crate) fn set_creation_id(el: &mut crate::xml::El, identity: &str) {
-    use crate::xml::{El, Node};
+pub(crate) fn set_creation_id(el: &mut El, identity: &str) {
     fn visit(el: &mut El, identity: &str, depth: usize) -> bool {
         if depth > 8 {
             return false;

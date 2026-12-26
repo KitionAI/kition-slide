@@ -765,7 +765,8 @@ fn painter_pick(s: &mut Session, p: &Value) -> Result<Value> {
             painted.para = b.paragraphs.get(a.0).map(|x| x.props.clone());
         }
     } else if let Some(sh) = shape {
-        painted.fill = sh.fill.clone();
+        // The fill of an object kept as its file has it is the picture it is shown as.
+        painted.fill = sh.fill.clone().filter(|_| !sh.is_kept());
         painted.line = sh.line.clone();
         painted.effects = sh.effects.clone();
         painted.style = sh.style.clone();

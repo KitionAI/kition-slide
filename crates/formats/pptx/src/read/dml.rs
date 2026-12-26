@@ -532,8 +532,24 @@ pub fn ppr(imp: &mut Imp, part: &Part, p: &El) -> (Option<u8>, ParaProps, Option
 }
 
 pub fn hyperlink(imp: &Imp, part: &Part, h: &El) -> Option<Hyperlink> {
-    let rid = h.attr("r:id").unwrap_or("");
-    let rel = part.rels.get(rid);
+    let target = part.rels.get(h.attr("r:id").unwrap_or("")).map(|r| LinkTarget {
+        slide: imp.slide_by_part.get(&crate::opc::norm(&r.target)).copied(),
+        external: r.external,
+        address: &r.target,
+    });
+    link(h, target, |id| imp.custom_show_names.get(id).cloned())
+}
+
+/// What a link's relationship names: a slide of the presentation, or an address.
+pub(crate) struct LinkTarget<'a> {
+    pub slide: Option<kition_slide_model::SlideId>,
+    pub external: bool,
+    pub address: &'a str,
+}
+
+/// What the link `h` does, given what its relationship names and the name of a custom show by its
+/// id.
+pub(crate) fn link(h: &El, target: Option<LinkTarget>, show: impl Fn(&str) -> Option<String>) -> Option<Hyperlink> {
     let action = h.attr("action").unwrap_or("");
     let a = if let Some(rest) = action.strip_prefix("ppaction://hlinkshowjump?jump=") {
         match rest {
@@ -546,26 +562,19 @@ pub fn hyperlink(imp: &Imp, part: &Part, h: &El) -> Option<Hyperlink> {
             _ => return None,
         }
     } else if action.starts_with("ppaction://hlinksldjump") {
-        let slide = rel.and_then(|r| imp.slide_by_part.get(&crate::opc::norm(&r.target)).copied())?;
-        kition_slide_model::text::slide_action(slide)
+        kition_slide_model::text::slide_action(target.and_then(|t| t.slide)?)
     } else if let Some(q) = action.strip_prefix("ppaction://customshow?") {
         let id = q.split('&').find_map(|kv| kv.strip_prefix("id=")).unwrap_or("0");
-        Action::CustomShow { name: imp.custom_show_names.get(id).cloned().unwrap_or_else(|| id.to_string()) }
+        Action::CustomShow { name: show(id).unwrap_or_else(|| id.to_string()) }
     } else if action.starts_with("ppaction://program") {
-        Action::Program { path: rel.map(|r| r.target.clone()).unwrap_or_default() }
+        Action::Program { path: target.map(|t| t.address.to_string()).unwrap_or_default() }
     } else if action.starts_with("ppaction://media") {
         Action::PlayMedia
     } else if action.is_empty() || action.starts_with("ppaction://hlinkfile") {
-        let r = rel?;
-        if r.target.is_empty() {
-            return None;
-        }
-        if !r.external
-            && let Some(s) = imp.slide_by_part.get(&crate::opc::norm(&r.target))
-        {
-            kition_slide_model::text::slide_action(*s)
-        } else {
-            Action::Url { url: r.target.clone() }
+        match target? {
+            LinkTarget { slide: Some(slide), external: false, .. } => kition_slide_model::text::slide_action(slide),
+            LinkTarget { address: "", .. } => return None,
+            LinkTarget { address, .. } => Action::Url { url: address.to_string() },
         }
     } else {
         return None;

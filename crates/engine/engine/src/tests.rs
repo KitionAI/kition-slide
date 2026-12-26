@@ -728,6 +728,45 @@ fn title_slides_hide_their_footer_row_and_show_it_again() {
     assert_eq!((footer_row(&s, title), footer_row(&s, last)), (was.clone(), was));
 }
 
+/// What an object kept as its file has it cannot be given is refused, not shown until the file is
+/// opened again; with other shapes selected, those take it.
+#[test]
+fn a_kept_object_is_hidden_and_named_but_keeps_its_look() {
+    use kition_slide_model::{Shape, ShapeId};
+    let mut s = session();
+    s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+    let plain =
+        s.execute("shape.insert", &json!({"preset": "rect", "frame": {"x": 400, "y": 100, "width": 100, "height": 50}})).unwrap()["id"].clone();
+    let kept = s
+        .edit(|doc, sel| {
+            let id = ShapeId(doc.alloc_id());
+            let kind = ShapeKind::Opaque { xml: String::new(), preview: None, preview_adjust: None, label: "Chart".into(), rels: vec![] };
+            let xfrm = Some(kition_slide_geom::Xfrm::new(10.0, 10.0, 100.0, 50.0));
+            Arc::make_mut(&mut doc.slides[sel.slide]).shapes.push(Shape { id, xfrm, kind, ..Default::default() });
+            Ok(id)
+        })
+        .unwrap();
+    let shape = |s: &Session| s.doc().unwrap().shape(kept).unwrap().clone();
+    let was = shape(&s);
+    for (command, params) in [
+        ("shape.fill", json!({"color": {"rgb": "#ff0000"}, "id": kept.0})),
+        ("shape.line", json!({"width": 3, "id": kept.0})),
+        ("shape.change", json!({"preset": "ellipse", "id": kept.0})),
+        ("image.adjust", json!({"brightness": 0.5, "id": kept.0})),
+    ] {
+        let refused = s.execute(command, &params).unwrap_err().to_string();
+        assert!(refused.contains("kept as its file has it"), "{command}: {refused}");
+        assert_eq!(shape(&s), was, "{command}");
+    }
+    s.execute("shape.fill", &json!({"color": {"rgb": "#ff0000"}, "ids": [kept.0, plain]})).unwrap();
+    assert_eq!(shape(&s), was);
+    let id = ShapeId(plain.as_u64().unwrap() as u32);
+    assert!(matches!(s.doc().unwrap().shape(id).unwrap().fill, Some(kition_slide_model::Fill::Solid(_))));
+    s.execute("shape.hide", &json!({"hidden": true, "id": kept.0})).unwrap();
+    s.execute("shape.rename", &json!({"name": "Pipeline", "id": kept.0})).unwrap();
+    assert_eq!((shape(&s).hidden, shape(&s).name), (true, "Pipeline".to_string()));
+}
+
 /// A placeholder the first picture filled stays selected; the next picture is one more.
 #[test]
 fn a_second_picture_leaves_the_first_in_its_placeholder() {

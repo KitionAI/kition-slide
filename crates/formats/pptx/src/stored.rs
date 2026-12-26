@@ -18,6 +18,14 @@ pub(crate) fn drawing_ref(name: &str) -> String {
     id
 }
 
+/// The kept XML of an object as its file has it once `shape` is written.
+fn as_shape(xml: &str, shape: &Shape) -> Option<String> {
+    let mut tree = crate::xml::parse(xml.as_bytes()).ok()?;
+    crate::write::shapes::set_cnvpr_id(&mut tree.root, shape.id.0);
+    crate::write::shapes::describe(&mut tree.root, shape);
+    Some(tree.root.to_xml())
+}
+
 pub fn settle_diagrams(doc: &mut SlideFile) -> bool {
     fn has_kept(shapes: &[Shape]) -> bool {
         shapes.iter().any(|s| s.diagram.is_some() || !s.prompts.is_empty() || has_kept(s.children()))
@@ -29,18 +37,13 @@ pub fn settle_diagrams(doc: &mut SlideFile) -> bool {
                 shape.prompts.clear();
                 changed = true;
             }
+            let frame = shape.diagram.as_ref().and_then(|diagram| as_shape(&diagram.frame, shape));
             if let Some(diagram) = shape.diagram.as_mut() {
-                if let Ok(mut xml) = crate::xml::parse(diagram.frame.as_bytes()) {
-                    crate::write::shapes::set_cnvpr_id(&mut xml.root, shape.id.0);
-                    crate::write::shapes::set_creation_id(&mut xml.root, &shape.identity);
-                    if let Some(xfrm) = &shape.xfrm {
-                        crate::write::shapes::place(&mut xml.root, xfrm);
-                    }
-                    let stored = xml.root.to_xml();
-                    if diagram.frame != stored {
-                        diagram.frame = stored;
-                        changed = true;
-                    }
+                if let Some(stored) = frame
+                    && diagram.frame != stored
+                {
+                    diagram.frame = stored;
+                    changed = true;
                 }
                 let drawing_ref = diagram
                     .drawing
@@ -147,16 +150,16 @@ pub fn settle_slide(slide: &mut Slide) -> bool {
 fn shapes(list: &mut [Shape]) -> bool {
     let mut changed = false;
     for shape in list {
+        let kept = match &shape.kind {
+            ShapeKind::Opaque { xml, .. } => as_shape(xml, shape),
+            _ => None,
+        };
         if let ShapeKind::Opaque { xml, .. } = &mut shape.kind
-            && let Ok(mut tree) = crate::xml::parse(xml.as_bytes())
+            && let Some(stored) = kept
+            && *xml != stored
         {
-            crate::write::shapes::set_cnvpr_id(&mut tree.root, shape.id.0);
-            crate::write::shapes::set_creation_id(&mut tree.root, &shape.identity);
-            let stored = tree.root.to_xml();
-            if *xml != stored {
-                *xml = stored;
-                changed = true;
-            }
+            *xml = stored;
+            changed = true;
         }
         if let Some(children) = shape.children_mut() {
             changed |= shapes(children);

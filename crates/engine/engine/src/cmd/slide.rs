@@ -500,7 +500,8 @@ fn reset(s: &mut Session, p: &Value) -> Result<Value> {
             let sl = Arc::make_mut(sl);
             sl.background = None;
             for sh in &mut sl.shapes {
-                if sh.ph.is_some() {
+                // An object kept as its file has it has no look of the layout's.
+                if sh.ph.is_some() && !sh.is_kept() {
                     sh.xfrm = None;
                     sh.fill = None;
                     sh.line = None;

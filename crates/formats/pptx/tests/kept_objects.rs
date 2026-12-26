@@ -155,6 +155,95 @@ fn a_moved_object_moves_in_every_form() {
     assert_eq!(xml.matches(r#"<a:off x="381000" y="508000"/><a:ext cx="2540000" cy="1270000"/>"#).count(), 2, "{xml}");
 }
 
+/// What is said of an object besides its look is said in every form of it: a hidden one is not
+/// shown by a reader that knows the chart, nor by one that shows its picture.
+#[test]
+fn a_hidden_renamed_and_turned_object_is_so_in_every_form() {
+    let mut p = kition_slide_pptx::import(&deck(&alternate("cx1", FUNNEL, &format!("<mc:Fallback>{PICTURE}</mc:Fallback>")))).unwrap();
+    let frame = Xfrm { rotation: 30.0, flip_h: true, ..Xfrm::new(30.0, 40.0, 200.0, 100.0) };
+    let shape = &mut Arc::make_mut(&mut p.slides[0]).shapes[0];
+    shape.name = "Pipeline".into();
+    shape.alt_text = "Leads & deals".into();
+    shape.hidden = true;
+    shape.locked = true;
+    shape.xfrm = Some(frame);
+    let saved = kition_slide_pptx::export(&p).unwrap();
+    assert_funnel(&saved);
+    let xml = text(&saved, SLIDE);
+    for said in [
+        r#"name="Pipeline""#,
+        r#"descr="Leads &amp; deals""#,
+        r#"hidden="1""#,
+        r#"noMove="1" noResize="1""#,
+        r#"rot="1800000" flipH="1"><a:off x="381000" y="508000"/><a:ext cx="2540000" cy="1270000"/>"#,
+    ] {
+        assert_eq!(xml.matches(said).count(), 2, "{said} in {xml}");
+    }
+    let mut again = kition_slide_pptx::import(&saved).unwrap();
+    let shape = only(&again);
+    assert_eq!((shape.name.as_str(), shape.alt_text.as_str()), ("Pipeline", "Leads & deals"));
+    assert_eq!((shape.hidden, shape.locked, shape.xfrm), (true, true, Some(frame)));
+
+    let shape = &mut Arc::make_mut(&mut again.slides[0]).shapes[0];
+    (shape.hidden, shape.locked, shape.xfrm) = (false, false, Some(Xfrm::new(30.0, 40.0, 200.0, 100.0)));
+    shape.alt_text.clear();
+    let xml = text(&kition_slide_pptx::export(&again).unwrap(), SLIDE);
+    assert!(!["hidden=", "noMove=", "rot=", "flipH=", "descr="].iter().any(|said| xml.contains(said)), "{xml}");
+}
+
+/// The link of an object is written in every form of it, and taken out of every form.
+#[test]
+fn a_link_given_to_an_object_is_in_every_form() {
+    use kition_slide_model::text::{Action, Hyperlink};
+    let mut p = kition_slide_pptx::import(&deck(&alternate("cx1", FUNNEL, &format!("<mc:Fallback>{PICTURE}</mc:Fallback>")))).unwrap();
+    let link = Hyperlink { action: Action::Url { url: "https://example.com/funnel".into() }, tooltip: "More".into(), highlight_click: false };
+    Arc::make_mut(&mut p.slides[0]).shapes[0].click = Some(link.clone());
+    let saved = kition_slide_pptx::export(&p).unwrap();
+    assert_funnel(&saved);
+    assert_eq!(text(&saved, SLIDE).matches("<a:hlinkClick ").count(), 2);
+    let mut again = kition_slide_pptx::import(&saved).unwrap();
+    assert_eq!(only(&again).click, Some(link));
+    assert_eq!(text(&kition_slide_pptx::export(&again).unwrap(), SLIDE).matches("<a:hlinkClick ").count(), 2);
+
+    Arc::make_mut(&mut again.slides[0]).shapes[0].click = None;
+    let saved = kition_slide_pptx::export(&again).unwrap();
+    assert!(!text(&saved, SLIDE).contains("hlinkClick") && !text(&saved, RELS).contains("example.com"));
+}
+
+/// The picture other readers are given is shown as they show it: cropped, faded and framed.
+#[test]
+fn an_object_is_shown_as_its_cropped_picture() {
+    let picture = PICTURE
+        .replace(
+            r#"<a:blip r:embed="rId71"/><a:stretch>"#,
+            r#"<a:blip r:embed="rId71"><a:alphaModFix amt="60000"/><a:lum bright="20000"/></a:blip><a:srcRect l="25000" t="10000" r="5000" b="15000"/><a:stretch>"#,
+        )
+        .replace(r#"<a:prstGeom prst="rect"/>"#, r#"<a:prstGeom prst="ellipse"/><a:ln w="25400"><a:solidFill><a:srgbClr val="112233"/></a:solidFill></a:ln>"#);
+    let p = kition_slide_pptx::import(&deck(&alternate("cx1", FUNNEL, &format!("<mc:Fallback>{picture}</mc:Fallback>")))).unwrap();
+    let shape = only(&p);
+    let shown = shape.kept_picture().unwrap();
+    assert_eq!(shown.crop, [0.25, 0.1, 0.05, 0.15]);
+    assert_eq!((shown.adjust.opacity, shown.adjust.brightness), (0.6, 0.2));
+    assert_eq!((shape.geom.preset_name(), shape.line.as_ref().and_then(|line| line.width)), (Some("ellipse"), Some(2.0)));
+    // Its own form is written back, with the picture as its file has it.
+    let saved = kition_slide_pptx::export(&p).unwrap();
+    assert_funnel(&saved);
+    assert!(text(&saved, SLIDE).contains(r#"<a:srcRect l="25000" t="10000" r="5000" b="15000"/>"#));
+}
+
+/// An object other readers are given as several shapes is shown as those, not as the first
+/// picture among them.
+#[test]
+fn an_object_given_to_other_readers_as_shapes_is_read_as_those() {
+    let both = format!("{PICTURE}{}", PICTURE.replace(r#"id="4" name="Funnel""#, r#"id="5" name="Second""#));
+    let group = format!(
+        r#"<p:grpSp><p:nvGrpSpPr><p:cNvPr id="3" name="Summary"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/><a:chOff x="0" y="0"/><a:chExt cx="1270000" cy="635000"/></a:xfrm></p:grpSpPr>{both}</p:grpSp>"#
+    );
+    let p = kition_slide_pptx::import(&deck(&alternate("cx1", FUNNEL, &format!("<mc:Fallback>{group}</mc:Fallback>")))).unwrap();
+    let names: Vec<&str> = only(&p).children().iter().map(|child| child.name.as_str()).collect();
+    assert_eq!(names, ["Funnel", "Second"]);
+}
+
 #[test]
 fn an_unknown_object_in_a_group_stays_in_it() {
     let group = format!(

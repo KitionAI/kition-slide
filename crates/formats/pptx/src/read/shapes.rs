@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use kition_slide_color::SchemeSlot;
 use kition_slide_geom::Xfrm;
-use kition_slide_model::style::{Color, Effects, Fill};
+use kition_slide_model::style::{Color, Effects, Fill, PictureAdjust, PictureFill};
 use kition_slide_model::table::{Cell, Row, Table};
 use kition_slide_model::text::VerticalAlign;
 use kition_slide_model::{Geom, MediaClip, PhType, Placeholder, Shape, ShapeId, ShapeKind, ShapeStyle};
@@ -86,7 +86,7 @@ pub fn sp_tree(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, tree: &El, depth: us
                 let fallback = e.child("Fallback");
                 if let Some(s) = content.and_then(|cp| ink::read(imp, part, ctx, cp)) {
                     Some(s)
-                } else if let Some(s) = fallback.is_none_or(|f| f.elements().count() <= 1).then(|| kept_object(imp, part, ctx, e)).flatten() {
+                } else if let Some(s) = fallback.is_none_or(picture_only).then(|| kept_object(imp, part, ctx, e)).flatten() {
                     Some(s)
                 } else {
                     if let Some(fallback) = fallback {
@@ -108,6 +108,13 @@ pub fn sp_tree(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, tree: &El, depth: us
         remap_connectors(&mut out, ctx, 0);
     }
     out
+}
+
+/// Whether an object's `mc:Fallback` gives other readers one picture of it, or nothing. An object
+/// they are given as shapes or text is read as those: a kept one is only shown as a picture.
+fn picture_only(fallback: &El) -> bool {
+    let mut forms = fallback.elements();
+    forms.next().is_none_or(|first| first.is("pic")) && forms.next().is_none()
 }
 
 /// Whether a group holds an object, at any depth.
@@ -493,7 +500,8 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
     }
     // Something we don't model: keep its XML, with the parts its relationships name (an OLE
     // object's embedding and picture), and show a preview picture when it has one.
-    let (mut preview, preview_adjust) = preview(imp, part, e);
+    let shown = preview(imp, part, e);
+    let (mut preview, preview_adjust) = show_as(&mut s, shown);
     // Taken first, as the picture of a newer file's object is.
     let drawn = if preview.is_none() { vml_picture(imp, part, gd) } else { None };
     let (el, mut rels) = super::carry_rels(imp, part, e).unwrap_or_else(|| (e.clone(), vec![]));
@@ -512,17 +520,36 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
     s
 }
 
-/// The first picture `e` shows, and how it is adjusted.
-fn preview(imp: &mut Imp, part: &Part, e: &El) -> (Option<kition_slide_model::MediaId>, Option<kition_slide_model::style::PictureAdjust>) {
-    let mut pics = vec![];
-    e.find_all("blip", &mut pics);
-    pics.into_iter()
-        .find_map(|b| {
-            let media = dml::media_ref(imp, part, b)?;
-            let adjust = dml::blip_adjust(b);
-            Some((Some(media), (!adjust.is_identity()).then_some(adjust)))
-        })
-        .unwrap_or_default()
+/// The first picture `e` shows, with its crop, place and corrections.
+fn preview(imp: &mut Imp, part: &Part, e: &El) -> Option<PictureFill> {
+    fn holders<'a>(e: &'a El, depth: usize, out: &mut Vec<&'a El>) {
+        if depth > crate::xml::MAX_DEPTH {
+            return;
+        }
+        if e.child("blip").is_some() {
+            out.push(e);
+        }
+        for child in e.elements() {
+            holders(child, depth + 1, out);
+        }
+    }
+    let mut pictures = vec![];
+    holders(e, 0, &mut pictures);
+    pictures.into_iter().find_map(|fill| Some(dml::blip_fill_with_media(fill, dml::media_ref(imp, part, fill.child("blip")?)?)))
+}
+
+/// Has the kept object `s` shown as `picture`: answers its preview and that picture's corrections,
+/// and gives `s` the whole fill when the picture is cropped, placed or faded besides.
+fn show_as(s: &mut Shape, picture: Option<PictureFill>) -> (Option<kition_slide_model::MediaId>, Option<PictureAdjust>) {
+    s.fill = None;
+    let Some(picture) = picture else { return (None, None) };
+    let media = kition_slide_model::style::picture_media(&picture);
+    let adjust = PictureAdjust { opacity: 1.0, ..picture.adjust.clone() };
+    let whole = PictureFill { adjust: adjust.clone(), ..kition_slide_model::style::picture_fill(media) };
+    if picture != whole {
+        s.fill = Some(Fill::Picture(Box::new(picture)));
+    }
+    (Some(media), (!adjust.is_identity()).then_some(adjust))
 }
 
 /// What to call an object this build does not model, from its `a:graphicData`.
@@ -549,8 +576,8 @@ fn kept_object(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Option<Sh
     if ctx.fresh {
         return None;
     }
-    let fallback = e.child("Fallback").and_then(|f| f.elements().next());
-    let form = if e.is("AlternateContent") { e.child("Choice").and_then(|c| c.elements().next()).or(fallback)? } else { e };
+    let (form, fallback) = crate::write::shapes::read_forms(e);
+    let form = form?;
     let (el, rels) = match super::carry_rels(imp, part, e) {
         Some(carried) => carried,
         None => {
@@ -573,10 +600,17 @@ fn kept_object(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Option<Sh
         s.click = s.click.or_else(|| link("hlinkClick").and_then(|h| dml::hyperlink(imp, part, &h)));
         s.hover = s.hover.or_else(|| link("hlinkHover").and_then(|h| dml::hyperlink(imp, part, &h)));
     }
-    let (preview, preview_adjust) = match fallback.map(|f| preview(imp, part, f)) {
-        Some(found @ (Some(_), _)) => found,
-        _ => preview(imp, part, form),
-    };
+    if let Some(picture) = fallback.filter(|f| f.is("pic")) {
+        // Shown as that picture is: in its outline, with its line and effects.
+        let place = s.xfrm;
+        if let Some(pr) = picture.child("spPr") {
+            sp_pr(imp, part, &mut s, pr);
+        }
+        s.xfrm = place;
+        s.style = picture.child("style").map(style);
+    }
+    let shown = fallback.and_then(|f| preview(imp, part, f)).or_else(|| preview(imp, part, form));
+    let (preview, preview_adjust) = show_as(&mut s, shown);
     let label = if form.is("contentPart") { "Ink".to_string() } else { label(form.path(&["graphic", "graphicData"])) };
     s.kind = ShapeKind::Opaque { xml: part.keep(&el), preview, preview_adjust, label, rels };
     Some(s)

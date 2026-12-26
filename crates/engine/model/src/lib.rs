@@ -498,7 +498,7 @@ pub enum ShapeKind {
         strokes: Vec<InkStroke>,
     },
     /// Something we read but don't model (a diagram without its drawing, OLE…): its XML is kept and its
-    /// fallback picture, if any, is shown.
+    /// fallback picture, if any, is shown ([`Shape::kept_picture`]).
     Opaque {
         xml: String,
         preview: Option<MediaId>,
@@ -868,6 +868,11 @@ impl Shape {
     pub fn ph_type(&self) -> Option<PhType> {
         self.ph.as_ref().map(|p| p.kind)
     }
+    /// An object kept as its file has it ([`ShapeKind::Opaque`]): its place, name, alternative
+    /// text, link, lock and visibility are the shape's; its look is its XML's.
+    pub fn is_kept(&self) -> bool {
+        matches!(self.kind, ShapeKind::Opaque { .. })
+    }
     pub fn is_group(&self) -> bool {
         matches!(self.kind, ShapeKind::Group { .. })
     }
@@ -882,6 +887,15 @@ impl Shape {
             ShapeKind::Group { children, .. } => Some(children),
             _ => None,
         }
+    }
+    /// The picture an object kept as XML is shown as: its fill when the file crops, places or
+    /// fades that picture, else the whole of it over the object's box.
+    pub fn kept_picture(&self) -> Option<style::PictureFill> {
+        let ShapeKind::Opaque { preview: Some(preview), preview_adjust, .. } = &self.kind else { return None };
+        Some(match self.fill.as_ref().and_then(style::as_picture) {
+            Some(fill) => fill.clone(),
+            None => style::PictureFill { adjust: preview_adjust.clone().unwrap_or_default(), ..style::picture_fill(*preview) },
+        })
     }
     /// Is this a line-like shape (no area)?
     pub fn is_line(&self) -> bool {

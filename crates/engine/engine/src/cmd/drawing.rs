@@ -1162,6 +1162,10 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
     if matches!(sh.kind, ShapeKind::Group { .. }) && (DrawingObject { frame: before.frame, ..after.clone() }) != *before {
         return Err(DrawingError::unsupported("kind", "a group's members are formatted one by one"));
     }
+    let look = |o: &DrawingObject| (o.geometry.clone(), o.fill.clone(), o.stroke.clone(), o.text.clone(), o.effects.clone());
+    if sh.is_kept() && look(after) != look(before) {
+        return Err(DrawingError::unsupported("kind", super::KEPT_LOOK));
+    }
     if after.frame != before.frame || sh.xfrm.is_none() {
         kition_office_core::ops::check_frame(&after.frame)?;
         sh.xfrm = Some(after.frame);

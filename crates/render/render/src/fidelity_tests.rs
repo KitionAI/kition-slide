@@ -425,6 +425,31 @@ fn kept_objects_show_their_preview() {
     assert_eq!(img.pixel(50, 50), [255, 255, 255, 255]);
 }
 
+/// A kept object's preview is cropped as its file crops it: what was cropped away is not shown.
+#[test]
+fn kept_objects_show_only_what_their_file_shows_of_their_picture() {
+    let mut p = SlideFile::default();
+    let border = image::RgbaImage::from_fn(40, 40, |x, y| {
+        let inside = (10..30).contains(&x) && (10..30).contains(&y);
+        image::Rgba(if inside { [0, 160, 0, 255] } else { [255, 0, 0, 255] })
+    });
+    let media = p.add_media("preview.png", "image/png", png_bytes(&border));
+    let cropped = kition_slide_model::style::PictureFill { crop: [0.25; 4], ..kition_slide_model::style::picture_fill(media) };
+    let obj = Shape {
+        id: ShapeId(1),
+        xfrm: Some(Xfrm::new(100.0, 100.0, 80.0, 80.0)),
+        kind: ShapeKind::Opaque { xml: String::new(), preview: Some(media), preview_adjust: None, label: "Object".into(), rels: vec![] },
+        fill: Some(Fill::Picture(Box::new(cropped))),
+        ..Default::default()
+    };
+    std::sync::Arc::make_mut(&mut p.slides[0]).shapes = vec![obj];
+    let img = render_slide(&p, 0, &RenderOpts { scale: 1.0, ..Default::default() });
+    for (x, y) in [(112, 112), (140, 112), (112, 140), (140, 140), (168, 168)] {
+        assert_eq!(img.pixel(x, y), [0, 160, 0, 255], "at {x}, {y}");
+    }
+    assert_eq!(img.pixel(50, 50), [255, 255, 255, 255]);
+}
+
 /// A soft edge fades a shape from transparent at its outline to opaque about 1.6 radii inside,
 /// following the outline (here a circle).
 #[test]

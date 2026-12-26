@@ -504,7 +504,10 @@ fn media_of(shape: &Shape) -> Vec<MediaId> {
         ShapeKind::Opaque { preview: Some(preview), .. } => ids.push(*preview),
         _ => {}
     }
-    if let Some(Fill::Picture(picture)) = &shape.fill {
+    // A kept object's picture fill is its preview's.
+    if let Some(Fill::Picture(picture)) = &shape.fill
+        && !shape.is_kept()
+    {
         ids.push(kition_slide_model::style::picture_media(picture));
     }
     ids

@@ -1,0 +1,29 @@
+format: 1
+id: regressions/issue-kept-object-picture-crop
+feature: slide.file.presentations
+intent: >-
+  An object kept in the form its file has it is shown as the picture the file gives other
+  readers, cropped, faded and framed as it is there. The whole picture was drawn, so exports and
+  prints showed what had been cropped away.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/render/render/src/fidelity_tests.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      filter: kept_objects_show_only_what_their_file_shows_of_their_picture
+  - cargo-test:
+      package: kition-slide-pptx
+      filter: an_object_is_shown_as_its_cropped_picture
+  - cargo-test:
+      package: kition-slide-pptx
+      filter: an_object_given_to_other_readers_as_shapes_is_read_as_those
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 120

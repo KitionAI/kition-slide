@@ -956,7 +956,7 @@ fn set_default(s: &mut Session, p: &Value) -> Result<Value> {
     s.default_look = Some(super::format::Painted {
         run: sh.text.as_ref().and_then(|t| t.paragraphs.first()).and_then(|p| p.runs.first()).map(|r| r.props.clone()),
         para: None,
-        fill: sh.fill.clone(),
+        fill: sh.fill.clone().filter(|_| !sh.is_kept()),
         line: sh.line.clone(),
         effects: sh.effects.clone(),
         style: sh.style.clone(),
@@ -1021,8 +1021,12 @@ fn picture_reset(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn picture_change(s: &mut Session, p: &Value) -> Result<Value> {
     // What it changes is checked before the picture is stored: a missing target adds no media.
-    if super::targets_for(s, p, "image.change")?.is_empty() {
+    let targets = super::targets_for(s, p, "image.change")?;
+    if targets.is_empty() {
         return Err(bad("image.change", "no shapes selected"));
+    }
+    if targets.iter().all(|id| s.doc().is_ok_and(|st| st.shape(*id).is_some_and(kition_slide_model::Shape::is_kept))) {
+        return Err(bad("image.change", super::KEPT_LOOK));
     }
     let (name, bytes) = super::insert::media_bytes(s, p, "image.change")?;
     let ct = super::insert::content_type(&name, &bytes);

@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-kept-object-edits
+feature: slide.file.presentations
+intent: >-
+  An object kept in the form its file has it is hidden, renamed, described, linked, locked,
+  turned and flipped in every form of it. Only its place and size were written, so a hidden
+  chart was shown again by the program that reads the saved file. What cannot be written there
+  (a fill, an outline, another shape) is refused.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/formats/pptx/tests/kept_objects.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: kept_objects
+  - cargo-test:
+      package: kition-slide-engine
+      filter: a_kept_object_is_hidden_and_named_but_keeps_its_look
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 120

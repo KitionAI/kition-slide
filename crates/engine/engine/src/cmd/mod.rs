@@ -530,7 +530,42 @@ fn ctx_xfrm(doc: &kition_slide_model::SlideFile, sel: &crate::Selection, shape: 
     .unwrap_or_default()
 }
 
-/// Run `f` on each target shape (copy-on-write), materialising inherited boxes first.
+/// Why an object's look is not changed: its file keeps it in a form Kition does not write.
+pub(crate) const KEPT_LOOK: &str = "the object is kept as its file has it: it can be moved, resized, turned, named, described, linked, locked and hidden, but not given another look";
+
+/// Puts the look the kept objects of `shape` had `before` back: it is their files' XML, which a
+/// changed fill, outline, effect or text would not reach. Answers whether there was any to put back.
+fn keep_looks(before: &kition_slide_model::Shape, shape: &mut kition_slide_model::Shape) -> bool {
+    if before.is_kept() {
+        let had = kition_slide_model::Shape {
+            geom: before.geom.clone(),
+            fill: before.fill.clone(),
+            line: before.line.clone(),
+            effects: before.effects.clone(),
+            style: before.style.clone(),
+            text: before.text.clone(),
+            ..shape.clone()
+        };
+        let changed = had != *shape;
+        *shape = had;
+        return changed;
+    }
+    let mut changed = false;
+    if let Some(children) = shape.children_mut() {
+        for (before, child) in before.children().iter().zip(children) {
+            changed |= keep_looks(before, child);
+        }
+    }
+    changed
+}
+
+/// Whether `shape` is, or holds, an object kept as its file has it.
+fn holds_kept(shape: &kition_slide_model::Shape) -> bool {
+    shape.is_kept() || shape.children().iter().any(holds_kept)
+}
+
+/// Run `f` on each target shape (copy-on-write), materialising inherited boxes first. The look of
+/// an object kept as its file has it stays; when nothing else was asked for, that is said.
 pub(crate) fn edit_shapes(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut kition_slide_model::Shape) -> Result<()>) -> Result<Value> {
     let ids = targets_for(s, p, cmd)?;
     if ids.is_empty() {
@@ -547,12 +582,13 @@ pub(crate) fn edit_shapes(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut
         let chains: Vec<(ShapeId, Vec<(Xfrm, Xfrm)>)> =
             ids.iter().map(|id| (*id, current_shapes(doc, sel).and_then(|v| group_chain(v, *id, 0)).unwrap_or_default())).collect();
         let shapes = crate::shapes_mut(doc, sel).ok_or_else(|| bad(cmd, "no slide"))?;
-        let mut n = 0;
+        let (mut n, mut kept) = (0, 0);
         for id in &ids {
             if let Some(sh) = kition_slide_model::find_shape_mut(shapes, *id) {
                 if sh.xfrm.is_none() {
                     sh.xfrm = boxes.iter().find(|(i, _)| i == id).map(|(_, x)| *x);
                 }
+                let before = holds_kept(sh).then(|| sh.clone());
                 let chain = chains.iter().find(|(i, _)| i == id).map(|(_, c)| c.as_slice()).unwrap_or_default();
                 if chain.is_empty() {
                     f(sh)?;
@@ -567,8 +603,19 @@ pub(crate) fn edit_shapes(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut
                         other => other.map(|now| chain.iter().fold(now, |c, (g, ch)| arrange::parent_to_child(g, ch, &c))),
                     };
                 }
+                if let Some(before) = before {
+                    let put_back = keep_looks(&before, sh);
+                    // A picture's corrections are a picture's only.
+                    if (put_back || cmd.starts_with("image.")) && before == *sh {
+                        kept += 1;
+                        continue;
+                    }
+                }
                 n += 1;
             }
+        }
+        if n == 0 && kept > 0 {
+            return Err(bad(cmd, KEPT_LOOK));
         }
         if n == 0 {
             return Err(bad(cmd, "no such shape"));

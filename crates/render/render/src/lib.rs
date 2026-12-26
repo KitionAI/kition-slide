@@ -848,7 +848,7 @@ impl Renderer {
             self.skipped_effects.push(s.id);
         }
         let effects = effects.filter(|_| fits);
-        let is_pic = matches!(s.kind, ShapeKind::Picture { .. });
+        let is_pic = matches!(s.kind, ShapeKind::Picture { .. } | ShapeKind::Opaque { preview: Some(_), .. });
         let outline = geo.outline();
         // Placeholders in the editor: dashed outline and prompt, nothing else when empty.
         let empty_ph = s.ph.is_some() && s.text.as_ref().is_none_or(TextBody::is_empty) && !is_pic && !matches!(s.kind, ShapeKind::Media(_));
@@ -877,12 +877,13 @@ impl Renderer {
                 ctx.pop_layer();
             }
             // An object kept as XML (an OLE object, an equation) shows its preview picture.
-            ShapeKind::Opaque { preview: Some(media), .. } => {
-                ctx.set_transform(m);
-                let pf = kition_slide_model::style::picture_fill(*media);
-                ctx.push_clip_layer(&outline);
-                paint::picture(ctx, rctx, &pf, None, Rect::new(0.0, 0.0, w, h), m, None);
-                ctx.pop_layer();
+            ShapeKind::Opaque { preview: Some(_), .. } => {
+                if let Some(pf) = s.kept_picture() {
+                    ctx.set_transform(m);
+                    ctx.push_clip_layer(&outline);
+                    paint::picture_for_shape(ctx, rctx, &pf, Rect::new(0.0, 0.0, w, h), m, &resolve::xfrm(rctx, s), &outline, None);
+                    ctx.pop_layer();
+                }
             }
             ShapeKind::Media(mc) => {
                 ctx.set_transform(m);
