@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-kslide-save-stores-media
+feature: slide.file.presentations
+intent: >-
+  A .kslide names its pictures and holds none. Before the slides' own is saved, the editor gives
+  the host's store a while to take every picture, sound and video they show; what it does not take
+  holds no save back, is told to the person once and is tried again by the next save. The save
+  went through without a word, and such a picture was gone when the slides were opened again.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-26)
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/assets.test.mjs, src/waitingSave.test.mjs]
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 120

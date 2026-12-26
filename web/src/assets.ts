@@ -14,8 +14,11 @@
  * - A `.kslide` names its media and holds none, so before a copy of the slides is written as one
  *   every asset they show is kept, and it is not written while one is not
  *   ([`SlideAssets.writeKept`]).
- * - A `.pptx` holds its media: before the slides' own is saved, what it would lack and the host may
- *   still give is waited for a moment ([`SlideAssets.arrive`]).
+ * - The slides' own file is saved whatever became of their media, after a wait of a moment for them,
+ *   and the person is told what it lacks. A `.pptx` holds its media: what it would lack and the host
+ *   may still give is waited for ([`SlideAssets.arrive`]). A `.kslide` names them: what the slides
+ *   show goes to the host's store first ([`SlideAssets.keepShown`]), and what the store did not take
+ *   ([`SlideAssets.notStored`]) is tried again by the next save.
  * - The engine draws pictures and plays media itself, so it is handed the bytes of those it shows
  *   and lacks (a collaborator's picture, slides opened from their KDM state), read from the host
  *   (`wantedAssets`, then `addAsset`; not an edit).
@@ -66,7 +69,7 @@ export class NotKept extends Error {
   }
 }
 
-/** How long a save waits for assets it has not waited for yet, and for those it has, in ms. */
+/** How long a save waits for assets it has not waited for yet, and for those it has, in ms: on their way here, or to the host's store. */
 const ARRIVE_MS = 20_000
 const AGAIN_MS = 2000
 /** How often a copy is written again because the slides changed while it was made. */
@@ -121,7 +124,7 @@ export async function keepMedia(store: AssetStore, bytes: Uint8Array, unavailabl
  */
 export class SlideAssets {
   private readonly kept = new Set<string>()
-  /** The assets a save waited for already. */
+  /** The assets a save waited for already, to come or to be stored. */
   private readonly awaited = new Set<string>()
   private running: Promise<boolean> | null = null
   private again = false
@@ -174,15 +177,44 @@ export class SlideAssets {
   async arrive(limit = ARRIVE_MS): Promise<number> {
     const lacking = await this.engine.lacking()
     if (!lacking.length) return 0
-    const known = lacking.every((ref) => this.awaited.has(ref))
-    for (const ref of lacking) this.awaited.add(ref)
+    await this.waitFor(lacking, this.sync(), limit)
+    return this.lacking()
+  }
+
+  /**
+   * Gives the host's store a while to take what the slides show, before their own file, which only
+   * names it, is saved; a moment when a save waited for the same before.
+   */
+  async keepShown(limit = ARRIVE_MS): Promise<void> {
+    if (!this.store.keeps()) return
+    const left = (await this.engine.shown()).filter(({ asset }) => !this.kept.has(asset))
+    if (!left.length) return
+    const all = async () => {
+      for (const { asset, mime } of left) await this.keep(asset, mime)
+    }
+    await this.waitFor(left.map(({ asset }) => asset), all(), limit)
+  }
+
+  /**
+   * How many of the assets the slides show are in this editor alone, the host's store having taken
+   * none of them: a `.kslide` opened again would not show them. None where the host keeps no
+   * assets: media are refused there, and what a file opened there shows it holds itself.
+   */
+  async notStored(): Promise<number> {
+    if (!this.store.keeps()) return 0
+    return (await this.engine.shown()).filter(({ asset }) => !this.kept.has(asset)).length
+  }
+
+  /** Waits for `work` on `refs` at most `limit`, and a moment when it waited for all of them before. */
+  private async waitFor(refs: string[], work: Promise<unknown>, limit: number): Promise<void> {
+    const known = refs.every((ref) => this.awaited.has(ref))
+    for (const ref of refs) this.awaited.add(ref)
     let timer: ReturnType<typeof setTimeout> | undefined
     const over = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, known ? Math.min(limit, AGAIN_MS) : limit)
     })
-    await Promise.race([this.sync(), over])
+    await Promise.race([work.catch(() => undefined), over])
     clearTimeout(timer)
-    return this.lacking()
   }
 
   /**

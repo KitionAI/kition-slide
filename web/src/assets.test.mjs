@@ -143,3 +143,29 @@ test('a save waits for a picture on its way, and not for good', async () => {
   const silent = new SlideAssets({ ...store, get: () => new Promise(() => {}) }, engine)
   assert.equal(await silent.arrive(30), 1, 'a host that never answers holds the save back for a while only')
 })
+
+test('what a .kslide shows is in the host before it is saved, and what the store does not take is counted and tried again', async () => {
+  const store = host()
+  const assets = new SlideAssets(store, opened())
+  assert.equal(await assets.notStored(), 1, 'only this editor has it')
+  await assets.keepShown()
+  assert.ok(store.objects.has(refOf(PNG)))
+  assert.equal(await assets.notStored(), 0)
+
+  let full = true
+  const disk = { ...store, put: async (bytes) => (full ? null : store.put(bytes)) }
+  const refused = new SlideAssets(disk, opened())
+  await refused.keepShown()
+  assert.equal(await refused.notStored(), 1)
+  full = false
+  await refused.keepShown()
+  assert.equal(await refused.notStored(), 0, 'the next save stores it')
+
+  const silent = new SlideAssets({ ...store, put: () => new Promise(() => {}) }, opened())
+  await silent.keepShown(30)
+  assert.equal(await silent.notStored(), 1, 'a store that never answers holds the save back for a while only')
+
+  const none = new SlideAssets(host(false), opened())
+  await none.keepShown()
+  assert.equal(await none.notStored(), 0, 'where the host keeps none, the file holds what it shows')
+})

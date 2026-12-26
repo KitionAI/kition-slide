@@ -42,6 +42,7 @@
 - Escape while dragging puts the object back and keeps what an agent or another person changed meanwhile. Their change was taken back too. An agent's undo no longer ends your drag.
 - A link to a slide pasted into another presentation goes to the copy pasted with it, or is left out and the editor says so. It went to whatever slide there had the same number.
 - A picture pasted into another presentation before it has loaded shows there once it has. It stayed empty.
+- Saving a `.kslide` first stores the pictures, sound and video the slides show, and says so when some could not be stored; the next save tries again. They were missing when the slides were opened again, without a word.
 
 ## 0.2.2026122601
 
