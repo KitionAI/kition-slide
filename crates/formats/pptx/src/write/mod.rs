@@ -742,6 +742,11 @@ const UNPACKED: original::Limits = original::Limits { total: opc::MAX_TOTAL, par
 /// What is wrong once a slide changed: the picture of the first one. (Signatures always are.)
 const NEVER: &[&str] = &["thumbnail"];
 
+/// How the file and the kit's writing go together. `own`: the parts that must be the kit's.
+fn rules(own: &BTreeSet<String>) -> Rules<'_> {
+    Rules { never: NEVER, own, grammar: crate::grammar::of }
+}
+
 /// The content type of the presentation part of a file with the extension `format`.
 fn main_type(format: &str) -> &'static str {
     if format.eq_ignore_ascii_case("potx") { CT_TEMPLATE } else { CT_PRES }
@@ -757,7 +762,7 @@ pub fn export_over<K>(p: &SlideFile, base: &SlideFile, file: &File<K>, names: &N
     let (base, now) = (base.into_parts(), now.into_parts());
     // The reader's mending is no change.
     let mended = if file.format == format && base.alike(&now) { &BTreeSet::new() } else { &names.mended };
-    match original::save(file, format, &base, &now, UNPACKED, &Rules { never: NEVER, own: mended }) {
+    match original::save(file, format, &base, &now, UNPACKED, &rules(mended)) {
         Saved::Same => Ok((file.bytes.to_vec(), names.clone())),
         Saved::Parts(parts) => {
             let bytes = pack(&parts)?;
@@ -775,7 +780,7 @@ pub fn export_from<K>(p: &SlideFile, base: &SlideFile, file: &File<K>, names: &N
     let now = now.into_parts();
     let own = names.rels("").iter().filter(|r| !r.external).map(|r| opc::norm(&r.target)).chain(names.mended.iter().cloned()).collect();
     match original::Parts::unpack_like(&file.bytes, UNPACKED, &now) {
-        Ok(theirs) => pack(&original::over(&theirs, &base.into_parts(), &now, &Rules { never: NEVER, own: &own })),
+        Ok(theirs) => pack(&original::over(&theirs, &base.into_parts(), &now, &rules(&own))),
         Err(_) => pack(&now),
     }
 }

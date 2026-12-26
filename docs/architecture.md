@@ -290,8 +290,11 @@ Object-click triggers require input and do not run in the movie.
   (`Names`, read with the presentation): a slide is the same part when one before it goes, and a new
   one takes a name the file does not use. The file is the one saved last once the host says it was
   written (`mark_saved`), and the one read last when it is read again. It is no part of the document
-  or its KDM state. An object the kit writes again in a slide that did change (another shape on it)
-  is written from the model.
+  or its KDM state. A slide, layout, master or notes page that did change is merged from the three
+  (kition-sdk `kition_office_core::merge`, with what the elements are in `grammar.rs`): only what
+  differs between the two writings is the kit's, and the rest of the part, with what the reader does
+  not know, is the file's. Where the merged part would not read as the kit's writing does, that
+  writing stands.
   A `.pptx` carries no Kition identity (document-data A1): no document id is written, and the part
   an older build wrote (`<kition xmlns="urn:kition:slide:1"><docId>`,
   `crates/formats/pptx/src/doc_id.rs`) is not read and is dropped on save; `file.identity` answers

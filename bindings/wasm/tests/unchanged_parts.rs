@@ -194,6 +194,42 @@ fn a_slide_changed_leaves_every_other_part_as_it_was() {
     assert_eq!((words[2].as_slice(), words[3].as_slice()), (["Words 3".to_owned()].as_slice(), ["Words 4".to_owned()].as_slice()));
 }
 
+/// A slide that changed is not written anew: its other shapes, and what this kit does not know of the
+/// one that changed, are as the file has them.
+#[test]
+fn in_a_changed_slide_the_rest_is_as_it_was() {
+    const PAGE: &str = "ppt/slides/page3.xml";
+    let own = |tag: &str| format!("<{tag}:ext uri=\"{{0B5E2D1C-own}}\"><own:mark xmlns:own=\"urn:example\"/></{tag}:ext>");
+    let mut all = parts(&foreign());
+    let page = text(&all, PAGE)
+        .replace("<p:sp>", "<!-- the words -->\n<p:sp>")
+        .replace("<a:rPr/>", "<a:rPr dirty=\"0\" err=\"1\"/>")
+        .replace("<a:blip ", "<a:blip cstate=\"print\" ")
+        .replace("<p:pic>", "\n  <p:pic>")
+        .replace("<!-- by hand -->", &format!("<p:extLst>{}</p:extLst>", own("p")));
+    for piece in ["<!-- the words -->", "err=\"1\"", "cstate=\"print\"", "own:mark"] {
+        assert!(page.contains(piece), "{piece}: {page}");
+    }
+    all.insert(PAGE.into(), page.clone().into_bytes());
+    let file = package(&all);
+
+    let mut doc = open(&file);
+    assert!(save(&doc) == file);
+    write(&mut doc, 3, "Words 3", "Words three");
+    let saved = save(&doc);
+    assert_eq!(changed(&file, &saved), [PAGE]);
+    assert_eq!(text(&parts(&saved), PAGE), page.replace(">Words 3<", ">Words three<"));
+
+    // The picture is moved: the words stay, and so does what is said of the picture.
+    let mut doc = open(&file);
+    let picture = run(&mut doc, "slide.inspect", json!({"index": 2}))["shapes"][1]["toolId"].clone();
+    run(&mut doc, "slide.go", json!({"index": 2}));
+    run(&mut doc, "shape.setFrame", json!({"ids": [picture], "frame": {"x": 200, "y": 100, "width": 50, "height": 50}}));
+    let saved = save(&doc);
+    assert_eq!(changed(&file, &saved), [PAGE]);
+    assert_eq!(text(&parts(&saved), PAGE), page.replace("<a:off x=\"1270000\"", "<a:off x=\"2540000\""));
+}
+
 #[test]
 fn slides_keep_their_parts_when_others_go_come_or_move() {
     let file = foreign();

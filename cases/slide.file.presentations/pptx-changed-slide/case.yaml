@@ -1,0 +1,24 @@
+format: 1
+id: slide.file.presentations/pptx-changed-slide
+feature: slide.file.presentations
+intent: >-
+  A slide of a .pptx another program wrote holds things Slide does not know: an extension of its own,
+  an XML comment, line breaks between the elements, an attribute of a run and one of a picture. With
+  the words of one shape changed, or a picture moved, the saved slide is the file's with that one
+  change: everything else in it is there, letter for letter, and no other part differs.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/unchanged_parts.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: unchanged_parts
+      filter: in_a_changed_slide_the_rest_is_as_it_was
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-26"
