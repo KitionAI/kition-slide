@@ -21,7 +21,8 @@
  *
  * The ribbon's Copy and Cut send the same events (`document.execCommand`); its Paste reads the
  * clipboard only where the browser lets the page do so without asking, else it pastes the engine's
- * copy. A key whose event the browser never sends runs as the command.
+ * copy. So do the keys when the browser sends no event for them (WebKit on Linux, for Copy and Cut
+ * with nothing of its own selected); one that sends none even then runs the command alone.
  *
  * Picture files dropped on the slide are inserted where they are dropped (their middle there, kept
  * on the slide), each one undo step. The bytes are the dropped file's, which the page was given;
@@ -167,6 +168,20 @@ function copyWithoutEvent(editor: ClipboardEditor, kind: 'copy' | 'cut') {
   copying = text
   void writeLater(text)
   return started
+}
+
+/** Copy or Cut by the browser's event asked for here, which writes the clipboard (allowed after a person's click or key), else without one. */
+function copyByEvent(editor: ClipboardEditor, kind: 'copy' | 'cut') {
+  eventCommand = null
+  let sent = false
+  try {
+    sent = document.execCommand(kind)
+  } catch {
+    sent = false
+  }
+  const started = eventCommand as Promise<string | null> | null
+  eventCommand = null
+  return sent && started ? started : copyWithoutEvent(editor, kind)
 }
 
 /** Whether text is edited with only a caret in it, as the engine's last answer has it: a copy then takes nothing. */
@@ -373,19 +388,7 @@ export function clipboardCommand(id: string, params: Record<string, unknown> | u
   if (!editor?.doc || (params && Object.keys(params).length)) return null
   if (id === 'edit.copy' || id === 'edit.cut') {
     const kind = id === 'edit.copy' ? 'copy' : 'cut'
-    if (caretOnly(editor)) return copyCaretOnly(editor, kind)
-    // The browser's copy event, which writes the clipboard (allowed after a person's click or key).
-    eventCommand = null
-    let sent = false
-    try {
-      sent = document.execCommand(kind)
-    } catch {
-      sent = false
-    }
-    const started = eventCommand as Promise<string | null> | null
-    eventCommand = null
-    if (sent && started) return started
-    return copyWithoutEvent(editor, kind)
+    return caretOnly(editor) ? copyCaretOnly(editor, kind) : copyByEvent(editor, kind)
   }
   if (id === 'edit.paste' || id === 'edit.pasteText') return readClipboard().then((pasted) => pasteFrom(editor, pasted ?? EMPTY, id === 'edit.pasteText'))
   return null
@@ -421,12 +424,12 @@ function clipboardKeyDown(event: KeyboardEvent) {
   // The page's body had the keyboard: the editor has it now, and the event goes to it.
   if (keyboardLost()) focusEditor(latest.editingText)
   window.clearTimeout(waiting[kind])
-  // The browser sends the event during the key's default action, before this runs: if it did not, the command.
+  // The browser sends the event during the key's default action, before this runs: if it did not, it is asked for.
   waiting[kind] = window.setTimeout(() => {
     delete waiting[kind]
     const editor = latest
     if (!editor?.doc) return
-    if (kind === 'copy' || kind === 'cut') void copyWithoutEvent(editor, kind)
+    if (kind === 'copy' || kind === 'cut') void copyByEvent(editor, kind)
     else void readClipboard().then((pasted) => pasteFrom(editor, pasted ?? EMPTY, kind === 'pasteText'))
   }, 0)
 }

@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-shape-without-words-copied
+feature: slide.editor.clipboard
+intent: >-
+  A shape without words copied with the key pastes as that shape, whatever words were on the clipboard
+  before. WebKit on Linux sends a page no copy event for the key when the browser itself has nothing
+  selected: nothing of the shape reached the clipboard, and the paste made a text box of the words
+  that were still there. The editor asks for the event then.
+layer: gate
+source:
+  kind: issue
+  from: the test of links left out by a paste, run in WebKit
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/clipboard.mjs, webkit, shape-without-words]
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+requires: [webkit]
+since: "2026-12-26"
+timeout_s: 300

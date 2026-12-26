@@ -124,6 +124,7 @@ async function leavesALinkOut(e, warning) {
   const said = async () => (await e.page.evaluate(() => window.__said)).filter((text) => text.includes(warning))
   await press(e, 'ControlOrMeta+v', 700)
   assert(await e.until(async () => (await shapesOn(e)).length === 2), 'the shape is pasted')
+  near((await shapesOn(e)).at(-1).frame.width, 240, 'it is the shape copied')
   assert.deepEqual(await said(), [], 'the link goes to its slide: nothing to say')
   await e.setUp([{ command: 'slide.delete', params: { ids: [target] } }])
   await press(e, 'ControlOrMeta+v', 700)
@@ -223,6 +224,26 @@ const both = [
     assert.equal(await textOf(e, pasted.id), 'Bold words', 'and the text')
     assert(JSON.stringify(original.shape.text).includes('"bold":true'), 'the original is bold')
     assert.deepEqual(copy.shape.text, original.shape.text, 'formatted as the original: the formatting came along')
+  }],
+  // A shape without words, copied after words: the paste is the shape. The words were pasted where the
+  // browser sends no copy event for the key (WebKit on Linux, with nothing of its own selected).
+  ['shape-without-words', async (e) => {
+    await typedBox(e, 'earlier words')
+    await press(e, 'ControlOrMeta+a', 200)
+    await press(e, 'ControlOrMeta+c', 500)
+    await press(e, 'Escape', 200)
+    await press(e, 'Escape', 200)
+    for (const [kind, count] of [['c', 3], ['x', 2]]) {
+      await e.setUp([{ command: 'shape.insert', params: { preset: 'rect', frame: { x: 500, y: 300, width: 240, height: 120 } } }])
+      await e.click(620, 360)
+      assert.equal((await e.state()).selected, 1, 'the shape is selected')
+      await press(e, `ControlOrMeta+${kind}`, 500)
+      await press(e, 'ControlOrMeta+v', 700)
+      assert(await e.until(async () => (await shapesOn(e)).length === count), 'something was pasted')
+      const pasted = (await shapesOn(e)).at(-1)
+      near(pasted.frame.width, 240, `Cmd+${kind.toUpperCase()}: the shape, not the words copied before`)
+      await e.setUp([{ command: 'edit.delete', params: { ids: (await shapesOn(e)).slice(1).map((shape) => shape.id) } }])
+    }
   }],
   // A shape copied with a link to a slide deleted since pastes without the link, and the person is
   // told through the host, in their language.
