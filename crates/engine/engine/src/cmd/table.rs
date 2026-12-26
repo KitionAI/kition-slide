@@ -148,6 +148,11 @@ pub(super) fn cell_text(
     Ok(json!({}))
 }
 
+/// Match the editor's text insertion before comparing or splitting a cell's words.
+pub(super) fn cell_lines(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains('\r') { text.replace("\r\n", "\n").replace('\r', "\n").into() } else { text.into() }
+}
+
 /// `drawing.text {ids, cells}` on table `id` (`named` in the call): the words of every cell in one
 /// step. A cell whose words stay is left as it is, another's new words take the look of those they
 /// replace, a line break in them a new paragraph.
@@ -160,7 +165,8 @@ pub(super) fn table_text(s: &mut Session, id: kition_slide_model::ShapeId, named
     let mut written = Vec::new();
     for (r, row) in cells.iter().enumerate() {
         for (c, words) in row.iter().enumerate() {
-            let Some(cell) = table.cell(r, c).filter(|cell| cell.text.text() != *words) else { continue };
+            let words = cell_lines(words);
+            let Some(cell) = table.cell(r, c).filter(|cell| cell.text.text() != words) else { continue };
             if cell.is_covered() {
                 let (row, column) = table.cell_owner(r, c).unwrap_or_default();
                 return Err(bad(
@@ -168,7 +174,7 @@ pub(super) fn table_text(s: &mut Session, id: kition_slide_model::ShapeId, named
                     format!("`cells[{r}][{c}]` is part of the merged cell {{row: {row}, column: {column}}}: write its words there and \"\" here"),
                 ));
             }
-            let paragraphs = kition_office_core::model::TextBody::plain(words).paragraphs;
+            let paragraphs = kition_office_core::model::TextBody::plain(&words).paragraphs;
             written.push((r, c, super::drawing::cell_paragraphs(CMD, cell.text.clone(), &paragraphs)?));
         }
     }
@@ -292,7 +298,7 @@ fn write_words(cmd: &str, t: &mut Table, (row, column): (usize, usize), (i, j): 
         return Err(bad(cmd, format!("`cells[{i}][{j}]` is part of the merged cell {{row: {r}, column: {c}}}: write its words there and \"\" here")));
     }
     if let Some(cell) = t.cell_mut(row, column) {
-        let paragraphs = kition_office_core::model::TextBody::plain(words).paragraphs;
+        let paragraphs = kition_office_core::model::TextBody::plain(&cell_lines(words)).paragraphs;
         cell.text = super::drawing::cell_paragraphs(cmd, cell.text.clone(), &paragraphs)?;
     }
     Ok(())

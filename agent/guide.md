@@ -280,6 +280,8 @@ look, give that part its own run. A whole table is written in one step, each cel
 cell of the table's size; a cell under a merged one is `""`. A table with too few rows takes more with
 `table.insertRowBelow {id, row, cells: [["Review", "Ada"], ["Print", "Sam"]]}`, a row for each, looking as
 row `row`, with those words in it; one with too many, `table.deleteRow` first.
+In a cell's plain text, CRLF, CR and LF each start one new paragraph. Reading the cell
+back gives LF between paragraphs, including empty ones.
 
 ## Common tasks
 

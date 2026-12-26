@@ -552,7 +552,7 @@ fn table(s: &mut Session, p: &Value) -> Result<Value> {
                 bad(CMD, format!("row {r}, column {c} of `data` is {v}: a cell's text is a string, such as \"12\" (\"\" for an empty cell)"))
             })?;
             if let Some(cell) = t.cell_mut(r, c) {
-                cell.text = TextBody::plain(text);
+                cell.text = TextBody::plain(&super::table::cell_lines(text));
             }
         }
     }

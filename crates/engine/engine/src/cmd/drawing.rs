@@ -369,7 +369,7 @@ fn insert_table(s: &mut Session, o: &DrawingObject, frame: Option<kition_slide_m
     for (r, row) in spec.cells.iter().enumerate() {
         for (c, text) in row.iter().enumerate() {
             if let Some(cell) = t.cell_mut(r, c) {
-                let mut body = TextBody::plain(text);
+                let mut body = TextBody::plain(&super::table::cell_lines(text));
                 // In the theme's body font, as the slide's other text is.
                 for paragraph in &mut body.paragraphs {
                     for props in paragraph.runs.iter_mut().map(|run| &mut run.props).chain([&mut paragraph.end_props]) {
@@ -436,7 +436,7 @@ fn table_text_size(cells: &[Vec<String>], widths: &[f64], heights: &[f64], slide
                 .zip(widths)
                 .map(|(text, width)| {
                     let room = (width - INSETS_WIDE).max(1.0);
-                    let (longest, total) = measure(text);
+                    let (longest, total) = measure(&super::table::cell_lines(text));
                     if longest * size > room { f64::INFINITY } else { (total * size / room).ceil().max(1.0) }
                 })
                 .fold(1.0_f64, f64::max);
