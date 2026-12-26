@@ -21,7 +21,7 @@ or MCP server of its own.
 | L2 | `text`, `format`, `media` | Shaping (HarfRust), UAX #9 bidi, UAX #14 line breaking, autofit, caret hit testing; outline text; media probing, decoding, mixer and clock |
 | L3 | `render`, `pptx` | `vello_cpu` raster of slides, masters and layouts (fills, outlines, effects, pictures, tables, charts); PPTX import/export from ECMA-376 |
 | L4 | `pdf`, `kdm-model` | PDF export through krilla; the `kit.slide` KDM bridge (Kition's own: the slide file as a kition-sdk KDM state) |
-| L5 | `engine` | Sessions, documents, selection, undo history on shared slide snapshots, the command registry (in `cmd/*`), pointer tools, keys, AutoRecover, the panic guard (`guard.rs`) |
+| L5 | `engine` | Sessions, documents, selection, undo history on shared slide snapshots, the command registry (in `cmd/*`), pointer tools, keys, crash-recovery copies (`recovery.rs`, only where a host names a folder for them: the web and the headless kit name none), the panic guard (`guard.rs`) |
 | L6 | `kition-slide-kit` (TABLE key `kit`) | Kition's in-page editor engine (Apache-2.0): the slides as a `KitDocument`, the pointer tools as `KitTools`. The kit's web editor sits above it, outside this Cargo workspace (`web/`) |
 | test tooling | `visual` | Renders slides clean and compares them with reference images (SSIM and pixel metrics); its `reference` test runs only with `KITION_SLIDE_REFERENCE_ROOT` set |
 | apps | `kition-slide` (the headless kit executable for Kition's agent), `xtask` | Exempt from layering |
@@ -321,7 +321,8 @@ before feature work.
   parameters) are hostile: `get()` instead of `[i]`, checked arithmetic, no NaN casts, capped
   allocations, bounded recursion.
 - `Session::execute` runs every command inside a panic guard (`crates/engine/engine/src/guard.rs`)
-  that keeps the slides as they were. It is a safety net, not a licence.
+  that keeps the slides as they were, in the headless kit. The web build does not unwind, so a
+  panic there ends the page's engine. It is a safety net, not a licence.
 - Every crash fix lands with a regression test.
 
 ## Shared with the other Office kits

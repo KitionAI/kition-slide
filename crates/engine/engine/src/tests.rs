@@ -434,6 +434,26 @@ fn export_bytes_answers_the_file_without_writing_one() {
     assert!(!st.is_dirty());
 }
 
+/// A resolution at which a slide's picture is larger than one can be is refused, and the largest one
+/// named works.
+#[test]
+fn an_export_past_the_largest_picture_is_refused_and_names_the_largest() {
+    let mut s = session();
+    s.execute("slide.size", &json!({"width": 4000, "height": 72})).unwrap();
+    for (params, key, largest) in [(json!({"format": "png"}), "scale", 4.0), (json!({"format": "pdf"}), "dpi", 288.0)] {
+        let mut at = |value: f64| {
+            let mut params = params.clone();
+            params[key] = json!(value);
+            s.execute("file.export", &params)
+        };
+        let refused = at(largest + 1.0).unwrap_err().to_string();
+        assert!(refused.contains(&format!("the largest `{key}` here is {largest}")) && refused.contains("16000"), "{refused}");
+        at(largest).unwrap();
+    }
+    // A handout's slides are small on their page.
+    s.execute("file.export", &json!({"format": "pdf", "dpi": 600, "layout": "handouts", "perPage": 6})).unwrap();
+}
+
 // slide.platform.common/commands: `file.export` answers every format of the manifest's `exports`
 // without a path: one file as `data`, several pictures as outputs named "<title> <slide>.<ext>".
 #[test]

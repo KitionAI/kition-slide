@@ -1,7 +1,8 @@
 //! Last-resort guard (docs/architecture.md, "Never crash"): a panic that escapes a command — any edit,
-//! import or export, from the headless kit executable or the web editor's WASM build — becomes
-//! an error, and the document is kept as it was before the command (and saved for crash recovery
-//! when a recovery directory is set). It is a safety net: commands still must not panic.
+//! import or export — becomes an error in the headless kit, and the document is kept as it was
+//! before the command (and saved for crash recovery when a recovery directory is set). The web
+//! editor's WASM build does not unwind: a panic there ends the page's engine, and nothing here
+//! catches it. It is a safety net: commands still must not panic.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 

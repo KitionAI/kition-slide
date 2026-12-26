@@ -77,6 +77,11 @@ pub(crate) fn of_command(doc: &SlideDocument, command: &str, params: &Value) -> 
     said.texts.iter().filter(|text| lent(text)).for_each(|family| add(family));
     let edits = cmd::command_specs().iter().find(|spec| spec.id == command).is_none_or(|spec| spec.undoable);
     let leaves_text = command.split_once('.').is_some_and(|(group, _)| LEAVE_TEXT.contains(&group));
+    // A notes page has the notes in it, which no slide shows.
+    if package::awaits() && matches!(command, "file.export" | "file.print") && params.get("layout").and_then(Value::as_str) == Some("notes") {
+        let notes = |pres: &SlideFile| (0..pres.slides.len()).for_each(|at| drop(kition_slide_render::lay_out_notes(pres, at, 468.0, 12.0)));
+        package::needed_by(|| doc.pres().map(notes)).1.into_iter().for_each(&mut add);
+    }
     if package::awaits() && edits && !leaves_text {
         let (ran, needed) = package::needed_by(|| {
             let mut copy = doc.planning().ok()?;

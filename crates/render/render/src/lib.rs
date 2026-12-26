@@ -48,12 +48,21 @@ use vello_cpu::{RenderContext, Resources, peniko};
 pub use images::{average_color, decode as decode_image, decoded, gif_frame};
 pub use morph_path::PathMorph;
 pub use morph_text::TextMorph;
-pub use placed::{Placed, PlacedLink, PlacedText, lay_out_text, place_slide};
+pub use placed::{Placed, PlacedLink, PlacedText, lay_out_notes, lay_out_text, place_slide};
 pub use playback::{Moment, Playback, Step};
 pub use table::{cell_body as table_cell_body, cell_rects as table_cell_rects, cell_shape as table_cell_shape, row_heights as table_row_heights};
 
 /// Largest pixmap side we render (vello_cpu uses u16 sizes).
 pub const MAX_SIDE: u32 = 16_000;
+/// The most pixels of a picture of a slide: half a gigabyte while it is drawn.
+pub const MAX_PIXELS: u32 = 1 << 27;
+
+/// The largest scale (pixels per point) at which a picture of `size` points keeps to [`MAX_SIDE`]
+/// and [`MAX_PIXELS`].
+pub fn largest_scale(size: kition_slide_model::Size) -> f64 {
+    let (w, h) = (size.width.max(1.0), size.height.max(1.0));
+    (MAX_SIDE as f64 / w.max(h)).min((MAX_PIXELS as f64 / (w * h)).sqrt())
+}
 
 /// A rendered image: premultiplied RGBA8.
 #[derive(Clone, Debug, Default)]
@@ -180,6 +189,13 @@ pub struct RenderOpts<'a> {
     pub date_text: Option<String>,
     /// The local date and time date fields show (`None`: the system clock).
     pub now: Option<DateTime>,
+}
+
+impl RenderOpts<'_> {
+    /// The scale a slide is drawn at: `scale`, or the largest its whole picture has room for.
+    fn drawn_scale(&self, pres: &SlideFile) -> f64 {
+        if self.size.is_some() { self.scale } else { self.scale.min(largest_scale(pres.slide_size)) }
+    }
 }
 
 impl Default for RenderOpts<'_> {
@@ -453,7 +469,7 @@ fn shape_background(ctx: &mut RenderContext, f: &Frame, rctx: &Ctx, path: &BezPa
     if matches!(fill, Fill::Background | Fill::Group) {
         return;
     }
-    let view = Affine::translate(f.opts.offset) * Affine::scale(f.opts.scale);
+    let view = Affine::translate(f.opts.offset) * Affine::scale(f.opts.drawn_scale(f.pres));
     let r = Rect::new(0.0, 0.0, f.pres.slide_size.width, f.pres.slide_size.height);
     ctx.set_transform(m);
     ctx.push_clip_layer(path);
@@ -467,9 +483,8 @@ fn has_field(body: &TextBody) -> bool {
 }
 
 fn output_size(pres: &SlideFile, opts: &RenderOpts) -> (u16, u16) {
-    let (w, h) = opts
-        .size
-        .unwrap_or(((pres.slide_size.width * opts.scale).round().max(1.0) as u32, (pres.slide_size.height * opts.scale).round().max(1.0) as u32));
+    let scale = opts.drawn_scale(pres);
+    let (w, h) = opts.size.unwrap_or(((pres.slide_size.width * scale).round() as u32, (pres.slide_size.height * scale).round() as u32));
     (w.clamp(1, MAX_SIDE) as u16, h.clamp(1, MAX_SIDE) as u16)
 }
 
@@ -599,7 +614,7 @@ impl Renderer {
             ctx.set_paint(color(c, 1.0));
             ctx.fill_rect(&Rect::new(0.0, 0.0, w as f64, h as f64));
         }
-        let view = Affine::translate((opts.offset.0, opts.offset.1)) * Affine::scale(opts.scale);
+        let view = Affine::translate((opts.offset.0, opts.offset.1)) * Affine::scale(opts.drawn_scale(pres));
         (ctx, w, h, view)
     }
 
@@ -715,7 +730,7 @@ impl Renderer {
     fn layout(&mut self, pres: &SlideFile, mi: usize, li: Option<usize>, opts: &RenderOpts) -> Image {
         let (w, h) = output_size(pres, opts);
         let mut ctx = RenderContext::new_with(w, h, vello_cpu::RenderSettings { num_threads: 0, ..Default::default() });
-        let view = Affine::translate((opts.offset.0, opts.offset.1)) * Affine::scale(opts.scale);
+        let view = Affine::translate((opts.offset.0, opts.offset.1)) * Affine::scale(opts.drawn_scale(pres));
         let f = Frame { pres, opts, fields: SlideFields::new(1, String::new(), opts), slide: None };
         if let Some(m) = pres.masters.get(mi) {
             match li.and_then(|i| m.layouts.get(i)) {

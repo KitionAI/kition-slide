@@ -35,6 +35,24 @@ fn shape_fill_uses_theme_accent() {
     assert_eq!(img.pixel(50, 50), [255, 255, 255, 255]);
 }
 
+/// A picture asked for past the largest one is smaller, not cut: both sides have one scale.
+#[test]
+fn a_picture_past_the_largest_shows_the_whole_slide() {
+    let red = Shape {
+        id: ShapeId(500),
+        xfrm: Some(Xfrm::new(3900.0, 0.0, 100.0, 10.0)),
+        fill: Some(kition_slide_model::Fill::solid(Color::rgb(kition_slide_model::Rgb(255, 0, 0)))),
+        ..Default::default()
+    };
+    let mut p = slide_file_with(vec![red]);
+    p.slide_size = kition_slide_model::Size::new(4000.0, 10.0);
+    let img = render_slide(&p, 0, &RenderOpts { scale: 8.0, ..Default::default() });
+    assert_eq!((img.width, img.height), (MAX_SIDE, 40));
+    assert_eq!((img.pixel(15_990, 20), img.pixel(15_500, 20)), ([255, 0, 0, 255], [255, 255, 255, 255]));
+    let square = largest_scale(kition_slide_model::Size::new(4000.0, 4000.0));
+    assert!(square < 4.0 && (4000.0 * square).powi(2) <= MAX_PIXELS as f64);
+}
+
 /// A slide with its own colour mapping shows the master's background and drawings in it too.
 #[test]
 fn a_slides_own_colour_mapping_paints_what_its_master_shows() {

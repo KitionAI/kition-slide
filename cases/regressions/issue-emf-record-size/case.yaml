@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-emf-record-size
+feature: slide.file.presentations
+intent: >-
+  A slide with an EMF picture whose record says it is nearly 4 GB is drawn without the picture.
+  Where addresses have 32 bits, as in the page's engine, the record's end wrapped round and the
+  engine stopped.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/render/render/src/metafile.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      filter: an_emf_record_past_the_file_ends_the_picture
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 120

@@ -5,10 +5,12 @@
 //! layout engine with embedded font subsets, so the text can be searched, selected and copied.
 //! Hyperlinks and shape actions become link annotations, slide titles become bookmarks.
 //!
-//! Layouts: one slide per page, notes pages (slide above its speaker notes) and handouts (1, 2, 3,
-//! 4, 6 or 9 slides per page).
+//! Layouts: one slide per page, notes pages (slide above its speaker notes, on as many pages as they
+//! take) and handouts (1, 2, 3, 4, 6 or 9 slides per page).
 
 use std::collections::HashMap;
+use std::ops::Range;
+use std::rc::Rc;
 
 use kition_slide_fonts::FontDb;
 use kition_slide_model::SlideFile;
@@ -46,7 +48,7 @@ pub enum PageLayout {
     /// One slide per page at the slide size.
     #[default]
     Slides,
-    /// Portrait page: the slide above its notes.
+    /// Portrait page: the slide above its notes, which go on on pages of their own.
     Notes,
     /// Portrait page with `per_page` slides (1, 2, 3, 4, 6 or 9).
     Handouts { per_page: u8 },
@@ -108,25 +110,12 @@ pub fn export(pres: &SlideFile, opts: &PdfOptions) -> Result<Vec<u8>> {
 
     let (sw, sh) = (pres.slide_size.width.max(1.0), pres.slide_size.height.max(1.0));
     let mut ex = Exporter { pres, opts, fonts: HashMap::new() };
-    // Page plan: per page, the slides on it with their boxes (page points).
-    let pages: Vec<Vec<(usize, Rect)>> = match opts.layout {
-        PageLayout::Slides => slides.iter().map(|&i| vec![(i, Rect::new(0.0, 0.0, sw, sh))]).collect(),
-        PageLayout::Notes => {
-            let (pw, _) = opts.paper;
-            let w = pw - 2.0 * 72.0;
-            let h = w * sh / sw;
-            slides.iter().map(|&i| vec![(i, Rect::new(72.0, 54.0, 72.0 + w, 54.0 + h))]).collect()
-        }
-        PageLayout::Handouts { per_page } => {
-            let boxes = handout_boxes(per_page, opts.paper, sw / sh);
-            slides.chunks(boxes.len()).map(|c| c.iter().zip(&boxes).map(|(i, b)| (*i, *b)).collect()).collect()
-        }
-    };
+    let pages = plan(pres, opts, &slides);
     // Bookmarks and slide → page lookup for internal links.
-    let page_of: HashMap<usize, usize> = pages.iter().enumerate().flat_map(|(p, v)| v.iter().map(move |(i, _)| (*i, p))).collect();
+    let page_of: HashMap<usize, usize> = pages.iter().enumerate().flat_map(|(p, page)| page.slides.iter().map(move |(i, _)| (*i, p))).collect();
     let mut outline = Outline::new();
-    for (p, v) in pages.iter().enumerate() {
-        for (i, _) in v {
+    for (p, page) in pages.iter().enumerate() {
+        for (i, _) in &page.slides {
             let t = pres.slides[*i].title();
             let t = t.lines().next().unwrap_or("").trim().to_string();
             let label = if t.is_empty() { format!("Slide {}", i + 1) } else { format!("{}. {t}", i + 1) };
@@ -135,7 +124,7 @@ pub fn export(pres: &SlideFile, opts: &PdfOptions) -> Result<Vec<u8>> {
     }
     pdf.set_outline(outline);
 
-    for v in &pages {
+    for Page { slides: v, notes } in &pages {
         let (pw, ph) = match opts.layout {
             PageLayout::Slides => (sw, sh),
             _ => opts.paper,
@@ -151,12 +140,11 @@ pub fn export(pres: &SlideFile, opts: &PdfOptions) -> Result<Vec<u8>> {
             }
             match opts.layout {
                 PageLayout::Notes => {
-                    if let Some((i, b)) = v.first() {
-                        let notes = pres.slides[*i].notes_text();
-                        let area = Rect::new(72.0, b.y1 + 36.0, pw - 72.0, ph - 54.0);
-                        ex.paragraphs(&mut s, &notes, area, 12.0);
+                    if let Some(notes) = notes {
+                        ex.notes(&mut s, notes);
                     }
-                    ex.footer(&mut s, pw, ph, v.first().map(|x| x.0 + 1).unwrap_or(1));
+                    let slide = v.first().map(|(i, _)| *i).or(notes.as_ref().map(|notes| notes.slide));
+                    ex.footer(&mut s, pw, ph, slide.unwrap_or(0) + 1);
                 }
                 PageLayout::Handouts { per_page } => {
                     if per_page == 3 {
@@ -176,6 +164,66 @@ pub fn export(pres: &SlideFile, opts: &PdfOptions) -> Result<Vec<u8>> {
         page.finish();
     }
     pdf.finish().map_err(|e| PdfError::Write(format!("{e:?}")))
+}
+
+/// What a page shows.
+struct Page {
+    /// The slides on it with their boxes (page points).
+    slides: Vec<(usize, Rect)>,
+    notes: Option<NotesPart>,
+}
+
+/// The lines of a slide's notes that one page holds.
+struct NotesPart {
+    slide: usize,
+    text: Rc<PlacedText>,
+    lines: Range<usize>,
+    /// Where they stand (page points).
+    area: Rect,
+}
+
+/// Height of the notes' text.
+const NOTES_SIZE: f64 = 12.0;
+
+/// The pages of `slides` in the layout asked for.
+fn plan(pres: &SlideFile, opts: &PdfOptions, slides: &[usize]) -> Vec<Page> {
+    let (sw, sh) = (pres.slide_size.width.max(1.0), pres.slide_size.height.max(1.0));
+    let (pw, ph) = opts.paper;
+    match opts.layout {
+        PageLayout::Slides => slides.iter().map(|&i| Page { slides: vec![(i, Rect::new(0.0, 0.0, sw, sh))], notes: None }).collect(),
+        PageLayout::Handouts { per_page } => {
+            let boxes = handout_boxes(per_page, opts.paper, sw / sh);
+            slides.chunks(boxes.len()).map(|c| Page { slides: c.iter().zip(&boxes).map(|(i, b)| (*i, *b)).collect(), notes: None }).collect()
+        }
+        PageLayout::Notes => {
+            let (left, top, right, bottom) = (72.0, 54.0, pw - 72.0, ph - 54.0);
+            // The slide takes the width between the margins and at most half the page's height.
+            let k = ((right - left) / sw).min(ph / 2.0 / sh);
+            let x = (pw - sw * k) / 2.0;
+            let slide_box = Rect::new(x, top, x + sw * k, top + sh * k);
+            let mut pages = Vec::new();
+            for &i in slides {
+                let first = pages.len();
+                pages.push(Page { slides: vec![(i, slide_box)], notes: None });
+                let Some(text) = kition_slide_render::lay_out_notes(pres, i, right - left, NOTES_SIZE).map(Rc::new) else { continue };
+                let lines = &text.layout.lines;
+                let mut area = Rect::new(left, slide_box.y1 + 36.0, right, bottom);
+                let mut from = 0;
+                while from < lines.len() {
+                    // As many lines as the area holds; one, however tall it is.
+                    let fits = lines[from..].iter().take_while(|line| line.bottom - lines[from].top <= area.height()).count().max(1);
+                    let part = NotesPart { slide: i, text: Rc::clone(&text), lines: from..from + fits, area };
+                    match pages.get_mut(first).filter(|_| from == 0) {
+                        Some(page) => page.notes = Some(part),
+                        None => pages.push(Page { slides: vec![], notes: Some(part) }),
+                    }
+                    from += fits;
+                    area = Rect::new(left, top, right, bottom);
+                }
+            }
+            pages
+        }
+    }
 }
 
 /// Slide boxes for a handout page (portrait paper, half-inch-ish margins).
@@ -290,8 +338,21 @@ impl Exporter<'_> {
 
     /// Invisible glyphs exactly over the rasterised text.
     fn text_layer(&mut self, s: &mut Surface, pt: &PlacedText, view: Affine) {
+        self.glyphs(s, pt, view, None, &grey(0, 0.0));
+    }
+
+    /// The lines of a slide's notes on this page, as text.
+    fn notes(&mut self, s: &mut Surface, part: &NotesPart) {
+        let lines = &part.text.layout.lines[part.lines.clone()];
+        let (Some(first), Some(last)) = (lines.first(), lines.last()) else { return };
+        let view = Affine::translate((part.area.x0, part.area.y0 - first.top));
+        self.glyphs(s, &part.text, view, Some(first.top..last.bottom), &grey(0x20, 1.0));
+    }
+
+    /// The glyphs of `pt` painted with `fill`; with `rows`, those whose baseline is in it.
+    fn glyphs(&mut self, s: &mut Surface, pt: &PlacedText, view: Affine, rows: Option<Range<f64>>, fill: &Fill) {
         for run in &pt.layout.runs {
-            if run.glyphs.is_empty() || run.size <= 0.0 {
+            if run.glyphs.is_empty() || run.size <= 0.0 || rows.as_ref().is_some_and(|rows| !rows.contains(&run.glyphs[0].2)) {
                 continue;
             }
             let text: String = pt
@@ -336,7 +397,7 @@ impl Exporter<'_> {
                     let glyph = KrillaGlyph::new(glyph_id(gi, g.0), advance, 0.0, 0.0, 0.0, range, None);
                     let origin = Affine::translate((g.1, g.2)) * Affine::rotate(-std::f64::consts::FRAC_PI_2);
                     s.push_transform(&tf(view * pt.transform * origin));
-                    s.set_fill(Some(grey(0, 0.0)));
+                    s.set_fill(Some(fill.clone()));
                     s.draw_glyphs(Point::from_xy(0.0, 0.0), &[glyph], font.clone(), &text, run.size as f32, false);
                     s.set_fill(None);
                     s.pop();
@@ -361,7 +422,7 @@ impl Exporter<'_> {
                 })
                 .collect();
             s.push_transform(&tf(view * pt.transform * Affine::translate((x0, y0))));
-            s.set_fill(Some(grey(0, 0.0)));
+            s.set_fill(Some(fill.clone()));
             s.draw_glyphs(Point::from_xy(0.0, 0.0), &kg, font, &text, run.size as f32, false);
             s.set_fill(None);
             s.pop();
@@ -399,46 +460,6 @@ impl Exporter<'_> {
         out
     }
 
-    fn ui_font(&mut self) -> Option<(Font, std::sync::Arc<kition_slide_fonts::FontFace>)> {
-        let face = FontDb::global().face(kition_slide_fonts::DEFAULT_FAMILY, "Regular");
-        let f = self.font(&face)?;
-        Some((f, face))
-    }
-
-    /// Wrapped plain text (notes).
-    fn paragraphs(&mut self, s: &mut Surface, text: &str, area: Rect, size: f64) {
-        let Some((font, face)) = self.ui_font() else { return };
-        let k = size / face.upem.max(1.0);
-        let width = |w: &str| w.chars().map(|c| face.advance(face.glyph_for(c)) * k).sum::<f64>();
-        let lh = size * 1.3;
-        let mut y = area.y0 + size;
-        s.set_fill(Some(grey(0x20, 1.0)));
-        'outer: for para in text.split('\n') {
-            let mut line = String::new();
-            for word in para.split(' ') {
-                let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-                if width(&cand) > area.width() && !line.is_empty() {
-                    if y > area.y1 {
-                        break 'outer;
-                    }
-                    s.draw_text(Point::from_xy(area.x0 as f32, y as f32), font.clone(), size as f32, &line, false, TextDirection::Auto);
-                    y += lh;
-                    line = word.to_string();
-                } else {
-                    line = cand;
-                }
-            }
-            if y > area.y1 {
-                break;
-            }
-            if !line.is_empty() {
-                s.draw_text(Point::from_xy(area.x0 as f32, y as f32), font.clone(), size as f32, &line, false, TextDirection::Auto);
-            }
-            y += lh;
-        }
-        s.set_fill(None);
-    }
-
     /// Ruled lines for handwritten notes (3-per-page handouts).
     fn note_lines(&self, s: &mut Surface, r: Rect) {
         let mut y = r.y0 + 18.0;
@@ -460,7 +481,8 @@ impl Exporter<'_> {
     }
 
     fn footer(&mut self, s: &mut Surface, pw: f64, ph: f64, n: usize) {
-        let Some((font, _)) = self.ui_font() else { return };
+        let face = FontDb::global().face(kition_slide_fonts::DEFAULT_FAMILY, "Regular");
+        let Some(font) = self.font(&face) else { return };
         s.set_fill(Some(grey(0x60, 1.0)));
         s.draw_text(Point::from_xy((pw - 72.0) as f32, (ph - 30.0) as f32), font, 9.0, &n.to_string(), false, TextDirection::Auto);
         s.set_fill(None);

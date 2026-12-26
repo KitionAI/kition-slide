@@ -3,7 +3,7 @@
 //! Every user-visible action is a command with a stable id (`slide.new`, `shape.insert`,
 //! `text.insert`, `format.bold`…) and JSON parameters. The web editor (through `kition-slide-kit`)
 //! and the headless `kition-slide` executable both go through [`Session::execute`]. Pointer tools reduce to commands too, so every
-//! gesture is journaled, undoable and replayable.
+//! gesture is undoable and replayable.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
@@ -399,7 +399,6 @@ pub struct Session {
     docs: Vec<DocState>,
     active: Option<usize>,
     pub prefs: Prefs,
-    pub journal: Vec<(String, Value)>,
     pub clipboard: Clipboard,
     /// The person's last Duplicate, whose offset the next one repeats ([`Duplicated`]).
     pub duplicated: Option<Duplicated>,
@@ -412,8 +411,7 @@ pub struct Session {
     pub anim_painter: Option<(Vec<kition_slide_model::anim::Animation>, bool)>,
     /// Set as Default Shape: the look new shapes get.
     pub default_look: Option<cmd::format::Painted>,
-    /// Nesting of commands run by commands: only the outermost one is an undo step and a journal
-    /// entry.
+    /// Nesting of commands run by commands: only the outermost one is an undo step.
     depth: u32,
     /// Crash-recovery folder (the app sets it; saving or closing a slide removes its entry).
     pub recovery_dir: Option<std::path::PathBuf>,
@@ -471,7 +469,6 @@ impl Session {
             docs: vec![],
             active: None,
             prefs: Prefs::default(),
-            journal: vec![],
             clipboard: Clipboard::default(),
             duplicated: None,
             ui_requests: vec![],
@@ -717,12 +714,6 @@ impl Session {
             && !st.link.join
         {
             push_undo(st, HistoryEntry { label: spec.label.to_string(), doc: old, selection: sel, steps: 0, agent: false });
-        }
-        if spec.journal && outer {
-            self.journal.push((id.to_string(), params.clone()));
-            if self.journal.len() > 10_000 {
-                self.journal.drain(..1000);
-            }
         }
         Ok(r)
     }

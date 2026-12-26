@@ -633,9 +633,10 @@ fn render(s: &mut Session, p: &Value) -> Result<Value> {
         scale = scale.min(max as f64 / longest);
     }
     // An object can be far larger than the slide it is on.
-    if area.is_some() {
-        scale = scale.min(*RENDER_MAX_SIZE.end() as f64 / longest);
-    }
+    scale = scale.min(match area {
+        Some(_) => *RENDER_MAX_SIZE.end() as f64 / longest,
+        None => kition_slide_render::largest_scale(doc.slide_size),
+    });
     let side = |points: f64| (points * scale).round().max(1.0) as u32;
     // The slide show's steps: what plays as the slide comes up, then one per click.
     let playback = kition_slide_render::Playback::new(doc, index);
@@ -688,6 +689,23 @@ fn slide_pictures(doc: &SlideFile, slides: &[usize], format: &str, scale: f64, q
             if format == "png" { img.to_png() } else { img.to_jpeg(quality) }
         })
         .collect()
+}
+
+/// Refuses `key` (the resolution a call gives) when a slide's picture at it is larger than one can
+/// be: `scale` is its pixels per point, `unit` what `key` counts in one pixel per point.
+fn check_pixels(cmd: &str, p: &Value, key: &str, doc: &SlideFile, scale: f64, unit: f64) -> Result<()> {
+    let largest = kition_slide_render::largest_scale(doc.slide_size);
+    let Some(given) = given(p, key).filter(|_| scale > largest) else { return Ok(()) };
+    let (w, h) = (doc.slide_size.width * scale, doc.slide_size.height * scale);
+    Err(bad(
+        cmd,
+        format!(
+            "`{key}` is {given}: a slide of this presentation would be {w:.0} by {h:.0} pixels; a picture has at most {} on a side and {} in all, so the largest `{key}` here is {}",
+            kition_slide_render::MAX_SIDE,
+            kition_slide_render::MAX_PIXELS,
+            (largest * unit * 100.0).floor() / 100.0
+        ),
+    ))
 }
 
 /// The MIME type of an export format.
@@ -766,11 +784,18 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
             // A single-picture format writes the current slide without `pages`.
             let slides = pages.unwrap_or_else(|| vec![st.selection.slide.min(count - 1)]);
             let scale = f64_or(p, "scale", 2.0);
+            check_pixels(C, p, "scale", &st.doc, scale, 1.0)?;
             let quality = p.get("quality").and_then(Value::as_u64).map_or(JPEG_QUALITY, |q| q.min(100) as u8);
             let pictures = slide_pictures(&st.doc, &slides, &format, scale, quality);
             slides.into_iter().map(Some).zip(pictures).collect()
         }
-        "pdf" => vec![(None, pdf_bytes(&st.doc, p, pages)?)],
+        "pdf" => {
+            // On notes pages and handouts the slide is as large as its box on the paper.
+            if str_param(p, "layout").is_none_or(|layout| layout == "slides") {
+                check_pixels(C, p, "dpi", &st.doc, f64_or(p, "dpi", 0.0) / 72.0, 72.0)?;
+            }
+            vec![(None, pdf_bytes(&st.doc, p, pages)?)]
+        }
         "mp4" => vec![(None, movie::encode(&st.doc, p, pages)?)],
         _ => vec![(None, save_bytes(&st.doc, "outline")?)],
     };

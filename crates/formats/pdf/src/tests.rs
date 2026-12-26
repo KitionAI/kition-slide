@@ -34,6 +34,65 @@ fn exports_slides_notes_and_handouts() {
     }
 }
 
+/// The words of the notes on each page of `pages`, checked to stand on the paper, below the slide.
+fn notes_on(pages: &[Page]) -> Vec<String> {
+    let mut out = vec![];
+    for page in pages {
+        let Some(part) = &page.notes else { continue };
+        let lines = &part.text.layout.lines[part.lines.clone()];
+        assert!(part.area.x0 >= 0.0 && part.area.x1 <= 612.0 && part.area.y1 <= 792.0);
+        assert!(lines.last().unwrap().bottom - lines[0].top <= part.area.height(), "the lines fit the page");
+        assert!(lines.iter().all(|line| line.extent.1 <= part.area.width() + 1.0), "the lines fit its width");
+        assert!(page.slides.iter().all(|(_, slide)| slide.y1 < part.area.y0 && slide.x0 >= 72.0 && slide.x1 <= 540.0));
+        let said = |line: &kition_slide_text::LineInfo| -> String {
+            let text: String = part.text.body.paragraphs[line.para].runs.iter().map(|run| run.text.as_str()).collect();
+            text.chars().skip(line.start).take(line.end - line.start).collect()
+        };
+        out.push(lines.iter().map(said).collect());
+    }
+    out
+}
+
+fn page_count(pdf: &[u8]) -> usize {
+    let text = String::from_utf8_lossy(pdf);
+    let counts = text.split("/Count ").skip(1).filter_map(|rest| rest.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
+    counts.max().unwrap()
+}
+
+/// The notes of a portrait deck are on its notes pages.
+#[test]
+fn a_portrait_slide_leaves_room_for_its_notes() {
+    let mut p = slide_file(2);
+    p.slide_size = kition_slide_model::Size::new(540.0, 960.0);
+    let pages = plan(&p, &opts(PageLayout::Notes), &[0, 1]);
+    assert_eq!(pages.len(), 2);
+    let notes = notes_on(&pages);
+    assert_eq!(notes.len(), 2);
+    assert!(notes[0].starts_with("Speaker notes") && notes[0].ends_with("long notes."), "{notes:?}");
+    export(&p, &opts(PageLayout::Notes)).unwrap();
+}
+
+/// Notes longer than their page go on on the next, in words and in Chinese, which has no spaces.
+#[test]
+fn long_notes_take_more_pages() {
+    let mut p = slide_file(2);
+    let words: String = (0..900).map(|n| format!("word{n} ")).collect();
+    let chinese: String = (0..3000u32).map(|n| char::from_u32(0x4e00 + n % 200).unwrap()).collect();
+    for text in [words.trim_end(), chinese.as_str()] {
+        Arc::make_mut(&mut p.slides[0]).notes = TextBody::plain(text);
+        let pages = plan(&p, &opts(PageLayout::Notes), &[0, 1]);
+        let notes = notes_on(&pages);
+        assert_eq!(notes.len(), pages.len());
+        assert!(pages.len() > 2 && notes.last().unwrap().starts_with("Speaker notes"));
+        let whole = |text: &str| text.replace(' ', "");
+        assert_eq!(whole(&notes[..notes.len() - 1].concat()), whole(text));
+        // The second slide is on the page after the first one's last.
+        assert_eq!(pages.iter().map(|page| page.slides.len()).sum::<usize>(), 2);
+        assert_eq!(pages.last().unwrap().slides[0].0, 1);
+        assert_eq!(page_count(&export(&p, &opts(PageLayout::Notes)).unwrap()), pages.len());
+    }
+}
+
 #[test]
 fn empty_range_is_an_error() {
     let p = slide_file(1);

@@ -309,6 +309,11 @@ fn import_within(bytes: &[u8], limits: Limits) -> Result<SlideFile, PptxError> {
 const MAX_SLIDES: usize = 10_000;
 /// Most layouts read of one master; a presentation with more is refused.
 const MAX_LAYOUTS: usize = 1000;
+/// Most sections read; a presentation with more is refused.
+const MAX_SECTIONS: usize = 10_000;
+/// Most comments read of one part, and most replies to one; a presentation with more is refused.
+const MAX_COMMENTS: usize = 10_000;
+const MAX_REPLIES: usize = 1000;
 
 /// The parts that the entries `entry` of the presentation's `list` name, in order. An entry that
 /// names none refuses the file: which of its parts was the slide or master there is not known.
@@ -528,6 +533,13 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
         let mut read = Vec::new();
         for c in part.rels.all_of("comments") {
             if let Some(cd) = pkg.xml(&c.target) {
+                if cd.root.children_named("cm").nth(MAX_COMMENTS).is_some() {
+                    pkg.too_many(&format!("comments in {}", c.target), MAX_COMMENTS);
+                }
+                let mut replies = cd.root.children_named("cm").filter_map(|cm| cm.child("replyLst"));
+                if replies.any(|list| list.children_named("reply").nth(MAX_REPLIES).is_some()) {
+                    pkg.too_many(&format!("replies to a comment in {}", c.target), MAX_REPLIES);
+                }
                 read.extend(read_comments(&authors, &cd));
             }
         }
@@ -557,7 +569,10 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
     // Sections.
     if let Some(ext) = pres_el.child("extLst") {
         if let Some(sl) = ext.find("sectionLst") {
-            for s in sl.children_named("section").take(10_000) {
+            if sl.children_named("section").nth(MAX_SECTIONS).is_some() {
+                imp.pkg.too_many("sections", MAX_SECTIONS);
+            }
+            for s in sl.children_named("section").take(MAX_SECTIONS) {
                 let slides = s
                     .child("sldIdLst")
                     .map(|l| l.children_named("sldId").filter_map(|x| x.u32("id").and_then(|i| file_slide_ids.get(&i).copied())).collect())
@@ -1171,7 +1186,7 @@ fn author_of(authors: &Authors, id: Option<&str>) -> (String, String, String, St
 fn read_legacy_comments(authors: &Authors, root: &El, ns: &[(String, String)]) -> Vec<Comment> {
     // (comment, its author id and idx, the author id and idx it answers)
     let mut flat: Vec<(Comment, Option<(String, String)>, Option<(String, String)>)> = Vec::new();
-    for e in root.children_named("cm").take(10_000) {
+    for e in root.children_named("cm").take(MAX_COMMENTS) {
         let (author, initials, ..) = author_of(authors, e.attr("authorId"));
         let pos = e.child("pos");
         let mut parent = None;
@@ -1308,12 +1323,12 @@ fn drop_slide_ids(e: &mut El, depth: usize) {
 
 fn read_modern_comments(authors: &Authors, root: &El, ns: &[(String, String)]) -> Vec<Comment> {
     root.children_named("cm")
-        .take(10_000)
+        .take(MAX_COMMENTS)
         .map(|e| {
             let mut comment = read_modern_comment(authors, e, ns);
             comment.replies = e
                 .child("replyLst")
-                .map(|list| list.children_named("reply").take(1000).map(|r| read_modern_comment(authors, r, ns)).collect())
+                .map(|list| list.children_named("reply").take(MAX_REPLIES).map(|r| read_modern_comment(authors, r, ns)).collect())
                 .unwrap_or_default();
             comment
         })
@@ -1477,6 +1492,31 @@ mod tests {
             &[],
         );
         assert!(refusal(&slides).contains("more than 10000 slides"));
+
+        let sections = format!(r#"<p14:sectionLst xmlns:p14="urn:p14">{}</p14:sectionLst>"#, "<p14:section/>".repeat(MAX_SECTIONS + 1));
+        let sections = changed(
+            &deck(),
+            "ppt/presentation.xml",
+            |xml| xml.replacen("<p:sldMasterIdLst", &format!("<p:extLst><p:ext>{sections}</p:ext></p:extLst><p:sldMasterIdLst"), 1),
+            &[],
+        );
+        assert!(refusal(&sections).contains("more than 10000 sections"));
+
+        let on_slide =
+            |objects: String| changed(&deck(), "ppt/slides/slide1.xml", |xml| xml.replace("</p:spTree>", &format!("{objects}</p:spTree>")), &[]);
+        let table = |inside: String| {
+            on_slide(format!("<p:graphicFrame><a:graphic><a:graphicData><a:tbl>{inside}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>"))
+        };
+        for (inside, what) in [
+            (format!("<a:tblGrid>{}</a:tblGrid><a:tr><a:tc/></a:tr>", "<a:gridCol/>".repeat(1001)), "columns"),
+            ("<a:tr><a:tc/></a:tr>".repeat(1001), "rows"),
+            (format!("<a:tr>{}</a:tr>", "<a:tc/>".repeat(1001)), "cells in a row"),
+        ] {
+            assert!(refusal(&table(inside)).contains(&format!("more than 1000 {what} of a table in ppt/slides/slide1.xml")), "{what}");
+        }
+        let nested = |inside: &str| on_slide(format!("{}{inside}{}", "<p:grpSp>".repeat(40), "</p:grpSp>".repeat(40)));
+        assert!(refusal(&nested("<p:cxnSp/>")).contains("more than 32 groups inside one another in ppt/slides/slide1.xml"));
+        import(&nested("")).unwrap();
 
         let objects =
             changed(&deck(), "ppt/slides/slide1.xml", |xml| xml.replace("</p:spTree>", &format!("{}</p:spTree>", "<p:cxnSp/>".repeat(20_001))), &[]);

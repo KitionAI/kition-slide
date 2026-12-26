@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-large-export-cropped
+feature: slide.file.export
+intent: >-
+  A picture of a slide has one scale for both sides, so all of the slide is in it, however large
+  it is asked for. An export whose resolution makes a slide larger than a picture can be is
+  refused with the largest resolution that works. The right part of a wide slide was cut off and
+  the rest stretched over the page.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/src/tests.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      filter: a_picture_past_the_largest_shows_the_whole_slide
+  - cargo-test:
+      package: kition-slide-engine
+      filter: an_export_past_the_largest_picture_is_refused_and_names_the_largest
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 120

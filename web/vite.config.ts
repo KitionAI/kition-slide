@@ -20,6 +20,6 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    rollupOptions: { input: { index: fileURLToPath(new URL('index.html', import.meta.url)), dev: fileURLToPath(new URL('dev.html', import.meta.url)) } },
+    rollupOptions: { input: { index: fileURLToPath(new URL('index.html', import.meta.url)) } },
   },
 })

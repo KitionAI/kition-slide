@@ -21,6 +21,11 @@
 - A second picture inserted, pasted or dropped while the first is selected is added; it replaced the first when that was in a placeholder.
 - `slide.headerFooter` changes what it is given and nothing else: turning slide numbers on gave every slide the first slide's footer and date.
 - A slide cut or copied and pasted keeps its animations and their triggers, and its comments stay on their objects.
+- `file.export` refuses a `scale` or `dpi` at which a slide would be more than 16,000 pixels on a side or 134 million in all, and names the largest that works. It cut off the right part of a wide slide and stretched the rest over the page.
+- Notes pages of a PDF leave room for the notes under a portrait slide, and long notes go on on more pages; they are laid out as text is on slides, Chinese too. A portrait deck's had no notes, and long ones were cut.
+- A `.pptx` with a table of more than 1000 rows or columns, groups more than 32 deep with objects in them, more than 10,000 sections or more than 10,000 comments on a slide is refused with `too-large:`. What was over the limit was left out.
+- A slide with a damaged EMF picture opens in the editor; one stopped the editor's engine.
+- The editor's engine no longer keeps the parameters of every command, a pasted picture's data among them, until the presentation is closed.
 
 ## 0.2.2026122601
 

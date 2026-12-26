@@ -2,8 +2,8 @@
 //! that put real text over a raster (PDF text layer, links) and for text extraction.
 
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::text::{Hyperlink, RunExt, TextBody};
-use kition_slide_model::{Shape, ShapeKind, SlideFile};
+use kition_slide_model::text::{Autofit, Bullet, Hyperlink, RunExt, TextBody};
+use kition_slide_model::{Shape, ShapeKind, SlideFile, Xfrm};
 use kition_slide_text::{Opts, TextLayout};
 use kurbo::{Affine, Rect};
 
@@ -49,6 +49,31 @@ pub fn lay_out_text(pres: &SlideFile, index: usize) {
             }
         });
     }
+}
+
+/// The notes of slide `index` as plain text `size` points high, wrapped in `width` points, from the
+/// top left corner on: what a notes page shows below the slide.
+pub fn lay_out_notes(pres: &SlideFile, index: usize, width: f64, size: f64) -> Option<PlacedText> {
+    let slide = pres.slides.get(index)?;
+    let rctx = Ctx::for_slide(pres, slide)?;
+    let mut body = TextBody::plain(&slide.notes_text());
+    if body.is_empty() {
+        return None;
+    }
+    body.insets = [Some(0.0); 4];
+    body.autofit = Some(Autofit::None);
+    for paragraph in &mut body.paragraphs {
+        paragraph.props.bullet = Some(Bullet::None);
+        for run in &mut paragraph.runs {
+            run.props.font_family = Some(kition_slide_fonts::DEFAULT_FAMILY.into());
+            run.props.font_size = Some(size);
+        }
+    }
+    let shape = Shape { xfrm: Some(Xfrm::new(0.0, 0.0, width, size)), text: Some(body.clone()), ..Default::default() };
+    let fields = SlideFields::new(pres.slide_number(index), String::new(), &crate::RenderOpts::default());
+    let mut out = Placed::default();
+    place_text(&mut out, &rctx, &fields, &shape, &body, Rect::new(0.0, 0.0, width, size), Affine::IDENTITY);
+    out.texts.pop()
 }
 
 /// Text and links of slide `index` (master and layout graphics first, as rendered).

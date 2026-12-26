@@ -757,10 +757,8 @@ impl<'a> Player<'a> {
         for _ in 0..MAX_RECORDS {
             let (Some(t), Some(size)) = (u32_at(b, i), u32_at(b, i + 4)) else { break };
             let size = size as usize;
-            if size < 8 || i + size > b.len() {
-                break;
-            }
-            let r = &b[i..i + size];
+            // The sum is past what a page's 32-bit engine counts to when a damaged file says so.
+            let Some(r) = i.checked_add(size).and_then(|end| b.get(i..end)).filter(|r| r.len() >= 8) else { break };
             self.emf_record(t, r);
             if t == 14 {
                 break;
@@ -1202,6 +1200,19 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
+
+    /// A record that says it is nearly 4 GB ends the picture: where addresses have 32 bits, its end
+    /// wraps round to a place inside the file.
+    #[test]
+    fn an_emf_record_past_the_file_ends_the_picture() {
+        let mut b = vec![0u8; 88 + 16];
+        for (at, value) in [(0, 1u32), (4, 88), (16, 99), (20, 49), (88, 14), (92, 0xFFFF_FFF0)] {
+            b[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        b[40..44].copy_from_slice(b" EMF");
+        assert!(is_metafile(&b));
+        assert!(rasterize(&b, 100.0).is_none());
+    }
 
     /// A placeable WMF of `records` (function, parameter words) over a 1000 x 500 unit frame.
     fn wmf(records: &[(u16, Vec<u16>)]) -> Vec<u8> {

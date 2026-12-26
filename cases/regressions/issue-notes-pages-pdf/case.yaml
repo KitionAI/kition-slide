@@ -1,0 +1,29 @@
+format: 1
+id: regressions/issue-notes-pages-pdf
+feature: slide.file.export
+intent: >-
+  The notes pages of a PDF hold all of every slide's notes: a portrait slide leaves room for them,
+  and long notes, Chinese among them, go on on pages of their own. A portrait slide filled its
+  page and its notes were left out; long ones were cut at the page's end.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/formats/pdf/src/tests.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pdf
+      filter: a_portrait_slide_leaves_room_for_its_notes
+  - cargo-test:
+      package: kition-slide-pdf
+      filter: long_notes_take_more_pages
+  - cargo-test:
+      package: kition-slide-kit
+      test: notes_page_fonts
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 120

@@ -18,6 +18,8 @@ use crate::xml::El;
 /// File shape ids at or above this are reassigned.
 pub const MAX_KEPT_ID: u32 = 1 << 30;
 const MAX_TREE_DEPTH: usize = 32;
+/// Most columns, rows or cells in a row of a table.
+const MAX_TABLE_SIDE: usize = 1000;
 /// Most objects read from one slide; a presentation with more on one is refused.
 const MAX_SHAPES: usize = 20_000;
 
@@ -59,7 +61,10 @@ impl IdCtx {
 pub fn sp_tree(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, tree: &El, depth: usize) -> Vec<Shape> {
     let mut out = vec![];
     if depth > MAX_TREE_DEPTH {
-        log::warn!("pptx: group nesting too deep in {}", part.name);
+        // Groups with nothing in them lose nothing.
+        if holds_objects(tree, depth) {
+            imp.pkg.too_many(&format!("groups inside one another in {}", part.name), MAX_TREE_DEPTH);
+        }
         return out;
     }
     for e in tree.elements() {
@@ -103,6 +108,15 @@ pub fn sp_tree(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, tree: &El, depth: us
         remap_connectors(&mut out, ctx, 0);
     }
     out
+}
+
+/// Whether a group holds an object, at any depth.
+fn holds_objects(group: &El, depth: usize) -> bool {
+    depth <= crate::xml::MAX_DEPTH
+        && group.elements().any(|e| match e.local() {
+            "grpSp" => holds_objects(e, depth + 1),
+            other => !matches!(other, "nvGrpSpPr" | "grpSpPr" | "extLst"),
+        })
 }
 
 fn remap_connectors(shapes: &mut [Shape], ctx: &IdCtx, depth: usize) {
@@ -686,13 +700,22 @@ fn table(imp: &mut Imp, part: &Part, tbl: &El) -> Table {
             t.style = crate::tables::style_from_guid(id.trim());
         }
     }
+    // Of columns, rows and cells in a row.
+    let limited = |what: &str, count: usize| {
+        if count > MAX_TABLE_SIDE {
+            imp.pkg.too_many(&format!("{what} of a table in {}", part.name), MAX_TABLE_SIDE);
+        }
+    };
+    limited("columns", tbl.child("tblGrid").map_or(0, |g| g.children_named("gridCol").count()));
+    limited("rows", tbl.children_named("tr").count());
+    limited("cells in a row", tbl.children_named("tr").map(|tr| tr.children_named("tc").count()).max().unwrap_or(0));
     t.cols = tbl
         .child("tblGrid")
-        .map(|g| g.children_named("gridCol").take(1000).map(|c| dml::pt(c, "w").unwrap_or(72.0).clamp(0.0, 20_000.0)).collect())
+        .map(|g| g.children_named("gridCol").take(MAX_TABLE_SIDE).map(|c| dml::pt(c, "w").unwrap_or(72.0).clamp(0.0, 20_000.0)).collect())
         .unwrap_or_default();
-    for tr in tbl.children_named("tr").take(1000) {
+    for tr in tbl.children_named("tr").take(MAX_TABLE_SIDE) {
         let mut row = Row { identity: String::new(), height: dml::pt(tr, "h").unwrap_or(0.0).clamp(0.0, 20_000.0), cells: vec![] };
-        for tc in tr.children_named("tc").take(1000) {
+        for tc in tr.children_named("tc").take(MAX_TABLE_SIDE) {
             row.cells.push(cell(imp, part, tc));
         }
         t.rows.push(row);
