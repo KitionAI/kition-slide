@@ -700,7 +700,8 @@ fn retained_part_numbers(live: &SlideFile, fresh: &SlideFile) -> Option<SlideFil
 }
 
 /// Media has no persisted identity, so a reread numbers it afresh. Keep the session's number of
-/// each item whose part name, type, link and bytes are unchanged (paired one to one, in order);
+/// each item whose part name, type, link and bytes (or the asset it waits for, when they are not
+/// here) are unchanged (paired one to one, in order);
 /// recording a renumbered item would recreate its object and report an untouched picture as
 /// changed. Changed media keeps the fresh number and reads as the change it is.
 fn retained_media_numbers(live: &SlideFile, fresh: SlideFile) -> SlideFile {
@@ -712,7 +713,7 @@ fn retained_media_numbers(live: &SlideFile, fresh: SlideFile) -> SlideFile {
                 && old.name == item.name
                 && old.content_type == item.content_type
                 && old.link == item.link
-                && (Arc::ptr_eq(&old.data, &item.data) || old.data == item.data)
+                && !kdm_model::asset::other_bytes(&old.data, &item.data)
         };
         if let Some((at, old)) = live.media.iter().enumerate().find(same) {
             used[at] = true;
@@ -1477,10 +1478,23 @@ impl Session {
         crate::embedded_fonts::register(fresh);
         if st.history.undo.is_empty() && st.history.redo.is_empty() {
             let comment_only = st.link.comment_only;
-            st.doc = read.doc.clone();
+            // A `.kslide` is its KDM state's content: the document goes on with that state, which
+            // knows its objects by their ids and names the media whose bytes are not here.
+            let kdm = match read.kdm() {
+                Some(theirs) => {
+                    let mut kdm = SlideSession::open_snapshot(&theirs.snapshot().map_err(kdm_error)?, theirs.blobs().clone()).map_err(kdm_error)?;
+                    st.doc = if kdm.take_ids_of(&read.doc).map_err(kdm_error)? { read.doc.clone() } else { view_of(&kdm, read.doc.next_id) };
+                    Some(kdm)
+                }
+                None => {
+                    st.doc = read.doc.clone();
+                    None
+                }
+            };
             st.saved_doc = st.doc.clone();
             st.opened = read.opened.numbered_as(&st.doc);
             st.link = Link::new(&st.doc);
+            st.link.kdm = kdm;
             st.link.comment_only = comment_only;
             st.selection = selection.clone();
             crate::clamp_selection(st);

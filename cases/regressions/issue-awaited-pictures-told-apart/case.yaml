@@ -1,0 +1,33 @@
+format: 1
+id: regressions/issue-awaited-pictures-told-apart
+feature: slide.edit.clipboard
+intent: >-
+  Two pictures whose bytes have not come are two, told apart by the asset each names: a file
+  another program changed, read again, shows its own picture once that has come, and the next save
+  names it. Bytes that come to the presentation a picture was copied in reach the copies pasted
+  before them, and one copied before they came keeps them after that presentation is closed. Two
+  empty pictures of one name were taken for the same, and the save put the old one back.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-26)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kdm-model
+      filter: empty_bytes_name_the_asset_they_wait_for
+  - cargo-test:
+      package: kition-slide-engine
+      test: clipboard_between_documents
+      filter: a_file_read_again_names_the_picture_it_has_now_though_neither_is_here
+  - cargo-test:
+      package: kition-slide-engine
+      test: clipboard_between_documents
+      filter: bytes_that_come_where_a_picture_was_copied_reach_what_was_pasted_before_them
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 240

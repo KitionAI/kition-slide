@@ -228,6 +228,13 @@ pub fn awaited_hash(data: &Arc<Vec<u8>>) -> Option<String> {
     awaited(data)?.hash().map(str::to_owned)
 }
 
+/// Whether a media item that held `old` holds other bytes with `new`: two whose bytes are not here
+/// are both empty, and the assets they wait for tell them apart. Empty bytes that wait for none
+/// say nothing against it (a file written without them).
+pub fn other_bytes(old: &Arc<Vec<u8>>, new: &Arc<Vec<u8>>) -> bool {
+    !Arc::ptr_eq(old, new) && (old != new || awaited_hash(new).is_some_and(|named| awaited_hash(old).as_ref() != Some(&named)))
+}
+
 /// The bytes `data` waits for, when they have come to some session of this process since.
 pub fn come_since(data: &Arc<Vec<u8>>) -> Option<Arc<Vec<u8>>> {
     recall(&awaited_hash(data)?).map(|bytes| bytes.0)
@@ -268,6 +275,9 @@ mod tests {
         assert_eq!(awaited(&copy), Some(reference.clone()));
         assert_eq!(awaited(&Arc::new(Vec::new())), None);
         assert_eq!(come_since(&copy), None);
+        let (again, other) = (awaiting(&reference), awaiting(&AssetRef::of_bytes(b"others", "image/png")));
+        assert!(!other_bytes(&copy, &again) && other_bytes(&copy, &other), "told apart by the asset they wait for");
+        assert!(!other_bytes(&copy, &Arc::new(Vec::new())) && other_bytes(&Arc::new(Vec::new()), &copy));
         let mut file = kition_slide_model::SlideFile::default();
         file.add_media("a.png", "image/png", bytes.clone());
         remember_media(&file);

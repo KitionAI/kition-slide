@@ -372,3 +372,80 @@ fn a_picture_pasted_before_its_bytes_came_gets_them_when_they_come() {
     let held = s.doc().unwrap().doc.clone();
     assert_eq!((pictures(&held, 0), held.media.len()), (vec![png(202), png(201), png(201)], media), "the picture that is there already");
 }
+
+/// Regression (issue-pasted-picture-awaited): the bytes come only to the presentation the picture was
+/// copied in. Pasted again they are in both pictures, the one pasted before they came too; and a
+/// picture copied before they came has them after that presentation is closed.
+#[test]
+fn bytes_that_come_where_a_picture_was_copied_reach_what_was_pasted_before_them() {
+    let (from, to) = (with_a_picture(205), with_a_picture(206));
+    let copied = || {
+        let mut s = Session::new();
+        let first = s.open_snapshot(&from, MemoryBlobs::default()).unwrap();
+        let theirs = s.wanted_assets();
+        let second = s.open_snapshot(&to, MemoryBlobs::default()).unwrap();
+        s.set_active(first);
+        let st = s.doc_mut().unwrap();
+        st.selection.shapes = vec![st.doc.slides[0].shapes[0].id];
+        s.execute("edit.copy", &json!({})).unwrap();
+        (s, first, second, theirs)
+    };
+    let come = |theirs: &[String]| MemoryBlobs([(theirs[0].clone(), png(205).into())].into());
+
+    let (mut s, first, second, theirs) = copied();
+    s.set_active(second);
+    s.execute("edit.paste", &json!({})).unwrap();
+    assert_eq!(s.wanted_assets().len(), 2);
+    s.set_active(first);
+    s.add_blobs(&come(&theirs)).unwrap();
+    s.set_active(second);
+    s.execute("edit.paste", &json!({})).unwrap();
+    let held = s.doc().unwrap().doc.clone();
+    assert_eq!(pictures(&held, 0), [vec![], png(205), png(205)], "the document's own is still awaited");
+    assert_eq!((s.wanted_assets().len(), held.media.len()), (1, 2));
+
+    let (mut s, first, second, theirs) = copied();
+    s.add_blobs(&come(&theirs)).unwrap();
+    s.close_document(first);
+    s.set_active(second.saturating_sub(1));
+    s.execute("edit.paste", &json!({})).unwrap();
+    assert_eq!(pictures(&s.doc().unwrap().doc, 0), [vec![], png(205)]);
+}
+
+/// Regression (issue-awaited-pictures-told-apart): another program puts another picture of the same
+/// name into the saved file, and the bytes of neither are here. Read again, the document names the
+/// picture the file has now, with undo steps of its own and without. The two were taken for one, both
+/// being empty here, and the next save put the old picture back.
+#[test]
+fn a_file_read_again_names_the_picture_it_has_now_though_neither_is_here() {
+    let (first, second) = {
+        let mut s = Session::with_new();
+        let data = kition_slide_engine::cmd::base64_encode(&png(203));
+        s.execute("image.insert", &json!({"data": data, "name": "photo.png", "frame": {"x": 10, "y": 10, "width": 40, "height": 40}})).unwrap();
+        let first = s.document_bytes("kslide").unwrap();
+        Arc::make_mut(&mut s.doc_mut().unwrap().doc).media[0].data = Arc::new(png(204));
+        (first, s.document_bytes("kslide").unwrap())
+    };
+    let open = |file: &[u8]| {
+        let mut s = Session::new();
+        s.open_kslide("Deck.kslide", file, None).unwrap();
+        s
+    };
+    for edited in [true, false] {
+        let mut s = open(&first);
+        if edited {
+            s.execute("slide.new", &json!({})).unwrap();
+        }
+        let fresh = open(&second);
+        let theirs = fresh.wanted_assets();
+        assert_eq!((s.wanted_assets().len(), theirs.len()), (1, 1), "neither picture is here");
+        assert_ne!(s.wanted_assets(), theirs);
+        assert!(s.reread_file(fresh.active().unwrap(), &Default::default()).unwrap());
+        assert_eq!(s.wanted_assets(), theirs, "edited {edited}: the picture of the file is asked for");
+        assert_eq!(s.doc_id(), fresh.doc_id(), "edited {edited}: the same document");
+        assert_eq!(open(&s.document_bytes("kslide").unwrap()).wanted_assets(), theirs, "edited {edited}: and named in the next save");
+        s.add_blobs(&MemoryBlobs([(theirs[0].clone(), png(204).into())].into())).unwrap();
+        let held = s.doc().unwrap().doc.clone();
+        assert!(held.media.iter().any(|item| *item.data == png(204)), "edited {edited}: it is shown when it comes");
+    }
+}

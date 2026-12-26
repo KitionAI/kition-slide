@@ -257,12 +257,19 @@ fn bring_media(doc: &mut kition_slide_model::SlideFile, media: &[MediaItem]) -> 
         |here: &MediaItem, copied: &MediaItem| !here.data.is_empty() && awaited_hash(&copied.data).is_some_and(|hash| hash == hash_of(&here.data));
     let mut map = HashMap::new();
     for copied in media {
-        if doc.media(copied.id).is_some_and(|here| same(here, copied) || come_here(here, copied)) {
-            continue;
-        }
         // Or to another presentation open here; the item goes on waiting for them if not.
         let come = come_since(&copied.data).map(|data| MediaItem { data, ..copied.clone() });
         let item = come.as_ref().unwrap_or(copied);
+        // Those pasted here before they came get them too.
+        if !item.data.is_empty() && doc.media.iter().any(|here| here.data.is_empty()) {
+            let hash = hash_of(&item.data);
+            for here in doc.media.iter_mut().filter(|here| awaited_hash(&here.data).as_ref() == Some(&hash)) {
+                here.data = item.data.clone();
+            }
+        }
+        if doc.media(copied.id).is_some_and(|here| same(here, copied) || come_here(here, copied)) {
+            continue;
+        }
         let known = !item.data.is_empty() || item.link.is_some() || awaited_hash(&item.data).is_some();
         let held = known.then(|| doc.media.iter().find(|here| same(here, item)).map(|here| here.id)).flatten();
         let id = held.unwrap_or_else(|| {
