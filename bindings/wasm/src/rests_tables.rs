@@ -188,7 +188,7 @@ fn fields_and_links(doc: &SlideDocument, command: &str, params: &Value, found: &
 }
 
 /// slide.headerFooter turning on `kind` on every slide (cmd/design.rs:349-440): the deck's
-/// header and footer settings, each slide's layout and shapes (the placeholder kinds it has),
+/// header and footer settings, each slide's layout, which shapes it has and the placeholder each one is,
 /// each layout's shapes and the placeholder of that kind it copies (name and placeholder).
 fn footers(state: &DocState, kind: PhType, found: &mut kition_kit::Under) {
     put(found, "slide-file", &["headerFooter"], Some(Vec::new()));
@@ -196,7 +196,24 @@ fn footers(state: &DocState, kind: PhType, found: &mut kition_kit::Under) {
     let ids = session.model().ids();
     let mut layouts = Vec::new();
     for slide in &state.doc.slides {
-        put(found, &format!("slide:{}", slide.id.0), &["layout", "shapes"], Some(Vec::new()));
+        // Which shapes there are and which placeholder each one is; what the others hold is not touched.
+        let id = format!("slide:{}", slide.id.0);
+        put(found, &id, &["layout", "~shapeCount"], Some(Vec::new()));
+        let objects: Vec<Value> = slide.shapes.iter().map(|shape| json!(cmd::inspect::shape_tool_id(shape))).collect();
+        if !objects.is_empty() {
+            found.orders.push(kition_kit::RelativeOrder { parent: json!(id), field: "shapes".into(), objects });
+        }
+        for shape in &slide.shapes {
+            let shape_id = cmd::inspect::shape_tool_id(shape);
+            match shape.ph_type() {
+                // Written over or taken away: all of it is held.
+                Some(PhType::Date | PhType::Footer | PhType::SlideNum) => {
+                    found.premises.push(kition_kit::Premise::on(shape_id.as_str()).positions(Vec::<String>::new()));
+                }
+                Some(_) => put(found, &shape_id, &["placeholder"], Some(Vec::new())),
+                None => {}
+            }
+        }
         if !layouts.contains(&slide.layout) {
             layouts.push(slide.layout);
         }
