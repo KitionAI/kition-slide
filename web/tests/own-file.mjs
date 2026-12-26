@@ -88,7 +88,8 @@ await segments('own-file', [
     await save(e)
     await e.wait(1000)
     assert.equal((await told(e)).length, 1, 'once for each picture')
-    // Another one in its place is another one missing.
+    // Another one in its place is another one missing. The editor shows a message once while it is up.
+    assert(await e.until(async () => (await e.kit.locator('.kui-toast').count()) === 0, 300), 'the message goes')
     const { shapes } = await e.ask('slide.inspect', { index: 0, select: false })
     await e.setUp([{ command: 'edit.delete', params: { ids: [shapes.filter((shape) => shape.kind === 'picture' || shape.type === 'picture').at(-1).id] } }])
     await insert(e, VIOLET)

@@ -173,7 +173,7 @@ fn what_the_own_file_lacks_is_told_as_it_was_written() {
     let all = named(&kslide);
     assert!(all.contains(&reference) && all.len() == 2, "{all:?}");
     let packed = kdm_model::kslide::with_packed_media(&written, &[&bytes]).unwrap();
-    let mut deck = SlideDocument::open("Deck.kslide", &packed).unwrap();
+    let deck = SlideDocument::open("Deck.kslide", &packed).unwrap();
     deck.save(Some("Deck.kslide")).unwrap();
     assert_eq!(named(&deck), all.into_iter().filter(|asset| *asset != reference).collect::<Vec<_>>());
 }

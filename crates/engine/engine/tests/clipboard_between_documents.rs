@@ -436,6 +436,8 @@ fn bytes_that_come_where_a_picture_was_copied_reach_what_was_pasted_before_them(
     let held = s.doc().unwrap().doc.clone();
     assert_eq!(pictures(&held, 0), [vec![], png(205), png(205)], "the document's own is still awaited");
     assert_eq!((s.wanted_assets().len(), held.media.len()), (1, 2));
+    // Bytes some slides of the process still hold are here for all.
+    drop((s, held));
 
     let (mut s, first, second, theirs) = copied();
     s.add_blobs(&come(&theirs)).unwrap();
