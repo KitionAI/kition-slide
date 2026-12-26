@@ -1145,6 +1145,9 @@ fn header_footer_fixed_date_is_the_slides_own_text() {
     let run = title.paragraphs[0].runs.iter().find(|r| matches!(r.kind, RunKind::Field { .. })).cloned().unwrap();
     assert_eq!(run.kind, RunKind::Field { field: "dateTime".into(), format: Some("H:mm".into()) });
     assert!(run.text.contains(':'), "H:mm {run:?}");
+    // Where the kit has no names for the text's language, the date is saved in English, not empty.
+    let named = crate::cmd::design::date_field_text(Some("MMMM d, yyyy"), Some("fr-FR"));
+    assert_eq!(named, crate::cmd::design::date_field_text(Some("MMMM d, yyyy"), None));
     // A format that is not a date pattern is refused, saying how to write one.
     let error = s.execute("field.insertDateTime", &json!({"format": "datetime4"})).unwrap_err().to_string();
     assert!(error.contains("`format`") && error.contains("MMMM d, yyyy"), "{error}");

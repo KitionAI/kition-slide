@@ -157,7 +157,7 @@ struct Cached {
 /// The whole canvas drawn at one scale other than 1:1: a zoom times the device
 /// pixel ratio is almost never exactly 1, and each repaint of the view at it drew the whole slide
 /// again. Kept while the slide file drawn, the slide, the text being edited, the pasteboard, the
-/// scale and the fonts are the ones it was drawn with; a view, a scroll or the margin kit-editor
+/// scale, the fonts and the day are the ones it was drawn with; a view, a scroll or the margin kit-editor
 /// grows around the view is then copied from it. Premultiplied, on the canvas's pixel grid at that
 /// scale (pixel (0, 0) at canvas point (0, 0)).
 struct Scaled {
@@ -166,7 +166,7 @@ struct Scaled {
     editing: Option<u32>,
     pasteboard: [u8; 4],
     scale: u64,
-    fonts: u64,
+    with: DrawnWith,
     width: u32,
     height: u32,
     pixels: Vec<u8>,
@@ -181,9 +181,17 @@ const SCALED_SHARE: f64 = 0.4;
 /// glyphs they now have.
 static FONTS_ADDED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// What a kept drawing was made with beside the slides: the fonts there were ([`FONTS_ADDED`]) and
+/// the day on the person's clock, which its date fields show.
+type DrawnWith = (u64, i64);
+
+fn drawn_with() -> DrawnWith {
+    (FONTS_ADDED.load(std::sync::atomic::Ordering::Relaxed), kition_kit::clock::local_now().div_euclid(86_400_000))
+}
+
 /// What a slide's thumbnail was drawn from ([`SlideDocument::slide_stamps`]): the slide itself,
-/// the masters (with their layouts and theme), its number, the slide size, the footer settings and
-/// the fonts.
+/// the masters (with their layouts and theme), its number, the slide size, the footer settings, the
+/// fonts and the day.
 /// The slide and masters are held, not only their addresses, so a freed slide's address taken by
 /// another is never taken for it.
 struct Drawn {
@@ -192,8 +200,8 @@ struct Drawn {
     number: u32,
     size: (u64, u64),
     footer: kition_slide_model::HeaderFooter,
-    /// [`FONTS_ADDED`] then.
-    fonts: u64,
+    /// The fonts and the day then.
+    with: DrawnWith,
     stamp: u32,
 }
 
@@ -238,8 +246,8 @@ pub struct SlideDocument {
     /// Pointer position (canvas points) for the overlays' hover state.
     zoom: f64,
     cache: RefCell<HashMap<usize, Cached>>,
-    /// The fonts the cached slides were drawn with ([`FONTS_ADDED`]): a face added since changes them.
-    cache_fonts: std::cell::Cell<u64>,
+    /// What the cached slides were drawn with: a face added since changes them, and so does the next day.
+    cache_with: std::cell::Cell<DrawnWith>,
     /// The canvas at the last scale other than 1:1 it was drawn whole at ([`Scaled`]).
     scaled: RefCell<Option<Scaled>>,
     /// The scale the canvas was last drawn at.
@@ -567,7 +575,7 @@ impl SlideDocument {
             gesture_slide: None,
             zoom: 1.0,
             cache: RefCell::new(HashMap::new()),
-            cache_fonts: std::cell::Cell::new(0),
+            cache_with: std::cell::Cell::new((0, 0)),
             scaled: RefCell::new(None),
             drawn_at: Cell::new(1.0),
             frame: Cell::new(0),
@@ -826,7 +834,7 @@ impl SlideDocument {
             return Vec::new();
         };
         let size = (pres.slide_size.width.to_bits(), pres.slide_size.height.to_bits());
-        let fonts = FONTS_ADDED.load(std::sync::atomic::Ordering::Relaxed);
+        let with = drawn_with();
         let mut drawn = self.drawn.borrow_mut();
         drawn.retain(|id, _| pres.slides.iter().any(|slide| slide.id == *id));
         let mut out = Vec::with_capacity(pres.slides.len() * 2);
@@ -836,7 +844,7 @@ impl SlideDocument {
                 Arc::ptr_eq(&was.slide, slide)
                     && was.number == number
                     && was.size == size
-                    && was.fonts == fonts
+                    && was.with == with
                     && was.masters.len() == pres.masters.len()
                     && was.masters.iter().zip(&pres.masters).all(|(a, b)| Arc::ptr_eq(a, b))
                     && was.footer == pres.header_footer
@@ -846,7 +854,7 @@ impl SlideDocument {
                 self.stamps.set(stamp);
                 drawn.insert(
                     slide.id,
-                    Drawn { slide: Arc::clone(slide), masters: pres.masters.clone(), number, size, footer: pres.header_footer.clone(), fonts, stamp },
+                    Drawn { slide: Arc::clone(slide), masters: pres.masters.clone(), number, size, footer: pres.header_footer.clone(), with, stamp },
                 );
             }
             out.push(slide.id.0);
@@ -1228,14 +1236,14 @@ impl SlideDocument {
         };
         let slide = self.current_slide();
         let editing = self.editing_on(slide).map(|id| id.0);
-        let fonts = FONTS_ADDED.load(std::sync::atomic::Ordering::Relaxed);
+        let with = drawn_with();
         let fits = |kept: &Scaled| {
             Arc::ptr_eq(&kept.doc, &doc)
                 && kept.slide == slide
                 && kept.editing == editing
                 && kept.pasteboard == self.pasteboard
                 && kept.scale == scale.to_bits()
-                && kept.fonts == fonts
+                && kept.with == with
                 && kept.width == whole_w
                 && kept.height == whole_h
         };
@@ -1251,7 +1259,7 @@ impl SlideDocument {
                 editing,
                 pasteboard: self.pasteboard,
                 scale: scale.to_bits(),
-                fonts,
+                with,
                 width: whole_w,
                 height: whole_h,
                 pixels,
@@ -1306,15 +1314,15 @@ impl SlideDocument {
         out
     }
 
-    /// A slide at 1:1, from the cache when the slide, its layout and master, its number and the
-    /// fonts are unchanged.
+    /// A slide at 1:1, from the cache when the slide, its layout and master, its number, the fonts and
+    /// the day are unchanged.
     fn slide_image(&self, index: usize) -> Option<std::cell::Ref<'_, Image>> {
         let pres = self.drawn()?;
         let slide = pres.slides.get(index)?;
         let masters = pres.masters.iter().fold(0usize, |hash, master| hash.rotate_left(5) ^ (std::sync::Arc::as_ptr(master) as usize));
         let editing = self.editing_on(index);
-        let fonts = FONTS_ADDED.load(std::sync::atomic::Ordering::Relaxed);
-        if self.cache_fonts.replace(fonts) != fonts {
+        let with = drawn_with();
+        if self.cache_with.replace(with) != with {
             self.cache.borrow_mut().clear();
         }
         let key = (std::sync::Arc::as_ptr(slide) as usize, masters, pres.slides.len(), editing.map(|id| id.0));

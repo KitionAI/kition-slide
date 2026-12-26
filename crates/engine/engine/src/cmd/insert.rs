@@ -787,8 +787,9 @@ fn date_time(s: &mut Session, p: &Value) -> Result<Value> {
             ));
         }
     }
-    // Saved with the date it shows now (the text kept where the date can't be computed).
-    let text = super::design::date_field_text(format.as_deref());
+    // Saved with the date it shows now, as the text's language writes it (the text kept where the
+    // date can't be computed, and the one shown while the text is edited).
+    let text = super::design::date_field_text(format.as_deref(), super::format::current_run(s).lang.as_deref());
     field_run(s, "dateTime", format.as_deref(), &text)
 }
 

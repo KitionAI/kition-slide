@@ -256,6 +256,20 @@ impl Fields for SlideFields {
     }
 }
 
+/// The fields of a text while it is edited: its dates say what they are saved with, whose characters
+/// the caret counts, and today's date again once it is not edited any more.
+struct Edited<'a>(&'a SlideFields);
+
+impl Fields for Edited<'_> {
+    fn field(&self, kind: &str) -> Option<String> {
+        self.field_in(kind, None, None)
+    }
+
+    fn field_in(&self, kind: &str, format: Option<&str>, lang: Option<&str>) -> Option<String> {
+        if datetime::is_date_field(kind) { None } else { self.0.field_in(kind, format, lang) }
+    }
+}
+
 pub struct Renderer {
     resources: Resources,
     /// Outlines morphing in the frame being drawn by `blend`.
@@ -1015,13 +1029,15 @@ impl Renderer {
         {
             let tr = geo.text_rect;
             let editing = f.opts.edit && f.opts.editing == Some(s.id);
+            let edited = Edited(&f.fields);
+            let fields: &dyn Fields = if editing { &edited } else { &f.fields };
             // A field without a saved value (a date with no cached text) still shows its value.
             if !body.is_empty() || has_field(body) || editing {
                 let l = kition_slide_text::layout_with_transform(
                     rctx,
                     s,
                     body,
-                    &Opts { rect: tr, fields: &f.fields, prompt_color: None, no_shrink: false, empty_bullets: editing },
+                    &Opts { rect: tr, fields, prompt_color: None, no_shrink: false, empty_bullets: editing },
                     m,
                 );
                 let bp = resolve::body(rctx, s);

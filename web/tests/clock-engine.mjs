@@ -1,6 +1,6 @@
 // The built engine reads the page's clock and the browser's time zone (kition-sdk's clock, platform
-// E24), with no browser: the date a new date field is saved with, the date it is drawn with, and the
-// time of a comment. The test sets both, so it does not depend on the day it runs
+// E24), with no browser: the date a new date field is saved with, the date it is drawn with (kept
+// drawings too), and the time of a comment. The test sets both, so it does not depend on the day it runs
 // (case regressions/issue-date-field-without-a-date). Needs `pnpm engine`.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -55,9 +55,35 @@ const drawn = (year = 0, month = 0, day = 0) => Buffer.from(doc.renderSlideClean
 const today = drawn()
 assert.deepEqual(today, drawn(2031, 3, 4))
 assert.notDeepEqual(today, drawn(2031, 3, 5))
+// The canvas (at 1:1 and zoomed) and the slide panel keep what they drew: until the day ends.
+const canvas = () => [1, 1.5].map((scale) => Buffer.from(doc.render(0, 0, scale, 960 * scale, 540 * scale)))
+const stamps = () => [...doc.slideStamps()]
+const [shown, stamped] = [canvas(), stamps()]
+page('2031-03-04T23:59:00Z', 0)
+assert.deepEqual([canvas(), stamps()], [shown, stamped])
 page('2031-03-05T12:00:00Z', 0)
 assert.deepEqual(drawn(), drawn(2031, 3, 5))
+for (const [at, picture] of canvas().entries()) assert.notDeepEqual(picture, shown[at])
+assert.notDeepEqual(stamps(), stamped)
+// While its text is edited the field shows the characters it is saved with, among which the caret goes.
+const { id } = run(doc, 'slide.inspect').shapes.find((shape) => shape.text?.startsWith('Due: '))
+run(doc, 'text.edit', { id })
+const edited = canvas()
+page('2031-03-04T12:00:00Z', 0)
+assert.deepEqual(canvas(), edited)
+run(doc, 'text.exit')
 doc.free()
+
+// A date just put in is one object: Backspace takes it whole.
+const undone = SlideDocument.create('Clock.kslide', 0, 0)
+const box = run(undone, 'textBox.insert', { frame: { x: 80, y: 80, width: 800, height: 120 }, text: 'Due: ' })
+run(undone, 'text.edit', { id: box.id, end: true })
+run(undone, 'field.insertDateTime')
+assert.ok(saved(undone).includes('Due: 3/4/2031'), saved(undone))
+run(undone, 'text.delete')
+run(undone, 'text.exit')
+assert.ok(saved(undone).includes('Due: ') && !saved(undone).includes('2031'), saved(undone))
+undone.free()
 
 // A comment says when it was written, in UTC.
 page('2031-03-04T22:30:00Z', -480)

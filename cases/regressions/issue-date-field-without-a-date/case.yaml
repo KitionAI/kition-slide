@@ -15,6 +15,7 @@ input: []
 steps:
   - exec: { cmd: [pnpm, --dir, web, exec, node, tests/clock-engine.mjs] }
   - cargo-test: { package: kition-slide-text, filter: "datetime::tests::the_clock_reads_a_real_date" }
+  - cargo-test: { package: kition-slide-model, filter: "edit::tests::a_field_is_deleted_and_passed_whole" }
 expected:
   - actual: out:exit
     compare: exit

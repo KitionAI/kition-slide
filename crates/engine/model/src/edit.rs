@@ -118,7 +118,31 @@ pub fn insert(body: &mut TextBody, pos: Pos, text: &str, props: Option<RunProps>
     (pi, ch)
 }
 
-/// Delete the range between `a` and `b`; returns the caret at the start.
+/// The field `ch` lies inside of (a date, a slide number), as the characters it takes: a field is
+/// one object, whatever it says.
+fn field_around(p: &Paragraph, ch: usize) -> Option<(usize, usize)> {
+    let mut start = 0;
+    for run in &p.runs {
+        let end = start + run.char_len();
+        if matches!(run.kind, RunKind::Field { .. }) && start < ch && ch < end {
+            return Some((start, end));
+        }
+        start = end;
+    }
+    None
+}
+
+/// Where a caret that comes to `pos` stands: past a field it would come to lie in, in the direction
+/// it goes.
+fn past_field(body: &TextBody, pos: Pos, forward: bool) -> Pos {
+    match body.paragraphs.get(pos.0).and_then(|p| field_around(p, pos.1)) {
+        Some((start, end)) => (pos.0, if forward { end } else { start }),
+        None => pos,
+    }
+}
+
+/// Delete the range between `a` and `b`; returns the caret at the start. A field the range reaches
+/// into goes whole.
 pub fn delete(body: &mut TextBody, a: Pos, b: Pos) -> Pos {
     if body.paragraphs.is_empty() {
         return (0, 0);
@@ -127,6 +151,7 @@ pub fn delete(body: &mut TextBody, a: Pos, b: Pos) -> Pos {
     if s == e {
         return s;
     }
+    let (s, e) = (past_field(body, s, false), past_field(body, e, true));
     if s.0 == e.0 {
         if let Some(p) = body.paragraphs.get_mut(s.0) {
             let end_props = props_of_range(p, s.1);
@@ -318,7 +343,7 @@ pub fn word_move(body: &TextBody, pos: Pos, forward: bool) -> Pos {
         while i < t.len() && !t.get(i).copied().is_some_and(is_word) {
             i += 1;
         }
-        (pi, i)
+        past_field(body, (pi, i), true)
     } else {
         if ch == 0 {
             return if pi > 0 { (pi - 1, body.paragraphs.get(pi - 1).map(Paragraph::char_len).unwrap_or(0)) } else { (0, 0) };
@@ -330,15 +355,15 @@ pub fn word_move(body: &TextBody, pos: Pos, forward: bool) -> Pos {
         while i > 0 && t.get(i - 1).copied().is_some_and(is_word) {
             i -= 1;
         }
-        (pi, i)
+        past_field(body, (pi, i), false)
     }
 }
 
-/// One character left/right across paragraph boundaries.
+/// One character, or one field, left/right across paragraph boundaries.
 pub fn char_move(body: &TextBody, pos: Pos, forward: bool) -> Pos {
     let (pi, ch) = clamp(body, pos);
     let n = body.paragraphs.get(pi).map(Paragraph::char_len).unwrap_or(0);
-    if forward {
+    let to = if forward {
         if ch < n {
             (pi, ch + 1)
         } else if pi + 1 < body.paragraphs.len() {
@@ -352,7 +377,8 @@ pub fn char_move(body: &TextBody, pos: Pos, forward: bool) -> Pos {
         (pi - 1, body.paragraphs.get(pi - 1).map(Paragraph::char_len).unwrap_or(0))
     } else {
         (0, 0)
-    }
+    };
+    past_field(body, to, forward)
 }
 
 /// End of the body.
@@ -420,6 +446,30 @@ mod tests {
         let c = insert(&mut b, (0, 0), ">", None);
         assert_eq!(c, (0, 1));
         assert_eq!(b.paragraphs[0].runs.len(), 1);
+    }
+
+    /// A date takes the characters it shows and is one object: Backspace after it, Delete before it
+    /// and a selection that ends in it take it whole, and the arrow keys pass it in one step
+    /// (regressions/issue-date-field-without-a-date).
+    #[test]
+    fn a_field_is_deleted_and_passed_whole() {
+        let dated = || {
+            let mut b = body("Due: ");
+            let field = Run { text: "3/5/2031".into(), kind: RunKind::Field { field: "dateTime".into(), format: None }, ..Default::default() };
+            b.paragraphs[0].runs.push(field);
+            b.paragraphs[0].runs.push(Run { text: " at noon".into(), ..Default::default() });
+            b
+        };
+        let b = dated();
+        assert_eq!(char_move(&b, (0, 13), false), (0, 5));
+        assert_eq!(char_move(&b, (0, 5), true), (0, 13));
+        assert_eq!(char_move(&b, (0, 5), false), (0, 4));
+        assert_eq!(char_move(&b, (0, 13), true), (0, 14));
+        for (from, to) in [((0, 13), (0, 12)), ((0, 5), (0, 6)), ((0, 5), (0, 9)), ((0, 9), (0, 13))] {
+            let mut b = dated();
+            assert_eq!(delete(&mut b, from, to), (0, 5), "{from:?} to {to:?}");
+            assert_eq!(b.text(), "Due:  at noon", "{from:?} to {to:?}");
+        }
     }
 
     #[test]

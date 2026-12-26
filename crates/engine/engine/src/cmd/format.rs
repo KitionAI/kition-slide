@@ -193,7 +193,7 @@ fn on_param(p: &Value, current: Option<bool>) -> bool {
 }
 
 /// The effective run props at the selection (first selected run).
-fn current_run(s: &Session) -> RunProps {
+pub(crate) fn current_run(s: &Session) -> RunProps {
     run_at_selection(s, true)
 }
 
