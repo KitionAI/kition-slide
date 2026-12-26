@@ -51,6 +51,10 @@ impl SlideDocument {
         session.set_comment_only(self.session.comment_only().map(str::to_owned));
         session.prefs = self.session.prefs.clone();
         session.clipboard = self.session.clipboard.clone();
+        // What was copied in this presentation was copied in its copy.
+        if session.clipboard.uid == state.uid {
+            session.clipboard.uid = session.doc().map_err(engine_error)?.uid;
+        }
         session.tool = self.session.tool.clone();
         session.painter = self.session.painter.clone();
         session.anim_painter = self.session.anim_painter.clone();

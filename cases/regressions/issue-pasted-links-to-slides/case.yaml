@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-pasted-links-to-slides
+feature: slide.edit.clipboard
+intent: >-
+  A link to a slide that is pasted goes to the slide it went to, where it was copied in this
+  presentation, or to the copy pasted with it, on shapes, in groups, in text, in a table's cells
+  and in the notes. In another presentation without that slide it is left out, and the answer and
+  the person are told how many were. A slide's id is one presentation's own: the link went to
+  whatever slide of the other one had the same id.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-26)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: clipboard_between_documents
+      filter: links_to_slides_go_to_the_slides_pasted_with_them_or_nowhere
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 180

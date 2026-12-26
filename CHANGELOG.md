@@ -40,6 +40,7 @@
 - A `.pptx` keeps that the title slides hide their footer, date and slide number. Opened again, a footer asked for later came to them.
 - Undo and Redo are offered for the steps they can take, the last hundred, and each takes an edit back. Undo stayed on for older edits, after a change that was refused, and while several people edit, and changed nothing. When the slide of the last step was deleted by someone else, Undo takes the step before it and names that one.
 - Escape while dragging puts the object back and keeps what an agent or another person changed meanwhile. Their change was taken back too. An agent's undo no longer ends your drag.
+- A link to a slide pasted into another presentation goes to the copy pasted with it, or is left out and the editor says so. It went to whatever slide there had the same number.
 
 ## 0.2.2026122601
 

@@ -1,10 +1,11 @@
 //! Edit menu: undo/redo, clipboard, duplicate, delete, select all.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use kition_slide_geom::Vec2;
-use kition_slide_model::{KeptPart, MediaId, MediaItem, Shape, ShapeId, Slide, SlideId};
+use kition_slide_model::text::{Hyperlink, TextBody, action_slide, slide_action};
+use kition_slide_model::{KeptPart, MediaId, MediaItem, Shape, ShapeId, ShapeKind, Slide, SlideId};
 use serde_json::{Value, json};
 
 use super::*;
@@ -97,7 +98,7 @@ fn copy_inner(s: &mut Session, p: &Value) -> Result<String> {
             let (a, b) = t.ordered();
             let plain = kition_slide_model::edit::text_range(&body, a, b);
             let sliced = kition_slide_model::edit::slice(&body, a, b);
-            s.clipboard = crate::Clipboard { text: Some(sliced), plain: plain.clone(), ..Default::default() };
+            s.clipboard = crate::Clipboard { text: Some(sliced), uid: st.uid, plain: plain.clone(), ..Default::default() };
             return Ok(plain);
         }
         return Ok(String::new());
@@ -224,7 +225,7 @@ pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]
             return;
         }
         for shape in shapes {
-            if let kition_slide_model::ShapeKind::Connector { start, end } = &mut shape.kind {
+            if let ShapeKind::Connector { start, end } = &mut shape.kind {
                 for c in [start, end].into_iter().flatten() {
                     c.shape = map.get(&c.shape).copied().unwrap_or(c.shape);
                 }
@@ -261,6 +262,84 @@ fn bring_media(doc: &mut kition_slide_model::SlideFile, media: &[MediaItem], own
     map
 }
 
+/// What the links to slides of what is pasted go to: a slide's id is one presentation's own, and
+/// another may use the same one for another slide.
+struct Links {
+    /// The slides of the presentation they were copied in, when that is this one.
+    here: HashSet<SlideId>,
+    /// The slides copied and their copies.
+    copies: HashMap<SlideId, SlideId>,
+    /// The links left out, their slide being neither here nor pasted with them.
+    lost: usize,
+}
+
+impl Links {
+    fn new(doc: &kition_slide_model::SlideFile, own: bool) -> Self {
+        let here = if own { doc.slides.iter().map(|slide| slide.id).collect() } else { HashSet::new() };
+        Self { here, copies: HashMap::new(), lost: 0 }
+    }
+
+    fn link(&mut self, link: &mut Option<Hyperlink>) {
+        let Some(slide) = link.as_ref().and_then(|link| action_slide(&link.action)) else { return };
+        // `slide:0` is what a link to a deleted slide reads as: it went nowhere before.
+        if slide.0 == 0 || self.here.contains(&slide) {
+            return;
+        }
+        let Some(copy) = self.copies.get(&slide) else {
+            *link = None;
+            self.lost += 1;
+            return;
+        };
+        if let Some(link) = link {
+            link.action = slide_action(*copy);
+        }
+    }
+
+    fn text(&mut self, body: &mut TextBody) {
+        for paragraph in &mut body.paragraphs {
+            for run in &mut paragraph.runs {
+                self.link(&mut run.props.link);
+            }
+            self.link(&mut paragraph.end_props.link);
+        }
+    }
+
+    /// Those of `shapes`, of their text and of what they hold.
+    fn shapes(&mut self, shapes: &mut [Shape], depth: usize) {
+        if depth > 64 {
+            return;
+        }
+        for shape in shapes {
+            self.link(&mut shape.click);
+            self.link(&mut shape.hover);
+            if let Some(text) = &mut shape.text {
+                self.text(text);
+            }
+            if let ShapeKind::Table(table) = &mut shape.kind {
+                for cell in table.rows.iter_mut().flat_map(|row| &mut row.cells) {
+                    self.text(&mut cell.text);
+                }
+            }
+            if let Some(children) = shape.children_mut() {
+                self.shapes(children, depth + 1);
+            }
+        }
+    }
+
+    /// The `answer` of a paste, saying which links were left out, to the person too.
+    fn said(&self, s: &mut Session, mut answer: Value) -> Value {
+        if self.lost > 0 {
+            let warning = match self.lost {
+                1 => "A link was left out: the slide it goes to is not in this presentation".to_owned(),
+                n => format!("{n} links were left out: the slides they go to are not in this presentation"),
+            };
+            s.ui_requests.push(crate::UiRequest::Message { text: warning.clone() });
+            answer["warning"] = Value::String(warning);
+        }
+        answer
+    }
+}
+
 /// The copied `slide` with the media it names as they are in `doc` (`media`, see [`bring_media`]),
 /// and with the parts its notes page names.
 fn brought(doc: &mut kition_slide_model::SlideFile, slide: &Slide, media: &HashMap<MediaId, MediaId>, parts: &[KeptPart]) -> Result<Slide> {
@@ -284,8 +363,12 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let editing = s.doc()?.selection.text.is_some();
     if editing {
-        if let Some(body) = s.clipboard.text.clone() {
-            return super::text::paste_body(s, &body);
+        if let Some(mut body) = s.clipboard.text.clone() {
+            let st = s.doc()?;
+            let mut links = Links::new(&st.doc, st.uid == s.clipboard.uid);
+            links.text(&mut body);
+            let answer = super::text::paste_body(s, &body)?;
+            return Ok(links.said(s, answer));
         }
         let plain = s.clipboard.plain.clone();
         return paste_plain(s, &plain);
@@ -294,16 +377,23 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
     let own = s.doc()?.uid == clip.uid;
     if !clip.slides.is_empty() {
         let at = s.doc()?.selection.slide + 1;
-        return s.edit(|doc, sel| {
+        let mut links = Links::new(&s.doc()?.doc, own);
+        let answer = s.edit(|doc, sel| {
             let media = bring_media(doc, &clip.media, own);
-            let mut new_ids = vec![];
-            for (k, sl) in clip.slides.iter().enumerate() {
-                let sl = brought(doc, sl, &media, &clip.parts)?;
+            let mut pasted = vec![];
+            for copied in &clip.slides {
+                let sl = brought(doc, copied, &media, &clip.parts)?;
                 let mut sl = copy_slide(doc, &sl);
                 if doc.layout(sl.layout).is_none() {
                     sl.layout = doc.masters.first().and_then(|m| m.layouts.first()).map(|l| l.id).unwrap_or_default();
                 }
-                new_ids.push(sl.id);
+                links.copies.insert(copied.id, sl.id);
+                pasted.push(sl);
+            }
+            let new_ids: Vec<SlideId> = pasted.iter().map(|slide| slide.id).collect();
+            for (k, mut sl) in pasted.into_iter().enumerate() {
+                links.shapes(&mut sl.shapes, 0);
+                links.text(&mut sl.notes);
                 let i = (at + k).min(doc.slides.len());
                 doc.slides.insert(i, Arc::new(sl));
             }
@@ -311,7 +401,8 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
             sel.slides = new_ids.clone();
             sel.shapes.clear();
             Ok(json!({"ids": new_ids.iter().map(|id| super::inspect::slide_tool_id(*id)).collect::<Vec<_>>()}))
-        });
+        })?;
+        return Ok(links.said(s, answer));
     }
     if !clip.shapes.is_empty() {
         s.clipboard.pastes += 1;
@@ -319,10 +410,12 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
         // Pasting on another slide keeps the position; on the same slide it offsets.
         let same_slide = s.doc().ok().is_some_and(|d| clip.shapes.iter().any(|c| d.shape(c.id).is_some()));
         let off = if same_slide { off } else { 0.0 };
-        return s.edit(|doc, sel| {
+        let mut links = Links::new(&s.doc()?.doc, own);
+        let answer = s.edit(|doc, sel| {
             let media = bring_media(doc, &clip.media, own);
             let mut shapes = brought(doc, &Slide { shapes: clip.shapes.clone(), ..Default::default() }, &media, &[])?.shapes;
             reid(doc, &mut shapes);
+            links.shapes(&mut shapes, 0);
             for sh in &mut shapes {
                 if let Some(x) = sh.xfrm.as_mut() {
                     x.x += off;
@@ -339,7 +432,8 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
             sel.shapes = ids.clone();
             sel.text = None;
             Ok(json!({"ids": ids}))
-        });
+        })?;
+        return Ok(links.said(s, answer));
     }
     if !clip.plain.is_empty() {
         let t = clip.plain.clone();

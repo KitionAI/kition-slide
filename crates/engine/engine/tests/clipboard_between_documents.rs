@@ -1,15 +1,17 @@
 //! What is cut in one presentation and pasted into another comes whole: the parts of an object kept
 //! as its file has it, and those of a slide's notes page, whatever ids and names the other
-//! presentation uses for its own.
+//! presentation uses for its own. A link to a slide goes to that slide or its copy, never to
+//! another slide with its id.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::sync::Arc;
 
-use kition_slide_engine::{DocState, Session};
+use kition_slide_engine::{DocState, Session, UiRequest};
 use kition_slide_geom::Xfrm;
-use kition_slide_model::text::TextBody;
-use kition_slide_model::{KeptPart, KeptRel, MediaId, Shape, ShapeId, ShapeKind, SlideFile};
-use serde_json::json;
+use kition_slide_model::table::{Cell, Row, Table};
+use kition_slide_model::text::{Hyperlink, TextBody, slide_action};
+use kition_slide_model::{KeptPart, KeptRel, MediaId, Shape, ShapeId, ShapeKind, Slide, SlideFile, SlideId};
+use serde_json::{Value, json};
 
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const FUNNEL: &str = r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><mc:Choice xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex" Requires="cx1"><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Funnel"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="127000" y="254000"/><a:ext cx="1270000" cy="635000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/drawing/2014/chartex"><cx:chart xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" r:id="rId1"/></a:graphicData></a:graphic></p:graphicFrame></mc:Choice><mc:Fallback><p:pic><p:nvPicPr><p:cNvPr id="4" name="Funnel"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="127000" y="254000"/><a:ext cx="1270000" cy="635000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></mc:Fallback></mc:AlternateContent>"#;
@@ -163,4 +165,145 @@ fn an_object_copied_into_another_presentation_keeps_its_parts() {
     let held = s.doc().unwrap().doc.clone();
     assert_funnel(&held, 0);
     assert_funnel(&kition_slide_pptx::import(&kition_slide_pptx::export(&held).unwrap()).unwrap(), 0);
+}
+
+fn to_slide(id: SlideId) -> Option<Hyperlink> {
+    Some(Hyperlink { action: slide_action(id), tooltip: String::new(), highlight_click: false })
+}
+
+fn linked_text(id: SlideId) -> TextBody {
+    let mut body = TextBody::plain("Go there");
+    body.paragraphs[0].runs[0].props.link = to_slide(id);
+    body
+}
+
+/// Three slides. What is on the second goes to the third from a shape, its text, a member of a
+/// group, a table's cell and the notes, and to the first from the shape under the pointer.
+fn linked() -> SlideFile {
+    let mut p = SlideFile::default();
+    let first = p.slides[0].id;
+    for _ in 0..2 {
+        let slide = Slide { id: p.alloc_slide_id(), layout: p.slides[0].layout, ..Default::default() };
+        p.slides.push(Arc::new(slide));
+    }
+    let third = p.slides[2].id;
+    let mut shape = |name: &str, kind| Shape {
+        id: ShapeId(p.alloc_id()),
+        name: name.into(),
+        xfrm: Some(Xfrm::new(10.0, 20.0, 100.0, 50.0)),
+        kind,
+        ..Default::default()
+    };
+    let button = Shape { click: to_slide(third), hover: to_slide(first), text: Some(linked_text(third)), ..shape("Button", ShapeKind::Shape) };
+    let member = Shape { click: to_slide(third), ..shape("Member", ShapeKind::Shape) };
+    let group = shape("Group", ShapeKind::Group { children: vec![member], child: Xfrm::new(10.0, 20.0, 100.0, 50.0) });
+    let row = Row { cells: vec![Cell { text: linked_text(third), ..Cell::new("") }], height: 20.0, ..Default::default() };
+    let table = shape("Table", ShapeKind::Table(Table { cols: vec![100.0], rows: vec![row], ..Default::default() }));
+    let slide = Arc::make_mut(&mut p.slides[1]);
+    slide.shapes = vec![button, group, table];
+    slide.notes = linked_text(third);
+    p
+}
+
+/// The slides that what is on `slide` links to.
+fn goes_to(slide: &Slide) -> Vec<SlideId> {
+    fn find(value: &Value, out: &mut Vec<SlideId>) {
+        match value {
+            Value::Object(map) => {
+                if map.get("kind").and_then(Value::as_str) == Some("slide") {
+                    out.push(SlideId(map["slide"].as_str().unwrap().strip_prefix("slide:").unwrap().parse().unwrap()));
+                }
+                map.values().for_each(|child| find(child, out));
+            }
+            Value::Array(items) => items.iter().for_each(|child| find(child, out)),
+            _ => {}
+        }
+    }
+    let mut out = vec![];
+    find(&serde_json::to_value(slide).unwrap(), &mut out);
+    out
+}
+
+/// Runs a paste; the slides of the document it went into, and what it says of links left out.
+fn pasted(s: &mut Session) -> (Vec<Arc<Slide>>, Option<String>) {
+    s.ui_requests.clear();
+    let answer = s.execute("edit.paste", &json!({})).unwrap();
+    let warning = answer.get("warning").map(|text| text.as_str().unwrap().to_owned());
+    let told: Vec<&str> =
+        s.ui_requests.iter().filter_map(|request| if let UiRequest::Message { text } = request { Some(text.as_str()) } else { None }).collect();
+    assert_eq!(told, warning.as_deref().into_iter().collect::<Vec<_>>(), "the person is told what the answer says");
+    (s.doc().unwrap().doc.slides.clone(), warning)
+}
+
+/// Regression (issue-pasted-links-to-slides): the other presentation has a slide with the id of the
+/// one a link goes to, and the pasted link went there.
+#[test]
+fn links_to_slides_go_to_the_slides_pasted_with_them_or_nowhere() {
+    let mut s = Session::new();
+    let first = s.add_document(DocState::new(linked(), None, "From".into()));
+    let second = s.add_document(DocState::new(linked(), None, "To".into()));
+    s.set_active(first);
+    let from = s.doc().unwrap().doc.clone();
+    let [one, two, three] = [0, 1, 2].map(|at| from.slides[at].id);
+    assert_eq!(linked().slides[2].id, three, "the two presentations use the same ids");
+
+    // The slide alone: nothing it links to is there.
+    s.doc_mut().unwrap().selection.slides = vec![two];
+    s.execute("edit.copy", &json!({"scope": "slides"})).unwrap();
+    s.set_active(second);
+    let (slides, warning) = pasted(&mut s);
+    assert_eq!((slides.len(), goes_to(&slides[1])), (4, vec![]));
+    assert_eq!(warning.as_deref(), Some("6 links were left out: the slides they go to are not in this presentation"));
+    assert_eq!(slides[1].shapes[0].text.as_ref().unwrap().text(), "Go there", "the text stays");
+
+    // With the slide it goes to.
+    s.set_active(first);
+    s.doc_mut().unwrap().selection.slides = vec![two, three];
+    s.execute("edit.copy", &json!({"scope": "slides"})).unwrap();
+    s.set_active(second);
+    s.doc_mut().unwrap().selection.slide = 3;
+    let (slides, warning) = pasted(&mut s);
+    assert_eq!(slides.len(), 6);
+    assert_eq!(goes_to(&slides[4]), vec![slides[5].id; 5], "to the copy pasted after it");
+    assert_eq!(warning.as_deref(), Some("A link was left out: the slide it goes to is not in this presentation"));
+
+    // A shape, and text.
+    s.set_active(first);
+    let st = s.doc_mut().unwrap();
+    st.selection.slide = 1;
+    st.selection.shapes = vec![from.slides[1].shapes[1].id];
+    s.execute("edit.copy", &json!({})).unwrap();
+    s.set_active(second);
+    s.doc_mut().unwrap().selection.slide = 0;
+    let (slides, warning) = pasted(&mut s);
+    assert!(warning.is_some() && slides[0].shapes.iter().any(|shape| shape.is_group()) && goes_to(&slides[0]).is_empty());
+    s.set_active(first);
+    s.execute("text.edit", &json!({"id": from.slides[1].shapes[0].id})).unwrap();
+    s.execute("text.selectAll", &json!({})).unwrap();
+    s.execute("edit.copy", &json!({})).unwrap();
+    s.set_active(second);
+    let made = s.execute("textBox.insert", &json!({"frame": {"x": 10, "y": 10, "width": 200, "height": 40}, "text": "Here: "})).unwrap();
+    s.execute("text.edit", &json!({"id": made["id"]})).unwrap();
+    s.execute("text.selectAll", &json!({})).unwrap();
+    let (slides, warning) = pasted(&mut s);
+    assert!(warning.is_some() && goes_to(&slides[0]).is_empty());
+    assert!(slides[0].shapes.iter().any(|shape| shape.text.as_ref().is_some_and(|text| text.text().contains("Go there"))));
+
+    // Where it was copied, the links stay as they are; those to a slide cut with it go to its copy.
+    s.set_active(first);
+    let st = s.doc_mut().unwrap();
+    st.selection = Default::default();
+    st.selection.slide = 1;
+    st.selection.slides = vec![two];
+    s.execute("edit.copy", &json!({"scope": "slides"})).unwrap();
+    let (slides, warning) = pasted(&mut s);
+    assert_eq!((goes_to(&slides[2]), warning), (goes_to(&from.slides[1]), None));
+    assert!(goes_to(&slides[2]).contains(&one));
+    s.doc_mut().unwrap().selection.slides = vec![two, three];
+    s.execute("edit.cut", &json!({"scope": "slides"})).unwrap();
+    s.doc_mut().unwrap().selection.slide = 0;
+    let (slides, warning) = pasted(&mut s);
+    let links = goes_to(&slides[1]);
+    assert_eq!((links.iter().filter(|id| **id == slides[2].id).count(), links.iter().filter(|id| **id == one).count()), (5, 1));
+    assert_eq!(warning, None);
 }
