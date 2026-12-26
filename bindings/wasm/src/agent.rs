@@ -317,6 +317,10 @@ pub(crate) fn show(session: &Session, command: &str, params: &Value, answer: Val
             if let Some(object) = answer.as_object_mut() {
                 object.remove("index");
             }
+            // The looks an agent keeps or takes over, as the whole deck's outline names them.
+            if let Some(slide) = slide {
+                kition_slide_engine::cmd::inspect::name_looks(&st.doc, slide, &mut answer);
+            }
             if let Some(shapes) = answer.get_mut("shapes").and_then(Value::as_array_mut) {
                 shapes.iter_mut().for_each(show_listed_shape);
             }

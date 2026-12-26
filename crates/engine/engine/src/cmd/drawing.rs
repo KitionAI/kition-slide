@@ -60,7 +60,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set Drawing Object Text",
             [],
             None,
-            "{ids (shapes of one slide per call), text?: {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs; a string is refused), warp?: preset | null, cell?: {row, column} (a cell of the one table `ids` names, each counted from 0 as in table.cells[row][column] of drawing.describe)}",
+            "{ids (shapes of one slide per call), text?: {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs; a string is refused), warp?: preset | null, cell?: {row, column} (a cell of the one table `ids` names, each counted from 0 as in table.cells[row][column] of drawing.describe), cells?: [[string]] (the words of the whole table `ids` names, as table.cells reads; each cell keeps its look)}",
             has_slide,
             set_text
         ),
@@ -744,7 +744,10 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
             _ => None,
         };
         if cmd == "drawing.text" && matches!(sh.kind, ShapeKind::Table(_)) {
-            return Err(bad(cmd, "a table's text is one cell's: drawing.text {ids: [the table], cell: {row, column} (each counted from 0), text}"));
+            return Err(bad(
+                cmd,
+                "a table's text is its cells': drawing.text {ids: [the table], cells: [[string]]} for the words of all of them, or {ids: [the table], cell: {row, column} (each counted from 0), text} for one",
+            ));
         }
         if !is_drawing(sh) && !transform && picture.is_none() {
             return Err(fail(cmd, DrawingError::unsupported("kind", format!("shape {} is not a shape, text box, or chart", object_id(st, *id)))));
@@ -822,8 +825,19 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
     Ok(json!({ "frames": frames }))
 }
 
-/// `drawing.text`: an object's text, or with `cell` one cell's text of a table.
+/// `drawing.text`: an object's text, or a table's: with `cells` the words of all of it, with `cell`
+/// one cell's text.
 fn set_text(s: &mut Session, p: &Value) -> Result<Value> {
+    if p.get("cells").is_some() {
+        one_form("drawing.text", p)?;
+        let op = DrawingOp::parse("drawing.text", p).map_err(|e| fail("drawing.text", e))?;
+        let DrawingOp::Cells { id, cells } = op else {
+            return Err(bad("drawing.text", "`cells` is a table's texts, a row of strings for each of its rows"));
+        };
+        let st = s.doc()?;
+        let table = local_id(st, &id).ok_or_else(|| fail("drawing.text", missing(st, &id)))?;
+        return super::table::table_text(s, table, &id, &cells);
+    }
     if p.get("cell").is_some() {
         // A table's cell: the shared operation's (its paragraphs, and its margins, vertical
         // alignment and text direction when `text` lays the text out).
@@ -1253,7 +1267,8 @@ fn stroke_of(l: &Line) -> Option<dm::Stroke> {
     Some(s)
 }
 
-fn text_of(t: &TextBody) -> dm::TextBody {
+/// A text as `drawing.describe` reads it and `drawing.text` takes it.
+pub(crate) fn text_of(t: &TextBody) -> dm::TextBody {
     let b = t;
     dm::TextBody {
         paragraphs: t
@@ -1273,7 +1288,7 @@ fn text_of(t: &TextBody) -> dm::TextBody {
                 bullet_color: p.props.bullet_color.as_ref().and_then(|c| kition_office_core::stored::described_colour(c).ok()),
                 bullet_size: p.props.bullet_size,
                 right_to_left: p.props.rtl,
-                level: p.level,
+                level: (p.level > 0).then_some(p.level),
                 runs: p
                     .runs
                     .iter()
@@ -1417,7 +1432,9 @@ fn text_back(old: TextBody, t: &dm::TextBody) -> std::result::Result<TextBody, D
             if p.right_to_left.is_some() {
                 para.props.rtl = p.right_to_left;
             }
-            para.level = p.level;
+            if let Some(level) = p.level {
+                para.level = level;
+            }
             let mut matched = vec![false; base.runs.len()];
             for (j, r) in p.runs.iter().enumerate() {
                 let kept = base.runs.iter().enumerate().position(|(k, old)| !matched[k] && old.text == r.text);

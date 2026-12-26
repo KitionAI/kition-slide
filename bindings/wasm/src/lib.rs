@@ -304,15 +304,23 @@ fn changes_document(spec: &cmd::CommandSpec) -> bool {
     spec.undoable || matches!(spec.id, "edit.undo" | "edit.redo" | "text.edit") || (spec.id.starts_with("file.") && !FILE_OUTPUTS.contains(&spec.id))
 }
 
-/// The deck's `slides` as `inspect` lists them, each with its objects
-/// ([`cmd::inspect::deck_outline`]).
-fn with_objects(mut slides: Vec<Value>, deck: &kition_slide_model::SlideFile) -> Vec<Value> {
-    for (slide, objects) in slides.iter_mut().zip(cmd::inspect::deck_outline(deck)) {
-        if let (Some(slide), Value::Object(objects)) = (slide.as_object_mut(), objects) {
-            slide.extend(objects);
+/// The deck as `inspect` lists it, with what an agent writes in: each slide's objects, each
+/// layout's placeholders, and the `formats` they name ([`cmd::inspect::deck_outline`]).
+fn with_objects(read: &mut Value, deck: &kition_slide_model::SlideFile) {
+    fn add(listed: Option<&mut Value>, more: Vec<Value>) {
+        for (listed, more) in listed.and_then(Value::as_array_mut).into_iter().flatten().zip(more) {
+            if let (Some(listed), Value::Object(mut more)) = (listed.as_object_mut(), more) {
+                if let Some(Value::Array(layouts)) = more.remove("layouts") {
+                    add(listed.get_mut("layouts"), layouts);
+                }
+                listed.extend(more);
+            }
         }
     }
-    slides
+    let outline = cmd::inspect::deck_outline(deck);
+    add(read.get_mut("slides"), outline.slides);
+    add(read.get_mut("masters"), outline.masters);
+    read["formats"] = Value::Object(outline.formats);
 }
 
 fn engine_error(error: impl std::fmt::Display) -> String {
@@ -2453,10 +2461,7 @@ impl KitDocument for SlideDocument {
                 json!({ "index": index, "id": st.doc.slides.get(index).map(|slide| cmd::inspect::slide_tool_id(slide.id)), "area": area })
             })
             .collect();
-        // A process that serves agents reads what is on the slides too ([`KitDocument::agent_inspect`]);
-        // the editor, which asks after every step, draws from its own reads.
-        let slides = if agent::agents_only() { with_objects(slides, &st.doc) } else { slides };
-        Ok(json!({
+        let mut read = json!({
             "title": st.title(),
             "contentRevision": content.1,
             "slideSize": { "width": w, "height": h },
@@ -2479,16 +2484,20 @@ impl KitDocument for SlideDocument {
             // The person's own steps, not an agent's.
             "canUndo": self.can_undo(),
             "canRedo": self.can_redo(),
-        }))
+        });
+        // A process that serves agents reads what is on the slides too ([`KitDocument::agent_inspect`]);
+        // the editor, which asks after every step, draws from its own reads.
+        if agent::agents_only() {
+            with_objects(&mut read, &st.doc);
+        }
+        Ok(read)
     }
 
     /// [`KitDocument::inspect`] with what is on each slide, as an agent reads the deck (KHP A52).
     fn agent_inspect(&self) -> Result<Value, String> {
         let mut read = self.inspect()?;
-        if !agent::agents_only()
-            && let Some(slides) = read.get_mut("slides").and_then(Value::as_array_mut)
-        {
-            *slides = with_objects(std::mem::take(slides), &self.state()?.doc);
+        if !agent::agents_only() {
+            with_objects(&mut read, &self.state()?.doc);
         }
         Ok(read)
     }

@@ -1,0 +1,17 @@
+format: 1
+id: slide.tables.edit/whole-table
+feature: slide.tables.edit
+intent: >-
+  `drawing.text {ids, cells}` writes all the words of a table in one step, each cell keeping its look;
+  cells of another size than the table's, or words for a cell a merged one covers, are refused. New
+  words keep the list level and the look of those they replace. A table of five columns and seven rows
+  took 35 steps.
+layer: gate
+source: { kind: probe, from: "recorded runs of agents filling in status decks", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-engine, test: deck_authoring, filter: "words_keep_their_look::" }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+timeout_s: 300
+since: "2026-12-25"

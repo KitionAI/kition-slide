@@ -477,7 +477,7 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
         }
     }
     // Something we don't model: keep its XML and show a preview picture when it has one.
-    let (preview, preview_adjust) = {
+    let (mut preview, preview_adjust) = {
         let mut pics = vec![];
         e.find_all("blip", &mut pics);
         pics.into_iter()
@@ -488,6 +488,8 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
             })
             .unwrap_or_default()
     };
+    // Taken first, as the picture of a newer file's object is.
+    let drawn = if preview.is_none() { vml_picture(imp, part, gd) } else { None };
     let label = if let Some(o) = gd.and_then(|g| g.find("oleObj")) {
         o.attr("progId").or(o.attr("name")).unwrap_or("Object").to_string()
     } else if uri.ends_with("/diagram") {
@@ -498,12 +500,58 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
         uri.rsplit('/').next().unwrap_or("Object").to_string()
     };
     // The parts its relationships name travel with it (an OLE object's embedding and picture).
-    let (xml, rels) = match super::carry_rels(imp, part, e) {
-        Some((el, rels)) => (part.keep(&el), rels),
-        None => (part.keep(e), vec![]),
-    };
+    let (el, mut rels) = super::carry_rels(imp, part, e).unwrap_or_else(|| (e.clone(), vec![]));
+    let mut xml = part.keep(&el);
+    if let Some(media) = drawn {
+        preview = Some(media);
+        let id = format!("rId{}", rels.len() + 1);
+        if !rels.is_empty()
+            && let Some(el) = with_picture(&el, &id)
+        {
+            xml = part.keep(&el);
+            rels.push(kition_slide_model::KeptRel { id, rel_type: IMAGE_REL.into(), media: media.key(), rels: vec![] });
+        }
+    }
     s.kind = ShapeKind::Opaque { xml, preview, preview_adjust, label, rels };
     s
+}
+
+const IMAGE_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
+
+/// The picture of an embedded object in an older file. It is only in the part's VML drawing, in the
+/// shape the object names by `spid`; a newer file has it in the object itself.
+fn vml_picture(imp: &mut Imp, part: &Part, gd: Option<&El>) -> Option<kition_slide_model::MediaId> {
+    let spid = gd?.find("oleObj")?.attr("spid")?;
+    let mut drawings = part.rels.items.iter().filter(|r| !r.external && r.kind == "vmlDrawing");
+    let picture = drawings.find_map(|r| {
+        let doc = imp.pkg.xml(&r.target)?;
+        let mut shapes = vec![];
+        doc.root.find_all("shape", &mut shapes);
+        let shape = shapes.into_iter().find(|s| s.attr("id") == Some(spid) || s.attr("o:spid") == Some(spid))?;
+        let image = shape.find("imagedata")?.attr("o:relid")?.to_string();
+        imp.pkg.rels(&r.target).get(&image).filter(|r| !r.external).map(|r| r.target.clone())
+    })?;
+    imp.media_for(&picture)
+}
+
+/// Object frame `e` with its picture, relationship `id`, in the object, where a newer file has it
+/// (ISO/IEC 29500-1, `p:oleObj`): the VML drawing its `spid` named is not written back.
+fn with_picture(e: &El, id: &str) -> Option<El> {
+    let mut el = e.clone();
+    let mut place = el.child("xfrm")?.clone();
+    place.name = "a:xfrm".into();
+    let picture = format!(
+        r#"<p:pic xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:nvPicPr><p:cNvPr id="0" name=""/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="{id}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>{}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#,
+        place.to_xml()
+    );
+    let picture = crate::xml::parse(picture.as_bytes()).ok()?.root;
+    let mut object = &mut el;
+    for name in ["graphic", "graphicData", "oleObj"] {
+        object = object.elements_mut().find(|e| e.is(name))?;
+    }
+    object.attrs.retain(|(name, _)| name != "spid");
+    object.children.push(crate::xml::Node::El(picture));
+    Some(el)
 }
 
 /// A smart graphic (`dgm`): read the pre-drawn shapes of its drawing part as a group.

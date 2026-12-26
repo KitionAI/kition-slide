@@ -78,17 +78,17 @@ slide_run {"path": "Review.pptx", "target": {"id": "slide:257"}, "steps": [
 ]}
 ```
 
-### Change an existing presentation
+### A template, or a presentation to change
 
-1. `slide_inspect {"path": …}` lists the slides, their objects and text; `target` one slide's frames.
-2. `drawing.describe {"ids": ["shape:…"]}` gives each shape's `text` object, such as:
-   ```json
-   {"paragraphs": [{"runs": [{"text": "Revenue grew "}, {"text": "31%", "bold": true}]}]}
-   ```
-3. In one `slide_run`, send that object back in `drawing.text {"ids", "text"}` with the words
-   changed inside its `runs` (a run whose words stay keeps its look); a table cell: add `"cell":
-   {"row", "column"}` (from 0). A chart: `drawing.chart {"ids", "title", "categories", "series"}`;
-   slides: `slide.new`, `slide.delete {"ids"}`, `slide.move {"ids", "to"}`.
+1. `slide_create {"path", "from"}` makes a deck from a template. One `slide_inspect` reads it whole:
+   each slide's shapes with `id`, `frame`, words and their look (named in `formats`), and what each
+   layout holds.
+2. Write all of it in one `slide_run`. New words take the look of those they replace, so give the words
+   alone: `drawing.text {"ids": ["shape:…"], "text": {"paragraphs": [{"runs": [{"text": "…"}]}]}}`; a
+   whole table's `{"ids", "cells": [["…", "…"], …]}`. A chart: `drawing.chart {"ids", "title",
+   "categories", "series"}`; slides: `slide.new {"layout"}`, `slide.delete {"ids"}`, `slide.move
+   {"ids", "to"}`.
+3. Look at the slides, then `slide_check`: is sample text left?
 
 ### When something is wrong
 
@@ -254,12 +254,15 @@ narrow scenario set does not close these gaps.
 
 ## Workflow
 
-1. `slide_inspect {path}`: the slides, layouts and size, and each slide's objects under `shapes` with
-   `id`, `kind`, `name` and `text` (a table's `cells`). In a long deck, the slides past the first
-   24,000 characters answer only `shapeCount`. `slide_inspect {path, target: {id: "slide:<n>"}}`
-   lists one slide's objects with `id`, `kind`, `frame`, `text` and `fill`; `drawing.describe`
-   reads them in full, in the form the `drawing.*` commands take back; `preview: true` draws the
-   slide. Reading moves nothing.
+1. `slide_inspect {path}` reads the whole presentation: its size, each slide's `notes` and objects
+   under `shapes` (`id`, `kind`, `name`, `placeholder`, `frame`, `text`, a table's `cells`, a chart's
+   `title`, `categories` and `series`), and each layout with the `placeholders` it holds. How words
+   look is named by `format` and listed once in `formats`, with the members `drawing.text` takes for a
+   paragraph and its runs; a text with more than one look is read as `paragraphs`. A member that is not
+   there is at rest: a shape that is no placeholder has no `placeholder`. In a long deck, the slides
+   past the first 40,000 characters answer only `shapeCount`; `slide_inspect {path, target: {id:
+   "slide:<n>"}}` reads one of them. `drawing.describe` reads an object in full, in the form the
+   `drawing.*` commands take back; `preview: true` draws the slide. Reading moves nothing.
 2. `slide_commands {path, query}` finds a command and lists its members; `slide_query {path,
    describe: "<type>"}` gives that type's form, and `typesMore` the types it refers to. Use the exact `id` they give; an unknown id fails
    and names the nearest commands.
@@ -268,11 +271,15 @@ narrow scenario set does not close these gaps.
    run again. Pass the last `revision` as `basis`, and read the answer's `changes` and `others`.
 4. `slide_check {path}`; resolve what it reports, then check again.
 
-## Replace a title and keep its style
+## Replace words and keep their look
 
 [`drawing.text`](/kits/slide/commands/drawing.text/) `{ids, text}` with runs that give only `text`
-keeps each run's look (font, size, bold, colour). To give part of a paragraph another look, give
-that part its own run.
+keeps the look of the words they replace (font, size, bold, colour, bullet, list level), also in a
+paragraph more than there was, which looks as the last one does. To give part of a paragraph another
+look, give that part its own run. A whole table is written in one step, each cell keeping its look:
+`{ids: [table], cells: [["Task", "Owner"], ["Draft", "Lin"]]}`, a list for each row and a text for each
+cell of the table's size (`table.insertRowBelow` and `table.deleteRow` first when it has too few or too many
+rows); a cell under a merged one is `""`.
 
 ## Common tasks
 
@@ -282,7 +289,8 @@ that part its own run.
 | Shape, text box, chart, table, picture | [`drawing.insert`](/kits/slide/commands/drawing.insert/) `{kind, geometry, frame, fill, stroke, text, chart, table, picture}` |
 | Text and its look | [`drawing.text`](/kits/slide/commands/drawing.text/) `{ids, text}`; a run's `link` (`{"kind": "url", "url": "https://…"}` or `{"kind": "slide", "slide": "slide:<n>"}`) links its words |
 | Speaker notes | [`slide.notes`](/kits/slide/commands/slide.notes/) `{id, text}`: `text` is a plain string, not a text object; a line break starts a paragraph |
-| A table cell's text | [`drawing.text`](/kits/slide/commands/drawing.text/) `{ids: [table], cell: {row, column}, text}`, each counted from 0 as `table.cells[row][column]` of `drawing.describe` |
+| All the words of a table | [`drawing.text`](/kits/slide/commands/drawing.text/) `{ids: [table], cells: [["…", "…"], …]}` |
+| One table cell's text | [`drawing.text`](/kits/slide/commands/drawing.text/) `{ids: [table], cell: {row, column}, text}`, each counted from 0 as `table.cells[row][column]` of `drawing.describe` |
 | Fill, outline, geometry | [`drawing.format`](/kits/slide/commands/drawing.format/) `{ids, fill, stroke, geometry, effects}` |
 | Frame, move, turn | [`drawing.transform`](/kits/slide/commands/drawing.transform/) `{ids: [one id], frame}` or `{ids, dx, dy}` |
 | Chart data and options | [`drawing.chart`](/kits/slide/commands/drawing.chart/) `{ids, kind, grouping, categories, series, legend, labels, text: {fontSize, color, fontFamily, bold}, axes}`; a series' `points: [{index, fill: {color}}]` colour single bars; an axis is named by its `id` (1 the category axis, 2 the value axis, 4 the secondary value axis, there once a series is `secondary: true`, in that call too); a scatter chart's X values are its `categories`, numbers as texts |

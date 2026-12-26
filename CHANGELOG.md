@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `slide_inspect` answers in one call what an agent needs to fill in a presentation: each object's `frame`, `placeholder`, words and how they look (listed once in `formats`, in the members `drawing.text` takes), a table's `cells`, a chart's categories and series, each slide's `notes`, the theme's colours, and the `placeholders` each layout holds. Slides past the first 40,000 characters answer `shapeCount`; it was 24,000.
+- `drawing.text {ids, cells}` writes all the words of a table in one step, a list for each row; each cell keeps its look. It took a step for every cell.
+- `drawing.text` with new words alone keeps a paragraph's list level. It went back to the first one.
+- `slide.low-contrast` judges text on a picture, a gradient or the layout's art by what is drawn behind its lines, and no longer reports readable text of a template. `slide.empty-space` counts the art of the layout and the master, and is not reported on covers, section headers and slides a picture fills.
+- An embedded object of a presentation saved by an older program keeps its picture. It was lost on the first save.
+- `format.color` lists `mods` in the form it takes, `[{kind, amount}]`.
+
 ## 0.2.2026122601
 
 - A deck opens with the fonts its text needs and no others: the editor loaded eleven megabytes of them, and carried a Japanese font of five more inside its engine, for every deck. One in English loads none or the stand-in of its Office font.

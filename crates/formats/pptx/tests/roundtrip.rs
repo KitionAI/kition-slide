@@ -1005,6 +1005,52 @@ fn an_ole_object_keeps_its_embedding_and_preview() {
     );
 }
 
+/// A file of 2007 keeps an object's picture only in the slide's VML drawing, in the shape the object
+/// names by `spid`. It is read from there and saved in the object, where newer files have it.
+#[test]
+fn an_older_files_object_keeps_the_picture_in_its_vml_drawing() {
+    use std::io::Write;
+    let (p, bin, pic) = ole_slide_file();
+    let new = kition_slide_pptx::export(&p).expect("export");
+    // The same slide as an older program writes it: no `p:pic`, the picture named by the drawing alone.
+    let slide = part_text(&new, "ppt/slides/slide1.xml");
+    let at = |s: &str| slide.find(s).expect(s);
+    let old = patch_package(&new, &slide[at("<p:pic>")..at("</p:oleObj>")], "");
+    let old = patch_package(&old, "<p:oleObj ", "<p:oleObj spid=\"_x0000_s1026\" ");
+    let rels = part_text(&old, "ppt/slides/_rels/slide1.xml.rels");
+    let image = rels.split("<Relationship ").find(|r| r.contains("/image\"")).expect("the picture's relationship");
+    let target = image.split("Target=\"").nth(1).and_then(|t| t.split('"').next()).expect("target").to_string();
+    let vml_rel = r#"Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing1.vml""#;
+    let slide_rels = rels.replace(&format!("Type=\"{RT_IMAGE}\" Target=\"{target}\""), vml_rel);
+    assert_ne!(rels, slide_rels);
+    let vml = r##"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><v:shape id="_x0000_s1025" type="#_x0000_t75"><v:imagedata o:relid="rId9"/></v:shape><v:shape id="_x0000_s1026" type="#_x0000_t75" style='position:absolute;left:1pt'><v:imagedata o:relid="rId1" o:title=""/></v:shape></xml>"##;
+    let vml_rels = format!(
+        r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{RT_IMAGE}" Target="{target}"/></Relationships>"#
+    );
+    let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let mut put = |name: &str, data: &[u8]| {
+        out.start_file(name, zip::write::SimpleFileOptions::default()).expect("start");
+        out.write_all(data).expect("write");
+    };
+    for (name, data) in parts(&old) {
+        put(&name, if name == "ppt/slides/_rels/slide1.xml.rels" { slide_rels.as_bytes() } else { &data });
+    }
+    put("ppt/drawings/vmlDrawing1.vml", vml.as_bytes());
+    put("ppt/drawings/_rels/vmlDrawing1.vml.rels", vml_rels.as_bytes());
+    let old = out.finish().expect("finish").into_inner();
+
+    let q = kition_slide_pptx::import(&old).expect("import");
+    let ShapeKind::Opaque { preview, .. } = &q.slides[0].shapes[0].kind else { panic!("not kept: {:?}", q.slides[0].shapes[0].kind) };
+    assert_eq!(preview.and_then(|id| q.media(id)).map(|m| m.data.as_ref().clone()), Some(pic.clone()), "the picture is read");
+    let saved = kition_slide_pptx::export(&q).expect("export");
+    let slide = part_text(&saved, "ppt/slides/slide1.xml");
+    assert!(slide.contains("<p:embed/><p:pic") && !slide.contains("spid="), "{slide}");
+    assert!(parts(&saved).iter().any(|(n, d)| n.starts_with("ppt/embeddings/") && *d == bin), "the embedding stays");
+    assert!(parts(&saved).iter().any(|(n, d)| n.starts_with("ppt/media/") && *d == pic), "the picture stays");
+    let again = kition_slide_pptx::import(&saved).expect("import");
+    assert_eq!(again.slides[0].shapes[0].kind, q.slides[0].shapes[0].kind, "stable from then on");
+}
+
 #[test]
 fn an_ole_object_without_its_parts_is_written_as_its_preview() {
     let (mut p, ..) = ole_slide_file();

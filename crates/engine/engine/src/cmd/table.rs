@@ -136,6 +136,50 @@ pub(super) fn cell_text(
     Ok(json!({}))
 }
 
+/// `drawing.text {ids, cells}` on table `id` (`named` in the call): the words of every cell in one
+/// step. A cell whose words stay is left as it is, another's new words take the look of those they
+/// replace, a line break in them a new paragraph.
+pub(super) fn table_text(s: &mut Session, id: kition_slide_model::ShapeId, named: &str, cells: &[Vec<String>]) -> Result<Value> {
+    const CMD: &str = "drawing.text";
+    let ShapeKind::Table(table) = &shape_of(s, id)?.kind else {
+        return Err(bad(CMD, format!("{named} is not a table: `cells` are a table's texts, and a shape's words are its `text`")));
+    };
+    kition_office_core::ops::fits(named, (table.n_rows(), table.n_cols()), cells).map_err(|e| bad(CMD, e.message))?;
+    let mut written = Vec::new();
+    for (r, row) in cells.iter().enumerate() {
+        for (c, words) in row.iter().enumerate() {
+            let Some(cell) = table.cell(r, c).filter(|cell| cell.text.text() != *words) else { continue };
+            if cell.is_covered() {
+                let (row, column) = table.cell_owner(r, c).unwrap_or_default();
+                return Err(bad(
+                    CMD,
+                    format!("`cells[{r}][{c}]` is part of the merged cell {{row: {row}, column: {column}}}: write its words there and \"\" here"),
+                ));
+            }
+            let paragraphs = kition_office_core::model::TextBody::plain(words).paragraphs;
+            written.push((r, c, super::drawing::cell_paragraphs(CMD, cell.text.clone(), &paragraphs)?));
+        }
+    }
+    s.edit(|doc, sel| {
+        let shapes = crate::shapes_mut(doc, sel).ok_or_else(|| bad(CMD, "no slide"))?;
+        let sh = kition_slide_model::find_shape_mut(shapes, id).ok_or_else(|| bad(CMD, "the table disappeared"))?;
+        let ShapeKind::Table(t) = &mut sh.kind else { return Err(bad(CMD, "the table disappeared")) };
+        for (r, c, text) in written {
+            if let Some(cell) = t.cell_mut(r, c) {
+                cell.text = text;
+            }
+        }
+        t.normalize();
+        let (w, h) = (t.width(), t.height());
+        if let Some(x) = sh.xfrm.as_mut() {
+            x.width = w;
+            x.height = h;
+        }
+        Ok(())
+    })?;
+    Ok(json!({}))
+}
+
 /// A cell parameter: `{row, column}` (the form an agent names a cell in) or the editor's
 /// `[row, column]`, each counted from 0: `None` when it is left out; any other value (`{r, c}`,
 /// `[1]`, `{row, column, side}`) is refused, naming the parameter, never taken for the selection or

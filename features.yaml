@@ -57,7 +57,7 @@ features:
     status: has
     commands: [drawing.describe, text.get, animation.get, table.state, file.inspect, slide.inspect, shape.inspect, command.list]
     requirements: [AX13]
-    cases: [slide.agent.observe/echo-title, regressions/issue-4, regressions/issue-inspect-whole-deck, regressions/issue-text-off-slide-fix, regressions/issue-picture-alt-text]
+    cases: [slide.agent.observe/echo-title, slide.agent.observe/whole-deck, regressions/issue-4, regressions/issue-inspect-whole-deck, regressions/issue-text-off-slide-fix, regressions/issue-picture-alt-text]
     since: "2026-11-17"
   - id: slide.agent.act
     title: An agent builds slides with the deck's placeholders
@@ -81,7 +81,7 @@ features:
     priority: P1
     status: has
     requirements: [AX13]
-    cases: [slide.agent.design/plain-slide, slide.agent.design/check-composition, regressions/issue-handmade-body-use]
+    cases: [slide.agent.design/plain-slide, slide.agent.design/check-composition, slide.agent.design/contrast-as-drawn, regressions/issue-handmade-body-use]
     since: "2026-11-17"
   - id: slide.agent.recover
     title: An agent fixes what the check reports
@@ -198,7 +198,7 @@ features:
     paths: [crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/recovery.rs, bindings/wasm/src/lib.rs, kit.json, agent/guide.md, bindings/headless/tests/create_pptx.rs, web/src/copyRows.ts, crates/formats/pptx/src/kept_parts.rs, crates/formats/pptx/tests/kept_parts.rs]
     target: "PowerPoint"
     gap: Save and open are tested at the PPTX format level (crates/formats/pptx/tests/roundtrip.rs) and for the slide count through the engine; no case reopens a whole presentation through the commands.
-    cases: [regressions/issue-kslide-host-snapshot, regressions/issue-recovery-discard-uid, regressions/issue-schema-freeze-kslide, regressions/issue-kslide-unchanged-save, slide.file.presentations/create-pptx, slide.file.presentations/new-pptx, slide.file.presentations/pptx-keeps-unknown-parts, slide.file.kslide/content, regressions/issue-unchanged-save-no-part, regressions/issue-slide-file-id-kept, regressions/issue-equation-fallback-kept]
+    cases: [regressions/issue-older-object-picture, regressions/issue-kslide-host-snapshot, regressions/issue-recovery-discard-uid, regressions/issue-schema-freeze-kslide, regressions/issue-kslide-unchanged-save, slide.file.presentations/create-pptx, slide.file.presentations/new-pptx, slide.file.presentations/pptx-keeps-unknown-parts, slide.file.kslide/content, regressions/issue-unchanged-save-no-part, regressions/issue-slide-file-id-kept, regressions/issue-equation-fallback-kept]
     since: "2026-11-17"
   - id: slide.platform.document-identity
     title: "A host reads the document id a slide file carries (a .kslide holds it with its content; a .pptx Kition saved names it in Kition's custom XML part; another program's names none) and forks it (file.identity, file.fork; Kit Process Protocol 5.6)"
@@ -487,7 +487,7 @@ features:
     paths: [crates/engine/engine/src/cmd/table.rs, crates/engine/engine/src/cmd/table/selection.rs, crates/engine/engine/src/keys.rs, crates/engine/engine/src/tools/table.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for inserting a table, setting cell text and inserting a row; the feature's other commands are covered by engine tests only.
-    cases: [slide.tables.edit/save-reopen]
+    cases: [slide.tables.edit/save-reopen, slide.tables.edit/whole-table]
     since: "2026-11-17"
   - id: slide.review.comments
     title: "Comments and threads"

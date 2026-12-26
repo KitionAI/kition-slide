@@ -7,7 +7,7 @@
 //! Advice is not a diagnostic: nothing here is wrong, only plainer than a designer would leave it.
 
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::{Fill, Shape, ShapeId, ShapeKind, SlideFile};
+use kition_slide_model::{Fill, LayoutType, Shape, ShapeId, ShapeKind, SlideFile};
 use serde_json::{Value, json};
 
 /// The largest text under this share of the slide height is a small title (32–44 pt on 540).
@@ -24,6 +24,13 @@ const CONTRAST_LARGE: f64 = 3.0;
 const LARGE: f64 = 24.0;
 /// Content spanning less of the slide than this reads as sparse.
 const COVERAGE: f64 = 0.45;
+/// The least share of the slide a shape of its layout or master covers to count as content that
+/// fills it: a picture or a panel, not a logo or a line.
+const ART: f64 = 0.02;
+/// The width a slide is drawn at to read what is behind its text, pixels.
+const DRAWN: f64 = 480.0;
+/// Text is hard to read when this share of what is behind its lines is too close to its colour.
+const UNREAD: f64 = 1.0 / 3.0;
 /// A title at or above this size should be at least SemiBold.
 const TITLE_WEIGHT: f32 = 600.0;
 /// Left edges this close (points) look like a missed alignment rather than a choice.
@@ -48,7 +55,26 @@ struct Text {
     /// Characters set at each size, for the slide's body size.
     chars: Vec<(f64, usize)>,
     /// The colour right behind the text: the topmost solid shape under its centre, if any.
-    behind: Option<[u8; 3]>,
+    behind: Option<Behind>,
+    /// Its lines on the slide, `[left, top, right, bottom]`, before the shape's rotation.
+    lines: Vec<[f64; 4]>,
+    /// The centre the shape turns about, and by how many degrees.
+    turned: (f64, f64, f64),
+}
+
+/// What is behind a text, read without drawing it.
+#[derive(Clone, Copy)]
+struct Behind {
+    color: [u8; 3],
+    /// One colour all over; a picture, a gradient or a group has several, and `color` their average.
+    plain: bool,
+}
+
+impl Text {
+    /// The contrast its size needs.
+    fn needed(&self) -> f64 {
+        if self.largest >= LARGE { CONTRAST_LARGE } else { CONTRAST }
+    }
 }
 
 fn luminance(c: [u8; 3]) -> f64 {
@@ -132,6 +158,18 @@ fn behind_slide<'a>(ctx: &Ctx<'a>, slide: &kition_slide_model::Slide) -> impl It
     master.iter().chain(layout).filter(|s| !s.hidden && s.ph.is_none())
 }
 
+/// Whether a shape shows a picture: one itself, or filled with one.
+fn is_picture(ctx: &Ctx, shape: &Shape) -> bool {
+    matches!(shape.kind, ShapeKind::Picture { .. }) || matches!(resolve::fill(ctx, shape).0, Some(Fill::Picture(_)))
+}
+
+/// What a shape shows behind the text drawn over it.
+fn shown(ctx: &Ctx, shape: &Shape) -> Option<Behind> {
+    let color = shown_color(ctx, shape)?;
+    let plain = matches!(shape.kind, ShapeKind::Shape) && matches!(resolve::fill(ctx, shape).0, Some(Fill::Solid(_)));
+    Some(Behind { color, plain })
+}
+
 /// The colour a shape shows: a picture's average colour, else its fill's ([`fill_color`]).
 fn shown_color(ctx: &Ctx, shape: &Shape) -> Option<[u8; 3]> {
     match &shape.kind {
@@ -140,8 +178,65 @@ fn shown_color(ctx: &Ctx, shape: &Shape) -> Option<[u8; 3]> {
     }
 }
 
+/// Of `texts`, those that are hard to read on slide `index` as it is drawn: the slide is drawn
+/// small without its words, and each text's colour compared with what is then behind its lines. A
+/// text on a photograph, over several panels or in front of a group is read where it stands.
+fn unread<'a>(pres: &SlideFile, index: usize, texts: Vec<&'a Text>) -> Vec<&'a Text> {
+    if texts.is_empty() {
+        return texts;
+    }
+    let mut bare = pres.clone();
+    let Some(slide) = bare.slides.get_mut(index) else { return texts };
+    without_words(&mut std::sync::Arc::make_mut(slide).shapes, 0);
+    let scale = DRAWN / pres.slide_size.width.max(1.0);
+    let drawn = kition_slide_render::render_slide(&bare, index, &kition_slide_render::RenderOpts { scale, ..Default::default() });
+    let behind = |x: f64, y: f64| {
+        let at = |v: f64, size: u32| (v * scale).clamp(0.0, f64::from(size.max(1) - 1)) as u32;
+        let [r, g, b, _] = drawn.pixel(at(x, drawn.width), at(y, drawn.height));
+        [r, g, b]
+    };
+    texts
+        .into_iter()
+        .filter(|text| {
+            let Some(color) = text.color else { return false };
+            let (cx, cy, degrees) = text.turned;
+            let (sin, cos) = degrees.to_radians().sin_cos();
+            let (mut points, mut close) = (0u32, 0u32);
+            for [left, top, right, bottom] in &text.lines {
+                for column in 0..24 {
+                    for row in 0..4 {
+                        let x = left + (right - left) * (f64::from(column) + 0.5) / 24.0 - cx;
+                        let y = top + (bottom - top) * (f64::from(row) + 0.5) / 4.0 - cy;
+                        points += 1;
+                        close += u32::from(contrast(color, behind(cx + x * cos - y * sin, cy + x * sin + y * cos)) < text.needed());
+                    }
+                }
+            }
+            f64::from(close) > f64::from(points) * UNREAD
+        })
+        .collect()
+}
+
+/// Empties the words of `shapes` and of their members: what is left is what stands behind them.
+fn without_words(shapes: &mut [Shape], depth: usize) {
+    for shape in shapes {
+        shape.text = None;
+        if let ShapeKind::Group { children, .. } = &mut shape.kind
+            && depth < 64
+        {
+            without_words(children, depth + 1);
+        }
+    }
+}
+
 /// What a designer would point out on slide `index`, most telling first.
 pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
+    advise(pres, index, true)
+}
+
+/// [`slide_advice`]; without `draw`, a text over more than one colour is left out of the contrast
+/// advice, which only drawing the slide can tell of.
+fn advise(pres: &SlideFile, index: usize, draw: bool) -> Vec<Value> {
     let Some(slide) = pres.slides.get(index) else { return vec![] };
     let Some(ctx) = Ctx::for_slide(pres, slide) else { return vec![] };
     let (w, h) = (pres.slide_size.width, pres.slide_size.height);
@@ -150,10 +245,23 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
     let mut accents = 0usize;
     // Solid shapes and pictures drawn so far (bottom to top): what text drawn later sits on,
     // starting with what the master and layout draw under the slide's own shapes.
-    let mut panels: Vec<(kition_slide_geom::Xfrm, [u8; 3])> = vec![];
+    let mut panels: Vec<(kition_slide_geom::Xfrm, Behind)> = vec![];
+    // The background the slide shows under all of it.
+    let ground = resolve::background(&ctx, Some(slide)).0;
+    let ground = backdrop(&ctx, slide, w, h).map(|color| Behind { color, plain: matches!(ground, Fill::Solid(_)) });
+    let under = |panels: &[(kition_slide_geom::Xfrm, Behind)], x: &kition_slide_geom::Xfrm| {
+        let (cx, cy) = (x.x + x.width / 2.0, x.y + x.height / 2.0);
+        panels.iter().rev().find(|(p, _)| cx >= p.x && cx <= p.x + p.width && cy >= p.y && cy <= p.y + p.height).map(|(_, behind)| *behind)
+    };
+    // The template's own pictures and panels fill the slide too.
+    let mut art: Vec<kition_slide_geom::Xfrm> = vec![];
     for shape in behind_slide(&ctx, slide) {
-        if let (Some(x), Some(c)) = (shape.xfrm, shown_color(&ctx, shape)) {
-            panels.push((x, c));
+        let Some(x) = shape.xfrm else { continue };
+        if let Some(behind) = shown(&ctx, shape) {
+            panels.push((x, behind));
+        }
+        if !full_slide(&x, w, h) && x.width * x.height >= w * h * ART {
+            art.push(x);
         }
     }
     // The footer row (slide.headerFooter's footer, slide number and date) is small by design and
@@ -162,13 +270,16 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
     for shape in slide.shapes.iter().filter(content) {
         let x = shape.xfrm.unwrap_or_else(|| resolve::xfrm(&ctx, shape));
         let solid = fill_color(&ctx, shape);
-        if let (ShapeKind::Picture { .. }, Some(c)) = (&shape.kind, shown_color(&ctx, shape)) {
-            panels.push((x, c));
+        if let (ShapeKind::Picture { .. }, Some(behind)) = (&shape.kind, shown(&ctx, shape)) {
+            panels.push((x, behind));
         }
+        // What a group's members draw is not one colour: the text over it is read as drawn.
+        if let (ShapeKind::Group { .. }, Some(behind)) = (&shape.kind, under(&panels, &x).or(ground)) {
+            panels.push((x, Behind { plain: false, ..behind }));
+        }
+        let panel = shown(&ctx, shape).filter(|_| solid.is_some());
         if x.width <= 0.0 || x.height <= 0.0 || full_slide(&x, w, h) {
-            if let Some(c) = solid {
-                panels.push((x, c));
-            }
+            panels.extend(panel.map(|behind| (x, behind)));
             if full_slide(&x, w, h) && (solid.is_some() || !matches!(shape.fill, None | Some(Fill::None))) {
                 accents += 1; // a full-slide panel or picture still gives the slide a look
             }
@@ -181,15 +292,10 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
             if solid.is_none() && x.rotation == 0.0 {
                 bounds = t.bounds;
             }
-            let (cx, cy) = (x.x + x.width / 2.0, x.y + x.height / 2.0);
-            t.behind = solid.or_else(|| {
-                panels.iter().rev().find(|(p, _)| cx >= p.x && cx <= p.x + p.width && cy >= p.y && cy <= p.y + p.height).map(|(_, c)| *c)
-            });
+            t.behind = panel.or_else(|| under(&panels, &x));
             texts.push(t);
         }
-        if let Some(c) = solid {
-            panels.push((x, c));
-        }
+        panels.extend(panel.map(|behind| (x, behind)));
         if !has_text || !matches!(shape.fill, None | Some(Fill::None)) || !matches!(shape.kind, ShapeKind::Shape) {
             accents += 1;
         }
@@ -206,10 +312,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
         .filter_map(|shape| {
             let x = shape.xfrm.unwrap_or_else(|| resolve::xfrm(&ctx, shape));
             let mut t = laid_text(&ctx, shape, &x)?;
-            let (cx, cy) = (x.x + x.width / 2.0, x.y + x.height / 2.0);
-            t.behind = fill_color(&ctx, shape).or_else(|| {
-                panels.iter().rev().find(|(p, _)| cx >= p.x && cx <= p.x + p.width && cy >= p.y && cy <= p.y + p.height).map(|(_, c)| *c)
-            });
+            t.behind = shown(&ctx, shape).or_else(|| under(&panels, &x));
             Some(t)
         })
         .collect();
@@ -275,11 +378,26 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
             &["drawing.text {ids, text} (a run's fontSize)"],
         ));
     }
-    let (above, below) = (top.max(0.0), (h - bottom).max(0.0));
+    // The template's own pictures and panels are part of what fills the slide; a picture over all of
+    // it leaves nothing empty, and a cover or a divider is meant to be.
+    for x in &art {
+        top = top.min(x.y);
+        bottom = bottom.max(x.y + x.height);
+        left = left.min(x.x);
+        right = right.max(x.x + x.width);
+    }
+    let pictured = |shape: &Shape| {
+        let x = shape.xfrm.unwrap_or_else(|| resolve::xfrm(&ctx, shape));
+        full_slide(&x, w, h) && is_picture(&ctx, shape)
+    };
+    let filled = matches!(resolve::background(&ctx, Some(slide)).0, Fill::Picture(_))
+        || behind_slide(&ctx, slide).chain(slide.shapes.iter().filter(|shape| !shape.hidden)).any(pictured)
+        || ctx.layout.is_some_and(|layout| matches!(layout.kind, LayoutType::Title | LayoutType::SectionHeader));
+    let (above, below) = if filled { (0.0, 0.0) } else { (top.max(0.0), (h - bottom).max(0.0)) };
     // The share of the slide the content spans (its bounding box): judges called decks "empty"
     // and "sparse" more often for KHP (58 against 39 judgements).
     let spanned = ((right.min(w) - left.max(0.0)).max(0.0) * (bottom.min(h) - top.max(0.0)).max(0.0)) / (w * h).max(1.0);
-    if above <= h * EMPTY_SHARE && below <= h * EMPTY_SHARE && spanned < COVERAGE {
+    if !filled && above <= h * EMPTY_SHARE && below <= h * EMPTY_SHARE && spanned < COVERAGE {
         out.push(advice(
             "design.empty-space",
             format!(
@@ -313,18 +431,19 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
             &["drawing.insert {kind: shape, geometry, frame, fill}", "slide.background {gradient}"],
         ));
     }
-    let background = backdrop(&ctx, slide, w, h);
     {
         // Each text against what is right behind it: a panel under it, else the slide background
-        // (light text on dark cards used to be measured against the light slide).
-        let low: Vec<&Text> = texts
+        // (light text on dark cards used to be measured against the light slide). One found too
+        // faint is then read on the slide as drawn.
+        let faint: Vec<&Text> = texts
             .iter()
             .chain(&footers)
             .filter(|t| {
-                let needed = if t.largest >= LARGE { CONTRAST_LARGE } else { CONTRAST };
-                matches!((t.color, t.behind.or(background)), (Some(c), Some(back)) if contrast(c, back) < needed)
+                let behind = t.behind.or(ground).filter(|behind| draw || behind.plain);
+                matches!((t.color, behind), (Some(color), Some(behind)) if contrast(color, behind.color) < t.needed())
             })
             .collect();
+        let low = if draw { unread(pres, index, faint) } else { faint };
         if !low.is_empty() {
             out.push(advice(
                 "design.low-contrast",
@@ -356,7 +475,7 @@ pub fn slide_advice(pres: &SlideFile, index: usize) -> Vec<Value> {
 
 /// The advice that names `id`, for the answer of a command that made or changed it.
 pub fn shape_advice(pres: &SlideFile, index: usize, id: ShapeId) -> Vec<Value> {
-    slide_advice(pres, index)
+    advise(pres, index, false)
         .into_iter()
         .filter(|a| a["shapes"].as_array().is_some_and(|s| s.iter().any(|v| v.as_u64() == Some(u64::from(id.0)))))
         .collect()
@@ -401,7 +520,22 @@ fn laid_text(ctx: &Ctx, shape: &Shape, x: &kition_slide_geom::Xfrm) -> Option<Te
         x.x + laid.lines.iter().map(|l| l.extent.1).fold(f64::NEG_INFINITY, f64::max),
         x.y + laid.lines.iter().map(|l| l.bottom).fold(f64::NEG_INFINITY, f64::max),
     ];
-    Some(Text { bounds, id: shape.id, name: shape.name.clone(), left, largest, smallest, weight, color, chars, behind: None })
+    let lines = laid.lines.iter().filter(|l| l.extent.1 > l.extent.0).map(|l| [x.x + l.extent.0, x.y + l.top, x.x + l.extent.1, x.y + l.bottom]);
+    let turned = (x.x + x.width / 2.0, x.y + x.height / 2.0, x.rotation);
+    Some(Text {
+        bounds,
+        id: shape.id,
+        name: shape.name.clone(),
+        left,
+        largest,
+        smallest,
+        weight,
+        color,
+        chars,
+        behind: None,
+        lines: lines.collect(),
+        turned,
+    })
 }
 
 #[cfg(test)]

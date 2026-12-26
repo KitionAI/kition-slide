@@ -80,3 +80,71 @@ async fn a_long_deck_is_listed_from_its_start_within_the_limit() {
     assert!(slides[listed..].iter().all(|slide| slide.get("shapes").is_none() && slide["shapeCount"] == 2), "{read}");
     assert!(read["details"]["slides"].to_string().len() < kition_slide_engine::cmd::inspect::OUTLINE_LIMIT + 4_000);
 }
+
+/// An agent fills in a deck after one read: the look of every text is named there, in the members
+/// `drawing.text` takes, with a table's cells and the placeholders a new slide of each layout has.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_deck_says_how_its_words_look_and_what_its_layouts_hold() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("Deck.kslide"), include_bytes!("../../../conformance/basic.kslide")).unwrap();
+    let kits = kits(dir.path());
+    let slide = call(&kits, "slide_inspect", json!({ "path": "Deck.kslide" })).await["details"]["slides"][0]["id"].clone();
+    let frame = |y: u32| json!({ "x": 60, "y": y, "width": 400, "height": 60 });
+    let look = json!({ "fontSize": 21, "bold": true, "color": { "theme": "accent2", "mods": [{ "kind": "luminanceMultiply", "amount": 0.75 }] } });
+    let run = |text: &str, look: &Value| {
+        let mut run = look.clone();
+        run["text"] = json!(text);
+        run
+    };
+    let plain = json!({ "paragraphs": [{ "align": "center", "runs": [run("Sample title", &look)] }] });
+    let mixed =
+        json!({ "paragraphs": [{ "runs": [run("Up ", &look), run("31%", &json!({ "fontSize": 40 }))] }, { "runs": [run("this year", &look)] }] });
+    let boxed = |y: u32, text: &Value| json!({ "command": "drawing.insert", "params": { "kind": "textBox", "frame": frame(y), "text": text } });
+    let steps = json!([boxed(20, &plain), boxed(120, &mixed), table(&json!([["Berth", "Boats"], ["North", "12"]]))]);
+    let made = call(&kits, "slide_run", json!({ "path": "Deck.kslide", "target": { "id": slide }, "steps": steps })).await;
+    let id = |step: usize| made["completed"][step]["result"]["id"].clone();
+    let read = call(&kits, "slide_inspect", json!({ "path": "Deck.kslide" })).await;
+    let one = call(&kits, "slide_inspect", json!({ "path": "Deck.kslide", "target": { "id": slide } })).await;
+    for (shapes, formats) in
+        [(&read["details"]["slides"][0]["shapes"], &read["details"]["formats"]), (&one["part"]["shapes"], &one["part"]["formats"])]
+    {
+        let shape = |at: usize| shapes.as_array().unwrap().iter().find(|shape| shape["id"] == id(at)).unwrap_or_else(|| panic!("{read}"));
+        let format = |named: &Value| &formats[named.as_str().unwrap_or_else(|| panic!("{named}: {read}"))];
+        let title = format(&shape(0)["format"]);
+        assert_eq!((&title["text"]["fontSize"], &title["text"]["bold"], &title["text"]["color"]), (&json!(21.0), &json!(true), &look["color"]));
+        assert_eq!(title["paragraph"], json!({ "align": "center" }), "what is at rest is left out");
+        let words = &shape(1)["paragraphs"];
+        assert_eq!(
+            (&words[0]["runs"][0]["text"], &words[0]["runs"][1]["text"], &words[1]["text"]),
+            (&json!("Up "), &json!("31%"), &json!("this year"))
+        );
+        assert_eq!(format(&words[0]["runs"][1]["format"])["text"]["fontSize"], 40.0);
+        assert_eq!(words[0]["runs"][0]["format"], words[1]["format"], "one look has one name");
+        // A header is bold by the table's style.
+        let cells = &shape(2)["cellFormats"];
+        assert_eq!((&format(&cells[0][0])["text"]["bold"], &format(&cells[1][0])["text"]["bold"]), (&json!(true), &Value::Null), "{cells}");
+    }
+    let shapes = read["details"]["slides"][0]["shapes"].as_array().unwrap();
+    assert_eq!(shapes.iter().find(|shape| shape["id"] == id(0)).unwrap()["frame"]["y"], 20.0);
+    // Every look is written back as it was read.
+    let steps: Vec<Value> = read["details"]["formats"]
+        .as_object()
+        .unwrap()
+        .values()
+        .map(|format| {
+            let mut paragraph = format.get("paragraph").cloned().unwrap_or_else(|| json!({}));
+            paragraph["runs"] = json!([run("Again", format.get("text").unwrap_or(&json!({})))]);
+            json!({ "command": "drawing.text", "params": { "ids": [id(0)], "text": { "paragraphs": [paragraph] } } })
+        })
+        .collect();
+    call(&kits, "slide_run", json!({ "path": "Deck.kslide", "steps": steps })).await;
+
+    // What a new slide of a layout has to write in, and the colours the theme's names stand for.
+    let master = &read["details"]["masters"][0];
+    assert!(master["colors"]["accent1"].as_str().is_some_and(|color| color.starts_with('#')), "{master}");
+    let layout = master["layouts"].as_array().unwrap().iter().find(|layout| layout["id"] == "titleAndContent").unwrap();
+    let holds: Vec<&Value> = layout["placeholders"].as_array().unwrap().iter().map(|holds| &holds["placeholder"]).collect();
+    assert!(holds.contains(&&json!("title")) && holds.len() == 2, "{layout}");
+    assert!(layout["placeholders"][0]["frame"]["width"].as_f64().is_some_and(|width| width > 0.0), "{layout}");
+    kits.shutdown().await;
+}

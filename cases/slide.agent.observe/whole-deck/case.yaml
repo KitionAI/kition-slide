@@ -1,0 +1,18 @@
+format: 1
+id: slide.agent.observe/whole-deck
+feature: slide.agent.observe
+intent: >-
+  One `slide_inspect` answers all an agent needs to fill in a presentation: every slide's objects with
+  id, place, words and how the words look, tables with their cells, charts with their data, notes,
+  the theme's colours and what each layout holds. The look is in the members `drawing.text` takes.
+  Without it an agent read slide after slide, and described object after object, before its first
+  edit.
+layer: gate
+source: { kind: probe, from: "recorded runs of agents filling in status decks and themes", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide, test: inspect_content }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+timeout_s: 300
+since: "2026-12-25"

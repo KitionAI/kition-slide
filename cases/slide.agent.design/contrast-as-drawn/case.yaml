@@ -1,0 +1,15 @@
+format: 1
+id: slide.agent.design/contrast-as-drawn
+feature: slide.agent.design
+intent: >-
+  Text on a picture, a gradient or the layout's art is judged against what is drawn behind its own
+  lines, so readable text of a template is not reported and faint text is.
+layer: gate
+source: { kind: probe, from: "16 themes checked unchanged, 13 false low-contrast reports", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-engine, test: deck_authoring, filter: words_on_a_picture_are_judged_where_they_stand }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+timeout_s: 300
+since: "2026-12-25"

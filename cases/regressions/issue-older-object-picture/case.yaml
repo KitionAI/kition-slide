@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-older-object-picture
+feature: slide.file.presentations
+intent: >-
+  An embedded object of a presentation saved by an older program keeps its picture. Such a file has the
+  picture only in the slide's VML drawing; it was left out on the first save, and the object was an empty
+  box until somebody opened it.
+layer: gate
+source: { kind: probe, from: "presentations of 2007 and before, saved unchanged and compared part by part", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, filter: an_older_files_object_keeps_the_picture_in_its_vml_drawing }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+timeout_s: 300
+since: "2026-12-25"

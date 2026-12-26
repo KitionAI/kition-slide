@@ -207,7 +207,7 @@ pub fn describe(id: &str) -> &'static str {
         }
         "drawing.format" => "Sets fill, stroke or geometry of drawing objects by KitDrawing ids.",
         "drawing.text" => {
-            "Sets the text (paragraphs with runs), body properties and warp of the drawing objects in `ids`; with `cell`, the text of one cell of the table `ids` names."
+            "Sets the text (paragraphs with runs), body properties and warp of the drawing objects in `ids`; of the table `ids` names, with `cells` the words of all its cells, with `cell` one cell's text. New words keep the look of those they replace: give a member of a run or a paragraph only to change it."
         }
         "drawing.arrange" => "Moves drawing objects to the front, back, forward or backward in the stacking order.",
         "drawing.reconnect" => "Moves one end of the connector `ids` names to another object's site or to a point.",
