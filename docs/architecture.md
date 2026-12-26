@@ -270,7 +270,12 @@ Object-click triggers require input and do not run in the movie.
   (`damaged:` names the part that is missing or cannot be read, `too-large:` the size, depth or
   count that is over; an editor saves what it read over the file, so nothing is left out in
   silence), writer whose packages open without a repair prompt. Unknown
-  elements round-trip through `Opaque` and `raw_ext` fields; parts it does not model that the
+  elements round-trip through `Opaque` and `raw_ext` fields. An object in a form the kit does not
+  read (`mc:AlternateContent`: a funnel chart, a 3D model, a zoom) is one `Opaque` shape: every
+  form of it is kept with its parts, its picture is what shows, and moving it moves them all. A
+  notes page is kept as the file has it (`Slide::notes_page`, `notes_page.rs`), the slide's notes
+  written in it. A slide's or layout's own colour mapping is used where its colours are resolved
+  (`resolve::Ctx`) and written back. Parts it does not model that the
   package or the presentation names (custom XML, a revision log, a macro project, an add-in's
   part) are kept (`SlideFile::kept_parts`, `kept_parts.rs`) and written back byte for byte under
   their own names with their own relationships, and a smart graphic's diagram parts likewise while

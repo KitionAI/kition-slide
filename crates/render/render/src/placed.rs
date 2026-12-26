@@ -37,8 +37,8 @@ pub fn lay_out_text(pres: &SlideFile, index: usize) {
     let Some(slide) = pres.slides.get(index) else { return };
     let Some(rctx) = Ctx::for_slide(pres, slide) else { return };
     let (show_layout, show_master) = resolve::show_master_shapes(slide, rctx.layout);
-    let master = show_master.then(|| (Ctx::for_master(pres, rctx.master), rctx.master.shapes.as_slice()));
-    let layout = rctx.layout.filter(|_| show_layout).map(|layout| (Ctx::for_layout(pres, rctx.master, layout), layout.shapes.as_slice()));
+    let master = show_master.then(|| (rctx.of_master(), rctx.master.shapes.as_slice()));
+    let layout = rctx.layout.filter(|_| show_layout).map(|layout| (rctx.of_layout(), layout.shapes.as_slice()));
     for (ctx, shapes) in master.into_iter().chain(layout).chain([(rctx, slide.shapes.as_slice())]) {
         kition_slide_model::walk(shapes, &mut |shape, _| {
             if let ShapeKind::Chart(chart) = &shape.kind {
@@ -59,13 +59,13 @@ pub fn place_slide(pres: &SlideFile, index: usize) -> Placed {
     let fields = SlideFields::new(pres.slide_number(index), pres.header_footer.footer_text.clone(), &crate::RenderOpts::default());
     let (show_layout, show_master) = resolve::show_master_shapes(slide, rctx.layout);
     if show_master {
-        let mctx = Ctx::for_master(pres, rctx.master);
+        let mctx = rctx.of_master();
         for s in rctx.master.shapes.iter().filter(|s| s.ph.is_none()) {
             place(&mut out, &mctx, &fields, s, Affine::IDENTITY, 0);
         }
     }
     if show_layout && let Some(l) = rctx.layout {
-        let lctx = Ctx::for_layout(pres, rctx.master, l);
+        let lctx = rctx.of_layout();
         for s in l.shapes.iter().filter(|s| s.ph.is_none()) {
             place(&mut out, &lctx, &fields, s, Affine::IDENTITY, 0);
         }

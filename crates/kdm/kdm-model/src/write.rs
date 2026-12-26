@@ -152,7 +152,7 @@ struct SlideProps<'a> {
     /// ignore it and write the timing from the animations.
     #[serde(skip_serializing_if = "Option::is_none")]
     timing: Option<Value>,
-    /// The notes page kept while the notes are empty (`Slide::notes_page`). Additive: 0.4.x
+    /// The notes page as its file had it, without the notes (`Slide::notes_page`). Additive: 0.4.x
     /// builds ignore it and write a notes page only for notes.
     #[serde(skip_serializing_if = "Option::is_none")]
     notes_page: &'a Option<String>,

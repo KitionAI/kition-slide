@@ -1,0 +1,231 @@
+//! A slide's notes page as its file has it (`Slide::notes_page`): the page's own shapes,
+//! background and placeholders, around the notes, which are the slide's own. The page of a slide
+//! with notes is kept with no paragraph in its notes placeholder, and the slide's are written
+//! there. A page that is as this crate builds one is not kept.
+//!
+//! What the page names is written in it in place of the relationship id: the relationship's type,
+//! a space, and `part:` with the part's name (a picture, a chart: one of the presentation's kept
+//! parts, see [`crate::kept_parts::of_notes_page`]), `slide:` with the slide's id, or `link:` with
+//! an address outside the file.
+
+use std::sync::OnceLock;
+
+use kition_slide_model::text::TextBody;
+use kition_slide_model::{KeptPart, KeptRel, Slide, SlideFile};
+
+use crate::opc::{self, Limits, NS_A, NS_A14, NS_MC, NS_R, Package};
+use crate::read::{Imp, MAX_NOTES_PAGE, Part, kept_part, map_rel_refs, slide_ref};
+use crate::write::{Exp, Out, dml};
+use crate::xml::{El, Node, W, parse};
+
+fn is(node: &Node, local: &str) -> bool {
+    matches!(node, Node::El(e) if e.is(local))
+}
+
+/// Whether `sp` is the placeholder that holds the notes.
+pub(crate) fn is_notes(sp: &El) -> bool {
+    let ph = sp.path(&["nvSpPr", "nvPr", "ph"]);
+    sp.is("sp") && sp.child("txBody").is_some() && ph.is_some_and(|ph| matches!(ph.attr("type"), Some("body") | None))
+}
+
+fn child_mut<'a>(el: &'a mut El, local: &str) -> Option<&'a mut El> {
+    el.elements_mut().find(|e| e.is(local))
+}
+
+fn shapes_mut(page: &mut El) -> Option<&mut El> {
+    child_mut(child_mut(page, "cSld")?, "spTree")
+}
+
+/// The page's notes placeholder.
+fn notes_of(page: &mut El) -> Option<&mut El> {
+    shapes_mut(page)?.elements_mut().find(|sp| is_notes(sp))
+}
+
+/// The page `file` to keep for a slide with `notes`, and in `parts` the parts it names; none when
+/// the part holds no notes page. `read` is the page as the notes were read from it, its
+/// alternatives (`mc:AlternateContent`) resolved.
+pub(crate) fn keep(imp: &mut Imp, part: &Part, file: &El, read: &El, notes: &TextBody, parts: &mut Vec<KeptPart>) -> Option<String> {
+    if !file.is("notes") {
+        return None;
+    }
+    let mut page = file.clone();
+    if !notes.is_empty() {
+        if notes_of(&mut page).is_none() {
+            page = read.clone();
+        }
+        let holder = notes_of(&mut page)?;
+        holder.children.retain(|c| !is(c, "Fallback"));
+        child_mut(holder, "txBody")?.children.retain(|c| !is(c, "p"));
+    }
+    let named = map_rel_refs(&mut page, &mut |id| {
+        let rel = part.rels.get(id)?;
+        let target = if rel.external {
+            format!("link:{}", rel.target)
+        } else if rel.kind == "slide" {
+            slide_ref(*imp.slide_by_part.get(&opc::norm(&rel.target))?)
+        } else {
+            format!("part:{}", keep_part(imp, rel, parts)?)
+        };
+        Some(format!("{} {target}", rel.ty))
+    });
+    if !named {
+        log::warn!("pptx: {} names a part the file does not hold; the page is not kept", part.name);
+        return None;
+    }
+    let kept = part.keep(&page);
+    if kept.len() > MAX_NOTES_PAGE {
+        imp.pkg.too_many("bytes in a slide's notes page", MAX_NOTES_PAGE);
+        return None;
+    }
+    (Some(kept.as_str()) != own_page()).then_some(kept)
+}
+
+/// Adds the part `rel` names, and the parts that one names, to `parts`; its name there. A part
+/// that is not in the file is none; one that names parts deeper than this refuses the file.
+fn keep_part(imp: &mut Imp, rel: &opc::Rel, parts: &mut Vec<KeptPart>) -> Option<String> {
+    let pkg = imp.pkg;
+    if !pkg.has(&rel.target) {
+        return None;
+    }
+    let Some((media, own)) = kept_part(imp, &rel.target) else {
+        pkg.damaged(&format!("a notes page names the part {}, which cannot be kept", rel.target));
+        return None;
+    };
+    let mut add = |target: &str, rel_type: &str, media, rels| {
+        let name = pkg.original_name(target).unwrap_or(target).to_string();
+        if !parts.iter().any(|p| p.name == name) {
+            let content_type = pkg.content_type(target).unwrap_or_default();
+            parts.push(KeptPart { name: name.clone(), content_type, media, from: String::new(), rel_type: rel_type.to_string(), rels });
+        }
+        name
+    };
+    for (r, kept) in pkg.rels(&rel.target).items.iter().zip(&own) {
+        add(&r.target, &r.ty, kition_slide_model::style::rel_media(kept), None);
+    }
+    let rels = pkg.get(&opc::rels_path(&rel.target)).and_then(|b| std::str::from_utf8(b).ok()).map(str::to_owned);
+    Some(add(&rel.target, &rel.ty, media, rels))
+}
+
+/// The page this crate builds for notes, as [`keep`] would keep it.
+fn own_page() -> Option<&'static str> {
+    static OWN: OnceLock<Option<String>> = OnceLock::new();
+    let build = || {
+        let mut p = SlideFile::default();
+        std::sync::Arc::make_mut(p.slides.first_mut()?).notes = TextBody::plain("-");
+        let pkg = Package::open_within(&crate::export(&p).ok()?, Limits::default()).ok()?;
+        let name = "ppt/notesSlides/notesSlide1.xml";
+        let mut doc = pkg.xml(name)?;
+        let part = Part::new(&pkg, name, &doc);
+        child_mut(notes_of(&mut doc.root)?, "txBody")?.children.retain(|c| !is(c, "p"));
+        Some(part.keep(&doc.root))
+    };
+    OWN.get_or_init(build).as_deref()
+}
+
+/// The slide's kept page with its notes in it. `None` when it has none, or one the notes cannot be
+/// put in; the page is then built for them.
+pub(crate) fn write(x: &mut Exp, o: &mut Out, s: &Slide) -> Option<Vec<u8>> {
+    let mut page = parse(s.notes_page.as_deref()?.as_bytes()).ok()?.root;
+    // The page of a slide that had no notes, with nothing on it but placeholders, says nothing the
+    // built one does not.
+    let was_empty = notes_of(&mut page).is_none_or(|sp| sp.child("txBody").is_some_and(|tx| tx.child("p").is_some()));
+    if !s.notes.is_empty() && was_empty && !holds_more(&page) {
+        return None;
+    }
+    if !s.notes.is_empty() {
+        child_mut(notes_of(&mut page)?, "txBody")?.children.retain(|c| !is(c, "p"));
+    }
+    let named = map_rel_refs(&mut page, &mut |named| {
+        let (ty, target) = named.split_once(' ')?;
+        match target.split_once(':')? {
+            ("link", address) => Some(o.rels.add(ty, address, true)),
+            ("slide", _) => x.slide_rel(o, target),
+            ("part", name) => {
+                let rel = kept_rel(x.p, ty, name)?;
+                x.kept_rel(o, &rel)
+            }
+            _ => None,
+        }
+    });
+    if !named {
+        log::warn!("pptx: {} is built again: its page names a part or slide the presentation no longer holds", o.name);
+        return None;
+    }
+    let root = page.attrs.clone();
+    let mut filled = |math: bool| {
+        let mut w = W::frag();
+        for (i, p) in s.notes.paragraphs.iter().enumerate() {
+            dml::paragraph(&mut w, x, o, p, math, i);
+        }
+        if w.s.is_empty() {
+            w.empty0("a:p");
+        }
+        let mut paragraphs = parse(format!("<x>{}</x>", w.s).as_bytes()).ok()?.root.children;
+        for p in &mut paragraphs {
+            let Node::El(p) = p else { continue };
+            for (prefix, ns) in [("xmlns:a", NS_A), ("xmlns:r", NS_R)] {
+                if !root.iter().any(|(k, v)| k == prefix && v == ns) {
+                    p.set_attr(prefix, ns);
+                }
+            }
+        }
+        Some(paragraphs)
+    };
+    let math = dml::has_math(&s.notes);
+    let (plain, equations) = (filled(false)?, if math { Some(filled(true)?) } else { None });
+    if let Some(sp) = notes_of(&mut page)
+        && sp.child("txBody").is_some_and(|tx| tx.child("p").is_none())
+    {
+        let with = |paragraphs: Vec<Node>| {
+            let mut sp = sp.clone();
+            if let Some(tx) = child_mut(&mut sp, "txBody") {
+                tx.children.extend(paragraphs);
+            }
+            sp
+        };
+        let own = with(plain);
+        *sp = match equations {
+            None => own,
+            // Equations, and plain text for readers without them.
+            Some(equations) => El {
+                name: "mc:AlternateContent".into(),
+                attrs: vec![("xmlns:mc".into(), NS_MC.into())],
+                children: vec![
+                    Node::El(El {
+                        name: "mc:Choice".into(),
+                        attrs: vec![("xmlns:a14".into(), NS_A14.into()), ("Requires".into(), "a14".into())],
+                        children: vec![Node::El(with(equations))],
+                    }),
+                    Node::El(El { name: "mc:Fallback".into(), attrs: vec![], children: vec![Node::El(own)] }),
+                ],
+            },
+        };
+    }
+    let mut w = W::new();
+    w.raw(&page.to_xml());
+    Some(w.finish())
+}
+
+/// Whether the page has a background or anything on it but placeholders.
+fn holds_more(page: &El) -> bool {
+    let placeholder = |e: &El| e.is("sp") && e.path(&["nvSpPr", "nvPr", "ph"]).is_some();
+    let Some(csld) = page.child("cSld") else { return false };
+    csld.child("bg").is_some()
+        || csld.child("spTree").is_some_and(|tree| tree.elements().any(|e| !matches!(e.local(), "nvGrpSpPr" | "grpSpPr") && !placeholder(e)))
+}
+
+/// The relationship of type `ty` to the kept part `name`, with that part's own.
+fn kept_rel(p: &SlideFile, ty: &str, name: &str) -> Option<KeptRel> {
+    let find = |name: &str| p.kept_parts.iter().find(|kept| crate::kept_parts::of_notes_page(kept) && kept.name == name);
+    let rel = |id: &str, ty: &str, kept: &KeptPart, rels| KeptRel { id: id.into(), rel_type: ty.into(), media: kept.media.key(), rels };
+    let kept = find(name)?;
+    let own = match &kept.rels {
+        None => vec![],
+        Some(rels) => {
+            let doc = parse(rels.as_bytes()).ok()?;
+            let own = opc::rels_of(&doc.root, name).items;
+            own.iter().filter_map(|r| Some(rel(&r.id, &r.ty, find(&r.target)?, vec![]))).collect()
+        }
+    };
+    Some(rel("", ty, kept, own))
+}

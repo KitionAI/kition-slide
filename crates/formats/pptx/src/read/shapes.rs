@@ -73,20 +73,21 @@ pub fn sp_tree(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, tree: &El, depth: us
             "grpSp" => Some(grp(imp, part, ctx, e, depth)),
             "cxnSp" => Some(cxn(imp, part, ctx, e)),
             "graphicFrame" => Some(frame(imp, part, ctx, e, depth)),
-            "contentPart" => ink::read(imp, part, ctx, e),
+            "contentPart" => ink::read(imp, part, ctx, e).or_else(|| kept_object(imp, part, ctx, e)),
             "AlternateContent" => {
                 let choice = e.children_named("Choice").find(|ch| super::supported_mc_choice(ch));
                 // A choice is atomic: never partly import it and discard its fallback.
-                let content = choice.and_then(|ch| {
-                    let mut elements = ch.elements();
-                    let first = elements.next()?;
-                    (first.is("contentPart") && elements.next().is_none()).then_some(first)
-                });
+                let content = choice.and_then(super::single).filter(|first| first.is("contentPart"));
+                let fallback = e.child("Fallback");
                 if let Some(s) = content.and_then(|cp| ink::read(imp, part, ctx, cp)) {
                     Some(s)
+                } else if let Some(s) = fallback.is_none_or(|f| f.elements().count() <= 1).then(|| kept_object(imp, part, ctx, e)).flatten() {
+                    Some(s)
                 } else {
-                    if let Some(fallback) = e.child("Fallback") {
-                        out.extend(sp_tree(imp, part, ctx, fallback, depth + 1));
+                    if let Some(fallback) = fallback {
+                        let mut fallback = fallback.clone();
+                        super::resolve_mc(&mut fallback, 0);
+                        out.extend(sp_tree(imp, part, ctx, &fallback, depth + 1));
                     }
                     None
                 }
@@ -476,30 +477,11 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
             return g;
         }
     }
-    // Something we don't model: keep its XML and show a preview picture when it has one.
-    let (mut preview, preview_adjust) = {
-        let mut pics = vec![];
-        e.find_all("blip", &mut pics);
-        pics.into_iter()
-            .find_map(|b| {
-                let media = dml::media_ref(imp, part, b)?;
-                let adjust = dml::blip_adjust(b);
-                Some((Some(media), (!adjust.is_identity()).then_some(adjust)))
-            })
-            .unwrap_or_default()
-    };
+    // Something we don't model: keep its XML, with the parts its relationships name (an OLE
+    // object's embedding and picture), and show a preview picture when it has one.
+    let (mut preview, preview_adjust) = preview(imp, part, e);
     // Taken first, as the picture of a newer file's object is.
     let drawn = if preview.is_none() { vml_picture(imp, part, gd) } else { None };
-    let label = if let Some(o) = gd.and_then(|g| g.find("oleObj")) {
-        o.attr("progId").or(o.attr("name")).unwrap_or("Object").to_string()
-    } else if uri.ends_with("/diagram") {
-        "Smart graphic".to_string()
-    } else if uri.contains("chart") {
-        "Chart".to_string()
-    } else {
-        uri.rsplit('/').next().unwrap_or("Object").to_string()
-    };
-    // The parts its relationships name travel with it (an OLE object's embedding and picture).
     let (el, mut rels) = super::carry_rels(imp, part, e).unwrap_or_else(|| (e.clone(), vec![]));
     let mut xml = part.keep(&el);
     if let Some(media) = drawn {
@@ -512,8 +494,78 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
             rels.push(kition_slide_model::KeptRel { id, rel_type: IMAGE_REL.into(), media: media.key(), rels: vec![] });
         }
     }
-    s.kind = ShapeKind::Opaque { xml, preview, preview_adjust, label, rels };
+    s.kind = ShapeKind::Opaque { xml, preview, preview_adjust, label: label(gd), rels };
     s
+}
+
+/// The first picture `e` shows, and how it is adjusted.
+fn preview(imp: &mut Imp, part: &Part, e: &El) -> (Option<kition_slide_model::MediaId>, Option<kition_slide_model::style::PictureAdjust>) {
+    let mut pics = vec![];
+    e.find_all("blip", &mut pics);
+    pics.into_iter()
+        .find_map(|b| {
+            let media = dml::media_ref(imp, part, b)?;
+            let adjust = dml::blip_adjust(b);
+            Some((Some(media), (!adjust.is_identity()).then_some(adjust)))
+        })
+        .unwrap_or_default()
+}
+
+/// What to call an object this build does not model, from its `a:graphicData`.
+fn label(gd: Option<&El>) -> String {
+    let uri = gd.and_then(|g| g.attr("uri")).unwrap_or("");
+    if let Some(o) = gd.and_then(|g| g.find("oleObj")) {
+        o.attr("progId").or(o.attr("name")).unwrap_or("Object").to_string()
+    } else if uri.ends_with("/diagram") {
+        "Smart graphic".to_string()
+    } else if uri.contains("chart") {
+        "Chart".to_string()
+    } else {
+        uri.rsplit('/').next().unwrap_or("Object").to_string()
+    }
+}
+
+/// An object in a form this build does not model, whole: an `mc:AlternateContent` of which it
+/// understands no choice (a funnel chart, a 3D model, a zoom, ink of an unusual pen), with the
+/// parts all its forms name, shown as the picture its file gives other readers. `None` when there
+/// is nothing to keep, or it names what the file does not hold; the fallback is then read.
+fn kept_object(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Option<Shape> {
+    // The shapes of another part (a diagram's drawing) are written as a slide's own, so they
+    // cannot be kept in that part's form.
+    if ctx.fresh {
+        return None;
+    }
+    let fallback = e.child("Fallback").and_then(|f| f.elements().next());
+    let form = if e.is("AlternateContent") { e.child("Choice").and_then(|c| c.elements().next()).or(fallback)? } else { e };
+    let (el, rels) = match super::carry_rels(imp, part, e) {
+        Some(carried) => carried,
+        None => {
+            super::refuse_lost(imp, part, e);
+            return None;
+        }
+    };
+    let nv = |e: &El| e.elements().find(|c| c.local().starts_with("nv")).cloned();
+    let mut s = base(imp, part, ctx, nv(form).as_ref());
+    s.xfrm = crate::write::shapes::frame_of(form).or_else(|| fallback.and_then(crate::write::shapes::frame_of)).map(|x| dml::xfrm(x).0);
+    let mut ids = vec![];
+    e.find_all("cNvPr", &mut ids);
+    for id in ids.iter().filter_map(|c| c.u32("id")) {
+        // What names the object by its fallback's id names it.
+        ctx.map.entry(id).or_insert(s.id);
+    }
+    if let Some(nv) = fallback.and_then(nv) {
+        // A zoom opens its slide by its fallback's link.
+        let link = |name: &str| nv.child("cNvPr").and_then(|c| c.child(name)).cloned();
+        s.click = s.click.or_else(|| link("hlinkClick").and_then(|h| dml::hyperlink(imp, part, &h)));
+        s.hover = s.hover.or_else(|| link("hlinkHover").and_then(|h| dml::hyperlink(imp, part, &h)));
+    }
+    let (preview, preview_adjust) = match fallback.map(|f| preview(imp, part, f)) {
+        Some(found @ (Some(_), _)) => found,
+        _ => preview(imp, part, form),
+    };
+    let label = if form.is("contentPart") { "Ink".to_string() } else { label(form.path(&["graphic", "graphicData"])) };
+    s.kind = ShapeKind::Opaque { xml: part.keep(&el), preview, preview_adjust, label, rels };
+    Some(s)
 }
 
 const IMAGE_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";

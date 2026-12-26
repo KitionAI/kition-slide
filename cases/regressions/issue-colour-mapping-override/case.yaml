@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-colour-mapping-override
+feature: slide.file.presentations
+intent: >-
+  A slide's or a layout's own colour mapping (p:clrMapOvr) is used: its theme colours are drawn by
+  it, and it is written back. A slide that shows its master's light text as dark, or the other way
+  round, was drawn and saved in its master's mapping.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/formats/pptx/tests/color_map_override.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: color_map_override
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 120

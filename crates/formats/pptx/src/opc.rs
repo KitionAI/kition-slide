@@ -222,15 +222,7 @@ impl Package {
     pub fn rels(&self, part: &str) -> Rels {
         let rp = rels_path(part);
         let Some(doc) = self.xml(&rp) else { return Rels::default() };
-        let base = dir_of(part);
-        let mut out = Rels::default();
-        for r in doc.root.children_named("Relationship") {
-            let (Some(id), Some(ty), Some(target)) = (r.attr("Id"), r.attr("Type"), r.attr("Target")) else { continue };
-            let external = r.attr("TargetMode").is_some_and(|m| m.eq_ignore_ascii_case("external"));
-            let target = if external { target.to_string() } else { resolve(&base, target) };
-            out.items.push(Rel { id: id.to_string(), kind: ty.rsplit('/').next().unwrap_or(ty).to_string(), ty: ty.to_string(), target, external });
-        }
-        out
+        rels_of(&doc.root, part)
     }
     /// Content types: (extension defaults, part overrides).
     pub fn content_type(&self, part: &str) -> Option<String> {
@@ -286,6 +278,19 @@ impl Rels {
     pub fn all_of<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = &'a Rel> + 'a {
         self.items.iter().filter(move |r| r.kind == kind)
     }
+}
+
+/// The relationships of the part `part`, from the root of its relationships part.
+pub fn rels_of(root: &xml::El, part: &str) -> Rels {
+    let base = dir_of(part);
+    let mut out = Rels::default();
+    for r in root.children_named("Relationship") {
+        let (Some(id), Some(ty), Some(target)) = (r.attr("Id"), r.attr("Type"), r.attr("Target")) else { continue };
+        let external = r.attr("TargetMode").is_some_and(|m| m.eq_ignore_ascii_case("external"));
+        let target = if external { target.to_string() } else { resolve(&base, target) };
+        out.items.push(Rel { id: id.to_string(), kind: ty.rsplit('/').next().unwrap_or(ty).to_string(), ty: ty.to_string(), target, external });
+    }
+    out
 }
 
 /// A part name as written: no leading slash, forward slashes.

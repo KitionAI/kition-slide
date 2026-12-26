@@ -157,21 +157,21 @@ or writes them, and the object model refuses writes to the read-only ones:
 
 | Where | What |
 | --- | --- |
-| `rawExt` of the slide file, a master, a slide (fields), and of a layout and a shape (`props.rawExt`, `rawExt`) | the element's extension XML |
+| `rawExt` of the slide file, a master, a slide (fields), and of a layout and a shape (`props.rawExt`, `rawExt`) | the element's extension XML, after a slide's or a layout's own colour mapping (`a:overrideClrMapping`) when it has one: its colours are drawn by it |
 | `SlideFile.props.presProps`, `SlideFile.props.customProps` | the presentation properties other than the show settings, and the custom document properties part |
 | `SlideFile.embeddedFontList`, `SlideFile.embeddedFontRels` | the embedded font list and its font parts |
-| `SlideFile.kept.parts` | package parts Kition does not model (custom XML, a macro project, an add-in's part) |
+| `SlideFile.kept.parts` | package parts Kition does not model (custom XML, a macro project, an add-in's part), and those a kept notes page names (a picture on it) |
 | `SlideFile.notesMaster`, `SlideFile.handoutMaster` | the notes and handout masters, whole |
 | `tags` (slide file, master, layout, slide, shape) | customer data tag lists |
 | `SlideFile.props.fontFaces` | the face attributes each typeface was named with |
 | a master's and a layout's `hf` | their header and footer switches |
-| `Slide.props.notesPage` | the notes page while the notes are empty |
+| `Slide.props.notesPage` | the notes page without its notes, which are the slide's `notes`: they are written in it |
 | `Slide.props.fileId` | the slide's id in the file, when a shape of the file had that number too |
 | `Slide.props.timing` | the timing tree as read, written back while the animations are unchanged |
 | `Slide.transition.raw` | transition XML Kition does not model |
 | a shape's `diagram`, `prompts` | a smart graphic's diagram parts, written back while its group's shapes are unchanged, and its prompt texts |
 | a shape's `fallback` | what a text box with an equation gives readers without equations (a picture of it), written back while the shape is unchanged |
-| a shape's `xml`, `rels`, `preview` | an object Kition does not model (`kind` `opaque`, read-only) and the parts it names |
+| a shape's `xml`, `rels`, `preview` | an object Kition does not model (`kind` `opaque`, read-only; a newer chart, a 3D model, a zoom: all the forms the file gives it) and the parts it names |
 | `Comment.props.kept` | what a comment's part held beyond the comment |
 | shared types' kept members | a chart's `kept` part, a text body's `rawScene3d` and `rawText3d`, a picture's `ext`, a custom geometry's `source` |
 
@@ -357,6 +357,8 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 
 ### `Comment`
 
+tool id `comment:` + `$id`.
+
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
 | `anchor` | json | [`kdm.CommentAnchor`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcommentanchor) | optional, A reply's own place: its `point` on the slide. |
@@ -393,6 +395,8 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `anchorDigest` | string |  |  | The digest of the shape's text a text anchor was read on: the anchor is written as read while the text is unchanged. |
 
 ### `CommentThread`
+
+tool id `thread:` + `$id`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
@@ -656,7 +660,7 @@ tool id `slide:` + `id`.
 | `showMasterShapes` | boolean |  | required | The layout's and master's shapes show on it. |
 | `tags` | [`Tags`](#tags) |  |  |  |
 | `timing` | object: `xml`, `targets`, `digest` |  |  | The timing tree as read, written back while the animations are unchanged. |
-| `notesPage` | string |  |  | The notes page while the notes are empty as read from a .pptx, written back unchanged. |
+| `notesPage` | string |  |  | The notes page as read from a .pptx, without the notes (they are the slide's own `notes`, written in it). |
 | `fileId` | integer (≥ 256, ≤ 2147483647, multiple of 1) |  |  | The id a .pptx gave the slide when a shape of the file had that number too: the slide is written with it again. |
 
 `Slide.props.timing` members:
@@ -778,8 +782,8 @@ A package part Kition does not model (custom XML, a macro project, an add-in's p
 | `name` | string |  | required | The part's name in the package (`customXml/item1.xml`). |
 | `contentType` | string |  | required |  |
 | `media` | [`ObjectRef`](#objectref) |  | required | The `Media` object of the part's bytes, by its object id. |
-| `from` | string |  | required | What names it: `package` (the package's own relationships), `presentation`, or empty when only another kept part names it. |
-| `relationshipType` | string |  |  | The type of the relationship `from` names it by. |
+| `from` | string |  | required | What names it: `package` (the package's own relationships), `presentation`, or empty when only a kept notes page or another kept part names it. |
+| `relationshipType` | string |  |  | The type of the relationship `from`, or a kept notes page, names it by. |
 | `rels` | string |  |  | The part's own relationships part (`_rels/<name>.rels`), as read. |
 
 ### `MediaClip`

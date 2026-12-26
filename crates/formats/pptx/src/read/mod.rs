@@ -133,12 +133,16 @@ pub fn keep_xml(el: &El, ns: &[(String, String)]) -> String {
         if let Some((p, _)) = e.name.split_once(':') {
             used.insert(p.to_string());
         }
-        for (k, _) in &e.attrs {
+        for (k, v) in &e.attrs {
             if let Some((p, _)) = k.split_once(':')
                 && p != "xmlns"
                 && p != "xml"
             {
                 used.insert(p.to_string());
+            }
+            // The namespaces a choice needs are named by their prefixes.
+            if k == "Requires" {
+                used.extend(v.split_whitespace().map(String::from));
             }
         }
         for c in e.elements() {
@@ -189,11 +193,13 @@ fn has_equation(el: &El, depth: usize) -> bool {
     depth <= crate::xml::MAX_DEPTH && (el.is("oMath") || el.elements().any(|child| has_equation(child, depth + 1)))
 }
 
-/// Resolve ordinary alternatives; defer ink choices until the linked part is validated.
+/// Resolve ordinary alternatives; defer ink choices until the linked part is validated, and
+/// leave a shape tree's object of which no choice is understood as it is, to be kept whole.
 pub fn resolve_mc(el: &mut El, depth: usize) {
     if depth > crate::xml::MAX_DEPTH {
         return;
     }
+    let tree = matches!(el.local(), "spTree" | "grpSp");
     if el.children.iter().any(|c| matches!(c, Node::El(e) if e.is("AlternateContent"))) {
         let mut out = Vec::with_capacity(el.children.len());
         for c in std::mem::take(&mut el.children) {
@@ -212,6 +218,10 @@ pub fn resolve_mc(el: &mut El, depth: usize) {
                                 }
                             }
                         }
+                        out.push(Node::El(ac));
+                        continue;
+                    }
+                    if choice.is_none() && tree {
                         out.push(Node::El(ac));
                         continue;
                     }
@@ -250,7 +260,7 @@ pub fn resolve_mc(el: &mut El, depth: usize) {
         }
         el.children = out;
     }
-    for c in el.elements_mut() {
+    for c in el.elements_mut().filter(|c| !c.is("AlternateContent")) {
         resolve_mc(c, depth + 1);
     }
 }
@@ -492,6 +502,7 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
 
     // Slides.
     let mut file_slide_ids: HashMap<u32, SlideId> = HashMap::new();
+    let mut notes_parts = Vec::new();
     for (file_id, path, id) in &slide_ids {
         let Some(doc) = docs.get(&opc::norm(path)) else { continue };
         let part = Part::new(pkg, path, doc);
@@ -505,22 +516,13 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
         }
         // Notes.
         if let Some(n) = part.rels.first_of("notesSlide")
-            && let Some(nd) = load(pkg, &n.target)
+            && let Some(mut nd) = pkg.xml(&n.target)
         {
+            let file = nd.root.clone();
+            resolve_mc(&mut nd.root, 0);
             let np = Part::new(pkg, &n.target, &nd);
             slide.notes = read_notes(&mut imp, &np, &nd.root);
-            // A notes page without notes keeps its own placeholders (written back while the
-            // notes stay empty), when it names no part besides its master and slide.
-            if slide.notes.is_empty()
-                && nd.root.is("notes")
-                && !has_rel_refs(&nd.root)
-                && np.rels.items.iter().all(|r| !r.external && matches!(r.kind.as_str(), "notesMaster" | "slide"))
-            {
-                let kept = np.keep(&nd.root);
-                if kept.len() <= MAX_NOTES_PAGE {
-                    slide.notes_page = Some(kept);
-                }
-            }
+            slide.notes_page = crate::notes_page::keep(&mut imp, &np, &file, &nd.root, &slide.notes, &mut notes_parts);
         }
         // Comments: a slide's legacy and modern comment parts.
         let mut read = Vec::new();
@@ -645,7 +647,8 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
         own_parts.push(item.clone());
         own_parts.extend(pkg.rels(item).items.iter().filter(|r| !r.external).map(|r| opc::norm(&r.target)));
     }
-    p.kept_parts = crate::kept_parts::read(pkg, &pres_path, &mut imp, &|part| own_parts.contains(&opc::norm(part)));
+    p.kept_parts = notes_parts;
+    p.kept_parts.extend(crate::kept_parts::read(pkg, &pres_path, &mut imp, &|part| own_parts.contains(&opc::norm(part))));
     p.media = std::mem::take(&mut imp.media);
     for slide in &mut p.slides {
         shapes::settle_fallbacks(&mut Arc::make_mut(slide).shapes, &p.media, 0);
@@ -742,7 +745,7 @@ fn kept_props(d: &Doc, root: &str, skip: &[&str]) -> Option<String> {
 }
 
 /// Largest notes page or properties part kept as XML (bytes).
-const MAX_NOTES_PAGE: usize = 1 << 20;
+pub const MAX_NOTES_PAGE: usize = 1 << 20;
 
 /// Is this attribute a relationship reference (`r:id`, `r:embed`, `r:link`…)?
 pub fn is_rel_ref(key: &str, value: &str) -> bool {
@@ -832,8 +835,9 @@ fn embedded_fonts(imp: &mut Imp, list: &El, rels: &[kition_slide_model::KeptRel]
 }
 
 /// `el` with its relationship references renumbered `rId1`, `rId2`… in document order, and the
-/// relationships they name with their targets carried as media items (see [`kept_part`]).
-/// `None` when a reference names no relationship, or a part that cannot travel alone.
+/// relationships they name with their targets carried as media items (see [`kept_part`]); one to
+/// a slide becomes [`slide_ref`]. `None` when a reference names no relationship, or a part that
+/// cannot travel alone.
 pub fn carry_rels(imp: &mut Imp, part: &Part, el: &El) -> Option<(El, Vec<kition_slide_model::KeptRel>)> {
     let mut el = el.clone();
     let mut rels: Vec<kition_slide_model::KeptRel> = vec![];
@@ -846,6 +850,9 @@ pub fn carry_rels(imp: &mut Imp, part: &Part, el: &El) -> Option<(El, Vec<kition
             return None;
         }
         let r = part.rels.get(id)?;
+        if r.kind == "slide" && !r.external {
+            return Some(slide_ref(*imp.slide_by_part.get(&opc::norm(&r.target))?));
+        }
         let (media, own) = if r.external {
             (imp.media_link(&r.target), vec![])
         } else {
@@ -858,6 +865,21 @@ pub fn carry_rels(imp: &mut Imp, part: &Part, el: &El) -> Option<(El, Vec<kition
         Some(n)
     });
     ok.then_some((el, rels))
+}
+
+/// What kept XML names a slide by in place of a relationship's id.
+pub fn slide_ref(id: SlideId) -> String {
+    format!("slide:{}", id.0)
+}
+
+/// Refuses the file when [`carry_rels`] could not keep `el` for a part it names that the file
+/// holds: one that names other parts deeper than are carried, or one of too many.
+fn refuse_lost(imp: &mut Imp, part: &Part, el: &El) {
+    let mut el = el.clone();
+    let pkg = imp.pkg;
+    if map_rel_refs(&mut el, &mut |id| part.rels.get(id).filter(|r| r.external || pkg.has(&r.target)).map(|_| String::new())) {
+        pkg.damaged(&format!("an object in {} names parts that cannot be kept", part.name));
+    }
 }
 
 /// Most tag lists and tags read for one owner / list.
@@ -883,30 +905,14 @@ pub fn tags(imp: &Imp, part: &Part, list: Option<&El>) -> Vec<kition_slide_model
         .collect()
 }
 
-/// `p:clrMap` (or a slide's `a:overrideClrMapping`): which scheme colour each mapped slot stands
-/// for; an attribute this build does not know or a slot it cannot name keeps the default.
-pub fn color_map(cm: &El) -> kition_slide_model::ColorMap {
-    let mut map = kition_slide_model::ColorMap::default();
-    for (k, v) in &cm.attrs {
-        let Some(to) = kition_office_core::drawingml::scheme_slot_from_ooxml(v) else { continue };
-        let field = match k.as_str() {
-            "bg1" => &mut map.background1,
-            "tx1" => &mut map.text1,
-            "bg2" => &mut map.background2,
-            "tx2" => &mut map.text2,
-            "accent1" => &mut map.accent1,
-            "accent2" => &mut map.accent2,
-            "accent3" => &mut map.accent3,
-            "accent4" => &mut map.accent4,
-            "accent5" => &mut map.accent5,
-            "accent6" => &mut map.accent6,
-            "hlink" => &mut map.hyperlink,
-            "folHlink" => &mut map.followed_hyperlink,
-            _ => continue,
-        };
-        *field = to;
-    }
-    map
+fn color_map(cm: &El) -> kition_slide_model::ColorMap {
+    kition_slide_model::theme::color_map(cm.attrs.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+}
+
+/// The colour mapping a slide or layout has in place of its master's, as written: the first of what
+/// its `raw_ext` keeps.
+fn own_color_map(part: &Part, root: &El) -> Option<String> {
+    root.path(&["clrMapOvr", "overrideClrMapping"]).map(|el| part.keep(el))
 }
 
 fn background(imp: &mut Imp, part: &Part, csld: &El) -> Option<Background> {
@@ -1036,10 +1042,11 @@ fn read_layout(imp: &mut Imp, part: &Part, doc: &Doc) -> Layout {
         }
         l.tags = tags(imp, part, csld.child("custDataLst"));
     }
+    let mut raw = own_color_map(part, root).unwrap_or_default();
     if let Some(ext) = root.child("extLst").filter(|e| !has_rel_refs(e)) {
-        let raw: String = ext.elements().filter(|ext| ext.attr("uri") != Some(crate::layout_id::URI)).map(|e| part.keep(e)).collect();
-        l.raw_ext = (!raw.is_empty()).then_some(raw);
+        raw.extend(ext.elements().filter(|ext| ext.attr("uri") != Some(crate::layout_id::URI)).map(|e| part.keep(e)));
     }
+    l.raw_ext = (!raw.is_empty()).then_some(raw);
     l.hf = root.child("hf").map(|hf| part.keep(hf));
     l
 }
@@ -1072,14 +1079,15 @@ fn read_slide(imp: &mut Imp, part: &Part, doc: &Doc, id: SlideId, layout: Layout
     }
     // The slide's extensions but the ones the writer makes again: its diagrams' ids and its modern
     // comment part's relationship (`p188:commentRel`).
+    let mut raw = own_color_map(part, root).unwrap_or_default();
     if let Some(ext) = root.child("extLst") {
         let kept: Vec<&El> =
             ext.elements().filter(|e| !matches!(e.attr("uri"), Some(uri) if uri == crate::diagram_ids::URI || uri == EXT_COMMENT_REL)).collect();
         if !kept.iter().any(|e| has_rel_refs(e)) {
-            let raw: String = kept.iter().map(|e| part.keep(e)).collect();
-            s.raw_ext = (!raw.is_empty()).then_some(raw);
+            raw.extend(kept.iter().map(|e| part.keep(e)));
         }
     }
+    s.raw_ext = (!raw.is_empty()).then_some(raw);
     crate::diagram_ids::read(root, &mut s, &imp.media);
     s
 }
@@ -1087,9 +1095,9 @@ fn read_slide(imp: &mut Imp, part: &Part, doc: &Doc, id: SlideId, layout: Layout
 fn read_notes(imp: &mut Imp, part: &Part, root: &El) -> TextBody {
     let Some(tree) = root.path(&["cSld", "spTree"]) else { return TextBody::default() };
     for sp in tree.children_named("sp") {
-        let ph = sp.path(&["nvSpPr", "nvPr", "ph"]);
-        let is_body = ph.is_some_and(|ph| matches!(ph.attr("type"), Some("body") | None) && ph.attr("type") != Some("sldImg"));
-        if is_body && let Some(tx) = sp.child("txBody") {
+        if crate::notes_page::is_notes(sp)
+            && let Some(tx) = sp.child("txBody")
+        {
             let mut t = dml::text_body(imp, part, tx);
             // Notes keep only content: drop body formatting from the notes master placeholder.
             t.list_style = Default::default();

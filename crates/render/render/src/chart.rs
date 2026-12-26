@@ -100,7 +100,7 @@ impl Pal<'_> {
         match self.scheme {
             Some(s) => {
                 let c = match &c.base {
-                    ColorBase::Theme(slot) => Color { base: ColorBase::Theme(self.rctx.master.map_slot(*slot)), ..c.clone() },
+                    ColorBase::Theme(slot) => Color { base: ColorBase::Theme(self.rctx.map_slot(*slot)), ..c.clone() },
                     _ => c.clone(),
                 };
                 kition_slide_color::resolve(&c, s, None)

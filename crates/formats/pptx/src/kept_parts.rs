@@ -56,6 +56,13 @@ fn made(part: &str) -> bool {
         || part == "[content_types].xml"
 }
 
+/// Whether `kept` is a part a slide's notes page names (`crate::notes_page`): it has the type of
+/// that relationship, and nothing the parts written here are named `from`. It is written with the
+/// page, under a name the writer gives it.
+pub(crate) fn of_notes_page(kept: &KeptPart) -> bool {
+    kept.from.is_empty() && !kept.rel_type.is_empty()
+}
+
 /// The parts of `pkg` to keep, named by the package's or the presentation's (`pres_path`)
 /// relationships the writer does not make, and the parts their own relationships name in turn.
 /// `skip` says which of them a reader models (the document id part, `crate::doc_id`).
@@ -105,9 +112,9 @@ pub(crate) fn read(pkg: &Package, pres_path: &str, imp: &mut Imp<'_>, skip: &dyn
 /// Writes those of `p`'s kept parts that `from` names (`presentation`, else the package's and
 /// those only another kept part names) into `pkg`, each under its own name with its own
 /// relationships part, and the relationship that names it into `rels`. A part whose name the writer
-/// used already is left out.
+/// used already is left out, and so are the parts of notes pages.
 pub(crate) fn write(p: &SlideFile, pkg: &mut PackageOut, from: &str, rels: &mut RelsOut) {
-    for kept in p.kept_parts.iter().filter(|kept| (kept.from == "presentation") == (from == "presentation")) {
+    for kept in p.kept_parts.iter().filter(|kept| !of_notes_page(kept) && (kept.from == "presentation") == (from == "presentation")) {
         let name = kept.name.trim_start_matches('/');
         if name.is_empty() || made(name) || pkg.has_part(name) {
             log::warn!("pptx: kept part {name} is left out: the writer makes a part of that name");

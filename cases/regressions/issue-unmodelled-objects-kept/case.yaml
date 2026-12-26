@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-unmodelled-objects-kept
+feature: slide.file.presentations
+intent: >-
+  An object in a form the kit does not read (a funnel chart, a 3D model, a zoom, ink) keeps every
+  form the file gives it, with its parts, and moves in all of them. The picture for other readers
+  took its place for good.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/formats/pptx/tests/kept_objects.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: kept_objects
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 120

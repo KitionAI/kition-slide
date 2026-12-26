@@ -1,11 +1,12 @@
 //! Inheritance: effective position, fill, line, body and text properties of a shape, following
 //! slide → layout placeholder → master placeholder → master text styles → theme.
 
-use kition_slide_color::{ColorScheme, Rgba, SchemeSlot};
+use kition_slide_color::{ColorMap, ColorScheme, Rgba, SchemeSlot};
 use kition_slide_geom::Xfrm;
 
 use crate::style::{Color, ColorBase, Effects, Fill, FontCollection, Line};
 use crate::text::{Autofit, LevelStyle, ListStyle, ParaProps, RunProps, TextBody, Underline, VerticalAlign};
+use crate::theme::color_map_override;
 use crate::{Background, Layout, Master, PhType, Shape, Slide, SlideFile};
 
 /// Where a shape lives, for resolving inherited values.
@@ -21,29 +22,54 @@ pub struct Ctx<'a> {
     pub master: &'a Master,
     pub layout: Option<&'a Layout>,
     pub owner: Owner,
+    /// Which scheme colour `bg1`, `tx1`... stand for here: the slide's own map, else its
+    /// layout's, else the master's.
+    pub color_map: ColorMap,
     pub scheme: ColorScheme,
 }
 
 impl<'a> Ctx<'a> {
     pub fn for_slide(pres: &'a SlideFile, slide: &Slide) -> Option<Ctx<'a>> {
         let (master, layout) = pres.master_for(slide)?;
-        Some(Ctx { pres, master, layout, owner: Owner::Slide, scheme: master.scheme() })
+        let own = color_map_override(slide.raw_ext.as_deref()).or_else(|| layout.and_then(layout_color_map));
+        Some(Ctx::new(pres, master, layout, Owner::Slide, own))
     }
     pub fn for_layout(pres: &'a SlideFile, master: &'a Master, layout: &'a Layout) -> Ctx<'a> {
-        Ctx { pres, master, layout: Some(layout), owner: Owner::Layout, scheme: master.scheme() }
+        Ctx::new(pres, master, Some(layout), Owner::Layout, layout_color_map(layout))
     }
     pub fn for_master(pres: &'a SlideFile, master: &'a Master) -> Ctx<'a> {
-        Ctx { pres, master, layout: None, owner: Owner::Master, scheme: master.scheme() }
+        Ctx::new(pres, master, None, Owner::Master, None)
+    }
+    fn new(pres: &'a SlideFile, master: &'a Master, layout: Option<&'a Layout>, owner: Owner, own: Option<ColorMap>) -> Ctx<'a> {
+        let color_map = own.unwrap_or(master.color_map);
+        Ctx { pres, master, layout, owner, color_map, scheme: kition_slide_color::map_scheme(&master.theme.colors, &color_map) }
+    }
+    /// The master's shapes as this slide or layout shows them: in its colours.
+    pub fn of_master(&self) -> Ctx<'a> {
+        Ctx { pres: self.pres, master: self.master, layout: None, owner: Owner::Master, color_map: self.color_map, scheme: self.scheme.clone() }
+    }
+    /// The layout's shapes as this slide shows them: in its colours.
+    pub fn of_layout(&self) -> Ctx<'a> {
+        Ctx { owner: Owner::Layout, scheme: self.scheme.clone(), ..*self }
+    }
+    /// Resolve `bg1`/`tx1`/`bg2`/`tx2` through the colour map.
+    pub fn map_slot(&self, slot: SchemeSlot) -> SchemeSlot {
+        match slot {
+            SchemeSlot::Background1 | SchemeSlot::Text1 | SchemeSlot::Background2 | SchemeSlot::Text2 => self.color_map.map(slot),
+            other => other,
+        }
     }
     pub fn color(&self, c: &Color, ph: Option<Rgba>) -> Rgba {
         let c = match &c.base {
-            ColorBase::Theme(slot) if matches!(slot, SchemeSlot::Background1 | SchemeSlot::Text1 | SchemeSlot::Background2 | SchemeSlot::Text2) => {
-                Color { base: ColorBase::Theme(self.master.map_slot(*slot)), ..c.clone() }
-            }
+            ColorBase::Theme(slot) => Color { base: ColorBase::Theme(self.map_slot(*slot)), ..c.clone() },
             _ => c.clone(),
         };
         kition_slide_color::resolve(&c, &self.master.theme.colors, ph)
     }
+}
+
+fn layout_color_map(layout: &Layout) -> Option<ColorMap> {
+    color_map_override(layout.raw_ext.as_deref())
 }
 
 fn compatible(slide: PhType, other: PhType) -> bool {

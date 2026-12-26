@@ -274,7 +274,7 @@
             },
             "notesPage": {
               "kind": "string",
-              "description": "The notes page while the notes are empty as read from a .pptx, written back unchanged.",
+              "description": "The notes page as read from a .pptx, without the notes (they are the slide's own `notes`, written in it).",
               "optional": true
             },
             "fileId": {
@@ -1008,9 +1008,9 @@
         "media": { "type": "ObjectRef", "description": "The `Media` object of the part's bytes, by its object id." },
         "from": {
           "kind": "string",
-          "description": "What names it: `package` (the package's own relationships), `presentation`, or empty when only another kept part names it."
+          "description": "What names it: `package` (the package's own relationships), `presentation`, or empty when only a kept notes page or another kept part names it."
         },
-        "relationshipType": { "kind": "string", "description": "The type of the relationship `from` names it by.", "optional": true },
+        "relationshipType": { "kind": "string", "description": "The type of the relationship `from`, or a kept notes page, names it by.", "optional": true },
         "rels": { "kind": "string", "description": "The part's own relationships part (`_rels/<name>.rels`), as read.", "optional": true }
       },
       "description": "A package part Kition does not model (custom XML, a macro project, an add-in's part), kept as read and written back byte for byte."

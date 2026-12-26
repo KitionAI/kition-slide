@@ -185,6 +185,48 @@ pub fn builtin_color_map(name: &str) -> ColorMap {
     }
 }
 
+/// A colour map from the attributes of the element that writes it (`p:clrMap`,
+/// `a:overrideClrMapping`); an attribute this build does not know or a slot it cannot name keeps
+/// the default.
+pub fn color_map<'a>(attrs: impl IntoIterator<Item = (&'a str, &'a str)>) -> ColorMap {
+    let mut map = ColorMap::default();
+    for (name, slot) in attrs {
+        let Some(to) = kition_office_core::drawingml::scheme_slot_from_ooxml(slot) else { continue };
+        let field = match name {
+            "bg1" => &mut map.background1,
+            "tx1" => &mut map.text1,
+            "bg2" => &mut map.background2,
+            "tx2" => &mut map.text2,
+            "accent1" => &mut map.accent1,
+            "accent2" => &mut map.accent2,
+            "accent3" => &mut map.accent3,
+            "accent4" => &mut map.accent4,
+            "accent5" => &mut map.accent5,
+            "accent6" => &mut map.accent6,
+            "hlink" => &mut map.hyperlink,
+            "folHlink" => &mut map.followed_hyperlink,
+            _ => continue,
+        };
+        *field = to;
+    }
+    map
+}
+
+/// The colour map a slide or layout has in place of its master's (`a:overrideClrMapping`): the
+/// first element of its kept XML (`raw_ext`).
+pub fn color_map_override(raw_ext: Option<&str>) -> Option<ColorMap> {
+    let tag = raw_ext?.strip_prefix('<')?;
+    let (name, rest) = tag.split_once(|c: char| c.is_whitespace() || c == '/' || c == '>')?;
+    if name.rsplit(':').next() != Some("overrideClrMapping") {
+        return None;
+    }
+    let (attrs, _) = rest.split_once('>')?;
+    Some(color_map(attrs.split_whitespace().filter_map(|attr| {
+        let (name, value) = attr.trim_end_matches('/').split_once('=')?;
+        Some((name, value.trim_matches(['"', '\''])))
+    })))
+}
+
 /// Named colour schemes for Design ▸ Variants ▸ Colors.
 pub fn builtin_color_schemes() -> Vec<ColorScheme> {
     let mut v: Vec<ColorScheme> = builtin_themes().into_iter().map(|t| t.colors).collect();

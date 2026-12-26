@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-notes-page-kept
+feature: slide.file.presentations
+intent: >-
+  A notes page keeps what it holds beside the notes (a drawing, a picture with its part, moved
+  placeholders, a header) when the presentation is saved, whether its notes changed or not. The
+  page was built afresh around the notes, so all the rest was gone.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/formats/pptx/tests/notes_page.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: notes_page
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 120

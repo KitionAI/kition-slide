@@ -673,7 +673,8 @@ fn opaque(
     // Kept XML is written back as it was, with the parts its relationships name written along
     // (an OLE object's embedding and picture) and its references renumbered for this part.
     if let Ok(mut doc) = crate::xml::parse(xml.as_bytes())
-        && matches!(doc.root.local(), "graphicFrame" | "sp" | "grpSp" | "cxnSp")
+        && matches!(doc.root.local(), "graphicFrame" | "sp" | "grpSp" | "cxnSp" | "contentPart" | "AlternateContent")
+        && !zoom_of_none(x, &doc.root)
         && relink(x, o, &mut doc.root, rels)
     {
         let mut root = doc.root;
@@ -713,14 +714,39 @@ fn opaque(
     }
 }
 
+/// Whether kept XML is a zoom into a slide the presentation no longer has.
+fn zoom_of_none(x: &Exp, root: &crate::xml::El) -> bool {
+    root.find("sldZmObj").and_then(|zoom| zoom.u32("sldId")).is_some_and(|id| !x.sld_ids.contains(&id))
+}
+
+/// Takes the links to slides the presentation no longer has out of kept XML.
+fn drop_gone_links(x: &Exp, el: &mut crate::xml::El, depth: usize) {
+    if depth > crate::xml::MAX_DEPTH {
+        return;
+    }
+    el.children.retain(|c| match c {
+        crate::xml::Node::El(link) if matches!(link.local(), "hlinkClick" | "hlinkHover" | "hlinkMouseOver") => {
+            link.attr("r:id").is_none_or(|id| !id.starts_with("slide:") || x.kept_slide(id).is_some())
+        }
+        _ => true,
+    });
+    for c in el.elements_mut() {
+        drop_gone_links(x, c, depth + 1);
+    }
+}
+
 /// Point the relationship references of kept XML at relationships of `o` (adding the parts they
 /// target); `false` (nothing added) when one names no kept relationship or cannot be written.
 pub(super) fn relink(x: &mut Exp, o: &mut Out, root: &mut crate::xml::El, rels: &[kition_slide_model::KeptRel]) -> bool {
     if !crate::read::has_rel_refs(root) {
         return true;
     }
+    drop_gone_links(x, root, 0);
     let mut probe = root.clone();
     if !crate::read::map_rel_refs(&mut probe, &mut |id| {
+        if x.kept_slide(id).is_some() {
+            return Some(String::new());
+        }
         rels.iter().find(|r| r.id == id).and_then(|r| x.p.media(kition_slide_model::style::rel_media(r))).map(|_| String::new())
     }) {
         return false;
@@ -730,8 +756,10 @@ pub(super) fn relink(x: &mut Exp, o: &mut Out, root: &mut crate::xml::El, rels: 
         if let Some(n) = done.get(id) {
             return Some(n.clone());
         }
-        let r = rels.iter().find(|r| r.id == id)?;
-        let n = x.kept_rel(o, r)?;
+        let n = match x.slide_rel(o, id) {
+            Some(n) => n,
+            None => x.kept_rel(o, rels.iter().find(|r| r.id == id)?)?,
+        };
         done.insert(id.to_string(), n.clone());
         Some(n)
     })
@@ -758,27 +786,56 @@ fn shape_with_id(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, i
     }
 }
 
-/// Kept XML at the shape's place and size (the editor may have moved or resized it).
-pub(crate) fn place(root: &mut crate::xml::El, xf: &Xfrm) {
-    let holder = match root.local() {
-        "graphicFrame" => Some(root),
-        "sp" | "cxnSp" => root.elements_mut().find(|c| c.is("spPr")),
+/// The `xfrm` that says where the kept object `el` is.
+pub(crate) fn frame_of(el: &crate::xml::El) -> Option<&crate::xml::El> {
+    match el.local() {
+        "graphicFrame" | "contentPart" => el.child("xfrm"),
+        "sp" | "cxnSp" | "pic" => el.path(&["spPr", "xfrm"]),
+        "grpSp" => el.path(&["grpSpPr", "xfrm"]),
         _ => None,
-    };
-    let Some(x) = holder.and_then(|h| h.elements_mut().find(|c| c.is("xfrm"))) else { return };
-    for c in x.elements_mut() {
-        match c.local() {
-            "off" => {
-                c.set_attr("x", &emu(xf.x).to_string());
-                c.set_attr("y", &emu(xf.y).to_string());
-            }
-            "ext" => {
-                c.set_attr("cx", &emu_pos(xf.width).to_string());
-                c.set_attr("cy", &emu_pos(xf.height).to_string());
-            }
-            _ => {}
-        }
     }
+}
+
+/// Calls `f` on the object kept XML holds: the element itself, or each form of an
+/// `mc:AlternateContent`.
+fn each_form(root: &mut crate::xml::El, f: &mut dyn FnMut(&mut crate::xml::El)) {
+    if root.is("AlternateContent") {
+        root.elements_mut().filter_map(|branch| branch.elements_mut().next()).for_each(f);
+    } else {
+        f(root);
+    }
+}
+
+/// Kept XML at the shape's place and size (the editor may have moved or resized it). The forms of
+/// one object lie a little differently in some files: they are left so while it is where it was.
+pub(crate) fn place(root: &mut crate::xml::El, xf: &Xfrm) {
+    let (off, ext) = ([emu(xf.x), emu(xf.y)], [emu_pos(xf.width), emu_pos(xf.height)]);
+    let mut moved = None;
+    each_form(root, &mut |form| {
+        let there = |frame: &crate::xml::El| {
+            frame.child("off").is_some_and(|c| c.i64("x") == Some(off[0]) && c.i64("y") == Some(off[1]))
+                && frame.child("ext").is_some_and(|c| c.i64("cx") == Some(ext[0]) && c.i64("cy") == Some(ext[1]))
+        };
+        if !*moved.get_or_insert_with(|| !frame_of(form).is_some_and(there)) {
+            return;
+        }
+        let holder = match form.local() {
+            "graphicFrame" | "contentPart" => Some(form),
+            "grpSp" => form.elements_mut().find(|c| c.is("grpSpPr")),
+            _ => form.elements_mut().find(|c| c.is("spPr")),
+        };
+        let Some(x) = holder.and_then(|h| h.elements_mut().find(|c| c.is("xfrm"))) else { return };
+        for c in x.elements_mut() {
+            let (names, values) = match c.local() {
+                "off" => (["x", "y"], off),
+                "ext" => (["cx", "cy"], ext),
+                _ => continue,
+            };
+            for (name, value) in names.into_iter().zip(values) {
+                c.set_attr(name, &value.to_string());
+            }
+        }
+    });
 }
 
 /// A kept smart graphic diagram (`Shape::diagram`) written as it was read, its parts renumbered for
@@ -808,10 +865,11 @@ fn diagram(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, d: &kit
         },
         None => None,
     };
+    drop_gone_links(x, &mut doc.root, 0);
     let mut done: HashMap<String, String> = HashMap::new();
     let ok = crate::read::map_rel_refs(&mut doc.root, &mut |id| {
-        if let Some(n) = done.get(id) {
-            return Some(n.clone());
+        if let Some(n) = done.get(id).cloned().or_else(|| x.slide_rel(o, id)) {
+            return Some(n);
         }
         let r = d.parts.iter().find(|r| r.id == id)?;
         let n = match &drawing {
@@ -860,7 +918,9 @@ pub(crate) fn set_cnvpr_id(el: &mut crate::xml::El, id: u32) {
         }
         e.elements_mut().any(|c| rec(c, id, depth + 1))
     }
-    rec(el, id, 0);
+    each_form(el, &mut |form| {
+        rec(form, id, 0);
+    });
 }
 
 pub(crate) fn set_creation_id(el: &mut crate::xml::El, identity: &str) {
@@ -889,7 +949,9 @@ pub(crate) fn set_creation_id(el: &mut crate::xml::El, identity: &str) {
         }
         true
     }
-    visit(el, identity, 0);
+    each_form(el, &mut |form| {
+        visit(form, identity, 0);
+    });
 }
 
 /// The fixed group header every shape tree starts with.

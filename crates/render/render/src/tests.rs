@@ -35,6 +35,27 @@ fn shape_fill_uses_theme_accent() {
     assert_eq!(img.pixel(50, 50), [255, 255, 255, 255]);
 }
 
+/// A slide with its own colour mapping shows the master's background and drawings in it too.
+#[test]
+fn a_slides_own_colour_mapping_paints_what_its_master_shows() {
+    let mut p = SlideFile::default();
+    let sh = Shape {
+        id: ShapeId(500),
+        xfrm: Some(Xfrm::new(100.0, 100.0, 200.0, 100.0)),
+        fill: Some(kition_slide_model::Fill::solid(Color::theme(kition_slide_color::SchemeSlot::Text1))),
+        ..Default::default()
+    };
+    std::sync::Arc::make_mut(&mut p.masters[0]).shapes.push(sh);
+    let opts = RenderOpts { scale: 0.5, ..Default::default() };
+    let img = render_slide(&p, 0, &opts);
+    let (background, drawing) = (img.pixel(5, 5), img.pixel(100, 75));
+    assert_ne!(background, drawing);
+    let own = r#"<a:overrideClrMapping bg1="dk1" tx1="lt1" bg2="dk2" tx2="lt2"/>"#;
+    std::sync::Arc::make_mut(&mut p.slides[0]).raw_ext = Some(own.into());
+    let img = render_slide(&p, 0, &opts);
+    assert_eq!((img.pixel(5, 5), img.pixel(100, 75)), (drawing, background));
+}
+
 #[test]
 fn text_draws_ink() {
     let mut sh = Shape { id: ShapeId(501), xfrm: Some(Xfrm::new(0.0, 0.0, 960.0, 540.0)), text_box: true, ..Default::default() };

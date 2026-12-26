@@ -612,7 +612,7 @@ impl Renderer {
         self.background(ctx, f, rctx, Some(slide), view);
         let (show_layout, show_master) = resolve::show_master_shapes(slide, rctx.layout);
         if show_master {
-            let mctx = Ctx::for_master(f.pres, rctx.master);
+            let mctx = rctx.of_master();
             for s in &rctx.master.shapes {
                 if s.ph.is_none() {
                     self.shape(ctx, f, &mctx, s, view, 0);
@@ -620,7 +620,7 @@ impl Renderer {
             }
         }
         if show_layout && let Some(l) = rctx.layout {
-            let lctx = Ctx::for_layout(f.pres, rctx.master, l);
+            let lctx = rctx.of_layout();
             for s in &l.shapes {
                 if s.ph.is_none() {
                     self.shape(ctx, f, &lctx, s, view, 0);
@@ -723,7 +723,7 @@ impl Renderer {
                     let c = Ctx::for_layout(pres, m, l);
                     self.background(&mut ctx, &f, &c, None, view);
                     if l.show_master_shapes {
-                        let mc = Ctx::for_master(pres, m);
+                        let mc = c.of_master();
                         for s in m.shapes.iter().filter(|s| s.ph.is_none()) {
                             self.shape(&mut ctx, &f, &mc, s, view, 0);
                         }

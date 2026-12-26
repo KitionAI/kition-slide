@@ -260,6 +260,15 @@ impl Exp<'_> {
         self.part_rels(&part, &r.rels);
         Some(o.rels.add(ty, &opc::relative(&o.name, &part), false))
     }
+    /// The part of the slide kept XML names in place of a relationship ([`crate::read::slide_ref`]).
+    pub fn kept_slide(&self, named: &str) -> Option<&String> {
+        self.slide_parts.get(&SlideId(named.strip_prefix("slide:")?.parse().ok()?))
+    }
+    /// A relationship from `o` to that slide.
+    pub fn slide_rel(&self, o: &mut Out, named: &str) -> Option<String> {
+        let part = self.kept_slide(named)?;
+        Some(o.rels.add("slide", &opc::relative(&o.name, part), false))
+    }
     /// A kept part's own relationships (`KeptRel::rels`), by the ids its bytes use, written once.
     fn part_rels(&mut self, part: &str, rels: &[kition_slide_model::KeptRel]) {
         if rels.is_empty() || !self.rels_written.insert(part.to_string()) {
@@ -516,6 +525,19 @@ fn clr_map(w: &mut W, map: &kition_slide_model::ColorMap) {
         a = a.a(k, v);
     }
     w.empty("p:clrMap", a);
+}
+
+/// A slide's or layout's `p:clrMapOvr`: its own colour mapping, else its master's.
+fn clr_map_ovr(w: &mut W, raw_ext: Option<&str>) {
+    let own = kition_slide_model::theme::color_map_override(raw_ext)
+        .and_then(|_| crate::xml::parse(raw_ext?.as_bytes()).ok())
+        .map(|first| first.root.to_xml());
+    w.open0("p:clrMapOvr");
+    match own {
+        Some(own) => w.raw(&own),
+        None => w.empty0("a:masterClrMapping"),
+    }
+    w.close("p:clrMapOvr");
 }
 
 fn ext_list(w: &mut W, raw: Option<&str>) {
@@ -795,20 +817,15 @@ fn export_package(p: &SlideFile, main: &str) -> Result<Vec<u8>, PptxError> {
         if let Some(lp) = layout_parts.get(&s.layout) {
             so.rels.add("slideLayout", &opc::relative(&sname, lp), false);
         }
-        // The notes page: built for notes, or the empty page the file had, as it was.
-        let kept_page = s.notes_page.as_deref().filter(|_| s.notes.is_empty());
-        if !s.notes.is_empty() || kept_page.is_some() {
+        // The notes page: the file's own, with the slide's notes in it, else built for them.
+        if !s.notes.is_empty() || s.notes_page.is_some() {
             let nname = format!("ppt/notesSlides/notesSlide{}.xml", i + 1);
             so.rels.add("notesSlide", &opc::relative(&sname, &nname), false);
             let mut no = Out::new(&nname);
             no.rels.add("notesMaster", &opc::relative(&nname, notes_master), false);
             no.rels.add("slide", &opc::relative(&nname, &sname), false);
-            let xml = match kept_page {
-                Some(page) => {
-                    let mut w = W::new();
-                    w.raw(page);
-                    w.finish()
-                }
+            let xml = match crate::notes_page::write(&mut x, &mut no, s) {
+                Some(xml) => xml,
                 None => notes_xml(&mut x, &mut no, &s.notes),
             };
             x.pkg.xml_part(&nname, CT_NOTES, xml);
@@ -912,9 +929,7 @@ fn layout_xml(x: &mut Exp, o: &mut Out, l: &Layout) -> Vec<u8> {
             .t("userDrawn", l.user_drawn),
     );
     csld(&mut w, x, o, &l.name, l.background.as_ref(), &l.shapes, &l.tags);
-    w.open0("p:clrMapOvr");
-    w.empty0("a:masterClrMapping");
-    w.close("p:clrMapOvr");
+    clr_map_ovr(&mut w, l.raw_ext.as_deref());
     if let Some(hf) = &l.hf {
         w.raw(hf);
     }
@@ -959,9 +974,7 @@ fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> 
     let mut w = W::new();
     root_open(&mut w, "p:sld", A::new().o("showMasterSp", (!s.show_master_shapes).then_some("0")).o("show", s.hidden.then_some("0")));
     let ids = csld(&mut w, x, o, &s.name, s.background.as_ref(), &s.shapes, &s.tags);
-    w.open0("p:clrMapOvr");
-    w.empty0("a:masterClrMapping");
-    w.close("p:clrMapOvr");
+    clr_map_ovr(&mut w, s.raw_ext.as_deref());
     if let Some(t) = &s.transition {
         timing::transition(&mut w, x, o, t);
     }

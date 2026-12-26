@@ -261,9 +261,9 @@ pub struct KeptPart {
     /// Its bytes.
     pub media: MediaId,
     /// What names it: `package` (the package's own relationships), `presentation`, or empty when
-    /// only another kept part's relationships name it.
+    /// only a slide's kept notes page or another kept part's relationships name it.
     pub from: String,
-    /// The type of the relationship `from` names it by.
+    /// The type of the relationship `from`, or a slide's kept notes page, names it by.
     #[serde(rename = "relationshipType", skip_serializing_if = "String::is_empty")]
     pub rel_type: String,
     /// The part's own relationships part (`_rels/<name>.rels`), as read.
@@ -1174,15 +1174,17 @@ pub struct Slide {
     pub timing: Option<crate::anim::KeptTiming>,
     /// Speaker notes.
     pub notes: TextBody,
-    /// The slide's notes page as read when it held no notes (its slide image, date, number…
-    /// placeholders as the file placed them): written back while `notes` stay empty.
+    /// The slide's notes page as its file had it (its slide image, date, number... placeholders as
+    /// the file placed them, and whatever else is on it), without its text when the slide has
+    /// `notes`: they are written in it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes_page: Option<String>,
     pub comments: Vec<Comment>,
     /// Customer data tag lists (`p:custDataLst/p:tags`), kept for add-ins that wrote them.
     #[serde(with = "forms::tag_lists", skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<TagList>,
-    /// Unmodelled XML kept for round-trip (custom data, tags).
+    /// Unmodelled XML kept for round-trip: the slide's own colour mapping first, when it has one
+    /// (see [`theme::color_map_override`]), then its extensions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
     /// The id the file gave the slide (`p:sldId/@id`) when the slide could not keep it as its own
@@ -1310,6 +1312,7 @@ pub struct Layout {
     /// Customer data tag lists (`p:custDataLst/p:tags`), kept for add-ins that wrote them.
     #[serde(with = "forms::tag_lists", skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<TagList>,
+    /// Unmodelled XML kept for round-trip, as a slide's is (see [`Slide::raw_ext`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
     /// The layout's header and footer switches (`p:hf`), kept as written.
@@ -1385,17 +1388,6 @@ impl Default for Master {
 impl Master {
     pub fn layout(&self, id: LayoutId) -> Option<&Layout> {
         self.layouts.iter().find(|l| l.id == id)
-    }
-    /// Resolve `bg1`/`tx1`/`bg2`/`tx2` through the colour map.
-    pub fn map_slot(&self, slot: SchemeSlot) -> SchemeSlot {
-        match slot {
-            SchemeSlot::Background1 | SchemeSlot::Text1 | SchemeSlot::Background2 | SchemeSlot::Text2 => self.color_map.map(slot),
-            other => other,
-        }
-    }
-    /// The theme's colour scheme with the colour map applied (`bg1`… resolve to mapped colours).
-    pub fn scheme(&self) -> ColorScheme {
-        kition_slide_color::map_scheme(&self.theme.colors, &self.color_map)
     }
 }
 
