@@ -323,3 +323,39 @@ async fn slide_layout_allows_a_text_box_on_the_slide_to_change() {
     assert_eq!(deck.layout(deck.slides[1].layout).unwrap().1.kind, LayoutType::TwoContent);
     f.kits.shutdown().await;
 }
+
+/// A reset clears what was set on the placeholders; a text box on the slide stays as it is.
+#[tokio::test(flavor = "multi_thread")]
+async fn slide_reset_holds_its_placeholders_but_not_a_text_box() {
+    for related in [true, false] {
+        let f = Fixture::new();
+        let basis = f.basis(2).await;
+        f.rewrite(|deck| if related { set_text(deck, 1, "Results", "Colleague's title") } else { set_text(deck, 1, "Box", "Colleague's box") });
+        let second = format!("slide:{}", f.deck().slides[1].id.0);
+        f.run(&basis, json!({ "command": "slide.reset", "params": { "id": second } }), related).await;
+        if !related {
+            let deck = f.deck();
+            text_of(&deck, 1, "Colleague's box");
+            text_of(&deck, 1, "Results");
+        }
+        f.kits.shutdown().await;
+    }
+}
+
+/// The footer row is written on every slide: a footer someone changed is held, a text box is not.
+#[tokio::test(flavor = "multi_thread")]
+async fn footers_hold_the_slides_footers_but_not_a_text_box() {
+    for related in [true, false] {
+        let f = Fixture::new();
+        f.call("run", json!({ "steps": [{ "command": "slide.headerFooter", "params": { "footerText": "Draft" } }] })).await.unwrap();
+        let basis = f.basis(2).await;
+        f.rewrite(|deck| if related { set_text(deck, 1, "Draft", "Colleague's footer") } else { set_text(deck, 1, "Box", "Colleague's box") });
+        f.run(&basis, json!({ "command": "slide.headerFooter", "params": { "footerText": "Final" } }), related).await;
+        if !related {
+            let deck = f.deck();
+            text_of(&deck, 1, "Colleague's box");
+            text_of(&deck, 1, "Final");
+        }
+        f.kits.shutdown().await;
+    }
+}

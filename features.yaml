@@ -130,7 +130,7 @@ features:
     paths: [bindings/wasm/src/acts.rs, bindings/wasm/src/lib.rs, bindings/headless/tests/outside.rs, bindings/headless/tests/real_decks.rs, crates/formats/pptx/src/write/mod.rs, agent/guide.md]
     requirements: [AX13]
     gap: "Raw slide, shape, paragraph and table creations and list edits have direct contracts. Saved table member identities let shifted raw gaps refuse relocated while later edits apply. Raw text offsets and section moves refuse relocated after a shift and apply later edits. Command table and animation holds remain conservative after the index. The unchanged index_paths test remains the acceptance gate."
-    cases: [slide.agent.places/index-premise, slide.agent.places/mixed-editing, regressions/issue-unused-slide-index, regressions/issue-comment-anchor-place, regressions/issue-animation-index-premise, regressions/issue-index-writes-hold-their-gap, regressions/issue-section-holds-its-gap, regressions/issue-poster-declares-video, regressions/issue-writes-hold-slide-rests, regressions/issue-unrelated-outside-changes-allowed]
+    cases: [slide.agent.places/index-premise, slide.agent.places/mixed-editing, regressions/issue-unused-slide-index, regressions/issue-comment-anchor-place, regressions/issue-animation-index-premise, regressions/issue-index-writes-hold-their-gap, regressions/issue-section-holds-its-gap, regressions/issue-poster-declares-video, regressions/issue-writes-hold-slide-rests, regressions/issue-unrelated-outside-changes-allowed, regressions/issue-placeholder-writes-ignore-text-boxes]
     since: "2026-11-17"
   - id: slide.agent.env
     title: Generated editing tasks name slides and shapes by their labels

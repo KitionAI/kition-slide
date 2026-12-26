@@ -613,14 +613,10 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             }
             for slide in at.iter().filter_map(|at| deck.slides.get(*at)) {
                 let id = slide_id(slide);
+                shape_list(slide, &mut holds);
                 if command == "slide.reset" {
-                    holds.read(&id, &["background", "layout", "shapes"]);
+                    holds.read(&id, &["background"]);
                     layout = Some(slide.layout);
-                } else {
-                    // The shapes that are no placeholders stay as they are: which shapes there are and
-                    // their order, not what each holds.
-                    holds.read(&id, &["layout", "~shapeCount"]);
-                    holds.order(&id, "shapes", slide.shapes.iter().map(|shape| json!(cmd::inspect::shape_tool_id(shape))).collect());
                 }
                 if placed {
                     holds.placed(&id);
@@ -1008,6 +1004,14 @@ fn stretched(ctx: &Ctx<'_>, shape: &Shape, id: &str, holds: &mut Holds) {
     }
 }
 
+/// The slide's layout, which shapes it has and their order. A command that changes placeholders alone
+/// leaves the other shapes as they are, so what each one holds is not held.
+fn shape_list(slide: &Slide, holds: &mut Holds) {
+    let id = slide_id(slide);
+    holds.read(&id, &["layout", "~shapeCount"]);
+    holds.order(&id, "shapes", slide.shapes.iter().map(|shape| json!(cmd::inspect::shape_tool_id(shape))).collect());
+}
+
 fn header_footer(state: &DocState, params: &Value, holds: &mut Holds) {
     use kition_slide_model::PhType;
     let deck = &state.doc;
@@ -1035,7 +1039,15 @@ fn header_footer(state: &DocState, params: &Value, holds: &mut Holds) {
     let shown_on_title = given("hideOnTitle") == Some(false);
     let list: Vec<usize> = if all { (0..deck.slides.len()).collect() } else { vec![state.selection.slide] };
     for slide in list.iter().filter_map(|at| deck.slides.get(*at)) {
-        holds.read(&slide_id(slide), &["layout", "shapes"]);
+        shape_list(slide, holds);
+        for shape in &slide.shapes {
+            match shape.ph_type() {
+                // Written over or taken away.
+                Some(PhType::Date | PhType::Footer | PhType::SlideNum) => holds.whole(&cmd::inspect::shape_tool_id(shape)),
+                Some(_) => holds.read(&cmd::inspect::shape_tool_id(shape), &["placeholder"]),
+                None => {}
+            }
+        }
         let Some((_, layout)) = deck.layout(slide.layout) else { continue };
         let object = layout_object(state, layout);
         let title = layout.kind == LayoutType::Title;

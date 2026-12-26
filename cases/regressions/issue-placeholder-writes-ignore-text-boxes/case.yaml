@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-placeholder-writes-ignore-text-boxes
+feature: slide.agent.places
+intent: >-
+  Resetting a slide and setting its footers change its placeholders alone. A text box someone
+  else edited on the slide after the read is kept and refuses neither; a title or a footer
+  someone else edited refuses the write that would replace it.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/headless/tests/independent_rests_slides.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide
+      test: independent_rests_slides
+      filter: slide_reset_holds_its_placeholders
+  - cargo-test:
+      package: kition-slide
+      test: independent_rests_slides
+      filter: footers_hold_the_slides_footers
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 60
