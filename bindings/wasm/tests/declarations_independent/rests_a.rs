@@ -687,7 +687,7 @@ pub const ROWS: &[Rest] = &[
         r#"{"id": "$S2"}"#,
         "",
         &[
-            ("$S2", "background,layout,shapes", "-"),
+            ("$S2", "background,layout,@order(shapes),~shapeCount", "-"),
             ("$Title", "text,effects,fill,geometry,stroke,placeholder,frame", "-"),
             ("$Body", "text,effects,fill,geometry,stroke,placeholder,frame", "-"),
             ("$Layout:Title and Content", "@order(shapes),~shapeCount", "-"),
@@ -707,7 +707,7 @@ pub const ROWS: &[Rest] = &[
         r#"{}"#,
         "part",
         &[
-            ("$S2", "background,layout,shapes", "-"),
+            ("$S2", "background,layout,@order(shapes),~shapeCount", "-"),
             ("$Title", "text,effects,fill,geometry,stroke,placeholder,frame", "-"),
             ("$Body", "text,effects,fill,geometry,stroke,placeholder,frame", "-"),
             ("$Layout:Title and Content", "@order(shapes),~shapeCount", "-"),
