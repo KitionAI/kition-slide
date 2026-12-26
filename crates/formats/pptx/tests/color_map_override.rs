@@ -74,6 +74,36 @@ fn a_layout_keeps_its_own_colour_mapping_and_its_slides_use_it() {
     assert_eq!(kition_slide_pptx::import(&saved).unwrap().masters, p.masters);
 }
 
+/// Every entry of the mapping counts, each looked up in the master's own scheme: with the
+/// background given the first accent and the first accent the third, what is drawn in the first
+/// accent stands out from the background, and is no invisible shape in the same colour.
+#[test]
+fn a_colour_mapping_maps_the_accents_and_links_too() {
+    let p = kition_slide_pptx::import(&with_override(&deck(), SLIDE)).unwrap();
+    let of = |ctx: &Ctx, slot| ctx.color(&Color::theme(slot), None);
+    let (own, masters) = (Ctx::for_slide(&p, &p.slides[0]).unwrap(), Ctx::for_slide(&p, &p.slides[1]).unwrap());
+    assert_ne!(of(&masters, SchemeSlot::Accent5), of(&masters, SchemeSlot::Accent6));
+    assert_eq!(of(&own, SchemeSlot::Accent5), of(&masters, SchemeSlot::Accent6), "the last two are swapped");
+    assert_eq!(of(&own, SchemeSlot::Accent6), of(&masters, SchemeSlot::Accent5), "the last two are swapped");
+    assert_eq!(of(&own.of_master(), SchemeSlot::Accent5), of(&masters, SchemeSlot::Accent6), "in the master's drawings on it too");
+    assert_eq!(of(&own, SchemeSlot::Dark1), of(&masters, SchemeSlot::Dark1), "dk1 names itself");
+
+    let mapping = DARK
+        .replace("bg1=\"dk1\"", "bg1=\"accent1\"")
+        .replace("accent1=\"accent1\"", "accent1=\"accent3\"")
+        .replace(" hlink=\"hlink\"", " hlink=\"accent2\"");
+    let bytes = repack(&with_override(&deck(), SLIDE), |parts| {
+        let (_, data) = parts.iter_mut().find(|(name, _)| name == SLIDE).unwrap();
+        *data = String::from_utf8(data.clone()).unwrap().replace(DARK, &mapping).into_bytes();
+    });
+    let p = kition_slide_pptx::import(&bytes).unwrap();
+    let own = Ctx::for_slide(&p, &p.slides[0]).unwrap();
+    assert_eq!(of(&own, SchemeSlot::Background1), of(&masters, SchemeSlot::Accent1));
+    assert_eq!(of(&own, SchemeSlot::Accent1), of(&masters, SchemeSlot::Accent3));
+    assert_ne!(of(&own, SchemeSlot::Accent1), of(&own, SchemeSlot::Background1));
+    assert_eq!(of(&own, SchemeSlot::Hyperlink), of(&masters, SchemeSlot::Accent2));
+}
+
 /// The extensions kept in the same field stay beside the mapping, and are not taken for one.
 #[test]
 fn a_colour_mapping_and_extensions_are_kept_together() {

@@ -253,22 +253,18 @@ pub fn scheme(name: &str, colors: [Rgb; 12]) -> ColorScheme {
     s
 }
 
-/// `scheme` as a master with colour map `map` shows it: each of `dk1`, `lt1`, `dk2`, `lt2` holds the
-/// colour its alias (`tx1`, `bg1`, `tx2`, `bg2`) stands for under the map, so [`SchemeExt::rgba`]
-/// answers the mapped colour for the aliases.
+/// `scheme` as a master with colour map `map` shows it: each slot holds the colour the map gives it,
+/// the accents and links as `dk1`, `lt1`, `dk2` and `lt2` for their aliases (`tx1`, `bg1`, `tx2`,
+/// `bg2`), so [`SchemeExt::rgba`] answers the mapped colour. Every one is looked up in `scheme`
+/// itself: a map that swaps two accents swaps them.
 pub fn map_scheme(scheme: &ColorScheme, map: &ColorMap) -> ColorScheme {
     let mut s = scheme.clone();
     if map.is_default() {
         return s;
     }
-    for (alias, slot) in [
-        (SchemeSlot::Background1, SchemeSlot::Light1),
-        (SchemeSlot::Text1, SchemeSlot::Dark1),
-        (SchemeSlot::Background2, SchemeSlot::Light2),
-        (SchemeSlot::Text2, SchemeSlot::Dark2),
-    ] {
-        if let Some(c) = scheme.get(map.map(alias)) {
-            s.set(slot, c.clone());
+    for (named, slot) in map.entries() {
+        if let Some(c) = scheme.get(unaliased(slot)) {
+            s.set(unaliased(named), c.clone());
         }
     }
     s

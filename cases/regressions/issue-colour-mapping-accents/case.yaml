@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-colour-mapping-accents
+feature: slide.file.presentations
+intent: >-
+  A slide's own colour mapping maps the accents and link colours too, each looked up in the
+  master's scheme. Only the backgrounds and text were mapped: a slide whose background is the
+  first accent, with the first accent mapped to another, drew its shapes in the colour of the
+  background.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/formats/pptx/tests/color_map_override.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      filter: a_colour_mapping_maps_the_accents_and_links_too
+  - cargo-test:
+      package: kition-slide-render
+      filter: a_slides_own_colour_mapping_paints_its_accents
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 120

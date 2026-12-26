@@ -22,8 +22,8 @@ pub struct Ctx<'a> {
     pub master: &'a Master,
     pub layout: Option<&'a Layout>,
     pub owner: Owner,
-    /// Which scheme colour `bg1`, `tx1`... stand for here: the slide's own map, else its
-    /// layout's, else the master's.
+    /// Which scheme colour `bg1`, `tx1`, `accent1`, `hlink`... stand for here: the slide's own map,
+    /// else its layout's, else the master's.
     pub color_map: ColorMap,
     pub scheme: ColorScheme,
 }
@@ -52,12 +52,10 @@ impl<'a> Ctx<'a> {
     pub fn of_layout(&self) -> Ctx<'a> {
         Ctx { owner: Owner::Layout, scheme: self.scheme.clone(), ..*self }
     }
-    /// Resolve `bg1`/`tx1`/`bg2`/`tx2` through the colour map.
+    /// The slot of the master's scheme `slot` stands for: through the whole colour map, the accents
+    /// and links too. `dk1`, `lt1`, `dk2` and `lt2` name themselves.
     pub fn map_slot(&self, slot: SchemeSlot) -> SchemeSlot {
-        match slot {
-            SchemeSlot::Background1 | SchemeSlot::Text1 | SchemeSlot::Background2 | SchemeSlot::Text2 => self.color_map.map(slot),
-            other => other,
-        }
+        self.color_map.map(slot)
     }
     pub fn color(&self, c: &Color, ph: Option<Rgba>) -> Rgba {
         let c = match &c.base {

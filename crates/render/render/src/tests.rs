@@ -74,6 +74,29 @@ fn a_slides_own_colour_mapping_paints_what_its_master_shows() {
     assert_eq!((img.pixel(5, 5), img.pixel(100, 75)), (drawing, background));
 }
 
+/// A slide whose mapping gives the first accent to the background and another to the accent shows
+/// what its master draws in the first accent.
+#[test]
+fn a_slides_own_colour_mapping_paints_its_accents() {
+    let accent = |slot| Shape {
+        id: ShapeId(500),
+        xfrm: Some(Xfrm::new(100.0, 100.0, 200.0, 100.0)),
+        fill: Some(kition_slide_model::Fill::solid(Color::theme(slot))),
+        ..Default::default()
+    };
+    let opts = RenderOpts { scale: 0.5, ..Default::default() };
+    let mut p = SlideFile::default();
+    std::sync::Arc::make_mut(&mut p.masters[0]).shapes.push(accent(kition_slide_color::SchemeSlot::Accent3));
+    let third = render_slide(&p, 0, &opts).pixel(100, 75);
+    std::sync::Arc::make_mut(&mut p.masters[0]).shapes = vec![accent(kition_slide_color::SchemeSlot::Accent1)];
+    let first = render_slide(&p, 0, &opts).pixel(100, 75);
+    let own = r#"<a:overrideClrMapping bg1="accent1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent3"/>"#;
+    std::sync::Arc::make_mut(&mut p.slides[0]).raw_ext = Some(own.into());
+    let img = render_slide(&p, 0, &opts);
+    assert_eq!((img.pixel(5, 5), img.pixel(100, 75)), (first, third), "the background in the first accent, the drawing not");
+    assert_ne!(first, third);
+}
+
 #[test]
 fn text_draws_ink() {
     let mut sh = Shape { id: ShapeId(501), xfrm: Some(Xfrm::new(0.0, 0.0, 960.0, 540.0)), text_box: true, ..Default::default() };
