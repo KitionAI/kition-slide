@@ -226,6 +226,8 @@ pub struct SlideDocument {
     session: Session,
     /// The last inspected deck and its session-local revision for comment threads and anchors.
     content_revision: RefCell<(Weak<SlideFile>, u64)>,
+    /// The format of the document's own file ([`SlideDocument::format_of`] its name).
+    own_format: &'static str,
     /// An isolated command/model prefix may contain a creation not inserted into its owner yet.
     /// Such a copy is never saved or returned as a live document.
     premise_plan: bool,
@@ -559,6 +561,7 @@ impl SlideDocument {
         Self {
             session,
             content_revision: RefCell::default(),
+            own_format: "kslide",
             premise_plan: false,
             batch_media: RefCell::new(Weak::new()),
             gesture_slide: None,
@@ -583,6 +586,46 @@ impl SlideDocument {
             whole_next: Cell::new(false),
             footprints: damage::Footprints::default(),
         }
+    }
+
+    /// The document as the one of the file `name`: what its own save writes.
+    fn of_file(mut self, name: &str) -> Self {
+        self.own_format = Self::format_of(Some(name));
+        self
+    }
+
+    /// The format a file named `name` holds: `kslide` (the engine's id for its native format, which
+    /// `.kslide` files hold) unless its extension says otherwise.
+    fn format_of(name: Option<&str>) -> &'static str {
+        let extension =
+            name.and_then(|name| std::path::Path::new(name).extension()).map(|extension| extension.to_string_lossy().to_ascii_lowercase());
+        match extension.as_deref() {
+            Some("pptx") => "pptx",
+            Some("potx") => "potx",
+            _ => "kslide",
+        }
+    }
+
+    /// The slides as a file named `name`, in that name's format, for a copy beside the document's
+    /// own file. Unlike that one ([`KitDocument::save`]) it is refused while it would lack
+    /// pictures, sound or video whose bytes are not here.
+    pub fn copy_as(&self, name: &str) -> Result<Vec<u8>, String> {
+        if self.premise_plan {
+            return Err("a premise planning copy cannot be saved".into());
+        }
+        self.session.document_bytes_now(Self::format_of(Some(name))).map_err(engine_error)
+    }
+
+    /// Which copy of the slides' content the engine holds: another number after every change of
+    /// them, whoever made it, and the same after what leaves them as they are (a selection).
+    pub fn content_revision(&self) -> u64 {
+        // The weak reference distinguishes successive copy-on-write decks even across undo.
+        let deck = self.session.active().map(|st| Arc::downgrade(&st.doc)).unwrap_or_default();
+        let mut content = self.content_revision.borrow_mut();
+        if !content.0.ptr_eq(&deck) {
+            *content = (deck, content.1 + 1);
+        }
+        content.1
     }
 
     /// Lets the person only comment (a commenter of a shared slide, the Kit UI protocol's
@@ -1891,12 +1934,12 @@ impl KitDocument for SlideDocument {
         if kdm_model::kslide::is_kslide(bytes) {
             let mut session = Session::new();
             session.open_kslide(name, bytes, None).map_err(engine_error)?;
-            return Ok(Self::from_session(session));
+            return Ok(Self::from_session(session).of_file(name));
         }
         let pres = cmd::file::open_slide_file(name, bytes).map_err(engine_error)?;
         let mut session = Session::new();
         cmd::file::add_opened(&mut session, name, None, pres);
-        Ok(Self::from_session(session))
+        Ok(Self::from_session(session).of_file(name))
     }
 
     /// A `.kslide` under a new internal id; any other file as it is (`KitTemplates 1.0` TI1).
@@ -1929,14 +1972,14 @@ impl KitDocument for SlideDocument {
             let bytes = kition_slide_engine::cmd::file::save_bytes(&state.doc, format).map_err(engine_error)?;
             let mut session = Session::new();
             session.open_kslide(name, &bytes, None).map_err(engine_error)?;
-            return Ok(Self::from_session(session));
+            return Ok(Self::from_session(session).of_file(name));
         }
         if format == "pptx" {
             let bytes = kition_slide_engine::cmd::file::save_bytes(&state.doc, format).map_err(engine_error)?;
             state.doc = kition_slide_engine::cmd::file::open_slide_file(name, &bytes).map_err(engine_error)?.into();
         }
         state.saved_doc = state.doc.clone();
-        Ok(Self::from_session(session))
+        Ok(Self::from_session(session).of_file(name))
     }
 
     fn width(&self) -> u32 {
@@ -2445,12 +2488,7 @@ impl KitDocument for SlideDocument {
     fn inspect(&self) -> Result<Value, String> {
         let st = self.state()?;
         // Selection and caret moves advance the engine revision while sharing the same deck.
-        // The weak reference distinguishes successive copy-on-write decks even across undo.
-        let deck = Arc::downgrade(&st.doc);
-        let mut content = self.content_revision.borrow_mut();
-        if !content.0.ptr_eq(&deck) {
-            *content = (deck, content.1 + 1);
-        }
+        let content_revision = self.content_revision();
         let (w, h) = self.slide_size();
         let shown = self.shown();
         let slides: Vec<Value> = (0..st.doc.slides.len())
@@ -2463,7 +2501,7 @@ impl KitDocument for SlideDocument {
             .collect();
         let mut read = json!({
             "title": st.title(),
-            "contentRevision": content.1,
+            "contentRevision": content_revision,
             "slideSize": { "width": w, "height": h },
             "slides": slides,
             "slide": st.selection.slide,
@@ -2520,26 +2558,19 @@ impl KitDocument for SlideDocument {
     }
 
     /// The slides as `.kslide` (the engine's native format), or as `.pptx` or `.potx` when `name`
-    /// ends in that extension.
+    /// ends in that extension. In the format of the document's own file it is that file, never held
+    /// back by media nobody can give any more ([`Session::own_file_bytes`]); in another it is a
+    /// copy ([`SlideDocument::copy_as`]).
     fn save(&self, name: Option<&str>) -> Result<Vec<u8>, String> {
         if self.premise_plan {
             return Err("a premise planning copy cannot be saved".into());
         }
-        let st = self.state()?;
-        let extension = name
-            .and_then(|name| std::path::Path::new(name).extension())
-            .map(|extension| extension.to_string_lossy().to_ascii_lowercase())
-            .unwrap_or_default();
-        // `kslide` is the engine's id for its native format, which `.kslide` files hold.
-        let format = match extension.as_str() {
-            "pptx" => "pptx",
-            "potx" => "potx",
-            _ => "kslide",
-        };
-        let _ = st;
+        self.state()?;
         // A PowerPoint package carries the document's id (S7): the KDM state's, else the one the
         // file was opened with. Kition Slide's own file is the KDM state's content (S2).
-        self.session.document_bytes_now(format).map_err(engine_error)
+        let format = Self::format_of(name);
+        let written = if format == self.own_format { self.session.own_file_bytes(format) } else { self.session.document_bytes_now(format) };
+        written.map_err(engine_error)
     }
 
     fn mark_saved(&mut self) {
@@ -2948,7 +2979,13 @@ pub mod web {
         /// PowerPoint Presentation). The slides stay as they are.
         #[wasm_bindgen(js_name = bytesAs)]
         pub fn bytes_as(&self, name: &str) -> Result<Vec<u8>, JsError> {
-            kition_kit::KitDocument::save(&self.0, Some(name)).map_err(error)
+            self.0.copy_as(name).map_err(error)
+        }
+
+        /// See `SlideDocument::content_revision`.
+        #[wasm_bindgen(js_name = contentRevision)]
+        pub fn content_revision(&self) -> f64 {
+            self.0.content_revision() as f64
         }
 
         /// The blobs a change needs: none (an empty bundle); media are the host's assets.
@@ -2972,6 +3009,12 @@ pub mod web {
         /// host's store.
         pub fn assets(&self) -> String {
             self.0.assets().to_string()
+        }
+
+        /// See `SlideDocument::shown_assets`.
+        #[wasm_bindgen(js_name = shownAssets)]
+        pub fn shown_assets(&self) -> String {
+            self.0.shown_assets().to_string()
         }
 
         /// The bytes of the asset `reference` names, when the slide holds them (else empty).
@@ -2999,6 +3042,12 @@ pub mod web {
         #[wasm_bindgen(js_name = wantedAssets)]
         pub fn wanted_assets(&self) -> String {
             serde_json::to_string(&self.0.wanted_assets()).unwrap_or_else(|_| "[]".into())
+        }
+
+        /// Those of [`WebDocument::wanted_assets`] a file that holds its media would lack, as JSON.
+        #[wasm_bindgen(js_name = lackingAssets)]
+        pub fn lacking_assets(&self) -> String {
+            serde_json::to_string(&self.0.lacking_assets()).unwrap_or_else(|_| "[]".into())
         }
 
         /// Gives the engine an asset's bytes read from the host's store; not an edit. Answers

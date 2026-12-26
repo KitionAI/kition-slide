@@ -104,14 +104,14 @@ use std::sync::Arc;
 
 use kition_kit::kdm::{ActorId, DocId, KdmError, KdmState, ObjectId, Origin, Schema, Tx};
 use kition_kit::session::{BlobSink, BlobSource, Damage, KitError, KitModel};
-use kition_slide_model::SlideFile;
+use kition_slide_model::{MediaId, SlideFile};
 
 use asset::MediaBytes;
 pub use asset::MemoryBlobs;
 pub use compare::normalize;
 pub use ids::{BodyIds, BodyOwner, Ids, Known, TableIds};
 pub use read::read_document;
-pub use refs::{media_named, renumber_media, slide_with_media};
+pub use refs::{media_drawn, media_named, renumber_media, slide_with_media};
 pub use session::SlideSession;
 pub use stored::{settle_batch, settle_premise_batch, stored_objects};
 pub use write::{write_changes, write_comment_changes, write_document};
@@ -250,9 +250,19 @@ impl SlideModel {
         self.reload(kdm_state, blobs)
     }
 
-    /// The hashes of the media the view read as empty because the store lacked their bytes.
-    pub fn missing_assets(&self) -> Vec<String> {
-        self.missing.iter().cloned().collect()
+    /// The media of `file` (the view, or the view with changes not written yet) that are empty
+    /// because the store lacked their bytes, each with the hash of the asset it names.
+    pub(crate) fn awaited(&self, kdm_state: &KdmState, file: &SlideFile) -> Vec<(MediaId, String)> {
+        // `missing` is what the last whole read lacked; the view may hold less of it since.
+        if self.missing.is_empty() {
+            return Vec::new();
+        }
+        let names = |id: MediaId| {
+            let object = self.ids.media.object(id)?;
+            let reference: asset::AssetRef = serde_json::from_value(kdm_state.get(object, "blob").ok()?).ok()?;
+            reference.hash().filter(|hash| self.missing.contains(*hash)).map(str::to_owned)
+        };
+        file.media.iter().filter(|item| item.data.is_empty()).filter_map(|item| Some((item.id, names(item.id)?))).collect()
     }
 
     /// Whether `blobs` now holds a media blob the view read as empty: the view needs a reload.

@@ -1,14 +1,20 @@
 //! A deck names its pictures; their bytes come from the host's store, a moment later or never. A
-//! file made without them would lack them for good, so none is made.
+//! copy, an export or a printout made without one it shows would lack it for good, so none is made;
+//! the document's own file is always written.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
 use kition_kit::KitDocument;
+use kition_kit::tools::{KitTools, PointerAction, PointerButton, ToolMods, ToolPointer};
 use kition_slide_kit::SlideDocument;
 use serde_json::json;
 
 /// One-pixel PNGs, one for each test: a picture any session of the process holds is not missing.
 const BLUE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOwmngEAAKYAZCDCPrdAAAAAElFTkSuQmCC";
 const BROWN: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOoDtIDAAJHAPwaznIYAAAAAElFTkSuQmCC";
+const GREEN: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mPgWhAFAAG8AQVrkNgOAAAAAElFTkSuQmCC";
+const PURPLE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mOoEFkAAAI0AS3//0sBAAAAAElFTkSuQmCC";
+const OLIVE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mNoauICAAKYAQ8QEJqgAAAAAElFTkSuQmCC";
+const TEAL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mNgbWoCAAGZAQp56aRiAAAAAElFTkSuQmCC";
 
 /// A deck that names a picture, opened where the picture's bytes are not, its reference and bytes.
 fn without_its_picture(picture: &str) -> (SlideDocument, String, Vec<u8>) {
@@ -58,4 +64,83 @@ fn a_kslide_copy_names_the_picture_that_is_not_here() {
         let again = SlideDocument::open("Copy.kslide", &copy).unwrap();
         assert_eq!(again.wanted_assets(), vec![reference.clone()], "{what}");
     }
+}
+
+/// A picture on another slide than those written, or on none any more, holds nothing back.
+#[test]
+fn only_the_pictures_of_the_slides_written_hold_an_export_back() {
+    let (mut deck, _, _) = without_its_picture(GREEN);
+    deck.execute("slide.new", json!({})).unwrap();
+    for format in ["pdf", "png"] {
+        deck.execute("file.export", json!({ "format": format, "pages": "2" })).unwrap();
+        let refused = deck.execute("file.export", json!({ "format": format, "pages": "1-2" })).unwrap_err().to_string();
+        assert!(refused.contains("missing-media: 1 picture"), "{refused}");
+    }
+    deck.execute("file.print", json!({ "pages": "2" })).unwrap();
+    assert!(deck.execute("file.print", json!({})).is_err());
+
+    // The slide with it deleted, the picture stays with the document for Undo alone.
+    deck.execute("slide.go", json!({ "index": 0 })).unwrap();
+    deck.execute("slide.delete", json!({})).unwrap();
+    assert_eq!(deck.lacking_assets(), Vec::<String>::new());
+    deck.save(Some("Deck.pptx")).unwrap();
+    deck.execute("file.export", json!({ "format": "pdf" })).unwrap();
+    deck.execute("file.print", json!({})).unwrap();
+
+    deck.execute("edit.undo", json!({})).unwrap();
+    assert!(deck.save(Some("Deck.pptx")).is_err(), "it is on a slide again");
+}
+
+/// A document whose own file is a .pptx is saved with a blank for a picture nobody has; a copy of
+/// it is refused.
+#[test]
+fn the_documents_own_file_is_saved_without_a_picture_nobody_has() {
+    let (mut named, reference, bytes) = without_its_picture(PURPLE);
+    let mut deck = SlideDocument::open_with_kdm_state("Deck.pptx", &[], &named.snapshot().unwrap(), &[]).unwrap();
+    assert_eq!(deck.lacking_assets(), vec![reference.clone()]);
+    let own = deck.save(Some("Deck.pptx")).unwrap();
+    assert!(SlideDocument::open("Deck.pptx", &own).is_ok());
+    for copy in ["Copy.pptx", "Copy.potx"] {
+        let refused = deck.copy_as(copy).unwrap_err();
+        assert!(refused.contains("missing-media: 1 picture"), "{refused}");
+    }
+
+    assert!(deck.add_asset(&reference, &bytes).unwrap());
+    assert_eq!(deck.lacking_assets(), Vec::<String>::new());
+    deck.copy_as("Copy.pptx").unwrap();
+    assert_ne!(deck.save(Some("Deck.pptx")).unwrap(), own, "the next save holds it");
+}
+
+/// A .pptx changed outside Kition wins over the state kept with it: a picture that state still
+/// named and the file has no more is not waited for, and holds nothing back.
+#[test]
+fn a_picture_the_reopened_file_has_no_more_is_not_missed() {
+    let (mut named, _, _) = without_its_picture(OLIVE);
+    let file = SlideDocument::create("Deck.pptx", 960, 540).unwrap().save(Some("Deck.pptx")).unwrap();
+    let mut deck = SlideDocument::open_with_kdm_state("Deck.pptx", &file, &named.snapshot().unwrap(), &[]).unwrap();
+    assert_eq!(deck.wanted_assets(), Vec::<String>::new());
+    deck.copy_as("Copy.pptx").unwrap();
+    deck.execute("file.export", json!({ "format": "pdf" })).unwrap();
+}
+
+/// A .kslide written while a shape is dragged holds the drag so far, and names the picture that is
+/// not here as before.
+#[test]
+fn a_kslide_saved_during_a_drag_names_the_picture_that_is_not_here() {
+    let (mut deck, reference, _) = without_its_picture(TEAL);
+    let shape = deck.execute("shape.insert", json!({ "preset": "rect", "frame": { "x": 100, "y": 300, "width": 200, "height": 100 } })).unwrap();
+    let before = deck.save(Some("Deck.kslide")).unwrap();
+    // The canvas shows the first slide from (40, 40).
+    let pointer =
+        |action, x, y| ToolPointer { action, x, y, mods: ToolMods::default(), pressure: 1.0, zoom: 1.0, button: PointerButton::default(), clicks: 1 };
+    deck.pointer(&pointer(PointerAction::Down, 240.0, 390.0)).unwrap();
+    deck.pointer(&pointer(PointerAction::Drag, 340.0, 420.0)).unwrap();
+    let during = deck.save(Some("Deck.kslide")).unwrap();
+    let mut again = SlideDocument::open("Deck.kslide", &during).unwrap();
+    assert_eq!(again.wanted_assets(), vec![reference], "{shape}");
+    let frame = |deck: &mut SlideDocument| {
+        let slide = deck.execute("slide.inspect", json!({ "index": 0, "select": false })).unwrap();
+        slide["shapes"].as_array().unwrap().last().unwrap()["frame"].clone()
+    };
+    assert_ne!(frame(&mut again), frame(&mut SlideDocument::open("Deck.kslide", &before).unwrap()), "the drag so far");
 }

@@ -22,6 +22,7 @@ use kition_kit::kdm::Schema;
 use kition_kit::session::KitModel;
 use kition_kit::session::model::KdmStatePort;
 use kition_kit::{KitCommand, KitDocument};
+use kition_slide_engine::reach::Written;
 use kition_slide_engine::{Damage, MemoryBlobs, Origin, Session, Version};
 use serde_json::{Value, json};
 
@@ -86,7 +87,7 @@ impl SlideDocument {
     /// commenter's comments, which never reach a read-only document's file) stays.
     pub fn open_with_kdm_state_keeping(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8], file_unchanged: bool) -> Result<Self, String> {
         match restore(name, bytes, snapshot, blobs, file_unchanged) {
-            Ok(session) => Ok(Self::from_session(session)),
+            Ok(session) => Ok(Self::from_session(session).of_file(name)),
             Err(_) => Self::open(name, bytes),
         }
     }
@@ -200,9 +201,20 @@ impl SlideDocument {
     /// (`kition-asset:<sha256>`). The editor keeps each in the host's store (`asset.put`, with
     /// [`SlideDocument::asset_bytes`]) so other KDM states and later sessions read them from there.
     pub fn assets(&self) -> Value {
+        self.assets_where(|_| true)
+    }
+
+    /// Those of [`SlideDocument::assets`] the slides show or a file of them holds, and not the media
+    /// that stay with the document for Undo alone: what a copy as a `.kslide` names to show.
+    pub fn shown_assets(&self) -> Value {
+        let shown = self.session.media_of(Written::File);
+        self.assets_where(|media| shown.contains(&media.id))
+    }
+
+    fn assets_where(&self, named: impl Fn(&kition_slide_engine::model::MediaItem) -> bool) -> Value {
         let Some(state) = self.session.active() else { return Value::Array(Vec::new()) };
         let mut out = std::collections::BTreeMap::new();
-        for media in state.doc.media.iter().filter(|media| !media.data.is_empty()) {
+        for media in state.doc.media.iter().filter(|media| !media.data.is_empty() && named(media)) {
             let hash = kdm_model::asset::hash_of(&media.data);
             let mime = if media.content_type.is_empty() { "application/octet-stream" } else { media.content_type.as_str() };
             out.entry(kdm_model::asset::asset_ref(&hash)).or_insert_with(|| mime.to_owned());
@@ -240,6 +252,13 @@ impl SlideDocument {
     /// the host's store and hands them over ([`SlideDocument::add_asset`]).
     pub fn wanted_assets(&self) -> Vec<String> {
         self.session.wanted_assets().iter().map(|hash| kdm_model::asset::asset_ref(hash)).collect()
+    }
+
+    /// Those of [`SlideDocument::wanted_assets`] the slides show or a file of them holds: what a
+    /// `.pptx` written now would lack for good. Media nothing names any more, which stay with the
+    /// document for Undo, are not among them.
+    pub fn lacking_assets(&self) -> Vec<String> {
+        self.session.lacking_assets(Written::File).iter().map(|hash| kdm_model::asset::asset_ref(hash)).collect()
     }
 
     /// Gives the engine the bytes of the asset `reference` names, read from the host's store; not
@@ -438,7 +457,7 @@ impl KdmStatePort for SlideDocument {
     /// A deck with no file yet (an agent's headless draft, a server's headless kit opening a sync
     /// room): the KDM state alone, failing rather than falling back to an empty deck.
     fn model_open_kdm_state(name: &str, snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
-        restore(name, &[], snapshot, blobs, false).map(Self::from_session)
+        restore(name, &[], snapshot, blobs, false).map(|session| Self::from_session(session).of_file(name))
     }
 }
 

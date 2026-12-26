@@ -235,6 +235,39 @@ pub fn media_named(value: &impl serde::Serialize) -> Vec<MediaId> {
     found
 }
 
+/// The media the pictures of `value` (shapes of a slide, its layout or master) show: of its picture
+/// fills, its picture bullets, its objects' previews and, with `posters`, its clips' posters. Not
+/// what its hidden shapes name, and not a clip, a sound or what is only kept for the file.
+pub fn media_drawn(value: &impl serde::Serialize, posters: bool) -> Vec<MediaId> {
+    fn strip(value: &mut Value, posters: bool, depth: usize) {
+        if depth > MAX_DEPTH {
+            return;
+        }
+        match value {
+            Value::Array(items) => {
+                items.retain(|item| item.get("hidden") != Some(&Value::Bool(true)));
+                items.iter_mut().for_each(|item| strip(item, posters, depth + 1));
+            }
+            Value::Object(map) => {
+                for key in ["sound", "rels", "diagram", "fallback"] {
+                    map.remove(key);
+                }
+                if let Some(clip) = map.get_mut("clip").and_then(Value::as_object_mut) {
+                    clip.remove("media");
+                    if !posters {
+                        clip.remove("poster");
+                    }
+                }
+                map.values_mut().for_each(|child| strip(child, posters, depth + 1));
+            }
+            _ => {}
+        }
+    }
+    let Ok(mut value) = serde_json::to_value(value) else { return vec![] };
+    strip(&mut value, posters, 0);
+    media_named(&value)
+}
+
 /// `slide` with every media id it names as data that `map` has replaced by the one there; `None`
 /// when the model's serde form does not carry the slide.
 pub fn slide_with_media(slide: &kition_slide_model::Slide, map: &HashMap<MediaId, MediaId>) -> Option<kition_slide_model::Slide> {

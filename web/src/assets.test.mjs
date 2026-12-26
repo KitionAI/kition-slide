@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { SlideAssets, MediaUnavailable, keepMedia, mediaMime } from './assets.ts'
+import { SlideAssets, MediaUnavailable, NotKept, keepMedia, mediaMime } from './assets.ts'
 
 const refOf = (bytes) => `kition-asset:${createHash('sha256').update(bytes).digest('hex')}`
 
@@ -44,7 +44,6 @@ test('the slides\' assets go to the host once, and the engine is handed the ones
   }
   const engine = {
     assets: async () => [{ asset: refOf(PNG), mime: 'image/png' }],
-    all: async () => [{ asset: refOf(PNG), mime: 'image/png' }],
     bytes: async (ref) => (ref === refOf(PNG) ? PNG : new Uint8Array()),
     wanted: async () => (given.length ? [] : [refOf(other)]),
     give: async (ref, bytes) => {
@@ -63,9 +62,11 @@ test('the slides\' assets go to the host once, and the engine is handed the ones
 /** An engine that has only opened a file with the picture `PNG`: it asks the host to keep nothing. */
 const opened = (wanted = []) => ({
   assets: async () => [],
-  all: async () => [{ asset: refOf(PNG), mime: 'image/png' }],
+  shown: async () => [{ asset: refOf(PNG), mime: 'image/png' }],
   bytes: async (ref) => (ref === refOf(PNG) ? PNG : new Uint8Array()),
   wanted: async () => wanted,
+  lacking: async () => wanted,
+  revision: async () => 1,
   give: async () => true,
 })
 
@@ -83,4 +84,62 @@ test('pictures the host could not keep, or cannot give, are counted', async () =
   assert.equal(await new SlideAssets(full, opened()).keepAll(), 1)
   assert.equal(await new SlideAssets(host(false), opened()).keepAll(), 1)
   assert.equal(await new SlideAssets(host(), opened(['kition-asset:gone'])).keepAll(), 1)
+})
+
+test('a picture only Undo brings back is not counted', async () => {
+  const engine = { ...opened(['kition-asset:gone']), lacking: async () => [] }
+  assert.equal(await new SlideAssets(host(), engine).keepAll(), 0)
+})
+
+const GIF = new Uint8Array([0x47, 0x49, 0x46, 0x38, 5])
+
+test('a picture dropped in while a copy that only names its media is made is kept too', async () => {
+  const store = host()
+  const pictures = [PNG]
+  let revision = 1
+  const engine = {
+    ...opened(),
+    shown: async () => pictures.map((bytes) => ({ asset: refOf(bytes), mime: 'image/png' })),
+    bytes: async (ref) => pictures.find((bytes) => refOf(bytes) === ref) ?? new Uint8Array(),
+    revision: async () => revision,
+  }
+  let written = 0
+  const copy = await new SlideAssets(store, engine).writeKept(async () => {
+    // The first time, the picture came after the others were kept and before the slides were written.
+    if (written++ === 0) {
+      pictures.push(GIF)
+      revision++
+    }
+    return new Uint8Array([pictures.length])
+  })
+  assert.equal(written, 2, 'written again for the slides as they are now')
+  assert.deepEqual([...copy], [2])
+  assert.ok(store.objects.has(refOf(GIF)), 'the copy names no picture the host has not')
+})
+
+test('a copy of slides that never rest, or name a picture the host refuses, is not written', async () => {
+  let revision = 0
+  const busy = { ...opened(), revision: async () => ++revision }
+  await assert.rejects(new SlideAssets(host(), busy).writeKept(async () => new Uint8Array(1)), (error) => error instanceof NotKept && error.count === 0)
+  let written = 0
+  const full = { ...host(), put: async () => null }
+  await assert.rejects(new SlideAssets(full, opened()).writeKept(async () => new Uint8Array(++written)), (error) => error instanceof NotKept && error.count === 1)
+  assert.equal(written, 0)
+})
+
+test('a save waits for a picture on its way, and not for good', async () => {
+  const lacking = [refOf(GIF)]
+  const engine = { ...opened(lacking), wanted: async () => [...lacking], lacking: async () => [...lacking], give: async () => { lacking.pop(); return true } }
+  const store = host()
+  await store.put(GIF)
+  const late = { ...store, get: (ref) => new Promise((resolve) => setTimeout(() => resolve(store.get(ref)), 20)) }
+  const assets = new SlideAssets(late, engine)
+  let shown = 0
+  assets.onTook = () => shown++
+  assert.equal(await assets.arrive(), 0, 'it came while the save waited')
+  assert.equal(shown, 1, 'and the slide shows it')
+
+  lacking.push(refOf(GIF))
+  const silent = new SlideAssets({ ...store, get: () => new Promise(() => {}) }, engine)
+  assert.equal(await silent.arrive(30), 1, 'a host that never answers holds the save back for a while only')
 })

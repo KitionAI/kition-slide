@@ -214,6 +214,11 @@ fn holds_more(page: &El) -> bool {
         || csld.child("spTree").is_some_and(|tree| tree.elements().any(|e| !matches!(e.local(), "nvGrpSpPr" | "grpSpPr") && !placeholder(e)))
 }
 
+/// Whether `part` is one only a slide's notes page names, or a part of that one.
+pub fn is_part(part: &KeptPart) -> bool {
+    crate::kept_parts::of_notes_page(part)
+}
+
 /// The part a notes page or another of its parts names `name`.
 fn kept<'a>(parts: &'a [KeptPart], name: &str) -> Option<&'a KeptPart> {
     parts.iter().find(|kept| crate::kept_parts::of_notes_page(kept) && kept.name == name)

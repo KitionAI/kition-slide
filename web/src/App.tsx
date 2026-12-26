@@ -163,7 +163,8 @@ function Editor({ slides }: { slides: Slides }) {
     // Once the document rests (a drag's previews move the revision on every frame and must ask
     // the engine nothing else), not on every revision.
     if (!slideAssets) return undefined
-    const sync = () => void slideAssets.sync().then((took) => took && settleTool('tool', [], true))
+    slideAssets.onTook = () => void settleTool('tool', [], true)
+    const sync = () => void slideAssets.sync()
     // While a button is held (a drag, a resize), wait for its release.
     if (!pointerHeld.current) {
       const rest = setTimeout(sync, 250)

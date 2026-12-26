@@ -222,9 +222,9 @@ features:
     dimension: [collab, data-safety]
     priority: P0
     status: partial
-    paths: [crates/kdm/kdm-model/src/asset.rs, crates/kdm/kdm-model/src/write.rs, crates/kdm/kdm-model/src/read.rs, bindings/wasm/src/collab.rs, web/src/assets.ts, web/src/hostAssets.ts, web/src/App.tsx]
+    paths: [crates/kdm/kdm-model/src/asset.rs, crates/kdm/kdm-model/src/write.rs, crates/kdm/kdm-model/src/read.rs, bindings/wasm/src/collab.rs, web/src/assets.ts, web/src/hostAssets.ts, web/src/ownFile.ts, web/src/waitingSave.ts, web/src/App.tsx]
     gap: The headless kit cannot read assets from the host yet (kition-headless has no asset.get), so a deck opened headless from its KDM state alone shows only the media some session of its process holds; a pasted or dropped picture is kept in the host after it is inserted, and is not refused where the host keeps no assets; media playback reads the bytes from the engine (mediaData), not from the host (assetUrl).
-    cases: [slide.assets/no-bytes-in-batches]
+    cases: [slide.assets/no-bytes-in-batches, regressions/issue-copy-while-slides-change]
     since: "2026-12-03"
   - id: slide.file.large-files
     title: "Presentations of several hundred MB: opened, edited and saved without waits of seconds, their media in memory once; one over the limits is refused with the limit, never opened with something missing"
@@ -269,7 +269,7 @@ features:
     commands: [file.export, file.saveCopy, file.print, file.render]
     paths: [bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/review.rs, bindings/wasm/src/package_fonts.rs, crates/support/fonts/src/package.rs]
     target: "PowerPoint"
-    cases: [slide.file.export/export-bytes, regressions/issue-agent-file-export, regressions/issue-numbered-export-stem, regressions/issue-host-fonts, regressions/issue-package-fonts, regressions/issue-headless-package-fonts, slide.file.export/choose-folder-for-pictures, regressions/issue-export-lacks-pictures, regressions/issue-kslide-copy-lacks-pictures, regressions/issue-large-export-cropped, regressions/issue-notes-pages-pdf]
+    cases: [slide.file.export/export-bytes, regressions/issue-agent-file-export, regressions/issue-numbered-export-stem, regressions/issue-host-fonts, regressions/issue-package-fonts, regressions/issue-headless-package-fonts, slide.file.export/choose-folder-for-pictures, regressions/issue-export-lacks-pictures, regressions/issue-kslide-copy-lacks-pictures, regressions/issue-large-export-cropped, regressions/issue-notes-pages-pdf, regressions/issue-media-not-shown-holds-nothing-back]
     gap: File › Export… (the shared export dialog) writes MP4, PDF, PNG, JPEG and an outline through the host (web/tests/flow.mjs); no case exports a pptx copy from the editor.
     since: "2026-11-17"
   - id: slide.edit.clipboard

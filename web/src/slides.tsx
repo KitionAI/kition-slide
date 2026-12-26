@@ -4,9 +4,10 @@ import { seriesLooksInEntries } from './chartSeries'
 import { useSlideView } from './useSlideView'
 import { canvasColor } from './backdrop'
 import { clipboardCommand } from './clipboard'
-import { SlideAssets } from './assets'
+import { NotKept, SlideAssets } from './assets'
 import { COPY_ROWS, copyPath } from './copyRows'
 import { hostAssetStore } from './hostAssets'
+import { useOwnFile } from './ownFile'
 import { agentLeaseScope, useRemovedEdits, useSlideLeases } from './leases'
 import { letCommenterPoint } from './commenterPointer'
 import kit from '../../kit.json'
@@ -184,18 +185,17 @@ function useSlidesState(host: HostConnection, t: Strings) {
   // edit of what someone else may be editing takes its leases first (`./leases`).
   // The person's view (slide and zoom) as the host keeps it after each save (`./viewState`).
   const keptView = useRef<(() => KitViewState | undefined) | null>(null)
-  const session = useSlideLeases(host, useKitSession(host, manifest, described, { agentLeaseScope, viewState: () => keptView.current?.() }), t)
-  const editor = useKitEditorState(session, host, t, 'slides')
-  const view = useSlideView()
-  const { doc, change } = session
-  const { query } = editor
+  const leased = useSlideLeases(host, useKitSession(host, manifest, described, { agentLeaseScope, viewState: () => keptView.current?.() }), t)
+  const { doc } = leased
   // The slides' media in the host's asset store (assets.ts).
   const assets = useMemo(
     () =>
       doc
         ? new SlideAssets(hostAssetStore(host), {
             assets: async () => JSON.parse(await doc.invoke<string>('assetsToKeep')) as Array<{ asset: string; mime: string }>,
-            all: async () => JSON.parse(await doc.invoke<string>('assets')) as Array<{ asset: string; mime: string }>,
+            shown: async () => JSON.parse(await doc.invoke<string>('shownAssets')) as Array<{ asset: string; mime: string }>,
+            lacking: async () => JSON.parse(await doc.invoke<string>('lackingAssets')) as string[],
+            revision: () => doc.invoke<number>('contentRevision'),
             bytes: (ref) => doc.invoke<Uint8Array>('assetBytes', ref),
             wanted: async () => JSON.parse(await doc.invoke<string>('wantedAssets')) as string[],
             give: (ref, bytes) => doc.invoke<boolean>('addAsset', ref, bytes),
@@ -203,6 +203,11 @@ function useSlidesState(host: HostConnection, t: Strings) {
         : null,
     [host, doc],
   )
+  const session = useOwnFile(host, leased, assets, t)
+  const editor = useKitEditorState(session, host, t, 'slides')
+  const view = useSlideView()
+  const { change } = session
+  const { query } = editor
   // A commenter selects shapes and words with the pointer as anyone does (`./commenterPointer`).
   if (commenter && doc) letCommenterPoint(doc)
   const [format, setFormat] = useState<FormatState>({})
@@ -280,17 +285,15 @@ function useSlidesState(host: HostConnection, t: Strings) {
 
   /**
    * Writes the slides in `extension`'s format beside them, through the host, and says where
-   * (`./copyRows`). A `.kslide` names its pictures and media: each is in the host's store first.
-   * A `.pptx` holds them, and the engine refuses one while it lacks some.
+   * (`./copyRows`). A `.kslide` names its pictures and media: each is in the host's store first
+   * (`SlideAssets.writeKept`). A `.pptx` holds them, and the engine refuses one while it lacks some.
    */
   const writeCopy = async (extension: string): Promise<string | null> => {
     if (!doc || !assets) return null
     try {
       const { path, name } = host.init.document
-      const lacking = extension === 'kslide' ? await assets.keepAll() : 0
-      if (lacking) throw new Error(t('copyMediaNotKept', { count: lacking }))
-      await assets.sync()
-      const bytes = await doc.invoke<Uint8Array>('bytesAs', `slides.${extension}`)
+      const write = () => doc.invoke<Uint8Array>('bytesAs', `slides.${extension}`)
+      const bytes = await (extension === 'kslide' ? assets.writeKept(write) : assets.arrive().then(write))
       const written = await host.exportFile(copyPath(path, name, extension), bytes)
       toast('success', t('copyWritten', { name: written.slice(written.lastIndexOf('/') + 1) }))
       // Saved as the kit's own format: the person goes on in the new file, in this tab (the host
@@ -298,7 +301,8 @@ function useSlidesState(host: HostConnection, t: Strings) {
       if (extension === 'kslide') void host.peer.request('host/open', { link: { path: `/${written}` }, placement: 'tab' }).catch(() => undefined)
       return JSON.stringify({ path: written })
     } catch (error) {
-      toast('error', t('copyFailed'), error instanceof Error ? error.message : String(error))
+      const why = error instanceof NotKept ? (error.count ? t('copyMediaNotKept', { count: error.count }) : t('copyKeptChanging')) : error instanceof Error ? error.message : String(error)
+      toast('error', t('copyFailed'), why)
       return null
     }
   }
@@ -342,7 +346,7 @@ function useSlidesState(host: HostConnection, t: Strings) {
       return null
     }
     // What an export draws is here before it is drawn (the engine refuses one that lacks a picture).
-    if (id === 'file.print' || (id === 'file.export' && params !== undefined)) await assets?.sync()
+    if (id === 'file.print' || (id === 'file.export' && params !== undefined)) await assets?.arrive().catch(() => 0)
     // Agent schemas keep conditional parameters optional. In the editor, a field-based
     // command still needs a form unless its native button intentionally uses defaults.
     const command = editor.byId.get(id)

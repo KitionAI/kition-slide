@@ -31,6 +31,7 @@ use kdm_model::kition_kit::session::Damage;
 use kdm_model::{MemoryBlobs, SlideSession};
 use kition_slide_model::{ShapeKind, SlideFile};
 
+use crate::reach::Written;
 use crate::{DocState, EngineError, Result, Selection, Session, Target};
 
 /// The origin of the local person's commands (used when nothing else was set with
@@ -884,31 +885,25 @@ impl Session {
         Some(self.kdm()?.doc_id().to_string())
     }
 
-    /// The active document as a file in `format` (`cmd::file::format_for_path`'s ids). A `.kslide`
+    /// The active document as a copy in `format` (`cmd::file::format_for_path`'s ids). A `.kslide`
     /// is the document's KDM state's content (made now if there is none yet), with the entries the
     /// file it was opened from had and this build does not know; a `.pptx` carries no Kition
-    /// identity (document-data A1).
+    /// identity (document-data A1), and is refused while it would lack media ([`Session::media_here`]).
     pub fn document_bytes(&mut self, format: &str) -> Result<Vec<u8>> {
-        match format {
-            "kslide" => {
-                let extra = self.doc()?.kslide_extra.clone();
-                let kdm = self.active_kdm(true)?;
-                kdm_model::kslide::write(kdm.kdm_state(), &extra).map_err(kdm_error)
-            }
-            _ => {
-                if !matches!(format, "outline" | "txt") {
-                    self.media_here()?;
-                }
-                crate::cmd::file::save_bytes(&self.doc()?.doc, format)
-            }
+        if format == "kslide" {
+            let extra = self.doc()?.kslide_extra.clone();
+            let kdm = self.active_kdm(true)?;
+            return kdm_model::kslide::write(kdm.kdm_state(), &extra).map_err(kdm_error);
         }
+        self.document_bytes_now(format)
     }
 
-    /// Refuses to write the document as a file that holds its media, or as pictures, while it names
-    /// pictures, sound or video whose bytes are not here ([`Session::wanted_assets`]): the file
-    /// would be without them for good. A `.kslide` of the KDM state names them as it does.
-    pub fn media_here(&self) -> Result<()> {
-        let lacking = self.wanted_assets().len();
+    /// Refuses to write what `written` says while it would lack pictures, sound or video the
+    /// document names and whose bytes are not here ([`Session::wanted_assets`]): it would be
+    /// without them for good. What it does not hold or show is no matter. A `.kslide` of the KDM
+    /// state names them as it does.
+    pub fn media_here(&self, written: Written) -> Result<()> {
+        let lacking = self.lacking_assets(written).len();
         if lacking == 0 {
             return Ok(());
         }
@@ -916,33 +911,58 @@ impl Session {
         Err(EngineError::Other(format!("missing-media: {what} of the presentation cannot be read yet, so nothing was written without them")))
     }
 
+    /// Those of [`Session::wanted_assets`] that what is written would lack, by hash.
+    pub fn lacking_assets(&self, written: Written) -> Vec<String> {
+        let Some(st) = self.active() else { return Vec::new() };
+        let awaited = st.kdm().map(|kdm| kdm.awaited(&st.doc)).unwrap_or_default();
+        if awaited.is_empty() {
+            return Vec::new();
+        }
+        let reached = crate::reach::media(&st.doc, written);
+        let mut lacking: Vec<String> = awaited.into_iter().filter(|(id, _)| reached.contains(id)).map(|(_, hash)| hash).collect();
+        lacking.sort();
+        lacking.dedup();
+        lacking
+    }
+
+    /// The media of the active document that what is written holds or shows, their bytes here or not.
+    pub fn media_of(&self, written: Written) -> std::collections::HashSet<kition_slide_model::MediaId> {
+        self.active().map(|st| crate::reach::media(&st.doc, written)).unwrap_or_default()
+    }
+
     /// [`Session::document_bytes`] without making a KDM state: a `.kslide` is the KDM state's content
     /// when the document has one, else that of one made for it now (its object ids are new each
     /// time, so only a document with a KDM state saves the same bytes twice).
     pub fn document_bytes_now(&self, format: &str) -> Result<Vec<u8>> {
-        let st = self.doc()?;
         match format {
-            "kslide" => match st.kdm() {
-                // The KDM state holds the document as it is (every call writes what it changed).
-                Some(kdm) if Arc::ptr_eq(&st.link.synced, &st.doc) => kdm_model::kslide::write(kdm.kdm_state(), &st.kslide_extra).map_err(kdm_error),
-                // A change the KDM state has not taken yet (a gesture under way, a change made
-                // outside a call): the document as it is, under the KDM state's id.
-                Some(kdm) => {
-                    // It holds the bytes of its media, not the names of those that are not here.
-                    self.media_here()?;
-                    let mut doc = (*st.doc).clone();
-                    doc.doc_id = Some(kdm.doc_id().to_string());
-                    crate::cmd::file::save_bytes(&doc, format)
-                }
-                None => crate::cmd::file::save_bytes(&st.doc, format),
-            },
-            _ => {
-                if !matches!(format, "outline" | "txt") {
-                    self.media_here()?;
-                }
-                crate::cmd::file::save_bytes(&st.doc, format)
-            }
+            "kslide" | "outline" | "txt" => {}
+            "pdf" => self.media_here(Written::Pages(&crate::cmd::file::slides_shown(&self.doc()?.doc, false)))?,
+            _ => self.media_here(Written::File)?,
         }
+        self.own_file_bytes(format)
+    }
+
+    /// The document's own file, in the `format` it has. Media nobody can give any more never hold
+    /// it back: a `.kslide` names them as before, and a file that holds its media has a blank in
+    /// their place (what it lacks: [`Session::lacking_assets`]).
+    pub fn own_file_bytes(&self, format: &str) -> Result<Vec<u8>> {
+        let st = self.doc()?;
+        let Some(kdm) = st.kdm().filter(|_| format == "kslide") else { return crate::cmd::file::save_bytes(&st.doc, format) };
+        // The KDM state holds the document as it is (every call writes what it changed).
+        if Arc::ptr_eq(&st.link.synced, &st.doc) {
+            return kdm_model::kslide::write(kdm.kdm_state(), &st.kslide_extra).map_err(kdm_error);
+        }
+        // A change the KDM state has not taken yet (a gesture under way, a change made outside a
+        // call): the document as it is, under the KDM state's id. Written from the document alone it
+        // would hold the bytes of its media, and not the names of those that are not here.
+        if !kdm.awaited(&st.doc).is_empty()
+            && let Ok(state) = kdm.state_with(&st.doc)
+        {
+            return kdm_model::kslide::write(&state, &st.kslide_extra).map_err(kdm_error);
+        }
+        let mut doc = (*st.doc).clone();
+        doc.doc_id = Some(kdm.doc_id().to_string());
+        crate::cmd::file::save_bytes(&doc, format)
     }
 
     /// Opens a `.kslide` file as the document its content holds (same document id, same object

@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use kition_kit::kdm::{ActorId, DocId, KdmError, KdmState, ObjectId, Origin, OriginKind, Tx, UndoOutcome, UndoScope, Version};
 use kition_kit::session::{Damage, KitModel};
-use kition_slide_model::SlideFile;
+use kition_slide_model::{MediaId, SlideFile};
 
 use crate::blob_gc::{BlobIndex, Moved};
 use crate::read::read_shared;
@@ -510,10 +510,35 @@ impl SlideSession {
         out
     }
 
-    /// The hashes of the assets the view read as empty bytes because the engine was not given
-    /// them yet (the editor reads them from the host, [`SlideSession::add_blobs`]).
+    /// The hashes of the assets the view reads as empty bytes because the engine was not given
+    /// them yet (the editor reads them from the host, [`SlideSession::add_blobs`]), sorted.
     pub fn missing_assets(&self) -> Vec<String> {
-        self.model.missing_assets()
+        let mut out: Vec<String> = self.awaited(self.slide_file()).into_iter().map(|(_, hash)| hash).collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// The media of `file` (the view, or the view with changes not recorded yet) whose bytes the
+    /// engine was not given, each with the hash of the asset it names.
+    pub fn awaited(&self, file: &SlideFile) -> Vec<(MediaId, String)> {
+        self.model.awaited(&self.kdm_state, file)
+    }
+
+    /// The KDM state as recording `after` would leave it, on a copy: nothing is recorded, and what
+    /// `after` does not change (an asset whose bytes are not here) is named as it is.
+    pub fn state_with(&self, after: &SlideFile) -> Result<KdmState> {
+        let mut copy = KdmState::load(SlideModel::schema(), &self.kdm_state.snapshot()?, ActorId::random()).map_err(kit_err)?;
+        let (mut ids, mut blobs) = (self.model.ids().clone(), self.blobs.clone());
+        copy.transact(&Origin::system("save"), |tx| {
+            if self.comment_only {
+                write_comment_changes(tx, &self.model.slide_file, after, &mut ids).map(|_| ())
+            } else {
+                write_changes(tx, &self.model.slide_file, after, &mut ids, &mut blobs).map(|_| ())
+            }
+        })
+        .map_err(kit_err)?;
+        Ok(copy)
     }
 
     /// Adds asset bytes by hash (the editor read them from the host's asset store, or a file

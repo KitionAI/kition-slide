@@ -4,6 +4,7 @@ use kition_slide_model::{Rect, Rgba, ShapeId, SlideFile, defaults};
 use serde_json::{Value, json};
 
 use super::*;
+use crate::reach::Written;
 use crate::{DocState, EngineError, Result, Session};
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -296,6 +297,11 @@ fn pages_param(command: &str, p: &Value, count: usize) -> Result<Option<Vec<usiz
     }
 }
 
+/// The slides written when none are named: all but the hidden ones, or those too with `hidden`.
+pub(crate) fn slides_shown(doc: &SlideFile, hidden: bool) -> Vec<usize> {
+    doc.slides.iter().enumerate().filter(|(_, slide)| hidden || !slide.hidden).map(|(index, _)| index).collect()
+}
+
 /// Checks the PDF layout parameters (`layout`, `perPage`) of `command`.
 fn check_layout(command: &str, p: &Value) -> Result<()> {
     if let Some(v) = given(p, "layout")
@@ -383,7 +389,9 @@ fn save(s: &mut Session, p: &Value) -> Result<Value> {
         return Ok(json!({"needsPath": true}));
     };
     let format = str_param(p, "format").unwrap_or(format_for_path(&path));
-    let bytes = s.document_bytes(format)?;
+    // The document's own file is written whatever has become of its media; a copy is not.
+    let own = format == format_for_path(&path) && s.doc()?.path.as_deref() == Some(&path);
+    let bytes = if own && format != "kslide" { s.own_file_bytes(format)? } else { s.document_bytes(format)? };
     write_file(s, "file.save", &path, &bytes)?;
     mark_saved(s, Some(path.clone()))?;
     Ok(json!({"path": path, "bytes": bytes.len()}))
@@ -769,12 +777,17 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
         }
         Some(other) => return Err(bad(C, format!("`path` is {other}: a file path"))),
     };
-    if format != "txt" {
-        s.media_here()?;
-    }
     let st = s.doc()?;
     let count = st.doc.slides.len();
     let pages = pages_param(C, p, count)?;
+    // A picture of one slide is the current one's without `pages`.
+    let one = matches!(format.as_str(), "png" | "jpg").then(|| vec![st.selection.slide.min(count.saturating_sub(1))]);
+    let shown = pages.clone().or(one).unwrap_or_else(|| slides_shown(&st.doc, bool_or(p, "includeHidden", false)));
+    match format.as_str() {
+        "txt" => {}
+        "mp4" => s.media_here(Written::Film(&shown, bool_or(p, "audio", true)))?,
+        _ => s.media_here(Written::Pages(&shown))?,
+    }
     // The files: (suggested name's slide number, bytes).
     let files: Vec<(Option<usize>, Vec<u8>)> = match format.as_str() {
         "png" | "jpg" => {
@@ -867,16 +880,16 @@ fn print(s: &mut Session, p: &Value) -> Result<Value> {
     let count = st.doc.slides.len();
     let slides = match pages_param(C, p, count)? {
         Some(slides) => slides,
-        None => (0..count).filter(|i| !st.doc.slides[*i].hidden).collect(),
+        None => slides_shown(&st.doc, false),
     };
     if slides.is_empty() {
         return Err(bad(C, "there is no slide to print"));
     }
+    s.media_here(Written::Pages(&slides))?;
     let mut repeated = Vec::with_capacity(slides.len() * copies as usize);
     for _ in 0..copies {
         repeated.extend_from_slice(&slides);
     }
-    s.media_here()?;
     let bytes = pdf_bytes(&st.doc, p, Some(repeated))?;
     Ok(file_answer(&bytes, "pdf"))
 }

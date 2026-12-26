@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-media-not-shown-holds-nothing-back
+feature: slide.file.export
+intent: >-
+  A picture whose bytes nobody has holds back only what would lack it. One on another slide than
+  those exported or printed, one on a deleted slide, and one the reopened file has no more each
+  stopped every export, print and copy, and the save of the document's own .pptx, which is now
+  always written.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/export_media.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: export_media
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 120

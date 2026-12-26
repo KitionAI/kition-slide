@@ -19,6 +19,7 @@ pub mod guard;
 pub mod ime;
 pub mod kdm_bridge;
 pub mod keys;
+pub mod reach;
 pub mod recovery;
 pub mod sample;
 mod stored;
