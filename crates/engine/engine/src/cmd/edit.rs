@@ -322,6 +322,11 @@ impl Links {
             }
             self.link(&mut paragraph.end_props.link);
         }
+        // What the text's own list levels give every paragraph of theirs.
+        let levels = &mut body.list_style;
+        for level in levels.default_level.iter_mut().map(|level| &mut **level).chain(levels.levels.iter_mut().flatten()) {
+            self.link(&mut level.run.link);
+        }
     }
 
     /// Those of `shapes`, of their text and of what they hold.

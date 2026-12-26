@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-pasted-links-told
+feature: slide.editor.clipboard
+intent: >-
+  A paste that leaves out a link, its slide being nowhere in the presentation, tells the person so
+  through the host, in their language; a link a list level of the pasted text gives its paragraphs is
+  one of those links. The editor kept the answer to itself, and the link of a list level went to a
+  slide of the other presentation.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-26)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: clipboard_between_documents
+      filter: a_link_of_a_list_level_goes_to_the_slide_pasted_with_it_or_nowhere
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/clipboard.mjs, chromium, links-left-out]
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+requires: [chromium]
+since: "2026-12-26"
+timeout_s: 300

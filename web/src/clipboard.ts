@@ -13,7 +13,8 @@
  *   apps, written from inside the person's key. With only a caret in the text they take nothing
  *   and the clipboard keeps what it had.
  * - Paste: the clipboard this editor put there (its mark, or the text it wrote) is the engine's own
- *   copy, shapes and formatting and all (`edit.paste`). Else, while text is edited, the clipboard's
+ *   copy, shapes and formatting and all (`edit.paste`); the person is told when links in it were
+ *   left out because the slides they go to are not here. Else, while text is edited, the clipboard's
  *   text goes in at the caret; else a picture on the clipboard is inserted on the slide (its pixels
  *   at 0.75 pt each, in the middle of the slide); else its text becomes a new text box.
  * - Cmd+Alt+Shift+V pastes plain text only (`edit.pasteText`); Cmd+Shift+V is the Format Painter's.
@@ -58,6 +59,8 @@ export type ClipboardEditor = {
   inOrder: <R>(work: () => Promise<R>) => Promise<R>
   /** Keeps a picture in the host's store before it is inserted; false, and the person told, when it is not. */
   keepPicture: (bytes: Uint8Array, name: string) => Promise<boolean>
+  /** Tells the person `title`, through the host. */
+  warn: (title: string) => void
   doc: KitEngine | null
   readOnly: boolean
   editingText: boolean
@@ -118,6 +121,16 @@ function copiedText(answer: string | null) {
     return typeof text === 'string' ? text : ''
   } catch {
     return ''
+  }
+}
+
+/** Whether a paste of the engine's copy answered that it left something out: links to slides that are not here. */
+function leftOut(answer: string | null) {
+  if (answer == null) return false
+  try {
+    return typeof (JSON.parse(answer) as { warning?: unknown } | null)?.warning === 'string'
+  } catch {
+    return false
   }
 }
 
@@ -318,7 +331,11 @@ async function pasteFrom(editor: ClipboardEditor, pasted: Pasted, plain: boolean
   // (which may have dropped the mark); an empty clipboard, nothing to read, is the engine's copy too.
   const ours = (mark !== '' && mark === mine?.mark) || (text !== '' && !!mine?.texts.includes(text)) || (!mark && !text && !images.length)
   if (plain) return editor.run('edit.pasteText', ours || !text ? {} : { text: pasteable(text) })
-  if (ours) return editor.run('edit.paste', {})
+  if (ours) {
+    const answer = await editor.run('edit.paste', {})
+    if (leftOut(answer)) editor.warn(editor.t('pastedLinksLeftOut'))
+    return answer
+  }
   // Another window's copy of objects carries nothing another app could paste: nothing to do.
   if (!text && !images.length) return null
   // Text being edited takes the text; on the slide a picture comes first, then text as a new text

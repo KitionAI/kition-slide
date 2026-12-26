@@ -308,6 +308,39 @@ fn links_to_slides_go_to_the_slides_pasted_with_them_or_nowhere() {
     assert_eq!(warning, None);
 }
 
+/// Regression (issue-pasted-links-to-slides): a link the text's own list levels give its paragraphs
+/// goes where the others do, or nowhere. It was left as it was, to a slide of the other
+/// presentation, and so written into the file.
+#[test]
+fn a_link_of_a_list_level_goes_to_the_slide_pasted_with_it_or_nowhere() {
+    use kition_slide_model::text::{LevelStyle, RunProps};
+    let mut p = linked();
+    let third = p.slides[2].id;
+    let level = || LevelStyle { run: RunProps { link: to_slide(third), ..Default::default() }, ..Default::default() };
+    let mut body = TextBody::plain("Go there");
+    body.list_style.default_level = Some(Box::new(level()));
+    body.list_style.set(0, level());
+    body.list_style.set(2, level());
+    let xfrm = Some(Xfrm::new(10.0, 20.0, 100.0, 50.0));
+    let id = ShapeId(p.alloc_id());
+    Arc::make_mut(&mut p.slides[1]).shapes = vec![Shape { id, name: "List".into(), xfrm, text: Some(body), ..Default::default() }];
+    Arc::make_mut(&mut p.slides[1]).notes = TextBody::default();
+    let mut s = Session::new();
+    let first = s.add_document(DocState::new(p.clone(), None, "From".into()));
+    let second = s.add_document(DocState::new(linked(), None, "To".into()));
+    for (copied, links) in [(vec![p.slides[1].id], 0), (vec![p.slides[1].id, third], 3)] {
+        s.set_active(first);
+        s.doc_mut().unwrap().selection.slides = copied;
+        s.execute("edit.copy", &json!({"scope": "slides"})).unwrap();
+        s.set_active(second);
+        s.doc_mut().unwrap().selection.slide = 0;
+        let (slides, warning) = pasted(&mut s);
+        assert_eq!((goes_to(&slides[1]), warning.is_some()), (vec![slides[2].id; links], links == 0));
+        let saved = kition_slide_pptx::import(&s.document_bytes("pptx").unwrap()).unwrap();
+        assert_eq!(goes_to(&saved.slides[1]), vec![saved.slides[2].id; links], "and so in the file");
+    }
+}
+
 /// A presentation with a picture of `png(n)` alone on its slide, as its KDM state: it holds no bytes.
 fn with_a_picture(n: u8) -> Vec<u8> {
     let mut s = Session::with_new();

@@ -101,6 +101,37 @@ const putPicture = (e, width, height) =>
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
   }, { width, height })
 
+/** Copies a shape linked to a slide, deletes that slide and pastes: the host is told `warning`, once. */
+async function leavesALinkOut(e, warning) {
+  await fresh(e)
+  await e.setUp([{ command: 'slide.new', params: { layout: 'blank', at: 3 } }])
+  await e.goto(1)
+  const target = (await e.ask('file.inspect')).slides[2].id
+  await e.setUp([{ command: 'shape.insert', params: { preset: 'rect', frame: { x: 100, y: 100, width: 240, height: 120 } } }])
+  const [shape] = await shapesOn(e)
+  await e.setUp([{ command: 'link.insert', params: { slide: target, ids: [shape.id] } }])
+  await e.click(220, 160)
+  assert.equal((await e.state()).selected, 1, 'the shape is selected')
+  await press(e, 'ControlOrMeta+c', 500)
+  // Everything the host shows in its status line, its notices among it.
+  await e.page.evaluate(() => {
+    const status = document.getElementById('status')
+    window.__said = []
+    window.__saying?.disconnect()
+    window.__saying = new MutationObserver(() => window.__said.push(status.textContent))
+    window.__saying.observe(status, { childList: true, characterData: true, subtree: true })
+  })
+  const said = async () => (await e.page.evaluate(() => window.__said)).filter((text) => text.includes(warning))
+  await press(e, 'ControlOrMeta+v', 700)
+  assert(await e.until(async () => (await shapesOn(e)).length === 2), 'the shape is pasted')
+  assert.deepEqual(await said(), [], 'the link goes to its slide: nothing to say')
+  await e.setUp([{ command: 'slide.delete', params: { ids: [target] } }])
+  await press(e, 'ControlOrMeta+v', 700)
+  assert(await e.until(async () => (await shapesOn(e)).length === 3), 'the shape is pasted again')
+  assert(await e.until(async () => (await said()).length === 1), 'the person is told that its link was left out')
+  assert.equal((await said())[0], `warning: ${warning}`)
+}
+
 const isPicture = (shape) => shape.kind === 'picture' || shape.type === 'picture'
 const near = (a, b, what, within = 0.6) => assert(Math.abs(a - b) < within, `${what}: ${a} (want ${b})`)
 
@@ -192,6 +223,17 @@ const both = [
     assert.equal(await textOf(e, pasted.id), 'Bold words', 'and the text')
     assert(JSON.stringify(original.shape.text).includes('"bold":true'), 'the original is bold')
     assert.deepEqual(copy.shape.text, original.shape.text, 'formatted as the original: the formatting came along')
+  }],
+  // A shape copied with a link to a slide deleted since pastes without the link, and the person is
+  // told through the host, in their language.
+  ['links-left-out', async (e) => {
+    await leavesALinkOut(e, 'Links to slides that are not in this presentation were left out')
+    const chinese = await open({ which: e.which, query: 'modes=classic,menus&locale=zh-CN' })
+    try {
+      await leavesALinkOut(chinese, '指向本演示文稿以外幻灯片的链接已去掉')
+    } finally {
+      await chinese.close()
+    }
   }],
   // A picture on the clipboard (a screenshot) pastes at 0.75 pt a pixel in the middle of the slide.
   ['paste-picture', async (e) => {

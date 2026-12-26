@@ -184,7 +184,7 @@ function Editor({ slides }: { slides: Slides }) {
   // A viewer's or a commenter's document: fixed for the session (UI-K7).
   const readOnly = slides.host.readOnly === true
   // The system clipboard: its key listener goes before the keyboard's safety net.
-  useSystemClipboard({ keepPicture: (bytes, name) => keptForInsert(slides.host, bytes, name, t), run: slides.plainRun, query: slides.query, inOrder: session.inOrder, doc, readOnly, editingText: state?.editingText === true, textSelected: state?.textSelected === true, area: state?.area ?? null, canvas, t })
+  useSystemClipboard({ warn: (title) => slides.host.notify({ level: 'warning', title }), keepPicture: (bytes, name) => keptForInsert(slides.host, bytes, name, t), run: slides.plainRun, query: slides.query, inOrder: session.inOrder, doc, readOnly, editingText: state?.editingText === true, textSelected: state?.textSelected === true, area: state?.area ?? null, canvas, t })
   useKeyboardFallback()
   usePopupEscape()
   // The slides just opened have the keyboard.
