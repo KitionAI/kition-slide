@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-pasted-slide-animations
+feature: slide.edit.clipboard
+intent: >-
+  A slide that is cut or copied and pasted keeps its animations, what starts them, its kept timing
+  and the objects its comments are on. They named the shapes of the slide that was cut, so all of
+  them were dropped.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/src/tests.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      filter: a_pasted_slide_keeps_its_animations
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 120

@@ -188,7 +188,7 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
         // A new slide shows the footer, slide number and date slide.headerFooter turned on.
         let hf = doc.header_footer.clone();
         if hf.footer || hf.slide_number || hf.date {
-            super::design::place_footers(doc, at, &hf, false);
+            super::design::place_footers(doc, at, &hf, super::design::FootersAsked::NEW_SLIDE);
         }
         if let Some(si) = section
             && let Some(sec) = doc.sections.get_mut(si)
@@ -219,33 +219,7 @@ fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
         let mut new_ids = vec![];
         for (k, i) in indices.iter().enumerate() {
             let Some(src) = doc.slides.get(*i).map(|x| x.as_ref().clone()) else { continue };
-            let mut copy = src;
-            copy.id = doc.alloc_slide_id();
-            copy.file_id = None;
-            super::edit::reid(doc, &mut copy.shapes);
-            // Animations follow the new shape ids by position.
-            let old_ids: Vec<_> = doc
-                .slides
-                .get(*i)
-                .map(|x| {
-                    let mut v = vec![];
-                    kition_slide_model::walk(&x.shapes, &mut |sh, _| v.push(sh.id));
-                    v
-                })
-                .unwrap_or_default();
-            let mut new_shape_ids = vec![];
-            kition_slide_model::walk(&copy.shapes, &mut |sh, _| new_shape_ids.push(sh.id));
-            for a in &mut copy.animations {
-                if let Some(pos) = old_ids.iter().position(|x| *x == a.shape) {
-                    a.shape = new_shape_ids.get(pos).copied().unwrap_or(a.shape);
-                }
-                a.trigger =
-                    a.trigger.map(|id| old_ids.iter().position(|old| *old == id).and_then(|pos| new_shape_ids.get(pos).copied()).unwrap_or(id));
-            }
-            for comment in &mut copy.comments {
-                comment.shape =
-                    comment.shape.map(|id| old_ids.iter().position(|old| *old == id).and_then(|pos| new_shape_ids.get(pos).copied()).unwrap_or(id));
-            }
+            let copy = super::edit::copy_slide(doc, &src);
             let section = doc.section_of(src_id(doc, *i));
             let at = (last + 1 + k).min(doc.slides.len());
             new_ids.push(copy.id);

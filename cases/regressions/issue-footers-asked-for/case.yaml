@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-footers-asked-for
+feature: slide.design.themes
+intent: >-
+  slide.headerFooter changes the parts of the footer row it is given and no other: slide numbers
+  added to a deck leave each slide's own footer and date, and a slide without one has none. Every
+  slide got the footer of the first.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/src/tests.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      filter: slide_numbers_leave_each_slides_footer_and_date_as_they_are
+  - cargo-test:
+      package: kition-slide-engine
+      filter: title_slides_hide_their_footer_row_and_show_it_again
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 120

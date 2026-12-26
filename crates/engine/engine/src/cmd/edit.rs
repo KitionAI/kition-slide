@@ -203,8 +203,30 @@ fn cut(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"text": t}))
 }
 
-/// Give pasted shapes fresh ids (groups included) and map connector ends.
-pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]) {
+/// A copy of a slide as a slide of its own, not yet in the deck: fresh ids, and what names its
+/// shapes (animations and what starts them, the kept timing, comments) names the copies.
+pub(crate) fn copy_slide(doc: &mut kition_slide_model::SlideFile, slide: &Slide) -> Slide {
+    let mut copy = slide.clone();
+    copy.id = doc.alloc_slide_id();
+    copy.file_id = None;
+    let map = reid(doc, &mut copy.shapes);
+    let fresh = |id: ShapeId| map.get(&id).copied().unwrap_or(id);
+    for animation in &mut copy.animations {
+        animation.shape = fresh(animation.shape);
+        animation.trigger = animation.trigger.map(fresh);
+    }
+    for target in copy.timing.iter_mut().flat_map(|timing| &mut timing.targets) {
+        target.shape = fresh(target.shape);
+    }
+    for comment in &mut copy.comments {
+        comment.shape = comment.shape.map(fresh);
+    }
+    copy
+}
+
+/// Give pasted shapes fresh ids (groups included) and map connector ends: the new id of each old
+/// one.
+pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]) -> std::collections::HashMap<ShapeId, ShapeId> {
     let mut map = std::collections::HashMap::new();
     fn rec(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape], map: &mut std::collections::HashMap<ShapeId, ShapeId>, depth: usize) {
         if depth > 64 {
@@ -237,6 +259,7 @@ pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]
         }
     }
     ends(shapes, &map, 0);
+    map
 }
 
 fn bring_media(doc: &mut kition_slide_model::SlideFile, media: &[kition_slide_model::MediaItem]) {
@@ -275,10 +298,7 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
             bring_media(doc, &clip.media);
             let mut new_ids = vec![];
             for (k, sl) in clip.slides.iter().enumerate() {
-                let mut sl = sl.clone();
-                sl.id = doc.alloc_slide_id();
-                sl.file_id = None;
-                reid(doc, &mut sl.shapes);
+                let mut sl = copy_slide(doc, sl);
                 if doc.layout(sl.layout).is_none() {
                     sl.layout = doc.masters.first().and_then(|m| m.layouts.first()).map(|l| l.id).unwrap_or_default();
                 }

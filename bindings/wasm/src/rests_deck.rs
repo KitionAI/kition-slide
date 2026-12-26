@@ -1016,30 +1016,42 @@ fn header_footer(state: &DocState, params: &Value, holds: &mut Holds) {
     if all {
         holds.read(ROOT, &["~slideOrder"]);
     }
-    let flag = |key: &str, now: bool| params.get(key).and_then(Value::as_bool).unwrap_or(now);
+    let given = |key: &str| params.get(key).and_then(Value::as_bool);
+    let flag = |key: &str, now: bool| given(key).unwrap_or(now);
+    let text = |key: &str| params.get(key).and_then(Value::as_str);
     let hf = &deck.header_footer;
-    let footer_text = params.get("footerText").and_then(Value::as_str).is_some_and(|text| !text.is_empty());
-    let wanted = [
-        (PhType::Date, flag("date", hf.date)),
-        (PhType::Footer, flag("footer", hf.footer) || footer_text),
-        (PhType::SlideNum, flag("slideNumber", hf.slide_number)),
+    // Each part of the row: whether the call asks for it, and whether slides show it.
+    let row = [
+        (PhType::Date, given("date").is_some() || text("dateText").is_some(), flag("date", hf.date)),
+        (
+            PhType::Footer,
+            given("footer").is_some() || text("footerText").is_some(),
+            flag("footer", hf.footer) || text("footerText").is_some_and(|text| !text.is_empty()),
+        ),
+        (PhType::SlideNum, given("slideNumber").is_some(), flag("slideNumber", hf.slide_number)),
     ];
     let hide_on_title = flag("hideOnTitle", hf.hide_on_title);
+    // Title slides that show the row again: all of it is asked for on them.
+    let shown_on_title = hf.hide_on_title && given("hideOnTitle") == Some(false);
     let list: Vec<usize> = if all { (0..deck.slides.len()).collect() } else { vec![state.selection.slide] };
     for slide in list.iter().filter_map(|at| deck.slides.get(*at)) {
         holds.read(&slide_id(slide), &["layout", "shapes"]);
         let Some((_, layout)) = deck.layout(slide.layout) else { continue };
         let object = layout_object(state, layout);
-        if hide_on_title {
+        let title = layout.kind == LayoutType::Title;
+        if hide_on_title || shown_on_title {
             if let Some(object) = &object {
                 holds.read(object.as_str(), &["props.kind"]);
             }
-            if layout.kind == LayoutType::Title {
+            if hide_on_title && title {
                 continue;
             }
         }
-        // A wanted placeholder the slide lacks is copied from its layout's.
-        for (kind, _) in wanted.iter().filter(|(kind, want)| *want && !slide.shapes.iter().any(|shape| shape.ph_type() == Some(*kind))) {
+        // A placeholder asked for that the slide lacks is copied from its layout's.
+        let placed = |kind: PhType, asked: bool, shown: bool| {
+            shown && (asked || shown_on_title && title) && !slide.shapes.iter().any(|shape| shape.ph_type() == Some(kind))
+        };
+        for (kind, ..) in row.iter().filter(|(kind, asked, shown)| placed(*kind, *asked, *shown)) {
             if let Some(shape) = layout.shapes.iter().find(|shape| shape.ph_type() == Some(*kind))
                 && let Some(id) = part_shape(state, object.as_ref(), shape)
             {

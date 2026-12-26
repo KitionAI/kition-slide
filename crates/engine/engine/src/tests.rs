@@ -1,3 +1,6 @@
+use std::sync::Arc;
+
+use kition_slide_model::{LayoutType, PhType, ShapeKind, TextBody};
 use serde_json::json;
 
 use crate::*;
@@ -267,6 +270,38 @@ fn clipboard_copy_paste_shapes_and_slides() {
     s.execute("edit.paste", &json!({"scope": "slides"})).unwrap();
     assert_eq!(s.doc().unwrap().doc.slides.len(), 2);
     assert!(s.doc().unwrap().doc.validate().is_empty());
+}
+
+/// A slide cut or copied and pasted plays as it did: its animations, and what starts them, name the
+/// shapes of the pasted slide.
+#[test]
+fn a_pasted_slide_keeps_its_animations() {
+    for verb in ["edit.cut", "edit.copy"] {
+        let mut s = session();
+        s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+        let frame = |x: f64| json!({"x": x, "y": 100, "width": 80, "height": 60});
+        let star = s.execute("shape.insert", &json!({"preset": "ellipse", "frame": frame(100.0)})).unwrap()["id"].as_u64().unwrap();
+        let button = s.execute("shape.insert", &json!({"preset": "rect", "frame": frame(300.0)})).unwrap()["id"].as_u64().unwrap();
+        s.execute("shape.rename", &json!({"id": star, "name": "Star"})).unwrap();
+        s.execute("shape.rename", &json!({"id": button, "name": "Button"})).unwrap();
+        s.execute("animation.add", &json!({"ids": [star], "effect": "fade"})).unwrap();
+        s.execute("animation.add", &json!({"ids": [star], "effect": "spin"})).unwrap();
+        s.execute("animation.timing", &json!({"index": 1, "trigger": button})).unwrap();
+        // Each animation of the current slide: its effect, its shape's name and its trigger's.
+        let played = |s: &Session| {
+            let slide = s.doc().unwrap().current_slide().unwrap();
+            let name = |id| slide.shape(id).map(|shape| shape.name.clone());
+            slide.animations.iter().map(|a| (a.effect.clone(), name(a.shape), a.trigger.map(name))).collect::<Vec<_>>()
+        };
+        let was = played(&s);
+        assert_eq!(was.len(), 2);
+        assert_eq!(was[1], ("spin".into(), Some("Star".into()), Some(Some("Button".into()))));
+        let kept = s.doc().unwrap().current_slide().unwrap().timing.is_some();
+        s.execute(verb, &json!({"scope": "slides"})).unwrap();
+        s.execute("edit.paste", &json!({"scope": "slides"})).unwrap();
+        assert_eq!(played(&s), was, "{verb}");
+        assert_eq!(s.doc().unwrap().current_slide().unwrap().timing.is_some(), kept, "{verb}");
+    }
 }
 
 #[test]
@@ -606,6 +641,94 @@ fn themes_and_slide_size() {
     s.execute("slide.headerFooter", &json!({"slideNumber": true, "footer": true, "footerText": "Hello"})).unwrap();
     let v = s.execute("slide.inspect", &json!({})).unwrap();
     assert!(v["shapes"].as_array().unwrap().iter().any(|x| x["placeholder"] == "slideNumber"));
+}
+
+/// The footer row of slide `at`: each of its placeholders with its text and whether that is bold.
+fn footer_row(s: &Session, at: usize) -> Vec<(PhType, String, Option<bool>)> {
+    let row = [PhType::Date, PhType::Footer, PhType::SlideNum];
+    let slide = &s.doc().unwrap().doc.slides[at];
+    row.into_iter()
+        .filter_map(|kind| {
+            let text = slide.shapes.iter().find(|x| x.ph_type() == Some(kind))?.text.clone().unwrap_or_default();
+            Some((kind, text.text(), text.paragraphs.first().and_then(|p| p.runs.first()).and_then(|r| r.props.bold)))
+        })
+        .collect()
+}
+
+#[test]
+fn slide_numbers_leave_each_slides_footer_and_date_as_they_are() {
+    let mut s = session();
+    for _ in 0..3 {
+        s.execute("slide.new", &json!({"layout": "titleAndContent"})).unwrap();
+    }
+    s.execute("slide.headerFooter", &json!({"date": true, "dateText": "May 1", "footer": true, "footerText": "Draft"})).unwrap();
+    // Slide 1 names its own project, in bold; slide 2 shows no footer; slide 3 no date.
+    s.edit(|doc, _| {
+        let slide = Arc::make_mut(&mut doc.slides[1]);
+        let footer = slide.shapes.iter_mut().find(|x| x.ph_type() == Some(PhType::Footer)).unwrap();
+        let mut text = TextBody::plain("Project North");
+        text.paragraphs[0].runs[0].props.bold = Some(true);
+        footer.text = Some(text);
+        Arc::make_mut(&mut doc.slides[2]).shapes.retain(|x| x.ph_type() != Some(PhType::Footer));
+        Arc::make_mut(&mut doc.slides[3]).shapes.retain(|x| x.ph_type() != Some(PhType::Date));
+        Ok(())
+    })
+    .unwrap();
+    let was: Vec<_> = (0..4).map(|at| footer_row(&s, at)).collect();
+    s.execute("slide.headerFooter", &json!({"slideNumber": true})).unwrap();
+    for (at, was) in was.iter().enumerate() {
+        let mut now = footer_row(&s, at);
+        let number = now.pop();
+        assert_eq!(number.map(|(kind, ..)| kind), Some(PhType::SlideNum), "slide {at}");
+        assert_eq!(&now, was, "slide {at}");
+    }
+    // Asked for, the footer comes to the slide without one, and the texts there stay.
+    s.execute("slide.headerFooter", &json!({"footer": true})).unwrap();
+    assert_eq!(footer_row(&s, 1)[1], (PhType::Footer, "Project North".into(), Some(true)));
+    assert!(footer_row(&s, 2).iter().any(|(kind, text, _)| *kind == PhType::Footer && text == "Draft"));
+    // A text given is every footer's.
+    s.execute("slide.headerFooter", &json!({"footerText": "Final"})).unwrap();
+    for at in 0..4 {
+        assert!(footer_row(&s, at).iter().any(|(kind, text, _)| *kind == PhType::Footer && text == "Final"), "slide {at}");
+    }
+}
+
+#[test]
+fn title_slides_hide_their_footer_row_and_show_it_again() {
+    let mut s = session();
+    s.execute("slide.new", &json!({"layout": "title"})).unwrap();
+    s.execute("slide.new", &json!({"layout": "titleAndContent"})).unwrap();
+    let title = s.doc().unwrap().doc.slides.iter().position(|x| s.doc().unwrap().doc.layout(x.layout).unwrap().1.kind == LayoutType::Title).unwrap();
+    s.execute("slide.headerFooter", &json!({"slideNumber": true, "footerText": "Draft"})).unwrap();
+    let last = s.doc().unwrap().doc.slides.len() - 1;
+    let was = footer_row(&s, last);
+    s.execute("slide.headerFooter", &json!({"hideOnTitle": true})).unwrap();
+    assert_eq!((footer_row(&s, title), footer_row(&s, last)), (vec![], was.clone()));
+    s.execute("slide.headerFooter", &json!({"hideOnTitle": false})).unwrap();
+    assert_eq!((footer_row(&s, title), footer_row(&s, last)), (was.clone(), was));
+}
+
+/// A placeholder the first picture filled stays selected; the next picture is one more.
+#[test]
+fn a_second_picture_leaves_the_first_in_its_placeholder() {
+    let mut s = session();
+    s.execute("slide.new", &json!({"layout": "titleAndContent"})).unwrap();
+    let body = {
+        let deck = s.doc().unwrap();
+        deck.doc.slides[deck.selection.slide].shapes.iter().find(|x| x.ph_type().is_some_and(|k| !k.is_title())).unwrap().id
+    };
+    s.execute("edit.select", &json!({"ids": [body.0]})).unwrap();
+    for red in [10u8, 20] {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbImage::from_pixel(4, 3, image::Rgb([red, 0, 0])).write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let data = cmd::base64_encode(&png.into_inner());
+        s.execute("image.insert", &json!({"data": data, "name": format!("{red}.png")})).unwrap();
+    }
+    let deck = s.doc().unwrap();
+    let slide = &deck.doc.slides[deck.selection.slide];
+    let pictures: Vec<_> = slide.shapes.iter().filter(|x| matches!(x.kind, ShapeKind::Picture { .. })).collect();
+    assert_eq!(pictures.len(), 2, "{:?}", slide.shapes.iter().map(|x| &x.name).collect::<Vec<_>>());
+    assert_eq!(pictures.iter().filter(|x| x.ph.is_some()).count(), 1, "the first fills the placeholder");
 }
 
 #[test]

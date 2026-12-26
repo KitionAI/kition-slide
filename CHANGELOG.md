@@ -18,6 +18,9 @@
 - Export, Print and saving as a `.pptx` wait for the presentation's pictures, sound and video, and are refused with `missing-media:` and their number when some cannot be had. A picture that had not come yet was written as one pixel.
 - Save as Kition Presentation keeps every picture in the host's store before it writes the `.kslide`, which names them; so does a picture pasted or dropped on a slide. When one cannot be kept, nothing is written and the editor says so. Such a file could name pictures that were nowhere.
 - Leaving the notes field without typing in it writes nothing. It wrote the notes it had shown over a change made meanwhile by an agent or another person.
+- A second picture inserted, pasted or dropped while the first is selected is added; it replaced the first when that was in a placeholder.
+- `slide.headerFooter` changes what it is given and nothing else: turning slide numbers on gave every slide the first slide's footer and date.
+- A slide cut or copied and pasted keeps its animations and their triggers, and its comments stay on their objects.
 
 ## 0.2.2026122601
 

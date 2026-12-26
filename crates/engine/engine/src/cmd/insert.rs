@@ -458,9 +458,12 @@ fn picture(s: &mut Session, p: &Value) -> Result<Value> {
         d.selected_shapes()
             .into_iter()
             .find(|x| {
-                x.ph_type().is_some_and(|k| {
-                    matches!(k, kition_slide_model::PhType::Picture | kition_slide_model::PhType::Obj | kition_slide_model::PhType::Body)
-                }) && x.text.as_ref().is_none_or(|t| t.is_empty())
+                // One that holds a picture, a table or a chart is not empty, though it has no text.
+                matches!(x.kind, ShapeKind::Shape)
+                    && x.ph_type().is_some_and(|k| {
+                        matches!(k, kition_slide_model::PhType::Picture | kition_slide_model::PhType::Obj | kition_slide_model::PhType::Body)
+                    })
+                    && x.text.as_ref().is_none_or(|t| t.is_empty())
             })
             .map(|x| (x.id, xfrm_of(&d.doc, &d.selection, x), x.ph_type() == Some(kition_slide_model::PhType::Picture)))
     });

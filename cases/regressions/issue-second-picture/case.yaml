@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-second-picture
+feature: slide.insert.objects
+intent: >-
+  A picture inserted, pasted or dropped while a placeholder that already holds one is selected is
+  one more picture. It took the place of the first.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/src/tests.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      filter: a_second_picture_leaves_the_first_in_its_placeholder
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 120

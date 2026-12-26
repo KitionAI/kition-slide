@@ -425,6 +425,7 @@ fn slide_size(s: &mut Session, p: &Value) -> Result<Value> {
 fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
     s.edit(|doc, sel| {
         let hf = &mut doc.header_footer;
+        let hidden_on_title = hf.hide_on_title;
         if let Some(v) = bool_param(p, "date") {
             hf.date = v;
         }
@@ -445,21 +446,48 @@ fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
             hf.hide_on_title = v;
         }
         let hf = hf.clone();
-        let date_given = str_param(p, "dateText").is_some();
+        let (date_text, footer_text) = (str_param(p, "dateText").is_some(), str_param(p, "footerText").is_some());
+        let asked = FootersAsked {
+            date: date_text || bool_param(p, "date").is_some(),
+            footer: footer_text || bool_param(p, "footer").is_some(),
+            slide_number: bool_param(p, "slideNumber").is_some(),
+            title_slides: bool_param(p, "hideOnTitle").is_some_and(|hide| hide || hidden_on_title),
+            date_text,
+            footer_text,
+        };
         let all = bool_or(p, "all", true);
         let list: Vec<usize> = if all { (0..doc.slides.len()).collect() } else { vec![sel.slide] };
         for i in list {
-            place_footers(doc, i, &hf, date_given);
+            place_footers(doc, i, &hf, asked);
         }
         Ok(())
     })?;
     ok()
 }
 
-/// Slide `i`'s date, footer and slide number placeholders as `hf` asks for them: each one shown is
-/// placed from its layout (a slide number as its field, a date as today's field or the fixed text),
-/// each hidden one removed; with `date_given`, a date already shown takes the fixed text.
-pub(crate) fn place_footers(doc: &mut SlideFile, i: usize, hf: &kition_slide_model::HeaderFooter, date_given: bool) {
+/// What of the footer row a change asks for. The slides of one deck may show different footers,
+/// so what is not asked for stays as each slide has it.
+#[derive(Clone, Copy)]
+pub(crate) struct FootersAsked {
+    pub date: bool,
+    pub footer: bool,
+    pub slide_number: bool,
+    /// The whole row of the title slides: whether they hide it changed.
+    pub title_slides: bool,
+    /// The date, or the footer, already shown takes the deck's text.
+    pub date_text: bool,
+    pub footer_text: bool,
+}
+
+impl FootersAsked {
+    /// The whole row, on a slide that has none yet.
+    pub(crate) const NEW_SLIDE: Self = Self { date: true, footer: true, slide_number: true, title_slides: true, date_text: false, footer_text: true };
+}
+
+/// Slide `i`'s date, footer and slide number placeholders, those `asked` for, as `hf` has them:
+/// each one shown is placed from its layout (a slide number as its field, a date as today's field
+/// or the fixed text), each hidden one removed.
+pub(crate) fn place_footers(doc: &mut SlideFile, i: usize, hf: &kition_slide_model::HeaderFooter, asked: FootersAsked) {
     let Some(layout) = doc.slides.get(i).map(|x| x.layout) else { return };
     let lay = doc.layout(layout).map(|(_, l)| l.clone());
     let is_title = lay.as_ref().is_some_and(|l| l.kind == kition_slide_model::LayoutType::Title);
@@ -472,13 +500,21 @@ pub(crate) fn place_footers(doc: &mut SlideFile, i: usize, hf: &kition_slide_mod
                 _ => false,
             }
     };
+    let asked_for = |k: PhType| {
+        (asked.title_slides && is_title)
+            || match k {
+                PhType::Date => asked.date,
+                PhType::SlideNum => asked.slide_number,
+                _ => asked.footer,
+            }
+    };
     let mut new_ids = vec![];
     for _ in 0..3 {
         new_ids.push(ShapeId(doc.alloc_id()));
     }
     let Some(sl) = doc.slides.get_mut(i) else { return };
     let sl = Arc::make_mut(sl);
-    for (n, k) in [PhType::Date, PhType::Footer, PhType::SlideNum].into_iter().enumerate() {
+    for (n, k) in [PhType::Date, PhType::Footer, PhType::SlideNum].into_iter().enumerate().filter(|(_, k)| asked_for(*k)) {
         let has = sl.shapes.iter().position(|x| x.ph_type() == Some(k));
         match (has, want(k)) {
             (Some(pos), false) => {
@@ -521,12 +557,12 @@ pub(crate) fn place_footers(doc: &mut SlideFile, i: usize, hf: &kition_slide_mod
                     ..Default::default()
                 });
             }
-            (Some(pos), true) if k == PhType::Footer => {
+            (Some(pos), true) if k == PhType::Footer && asked.footer_text => {
                 if let Some(sh) = sl.shapes.get_mut(pos) {
                     sh.text = Some(TextBody::plain(&hf.footer_text));
                 }
             }
-            (Some(pos), true) if k == PhType::Date && date_given => {
+            (Some(pos), true) if k == PhType::Date && asked.date_text => {
                 if let Some(sh) = sl.shapes.get_mut(pos) {
                     set_date(sh, &hf.date_text);
                 }
