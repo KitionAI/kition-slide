@@ -208,7 +208,7 @@ impl Package {
             return None;
         }
         match xml::parse(b) {
-            Ok(d) if d.cut => Some(Err("it ends before its last element does".into())),
+            Ok(xml::Doc { flaw: Some(why), .. }) => Some(Err(why)),
             Ok(d) => Some(Ok(d)),
             Err(e @ PptxError::TooLarge(_)) => {
                 self.refuse(e);

@@ -129,31 +129,69 @@ fn a_picture_whose_image_the_file_does_not_hold_stays_a_picture() {
     assert!(text(&out, "ppt/slides/slide2.xml").contains("<p:pic>"));
 }
 
+/// An element closed by another's name left the ones after it where they are not, or closed the slide
+/// early and lost the rest; a second root was not read.
+#[test]
+fn a_part_whose_elements_do_not_close_in_order_refuses_the_file() {
+    let name = "ppt/slides/slide2.xml";
+    let whole = text(&deck(), name);
+    let end = whole.rfind("</p:sld>").unwrap();
+    for part in [
+        whole.replacen("</p:pic>", "</p:sp>", 1),
+        format!("{}<p:extLst></p:sld></p:extLst>", &whole[..end]),
+        whole.replacen("<p:pic>", "</p:spTree></p:cSld></p:sld><p:pic>", 1),
+        format!("{whole}{}", &whole[whole.find("<p:sld").unwrap()..]),
+    ] {
+        assert_ne!(part, whole);
+        let bytes = repack(&deck(), |parts| parts.iter_mut().find(|(n, _)| n == name).unwrap().1 = part.clone().into_bytes());
+        let refused = refusal(&bytes);
+        assert!(refused.contains(name), "{refused}");
+    }
+}
+
+/// `parts` with layout 2 listed by no master any more: only slide 2 names it.
+fn only_slide_2_names_layout_2(parts: &mut Parts) {
+    let rels = text(&deck(), "ppt/slideMasters/_rels/slideMaster1.xml.rels");
+    let entry = rels.split("<Relationship ").find(|r| r.contains("slideLayout2.xml")).unwrap().split("/>").next().unwrap().to_string();
+    let id = entry.split("Id=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+    replaced(parts, "ppt/slideMasters/_rels/slideMaster1.xml.rels", &format!("<Relationship {entry}/>"), "");
+    let master = text(&deck(), "ppt/slideMasters/slideMaster1.xml");
+    let item = master.split("<p:sldLayoutId ").find(|e| e.contains(&format!("r:id=\"{id}\""))).unwrap().split("/>").next().unwrap().to_string();
+    replaced(parts, "ppt/slideMasters/slideMaster1.xml", &format!("<p:sldLayoutId {item}/>"), "");
+    let slide = "ppt/slides/_rels/slide2.xml.rels";
+    let uses = text(&deck(), slide).split("slideLayouts/").nth(1).unwrap().split('"').next().unwrap().to_string();
+    replaced(parts, slide, &format!("slideLayouts/{uses}"), "slideLayouts/slideLayout2.xml");
+}
+
 /// A layout a slide uses and no master lists: the slide was given the first layout instead.
 #[test]
 fn a_layout_only_its_slide_names_is_read_with_the_master_it_names() {
-    let listed = |parts: &mut Parts| {
-        let rels = text(&deck(), "ppt/slideMasters/_rels/slideMaster1.xml.rels");
-        let entry = rels.split("<Relationship ").find(|r| r.contains("slideLayout2.xml")).unwrap().split("/>").next().unwrap().to_string();
-        let id = entry.split("Id=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
-        replaced(parts, "ppt/slideMasters/_rels/slideMaster1.xml.rels", &format!("<Relationship {entry}/>"), "");
-        let master = text(&deck(), "ppt/slideMasters/slideMaster1.xml");
-        let item = master.split("<p:sldLayoutId ").find(|e| e.contains(&format!("r:id=\"{id}\""))).unwrap().split("/>").next().unwrap().to_string();
-        replaced(parts, "ppt/slideMasters/slideMaster1.xml", &format!("<p:sldLayoutId {item}/>"), "");
-        let slide = "ppt/slides/_rels/slide2.xml.rels";
-        let uses = text(&deck(), slide).split("slideLayouts/").nth(1).unwrap().split('"').next().unwrap().to_string();
-        replaced(parts, slide, &format!("slideLayouts/{uses}"), "slideLayouts/slideLayout2.xml");
-    };
     let name = kition_slide_pptx::import(&deck()).unwrap().masters[0].layouts[1].name.clone();
-    let p = kition_slide_pptx::import(&repack(&deck(), listed)).unwrap();
+    let p = kition_slide_pptx::import(&repack(&deck(), only_slide_2_names_layout_2)).unwrap();
     assert_eq!(p.layout(p.slides[1].layout).unwrap().1.name, name);
     // Its master is not the presentation's either: the slide's look is not known.
     let lost = repack(&deck(), |parts| {
-        listed(parts);
+        only_slide_2_names_layout_2(parts);
         parts.retain(|(n, _)| n != "ppt/slideLayouts/_rels/slideLayout2.xml.rels");
     });
     let refused = refusal(&lost);
     assert!(refused.contains("ppt/slideLayouts/slideLayout2.xml"), "{refused}");
+}
+
+/// A slide that names a layout the file does not hold was given a layout another slide names.
+#[test]
+fn a_layout_only_its_slide_names_that_is_not_there_refuses_the_file() {
+    let unlisted: [fn(&mut Parts); 2] = [|_| (), only_slide_2_names_layout_2];
+    for unlist in unlisted {
+        let lost = repack(&deck(), |parts| {
+            unlist(parts);
+            let slide = "ppt/slides/_rels/slide3.xml.rels";
+            let uses = text(&deck(), slide).split("slideLayouts/").nth(1).unwrap().split('"').next().unwrap().to_string();
+            replaced(parts, slide, &format!("slideLayouts/{uses}"), "slideLayouts/slideLayout99.xml");
+        });
+        let refused = refusal(&lost);
+        assert!(refused.contains("ppt/slideLayouts/slideLayout99.xml of ppt/slides/slide3.xml"), "{refused}");
+    }
 }
 
 /// Two pictures named `Logo.png` and `logo.png` were one after the file was opened again.

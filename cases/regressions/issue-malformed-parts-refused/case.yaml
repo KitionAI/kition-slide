@@ -1,0 +1,30 @@
+format: 1
+id: regressions/issue-malformed-parts-refused
+feature: slide.file.presentations
+intent: >-
+  A presentation with a slide whose elements do not close in their order, or are followed by
+  another root, is refused with the part's name, and so is one with a slide that names a layout
+  the file does not hold. The first was opened with objects misplaced or missing, the second
+  with a layout another slide names.
+layer: gate
+source:
+  kind: synthetic
+  from: packages Kition wrote, with a slide's elements closed out of order or its layout removed
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      filter: a_part_whose_elements_do_not_close_in_order_refuses_the_file
+  - cargo-test:
+      package: kition-slide-pptx
+      filter: a_layout_only_its_slide_names_that_is_not_there_refuses_the_file
+  - cargo-test:
+      package: kition-slide-pptx
+      filter: what_is_not_one_well_formed_element_is_read_with_its_flaw
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 120

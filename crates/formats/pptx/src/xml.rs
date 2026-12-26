@@ -235,9 +235,9 @@ fn write_el(e: &El, s: &mut String, depth: usize) {
 #[derive(Clone, Debug, Default)]
 pub struct Doc {
     pub root: El,
-    /// The text ended before its elements were closed (a file cut short): `root` is what came
-    /// before the end.
-    pub cut: bool,
+    /// Why the text is not one well-formed element, if it is not: `root` is then what could be made
+    /// of it, and may lack or misplace some.
+    pub flaw: Option<String>,
 }
 
 impl Doc {
@@ -251,7 +251,8 @@ fn too_many_nodes() -> PptxError {
     PptxError::TooLarge(format!("one part of the presentation has more than {MAX_NODES} elements"))
 }
 
-/// Parse XML bytes into a DOM. Bounded depth and node count; entity references are resolved.
+/// Parse XML bytes into a DOM. Bounded depth and node count; entity references are resolved. What is
+/// not well-formed is read as far as it goes, and [`Doc::flaw`] says so.
 pub fn parse(bytes: &[u8]) -> Result<Doc, PptxError> {
     // Skip a UTF-8 BOM; UTF-16 parts (rare) are decoded first.
     let owned;
@@ -271,14 +272,15 @@ pub fn parse(bytes: &[u8]) -> Result<Doc, PptxError> {
     }
     let mut stack: Vec<El> = vec![];
     let mut root: Option<El> = None;
+    let mut flaw: Option<String> = None;
     let mut nodes = 0usize;
     let mut buf = Vec::new();
     loop {
         let ev = reader.read_event_into(&mut buf).map_err(|e| PptxError::Xml(format!("{e}")))?;
         match ev {
             Event::Start(b) | Event::Empty(b) if root.is_some() => {
-                // Content after the root element: ignore.
-                let _ = b;
+                // Not read: a part has one root element.
+                flaw.get_or_insert_with(|| format!("<{}> follows its last element", String::from_utf8_lossy(b.name().as_ref())));
             }
             Event::Start(b) => {
                 nodes += 1;
@@ -301,7 +303,14 @@ pub fn parse(bytes: &[u8]) -> Result<Doc, PptxError> {
                     None => root = Some(el),
                 }
             }
-            Event::End(_) => {
+            Event::End(b) => {
+                let (open, closed) = (stack.last().map(|el| el.name.as_str()), String::from_utf8_lossy(b.name().into_inner()));
+                if open != Some(closed.as_ref()) {
+                    flaw.get_or_insert_with(|| match open {
+                        Some(open) => format!("</{closed}> stands where <{open}> ends"),
+                        None => format!("</{closed}> closes no element"),
+                    });
+                }
                 if let Some(el) = stack.pop() {
                     match stack.last_mut() {
                         Some(p) => p.children.push(Node::El(el)),
@@ -344,7 +353,9 @@ pub fn parse(bytes: &[u8]) -> Result<Doc, PptxError> {
         buf.clear();
     }
     // Unclosed elements (truncated document): fold them up so partial content is still usable.
-    let cut = !stack.is_empty();
+    if !stack.is_empty() {
+        flaw.get_or_insert_with(|| "it ends before its last element does".into());
+    }
     while let Some(el) = stack.pop() {
         match stack.last_mut() {
             Some(p) => p.children.push(Node::El(el)),
@@ -352,7 +363,7 @@ pub fn parse(bytes: &[u8]) -> Result<Doc, PptxError> {
         }
     }
     let root = root.ok_or_else(|| PptxError::Xml("no root element".into()))?;
-    Ok(Doc { root, cut })
+    Ok(Doc { root, flaw })
 }
 
 fn push_text(p: &mut El, s: &str) {
@@ -553,6 +564,22 @@ mod tests {
         assert!(parse(b"").is_err());
         let deep = "<a>".repeat(MAX_DEPTH + 10);
         assert!(parse(deep.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn what_is_not_one_well_formed_element_is_read_with_its_flaw() {
+        for whole in ["<a><b/>x</a>", "<?xml version=\"1.0\"?>\n<a>\n<b></b ></a>\n<!-- end -->\n"] {
+            assert_eq!(parse(whole.as_bytes()).unwrap().flaw, None, "{whole}");
+        }
+        assert!(parse(b"<a><b><c>text").unwrap().flaw.is_some(), "cut short");
+        // Closed by another's name, closed once too often, a second root.
+        for (text, flaw) in
+            [("<a><b></a></b>", "</a>"), ("<a><b></c></a>", "</c>"), ("<a></a></b>", "</b>"), ("<a/><b/>", "<b>"), ("<a></a><b></b>", "<b>")]
+        {
+            let doc = parse(text.as_bytes()).unwrap();
+            assert_eq!(doc.root.name, "a", "{text}");
+            assert!(doc.flaw.as_deref().is_some_and(|why| why.contains(flaw)), "{text}: {:?}", doc.flaw);
+        }
     }
 
     #[test]

@@ -333,14 +333,18 @@ fn named_parts(pkg: &Package, pres: &Part, list: &El, entry: &str, what: &str) -
 
 /// The layouts slides use that no master lists, each with the master (its key) it names itself, and
 /// their parts added to `all_parts`; one that names none of the presentation's masters refuses the
-/// file.
+/// file, and so does one the file does not hold.
 fn stray_layouts(pkg: &Package, masters: &[String], slides: &[(u32, String)], all_parts: &mut Vec<(String, &'static str)>) -> Vec<(String, String)> {
     let mut listed: HashSet<String> = all_parts.iter().map(|(p, _)| opc::norm(p)).collect();
     let mut out = Vec::new();
     for (_, slide) in slides {
-        let Some(layout) = pkg.rels(slide).first_of("slideLayout").filter(|r| !r.external && pkg.has(&r.target)).map(|r| r.target.clone()) else {
+        let rels = pkg.rels(slide);
+        let Some(layout) = rels.first_of("slideLayout") else { continue };
+        if layout.external || !pkg.has(&layout.target) {
+            pkg.damaged(&format!("the file does not hold the layout {} of {slide}", layout.target));
             continue;
-        };
+        }
+        let layout = layout.target.clone();
         if !listed.insert(opc::norm(&layout)) {
             continue;
         }
