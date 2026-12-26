@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-too-many-masters-refused
+feature: slide.file.presentations
+intent: >-
+  A presentation that lists more slide masters than are read is refused with the limit, as one
+  with too many slides is. It was opened with the first ten thousand, and a save wrote only
+  those.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/formats/pptx/src/read/mod.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      filter: too_many_slide_masters_refuse_the_file
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 120

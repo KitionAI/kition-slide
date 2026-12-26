@@ -307,6 +307,8 @@ fn import_within(bytes: &[u8], limits: Limits) -> Result<SlideFile, PptxError> {
 
 /// Most slides read; a presentation with more is refused.
 const MAX_SLIDES: usize = 10_000;
+/// Most slide masters read; a presentation with more is refused.
+const MAX_MASTERS: usize = 10_000;
 /// Most layouts read of one master; a presentation with more is refused.
 const MAX_LAYOUTS: usize = 1000;
 /// Most sections read; a presentation with more is refused.
@@ -316,10 +318,14 @@ const MAX_COMMENTS: usize = 10_000;
 const MAX_REPLIES: usize = 1000;
 
 /// The parts that the entries `entry` of the presentation's `list` name, in order. An entry that
-/// names none refuses the file: which of its parts was the slide or master there is not known.
-fn named_parts(pkg: &Package, pres: &Part, list: &El, entry: &str, what: &str) -> Vec<String> {
+/// names none refuses the file: which of its parts was the slide or master there is not known. So
+/// do more than `most` of them, and none is read then.
+fn named_parts(pkg: &Package, pres: &Part, list: &El, entry: &str, what: &str, most: usize) -> Vec<String> {
+    if list.children_named(entry).nth(most).is_some() {
+        pkg.too_many(&format!("{what}s"), most);
+        return vec![];
+    }
     list.children_named(entry)
-        .take(MAX_SLIDES)
         .enumerate()
         .map(|(i, e)| {
             let target = pres.rels.get(e.attr("r:id").unwrap_or("")).filter(|r| !r.external).map(|r| r.target.clone());
@@ -373,17 +379,14 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
 
     // Masters, layouts and slides to read: every one the presentation lists, or the file is refused.
     let master_paths: Vec<String> =
-        pres_el.child("sldMasterIdLst").map(|l| named_parts(pkg, &pres_part, l, "sldMasterId", "slide master")).unwrap_or_default();
+        pres_el.child("sldMasterIdLst").map(|l| named_parts(pkg, &pres_part, l, "sldMasterId", "slide master", MAX_MASTERS)).unwrap_or_default();
     let master_paths: Vec<String> =
         if master_paths.is_empty() { pres_part.rels.all_of("slideMaster").map(|r| r.target.clone()).collect() } else { master_paths };
     let slide_entries: Vec<(u32, String)> = pres_el
         .child("sldIdLst")
         .map(|l| {
-            if l.children_named("sldId").nth(MAX_SLIDES).is_some() {
-                pkg.too_many("slides", MAX_SLIDES);
-            }
-            let ids: Vec<u32> = l.children_named("sldId").take(MAX_SLIDES).map(|s| s.u32("id").unwrap_or(0)).collect();
-            ids.into_iter().zip(named_parts(pkg, &pres_part, l, "sldId", "slide")).collect()
+            let ids = l.children_named("sldId").map(|s| s.u32("id").unwrap_or(0));
+            ids.zip(named_parts(pkg, &pres_part, l, "sldId", "slide", MAX_SLIDES)).collect()
         })
         .unwrap_or_default();
 
@@ -1534,5 +1537,24 @@ mod tests {
         let kept =
             changed(&deck(), "ppt/_rels/presentation.xml.rels", |xml| xml.replace("</Relationships>", &format!("{names}</Relationships>")), &parts);
         assert!(refusal(&kept).contains("more than 4096 parts"));
+    }
+
+    /// Those past the slides' limit were left out without a word, and the next save lost them.
+    #[test]
+    fn too_many_slide_masters_refuse_the_file() {
+        let listed = |times: usize| {
+            changed(
+                &deck(),
+                "ppt/presentation.xml",
+                |xml| {
+                    let entry = xml.split("<p:sldMasterId ").nth(1).and_then(|rest| rest.split("/>").next()).unwrap();
+                    let entry = format!("<p:sldMasterId {entry}/>");
+                    xml.replace("</p:sldMasterIdLst>", &format!("{}</p:sldMasterIdLst>", entry.repeat(times)))
+                },
+                &[],
+            )
+        };
+        assert!(import(&listed(1)).is_ok());
+        assert!(refusal(&listed(MAX_MASTERS)).contains("more than 10000 slide masters"));
     }
 }
