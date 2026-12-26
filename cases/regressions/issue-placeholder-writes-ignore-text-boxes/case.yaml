@@ -25,6 +25,10 @@ steps:
       package: kition-slide
       test: independent_rests_slides
       filter: slide_reset_holds_what_it_takes_away
+  - cargo-test:
+      package: kition-slide
+      test: independent_rests_slides
+      filter: slide_layout_holds_the_layout_of_the_target_slides_master
 expected:
   - actual: out:exit
     compare: exit

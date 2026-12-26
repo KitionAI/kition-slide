@@ -150,6 +150,12 @@ fn current_master(doc: &SlideFile, slide: usize) -> usize {
     doc.slides.get(slide).and_then(|s| doc.masters.iter().position(|m| m.layout(s.layout).is_some())).unwrap_or(0)
 }
 
+/// The master `slide.layout` looks a layout type up in when it is given slides `targets`: the first one's
+/// (the current slide's for none).
+pub fn layout_master(doc: &SlideFile, targets: &[usize], current: usize) -> usize {
+    current_master(doc, targets.iter().min().copied().unwrap_or(current))
+}
+
 fn new(s: &mut Session, p: &Value) -> Result<Value> {
     let position = position_param(p, "at", "slide.new")?;
     s.edit(|doc, sel| {
@@ -472,8 +478,7 @@ fn set_layout(s: &mut Session, p: &Value) -> Result<Value> {
     let key = p.get("layout").cloned().ok_or_else(|| bad("slide.layout", "missing `layout`"))?;
     let targets = slides_param(s, p, "slide.layout")?;
     s.edit(|doc, sel| {
-        // A layout type names that type in the master of the (first) slide given.
-        let master = current_master(doc, targets.first().copied().unwrap_or(sel.slide));
+        let master = layout_master(doc, &targets, sel.slide);
         let layout = find_layout(doc, &key, master).ok_or_else(|| no_layout(doc, master, "slide.layout", &key))?;
         for i in &targets {
             apply_layout(doc, *i, layout)?;

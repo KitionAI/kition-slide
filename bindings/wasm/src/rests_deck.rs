@@ -8,7 +8,7 @@
 //! animation's or a comment's shape) is held to exist; an object the guard would otherwise hold
 //! whole only because the call mentions it is narrowed to what is read.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::*;
 use kition_slide_model::resolve::{self, Ctx};
@@ -26,15 +26,28 @@ struct Hold {
 #[derive(Default)]
 struct Holds {
     items: Vec<Hold>,
+    /// Where each object's hold is in `items`: a deck-wide command holds every shape of the deck.
+    at: HashMap<String, usize>,
     orders: Vec<kition_kit::RelativeOrder>,
 }
 
 impl Holds {
     fn entry(&mut self, id: &str, change: impl FnOnce(&mut Hold)) {
-        if !self.items.iter().any(|hold| hold.id == id) {
-            self.items.push(Hold { id: id.to_owned(), fields: Some(BTreeSet::new()), positions: Some(BTreeSet::new()), identities: BTreeMap::new() });
-        }
-        if let Some(hold) = self.items.iter_mut().find(|hold| hold.id == id) {
+        let at = match self.at.get(id) {
+            Some(at) => *at,
+            None => {
+                let at = self.items.len();
+                self.items.push(Hold {
+                    id: id.to_owned(),
+                    fields: Some(BTreeSet::new()),
+                    positions: Some(BTreeSet::new()),
+                    identities: BTreeMap::new(),
+                });
+                self.at.insert(id.to_owned(), at);
+                at
+            }
+        };
+        if let Some(hold) = self.items.get_mut(at) {
             change(hold);
         }
     }
@@ -599,8 +612,10 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
         }
         "slide.layout" | "slide.reset" => {
             let current = deck.slides.get(state.selection.slide);
-            let master = master_of(deck, current);
             let (at, placed) = slides_of(state, params, command == "slide.layout");
+            // A layout type is looked up in the master of the first slide given, not of the current one.
+            let master = cmd::slide::layout_master(deck, &at, state.selection.slide);
+            let mut after = None;
             let mut layout = None;
             if command == "slide.layout" {
                 if let Some(slide) = current {
@@ -630,7 +645,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                     holds.read(&cmd::inspect::shape_tool_id(shape), paths);
                 }
                 if let Some(layout) = layout {
-                    let gone = dropped(deck, at, layout);
+                    let gone = dropped(deck, &mut after, at, layout);
                     for shape in slide.shapes.iter().filter(|shape| gone.contains(&shape.id)) {
                         holds.whole(&cmd::inspect::shape_tool_id(shape));
                     }
@@ -1024,17 +1039,19 @@ fn shape_list(slide: &Slide, holds: &mut Holds) {
 }
 
 /// The placeholders of slide `at` that go when it is given `layout`: empty ones the layout has no place for.
-fn dropped(deck: &kition_slide_model::SlideFile, at: usize, layout: kition_slide_model::LayoutId) -> Vec<ShapeId> {
-    let Some(slide) = deck.slides.get(at) else { return Vec::new() };
+/// `after` is the deck the layouts are tried on, one for all the slides of a command.
+fn dropped(deck: &SlideFile, after: &mut Option<SlideFile>, at: usize, layout: kition_slide_model::LayoutId) -> HashSet<ShapeId> {
+    let Some(slide) = deck.slides.get(at) else { return HashSet::new() };
     if !slide.shapes.iter().any(|shape| shape.ph.is_some() && shape.text.as_ref().is_none_or(|text| text.is_empty())) {
-        return Vec::new();
+        return HashSet::new();
     }
-    let mut after = deck.clone();
-    if cmd::slide::apply_layout(&mut after, at, layout).is_err() {
-        return Vec::new();
+    let after = after.get_or_insert_with(|| deck.clone());
+    if cmd::slide::apply_layout(after, at, layout).is_err() {
+        return HashSet::new();
     }
-    let Some(after) = after.slides.get(at) else { return Vec::new() };
-    slide.shapes.iter().map(|shape| shape.id).filter(|id| !after.shapes.iter().any(|shape| shape.id == *id)).collect()
+    let Some(changed) = after.slides.get(at) else { return HashSet::new() };
+    let kept: HashSet<ShapeId> = changed.shapes.iter().map(|shape| shape.id).collect();
+    slide.shapes.iter().map(|shape| shape.id).filter(|id| !kept.contains(id)).collect()
 }
 
 fn header_footer(state: &DocState, params: &Value, holds: &mut Holds) {

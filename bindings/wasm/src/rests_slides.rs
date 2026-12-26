@@ -116,9 +116,9 @@ fn layout_window(state: &DocState, layout: kition_slide_model::LayoutId, found: 
 fn layout_change(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition_kit::Under) -> Result<(), String> {
     let state = doc.state()?;
     let deck = &state.doc;
-    let current = deck.slides.get(state.selection.slide);
-    let master = current.and_then(|slide| deck.masters.iter().position(|master| master.layout(slide.layout).is_some())).unwrap_or(0);
-    for index in slide_indexes(doc, params, command == "slide.layout")? {
+    let targets = slide_indexes(doc, params, command == "slide.layout")?;
+    let master = cmd::slide::layout_master(deck, &targets, state.selection.slide);
+    for index in targets {
         let Some(slide) = deck.slides.get(index) else { continue };
         let chosen = if command == "slide.reset" {
             Some(slide.layout)

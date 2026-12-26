@@ -125,6 +125,28 @@ fn put(found: &mut kition_kit::Under, id: &str, fields: &[&str], positions: Opti
     });
 }
 
+/// [`put`] of `fields` and no position on each of `ids`, in one walk of the premises: a write on every slide
+/// holds every shape of the deck.
+fn put_each(found: &mut kition_kit::Under, ids: Vec<String>, fields: &[&str]) {
+    let mut held: BTreeMap<String, Option<Vec<String>>> = ids.into_iter().map(|id| (id, None)).collect();
+    found.premises.retain_mut(|premise| {
+        let Some(earlier) = premise.id.as_str().and_then(|id| held.get_mut(id)) else { return true };
+        if earlier.is_none() {
+            *earlier = Some(premise.fields.take().unwrap_or_default());
+        }
+        false
+    });
+    for (id, earlier) in held {
+        let mut fields: Vec<String> = fields.iter().map(|field| (*field).to_owned()).collect();
+        for field in earlier.unwrap_or_default() {
+            if !fields.contains(&field) {
+                fields.push(field);
+            }
+        }
+        found.premises.push(kition_kit::Premise::on(id.as_str()).fields(fields).positions(Vec::<String>::new()));
+    }
+}
+
 /// The insert commands that write into the text being edited, else (slide number, date) turn on
 /// a footer placeholder on every slide, or (hyperlink) set the click action of shapes. What
 /// earlier families held for them is replaced: only an address a shape was named by is kept.
@@ -195,6 +217,7 @@ fn footers(state: &DocState, kind: PhType, found: &mut kition_kit::Under) {
     let Some(session) = state.kdm() else { return };
     let ids = session.model().ids();
     let mut layouts = Vec::new();
+    let mut others: Vec<String> = Vec::new();
     for slide in &state.doc.slides {
         // Which shapes there are and which of them are placeholders; what else they hold is not touched,
         // but for the part turned on, which is written over.
@@ -206,7 +229,7 @@ fn footers(state: &DocState, kind: PhType, found: &mut kition_kit::Under) {
             if shape.ph_type() == Some(kind) {
                 found.premises.push(kition_kit::Premise::on(shape_id.as_str()).positions(Vec::<String>::new()));
             } else {
-                put(found, &shape_id, &["placeholder"], Some(Vec::new()));
+                others.push(shape_id.clone());
             }
             objects.push(Value::String(shape_id));
         }
@@ -217,6 +240,7 @@ fn footers(state: &DocState, kind: PhType, found: &mut kition_kit::Under) {
             layouts.push(slide.layout);
         }
     }
+    put_each(found, others, &["placeholder"]);
     for layout in layouts {
         let Some((_, layout)) = state.doc.layout(layout) else { continue };
         let Some(owner) = ids.layouts.object(layout.id) else { continue };

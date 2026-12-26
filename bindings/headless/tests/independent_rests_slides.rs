@@ -392,6 +392,73 @@ async fn slide_reset_holds_what_it_takes_away() {
     }
 }
 
+/// The deck's first master again, as a second one with ids of its own; its Two Content layout has no place
+/// for a body.
+fn second_master(deck: &mut SlideFile) -> usize {
+    use kition_slide_model::{LayoutId, MasterId, Shape, ShapeId, identity};
+    fn own(deck: &mut SlideFile, shapes: &mut [Shape]) {
+        for shape in shapes {
+            shape.id = ShapeId(deck.alloc_id());
+            shape.identity = identity::fresh();
+        }
+    }
+    deck.fix_next_id();
+    let mut master = (*deck.masters[0]).clone();
+    master.id = MasterId(deck.alloc_id());
+    master.name = "Second".into();
+    own(deck, &mut master.shapes);
+    for layout in &mut master.layouts {
+        layout.id = LayoutId(deck.alloc_id());
+        layout.identity = identity::fresh();
+        if layout.kind == LayoutType::TwoContent {
+            layout.shapes.retain(|shape| shape.ph_type().is_some_and(|kind| kind.is_title()));
+        }
+        own(deck, &mut layout.shapes);
+    }
+    deck.masters.push(Arc::new(master));
+    deck.masters.len() - 1
+}
+
+/// A layout type is looked up in the master of the slide it is given to, which need not be the master of
+/// the slide being shown: what that layout takes away is held, and the other master's layout is not.
+#[tokio::test(flavor = "multi_thread")]
+async fn slide_layout_holds_the_layout_of_the_target_slides_master() {
+    for related in [true, false] {
+        let f = Fixture::new();
+        f.rewrite(|deck| {
+            let second = second_master(deck);
+            let layout = deck.masters[second].layouts.iter().find(|layout| layout.kind == LayoutType::TitleAndContent).unwrap().id;
+            Arc::make_mut(&mut deck.slides[1]).layout = layout;
+            set_text(deck, 1, "One", "");
+        });
+        let deck = f.deck();
+        let master = |slide: usize| deck.masters.iter().position(|master| master.layout(deck.slides[slide].layout).is_some()).unwrap();
+        assert_eq!((master(0), master(1)), (0, 1), "the slides shown and changed are of two masters");
+        let body = |deck: &SlideFile| {
+            deck.slides[1].shapes.iter().position(|shape| shape.ph.is_some() && shape.text.as_ref().is_none_or(|text| text.is_empty())).unwrap()
+        };
+        let basis = f.basis(2).await;
+        f.rewrite(|deck| {
+            if related {
+                let at = body(deck);
+                Arc::make_mut(&mut deck.slides[1]).shapes[at].name = "Colleague's body".into();
+            } else {
+                let layouts = &mut Arc::make_mut(&mut deck.masters[0]).layouts;
+                layouts.iter_mut().find(|layout| layout.kind == LayoutType::TwoContent).unwrap().shapes[0].name = "Colleague's title".into();
+            }
+        });
+        let second = format!("slide:{}", f.deck().slides[1].id.0);
+        f.run(&basis, json!({ "command": "slide.layout", "params": { "ids": [second], "layout": "twoContent" } }), related).await;
+        if !related {
+            let deck = f.deck();
+            let (master, layout) = deck.layout(deck.slides[1].layout).unwrap();
+            assert_eq!((master.id, layout.kind), (deck.masters[1].id, LayoutType::TwoContent));
+            assert!(deck.slides[1].shapes.iter().all(|shape| shape.ph.is_none() || shape.text.as_ref().is_some_and(|text| !text.is_empty())));
+        }
+        f.kits.shutdown().await;
+    }
+}
+
 /// The footers hold which shapes are placeholders, and whole only the parts the call asks for.
 #[tokio::test(flavor = "multi_thread")]
 async fn footers_hold_the_parts_they_ask_for() {
