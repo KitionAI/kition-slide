@@ -178,20 +178,39 @@ fn a_layout_only_its_slide_names_is_read_with_the_master_it_names() {
     assert!(refused.contains("ppt/slideLayouts/slideLayout2.xml"), "{refused}");
 }
 
-/// A slide that names a layout the file does not hold was given a layout another slide names.
+/// A slide that names a layout the file does not hold was given one that is there for another slide
+/// alone, where the master lists none. It has a blank one then, and the master's first one otherwise.
 #[test]
-fn a_layout_only_its_slide_names_that_is_not_there_refuses_the_file() {
-    let unlisted: [fn(&mut Parts); 2] = [|_| (), only_slide_2_names_layout_2];
-    for unlist in unlisted {
-        let lost = repack(&deck(), |parts| {
-            unlist(parts);
-            let slide = "ppt/slides/_rels/slide3.xml.rels";
-            let uses = text(&deck(), slide).split("slideLayouts/").nth(1).unwrap().split('"').next().unwrap().to_string();
-            replaced(parts, slide, &format!("slideLayouts/{uses}"), "slideLayouts/slideLayout99.xml");
-        });
-        let refused = refusal(&lost);
-        assert!(refused.contains("ppt/slideLayouts/slideLayout99.xml of ppt/slides/slide3.xml"), "{refused}");
-    }
+fn a_slide_whose_layout_is_not_there_does_not_get_another_slides() {
+    let slide_3_names_none = |parts: &mut Parts| {
+        let slide = "ppt/slides/_rels/slide3.xml.rels";
+        let uses = text(&deck(), slide).split("slideLayouts/").nth(1).unwrap().split('"').next().unwrap().to_string();
+        replaced(parts, slide, &format!("slideLayouts/{uses}"), "slideLayouts/slideLayout99.xml");
+    };
+    let listed = kition_slide_pptx::import(&repack(&deck(), slide_3_names_none)).unwrap();
+    assert_eq!(listed.slides[2].layout, listed.masters[0].layouts[0].id);
+
+    let unlisted = repack(&deck(), |parts| {
+        only_slide_2_names_layout_2(parts);
+        slide_3_names_none(parts);
+        for (name, part) in parts.iter_mut() {
+            let was = String::from_utf8_lossy(part).into_owned();
+            if name.as_str() == "ppt/slideMasters/slideMaster1.xml" {
+                let (before, list) = was.split_once("<p:sldLayoutIdLst>").unwrap();
+                *part = format!("{before}{}", list.split_once("</p:sldLayoutIdLst>").unwrap().1).into_bytes();
+            } else if name.as_str() == "ppt/slideMasters/_rels/slideMaster1.xml.rels" {
+                let kept: Vec<&str> = was.split("<Relationship ").filter(|rel| !rel.contains("slideLayouts/")).collect();
+                let kept = kept.join("<Relationship ");
+                *part = format!("{}</Relationships>", kept.trim_end().trim_end_matches("</Relationships>")).into_bytes();
+            }
+        }
+    });
+    let p = kition_slide_pptx::import(&unlisted).unwrap();
+    let layouts: Vec<_> = p.slides.iter().map(|slide| slide.layout).collect();
+    assert!(layouts[2] != layouts[0] && layouts[2] != layouts[1], "{layouts:?}");
+    let blank = p.layout(layouts[2]).unwrap().1;
+    assert!(blank.kind == kition_slide_model::LayoutType::Blank && blank.shapes.is_empty(), "{}", blank.name);
+    assert_eq!(kition_slide_pptx::import(&kition_slide_pptx::export(&p).unwrap()).unwrap().slides.len(), 3);
 }
 
 /// Two pictures named `Logo.png` and `logo.png` were one after the file was opened again.

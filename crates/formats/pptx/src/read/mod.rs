@@ -339,18 +339,14 @@ fn named_parts(pkg: &Package, pres: &Part, list: &El, entry: &str, what: &str, m
 
 /// The layouts slides use that no master lists, each with the master (its key) it names itself, and
 /// their parts added to `all_parts`; one that names none of the presentation's masters refuses the
-/// file, and so does one the file does not hold.
+/// file. A layout the file does not hold is none ([`fallback_layout`]).
 fn stray_layouts(pkg: &Package, masters: &[String], slides: &[(u32, String)], all_parts: &mut Vec<(String, &'static str)>) -> Vec<(String, String)> {
     let mut listed: HashSet<String> = all_parts.iter().map(|(p, _)| opc::norm(p)).collect();
     let mut out = Vec::new();
     for (_, slide) in slides {
-        let rels = pkg.rels(slide);
-        let Some(layout) = rels.first_of("slideLayout") else { continue };
-        if layout.external || !pkg.has(&layout.target) {
-            pkg.damaged(&format!("the file does not hold the layout {} of {slide}", layout.target));
+        let Some(layout) = pkg.rels(slide).first_of("slideLayout").filter(|r| !r.external && pkg.has(&r.target)).map(|r| r.target.clone()) else {
             continue;
-        }
-        let layout = layout.target.clone();
+        };
         if !listed.insert(opc::norm(&layout)) {
             continue;
         }
@@ -364,6 +360,24 @@ fn stray_layouts(pkg: &Package, masters: &[String], slides: &[(u32, String)], al
         }
     }
     out
+}
+
+/// The layout of a slide that names none the file holds: the first one the first master lists, or a
+/// blank one, never one that is there for another slide alone (`stray`).
+fn fallback_layout(p: &mut SlideFile, next: &mut u32, stray: &HashSet<LayoutId>) -> LayoutId {
+    let Some(master) = p.masters.first_mut() else { return LayoutId::default() };
+    if let Some(listed) = master.layouts.iter().find(|l| !stray.contains(&l.id)) {
+        return listed.id;
+    }
+    let blank = blank_layout(next);
+    let id = blank.id;
+    Arc::make_mut(master).layouts.push(blank);
+    id
+}
+
+fn blank_layout(next: &mut u32) -> Layout {
+    *next = next.saturating_add(1);
+    Layout { id: LayoutId(*next), name: "Blank".into(), kind: LayoutType::Blank, show_master_shapes: true, ..Default::default() }
 }
 
 fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
@@ -510,7 +524,8 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
         imp.next = imp.next.saturating_add(200);
         p.masters.push(Arc::new(m));
     }
-    let fallback_layout = p.masters.first().and_then(|m| m.layouts.first()).map(|l| l.id).unwrap_or_default();
+    let stray: HashSet<LayoutId> = stray_layouts.iter().filter_map(|(layout, _)| layout_by_part.get(&opc::norm(layout)).copied()).collect();
+    let mut fallback = None;
 
     // Slides.
     let mut file_slide_ids: HashMap<u32, SlideId> = HashMap::new();
@@ -518,7 +533,8 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
     for (file_id, path, id) in &slide_ids {
         let Some(doc) = docs.get(&opc::norm(path)) else { continue };
         let part = Part::new(pkg, path, doc);
-        let layout = part.rels.first_of("slideLayout").and_then(|r| layout_by_part.get(&opc::norm(&r.target)).copied()).unwrap_or(fallback_layout);
+        let layout = part.rels.first_of("slideLayout").and_then(|r| layout_by_part.get(&opc::norm(&r.target)).copied());
+        let layout = layout.unwrap_or_else(|| *fallback.get_or_insert_with(|| fallback_layout(&mut p, &mut imp.next, &stray)));
         let mut slide = read_slide(&mut imp, &part, doc, *id, layout);
         // A file id the slide could not keep as its own (a shape has that number) is kept beside
         // it, and the slide is written with it again; a file id another slide kept is not (the
@@ -1028,14 +1044,7 @@ fn read_master(
     }
     if m.layouts.is_empty() {
         // A master must have a layout for slides to use.
-        imp.next = imp.next.saturating_add(1);
-        m.layouts.push(Layout {
-            id: LayoutId(imp.next),
-            name: "Blank".into(),
-            kind: LayoutType::Blank,
-            show_master_shapes: true,
-            ..Default::default()
-        });
+        m.layouts.push(blank_layout(&mut imp.next));
     }
     if let Some(ext) = root.child("extLst").filter(|e| !has_rel_refs(e)) {
         m.raw_ext = Some(ext.elements().map(|e| part.keep(e)).collect());
