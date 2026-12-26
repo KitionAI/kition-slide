@@ -3,16 +3,21 @@
  * told. A `.pptx` holds its media and lacks one nobody can give; a `.kslide` names them, and would
  * show none the host's store did not take.
  */
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { toast, type HostConnection, type KitSession, type Strings } from '@kition/sdk/editor'
 import type { SlideAssets } from './assets'
 import { waitingSave } from './waitingSave'
 
-/** `session`, whose saves wait a moment for media on its way, here or to the host's store (`SlideAssets`). */
+/**
+ * `session`, whose saves wait a moment for media on its way, here or to the host's store
+ * (`SlideAssets`): the person's and the editor's own, and those the host asks for, which wait for
+ * the work a session holds (`hold`). The save an agent asks for with its commands does not wait; it
+ * is looked over like any other once the file is written.
+ */
 export function useOwnFile<T>(host: HostConnection, session: KitSession<T>, assets: SlideAssets | null, t: Strings): KitSession<T> {
   const writes = assets !== null && host.readOnly !== true
   const names = /\.kslide$/i.test(host.init.document.name)
-  const { save, saving, dirty } = session
+  const { save, saving, dirty, hold } = session
   // The page is going away: its last save goes out at once.
   const leaving = useRef(false)
   useEffect(() => {
@@ -26,22 +31,49 @@ export function useOwnFile<T>(host: HostConnection, session: KitSession<T>, asse
       window.removeEventListener('pageshow', back)
     }
   }, [])
-  const own = useMemo(
-    () => (writes ? waitingSave(save, () => (names ? assets.keepShown() : assets.arrive()), () => leaving.current) : null),
-    [writes, names, save, assets],
+  const media = useMemo(
+    () => (writes ? { ready: async () => void (await (names ? assets.keepShown() : assets.arrive())), missing: () => assets.missing(names), told: new Set<string>() } : null),
+    [writes, names, assets],
   )
 
-  // After any save, whoever asked for it: once for as many as the file lacks, or the store.
+  // While there is unsaved work, a save that goes past `own` waits for its media too.
+  const release = useRef<() => void>(() => undefined)
+  useEffect(() => {
+    if (!media || !dirty || saving) return undefined
+    const done = hold(async () => {
+      // Brought in: the document is held no more when this save has written it.
+      done()
+      if (!leaving.current) await media.ready()
+    })
+    release.current = done
+    return done
+  }, [media, dirty, saving, hold])
+
+  /** Tells the person what the file just written is without, once for each. */
+  const tell = useCallback(async () => {
+    const missing = media ? await media.missing().catch(() => null) : null
+    if (!media || !missing) return
+    if (missing.some((ref) => !media.told.has(ref))) toast('error', t(names ? 'savedMediaNotKept' : 'savedWithoutMedia', { count: missing.length }))
+    media.told = new Set(missing)
+  }, [media, names, t])
+  const own = useMemo(() => {
+    if (!media) return null
+    const waited = waitingSave((options) => {
+      release.current()
+      return save(options)
+    }, media.ready, () => leaving.current)
+    return async (options?: { auto?: boolean }) => {
+      const answer = await waited(options)
+      void tell()
+      return answer
+    }
+  }, [media, save, tell])
+  // After a save somebody else asked for.
   const was = useRef(false)
-  const told = useRef(0)
   useEffect(() => {
     const saved = was.current && !saving && !dirty
     was.current = saving
-    if (!saved || !writes) return
-    void (names ? assets.notStored() : assets.lacking()).then((count) => {
-      if (count > told.current) toast('error', t(names ? 'savedMediaNotKept' : 'savedWithoutMedia', { count }))
-      told.current = count
-    }, () => undefined)
-  }, [saving, dirty, writes, names, assets, t])
+    if (saved) void tell()
+  }, [saving, dirty, tell])
   return useMemo(() => (own ? { ...session, save: own } : session), [own, session])
 }

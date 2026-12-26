@@ -236,6 +236,8 @@ pub struct SlideDocument {
     content_revision: RefCell<(Weak<SlideFile>, u64)>,
     /// The format of the document's own file ([`SlideDocument::format_of`] its name).
     own_format: &'static str,
+    /// See [`SlideDocument::unheld_assets`].
+    unheld: RefCell<Vec<(String, String)>>,
     /// An isolated command/model prefix may contain a creation not inserted into its owner yet.
     /// Such a copy is never saved or returned as a live document.
     premise_plan: bool,
@@ -570,6 +572,7 @@ impl SlideDocument {
             session,
             content_revision: RefCell::default(),
             own_format: "kslide",
+            unheld: RefCell::default(),
             premise_plan: false,
             batch_media: RefCell::new(Weak::new()),
             gesture_slide: None,
@@ -2576,8 +2579,12 @@ impl KitDocument for SlideDocument {
         // A PowerPoint package carries the document's id (S7): the KDM state's, else the one the
         // file was opened with. Kition Slide's own file is the KDM state's content (S2).
         let format = Self::format_of(name);
-        let written = if format == self.own_format { self.session.own_file_bytes(format) } else { self.session.document_bytes_now(format) };
-        written.map_err(engine_error)
+        if format != self.own_format {
+            return self.session.document_bytes_now(format).map_err(engine_error);
+        }
+        let written = self.session.own_file_bytes(format).map_err(engine_error)?;
+        *self.unheld.borrow_mut() = self.session.unheld_assets(format);
+        Ok(written)
     }
 
     fn mark_saved(&mut self) {
@@ -3056,6 +3063,12 @@ pub mod web {
         #[wasm_bindgen(js_name = lackingAssets)]
         pub fn lacking_assets(&self) -> String {
             serde_json::to_string(&self.0.lacking_assets()).unwrap_or_else(|_| "[]".into())
+        }
+
+        /// See `SlideDocument::unheld_assets`.
+        #[wasm_bindgen(js_name = unheldAssets)]
+        pub fn unheld_assets(&self) -> String {
+            self.0.unheld_assets().to_string()
         }
 
         /// Gives the engine an asset's bytes read from the host's store; not an edit. Answers

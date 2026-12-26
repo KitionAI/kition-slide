@@ -136,6 +136,11 @@ pub fn packed_media(extra: &[(String, Vec<u8>)]) -> MemoryBlobs {
     blobs
 }
 
+/// The hashes a file's packed media ([`packed_media`]) are named by.
+pub fn packed_names(extra: &[(String, Vec<u8>)]) -> impl Iterator<Item = &str> {
+    extra.iter().filter_map(|(name, _)| name.strip_prefix(KEPT_MEDIA))
+}
+
 /// `bytes` (a `.kslide` file) holding the document `snapshot` holds instead of its own
 /// (`file.fork`): its content and `meta.json`'s docId the snapshot's; unknown entries kept.
 pub fn replace_kdm_state(bytes: &[u8], snapshot: &[u8]) -> Result<Vec<u8>> {

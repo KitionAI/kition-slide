@@ -1170,6 +1170,30 @@ impl Session {
         lacking
     }
 
+    /// The assets the document's own file in `format` names and does not hold, as written now, by
+    /// hash with their content types: those whose bytes are not here, and of a `.kslide` every one
+    /// it does not pack.
+    pub fn unheld_assets(&self, format: &str) -> Vec<(String, String)> {
+        let Some(st) = self.active() else { return Vec::new() };
+        let names = format == "kslide";
+        let reached = crate::reach::media(&st.doc, Written::File);
+        let awaited: std::collections::HashMap<_, _> = st.kdm().map(|kdm| kdm.awaited(&st.doc)).unwrap_or_default().into_iter().collect();
+        let packed: std::collections::HashSet<&str> = kdm_model::kslide::packed_names(&st.kslide_extra).collect();
+        let mut unheld = std::collections::BTreeMap::new();
+        for media in st.doc.media.iter().filter(|media| reached.contains(&media.id)) {
+            let missing = awaited.get(&media.id).cloned().or_else(|| kdm_model::asset::awaited_hash(&media.data));
+            let hash = match missing {
+                Some(hash) => hash,
+                None if names && !media.data.is_empty() => kdm_model::asset::hash_of(&media.data),
+                None => continue,
+            };
+            if !(names && packed.contains(hash.as_str())) {
+                unheld.entry(hash).or_insert_with(|| media.content_type.clone());
+            }
+        }
+        unheld.into_iter().collect()
+    }
+
     /// The media of the active document that what is written holds or shows, their bytes here or not.
     pub fn media_of(&self, written: Written) -> std::collections::HashSet<kition_slide_model::MediaId> {
         self.active().map(|st| crate::reach::media(&st.doc, written)).unwrap_or_default()

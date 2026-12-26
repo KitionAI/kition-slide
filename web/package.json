@@ -28,6 +28,7 @@
     "test:modes": "node tests/modes.mjs chromium && node tests/modes.mjs webkit",
     "test:focus-escape": "node tests/focus-escape.mjs chromium && node tests/focus-escape.mjs webkit",
     "test:kdm-state": "node tests/kdm-state.mjs chromium && node tests/kdm-state.mjs webkit",
+    "test:own-file": "node tests/own-file.mjs chromium && node tests/own-file.mjs webkit",
     "test:view-state": "node tests/view-state.mjs chromium && node tests/view-state.mjs webkit",
     "test:drafts": "node tests/drafts.mjs chromium && node tests/drafts.mjs webkit",
     "test:live": "node tests/live-editing.mjs chromium && node tests/live-editing.mjs webkit",

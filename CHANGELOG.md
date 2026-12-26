@@ -44,7 +44,7 @@
 - A link to a slide pasted into another presentation goes to the copy pasted with it, or is left out and the editor says so. It went to whatever slide there had the same number. The same holds for a link the list levels of a text give its paragraphs.
 - A picture pasted into another presentation before it has loaded shows there once it has. It stayed empty.
 - A presentation another program changed while its pictures were still loading shows the picture it has now. The next save put the old one back when the two had the same name.
-- Saving a `.kslide` first stores the pictures, sound and video the slides show, and says so when some could not be stored; the next save tries again. They were missing when the slides were opened again, without a word.
+- Saving a `.kslide` first stores the pictures, sound and video the slides show, and says so when some could not be stored or cannot be found; the next save tries again. They were missing when the slides were opened again, without a word. The host's own Save waits for them too, and one that takes too long no longer holds up the others.
 
 ## 0.2.2026122601
 

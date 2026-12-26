@@ -15,10 +15,11 @@
  *   every asset they show is kept, and it is not written while one is not
  *   ([`SlideAssets.writeKept`]).
  * - The slides' own file is saved whatever became of their media, after a wait of a moment for them,
- *   and the person is told what it lacks. A `.pptx` holds its media: what it would lack and the host
- *   may still give is waited for ([`SlideAssets.arrive`]). A `.kslide` names them: what the slides
- *   show goes to the host's store first ([`SlideAssets.keepShown`]), and what the store did not take
- *   ([`SlideAssets.notStored`]) is tried again by the next save.
+ *   and the person is told what it lacks ([`SlideAssets.missing`]: of the file as it was written). A
+ *   `.pptx` holds its media: what it would lack and the host may still give is waited for
+ *   ([`SlideAssets.arrive`]). A `.kslide` names them: what the slides show goes to the host's store
+ *   first ([`SlideAssets.keepShown`]), and once more what was put in while the file was written; what
+ *   the store did not take is tried again by the next save.
  * - The engine draws pictures and plays media itself, so it is handed the bytes of those it shows
  *   and lacks (a collaborator's picture, slides opened from their KDM state), read from the host
  *   (`wantedAssets`, then `addAsset`; not an edit).
@@ -47,8 +48,10 @@ export type AssetEngine = {
   bytes(ref: string): Promise<Uint8Array>
   /** The references of the assets it shows and lacks. */
   wanted(): Promise<string[]>
-  /** Hands it an asset's bytes; answers whether what it shows changed. */
+  /** Hands it an asset's bytes, refused when they are another's; answers whether what it shows changed. */
   give(ref: string, bytes: Uint8Array): Promise<boolean>
+  /** Every asset the slides' own file names and does not hold, as it was written last. */
+  unheld(): Promise<Array<{ asset: string; mime: string }>>
 }
 
 /** Media refused because the host keeps no assets; its message is the person's notice. */
@@ -72,6 +75,12 @@ export class NotKept extends Error {
 /** How long a save waits for assets it has not waited for yet, and for those it has, in ms: on their way here, or to the host's store. */
 const ARRIVE_MS = 20_000
 const AGAIN_MS = 2000
+/** How long one asset may take to the host's store or from it, in ms: one that never comes holds up no other. */
+const TRANSFER_MS = 20_000
+/** How many assets go to the store at once, and how many come from it. */
+const AT_ONCE = 4
+/** When what did not go or come is tried again on its own, in ms after each time it failed. */
+const RETRY_MS = [5000, 20_000, 60_000]
 /** How often a copy is written again because the slides changed while it was made. */
 const COPY_ROUNDS = 4
 
@@ -118,46 +127,70 @@ export async function keepMedia(store: AssetStore, bytes: Uint8Array, unavailabl
   return ref
 }
 
+type Asset = { asset: string; mime: string }
+
+/** A timer that never keeps a page's process alive by itself (Node's, which runs the tests). */
+function later(run: () => void, ms: number) {
+  const timer = setTimeout(run, ms)
+  ;(timer as unknown as { unref?: () => void }).unref?.()
+  return timer
+}
+
+/** At most `AT_ONCE` works at a time, the others in the order they came. */
+class Gate {
+  private free = AT_ONCE
+  private readonly queue: Array<() => void> = []
+
+  async through<T>(work: () => Promise<T>): Promise<T> {
+    if (this.free) this.free--
+    else await new Promise<void>((resolve) => this.queue.push(resolve))
+    try {
+      return await work()
+    } finally {
+      const next = this.queue.shift()
+      if (next) next()
+      else this.free++
+    }
+  }
+}
+
 /**
- * Keeps the slides' assets in the host's store and hands the engine the ones it lacks. One `sync`
- * runs at a time; a call made meanwhile runs once more after it.
+ * Keeps the slides' assets in the host's store and hands the engine the ones it lacks. Each asset
+ * goes once, whoever asks for it meanwhile, on its own and in its own time (`TRANSFER_MS`): one that
+ * never comes holds up no other, and what failed is tried again after a while.
  */
 export class SlideAssets {
   private readonly kept = new Set<string>()
   /** The assets a save waited for already, to come or to be stored. */
   private readonly awaited = new Set<string>()
-  private running: Promise<boolean> | null = null
-  private again = false
+  /** The assets on their way now, to the store (`put <ref>`) and from it (`get <ref>`). */
+  private readonly moving = new Map<string, Promise<unknown>>()
+  private readonly puts = new Gate()
+  private readonly gets = new Gate()
+  /** The next try of what failed, and how many there were since all went well. */
+  private retry: ReturnType<typeof setTimeout> | undefined
+  private tries = 0
   private readonly store: AssetStore
   private readonly engine: AssetEngine
+  private readonly times: { transfer: number; retry: number[] }
 
-  constructor(store: AssetStore, engine: AssetEngine) {
+  constructor(store: AssetStore, engine: AssetEngine, times = { transfer: TRANSFER_MS, retry: RETRY_MS }) {
     this.store = store
     this.engine = engine
+    this.times = times
   }
 
   /** Called when the engine took bytes, whoever asked for them: what it shows changed. */
   onTook: (() => void) | null = null
 
   /** Hands the engine what it lacks and keeps what it has; answers whether it took bytes. */
-  sync(): Promise<boolean> {
-    if (this.running) {
-      this.again = true
-      return this.running
-    }
-    const run = async () => {
-      let took = false
-      do {
-        this.again = false
-        took = (await this.once()) || took
-      } while (this.again)
-      if (took) this.onTook?.()
-      return took
-    }
-    this.running = run().finally(() => {
-      this.running = null
-    })
-    return this.running
+  async sync(): Promise<boolean> {
+    if (!this.store.keeps()) return false
+    const none = () => []
+    const [named, wanted] = await Promise.all([this.engine.assets().catch(none as () => Asset[]), this.engine.wanted().catch(none as () => string[])])
+    const [kept, came] = await Promise.all([Promise.all(named.map(({ asset, mime }) => this.keep(asset, mime))), this.bringAll(wanted)])
+    this.tryAgain(kept.includes(false) || came.includes(null))
+    return came.includes(true)
   }
 
   /** Marks `ref` as kept in the host's store already (media kept before it was inserted). */
@@ -175,9 +208,7 @@ export class SlideAssets {
    * for those a save waited for before. Answers how many it still lacks; nobody may have them.
    */
   async arrive(limit = ARRIVE_MS): Promise<number> {
-    const lacking = await this.engine.lacking()
-    if (!lacking.length) return 0
-    await this.waitFor(lacking, this.sync(), limit)
+    await this.settle(() => this.engine.lacking(), (refs) => this.bringAll(refs), limit)
     return this.lacking()
   }
 
@@ -187,22 +218,42 @@ export class SlideAssets {
    */
   async keepShown(limit = ARRIVE_MS): Promise<void> {
     if (!this.store.keeps()) return
-    const left = (await this.engine.shown()).filter(({ asset }) => !this.kept.has(asset))
-    if (!left.length) return
-    const all = async () => {
-      for (const { asset, mime } of left) await this.keep(asset, mime)
+    const mimes = new Map<string, string>()
+    const left = async () => {
+      const shown = (await this.engine.shown()).filter(({ asset }) => !this.kept.has(asset))
+      for (const { asset, mime } of shown) mimes.set(asset, mime)
+      return shown.map(({ asset }) => asset)
     }
-    await this.waitFor(left.map(({ asset }) => asset), all(), limit)
+    await this.settle(left, (refs) => Promise.all(refs.map((ref) => this.keep(ref, mimes.get(ref) ?? 'application/octet-stream'))), limit)
   }
 
   /**
-   * How many of the assets the slides show are in this editor alone, the host's store having taken
-   * none of them: a `.kslide` opened again would not show them. None where the host keeps no
-   * assets: media are refused there, and what a file opened there shows it holds itself.
+   * What the slides' own file is without, as it was written last: every asset a `.pptx` lacks; of a
+   * `.kslide` (`names`) those it names and the host's store does not have, each given a while to go
+   * there now, so what was put in while the file was written is not among them. Nobody else holds
+   * what a store does not keep.
    */
-  async notStored(): Promise<number> {
-    if (!this.store.keeps()) return 0
-    return (await this.engine.shown()).filter(({ asset }) => !this.kept.has(asset)).length
+  async missing(names: boolean, limit = ARRIVE_MS): Promise<string[]> {
+    const unheld = await this.engine.unheld()
+    if (!names) return unheld.map(({ asset }) => asset)
+    const left = unheld.filter(({ asset }) => !this.kept.has(asset))
+    if (this.store.keeps() && left.length) await this.waitFor(left.map(({ asset }) => asset), Promise.all(left.map((item) => this.stored(item))), limit)
+    return left.map(({ asset }) => asset).filter((ref) => !this.kept.has(ref))
+  }
+
+  /**
+   * Runs `work` on the assets `left` names, and on those that come to them meanwhile (pasted during
+   * the wait), until a look finds none it has not tried; at most `limit`, and a moment for the last.
+   */
+  private async settle(left: () => Promise<string[]>, work: (refs: string[]) => Promise<unknown>, limit: number): Promise<void> {
+    const until = Date.now() + limit
+    const tried = new Set<string>()
+    for (;;) {
+      const refs = (await left()).filter((ref) => !tried.has(ref))
+      if (!refs.length) return
+      for (const ref of refs) tried.add(ref)
+      await this.waitFor(refs, work(refs), Math.max(until - Date.now(), Math.min(limit, AGAIN_MS)))
+    }
   }
 
   /** Waits for `work` on `refs` at most `limit`, and a moment when it waited for all of them before. */
@@ -223,9 +274,8 @@ export class SlideAssets {
    */
   async keepAll(): Promise<number> {
     await this.arrive()
-    let refused = 0
-    for (const { asset: ref, mime } of await this.engine.shown()) if (!(await this.keep(ref, mime))) refused++
-    return refused + (await this.lacking())
+    const kept = await Promise.all((await this.engine.shown()).map(({ asset, mime }) => this.keep(asset, mime)))
+    return kept.filter((there) => !there).length + (await this.lacking())
   }
 
   /**
@@ -245,25 +295,82 @@ export class SlideAssets {
     throw new NotKept(0)
   }
 
+  /**
+   * `work` on the asset `key` names, once for all who ask while it runs, through `gate`: `failed`
+   * when it throws or takes longer than its time. It may still come then (a long video): `late` hears
+   * what it answers, and it is sent again only once it ended or is three times over its time.
+   */
+  private move<T>(gate: Gate, key: string, failed: T, work: () => Promise<T>, late?: (answer: T) => void): Promise<T> {
+    const under = this.moving.get(key) as Promise<T> | undefined
+    if (under) return under
+    const forget = () => {
+      if (this.moving.get(key) === one) this.moving.delete(key)
+    }
+    const timed = () => new Promise<T>((resolve) => {
+      let over = false
+      const limit = later(() => {
+        over = true
+        resolve(failed)
+      }, this.times.transfer)
+      const lost = later(forget, 3 * this.times.transfer)
+      void work().catch(() => failed).then((answer) => {
+        clearTimeout(limit)
+        clearTimeout(lost)
+        forget()
+        resolve(answer)
+        if (over) late?.(answer)
+      })
+    })
+    const one = gate.through(timed)
+    this.moving.set(key, one)
+    return one
+  }
+
   /** Whether the host's store holds `ref`, put there now unless it was before. */
   private async keep(ref: string, mime: string): Promise<boolean> {
     if (this.kept.has(ref)) return true
     if (!this.store.keeps()) return false
-    const bytes = await this.engine.bytes(ref).catch(() => new Uint8Array())
-    if (bytes.byteLength && (await this.store.put(bytes, mime).catch(() => null)) === ref) this.kept.add(ref)
-    return this.kept.has(ref)
+    return this.move(this.puts, `put ${ref}`, false, async () => {
+      const bytes = await this.engine.bytes(ref)
+      if (bytes.byteLength && (await this.store.put(bytes, mime)) === ref) this.kept.add(ref)
+      return this.kept.has(ref)
+    })
   }
 
-  private async once(): Promise<boolean> {
-    if (!this.store.keeps()) return false
-    for (const { asset, mime } of await this.engine.assets().catch(() => [])) await this.keep(asset, mime)
-    let took = false
-    for (const ref of await this.engine.wanted().catch(() => [] as string[])) {
-      const asset = await this.store.get(ref).catch(() => null)
-      if (!asset) continue
+  /** Hands the engine `ref` from the host's store: whether what it shows changed, `null` when the store does not give it. */
+  private async bring(ref: string): Promise<boolean | null> {
+    if (!this.store.keeps()) return null
+    const get = async () => {
+      const asset = await this.store.get(ref)
+      if (!asset) return null
+      const took = await this.engine.give(ref, new Uint8Array(asset.bytes))
+      // Kept only now: the engine refuses the bytes of another asset.
       this.kept.add(ref)
-      if (await this.engine.give(ref, new Uint8Array(asset.bytes)).catch(() => false)) took = true
+      return took
     }
-    return took
+    return this.move(this.gets, `get ${ref}`, null, get, (took) => took && this.onTook?.())
+  }
+
+  private async bringAll(refs: string[]): Promise<Array<boolean | null>> {
+    const came = await Promise.all(refs.map((ref) => this.bring(ref)))
+    if (came.includes(true)) this.onTook?.()
+    return came
+  }
+
+  /** Sees to it that the host's store has an asset: puts there what the engine holds, else looks whether it is there. */
+  private async stored({ asset, mime }: Asset): Promise<void> {
+    if (!(await this.keep(asset, mime))) await this.bringAll([asset])
+  }
+
+  /** Runs `sync` again after a while when some asset `failed`: a store that was busy, a picture whose sender is still storing it. */
+  private tryAgain(failed: boolean): void {
+    clearTimeout(this.retry)
+    if (!failed) this.tries = 0
+    const wait = failed ? this.times.retry[this.tries] : undefined
+    if (wait === undefined) return
+    this.retry = later(() => {
+      this.tries++
+      void this.sync()
+    }, wait)
   }
 }

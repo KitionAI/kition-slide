@@ -1,0 +1,32 @@
+format: 1
+id: regressions/issue-own-file-saved-with-media
+feature: slide.file.presentations
+intent: >-
+  Every save of the slides' own file is looked over once it is written: what a .pptx lacks, and what a
+  .kslide names and the host's store does not have, whether the editor holds it or nobody here
+  does, is told to the person once for each. A picture put in while the save waited or wrote is
+  stored too, the host's own Save waits for the store as the person's does, and one asset the store
+  never answers for holds up no other. Opened again, the slides show what was stored and lack
+  what the message named.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-26)
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/assets.test.mjs]
+  - cargo-test:
+      package: kition-slide-kit
+      test: export_media
+      filter: what_the_own_file_lacks_is_told_as_it_was_written
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/own-file.mjs, chromium]
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+requires: [chromium]
+since: "2026-12-26"
+timeout_s: 300

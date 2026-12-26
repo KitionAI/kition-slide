@@ -37,3 +37,9 @@ test('a save that fails says so', async () => {
   await assert.rejects(failed({ auto: true }), /the disk is full/)
   await assert.rejects(failed(), /the disk is full/)
 })
+
+test('a save that waited answers what the save answers', async () => {
+  const save = waitingSave(async () => 'not all of it is kept', async () => 0, () => false)
+  assert.equal(await save(), 'not all of it is kept')
+  assert.equal(await save({ auto: true }), 'not all of it is kept')
+})

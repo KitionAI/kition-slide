@@ -15,6 +15,8 @@ const GREEN: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mP
 const PURPLE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mOoEFkAAAI0AS3//0sBAAAAAElFTkSuQmCC";
 const OLIVE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mNoauICAAKYAQ8QEJqgAAAAAElFTkSuQmCC";
 const TEAL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mNgbWoCAAGZAQp56aRiAAAAAElFTkSuQmCC";
+const RUST: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM46asIAAMaATgTs5QLAAAAAElFTkSuQmCC";
+const AQUA: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPgOb4VAAJrAYlhNkUCAAAAAElFTkSuQmCC";
 
 /// A deck that names a picture, opened where the picture's bytes are not, its reference and bytes.
 fn without_its_picture(picture: &str) -> (SlideDocument, String, Vec<u8>) {
@@ -143,4 +145,35 @@ fn a_kslide_saved_during_a_drag_names_the_picture_that_is_not_here() {
         slide["shapes"].as_array().unwrap().last().unwrap()["frame"].clone()
     };
     assert_ne!(frame(&mut again), frame(&mut SlideDocument::open("Deck.kslide", &before).unwrap()), "the drag so far");
+}
+
+/// After a save the editor asks what the file written lacks: the file, not the deck as it is by then.
+#[test]
+fn what_the_own_file_lacks_is_told_as_it_was_written() {
+    let named = |deck: &SlideDocument| {
+        let unheld = deck.unheld_assets();
+        unheld.as_array().unwrap().iter().map(|item| item["asset"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    let (mut kslide, reference, bytes) = without_its_picture(RUST);
+    assert_eq!(named(&kslide), Vec::<String>::new(), "nothing is written yet");
+
+    // A .pptx holds its pictures: it lacks the one that was not here, though it came right after.
+    let mut pptx = SlideDocument::open_with_kdm_state("Deck.pptx", &[], &kslide.snapshot().unwrap(), &[]).unwrap();
+    pptx.execute("image.insert", json!({ "name": "dot.png", "data": AQUA })).unwrap();
+    pptx.save(Some("Deck.pptx")).unwrap();
+    assert_eq!(named(&pptx), vec![reference.clone()]);
+    assert!(pptx.add_asset(&reference, &bytes).unwrap());
+    assert_eq!(named(&pptx), vec![reference.clone()], "the file is as it was written");
+    pptx.save(Some("Deck.pptx")).unwrap();
+    assert_eq!(named(&pptx), Vec::<String>::new());
+
+    // A .kslide names them all, here or not, and holds only those packed with it.
+    kslide.execute("image.insert", json!({ "name": "dot.png", "data": AQUA })).unwrap();
+    let written = kslide.save(Some("Deck.kslide")).unwrap();
+    let all = named(&kslide);
+    assert!(all.contains(&reference) && all.len() == 2, "{all:?}");
+    let packed = kdm_model::kslide::with_packed_media(&written, &[&bytes]).unwrap();
+    let mut deck = SlideDocument::open("Deck.kslide", &packed).unwrap();
+    deck.save(Some("Deck.kslide")).unwrap();
+    assert_eq!(named(&deck), all.into_iter().filter(|asset| *asset != reference).collect::<Vec<_>>());
 }

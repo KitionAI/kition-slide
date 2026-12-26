@@ -203,6 +203,7 @@ function useSlidesState(host: HostConnection, t: Strings) {
             bytes: (ref) => doc.invoke<Uint8Array>('assetBytes', ref),
             wanted: async () => JSON.parse(await doc.invoke<string>('wantedAssets')) as string[],
             give: (ref, bytes) => doc.invoke<boolean>('addAsset', ref, bytes),
+            unheld: async () => JSON.parse(await doc.invoke<string>('unheldAssets')) as Array<{ asset: string; mime: string }>,
           })
         : null,
     [host, doc],

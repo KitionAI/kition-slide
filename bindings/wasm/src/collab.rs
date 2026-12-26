@@ -232,6 +232,17 @@ impl SlideDocument {
         Value::Array(out.into_iter().map(|(reference, mime)| json!({ "asset": reference, "mime": mime })).collect())
     }
 
+    /// The assets the document's own file names and does not hold, as [`SlideDocument::assets`]
+    /// answers them: as it was written last, whatever came or was changed since. A `.pptx` lacks
+    /// them; a `.kslide` shows them as long as the host's store has them.
+    pub fn unheld_assets(&self) -> Value {
+        let reference = |(hash, mime): &(String, String)| {
+            let mime = if mime.is_empty() { "application/octet-stream" } else { mime.as_str() };
+            json!({ "asset": kdm_model::asset::asset_ref(hash), "mime": mime })
+        };
+        Value::Array(self.unheld.borrow().iter().map(reference).collect())
+    }
+
     /// [`SlideDocument::assets`] as far as the host's store needs them: none while a `.pptx` is only
     /// looked at. Its file holds its media, and nothing else names it before the first change makes
     /// the KDM state; a `.kslide` (its slides carry a document id) names media it does not hold.
