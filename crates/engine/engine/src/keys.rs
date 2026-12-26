@@ -136,10 +136,11 @@ impl Session {
             && st.uid == uid
         {
             st.link.join = false;
-            // A run that has come back to where it began, or a keystroke that changed nothing, is
-            // no step: the next keystroke is one of its own, and does not join the step below.
+            // A run that has come back to where it began is no step, and a keystroke that changed
+            // nothing begins none: the next one is a step of its own, and does not join the one below.
             let going = if joins { last_step(st) == step } else { !Arc::ptr_eq(&before, &st.doc) && last_step(st) != step };
-            if person && r.is_ok() && going {
+            let idle = st.history.undo.last().is_some_and(|e| e.idle);
+            if person && r.is_ok() && going && !idle {
                 st.run = Some(EditRun::after(kind, st));
             }
         }

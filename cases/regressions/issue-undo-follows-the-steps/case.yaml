@@ -7,7 +7,7 @@ intent: >-
   to at once are one, and one whose shape somebody deletes is none: Escape in a drag leaves the
   typing before it, and Undo takes the drag or the typing whole. An agent's hundred commands in the
   middle of a drag leave it one step, Undo before the pointer is let go takes the drag alone, and an
-  edit that changes nothing is no step and ends no redo. The engine told the steps apart by how
+  edit that changes nothing, or is the host's, ends no redo. The engine told the steps apart by how
   many there were, and took one for another.
 layer: gate
 source:
@@ -30,7 +30,7 @@ steps:
   - cargo-test:
       package: kition-slide-engine
       test: kdm_bridge
-      filter: an_edit_that_changes_nothing_is_no_step_and_ends_no_redo
+      filter: an_edit_that_changes_nothing_or_is_the_hosts_ends_no_redo
   - cargo-test:
       package: kition-slide-engine
       test: kdm_bridge

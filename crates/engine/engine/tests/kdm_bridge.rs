@@ -1404,26 +1404,33 @@ fn undo_in_the_middle_of_ones_own_drag_takes_the_drag_back() {
     assert_holds(&a, "after the undo of the first step");
 }
 
-/// Regression (issue-undo-follows-the-steps): an edit that changes nothing, and one of the host's
-/// that is nobody's to undo, are no steps, and what could be redone before them still can. They
-/// were offered to undo, and ended the redo steps.
+/// Regression (issue-undo-follows-the-steps): what could be redone still can after an edit that
+/// changes nothing, and after one of the host's, which is no step of the person's either. Both ended
+/// the redo steps, and Undo offered the person what the host had done.
 #[test]
-fn an_edit_that_changes_nothing_is_no_step_and_ends_no_redo() {
+fn an_edit_that_changes_nothing_or_is_the_hosts_ends_no_redo() {
     let mut s = new_session();
     s.execute("slide.rename", &json!({"name": "First", "id": slide_id(&s, 0)})).unwrap();
     s.execute("slide.rename", &json!({"name": "Renamed", "id": slide_id(&s, 1)})).unwrap();
     s.execute("edit.undo", &json!({})).unwrap();
-    let steps = |s: &Session| (labels(s), s.active().unwrap().history.redo.len());
-    let (before, version) = (steps(&s), s.version().unwrap());
-    assert_eq!(before.1, 1);
+    let redo = |s: &Session| s.active().unwrap().history.redo.len();
+    let version = s.version().unwrap();
+    assert_eq!(redo(&s), 1);
     s.execute("slide.rename", &json!({"name": "First", "id": slide_id(&s, 0)})).unwrap();
-    assert_eq!((s.version().unwrap(), steps(&s)), (version, before.clone()), "the name it has already");
+    assert_eq!((s.version().unwrap(), redo(&s)), (version, 1), "the name it has already");
+    assert_histories_agree(&s, "after the edit that changes nothing");
+    let before = labels(&s);
     s.execute_as("slide.rename", &json!({"name": "By the host", "id": slide_id(&s, 0)}), &Origin::system("host")).unwrap();
-    assert_eq!((doc(&s).slides[0].name.as_str(), steps(&s)), ("By the host", before));
+    assert_eq!((doc(&s).slides[0].name.as_str(), labels(&s), redo(&s)), ("By the host", before, 1));
     assert_histories_agree(&s, "after both");
     s.execute("edit.redo", &json!({})).unwrap();
     assert_eq!(doc(&s).slides[1].name, "Renamed", "the redo is still there");
     assert_histories_agree(&s, "after the redo");
+    // An edit that does change something ends it.
+    s.execute("edit.undo", &json!({})).unwrap();
+    s.execute("slide.rename", &json!({"name": "Last", "id": slide_id(&s, 0)})).unwrap();
+    assert_eq!(redo(&s), 0);
+    assert_histories_agree(&s, "after an edit");
 }
 
 /// Regression (issue-undo-follows-the-steps): nudges that come back to where they began are no step,

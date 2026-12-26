@@ -133,6 +133,9 @@ pub struct HistoryEntry {
     /// How many of the document's KDM state undo steps are this step's ([`kdm_bridge`]): 0 while
     /// the document has no KDM state, or none that holds the step.
     pub steps: u32,
+    /// The edit changed nothing the KDM state keeps, which so holds no step of it: taking the step
+    /// leaves the document as it is.
+    pub(crate) idle: bool,
     /// The step is an agent's (its undo scope, KitModel 1.1 M12a): the person's undo and redo
     /// leave it, the agent's take it (engine contract 2 E14a).
     pub agent: bool,
@@ -163,8 +166,9 @@ pub(crate) fn next_edit() -> u64 {
 /// Counts the KDM state steps each history step of one scope in `stack` holds, `steps` being the
 /// edits of the KDM state's steps, the next to take first. A step belongs to its newest edit
 /// that is in the history; one of no edit there to the history step under it. A history step with
-/// none is gone: taking it would change nothing. Answers how many steps `gesture`, the edit under
-/// way that is not in the history yet, has on top of them.
+/// none left is gone, and with it those under the last that has one: taking it would change nothing.
+/// One that never had any ([`HistoryEntry::idle`]) stays. Answers how many steps `gesture`, the edit
+/// under way that is not in the history yet, has on top of them.
 fn count_steps(stack: &mut Vec<HistoryEntry>, agent: bool, steps: &[Vec<u64>], gesture: Option<u64>) -> u32 {
     let mut mine: Vec<&mut HistoryEntry> = stack.iter_mut().rev().filter(|entry| entry.agent == agent).collect();
     for entry in &mut mine {
@@ -185,7 +189,16 @@ fn count_steps(stack: &mut Vec<HistoryEntry>, agent: bool, steps: &[Vec<u64>], g
             loose = loose.saturating_add(1);
         }
     }
-    stack.retain(|entry| entry.agent != agent || entry.steps > 0);
+    for entry in &mut mine {
+        entry.idle &= entry.steps == 0;
+    }
+    let lost = mine.iter().any(|entry| entry.steps == 0 && !entry.idle);
+    let last = stack.iter().position(|entry| entry.agent == agent && entry.steps > 0).unwrap_or(stack.len());
+    let mut at = 0;
+    stack.retain(|entry| {
+        at += 1;
+        entry.agent != agent || entry.steps > 0 || (entry.idle && (!lost || at > last))
+    });
     under_way
 }
 
@@ -217,6 +230,9 @@ impl History {
     /// says; answers the undo steps of `gesture`.
     pub(crate) fn follow_kdm(&mut self, agent: bool, (undo, redo): (&[Vec<u64>], &[Vec<u64>]), gesture: Option<u64>) -> u32 {
         count_steps(&mut self.redo, agent, redo, None);
+        if redo.is_empty() {
+            self.redo.retain(|entry| entry.agent != agent);
+        }
         count_steps(&mut self.undo, agent, undo, gesture)
     }
 }
@@ -779,7 +795,10 @@ impl Session {
             && outer
             && !st.link.join
         {
-            push_undo(st, HistoryEntry { label: spec.label.to_string(), doc: old, selection: sel, id: next_edit(), steps: 0, agent: false });
+            push_undo(
+                st,
+                HistoryEntry { label: spec.label.to_string(), doc: old, selection: sel, id: next_edit(), steps: 0, idle: false, agent: false },
+            );
         }
         Ok(r)
     }

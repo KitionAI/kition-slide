@@ -577,15 +577,19 @@ fn live_editing_escape_in_a_drag_agreed_to_with_the_typing_before_it_leaves_the_
 /// each time. After a hundred of them the drag was not to be undone.
 #[test]
 fn live_editing_a_drag_agreed_to_in_many_parts_is_one_undo() {
-    let (mut docs, [first, _, third]) = pair();
+    let (mut docs, [first, second, third]) = pair();
     let mut seq = 0;
     type_at(&mut docs[0], &first, [0, 2], "x");
+    submit(&mut docs, 0, &mut seq);
     drag_third(&mut docs[0], 60.0);
     for step in 1..=120 {
-        point(&mut docs[0], PointerAction::Drag, 680.0 + f64::from(step), 52.0);
+        point(&mut docs[0], PointerAction::Drag, if step % 2 == 0 { 700.0 } else { 740.0 }, 52.0);
+        // Another's change comes in, and the drag is written so far before it.
+        run(&mut docs[1], "shape.fill", json!({ "ids": [second], "color": {"rgb": format!("#0000{step:02x}")} }));
+        submit(&mut docs, 1, &mut seq);
         submit(&mut docs, 0, &mut seq);
     }
-    assert!(seq > 100, "{seq} batches");
+    assert_eq!(seq, 241, "the others agreed to the drag 120 times");
     point(&mut docs[0], PointerAction::Up, 800.0, 52.0);
     let moved = left(&mut docs[0], &third);
     assert_ne!(moved, Some(560.0));

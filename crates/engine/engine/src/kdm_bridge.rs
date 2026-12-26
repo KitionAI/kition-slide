@@ -22,8 +22,9 @@
 //! histories, and live editing cuts, joins and drops them). Undo and redo step the KDM state that
 //! many times and take its result (with every collaborator's edit since) as the document, not the
 //! engine's own snapshot; they take off the history the very steps the KDM state took off, those
-//! with nothing left to change included. An edit that changed nothing the KDM state keeps is no
-//! step. [`crate::Selection`], the clipboard, painters, tools, zoom and `media_status`
+//! with nothing left to change included. An edit that changed nothing the KDM state keeps is a step
+//! of the history alone ([`crate::HistoryEntry::idle`]) and leaves what can be redone.
+//! [`crate::Selection`], the clipboard, painters, tools, zoom and `media_status`
 //! are this person's own: never written; after an import, undo or redo the selection follows its
 //! slide by id and drops what vanished ([`follow_selection`]).
 //!
@@ -186,17 +187,15 @@ impl DocState {
             }
             for i in pushed {
                 let after = self.history.undo.get(i + 1).map(|e| e.doc.clone()).unwrap_or_else(|| self.doc.clone());
-                if Arc::ptr_eq(&self.link.synced, &after) {
-                    continue;
-                }
                 // The rest of a gesture written in part goes into the same KDM state step; not while
                 // it is still under way (an edit of another scope came in meanwhile,
                 // `Session::run_spec`).
                 let rest = i == last && self.interaction.is_none() && self.link.pending > 0;
                 let id = self.history.undo.get(i).map_or(0, |e| e.id);
-                if !self.record_kdm(origin, &after, rest, id) {
+                if !Arc::ptr_eq(&self.link.synced, &after) && !self.record_kdm(origin, &after, rest, id) {
                     break;
                 }
+                self.note_idle(i, origin);
             }
         }
         if self.interaction.is_none()
@@ -205,6 +204,15 @@ impl DocState {
             kdm.end_group();
         }
         self.settle_history(had_kdm, new);
+    }
+
+    /// Marks the history step at `at`, just written, that changed nothing the KDM state keeps
+    /// ([`crate::HistoryEntry::idle`]). An edit that is nobody's to undo (the host's own) is no step.
+    fn note_idle(&mut self, at: usize, origin: &Origin) {
+        let (Some(scope), Some(kdm), Some(entry)) = (UndoScope::of(origin.kind), self.link.kdm.as_ref(), self.history.undo.get_mut(at)) else {
+            return;
+        };
+        entry.idle = !kdm.edits_in(scope).0.iter().any(|edits| edits.contains(&entry.id));
     }
 
     /// Makes the KDM state steps a gesture under way is held in one again when they have become
@@ -241,6 +249,7 @@ impl DocState {
             selection: interaction.selection.clone(),
             id: interaction.id,
             steps: std::mem::take(&mut self.link.pending),
+            idle: false,
             agent,
         });
         self.step_history(self.history.undo.len() - 1, true, true);
@@ -359,9 +368,9 @@ impl DocState {
     }
 
     /// Keeps the history and the KDM state at the same steps ([`crate::History::follow_kdm`]): the
-    /// history lets go of those the KDM state holds nothing of (an edit that changed nothing ends no
-    /// redo step either), and the KDM state forgets those the history can no longer take, and
-    /// their blobs.
+    /// history lets go of those the KDM state holds nothing of any more (an edit that changed nothing
+    /// ends no redo step), and the KDM state forgets those the history can no longer take, and their
+    /// blobs.
     fn trim_kdm(&mut self) {
         let mut cleared = std::mem::take(&mut self.history.cleared);
         let Some(kdm) = self.link.kdm.as_mut() else { return };
@@ -525,6 +534,7 @@ impl DocState {
             selection: self.selection.clone(),
             id: entry.id,
             steps: taken,
+            idle: entry.idle,
             agent,
         });
         if on_top {
@@ -1322,9 +1332,10 @@ impl Session {
         if let Some(request) = kdm_model::kition_kit::kdm::live_port::LiveRequest::from_import(bytes) {
             return self.import_live(request);
         }
-        let base = self.active_kdm(false)?.version();
+        self.active_kdm(true)?;
+        // Written now, or before: with the bytes that come ahead of the changes, or an earlier import.
+        let gesture = self.active().is_some_and(|st| st.link.pending > 0);
         let kdm = self.active_kdm(true)?;
-        let gesture = kdm.version() != base;
         let before = kdm.version();
         let mut result = kdm.import_changes(bytes);
         if gesture
@@ -1468,7 +1479,7 @@ impl Session {
         // with the repairs, changes nothing records none, and Undo stays the person's own.
         if follow && scope.is_some() {
             let previous = std::mem::replace(&mut st.history.agent, agent);
-            st.history.push(crate::HistoryEntry { label: label.to_owned(), doc: before, selection, id, steps: 1, agent });
+            st.history.push(crate::HistoryEntry { label: label.to_owned(), doc: before, selection, id, steps: 1, idle: false, agent });
             st.history.agent = previous;
             // The step is written already: the bridge has nothing of it left to record.
             st.link.mark = st.history.pushed;
