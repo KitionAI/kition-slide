@@ -214,8 +214,10 @@ pub(crate) fn blip_adjust(blip: &El) -> kition_slide_model::style::PictureAdjust
     adjust
 }
 
-/// Media for an element with `r:embed` (or `r:link`).
+/// Media for an element with `r:embed` (or `r:link`). An image (`a:blip`) whose part the file does
+/// not hold is a media item without bytes.
 pub fn media_ref(imp: &mut Imp, part: &Part, b: &El) -> Option<kition_slide_model::MediaId> {
+    let mut missing = None;
     if let Some(id) = b.attr("r:embed").filter(|s| !s.is_empty())
         && let Some(r) = part.rels.get(id)
     {
@@ -226,6 +228,7 @@ pub fn media_ref(imp: &mut Imp, part: &Part, b: &El) -> Option<kition_slide_mode
         if let Some(m) = imp.media_for(&t) {
             return Some(m);
         }
+        missing = Some(t);
     }
     if let Some(id) = b.attr("r:link").filter(|s| !s.is_empty())
         && let Some(r) = part.rels.get(id)
@@ -234,9 +237,12 @@ pub fn media_ref(imp: &mut Imp, part: &Part, b: &El) -> Option<kition_slide_mode
             return Some(imp.media_link(&r.target));
         }
         let t = r.target.clone();
-        return imp.media_for(&t);
+        if let Some(m) = imp.media_for(&t) {
+            return Some(m);
+        }
+        missing.get_or_insert(t);
     }
-    None
+    missing.filter(|_| b.is("blip")).map(|t| imp.missing_image(&t))
 }
 
 pub fn line(imp: &mut Imp, part: &Part, ln: &El) -> Line {

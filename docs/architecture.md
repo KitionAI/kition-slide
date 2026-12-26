@@ -266,8 +266,10 @@ Object-click triggers require input and do not run in the movie.
 
 ## File I/O
 
-- **PPTX** (`crates/formats/pptx`): lenient reader (malformed parts logged and ignored, sizes and
-  depths bounded, zip bombs capped), writer whose packages open without a repair prompt. Unknown
+- **PPTX** (`crates/formats/pptx`): a reader that reads the whole presentation or refuses the file
+  (`damaged:` names the part that is missing or cannot be read, `too-large:` the size, depth or
+  count that is over; an editor saves what it read over the file, so nothing is left out in
+  silence), writer whose packages open without a repair prompt. Unknown
   elements round-trip through `Opaque` and `raw_ext` fields; parts it does not model that the
   package or the presentation names (custom XML, a revision log, a macro project, an add-in's
   part) are kept (`SlideFile::kept_parts`, `kept_parts.rs`) and written back byte for byte under

@@ -1,0 +1,32 @@
+format: 1
+id: regressions/issue-damaged-pptx-refused
+feature: slide.file.presentations
+intent: >-
+  A presentation with a slide, layout, master or picture that cannot be read or found is refused
+  with the part's name. The editor saves what it read over the person's file, so a part it left out
+  would be gone from it.
+layer: gate
+source:
+  kind: synthetic
+  from: 'packages Kition wrote, with a part cut, damaged, removed or packed in an unknown way'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: unreadable
+      filter: refuses_the_file
+  - cargo-test:
+      package: kition-slide-pptx
+      test: unreadable
+      filter: a_layout_only_its_slide_names_is_read_with_the_master_it_names
+  - cargo-test:
+      package: kition-slide-pptx
+      test: unreadable
+      filter: a_picture_whose_image_the_file_does_not_hold_stays_a_picture
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 60

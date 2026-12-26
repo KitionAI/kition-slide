@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-media-names-in-two-cases
+feature: slide.file.presentations
+intent: >-
+  Two pictures whose file names differ only in the case of their letters stay two through save and
+  open, whether Kition or another program wrote the file. A package names its parts without regard
+  to case, so one took the other's place.
+layer: gate
+source:
+  kind: synthetic
+  from: 'two slides, a picture on each, named Logo.png and logo.png'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: unreadable
+      filter: pictures_whose_names_differ_only_in_case_stay_two
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
+timeout_s: 60

@@ -1,9 +1,10 @@
 //! PPTX import and export: Office Open XML PresentationML / DrawingML, written from the public
 //! ECMA-376 standard.
 //!
-//! [`import`] reads a package leniently (unknown parts are skipped, malformed parts are logged and
-//! ignored, every size and depth is bounded) into the Kition Slide model; [`export`] writes a valid
-//! package that opens without a repair prompt.
+//! [`import`] reads a package into the Kition Slide model, or refuses it: a save writes what was read
+//! over the file, so a part of the presentation that is missing, malformed or over a size, depth or
+//! count is an error that names it, never left out. [`export`] writes a valid package that opens
+//! without a repair prompt.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
@@ -46,6 +47,10 @@ pub enum PptxError {
     /// `at most <n> MB`, so both stay in the text.
     #[error("too-large: {0}")]
     TooLarge(String),
+    /// Something the presentation holds cannot be read. A host tells the person by the word
+    /// `damaged:`, as for a `.kslide`.
+    #[error("damaged: {0}")]
+    Damaged(String),
 }
 
 /// Does this look like an OOXML package (zip with `[Content_Types].xml`)?

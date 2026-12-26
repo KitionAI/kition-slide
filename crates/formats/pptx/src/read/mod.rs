@@ -61,7 +61,7 @@ impl Imp<'_> {
     }
     /// Media item for an internal part, read once.
     pub fn media_for(&mut self, part: &str) -> Option<MediaId> {
-        let key = opc::norm(part);
+        let key = self.pkg.key(part);
         if let Some(m) = self.media_by_part.get(&key) {
             return Some(*m);
         }
@@ -77,6 +77,21 @@ impl Imp<'_> {
         self.media.push(MediaItem { id, name, content_type, data, link: None });
         self.media_by_part.insert(key, id);
         Some(id)
+    }
+    /// Media item without bytes for an image part the file names and does not hold: what shows it
+    /// stays as the file has it, with nothing to draw.
+    pub fn missing_image(&mut self, part: &str) -> MediaId {
+        let key = self.pkg.key(part);
+        if let Some(m) = self.media_by_part.get(&key) {
+            return *m;
+        }
+        log::warn!("pptx: the file does not hold the image {part}");
+        let name = opc::file_of(part).to_string();
+        let content_type = Some(crate::mime_for(&name)).filter(|t| t.starts_with("image/")).unwrap_or("image/png").to_string();
+        let id = MediaId(self.alloc());
+        self.media.push(MediaItem { id, name, content_type, data: Arc::default(), link: None });
+        self.media_by_part.insert(key, id);
+        id
     }
     /// Media item for an external link.
     pub fn media_link(&mut self, url: &str) -> MediaId {
@@ -272,8 +287,8 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
 fn import_within(bytes: &[u8], limits: Limits) -> Result<SlideFile, PptxError> {
     let pkg = Package::open_within(bytes, limits)?;
     let read = read_package(&pkg);
-    // Too much of something, or a part too large to parse, is content the slides would be missing
-    // and a save would lose.
+    // Too much of something, or a part that cannot be read or is too large to parse, is content the
+    // slides would be missing and a save would lose.
     match pkg.refused() {
         Some(refused) => Err(refused),
         None => read,
@@ -282,6 +297,49 @@ fn import_within(bytes: &[u8], limits: Limits) -> Result<SlideFile, PptxError> {
 
 /// Most slides read; a presentation with more is refused.
 const MAX_SLIDES: usize = 10_000;
+/// Most layouts read of one master; a presentation with more is refused.
+const MAX_LAYOUTS: usize = 1000;
+
+/// The parts that the entries `entry` of the presentation's `list` name, in order. An entry that
+/// names none refuses the file: which of its parts was the slide or master there is not known.
+fn named_parts(pkg: &Package, pres: &Part, list: &El, entry: &str, what: &str) -> Vec<String> {
+    list.children_named(entry)
+        .take(MAX_SLIDES)
+        .enumerate()
+        .map(|(i, e)| {
+            let target = pres.rels.get(e.attr("r:id").unwrap_or("")).filter(|r| !r.external).map(|r| r.target.clone());
+            target.unwrap_or_else(|| {
+                pkg.damaged(&format!("{what} {} of the presentation names no part of the file", i + 1));
+                String::new()
+            })
+        })
+        .collect()
+}
+
+/// The layouts slides use that no master lists, each with the master (its key) it names itself, and
+/// their parts added to `all_parts`; one that names none of the presentation's masters refuses the
+/// file.
+fn stray_layouts(pkg: &Package, masters: &[String], slides: &[(u32, String)], all_parts: &mut Vec<(String, &'static str)>) -> Vec<(String, String)> {
+    let mut listed: HashSet<String> = all_parts.iter().map(|(p, _)| opc::norm(p)).collect();
+    let mut out = Vec::new();
+    for (_, slide) in slides {
+        let Some(layout) = pkg.rels(slide).first_of("slideLayout").filter(|r| !r.external && pkg.has(&r.target)).map(|r| r.target.clone()) else {
+            continue;
+        };
+        if !listed.insert(opc::norm(&layout)) {
+            continue;
+        }
+        let master = pkg.rels(&layout).first_of("slideMaster").map(|r| opc::norm(&r.target));
+        match master.filter(|m| masters.iter().any(|known| opc::norm(known) == *m)) {
+            Some(master) => {
+                all_parts.push((layout.clone(), "sldLayout"));
+                out.push((layout, master));
+            }
+            None => pkg.damaged(&format!("the layout {layout} of {slide} belongs to no slide master")),
+        }
+    }
+    out
+}
 
 fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
     let root_rels = pkg.rels("");
@@ -294,11 +352,9 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
     let pres_part = Part::new(pkg, &pres_path, &pres_doc);
     let authors = read_authors(pkg, &pres_part);
 
-    // Masters, layouts and slides to read.
-    let master_paths: Vec<String> = pres_el
-        .child("sldMasterIdLst")
-        .map(|l| l.children_named("sldMasterId").filter_map(|m| pres_part.rels.target(m.attr("r:id").unwrap_or(""))).map(String::from).collect())
-        .unwrap_or_default();
+    // Masters, layouts and slides to read: every one the presentation lists, or the file is refused.
+    let master_paths: Vec<String> =
+        pres_el.child("sldMasterIdLst").map(|l| named_parts(pkg, &pres_part, l, "sldMasterId", "slide master")).unwrap_or_default();
     let master_paths: Vec<String> =
         if master_paths.is_empty() { pres_part.rels.all_of("slideMaster").map(|r| r.target.clone()).collect() } else { master_paths };
     let slide_entries: Vec<(u32, String)> = pres_el
@@ -307,27 +363,33 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
             if l.children_named("sldId").nth(MAX_SLIDES).is_some() {
                 pkg.too_many("slides", MAX_SLIDES);
             }
-            l.children_named("sldId")
-                .take(MAX_SLIDES)
-                .filter_map(|s| Some((s.u32("id").unwrap_or(0), pres_part.rels.target(s.attr("r:id").unwrap_or(""))?.to_string())))
-                .collect()
+            let ids: Vec<u32> = l.children_named("sldId").take(MAX_SLIDES).map(|s| s.u32("id").unwrap_or(0)).collect();
+            ids.into_iter().zip(named_parts(pkg, &pres_part, l, "sldId", "slide")).collect()
         })
         .unwrap_or_default();
 
     let mut docs: HashMap<String, Doc> = HashMap::new();
     let mut max_id = 0u32;
     let mut shape_ids = std::collections::HashSet::new();
-    let mut all_parts: Vec<String> = master_paths.clone();
+    let mut all_parts: Vec<(String, &str)> = master_paths.iter().map(|m| (m.clone(), "sldMaster")).collect();
     for m in &master_paths {
-        all_parts.extend(pkg.rels(m).all_of("slideLayout").map(|r| r.target.clone()));
+        all_parts.extend(pkg.rels(m).all_of("slideLayout").map(|r| (r.target.clone(), "sldLayout")));
     }
-    all_parts.extend(slide_entries.iter().map(|(_, p)| p.clone()));
-    for p in &all_parts {
+    all_parts.extend(slide_entries.iter().map(|(_, p)| (p.clone(), "sld")));
+    let stray_layouts = stray_layouts(pkg, &master_paths, &slide_entries, &mut all_parts);
+    for (p, root) in &all_parts {
         let key = opc::norm(p);
         if docs.contains_key(&key) {
             continue;
         }
+        if !pkg.has(p) {
+            pkg.damaged(&format!("the file does not hold the part {p} it names"));
+        }
         if let Some(d) = load(pkg, p) {
+            if !d.root.is(root) {
+                pkg.damaged(&format!("the part {p} holds no {root}"));
+                continue;
+            }
             max_cnvpr(&d.root, &mut max_id);
             cnvpr_ids(&d.root, &mut shape_ids);
             let reserved = crate::diagram_ids::reserved(&d.root);
@@ -364,8 +426,8 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
     imp.next = imp.next.max(kept.iter().flatten().copied().max().unwrap_or(0));
     let mut slide_ids: Vec<(u32, String, SlideId)> = vec![];
     for ((file_id, path), kept) in slide_entries.iter().zip(kept) {
+        // One that could not be read refused the file above.
         if !docs.contains_key(&opc::norm(path)) {
-            log::warn!("pptx: slide {path} is missing or unreadable; skipped");
             continue;
         }
         // A fresh id is one a slide can be written with (`MIN_SLIDE_ID` and up).
@@ -416,11 +478,8 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
     // Masters and layouts.
     let mut layout_by_part: HashMap<String, LayoutId> = HashMap::new();
     for mp in &master_paths {
-        let Some(doc) = docs.get(&opc::norm(mp)) else {
-            log::warn!("pptx: master {mp} missing; skipped");
-            continue;
-        };
-        let master = read_master(&mut imp, mp, doc, &docs, &mut layout_by_part);
+        let Some(doc) = docs.get(&opc::norm(mp)) else { continue };
+        let master = read_master(&mut imp, mp, doc, &docs, &stray_layouts, &mut layout_by_part);
         p.masters.push(Arc::new(master));
     }
     if p.masters.is_empty() {
@@ -610,7 +669,7 @@ fn read_package(pkg: &Package) -> Result<SlideFile, PptxError> {
 fn read_aux_master(imp: &mut Imp, pkg: &Package, target: &str, root_name: &str, name: &str) -> Option<Master> {
     let d = load(pkg, target)?;
     if !d.root.is(root_name) {
-        log::warn!("pptx: {target} is not a {root_name}; skipped");
+        pkg.damaged(&format!("the part {target} holds no {root_name}"));
         return None;
     }
     let part = Part::new(pkg, target, &d);
@@ -869,7 +928,14 @@ fn background(imp: &mut Imp, part: &Part, csld: &El) -> Option<Background> {
     })
 }
 
-fn read_master(imp: &mut Imp, path: &str, doc: &Doc, docs: &HashMap<String, Doc>, layout_by_part: &mut HashMap<String, LayoutId>) -> Master {
+fn read_master(
+    imp: &mut Imp,
+    path: &str,
+    doc: &Doc,
+    docs: &HashMap<String, Doc>,
+    stray_layouts: &[(String, String)],
+    layout_by_part: &mut HashMap<String, LayoutId>,
+) -> Master {
     let pkg = imp.pkg;
     let part = Part::new(pkg, path, doc);
     let root = &doc.root;
@@ -917,7 +983,11 @@ fn read_master(imp: &mut Imp, path: &str, doc: &Doc, docs: &HashMap<String, Doc>
             lpaths.push(r.target.clone());
         }
     }
-    for lp in lpaths.iter().take(1000) {
+    lpaths.extend(stray_layouts.iter().filter(|(_, master)| *master == opc::norm(path)).map(|(layout, _)| layout.clone()));
+    if lpaths.len() > MAX_LAYOUTS {
+        pkg.too_many(&format!("layouts of {path}"), MAX_LAYOUTS);
+    }
+    for lp in lpaths.iter().take(MAX_LAYOUTS) {
         let key = opc::norm(lp);
         if layout_by_part.contains_key(&key) {
             continue;

@@ -21,7 +21,7 @@ pub(super) fn read(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, content: &El) ->
     if rel.external || rel.kind != "customXml" || imp.pkg.get(&rel.target)?.len() > MAX_PART_BYTES {
         return None;
     }
-    let doc = imp.pkg.xml(&rel.target)?;
+    let doc = imp.pkg.xml_of_kept(&rel.target)?;
     let ink = &doc.root;
     let namespace = if ink.prefix().is_empty() { "xmlns".to_string() } else { format!("xmlns:{}", ink.prefix()) };
     if !ink.is("ink")

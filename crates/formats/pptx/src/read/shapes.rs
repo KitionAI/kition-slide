@@ -558,10 +558,10 @@ fn with_picture(e: &El, id: &str) -> Option<El> {
 fn smart_graphic(imp: &mut Imp, part: &Part, e: &El, gd: &El, frame: &Shape, depth: usize) -> Option<Shape> {
     let rel_ids = gd.child("relIds")?;
     let dm = part.rels.get(rel_ids.attr("r:dm").unwrap_or(""))?;
-    let data = imp.pkg.xml(&dm.target)?;
+    let data = imp.pkg.xml_of_kept(&dm.target)?;
     let drawing_ref = data.root.find("dataModelExt").and_then(|x| x.attr("relId")).map(String::from)?;
     let drawing_rel = part.rels.get(&drawing_ref).map(|r| r.target.clone())?;
-    let mut d = imp.pkg.xml(&drawing_rel)?;
+    let mut d = imp.pkg.xml_of_kept(&drawing_rel)?;
     super::resolve_mc(&mut d.root, 0);
     let dpart = Part::new(imp.pkg, &drawing_rel, &d);
     let tree = d.root.child("spTree")?;

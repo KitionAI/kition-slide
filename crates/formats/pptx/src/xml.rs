@@ -235,6 +235,9 @@ fn write_el(e: &El, s: &mut String, depth: usize) {
 #[derive(Clone, Debug, Default)]
 pub struct Doc {
     pub root: El,
+    /// The text ended before its elements were closed (a file cut short): `root` is what came
+    /// before the end.
+    pub cut: bool,
 }
 
 impl Doc {
@@ -341,6 +344,7 @@ pub fn parse(bytes: &[u8]) -> Result<Doc, PptxError> {
         buf.clear();
     }
     // Unclosed elements (truncated document): fold them up so partial content is still usable.
+    let cut = !stack.is_empty();
     while let Some(el) = stack.pop() {
         match stack.last_mut() {
             Some(p) => p.children.push(Node::El(el)),
@@ -348,7 +352,7 @@ pub fn parse(bytes: &[u8]) -> Result<Doc, PptxError> {
         }
     }
     let root = root.ok_or_else(|| PptxError::Xml("no root element".into()))?;
-    Ok(Doc { root })
+    Ok(Doc { root, cut })
 }
 
 fn push_text(p: &mut El, s: &str) {

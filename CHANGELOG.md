@@ -10,6 +10,8 @@
 - An embedded object of a presentation saved by an older program keeps its picture. It was lost on the first save.
 - `format.color` lists `mods` in the form it takes, `[{kind, amount}]`.
 - An agent is told to use `slide_create` with `from` for a copy; `file.saveCopy` was offered to it and always refused.
+- A `.pptx` that holds a slide, layout, master, theme or picture that cannot be read (a cut or damaged part, a listed slide that names no part) is refused with `damaged:` and the part's name. It opened without the part, and the next save wrote it so over the file.
+- Two different pictures named `Logo.png` and `logo.png` stay two in a saved `.pptx`; opened again, both showed the second. A picture whose image the file does not hold stays a picture; it became an empty rectangle.
 
 ## 0.2.2026122601
 

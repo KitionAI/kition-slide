@@ -1,7 +1,9 @@
 //! Open Packaging Conventions: the zip container, part names, relationships and content types.
 
+use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
 
@@ -49,6 +51,12 @@ impl Default for Limits {
 /// The files of a package, keyed by normalised part name (no leading slash, lowercase).
 pub struct Package {
     parts: HashMap<String, (String, Arc<Vec<u8>>)>,
+    /// The parts whose name another part has in other letters' case (`media/Logo.png` beside
+    /// `media/logo.png`), by their own name: a relationship names one of them as it is written.
+    cased: HashMap<String, (String, Arc<Vec<u8>>)>,
+    /// The parts whose bytes cannot be unpacked, by the same key, with why: reading one refuses
+    /// the file ([`Package::part`]).
+    unreadable: HashMap<String, String>,
     limits: Limits,
     /// The first refusal of something the reader met and does not take ([`Package::refused`]).
     refused: RefCell<Option<PptxError>>,
@@ -84,13 +92,17 @@ impl Package {
         if stated > most {
             return Err(too_large(UNPACKED, stated, most));
         }
-        let mut parts = HashMap::new();
+        let mut parts: HashMap<String, (String, Arc<Vec<u8>>)> = HashMap::new();
+        let mut cased = HashMap::new();
+        let mut unreadable = HashMap::new();
         let mut total: u64 = 0;
         for i in 0..zip.len() {
+            let entry = zip.name_for_index(i).map(norm).unwrap_or_default();
             let mut f = match zip.by_index(i) {
                 Ok(f) => f,
                 Err(e) => {
-                    log::warn!("pptx: skipping unreadable zip entry {i}: {e}");
+                    log::warn!("pptx: could not open {entry}: {e}");
+                    unreadable.insert(entry, e.to_string());
                     continue;
                 }
             };
@@ -113,21 +125,52 @@ impl Package {
                 Ok(_) => {}
                 Err(e) => {
                     log::warn!("pptx: could not read {name}: {e}");
+                    unreadable.insert(norm(&name), e.to_string());
                     continue;
                 }
             }
             total = total.saturating_add(data.len() as u64);
-            parts.insert(name.to_ascii_lowercase(), (name, Arc::new(data)));
+            let part = (name.clone(), Arc::new(data));
+            match parts.entry(name.to_ascii_lowercase()) {
+                Entry::Vacant(free) => {
+                    free.insert(part);
+                }
+                Entry::Occupied(first) => {
+                    let first = first.get();
+                    cased.insert(first.0.clone(), first.clone());
+                    cased.insert(name, part);
+                }
+            }
         }
-        Ok(Package { parts, limits, refused: RefCell::default(), types: OnceCell::new() })
+        Ok(Package { parts, cased, unreadable, limits, refused: RefCell::default(), types: OnceCell::new() })
+    }
+    /// The part `name` with the name the file gives it. One the file holds and that cannot be
+    /// unpacked refuses the file.
+    fn part(&self, name: &str) -> Option<&(String, Arc<Vec<u8>>)> {
+        let key = norm(name);
+        if let Some(why) = self.unreadable.get(&key) {
+            self.damaged(&format!("the part {key} cannot be unpacked ({why})"));
+        }
+        self.cased.get(exact(name).as_ref()).or_else(|| self.parts.get(&key))
+    }
+    /// What tells the part `name` from every other: its normalised name, or the name as written for
+    /// one of two that differ only in letters' case.
+    pub fn key(&self, name: &str) -> String {
+        let exact = exact(name);
+        if self.cased.contains_key(exact.as_ref()) { exact.into_owned() } else { norm(name) }
     }
     /// The bytes of a part, shared: a presentation is mostly its media, and the document holds the
     /// very bytes that were unpacked.
     pub fn shared(&self, name: &str) -> Option<Arc<Vec<u8>>> {
-        self.parts.get(&norm(name)).map(|(_, d)| d.clone())
+        self.part(name).map(|(_, d)| d.clone())
     }
-    /// Notes that the reader leaves something out because there is too much of it: what was read
-    /// is then not the presentation, and a save would lose the rest.
+    /// Whether the file has a part of this name, readable or not.
+    pub fn has(&self, name: &str) -> bool {
+        let key = norm(name);
+        self.parts.contains_key(&key) || self.unreadable.contains_key(&key)
+    }
+    /// Notes that the reader leaves something out, because there is too much of it or because it
+    /// cannot be read: what was read is then not the presentation, and a save would lose the rest.
     pub fn refuse(&self, why: PptxError) {
         log::warn!("pptx: {why}");
         self.refused.borrow_mut().get_or_insert(why);
@@ -136,30 +179,43 @@ impl Package {
     pub fn too_many(&self, what: &str, most: usize) {
         self.refuse(PptxError::TooLarge(format!("more than {most} {what}")));
     }
+    /// [`Package::refuse`]: `what` of the presentation is lost to the reader.
+    pub fn damaged(&self, what: &str) {
+        self.refuse(PptxError::Damaged(format!("{what}; the presentation is not opened, since a save would lose it")));
+    }
     /// The first refusal noted while the package was read; it is then not opened.
     pub fn refused(&self) -> Option<PptxError> {
         self.refused.take()
     }
     pub fn get(&self, name: &str) -> Option<&[u8]> {
-        self.parts.get(&norm(name)).map(|(_, d)| d.as_slice())
+        self.part(name).map(|(_, d)| d.as_slice())
     }
-    /// Parse an XML part.
+    /// Parse an XML part. One that is not whole, well-formed XML refuses the file.
     pub fn xml(&self, name: &str) -> Option<xml::Doc> {
+        self.parsed(name)?.map_err(|why| self.damaged(&format!("the part {name} cannot be read ({why})"))).ok()
+    }
+    /// Parse an XML part that is written back as its bytes whatever it holds: malformed, it reads
+    /// as none.
+    pub fn xml_of_kept(&self, name: &str) -> Option<xml::Doc> {
+        self.parsed(name)?.map_err(|why| log::warn!("pptx: {name}: {why}")).ok()
+    }
+    /// A part as XML, or why it is none; `None` for no part, and for one too large to parse, which
+    /// refuses the file.
+    fn parsed(&self, name: &str) -> Option<Result<xml::Doc, String>> {
         let b = self.get(name)?;
         if b.len() > self.limits.xml_part {
             self.refuse(too_large(&format!("the part {name}"), b.len() as u64, self.limits.xml_part as u64));
             return None;
         }
         match xml::parse(b) {
-            Ok(d) => Some(d),
+            Ok(d) if d.cut => Some(Err("it ends before its last element does".into())),
+            Ok(d) => Some(Ok(d)),
             Err(e @ PptxError::TooLarge(_)) => {
                 self.refuse(e);
                 None
             }
-            Err(e) => {
-                log::warn!("pptx: {name}: {e}");
-                None
-            }
+            Err(PptxError::Xml(why)) => Some(Err(why)),
+            Err(e) => Some(Err(e.to_string())),
         }
     }
     /// Relationships of a part (`ppt/slides/slide1.xml` → `ppt/slides/_rels/slide1.xml.rels`).
@@ -196,7 +252,7 @@ impl Package {
         types.overrides.get(&format!("/{}", norm(part))).or_else(|| types.defaults.get(&ext)).cloned().flatten()
     }
     pub fn original_name(&self, name: &str) -> Option<&str> {
-        self.parts.get(&norm(name)).map(|(n, _)| n.as_str())
+        self.part(name).map(|(n, _)| n.as_str())
     }
 }
 
@@ -232,8 +288,14 @@ impl Rels {
     }
 }
 
+/// A part name as written: no leading slash, forward slashes.
+fn exact(name: &str) -> Cow<'_, str> {
+    let name = name.trim_start_matches('/');
+    if name.contains('\\') { Cow::Owned(name.replace('\\', "/")) } else { Cow::Borrowed(name) }
+}
+
 pub fn norm(name: &str) -> String {
-    name.trim_start_matches('/').replace('\\', "/").to_ascii_lowercase()
+    exact(name).to_ascii_lowercase()
 }
 
 pub fn dir_of(part: &str) -> String {
@@ -384,9 +446,10 @@ impl Default for PackageOut {
 }
 
 impl PackageOut {
-    /// Whether a part of this name is written already.
+    /// Whether a part of this name, whatever its letters' case, is written already: two names of a
+    /// package that differ only in case name one part.
     pub fn has_part(&self, name: &str) -> bool {
-        self.files.iter().any(|(n, _, _)| n == name)
+        self.files.iter().any(|(n, _, _)| n.eq_ignore_ascii_case(name))
     }
     /// Add an XML part with its content type override.
     pub fn xml_part(&mut self, name: &str, content_type: &str, data: impl Into<Arc<Vec<u8>>>) {
