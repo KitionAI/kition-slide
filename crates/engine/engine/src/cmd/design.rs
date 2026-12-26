@@ -590,16 +590,16 @@ fn set_date(sh: &mut Shape, fixed: &str) {
 }
 
 /// Today's local date as a date field without a format shows it (the short date, M/d/yyyy):
-/// the saved text of a new date field. Empty where there is no clock (wasm).
+/// the saved text of a new date field.
 pub fn today() -> String {
     date_field_text(None)
 }
 
 /// What a date field with pattern `format` shows now (empty if the pattern is not one it can
-/// write, or there is no clock).
+/// write).
 pub fn date_field_text(format: Option<&str>) -> String {
     use kition_slide_text::datetime::{DateTime, field_text};
-    DateTime::now_local().and_then(|now| field_text("dateTime", format, None, now)).unwrap_or_default()
+    field_text("dateTime", format, None, DateTime::now_local()).unwrap_or_default()
 }
 
 /// Days since 1970-01-01 → (year, month, day) (Howard Hinnant's algorithm).

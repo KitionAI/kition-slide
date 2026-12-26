@@ -24,27 +24,13 @@ impl DateTime {
         DateTime { year, month, day, hour, minute, second }
     }
 
-    /// The local date and time now (the user's time zone); `None` where there is no clock (wasm).
-    /// With `SOURCE_DATE_EPOCH` set (seconds since 1970, the reproducible-builds convention),
-    /// it is that instant in UTC instead, so headless renders of date fields are reproducible.
-    pub fn now_local() -> Option<DateTime> {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            use chrono::{Datelike, Timelike};
-            if let Some(n) = std::env::var("SOURCE_DATE_EPOCH")
-                .ok()
-                .and_then(|s| s.trim().parse::<i64>().ok())
-                .and_then(|secs| chrono::DateTime::from_timestamp(secs, 0))
-            {
-                return Some(DateTime::new(n.year(), n.month(), n.day(), n.hour(), n.minute(), n.second()));
-            }
-            let n = chrono::Local::now();
-            Some(DateTime::new(n.year(), n.month(), n.day(), n.hour(), n.minute(), n.second()))
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            None
-        }
+    /// The date and time now on the person's clock: in a page, the browser's time zone; in the
+    /// headless kit UTC, and the instant `SOURCE_DATE_EPOCH` names when the host sets it. The SDK's
+    /// clock gives both (`kition_kit::clock`, platform E24).
+    pub fn now_local() -> DateTime {
+        use kition_kit::clock::{Civil, local_now};
+        let now = Civil::of(local_now());
+        DateTime::new(i32::try_from(now.year).unwrap_or(0), now.month, now.day, now.hour, now.minute, now.second)
     }
 
     /// A real calendar date and time of day.
@@ -305,8 +291,7 @@ mod tests {
 
     #[test]
     fn the_clock_reads_a_real_date() {
-        if let Some(now) = DateTime::now_local() {
-            assert!(field_text("dateTime", None, None, now).is_some(), "{now:?}");
-        }
+        let now = DateTime::now_local();
+        assert!(field_text("dateTime", None, None, now).is_some(), "{now:?}");
     }
 }

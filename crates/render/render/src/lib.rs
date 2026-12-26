@@ -231,7 +231,7 @@ struct SlideFields {
 
 impl SlideFields {
     fn new(num: u32, footer: String, opts: &RenderOpts) -> Self {
-        SlideFields { num, date: opts.date_text.clone(), footer, now: opts.now.or_else(DateTime::now_local) }
+        SlideFields { num, date: opts.date_text.clone(), footer, now: Some(opts.now.unwrap_or_else(DateTime::now_local)) }
     }
 }
 

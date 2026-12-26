@@ -15,6 +15,8 @@ kition-slide-model = { workspace = true }
 kition-slide-geom = { workspace = true }
 kition-slide-color = { workspace = true }
 kition-slide-fonts = { workspace = true }
+# The clock of date fields.
+kition-kit = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 ttf-parser = "0.25.1"
@@ -28,7 +30,3 @@ unicode-vo = { workspace = true }
 [dev-dependencies]
 # The tests draw with the kit's fonts, which a host brings to the kit itself.
 kition-slide-fonts = { workspace = true, features = ["testing"] }
-
-# The local clock for date fields (no clock on wasm: fields keep their saved text).
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-chrono = { workspace = true }

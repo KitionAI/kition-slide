@@ -82,12 +82,9 @@ pub fn new_comment_id() -> String {
     kdm_model::kition_kit::kdm::ObjectId::new().as_str().to_owned()
 }
 
-/// Now, as ISO 8601 UTC. In WebAssembly (no system clock) the time a fresh UUID v7 carries.
+/// Now, as ISO 8601 UTC, by the SDK's clock (platform E24).
 pub fn now() -> String {
-    #[cfg(not(target_arch = "wasm32"))]
-    let millis = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
-    #[cfg(target_arch = "wasm32")]
-    let millis = kdm_model::kition_kit::kdm::ObjectId::new().to_u128().map_or(0, |value| (value >> 80) as i64);
+    let millis = kdm_model::kition_kit::clock::now();
     let secs = millis.div_euclid(1000);
     let (y, m, d) = super::design::civil(secs.div_euclid(86_400));
     let t = secs.rem_euclid(86_400);

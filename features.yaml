@@ -322,10 +322,10 @@ features:
     priority: P1
     status: partial
     commands: [textBox.insert, image.insert, table.insert, chart.insert, audio.insert, video.insert, artText.insert, field.insertSlideNumber, field.insertDateTime, symbol.insert, link.insert, smartGraphic.insert, actionButton.insert]
-    paths: [crates/engine/engine/src/cmd/insert.rs, web/src/ribbon/InsertTab.tsx, bindings/wasm/src/files.rs, crates/engine/engine/src/sample.rs]
+    paths: [crates/engine/engine/src/cmd/insert.rs, crates/support/text/src/datetime.rs, web/tests/clock-engine.mjs, web/src/ribbon/InsertTab.tsx, bindings/wasm/src/files.rs, crates/engine/engine/src/sample.rs]
     target: "PowerPoint"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-3, regressions/issue-second-picture]
+    cases: [regressions/issue-3, regressions/issue-second-picture, regressions/issue-date-field-without-a-date]
     since: "2026-11-17"
   - id: slide.charts.edit
     title: "Chart type, data and elements"
