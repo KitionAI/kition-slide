@@ -1,12 +1,12 @@
 //! What is cut in one presentation and pasted into another comes whole: the parts of an object kept
 //! as its file has it, and those of a slide's notes page, whatever ids and names the other
 //! presentation uses for its own. A link to a slide goes to that slide or its copy, never to
-//! another slide with its id.
+//! another slide with its id, and a picture whose bytes have not come yet still gets them.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::sync::Arc;
 
-use kition_slide_engine::{DocState, Session, UiRequest};
+use kition_slide_engine::{DocState, MemoryBlobs, Session, UiRequest};
 use kition_slide_geom::Xfrm;
 use kition_slide_model::table::{Cell, Row, Table};
 use kition_slide_model::text::{Hyperlink, TextBody, slide_action};
@@ -306,4 +306,69 @@ fn links_to_slides_go_to_the_slides_pasted_with_them_or_nowhere() {
     let links = goes_to(&slides[1]);
     assert_eq!((links.iter().filter(|id| **id == slides[2].id).count(), links.iter().filter(|id| **id == one).count()), (5, 1));
     assert_eq!(warning, None);
+}
+
+/// A presentation with a picture of `png(n)` alone on its slide, as its KDM state: it holds no bytes.
+fn with_a_picture(n: u8) -> Vec<u8> {
+    let mut s = Session::with_new();
+    let data = kition_slide_engine::cmd::base64_encode(&png(n));
+    s.execute("image.insert", &json!({"data": data, "name": format!("photo{n}.png"), "frame": {"x": 10, "y": 10, "width": 40, "height": 40}}))
+        .unwrap();
+    let id = s.doc().unwrap().selection.shapes[0];
+    Arc::make_mut(&mut Arc::make_mut(&mut s.doc_mut().unwrap().doc).slides[0]).shapes.retain(|shape| shape.id == id);
+    s.snapshot().unwrap()
+}
+
+/// The bytes of the pictures on slide `at` of `p`.
+fn pictures(p: &SlideFile, at: usize) -> Vec<Vec<u8>> {
+    let named = p.slides[at]
+        .shapes
+        .iter()
+        .filter_map(|shape| if let ShapeKind::Picture { fill } = &shape.kind { Some(MediaId::parse(&fill.media)) } else { None });
+    named.map(|id| p.media(id).unwrap_or_else(|| panic!("no media {id}")).data.as_ref().clone()).collect()
+}
+
+/// Regression (issue-pasted-picture-awaited): a picture whose bytes had not come when it was copied
+/// waits for them where it is pasted. It was an empty picture there, for good.
+#[test]
+fn a_picture_pasted_before_its_bytes_came_gets_them_when_they_come() {
+    let (from, to) = (with_a_picture(201), with_a_picture(202));
+    let mut s = Session::new();
+    let first = s.open_snapshot(&from, MemoryBlobs::default()).unwrap();
+    let theirs = s.wanted_assets();
+    let second = s.open_snapshot(&to, MemoryBlobs::default()).unwrap();
+    let mut wanted = s.wanted_assets();
+    assert_eq!((theirs.len(), wanted.len()), (1, 1), "neither picture is here");
+    let own = wanted[0].clone();
+    let copy = |s: &mut Session| {
+        s.set_active(first);
+        let st = s.doc_mut().unwrap();
+        st.selection.shapes = vec![st.doc.slides[0].shapes[0].id];
+        s.execute("edit.copy", &json!({})).unwrap();
+        s.set_active(second);
+    };
+    copy(&mut s);
+    s.execute("edit.paste", &json!({})).unwrap();
+    wanted.extend(theirs.clone());
+    wanted.sort();
+    assert_eq!(s.wanted_assets(), wanted, "the pasted picture's bytes are asked for with the other's");
+    let refused = s.document_bytes("pptx").unwrap_err().to_string();
+    assert!(refused.contains("missing-media: 2"), "no file is written without them: {refused}");
+
+    s.add_blobs(&MemoryBlobs([(theirs[0].clone(), png(201).into()), (own, png(202).into())].into())).unwrap();
+    assert_eq!(s.wanted_assets(), Vec::<String>::new());
+    let held = s.doc().unwrap().doc.clone();
+    assert_eq!(pictures(&held, 0), [png(202), png(201)], "each its own picture");
+    let saved = kition_slide_pptx::import(&s.document_bytes("pptx").unwrap()).unwrap();
+    assert_eq!(pictures(&saved, 0), [png(202), png(201)]);
+
+    // Come since to the presentation it was copied in: pasted with them.
+    copy(&mut s);
+    s.set_active(first);
+    s.add_blobs(&MemoryBlobs([(theirs[0].clone(), png(201).into())].into())).unwrap();
+    s.set_active(second);
+    let media = s.doc().unwrap().doc.media.len();
+    s.execute("edit.paste", &json!({})).unwrap();
+    let held = s.doc().unwrap().doc.clone();
+    assert_eq!((pictures(&held, 0), held.media.len()), (vec![png(202), png(201), png(201)], media), "the picture that is there already");
 }

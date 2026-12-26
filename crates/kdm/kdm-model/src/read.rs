@@ -331,9 +331,9 @@ pub(crate) fn read_media(
         Value::Null => None,
         v => serde_json::from_value(v).ok(),
     };
-    let data = match reference.as_ref().and_then(AssetRef::hash).map(str::to_owned) {
-        None => Arc::new(Vec::new()),
-        Some(hash) => match cache.get(&hash).cloned().or_else(|| blobs.get(&hash).map(|bytes| bytes.to_vec().into())) {
+    let hash = reference.as_ref().and_then(AssetRef::hash).map(str::to_owned);
+    let data = match (hash, &reference) {
+        (Some(hash), Some(named)) => match cache.get(&hash).cloned().or_else(|| blobs.get(&hash).map(|bytes| bytes.to_vec().into())) {
             Some(data) => {
                 let shared = data.shared().clone();
                 out.insert(hash, data);
@@ -341,9 +341,10 @@ pub(crate) fn read_media(
             }
             None => {
                 missing.insert(hash);
-                Arc::new(Vec::new())
+                crate::asset::awaiting(named)
             }
         },
+        _ => Arc::new(Vec::new()),
     };
     let (name, content_type) = match reference {
         Some(r) => (r.name.unwrap_or_default(), r.mime),

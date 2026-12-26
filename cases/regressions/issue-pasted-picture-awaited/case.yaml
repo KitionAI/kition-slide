@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-pasted-picture-awaited
+feature: slide.edit.clipboard
+intent: >-
+  A picture copied before its bytes have come from the host names the same asset where it is
+  pasted, in another presentation too: its bytes are asked for there, shown and saved once they
+  come, and no file is written without them silently. It was pasted as an empty picture, for good.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-26)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: clipboard_between_documents
+      filter: a_picture_pasted_before_its_bytes_came_gets_them_when_they_come
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
+timeout_s: 180

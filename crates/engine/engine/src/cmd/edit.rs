@@ -240,24 +240,32 @@ pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]
 }
 
 /// Puts the copied `media` into `doc`; the id each has there, where it is another: media ids are
-/// one presentation's own, and another may use the same one for something else. `own` when they
-/// were copied in this document.
-fn bring_media(doc: &mut kition_slide_model::SlideFile, media: &[MediaItem], own: bool) -> HashMap<MediaId, MediaId> {
-    let same = |a: &MediaItem, b: &MediaItem| a.link == b.link && (Arc::ptr_eq(&a.data, &b.data) || a.data == b.data);
+/// one presentation's own, and another may use the same one for something else.
+fn bring_media(doc: &mut kition_slide_model::SlideFile, media: &[MediaItem]) -> HashMap<MediaId, MediaId> {
+    use kdm_model::asset::{awaited_hash, come_since, hash_of};
+    // Two without bytes are the same when they wait for the same asset.
+    let same = |a: &MediaItem, b: &MediaItem| {
+        a.link == b.link && (Arc::ptr_eq(&a.data, &b.data) || (a.data == b.data && awaited_hash(&a.data) == awaited_hash(&b.data)))
+    };
+    // Bytes that had not come when it was copied may have come to `doc` since.
+    let come_here =
+        |here: &MediaItem, copied: &MediaItem| !here.data.is_empty() && awaited_hash(&copied.data).is_some_and(|hash| hash == hash_of(&here.data));
     let mut map = HashMap::new();
-    for item in media {
-        // Bytes that had not come when it was copied may have come since.
-        if doc.media(item.id).is_some_and(|here| same(here, item) || (own && item.data.is_empty())) {
+    for copied in media {
+        if doc.media(copied.id).is_some_and(|here| same(here, copied) || come_here(here, copied)) {
             continue;
         }
-        let held =
-            (!item.data.is_empty() || item.link.is_some()).then(|| doc.media.iter().find(|here| same(here, item)).map(|here| here.id)).flatten();
+        // Or to another presentation open here; the item goes on waiting for them if not.
+        let come = come_since(&copied.data).map(|data| MediaItem { data, ..copied.clone() });
+        let item = come.as_ref().unwrap_or(copied);
+        let known = !item.data.is_empty() || item.link.is_some() || awaited_hash(&item.data).is_some();
+        let held = known.then(|| doc.media.iter().find(|here| same(here, item)).map(|here| here.id)).flatten();
         let id = held.unwrap_or_else(|| {
             let id = MediaId(doc.alloc_id());
             doc.media.push(MediaItem { id, ..item.clone() });
             id
         });
-        map.insert(item.id, id);
+        map.insert(copied.id, id);
     }
     map
 }
@@ -379,7 +387,7 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
         let at = s.doc()?.selection.slide + 1;
         let mut links = Links::new(&s.doc()?.doc, own);
         let answer = s.edit(|doc, sel| {
-            let media = bring_media(doc, &clip.media, own);
+            let media = bring_media(doc, &clip.media);
             let mut pasted = vec![];
             for copied in &clip.slides {
                 let sl = brought(doc, copied, &media, &clip.parts)?;
@@ -412,7 +420,7 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
         let off = if same_slide { off } else { 0.0 };
         let mut links = Links::new(&s.doc()?.doc, own);
         let answer = s.edit(|doc, sel| {
-            let media = bring_media(doc, &clip.media, own);
+            let media = bring_media(doc, &clip.media);
             let mut shapes = brought(doc, &Slide { shapes: clip.shapes.clone(), ..Default::default() }, &media, &[])?.shapes;
             reid(doc, &mut shapes);
             links.shapes(&mut shapes, 0);

@@ -13,6 +13,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use kition_kit::kdm::asset::AssetRef;
 use kition_kit::kdm::list::{align, sync_list};
 use kition_kit::kdm::{ObjectId, TextRun, Tx};
 use kition_kit::session::{BlobSink, write_rich_text};
@@ -324,15 +325,21 @@ fn animation_props(a: &Animation, scope: &ObjectId, ids: &Ids) -> KdmResult<Valu
 /// bytes kept in the session's store (the bytes the engine has, by hash) and never in the
 /// KDM state; and its own members (an external link; the name and type of an item without bytes).
 fn media_fields(m: &MediaItem, blobs: &mut dyn BlobSink) -> KdmResult<Fields> {
+    let named = |mut asset: AssetRef| -> KdmResult<Fields> {
+        asset.name = Some(m.name.clone()).filter(|n| !n.is_empty());
+        Ok(vec![("blob", value(&asset)?), ("props", value(&MediaProps { link: &m.link, name: None, mime: None })?)])
+    };
+    // Bytes that have not come yet: the asset they are, whose bytes the editor asks the host for.
+    if let Some(asset) = crate::asset::awaited(&m.data) {
+        return named(AssetRef { mime: m.content_type.clone(), ..asset });
+    }
     if m.data.is_empty() {
         let props = MediaProps { link: &m.link, name: Some(m.name.as_str()).filter(|n| !n.is_empty()), mime: Some(m.content_type.as_str()) };
         return Ok(vec![("blob", Value::Null), ("props", value(&props)?)]);
     }
     // Hashed by its holder first: the session's store then takes the very bytes (`MemoryBlobs`).
     crate::asset::hash_of(&m.data);
-    let mut asset = blobs.put(&m.data, &m.content_type);
-    asset.name = Some(m.name.clone()).filter(|n| !n.is_empty());
-    Ok(vec![("blob", value(&asset)?), ("props", value(&MediaProps { link: &m.link, name: None, mime: None })?)])
+    named(blobs.put(&m.data, &m.content_type))
 }
 
 /// What a shape is, as its `kind` register names it (`Shape::kind_word`).

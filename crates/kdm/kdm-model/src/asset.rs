@@ -88,6 +88,8 @@ struct Held {
     by_hash: HashMap<String, Vec<Weak<Vec<u8>>>>,
     /// The hash of bytes by where they are, so the same bytes are hashed once.
     by_address: HashMap<usize, (Weak<Vec<u8>>, String)>,
+    /// The assets media items wait for, by where the empty bytes in their place are ([`awaiting`]).
+    awaited: HashMap<usize, (Weak<Vec<u8>>, AssetRef)>,
     /// The bytes [`hash_ahead`] is in the middle of.
     begun: Option<Begun>,
 }
@@ -198,6 +200,39 @@ pub(crate) fn recall(hash: &str) -> Option<MediaBytes> {
     held().lock().ok()?.by_hash.get(hash)?.iter().find_map(Weak::upgrade).map(MediaBytes::from)
 }
 
+/// The bytes of a media item whose asset `reference` names are not here yet: empty, and known by
+/// where they are as that asset's, so a copy of the item, one pasted into another presentation
+/// too, is written as the same asset and gets the bytes once they come.
+pub(crate) fn awaiting(reference: &AssetRef) -> Arc<Vec<u8>> {
+    let place = Arc::new(Vec::new());
+    if let Ok(mut held) = held().lock() {
+        held.awaited.retain(|_, (holder, _)| alive(holder));
+        held.awaited.insert(Arc::as_ptr(&place) as usize, (Arc::downgrade(&place), reference.clone()));
+    }
+    place
+}
+
+/// The asset the empty `data` of a media item is in the place of ([`awaiting`]); `None` for a media
+/// item's own bytes, and for one that names no asset.
+pub(crate) fn awaited(data: &Arc<Vec<u8>>) -> Option<AssetRef> {
+    if !data.is_empty() {
+        return None;
+    }
+    let held = held().lock().ok()?;
+    let (place, reference) = held.awaited.get(&(Arc::as_ptr(data) as usize))?;
+    std::ptr::eq(place.as_ptr(), Arc::as_ptr(data)).then(|| reference.clone())
+}
+
+/// The hash of the asset the empty `data` of a media item waits for; `None` when it waits for none.
+pub fn awaited_hash(data: &Arc<Vec<u8>>) -> Option<String> {
+    awaited(data)?.hash().map(str::to_owned)
+}
+
+/// The bytes `data` waits for, when they have come to some session of this process since.
+pub fn come_since(data: &Arc<Vec<u8>>) -> Option<Arc<Vec<u8>>> {
+    recall(&awaited_hash(data)?).map(|bytes| bytes.0)
+}
+
 /// The asset reference and its address helpers are kition-kdm's (`KitModel` M30): one form in
 /// every kit.
 pub use kition_kit::kdm::asset::{ASSET_REF_PREFIX, AssetRef, asset_hash_of, asset_ref, is_asset_hash};
@@ -219,6 +254,25 @@ mod tests {
         assert_eq!(asset_hash_of("kition-asset:abc"), None);
         assert_eq!(asset_hash_of(&format!("kition-asset:{}", HASH.to_uppercase())), None);
         assert_eq!(asset_hash_of(HASH), None, "a bare hash is not a reference");
+    }
+
+    /// A media item whose bytes are not here names its asset wherever it is copied, and no other
+    /// empty one does.
+    #[test]
+    fn empty_bytes_name_the_asset_they_wait_for() {
+        let bytes = b"empty_bytes_name_the_asset_they_wait_for".to_vec();
+        let reference = AssetRef::of_bytes(&bytes, "image/png");
+        let place = awaiting(&reference);
+        let copy = Arc::clone(&place);
+        drop(place);
+        assert_eq!(awaited(&copy), Some(reference.clone()));
+        assert_eq!(awaited(&Arc::new(Vec::new())), None);
+        assert_eq!(come_since(&copy), None);
+        let mut file = kition_slide_model::SlideFile::default();
+        file.add_media("a.png", "image/png", bytes.clone());
+        remember_media(&file);
+        assert_eq!(come_since(&copy).as_deref(), Some(&bytes));
+        assert_eq!(awaited(&file.media[0].data), None);
     }
 
     /// Two slide files holding the same bytes: when the first is dropped, the second's are still

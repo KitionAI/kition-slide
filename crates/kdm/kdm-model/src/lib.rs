@@ -192,19 +192,27 @@ pub struct SlideModel {
     missing: BTreeSet<String>,
 }
 
+/// The assets the media of `slide_file` wait for, by hash ([`asset::awaited_hash`]).
+fn lacked(slide_file: &SlideFile) -> BTreeSet<String> {
+    slide_file.media.iter().filter_map(|item| asset::awaited_hash(&item.data)).collect()
+}
+
 impl SlideModel {
     /// A view built by the caller itself: `slide_file` as written by [`write_document`] or
     /// [`write_changes`], with the ids they filled.
     pub fn from_parts(slide_file: SlideFile, ids: Ids) -> Self {
         let mut known = Known::default();
         known.remember(&slide_file, &ids);
-        Self { slide_file, ids, known, media: MediaCache::new(), missing: BTreeSet::new() }
+        let missing = lacked(&slide_file);
+        Self { slide_file, ids, known, media: MediaCache::new(), missing }
     }
 
     /// Replaces the view after the caller wrote `slide_file` to the KDM state itself (a diff
     /// bridge's [`write_changes`]), with the ids that write left.
     pub fn adopt(&mut self, slide_file: SlideFile, ids: Ids) {
         self.known.remember(&slide_file, &ids);
+        // A copied item may name an asset whose bytes are not here, as one the view reads does.
+        self.missing.extend(lacked(&slide_file));
         self.slide_file = slide_file;
         self.ids = ids;
     }
