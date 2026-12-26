@@ -317,7 +317,7 @@ fn with_objects(read: &mut Value, deck: &kition_slide_model::SlideFile) {
             }
         }
     }
-    let outline = cmd::inspect::deck_outline(deck);
+    let outline = cmd::inspect::deck_outline(deck, read.to_string().len());
     add(read.get_mut("slides"), outline.slides);
     add(read.get_mut("masters"), outline.masters);
     read["formats"] = Value::Object(outline.formats);

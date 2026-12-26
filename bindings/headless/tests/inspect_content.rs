@@ -78,7 +78,49 @@ async fn a_long_deck_is_listed_from_its_start_within_the_limit() {
     let listed = slides.iter().take_while(|slide| slide["shapes"].is_array()).count();
     assert!((2..10).contains(&listed), "{listed} slides are listed");
     assert!(slides[listed..].iter().all(|slide| slide.get("shapes").is_none() && slide["shapeCount"] == 2), "{read}");
-    assert!(read["details"]["slides"].to_string().len() < kition_slide_engine::cmd::inspect::OUTLINE_LIMIT + 4_000);
+    assert!(read["details"].to_string().len() < kition_slide_engine::cmd::inspect::OUTLINE_LIMIT + 4_000);
+}
+
+/// The formats of a deck cut at the limit are those its listed slides name, all of them and no other.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_deck_lists_the_formats_its_listed_slides_name() {
+    fn named(value: &Value, out: &mut std::collections::BTreeSet<String>) {
+        match value {
+            Value::Object(members) => members.iter().for_each(|(name, value)| match (name.as_str(), value) {
+                ("format", Value::String(format)) => drop(out.insert(format.clone())),
+                _ => named(value, out),
+            }),
+            Value::Array(items) => items.iter().for_each(|item| named(item, out)),
+            _ => {}
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("Deck.kslide"), include_bytes!("../../../conformance/basic.kslide")).unwrap();
+    let kits = kits(dir.path());
+    let first = call(&kits, "slide_inspect", json!({ "path": "Deck.kslide" })).await["details"]["slides"][0]["id"].clone();
+    let copies = vec![json!({ "command": "slide.duplicate", "params": {} }); 17];
+    call(&kits, "slide_run", json!({ "path": "Deck.kslide", "target": { "id": first }, "steps": copies })).await;
+    let read = call(&kits, "slide_inspect", json!({ "path": "Deck.kslide" })).await;
+    let slides = read["details"]["slides"].as_array().unwrap();
+    let steps: Vec<Value> = slides
+        .iter()
+        .enumerate()
+        .map(|(number, slide)| {
+            let run = json!({ "text": "word ".repeat(550), "fontSize": 10 + number });
+            let text = json!({ "paragraphs": [{ "runs": [run] }] });
+            json!({ "command": "drawing.text", "at": { "part": { "id": slide["id"] } }, "params": { "ids": [slide["shapes"][0]["id"]], "text": text } })
+        })
+        .collect();
+    call(&kits, "slide_run", json!({ "path": "Deck.kslide", "steps": steps })).await;
+    let details = call(&kits, "slide_inspect", json!({ "path": "Deck.kslide" })).await["details"].clone();
+    kits.shutdown().await;
+    let listed = details["slides"].as_array().unwrap().iter().filter(|slide| slide["shapes"].is_array()).count();
+    assert!((11..18).contains(&listed), "{listed} slides are listed: enough for ten formats, and not all");
+    let mut names = std::collections::BTreeSet::new();
+    named(&details["slides"], &mut names);
+    let formats: std::collections::BTreeSet<String> = details["formats"].as_object().unwrap().keys().cloned().collect();
+    assert!(names.len() > 10, "{names:?}");
+    assert_eq!(names, formats);
 }
 
 /// An agent fills in a deck after one read: the look of every text is named there, in the members

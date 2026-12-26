@@ -14,11 +14,14 @@ use serde_json::{Map, Value, json};
 
 use super::{frame_json, shape_tool_id};
 
-/// The most characters (of JSON) [`deck_outline`] lists objects in, their formats among them: about
-/// 10,000 tokens.
-pub const OUTLINE_LIMIT: usize = 40_000;
-/// The most characters the layouts' placeholders take.
+/// The most bytes of JSON one read of a deck takes, its lists, objects and formats together: about
+/// 10,000 tokens, less than the 50,000 characters over which a client puts an answer in a file
+/// instead of showing it.
+pub const OUTLINE_LIMIT: usize = 42_000;
+/// The most bytes the layouts' placeholders take, and the fewest left for the slides' objects,
+/// however much else a deck lists.
 const LAYOUTS_LIMIT: usize = 8_000;
+const OBJECTS_LEAST: usize = 10_000;
 /// The most points of a chart listed with it.
 const POINTS: usize = 200;
 
@@ -45,15 +48,25 @@ impl Formats {
         self.0.insert(name.clone(), format);
         name
     }
+
+    /// The names given after the first `met`: the map has them in the order of their letters
+    /// (`f10` before `f2`), not in the one they were given in.
+    fn since(&self, met: usize) -> Vec<String> {
+        (met + 1..=self.0.len()).map(|number| format!("f{number}")).collect()
+    }
 }
 
 /// What is on each slide and in each layout, for a reader of the whole deck. A slide's `shapes` are
 /// its objects in drawing order, each with its `id`, `kind`, `name`, `placeholder` role, `frame` and
-/// words, a group's under `children`. Once the lists reach [`OUTLINE_LIMIT`], the slides that follow,
-/// and a slide too long to fit, answer `{shapeCount}` alone.
-pub fn deck_outline(doc: &SlideFile) -> Outline {
+/// words, a group's under `children`. Once the read, `taken` bytes of it without these, reaches
+/// [`OUTLINE_LIMIT`], the slides that follow, and a slide too long to fit, answer `{shapeCount}`
+/// alone.
+pub fn deck_outline(doc: &SlideFile, taken: usize) -> Outline {
+    let mut left = LAYOUTS_LIMIT;
+    let masters: Vec<Value> = doc.masters.iter().map(|master| master_outline(doc, master, &mut left)).collect();
+    let others = taken + masters.iter().map(|master| master.to_string().len()).sum::<usize>();
     let mut formats = Formats::default();
-    let mut left = OUTLINE_LIMIT;
+    let mut left = OUTLINE_LIMIT.saturating_sub(others).max(OBJECTS_LEAST);
     let mut full = false;
     let slides = doc
         .slides
@@ -68,7 +81,8 @@ pub fn deck_outline(doc: &SlideFile) -> Outline {
                 if !notes.trim().is_empty() {
                     listed["notes"] = json!(notes);
                 }
-                let length = listed.to_string().len() + formats.0.iter().skip(met).map(|(_, format)| format.to_string().len()).sum::<usize>();
+                let length = listed.to_string().len()
+                    + formats.since(met).iter().filter_map(|name| Some(formats.0.get(name)?.to_string().len())).sum::<usize>();
                 if length <= left {
                     left -= length;
                     return listed;
@@ -76,16 +90,15 @@ pub fn deck_outline(doc: &SlideFile) -> Outline {
                 // The deck is read from its start: no slide after the first left out is listed, and
                 // the formats only it has go with it.
                 full = true;
-                let kept: Vec<String> = formats.0.keys().take(met).cloned().collect();
-                formats.0.retain(|name, _| kept.contains(name));
+                for name in formats.since(met) {
+                    formats.0.remove(&name);
+                }
             }
             let mut count = 0usize;
             kition_slide_model::walk(&slide.shapes, &mut |_, _| count += 1);
             json!({ "shapeCount": count })
         })
         .collect();
-    let mut left = LAYOUTS_LIMIT;
-    let masters = doc.masters.iter().map(|master| master_outline(doc, master, &mut left)).collect();
     Outline { slides, masters, formats: formats.0 }
 }
 

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `slide_inspect` answers in one call what an agent needs to fill in a presentation: each object's `frame`, `placeholder`, words and how they look (listed once in `formats`, in the members `drawing.text` takes), a table's `cells`, a chart's categories and series, each slide's `notes`, the theme's colours, and the `placeholders` each layout holds. Slides past the first 40,000 characters answer `shapeCount`; it was 24,000.
+- `slide_inspect` answers in one call what an agent needs to fill in a presentation: each object's `frame`, `placeholder`, words and how they look (listed once in `formats`, in the members `drawing.text` takes), a table's `cells`, a chart's categories and series, each slide's `notes`, the theme's colours, and the `placeholders` each layout holds. Slides one answer of 42,000 bytes has no room for give `shapeCount`; it was 24,000 characters.
 - `drawing.text {ids, cells}` writes all the words of a table in one step, a list for each row; each cell keeps its look. It took a step for every cell.
 - `drawing.text` with new words alone keeps a paragraph's list level. It went back to the first one.
 - `slide.low-contrast` judges text on a picture, a gradient or the layout's art by what is drawn behind its lines, and no longer reports readable text of a template. `slide.empty-space` counts the art of the layout and the master, and is not reported on covers, section headers and slides a picture fills.

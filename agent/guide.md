@@ -260,7 +260,7 @@ narrow scenario set does not close these gaps.
    look is named by `format` and listed once in `formats`, with the members `drawing.text` takes for a
    paragraph and its runs; a text with more than one look is read as `paragraphs`. A member that is not
    there is at rest: a shape that is no placeholder has no `placeholder`. In a long deck, the slides
-   past the first 40,000 characters answer only `shapeCount`; `slide_inspect {path, target: {id:
+   one answer has no room for give only `shapeCount`; `slide_inspect {path, target: {id:
    "slide:<n>"}}` reads one of them. `drawing.describe` reads an object in full, in the form the
    `drawing.*` commands take back; `preview: true` draws the slide. Reading moves nothing.
 2. `slide_commands {path, query}` finds a command and lists its members; `slide_query {path,
