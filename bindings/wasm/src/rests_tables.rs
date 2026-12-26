@@ -196,23 +196,22 @@ fn footers(state: &DocState, kind: PhType, found: &mut kition_kit::Under) {
     let ids = session.model().ids();
     let mut layouts = Vec::new();
     for slide in &state.doc.slides {
-        // Which shapes there are and which placeholder each one is; what the others hold is not touched.
+        // Which shapes there are and which of them are placeholders; what else they hold is not touched,
+        // but for the part turned on, which is written over.
         let id = format!("slide:{}", slide.id.0);
         put(found, &id, &["layout", "~shapeCount"], Some(Vec::new()));
-        let objects: Vec<Value> = slide.shapes.iter().map(|shape| json!(cmd::inspect::shape_tool_id(shape))).collect();
-        if !objects.is_empty() {
-            found.orders.push(kition_kit::RelativeOrder { parent: json!(id), field: "shapes".into(), objects });
-        }
+        let mut objects: Vec<Value> = Vec::new();
         for shape in &slide.shapes {
             let shape_id = cmd::inspect::shape_tool_id(shape);
-            match shape.ph_type() {
-                // Written over or taken away: all of it is held.
-                Some(PhType::Date | PhType::Footer | PhType::SlideNum) => {
-                    found.premises.push(kition_kit::Premise::on(shape_id.as_str()).positions(Vec::<String>::new()));
-                }
-                Some(_) => put(found, &shape_id, &["placeholder"], Some(Vec::new())),
-                None => {}
+            if shape.ph_type() == Some(kind) {
+                found.premises.push(kition_kit::Premise::on(shape_id.as_str()).positions(Vec::<String>::new()));
+            } else {
+                put(found, &shape_id, &["placeholder"], Some(Vec::new()));
             }
+            objects.push(Value::String(shape_id));
+        }
+        if !objects.is_empty() {
+            found.orders.push(kition_kit::RelativeOrder { parent: json!(id), field: "shapes".into(), objects });
         }
         if !layouts.contains(&slide.layout) {
             layouts.push(slide.layout);
@@ -222,6 +221,10 @@ fn footers(state: &DocState, kind: PhType, found: &mut kition_kit::Under) {
         let Some((_, layout)) = state.doc.layout(layout) else { continue };
         let Some(owner) = ids.layouts.object(layout.id) else { continue };
         put(found, &owner.to_string(), &["shapes"], Some(Vec::new()));
+        if state.doc.header_footer.hide_on_title {
+            // Title slides are left without the part.
+            put(found, &owner.to_string(), &["props.kind"], Some(Vec::new()));
+        }
         if let Some(placeholder) = layout.shapes.iter().find(|shape| shape.ph_type() == Some(kind))
             && let Some(id) = ids.shape(owner, placeholder.id)
         {

@@ -130,9 +130,11 @@ pub fn describe(id: &str) -> &'static str {
         "video.insert" => "Inserts a video from a workspace file or base64 `data` on the current slide.",
         "artText.insert" => "Inserts art text in one of the gallery styles on the current slide.",
         "field.insertSlideNumber" => {
-            "Turns on the slide number placeholder on the current slide, or inserts a slide-number field in the text being edited."
+            "Inserts a slide-number field in the text being edited; with no text being edited, shows the slide number on every slide, as slide.headerFooter does."
         }
-        "field.insertDateTime" => "Inserts the date and time as a field in the text being edited (or the date placeholder), in a `format`.",
+        "field.insertDateTime" => {
+            "Inserts the date and time as a field in the text being edited, in a `format`; with no text being edited, shows the date on every slide, as slide.headerFooter does."
+        }
         "symbol.insert" => "Inserts `text` (special characters) at the text insertion point.",
         "link.insert" => {
             "Adds a link to a URL or to the slide whose id is `slide` on the selected text or on the shapes in `ids`; with nothing selected inserts `text` as a link."

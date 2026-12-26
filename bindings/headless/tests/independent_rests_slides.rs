@@ -14,7 +14,7 @@ use kition_kit::KitDocument;
 use kition_kits::tools::CallOptions;
 use kition_kits::{KitDefinition, KitManager};
 use kition_slide_kit::SlideDocument;
-use kition_slide_model::{Comment, LayoutType, SlideFile};
+use kition_slide_model::{Comment, LayoutType, PhType, SlideFile};
 use serde_json::{Value, json};
 
 const NAME: &str = "Rests.pptx";
@@ -354,6 +354,57 @@ async fn footers_hold_the_slides_footers_but_not_a_text_box() {
         if !related {
             let deck = f.deck();
             text_of(&deck, 1, "Colleague's box");
+            text_of(&deck, 1, "Final");
+        }
+        f.kits.shutdown().await;
+    }
+}
+
+/// A shape someone made an ordinary one is no longer the placeholder the write would change: another
+/// would be put beside it.
+fn plain(deck: &mut SlideFile, slide: usize, text: &str) {
+    let at = text_of(deck, slide, text);
+    let shape = &mut Arc::make_mut(&mut deck.slides[slide]).shapes[at];
+    shape.ph = None;
+    shape.xfrm = Some(Default::default());
+}
+
+/// A reset takes away an empty placeholder its layout has no place for: whatever someone changed of it
+/// would go with it. A shape that was a placeholder at the read is held as one.
+#[tokio::test(flavor = "multi_thread")]
+async fn slide_reset_holds_what_it_takes_away() {
+    for change in ["name", "placeholder"] {
+        let f = Fixture::new();
+        f.call("run", json!({ "steps": [{ "command": "slide.headerFooter", "params": { "footerText": "Draft" } }] })).await.unwrap();
+        f.rewrite(|deck| set_text(deck, 1, "Draft", ""));
+        let footer = |deck: &SlideFile| deck.slides[1].shapes.iter().position(|shape| shape.ph_type() == Some(PhType::Footer)).unwrap();
+        let basis = f.basis(2).await;
+        f.rewrite(|deck| match change {
+            "name" => {
+                let at = footer(deck);
+                Arc::make_mut(&mut deck.slides[1]).shapes[at].name = "Colleague's footer".into();
+            }
+            _ => plain(deck, 1, "Results"),
+        });
+        let second = format!("slide:{}", f.deck().slides[1].id.0);
+        f.run(&basis, json!({ "command": "slide.reset", "params": { "id": second } }), true).await;
+        f.kits.shutdown().await;
+    }
+}
+
+/// The footers hold which shapes are placeholders, and whole only the parts the call asks for.
+#[tokio::test(flavor = "multi_thread")]
+async fn footers_hold_the_parts_they_ask_for() {
+    for related in [true, false] {
+        let f = Fixture::new();
+        let row = json!({ "footerText": "Draft", "date": true, "dateText": "May" });
+        f.call("run", json!({ "steps": [{ "command": "slide.headerFooter", "params": row }] })).await.unwrap();
+        let basis = f.basis(2).await;
+        f.rewrite(|deck| if related { plain(deck, 1, "Draft") } else { set_text(deck, 1, "May", "June") });
+        f.run(&basis, json!({ "command": "slide.headerFooter", "params": { "footerText": "Final" } }), related).await;
+        if !related {
+            let deck = f.deck();
+            text_of(&deck, 1, "June");
             text_of(&deck, 1, "Final");
         }
         f.kits.shutdown().await;
