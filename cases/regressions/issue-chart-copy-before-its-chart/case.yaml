@@ -1,0 +1,14 @@
+format: 1
+id: regressions/issue-chart-copy-before-its-chart
+feature: slide.charts.edit
+intent: >-
+  In a .pptx saved over the file it was opened from, a chart whose copy comes before it is the bytes it was, with its workbook, its styles and a drawing over it that this kit does not read, under the names they had. Each copy has parts of its own, of the same content types, also after a second save.
+layer: gate
+source: { kind: synthetic, from: "A presentation whose chart was copied to a slide before it, saved twice", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, test: chart_workbook, filter: a_copy_put_before_its_chart_leaves_the_chart_as_the_file_has_it }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-26"
+timeout_s: 60

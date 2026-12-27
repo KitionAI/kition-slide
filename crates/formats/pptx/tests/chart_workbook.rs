@@ -2,9 +2,12 @@
 //! name (`c:externalData`), so Edit Data opens them as cells; an unchanged chart
 //! keeps the workbook it came with.
 
+mod common;
+
 use std::io::{Cursor, Read};
 use std::sync::Arc;
 
+use kition_office_core::original::Source;
 use kition_slide_model::chart::{Chart, NumberData, PlotKind, SeriesExt};
 use kition_slide_model::{Shape, ShapeId, ShapeKind, SlideFile};
 
@@ -110,4 +113,119 @@ fn a_copied_chart_is_saved_with_parts_of_its_own() {
     distinct(&bytes);
     // And so it stays, saved again.
     distinct(&kition_slide_pptx::export(&kition_slide_pptx::import(&bytes).unwrap()).unwrap());
+}
+
+const STYLE: &str = "application/vnd.ms-office.chartstyle+xml";
+const COLORS: &str = "application/vnd.ms-office.chartcolorstyle+xml";
+const BOOK: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/// A presentation as PowerPoint leaves it: a chart with its workbook, its style and colour style
+/// parts, and a drawing over the chart, which this kit does not read.
+fn file_with_a_chart() -> Vec<u8> {
+    let mut pres = SlideFile::default();
+    let mut chart = kition_slide_model::chart::sample(PlotKind::Column);
+    for (rel, root, content_type) in [("chartStyle", "chartStyle", STYLE), ("chartColorStyle", "colorStyle", COLORS)] {
+        let part = format!(r#"<cs:{root} xmlns:cs="http://schemas.microsoft.com/office/drawing/2012/chartStyle"/>"#);
+        let media = pres.add_media("", content_type, part.into_bytes());
+        let rel_type = format!("http://schemas.microsoft.com/office/2011/relationships/{rel}");
+        chart.kept.rels.push(kition_slide_model::KeptRel { id: format!("rId{}", media.key()), rel_type, media: media.key(), rels: vec![] });
+    }
+    Arc::make_mut(&mut pres.slides[0]).shapes = vec![Shape { id: ShapeId(900), kind: ShapeKind::Chart(Box::new(chart)), ..Default::default() }];
+    common::repack(&kition_slide_pptx::export(&pres).unwrap(), |parts| {
+        for (name, data) in parts.iter_mut() {
+            let (end, more) = match name.as_str() {
+                "ppt/charts/chart1.xml" => ("</c:chartSpace>", r#"<c:userShapes r:id="rId90"/>"#),
+                "ppt/charts/_rels/chart1.xml.rels" => (
+                    "</Relationships>",
+                    r#"<Relationship Id="rId90" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartUserShapes" Target="../drawings/drawing1.xml"/>"#,
+                ),
+                "[Content_Types].xml" => (
+                    "</Types>",
+                    r#"<Override PartName="/ppt/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chartshapes+xml"/>"#,
+                ),
+                _ => continue,
+            };
+            let text = String::from_utf8(data.clone()).unwrap();
+            assert_eq!(text.matches(end).count(), 1, "{name}");
+            *data = text.replace(end, &format!("{more}{end}")).into_bytes();
+        }
+        let drawing = r#"<c:userShapes xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"/>"#;
+        parts.push(("ppt/drawings/drawing1.xml".into(), drawing.as_bytes().to_vec()));
+    })
+}
+
+/// The content type a package gives the part `name`.
+fn type_of(package: &common::Parts, name: &str) -> String {
+    let types = String::from_utf8(package.iter().find(|(n, _)| n == "[Content_Types].xml").unwrap().1.clone()).unwrap();
+    let said =
+        |mark: String| types.split(&mark).nth(1).map(|rest| rest.split("ContentType=\"").nth(1).unwrap().split('"').next().unwrap().to_owned());
+    let by_name = said(format!("PartName=\"/{name}\""));
+    by_name.or_else(|| said(format!("Extension=\"{}\"", name.rsplit('.').next().unwrap()))).unwrap_or_else(|| panic!("{name}: {types}"))
+}
+
+/// A copy of a chart put before it is written before it, and still takes nothing of the chart's: in
+/// the file saved over the one it was read from, the chart, its drawing, its workbook and its
+/// styles are the bytes they were under the names they had, and each copy has parts of its own.
+#[test]
+fn a_copy_put_before_its_chart_leaves_the_chart_as_the_file_has_it() {
+    let mut file = file_with_a_chart();
+    let original = common::parts(&file);
+    let of_the_chart: Vec<_> = original
+        .iter()
+        .filter(|(name, _)| ["ppt/charts/", "ppt/embeddings/", "ppt/drawings/"].iter().any(|folder| name.starts_with(folder)))
+        .cloned()
+        .collect();
+    assert_eq!(of_the_chart.len(), 6, "a chart, its relationships, its workbook, its two styles and its drawing");
+    let book = &of_the_chart.iter().find(|(name, _)| name.starts_with("ppt/embeddings/")).unwrap().1;
+
+    let (mut now, mut names) = kition_slide_pptx::import_named(&file).unwrap();
+    // The first save has a copy of the slide before it, the second a copy of the chart below it, too.
+    for charts in [2, 3] {
+        let was = now.clone();
+        if charts == 2 {
+            let id = now.alloc_slide_id();
+            let mut copy = now.slides[0].clone();
+            Arc::make_mut(&mut copy).id = id;
+            now.slides.insert(0, copy);
+        } else {
+            let shapes = &mut Arc::make_mut(&mut now.slides[1]).shapes;
+            let at = shapes.iter().position(|shape| matches!(shape.kind, ShapeKind::Chart(_))).unwrap();
+            let copy = Shape { id: ShapeId(901), ..shapes[at].clone() };
+            shapes.insert(at, copy);
+        }
+        let source = Source::read(names.format(), file, ());
+        (file, names) = kition_slide_pptx::export_over(&now, &was, source.file().unwrap(), &names, "pptx").unwrap();
+
+        let saved = common::parts(&file);
+        for (name, data) in &of_the_chart {
+            let is = saved.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("no {name}"));
+            assert!(is.1 == *data, "{name}: {}", String::from_utf8_lossy(&is.1));
+        }
+        let rels: Vec<String> = saved
+            .iter()
+            .filter(|(name, _)| name.starts_with("ppt/charts/_rels/"))
+            .map(|(_, data)| String::from_utf8(data.clone()).unwrap())
+            .collect();
+        assert_eq!(rels.len(), charts);
+        let mut taken = std::collections::HashSet::new();
+        for rels in &rels {
+            for (kind, content_type) in [("/package", BOOK), ("/chartStyle", STYLE), ("/chartColorStyle", COLORS)] {
+                let rel = rels.split("<Relationship ").find(|rel| rel.contains(&format!("{kind}\""))).unwrap_or_else(|| panic!("no {kind}: {rels}"));
+                let target = rel.split("Target=\"").nth(1).unwrap().split('"').next().unwrap();
+                let part = target.strip_prefix("../").map_or_else(|| format!("ppt/charts/{target}"), |rest| format!("ppt/{rest}"));
+                let data = &saved.iter().find(|(name, _)| *name == part).unwrap_or_else(|| panic!("no {part}")).1;
+                assert_eq!(type_of(&saved, &part), content_type, "{part}");
+                assert!(kind != "/package" || data == book, "{part}");
+                assert!(taken.insert(part.clone()), "two charts name {part}");
+            }
+        }
+        // Read again, every chart shows its data.
+        let back = kition_slide_pptx::import(&file).unwrap();
+        let shown = back.slides.iter().flat_map(|slide| &slide.shapes).filter_map(|shape| match &shape.kind {
+            ShapeKind::Chart(chart) => Some(chart.series.iter().map(|series| series.vals()).collect::<Vec<_>>()),
+            _ => None,
+        });
+        let shown: Vec<_> = shown.collect();
+        assert!(shown.len() == charts && shown.iter().all(|values| *values == shown[0]), "{shown:?}");
+    }
 }

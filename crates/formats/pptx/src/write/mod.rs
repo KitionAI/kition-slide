@@ -106,6 +106,8 @@ fn slide_ids(p: &SlideFile) -> Vec<u32> {
 pub struct Out {
     pub name: String,
     pub rels: RelsOut,
+    /// Whether it is a chart, whose parts are its own ([`Exp::chart_part`]).
+    chart: bool,
 }
 
 fn ext_for(content_type: &str, name: &str, data: &[u8]) -> String {
@@ -172,6 +174,17 @@ fn part_name(free: impl Fn(&str) -> bool, dir: &str, name: &str, ext: &str, coun
     }
 }
 
+/// What a chart's style part and its colour style part are called, by their relationship's type.
+fn chart_style(ty: &str) -> Option<&'static str> {
+    if ty.ends_with("/chartStyle") {
+        Some("style")
+    } else if ty.ends_with("/chartColorStyle") {
+        Some("colors")
+    } else {
+        None
+    }
+}
+
 /// [`Exp::free`] where a counter of the same [`Exp`] is written meanwhile.
 macro_rules! free {
     ($x:expr) => {
@@ -182,7 +195,7 @@ macro_rules! free {
 impl Exp<'_> {
     /// The part `name` to write, whose relationships keep the ids the file gives them.
     fn out(&self, name: &str) -> Out {
-        Out { name: name.to_string(), rels: RelsOut::of(name, self.names.rels(name)) }
+        Out { name: name.to_string(), rels: RelsOut::of(name, self.names.rels(name)), chart: false }
     }
     /// Whether a new part may be called `name`: none written has that name, and none of the file's.
     fn free(&self, name: &str) -> bool {
@@ -307,6 +320,8 @@ impl Exp<'_> {
         let image = ty.ends_with("/image") || ty.ends_with("/hdphoto");
         let part = if image {
             self.media_part(kition_slide_model::style::rel_media(r))?
+        } else if o.chart {
+            self.chart_part(&o.name, r)?
         } else {
             self.embedded_part(kition_slide_model::style::rel_media(r), ty)?
         };
@@ -374,11 +389,27 @@ impl Exp<'_> {
         if let Some(p) = self.media_parts.get(&id) {
             return Some(p.clone());
         }
+        let name = self.embed(id, ty, self.media_name(id))?;
+        self.media_is(id, &name);
+        Some(name)
+    }
+    /// The part `r` of the chart `chart` names, its workbook, style or colours, which it shares with no
+    /// other: PowerPoint does not open a file in which two charts name one. The file's chart keeps the
+    /// name its part has there; a copy's gets one no part has.
+    fn chart_part(&mut self, chart: &str, r: &kition_slide_model::KeptRel) -> Option<String> {
+        let names = self.names;
+        let kept = names.only(chart, |known| known.ty == r.rel_type).filter(|name| !self.pkg.has_part(name)).cloned();
+        self.embed(kition_slide_model::style::rel_media(r), &r.rel_type, kept)
+    }
+    /// Writes a media item as a part a relationship of the type `ty` names, called `kept`, else as its
+    /// kind of part is.
+    fn embed(&mut self, id: MediaId, ty: &str, kept: Option<String>) -> Option<String> {
         let m = self.p.media(id)?;
-        let ext = ext_for(&m.content_type, &m.name, &m.data);
+        let style = chart_style(ty);
+        let ext = if style.is_some() { "xml".to_string() } else { ext_for(&m.content_type, &m.name, &m.data) };
         let ct = if m.content_type.contains('/') { m.content_type.clone() } else { crate::mime_for(&format!("x.{ext}")).to_string() };
-        let name = if let Some(name) = self.media_name(id) {
-            if ty.ends_with("/tags") {
+        let name = if let Some(name) = kept {
+            if ty.ends_with("/tags") || style.is_some() {
                 self.pkg.xml_part(&name, &ct, m.data.clone());
             } else {
                 self.pkg.binary(&name, &ct, m.data.clone());
@@ -399,6 +430,10 @@ impl Exp<'_> {
             let name = self.tags_name();
             self.pkg.xml_part(&name, &ct, m.data.clone());
             name
+        } else if let Some(stem) = style {
+            let name = part_name(free!(self), "ppt/charts", &m.name, &ext, &mut self.n_embed, |n| format!("ppt/charts/{stem}{n}.xml"));
+            self.pkg.xml_part(&name, &ct, m.data.clone());
+            name
         } else {
             let stem: String = m
                 .name
@@ -415,7 +450,6 @@ impl Exp<'_> {
             self.pkg.binary(&name, &ct, m.data.clone());
             name
         };
-        self.media_is(id, &name);
         Some(name)
     }
     /// A name for a new tag list part.
@@ -445,13 +479,7 @@ impl Exp<'_> {
         let kept = self.names.charts.get(&shown).filter(|name| !self.pkg.has_part(name));
         let name = kept.cloned().unwrap_or_else(|| part_name(free!(self), "", "", "", &mut self.n_chart, |n| format!("ppt/charts/chart{n}.xml")));
         self.written.charts.insert(shown, name.clone());
-        let mut co = self.out(&name);
-        // A chart's workbook and style parts are its own: PowerPoint does not open a file in which
-        // two charts name one of them, so a copied chart's are written again, not taken from the
-        // media cache.
-        for r in c.kept.rels.iter().filter(|r| r.rel_type.ends_with("/package")) {
-            self.media_parts.remove(&kition_slide_model::style::rel_media(r));
-        }
+        let mut co = Out { chart: true, ..self.out(&name) };
         let mut xml = chart::chart_xml(c, self, &mut co);
         // A chart without a kept part is written from the model: the formatting the writer leaves
         // out (axis scales and formats, label positions, series' lines and markers) is patched in.
@@ -477,21 +505,11 @@ impl Exp<'_> {
             }
         }
         // Its style and colour style parts, one of each per chart.
-        for r in &c.kept.rels {
-            let stem = if r.rel_type.ends_with("/chartStyle") {
-                "style"
-            } else if r.rel_type.ends_with("/chartColorStyle") {
-                "colors"
-            } else {
+        for r in c.kept.rels.iter().filter(|r| chart_style(&r.rel_type).is_some()) {
+            if self.p.media(kition_slide_model::style::rel_media(r)).is_none_or(|m| m.data.is_empty()) {
                 continue;
-            };
-            let Some(m) = self.p.media(kition_slide_model::style::rel_media(r)).filter(|m| !m.data.is_empty()) else { continue };
-            let part = self
-                .media_name(m.id)
-                .unwrap_or_else(|| part_name(free!(self), "ppt/charts", &m.name, "xml", &mut self.n_embed, |n| format!("ppt/charts/{stem}{n}.xml")));
-            let ct = if m.content_type.contains('/') { m.content_type.clone() } else { crate::mime_for(&part).to_string() };
-            self.pkg.xml_part(&part, &ct, m.data.clone());
-            self.media_is(m.id, &part);
+            }
+            let Some(part) = self.chart_part(&name, r) else { continue };
             co.rels.add(&r.rel_type, &opc::relative(&name, &part), false);
         }
         self.pkg.xml_part(&name, CT_CHART, xml);

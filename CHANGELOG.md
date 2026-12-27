@@ -34,6 +34,7 @@
 - A `.pptx` with a copied chart (a duplicated slide, a duplicated or pasted chart) opens in PowerPoint. The copy and the original named one workbook, one chart style and one colour style part, and PowerPoint did not open the file.
 - A line break in a table cell now starts one paragraph for CRLF, CR and LF alike when
   inserting a table, updating its cells or adding rows.
+- A chart copied to a place before it takes nothing of it: the chart keeps its workbook, its styles and what this kit does not read, under the names the file has.
 - A `.pptx` keeps that the title slides hide their footer, date and slide number. Opened again, a footer asked for later came to them.
 
 ## 0.2.2026122601
