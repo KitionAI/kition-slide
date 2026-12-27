@@ -829,7 +829,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             // The anchor: the slide `anchor.page` (else the one its shapes' tool ids name, else
             // the current one) and its shape `anchor.ids`; without an anchor, the first selected shape.
             let given = params.get("anchor").is_some_and(Value::is_object);
-            let (page, ids) = crate::comment_anchor(params);
+            let (page, ids) = crate::comment_anchor(deck, params);
             let (on, _, shapes, named) = named_shapes(doc, state, &json!({ "ids": ids }), &["ids"])?;
             // A shape named by its number on the slide `page` names is addressed there.
             let addressed =
@@ -837,9 +837,6 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             let at = page.unwrap_or(on);
             if let Some(slide) = deck.slides.get(at) {
                 holds.read(&slide_id(slide), &[]);
-                if page.is_some() {
-                    holds.placed(&slide_id(slide));
-                }
                 let anchor = if named || !given { shapes.first().copied() } else { None };
                 // cmd/review.rs (`add`) stores only the anchor identity. Its content and stack
                 // position do not determine the comment; an addressed slide/shape still holds place.
@@ -851,7 +848,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
         "comment.move" => {
             comments(state, command, params, &mut holds);
             // The new place, as comment.add reads it; without `page` the thread's own slide.
-            let (page, ids) = crate::comment_anchor(params);
+            let (page, ids) = crate::comment_anchor(deck, params);
             let (on, _, shapes, _) = named_shapes(doc, state, &json!({ "ids": ids }), &["ids"])?;
             let own = params
                 .get("id")
@@ -862,9 +859,6 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             let at = page.or(named.then_some(on)).or(own);
             if let Some(slide) = at.and_then(|at| deck.slides.get(at)) {
                 holds.read(&slide_id(slide), &[]);
-                if page.is_some() {
-                    holds.placed(&slide_id(slide));
-                }
                 if let Some(shape) = shapes.first().filter(|_| named).and_then(|id| kition_slide_model::find_shape(&slide.shapes, *id)) {
                     acted_on(shape, false, &mut holds);
                 }
@@ -1190,29 +1184,25 @@ fn animations(doc: &SlideDocument, state: &DocState, command: &str, params: &Val
     Ok(())
 }
 
+/// What a comment command that names a thread or a comment read of it: the shared premise of every
+/// kit (`kition_kit::comments::premise`), a thread's delete resting on all that goes with it. The
+/// editor's Delete All Comments rests on every thread.
 fn comments(state: &DocState, command: &str, params: &Value, holds: &mut Holds) {
     let deck = &state.doc;
-    let field: &[&str] = match command {
-        "comment.delete" | "comment.edit" => &["comments"],
-        "comment.resolve" => &["resolved"],
-        "comment.move" => &["anchor"],
-        _ => &[],
-    };
-    // A thread is named `thread:<its KDM object id>` (cmd/review.rs); what is held is the object.
-    let thread = params.get("id").and_then(Value::as_str);
-    if let Some(thread) = thread
-        .and_then(|id| id.strip_prefix(kition_kit::comments::THREAD))
-        .filter(|id| deck.slides.iter().any(|slide| slide.comments.iter().any(|comment| comment.id == *id)))
-    {
-        holds.read(thread, field);
+    let threads = || deck.slides.iter().flat_map(|slide| &slide.comments).chain(&deck.orphans);
+    if command == "comment.delete" && params.get("id").is_none_or(Value::is_null) && params.get("all") == Some(&json!(true)) {
+        holds.read(ROOT, &["~commentOrder", "~slideOrder"]);
+        for thread in threads() {
+            holds.read(&thread.id, &["resolved", "anchor", "comments"]);
+        }
         return;
     }
-    if command == "comment.delete" && thread.is_none() && params.get("all") == Some(&json!(true)) {
-        holds.read(ROOT, &["~commentOrder", "~slideOrder"]);
-        for slide in deck.slides.iter() {
-            for comment in &slide.comments {
-                holds.read(&comment.id, field);
-            }
-        }
+    let Some(premise) = kition_kit::comments::premise(command, params) else { return };
+    // Its id is `thread:<its KDM object id>` or `comment:<its KDM object id>` (cmd/review.rs); what
+    // is held is the object.
+    let Some(id) = premise.id.as_str().and_then(|id| id.split_once(':')).map(|(_, id)| id) else { return };
+    let fields: Vec<&str> = premise.fields.iter().flatten().map(String::as_str).collect();
+    if threads().any(|thread| thread.id == id || thread.head == id || thread.replies.iter().any(|reply| reply.id == id)) {
+        holds.read(id, &fields);
     }
 }

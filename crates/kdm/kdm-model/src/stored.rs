@@ -24,6 +24,7 @@ const STORED_TYPES: &[&str] = &[
     "Media",
     "Chart",
     "Comment",
+    "CommentThread",
     "Section",
     "CustomShow",
 ];
@@ -40,7 +41,7 @@ pub fn settle_batch(
     existing: &BTreeSet<ObjectId>,
 ) -> KdmResult<()> {
     drop_removed(tx, existing)?;
-    settle(tx, floor, blobs, missing, true)
+    settle(tx, floor, blobs, missing, existing, true)
 }
 
 /// A raw operation prefix in an isolated, unsaveable premise plan. A creation may not have
@@ -51,9 +52,9 @@ pub fn settle_premise_batch(
     floor: u32,
     blobs: &BTreeMap<String, u64>,
     missing: &BTreeMap<ObjectId, Value>,
-    _existing: &BTreeSet<ObjectId>,
+    existing: &BTreeSet<ObjectId>,
 ) -> KdmResult<()> {
-    settle(tx, floor, blobs, missing, false)
+    settle(tx, floor, blobs, missing, existing, false)
 }
 
 /// The objects `kdm_state` stores inside containers: what [`settle_batch`] takes as `existing`.
@@ -84,7 +85,14 @@ fn held(tx: &Tx<'_>) -> KdmResult<BTreeSet<ObjectId>> {
     Ok(held)
 }
 
-fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &BTreeMap<ObjectId, Value>, rooted: bool) -> KdmResult<()> {
+fn settle(
+    tx: &mut Tx<'_>,
+    floor: u32,
+    blobs: &BTreeMap<String, u64>,
+    missing: &BTreeMap<ObjectId, Value>,
+    existing: &BTreeSet<ObjectId>,
+    rooted: bool,
+) -> KdmResult<()> {
     let mut layouts_seen = BTreeSet::new();
     for layout in tx.objects_of_type("Layout") {
         let before = tx.get(&layout, "id")?;
@@ -236,7 +244,7 @@ fn settle(tx: &mut Tx<'_>, floor: u32, blobs: &BTreeMap<String, u64>, missing: &
         }
     }
     carry_references(tx, &moved)?;
-    validate_placement(tx, blobs, missing, rooted)?;
+    validate_placement(tx, blobs, missing, existing, rooted)?;
     for body in tx.objects_of_type("TextBody") {
         if tx.get(&body, "props")?.is_null() {
             tx.set(&body, "props", json!({}))?;
@@ -346,7 +354,13 @@ fn carry_references(tx: &mut Tx<'_>, moved: &BTreeMap<ObjectId, u64>) -> KdmResu
 }
 
 /// Reject model placements which the file writer cannot represent, before issuing a receipt.
-fn validate_placement(tx: &Tx<'_>, blobs: &BTreeMap<String, u64>, missing: &BTreeMap<ObjectId, Value>, rooted: bool) -> KdmResult<()> {
+fn validate_placement(
+    tx: &Tx<'_>,
+    blobs: &BTreeMap<String, u64>,
+    missing: &BTreeMap<ObjectId, Value>,
+    existing: &BTreeSet<ObjectId>,
+    rooted: bool,
+) -> KdmResult<()> {
     for shape in tx.objects_of_type("Shape") {
         let kind = tx.get(&shape, "kind")?;
         let kind = kind.as_str().unwrap_or("shape");
@@ -386,7 +400,12 @@ fn validate_placement(tx: &Tx<'_>, blobs: &BTreeMap<String, u64>, missing: &BTre
         let anchor = tx.get(&thread, "anchor")?;
         let (object, slide) = crate::comments::anchor_objects(&anchor);
         let owner = object.as_ref().and_then(|object| if slides.contains(object) { Some(object) } else { shape_slides.get(object) });
-        if owner.is_none() || owner != slide.as_ref() || tx.list_items(&thread, "comments")?.is_empty() {
+        // A thread from before the batch stays when what it was on goes (KitCommon CM-C4), and one whose
+        // comments were all deleted keeps its object, listing none.
+        let was_there = existing.contains(&thread);
+        let gone = was_there && object.as_ref().is_none_or(|object| !tx.exists(object));
+        let said = was_there || !tx.list_items(&thread, "comments")?.is_empty();
+        if !said || (!gone && (owner.is_none() || owner != slide.as_ref())) {
             return Err(kdm_err("invalid placement: comment thread needs a slide anchor and a comment"));
         }
     }

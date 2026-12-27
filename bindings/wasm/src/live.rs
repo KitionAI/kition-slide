@@ -237,6 +237,13 @@ impl Plan<'_> {
     }
 
     fn between(&mut self, before: &SlideFile, after: &SlideFile) {
+        for thread in &before.orphans {
+            if after.orphans.iter().find(|c| c.id == thread.id) != Some(thread)
+                && let Some(thread) = self.ids.comments_object(&thread.id)
+            {
+                self.scopes.insert(object(DECK, thread.as_str()));
+            }
+        }
         let order = object(DECK, "order:slides");
         let kept: Vec<_> = before.slides.iter().map(|s| s.id).filter(|id| after.slides.iter().any(|s| s.id == *id)).collect();
         let still: Vec<_> = after.slides.iter().map(|s| s.id).filter(|id| before.slides.iter().any(|s| s.id == *id)).collect();

@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use kdm_model::kition_kit::comments::{COMMENT, Caller, Role, THREAD};
+use kdm_model::kition_kit::comments::{COMMENT, Caller, MAX_BODY, Role, THREAD, is_own};
 use kdm_model::kition_kit::kdm::OriginKind;
-use kition_slide_model::{CharRange, Comment, CommentKept, CommentMention, ShapeId, comment_text};
+use kition_slide_model::{CharRange, Comment, CommentKept, CommentMention, CommentOrphan, ShapeId, Slide, SlideFile, comment_quote, comment_text};
 use serde_json::{Value, json};
 
 use super::*;
@@ -17,33 +17,33 @@ pub fn specs() -> Vec<CommandSpec> {
             "New Comment",
             ["Review", "Comments"],
             Some("Cmd+Alt+M"),
-            "{body, anchor?: {ids?: [shape id], page?: slide index from 0 as a string, point?: {x, y}, range?: {start, end} (characters of the shape's text)}, mentions?: [{person, name, start, length}], author?: principal, name?, created?} → {id, comment}",
+            "{anchor: {ids?: [shape id], page?: slide id, point?: {x, y}, range?: {start, end} (characters of the shape's text)}, body, name?, author?: principal, created?, mentions?: [{person, name, start, length}]} → {id} (without `anchor` a person's goes on the selected text or shape, else on the current slide)",
             has_slide,
             add
         ),
-        cmd!("comment.reply", "Reply", ["Comments"], None, "{id: thread, body, mentions?, author?, name?, created?} → {comment}", has_slide, reply),
+        cmd!("comment.reply", "Reply", ["Comments"], None, "{id: thread, body, name?, author?, created?, mentions?} → {id}", has_slide, reply),
         cmd!(
             "comment.edit",
             "Edit Comment",
             [],
             None,
-            "{id: thread, comment, body, mentions?, author?, name?} (`mentions` replaces the comment's: give them again to keep them; without it the comment mentions no one)",
+            "{id: comment, body, author?, mentions?} (`mentions` replaces the comment's: give them again to keep them; without it the comment mentions no one)",
             has_slide,
             edit_comment
         ),
-        cmd!("comment.delete", "Delete Comment", ["Review", "Comments"], None, "{id: thread, comment?} | {all: true}", has_slide, delete),
+        cmd!("comment.delete", "Delete Comment", ["Review", "Comments"], None, "{id: comment or thread, author?} | {all: true}", has_slide, delete),
         cmd!("comment.resolve", "Resolve Thread", ["Comments"], None, "{id: thread, resolved?: bool}", has_slide, resolve),
-        cmd!("comment.move", "Move Comment", [], None, "{id: thread, anchor: {ids?, page?, point?, range?}}", has_slide, move_thread),
+        cmd!("comment.move", "Move Comment", [], None, "{id: thread, anchor: {ids?, page?, point?, range?}, author?}", has_slide, move_thread),
         cmd!(
             query "comment.list",
             "Comments",
             [],
             None,
-            "{resolved?: bool, author?: principal} → [{id, anchor: {ids?, page, point, label, frame?, range?, quote?}, resolved, comments: [{id, author, name, body, created, mentions?}]}]",
+            "{resolved?: bool, author?: principal} → {threads: [{id, anchor: {ids?, page, point, label, frame?, range?, quote?}, resolved, orphaned?, comments: [{id, author, name, body, created, mentions?}]}]}",
             has_doc,
             list
         ),
-        cmd!(noundo "comment.goto", "Go to Comment", [], None, "{id: thread} → {id, page}", has_slide, goto),
+        cmd!(noundo "comment.goto", "Go to Comment", [], None, "{id: thread} → {id, page?: slide id}", has_slide, goto),
         cmd!(noundo "comment.next", "Next Comment", ["Review", "Comments"], None, "{id?: thread} → {id, page} | null", has_slide, |s, p| step(s, p, true)),
         cmd!(noundo "comment.previous", "Previous Comment", ["Review", "Comments"], None, "{id?: thread} → {id, page} | null", has_slide, |s, p| step(
             s, p, false
@@ -108,72 +108,119 @@ pub(crate) fn comment_only_allows(spec: &CommandSpec, params: &Value) -> bool {
     !spec.undoable
 }
 
-/// Who writes: `(display name, principal)`, the principal empty when it is the display name.
+/// Who runs a comment command (KitCommon CM-C5, CM-C12): the author of what it writes, and whose
+/// comments are its own to change.
 ///
-/// The person writes as themselves (decision D5): the session's identity
-/// ([`Session::set_identity`]), and a person who may only comment as their principal, whatever
-/// `author` and `name` the call gives. Agents and the host (a command run as an agent's or the
-/// system's), and a session that knows no one, name the writer with `author` (the principal) and
-/// `name` (KitCommon CM-C5); without `name` the display name is the principal. An agent's call that
-/// names neither writes as the agent (`kition_kit::comments::Caller::serving`): its principal, and
-/// its own name, or the person's on a step the editor runs for them (an `ai/run` origin, which
-/// names no agent).
-fn writer(s: &Session, p: &Value) -> (String, String) {
-    let on_behalf = s.origin.as_ref().is_some_and(|o| matches!(o.kind, OriginKind::Agent | OriginKind::System));
-    let given = |key: &str| str_param(p, key).filter(|v| !v.is_empty()).map(str::to_owned);
-    let (principal, name) = match (&s.comment_only, &s.identity) {
-        (Some(me), identity) if !me.is_empty() => {
-            let name = identity.as_ref().filter(|(id, _)| id == me).map(|(_, name)| name.clone()).filter(|n| !n.is_empty());
-            (me.clone(), name.or_else(|| if on_behalf { given("name") } else { None }))
-        }
-        (_, Some((me, name))) if !on_behalf => (me.clone(), Some(name.clone()).filter(|n| !n.is_empty())),
-        _ => match (given("author"), given("name"), s.origin.as_ref().filter(|o| o.kind == OriginKind::Agent)) {
-            (None, None, Some(origin)) => {
-                let person = s.comment_name.as_deref().or(s.identity.as_ref().map(|(_, name)| name.as_str()).filter(|n| !n.is_empty()));
-                let caller = Caller::serving(origin, Role::Edit, person);
-                (caller.principal, caller.name)
-            }
-            (author, name, _) => (author.unwrap_or_default(), name),
-        },
+/// An agent and a host's step are who their origin says (`kition_kit::comments::Caller::serving`): an
+/// agent is an author of its own, not the person it works for. A person writes as themselves
+/// (decision D5): the session's identity ([`Session::set_identity`]), and a person who may only
+/// comment as their principal, whatever `author` and `name` the call gives. In a session that was
+/// told no one, a person's call may name them; without a word of anyone the caller has no principal
+/// and no name.
+fn caller(s: &Session, p: &Value) -> Caller {
+    let role = match (s.comment_view, &s.comment_only) {
+        (true, _) => Role::View,
+        (false, Some(_)) => Role::Comment,
+        (false, None) => Role::Edit,
     };
-    let name = name.unwrap_or_else(|| principal.clone());
-    let principal = if principal == name { String::new() } else { principal };
+    let said = |name: &str| Some(name.to_owned()).filter(|name| !name.trim().is_empty());
+    let served = s.comment_name.clone().or_else(|| s.identity.as_ref().and_then(|(_, name)| said(name)));
+    if let Some(origin) = s.origin.as_ref().filter(|origin| origin.kind != OriginKind::Person) {
+        return Caller::serving(origin, role, served.as_deref());
+    }
+    let given = |key: &str| str_param(p, key).and_then(said);
+    let (principal, name) = match (&s.comment_only, &s.identity) {
+        (Some(me), identity) if !me.is_empty() => (me.clone(), identity.as_ref().filter(|(id, _)| id == me).and_then(|(_, name)| said(name))),
+        (_, Some((me, name))) => (me.clone(), said(name)),
+        _ => {
+            let origin = s.origin.as_ref().map(|origin| origin.principal.clone());
+            (given("author").or(origin).unwrap_or_default(), given("name"))
+        }
+    };
+    Caller { principal, person: true, now: now(), name: name.or_else(|| s.comment_name.clone()), role }
+}
+
+/// What `caller` writes a comment as: `(display name, principal)`, the principal empty when it is
+/// the display name.
+fn written_as(caller: &Caller) -> (String, String) {
+    let name = caller.name.clone().unwrap_or_else(|| caller.principal.clone());
+    let principal = if caller.principal == name { String::new() } else { caller.principal.clone() };
     (name, principal)
 }
 
-/// The person whose own comments alone they may edit, as `(principal, display name)` (decision
-/// D4, revised 2026-12-14: a comment's text is edited only by its author, whatever the role). An
-/// agent or the host keeps its rights (a commenter's agent still only their own); `None` when the
-/// session knows no one.
-fn editor_of_own(s: &Session) -> Option<(String, String)> {
-    let on_behalf = s.origin.as_ref().is_some_and(|o| matches!(o.kind, OriginKind::Agent | OriginKind::System));
-    if on_behalf {
-        return commenter(s);
-    }
-    commenter(s).or_else(|| s.identity.clone().filter(|(me, _)| !me.is_empty()).map(|(me, name)| named(s, me, name)))
+/// Whether `c` (a thread's first comment or a reply) is `caller`'s own
+/// (`kition_kit::comments::is_own`, the one rule of every kit): by its principal, or, for a comment
+/// that has none (read from a file), a person's by its name. To an editor nobody named, every
+/// comment is.
+fn owns(caller: &Caller, c: &Comment) -> bool {
+    let author = if c.author_id.is_empty() { &c.author } else { &c.author_id };
+    let nobody = caller.role == Role::Edit && caller.principal.is_empty() && caller.name.is_none();
+    nobody || is_own(author, Some(&c.author), &caller.principal, caller.name.as_deref())
 }
 
-/// `(principal, name)` with the editor's display name (`setCommentName`) when `name` is empty: by
-/// it a comment read from a file, its author only a name, is the person's (KitCommon CM-C12). An
-/// agent's or the host's call keeps the name it has.
-fn named(s: &Session, me: String, name: String) -> (String, String) {
-    let on_behalf = s.origin.as_ref().is_some_and(|o| matches!(o.kind, OriginKind::Agent | OriginKind::System));
-    match &s.comment_name {
-        Some(given) if name.is_empty() && !on_behalf => (me, given.clone()),
-        _ => (me, name),
+/// Refuses comment `c` to a caller who is not its author: `does` is what they tried.
+fn own(caller: &Caller, c: &Comment, id: &str, does: &str, cmd: &str) -> Result<()> {
+    if owns(caller, c) {
+        return Ok(());
     }
+    Err(bad(cmd, format!("{} is {:?}'s: only its author {does} it; comment.reply answers it", comment_id(id), c.author)))
 }
 
-/// The person who may only comment, as `(principal, display name)`: they delete and move only
-/// their own comments (decision D4). `None` for an editor, who deletes and moves any.
-fn commenter(s: &Session) -> Option<(String, String)> {
-    let me = s.comment_only.clone()?;
-    let name = s.identity.as_ref().filter(|(id, _)| *id == me).map(|(_, name)| name.clone()).unwrap_or_default();
-    Some(named(s, me, name))
+/// Refuses `thread` to a person who may only comment (and to their agent), unless every comment in
+/// it is theirs.
+fn own_thread(caller: &Caller, thread: &Comment, does: &str, cmd: &str) -> Result<()> {
+    if caller.role == Role::Edit {
+        return Ok(());
+    }
+    own(caller, thread, &thread.head, does, cmd)?;
+    thread.replies.iter().try_for_each(|reply| own(caller, reply, &reply.id, does, cmd))
+}
+
+/// The parameters only a person gives, each with what is so without it.
+const PERSONS: [(&str, &str); 4] = [
+    ("name", "a comment carries its writer's own name"),
+    ("author", "the caller is who writes, changes, moves or deletes"),
+    ("created", "a comment is dated when it is written"),
+    ("all", "one call deletes the comment or thread its `id` names"),
+];
+
+/// Refuses a parameter `cmd` does not take, naming the ones it does. A caller who is not a person
+/// gives none of [`PERSONS`], whatever the value.
+fn only(cmd: &str, p: &Value, takes: &[&str], caller: &Caller) -> Result<()> {
+    let persons = |key: &str| PERSONS.iter().find(|(name, _)| *name == key).map(|(_, so)| *so);
+    let Some(fields) = p.as_object() else { return Ok(()) };
+    if let Some(key) = fields.keys().find(|key| !takes.contains(&key.as_str())) {
+        let said = |take: &&str| match (*take, cmd) {
+            ("id", "comment.edit") => "`id` (the comment's, `comment:…`)".to_owned(),
+            ("id", "comment.delete") => "`id` (a comment's, `comment:…`, or a whole thread's, `thread:…`)".to_owned(),
+            ("id", _) => "`id` (the thread's, `thread:…`)".to_owned(),
+            (take, _) => format!("`{take}`"),
+        };
+        let named: Vec<String> = takes.iter().filter(|take| caller.person || persons(take).is_none()).map(said).collect();
+        return Err(bad(cmd, format!("it takes no `{key}`; it takes {}", named.join(", "))));
+    }
+    if !caller.person
+        && let Some((key, so)) = fields.keys().find_map(|key| persons(key).map(|so| (key, so)))
+    {
+        return Err(bad(cmd, format!("`{key}` is not yours to give, whatever its value: leave it out, {so}")));
+    }
+    Ok(())
 }
 
 fn created(p: &Value) -> String {
     str_param(p, "created").filter(|c| !c.is_empty()).map(str::to_owned).unwrap_or_else(now)
+}
+
+/// A comment's text: not blank, at most `kition_kit::comments::MAX_BODY` characters.
+fn body(p: &Value, cmd: &str) -> Result<String> {
+    let body = text_param(p, "body", cmd)?;
+    if body.trim().is_empty() {
+        return Err(bad(cmd, "`body` is empty: write the comment's text"));
+    }
+    if body.chars().count() > MAX_BODY {
+        return Err(bad(cmd, format!("`body` is longer than {MAX_BODY} characters")));
+    }
+    Ok(body.to_owned())
 }
 
 fn initials_of(name: &str) -> String {
@@ -213,19 +260,67 @@ fn text_param<'a>(p: &'a Value, key: &str, cmd: &str) -> Result<&'a str> {
     }
 }
 
-/// The slide and index of thread `id`: `thread:<its KDM object id>`, as comment.list lists it.
-fn find_thread(s: &Session, p: &Value, cmd: &str) -> Result<(usize, usize)> {
-    let named = text_param(p, "id", cmd)?;
-    let id = named
-        .strip_prefix(THREAD)
-        .ok_or_else(|| bad(cmd, format!("`id` \"{named}\" is no thread's id: a thread's id is thread:<id>, as comment.list lists it")))?;
-    thread_at(s, id).ok_or_else(|| bad(cmd, format!("no comment thread has id `{named}`: comment.list lists the threads' ids")))
+/// Where a thread is kept: in its slide's list, or (`slide` none) with those whose slide is gone.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct At {
+    slide: Option<usize>,
+    index: usize,
 }
 
-/// The slide and index of the thread whose KDM object id is `id`.
-fn thread_at(s: &Session, id: &str) -> Option<(usize, usize)> {
-    let st = s.doc().ok()?;
-    st.doc.slides.iter().enumerate().find_map(|(si, slide)| slide.comments.iter().position(|c| !c.id.is_empty() && c.id == id).map(|ti| (si, ti)))
+/// Every thread of `doc` with where it is kept, in deck order; those whose slide is gone last.
+fn threads(doc: &SlideFile) -> impl Iterator<Item = (At, &Comment)> {
+    let on = doc.slides.iter().enumerate().flat_map(|(slide, sl)| sl.comments.iter().enumerate().map(move |(index, c)| (Some(slide), index, c)));
+    let off = doc.orphans.iter().enumerate().map(|(index, c)| (None, index, c));
+    on.chain(off).map(|(slide, index, c)| (At { slide, index }, c))
+}
+
+fn thread_mut<'d>(doc: &'d mut SlideFile, at: At, cmd: &str) -> Result<&'d mut Comment> {
+    let list = match at.slide {
+        Some(slide) => &mut Arc::make_mut(doc.slides.get_mut(slide).ok_or_else(|| bad(cmd, "no slide"))?).comments,
+        None => &mut doc.orphans,
+    };
+    list.get_mut(at.index).ok_or_else(|| bad(cmd, "no such comment"))
+}
+
+/// Takes the thread at `at` out of `doc`.
+fn take_thread(doc: &mut SlideFile, at: At, cmd: &str) -> Result<Comment> {
+    let list = match at.slide {
+        Some(slide) => &mut Arc::make_mut(doc.slides.get_mut(slide).ok_or_else(|| bad(cmd, "no slide"))?).comments,
+        None => &mut doc.orphans,
+    };
+    if at.index >= list.len() {
+        return Err(bad(cmd, "no such comment"));
+    }
+    Ok(list.remove(at.index))
+}
+
+/// The id a command names, `id`, without its `prefix` ([`THREAD`] or [`COMMENT`]).
+fn named_id<'a>(p: &'a Value, prefix: &str, cmd: &str) -> Result<&'a str> {
+    let what = if prefix == THREAD { "thread" } else { "comment" };
+    let id = match p.get("id") {
+        Some(Value::String(id)) => id,
+        None | Some(Value::Null) => return Err(bad(cmd, format!("`id` is the {what}'s id, `{prefix}…` as comment.list gives it"))),
+        Some(other) => return Err(bad(cmd, format!("`id` is {other}: a {what}'s id, `{prefix}…` as comment.list gives it"))),
+    };
+    id.strip_prefix(prefix)
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| bad(cmd, format!("`id` is {id:?}: a {what}'s id starts with `{prefix}`, as comment.list gives it")))
+}
+
+/// Where the thread `id` names is: `thread:<its KDM object id>`, as comment.list lists it.
+fn find_thread(s: &Session, p: &Value, cmd: &str) -> Result<At> {
+    let id = named_id(p, THREAD, cmd)?;
+    let found = threads(&s.doc()?.doc).find(|(_, c)| c.id == id).map(|(at, _)| at);
+    found.ok_or_else(|| bad(cmd, format!("no comment thread has the `id` {THREAD}{id}: comment.list gives the ids")))
+}
+
+/// Where the comment `id` names is (`comment:<its KDM object id>`): its thread, and which of its
+/// replies it is (none: its first comment).
+fn find_comment(s: &Session, p: &Value, cmd: &str) -> Result<(At, Option<usize>)> {
+    let id = named_id(p, COMMENT, cmd)?;
+    let of = |c: &Comment| if c.head == id { Some(None) } else { c.replies.iter().position(|reply| reply.id == id).map(Some) };
+    let found = threads(&s.doc()?.doc).find_map(|(at, c)| Some((at, of(c)?)));
+    found.ok_or_else(|| bad(cmd, format!("no comment has the `id` {COMMENT}{id}: comment.list gives the ids")))
 }
 
 /// A thread's id as the commands take and answer it: `thread:<its KDM object id>`. Every comment
@@ -241,30 +336,15 @@ fn comment_id(id: &str) -> String {
     format!("{COMMENT}{id}")
 }
 
-/// Which comment of `thread` `comment` (`comment:<its KDM object id>`) names: `Some(None)` its
-/// first comment, `Some(Some(r))` reply `r`; `None` for no comment of it.
-fn comment_in(thread: &Comment, comment: &str) -> Option<Option<usize>> {
-    let id = comment.strip_prefix(COMMENT).filter(|id| !id.is_empty())?;
-    if thread.head == id {
-        return Some(None);
-    }
-    thread.replies.iter().position(|r| r.id == id).map(Some)
-}
-
-/// The refusal of a `comment` that names no comment of `thread`.
-fn no_comment(cmd: &str, thread: &Comment, comment: &str) -> crate::EngineError {
-    bad(cmd, format!("thread `{}` has no comment `{comment}`: a comment's id is comment:<id>, as comment.list lists it", thread_id(thread)))
-}
-
 /// A person who may only comment cannot change a thread the shared KDM state does not hold yet (one
 /// an older build kept on its slide, until an editor's edit brings it over).
-fn check_shared(s: &Session, si: usize, ti: usize, cmd: &str) -> Result<()> {
+fn check_shared(s: &Session, at: At, cmd: &str) -> Result<()> {
     if s.comment_only.is_none() {
         return Ok(());
     }
     let st = s.doc()?;
     let Some(kdm) = st.kdm() else { return Ok(()) };
-    let id = st.doc.slides.get(si).and_then(|slide| slide.comments.get(ti)).map(|c| c.id.clone()).unwrap_or_default();
+    let id = threads(&st.doc).find(|(found, _)| *found == at).map(|(_, c)| c.id.clone()).unwrap_or_default();
     if kdm.kdm_state().exists(&kdm_model::kition_kit::kdm::ObjectId::from_string(id)) {
         Ok(())
     } else {
@@ -272,9 +352,9 @@ fn check_shared(s: &Session, si: usize, ti: usize, cmd: &str) -> Result<()> {
     }
 }
 
-/// What an `anchor` names (KitCommon CM-C3): the slide (`page`, its index from 0 as a string, or
-/// the slide the shapes' tool ids name), the shapes on it (`ids`: numbers, number strings, or tool
-/// ids `shape:<slideId>/<n>`), the point on the slide (`point`, in points), and the characters of
+/// What an `anchor` names (KitCommon CM-C3): the slide (`page`, its id `slide:<n>`, or the slide the
+/// shapes' tool ids name), the shapes on it (`ids`: numbers, number strings, or tool ids
+/// `shape:<identity>`), the point on the slide (`point`, in points), and the characters of
 /// the first shape's text (`range`, `{start, end}`, one character between paragraphs).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AnchorPlace {
@@ -290,14 +370,17 @@ pub fn read_anchor(s: &Session, cmd: &str, anchor: &Value) -> Result<AnchorPlace
     let Some(map) = anchor.as_object() else {
         return Err(bad(cmd, format!("`anchor` is {anchor}: an object `{{ids?, page?, point?}}`")));
     };
-    let count = s.doc()?.doc.slides.len();
     let page = match map.get("page").filter(|v| !v.is_null()) {
         None => None,
-        Some(Value::String(text)) => Some(text.trim().parse::<usize>().ok().filter(|i| *i < count).ok_or_else(|| {
-            bad(cmd, format!("`anchor.page` is \"{text}\": a slide's index from 0 as a string, \"0\" to \"{}\"", count.saturating_sub(1)))
-        })?),
-        Some(other) => return Err(bad(cmd, format!("`anchor.page` is {other}: a slide's index from 0 as a string (\"0\")"))),
+        Some(page) => {
+            let index = page.as_str().and_then(|_| slide_id_of(page)).map(|id| s.doc().map(|st| st.doc.slide_index(id))).transpose()?.flatten();
+            Some(index.ok_or_else(|| {
+                bad(cmd, format!("`anchor.page` is {page}: it names no slide of this deck; a slide is named by its id, \"slide:<n>\", as slide_inspect lists it"))
+            })?)
+        }
     };
+    let slide_name =
+        |index: usize| s.doc().ok().and_then(|st| st.doc.slides.get(index).map(|slide| super::inspect::slide_tool_id(slide.id))).unwrap_or_default();
     let items = match map.get("ids").filter(|v| !v.is_null()) {
         None => Vec::new(),
         Some(Value::Array(items)) => items.clone(),
@@ -307,28 +390,31 @@ pub fn read_anchor(s: &Session, cmd: &str, anchor: &Value) -> Result<AnchorPlace
     // object, and `pt:<x>,<y>`; a shape may be named by its object.
     let named = named_in_ids(s, &items);
     if let (Some(a), Some(b)) = (named.slides.first(), named.slides.iter().find(|b| **b != named.slides[0])) {
-        return Err(bad(cmd, format!("`anchor.ids` names slides {a} and {b} (from 0): an anchor is on one slide")));
+        return Err(bad(cmd, format!("`anchor.ids` names slides {} and {}: an anchor is on one slide", slide_name(*a), slide_name(*b))));
     }
     let mut ids = json!({ "ids": named.rest });
     // Tool ids (`shape:<slideId>/<n>`) become numbers and name their slide.
-    let implied = s.take_tool_ids(&mut ids)?;
+    let implied = s.take_tool_ids(&mut ids).map_err(|error| bad(cmd, format!("`anchor.ids`: {error}")))?;
     let implied = match (implied, named.slides.first().copied()) {
         (Some(a), Some(b)) if a != b => {
-            return Err(bad(cmd, format!("`anchor.ids` names slides {a} and {b} (from 0): an anchor is on one slide")));
+            return Err(bad(cmd, format!("`anchor.ids` names slides {} and {}: an anchor is on one slide", slide_name(a), slide_name(b))));
         }
         (a, b) => a.or(b),
     };
     let mut shapes = Vec::new();
     for item in ids["ids"].as_array().into_iter().flatten() {
-        let id =
-            item.as_u64().or_else(|| item.as_str().and_then(|text| text.trim().parse::<u64>().ok())).and_then(|n| u32::try_from(n).ok()).ok_or_else(
-                || bad(cmd, format!("`anchor.ids` holds {item}: a shape id, as a number, a number string or a tool id `shape:<slideId>/<n>`")),
-            )?;
+        let id = item
+            .as_u64()
+            .or_else(|| item.as_str().and_then(|text| text.trim().parse::<u64>().ok()))
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or_else(|| {
+                bad(cmd, format!("`anchor.ids` holds {item}: a shape's id, `shape:<identity>` as slide_inspect lists it, or its number on the slide"))
+            })?;
         shapes.push(ShapeId(id));
     }
     let slide = match (page, implied) {
         (Some(page), Some(implied)) if page != implied => {
-            return Err(bad(cmd, format!("`anchor.ids` names shapes of slide {implied} (from 0), and `anchor.page` slide {page}")));
+            return Err(bad(cmd, format!("`anchor.ids` names shapes of {}, and `anchor.page` is {}", slide_name(implied), slide_name(page))));
         }
         (page, implied) => page.or(implied),
     };
@@ -430,16 +516,20 @@ fn selected_text(doc: &kition_slide_model::SlideFile, sel: &crate::Selection, in
     (start < end).then_some(CharRange { start, end })
 }
 
-/// The anchor a call gives (`None` without one).
+/// The members of an anchor, as a refusal names them.
+const ANCHOR: &str = "`{ids?: [shape id], page?: slide id, point?: {x, y}, range?: {start, end}}`";
+
+/// The anchor a call gives; `None` without one, or with one that has no member.
 fn anchor_param(s: &Session, p: &Value, cmd: &str) -> Result<Option<AnchorPlace>> {
-    p.get("anchor").filter(|v| !v.is_null()).map(|anchor| read_anchor(s, cmd, anchor)).transpose()
+    let empty = |anchor: &Value| anchor.is_null() || anchor.as_object().is_some_and(|members| members.values().all(Value::is_null));
+    p.get("anchor").filter(|anchor| !empty(anchor)).map(|anchor| read_anchor(s, cmd, anchor)).transpose()
 }
 
-/// Refuses an anchor whose shapes are not all on slide `index` of `slide`: dropping the anchor
-/// silently would put the comment somewhere the caller did not say.
-fn on_slide(slide: &kition_slide_model::Slide, index: usize, shapes: &[ShapeId], cmd: &str) -> Result<()> {
+/// Refuses an anchor whose shapes are not all on `slide`: dropping the anchor silently would put the
+/// comment somewhere the caller did not say.
+fn on_slide(slide: &Slide, shapes: &[ShapeId], cmd: &str) -> Result<()> {
     match shapes.iter().find(|id| kition_slide_model::find_shape(&slide.shapes, **id).is_none()) {
-        Some(id) => Err(bad(cmd, format!("slide {index} (counted from 0) has no shape {}", id.0))),
+        Some(id) => Err(bad(cmd, format!("`anchor.ids`: {} has no shape {}", super::inspect::slide_tool_id(slide.id), id.0))),
         None => Ok(()),
     }
 }
@@ -494,11 +584,18 @@ pub fn follow_text(before: &str, after: &str, range: CharRange) -> Option<CharRa
     (start < end).then_some(CharRange { start, end })
 }
 
+/// The name of the slide at `index`, as an anchor's `label` gives it.
+fn slide_label(index: usize) -> String {
+    format!("Slide {}", index + 1)
+}
+
 /// What an edit does to the comment threads of the slides it changed (run by every edit, after
 /// it): a thread on a shape the edit deleted stays on its slide, at the point its marker was (the
-/// shape's corner), naming the shape no more; a thread on text follows the text as it is edited,
-/// and is on its shape once all its text is gone.
-pub(crate) fn follow_edit(before: &kition_slide_model::SlideFile, after: &mut kition_slide_model::SlideFile) {
+/// shape's corner), and one on a slide it deleted stays with the deck, both saying what they were on
+/// ([`Comment::orphan`], KitCommon CM-C4); a thread on text follows the text as it is edited, and is
+/// on its shape once all its text is gone.
+pub(crate) fn follow_edit(before: &SlideFile, after: &mut SlideFile) {
+    keep_threads(before, after);
     for i in 0..after.slides.len() {
         let slide = &after.slides[i];
         if slide.comments.iter().all(|c| c.shape.is_none()) {
@@ -508,15 +605,20 @@ pub(crate) fn follow_edit(before: &kition_slide_model::SlideFile, after: &mut ki
         if old.is_some_and(|old| Arc::ptr_eq(old, slide)) {
             continue;
         }
-        let mut gone: Vec<(usize, Option<(f64, f64)>)> = Vec::new();
+        let mut gone: Vec<(usize, Option<(f64, f64)>, CommentOrphan)> = Vec::new();
         let mut moved: Vec<(usize, Option<CharRange>)> = Vec::new();
         for (ti, c) in slide.comments.iter().enumerate() {
             let Some(id) = c.shape else { continue };
+            let was = old.and_then(|old| kition_slide_model::find_shape(&old.shapes, id));
             match kition_slide_model::find_shape(&slide.shapes, id) {
-                None => gone.push((ti, old.and_then(|old| marker_corner(before, old, id)))),
+                None => {
+                    let on = was.map_or_else(|| format!("shape:{}/{}", slide.id.0, id.0), super::inspect::shape_tool_id);
+                    let quote = was.zip(c.range).map(|(shape, range)| comment_quote(shape, range)).unwrap_or_default();
+                    gone.push((ti, old.and_then(|old| marker_corner(before, old, id)), CommentOrphan { on, label: String::new(), quote }));
+                }
                 Some(sh) => {
                     let Some(range) = c.range else { continue };
-                    let was = old.and_then(|old| kition_slide_model::find_shape(&old.shapes, id)).and_then(|o| o.text.as_ref());
+                    let was = was.and_then(|o| o.text.as_ref());
                     let now = sh.text.as_ref();
                     if was == now {
                         continue;
@@ -533,10 +635,11 @@ pub(crate) fn follow_edit(before: &kition_slide_model::SlideFile, after: &mut ki
             continue;
         }
         let slide = Arc::make_mut(&mut after.slides[i]);
-        for (ti, corner) in gone {
+        for (ti, corner, orphan) in gone {
             if let Some(c) = slide.comments.get_mut(ti) {
                 c.shape = None;
                 c.range = None;
+                c.orphan = Some(Box::new(orphan));
                 if let Some((x, y)) = corner {
                     (c.x, c.y) = (x, y);
                 }
@@ -550,26 +653,56 @@ pub(crate) fn follow_edit(before: &kition_slide_model::SlideFile, after: &mut ki
     }
 }
 
-/// `comment.add`: a thread at `anchor` (its slide, shape and point), else on the first selected
-/// shape of the current slide, else on the current slide; answers its id and its first comment's.
+/// Keeps the threads of the slides that `after` no longer has ([`SlideFile::orphans`]); one that is
+/// on a slide again (its slide came back) is no longer among them.
+fn keep_threads(before: &SlideFile, after: &mut SlideFile) {
+    let gone: Vec<(usize, &Arc<Slide>)> =
+        before.slides.iter().enumerate().filter(|(_, slide)| !slide.comments.is_empty() && after.slide_index(slide.id).is_none()).collect();
+    if gone.is_empty() && after.orphans.is_empty() {
+        return;
+    }
+    let placed: std::collections::HashSet<String> =
+        after.slides.iter().flat_map(|slide| &slide.comments).map(|c| c.id.clone()).filter(|id| !id.is_empty()).collect();
+    after.orphans.retain(|c| !placed.contains(&c.id));
+    for (index, slide) in gone {
+        for c in slide.comments.iter().filter(|c| !placed.contains(&c.id)) {
+            let quote = match (&c.orphan, c.shape.and_then(|id| kition_slide_model::find_shape(&slide.shapes, id)), c.range) {
+                (Some(orphan), ..) => orphan.quote.clone(),
+                (None, Some(shape), Some(range)) => comment_quote(shape, range),
+                _ => String::new(),
+            };
+            let orphan = CommentOrphan { on: super::inspect::slide_tool_id(slide.id), label: slide_label(index), quote };
+            after.orphans.push(Comment { shape: None, range: None, orphan: Some(Box::new(orphan)), ..c.clone() });
+        }
+    }
+    after.orphans.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.id.cmp(&b.id)));
+}
+
+/// `comment.add`: a thread at `anchor` (its slide, shape and point), and for a person without one on
+/// the first selected shape of the current slide, else on the current slide; answers its id.
 fn add(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "comment.add";
-    let text = text_param(p, "body", C)?.to_string();
-    let mentions = mentions_param(p, &text, C)?.unwrap_or_default();
+    let caller = caller(s, p);
+    only(C, p, &["anchor", "body", "name", "author", "created", "mentions"], &caller)?;
     let place = anchor_param(s, p, C)?;
-    let (author, author_id) = writer(s, p);
+    if place.as_ref().is_none_or(|place| place.slide.is_none()) && !caller.person {
+        let wants = if place.is_none() { "the place of the thread" } else { "whose `page` or `ids` say the slide" };
+        return Err(bad(C, format!("it needs `anchor`, {wants}: {ANCHOR}. The selection is not used")));
+    }
+    let text = body(p, C)?;
+    let mentions = mentions_param(p, &text, C)?.unwrap_or_default();
+    let (author, author_id) = written_as(&caller);
     let date = created(p);
     let point = place.as_ref().and_then(|place| place.point);
-    let on_behalf = s.origin.as_ref().is_some_and(|o| matches!(o.kind, OriginKind::Agent | OriginKind::System));
     let (thread, head) = (new_comment_id(), new_comment_id());
-    let (id, first) = (thread.clone(), head.clone());
+    let id = thread.clone();
     s.edit(|doc, sel| {
         let index = place.as_ref().and_then(|place| place.slide).unwrap_or(sel.slide);
         let shape = {
             let sl = doc.slides.get(index).ok_or_else(|| bad(C, "no slide"))?;
             match &place {
                 Some(place) => {
-                    on_slide(sl, index, &place.shapes, C)?;
+                    on_slide(sl, &place.shapes, C)?;
                     place.shapes.first().copied()
                 }
                 None => sel.shapes.first().copied().filter(|id| sel.slide == index && sl.shape(*id).is_some()),
@@ -578,7 +711,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
         // On text: the range the anchor names, else the text the person has selected on the shape.
         let range = match place.as_ref().and_then(|place| place.range) {
             Some(range) => range_on(doc.slides.get(index).ok_or_else(|| bad(C, "no slide"))?, shape, Some(range), C)?,
-            None if !on_behalf && point.is_none() => selected_text(doc, sel, index, shape),
+            None if caller.person && point.is_none() => selected_text(doc, sel, index, shape),
             None => None,
         };
         // Without a point, a thread on a shape is where its marker is (the shape's corner).
@@ -593,34 +726,29 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
         sl.comments.push(Comment { author, author_id, initials, text, date, x, y, shape, range, id, head, kept, mentions, ..Default::default() });
         Ok(())
     })?;
-    Ok(json!({"id": format!("{THREAD}{thread}"), "comment": comment_id(&first)}))
+    Ok(json!({"id": format!("{THREAD}{thread}")}))
 }
 
 fn reply(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "comment.reply";
-    let (si, ti) = find_thread(s, p, C)?;
-    check_shared(s, si, ti, C)?;
-    let text = text_param(p, "body", C)?.to_string();
+    let caller = caller(s, p);
+    only(C, p, &["id", "body", "name", "author", "created", "mentions"], &caller)?;
+    let at = find_thread(s, p, C)?;
+    check_shared(s, at, C)?;
+    let text = body(p, C)?;
     let mentions = mentions_param(p, &text, C)?.unwrap_or_default();
-    let (author, author_id) = writer(s, p);
+    let (author, author_id) = written_as(&caller);
     let date = created(p);
     let id = new_comment_id();
     let answer = id.clone();
     s.edit(|doc, _| {
-        let sl = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
-        let c = sl.comments.get_mut(ti).ok_or_else(|| bad(C, "no such comment"))?;
+        let c = thread_mut(doc, at, C)?;
         let initials = initials_of(&author);
         let kept = new_kept(c.is_modern());
         c.replies.push(Comment { author, author_id, initials, text, date, id, kept, mentions, ..Default::default() });
         Ok(())
     })?;
-    Ok(json!({"comment": comment_id(&answer)}))
-}
-
-/// Whether `c` (a thread's first comment or a reply) was written by `me` (principal, display
-/// name): by its principal id, or, for a comment that has none (read from a file), by its name.
-fn written_by(c: &Comment, (principal, name): &(String, String)) -> bool {
-    if c.author_id.is_empty() { c.author == *principal || (!name.is_empty() && c.author == *name) } else { c.author_id == *principal }
+    Ok(json!({"id": comment_id(&answer)}))
 }
 
 /// A new comment's file data: in a deck that holds no comment read from a legacy part (`modern`),
@@ -629,108 +757,116 @@ fn new_kept(modern: bool) -> Option<Box<CommentKept>> {
     modern.then(|| Box::new(CommentKept { modern: true, ..Default::default() }))
 }
 
-/// `comment.edit`: comment `comment` of thread `id` (its first comment or a reply) gets the text
-/// `body`. A person edits only their own comments, whatever their role.
+/// `comment.edit`: comment `id` (a thread's first comment or a reply) gets the text `body`. Only its
+/// author changes it, whatever the caller's role.
 fn edit_comment(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "comment.edit";
-    let (si, ti) = find_thread(s, p, C)?;
-    check_shared(s, si, ti, C)?;
-    let comment = text_param(p, "comment", C)?.to_string();
-    let body = text_param(p, "body", C)?.to_string();
+    let caller = caller(s, p);
+    only(C, p, &["id", "body", "author", "mentions"], &caller)?;
+    let (at, which) = find_comment(s, p, C)?;
+    check_shared(s, at, C)?;
+    let body = body(p, C)?;
     let given = mentions_param(p, &body, C)?;
-    let me = editor_of_own(s);
     s.edit(|doc, _| {
-        let sl = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
-        let thread = sl.comments.get_mut(ti).ok_or_else(|| bad(C, "no such comment"))?;
-        let which = comment_in(thread, &comment).ok_or_else(|| no_comment(C, thread, &comment))?;
-        let target = match which {
-            None => thread,
-            Some(r) => thread.replies.get_mut(r).ok_or_else(|| bad(C, "no such comment"))?,
+        let thread = thread_mut(doc, at, C)?;
+        let (target, id) = match which {
+            None => {
+                let id = thread.head.clone();
+                (thread, id)
+            }
+            Some(r) => {
+                let reply = thread.replies.get_mut(r).ok_or_else(|| bad(C, "no such comment"))?;
+                let id = reply.id.clone();
+                (reply, id)
+            }
         };
-        if me.as_ref().is_some_and(|me| !written_by(target, me)) {
-            return Err(bad(C, "only its author may edit a comment"));
-        }
+        own(&caller, target, &id, "changes", C)?;
         // `mentions` replaces the comment's; without it the comment mentions no one (KitCommon CM-C13).
         target.mentions = given.unwrap_or_default();
         target.text = body;
         Ok(())
     })?;
-    ok()
+    done()
 }
 
+/// What a comment command that has nothing to tell answers.
+fn done() -> Result<Value> {
+    Ok(json!({}))
+}
+
+/// `comment.delete`: comment `id` alone, or the whole thread `id`; the editor's Delete All Comments
+/// (`all: true`) every thread, in one step.
 fn delete(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "comment.delete";
-    if p.get("id").is_some_and(|v| !v.is_null()) {
-        let (si, ti) = find_thread(s, p, C)?;
-        check_shared(s, si, ti, C)?;
-        let comment = str_param(p, "comment").map(str::to_owned);
-        let me = commenter(s);
-        return s
-            .edit(|doc, _| {
-                let sl = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
-                let thread = sl.comments.get_mut(ti).ok_or_else(|| bad(C, "no such comment"))?;
-                let which = match comment.as_deref() {
-                    None => None,
-                    Some(comment) => Some(comment_in(thread, comment).ok_or_else(|| no_comment(C, thread, comment))?),
-                };
-                let mine = |c: &Comment| me.as_ref().is_none_or(|me| written_by(c, me));
-                match which {
-                    Some(Some(r)) => {
-                        if !thread.replies.get(r).is_some_and(mine) {
-                            return Err(bad(C, "only its author may delete a comment"));
-                        }
-                        thread.replies.remove(r);
-                    }
-                    // The thread's first comment: its first reply opens the thread from now on, or the
-                    // thread goes with its last comment.
-                    Some(None) if !thread.replies.is_empty() => {
-                        if !mine(thread) {
-                            return Err(bad(C, "only its author may delete a comment"));
-                        }
-                        let next = thread.replies.remove(0);
-                        thread.head = next.id;
-                        thread.author = next.author;
-                        thread.author_id = next.author_id;
-                        thread.initials = next.initials;
-                        thread.text = next.text;
-                        thread.date = next.date;
-                        thread.kept = next.kept;
-                        thread.mentions = next.mentions;
-                    }
-                    _ => {
-                        if !mine(thread) || !thread.replies.iter().all(mine) {
-                            return Err(bad(C, "only its author may delete a comment"));
-                        }
-                        sl.comments.remove(ti);
-                    }
-                }
-                Ok(())
-            })
-            .and_then(|()| ok());
+    let caller = caller(s, p);
+    only(C, p, &["id", "author", "all"], &caller)?;
+    if p.get("id").is_none_or(Value::is_null) && bool_or(p, "all", false) {
+        if caller.role != Role::Edit {
+            return Err(bad(C, "name the comment to delete (`id`): only an editor deletes every thread"));
+        }
+        s.edit(|doc, _| {
+            for sl in doc.slides.iter_mut().filter(|sl| !sl.comments.is_empty()) {
+                Arc::make_mut(sl).comments.clear();
+            }
+            doc.orphans.clear();
+            Ok(())
+        })?;
+        return done();
     }
-    if !bool_or(p, "all", false) {
-        return Err(bad(C, "name the thread to delete (`id`, and `comment` for one of its comments), or give `all: true` for every thread"));
+    let one = p.get("id").and_then(Value::as_str).is_some_and(|id| id.starts_with(COMMENT));
+    if !one && !p.get("id").and_then(Value::as_str).is_some_and(|id| id.starts_with(THREAD)) {
+        let got = p.get("id").filter(|id| !id.is_null()).map_or_else(|| "missing".to_owned(), Value::to_string);
+        return Err(bad(C, format!("`id` is {got}: a comment (`comment:…`) or a whole thread (`thread:…`), as comment.list gives them")));
     }
-    if s.comment_only.is_some() {
-        return Err(bad(C, "name the comment to delete: only an editor deletes every thread"));
-    }
+    let (at, which) = if one { find_comment(s, p, C)? } else { (find_thread(s, p, C)?, None) };
+    check_shared(s, at, C)?;
     s.edit(|doc, _| {
-        for sl in &mut doc.slides {
-            Arc::make_mut(sl).comments.clear();
+        let thread = thread_mut(doc, at, C)?;
+        if !one {
+            own_thread(&caller, thread, "deletes", C)?;
+        } else if caller.role != Role::Edit {
+            match which {
+                None => own(&caller, thread, &thread.head, "deletes", C)?,
+                Some(r) => {
+                    let reply = thread.replies.get(r).ok_or_else(|| bad(C, "no such comment"))?;
+                    own(&caller, reply, &reply.id, "deletes", C)?;
+                }
+            }
+        }
+        match which {
+            Some(r) if r < thread.replies.len() => {
+                thread.replies.remove(r);
+            }
+            // The thread's first comment: its first reply opens the thread from now on, or the
+            // thread goes with its last comment.
+            None if one && !thread.replies.is_empty() => {
+                let next = thread.replies.remove(0);
+                thread.head = next.id;
+                thread.author = next.author;
+                thread.author_id = next.author_id;
+                thread.initials = next.initials;
+                thread.text = next.text;
+                thread.date = next.date;
+                thread.kept = next.kept;
+                thread.mentions = next.mentions;
+            }
+            _ => {
+                take_thread(doc, at, C)?;
+            }
         }
         Ok(())
     })?;
-    ok()
+    done()
 }
 
 fn resolve(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "comment.resolve";
-    let (si, ti) = find_thread(s, p, C)?;
-    check_shared(s, si, ti, C)?;
+    only(C, p, &["id", "resolved"], &caller(s, p))?;
+    let at = find_thread(s, p, C)?;
+    check_shared(s, at, C)?;
     let v = bool_or(p, "resolved", true);
     s.edit(|doc, _| {
-        let sl = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
-        let thread = sl.comments.get_mut(ti).ok_or_else(|| bad(C, "no such comment"))?;
+        let thread = thread_mut(doc, at, C)?;
         thread.resolved = v;
         // The thread's state is now Kition's: a status the file gave it (`closed`) is not written
         // back over it.
@@ -739,58 +875,56 @@ fn resolve(s: &mut Session, p: &Value) -> Result<Value> {
         }
         Ok(())
     })?;
-    ok()
+    done()
 }
 
 /// `comment.move`: thread `id` goes to `anchor`: its slide (else the thread's own), its first shape
 /// (else none: the thread is on the slide) and its point (else the thread's).
 fn move_thread(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "comment.move";
-    let (si, ti) = find_thread(s, p, C)?;
-    check_shared(s, si, ti, C)?;
-    let Some(place) = anchor_param(s, p, C)? else { return Err(bad(C, "missing `anchor`: `{ids?, page?, point?}`")) };
-    let me = commenter(s);
+    let caller = caller(s, p);
+    only(C, p, &["id", "anchor", "author"], &caller)?;
+    let at = find_thread(s, p, C)?;
+    check_shared(s, at, C)?;
+    let Some(place) = anchor_param(s, p, C)? else {
+        return Err(bad(C, format!("it needs `anchor`, the new place of the thread: {ANCHOR}. The selection is not used")));
+    };
     s.edit(|doc, _| {
-        if let Some(me) = &me
-            && !doc.slides.get(si).and_then(|sl| sl.comments.get(ti)).is_some_and(|c| written_by(c, me))
-        {
-            return Err(bad(C, "only its author may move a comment thread"));
-        }
-        let to = place.slide.unwrap_or(si);
+        own_thread(&caller, thread_mut(doc, at, C)?, "moves", C)?;
+        let to = place.slide.or(at.slide).ok_or_else(|| bad(C, "`anchor` names no slide, and the thread's own is gone: give its `page`"))?;
         let target = doc.slides.get(to).ok_or_else(|| bad(C, "no slide"))?;
-        on_slide(target, to, &place.shapes, C)?;
-        if doc.slides.get(si).is_none_or(|sl| ti >= sl.comments.len()) {
-            return Err(bad(C, "no such comment"));
-        }
-        let range = range_on(target, place.shapes.first().copied(), place.range, C)?;
-        let from = Arc::make_mut(doc.slides.get_mut(si).ok_or_else(|| bad(C, "no slide"))?);
-        let mut thread = from.comments.remove(ti);
-        thread.shape = place.shapes.first().copied();
-        thread.range = range;
+        on_slide(target, &place.shapes, C)?;
+        let shape = place.shapes.first().copied();
+        let range = range_on(target, shape, place.range, C)?;
+        let mut thread = take_thread(doc, at, C)?;
         if let Some((x, y)) = place.point {
             (thread.x, thread.y) = (x, y);
         }
+        thread.shape = shape;
+        thread.range = range;
+        thread.orphan = None;
         let into = Arc::make_mut(doc.slides.get_mut(to).ok_or_else(|| bad(C, "no slide"))?);
         // On its own slide it keeps its place in the slide's list.
-        if to == si {
-            into.comments.insert(ti.min(into.comments.len()), thread)
+        if at.slide == Some(to) {
+            into.comments.insert(at.index.min(into.comments.len()), thread)
         } else {
             into.comments.push(thread)
         }
         Ok(())
     })?;
-    ok()
+    done()
 }
 
 /// One comment as the M23 convention reads it: `author` the principal (the file's author name for
-/// a comment from a file), `name` the display name.
+/// a comment from a file), `name` the display name, `created` left out when the file gives no time.
 fn comment_json(c: &Comment, id: &str) -> Value {
     let author = if c.author_id.is_empty() { c.author.clone() } else { c.author_id.clone() };
-    let mut out = json!({"id": id, "author": author, "name": c.author, "body": c.text, "created": c.date});
-    if !c.mentions.is_empty()
-        && let Some(map) = out.as_object_mut()
-    {
-        map.insert("mentions".into(), json!(c.mentions));
+    let mut out = json!({"id": id, "author": author, "name": c.author, "body": c.text});
+    if !c.date.is_empty() {
+        out["created"] = json!(c.date);
+    }
+    if !c.mentions.is_empty() {
+        out["mentions"] = json!(c.mentions);
     }
     out
 }
@@ -802,12 +936,10 @@ fn comment_json(c: &Comment, id: &str) -> Value {
 pub fn comments_listed(s: &Session) -> Result<Value> {
     let st = s.doc()?;
     let mut comments = Vec::new();
-    for slide in &st.doc.slides {
-        for c in &slide.comments {
-            comments.push(comment_json(c, &comment_id(&c.head)));
-            for r in &c.replies {
-                comments.push(comment_json(r, &comment_id(&r.id)));
-            }
+    for (_, c) in threads(&st.doc) {
+        comments.push(comment_json(c, &comment_id(&c.head)));
+        for r in &c.replies {
+            comments.push(comment_json(r, &comment_id(&r.id)));
         }
     }
     Ok(json!({"threads": [{"comments": comments}]}))
@@ -816,7 +948,7 @@ pub fn comments_listed(s: &Session) -> Result<Value> {
 /// Gives the comments of `doc` what a `mirror` comments part gives back (`restorations`, by the
 /// ids [`comments_listed`] gives): an author's principal, and the people a comment mentions by
 /// their user ids. Answers whether anything changed.
-pub fn give_back_comments(doc: &mut kition_slide_model::SlideFile, restorations: &[kdm_model::kition_kit::comments::Restoration]) -> bool {
+pub fn give_back_comments(doc: &mut SlideFile, restorations: &[kdm_model::kition_kit::comments::Restoration]) -> bool {
     let by_id: std::collections::HashMap<&str, &kdm_model::kition_kit::comments::Restoration> =
         restorations.iter().map(|restored| (restored.id.as_str(), restored)).collect();
     let give = |c: &mut Comment, key: &str| -> bool {
@@ -832,7 +964,19 @@ pub fn give_back_comments(doc: &mut kition_slide_model::SlideFile, restorations:
         }
         changed
     };
+    let give_thread = |c: &mut Comment| -> bool {
+        let head = comment_id(&c.head);
+        let mut changed = give(c, &head);
+        for r in &mut c.replies {
+            let key = comment_id(&r.id);
+            changed |= give(r, &key);
+        }
+        changed
+    };
     let mut changed = false;
+    for c in &mut doc.orphans {
+        changed |= give_thread(c);
+    }
     for si in 0..doc.slides.len() {
         let named = doc.slides[si]
             .comments
@@ -843,12 +987,7 @@ pub fn give_back_comments(doc: &mut kition_slide_model::SlideFile, restorations:
         }
         let slide = Arc::make_mut(&mut doc.slides[si]);
         for c in &mut slide.comments {
-            let head = comment_id(&c.head);
-            changed |= give(c, &head);
-            for r in &mut c.replies {
-                let key = comment_id(&r.id);
-                changed |= give(r, &key);
-            }
+            changed |= give_thread(c);
         }
     }
     changed
@@ -859,13 +998,15 @@ fn by(c: &Comment, author: &str) -> bool {
     if c.author_id.is_empty() { c.author == author } else { c.author_id == author }
 }
 
-/// Every slide's comment threads in deck order, oldest first per slide, with their anchors
-/// (KitCommon CM-C3: the shape's tool id when on a shape, the slide's index from 0 as `page`, the
-/// point on the slide in points, the label "Slide n", and the shape's frame on the slide), whether
-/// they are resolved, and their comments. `resolved` keeps the threads in that state; `author` the
-/// threads that principal wrote in.
+/// Every comment thread in deck order, oldest first per slide, with their anchors (KitCommon CM-C3:
+/// the shape's tool id when on a shape, the slide's id as `page`, the point on the slide in points,
+/// the label "Slide n", and the shape's frame on the slide), whether they are resolved, and their
+/// comments; then the threads whose slide is gone. A thread whose place is gone says so (`orphaned`,
+/// CM-C4) and names what it was on. `resolved` keeps the threads in that state; `author` the threads
+/// that principal wrote in.
 fn list(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "comment.list";
+    only(C, p, &["resolved", "author"], &Caller { person: true, ..caller(s, p) })?;
     let resolved = match p.get("resolved").filter(|v| !v.is_null()) {
         None => None,
         Some(v) => Some(v.as_bool().ok_or_else(|| bad(C, format!("`resolved` is {v}: true or false")))?),
@@ -874,61 +1015,77 @@ fn list(s: &mut Session, p: &Value) -> Result<Value> {
         None => None,
         Some(v) => Some(v.as_str().ok_or_else(|| bad(C, format!("`author` is {v}: a principal, as a string")))?.to_owned()),
     };
-    let st = s.doc()?;
+    let doc = &s.doc()?.doc;
     let mut out = Vec::new();
-    for (si, slide) in st.doc.slides.iter().enumerate() {
-        for c in &slide.comments {
-            if resolved.is_some_and(|resolved| resolved != c.resolved) {
-                continue;
-            }
-            if let Some(author) = &author
-                && !by(c, author)
-                && !c.replies.iter().any(|r| by(r, author))
-            {
-                continue;
-            }
-            let id = thread_id(c);
-            let shape = c.shape.and_then(|id| kition_slide_model::find_shape(&slide.shapes, id));
-            let mut anchor = json!({"page": si.to_string(), "point": {"x": c.x, "y": c.y}, "label": format!("Slide {}", si + 1)});
-            if let (Some(sh), Some(map)) = (shape, anchor.as_object_mut()) {
-                map.insert("ids".into(), json!([super::inspect::shape_tool_id(sh)]));
-                // Its box where it is drawn (a placeholder's inherited one too).
-                let x = sh.xfrm.unwrap_or_else(|| {
-                    kition_slide_model::resolve::Ctx::for_slide(&st.doc, slide).map(|c| kition_slide_model::resolve::xfrm(&c, sh)).unwrap_or_default()
-                });
-                map.insert("frame".into(), super::inspect::frame_json(&x));
-                // On text: the range of the shape's text and what it holds now.
-                if let Some(range) = c.range {
-                    let quote: String = sh
-                        .text
-                        .as_ref()
-                        .map(comment_text)
-                        .unwrap_or_default()
-                        .chars()
-                        .skip(range.start)
-                        .take((range.end - range.start).min(500))
-                        .collect();
-                    map.insert("range".into(), json!({"start": range.start, "end": range.end}));
-                    map.insert("quote".into(), json!(quote));
-                }
-            }
-            let mut comments = vec![comment_json(c, &comment_id(&c.head))];
-            for r in &c.replies {
-                comments.push(comment_json(r, &comment_id(&r.id)));
-            }
-            out.push(json!({"id": id, "anchor": anchor, "resolved": c.resolved, "comments": comments}));
+    for (at, c) in threads(doc) {
+        if resolved.is_some_and(|resolved| resolved != c.resolved) {
+            continue;
         }
+        if let Some(author) = &author
+            && !by(c, author)
+            && !c.replies.iter().any(|r| by(r, author))
+        {
+            continue;
+        }
+        let mut comments = vec![comment_json(c, &comment_id(&c.head))];
+        for r in &c.replies {
+            comments.push(comment_json(r, &comment_id(&r.id)));
+        }
+        let mut thread = json!({"id": thread_id(c), "anchor": anchor_json(doc, at, c), "resolved": c.resolved, "comments": comments});
+        if c.orphan.is_some() {
+            thread["orphaned"] = json!(true);
+        }
+        out.push(thread);
     }
-    Ok(Value::Array(out))
+    Ok(json!({"threads": out}))
 }
 
-/// Shows thread `ti` of slide `si`: goes to its slide and selects its shape when it is on one that
-/// is there (not undoable, as `slide.go`); answers the thread's id and its slide's index from 0.
-fn show_thread(s: &mut Session, si: usize, ti: usize) -> Result<Value> {
-    let (id, shape, text) = {
-        let st = s.doc()?;
-        let slide = st.doc.slides.get(si).ok_or(crate::EngineError::NoDocument)?;
-        let c = slide.comments.get(ti).ok_or_else(|| bad("comment.goto", "no such comment"))?;
+/// The anchor of the thread `c`, kept at `at`, as [`list`] gives it.
+fn anchor_json(doc: &SlideFile, at: At, c: &Comment) -> Value {
+    let mut anchor = json!({"point": {"x": c.x, "y": c.y}});
+    let slide = at.slide.and_then(|index| Some((index, doc.slides.get(index)?)));
+    if let Some((index, slide)) = slide {
+        anchor["page"] = json!(super::inspect::slide_tool_id(slide.id));
+        anchor["label"] = json!(slide_label(index));
+    }
+    if let Some(orphan) = &c.orphan {
+        if slide.is_none() {
+            anchor["label"] = json!(if orphan.label.is_empty() { "Deleted slide" } else { orphan.label.as_str() });
+        }
+        if orphan.on.starts_with("slide:") {
+            anchor["page"] = json!(orphan.on);
+        } else if !orphan.on.is_empty() {
+            anchor["ids"] = json!([orphan.on]);
+        }
+        if !orphan.quote.is_empty() {
+            anchor["quote"] = json!(orphan.quote);
+        }
+        return anchor;
+    }
+    if let Some((slide, sh)) = slide.and_then(|(_, slide)| Some((slide, kition_slide_model::find_shape(&slide.shapes, c.shape?)?))) {
+        anchor["ids"] = json!([super::inspect::shape_tool_id(sh)]);
+        // Its box where it is drawn (a placeholder's inherited one too).
+        let x = sh.xfrm.unwrap_or_else(|| {
+            kition_slide_model::resolve::Ctx::for_slide(doc, slide).map(|c| kition_slide_model::resolve::xfrm(&c, sh)).unwrap_or_default()
+        });
+        anchor["frame"] = super::inspect::frame_json(&x);
+        // On text: the range of the shape's text and what it holds now.
+        if let Some(range) = c.range {
+            anchor["range"] = json!({"start": range.start, "end": range.end});
+            anchor["quote"] = json!(comment_quote(sh, range));
+        }
+    }
+    anchor
+}
+
+/// Shows the thread at `at`: goes to its slide and selects its shape when it is on one (not undoable,
+/// as `slide.go`); answers the thread's id and its slide's. A thread whose slide is gone has nothing
+/// to show.
+fn show_thread(s: &mut Session, at: At) -> Result<Value> {
+    let (id, page, shape, text) = {
+        let doc = &s.doc()?.doc;
+        let c = threads(doc).find(|(found, _)| *found == at).map(|(_, c)| c).ok_or_else(|| bad("comment.goto", "no such comment"))?;
+        let Some(slide) = at.slide.and_then(|index| doc.slides.get(index)) else { return Ok(json!({"id": thread_id(c)})) };
         let shape = c.shape.and_then(|id| kition_slide_model::find_shape(&slide.shapes, id));
         // A thread on text selects its text (for a person who may only comment too: they select
         // text, and the slide refuses their edits).
@@ -936,49 +1093,46 @@ fn show_thread(s: &mut Session, si: usize, ti: usize) -> Result<Value> {
             let body = sh.text.as_ref()?;
             Some(crate::TextSel { shape: sh.id, anchor: position(body, range.start), caret: position(body, range.end), cell: None, notes: false })
         });
-        (thread_id(c), shape.map(|sh| sh.id), text)
+        (thread_id(c), super::inspect::slide_tool_id(slide.id), shape.map(|sh| sh.id), text)
     };
     s.select(|doc, sel| {
         sel.target = crate::Target::Slides;
-        sel.slide = si;
-        sel.slides = doc.slides.get(si).map(|x| vec![x.id]).unwrap_or_default();
+        sel.slide = at.slide.unwrap_or(sel.slide);
+        sel.slides = doc.slides.get(sel.slide).map(|x| vec![x.id]).unwrap_or_default();
         sel.shapes = shape.into_iter().collect();
         sel.text = text;
         sel.cells = None;
     })?;
-    Ok(json!({"id": id, "page": si.to_string()}))
+    Ok(json!({"id": id, "page": page}))
 }
 
 fn goto(s: &mut Session, p: &Value) -> Result<Value> {
-    let (si, ti) = find_thread(s, p, "comment.goto")?;
-    show_thread(s, si, ti)
+    let at = find_thread(s, p, "comment.goto")?;
+    show_thread(s, at)
 }
 
 /// `comment.next` / `comment.previous`: from thread `id` (or, without it, from the current slide)
-/// to the next or previous thread in deck order, wrapping; null when the deck has none.
+/// to the next or previous thread in deck order, wrapping; null when no slide has one.
 fn step(s: &mut Session, p: &Value, forward: bool) -> Result<Value> {
     let cmd = if forward { "comment.next" } else { "comment.previous" };
     let st = s.doc()?;
-    let all: Vec<(usize, usize)> =
-        st.doc.slides.iter().enumerate().flat_map(|(si, slide)| (0..slide.comments.len()).map(move |ti| (si, ti))).collect();
+    let all: Vec<At> = threads(&st.doc).map(|(at, _)| at).filter(|at| at.slide.is_some()).collect();
     if all.is_empty() {
         return Ok(Value::Null);
     }
     let n = all.len();
-    let at = if p.get("id").is_some_and(|v| !v.is_null()) {
-        let here = find_thread(s, p, cmd)?;
-        let k = all.iter().position(|t| *t == here).unwrap_or(0);
+    let here = if p.get("id").is_some_and(|v| !v.is_null()) { Some(find_thread(s, p, cmd)?) } else { None };
+    let at = if let Some(k) = here.and_then(|here| all.iter().position(|at| *at == here)) {
         if forward { (k + 1) % n } else { (k + n - 1) % n }
     } else {
-        let current = st.selection.slide;
+        let current = Some(st.selection.slide);
         if forward {
-            all.iter().position(|(si, _)| *si >= current).unwrap_or(0)
+            all.iter().position(|at| at.slide >= current).unwrap_or(0)
         } else {
-            all.iter().rposition(|(si, _)| *si <= current).unwrap_or(n - 1)
+            all.iter().rposition(|at| at.slide <= current).unwrap_or(n - 1)
         }
     };
-    let (si, ti) = all[at];
-    show_thread(s, si, ti)
+    show_thread(s, all[at])
 }
 
 /// `view.comments`: shows or hides the comments (`value`; without it, the other way), a view of

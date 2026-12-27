@@ -502,6 +502,7 @@ pub fn blank_slide_file(size: Size, theme: Theme, title_slide: bool) -> SlideFil
         slide_size: size,
         notes_size: Size::new(540.0, 720.0),
         slides: vec![],
+        orphans: vec![],
         masters: vec![Arc::new(master)],
         notes_master: None,
         handout_master: None,

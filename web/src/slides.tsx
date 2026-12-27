@@ -33,6 +33,7 @@ export function slidesManifest(commentOnlyAs: string | null = null, identity: { 
     ],
     // What a commenter's read-only session runs (kit.json `collaboration.comments.commands`).
     commentCommands: kit.collaboration.comments.commands,
+    sharedComments: kit.collaboration.comments.shared,
   }
 }
 
@@ -67,6 +68,8 @@ export type SlidesInfo = {
   current: number
   /** The current slide's id (`slide:<n>`). */
   currentId?: string
+  /** Every slide's id, in deck order: a comment's anchor names its slide by it (`page`). */
+  slideIds: string[]
   /** The current slide on the canvas. */
   area: SlideArea | null
   selected: number
@@ -113,6 +116,7 @@ function describe(info: KitEngineInfo): SlidesInfo {
     contentRevision: inspected.contentRevision ?? 0,
     current,
     currentId: slides[current]?.id,
+    slideIds: slides.map((slide) => slide.id ?? ''),
     area: area ? { x0: area.x, y0: area.y, x1: area.x + area.width, y1: area.y + area.height } : null,
     selected: inspected.selection ?? 0,
     editingText: inspected.editingText === true,

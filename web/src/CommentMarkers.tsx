@@ -20,24 +20,24 @@ import { useSlides } from './slides'
  */
 
 type Box = { x: number; y: number; width: number; height: number }
-/** A thread to mark: its id, its slide (an index from 0), its anchor, and its shape's frame or its point, in slide points. */
-type Mark = { id: string; slide: number | null; anchor: CommentAnchor; rect: Box | null; point: { x: number; y: number } | null }
+/** A thread to mark: its id, its slide's id, its anchor, and its shape's frame or its point, in slide points. */
+type Mark = { id: string; slide: string; anchor: CommentAnchor; rect: Box | null; point: { x: number; y: number } | null }
 
 /**
- * The threads of a `comment.list` answer to mark, by slide: the open ones, and a resolved one only
+ * The threads of a `comment.list` answer to mark, by their slide's id: the open ones, and a resolved one only
  * while it is the thread selected (in the panel); made once per answer and selection (the
  * thumbnails share it).
  */
-const bySlide = new WeakMap<readonly CommentThreadData[], { selected: string | null; marks: Map<number, Mark[]> }>()
-function marksBySlide(threads: readonly CommentThreadData[], selected: string | null): Map<number, Mark[]> {
+const bySlide = new WeakMap<readonly CommentThreadData[], { selected: string | null; marks: Map<string, Mark[]> }>()
+function marksBySlide(threads: readonly CommentThreadData[], selected: string | null): Map<string, Mark[]> {
   const made = bySlide.get(threads)
   if (made && made.selected === selected) return made.marks
-  const out = new Map<number, Mark[]>()
+  const out = new Map<string, Mark[]>()
   for (const thread of threads) {
     if (thread.resolved && thread.id !== selected) continue
     const anchor = thread.anchor as CommentAnchor & { point?: { x: number; y: number }; frame?: Box }
-    const slide = anchor.page !== undefined && anchor.page !== '' && Number.isInteger(Number(anchor.page)) ? Number(anchor.page) : null
-    if (slide === null) continue
+    const slide = anchor.page
+    if (!slide) continue
     const list = out.get(slide) ?? []
     list.push({ id: thread.id, slide, anchor, rect: anchor.frame ?? null, point: anchor.point ?? null })
     out.set(slide, list)
@@ -46,10 +46,12 @@ function marksBySlide(threads: readonly CommentThreadData[], selected: string | 
   return out
 }
 
-/** The marks of `slide`. */
-function useMarks(slide: number): Mark[] {
+/** The marks of the slide at `index`. */
+function useMarks(index: number): Mark[] {
+  const { session } = useSlides()
   const comments = useFrameComments()
-  if (!comments) return []
+  const slide = session.state?.slideIds[index]
+  if (!comments || !slide) return []
   return marksBySlide(comments.threads, comments.selected).get(slide) ?? []
 }
 
@@ -171,7 +173,8 @@ function Marker({ mark, style, small = false, drop }: { mark: Mark; style: CSSPr
       <CommentMarker
         {...props}
         onPress={(event) => {
-          if (mark.slide != null && mark.slide !== session.state?.current) void run('slide.go', { index: mark.slide })
+          const index = session.state?.slideIds.indexOf(mark.slide) ?? -1
+          if (index >= 0 && index !== session.state?.current) void run('slide.go', { index })
           props.onPress?.(event)
         }}
         testId={small ? `slides-comment-marker-thumb-${mark.id}` : props.testId}
@@ -201,7 +204,7 @@ export function CanvasMarkers({ view }: { view: { x: number; y: number; zoom: nu
   const marks = useMarks(current)
   // The words a comment being written will be on (the place fixed when New Comment was pressed).
   const writing = comments?.panelProps.newThread ?? null
-  const pending = writing?.range && writing.page === String(current) ? ({ ...writing, ids: writing.ids ? [...writing.ids] : undefined } as CommentAnchor) : null
+  const pending = writing?.range && writing.page === session.state?.currentId ? ({ ...writing, ids: writing.ids ? [...writing.ids] : undefined } as CommentAnchor) : null
   const places = useTextPlaces([...marks.map((mark) => mark.anchor), ...(pending ? [pending] : [])])
   const area = session.state?.area
   if (!area || (!marks.length && !pending)) return null

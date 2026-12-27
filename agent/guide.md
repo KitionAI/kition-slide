@@ -128,8 +128,7 @@ the slide; about 60 words a slide at most; alt text on pictures.
   run's `target` names. A section is named by `"section:<identity>"`; a layout by its type
   (`"blank"`, `"titleAndContent"`, …) or, for a custom layout, `"layout:<identity>"`: what a slide's
   `layout` reads. A position appears only where something goes (`at` of `slide.new`, `to` of
-  `slide.move` and `section.move`) and counts from **1**; a comment
-  anchor's `page` is the one place counted from 0 (a string).
+  `slide.move` and `section.move`) and counts from **1**.
 - [`slide.delete`](/kits/slide/commands/slide.delete/) `{ids: ["slide:262", "slide:270"]}` deletes
   several slides at once; [`slide.move`](/kits/slide/commands/slide.move/) `{ids, to}` moves them
   together, the first to position `to`.
@@ -193,8 +192,7 @@ the slide; about 60 words a slide at most; alt text on pictures.
   its id is that slide wherever it is; where slides go (`slide.new`'s `at`, `slide.move`'s `to`)
   has as premise the gap it names: after others inserted, deleted or moved slides before it, the
   step is refused as `relocated`, the conflict giving `place` (the place as you named it, with
-  `under`, what it names now). `comment.add`'s `anchor.page` (counted from 0, as a string) names a slide whose place is a
-  premise. Animation timing, options and removal by
+  `under`, what it names now). A comment's `anchor.page` is the slide's id. Animation timing, options and removal by
   `index` hold that animation; reordering holds the animation list. Another animation's timing
   can change independently, but moving an animation into the addressed index is refused.
   Animation operations selecting shapes by id hold the whole animation list, including newly
@@ -229,8 +227,9 @@ What writes hold depends on the call path:
   facts they copy, while the session buffer itself remains a limit below.
 - Themes/design/masters hold changed properties and refit inputs. Transition propagation holds
   its source and destination slide list; animation paths hold the addressed animation or list.
-  Comment threads are held by their identity (`thread:<id>`); anchored additions
-  hold anchor identity/existence and its address when positional, allowing content-only edits.
+  Comment threads and comments are held by their identity (`thread:<id>`: whether it is resolved and
+  its place, and its comments when it is deleted; `comment:<id>`: its text); anchored additions
+  hold the slide and the shape their anchor names, allowing content-only edits.
   Fields and hyperlinks add footer/layout inputs, edited text inputs, destination place and
   destination title only on paths that use it. Poster extraction holds
   the referenced clip bytes.
@@ -311,14 +310,18 @@ Lengths are points and angles degrees, in parameters and in what the reads answe
 ## Comments
 
 A comment thread is on a slide, on a shape of it, or on text of a shape, at a point.
-`comment.add {body, anchor}` starts one: `anchor` is `{ids: [shape id], page: "<slide index from
-0>", point: {x, y}, range: {start, end}}`, each part optional (without `anchor`, the selected
-shape or the current slide); `range` is characters of the shape's text, one between paragraphs,
-and follows the text as it is edited. `comment.list` lists
-every thread with its `id` (`thread:<id>`), its anchor and its comments (each `comment:<id>`);
-`comment.reply`, `comment.edit`, `comment.resolve`, `comment.delete` and `comment.move` name a
-thread by that `id`, and `comment.edit` and `comment.delete` one of its comments by its id as
-`comment`; no other form names them. `comment.add`,
+`comment.add {anchor, body}` starts one and answers its id: `anchor` says where, `{page: "slide:<n>"}`
+or `{ids: [shape id]}` (which names its slide), with `point: {x, y}` in points or, for words of the
+shape, `range: {start, end}`, characters of its text, one between paragraphs, which follows the text
+as it is edited. `comment.list` answers `{threads}`, each with its `id` (`thread:<id>`), its anchor
+and its comments (`comment:<id>` each). `comment.reply {id, body}`, `comment.resolve {id}` and
+`comment.move {id, anchor}` take a thread's id, `comment.edit {id, body}` a comment's, and
+`comment.delete {id}` a comment's or a thread's.
+
+You write as yourself: a comment carries your name and the time, so `name`, `author` and `created` are
+not yours to give. You change the text of your own comments alone and answer the others with
+`comment.reply`. A thread whose shape or slide was deleted stays, with `orphaned: true` and what it was
+on; answer it, resolve it, or give it a new place with `comment.move`. `comment.add`,
 `comment.reply` and `comment.edit` take `mentions: [{person, name, start, length}]`: the people the
 body mentions, each where it says "@" + their name (letter case aside), `start` and `length` in
 UTF-16 units of the body (as a JavaScript string counts); any other is refused. `comment.edit`

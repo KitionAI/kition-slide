@@ -177,8 +177,8 @@ impl SlideDocument {
         let agent = origin.kind == kition_kit::kdm::OriginKind::Agent;
         if agent {
             crate::agent::refuse_unoffered(command)?;
-            crate::agent::refuse_replaced(command, &params)?;
-            crate::agent::check_call(self, command, &params)?;
+            crate::agent::refuse_replaced(command, &params).map_err(crate::params_failure)?;
+            crate::agent::check_call(self, command, &params).map_err(crate::params_failure)?;
         }
         self.refuse_unknown(command, &params)?;
         // A process that serves agents only answers as an agent reads it, also the reads Kition's

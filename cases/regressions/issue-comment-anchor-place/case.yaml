@@ -2,7 +2,7 @@ format: 1
 id: regressions/issue-comment-anchor-place
 feature: slide.agent.places
 intent: >-
-  A comment anchored by a numeric shape id and an explicit slide index holds that shape and
+  A comment anchored by a shape's id and its slide's id holds that shape and
   slide location, even when the editor is on a different slide; an unrelated change allows
   the comment and its anchor survives saving the PPTX.
 layer: gate

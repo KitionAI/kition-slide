@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Comments have the one form every Kition kit has. `comment.add` answers `{id}`, the thread's, and `comment.reply` the new comment's; `comment.edit {id, body}` takes a comment's id and `comment.delete {id}` a comment's or a thread's; `comment.list` answers `{threads}`. An anchor's `page` is the slide's id (`slide:<n>`), and an agent says where a new thread goes.
+- An agent writes comments as itself, changes the text of its own alone, and answers the others with `comment.reply`.
+- A comment thread stays when its shape or its slide is deleted: `comment.list` gives it with `orphaned: true` and what it was on, and it can be answered, resolved, moved to a new place or deleted.
 - A `.pptx` is saved with everything nobody changed as the file had it. Opened and saved, it is the same file byte for byte; with one slide changed, the other slides, layouts, masters, themes and pictures are the bytes they were, and in that slide what nobody changed is as it was, with what this kit does not read. Every slide was written anew, without what the kit does not know.
 - `slide_inspect` answers in one call what an agent needs to fill in a presentation: each object's `frame`, `placeholder`, words and how they look (listed once in `formats`, in the members `drawing.text` takes), a table's `cells`, a chart's categories and series, each slide's `notes`, the theme's colours, and the `placeholders` each layout holds. Slides one answer of 42,000 bytes has no room for give `shapeCount`; it was 24,000 characters.
 - `drawing.text {ids, cells}` writes all the words of a table in one step, a list for each row; each cell keeps its look. It took a step for every cell.

@@ -405,20 +405,12 @@ pub fn describe(id: &str) -> &'static str {
         "table.columnWidth" => "Sets the width in points of column `column` (from 0) of the table.",
         "table.rowHeight" => "Sets the height in points of row `row` (from 0) of the table.",
         "table.selectCells" => "Selects table cells from [row, col] `from` to `to` (from 0) for cell commands.",
-        "comment.add" => {
-            "Starts a comment thread with `body` at `anchor` (a shape in `ids`, the slide `page` from 0 as a string, a `point` in points, a `range` of the shape's text; or what `comment.anchor` answered), else on the selected shape or the current slide; answers the thread's id and its first comment's."
+        "comment.add" | "comment.reply" | "comment.edit" | "comment.delete" | "comment.resolve" | "comment.move" | "comment.list" => {
+            shared_comments().iter().find(|command| command.id == id).map_or("", |command| command.description.as_str())
         }
-        "comment.reply" => "Adds a reply with `body` to comment thread `id` and answers the new comment's id.",
-        "comment.edit" => {
-            "Changes the text of comment `comment` (the thread's first comment or a reply) of thread `id` to `body`, and the people it mentions to `mentions` (none without it); a person edits only their own comments, whatever their role (an agent or the host keeps its rights)."
+        "comment.goto" => {
+            "Shows comment thread `id`: goes to its slide and selects its shape, and answers its slide's id (`page`); a thread whose slide is gone has none."
         }
-        "comment.delete" => "Deletes comment `comment` of thread `id`, the whole thread without `comment`, or every thread with `all: true`.",
-        "comment.resolve" => "Marks comment thread `id` resolved, or open again with `resolved: false`.",
-        "comment.move" => "Gives comment thread `id` another anchor: another slide (`page`), a shape on it (`ids`) or a point.",
-        "comment.list" => {
-            "Lists every comment thread in deck order with its anchor (shape tool id, slide index from 0 as `page`, point, label, shape frame), its resolved state and its comments; `resolved` and `author` filter."
-        }
-        "comment.goto" => "Shows comment thread `id`: goes to its slide and selects its shape, and answers its slide (`page`, from 0).",
         "comment.next" => {
             "Shows the next comment thread in deck order after thread `id` (else after the current slide), wrapping; null without threads."
         }
@@ -427,7 +419,7 @@ pub fn describe(id: &str) -> &'static str {
         }
         "view.comments" => "Shows or hides the comments (`value`, else the other way) in this session and answers whether they are shown.",
         "comment.anchor" => {
-            "Answers the selected text (or the word at the caret), shapes, or point (`x`, `y`), else the current slide, as a comment anchor of object ids, for a host that keeps comment threads and for `comment.add`."
+            "Answers the selected text (or the word at the caret), shapes, or point (`x`, `y`), else the current slide, as a comment anchor of object ids and the slide's id (`page`), for a host that keeps comment threads and for `comment.add`."
         }
         "comment.place" => {
             "Answers where each comment anchor in `anchors` is now: whether its object is found, its slide, and its shape's frame or point (in points)."
@@ -463,6 +455,9 @@ pub fn describe(id: &str) -> &'static str {
 }
 
 pub fn output(id: &str) -> Option<Value> {
+    if let Some(command) = shared_comments().iter().find(|command| command.id == id) {
+        return command.output_schema.clone();
+    }
     let schema = match id {
         "file.saveBytes" => r#"{"type":"object","additionalProperties":true,"properties":{"bytes":{"type":"integer"},"data":{"type":"string"}}}"#,
         "file.export" => {
@@ -537,9 +532,6 @@ pub fn output(id: &str) -> Option<Value> {
             r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"category":{"type":"string"},"id":{"type":"string"},"label":{"type":"string"},"options":{"type":"array","items":{"type":"string"}},"spokes":{"type":"array","items":{"type":"integer"}}}}}"#
         }
         "animation.get" => r#"{"type":"array"}"#,
-        "comment.list" => {
-            r#"{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"anchor":{"type":"object","additionalProperties":true,"properties":{"ids":{"type":"array","items":{"type":"string"}},"page":{"type":"string"},"point":{"type":"object","additionalProperties":true,"properties":{"x":{"type":"number"},"y":{"type":"number"}}},"label":{"type":"string"},"frame":{"type":"json"}}},"resolved":{"type":"boolean"},"comments":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"author":{"type":"string"},"name":{"type":"string"},"body":{"type":"string"},"created":{"type":"string"},"mentions":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"person":{"type":"string"},"name":{"type":"string"},"start":{"type":"integer"},"length":{"type":"integer"}}}}}}}}}}"#
-        }
         "comment.goto" => r#"{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"page":{"type":"string"}}}"#,
         "comment.next" | "comment.previous" => {
             r#"{"type":"json","description":"{id, page} of the thread shown, or null when the deck has no thread"}"#
@@ -958,6 +950,50 @@ pub fn type_keys(id: &str, schema: &mut Value) {
     }
 }
 
+/// Where a thread may be in a presentation, for the comment commands' catalogue. The engine holds the
+/// threads in its view of the slides and reads an anchor there (`cmd::review::read_anchor`).
+struct SlideAnchors;
+
+impl kition_kit::comments::Anchors for SlideAnchors {
+    fn schema(&self) -> Value {
+        serde_json::json!({
+            "type": "object",
+            "additionalProperties": true,
+            "x-khp-type": "kdm.CommentAnchor",
+            "description": "Where the thread is: the slide `page`, or a shape in `ids`, which names its slide. In comment.move without either the thread stays on its slide, and without `point` it keeps its point.",
+            "properties": {
+                "ids": { "type": "array", "items": { "oneOf": [{ "type": "integer" }, { "type": "string" }] }, "description": "The shape the thread is on, by its id (shape:<identity>, as slide_inspect lists it)." },
+                "page": { "type": "string", "description": "The slide, by its id (slide:<n>, as slide_inspect lists it)." },
+                "point": { "type": "object", "additionalProperties": false, "description": "The point the thread marks, in points from the slide's top left. A new thread without one is at its shape's top right corner, or near the slide's top left.", "properties": { "x": { "type": "number", "required": true }, "y": { "type": "number", "required": true } } },
+                "range": { "type": "object", "additionalProperties": false, "description": "A thread on text: characters [start, end) of the shape's text (the first of `ids`), one character between paragraphs.", "properties": { "start": { "type": "integer", "required": true }, "end": { "type": "integer", "required": true } } },
+                "label": { "type": "string", "description": "The place's name, as comment.list gives it; not read." },
+                "quote": { "type": "string", "description": "The words the thread is on, as comment.list gives them; not read." }
+            }
+        })
+    }
+
+    fn notation(&self) -> String {
+        "{ids?: [shape id], page?: slide id, point?: {x, y}, range?: {start, end}}".into()
+    }
+
+    fn check(&self, _tx: &kition_kit::kdm::Tx<'_>, value: &Value) -> kition_kit::session::Result<kition_kit::kdm::comment::CommentAnchor> {
+        Err(kition_kit::session::KitError::new(format!("invalid-params: the slides' engine reads the anchor {value}")))
+    }
+}
+
+/// The seven comment commands as every kit declares them (KitCommon CM-C2a): their words, their
+/// parameters and what they answer.
+fn shared_comments() -> &'static [kition_kit::KitCommand] {
+    static COMMANDS: std::sync::OnceLock<Vec<kition_kit::KitCommand>> = std::sync::OnceLock::new();
+    COMMANDS.get_or_init(|| {
+        let mut commands = kition_kit::comments::commands(&SlideAnchors);
+        for list in commands.iter_mut().filter(|command| command.id == "comment.list") {
+            list.description.push_str(" The threads of a slide are together, in the slides' order; those whose slide is gone come last.");
+        }
+        commands
+    })
+}
+
 /// The hand-written parameter schemas (KHP A6a) of the commands KitCommon names (`file.export`,
 /// `file.saveCopy`, `file.print`, `file.properties`, the comment commands and `view.comments`):
 /// their parameters are the common ones, with the formats each `file.export` parameter applies to
@@ -974,42 +1010,7 @@ pub fn schema(id: &str) -> Option<Value> {
     let layout = json!({ "type": "string", "enum": ["slides", "notes", "handouts"], "default": "slides", "description": "The PDF's pages: the slides, notes pages, or handouts." });
     let per_page =
         json!({ "type": "integer", "enum": [1, 2, 3, 4, 6, 9], "default": 6, "description": "Slides per handout page (layout handouts)." });
-    let author = text(
-        "Who writes, for an agent or the host: the writer's principal. A person always writes as themselves (the session's identity), whatever this says.",
-    );
-    let name = text("The writer's display name, for an agent or the host; without it the principal is shown. A person's own name is the session's.");
     let thread = |what: &str| required(text(&format!("The comment thread {what}, by the id comment.list answers (thread:<id>).")));
-    let mentions = |description: &str| {
-        json!({
-            "type": "array",
-            "description": description,
-            "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                    "person": { "type": "string", "required": true, "description": "The mentioned person's principal id." },
-                    "name": { "type": "string", "required": true, "description": "Their display name, as the text says it after \"@\"." },
-                    "start": { "type": "integer", "required": true, "minimum": 0, "description": "Where \"@\" + `name` starts in the body, in UTF-16 units (as a JavaScript string counts)." },
-                    "length": { "type": "integer", "required": true, "minimum": 1, "description": "The length of \"@\" + `name`, in UTF-16 units." }
-                }
-            }
-        })
-    };
-    let anchor = |description: &str| {
-        json!({
-            "type": "object",
-            "additionalProperties": true,
-            "description": description,
-            "properties": {
-                "ids": { "type": "array", "items": { "oneOf": [{ "type": "integer" }, { "type": "string" }] }, "description": "The shape the thread is on: its number, number string or tool id (shape:<slideId>/<n> or shape:<identity>, as slide_inspect lists it)." },
-                "page": { "type": "string", "description": "The slide, its index from 0 as a string (\"0\" is the first slide)." },
-                "point": { "type": "object", "additionalProperties": false, "description": "The point the thread marks, in points from the slide's top left.", "properties": { "x": { "type": "number", "required": true }, "y": { "type": "number", "required": true } } },
-                "range": { "type": "object", "additionalProperties": false, "description": "A thread on text: characters [start, end) of the shape's text (the first of `ids`), one character between paragraphs. Without it, the text the person has selected on that shape.", "properties": { "start": { "type": "integer", "required": true }, "end": { "type": "integer", "required": true } } },
-                "label": { "type": "string", "description": "A short name of the place; not kept." },
-                "quote": { "type": "string", "description": "The anchored text; not kept (comment.list answers what the range holds now)." }
-            }
-        })
-    };
     let schema = match id {
         "file.export" => {
             let mut properties = serde_json::Map::new();
@@ -1081,47 +1082,16 @@ pub fn schema(id: &str) -> Option<Value> {
                 }
             })
         }
-        "comment.add" => json!({
-            "body": required(text("The comment's text.")),
-            "mentions": mentions("The people the text mentions: each where the body says \"@\" + their name, letter case aside; refused otherwise."),
-            "anchor": anchor("Where the thread goes. Without it: the first selected shape on the current slide, else the current slide; the point defaults to 10, 10."),
-            "author": author,
-            "name": name,
-            "created": text("When it was written, ISO 8601; without it now."),
-        }),
-        "comment.reply" => json!({
-            "id": thread("to reply in"),
-            "body": required(text("The reply's text.")),
-            "mentions": mentions("The people the reply mentions: each where the body says \"@\" + their name, letter case aside; refused otherwise."),
-            "author": author,
-            "name": name,
-            "created": text("When it was written, ISO 8601; without it now."),
-        }),
-        "comment.edit" => json!({
-            "id": thread("the comment is in"),
-            "comment": required(text("The comment to change: the thread's first comment or a reply, by the id comment.list answers (comment:<id>).")),
-            "body": required(text("The comment's new text.")),
-            "mentions": mentions("The people the new text mentions, replacing the comment's: give them again to keep them. Without it the comment mentions no one."),
-            "author": author,
-            "name": name,
-        }),
-        "comment.resolve" => json!({
-            "id": thread("to resolve or reopen"),
-            "resolved": { "type": "boolean", "default": true, "description": "false opens the thread again." },
-        }),
-        "comment.delete" => json!({
-            "id": text("The comment thread, by the id comment.list answers (thread:<id>); without `comment` the whole thread goes."),
-            "comment": text("One comment of the thread to delete: its first comment or a reply, by the id comment.list answers (comment:<id>)."),
-            "all": flag("Every thread of the presentation, in one edit (not for a person who may only comment)."),
-        }),
-        "comment.move" => json!({
-            "id": thread("to move"),
-            "anchor": required(anchor("The thread's new place. Without `page` it stays on its slide; without `ids` it is on the slide; without `point` it keeps its point.")),
-        }),
-        "comment.list" => json!({
-            "resolved": flag("Only the threads in this state."),
-            "author": text("Only the threads this principal wrote in."),
-        }),
+        "comment.add" | "comment.reply" | "comment.edit" | "comment.resolve" | "comment.move" | "comment.list" | "comment.delete" => {
+            let mut schema = shared_comments().iter().find(|command| command.id == id)?.schema.clone()?;
+            if id == "comment.delete" {
+                schema["all"] = flag(
+                    "Every thread of the presentation, in one step: the editor's Delete All Comments, for a person who may edit it. `id` is then left out.",
+                );
+                schema["id"]["required"] = json!(false);
+            }
+            schema
+        }
         "comment.goto" => json!({ "id": thread("to show") }),
         "comment.next" | "comment.previous" => {
             json!({ "id": text("The thread to go on from (thread:<id>, as comment.list answers it); without it, the current slide.") })

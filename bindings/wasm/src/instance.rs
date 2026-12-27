@@ -84,6 +84,7 @@ pub(crate) fn instantiate_format(bytes: &[u8], format: &str, params: &Instantiat
         properties.title = Some(title.clone());
     }
     if params.comments.is_drop() {
+        doc.orphans.clear();
         for slide in &mut doc.slides {
             if !slide.comments.is_empty() {
                 std::sync::Arc::make_mut(slide).comments.clear();

@@ -932,7 +932,7 @@ impl SlideDocument {
         let implied = self.session.take_tool_ids(&mut local).ok().flatten();
         let index = |key: &str| params.get(key).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
         // comment.add names its shapes in `anchor.ids`, on the slide `anchor.page`.
-        let anchor = (command == "comment.add").then(|| comment_anchor(params));
+        let anchor = (command == "comment.add").then(|| comment_anchor(deck, params));
         let implied = match &anchor {
             Some((_, ids)) => self.session.take_tool_ids(&mut json!({ "ids": ids })).ok().flatten(),
             None => implied,
@@ -2190,7 +2190,7 @@ impl KitDocument for SlideDocument {
         }
         // Shape numbers are local to a slide, whereas the guard's ids are composite.
         // State that mapping even for a deleted shape: its old id is in the journal.
-        let comment_slide = (command == "comment.add").then(|| comment_anchor(params).0).flatten();
+        let comment_slide = (command == "comment.add").then(|| comment_anchor(deck, params).0).flatten();
         let mut local = params.clone();
         let implied = self.session.take_tool_ids(&mut local).map_err(command_failure)?;
         let on = comment_slide.or(implied).or_else(|| index(ON_SLIDE).and_then(|n| n.checked_sub(1))).unwrap_or_else(|| self.current_slide());
@@ -2239,8 +2239,11 @@ impl KitDocument for SlideDocument {
             found.within.push(window(at, at + 1));
             Ok(())
         };
-        if comment_slide.is_some() || params.get(ON_SLIDE).is_some_and(|value| !value.is_null()) {
+        let numbered = params.get(ON_SLIDE).is_some_and(|value| !value.is_null());
+        if numbered {
             slide_at(on, &mut found)?;
+        }
+        if comment_slide.is_some() || numbered {
             // The slide locates a shape. Its other shapes and own content are not read.
             if let Some(slide) = deck.slides.get(on) {
                 found.premises.push(kition_kit::Premise::on(format!("slide:{}", slide.id.0)).fields(Vec::<String>::new()));
@@ -3197,11 +3200,11 @@ fn call_slide(part: &Value) -> Result<CallSlide, String> {
 /// The parameter naming the slide a command's `ids` are on ([`SlideDocument::run_named`]).
 pub(crate) const ON_SLIDE: &str = "onSlide";
 
-/// `comment.add`'s anchor as the guard reads it: the slide `anchor.page` names (its index from 0)
-/// and the shape ids `anchor.ids` lists (`null` without them).
-pub(crate) fn comment_anchor(params: &Value) -> (Option<usize>, Value) {
+/// A comment's anchor as the guard reads it: where in the deck the slide is that `anchor.page` names
+/// by its id, and the shape ids `anchor.ids` lists (`null` without them).
+pub(crate) fn comment_anchor(deck: &SlideFile, params: &Value) -> (Option<usize>, Value) {
     let anchor = params.get("anchor").filter(|anchor| anchor.is_object());
-    let page = anchor.and_then(|anchor| anchor.get("page")).and_then(Value::as_str).and_then(|text| text.trim().parse::<usize>().ok());
+    let page = anchor.and_then(|anchor| anchor.get("page")).and_then(cmd::slide_id_of).and_then(|id| deck.slide_index(id));
     let ids = anchor.and_then(|anchor| anchor.get("ids")).filter(|ids| !ids.is_null()).cloned().unwrap_or(Value::Null);
     (page, ids)
 }

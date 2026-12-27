@@ -1,0 +1,24 @@
+format: 1
+id: slide.review.comments/agent
+feature: slide.review.comments
+intent: >-
+  An agent has the seven comment commands in the one form of every kit (KitCommon CM-C2a): it names the
+  place, a shape or a point of a slide, writes as itself and never as the person it acts for, changes the
+  text of its own comments alone, and is refused with the slides as they were. A thread whose shape is
+  deleted stays, `orphaned`, with every reply. Saved and opened again the threads are there.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: bindings/headless/tests/comments_ready.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide
+      test: comments_ready
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

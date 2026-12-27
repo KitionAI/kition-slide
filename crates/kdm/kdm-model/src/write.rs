@@ -678,7 +678,7 @@ impl Writer<'_, '_> {
             let new = after.custom_shows.iter().map(|s| Group { identity: None, name: &s.name, slides: &s.slides }).collect();
             wrote |= self.write_groups(crate::members::SHOW, "customShows", old, new)?;
         }
-        // 5. Comment threads (beside the slides, M23), the deleted slides' ones with them.
+        // 5. Comment threads (beside the slides, M23); a deleted slide's stay, naming no slide.
         wrote |= crate::comments::write(self.tx, &before_threads, after, self.ids)?;
         let masters: Vec<ObjectId> = after.masters.iter().filter_map(|m| self.ids.masters.object(m.id).cloned()).collect();
         let slides: Vec<ObjectId> = after.slides.iter().filter_map(|s| self.ids.slides.object(s.id).cloned()).collect();

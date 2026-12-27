@@ -1028,6 +1028,10 @@ pub struct Comment {
     /// them). Edits of the text move it as they move the text.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub range: Option<CharRange>,
+    /// What a thread was on, once that is gone from the deck (KitCommon CM-C4): `shape` and `range`
+    /// are then none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orphan: Option<Box<CommentOrphan>>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub id: String,
     /// A top-level comment's own comment id (its thread's is `id`).
@@ -1042,6 +1046,22 @@ pub struct Comment {
     /// The people the comment mentions, each where its text names them ("@Name").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub mentions: Vec<CommentMention>,
+}
+
+/// What a comment thread was on when that went: a shape (the thread stays on its slide) or a whole
+/// slide (the thread is in [`SlideFile::orphans`]). What the anchor said of the place is kept for
+/// the reader.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CommentOrphan {
+    /// The shape's identity, or the slide's id (`slide:<n>`).
+    pub on: String,
+    /// The name of the place ("Slide 3"), for a slide that went (another thread's is its slide's).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    /// The words the thread was on.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub quote: String,
 }
 
 /// A person a comment mentions, the shared `kdm.CommentMentions` item: `person` their principal id,
@@ -1160,6 +1180,15 @@ pub fn comment_text(body: &TextBody) -> String {
         out.push_str(&p.text());
     }
     out
+}
+
+/// The most characters of a comment anchor's quote (KitCommon CM-C3).
+pub const MAX_QUOTE: usize = 500;
+
+/// The words `range` holds in `shape`'s text now (at most [`MAX_QUOTE`] characters).
+pub fn comment_quote(shape: &Shape, range: CharRange) -> String {
+    let text = shape.text.as_ref().map(comment_text).unwrap_or_default();
+    text.chars().skip(range.start).take(range.end.saturating_sub(range.start).min(MAX_QUOTE)).collect()
 }
 
 impl Comment {
@@ -1485,6 +1514,10 @@ pub struct SlideFile {
     pub slide_size: Size,
     pub notes_size: Size,
     pub slides: Vec<Arc<Slide>>,
+    /// The comment threads whose slide was deleted ([`Comment::orphan`]): they are kept with the deck
+    /// (KitCommon CM-C4). A `.pptx` has no place for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub orphans: Vec<Comment>,
     pub masters: Vec<Arc<Master>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes_master: Option<Arc<Master>>,
@@ -1624,7 +1657,7 @@ impl SlideFile {
     /// [`SlideFile::fill_comment_ids`]).
     pub fn comment_ids_complete(&self) -> bool {
         let mut seen = std::collections::HashSet::new();
-        self.slides.iter().all(|s| s.comments.iter().all(|c| comment_ids_fine(c, &mut seen)))
+        self.slides.iter().flat_map(|slide| &slide.comments).chain(&self.orphans).all(|c| comment_ids_fine(c, &mut seen))
     }
     /// Gives every comment an id (and every top-level comment a `head`) unless it has one no
     /// other comment of the slide holds, minting them with `mint`. Answers whether it
@@ -1640,6 +1673,13 @@ impl SlideFile {
             }
             changed = true;
             for c in &mut Arc::make_mut(slide).comments {
+                fill_one(c, true, &mut seen, mint);
+            }
+        }
+        let mut here = seen.clone();
+        if !self.orphans.iter().all(|c| comment_ids_fine(c, &mut here)) {
+            changed = true;
+            for c in &mut self.orphans {
                 fill_one(c, true, &mut seen, mint);
             }
         }

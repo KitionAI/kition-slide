@@ -984,7 +984,7 @@ fn properties(s: &mut Session, p: &Value) -> Result<Value> {
         fact("Hidden slides", doc.slides.iter().filter(|slide| slide.hidden).count().to_string()),
         fact("Slide size", format!("{} × {} pt", points(doc.slide_size.width), points(doc.slide_size.height))),
         fact("Sections", doc.sections.len().to_string()),
-        fact("Comments", doc.slides.iter().map(|slide| slide.comments.len()).sum::<usize>().to_string()),
+        fact("Comments", (doc.slides.iter().map(|slide| slide.comments.len()).sum::<usize>() + doc.orphans.len()).to_string()),
         fact("Layouts", doc.masters.iter().map(|master| master.layouts.len()).sum::<usize>().to_string()),
         fact("Masters", doc.masters.len().to_string()),
     ];

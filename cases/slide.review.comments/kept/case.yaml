@@ -1,0 +1,23 @@
+format: 1
+id: slide.review.comments/kept
+feature: slide.review.comments
+intent: >-
+  A comment thread outlives what it was on (KitCommon CM-C4): one on a deleted shape stays on its slide,
+  one on a deleted slide stays with the deck, both listed with `orphaned: true` and what they were on. They
+  are answered, resolved, moved to a new place and deleted as any thread; undo puts them back, and a
+  `.kslide` keeps them.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/comments_kept.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: comments_kept
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

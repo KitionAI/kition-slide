@@ -2,8 +2,7 @@ format: 1
 id: regressions/issue-comment-position-projections
 feature: slide.agent.premises
 intent: >-
-  Blind comment-position projections compare the thread resolved by a global id,
-  @slide:index, and a current-slide comment index. The mismatch ceiling only decreases.
+  Blind comment-position projections compare the thread resolved by its id. The mismatch ceiling only decreases.
   This covers resolution, not complete dependency fields or editor state.
 layer: gate
 source:

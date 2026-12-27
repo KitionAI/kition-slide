@@ -291,6 +291,7 @@
       "format.bullets": "drawing.text {ids, text} with `paragraphs[].bullet`, `bulletColor` and `bulletSize`, the text as drawing.describe reads it",
       "accessibility.check": "the slide_check tool (slide.missing-alt-text, slide.low-contrast)",
       "comment.anchor": "comment.add {body, anchor: {ids, point}}",
+      "comment.delete#all": "comment.delete {id} for each comment or thread that is to go",
       "comment.goto": "comment.list (every thread with its id and anchor)",
       "comment.next": "comment.list (every thread with its id and anchor)",
       "comment.previous": "comment.list (every thread with its id and anchor)",
@@ -394,7 +395,8 @@
         "comment.resolve",
         "comment.delete",
         "comment.move"
-      ]
+      ],
+      "shared": true
     }
   },
   "objectModel": {

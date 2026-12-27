@@ -8,6 +8,9 @@
 //!   `point` `{x, y}` the point on the slide in points, and for a thread on text `range`
 //!   `{start, end}`, the characters of the shape's text. Nothing in a slide points back at its
 //!   threads.
+//! - A thread whose shape or slide is gone stays (KitCommon CM-C4): its `ids` name what it was on,
+//!   an object that is not there, and its `quote` holds the words it was on; one whose slide is gone
+//!   has the slide's name as its `label` and is read into [`SlideFile::orphans`].
 //! - A `Comment` is `author` (the principal; a file's author name for a comment read from a file),
 //!   `name` (the display name), `body`, `created`, and, as this kit's own optional fields, its
 //!   `initials`, `props` (what the .pptx kept of it, [`kition_slide_model::CommentKept`]) and, for
@@ -19,15 +22,15 @@
 //! - A comment listed twice in its thread, or listed but gone (a KDM state stored that way), reads
 //!   once, or not at all; the session's read repair ([`repair`]) lists the thread's comments so in
 //!   the KDM state.
-//! - A thread that goes (deleted, its slide deleted, merged into a sibling) keeps its object,
-//!   listing no comment, so a reply a draft adds to it (merged after the thread went, data model
-//!   6.6) is not lost: the thread reads again with it.
+//! - A thread that goes (deleted, or merged into a sibling) keeps its object, listing no comment,
+//!   so a reply a draft adds to it (merged after the thread went, data model 6.6) is not lost: the
+//!   thread reads again with it.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use kition_kit::kdm::list::sync_list;
 use kition_kit::kdm::{KdmState, ObjectId, Tx};
-use kition_slide_model::{Comment, CommentKept, ShapeId, SlideFile};
+use kition_slide_model::{Comment, CommentKept, CommentOrphan, ShapeId, SlideFile};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -108,7 +111,8 @@ fn keys_of(c: &Comment, slide: &ObjectId, seen: &mut Seen) -> Keys {
     Keys { thread, comments }
 }
 
-/// Every thread of `p` with its slide's object and keys, in slide order.
+/// Every thread of `p` with its slide's object and keys, in slide order; then those whose slide is
+/// gone, with what they were on.
 fn view_threads<'p>(p: &'p SlideFile, ids: &Ids) -> Vec<(ObjectId, &'p Comment, Keys)> {
     let mut seen = Seen::default();
     let mut out = Vec::new();
@@ -118,6 +122,11 @@ fn view_threads<'p>(p: &'p SlideFile, ids: &Ids) -> Vec<(ObjectId, &'p Comment, 
             let keys = keys_of(c, &object, &mut seen);
             out.push((object.clone(), c, keys));
         }
+    }
+    for c in &p.orphans {
+        let object = ObjectId::from_string(c.orphan.as_ref().map(|orphan| orphan.on.clone()).unwrap_or_default());
+        let keys = keys_of(c, &object, &mut seen);
+        out.push((object, c, keys));
     }
     out
 }
@@ -150,8 +159,18 @@ fn comment_fields(c: &Comment, reply: bool) -> KdmResult<Map<String, Value>> {
 }
 
 /// A thread's anchor (KitCommon CM-C3): its shape's object (else its slide's) in `ids`, its slide's
-/// object as `page`, and its point.
+/// object as `page`, and its point; for a thread whose place is gone, what it was on in `ids`, and
+/// what is known of it (`label`, `quote`).
 fn anchor_of(c: &Comment, slide: &ObjectId, ids: &Ids) -> Value {
+    if let Some(orphan) = &c.orphan {
+        let mut anchor = json!({ "ids": [orphan.on], "page": slide.as_str(), "point": { "x": c.x, "y": c.y } });
+        for (key, words) in [("label", &orphan.label), ("quote", &orphan.quote)] {
+            if !words.is_empty() {
+                anchor[key] = json!(words);
+            }
+        }
+        return anchor;
+    }
     let shape = c.shape.and_then(|shape| ids.shape(slide, shape));
     let object = shape.unwrap_or(slide);
     let mut anchor = json!({ "ids": [object.as_str()], "page": slide.as_str(), "point": { "x": c.x, "y": c.y } });
@@ -233,7 +252,7 @@ fn write_comment(tx: &mut Tx<'_>, ids: &mut Ids, key: &str, before: Option<&Comm
 }
 
 /// The threads a view held before a write, by key: taken before the write deletes slides (and
-/// forgets their objects), so their threads go with them.
+/// forgets their objects).
 pub(crate) struct Before<'p>(BTreeMap<String, (ObjectId, &'p Comment, Keys)>);
 
 pub(crate) fn before<'p>(before: Option<&'p SlideFile>, ids: &Ids) -> Before<'p> {
@@ -381,9 +400,9 @@ fn read_thread(kdm_state: &KdmState, id: ObjectId, relist: &mut Vec<Relist>) -> 
 }
 
 /// Reads the KDM state's comment threads into the slides holding them (`slides`: each slide's
-/// object and its comments, empty), recording every thread and comment in `ids`. A thread whose
-/// slide is gone stays in the KDM state, unread.
-pub(crate) fn read(kdm_state: &KdmState, slides: &mut [(ObjectId, &mut Vec<Comment>)], ids: &mut Ids) -> KdmResult<()> {
+/// object and its comments, empty), recording every thread and comment in `ids`. Answers the threads
+/// whose slide is gone ([`SlideFile::orphans`]).
+pub(crate) fn read(kdm_state: &KdmState, slides: &mut [(ObjectId, &mut Vec<Comment>)], ids: &mut Ids) -> KdmResult<Vec<Comment>> {
     let index: HashMap<ObjectId, usize> = slides.iter().enumerate().map(|(i, (object, _))| (object.clone(), i)).collect();
     let mut shapes: HashMap<ObjectId, (ObjectId, ShapeId)> = HashMap::new();
     for ((owner, shape), object) in ids.shape_entries() {
@@ -396,7 +415,7 @@ pub(crate) fn read(kdm_state: &KdmState, slides: &mut [(ObjectId, &mut Vec<Comme
     for id in kdm_state.objects_of_type(THREAD) {
         threads.push(read_thread(kdm_state, id, &mut ids.relist)?);
     }
-    let mut found: Vec<(usize, Comment)> = Vec::new();
+    let mut found: Vec<(Option<usize>, Comment)> = Vec::new();
     for thread in threads {
         let (object, page) = anchor_objects(&thread.anchor);
         let on = |object: &ObjectId| {
@@ -406,8 +425,21 @@ pub(crate) fn read(kdm_state: &KdmState, slides: &mut [(ObjectId, &mut Vec<Comme
                 .map(|i| (i, None))
                 .or_else(|| shapes.get(object).and_then(|(slide, shape)| index.get(slide).map(|i| (*i, Some(*shape)))))
         };
-        let at = object.and_then(|o| on(&o));
-        let Some((slide, shape)) = at.or_else(|| page.and_then(|s| index.get(&s).map(|i| (*i, None)))) else { continue };
+        let at = object.as_ref().and_then(on);
+        let page_index = page.as_ref().and_then(|page| index.get(page).copied());
+        let (slide, shape) = at.map_or((page_index, None), |(slide, shape)| (Some(slide), shape));
+        // What the anchor names is not in the deck: its shape (the slide it was on still is), or its
+        // whole slide.
+        let gone = match (&at, &object) {
+            (Some(_), _) => None,
+            (None, Some(object)) => Some(object),
+            (None, None) if page_index.is_some() => None,
+            (None, None) => page.as_ref(),
+        };
+        let says = |key: &str| thread.anchor.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+        let orphan = (gone.is_some() || slide.is_none()).then(|| {
+            Box::new(CommentOrphan { on: gone.map(|on| on.as_str().to_owned()).unwrap_or_default(), label: says("label"), quote: says("quote") })
+        });
         let mut comments = thread.comments.into_iter();
         let Some((head, mut first)) = comments.next() else { continue };
         let replies: Vec<Comment> = comments
@@ -421,6 +453,7 @@ pub(crate) fn read(kdm_state: &KdmState, slides: &mut [(ObjectId, &mut Vec<Comme
         first.head = head.as_str().to_owned();
         first.shape = shape;
         first.range = shape.and_then(|_| range_of(&thread.anchor));
+        first.orphan = orphan;
         let point = |key: &str| thread.anchor.get("point").and_then(|point| point.get(key)).and_then(Value::as_f64).unwrap_or(0.0);
         first.x = point("x");
         first.y = point("y");
@@ -432,12 +465,14 @@ pub(crate) fn read(kdm_state: &KdmState, slides: &mut [(ObjectId, &mut Vec<Comme
     }
     // Oldest first, as `kition_kdm::comment::threads` orders them.
     found.sort_by(|a, b| a.1.date.cmp(&b.1.date).then_with(|| a.1.id.cmp(&b.1.id)));
+    let mut orphans = Vec::new();
     for (slide, c) in found {
-        if let Some((_, comments)) = slides.get_mut(slide) {
-            comments.push(c);
+        match slide.and_then(|slide| slides.get_mut(slide)) {
+            Some((_, comments)) => comments.push(c),
+            None => orphans.push(c),
         }
     }
-    Ok(())
+    Ok(orphans)
 }
 
 /// The read repair: lists each thread's comments as the read listed them ([`Relist`]). Answers

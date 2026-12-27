@@ -306,7 +306,7 @@ pub(crate) fn read_with(
     // Comment threads live beside the slides (M23): each goes to the slide its anchor names.
     let mut holders: Vec<(ObjectId, &mut Vec<kition_slide_model::Comment>)> =
         slides.iter().zip(read_slides.iter_mut()).map(|(node, slide)| (node.object.clone(), &mut slide.comments)).collect();
-    crate::comments::read(kdm_state, &mut holders, &mut r.ids)?;
+    p.orphans = crate::comments::read(kdm_state, &mut holders, &mut r.ids)?;
     p.slides = read_slides.into_iter().map(Arc::new).collect();
     p.next_id = r.used.iter().copied().max().unwrap_or(0).max(known.max);
     Ok((p, r.ids, media_cache, missing))

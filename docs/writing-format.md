@@ -60,7 +60,6 @@ Defaults the engine states in its schemas (other defaults are named in the param
 | Command | Parameter | Default |
 |---|---|---|
 | `slide.background` | `none` | `true` |
-| `comment.resolve` | `resolved` | `true` |
 | `show.customShow` | `delete` | `true` |
 
 ## Commands
@@ -218,17 +217,16 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `animation.list` (reads): Lists the animation effects the animation commands take, with class (entrance, emphasis, exit, path, media), options and a Wheel's spokes. No parameters.
 - `animation.get` (reads): Answers the animations on slide `id` (else the current one) in playing order.
   - `id` string, a slide's id, "slide:<n>", as slide_inspect lists it
-- `comment.edit` (writes): Changes the text of comment `comment` (the thread's first comment or a reply) of thread `id` to `body`; a person who may only comment edits only their own.
-  - `body` string, required, The comment's new text.
-  - `comment` string, required, The comment to change: the thread's first comment or a reply, by the id comment.list answers (comment:<id>).
-  - `id` string, required, The comment thread the comment is in, by the id comment.list answers (thread:<id>).
-  - `name` string, The writer's display name; without it the principal is shown.
-- `comment.move` (writes): Gives comment thread `id` another anchor: another slide (`page`), a shape on it (`ids`) or a point.
-  - `anchor` object, required, The thread's new place. Without `page` it stays on its slide; without `ids` it is on the slide; without `point` it keeps its point.
-  - `id` string, required, The comment thread to move, by the id comment.list answers (thread:<id>).
-- `comment.list` (reads): Lists every comment thread in deck order with its anchor (shape tool id, slide index from 0 as `page`, point, label, shape frame), its resolved state and its comments; `resolved` and `author` filter.
-  - `author` string, Only the threads this principal wrote in.
-  - `resolved` boolean, Only the threads in this state.
+- `comment.edit` (writes): Changes the text of the comment `id` (`comment:…`) and the people it mentions (none when `mentions` is left out); only its author changes it.
+  - `body` string, required, The comment's new text
+  - `id` string, required, The comment's id, `comment:…` as comment.list gives it
+  - `mentions` object[], The people `body` mentions, in the order they appear: each one's `person` id (the host's), `name`, and the `@Name` it covers in `body` (`start`, `length`, in UTF-16 code units, inside the body, not overlapping)
+- `comment.move` (writes): Anchors the thread `id` at another place. One who may only comment moves only a thread whose every comment is their own.
+  - `anchor` object, required, Where the thread is: the slide `page`, or a shape in `ids`, which names its slide. In comment.move without either the thread stays on its slide, and without `point` it keeps its point.
+  - `id` string, required, The thread's id, `thread:…` as comment.list gives it
+- `comment.list` (reads): Lists the comment threads with their anchors, resolved state and comments (with the people each mentions), oldest first: the `thread:…` and `comment:…` ids the other comment commands take. Changes nothing. The threads of a slide are together, in the slides' order; those whose slide is gone come last.
+  - `author` string, Only threads with a comment by this principal
+  - `resolved` boolean, Only resolved threads (true) or only open ones (false)
 - `media.info` (reads): Answers the audio or video `id` (else the one on the slide): name, content type, size, duration and playback options.
   - `id` string, a shape's id, `shape:` and 32 hex digits, as slide_inspect and drawing.describe list it
 
@@ -630,24 +628,22 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Review > Comments
 
-- `comment.add` (writes): Starts a comment thread with `body` at `anchor` (a shape in `ids`, the slide `page` from 0 as a string, a `point` in points), else on the selected shape or the current slide; answers the thread's id and its first comment's.
-  - `anchor` object, Where the thread goes. Without it: the first selected shape on the current slide, else the current slide; the point defaults to 10, 10.
-  - `body` string, required, The comment's text.
-  - `name` string, The writer's display name; without it the principal is shown.
-- `comment.delete` (writes): Deletes comment `comment` of thread `id`, the whole thread without `comment`, or every thread with `all: true`.
-  - `all` boolean, Every thread of the presentation, in one edit (not for a person who may only comment).
-  - `comment` string, One comment of the thread to delete: its first comment or a reply, by the id comment.list answers (comment:<id>).
-  - `id` string, The comment thread, by the id comment.list answers (thread:<id>); without `comment` the whole thread goes.
+- `comment.add` (writes): Starts a comment thread at `anchor` with its first comment and answers the thread's id, `{id: "thread:…"}`.
+  - `anchor` object, required, Where the thread is: the slide `page`, or a shape in `ids`, which names its slide. In comment.move without either the thread stays on its slide, and without `point` it keeps its point.
+  - `body` string, required, The comment's text
+  - `mentions` object[], The people `body` mentions, in the order they appear: each one's `person` id (the host's), `name`, and the `@Name` it covers in `body` (`start`, `length`, in UTF-16 code units, inside the body, not overlapping)
+- `comment.delete` (writes): Deletes the comment `id` (`comment:…`; deleting a thread's last comment deletes the thread) or the whole thread (`thread:…`). One who may edit the document deletes any; one who may only comment deletes their own comments, and a thread only when its every comment is their own.
+  - `id` string, required, A comment's id (`comment:…`), or a thread's (`thread:…`) to delete it whole
 
 ### Comments
 
-- `comment.reply` (writes): Adds a reply with `body` to comment thread `id` and answers the new comment's id.
-  - `body` string, required, The reply's text.
-  - `id` string, required, The comment thread to reply in, by the id comment.list answers (thread:<id>).
-  - `name` string, The writer's display name; without it the principal is shown.
-- `comment.resolve` (writes): Marks comment thread `id` resolved, or open again with `resolved: false`.
-  - `id` string, required, The comment thread to resolve or reopen, by the id comment.list answers (thread:<id>).
-  - `resolved` boolean, default `true`, false opens the thread again.
+- `comment.reply` (writes): Adds a comment at the end of the thread `id` and answers its id, `{id: "comment:…"}`.
+  - `body` string, required, The reply's text
+  - `id` string, required, The thread's id, `thread:…` as comment.list gives it
+  - `mentions` object[], The people `body` mentions, in the order they appear: each one's `person` id (the host's), `name`, and the `@Name` it covers in `body` (`start`, `length`, in UTF-16 code units, inside the body, not overlapping)
+- `comment.resolve` (writes): Marks the thread `id` resolved, or open again with `resolved: false`.
+  - `id` string, required, The thread's id, `thread:…` as comment.list gives it
+  - `resolved` boolean, false opens the thread again (true by default)
 
 ### Slide Show > Start Slide Show
 

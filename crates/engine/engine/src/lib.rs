@@ -507,8 +507,8 @@ pub struct Session {
     /// and the KDM state takes only comment changes. Set it with [`Session::set_comment_only`].
     pub(crate) comment_only: Option<String>,
     /// Who the person is (their principal id and display name, the host's `document.comments`):
-    /// the author of the comments they write, whatever a command names (decision D5). Agents and
-    /// the host (commands run as an agent's or the system's) still name the author themselves.
+    /// the author of the comments they write, whatever a command names (decision D5). An agent and a
+    /// host's step are who their origin says.
     /// Set it with [`Session::set_identity`].
     pub(crate) identity: Option<(String, String)>,
     /// The person may not even comment (the comment role `view`, KitCommon CM-C12): every comment
@@ -706,7 +706,7 @@ impl Session {
         }
         // The comment role `view` (KitCommon CM-C12): not even a comment is written.
         if self.comment_view && self.depth == 0 && id.starts_with("comment.") && spec.undoable {
-            return Err(EngineError::Other(format!("`{id}` is not allowed: this person may only view")));
+            return Err(EngineError::Other(format!("read-only: `{id}` changes comments, and this presentation is open to view only")));
         }
         // Formatting acts on the selection; named shapes (`ids`/`id`) are selected for the command
         // only, so an agent formats a shape's text in one step, and the selection is as it was
@@ -858,6 +858,7 @@ fn only_comments_changed(before: &SlideFile, after: &SlideFile) -> bool {
         return false;
     }
     let mut probe = after.clone();
+    probe.orphans.clone_from(&before.orphans);
     for (made, was) in probe.slides.iter_mut().zip(&before.slides) {
         if Arc::ptr_eq(made, was) {
             continue;

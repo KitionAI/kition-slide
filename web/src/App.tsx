@@ -302,6 +302,7 @@ function Editor({ slides }: { slides: Slides }) {
   // Who edits and deletes which comment is the one rule of the shared comment commands (KitCommon
   // CM-C12), the panel's default: Slide gives no canEdit or canDelete of its own.
   const { commentPoint, query } = slides
+  const slideIds = state?.slideIds
   const commentOptions = useMemo<CommentsOptions>(
     () => ({
       markers: 'kit',
@@ -322,11 +323,12 @@ function Editor({ slides }: { slides: Slides }) {
         if (!found) return null
         const ids = found.ids ?? []
         const kind = found.range || found.quote ? 'comments.onText' : ids.length > 1 && !ids.some((id) => id.startsWith('pt:')) ? 'comments.onShape' : 'comments.onSlide'
-        return { ...found, label: t(kind, { slide: Number(found.page ?? currentSlide) + 1 }) }
+        const slide = slideIds?.indexOf(found.page ?? '') ?? -1
+        return { ...found, label: t(kind, { slide: (slide < 0 ? currentSlide : slide) + 1 }) }
       },
       markerVariant: (anchor) => (anchor.range ? 'range' : 'pin'),
     }),
-    [commentPoint, currentSlide, query, state?.contentRevision, t],
+    [commentPoint, currentSlide, query, slideIds, state?.contentRevision, t],
   )
   const tabs: FrameTab[] = [
     // File: Save a Copy…, Export…, Print…, Properties… (the host keeps Save, Open, and Close).

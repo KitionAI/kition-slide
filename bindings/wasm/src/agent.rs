@@ -40,10 +40,11 @@ pub(crate) fn without_on_slide(command: &mut kition_kit::KitCommand) {
     }
 }
 
-/// The table commands' parameters as an agent is offered them (one form each, owner 2026-12-09):
-/// the table by its `id`; a cell `{row, column}`, each counted from 0, as `table.cells[row][column]`
-/// of `drawing.describe` reads it; several cells a list of those; a row or a column by its number
-/// from 0. The editor's own forms (a cell as a pair, the selected cells) are not an agent's.
+/// The table and comment commands' parameters as an agent is offered them (one form each, owner
+/// 2026-12-09). A table command takes the table by its `id`; a cell `{row, column}`, each counted
+/// from 0, as `table.cells[row][column]` of `drawing.describe` reads it; several cells a list of
+/// those; a row or a column by its number from 0. The editor's own forms (a cell as a pair, the
+/// selected cells) are not an agent's.
 pub(crate) fn notation(command: &str) -> Option<&'static str> {
     Some(match command {
         "table.cellFormat" => {
@@ -77,6 +78,16 @@ pub(crate) fn notation(command: &str) -> Option<&'static str> {
         "table.distributeColumns" => "{id: the table's id}",
         "table.columnWidth" => "{id: the table's id, column: the column (counted from 0), width: pt}",
         "table.rowHeight" => "{id: the table's id, row: the row (counted from 0), height: pt}",
+        // The comment commands without what only a person gives (KitCommon CM-C2a).
+        "comment.add" => {
+            "{anchor: {ids?: [shape id], page?: slide id, point?: {x, y}, range?: {start, end} (characters of the shape's text)}, body, mentions?: [{person, name, start, length}]} → {id: the thread's}"
+        }
+        "comment.reply" => "{id: the thread's, body, mentions?: [{person, name, start, length}]} → {id: the reply's}",
+        "comment.edit" => {
+            "{id: the comment's, body, mentions?: [{person, name, start, length}] (they replace the comment's; left out: it mentions no one)}"
+        }
+        "comment.move" => "{id: the thread's, anchor: {ids?: [shape id], page?: slide id, point?: {x, y}, range?: {start, end}}}",
+        "comment.delete" => "{id: a comment's or a whole thread's}",
         _ => return None,
     })
 }

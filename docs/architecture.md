@@ -192,12 +192,22 @@ status, an anchor on a shape or on text); legacy ones (ISO/IEC 29500 §19.4 `com
 `commentAuthors.xml`, replies through `p15:threadingInfo`) otherwise, so a deck read with legacy
 comments is written back with them. A person writes comments as themselves, the session's
 identity (`Session::set_identity`, from the host's `document.comments`), whatever a command
-names; agents and the host name the author (decision D5). A comment's text is edited only by its
-author, whatever the person's role (decision D4, revised 2026-12-14): their own by principal id,
-or by display name for a comment read from a file. An editor resolves, moves and deletes any
-thread; a person who may only comment deletes and moves only their own; only an editor deletes
-every thread. Agents and the host keep their rights. The comments panel offers what the SDK's one
-rule allows (KitCommon CM-C12); Slide gives it no `canEdit` or `canDelete` of its own. A `.pptx`
+names; an agent writes as itself, the agent of the person it works for, and is refused a `name`, an
+`author` or a time (KitCommon CM-C5). The seven commands have the one form of every kit (CM-C2a): their
+words, parameters and answers are `kition_kit::comments::commands`, and what they do is
+`crates/engine/engine/src/cmd/review.rs`, on the view's comments. A comment's text is edited only by its
+author, whatever the caller's role (decision D4, revised 2026-12-14; CM-C12): their own by principal
+id, or for a person by display name when it was read from a file. An editor, and their agent, resolves,
+moves and deletes any thread; a person who may only comment, and their agent, deletes and moves only
+their own; only an editor deletes every thread (`all`, the editor's). The comments panel offers what the
+SDK's one rule allows; Slide gives it no `canEdit` or `canDelete` of its own.
+
+A thread outlives what it was on (CM-C4). When its shape is deleted it stays on its slide; when its
+slide is deleted it stays with the deck (`SlideFile::orphans`). `comment.list` gives both with
+`orphaned: true` and what they were on: the shape's or the slide's id, the slide's name, the words. The
+KDM state holds this in the thread's `anchor` alone: `ids` names an object that is not there, `label` and
+`quote` its words. A `.pptx` keeps comments on slides: a thread whose shape is gone is on its slide
+there, and one whose slide is gone has no place in it. A `.pptx`
 holds no user id of the host (KitCommon CM-C13): Kition's comments extension keeps no author
 principal id, and a mention is written by its name, its name standing for the person when it is
 read back; the document's comments part keeps the ids. The editor
@@ -210,7 +220,7 @@ each person and the "@Name" range as `mentions` (KDM `kdm.CommentMentions`; in a
 says "@Name" and the people are in Kition's mentions extension), the panel marks them, and a host
 that serves `people.notify` is told about the people each posted comment adds. It does not declare `comment-anchors`
 (`web/src/main.tsx`), so a host that keeps comment threads of its own is never sent an anchor and
-none of its threads are shown; `comment.place` stays for agents.
+none of its threads are shown.
 
 A person comments on what they selected (`web/tests/comments-by-hand.mjs` walks it with the mouse
 and keyboard). New Comment is in the comments panel, on Cmd+Alt+M (Ctrl+Alt+M elsewhere), in every
@@ -225,7 +235,7 @@ those words tinted, exactly them, with a flag at their start that opens the thre
 rectangles come from the slide's own text layout (`commentTextPlaces` of the binding) and the tint
 lets presses through to the text. A thread on a shape, at a point or on the slide has a pin. The
 thread selected in the panel goes to its slide, selects its shape and words, and its mark is
-stronger. Once all its words are gone a thread is on its shape; once its shape is deleted it is on
+stronger. Once all its words are gone a thread is on its shape; once its shape is deleted its pin is on
 the slide at the shape's corner. A person who may only comment selects as anyone does,
 and comments on what they selected with every entry an editor has: the editor gives them the
 Select tool, a press selects a shape and a drag selects words. In the engine they change comment

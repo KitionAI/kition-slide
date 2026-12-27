@@ -5,7 +5,7 @@ intent: >-
   A comment's text is edited only by its author, whatever the person's role (decision D4 as revised
   on 2026-12-14): an editor edits their own comments (a comment read from a file is theirs by their
   display name) and their own replies, but not another's comment, while still resolving and deleting
-  anyone's thread; an agent keeps its rights.
+  anyone's thread; an agent edits its own alone too (KitCommon CM-C12).
 layer: gate
 source:
   kind: synthetic

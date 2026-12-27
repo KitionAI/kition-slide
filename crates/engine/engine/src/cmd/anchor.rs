@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 
-use kition_slide_model::{ParagraphExt, Shape};
+use kition_slide_model::{MAX_QUOTE, ParagraphExt, Shape};
 use serde_json::{Value, json};
 
 use super::*;
@@ -21,9 +21,9 @@ use crate::{Result, Session, Target};
 
 /// The prefix of the id that holds a point on a slide.
 pub const POINT_PREFIX: &str = "pt:";
-/// The protocol's limits (UI-V3): ids per anchor, characters of a quote.
+/// The protocol's limit (UI-V3) of ids per anchor (its limit of a quote is
+/// [`kition_slide_model::MAX_QUOTE`]).
 const IDS_LIMIT: usize = 256;
-const QUOTE_LIMIT: usize = 500;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -32,7 +32,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Comment Anchor",
             [],
             None,
-            "{x?, y?: slide points} → {ids, range?, quote?, page: slide index from 0 as a string} | null (the selected text, or the word a caret is in, or the selected shapes as a comment anchor, else the point, else the current slide; text in a table cell or the notes is quoted on its table or slide; makes the KDM state if there is none; null outside the slides)",
+            "{x?, y?: slide points} → {ids, range?, quote?, page: slide id} | null (the selected text, or the word a caret is in, or the selected shapes as a comment anchor, else the point, else the current slide; text in a table cell or the notes is quoted on its table or slide; makes the KDM state if there is none; null outside the slides)",
             has_slide,
             anchor
         ),
@@ -92,6 +92,7 @@ fn anchor(s: &mut Session, p: &Value) -> Result<Value> {
     let index = st.selection.slide;
     let Some(slide) = st.doc.slides.get(index) else { return Ok(Value::Null) };
     let Some(slide_object) = ids.slides.object(slide.id).cloned() else { return Ok(Value::Null) };
+    let page = super::inspect::slide_tool_id(slide.id);
     let shape_object = |id| ids.shape(&slide_object, id).map(|o| o.as_str().to_owned());
 
     // Selected text in a shape: the shape, its slide, and the range. A caret alone, in a word:
@@ -102,8 +103,8 @@ fn anchor(s: &mut Session, p: &Value) -> Result<Value> {
         && let Some((from, to)) = if text.is_range() { Some(text.ordered()) } else { word_at_caret(body, text.caret) }
     {
         let (start, end) = (offset(body, from), offset(body, to));
-        let quote: String = kition_slide_model::edit::text_range(body, from, to).chars().take(QUOTE_LIMIT).collect();
-        let mut out = json!({ "ids": [object, slide_object.as_str()], "page": index.to_string(), "quote": quote });
+        let quote: String = kition_slide_model::edit::text_range(body, from, to).chars().take(MAX_QUOTE).collect();
+        let mut out = json!({ "ids": [object, slide_object.as_str()], "page": page, "quote": quote });
         // A table cell's text is not the shape's: the anchor is the table, with the words quoted.
         if text.cell.is_none() {
             out["range"] = json!({ "start": start, "end": end });
@@ -112,19 +113,19 @@ fn anchor(s: &mut Session, p: &Value) -> Result<Value> {
     }
     // Text selected in the notes: the slide, with the words quoted.
     if let Some(text) = st.selection.text.as_ref().filter(|t| t.notes && t.is_range()) {
-        let quote: String = kition_slide_model::edit::text_range(&slide.notes, text.anchor, text.caret).chars().take(QUOTE_LIMIT).collect();
-        return Ok(json!({ "ids": [slide_object.as_str()], "page": index.to_string(), "quote": quote }));
+        let quote: String = kition_slide_model::edit::text_range(&slide.notes, text.anchor, text.caret).chars().take(MAX_QUOTE).collect();
+        return Ok(json!({ "ids": [slide_object.as_str()], "page": page, "quote": quote }));
     }
     let mut objects: Vec<String> = st.selection.shapes.iter().filter_map(|id| shape_object(*id)).take(IDS_LIMIT - 1).collect();
     if !objects.is_empty() {
         objects.push(slide_object.as_str().to_owned());
-        return Ok(json!({ "ids": objects, "page": index.to_string() }));
+        return Ok(json!({ "ids": objects, "page": page }));
     }
     let point = (f64_param(p, "x"), f64_param(p, "y"));
     if let (Some(x), Some(y)) = point {
-        return Ok(json!({ "ids": [slide_object.as_str(), format!("{POINT_PREFIX}{},{}", x.round(), y.round())], "page": index.to_string() }));
+        return Ok(json!({ "ids": [slide_object.as_str(), format!("{POINT_PREFIX}{},{}", x.round(), y.round())], "page": page }));
     }
-    Ok(json!({ "ids": [slide_object.as_str()], "page": index.to_string() }))
+    Ok(json!({ "ids": [slide_object.as_str()], "page": page }))
 }
 
 fn place(s: &mut Session, p: &Value) -> Result<Value> {
