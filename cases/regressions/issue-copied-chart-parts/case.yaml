@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-copied-chart-parts
+feature: slide.charts.edit
+intent: >-
+  A copied chart (a duplicated slide or object) is saved with a workbook, a chart style and a colour
+  style part of its own: PowerPoint does not open a file in which two charts name one of them.
+layer: gate
+source:
+  kind: synthetic
+  from: "PowerPoint 16 opening a saved deck whose chart was copied"
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: chart_workbook
+      filter: a_copied_chart_is_saved_with_parts_of_its_own
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+timeout_s: 60
+since: "2026-12-25"

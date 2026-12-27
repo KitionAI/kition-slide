@@ -31,6 +31,7 @@
 - A `.pptx` with a table of more than 1000 rows or columns, groups more than 32 deep with objects in them, more than 10,000 slide masters or sections, more than 10,000 comments on a slide, or a notes page of more than 1 MB with the addresses it links to is refused with `too-large:`. What was over the limit was left out.
 - A slide with a damaged EMF picture opens in the editor; one stopped the editor's engine.
 - The editor's engine no longer keeps the parameters of every command, a pasted picture's data among them, until the presentation is closed.
+- A `.pptx` with a copied chart (a duplicated slide, a duplicated or pasted chart) opens in PowerPoint. The copy and the original named one workbook, one chart style and one colour style part, and PowerPoint did not open the file.
 
 ## 0.2.2026122601
 

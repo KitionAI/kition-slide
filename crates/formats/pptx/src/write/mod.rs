@@ -446,6 +446,12 @@ impl Exp<'_> {
         let name = kept.cloned().unwrap_or_else(|| part_name(free!(self), "", "", "", &mut self.n_chart, |n| format!("ppt/charts/chart{n}.xml")));
         self.written.charts.insert(shown, name.clone());
         let mut co = self.out(&name);
+        // A chart's workbook and style parts are its own: PowerPoint does not open a file in which
+        // two charts name one of them, so a copied chart's are written again, not taken from the
+        // media cache.
+        for r in c.kept.rels.iter().filter(|r| r.rel_type.ends_with("/package")) {
+            self.media_parts.remove(&kition_slide_model::style::rel_media(r));
+        }
         let mut xml = chart::chart_xml(c, self, &mut co);
         // A chart without a kept part is written from the model: the formatting the writer leaves
         // out (axis scales and formats, label positions, series' lines and markers) is patched in.
@@ -480,17 +486,12 @@ impl Exp<'_> {
                 continue;
             };
             let Some(m) = self.p.media(kition_slide_model::style::rel_media(r)).filter(|m| !m.data.is_empty()) else { continue };
-            let part = if let Some(part) = self.media_parts.get(&m.id) {
-                part.clone()
-            } else {
-                let part = self.media_name(m.id).unwrap_or_else(|| {
-                    part_name(free!(self), "ppt/charts", &m.name, "xml", &mut self.n_embed, |n| format!("ppt/charts/{stem}{n}.xml"))
-                });
-                let ct = if m.content_type.contains('/') { m.content_type.clone() } else { crate::mime_for(&part).to_string() };
-                self.pkg.xml_part(&part, &ct, m.data.clone());
-                self.media_is(m.id, &part);
-                part
-            };
+            let part = self.media_name(m.id).unwrap_or_else(|| {
+                part_name(free!(self), "ppt/charts", &m.name, "xml", &mut self.n_embed, |n| format!("ppt/charts/{stem}{n}.xml"))
+            });
+            let ct = if m.content_type.contains('/') { m.content_type.clone() } else { crate::mime_for(&part).to_string() };
+            self.pkg.xml_part(&part, &ct, m.data.clone());
+            self.media_is(m.id, &part);
             co.rels.add(&r.rel_type, &opc::relative(&name, &part), false);
         }
         self.pkg.xml_part(&name, CT_CHART, xml);
