@@ -148,9 +148,15 @@ pub(super) fn cell_text(
     Ok(json!({}))
 }
 
-/// Match the editor's text insertion before comparing or splitting a cell's words.
-pub(super) fn cell_lines(text: &str) -> std::borrow::Cow<'_, str> {
-    if text.contains('\r') { text.replace("\r\n", "\n").replace('\r', "\n").into() } else { text.into() }
+/// Plain text with its lines ended as typing in the editor ends them, by `\n` whether they came with
+/// `\r\n`, `\r` or `\n`; each line is a paragraph. More of them than a `.pptx` is read with are refused.
+pub(super) fn lines<'a>(cmd: &str, text: &'a str) -> Result<std::borrow::Cow<'a, str>> {
+    let text = if text.contains('\r') { text.replace("\r\n", "\n").replace('\r', "\n").into() } else { std::borrow::Cow::from(text) };
+    let (count, most) = (text.matches('\n').count() + 1, kition_slide_pptx::MAX_PARAGRAPHS);
+    if count > most {
+        return Err(bad(cmd, format!("the text has {count} lines, and one text holds at most {most}")));
+    }
+    Ok(text)
 }
 
 /// `drawing.text {ids, cells}` on table `id` (`named` in the call): the words of every cell in one
@@ -165,8 +171,10 @@ pub(super) fn table_text(s: &mut Session, id: kition_slide_model::ShapeId, named
     let mut written = Vec::new();
     for (r, row) in cells.iter().enumerate() {
         for (c, words) in row.iter().enumerate() {
-            let words = cell_lines(words);
-            let Some(cell) = table.cell(r, c).filter(|cell| cell.text.text() != words) else { continue };
+            let new = lines(CMD, words)?;
+            // Words given back as they were read stay as they are, whatever their runs hold.
+            let changed = |has: String| has != *words && has != new;
+            let Some(cell) = table.cell(r, c).filter(|cell| changed(cell.text.text())) else { continue };
             if cell.is_covered() {
                 let (row, column) = table.cell_owner(r, c).unwrap_or_default();
                 return Err(bad(
@@ -174,7 +182,7 @@ pub(super) fn table_text(s: &mut Session, id: kition_slide_model::ShapeId, named
                     format!("`cells[{r}][{c}]` is part of the merged cell {{row: {row}, column: {column}}}: write its words there and \"\" here"),
                 ));
             }
-            let paragraphs = kition_office_core::model::TextBody::plain(&words).paragraphs;
+            let paragraphs = kition_office_core::model::TextBody::plain(&new).paragraphs;
             written.push((r, c, super::drawing::cell_paragraphs(CMD, cell.text.clone(), &paragraphs)?));
         }
     }
@@ -298,7 +306,7 @@ fn write_words(cmd: &str, t: &mut Table, (row, column): (usize, usize), (i, j): 
         return Err(bad(cmd, format!("`cells[{i}][{j}]` is part of the merged cell {{row: {r}, column: {c}}}: write its words there and \"\" here")));
     }
     if let Some(cell) = t.cell_mut(row, column) {
-        let paragraphs = kition_office_core::model::TextBody::plain(&cell_lines(words)).paragraphs;
+        let paragraphs = kition_office_core::model::TextBody::plain(&lines(cmd, words)?).paragraphs;
         cell.text = super::drawing::cell_paragraphs(cmd, cell.text.clone(), &paragraphs)?;
     }
     Ok(())

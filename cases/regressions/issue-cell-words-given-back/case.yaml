@@ -1,0 +1,14 @@
+format: 1
+id: regressions/issue-cell-words-given-back
+feature: slide.tables.edit
+intent: >-
+  A table's texts are read, one is changed and all are given back: the cells whose words did not change keep every run as it was, bold and italic parts too, also when a run holds a carriage return. Setting a cell's text to what it reads changes nothing either.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: "A cell of a bold and an italic run, written back with its table", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-engine, test: deck_authoring, filter: words_given_back_as_they_were_read_keep_every_run }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-26"

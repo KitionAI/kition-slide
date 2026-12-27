@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-cell-text-any-line-ending
+feature: slide.tables.edit
+intent: >-
+  Setting one cell's text and composing a slide with a table take CRLF, CR and LF for the same line ending, as the other ways to write a table do. The text size of a new table counts every line of its cells, and a text of more lines than a .pptx is read with is refused, not cut.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: "Table cells with mixed line endings", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-engine, test: deck_authoring, filter: plain_text_means_the_same_with_any_line_ending }
+  - cargo-test: { package: kition-slide-engine, test: deck_authoring, filter: a_new_tables_text_size_counts_the_lines_of_a_cell }
+  - cargo-test: { package: kition-slide-engine, test: deck_authoring, filter: a_cell_of_too_many_lines_is_refused }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-26"

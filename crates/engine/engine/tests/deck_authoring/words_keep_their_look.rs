@@ -133,6 +133,107 @@ fn table_insert_uses_the_same_line_endings_as_drawing_insert() {
     assert_eq!(table_cells(&mut s), json!([["A\nB", "C\nD"]]));
 }
 
+/// A cell's text given back as it was read is not written: its runs keep their look, also when they
+/// hold a line ending of another kind.
+#[test]
+fn words_given_back_as_they_were_read_keep_every_run() {
+    let mut s = Session::with_new();
+    let table = json!({ "cells": [["", "Before"]] });
+    let id = s.execute("drawing.insert", &json!({ "kind": "table", "table": table })).unwrap()["id"].clone();
+    let number = table_shape(&s, &id).id.0;
+    let runs = json!([{ "text": "North ", "bold": true }, { "text": "East\rWest", "italic": true }]);
+    s.execute("drawing.text", &json!({ "ids": [id], "cell": { "row": 0, "column": 0 }, "text": { "paragraphs": [{ "runs": runs }] } })).unwrap();
+    let before = table_of(&s, &id).rows[0].cells[0].clone();
+    assert_eq!(before.text.paragraphs[0].runs.len(), 2, "{before:?}");
+
+    let read = described(&mut s, &id)["table"]["cells"].clone();
+    assert_eq!(read[0][0], json!("North East\rWest"));
+    s.execute("drawing.text", &json!({ "ids": [id], "cells": [[read[0][0], "After"]] })).unwrap();
+    assert_eq!(table_of(&s, &id).rows[0].cells[0], before);
+    assert_eq!(described(&mut s, &id)["table"]["cells"][0][1], json!("After"));
+    s.execute("text.set", &json!({ "id": number, "cell": [0, 0], "text": read[0][0] })).unwrap();
+    assert_eq!(table_of(&s, &id).rows[0].cells[0], before);
+
+    // Two paragraphs given back with Windows line endings are the same two.
+    let two = json!([{ "runs": [{ "text": "North", "bold": true }] }, { "runs": [{ "text": "East", "italic": true }] }]);
+    s.execute("drawing.text", &json!({ "ids": [id], "cell": { "row": 0, "column": 0 }, "text": { "paragraphs": two } })).unwrap();
+    let before = table_of(&s, &id).rows[0].cells[0].clone();
+    s.execute("drawing.text", &json!({ "ids": [id], "cells": [["North\r\nEast", "Done"]] })).unwrap();
+    s.execute("text.set", &json!({ "id": number, "cell": [0, 0], "text": "North\r\nEast" })).unwrap();
+    assert_eq!(table_of(&s, &id).rows[0].cells[0], before);
+}
+
+/// Every way of writing plain text takes the three line endings for the same one.
+#[test]
+fn plain_text_means_the_same_with_any_line_ending() {
+    let mut s = Session::with_new();
+    let id = s.execute("drawing.insert", &json!({ "kind": "table", "table": { "cells": [["", ""]] } })).unwrap()["id"].clone();
+    let number = table_shape(&s, &id).id.0;
+    s.execute("text.set", &json!({ "id": number, "cell": [0, 0], "text": "West\rEast\r\n\r\nSouth" })).unwrap();
+    assert_eq!(described(&mut s, &id)["table"]["cells"][0][0], json!("West\nEast\n\nSouth"));
+    assert_eq!(table_of(&s, &id).rows[0].cells[0].text.paragraphs.len(), 4);
+    let saved = s.execute("file.saveBytes", &json!({ "format": "pptx" })).unwrap();
+    let mut reopened = Session::with_new();
+    reopened.execute("file.openBytes", &json!({ "name": "Lines.pptx", "data": saved["data"] })).unwrap();
+    let again = reopened.doc().unwrap().shapes().iter().find_map(|sh| if let ShapeKind::Table(t) = &sh.kind { Some(t.clone()) } else { None });
+    assert_eq!(again.unwrap().rows[0].cells[0].text.paragraphs.len(), 4);
+
+    // The table of a page, on a new slide and on an empty one that takes the page.
+    let page = |end: &str| {
+        let cell = format!("West{end}East");
+        json!({ "component": "table", "title": "Routes", "rows": [["Way", "Days"], [cell, "3"]] })
+    };
+    let made = |command: &str, end: &str| {
+        let mut s = Session::with_new();
+        if command == "slide.layout" {
+            s.execute("slide.new", &json!({ "layout": "blank" })).unwrap();
+        }
+        s.execute(command, &json!({ "layout": "blank", "page": page(end) })).unwrap();
+        table_cells(&mut s)
+    };
+    for command in ["slide.new", "slide.layout"] {
+        let lines = made(command, "\n");
+        assert!(!lines.to_string().contains("\\r") && lines.to_string().contains("West"), "{lines}");
+        assert_eq!((made(command, "\r"), made(command, "\r\n")), (lines.clone(), lines), "{command}");
+    }
+}
+
+/// The size of a new table's text counts every line of a cell: two short lines take two.
+#[test]
+fn a_new_tables_text_size_counts_the_lines_of_a_cell() {
+    let mut s = Session::with_new();
+    let mut size = |text: &str| {
+        let frame = json!({ "x": 60, "y": 60, "width": 50, "height": 45 });
+        let id = s.execute("drawing.insert", &json!({ "kind": "table", "frame": frame, "table": { "cells": [[text]] } })).unwrap()["id"].clone();
+        described(&mut s, &id)["table"]["textSize"].clone()
+    };
+    assert_eq!(size("A"), json!(18.0));
+    // Two lines at 18 pt are 50.4 pt high with the cell's insets; at 15 pt they are 43.2 pt.
+    for text in ["A\nB", "A\rB", "A\r\nB"] {
+        assert_eq!(size(text), json!(15.0), "{text:?}");
+    }
+}
+
+/// A text of more lines than a `.pptx` is read with is refused; its end was gone from the file read
+/// again.
+#[test]
+fn a_cell_of_too_many_lines_is_refused() {
+    let mut s = Session::with_new();
+    let id = s.execute("drawing.insert", &json!({ "kind": "table", "table": { "cells": [["Plan"]] } })).unwrap()["id"].clone();
+    let before = table_of(&s, &id);
+    let long = format!("{}END", "\r".repeat(100_000));
+    for (command, given) in [
+        ("drawing.text", json!({ "ids": [id], "cells": [[long]] })),
+        ("text.set", json!({ "id": table_shape(&s, &id).id.0, "cell": [0, 0], "text": long })),
+        ("table.insert", json!({ "data": [[long]] })),
+        ("drawing.insert", json!({ "kind": "table", "table": { "cells": [[long]] } })),
+    ] {
+        let error = s.execute(command, &given).unwrap_err().to_string();
+        assert!(error.contains("100001 lines") && error.contains("at most 100000"), "{command}: {error}");
+    }
+    assert_eq!(table_of(&s, &id), before);
+}
+
 /// A new row or column looks as the one beside it, and new rows are written with their words.
 #[test]
 fn a_new_row_looks_as_the_one_beside_it_and_takes_its_words() {

@@ -36,6 +36,9 @@ use kition_slide_model::SlideFile;
 pub use names::Names;
 pub use write::{export_from, export_over};
 
+/// The most paragraphs one text is read with.
+pub const MAX_PARAGRAPHS: usize = 100_000;
+
 /// Extension URI of the `p14` section list in `presentation.xml`.
 pub(crate) const SECTION_EXT_URI: &str = "{521415D9-36F7-43E2-AB2F-B90AF26B5E84}";
 

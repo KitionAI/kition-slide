@@ -361,15 +361,16 @@ fn insert_table(s: &mut Session, o: &DrawingObject, frame: Option<kition_slide_m
     let mut t = kition_slide_model::Table::new(rows, columns, rect.width, rect.height / rows as f64);
     let widths = if spec.widths.is_empty() { vec![rect.width / columns as f64; columns] } else { spec.widths.clone() };
     let heights = if spec.heights.is_empty() { vec![rect.height / rows as f64; rows] } else { spec.heights.clone() };
+    let cells = spec.cells.iter().map(|row| row.iter().map(|text| super::table::lines(CMD, text)).collect()).collect::<Result<Vec<Vec<_>>>>()?;
     // `textSize` given, else the size that reads at slide scale and fits the frame.
     let size = match spec.text_size {
         Some(size) => size,
-        None => table_text_size(&spec.cells, &widths, &heights, s.doc()?.doc.slide_size.height),
+        None => table_text_size(&cells, &widths, &heights, s.doc()?.doc.slide_size.height),
     };
-    for (r, row) in spec.cells.iter().enumerate() {
+    for (r, row) in cells.iter().enumerate() {
         for (c, text) in row.iter().enumerate() {
             if let Some(cell) = t.cell_mut(r, c) {
-                let mut body = TextBody::plain(&super::table::cell_lines(text));
+                let mut body = TextBody::plain(text);
                 // In the theme's body font, as the slide's other text is.
                 for paragraph in &mut body.paragraphs {
                     for props in paragraph.runs.iter_mut().map(|run| &mut run.props).chain([&mut paragraph.end_props]) {
@@ -406,15 +407,15 @@ fn insert_table(s: &mut Session, o: &DrawingObject, frame: Option<kition_slide_m
 
 /// The text size of a new table's cells, in points: the largest from 18 pt (the body size slides
 /// are read at) down to the size the design check calls small (2.6% of the slide's height) at which
-/// each column's longest word and each row's wrapped lines fit their cell with the cell's insets,
+/// each column's longest word and each row's lines, wrapped, fit their cell with the cell's insets,
 /// or a point or two under it when that alone keeps every word whole.
 /// A word's width is estimated: 0.6 em a Latin character, 1 em a CJK one (which breaks anywhere).
-fn table_text_size(cells: &[Vec<String>], widths: &[f64], heights: &[f64], slide_height: f64) -> f64 {
+fn table_text_size(cells: &[Vec<std::borrow::Cow<'_, str>>], widths: &[f64], heights: &[f64], slide_height: f64) -> f64 {
     const INSETS_WIDE: f64 = 14.4;
     const INSETS_HIGH: f64 = 7.2;
     let wide = |c: char| matches!(c as u32, 0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF);
     let em = |c: char| if wide(c) { 1.0 } else { 0.6 };
-    // The widest unbreakable piece of a text and its whole width, in ems.
+    // The widest unbreakable piece of a line and its whole width, in ems.
     let measure = |text: &str| {
         let (mut longest, mut word, mut total) = (0.0_f64, 0.0_f64, 0.0_f64);
         for c in text.chars() {
@@ -428,16 +429,20 @@ fn table_text_size(cells: &[Vec<String>], widths: &[f64], heights: &[f64], slide
         }
         (longest.max(word), total)
     };
+    let measured: Vec<Vec<Vec<(f64, f64)>>> =
+        cells.iter().map(|row| row.iter().map(|text| text.split(['\n', '\u{b}']).map(measure).collect()).collect()).collect();
     let floor = (slide_height * crate::design::MIN_SHARE).round().max(8.0);
     let fits = |size: f64| {
-        cells.iter().zip(heights).all(|(row, height)| {
+        measured.iter().zip(heights).all(|(row, height)| {
             let lines = row
                 .iter()
                 .zip(widths)
                 .map(|(text, width)| {
                     let room = (width - INSETS_WIDE).max(1.0);
-                    let (longest, total) = measure(&super::table::cell_lines(text));
-                    if longest * size > room { f64::INFINITY } else { (total * size / room).ceil().max(1.0) }
+                    let wrapped = |(longest, total): &(f64, f64)| {
+                        if longest * size > room { f64::INFINITY } else { (total * size / room).ceil().max(1.0) }
+                    };
+                    text.iter().map(wrapped).sum::<f64>()
                 })
                 .fold(1.0_f64, f64::max);
             lines * size * 1.2 + INSETS_HIGH <= *height

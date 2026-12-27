@@ -651,6 +651,7 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
     let text = str_param(p, "text").ok_or_else(|| bad("text.set", "missing `text`"))?.to_string();
     let id = id_or_selected(s, p, "text.set", "missing `id` (or select a shape)")?;
     let cell = super::table::cell_param(p, "cell", "text.set")?;
+    let new = super::table::lines("text.set", &text)?;
     edit_shapes(s, &json!({"id": id}), "text.set", |sh| {
         let target = match (&mut sh.kind, cell) {
             (ShapeKind::Table(t), Some((r, c))) => t.cell_owner(r, c).and_then(|(r, c)| t.cell_mut(r, c)).map(|x| &mut x.text),
@@ -670,12 +671,17 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
             }
         };
         let Some(body) = target else { return Err(bad("text.set", "no text here (tables need `cell`)")) };
+        // Words given back as they were read stay as they are, whatever their runs hold.
+        let has = body.text();
+        if !body.paragraphs.is_empty() && (has == text || has == new) {
+            return Ok(());
+        }
         let keep = body.paragraphs.first().and_then(|p| p.runs.first()).map(|r| r.props.clone()).unwrap_or_default();
         let levels: Vec<(u8, kition_slide_model::text::ParaProps)> = body.paragraphs.iter().map(|p| (p.level, p.props.clone())).collect();
         // Each paragraph's end mark keeps its properties (an empty paragraph's caret types with
         // them, and they size the last line); a paragraph added takes the last one's.
         let ends: Vec<RunProps> = body.paragraphs.iter().map(|p| p.end_props.clone()).collect();
-        let mut nb = TextBody::plain(&text);
+        let mut nb = TextBody::plain(&new);
         for (i, para) in nb.paragraphs.iter_mut().enumerate() {
             // Leading tabs set the outline level.
             let tabs = para.runs.first().map(|r| r.text.chars().take_while(|c| *c == '\t').count()).unwrap_or(0);

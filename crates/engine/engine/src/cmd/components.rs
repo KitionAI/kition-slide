@@ -470,7 +470,8 @@ impl Canvas<'_> {
         for (r, values) in p.rows.iter().enumerate() {
             for (c, value) in values.iter().enumerate() {
                 let (ink, surface) = if r == 0 { (Background1, Accent1) } else { (Text1, Background2) };
-                let mut cell_text = self.block("Cell", width / cols as f64 - 24., vec![self.paragraph(value, 18., ink, r == 0, 0.)], 0.);
+                let value = super::table::lines("page", value)?;
+                let mut cell_text = self.block("Cell", width / cols as f64 - 24., vec![self.paragraph(&value, 18., ink, r == 0, 0.)], 0.);
                 self.preserve_line_endings(&mut cell_text);
                 let row = &mut table.rows[r];
                 row.height = row.height.max((self.height_of(&cell_text) + 20.) * self.unit);
