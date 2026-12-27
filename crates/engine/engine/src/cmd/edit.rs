@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use kition_slide_geom::Vec2;
 use kition_slide_model::text::{Hyperlink, TextBody, action_slide, slide_action};
-use kition_slide_model::{KeptPart, MediaId, MediaItem, Shape, ShapeId, ShapeKind, Slide, SlideId};
+use kition_slide_model::{Comment, KeptPart, MediaId, MediaItem, Shape, ShapeId, ShapeKind, Slide, SlideId};
 use serde_json::{Value, json};
 
 use super::*;
@@ -186,7 +186,9 @@ fn cut(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// A copy of a slide as a slide of its own, not yet in the deck: fresh ids, and what names its
-/// shapes (animations and what starts them, the kept timing, comments) names the copies.
+/// shapes (animations and what starts them, the kept timing, comments) names the copies. Its comment
+/// threads are its own too, but for one the deck keeps of a slide that was cut
+/// ([`kition_slide_model::SlideFile::orphans`]): that is the thread itself, with what was said since.
 pub(crate) fn copy_slide(doc: &mut kition_slide_model::SlideFile, slide: &Slide) -> Slide {
     let mut copy = slide.clone();
     copy.id = doc.alloc_slide_id();
@@ -202,6 +204,17 @@ pub(crate) fn copy_slide(doc: &mut kition_slide_model::SlideFile, slide: &Slide)
     }
     for comment in &mut copy.comments {
         comment.shape = comment.shape.map(fresh);
+        match doc.orphans.iter().position(|kept| !kept.id.is_empty() && kept.id == comment.id) {
+            Some(at) => {
+                let kept = doc.orphans.remove(at);
+                let placed = std::mem::take(comment);
+                *comment = Comment { x: placed.x, y: placed.y, shape: placed.shape, range: placed.range, orphan: placed.orphan, ..kept };
+            }
+            None => {
+                let ids = [&mut comment.id, &mut comment.head].into_iter().chain(comment.replies.iter_mut().map(|reply| &mut reply.id));
+                ids.for_each(|id| *id = super::review::new_comment_id());
+            }
+        }
     }
     copy
 }

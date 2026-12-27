@@ -147,3 +147,44 @@ fn only_a_thread_that_had_a_place_is_kept_and_delete_all_takes_it() {
     assert!(threads(&mut s).is_empty());
     assert!(threads(&mut reopened(&s)).is_empty());
 }
+
+// regressions/issue-cut-slide-thread-kept: the thread of a slide that was cut comes back with the
+// slide as it is by then, with what was said while it was away; pasted once more, or beside the slide
+// it was copied from, the copy's threads are its own and the first ones keep their ids.
+#[test]
+fn a_cut_slide_pasted_brings_its_thread_back_with_what_was_said_since() {
+    let (mut s, [_, words, _]) = deck();
+    let shape = thread(&mut s, &words)["anchor"]["ids"][0].clone();
+    s.execute("edit.cut", &json!({"scope": "slides"})).unwrap();
+    assert_eq!(thread(&mut s, &words)["orphaned"], true);
+    s.set_identity(Some(("user:bob".into(), "Bob".into())));
+    let reply = s.execute("comment.reply", &json!({"id": words, "body": "Said while it was cut"})).unwrap()["id"].clone();
+    s.execute("comment.resolve", &json!({"id": words})).unwrap();
+    s.execute("edit.paste", &json!({"scope": "slides"})).unwrap();
+    let back = thread(&mut s, &words);
+    assert!(back.get("orphaned").is_none(), "it has its place again: {back}");
+    assert_eq!((&back["comments"][1]["id"], &back["comments"][1]["body"]), (&reply, &json!("Said while it was cut")), "{back}");
+    assert_eq!((&back["resolved"], &back["anchor"]["range"]), (&json!(true), &json!({"start": 9, "end": 15})), "{back}");
+    assert_ne!(back["anchor"]["ids"][0], shape, "on the pasted shape");
+    assert_eq!(threads(&mut s).len(), 3);
+
+    s.execute("edit.paste", &json!({"scope": "slides"})).unwrap();
+    assert_eq!(threads(&mut s).len(), 4, "a second copy has a thread of its own");
+    assert_eq!(thread(&mut s, &words), back, "and the first keeps its own");
+}
+
+#[test]
+fn a_slide_pasted_before_the_one_it_was_copied_from_takes_none_of_its_threads() {
+    let (mut s, [_, words, third]) = deck();
+    s.execute("slide.go", &json!({"index": 2})).unwrap();
+    s.execute("edit.copy", &json!({"scope": "slides"})).unwrap();
+    s.execute("slide.go", &json!({"index": 0})).unwrap();
+    let held = |s: &mut Session, id: &str| {
+        let thread = thread(s, id);
+        (thread["anchor"]["page"].clone(), thread["comments"].clone())
+    };
+    let before = (held(&mut s, &words), held(&mut s, &third));
+    s.execute("edit.paste", &json!({"scope": "slides"})).unwrap();
+    assert_eq!(threads(&mut s).len(), 4);
+    assert_eq!((held(&mut s, &words), held(&mut s, &third)), before);
+}

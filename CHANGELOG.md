@@ -5,6 +5,7 @@
 - Comments have the one form every Kition kit has. `comment.add` answers `{id}`, the thread's, and `comment.reply` the new comment's; `comment.edit {id, body}` takes a comment's id and `comment.delete {id}` a comment's or a thread's; `comment.list` answers `{threads}`. An anchor's `page` is the slide's id (`slide:<n>`), and an agent says where a new thread goes.
 - An agent writes comments as itself, changes the text of its own alone, and answers the others with `comment.reply`.
 - A comment thread stays when its shape or its slide is deleted: `comment.list` gives it with `orphaned: true` and what it was on, and it can be answered, resolved, moved to a new place or deleted.
+- A slide that is cut and pasted brings its comment threads along, with what was said on them since the cut. The threads of a copied slide are its own.
 - A `.pptx` is saved with every comment of the slides. More than 10,000 comments on a slide or 1000 replies to one are refused with `too-large:` and the slide's number.
 - While others edit too, Escape in a drag takes the drag back alone, also when the others have a part of it already: what somebody moved since stays where they put it, and so does what was typed before the drag.
 - A presentation shows as saved when it is again what its file holds, whichever of the person's and the agent's steps is undone first. A save counts once it has reached the file.

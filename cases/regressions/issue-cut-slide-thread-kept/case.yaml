@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-cut-slide-thread-kept
+feature: slide.review.comments
+intent: >-
+  A slide cut and pasted brings its comment threads back, each the same thread with what was said on
+  it since the cut. Pasted beside the slide it was copied from, or before it, the copy's threads are
+  new ones, and the slide keeps its own.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-27)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: comments_kept
+      filter: a_cut_slide_pasted_brings_its_thread_back_with_what_was_said_since
+  - cargo-test:
+      package: kition-slide-engine
+      test: comments_kept
+      filter: a_slide_pasted_before_the_one_it_was_copied_from_takes_none_of_its_threads
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
+timeout_s: 420
