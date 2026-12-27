@@ -106,10 +106,14 @@ fn shape_ids(s: &Session) -> Vec<u64> {
 }
 
 fn png() -> String {
+    png_of([200, 30, 30, 255])
+}
+
+/// A picture of one colour. The bytes of a picture are the process's while any session holds them, so
+/// a test that waits for them has a picture no other test here has.
+fn png_of(color: [u8; 4]) -> String {
     let mut bytes = Vec::new();
-    image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 30, 30, 255]))
-        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
-        .unwrap();
+    image::RgbaImage::from_pixel(4, 4, image::Rgba(color)).write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png).unwrap();
     kition_slide_engine::cmd::base64_encode(&bytes)
 }
 
@@ -1595,7 +1599,11 @@ fn a_run_that_comes_back_to_where_it_began_is_no_step() {
 fn a_picture_that_comes_in_the_middle_of_a_drag_leaves_the_drag() {
     let (snapshot, bytes) = {
         let mut a = new_session();
-        a.execute("image.insert", &json!({"data": png(), "name": "red.png", "frame": {"x": 600, "y": 300, "width": 40, "height": 40}})).unwrap();
+        a.execute(
+            "image.insert",
+            &json!({"data": png_of([30, 120, 60, 255]), "name": "green.png", "frame": {"x": 600, "y": 300, "width": 40, "height": 40}}),
+        )
+        .unwrap();
         // Copies: what this session holds goes with it, as a picture nobody has here yet.
         let bytes: Vec<(String, Vec<u8>)> = a.blobs().unwrap().0.iter().map(|(hash, bytes)| (hash.clone(), bytes.to_vec())).collect();
         (a.snapshot().unwrap(), bytes)
