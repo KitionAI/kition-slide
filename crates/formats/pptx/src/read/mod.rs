@@ -339,8 +339,8 @@ const MAX_LAYOUTS: usize = 1000;
 /// Most sections read; a presentation with more is refused.
 const MAX_SECTIONS: usize = 10_000;
 /// Most comments read of one part, and most replies to one; a presentation with more is refused.
-const MAX_COMMENTS: usize = 10_000;
-const MAX_REPLIES: usize = 1000;
+pub(crate) const MAX_COMMENTS: usize = 10_000;
+pub(crate) const MAX_REPLIES: usize = 1000;
 
 /// The parts that the entries `entry` of the presentation's `list` name, in order. An entry that
 /// names none refuses the file: which of its parts was the slide or master there is not known. So

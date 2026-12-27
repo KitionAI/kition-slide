@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-too-many-replies-refused
+feature: slide.review.comments
+intent: >-
+  A .pptx is written with every comment of the slides or not at all: more comments on a slide, or
+  more replies in a thread, than such a file is read with are refused with `too-large:` and the
+  slide's number.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-27)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: comments
+      filter: more_comments_than_a_file_is_read_with_are_refused_when_it_is_written
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
+timeout_s: 420

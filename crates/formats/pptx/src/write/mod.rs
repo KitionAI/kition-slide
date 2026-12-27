@@ -991,6 +991,7 @@ fn export_package(p: &SlideFile, main: &str, names: &Names) -> Result<(PackageOu
         }
         // The slide's comment part: its relationship first, so a modern part's is named in the
         // slide's `p188:commentRel`; the part after the slide, whose shape ids its anchors name.
+        comments_fit(&s.comments, modern, i + 1)?;
         let comment_part = (!s.comments.is_empty()).then(|| {
             n_comments += 1;
             if modern {
@@ -1272,15 +1273,31 @@ impl LegacyAuthors {
     }
 }
 
+/// Refuses the comments of slide `number` (from 1) that are more than a file is read with: written, the
+/// file could not be opened again, and without some of them they would be lost.
+fn comments_fit(list: &[Comment], modern: bool, number: usize) -> Result<(), PptxError> {
+    use crate::read::{MAX_COMMENTS, MAX_REPLIES};
+    // A legacy part lists the replies among the comments.
+    let listed = if modern { list.len() } else { list.iter().map(|c| 1 + c.replies.len()).sum() };
+    let more = |most: usize, what: &str| Err(PptxError::TooLarge(format!("slide {number} has more than {most} {what}, which a .pptx does not hold")));
+    if listed > MAX_COMMENTS {
+        return more(MAX_COMMENTS, "comments");
+    }
+    if modern && list.iter().any(|c| c.replies.len() > MAX_REPLIES) {
+        return more(MAX_REPLIES, "replies to a comment");
+    }
+    Ok(())
+}
+
 fn comments_xml(list: &[Comment], authors: &mut LegacyAuthors) -> Vec<u8> {
     let mut w = W::new();
     root_open(&mut w, "p:cmLst", A::new());
     // Each comment, and the author index and idx of the comment its thread opened with (replies).
     let mut first: Option<(usize, u32)> = None;
     let mut flat: Vec<(&Comment, bool)> = vec![];
-    for c in list.iter().take(10_000) {
+    for c in list {
         flat.push((c, false));
-        for r in c.replies.iter().take(1000) {
+        for r in &c.replies {
             flat.push((r, true));
         }
     }
@@ -1552,7 +1569,7 @@ fn modern_comments_xml(s: &Slide, ids: &shapes::IdMap, sld_id: usize, slide: usi
     let mut w = W::new();
     w.open("p188:cmLst", A::new().a("xmlns:a", NS_A).a("xmlns:r", NS_R).a("xmlns:p", NS_P).a("xmlns:p188", NS_P188));
     let slide_key = slide.to_string();
-    for (i, c) in s.comments.iter().take(10_000).enumerate() {
+    for (i, c) in s.comments.iter().enumerate() {
         let author = modern_author(c, authors);
         let key = i.to_string();
         w.open("p188:cm", modern_attrs(c, author, &["cm", &slide_key, &key, &c.date, &c.author, &c.text]));
@@ -1561,7 +1578,7 @@ fn modern_comments_xml(s: &Slide, ids: &shapes::IdMap, sld_id: usize, slide: usi
         w.empty("p188:pos", A::new().a("x", emu(c.x)).a("y", emu(c.y)));
         if !c.replies.is_empty() {
             w.open0("p188:replyLst");
-            for (j, r) in c.replies.iter().take(1000).enumerate() {
+            for (j, r) in c.replies.iter().enumerate() {
                 let author = modern_author(r, authors);
                 let reply = j.to_string();
                 w.open("p188:reply", modern_attrs(r, author, &["reply", &slide_key, &key, &reply, &r.date, &r.author, &r.text]));

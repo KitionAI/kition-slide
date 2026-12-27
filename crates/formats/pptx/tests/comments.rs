@@ -195,3 +195,24 @@ fn a_modern_comment_keeps_its_anchor_body_status_and_people() {
     let xml = part_text(&kition_slide_pptx::export(&edited).expect("export"), "ppt/comments/modernComment_100_");
     assert!(xml.contains("<a:t>New</a:t>") && !xml.contains("Line one") && !xml.contains("spMk") && xml.contains("<pc:sldMkLst"), "{xml}");
 }
+
+/// Regression (issue-too-many-replies-refused): a file is read with at most 10,000 comments on a slide
+/// and 1,000 replies to one, so one with more is not written: it is refused, and none is left out.
+#[test]
+fn more_comments_than_a_file_is_read_with_are_refused_when_it_is_written() {
+    let deck = |modern: bool, threads: usize, replies: usize| {
+        let kept = modern.then(|| Box::new(CommentKept { modern: true, ..Default::default() }));
+        let reply = |i: usize| Comment { kept: kept.clone(), ..said("Bob", &format!("Reply {i}"), "2026-12-01T10:00:00.000Z") };
+        let mut list = vec![said("Ann", "Hello", "2026-12-01T09:00:00.000Z"); threads];
+        list[0].replies = (0..replies).map(reply).collect();
+        slide_file_with(list)
+    };
+    assert_eq!(round(&deck(true, 1, 1000)).slides[0].comments[0].replies.len(), 1000);
+    assert_eq!(round(&deck(false, 1, 1001)).slides[0].comments[0].replies.len(), 1001, "a legacy part lists replies as comments");
+    for (modern, threads, replies, most) in
+        [(true, 1, 1001, "1000 replies"), (true, 10_001, 1, "10000 comments"), (false, 9_990, 11, "10000 comments")]
+    {
+        let refused = kition_slide_pptx::export(&deck(modern, threads, replies)).expect_err("refused").to_string();
+        assert!(refused.starts_with("too-large: slide 1 ") && refused.contains(most), "{refused}");
+    }
+}
