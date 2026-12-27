@@ -203,12 +203,6 @@ fn a_drag_is_one_undo_step() {
 /// The KDM state steps the history holds per scope are those the KDM state holds (person, agent), no
 /// more and no less.
 fn assert_histories_agree(s: &Session, what: &str) {
-    assert_histories_agree_but(s, what, 0);
-}
-
-/// [`assert_histories_agree`], but for `gone` steps of the person's that only the KDM state could
-/// redo: those of a gesture Escape took back, which it holds until the next edit.
-fn assert_histories_agree_but(s: &Session, what: &str, gone: usize) {
     use kdm_model::kition_kit::kdm::UndoScope;
     let history = &s.active().unwrap().history;
     let sum =
@@ -217,8 +211,8 @@ fn assert_histories_agree_but(s: &Session, what: &str, gone: usize) {
     for (agent, scope) in [(false, UndoScope::Person), (true, UndoScope::Agent)] {
         let steps = (sum(&history.undo, agent), sum(&history.redo, agent));
         assert_eq!(steps, kdm.steps_in(scope), "{what}: {scope:?}");
-        let (held, gone) = (kdm.kdm_state(), if agent { 0 } else { gone });
-        assert_eq!(steps, (held.undo_depth(scope), held.redo_depth(scope) - gone), "{what}: {scope:?}, the KDM state's own");
+        let held = kdm.kdm_state();
+        assert_eq!(steps, (held.undo_depth(scope), held.redo_depth(scope)), "{what}: {scope:?}, the KDM state's own");
     }
 }
 
@@ -948,7 +942,7 @@ fn touched_by(base: &[u8], bytes: &[u8]) -> Vec<(String, String)> {
 }
 
 fn threads(s: &mut Session) -> Vec<Value> {
-    s.execute("comment.list", &json!({})).unwrap().as_array().cloned().unwrap()
+    s.execute("comment.list", &json!({})).unwrap()["threads"].as_array().cloned().unwrap()
 }
 
 #[test]
@@ -962,7 +956,7 @@ fn comment_threads_open_reply_resolve_delete_and_replicate() {
     assert_holds(&a, "after comment.add");
     let mut b = peer(&mut a);
     let replied = b.execute("comment.reply", &json!({"id": thread, "body": "Yes.", "author": "user:bob", "name": "Bob"})).unwrap();
-    let reply = replied["comment"].as_str().unwrap().to_owned();
+    let reply = replied["id"].as_str().unwrap().to_owned();
     sync(&mut a, &mut b);
     a.execute("comment.resolve", &json!({"id": thread, "resolved": true})).unwrap();
     sync(&mut a, &mut b);
@@ -972,7 +966,7 @@ fn comment_threads_open_reply_resolve_delete_and_replicate() {
     let t = &listed[0];
     assert_eq!(t["id"], json!(thread));
     assert_eq!(t["resolved"], json!(true));
-    assert_eq!(t["anchor"]["page"], json!("1"));
+    assert_eq!(t["anchor"]["page"], json!(slide_id(&a, 1)));
     let on =
         a.active().unwrap().shape(kition_slide_engine::model::ShapeId(shape as u32)).map(kition_slide_engine::cmd::inspect::shape_tool_id).unwrap();
     assert_eq!(t["anchor"]["ids"], json!([on]));
@@ -984,12 +978,12 @@ fn comment_threads_open_reply_resolve_delete_and_replicate() {
 
     // Deleting the thread's first comment leaves its reply opening it.
     let head = t["comments"][0]["id"].as_str().unwrap().to_owned();
-    b.execute("comment.delete", &json!({"id": thread, "comment": head})).unwrap();
+    b.execute("comment.delete", &json!({"id": head})).unwrap();
     sync(&mut a, &mut b);
     let t = threads(&mut a).remove(0);
     assert_eq!((t["comments"].as_array().unwrap().len(), t["comments"][0]["id"].clone()), (1, json!(reply)));
     assert_holds(&a, "after deleting the first comment");
-    b.execute("comment.delete", &json!({"id": thread, "comment": reply})).unwrap();
+    b.execute("comment.delete", &json!({"id": reply})).unwrap();
     sync(&mut a, &mut b);
     assert!(threads(&mut a).is_empty());
     assert_same(&mut a, &mut b, "after deleting the thread");
@@ -1024,7 +1018,7 @@ fn a_commenter_comments_but_cannot_edit_and_writes_only_comment_objects() {
     b.execute("comment.add", &json!({"body": "Bob's own thread", "name": "Bob"})).unwrap();
     b.execute("comment.resolve", &json!({"id": thread})).unwrap();
     let ann = threads(&mut b)[0]["comments"][0]["id"].as_str().unwrap().to_owned();
-    assert!(b.execute("comment.delete", &json!({"id": thread, "comment": ann})).is_err(), "only its author deletes a comment");
+    assert!(b.execute("comment.delete", &json!({"id": ann})).is_err(), "only its author deletes a comment");
     let touched = touched_by(&base, &b.export_changes(&since).unwrap());
     assert!(!touched.is_empty());
     for (ty, object) in &touched {
@@ -1290,7 +1284,7 @@ fn escape_in_a_drag_keeps_what_others_changed_meanwhile() {
         let history = &a.active().unwrap().history;
         assert_eq!((history.undo.len(), history.redo.len()), (entries, 0), "no step of the drag");
         assert_holds(&a, "after Escape");
-        assert_histories_agree_but(&a, "after Escape", 1);
+        assert_histories_agree(&a, "after Escape");
         a.execute("edit.undo", &json!({})).unwrap();
         assert!(doc(&a).slides[2].shapes.iter().all(|x| !matches!(x.kind, ShapeKind::Table(_))), "Undo takes the step before the drag");
         assert_holds(&a, "after an undo");
@@ -1305,10 +1299,10 @@ fn escape_in_a_drag_keeps_what_others_changed_meanwhile() {
     assert!(a.cancel_gesture());
     assert_eq!((first_x(&a), doc(&a).slides[0].name.as_str()), (100.0, "Agent"));
     assert_holds(&a, "after Escape");
-    assert_histories_agree_but(&a, "after Escape", 1);
+    assert_histories_agree(&a, "after Escape");
     a.execute_as("edit.undo", &json!({}), &agent).unwrap();
     assert_eq!((first_x(&a), doc(&a).slides[0].name.clone()), (100.0, name), "the agent's step is its own to undo");
-    assert_histories_agree_but(&a, "after the agent's undo", 1);
+    assert_histories_agree(&a, "after the agent's undo");
 }
 
 /// Drags "A" by 20, then 1 further after each of `commands` commands an agent runs meanwhile (a new
