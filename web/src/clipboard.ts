@@ -78,14 +78,17 @@ const EMPTY: Pasted = { text: '', mark: '', images: [] }
 /** This page's copies are named `<page>:<n>`, so a copy of another window is not taken for this one's. */
 const PAGE = Math.random().toString(36).slice(2, 10)
 let copies = 0
+/** WebKit: the one browser that may take nothing of a copy without words, and leave what was there. */
+const KEEPS_OLD_WORDS = typeof navigator !== 'undefined' && /AppleWebKit/.test(navigator.userAgent) && !/Chrom(e|ium)|Edg/.test(navigator.userAgent)
 /**
  * What this editor put on the clipboard last: its mark and the text it wrote there; `earlier`, the text of
- * the copies before it, which is still there when the browser took nothing of a copy without words.
+ * the copies before it, as long as it may still be there because the browser took nothing of this one.
  */
 let mine: { mark: string; texts: string[]; earlier: string[] } | null = null
 /** A new copy takes the place of the last one. */
 const copyNamed = (mark: string) => {
-  mine = { mark, texts: [], earlier: mine?.texts.length ? mine.texts : (mine?.earlier ?? []) }
+  const before = mine?.texts.length ? mine.texts : (mine?.earlier ?? [])
+  mine = { mark, texts: [], earlier: KEEPS_OLD_WORDS ? before : [] }
 }
 /** The copy or cut on its way to the engine: a paste waits for it. */
 let copying: Promise<unknown> = Promise.resolve()
@@ -172,10 +175,14 @@ function copyWithoutEvent(editor: ClipboardEditor, kind: 'copy' | 'cut') {
   copyNamed('')
   const started = editor.run(kind === 'cut' ? 'edit.cut' : 'edit.copy', {})
   const text = started.then(copiedText, () => '')
-  copying = text
   void writeLater(text)
-  // Objects without words: what was on the clipboard before is not what was copied last.
-  void started.then((answer) => (answer !== null && !copiedText(answer) ? navigator.clipboard?.writeText('') : undefined)).catch(() => undefined)
+  // Objects without words: what was on the clipboard before is not what was copied last. A paste waits for it.
+  copying = started.then(async (answer) => {
+    if (answer === null || copiedText(answer) || !navigator.clipboard?.writeText) return
+    const copy = mine
+    await navigator.clipboard.writeText('')
+    if (copy) copy.earlier = []
+  }).catch(() => undefined)
   return started
 }
 
@@ -355,6 +362,9 @@ async function pasteFrom(editor: ClipboardEditor, pasted: Pasted, plain: boolean
   // (which may have dropped the mark); an empty clipboard, nothing to read, is the engine's copy too.
   // So are the words of an earlier copy here, when the last one had none and the browser took nothing of it.
   const left = !mark && !!mine && !mine.texts.length && mine.earlier.includes(text)
+  // Anything else there, or this copy's mark: the clipboard has changed since, and those words, when they
+  // come again, are another app's.
+  if (mine && !left && (mark || text || images.length)) mine.earlier = []
   const ours = (mark !== '' && mark === mine?.mark) || (text !== '' && (left || !!mine?.texts.includes(text))) || (!mark && !text && !images.length)
   if (plain) return editor.run('edit.pasteText', ours || !text ? {} : { text: pasteable(text) })
   if (ours) {

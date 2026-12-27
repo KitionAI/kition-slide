@@ -245,6 +245,26 @@ const both = [
       await e.setUp([{ command: 'edit.delete', params: { ids: (await shapesOn(e)).slice(1).map((shape) => shape.id) } }])
     }
   }],
+  // Words copied here once, then a shape without words: the same words copied in another app after that are
+  // the other app's, and paste as words.
+  ['same-words-from-outside', async (e) => {
+    await typedBox(e, 'earlier words')
+    await press(e, 'ControlOrMeta+a', 200)
+    await press(e, 'ControlOrMeta+c', 500)
+    await press(e, 'Escape', 200)
+    await press(e, 'Escape', 200)
+    await e.setUp([{ command: 'shape.insert', params: { preset: 'rect', frame: { x: 500, y: 300, width: 240, height: 120 } } }])
+    await e.click(620, 360)
+    await press(e, 'ControlOrMeta+c', 500)
+    for (const [text, count] of [['other words', 3], ['earlier words', 4]]) {
+      await e.click(930, 20)
+      assert(await sendPaste(e, { text }), 'the editor took the paste')
+      assert(await e.until(async () => (await shapesOn(e)).length === count), 'something was pasted')
+      assert.equal(await textOf(e, (await shapesOn(e)).at(-1).id), text, 'the words copied last')
+      await press(e, 'Escape', 200)
+      await press(e, 'Escape', 200)
+    }
+  }],
   // A shape copied with a link to a slide deleted since pastes without the link, and the person is
   // told through the host, in their language.
   ['links-left-out', async (e) => {
