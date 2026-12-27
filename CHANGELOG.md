@@ -32,6 +32,8 @@
 - A slide with a damaged EMF picture opens in the editor; one stopped the editor's engine.
 - The editor's engine no longer keeps the parameters of every command, a pasted picture's data among them, until the presentation is closed.
 - A `.pptx` with a copied chart (a duplicated slide, a duplicated or pasted chart) opens in PowerPoint. The copy and the original named one workbook, one chart style and one colour style part, and PowerPoint did not open the file.
+- A line break in a table cell now starts one paragraph for CRLF, CR and LF alike when
+  inserting a table, updating its cells or adding rows.
 
 ## 0.2.2026122601
 

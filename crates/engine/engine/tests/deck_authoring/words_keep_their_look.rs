@@ -95,6 +95,44 @@ fn table_shape<'a>(s: &'a Session, id: &Value) -> &'a Shape {
     st.shapes().iter().find(named).unwrap()
 }
 
+fn table_cells(s: &mut Session) -> Value {
+    let all = s.execute("drawing.describe", &json!({})).unwrap();
+    let table = all["objects"].as_array().unwrap().iter().find(|shape| shape["kind"] == "table").unwrap();
+    table["table"]["cells"].clone()
+}
+
+#[test]
+fn table_cells_use_the_editors_line_endings() {
+    let mut s = Session::with_new();
+    let table = json!({"cells": [["North\r\nSouth", "West\rEast"]]});
+    let id = s.execute("drawing.insert", &json!({"kind": "table", "table": table})).unwrap()["id"].clone();
+    let number = table_shape(&s, &id).id.0;
+    assert_eq!(described(&mut s, &id)["table"]["cells"], json!([["North\nSouth", "West\nEast"]]));
+
+    let changed = json!([["A\r\n\r\nB", "C\rD\n"]]);
+    s.execute("drawing.text", &json!({"ids": [id], "cells": changed})).unwrap();
+    let row = json!([["E\rF", "G\r\nH"]]);
+    s.execute("table.insertRowBelow", &json!({"id": number, "row": 0, "cells": row})).unwrap();
+    let cells = json!([["A\n\nB", "C\nD\n"], ["E\nF", "G\nH"]]);
+    assert_eq!(described(&mut s, &id)["table"]["cells"], cells);
+    let t = table_of(&s, &id);
+    assert_eq!(t.rows[0].cells[0].text.paragraphs.len(), 3);
+    assert_eq!(t.rows[1].cells[0].text.paragraphs.len(), 2);
+    let saved = s.execute("file.saveBytes", &json!({"format": "pptx"})).unwrap();
+    let mut reopened = Session::with_new();
+    reopened.execute("file.openBytes", &json!({"name": "Lines.pptx", "data": saved["data"]})).unwrap();
+    assert_eq!(table_cells(&mut reopened), cells);
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(described(&mut s, &id)["table"]["cells"], json!([["A\n\nB", "C\nD\n"]]));
+}
+
+#[test]
+fn table_insert_uses_the_same_line_endings_as_drawing_insert() {
+    let mut s = Session::with_new();
+    s.execute("table.insert", &json!({"data": [["A\r\nB", "C\rD"]]})).unwrap();
+    assert_eq!(table_cells(&mut s), json!([["A\nB", "C\nD"]]));
+}
+
 /// A new row or column looks as the one beside it, and new rows are written with their words.
 #[test]
 fn a_new_row_looks_as_the_one_beside_it_and_takes_its_words() {
