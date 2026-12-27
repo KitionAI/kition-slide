@@ -1052,7 +1052,9 @@ fn a_commenter_comments_but_cannot_edit_and_writes_only_comment_objects() {
     b.execute("comment.reply", &json!({"id": thread, "body": "From Bob", "author": "user:mallory", "name": "Bob"})).unwrap();
     b.execute("comment.add", &json!({"body": "Bob's own thread", "name": "Bob"})).unwrap();
     b.execute("comment.resolve", &json!({"id": thread})).unwrap();
-    let ann = threads(&mut b)[0]["comments"][0]["id"].as_str().unwrap().to_owned();
+    // Two threads of the same moment are listed by their ids: Ann's is found by its own.
+    let anns = threads(&mut b).into_iter().find(|listed| listed["id"] == thread.as_str()).unwrap();
+    let ann = anns["comments"][0]["id"].as_str().unwrap().to_owned();
     assert!(b.execute("comment.delete", &json!({"id": ann})).is_err(), "only its author deletes a comment");
     let touched = touched_by(&base, &b.export_changes(&since).unwrap());
     assert!(!touched.is_empty());

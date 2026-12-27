@@ -1088,7 +1088,9 @@ pub fn schema(id: &str) -> Option<Value> {
                 schema["all"] = flag(
                     "Every thread of the presentation, in one step: the editor's Delete All Comments, for a person who may edit it. `id` is then left out.",
                 );
-                schema["id"]["required"] = json!(false);
+                if let Some(id) = schema["id"].as_object_mut() {
+                    id.remove("required");
+                }
             }
             schema
         }

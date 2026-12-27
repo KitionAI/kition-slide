@@ -146,11 +146,17 @@ fn caller(s: &Session, p: &Value) -> Caller {
     Caller { principal, person: true, now: now(), name: name.or_else(|| s.comment_name.clone()), role }
 }
 
+/// The principal of `caller`: the local person's when nobody named one, so every comment has an
+/// author and one who may only comment finds their own.
+fn principal_of(caller: &Caller) -> String {
+    if caller.principal.is_empty() { crate::kdm_bridge::local_person().principal } else { caller.principal.clone() }
+}
+
 /// What `caller` writes a comment as: `(display name, principal)`, the principal empty when it is
-/// the display name.
+/// the display name. The local person nobody named has no display name.
 fn written_as(caller: &Caller) -> (String, String) {
     let name = caller.name.clone().unwrap_or_else(|| caller.principal.clone());
-    let principal = if caller.principal == name { String::new() } else { caller.principal.clone() };
+    let principal = Some(principal_of(caller)).filter(|principal| *principal != name).unwrap_or_default();
     (name, principal)
 }
 
@@ -161,7 +167,7 @@ fn written_as(caller: &Caller) -> (String, String) {
 fn owns(caller: &Caller, c: &Comment) -> bool {
     let author = if c.author_id.is_empty() { &c.author } else { &c.author_id };
     let nobody = caller.role == Role::Edit && caller.principal.is_empty() && caller.name.is_none();
-    nobody || is_own(author, Some(&c.author), &caller.principal, caller.name.as_deref())
+    nobody || is_own(author, Some(&c.author), &principal_of(caller), caller.name.as_deref())
 }
 
 /// Refuses comment `c` to a caller who is not its author: `does` is what they tried.
@@ -1115,10 +1121,10 @@ fn anchor_json(doc: &SlideFile, at: At, c: &Comment) -> Value {
 /// as `slide.go`); answers the thread's id and its slide's. A thread whose slide is gone has nothing
 /// to show.
 fn show_thread(s: &mut Session, at: At) -> Result<Value> {
-    let (id, page, shape, text) = {
+    let (id, index, page, shape, text) = {
         let doc = &s.doc()?.doc;
         let c = threads(doc).find(|(found, _)| *found == at).map(|(_, c)| c).ok_or_else(|| bad("comment.goto", "no such comment"))?;
-        let Some(slide) = at.slide.and_then(|index| doc.slides.get(index)) else { return Ok(json!({"id": thread_id(c)})) };
+        let Some((index, slide)) = at.slide.and_then(|index| Some((index, doc.slides.get(index)?))) else { return Ok(json!({"id": thread_id(c)})) };
         let shape = c.shape.and_then(|id| kition_slide_model::find_shape(&slide.shapes, id));
         // A thread on text selects its text (for a person who may only comment too: they select
         // text, and the slide refuses their edits).
@@ -1126,12 +1132,12 @@ fn show_thread(s: &mut Session, at: At) -> Result<Value> {
             let body = sh.text.as_ref()?;
             Some(crate::TextSel { shape: sh.id, anchor: position(body, range.start), caret: position(body, range.end), cell: None, notes: false })
         });
-        (thread_id(c), super::inspect::slide_tool_id(slide.id), shape.map(|sh| sh.id), text)
+        (thread_id(c), index, super::inspect::slide_tool_id(slide.id), shape.map(|sh| sh.id), text)
     };
     s.select(|doc, sel| {
         sel.target = crate::Target::Slides;
-        sel.slide = at.slide.unwrap_or(sel.slide);
-        sel.slides = doc.slides.get(sel.slide).map(|x| vec![x.id]).unwrap_or_default();
+        sel.slide = index;
+        sel.slides = doc.slides.get(index).map(|x| vec![x.id]).unwrap_or_default();
         sel.shapes = shape.into_iter().collect();
         sel.text = text;
         sel.cells = None;
