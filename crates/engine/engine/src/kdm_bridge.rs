@@ -1570,7 +1570,8 @@ impl Session {
     /// shapes they named before (the KDM state pairs a shape by its number on its slide); after
     /// another program renumbered them (a shape's number now on another shape's identity), or in
     /// a comment-only session, `false`: nothing changed, and the host refuses the reread rather
-    /// than drop the history. The document is clean afterwards.
+    /// than drop the history. The document is clean afterwards, unless a save may yet be written over
+    /// what was read ([`DocState::is_dirty`]).
     pub fn reread_file(&mut self, read: &DocState, selection: &Selection) -> Result<bool> {
         let fresh: &SlideFile = &read.doc;
         if self.comment_only.is_some() {

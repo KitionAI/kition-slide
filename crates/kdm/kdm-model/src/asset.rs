@@ -203,7 +203,7 @@ pub(crate) fn recall(hash: &str) -> Option<MediaBytes> {
 /// The bytes of a media item whose asset `reference` names are not here yet: empty, and known by
 /// where they are as that asset's, so a copy of the item, one pasted into another presentation
 /// too, is written as the same asset and gets the bytes once they come.
-pub(crate) fn awaiting(reference: &AssetRef) -> Arc<Vec<u8>> {
+pub fn awaiting(reference: &AssetRef) -> Arc<Vec<u8>> {
     let place = Arc::new(Vec::new());
     if let Ok(mut held) = held().lock() {
         held.awaited.retain(|_, (holder, _)| alive(holder));
@@ -226,6 +226,16 @@ pub(crate) fn awaited(data: &Arc<Vec<u8>>) -> Option<AssetRef> {
 /// The hash of the asset the empty `data` of a media item waits for; `None` when it waits for none.
 pub fn awaited_hash(data: &Arc<Vec<u8>>) -> Option<String> {
     awaited(data)?.hash().map(str::to_owned)
+}
+
+/// The hash of the asset a media item's `data` is, here or waited for; `None` when it names none.
+pub fn asset_of(data: &Arc<Vec<u8>>) -> Option<String> {
+    if data.is_empty() { awaited_hash(data) } else { Some(hash_of(data)) }
+}
+
+/// Whether two media items hold the same bytes, or wait for the same ones ([`awaiting`]).
+pub fn same_bytes(a: &Arc<Vec<u8>>, b: &Arc<Vec<u8>>) -> bool {
+    Arc::ptr_eq(a, b) || (a == b && awaited_hash(a) == awaited_hash(b))
 }
 
 /// Whether a media item that held `old` holds other bytes with `new`: two whose bytes are not here

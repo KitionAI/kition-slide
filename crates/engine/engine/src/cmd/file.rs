@@ -50,7 +50,7 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(query "file.recovery.list", "Recovered slide files", [], None, "{} → [{uid, path, title, saved}]", always, recovery_list),
         cmd!(noundo "file.recovery.open", "Open Recovered slide files", [], None, "{} → {opened: [document index]}", always, recovery_open),
         cmd!(noundo "file.recovery.discard", "Discard Recovered slide files", [], None, "{uid?: u64 (one entry, as file.recovery.list answers it; without uid, every entry)}", always, recovery_discard),
-        cmd!(noundo "file.revert", "Revert", [], None, "{}", has_doc, revert),
+        cmd!(noundo "file.revert", "Revert", [], None, "{}", has_file, revert),
         cmd!(noundo "window.next", "Next Window", ["Window"], Some("Cmd+`"), "{index?}", has_doc, next_window),
     ]
 }
@@ -1079,6 +1079,16 @@ fn properties(s: &mut Session, p: &Value) -> Result<Value> {
             "company": pr.company,
         }
     }))
+}
+
+/// A presentation that a file holds, which there is something to go back to.
+fn has_file(s: &Session) -> std::result::Result<(), String> {
+    has_doc(s)?;
+    if s.active().is_some_and(crate::DocState::has_file) {
+        Ok(())
+    } else {
+        Err("no file holds this recovered presentation yet: save it first".into())
+    }
 }
 
 fn revert(s: &mut Session, _p: &Value) -> Result<Value> {

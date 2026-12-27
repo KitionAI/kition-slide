@@ -172,6 +172,30 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Regression (issue-saves-in-question): Revert goes back to a file, and a recovered presentation
+    /// has none until it is saved.
+    #[test]
+    fn a_recovered_presentation_has_no_file_to_revert_to() {
+        let dir = temp("recovery-revert");
+        let mut s = Session::new();
+        s.execute("file.new", &json!({})).unwrap();
+        s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+        assert_eq!(save(&s, &dir).unwrap(), 1);
+        let mut s = Session::new();
+        assert_eq!(open(&mut s, &dir).unwrap().len(), 1);
+        s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+        assert!(s.execute("file.revert", &json!({})).is_err());
+        assert!(s.doc().unwrap().is_dirty());
+        assert_eq!(s.doc().unwrap().doc.slides.len(), 3, "nothing is taken away");
+        s.doc_mut().unwrap().gave();
+        s.doc_mut().unwrap().mark_saved();
+        s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+        s.execute("file.revert", &json!({})).unwrap();
+        assert!(!s.doc().unwrap().is_dirty());
+        assert_eq!(s.doc().unwrap().doc.slides.len(), 3, "as saved");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn corrupt_entries_are_skipped() {
         let dir = temp("recovery-corrupt");

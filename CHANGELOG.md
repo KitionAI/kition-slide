@@ -8,6 +8,7 @@
 - A `.pptx` is saved with every comment of the slides. More than 10,000 comments on a slide or 1000 replies to one are refused with `too-large:` and the slide's number.
 - While others edit too, Escape in a drag takes the drag back alone, also when the others have a part of it already: what somebody moved since stays where they put it, and so does what was typed before the drag.
 - A presentation shows as saved when it is again what its file holds, whichever of the person's and the agent's steps is undone first. A save counts once it has reached the file.
+- A save the host has not answered yet stays in question when the file is read again. A recovered presentation shows as not saved until it is saved, and Revert is offered for one that a file holds.
 - Text is drawn in the font the presentation embeds, before one of the same name the computer has.
 - A font of the computer is known by every name it has, the Simplified Chinese one too when the font gives the Traditional one first.
 - A `.kslide` can be exported as a PowerPoint file (`.pptx`) by an agent (`slide_export`) and in the export dialog, which is the one way to export in the editor. The answer's `note`, and a notice in the editor, say what a `.pptx` does not hold of the slides, such as the comments of a deleted slide or how hard a pen was pressed.

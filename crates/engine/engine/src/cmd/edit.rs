@@ -247,11 +247,8 @@ pub(crate) fn reid(doc: &mut kition_slide_model::SlideFile, shapes: &mut [Shape]
 /// Puts the copied `media` into `doc`; the id each has there, where it is another: media ids are
 /// one presentation's own, and another may use the same one for something else.
 fn bring_media(doc: &mut kition_slide_model::SlideFile, media: &[MediaItem]) -> HashMap<MediaId, MediaId> {
-    use kdm_model::asset::{awaited_hash, come_since, hash_of};
-    // Two without bytes are the same when they wait for the same asset.
-    let same = |a: &MediaItem, b: &MediaItem| {
-        a.link == b.link && (Arc::ptr_eq(&a.data, &b.data) || (a.data == b.data && awaited_hash(&a.data) == awaited_hash(&b.data)))
-    };
+    use kdm_model::asset::{awaited_hash, come_since, hash_of, same_bytes};
+    let same = |a: &MediaItem, b: &MediaItem| a.link == b.link && same_bytes(&a.data, &b.data);
     // Bytes that had not come when it was copied may have come to `doc` since.
     let come_here =
         |here: &MediaItem, copied: &MediaItem| !here.data.is_empty() && awaited_hash(&copied.data).is_some_and(|hash| hash == hash_of(&here.data));

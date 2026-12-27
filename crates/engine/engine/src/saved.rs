@@ -15,11 +15,14 @@ pub(crate) struct Saves {
     /// What a save gave the bytes of, until the host says whether they reached the file. It says
     /// neither when the presentation changed while they were written: the file may then hold either.
     given: RefCell<Option<Arc<SlideFile>>>,
-    /// The same, given before the file was read again: the presentation is what was read, until the
-    /// host says that these bytes reached the file after all.
+    /// The same, given before the file was read again: the presentation is what was read, and the host
+    /// may yet say that these bytes reached the file after all.
     given_before: RefCell<Option<Arc<SlideFile>>>,
     /// A save before the last one was never answered: the file may hold it until a save is marked.
     superseded: Cell<bool>,
+    /// The same of a save of what the file holds already: it says nothing while the file is that, and may
+    /// yet be written over another one read in its place.
+    repeated: Cell<bool>,
     /// A step was taken back from under another's later one, or a save marked after the presentation
     /// went on: the history's copies no longer tell when it is again what the file holds.
     parted: bool,
@@ -30,15 +33,26 @@ pub(crate) struct Saves {
 impl DocState {
     /// Whether the presentation has changes its file does not, or may not have.
     pub fn is_dirty(&self) -> bool {
-        let other = |given: &Arc<SlideFile>| !Arc::ptr_eq(given, &self.saved_doc);
-        !Arc::ptr_eq(&self.doc, &self.saved_doc) || self.saves.superseded.get() || self.saves.given.borrow().as_ref().is_some_and(other)
+        self.saves.no_file || !Arc::ptr_eq(&self.doc, &self.saved_doc) || !self.known()
+    }
+
+    /// Whether a file holds [`DocState::saved_doc`]: none holds a recovered presentation until it is saved.
+    pub fn has_file(&self) -> bool {
+        !self.saves.no_file
+    }
+
+    /// Whether the file holds [`DocState::saved_doc`] whatever becomes of the saves the host said nothing of:
+    /// they gave that very presentation, or there are none.
+    fn known(&self) -> bool {
+        let same = |given: &RefCell<Option<Arc<SlideFile>>>| given.borrow().as_ref().is_none_or(|given| Arc::ptr_eq(given, &self.saved_doc));
+        !self.saves.superseded.get() && same(&self.saves.given) && same(&self.saves.given_before)
     }
 
     /// A save gave the host the bytes of the presentation as it is now.
     pub fn gave(&self) {
-        let earlier = self.saves.given.replace(Some(self.doc.clone())).or_else(|| self.saves.given_before.take());
-        if earlier.is_some_and(|earlier| !Arc::ptr_eq(&earlier, &self.saved_doc)) {
-            self.saves.superseded.set(true);
+        if let Some(earlier) = self.saves.given.replace(Some(self.doc.clone())).or_else(|| self.saves.given_before.take()) {
+            let kind = if Arc::ptr_eq(&earlier, &self.saved_doc) { &self.saves.repeated } else { &self.saves.superseded };
+            kind.set(true);
         }
     }
 
@@ -59,16 +73,25 @@ impl DocState {
     }
 
     /// The file was read again, and the presentation is what it holds. The answer to a save under way
-    /// is still about the bytes that gave.
+    /// is still about the bytes that gave: until it comes, they may yet be written over what was read,
+    /// and so may those of a save another one followed.
     pub(crate) fn took_in(&mut self) {
         let given = self.saves.given.take().or_else(|| self.saves.given_before.take());
-        self.saves = Saves { given_before: RefCell::new(given), parted: self.saves.parted, ..Saves::default() };
+        let given = given.map(|given| if self.holds(&given) { self.doc.clone() } else { given });
+        let repeated = self.saves.repeated.get();
+        let another = repeated && !self.holds(&self.saved_doc);
+        self.saves = Saves {
+            given_before: RefCell::new(given),
+            superseded: Cell::new(self.saves.superseded.get() || another),
+            repeated: Cell::new(repeated && !another),
+            parted: self.saves.parted,
+            ..Saves::default()
+        };
         self.saved_doc = self.doc.clone();
     }
 
     /// The presentation is recovered: no file holds it.
     pub(crate) fn recovered(&mut self) {
-        self.saved_doc = Arc::new((*self.doc).clone());
         self.saves.no_file = true;
     }
 
@@ -99,12 +122,99 @@ impl DocState {
         }
     }
 
-    /// Whether the presentation holds what `other` does: the id counter is no content.
+    /// Whether the presentation holds what `other` does: the id counter is no content, and two pictures
+    /// whose bytes are not here are the same when they wait for the same ones.
     fn holds(&self, other: &Arc<SlideFile>) -> bool {
         Arc::ptr_eq(&self.doc, other) || {
             let mut doc = (*self.doc).clone();
             doc.next_id = other.next_id;
-            doc == **other
+            let media = || doc.media.iter().zip(&other.media).all(|(mine, theirs)| kdm_model::asset::same_bytes(&mine.data, &theirs.data));
+            doc == **other && media()
         }
+    }
+}
+
+/// Regression (issue-saves-in-question): what is still unknown of a file.
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use kition_slide_model::{MediaId, MediaItem};
+
+    use super::*;
+    use crate::Session;
+
+    fn deck() -> Session {
+        let mut s = Session::with_new();
+        s.doc_mut().unwrap().mark_saved();
+        s
+    }
+
+    fn change(s: &mut Session) -> &mut DocState {
+        s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+        s.doc_mut().unwrap()
+    }
+
+    #[test]
+    fn a_save_without_an_answer_stays_in_question_when_the_file_is_read_again() {
+        let mut s = deck();
+        let st = change(&mut s);
+        st.gave();
+        let st = change(&mut s);
+        st.took_in();
+        assert!(st.is_dirty(), "the bytes given may yet be written over what was read");
+        st.save_dropped();
+        assert!(!st.is_dirty(), "they did not reach the file: it holds what was read");
+        let st = change(&mut s);
+        st.gave();
+        st.took_in();
+        assert!(!st.is_dirty(), "the save gave what the file holds");
+    }
+
+    #[test]
+    fn a_save_that_another_followed_stays_in_question_when_the_file_is_read_again() {
+        let mut s = deck();
+        change(&mut s).gave();
+        change(&mut s).gave();
+        let st = change(&mut s);
+        st.took_in();
+        st.save_dropped();
+        assert!(st.is_dirty(), "the first save was never answered");
+        st.gave();
+        st.mark_saved();
+        assert!(!st.is_dirty(), "a save that reached the file is the last word");
+    }
+
+    #[test]
+    fn a_save_of_what_the_file_held_stays_in_question_when_another_file_is_read() {
+        let mut s = deck();
+        let st = s.doc_mut().unwrap();
+        st.gave();
+        st.gave();
+        st.save_dropped();
+        st.took_in();
+        assert!(!st.is_dirty(), "it is the same file");
+        let st = change(&mut s);
+        st.took_in();
+        assert!(st.is_dirty(), "what the file held before may yet be written over what was read");
+        st.gave();
+        st.mark_saved();
+        assert!(!st.is_dirty());
+    }
+
+    #[test]
+    fn a_picture_that_waits_for_other_bytes_is_another_one() {
+        let picture = |hash: char| {
+            let asset = kdm_model::asset::AssetRef::new(&hash.to_string().repeat(64), "image/png");
+            let data = kdm_model::asset::awaiting(&asset);
+            MediaItem { id: MediaId(9_000), name: "a.png".into(), content_type: "image/png".into(), data, link: None }
+        };
+        let mut s = deck();
+        let st = s.doc_mut().unwrap();
+        Arc::make_mut(&mut st.doc).media.push(picture('a'));
+        st.gave();
+        Arc::make_mut(&mut st.doc).media[0] = picture('b');
+        st.took_in();
+        assert!(st.is_dirty(), "the save names another picture than the file does");
     }
 }
