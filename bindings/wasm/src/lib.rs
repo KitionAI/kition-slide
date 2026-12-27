@@ -2119,7 +2119,7 @@ impl KitDocument for SlideDocument {
     /// The families the host can lend: a command that sets one does not say it is missing.
     fn set_font_families(families: &[kition_kit::fonts::FontFamilyEntry]) {
         kition_slide_fonts::FontDb::global()
-            .set_lendable(families.iter().map(|entry| (entry.font_family.clone(), entry.local_name.clone())).collect());
+            .set_lendable(families.iter().map(|entry| (entry.font_family.clone(), entry.local_names.clone())).collect());
     }
 
     /// A host owns every file (engine contract E22, KHP A29): the engine writes no file by path

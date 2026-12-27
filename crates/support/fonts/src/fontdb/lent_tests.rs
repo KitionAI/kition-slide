@@ -115,11 +115,22 @@ fn a_lent_face_never_draws_what_other_faces_lack() {
 fn a_family_the_host_can_lend_is_known_by_both_its_names() {
     let db = database();
     assert!(!db.can_lend("Microsoft YaHei"));
-    db.set_lendable(vec![("Microsoft YaHei".into(), Some("微软雅黑".into())), ("Georgia".into(), None)]);
+    db.set_lendable(vec![("Microsoft YaHei".into(), vec!["微软雅黑".into()]), ("Georgia".into(), vec![])]);
     for name in ["Microsoft YaHei", "microsoft yahei", "微软雅黑", "Georgia"] {
         assert!(db.can_lend(name), "{name}");
     }
     assert!(!db.can_lend("SimSun"));
+}
+
+/// Regression (issue-font-known-by-every-name): a font gives its Traditional Chinese name before its
+/// Simplified Chinese one, and the presentation names it by either.
+#[test]
+fn a_family_the_host_can_lend_is_known_by_every_name_it_has() {
+    let db = database();
+    db.set_lendable(vec![("Songti SC".into(), vec!["宋體-簡".into(), "宋体-简".into()])]);
+    for name in ["Songti SC", "songti sc", "宋體-簡", "宋体-简"] {
+        assert!(db.can_lend(name), "{name}");
+    }
 }
 
 #[test]

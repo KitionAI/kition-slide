@@ -460,9 +460,9 @@ pub struct FontDb {
     /// name, and the faces' ids.
     named: RwLock<Vec<(String, u32)>>,
     outlines: Mutex<HashMap<(u32, u32), Arc<BezPath>>>,
-    /// The families the host can lend, each with its name in another language when the font has
-    /// one ([`FontDb::set_lendable`]).
-    lendable: RwLock<Vec<(String, Option<String>)>>,
+    /// The families the host can lend, each with its names in other languages
+    /// ([`FontDb::set_lendable`]).
+    lendable: RwLock<Vec<(String, Vec<String>)>>,
     #[cfg(not(target_arch = "wasm32"))]
     catalog: RwLock<Vec<CatalogEntry>>,
     /// The folders the system font scan reads (the platform's font folders for [`FontDb::global`]).
@@ -952,16 +952,16 @@ impl FontDb {
         added
     }
 
-    /// Sets the families the host can lend (engine contract E9b), each with its name in another
-    /// language when the font has one.
-    pub fn set_lendable(&self, families: Vec<(String, Option<String>)>) {
+    /// Sets the families the host can lend (engine contract E9b), each with its names in other
+    /// languages.
+    pub fn set_lendable(&self, families: Vec<(String, Vec<String>)>) {
         *self.lendable.write().unwrap_or_else(|e| e.into_inner()) = families;
     }
 
     /// Whether the host said it can lend `family`: its text is drawn with it once a document uses it.
     pub fn can_lend(&self, family: &str) -> bool {
         let lendable = self.lendable.read().unwrap_or_else(|e| e.into_inner());
-        lendable.iter().any(|(name, local)| name.eq_ignore_ascii_case(family) || local.as_deref().is_some_and(|l| l.eq_ignore_ascii_case(family)))
+        lendable.iter().any(|(name, others)| named(name, others, family))
     }
 
     /// [`FontDb::add_font`], and the file's faces are found by `name` as well as by their own

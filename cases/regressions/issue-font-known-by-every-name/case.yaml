@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-font-known-by-every-name
+feature: slide.file.export
+intent: >-
+  A font of the computer is known by every name it has: text set by the Simplified Chinese name of a font that
+  gives its Traditional Chinese one first is drawn in it, and the answer does not say it is not installed.
+layer: gate
+source:
+  kind: synthetic
+  from: kition-sdk issue 16
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-fonts, filter: a_family_the_host_can_lend_is_known_by_every_name_it_has }
+  - cargo-test:
+      package: kition-slide
+      test: lent_fonts
+      filter: chinese_text_is_drawn_checked_and_exported_in_the_fonts_the_host_lends
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-26"

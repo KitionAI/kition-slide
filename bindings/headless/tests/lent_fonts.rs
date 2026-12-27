@@ -18,17 +18,18 @@ use serde_json::{Value, json};
 
 const TITLE: &str = "中文标题";
 
-/// Fonts installed on the host: the family, its Chinese name, the file and the face's index.
-struct Installed(Vec<(&'static str, &'static str, PathBuf, u32)>);
+/// Fonts installed on the host: the family, its Chinese names, the file and the face's index.
+struct Installed(Vec<(&'static str, &'static [&'static str], PathBuf, u32)>);
 
 impl FontSource for Installed {
     fn families(&self) -> Vec<FontFamilyEntry> {
-        self.0.iter().map(|(family, chinese, ..)| FontFamilyEntry { font_family: (*family).into(), local_name: Some((*chinese).into()) }).collect()
+        let names = |chinese: &[&str]| chinese.iter().map(|name| (*name).into()).collect();
+        self.0.iter().map(|(family, chinese, ..)| FontFamilyEntry { font_family: (*family).into(), local_names: names(chinese) }).collect()
     }
 
     fn faces(&self, wanted: &FontUse) -> Vec<FontFace> {
         let named = |name: &str| wanted.font_family.eq_ignore_ascii_case(name);
-        let found = self.0.iter().filter(|(family, chinese, ..)| named(family) || named(chinese));
+        let found = self.0.iter().filter(|(family, chinese, ..)| named(family) || chinese.iter().any(|name| named(name)));
         found
             .map(|(family, _, path, index)| FontFace { path: path.clone(), font_family: (*family).into(), weight: 400, italic: false, index: *index })
             .collect()
@@ -45,9 +46,12 @@ fn record(font: &[u8], tag: &[u8; 4]) -> usize {
     (0..count).map(|i| 12 + 16 * i).find(|r| &font[*r..*r + 4] == tag).unwrap()
 }
 
-/// `font` as another family, named in English and in Chinese, with the licence bits `fs_type`.
-fn renamed(font: &[u8], family: &str, chinese: &str, postscript: &str, fs_type: u16) -> Vec<u8> {
-    let records = [(0x0409u16, 1u16, family), (0x0409, 2, "Regular"), (0x0409, 6, postscript), (0x0804, 1, chinese)];
+/// `font` as another family, named in English and in Chinese (Traditional first, when there are two
+/// names), with the licence bits `fs_type`.
+fn renamed(font: &[u8], family: &str, chinese: &[&str], postscript: &str, fs_type: u16) -> Vec<u8> {
+    let mut records = vec![(0x0409u16, 1u16, family), (0x0409, 2, "Regular"), (0x0409, 6, postscript)];
+    let languages = [0x0404u16, 0x0804];
+    records.extend(languages[languages.len() - chinese.len()..].iter().zip(chinese).map(|(language, name)| (*language, 1, *name)));
     let (mut table, mut strings) = (Vec::new(), Vec::new());
     for v in [0, records.len() as u16, (6 + 12 * records.len()) as u16] {
         table.extend_from_slice(&v.to_be_bytes());
@@ -147,11 +151,12 @@ async fn chinese_text_is_drawn_checked_and_exported_in_the_fonts_the_host_lends(
     let han = std::fs::read(fonts.join("fonts/ma-shan-zheng/MaShanZheng-Regular.ttf")).expect("needs the kition-resources checkout");
     let installed = tempfile::tempdir().unwrap();
     let hei = installed.path().join("hei.ttc");
-    let song = renamed(kition_slide_fonts::HACK_REGULAR, "Kition Test Song", "测试宋体", "KitionTestSong", 8);
-    std::fs::write(&hei, collection(&[song, renamed(&han, "Kition Test Hei", "测试黑体", "KitionTestHei", 8)])).unwrap();
+    let song = renamed(kition_slide_fonts::HACK_REGULAR, "Kition Test Song", &["测试宋体"], "KitionTestSong", 8);
+    std::fs::write(&hei, collection(&[song, renamed(&han, "Kition Test Hei", &["测试黑体"], "KitionTestHei", 8)])).unwrap();
     let kai = installed.path().join("kai.ttf");
-    std::fs::write(&kai, renamed(&han, "Kition Test Kai", "测试楷体", "KitionTestKai", 2)).unwrap();
-    let source = Installed(vec![("Kition Test Hei", "测试黑体", hei, 1), ("Kition Test Kai", "测试楷体", kai, 0)]);
+    let (hei_names, kai_names): (&[&str], &[&str]) = (&["测试黑体"], &["測試楷體", "测试楷体"]);
+    std::fs::write(&kai, renamed(&han, "Kition Test Kai", kai_names, "KitionTestKai", 2)).unwrap();
+    let source = Installed(vec![("Kition Test Hei", hei_names, hei, 1), ("Kition Test Kai", kai_names, kai, 0)]);
 
     let workspace = tempfile::tempdir().unwrap();
     let definition = KitDefinition::from_manifest_text(include_str!("../../../kit.json")).unwrap();
@@ -164,8 +169,10 @@ async fn chinese_text_is_drawn_checked_and_exported_in_the_fonts_the_host_lends(
     assert!(holds(&pdf, "KitionTestHei"), "the PDF carries the font the title names");
     assert!(holds(&pdf, "/ToUnicode"), "its text can be read back");
 
-    // A font whose licence forbids embedding is drawn, and stays out of the file.
-    let (_, check, pdf) = titled(&kits, workspace.path(), "Kai", "测试楷体").await;
+    // A font whose licence forbids embedding is drawn, and stays out of the file. It is known by its
+    // Simplified Chinese name too, which comes after the Traditional one.
+    let (ran, check, pdf) = titled(&kits, workspace.path(), "Kai", "测试楷体").await;
+    assert!(!ran.to_string().contains("not installed"), "every name of a font the host lends is known: {ran}");
     assert!(!check.to_string().contains("slide.font-substituted"), "{check}");
     assert!(!holds(&pdf, "KitionTestKai"), "a restricted font is not embedded");
     assert!(holds(&pdf, "/ToUnicode"), "its text can still be read back");

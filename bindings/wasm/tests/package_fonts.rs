@@ -173,7 +173,7 @@ fn a_deck_asks_for_the_fonts_its_text_needs_before_it_measures_it() {
 
     // The families a command brings in that the host can lend are asked for before it runs too, with
     // the face that stands in for one: the text is measured in it, should the host not have the family.
-    let lendable = |family: &str| kition_kit::fonts::FontFamilyEntry { font_family: family.into(), local_name: None };
+    let lendable = |family: &str| kition_kit::fonts::FontFamilyEntry { font_family: family.into(), local_names: Vec::new() };
     SlideDocument::set_font_families(&[lendable("Kition Lent")]);
     assert_eq!(families(&doc, "theme.fonts", &json!({ "major": "Kition Lent", "minor": "Inter" })), ["Kition Lent", "Arimo"]);
     assert!(families(&doc, "slide.new", &json!({ "layout": "blank" })).is_empty());
