@@ -279,13 +279,15 @@ pub(crate) fn before<'p>(before: Option<&'p SlideFile>, ids: &Ids) -> Before<'p>
 }
 
 /// Writes the view's comment threads that differ from `before` (all of them without one) and
-/// deletes those it no longer holds. Every object it writes is a `CommentThread` or `Comment`.
+/// deletes those it no longer holds: a comment that is in another thread now stays. Every object it
+/// writes is a `CommentThread` or `Comment`.
 pub(crate) fn write(tx: &mut Tx<'_>, before: &Before<'_>, after: &SlideFile, ids: &mut Ids) -> KdmResult<bool> {
     let old = &before.0;
     let mut wrote = false;
-    let mut kept: HashSet<String> = HashSet::new();
-    for (slide, c, keys) in view_threads(after, ids) {
-        kept.insert(keys.thread.clone());
+    let threads = view_threads(after, ids);
+    let kept: HashSet<String> = threads.iter().map(|(_, _, keys)| keys.thread.clone()).collect();
+    let said: HashSet<String> = threads.iter().flat_map(|(_, _, keys)| keys.comments.iter().cloned()).collect();
+    for (slide, c, keys) in threads {
         // What the view held of it: unchanged, it is not written.
         let previous = old.get(&keys.thread);
         if previous.is_some_and(|(s, b, k)| *s == slide && *b == c && *k == keys) {
@@ -338,7 +340,7 @@ pub(crate) fn write(tx: &mut Tx<'_>, before: &Before<'_>, after: &SlideFile, ids
         }
         let listed: HashSet<&ObjectId> = order.iter().collect();
         if let Some((_, _, k)) = previous {
-            for key in &k.comments {
+            for key in k.comments.iter().filter(|key| !said.contains(*key)) {
                 if let Some(object) = live(tx, ids, key)
                     && !listed.contains(&object)
                 {
@@ -354,7 +356,7 @@ pub(crate) fn write(tx: &mut Tx<'_>, before: &Before<'_>, after: &SlideFile, ids
         if kept.contains(key) {
             continue;
         }
-        for comment in &keys.comments {
+        for comment in keys.comments.iter().filter(|comment| !said.contains(*comment)) {
             if let Some(object) = live(tx, ids, comment) {
                 tx.delete(&object)?;
                 wrote = true;

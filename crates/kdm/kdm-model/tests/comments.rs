@@ -190,6 +190,45 @@ fn comment_edits_touch_only_comment_objects_and_undo() {
     view_is_kdm_state(&s);
 }
 
+/// Regression (issue-same-words-other-thread): a thread made anew around the comments of another, and
+/// a reply put in another thread, keep those comments. They were deleted with the thread they were in.
+#[test]
+fn a_comment_that_is_in_another_thread_now_is_not_deleted_with_the_one_it_was_in() {
+    let mut p = slide_file();
+    let first = Comment {
+        replies: vec![reply("Bob", "Moves", "2026-10-19T10:01:00Z"), reply("Bob", "Stays", "2026-10-19T10:02:00Z")],
+        ..thread("Ann", "First", "2026-10-19T10:00:00Z")
+    };
+    let second = thread("Cy", "Second", "2026-10-19T11:00:00Z");
+    Arc::make_mut(&mut p.slides[1]).comments = vec![first.clone(), second.clone()];
+    let (mut s, _) = session_of(&p);
+    let read = |s: &SlideSession| {
+        let (fresh, _) = read_document(s.kdm_state(), s.blobs()).unwrap_or_else(|error| panic!("read: {error}"));
+        let ids = |c: &Comment| (c.id.clone(), c.head.clone(), c.replies.iter().map(|r| (r.id.clone(), r.text.clone())).collect::<Vec<_>>());
+        fresh.slides[1].comments.iter().map(ids).collect::<Vec<_>>()
+    };
+    let said = |c: &Comment| (c.id.clone(), c.text.clone());
+    let (moves, stays) = (said(&first.replies[0]), said(&first.replies[1]));
+
+    let anew = new_id();
+    record_with(&mut s, "ann", |p| Arc::make_mut(&mut p.slides[1]).comments[0].id.clone_from(&anew));
+    let of_second = (second.id.clone(), second.head.clone(), vec![]);
+    assert_eq!(read(&s), [(anew.clone(), first.head.clone(), vec![moves.clone(), stays.clone()]), of_second]);
+    view_is_kdm_state(&s);
+
+    record_with(&mut s, "ann", |p| {
+        let comments = &mut Arc::make_mut(&mut p.slides[1]).comments;
+        let moved = comments[0].replies.remove(0);
+        comments[1].replies.push(moved);
+    });
+    assert_eq!(read(&s), [(anew, first.head.clone(), vec![stays]), (second.id.clone(), second.head.clone(), vec![moves])]);
+    view_is_kdm_state(&s);
+    assert_eq!(s.kdm_state().objects_of_type("Comment").len(), 4, "each comment is one object");
+
+    record_with(&mut s, "ann", |p| Arc::make_mut(&mut p.slides[1]).comments.clear());
+    assert_no_threads(s.kdm_state());
+}
+
 #[test]
 fn a_commenter_shaped_change_touches_only_comment_objects() {
     let mut p = slide_file();

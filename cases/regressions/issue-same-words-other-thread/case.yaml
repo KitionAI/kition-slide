@@ -4,7 +4,8 @@ feature: slide.collab.kdm-state-merges-file
 intent: >-
   A file that shows the same slides as its stored KDM state, with another comment thread in place of
   one that says the same or with another picture under the same name, is taken as it is: a comment
-  answered later is the file's, and the picture shown is the file's.
+  answered later is the file's, and the picture shown is the file's. A comment that both threads hold
+  stays.
 layer: gate
 source:
   kind: issue
@@ -16,6 +17,10 @@ steps:
       package: kition-slide-engine
       test: kdm_bridge
       filter: a_file_with_another_thread_or_picture_than_its_stored_kdm_state_wins_on_open
+  - cargo-test:
+      package: kdm-model
+      test: comments
+      filter: a_comment_that_is_in_another_thread_now_is_not_deleted_with_the_one_it_was_in
 expected:
   - actual: out:exit
     compare: exit
