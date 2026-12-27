@@ -8,6 +8,9 @@
 - A slide that is cut and pasted brings its comment threads along, with what was said on them since the cut. The threads of a copied slide are its own.
 - A `.pptx` is saved with every comment of the slides. More than 10,000 comments on a slide or 1000 replies to one are refused with `too-large:` and the slide's number.
 - While others edit too, Escape in a drag takes the drag back alone, also when the others have a part of it already: what somebody moved since stays where they put it, and so does what was typed before the drag.
+- Escape takes the whole of a drag back, or leaves the drag where it is as one step for Undo when others' changes stand in its way.
+- A command that runs during a drag, from a key, a panel or the host, is a step of its own: Escape leaves it, and Undo takes it alone. One that changes the object being dragged goes with the drag.
+- An Undo or Redo that cannot be done says so and changes nothing, and can be tried again.
 - A presentation shows as saved when it is again what its file holds, whichever of the person's and the agent's steps is undone first. A save counts once it has reached the file.
 - A save the host has not answered yet stays in question when the file is read again. A recovered presentation shows as not saved until it is saved, and Revert is offered for one that a file holds.
 - A `.kslide` changed by another program is taken as it is, its comment threads and pictures too, and the next save writes everything the file holds beside its slides.

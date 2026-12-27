@@ -42,6 +42,20 @@ pub struct SlideSession {
     edit: u64,
 }
 
+/// What became of an edit that was to be taken back ([`SlideSession::take_back`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TakenBack {
+    /// Nothing of it was written, so there was nothing to take back.
+    Unwritten,
+    /// All that was written of it is taken back.
+    Whole,
+    /// Its later part is taken back and its earlier one is not: the KDM state no longer holds what
+    /// that one wrote over, or another edit is over it.
+    InPart,
+    /// It is all there still, for the same reasons.
+    Refused,
+}
+
 /// Whether the media of `held` are the assets `file` names, one by one. An item of the file without
 /// bytes that names no asset (a file written without them) says nothing against it.
 fn same_media(file: &SlideFile, held: &SlideFile) -> bool {
@@ -323,10 +337,20 @@ impl SlideSession {
         self.step_in(scope, false)
     }
 
+    /// Steps back or forward. When the view cannot follow the step, that goes the other way again: an
+    /// error changes nothing.
     fn step_in(&mut self, scope: UndoScope, undo: bool) -> Result<(UndoOutcome, Damage)> {
+        let (outcome, damage) = self.step_once(scope, undo)?;
+        if damage.is_err() && outcome.is_done() {
+            let _back = self.step_once(scope, !undo)?;
+        }
+        damage.map(|damage| (outcome, damage))
+    }
+
+    fn step_once(&mut self, scope: UndoScope, undo: bool) -> Result<(UndoOutcome, Result<Damage>)> {
         let can = if undo { self.can_undo_in(scope) } else { self.can_redo_in(scope) };
         if !can {
-            return Ok((UndoOutcome::default(), Damage::None));
+            return Ok((UndoOutcome::default(), Ok(Damage::None)));
         }
         let before = self.kdm_state.version();
         let outcome = if undo { self.kdm_state.undo_in(scope) } else { self.kdm_state.redo_in(scope) }.map_err(kit_err)?;
@@ -339,16 +363,19 @@ impl SlideSession {
         // back they become the one step on the other stack.
         self.index.stepped(scope, undo, outcome.steps(), outcome.is_done(), change, moved);
         self.drop_unneeded();
-        Ok((outcome, damage?))
+        Ok((outcome, damage))
     }
 
-    /// Takes back all that was written for `edit` ([`SlideSession::writes_for`]) since the last
-    /// step of another edit in `scope`, and forgets it: nothing of it is left to redo. What others
+    /// Takes back all that was written for `edit` ([`SlideSession::writes_for`]), the last edit of
+    /// `scope`, and forgets it: nothing of it is left to redo. What others
     /// changed since stays, and so does an earlier edit the others agreed to together with a part of
     /// this one, which made them one step (`KdmState::undo_step`, `KdmState::take_back_step`). An
-    /// edit written in several steps goes with all of them. Answers whether the KDM state held any of
-    /// it that it could take back; the view follows.
-    pub fn take_back(&mut self, scope: UndoScope, edit: u64) -> Result<bool> {
+    /// edit written in several steps goes with all of them. Answers what became of it; the view
+    /// follows.
+    pub fn take_back(&mut self, scope: UndoScope, edit: u64) -> Result<TakenBack> {
+        if !self.index.wrote(scope, edit) {
+            return Ok(TakenBack::Unwritten);
+        }
         let mut taken = false;
         while let Some(part) = self.index.newest(scope).filter(|part| part.edit == edit) {
             if !self.kdm_state.take_back_step(scope, part.step).map_err(kit_err)? {
@@ -357,13 +384,18 @@ impl SlideSession {
             self.index.taken_back(scope, part.step);
             taken = true;
         }
+        let left = self.index.wrote(scope, edit);
         if taken {
             self.end_group();
             let (damage, _) = self.settle();
             self.drop_unneeded();
             damage?;
         }
-        Ok(taken)
+        Ok(match (left, taken) {
+            (false, _) => TakenBack::Whole,
+            (true, true) => TakenBack::InPart,
+            (true, false) => TakenBack::Refused,
+        })
     }
 
     /// Whether the person has an undo step to take: one of this KDM state's, not trimmed by

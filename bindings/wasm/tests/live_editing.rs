@@ -637,3 +637,32 @@ fn live_editing_a_drag_agreed_to_in_many_parts_is_one_undo() {
         assert_eq!((left(doc, &third), text(doc, 0, &first)), (moved, "abx".into()));
     }
 }
+
+/// Regression (issue-steps-agreed-at-once): what the others agreed to at once is one step to undo. A
+/// reply that is taken back alone leaves the word typed before it, which is the step to undo again.
+/// Undo then went on to the step before the word, and took both.
+#[test]
+fn a_reply_taken_back_leaves_the_word_agreed_with_it_a_step() {
+    let (mut docs, [first, _, last]) = pair();
+    let mut seq = 0;
+    let page = slide_id(&mut docs[0], 0);
+    let thread = run(&mut docs[0], "comment.add", json!({ "anchor": { "page": page }, "body": "Look" }))["id"].clone();
+    settle(&mut docs, &mut seq);
+    type_at(&mut docs[0], &last, [0, 1], "before");
+    settle(&mut docs, &mut seq);
+    type_at(&mut docs[0], &first, [0, 1], "word");
+    run(&mut docs[0], "comment.reply", json!({ "id": thread, "body": "Seen" }));
+    submit(&mut docs, 0, &mut seq);
+    let replies = |doc: &mut SlideDocument| run(doc, "comment.list", json!({}))["threads"][0]["comments"].as_array().unwrap().len() - 1;
+    assert_eq!((text(&mut docs[0], 0, &first), replies(&mut docs[0])), ("awordb".to_owned(), 1));
+    let step = docs[0].undo_step().unwrap();
+    assert!(docs[0].take_back_step(step).unwrap());
+    assert_eq!((text(&mut docs[0], 0, &first), replies(&mut docs[0])), ("awordb".to_owned(), 0), "the reply alone");
+    assert!(docs[0].undo().unwrap().0);
+    let shown = |doc: &mut SlideDocument| (text(doc, 0, &first), text(doc, 0, &last));
+    assert_eq!(shown(&mut docs[0]), ("ab".to_owned(), "ebeforef".to_owned()), "then the word alone");
+    settle(&mut docs, &mut seq);
+    assert_eq!(shown(&mut docs[1]), ("ab".to_owned(), "ebeforef".to_owned()));
+    assert!(docs[0].undo().unwrap().0);
+    assert_eq!(shown(&mut docs[0]), ("ab".to_owned(), "ef".to_owned()));
+}

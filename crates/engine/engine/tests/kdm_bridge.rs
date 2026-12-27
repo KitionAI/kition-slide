@@ -1340,6 +1340,74 @@ fn escape_in_a_drag_keeps_what_others_changed_meanwhile() {
     assert_histories_agree(&a, "after the agent's undo");
 }
 
+/// Regression (issue-command-in-a-drag): a command while the person drags is a step of its own, under
+/// the drag, whoever runs it: Escape takes the drag back alone, and so does Undo. A reply went with the
+/// drag, and had no step.
+#[test]
+fn a_command_in_the_middle_of_a_drag_is_a_step_of_its_own() {
+    let replies = |s: &Session| doc(s).slides[1].comments[0].replies.len();
+    for (others, escape) in [(false, true), (false, false), (true, true), (true, false)] {
+        let what = format!("a part of the drag written: {others}, Escape: {escape}");
+        let mut a = new_session();
+        let thread = a.execute("comment.add", &json!({"body": "Look", "anchor": {"page": slide_id(&a, 1)}})).unwrap()["id"].clone();
+        let mut steps = labels(&a);
+        let mut b = peer(&mut a);
+        a.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
+        a.pointer(ev(PointerKind::Drag, 170.0, 110.0)).unwrap();
+        if others {
+            b.execute("slide.rename", &json!({"name": "Remote", "id": slide_id(&b, 0)})).unwrap();
+            send(&mut b, &mut a);
+        }
+        a.execute("comment.reply", &json!({"id": thread, "body": "Seen"})).unwrap();
+        assert_eq!((first_x(&a), replies(&a)), (120.0, 1), "{what}: the shape stays under the pointer");
+        a.pointer(ev(PointerKind::Drag, 190.0, 110.0)).unwrap();
+        steps.push("Reply".into());
+        if escape {
+            assert!(a.cancel_gesture());
+        } else {
+            a.pointer(ev(PointerKind::Up, 190.0, 110.0)).unwrap();
+            assert_eq!((first_x(&a), replies(&a)), (140.0, 1), "{what}");
+            assert_holds(&a, &what);
+            assert_histories_agree(&a, &what);
+            steps.push("Move".into());
+            assert_eq!(labels(&a), steps, "{what}");
+            a.execute("edit.undo", &json!({})).unwrap();
+            steps.pop();
+        }
+        assert_eq!((first_x(&a), replies(&a), labels(&a)), (100.0, 1, steps), "{what}: the drag alone is taken back");
+        if others {
+            assert_eq!(doc(&a).slides[0].name, "Remote", "{what}");
+        }
+        assert_holds(&a, &what);
+        assert_histories_agree(&a, &what);
+        a.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!((first_x(&a), replies(&a)), (100.0, 0), "{what}: then the reply");
+        assert_histories_agree(&a, &what);
+    }
+}
+
+/// Regression (issue-command-in-a-drag): what the host changes in the middle of a drag stays after
+/// Escape and is no step, and a command on the very shape that is dragged is a part of the drag.
+#[test]
+fn a_hosts_command_and_one_on_the_dragged_shape_in_the_middle_of_a_drag() {
+    let mut a = new_session();
+    let steps = labels(&a);
+    let shape = shape_ids(&a)[0];
+    let look = |s: &Session| s.active().unwrap().shapes()[0].fill.clone();
+    let before = look(&a);
+    a.pointer(ev(PointerKind::Down, 150.0, 110.0)).unwrap();
+    a.pointer(ev(PointerKind::Drag, 170.0, 110.0)).unwrap();
+    a.execute_as("slide.rename", &json!({"name": "Host", "id": slide_id(&a, 0)}), &Origin::system("host")).unwrap();
+    a.execute("shape.fill", &json!({"ids": [shape], "color": {"rgb": "#cc0000"}})).unwrap();
+    a.pointer(ev(PointerKind::Drag, 190.0, 110.0)).unwrap();
+    assert_ne!(look(&a), before);
+    assert!(a.cancel_gesture());
+    assert_eq!((first_x(&a), doc(&a).slides[0].name.as_str(), labels(&a)), (100.0, "Host", steps));
+    assert_eq!(look(&a), before);
+    assert_holds(&a, "after Escape");
+    assert_histories_agree(&a, "after Escape");
+}
+
 /// Drags "A" by 20, then 1 further after each of `commands` commands an agent runs meanwhile (a new
 /// name of the first slide). The pointer is still down after it.
 fn drag_beside_an_agent(a: &mut Session, commands: usize) {

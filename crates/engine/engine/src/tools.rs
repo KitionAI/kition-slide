@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::cmd::{self, shape_affine, slide_xfrm_of, xfrm_of};
-use crate::{HistoryEntry, Result, Session, TextSel};
+use crate::{Result, Session, TextSel};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -760,10 +760,7 @@ impl Session {
             && !Arc::ptr_eq(&i.doc, &st.doc)
             && !(i.followed && st.only_followed(&i))
         {
-            crate::push_undo(
-                st,
-                HistoryEntry { label: i.label, doc: i.doc, selection: i.selection, id: i.id, number: 0, steps: 0, idle: false, agent: false },
-            );
+            crate::push_undo(st, i.into_step());
         }
     }
 

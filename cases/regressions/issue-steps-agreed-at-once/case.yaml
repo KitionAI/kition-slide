@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-steps-agreed-at-once
+feature: slide.collab.live
+intent: >-
+  A comment typed and taken back again at once leaves the edits the others agreed to with it as they
+  are, and these are still a step for Undo.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-27)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: live_editing
+      filter: a_reply_taken_back_leaves_the_word_agreed_with_it_a_step
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
+timeout_s: 420

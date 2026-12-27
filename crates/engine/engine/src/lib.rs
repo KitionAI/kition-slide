@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod autofit;
+mod beside;
 pub mod cmd;
 pub mod connect;
 pub mod context;
@@ -36,7 +37,7 @@ use serde_json::Value;
 pub use cmd::{CommandInfo, CommandSpec, command_specs, find_command};
 pub use context::{CallSlide, EditorState, ToolId};
 pub use kdm_model::MemoryBlobs;
-use kdm_model::kition_kit::kdm::OriginKind;
+use kdm_model::kition_kit::kdm::UndoScope;
 pub use kdm_model::kition_kit::kdm::{Origin, Version};
 pub use kdm_model::kition_kit::session::Damage;
 pub use kition_slide_geom as geom;
@@ -143,6 +144,20 @@ pub struct HistoryEntry {
     /// The step is an agent's (its undo scope, KitModel 1.1 M12a): the person's undo and redo
     /// leave it, the agent's take it (engine contract 2 E14a).
     pub agent: bool,
+    /// The earlier steps that are one with this one, the oldest first: the others agreed to them all
+    /// at once, and the KDM state then holds one step. An undo takes that; when this step alone is
+    /// taken back ([`DocState::take_back_step`]) they are steps of their own again.
+    pub(crate) within: Vec<HistoryEntry>,
+}
+
+impl HistoryEntry {
+    /// Gives `f` the document of the step, and of those within it.
+    pub(crate) fn each_doc(&mut self, f: &mut dyn FnMut(&mut Arc<SlideFile>)) {
+        f(&mut self.doc);
+        for step in &mut self.within {
+            step.each_doc(f);
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -170,7 +185,8 @@ pub(crate) fn next_edit() -> u64 {
 /// Counts the KDM state steps each history step of one scope in `stack` holds, `steps` being the
 /// edits of the KDM state's steps, the next to take first. A step belongs to its newest edit
 /// that is in the history; one of no edit there to the history step under it. A history step with
-/// none left is gone, and with it those under the last that has one: taking it would change nothing.
+/// none left is gone, and with it those under the last that has one: taking it would change nothing;
+/// one whose step is a later one's now is kept in that ([`HistoryEntry::within`]).
 /// One that never had any ([`HistoryEntry::idle`]) stays. Answers how many steps `gesture`, the edit
 /// under way that is not in the history yet, has on top of them.
 fn count_steps(stack: &mut Vec<HistoryEntry>, agent: bool, steps: &[Vec<u64>], gesture: Option<u64>) -> u32 {
@@ -179,6 +195,8 @@ fn count_steps(stack: &mut Vec<HistoryEntry>, agent: bool, steps: &[Vec<u64>], g
         entry.steps = 0;
     }
     let (mut under_way, mut loose, mut top) = (0u32, 0u32, None);
+    // The edits of each step that is another's, the newest one's.
+    let mut joined: std::collections::HashMap<u64, u64> = std::collections::HashMap::new();
     for edits in steps {
         let from = top.unwrap_or(0);
         let holder = edits.iter().find_map(|edit| mine.iter().skip(from).position(|entry| entry.id == *edit)).map(|at| at + from);
@@ -186,6 +204,7 @@ fn count_steps(stack: &mut Vec<HistoryEntry>, agent: bool, steps: &[Vec<u64>], g
             && let Some(entry) = mine.get_mut(at)
         {
             entry.steps = entry.steps.saturating_add(std::mem::take(&mut loose)).saturating_add(1);
+            joined.extend(edits.iter().filter(|edit| **edit != entry.id).map(|edit| (*edit, entry.id)));
             top = Some(at);
         } else if top.is_none() && gesture.is_some_and(|gesture| edits.contains(&gesture)) {
             under_way = under_way.saturating_add(std::mem::take(&mut loose)).saturating_add(1);
@@ -197,6 +216,15 @@ fn count_steps(stack: &mut Vec<HistoryEntry>, agent: bool, steps: &[Vec<u64>], g
         entry.idle &= entry.steps == 0;
     }
     let lost = mine.iter().any(|entry| entry.steps == 0 && !entry.idle);
+    let within: Vec<HistoryEntry> =
+        stack.iter().filter(|e| e.agent == agent && e.steps == 0 && !e.idle && joined.contains_key(&e.id)).cloned().collect();
+    for entry in within {
+        if let Some(holder) = stack.iter_mut().find(|held| joined.get(&entry.id) == Some(&held.id))
+            && holder.within.iter().all(|held| held.id != entry.id)
+        {
+            holder.within.push(entry);
+        }
+    }
     let last = stack.iter().position(|entry| entry.agent == agent && entry.steps > 0).unwrap_or(stack.len());
     let mut at = 0;
     stack.retain(|entry| {
@@ -256,6 +284,14 @@ pub struct Interaction {
     /// Another's edit came in since it began: `doc` lacks it, so taking the gesture back is not
     /// going back to `doc` ([`DocState::cancel_interaction`]).
     pub(crate) followed: bool,
+}
+
+impl Interaction {
+    /// The undo step it is once it is over.
+    pub(crate) fn into_step(self) -> HistoryEntry {
+        let Self { id, label, doc, selection, .. } = self;
+        HistoryEntry { label, doc, selection, id, number: 0, steps: 0, idle: false, agent: false, within: Vec::new() }
+    }
 }
 
 #[derive(Debug)]
@@ -761,12 +797,15 @@ impl Session {
             }
         }
         let outer = self.depth == 0;
-        // An edit of the other undo scope while a gesture is under way (an agent's command while
-        // the person drags): the gesture so far is written as its own first, and stays its own;
-        // the edit is a step of its own scope. (One of the gesture's own scope joins its step.)
-        let beside = outer
-            && spec.undoable
-            && self.active().and_then(|d| d.interaction.as_ref()).is_some_and(|i| (i.origin.kind == OriginKind::Agent) != self.acts_as_agent());
+        // A gesture changes the slides through [`Session::edit`]: a command while one is under way is
+        // no part of it. Where it is of another undo scope (an agent's command while the person drags,
+        // or a host's, which is nobody's to undo), the gesture so far is written as its own first, and
+        // stays its own; the edit is a step of its own scope. One of the gesture's scope becomes a
+        // step under it ([`DocState::step_under_gesture`]).
+        let origin = self.origin();
+        let gesture = self.active().filter(|_| outer && spec.undoable).and_then(|d| d.interaction.as_ref());
+        let beside = gesture.is_some_and(|i| UndoScope::of(i.origin.kind) != UndoScope::of(origin.kind));
+        let under = gesture.is_some() && !beside && !self.planning;
         if beside
             && let Some(st) = self.active_mut()
             && let Some(origin) = st.interaction.as_ref().map(|i| i.origin.clone())
@@ -796,24 +835,27 @@ impl Session {
         if let (Some((uid, old, sel)), Some(st)) = (before, self.active_mut())
             && st.uid == uid
             && !Arc::ptr_eq(&old, &st.doc)
-            && (st.interaction.is_none() || beside)
+            && (st.interaction.is_none() || beside || under)
             && spec.undoable
             && outer
             && !st.link.join
         {
-            push_undo(
-                st,
-                HistoryEntry {
-                    label: spec.label.to_string(),
-                    doc: old,
-                    selection: sel,
-                    id: next_edit(),
-                    number: 0,
-                    steps: 0,
-                    idle: false,
-                    agent: false,
-                },
-            );
+            let step = HistoryEntry {
+                label: spec.label.to_string(),
+                doc: old.clone(),
+                selection: sel,
+                id: next_edit(),
+                number: 0,
+                steps: 0,
+                idle: false,
+                agent: false,
+                within: Vec::new(),
+            };
+            if under && st.interaction.is_some() {
+                st.step_under_gesture(&old, step, &origin);
+            } else {
+                push_undo(st, step);
+            }
         }
         Ok(r)
     }

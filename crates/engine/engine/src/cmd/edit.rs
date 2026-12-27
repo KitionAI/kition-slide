@@ -3,13 +3,14 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use kdm_model::kition_kit::kdm::OriginKind;
 use kition_slide_geom::Vec2;
 use kition_slide_model::text::{Hyperlink, TextBody, action_slide, slide_action};
 use kition_slide_model::{Comment, KeptPart, MediaId, MediaItem, Shape, ShapeId, ShapeKind, Slide, SlideId};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::{OriginKind, Result, Session};
+use crate::{Result, Session};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -75,7 +76,10 @@ fn restore(s: &mut Session, redo: bool, p: &Value) -> Result<Value> {
             "{whose} last step has later steps of the other scope on top of it, and this document has no KDM state to keep them: undo those first"
         )));
     }
-    let label = st.step_history(index, !redo);
+    let label = st.step_history(index, !redo).map_err(|refusal| {
+        let what = if redo { "redone" } else { "undone" };
+        crate::EngineError::Other(format!("nothing was {what}: {refusal}"))
+    })?;
     crate::clamp_selection(st);
     crate::kdm_bridge::clamp_text_and_cells(st);
     st.revision += 1;

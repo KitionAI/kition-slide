@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-drag-not-taken-back-whole
+feature: slide.collab.live
+intent: >-
+  Escape in a drag takes the whole drag back or none of it. When it cannot, because of what others
+  changed since, the drag stays where it is and is one step for Undo.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-27)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      filter: a_drag_that_cannot_be_taken_back_whole_stays_and_is_a_step
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
+timeout_s: 420

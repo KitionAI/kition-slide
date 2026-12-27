@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-refused-undo-changes-nothing
+feature: slide.edit.clipboard
+intent: >-
+  An Undo or Redo that cannot be done leaves the presentation as it was, its steps too, and says so:
+  the same Undo can be tried again.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-27)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      filter: an_undo_that_is_refused_changes_nothing
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
+timeout_s: 420

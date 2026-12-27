@@ -1,0 +1,31 @@
+format: 1
+id: regressions/issue-command-in-a-drag
+feature: slide.collab.live
+intent: >-
+  A command that runs while the person drags (a key, a panel, the host) is a step of its own beside
+  the drag: Escape takes the drag alone, and Undo takes the command alone. One that changes the very
+  object that is dragged goes with the drag.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-27)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: a_command_in_the_middle_of_a_drag_is_a_step_of_its_own
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: a_hosts_command_and_one_on_the_dragged_shape_in_the_middle_of_a_drag
+  - cargo-test:
+      package: kition-slide-engine
+      filter: an_edit_of_
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
+timeout_s: 420

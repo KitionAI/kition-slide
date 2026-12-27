@@ -230,6 +230,11 @@ impl BlobIndex {
         self.steps(scope).undo.last().and_then(|step| step.parts.last()).copied()
     }
 
+    /// Whether an undo step of `scope` has a change written for `edit`.
+    pub fn wrote(&self, scope: UndoScope, edit: u64) -> bool {
+        self.steps(scope).undo.iter().any(|step| step.parts.iter().any(|part| part.edit == edit))
+    }
+
     /// The step `step` of `scope` was taken back for good (`KdmState::take_back_step`): its changes
     /// leave the undo steps, and those the others agreed to with it stay the step they are.
     pub fn taken_back(&mut self, scope: UndoScope, step: u64) {
