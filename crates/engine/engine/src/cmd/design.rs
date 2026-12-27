@@ -450,8 +450,8 @@ fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
             date: date_text || bool_param(p, "date").is_some(),
             footer: footer_text || bool_param(p, "footer").is_some(),
             slide_number: bool_param(p, "slideNumber").is_some(),
-            // Whatever the deck's own setting said before: a .pptx keeps none, and it may have been
-            // given for one slide alone.
+            // Whatever the deck's own setting said before: it may have been given for one slide alone,
+            // and a file's slides may differ from what it says.
             title_slides: bool_param(p, "hideOnTitle").is_some(),
             date_text,
             footer_text,

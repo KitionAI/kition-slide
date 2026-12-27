@@ -3,8 +3,8 @@ id: regressions/issue-title-footers-shown-again
 feature: slide.design.themes
 intent: >-
   slide.headerFooter told to show the footer row on title slides shows it, whatever the
-  presentation's own setting was: after a .pptx, which does not keep that setting, is opened
-  again, and after the same was said for one other slide. Both left the title slides without
+  presentation's own setting was: after a .pptx is opened again, and after the same was said for
+  one other slide. Both left the title slides without
   their footers.
 layer: gate
 source:

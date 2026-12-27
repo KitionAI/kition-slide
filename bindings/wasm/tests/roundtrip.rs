@@ -280,13 +280,18 @@ fn assert_read_survives(doc: &mut SlideDocument, what: &str, read: impl Fn(&mut 
     }
 }
 
+/// The objects of the deck's KDM state, by id, and its root.
+fn stored(doc: &mut SlideDocument) -> (Value, Value) {
+    let state = Exchange::new().kdm_state(doc).unwrap_or_else(|error| panic!("{error}")).state_json().unwrap_or_else(|error| panic!("{error}"));
+    let root = state["objects"].as_object().into_iter().flatten().map(|(_, object)| object).find(|object| object["$type"] == json!("SlideFile"));
+    (state["objects"].clone(), root.cloned().unwrap_or_default())
+}
+
 /// What the deck stores and no inspect command reports: the slide show settings, the header and
 /// footer settings, the custom shows (each its name and its slides by position, from 0) and
 /// whether each slide shows its layout's and master's shapes.
 fn stored_deck(doc: &mut SlideDocument) -> Value {
-    let state = Exchange::new().kdm_state(doc).unwrap_or_else(|error| panic!("{error}")).state_json().unwrap_or_else(|error| panic!("{error}"));
-    let objects = state["objects"].as_object().cloned().unwrap_or_default();
-    let root = objects.values().find(|object| object["$type"] == json!("SlideFile")).cloned().unwrap_or_default();
+    let (objects, root) = stored(doc);
     let slides: Vec<Value> = root["slides"].as_array().cloned().unwrap_or_default();
     let place = |id: &str| slides.iter().position(|slide| slide.as_str() == Some(id.split('#').next().unwrap_or(id)));
     let custom: Vec<Value> = root["customShows"]
@@ -462,8 +467,16 @@ fn drawing_objects_survive_save_and_reopen() {
     assert_eq!(object(&mut doc, &group)["kind"], json!("group"));
     exec(&mut doc, "drawing.ungroup", json!({ "ids": [group] }));
     assert!(gone(&mut doc, &group) && !gone(&mut doc, &d), "the group is gone, its members stay");
+    let on_slide = |doc: &mut SlideDocument| -> Vec<Value> {
+        exec(doc, "slide.inspect", json!({ "index": 1 }))["shapes"].as_array().unwrap().iter().map(|shape| shape["toolId"].clone()).collect()
+    };
+    let mut others = on_slide(&mut doc);
+    assert!([&a, &b, &c, &note, &line, &d, &e].iter().all(|id| others.contains(id)) && others.len() == 7, "{others:?}");
+    let kept = object(&mut doc, &d);
     exec(&mut doc, "drawing.delete", json!({ "ids": [e] }));
     assert!(gone(&mut doc, &e));
+    others.retain(|id| *id != e);
+    assert_eq!((on_slide(&mut doc), object(&mut doc, &d)), (others, kept), "nothing else is gone");
 
     let drawn = exec(
         &mut doc,
@@ -511,6 +524,16 @@ fn themes_and_slide_design_survive_save_and_reopen() {
     let shapes = exec(&mut doc, "slide.inspect", json!({ "index": 1 }))["shapes"].clone();
     let roles: Vec<Value> = shapes.as_array().unwrap().iter().map(|shape| shape["placeholder"].clone()).collect();
     assert!(roles.contains(&json!("footer")) && roles.contains(&json!("slideNumber")) && shapes.to_string().contains("Kition"), "{shapes}");
+    let footers = |doc: &mut SlideDocument, at: usize| -> Vec<(Value, bool)> {
+        let shapes = exec(doc, "slide.inspect", json!({ "index": at }))["shapes"].clone();
+        let row = ["footer", "slideNumber"].map(|role| shapes.as_array().unwrap().iter().find(|shape| shape["placeholder"] == json!(role)).cloned());
+        row.into_iter().flatten().map(|shape| (shape["placeholder"].clone(), shape.to_string().contains("Kition"))).collect()
+    };
+    let row = vec![(json!("footer"), true), (json!("slideNumber"), false)];
+    assert_eq!((footers(&mut doc, 0), footers(&mut doc, 1)), (row.clone(), row.clone()), "on every slide");
+    exec(&mut doc, "slide.headerFooter", json!({ "hideOnTitle": true }));
+    assert_eq!((footers(&mut doc, 0), footers(&mut doc, 1)), (vec![], row), "off the title slide");
+    assert_eq!(stored_deck(&mut doc)["headerFooter"]["hideOnTitle"], json!(true));
     assert_read_survives(&mut doc, "theme.list", |doc| exec(doc, "theme.list", json!({})));
     assert_read_survives(&mut doc, "the colour scheme", |doc| exec(doc, "theme.colors", json!({})));
     assert_read_survives(&mut doc, "the stored deck settings", stored_deck);
@@ -561,16 +584,22 @@ fn slide_show_settings_survive_save_and_reopen() {
     let (first, second, third) = (slide_at(&mut doc, 0), slide_at(&mut doc, 1), slide_at(&mut doc, 2));
     exec(&mut doc, "show.customShow", json!({ "name": "Short", "slides": [first, third] }));
     exec(&mut doc, "show.customShow", json!({ "name": "Spare", "slides": [second] }));
+    let both = json!([{ "name": "Short", "slides": [0, 2] }, { "name": "Spare", "slides": [1] }]);
+    assert_eq!(stored_deck(&mut doc)["customShows"], both);
     exec(&mut doc, "show.customShow", json!({ "name": "Spare", "delete": true }));
     let stored = stored_deck(&mut doc);
     assert_eq!(stored["customShows"], json!([{ "name": "Short", "slides": [0, 2] }]), "{stored}");
     assert_eq!(stored["show"]["range"], json!({ "first": 2, "last": 3 }), "{stored}");
+    let on = ["loop", "withoutNarration", "withoutAnimation"].map(|option| (option, json!(true)));
+    for (option, value) in on.into_iter().chain([("kind", json!("browsed")), ("useTimings", json!(false))]) {
+        assert_eq!(stored["show"][option], value, "{option}: {stored}");
+    }
     assert_read_survives(&mut doc, "the stored deck settings", stored_deck);
     assert_survives_save_and_reopen(&mut doc);
 }
 
-/// A 2 × 2 PNG made here, as `image.insert` takes it (base64); `seed` sets its colour.
-fn png_data(seed: u8) -> String {
+/// A 2 × 2 PNG made here; `seed` sets its colour. Two of them are of one size.
+fn png(seed: u8) -> Vec<u8> {
     fn crc(bytes: &[u8]) -> u32 {
         let mut crc = 0xFFFF_FFFFu32;
         for &byte in bytes {
@@ -605,7 +634,16 @@ fn png_data(seed: u8) -> String {
     chunk(&mut out, b"IHDR", &[0, 0, 0, 2, 0, 0, 0, 2, 8, 2, 0, 0, 0]);
     chunk(&mut out, b"IDAT", &zlib);
     chunk(&mut out, b"IEND", &[]);
-    kition_slide_engine::cmd::base64_encode(&out)
+    out
+}
+
+/// The image each picture of the slide at `at` shows, from back to front, by its address: the
+/// SHA-256 of its bytes.
+fn images_shown(doc: &mut SlideDocument, at: usize) -> Vec<Value> {
+    let (objects, root) = stored(doc);
+    let object = |id: &Value| objects[id.as_str().unwrap_or_default()].clone();
+    let shapes = object(&root["slides"][at])["shapes"].as_array().cloned().unwrap_or_default();
+    shapes.iter().map(|id| object(&object(id)["media"])["blob"]["asset"].clone()).collect()
 }
 
 /// [`state`] with each picture's media reference replaced by the media it names (its name,
@@ -699,6 +737,30 @@ fn inserted_objects_survive_save_and_reopen() {
     exec(&mut doc, "field.insertDateTime", json!({}));
     let settings = stored_deck(&mut doc)["headerFooter"].clone();
     assert_eq!((settings["slideNumber"].clone(), settings["date"].clone()), (json!(true), json!(true)), "{settings}");
+    // All of it is on the slide together, in the order it came: no insertion took another's place.
+    let shapes = exec(&mut doc, "slide.inspect", json!({ "index": 1 }))["shapes"].clone();
+    let ids: Vec<Value> = shapes.as_array().unwrap().iter().map(|shape| shape["id"].clone()).collect();
+    let made = [&note, &table, &art, &page, &today, &next, &back, &card, &graphic, &button];
+    assert_eq!(ids.iter().take(made.len()).collect::<Vec<_>>(), made, "{shapes}");
+    let mut row: Vec<Value> = shapes.as_array().unwrap().iter().skip(made.len()).map(|shape| shape["placeholder"].clone()).collect();
+    row.sort_by_key(Value::to_string);
+    assert_eq!(row, [json!("date"), json!("slideNumber")], "{shapes}");
+    let holds = [
+        (&note, "Agenda"),
+        (&table, "3.50"),
+        (&art, "Launch"),
+        (&page, "slideNumber"),
+        (&today, "dateTime"),
+        (&next, "Next →"),
+        (&back, "Back to "),
+        (&card, "https://example.com/"),
+        (&graphic, "Ship"),
+        (&button, "actionButtonForwardNext"),
+    ];
+    for (id, word) in holds {
+        let object = shape(&mut doc, id).to_string();
+        assert!(object.contains(word), "{word}: {object}");
+    }
     assert_read_survives(&mut doc, "the stored deck settings", stored_deck);
     assert_survives_save_and_reopen(&mut doc);
 }
@@ -709,7 +771,11 @@ fn pictures_survive_save_and_reopen() {
     exec(&mut doc, "slide.new", json!({ "layout": "blank" }));
     let insert = |doc: &mut SlideDocument, x: f64, seed: u8| {
         let name = format!("picture-{seed}.png");
-        id_of(&exec(doc, "image.insert", json!({ "name": name, "data": png_data(seed), "frame": {"x": x, "y": 100, "width": 200, "height": 200} })))
+        id_of(&exec(
+            doc,
+            "image.insert",
+            json!({ "name": name, "data": kition_slide_engine::cmd::base64_encode(&png(seed)), "frame": {"x": x, "y": 100, "width": 200, "height": 200} }),
+        ))
     };
     let picture = |doc: &mut SlideDocument, id: &Value| exec(doc, "shape.inspect", json!({ "id": id, "onSlide": 2 }))["shape"]["picture"].clone();
     let (cropped, corrected, reset) = (insert(&mut doc, 60.0, 10), insert(&mut doc, 360.0, 120), insert(&mut doc, 660.0, 230));
@@ -727,6 +793,10 @@ fn pictures_survive_save_and_reopen() {
     exec(&mut doc, "image.reset", json!({ "ids": [reset] }));
     let back = picture(&mut doc, &reset);
     assert!(back["crop"].is_null() && back["adjust"].is_null() && !back["media"].is_null(), "{back}");
+    // The three images are of one size, so each picture is held to the bytes it was given, too.
+    let given = [10, 120, 230].map(|seed| json!(format!("kition-asset:{}", kition_kit::session::sha256_hex(&png(seed)))));
+    assert_eq!(images_shown(&mut doc, 1), given);
+    assert_read_survives(&mut doc, "the image each picture shows", |doc| json!(images_shown(doc, 1)));
     // Each picture compared with the media it shows: see `state_with_pictures`.
     assert_read_survives(&mut doc, "the deck, each picture with the media it shows", state_with_pictures);
 }

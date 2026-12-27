@@ -103,3 +103,20 @@ fn a_layout_made_for_a_slide_is_one_its_master_lists() {
     assert!(leads("ppt/slideMasters/_rels/slideMaster1.xml.rels").contains(layout.first().unwrap()));
     assert!(text(&saved, "ppt/slideMasters/slideMaster1.xml").contains("<p:sldLayoutIdLst>"));
 }
+
+/// Whether the title slides hide the footer row is the presentation part's to say
+/// (`showSpecialPlsOnTitleSld`): it is written there, read again, and taken out when they show it.
+#[test]
+fn title_slides_that_hide_their_footers_say_so_in_the_file() {
+    let file = deck();
+    assert!(!kition_slide_pptx::import(&file).unwrap().header_footer.hide_on_title);
+    let hidden = over(&file, |p| p.header_footer.hide_on_title = true);
+    for (name, was) in parts(&file) {
+        let is = parts(&hidden).into_iter().find(|(n, _)| *n == name).unwrap_or_else(|| panic!("no {name}")).1;
+        assert_eq!(was == is, name != "ppt/presentation.xml", "{name}: {}", String::from_utf8_lossy(&is));
+    }
+    assert_eq!(text(&hidden, "ppt/presentation.xml").matches(r#" showSpecialPlsOnTitleSld="0""#).count(), 1);
+    assert!(kition_slide_pptx::import(&hidden).unwrap().header_footer.hide_on_title);
+    let shown = over(&hidden, |p| p.header_footer.hide_on_title = false);
+    assert_eq!(text(&shown, "ppt/presentation.xml"), text(&file, "ppt/presentation.xml"));
+}

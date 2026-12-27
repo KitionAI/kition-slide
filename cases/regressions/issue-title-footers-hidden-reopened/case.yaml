@@ -1,0 +1,14 @@
+format: 1
+id: regressions/issue-title-footers-hidden-reopened
+feature: slide.design.themes
+intent: >-
+  A presentation told to hide the footer row on its title slides says so in the saved .pptx and still does when it is opened again, so a footer asked for later stays off them. The setting was lost.
+layer: gate
+source: { kind: synthetic, from: "slide.headerFooter with hideOnTitle, saved as .pptx and opened again", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, test: unchanged_parts, filter: title_slides_that_hide_their_footers_say_so_in_the_file }
+  - cargo-test: { package: kition-slide-kit, test: roundtrip, filter: themes_and_slide_design_survive_save_and_reopen }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-26"

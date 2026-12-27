@@ -728,8 +728,8 @@ fn title_slides_hide_their_footer_row_and_show_it_again() {
     assert_eq!((footer_row(&s, title), footer_row(&s, last)), (was.clone(), was));
 }
 
-/// Told to show the footer row, title slides do whatever the deck says of it: a .pptx does not say
-/// that they hide it, and the setting may have been given for another slide alone.
+/// Told to show the footer row, title slides do whatever the deck says of it, also opened again from
+/// a .pptx: the setting may have been given for another slide alone.
 #[test]
 fn title_slides_show_their_footer_row_after_a_reopen_or_a_call_for_one_slide() {
     let decked = || {

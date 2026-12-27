@@ -1660,7 +1660,11 @@ fn presentation_xml(x: &mut Exp, o: &mut Out, masters: &[(u64, String)], notes: 
     root_open(
         &mut w,
         "p:presentation",
-        A::new().a("saveSubsetFonts", 1).o("embedTrueTypeFonts", fonts.is_some().then_some(1)).o("firstSlideNum", first),
+        A::new()
+            .a("saveSubsetFonts", 1)
+            .o("embedTrueTypeFonts", fonts.is_some().then_some(1))
+            .o("firstSlideNum", first)
+            .o("showSpecialPlsOnTitleSld", p.header_footer.hide_on_title.then_some(0)),
     );
     w.open0("p:sldMasterIdLst");
     for (id, rid) in masters {

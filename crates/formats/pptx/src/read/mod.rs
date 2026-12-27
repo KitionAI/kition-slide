@@ -714,7 +714,9 @@ fn read_package(pkg: &Package) -> Result<(SlideFile, Names), PptxError> {
         p.custom_props = Some(text.to_string());
     }
 
-    p.header_footer = header_footer(&p);
+    // Which of the footer row the slides show, and whether the title slides hide it.
+    let hide_on_title = pres_el.bool("showSpecialPlsOnTitleSld") == Some(false);
+    p.header_footer = HeaderFooter { hide_on_title, ..header_footer(&p) };
     // The part an older build wrote to name the document is neither read nor kept (document-data
     // A1: a file carries no Kition identity).
     let own = crate::doc_id::find(pkg, &pres_path);
