@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-kslide-entries-kept
+feature: slide.file.presentations
+intent: >-
+  What a .kslide holds beside its slides (pictures packed with it, entries of other programs) is
+  written with every save of it: also when the slides were read again from a file that changed
+  outside Kition, and in the middle of a drag.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-27)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: reread
+      filter: a_kslide_read_again_is_saved_with_the_entries_it_has_now
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
+timeout_s: 420

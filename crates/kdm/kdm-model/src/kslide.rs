@@ -89,10 +89,16 @@ pub fn write(kdm_state: &KdmState, extra: &[(String, Vec<u8>)]) -> Result<Vec<u8
 /// The `.kslide` file of slides that have no KDM state yet: one made for them now (under the document
 /// id they carry, else a new one).
 pub fn encode(slide_file: &SlideFile) -> Result<Vec<u8>> {
+    encode_with(slide_file, &[])
+}
+
+/// [`encode`] with `extra` (entries the file it was opened from had and this build does not know, the
+/// media it packs among them) written back, as [`write`] writes them.
+pub fn encode_with(slide_file: &SlideFile, extra: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
     // The file names its media; the slides hold their bytes (`crate::asset`).
     crate::asset::remember_media(slide_file);
     let session = crate::SlideSession::create(slide_file)?;
-    write(session.kdm_state(), &[])
+    write(session.kdm_state(), extra)
 }
 
 /// Where [`encode_with_media`] keeps media bytes: entries this build does not know otherwise.

@@ -1296,22 +1296,28 @@ impl Session {
     /// their place (what it lacks: [`Session::lacking_assets`]).
     pub fn own_file_bytes(&self, format: &str) -> Result<Vec<u8>> {
         let st = self.doc()?;
-        let Some(kdm) = st.kdm().filter(|_| format == "kslide") else { return saved_as(st, format) };
+        if format != "kslide" {
+            return saved_as(st, format);
+        }
+        // The document alone, as its file stores it: no KDM state holds it, or takes it.
+        let alone = |doc_id: Option<String>| {
+            let mut stored = (*st.doc).clone();
+            stored.doc_id = doc_id.or(stored.doc_id);
+            crate::cmd::file::as_stored(&mut stored);
+            kdm_model::kslide::encode_with(&stored, &st.kslide_extra).map_err(kdm_error)
+        };
+        let Some(kdm) = st.kdm() else { return alone(None) };
         // The KDM state holds the document as it is (every call writes what it changed).
         if Arc::ptr_eq(&st.link.synced, &st.doc) {
             return kdm_model::kslide::write(kdm.kdm_state(), &st.kslide_extra).map_err(kdm_error);
         }
         // A change the KDM state has not taken yet (a gesture under way, a change made outside a
-        // call): the document as it is, under the KDM state's id. Written from the document alone it
-        // would hold the bytes of its media, and not the names of those that are not here.
-        if !kdm.awaited(&st.doc).is_empty()
-            && let Ok(state) = kdm.state_with(&st.doc)
-        {
-            return kdm_model::kslide::write(&state, &st.kslide_extra).map_err(kdm_error);
+        // call): the document as it is, on a copy of that state, which knows its objects by their ids
+        // and names the media whose bytes are not here.
+        match kdm.state_with(&st.doc) {
+            Ok(state) => kdm_model::kslide::write(&state, &st.kslide_extra).map_err(kdm_error),
+            Err(_) => alone(Some(kdm.doc_id().to_string())),
         }
-        let mut doc = (*st.doc).clone();
-        doc.doc_id = Some(kdm.doc_id().to_string());
-        crate::cmd::file::save_bytes(&doc, format)
     }
 
     /// Opens a `.kslide` file as the document its content holds (same document id, same object
@@ -1598,6 +1604,7 @@ impl Session {
                 }
             };
             st.took_in();
+            st.kslide_extra = read.kslide_extra.clone();
             st.opened = read.opened.numbered_as(&st.doc);
             st.link = Link::new(&st.doc);
             st.link.kdm = kdm;
@@ -1622,6 +1629,7 @@ impl Session {
             clamp_text_and_cells(st);
         }
         st.took_in();
+        st.kslide_extra = read.kslide_extra.clone();
         st.opened = read.opened.numbered_as(&Arc::new(fresh));
         st.trim_kdm();
         Ok(true)
@@ -1705,6 +1713,8 @@ impl Session {
         }
         let index = self.open_snapshot(snapshot, blobs)?;
         let st = self.doc_mut()?;
+        // Whichever of the two the document is, a `.kslide` has its own entries, and is saved with them.
+        st.kslide_extra = kslide_extra.unwrap_or_default();
         if let Some(mut slide_file) = loaded {
             let kdm = st.link.kdm.as_mut().ok_or_else(|| no_kdm_state("the KDM state opened is gone"))?;
             // A file opened alone has its values as it stores them (`file.openBytes`), and so has a KDM
@@ -1714,11 +1724,7 @@ impl Session {
             let holds = kdm.holds(&stored).map_err(kdm_error)? || kdm.holds(&slide_file).map_err(kdm_error)?;
             if holds || file_unchanged {
                 // One that holds more is the file plus what only a KDM state keeps (a commenter's
-                // comments): the document is the KDM state's, with the entries of the `.kslide` it
-                // came with.
-                if let Some(extra) = kslide_extra.filter(|_| !holds) {
-                    st.kslide_extra = extra;
-                }
+                // comments): the document is the KDM state's.
                 let doc = if holds && kdm.take_ids_of(&stored).map_err(kdm_error)? {
                     Some(Arc::new(stored.clone()))
                 } else if names.is_some() && kdm.number_as(&stored).map_err(kdm_error)? {
