@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.2026122801
+
 - Comments have the one form every Kition kit has. `comment.add` answers `{id}`, the thread's, and `comment.reply` the new comment's; `comment.edit {id, body}` takes a comment's id and `comment.delete {id}` a comment's or a thread's; `comment.list` answers `{threads}`. An anchor's `page` is the slide's id (`slide:<n>`), and an agent says where a new thread goes.
 - An agent writes comments as itself, changes the text of its own alone, and answers the others with `comment.reply`.
 - A comment thread stays when its shape or its slide is deleted: `comment.list` gives it with `orphaned: true` and what it was on, and it can be answered, resolved, moved to a new place or deleted.
