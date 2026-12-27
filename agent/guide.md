@@ -335,10 +335,10 @@ in; a path outside the workspace is refused. The host opens, saves and exports p
 slide, pass its number from 1 in `options`, for example `{"pages":"2"}`.
 A picture a presentation links (rather than holds) is never read.
 
-The kit draws text only with its own fonts and the fonts the presentation embeds, whatever this
-machine has installed: a family it lacks is drawn with a substitute, which `slide_check` reports as
-`slide.font-substituted`. To draw text in a family the kit lacks, embed its font file from the
-workspace with [`font.embed`](/kits/slide/commands/font.embed/) `{path}`; a `.pptx` saved from the
+The kit draws text with the fonts the presentation embeds, then those of this computer, which the
+host lends it, then its own: a family none of them has is drawn with a substitute, which
+`slide_check` reports as `slide.font-substituted`. A font of this computer is not in the file; to
+draw the text the same everywhere, embed its font file from the workspace with [`font.embed`](/kits/slide/commands/font.embed/) `{path}`; a `.pptx` saved from the
 presentation then carries the font too. A font whose licence forbids embedding is refused.
 
 ## Example: fix what the check reports

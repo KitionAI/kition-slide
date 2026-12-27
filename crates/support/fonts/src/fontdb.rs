@@ -456,8 +456,8 @@ impl CatalogEntry {
 /// Process-wide font database.
 pub struct FontDb {
     faces: RwLock<Vec<Arc<FontFace>>>,
-    /// Names faces were added under besides their own ([`FontDb::add_font_named`]): the lowercase
-    /// name, and the faces' ids.
+    /// The faces of the fonts presentations bring ([`FontDb::add_font_named`]): the lowercase name
+    /// each was brought under, besides its own, and the face's id. They are found before the others.
     named: RwLock<Vec<(String, u32)>>,
     outlines: Mutex<HashMap<(u32, u32), Arc<BezPath>>>,
     /// The families the host can lend, each with its names in other languages
@@ -921,13 +921,13 @@ impl FontDb {
     /// Add a user font (TTF/OTF/TTC bytes). Returns the number of faces added (0 if unparseable or
     /// every face was already present).
     pub fn add_font(&self, bytes: Vec<u8>) -> usize {
-        self.add_files(vec![bytes])
+        self.add_files(vec![bytes], |_| true)
     }
 
     /// Adds the faces of font files the host lent (engine contract E9b), all at once: a lookup
     /// sees the whole batch or none of it. Each file comes with the indices of its faces to add,
     /// every face when there are none. A lent face is found before a face of the same name the
-    /// kit brings, and draws only text that names its family: it never draws a character another
+    /// kit brings, but after one the presentation brings ([`FontDb::add_font_named`]), and draws only text that names its family: it never draws a character another
     /// face lacks, so what a deck looks like does not depend on which families other text asked
     /// for. A face lent before is skipped. Returns how many faces were added.
     pub fn add_lent_fonts(&self, files: Vec<(Vec<u8>, Vec<u32>)>) -> usize {
@@ -964,17 +964,18 @@ impl FontDb {
         lendable.iter().any(|(name, others)| named(name, others, family))
     }
 
-    /// [`FontDb::add_font`], and the file's faces are found by `name` as well as by their own
-    /// names (a document that embeds a font under a name of its choosing). Returns the number of
+    /// [`FontDb::add_font`] for a font a presentation brings under `name`, a name of its choosing: the
+    /// file's faces are found by it as well as by their own names, and before the faces of these
+    /// names the host lent ([`FontDb::add_lent_fonts`]), whichever came first. Returns the number of
     /// faces added.
     pub fn add_font_named(&self, bytes: Vec<u8>, name: &str) -> usize {
         let data = Arc::new(bytes);
-        let added = self.add_files(vec![data.as_ref().clone()]);
+        let added = self.add_files(vec![data.as_ref().clone()], |face| !face.lent);
         let wanted: Vec<(String, String)> = enumerate_faces(&data).into_iter().map(|(_, family, style, _)| (family, style)).collect();
         let ids: Vec<u32> = self
             .read_faces()
             .iter()
-            .filter(|f| wanted.iter().any(|(family, style)| f.is_named(family) && f.style.eq_ignore_ascii_case(style)))
+            .filter(|f| !f.lent && wanted.iter().any(|(family, style)| f.is_named(family) && f.style.eq_ignore_ascii_case(style)))
             .map(|f| f.id)
             .collect();
         let key = name.to_lowercase();
@@ -985,6 +986,11 @@ impl FontDb {
             }
         }
         added
+    }
+
+    /// Whether a presentation brought the face `id` ([`FontDb::add_font_named`]), under any name.
+    fn is_brought(&self, id: u32) -> bool {
+        self.named.read().unwrap_or_else(|e| e.into_inner()).iter().any(|(_, brought)| *brought == id)
     }
 
     /// The ids of the faces added under `family` ([`FontDb::add_font_named`]).
@@ -999,10 +1005,12 @@ impl FontDb {
 
     /// Add the faces of font files together: a lookup on another thread sees all of them or none,
     /// never a family part loaded (whose closest style would then be the wrong face). Faces
-    /// already present are skipped; returns the number added.
-    fn add_files(&self, files: Vec<Vec<u8>>) -> usize {
-        let present =
-            |faces: &[Arc<FontFace>], family: &str, style: &str| faces.iter().any(|f| f.is_named(family) && f.style.eq_ignore_ascii_case(style));
+    /// already present, among those `counts` answers true for, are skipped; returns the number
+    /// added.
+    fn add_files(&self, files: Vec<Vec<u8>>, counts: impl Fn(&FontFace) -> bool) -> usize {
+        let present = |faces: &[Arc<FontFace>], family: &str, style: &str| {
+            faces.iter().any(|f| counts(f) && f.is_named(family) && f.style.eq_ignore_ascii_case(style))
+        };
         let mut made: Vec<Arc<FontFace>> = Vec::new();
         for bytes in files {
             let data = Arc::new(bytes);
@@ -1108,7 +1116,7 @@ impl FontDb {
             p
         };
         let files: Vec<Vec<u8>> = paths.iter().filter_map(|p| std::fs::read(p).ok()).collect();
-        self.add_files(files);
+        self.add_files(files, |_| true);
     }
 
     /// Resolve a family + style to a face, falling back to the closest style of the family, then to
@@ -1248,9 +1256,13 @@ impl FontDb {
         }
         let extra = self.named_ids(family);
         let faces = self.read_faces();
-        let cands: Vec<&Arc<FontFace>> = faces.iter().filter(|f| may(f) && (f.is_named(family) || extra.contains(&f.id))).collect();
+        let mut cands: Vec<&Arc<FontFace>> = faces.iter().filter(|f| may(f) && (f.is_named(family) || extra.contains(&f.id))).collect();
         if cands.is_empty() {
             return None;
+        }
+        // The font the presentation brings, before the host's of the same name.
+        if cands.iter().any(|f| f.lent) {
+            cands.sort_by_key(|f| !self.is_brought(f.id));
         }
         let ns = norm(style);
         if let Some(f) = cands.iter().find(|f| norm(&f.style) == ns) {

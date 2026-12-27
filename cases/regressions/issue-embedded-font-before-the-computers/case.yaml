@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-embedded-font-before-the-computers
+feature: slide.fonts.embedded
+intent: >-
+  Text is drawn in the font the presentation brings, not in the one of the same name the computer has, whichever
+  the engine got first and by any name of it. The computer's was drawn.
+layer: gate
+source:
+  kind: synthetic
+  from: the check of the font order against the architecture (2026-12-25)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-fonts, filter: a_font_the_presentation_brings_is_drawn_before_a_lent_one_of_its_name }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-26"

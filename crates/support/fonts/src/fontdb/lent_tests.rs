@@ -133,6 +133,35 @@ fn a_family_the_host_can_lend_is_known_by_every_name_it_has() {
     }
 }
 
+/// Regression (issue-embedded-font-before-the-computers): the presentation's own font draws its text,
+/// not the one of that name the computer has, whichever came first and by any of its names.
+#[test]
+fn a_font_the_presentation_brings_is_drawn_before_a_lent_one_of_its_name() {
+    let own = renamed(crate::UBUNTU_LIGHT, "Kition Test Own", "测试自带");
+    let lent = renamed(crate::HACK_REGULAR, "Kition Test Own", "测试自带");
+    for lent_first in [true, false] {
+        let db = database();
+        let lend = || assert_eq!(db.add_lent_fonts(vec![(lent.clone(), vec![])]), 1);
+        if lent_first {
+            lend();
+            assert!(db.face("Kition Test Own", "Regular").is_lent());
+        }
+        assert_eq!(db.add_font_named(own.clone(), "Brand"), 1);
+        if !lent_first {
+            lend();
+        }
+        for name in ["Kition Test Own", "测试自带", "Brand"] {
+            assert!(db.face(name, "Regular").data() == own.as_slice(), "{name}, lent first: {lent_first}");
+        }
+    }
+    // A font the kit has as well, which stands for the one the presentation brings.
+    let db = database();
+    assert_eq!(db.add_lent_fonts(vec![(renamed(crate::HACK_REGULAR, "Inter", "Inter"), vec![])]), 1);
+    assert!(db.face("Inter", "Regular").is_lent());
+    assert_eq!(db.add_font_named(renamed(crate::HACK_REGULAR, "Inter", "Inter"), "Inter"), 0);
+    assert!(!db.face("Inter", "Regular").is_lent());
+}
+
 #[test]
 fn a_restricted_licence_forbids_embedding() {
     let with = |fs_type: u16| {
