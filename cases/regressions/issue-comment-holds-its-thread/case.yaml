@@ -1,0 +1,31 @@
+format: 1
+id: regressions/issue-comment-holds-its-thread
+feature: slide.collab.live
+intent: >-
+  With a host that coordinates leases, a command on a comment holds its thread whoever runs it: the
+  person, or an agent on a comment of its own, which the person may not change. An edit of slides
+  that have no KDM state yet, and an agent's step whose leases cannot be planned, hold the whole
+  document.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-27)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: live_scopes
+      filter: live_scopes_a_comment_command_holds_its_thread_whoever_wrote_it
+  - cargo-test:
+      package: kition-slide-kit
+      test: live_scopes
+      filter: live_scopes_slides_without_a_kdm_state_are_held_whole
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/leaseDispatch.test.mjs]
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
+timeout_s: 420

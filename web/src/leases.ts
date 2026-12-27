@@ -9,12 +9,12 @@
  */
 import { useEffect, useMemo, useRef } from 'react'
 import { colourOf, kitLeases, withObjectLease, type HostConnection, type KitEngine, type KitSession, type Strings } from '@kition/sdk/editor'
-import { gestureState, installLeases, leaseDispatch, scopeFor, type LeaseKit } from './leaseDispatch'
+import { agentScopeFor, gestureState, installLeases, leaseDispatch, type LeaseKit } from './leaseDispatch'
 
 const kit: LeaseKit = { kitLeases, withObjectLease, colourOf }
 
 /** An agent's step takes the same leases as the person's command (`useKitSession`'s `agentLeaseScope`). */
-export const agentLeaseScope = (command: string, params: Record<string, unknown>, doc: KitEngine) => scopeFor(doc, { command, params })
+export const agentLeaseScope = (command: string, params: Record<string, unknown>, doc: KitEngine) => agentScopeFor(doc, command, params)
 
 /**
  * The session with leases around the person's edits: commands, and the engine tools' presses,

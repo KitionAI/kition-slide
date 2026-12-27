@@ -6,6 +6,9 @@
  * - A command, a key and a press take the leases the engine plans for them
  *   (`collaborationScopes`, `bindings/wasm/src/live.rs`). When the plan cannot be made (the
  *   planning copy or the engine fails), the edit is refused with a notice, never run unleased (L4).
+ *   A refused command answers null, and one that carries what the person wrote in a comment is
+ *   rejected: the shared comments panel runs it itself and takes an answer as written, so only a
+ *   rejection gives the words back to the field and keeps the people they mention from being told.
  * - A press holds its leases until the release, which writes. Before it writes, the release
  *   reconfirms every lease the gesture holds (`kitLeases().reconfirm`): one that expired while the
  *   connection was down and is held by someone else now, or a host that cannot be reached, drops
@@ -43,6 +46,13 @@ export async function scopeFor(doc: Pick<KitEngine, 'invoke'>, request: Params):
   const scopes: string[] = JSON.parse(await doc.invoke<string>('collaborationScopes', JSON.stringify(request)))
   return scopes.length > 1 ? JSON.stringify(scopes) : (scopes[0] ?? null)
 }
+
+/**
+ * What an agent's step takes (`useKitSession`'s `agentLeaseScope`): what the engine plans for the
+ * same command, and the whole document when it cannot plan. The SDK takes an error for no lease.
+ */
+export const agentScopeFor = (doc: Pick<KitEngine, 'invoke'>, command: string, params: Params): Promise<string | null> =>
+  scopeFor(doc, { command, params }).catch(() => '*')
 
 /**
  * The SDK asks for one scope at a time; an edit of several objects asks for all of them, each
@@ -178,6 +188,12 @@ const comments: LeaseOptions = { permission: 'comment' }
 /** Keys that edit the selected shapes rather than text (when no text is edited). */
 const EDIT_KEYS = /^(Backspace|Delete|Arrow(Up|Down|Left|Right))$/
 
+/** The comment commands that carry what the person wrote. */
+const WRITTEN = new Set(['comment.add', 'comment.reply', 'comment.edit'])
+
+/** The person's comment was not written. `cancelled`: they were told why already, so nobody tells them again. */
+const notWritten = (message: string, reason: 'cancelled' | 'read-only') => Object.assign(new Error(message), { data: { reason } })
+
 /** Tells the person why an edit was not made: who holds what it changes, or that nobody can be reached. */
 function tellRefusal(host: HostConnection, kit: LeaseKit, t: Strings, refusal: Refusal) {
   if (refusal.reason === 'held') {
@@ -212,12 +228,16 @@ export function leaseDispatch<T>(
     },
   )
   const run: KitSession<T>['run'] = async (command, params = {}, ...rest) => {
+    const refuse = (reason: 'cancelled' | 'read-only') => {
+      if (WRITTEN.has(command)) throw notWritten(t('leasePlanFailed'), reason)
+      return null
+    }
     const planned = await plan({ command, params })
-    if (!planned.ok) return null
+    if (!planned.ok) return refuse('cancelled')
     if (!planned.scope) return send(command, params, ...rest)
     let answer: Awaited<ReturnType<KitSession<T>['run']>> = null
-    await kit.withObjectLease(host, planned.scope, async () => { answer = await send(command, params, ...rest) }, command.startsWith('comment.') ? comments : undefined)
-    return answer
+    const outcome = await kit.withObjectLease(host, planned.scope, async () => { answer = await send(command, params, ...rest) }, command.startsWith('comment.') ? comments : undefined)
+    return outcome.granted ? answer : refuse(outcome.reason === 'read-only' ? 'read-only' : 'cancelled')
   }
   const tool: KitSession<T>['tool'] = async <R,>(name: Parameters<KitSession<T>['tool']>[0], args: unknown[] = [], settled = false) => {
     const perform = () => input<R>(name, args, settled)

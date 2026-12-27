@@ -145,7 +145,8 @@ collide, objects collide by id.
 | Add, duplicate, move or delete slides | `{type: object, page: deck, id: order:slides}`; deleting also `{type: page, page: <slide>}` | For the command |
 | A slide's background, transition, layout, animations, name or visibility | `{type: object, page: <slide>, id: <slide>#background}` (`#transition`, `#layout`, `#timing`, `#props`) | For the command |
 | A master's or layout's own settings (theme, styles, background) | `{type: object, page: <master>, id: <master>#props}`; its shapes as a slide's | For the command |
-| An existing comment thread | `{type: object, page: <slide>, id: <thread>}` with comment permission | For the command |
+| An existing comment thread, by any command that names it or a comment in it | `{type: object, page: <slide>, id: <thread>}` with comment permission, whether or not the caller may do it | For the command |
+| Any of the edits that take a lease, on slides that have no KDM state yet | The whole document (`*`): their objects have no durable ids | For the command |
 | Deck settings, sections | `{type: object, page: deck, id: deck#settings}` (`deck#sections`) | For the command |
 
 A refused edit does nothing: the press still selects, a drag ends where it began, nothing is
@@ -154,7 +155,9 @@ leases from the press, and its release reconfirms each of them before it writes
 (`kitLeases().reconfirm`, through the same queue as the grants but never answered from them): a
 lease that expired while the connection was down and is held by someone else now, or a host that
 cannot be reached, drops the drag as Escape does and says so. An edit whose leases cannot be planned
-(the planning copy or the engine fails) is refused with a notice; it never runs unleased. The
+(the planning copy or the engine fails) is refused with a notice; it never runs unleased, and an
+agent's step whose leases cannot be planned takes the whole document. A comment, a reply or an edit of
+one that is refused so is answered with an error, by which the comments panel keeps the words. The
 dispatch is `web/src/leaseDispatch.ts`, tested against a fake host (`leaseDispatch.test.mjs`). Other people's
 selections, carets, selected text and held shapes, and on a version from the history what each
 author changed, are drawn by the SDK's `CollaborationOverlay` from the engine's

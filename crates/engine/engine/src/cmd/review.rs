@@ -336,6 +336,21 @@ fn find_comment(s: &Session, p: &Value, cmd: &str) -> Result<(At, Option<usize>)
     found.ok_or_else(|| bad(cmd, format!("no comment has the `id` {COMMENT}{id}: comment.list gives the ids")))
 }
 
+/// The threads (by id, without the prefix) a comment command with the parameters `p` names: the one
+/// its `id` is of (a thread, or a comment in it), or every one with `all`. Whether the command would
+/// run, and for whom, is not asked.
+pub fn threads_named(doc: &SlideFile, p: &Value) -> Vec<String> {
+    let every = || threads(doc).map(|(_, c)| c);
+    match p.get("id").and_then(Value::as_str) {
+        Some(id) => every()
+            .filter(|c| thread_id(c) == id || comment_id(&c.head) == id || c.replies.iter().any(|r| comment_id(&r.id) == id))
+            .map(|c| c.id.clone())
+            .collect(),
+        None if bool_or(p, "all", false) => every().map(|c| c.id.clone()).collect(),
+        None => Vec::new(),
+    }
+}
+
 /// A thread's id as the commands take and answer it: `thread:<its KDM object id>`. Every comment
 /// has its id once a command is done (`SlideFile::fill_comment_ids`, on open and before each
 /// write to the KDM state).

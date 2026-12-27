@@ -18,10 +18,14 @@
 //! - a slide's own properties: one object per property (`<slide>#background`, `#transition`,
 //!   `#layout`, `#timing`, `#props`), never the objects on it; a master's or layout's own
 //!   properties likewise (`#props`), so the theme conflicts with nothing on the slides;
-//! - an existing comment thread: the thread; the deck's settings and sections: one object each;
+//! - an existing comment thread: the thread, which a comment command's `id` names whoever runs it;
+//!   the deck's settings and sections: one object each;
 //! - nothing for text: typing, the whole text of a shape, a table cell's text, the speaker notes
 //!   and text formatting merge character by character, and adding a shape or a slide's content
 //!   creates fresh objects nobody else can hold.
+//!
+//! Slides without a KDM state have no durable ids to name: an edit of them holds the whole document
+//! (`*`).
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -40,6 +44,9 @@ use crate::SlideDocument;
 
 /// The page of what belongs to the deck as a whole (slide order, settings, sections).
 const DECK: &str = "deck";
+
+/// The scope that collides with every other: the whole document.
+const WHOLE: &str = "*";
 
 /// Commands that need no lease: they only enter, edit or leave text (whose characters merge), take
 /// back the person's own steps, or save, open or close a file rather than edit the slides.
@@ -123,13 +130,15 @@ fn orders(shapes: &[Shape], container: Option<ShapeId>, out: &mut HashMap<Option
 }
 
 struct Plan<'a> {
-    ids: &'a Ids,
+    /// The objects of the slides' KDM state; `None` without one: what an edit changes has no name,
+    /// so it holds the whole document.
+    ids: Option<&'a Ids>,
     scopes: BTreeSet<String>,
 }
 
 impl Plan<'_> {
     fn shape_object(&self, owner: &ObjectId, id: ShapeId) -> Option<String> {
-        self.ids.shape(owner, id).map(|object| object.as_str().to_owned())
+        self.ids?.shape(owner, id).map(|object| object.as_str().to_owned())
     }
 
     /// A shape being edited: itself on its slide, its place in each group around it, and, for a
@@ -227,21 +236,48 @@ impl Plan<'_> {
             self.scopes.insert(prop("props"));
         }
         for comment in &a.comments {
-            if b.comments.iter().find(|c| c.id == comment.id) != Some(comment)
-                && let Some(thread) = self.ids.comments_object(&comment.id)
-            {
-                self.scopes.insert(object(owner.as_str(), thread.as_str()));
+            if b.comments.iter().find(|c| c.id == comment.id) != Some(comment) {
+                self.thread(owner.as_str(), &comment.id);
             }
         }
         self.shapes(owner, &a.shapes, &b.shapes);
     }
 
+    /// The thread `id` of the slide `page` (of the deck: its slide is gone).
+    fn thread(&mut self, page: &str, id: &str) {
+        if let Some(thread) = self.ids.and_then(|ids| ids.comments_object(id)) {
+            self.scopes.insert(object(page, thread.as_str()));
+        }
+    }
+
+    /// The threads `ids` of `deck`, each where it is.
+    fn threads(&mut self, deck: &SlideFile, ids: &[String]) {
+        let Some(objects) = self.ids else {
+            if !ids.is_empty() {
+                self.scopes.insert(WHOLE.to_owned());
+            }
+            return;
+        };
+        for id in ids {
+            let on = deck.slides.iter().find(|slide| slide.comments.iter().any(|c| c.id == *id));
+            match on.map(|slide| objects.slides.object(slide.id)) {
+                Some(Some(slide)) => self.thread(slide.as_str(), id),
+                Some(None) => {}
+                None => self.thread(DECK, id),
+            }
+        }
+    }
+
     fn between(&mut self, before: &SlideFile, after: &SlideFile) {
+        let Some(ids) = self.ids else {
+            if before != after {
+                self.scopes.insert(WHOLE.to_owned());
+            }
+            return;
+        };
         for thread in &before.orphans {
-            if after.orphans.iter().find(|c| c.id == thread.id) != Some(thread)
-                && let Some(thread) = self.ids.comments_object(&thread.id)
-            {
-                self.scopes.insert(object(DECK, thread.as_str()));
+            if after.orphans.iter().find(|c| c.id == thread.id) != Some(thread) {
+                self.thread(DECK, &thread.id);
             }
         }
         let order = object(DECK, "order:slides");
@@ -251,7 +287,7 @@ impl Plan<'_> {
             self.scopes.insert(order);
         }
         for slide in &before.slides {
-            let Some(owner) = self.ids.slides.object(slide.id).cloned() else { continue };
+            let Some(owner) = ids.slides.object(slide.id).cloned() else { continue };
             match after.slides.iter().find(|s| s.id == slide.id) {
                 None => {
                     self.scopes.insert(page(owner.as_str()));
@@ -262,7 +298,7 @@ impl Plan<'_> {
         }
         let masters = object(DECK, "order:masters");
         for master in &before.masters {
-            let Some(owner) = self.ids.masters.object(master.id).cloned() else { continue };
+            let Some(owner) = ids.masters.object(master.id).cloned() else { continue };
             let Some(next) = after.masters.iter().find(|m| m.id == master.id) else {
                 self.scopes.insert(page(owner.as_str()));
                 self.scopes.insert(masters.clone());
@@ -284,7 +320,7 @@ impl Plan<'_> {
                 self.scopes.insert(layouts);
             }
             for layout in &master.layouts {
-                let Some(holder) = self.ids.layouts.object(layout.id).cloned() else { continue };
+                let Some(holder) = ids.layouts.object(layout.id).cloned() else { continue };
                 let Some(changed) = next.layouts.iter().find(|l| l.id == layout.id) else {
                     self.scopes.insert(page(holder.as_str()));
                     continue;
@@ -343,19 +379,24 @@ impl SlideDocument {
 
     /// The leases (scope strings) an edit needs before it starts: `{command, params}` for a
     /// command, `{pointer}` for a pointer event of the engine tools, `{key, mods}` for a key, or
-    /// `{}` for the selected shapes. Nothing is changed; an edit that would fail needs none.
+    /// `{}` for the selected shapes. Nothing is changed; an edit that would fail needs none. A
+    /// comment command holds the threads it names whether or not the person may change them: who
+    /// runs it (they, or an agent with comments of its own) is known only when it runs.
     pub fn collaboration_scopes(&self, request: &Value) -> Result<Vec<String>, String> {
         let st = self.state()?;
-        let Some(kdm) = st.kdm() else { return Ok(Vec::new()) };
-        let mut plan = Plan { ids: kdm.model().ids(), scopes: BTreeSet::new() };
+        let mut plan = Plan { ids: st.kdm().map(|kdm| kdm.model().ids()), scopes: BTreeSet::new() };
         let editing_text = st.selection.text.is_some();
         if let Some(command) = request.get("command").and_then(Value::as_str) {
             let mutates = kition_slide_engine::cmd::command_specs().iter().find(|spec| spec.id == command).is_none_or(crate::changes_document);
             if NO_LEASE.contains(&command) || !mutates {
                 return Ok(Vec::new());
             }
-            let mut copy = self.planning()?;
             let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
+            if command.starts_with("comment.") {
+                plan.threads(&st.doc, &kition_slide_engine::cmd::review::threads_named(&st.doc, &params));
+                return Ok(plan.scopes.into_iter().collect());
+            }
+            let mut copy = self.planning()?;
             if KitDocument::execute(&mut copy, command, params).is_err() {
                 return Ok(Vec::new());
             }
@@ -395,6 +436,9 @@ impl SlideDocument {
 
     /// The selected shapes of `st` (this document or a planning copy of it), held as an edit holds them.
     fn hold_selected(&self, plan: &mut Plan<'_>, st: &DocState) {
+        if plan.ids.is_none() && !st.selection.shapes.is_empty() {
+            plan.scopes.insert(WHOLE.to_owned());
+        }
         let Some(holder) = self.state().ok().and_then(owner) else { return };
         let mut placed = HashMap::new();
         index(kition_slide_engine::shapes_of(&st.doc, &st.selection), None, &mut Vec::new(), &mut placed, 0);

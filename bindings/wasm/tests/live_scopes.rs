@@ -152,6 +152,67 @@ fn live_scopes_slides_pages_order_and_properties() {
     assert!(conflict(&theme, &plan(&mut doc, "theme.colors", json!({ "colors": { "accent2": {"rgb": "#445566"} } }))));
 }
 
+/// A comment command holds the thread it names whoever runs it: the lease is asked for before it is
+/// known whether the person or an agent, with comments of its own, changes it.
+#[test]
+fn live_scopes_a_comment_command_holds_its_thread_whoever_wrote_it() {
+    let (mut doc, [a, b, ..]) = deck();
+    doc.set_identity("user:ann", "Ann");
+    let agent = kition_slide_engine::Origin::agent("person:ann");
+    let mine = run(&mut doc, "comment.add", json!({ "anchor": { "ids": [a] }, "body": "Ann's" }))["id"].clone();
+    let other = run(&mut doc, "comment.add", json!({ "anchor": { "ids": [b] }, "body": "Another" }))["id"].clone();
+    let replied = doc.execute_as("comment.reply", json!({ "id": mine, "body": "The agent's" }), &agent).unwrap()["id"].clone();
+    let thread = |id: &Value| id.as_str().unwrap().strip_prefix("thread:").unwrap().to_owned();
+    // The agent's own reply, which the person may not change: held as the person's own comments are.
+    let edit = plan(&mut doc, "comment.edit", json!({ "id": replied, "body": "The agent's, changed" }));
+    assert_eq!(edit.len(), 1, "{edit:?}");
+    assert!(edit[0].contains(&thread(&mine)), "the thread the reply is in: {edit:?}");
+    doc.execute_as("comment.edit", json!({ "id": replied, "body": "The agent's, changed" }), &agent).unwrap();
+    for (command, params) in [
+        ("comment.reply", json!({ "id": mine, "body": "More" })),
+        ("comment.resolve", json!({ "id": mine })),
+        ("comment.move", json!({ "id": mine, "anchor": { "ids": [b] } })),
+        ("comment.delete", json!({ "id": replied })),
+        ("comment.delete", json!({ "id": mine })),
+    ] {
+        assert_eq!(plan(&mut doc, command, params), edit, "{command}");
+    }
+    let every = plan(&mut doc, "comment.delete", json!({ "all": true }));
+    assert!(every.len() == 2 && every.contains(&edit[0]) && every.iter().any(|scope| scope.contains(&thread(&other))), "{every:?}");
+    // A new thread is nobody's yet, and an id of no comment holds nothing.
+    assert_eq!(plan(&mut doc, "comment.add", json!({ "anchor": { "ids": [a] }, "body": "New" })), Vec::<String>::new());
+    assert_eq!(plan(&mut doc, "comment.edit", json!({ "id": "comment:none", "body": "x" })), Vec::<String>::new());
+    // The thread of a slide that is gone is the deck's.
+    let first = run(&mut doc, "file.inspect", json!({}))["slides"][0]["id"].clone();
+    run(&mut doc, "slide.delete", json!({ "ids": [first] }));
+    let kept = plan(&mut doc, "comment.reply", json!({ "id": mine, "body": "Still here" }));
+    assert!(kept.len() == 1 && kept[0].contains(&thread(&mine)) && kept[0].contains("\"deck\""), "{kept:?}");
+}
+
+/// Slides that have no KDM state yet have no durable ids: an edit of them holds the whole document.
+#[test]
+fn live_scopes_slides_without_a_kdm_state_are_held_whole() {
+    let mut doc = SlideDocument::create("New.kslide", 960, 540).unwrap();
+    let shape = rect(&mut doc, 40, "one");
+    let thread = run(&mut doc, "comment.add", json!({ "anchor": { "ids": [shape] }, "body": "Here" }))["id"].clone();
+    let scopes = |doc: &SlideDocument, request: Value| doc.collaboration_scopes(&request).unwrap();
+    for request in [
+        json!({ "command": "shape.fill", "params": { "ids": [shape], "color": {"rgb": "#ff0000"} } }),
+        json!({ "command": "comment.resolve", "params": { "id": thread } }),
+        json!({ "key": "Delete" }),
+    ] {
+        run(&mut doc, "edit.select", json!({ "ids": [shape] }));
+        assert_eq!(scopes(&doc, request.clone()), ["*"], "{request}");
+    }
+    // Text merges and reading changes nothing, with ids or without.
+    assert!(scopes(&doc, json!({ "command": "text.set", "params": { "id": shape, "text": "two" } })).is_empty());
+    assert!(scopes(&doc, json!({ "command": "slide.inspect", "params": {} })).is_empty());
+    // With its KDM state, what an edit changes has a name.
+    doc.version().unwrap();
+    let named = scopes(&doc, json!({ "command": "comment.resolve", "params": { "id": thread } }));
+    assert!(named.len() == 1 && named[0] != "*", "{named:?}");
+}
+
 #[test]
 fn live_scopes_presence_and_places_name_durable_objects() {
     let (mut doc, [a, ..]) = deck();

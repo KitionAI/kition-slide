@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-refused-comment-keeps-words
+feature: slide.collab.live
+intent: >-
+  A comment, a reply or an edit of one that is not written, because someone else holds the thread or
+  the host cannot be reached, is answered as not written: the words stay in the field, nobody they
+  mention is told, and the person hears once why.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-27)
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/leaseDispatch.test.mjs]
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
+timeout_s: 420

@@ -5,7 +5,7 @@
 // L4: an edit whose leases the engine cannot plan is refused with a notice, never run unleased.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { gestureState, installLeases, leaseDispatch } from './leaseDispatch.ts'
+import { agentScopeFor, gestureState, installLeases, leaseDispatch } from './leaseDispatch.ts'
 
 const ME = { principalId: 'me', name: 'Me', self: true }
 const ANN = { principalId: 'ann', name: 'Ann', color: '#bd4776', self: false }
@@ -155,4 +155,41 @@ test('a command refused because the host cannot be reached says so', async () =>
   assert.equal(await dispatch.run('shape.fill', {}), null)
   assert.deepEqual(sent, [])
   assert.deepEqual(notices, [{ level: 'warning', title: 'sdk unavailable' }])
+})
+
+// The shared comments panel runs these itself: what it is answered counts as written, so it clears
+// the field and tells the people the words mention. `cancelled` says the person was told why already.
+test('a comment that could not take its lease is rejected as cancelled, never answered as written', async () => {
+  const { dispatch, sent, notices, state } = setup()
+  state.leases.push({ scope: SHAPE, holder: ANN })
+  for (const command of ['comment.reply', 'comment.edit']) {
+    await assert.rejects(dispatch.run(command, { id: 'comment:1', body: 'Words' }), (error) => error.data.reason === 'cancelled' && error.message === 'leasePlanFailed')
+  }
+  assert.equal(await dispatch.run('comment.resolve', { id: 'thread:1' }), null, 'a command without words answers null, as every other')
+  state.leases = []
+  assert.deepEqual(await dispatch.run('comment.reply', { id: 'comment:1', body: 'Words' }), { ran: 'comment.reply' })
+  assert.deepEqual(sent, ['comment.reply'], 'only the granted one reached the engine')
+  assert.deepEqual(notices, [])
+})
+
+test('a comment whose leases cannot be planned, or whose host cannot be reached, is rejected once the person was told', async () => {
+  const failed = setup(() => { throw new Error('planning copy failed') })
+  await assert.rejects(failed.dispatch.run('comment.add', { body: 'Words' }), (error) => error.data.reason === 'cancelled')
+  assert.deepEqual(failed.notices, [{ level: 'warning', title: 'leasePlanFailed' }])
+  const away = setup()
+  away.state.reachable = false
+  await assert.rejects(away.dispatch.run('comment.edit', { id: 'comment:1', body: 'Words' }), (error) => error.data.reason === 'cancelled')
+  assert.deepEqual(away.notices, [{ level: 'warning', title: 'sdk unavailable' }])
+  assert.deepEqual([...failed.sent, ...away.sent], [])
+})
+
+test("an agent's step takes the leases planned for it, and the whole document when they cannot be planned", async () => {
+  const asked = []
+  const planned = fakeSession((request) => { asked.push(request); return [SHAPE] }).session.doc
+  assert.equal(await agentScopeFor(planned, 'comment.edit', { id: 'comment:1', body: 'Words' }), SHAPE)
+  assert.deepEqual(asked, [{ command: 'comment.edit', params: { id: 'comment:1', body: 'Words' } }])
+  const none = fakeSession(() => []).session.doc
+  assert.equal(await agentScopeFor(none, 'slide.inspect', {}), null)
+  const failing = fakeSession(() => { throw new Error('planning copy failed') }).session.doc
+  assert.equal(await agentScopeFor(failing, 'shape.fill', {}), '*')
 })
