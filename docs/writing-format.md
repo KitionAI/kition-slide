@@ -34,7 +34,8 @@ Themes, layouts and every other parameter that takes one of a fixed list of valu
 | `direction` | `horizontal`, `vertical` | `arrange.distribute` |
 | `edges` | `all`, `outside`, `inside`, `top`, `bottom`, `left`, `right`, `insideHorizontal`, `insideVertical`, `diagonalDown`, `diagonalUp` | `table.border` |
 | `end` | `start`, `end` | `drawing.reconnect` |
-| `format` | `kslide`, `pptx` | `file.save`, `file.saveAs` |
+| `format` | `kslide`, `pptx` | `file.save` |
+| `format` | `kslide`, `pptx`, `potx` | `file.saveAs` |
 | `grouping` | `clustered`, `stacked`, `percentStacked` | `drawing.chart` |
 | `horizontal` | `left`, `center`, `right` | `arrange.align` |
 | `kind` | `back`, `forward`, `beginning`, `end`, `home`, `information`, `return`, `movie`, `document`, `sound`, `help`, `custom` | `actionButton.insert` |
@@ -64,7 +65,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ## Commands
 
-117 commands, by menu.
+115 commands, by menu.
 
 ### File
 
@@ -74,10 +75,8 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `format` string, one of `kslide` | `pptx`
   - `path` file
 - `file.saveAs` (writes): Saves the presentation to a new file `path` (kslide, pptx, or potx, a PowerPoint template, by extension) and makes it the file being edited.
-  - `format` string, one of `kslide` | `pptx` | `potx`, kslide, pptx, or potx, a PowerPoint template (else from the extension)
+  - `format` string, one of `kslide` | `pptx` | `potx`
   - `path` file
-- `file.saveCopy` (reads): Writes a copy of the presentation in the kit's own format (.kslide) to `path`, or answers it as base64 `data`; the open presentation keeps its file and its unsaved state.
-  - `path` file, Where to write the copy (.kslide). Without it the copy is answered as base64 `data`.
 - `file.close` (writes): Closes the presentation in this session. No parameters.
 - `file.properties` (reads, writes with `set`): Answers the presentation's facts (slides, hidden slides, slide size, sections, comments, layouts, masters) and its metadata (title, subject, author, keywords, comments, category, company); with `set` it changes those metadata fields in one undoable edit.
   - `set` object, The metadata to change; without it the call only reads.
@@ -119,7 +118,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `name` string
 - `section.move` (writes): Moves section `id` with its slides to section position `to` (from 1).
   - `id` string, a section's id, "section:<identity>", as slide_inspect lists it
-  - `to` integer, the section position (from 0)
+  - `to` integer, the position among the sections (from 1)
 - `shape.presets` (reads): Lists the preset shapes `shape.insert` and `shape.change` take, with label and category. No parameters.
 - `shape.sites` (reads): Answers the connection sites of shape `id` as [x, y] slide points, numbered as `shape.connect` takes them.
   - `id` string, a shape's id, `shape:` and 32 hex digits, as slide_inspect and drawing.describe list it
@@ -138,7 +137,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `frame` object
   - `geometry` object, {preset, adjust?}
   - `kind` string, one of `shape` | `textBox` | `chart` | `table` | `picture`
-  - `picture` object, {path (an image file in the workspace) | media (as drawing.describe reads it), description? (its alternative text)} (kind picture); an image file in the workspace; as drawing.describe reads it; its alternative text; kind picture
+  - `picture` object, kind picture: an image file to insert (`path`) or a picture the presentation holds (`media`); one of them
   - `placement` object, {kind: slide}
   - `stroke` object, {color?, width?: pt, dash?: solid|dot|dash|longDash|dashDot|longDashDot|longDashDotDot|shortDash|shortDot|shortDashDot|shortDashDotDot, cap?: flat|round|square, join?: round|bevel|miter, head?, tail?, none?: true}
   - `table` object, {cells: [[text]], widths?, heights?, style?, headerRow?, totalRow?, bandedRows?, bandedColumns?, firstColumn?, lastColumn?, fills?: [{cell: {row, column} (each counted from 0), fill}], textSize?: pt (the cells' text; left out: up to 18 pt, as large as fits the frame, not under 14 pt)} (kind table, as drawing.describe reads it); each counted from 0; the cells' text; left out: up to 18 pt, as large as fits the frame, not under 14 pt; kind table, as drawing.describe reads it
@@ -162,8 +161,9 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `picture` object, {description} (a picture's alternative text); a picture's alternative text
   - `placement` object, {kind: slide}
   - `stroke` object, {color?, width?: pt, dash?: solid|dot|dash|longDash|dashDot|longDashDot|longDashDotDot|shortDash|shortDot|shortDashDot|shortDashDotDot, cap?: flat|round|square, join?: round|bevel|miter, head?, tail?, none?: true}
-- `drawing.text` (writes): Sets the text (paragraphs with runs), body properties and warp of the drawing objects in `ids`; with `cell`, the text of one cell of the table `ids` names.
+- `drawing.text` (writes): Sets the text (paragraphs with runs), body properties and warp of the drawing objects in `ids`; of the table `ids` names, with `cells` the words of all its cells, with `cell` one cell's text. New words keep the look of those they replace: give a member of a run or a paragraph only to change it.
   - `cell` object, a cell of the one table `ids` names, each counted from 0 as in table.cells[row][column] of drawing.describe
+  - `cells` array[], the words of the whole table `ids` names, as table.cells reads; each cell keeps its look
   - `ids` string[], shapes of one slide per call
   - `text` object, {paragraphs?, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs; a string is refused); as drawing.describe reads it; without paragraphs it lays the text out and keeps the paragraphs; a string is refused
   - `warp` string or null, a text warp preset, or null for none
@@ -245,9 +245,9 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### View
 
-- `slide.notes` (writes): Sets the speaker notes of slide `id` (else the current one) to `text`.
+- `slide.notes` (writes): Sets the speaker notes of slide `id` (else the current one) to `text`, a plain string; a line break in it starts a paragraph and "" clears the notes.
   - `id` string, a slide's id, "slide:<n>", as slide_inspect lists it
-  - `text` json
+  - `text` string, the notes as plain text; a line break starts a paragraph, "" clears them
 
 ### Home > Slides > Section
 
@@ -264,8 +264,8 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Insert > Slides From
 
-- `slide.fromOutline` (writes): Adds slides from an outline `text`: each top-level line becomes a slide title and indented lines its bullets.
-  - `text` json
+- `slide.fromOutline` (writes): Adds slides from an outline `text`, a plain string: each top-level line becomes a slide title and the lines under it, indented by a tab, its bullets.
+  - `text` string, the outline as plain text: a line for each slide's title and, under it, its bullets, each indented by a tab
 
 ### Insert > Media > Audio
 
@@ -320,7 +320,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Shape Format > Accessibility
 
-- `shape.altText` (writes): Sets alternative text, or marks the shapes decorative. Applies to the shapes in `ids` or else the selection.
+- `shape.altText` (writes): Sets the alternative text (`altText`, "" for none) and whether the shapes are decorative (`decorative`); the one left out stays as it is. Applies to the shapes in `ids` or else the selection.
   - `altText` string
   - `decorative` boolean
   - `ids` string[]
@@ -354,7 +354,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Playback
 
-- `media.options` (writes): Sets audio/video playback options (autoplay, loop, rewind, volume, trim, fade). Applies to the shapes in `ids` or else the selection.
+- `media.options` (writes): Sets audio/video playback options (autoplay, loop, volume, acrossSlides, hide, fullScreen, trim, fade, rewind). Applies to the shapes in `ids` or else the selection.
   - `acrossSlides` boolean
   - `autoplay` boolean
   - `fadeIn` number, milliseconds
@@ -408,8 +408,8 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `colors` object, {accent1: colour object ({rgb: #RRGGBB}, {system, last}, {preset}, {cmyk}…, not {theme}), …} (slots dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink); {rgb: #RRGGBB}, {system, last}, {preset}, {cmyk}…, not {theme}; slots dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink
   - `name` string
 - `theme.fonts` (writes): Applies a font scheme by name, or sets the major (heading) and minor (body) fonts; the answer says when a font is missing.
-  - `major` json, in one of several forms of the parameters
-  - `minor` json, in one of several forms of the parameters
+  - `major` string, the headings' font family, such as "Georgia"
+  - `minor` string, the body's font family, such as "Arial"; left out: `major`
   - `name` string, in one of several forms of the parameters
 
 ### Design > Customize
@@ -417,7 +417,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `slide.background` (writes): Sets the background of slide `id` (else the current one) to a color, gradient, picture or style, or resets it to the layout's; with `all` it is applied to all (Apply to All): the slide masters and layouts take it and the slides drop their own, so slides added later have it too.
   - `all` boolean, Apply to All: the masters and layouts take it, so new slides do too
   - `color` json
-  - `gradient` object, {stops: [{pos: 0..1, color}], angle?: deg, path?: circle|rectangle|shape, focus?}
+  - `gradient` object, {stops: [{position: 0..1, color}], angle?: deg, path?: circle|rectangle|shape, focus?}
   - `id` string, a slide's id, "slide:<n>", as slide_inspect lists it
   - `none` boolean, default `true`
   - `pattern` object, {preset, fg, bg}
@@ -467,7 +467,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 ### Transitions > Transition to This Slide
 
 - `transition.set` (writes): Sets the transition into the slides in `ids` (else the selected slides, else the current one): none, morph, fade, push, wipe, …
-  - `duration` number, milliseconds
+  - `duration` integer, milliseconds
   - `ids` string[]
   - `kind` string, the transition: none, morph, fade, push, wipe, split, reveal, cut, randomBar, shape, uncover, cover, flash, … (transition.list)
   - `option` string, an effect option the transition offers (transition.list)
@@ -480,7 +480,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `transition.timing` (writes): Sets transition duration, advance on click and automatic advance after a time on the slides in `ids` (else the selected slides, else the current one).
   - `advanceAfter` integer or null, advance automatically after this many milliseconds; null for never
   - `advanceOnClick` boolean
-  - `duration` number, milliseconds
+  - `duration` integer, milliseconds
   - `ids` string[]
 - `transition.applyAll` (writes): Applies the transition and timing of slide `id` (else the current slide) to every slide.
   - `id` string, a slide's id, "slide:<n>", as slide_inspect lists it
@@ -490,8 +490,8 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `animation.set` (writes): Replaces the animations of shapes in `ids` or the selection with one effect (see `animation.list`); a `customPath` motion path goes through `points` ([[dx, dy]] in points from the shape's place), straight or `smooth`, open or `closed`.
   - `category` string, one of `entrance` | `emphasis` | `exit` | `path` | `media`, animation class
   - `closed` boolean, customPath: back to the start
-  - `delay` number, milliseconds
-  - `duration` number, milliseconds
+  - `delay` integer, milliseconds
+  - `duration` integer, milliseconds
   - `effect` string, an effect id from animation.list: fade, fly, zoom, wipe, appear, spin, pulse, …
   - `ids` string[]
   - `option` string, an effect option from animation.list
@@ -510,8 +510,8 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `animation.add` (writes): Adds an animation effect to shapes in `ids` or the selection, after their existing ones, with start, duration and delay; a `customPath` motion path goes through `points` ([[dx, dy]] in points from the shape's place).
   - `category` string, one of `entrance` | `emphasis` | `exit` | `path` | `media`, animation class
   - `closed` boolean
-  - `delay` number, milliseconds
-  - `duration` number, milliseconds
+  - `delay` integer, milliseconds
+  - `duration` integer, milliseconds
   - `effect` string, an effect id from animation.list
   - `ids` string[]
   - `option` string, an effect option from animation.list
@@ -532,11 +532,11 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `index` integer, a position counted from 0 (the first is 0)
   - `to` integer, the animation position (from 0)
 - `animation.timing` (writes): Sets start (on click, with or after previous), duration and delay of animation `index` or the selected shapes' animations. Appear and Disappear happen at once and take no duration, as a .pptx stores none for them: a duration given to them stays 0.
-  - `delay` number, milliseconds
-  - `duration` number, milliseconds
+  - `delay` integer, milliseconds
+  - `duration` integer, milliseconds
   - `index` integer, a position counted from 0 (the first is 0); else selected shapes
   - `repeat` integer or string, how many times it plays, or untilNextClick
-  - `rewind` boolean
+  - `rewind` boolean, when it has played, the object is again as it was before it; saved in the file, but Kition's own show does not play it
   - `start` string, one of `onClick` | `withPrevious` | `afterPrevious`
   - `trigger` string, a shape's id, `shape:` and 32 hex digits, as slide_inspect and drawing.describe list it
 
@@ -561,12 +561,14 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Table Layout > Rows & Columns
 
-- `table.insertRowAbove` (writes): Inserts a row above row `row` (from 0, else the selected row) of the table `id` or the selected table.
+- `table.insertRowAbove` (writes): Inserts a row above row `row` (from 0, else the selected row) of the table `id` or the selected table, looking as that row; with `cells` a row for each list of texts, with those words in it.
+  - `cells` array[], the words of the new rows, a list for each with a text for each column; left out: one empty row
   - `id` string, a shape's id, `shape:` and 32 hex digits, as slide_inspect and drawing.describe list it
-  - `row` json, the row (counted from 0) the new row goes above; counted from 0
-- `table.insertRowBelow` (writes): Inserts a row below row `row` (from 0, else the selected row) of the table.
+  - `row` integer, the row (counted from 0) the new rows go above and look as; counted from 0
+- `table.insertRowBelow` (writes): Inserts a row below row `row` (from 0, else the selected row) of the table, looking as that row; with `cells` a row for each list of texts, with those words in it.
+  - `cells` array[], the words of the new rows, a list for each with a text for each column; left out: one empty row
   - `id` string, a shape's id, `shape:` and 32 hex digits, as slide_inspect and drawing.describe list it
-  - `row` json, the row (counted from 0) the new row goes below; counted from 0
+  - `row` integer, the row (counted from 0) the new rows go below and look as; counted from 0
 - `table.insertColumnLeft` (writes): Inserts a column left of column `column` (from 0, else the selected column) of the table.
   - `column` integer, column (from 0)
   - `id` string, a shape's id, `shape:` and 32 hex digits, as slide_inspect and drawing.describe list it
@@ -575,7 +577,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `id` string, a shape's id, `shape:` and 32 hex digits, as slide_inspect and drawing.describe list it
 - `table.deleteRow` (writes): Deletes row `row` (from 0, else the selected rows) of the table.
   - `id` string, a shape's id, `shape:` and 32 hex digits, as slide_inspect and drawing.describe list it
-  - `row` json, the row to delete (counted from 0); counted from 0
+  - `row` integer, the row to delete (counted from 0); counted from 0
 - `table.deleteColumn` (writes): Deletes column `column` (from 0, else the selected columns) of the table.
   - `column` integer, column (from 0)
   - `id` string, a shape's id, `shape:` and 32 hex digits, as slide_inspect and drawing.describe list it
@@ -624,7 +626,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `table.rowHeight` (writes): Sets the height in points of row `row` (from 0) of the table.
   - `height` number, points
   - `id` string, a shape's id, `shape:` and 32 hex digits, as slide_inspect and drawing.describe list it
-  - `row` json, the row (counted from 0); counted from 0
+  - `row` integer, the row (counted from 0); counted from 0
 
 ### Review > Comments
 
@@ -633,7 +635,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `body` string, required, The comment's text
   - `mentions` object[], The people `body` mentions, in the order they appear: each one's `person` id (the host's), `name`, and the `@Name` it covers in `body` (`start`, `length`, in UTF-16 code units, inside the body, not overlapping)
 - `comment.delete` (writes): Deletes the comment `id` (`comment:…`; deleting a thread's last comment deletes the thread) or the whole thread (`thread:…`). One who may edit the document deletes any; one who may only comment deletes their own comments, and a thread only when its every comment is their own.
-  - `id` string, required, A comment's id (`comment:…`), or a thread's (`thread:…`) to delete it whole
+  - `id` string, A comment's id (`comment:…`), or a thread's (`thread:…`) to delete it whole
 
 ### Comments
 
