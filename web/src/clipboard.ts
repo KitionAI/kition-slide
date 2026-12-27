@@ -360,8 +360,9 @@ async function pasteFrom(editor: ClipboardEditor, pasted: Pasted, plain: boolean
   const { text, mark, images } = pasted
   // The clipboard holds this editor's copy: its mark, or the text it wrote there for other apps
   // (which may have dropped the mark); an empty clipboard, nothing to read, is the engine's copy too.
-  // So are the words of an earlier copy here, when the last one had none and the browser took nothing of it.
-  const left = !mark && !!mine && !mine.texts.length && mine.earlier.includes(text)
+  // So are the words of an earlier copy here, when the last one had none and the browser took nothing of it. Words
+  // that come with a picture are another app's: a copy here writes no picture.
+  const left = !mark && !images.length && !!mine && !mine.texts.length && mine.earlier.includes(text)
   // Anything else there, or this copy's mark: the clipboard has changed since, and those words, when they
   // come again, are another app's.
   if (mine && !left && (mark || text || images.length)) mine.earlier = []
