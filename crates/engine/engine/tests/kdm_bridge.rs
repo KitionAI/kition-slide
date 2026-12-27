@@ -673,6 +673,41 @@ fn two_sessions_that_open_the_same_kslide_save_it_unchanged_byte_for_byte() {
     assert_same(&mut kept, &mut peer, "an edit after opening with the stored KDM state");
 }
 
+/// regressions/issue-same-words-other-thread: the file changed since its KDM state was stored, and
+/// only by what a reading of its words does not show: a thread made anew with the same words, and a
+/// picture of the same name.
+#[test]
+fn a_file_with_another_thread_or_picture_than_its_stored_kdm_state_wins_on_open() {
+    let mut a = new_session();
+    a.execute("comment.add", &json!({"body": "Same words", "author": "user:ann", "name": "Ann"})).unwrap();
+    a.execute("image.insert", &json!({"name": "logo.png", "data": png()})).unwrap();
+    let (snapshot, blobs, file) = (a.snapshot().unwrap(), a.blobs().unwrap(), saved(&mut a));
+    let made = |change: &dyn Fn(&mut SlideFile)| {
+        let mut other = kdm_model::kslide::decode(&file).unwrap();
+        change(&mut other);
+        // Kept, for a file names its pictures and the process holds their bytes.
+        (kdm_model::kslide::encode(&other).unwrap(), other)
+    };
+    let opened = |file: &[u8]| {
+        let mut b = Session::new();
+        b.open_with_kdm_state(file, &snapshot, blobs.clone()).unwrap();
+        assert_holds(&b, "recorded onto the KDM state");
+        assert!(!b.active().unwrap().is_dirty(), "opening is clean");
+        doc(&b).clone()
+    };
+    let slide = doc(&a).slides.iter().position(|slide| !slide.comments.is_empty()).unwrap();
+    let mine = doc(&a).slides[slide].comments[0].id.clone();
+    assert_eq!(opened(&file).slides[slide].comments[0].id, mine, "the file it was stored with");
+
+    let (thread, _) = made(&|deck| std::sync::Arc::make_mut(&mut deck.slides[slide]).comments[0].id = "thread-made-anew".into());
+    assert_eq!(opened(&thread).slides[slide].comments[0].id, "thread-made-anew");
+
+    let other = std::sync::Arc::new(b"another picture".to_vec());
+    let (picture, _kept) = made(&|deck| deck.media.iter_mut().filter(|media| media.name == "logo.png").for_each(|media| media.data = other.clone()));
+    let deck = opened(&picture);
+    assert_eq!(deck.media.iter().find(|media| media.name == "logo.png").unwrap().data, other);
+}
+
 #[test]
 fn a_file_newer_than_its_stored_kdm_state_wins_on_open() {
     let mut a = new_session();

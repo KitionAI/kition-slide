@@ -187,7 +187,7 @@ features:
     status: has
     paths: [web/src/slides.tsx, crates/engine/engine/src/kdm_bridge.rs, crates/engine/engine/tests/kdm_bridge.rs, web/tests/kdm-state.mjs]
     target: "Kit UI protocol section 7, UI-R1"
-    cases: [regressions/issue-kdm-state-merges-file]
+    cases: [regressions/issue-kdm-state-merges-file, regressions/issue-same-words-other-thread]
     since: "2026-11-24"
   - id: slide.file.presentations
     title: "New, open, save, save as, revert, close, properties and AutoRecover"

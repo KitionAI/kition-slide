@@ -42,6 +42,15 @@ pub struct SlideSession {
     edit: u64,
 }
 
+/// Whether the media of `held` are the assets `file` names, one by one. An item of the file without
+/// bytes that names no asset (a file written without them) says nothing against it.
+fn same_media(file: &SlideFile, held: &SlideFile) -> bool {
+    file.media.iter().zip(&held.media).all(|(file, held)| {
+        let named = crate::asset::asset_of(&file.data);
+        named.is_none() || Arc::ptr_eq(&file.data, &held.data) || named == crate::asset::asset_of(&held.data)
+    })
+}
+
 impl std::fmt::Debug for SlideSession {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SlideSession").field("doc", &self.kdm_state.doc_id()).field("actor", &self.kdm_state.actor()).finish_non_exhaustive()
@@ -233,7 +242,9 @@ impl SlideSession {
     }
 
     /// Whether the KDM state holds `slide_file`'s content, compared id-blind ([`normalize`]) as
-    /// [`crate::read_document`] reads both back. Errs if `slide_file` cannot be written to a KDM state.
+    /// [`crate::read_document`] reads both back, with the very pictures and the very comment threads:
+    /// media is the asset it names, and a thread its id, where the file gives one (a `.pptx` gives
+    /// none). Errs if `slide_file` cannot be written to a KDM state.
     pub fn holds(&self, slide_file: &SlideFile) -> Result<bool> {
         let mut blobs = MemoryBlobs::default();
         let mut ids = Ids::default();
@@ -243,8 +254,9 @@ impl SlideSession {
         .map_err(kit_err)?;
         let (theirs, _) = read_shared(&scratch, &blobs, &Known::default()).map_err(kit_err)?;
         let (mine, _) = read_shared(&self.kdm_state, &self.blobs, &Known::default()).map_err(kit_err)?;
-        let value = |p: &SlideFile| serde_json::to_value(normalize(p)).map_err(kit_err);
-        Ok(value(&theirs)? == value(&mine)?)
+        let (theirs, held) = (normalize(&theirs), normalize(&mine));
+        let value = |p: &SlideFile| serde_json::to_value(p).map_err(kit_err);
+        Ok(value(&theirs)? == value(&held)? && same_media(&theirs, &held) && crate::comments::same_identities(slide_file, &mine))
     }
 
     /// Gives the view `file`'s own ids, when the KDM state holds `file`'s content in the same order
@@ -262,7 +274,7 @@ impl SlideSession {
             p.view_props = None;
             serde_json::to_value(p).map_err(kit_err)
         };
-        if comparable(&read)? != comparable(file)? {
+        if comparable(&read)? != comparable(file)? || !same_media(file, &read) {
             return Ok(false);
         }
         self.model.adopt(file.clone(), ids);

@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-same-words-other-thread
+feature: slide.collab.kdm-state-merges-file
+intent: >-
+  A file that shows the same slides as its stored KDM state, with another comment thread in place of
+  one that says the same or with another picture under the same name, is taken as it is: a comment
+  answered later is the file's, and the picture shown is the file's.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-27)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: a_file_with_another_thread_or_picture_than_its_stored_kdm_state_wins_on_open
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
+timeout_s: 420

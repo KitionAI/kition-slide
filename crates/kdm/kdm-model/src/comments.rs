@@ -111,6 +111,22 @@ fn keys_of(c: &Comment, slide: &ObjectId, seen: &mut Seen) -> Keys {
     Keys { thread, comments }
 }
 
+/// Whether the threads of `held` and their comments have the ids `file` gives those of the same
+/// words, slide by slide; one that `file` gives no id (a `.pptx` names none) may have any.
+pub(crate) fn same_identities(file: &SlideFile, held: &SlideFile) -> bool {
+    let same = |file: &Comment, held: &Comment| (!valid_id(&file.id) || file.id == held.id) && file.text == held.text && file.date == held.date;
+    let slides = file.slides.iter().zip(&held.slides).map(|(file, held)| (&file.comments, &held.comments));
+    slides.chain([(&file.orphans, &held.orphans)]).all(|(file, held)| {
+        let held: HashMap<&str, &Comment> = held.iter().map(|c| (c.id.as_str(), c)).collect();
+        file.iter().filter(|c| valid_id(&c.id)).all(|c| {
+            held.get(c.id.as_str()).is_some_and(|held| {
+                let replies = c.replies.len() == held.replies.len() && c.replies.iter().zip(&held.replies).all(|(file, held)| same(file, held));
+                same(c, held) && (!valid_id(&c.head) || c.head == held.head) && replies
+            })
+        })
+    })
+}
+
 /// Every thread of `p` with its slide's object and keys, in slide order; then those whose slide is
 /// gone, with what they were on.
 fn view_threads<'p>(p: &'p SlideFile, ids: &Ids) -> Vec<(ObjectId, &'p Comment, Keys)> {
