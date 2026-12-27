@@ -71,10 +71,14 @@ fn string(value: &Value, key: &str) -> Result<String, String> {
 /// (ids, dates, points): each thread's slide, whether it is resolved, its shape and text anchor,
 /// and its comments' authors and bodies.
 pub fn summary(doc: &mut SlideDocument) -> Result<Value, String> {
+    let slides = slide_ids(doc)?;
     let list = run(doc, "comment.list", json!({}))?;
-    let threads = list.as_array().ok_or_else(|| format!("comment.list answered {list}"))?;
-    let threads = threads.iter().map(|thread| {
-        let anchor = &thread["anchor"];
+    let threads = list["threads"].as_array().ok_or_else(|| format!("comment.list answered {list}"))?;
+    // A .pptx holds each comment on its slide: a thread whose slide was deleted is not in it, and
+    // one whose shape was deleted is on its slide.
+    let on_slides = threads.iter().filter(|thread| slides.contains(&thread["anchor"]["page"]));
+    let threads = on_slides.map(|thread| {
+        let anchor = if thread["orphaned"] == true { &Value::Null } else { &thread["anchor"] };
         let comments: Vec<Value> = thread["comments"]
             .as_array()
             .into_iter()
@@ -82,7 +86,7 @@ pub fn summary(doc: &mut SlideDocument) -> Result<Value, String> {
             .map(|c| json!([c["name"], c["body"], c.get("mentions").cloned().unwrap_or(json!([]))]))
             .collect();
         json!({
-            "page": anchor["page"],
+            "page": thread["anchor"]["label"],
             "resolved": thread["resolved"],
             "onShape": anchor.get("ids").is_some(),
             "range": anchor.get("range").cloned().unwrap_or(Value::Null),
@@ -118,19 +122,36 @@ fn rect(doc: &mut SlideDocument, x: u32, text: &str) -> Result<Value, String> {
     Ok(run(doc, "shape.insert", json!({"preset": "rect", "frame": {"x": x, "y": 220, "width": 260, "height": 100}, "text": text}))?["id"].clone())
 }
 
-/// Starts a thread with `body` at `anchor`; answers its id.
-fn add(doc: &mut SlideDocument, body: &str, anchor: Value) -> Result<String, String> {
+/// Starts a thread with `body` at `anchor`, whose `slide` says the slide by its place in the deck,
+/// from 0; answers its id.
+fn add(doc: &mut SlideDocument, body: &str, mut anchor: Value) -> Result<String, String> {
+    if let Some(at) = anchor.as_object_mut().and_then(|members| members.remove("slide")) {
+        anchor["page"] = page(doc, at.as_u64().and_then(|at| usize::try_from(at).ok()).ok_or_else(|| format!("no slide {at}"))?)?;
+    }
     string(&run(doc, "comment.add", json!({"body": body, "anchor": anchor}))?, "id")
 }
 
+/// The id of the slide at `index`, as an anchor's `page` names it.
+fn page(doc: &mut SlideDocument, index: usize) -> Result<Value, String> {
+    slide_ids(doc)?.get(index).cloned().ok_or_else(|| format!("no slide {index}"))
+}
+
+/// Answers `body` in `thread`; answers the new comment's id.
 fn reply(doc: &mut SlideDocument, thread: &str, body: &str) -> Result<String, String> {
-    string(&run(doc, "comment.reply", json!({"id": thread, "body": body}))?, "comment")
+    string(&run(doc, "comment.reply", json!({"id": thread, "body": body}))?, "id")
+}
+
+/// The id of the first comment of `thread`.
+fn head_of(doc: &mut SlideDocument, thread: &str) -> Result<String, String> {
+    let list = run(doc, "comment.list", json!({}))?;
+    let found = list["threads"].as_array().into_iter().flatten().find(|t| t["id"] == thread);
+    found.map(|t| string(&t["comments"][0], "id")).unwrap_or_else(|| Err(format!("no thread {thread}")))
 }
 
 /// The id of the thread whose first comment says `body`.
 fn thread_saying(doc: &mut SlideDocument, body: &str) -> Result<String, String> {
     let list = run(doc, "comment.list", json!({}))?;
-    let thread = list.as_array().into_iter().flatten().find(|t| t["comments"][0]["body"] == body);
+    let thread = list["threads"].as_array().into_iter().flatten().find(|t| t["comments"][0]["body"] == body);
     thread.map(|t| string(t, "id")).unwrap_or_else(|| Err(format!("no thread says {body:?}")))
 }
 
@@ -149,13 +170,13 @@ fn deck_of(count: usize) -> Result<(SlideDocument, Vec<Value>), String> {
 
 fn new_slide_comment() -> Result<Vec<Sample>, String> {
     let mut doc = new_deck("user:ann", "Ann Lee")?;
-    add(&mut doc, "Is this the final title?", json!({"page": "0"}))?;
+    add(&mut doc, "Is this the final title?", json!({"slide": 0}))?;
     Ok(vec![save(&mut doc, "new-slide-comment")?])
 }
 
 fn point_comment() -> Result<Vec<Sample>, String> {
     let mut doc = new_deck("user:ann", "Ann Lee")?;
-    add(&mut doc, "Too close to the edge", json!({"page": "0", "point": {"x": 840, "y": 470}}))?;
+    add(&mut doc, "Too close to the edge", json!({"slide": 0, "point": {"x": 840, "y": 470}}))?;
     Ok(vec![save(&mut doc, "point-comment")?])
 }
 
@@ -188,7 +209,7 @@ fn text_range_comment() -> Result<Vec<Sample>, String> {
 /// A thread with three replies by three people.
 fn reply_chain() -> Result<Vec<Sample>, String> {
     let mut doc = new_deck("user:ann", "Ann Lee")?;
-    let thread = add(&mut doc, "Can we cut this slide?", json!({"page": "0"}))?;
+    let thread = add(&mut doc, "Can we cut this slide?", json!({"slide": 0}))?;
     doc.set_identity("user:bob", "Bob Stone");
     reply(&mut doc, &thread, "I would keep it")?;
     doc.set_identity("user:cho", "Cho Park");
@@ -201,25 +222,25 @@ fn reply_chain() -> Result<Vec<Sample>, String> {
 /// A thread's first comment and a reply, each edited by its author.
 fn edited_comments() -> Result<Vec<Sample>, String> {
     let mut doc = new_deck("user:ann", "Ann Lee")?;
-    let added = run(&mut doc, "comment.add", json!({"body": "Chek the date", "anchor": {"page": "0"}}))?;
-    let (thread, head) = (string(&added, "id")?, string(&added, "comment")?);
+    let thread = add(&mut doc, "Chek the date", json!({"slide": 0}))?;
+    let head = head_of(&mut doc, &thread)?;
     doc.set_identity("user:bob", "Bob Stone");
     let answer = reply(&mut doc, &thread, "Its fine")?;
-    run(&mut doc, "comment.edit", json!({"id": thread, "comment": answer, "body": "It is fine: 14 December"}))?;
+    run(&mut doc, "comment.edit", json!({"id": answer, "body": "It is fine: 14 December"}))?;
     doc.set_identity("user:ann", "Ann Lee");
-    run(&mut doc, "comment.edit", json!({"id": thread, "comment": head, "body": "Check the date"}))?;
+    run(&mut doc, "comment.edit", json!({"id": head, "body": "Check the date"}))?;
     Ok(vec![save(&mut doc, "edited-comments")?])
 }
 
 /// A reply and a whole thread deleted, two threads left.
 fn deleted_comments() -> Result<Vec<Sample>, String> {
     let mut doc = new_deck("user:ann", "Ann Lee")?;
-    let kept = add(&mut doc, "Kept thread", json!({"page": "0", "point": {"x": 100, "y": 100}}))?;
-    let gone = add(&mut doc, "Deleted thread", json!({"page": "0", "point": {"x": 300, "y": 100}}))?;
-    add(&mut doc, "Another kept thread", json!({"page": "0", "point": {"x": 500, "y": 100}}))?;
+    let kept = add(&mut doc, "Kept thread", json!({"slide": 0, "point": {"x": 100, "y": 100}}))?;
+    let gone = add(&mut doc, "Deleted thread", json!({"slide": 0, "point": {"x": 300, "y": 100}}))?;
+    add(&mut doc, "Another kept thread", json!({"slide": 0, "point": {"x": 500, "y": 100}}))?;
     reply(&mut doc, &kept, "Kept reply")?;
     let answer = reply(&mut doc, &kept, "Deleted reply")?;
-    run(&mut doc, "comment.delete", json!({"id": kept, "comment": answer}))?;
+    run(&mut doc, "comment.delete", json!({"id": answer}))?;
     run(&mut doc, "comment.delete", json!({"id": gone}))?;
     Ok(vec![save(&mut doc, "deleted-comments")?])
 }
@@ -227,28 +248,29 @@ fn deleted_comments() -> Result<Vec<Sample>, String> {
 /// Threads moved to another point, onto a shape, and to another slide.
 fn moved_comments() -> Result<Vec<Sample>, String> {
     let (mut doc, shapes) = deck_of(2)?;
-    let to_point = add(&mut doc, "Moved to a point", json!({"page": "0", "point": {"x": 20, "y": 20}}))?;
-    let to_shape = add(&mut doc, "Moved onto a shape", json!({"page": "0", "point": {"x": 40, "y": 40}}))?;
-    let to_slide = add(&mut doc, "Moved to slide 2", json!({"page": "0"}))?;
+    let to_point = add(&mut doc, "Moved to a point", json!({"slide": 0, "point": {"x": 20, "y": 20}}))?;
+    let to_shape = add(&mut doc, "Moved onto a shape", json!({"slide": 0, "point": {"x": 40, "y": 40}}))?;
+    let to_slide = add(&mut doc, "Moved to slide 2", json!({"slide": 0}))?;
     run(&mut doc, "comment.move", json!({"id": to_point, "anchor": {"point": {"x": 600, "y": 400}}}))?;
     run(&mut doc, "comment.move", json!({"id": to_shape, "anchor": {"ids": [shapes[0]]}}))?;
-    run(&mut doc, "comment.move", json!({"id": to_slide, "anchor": {"page": "1", "ids": [shapes[1]]}}))?;
+    let second = page(&mut doc, 1)?;
+    run(&mut doc, "comment.move", json!({"id": to_slide, "anchor": {"page": second, "ids": [shapes[1]]}}))?;
     Ok(vec![save(&mut doc, "moved-comments")?])
 }
 
 fn resolved_thread() -> Result<Vec<Sample>, String> {
     let mut doc = new_deck("user:ann", "Ann Lee")?;
-    let thread = add(&mut doc, "Fix the typo", json!({"page": "0"}))?;
+    let thread = add(&mut doc, "Fix the typo", json!({"slide": 0}))?;
     doc.set_identity("user:bob", "Bob Stone");
     reply(&mut doc, &thread, "Fixed")?;
     run(&mut doc, "comment.resolve", json!({"id": thread}))?;
-    add(&mut doc, "Still open", json!({"page": "0", "point": {"x": 400, "y": 300}}))?;
+    add(&mut doc, "Still open", json!({"slide": 0, "point": {"x": 400, "y": 300}}))?;
     Ok(vec![save(&mut doc, "resolved-thread")?])
 }
 
 fn reopened_thread() -> Result<Vec<Sample>, String> {
     let mut doc = new_deck("user:ann", "Ann Lee")?;
-    let thread = add(&mut doc, "Fix the typo", json!({"page": "0"}))?;
+    let thread = add(&mut doc, "Fix the typo", json!({"slide": 0}))?;
     run(&mut doc, "comment.resolve", json!({"id": thread}))?;
     doc.set_identity("user:bob", "Bob Stone");
     run(&mut doc, "comment.resolve", json!({"id": thread, "resolved": false}))?;
@@ -280,8 +302,8 @@ fn shape_deleted() -> Result<Vec<Sample>, String> {
 fn three_commented_slides() -> Result<(SlideDocument, Vec<Value>), String> {
     let (mut doc, shapes) = deck_of(3)?;
     for (index, shape) in shapes.iter().enumerate() {
-        add(&mut doc, &format!("On slide {}", index + 1), json!({"page": index.to_string()}))?;
-        add(&mut doc, &format!("On the box of slide {}", index + 1), json!({"page": index.to_string(), "ids": [shape]}))?;
+        add(&mut doc, &format!("On slide {}", index + 1), json!({"slide": index}))?;
+        add(&mut doc, &format!("On the box of slide {}", index + 1), json!({"slide": index, "ids": [shape]}))?;
     }
     Ok((doc, shapes))
 }
@@ -320,7 +342,7 @@ fn legacy_stays_legacy() -> Result<Vec<Sample>, String> {
     doc.set_identity("user:dee", "Dee Grant");
     let thread = thread_saying(&mut doc, "One")?;
     reply(&mut doc, &thread, "A reply written in Kition")?;
-    let added = add(&mut doc, "A thread written in Kition", json!({"page": "1", "point": {"x": 200, "y": 150}}))?;
+    let added = add(&mut doc, "A thread written in Kition", json!({"slide": 1, "point": {"x": 200, "y": 150}}))?;
     reply(&mut doc, &added, "And its reply")?;
     Ok(vec![save(&mut doc, "legacy-stays-legacy")?])
 }
@@ -333,7 +355,7 @@ fn legacy_turns_modern() -> Result<Vec<Sample>, String> {
     let thread = thread_saying(&mut doc, "One")?;
     run(&mut doc, "comment.resolve", json!({"id": thread}))?;
     let shape = run(&mut doc, "slide.inspect", json!({"index": 1}))?["shapes"][0]["id"].clone();
-    add(&mut doc, "On the box of slide 2", json!({"page": "1", "ids": [shape]}))?;
+    add(&mut doc, "On the box of slide 2", json!({"slide": 1, "ids": [shape]}))?;
     Ok(vec![save(&mut doc, "legacy-turns-modern")?])
 }
 
@@ -341,10 +363,9 @@ fn legacy_turns_modern() -> Result<Vec<Sample>, String> {
 fn many_slides() -> Result<Vec<Sample>, String> {
     let (mut doc, shapes) = deck_of(30)?;
     for (index, shape) in shapes.iter().enumerate() {
-        let page = index.to_string();
-        let thread = add(&mut doc, &format!("Slide {} needs a source", index + 1), json!({"page": page}))?;
+        let thread = add(&mut doc, &format!("Slide {} needs a source", index + 1), json!({"slide": index}))?;
         if index % 2 == 0 {
-            add(&mut doc, &format!("Box {} is off by a pixel", index + 1), json!({"page": page, "ids": [shape]}))?;
+            add(&mut doc, &format!("Box {} is off by a pixel", index + 1), json!({"slide": index, "ids": [shape]}))?;
         }
         if index % 3 == 0 {
             reply(&mut doc, &thread, "Added")?;
@@ -362,7 +383,7 @@ fn people_say(file: &str, people: &[(&str, &str, &str)]) -> Result<Vec<Sample>, 
     let mut previous: Option<String> = None;
     for (at, (me, name, says)) in people.iter().enumerate() {
         doc.set_identity(me, name);
-        let thread = add(&mut doc, says, json!({"page": "0", "point": {"x": 60 + at * 120, "y": 60}}))?;
+        let thread = add(&mut doc, says, json!({"slide": 0, "point": {"x": 60 + at * 120, "y": 60}}))?;
         if let Some(thread) = &previous {
             reply(&mut doc, thread, says)?;
         }
@@ -421,7 +442,7 @@ fn long_body() -> Result<Vec<Sample>, String> {
     let mut doc = new_deck("user:ann", "Ann Lee")?;
     let sentence = "The quick brown fox jumps over the lazy dog; 敏捷的棕色狐狸跳过了懒狗。 ";
     let body: String = sentence.chars().cycle().take(10_000).collect();
-    let thread = add(&mut doc, &body, json!({"page": "0"}))?;
+    let thread = add(&mut doc, &body, json!({"slide": 0}))?;
     let answer: String = body.chars().rev().collect();
     reply(&mut doc, &thread, &answer)?;
     Ok(vec![save(&mut doc, "long-body")?])
@@ -432,8 +453,7 @@ fn two_thousand_threads() -> Result<Vec<Sample>, String> {
     let (mut doc, _) = deck_of(20)?;
     for i in 0..2000usize {
         doc.set_identity(&format!("user:reviewer-{}", i % 7), &format!("Reviewer {}", i % 7));
-        let page = (i % 20).to_string();
-        let thread = add(&mut doc, &format!("Thread {i}"), json!({"page": page, "point": {"x": 10 + (i / 20) % 90 * 10, "y": 10 + i % 20 * 20}}))?;
+        let thread = add(&mut doc, &format!("Thread {i}"), json!({"slide": i % 20, "point": {"x": 10 + (i / 20) % 90 * 10, "y": 10 + i % 20 * 20}}))?;
         if i % 3 == 0 {
             doc.set_identity("user:ann", "Ann Lee");
             reply(&mut doc, &thread, &format!("Reply {i}"))?;
@@ -452,13 +472,13 @@ fn editor_role() -> Result<Vec<Sample>, String> {
     let shape = rect(&mut doc, 80, "Plan")?;
     let bobs = add(&mut doc, "Bob's thread", json!({"ids": [shape]}))?;
     // The agent reads the threads and comments on the shape Bob's thread is on, by the id it reads.
-    let agent = Origin::agent("agent:reviewer");
+    let agent = Origin::agent("agent:reviewer").with_label("Review agent");
     let threads = doc.execute_as("comment.list", json!({}), &agent)?;
-    let on = threads[0]["anchor"]["ids"][0].clone();
-    let said = doc.execute_as("comment.add", json!({"body": "The agent's review note", "anchor": {"ids": [on]}, "name": "Review agent"}), &agent)?;
+    let on = threads["threads"][0]["anchor"]["ids"][0].clone();
+    let said = doc.execute_as("comment.add", json!({"body": "The agent's review note", "anchor": {"ids": [on]}}), &agent)?;
     let agents = string(&said, "id")?;
     doc.set_identity("user:ann", "Ann Lee");
-    let anns = add(&mut doc, "Ann's thread, to delete", json!({"page": "0", "point": {"x": 500, "y": 300}}))?;
+    let anns = add(&mut doc, "Ann's thread, to delete", json!({"slide": 0, "point": {"x": 500, "y": 300}}))?;
     doc.set_identity("user:bob", "Bob Stone");
     reply(&mut doc, &agents, "Bob answers the agent")?;
     run(&mut doc, "comment.resolve", json!({"id": agents}))?;
@@ -483,9 +503,9 @@ fn commenter_role() -> Result<Vec<Sample>, String> {
         return Err("a commenter inserted a shape".into());
     }
     reply(&mut commenter, &anns, "Reviewed: the totals add up")?;
-    let mine = add(&mut commenter, "Cy's own question", json!({"page": "0", "point": {"x": 600, "y": 120}}))?;
+    let mine = add(&mut commenter, "Cy's own question", json!({"slide": 0, "point": {"x": 600, "y": 120}}))?;
     let answer = reply(&mut commenter, &mine, "Cy's follow-up")?;
-    run(&mut commenter, "comment.edit", json!({"id": mine, "comment": answer, "body": "Cy's follow-up, edited"}))?;
+    run(&mut commenter, "comment.edit", json!({"id": answer, "body": "Cy's follow-up, edited"}))?;
     run(&mut commenter, "comment.resolve", json!({"id": anns}))?;
     for _ in 0..3 {
         send(&mut commenter, &mut editor)?;
@@ -750,14 +770,15 @@ fn mentions_modern() -> Result<Vec<Sample>, String> {
     let body = "🙂 @张伟 and @Bob Stone: check the totals";
     let mentions = json!([mention(body, "user:zhang", "张伟")?, mention(body, "user:bob", "Bob Stone")?]);
     let added = run(&mut doc, "comment.add", json!({"body": body, "anchor": {"ids": [shape]}, "mentions": mentions}))?;
-    let (thread, head) = (string(&added, "id")?, string(&added, "comment")?);
+    let thread = string(&added, "id")?;
+    let head = head_of(&mut doc, &thread)?;
     doc.set_identity("user:bob", "Bob Stone");
     let answer = "Checked, @Ann Lee";
     run(&mut doc, "comment.reply", json!({"id": thread, "body": answer, "mentions": [mention(answer, "user:ann", "Ann Lee")?]}))?;
     doc.set_identity("user:ann", "Ann Lee");
     let edited = format!("Please: {body}");
     let again = json!([mention(&edited, "user:zhang", "张伟")?, mention(&edited, "user:bob", "Bob Stone")?]);
-    run(&mut doc, "comment.edit", json!({"id": thread, "comment": head, "body": edited, "mentions": again}))?;
+    run(&mut doc, "comment.edit", json!({"id": head, "body": edited, "mentions": again}))?;
     Ok(vec![save(&mut doc, "mentions-modern")?])
 }
 
@@ -792,12 +813,12 @@ pub fn reply_to_input(name: &str, bytes: &[u8]) -> Result<Sample, String> {
     let mut doc = SlideDocument::open(&format!("{name}.pptx"), bytes)?;
     doc.set_identity("user:kition-reviewer", "Kition Reviewer");
     let list = run(&mut doc, "comment.list", json!({}))?;
-    match list.as_array().and_then(|threads| threads.first()) {
+    match list["threads"].as_array().and_then(|threads| threads.first()) {
         Some(thread) => {
             reply(&mut doc, &string(thread, "id")?, "A reply written in Kition")?;
         }
         None => {
-            add(&mut doc, "A thread written in Kition", json!({"page": "0"}))?;
+            add(&mut doc, "A thread written in Kition", json!({"slide": 0}))?;
         }
     }
     save(&mut doc, &format!("roundtrip-{name}"))

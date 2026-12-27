@@ -102,7 +102,8 @@ pub fn fixture() -> (SlideDocument, Vec<(&'static str, String)>) {
     let s2 = slide_id(&mut doc, 1);
     run(&mut doc, "transition.set", json!({ "ids": [s2], "kind": "fade", "duration": 600 }));
     run(&mut doc, "slide.notes", json!({ "id": s2, "text": "Speak" }));
-    let thread = run(&mut doc, "comment.add", json!({ "anchor": { "page": "1", "ids": [rect] }, "body": "Check", "author": "colleague" }));
+    let thread = run(&mut doc, "comment.add", json!({ "anchor": { "page": s2, "ids": [rect] }, "body": "Check", "author": "colleague" }));
+    let head = run(&mut doc, "comment.list", json!({}))["threads"][0]["comments"][0]["id"].clone();
     for (role, id) in [
         ("$Rect", &rect),
         ("$Oval", &oval),
@@ -121,8 +122,8 @@ pub fn fixture() -> (SlideDocument, Vec<(&'static str, String)>) {
     // A thread and a comment are named `thread:<id>` and `comment:<id>` (as comment.list lists
     // them) and held as their KDM objects (the bare ids): the first form is what a role stands
     // for in parameters, both read back as the role.
-    for (role, key, prefix) in [("$Thread", "id", "thread:"), ("$Head", "comment", "comment:")] {
-        let named = thread[key].as_str().unwrap_or_else(|| panic!("no {key} in {thread}")).to_owned();
+    for (role, id, prefix) in [("$Thread", &thread["id"], "thread:"), ("$Head", &head, "comment:")] {
+        let named = id.as_str().unwrap_or_else(|| panic!("{role}: no id in {id}")).to_owned();
         let object = named.strip_prefix(prefix).unwrap_or_else(|| panic!("{named} is not {prefix}<id>")).to_owned();
         roles.push((role, named));
         roles.push((role, object));

@@ -30,17 +30,20 @@ impl Fixture {
     fn new() -> Self {
         let mut doc = SlideDocument::create(NAME, 960, 540).unwrap();
         doc.execute("textBox.insert", json!({ "text": "First", "frame": {"x": 60, "y": 400, "width": 240, "height": 80} })).unwrap();
+        let page = |doc: &mut SlideDocument, index: usize| doc.execute("slide.inspect", json!({ "index": index })).unwrap()["id"].clone();
+        let first = page(&mut doc, 0);
         doc.execute(
             "comment.add",
-            json!({ "anchor": { "page": "0" }, "body": "Opening", "author": "reader", "name": "Reader", "created": "2026-11-13T09:00:00Z" }),
+            json!({ "anchor": { "page": first }, "body": "Opening", "author": "reader", "name": "Reader", "created": "2026-11-13T09:00:00Z" }),
         )
         .unwrap();
         doc.execute("slide.new", json!({ "layout": "titleAndContent", "title": "Results", "body": "One" })).unwrap();
         doc.execute("slide.go", json!({ "index": 1 })).unwrap();
         doc.execute("textBox.insert", json!({ "text": "Box", "frame": {"x": 60, "y": 400, "width": 240, "height": 80} })).unwrap();
+        let second = page(&mut doc, 1);
         doc.execute(
             "comment.add",
-            json!({ "anchor": { "page": "1" }, "body": "Check", "author": "reader", "name": "Reader", "created": "2026-11-13T10:00:00Z" }),
+            json!({ "anchor": { "page": second }, "body": "Check", "author": "reader", "name": "Reader", "created": "2026-11-13T10:00:00Z" }),
         )
         .unwrap();
         doc.execute("slide.new", json!({ "layout": "blank" })).unwrap();
@@ -172,8 +175,8 @@ async fn slide_delete_holds_the_current_slides_shapes_but_not_another_slides() {
     }
 }
 
-/// Comment thread: a slide deleted takes its threads; a reply added to one is lost. The pinned
-/// SDK's outside-file journal names no change for the reply (its `others` is empty).
+/// Comment thread: a slide deleted leaves its threads without a place; one that was answered since
+/// the basis is not left so unseen.
 #[tokio::test(flavor = "multi_thread")]
 async fn slide_delete_holds_its_threads() {
     let f = Fixture::new();
@@ -242,7 +245,7 @@ async fn a_reply_holds_its_thread_not_the_slides_place() {
             }
         });
         let id = format!("thread:{target}");
-        f.run(&basis, json!({ "command": "comment.reply", "params": { "id": id, "body": "Mine", "name": "Reader" } }), related).await;
+        f.run(&basis, json!({ "command": "comment.reply", "params": { "id": id, "body": "Mine" } }), related).await;
         if !related {
             let deck = f.deck();
             let thread = deck.slides[0].comments.iter().find(|thread| thread.id == target).expect("the thread, on its slide now first");

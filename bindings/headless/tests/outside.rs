@@ -930,8 +930,8 @@ async fn slide_ids_take_precedence_over_unused_index() {
     f.shutdown().await;
 }
 
-/// A comment's anchor names its shape by the shape's id; a number on the slide `anchor.page`
-/// names (the removed numeric anchor) is refused before anything runs, whatever others changed,
+/// A comment's anchor names its slide and its shape by their ids; a shape's number on the slide
+/// `anchor.page` names (the removed numeric anchor) is refused before anything runs, whatever others changed,
 /// and nothing is written. When others changed the shape or its slide's place since the basis,
 /// the premise guard refuses it first (`conflict`); otherwise the form check does.
 #[tokio::test(flavor = "multi_thread")]
@@ -952,7 +952,7 @@ async fn comment_anchor_uses_its_explicit_slide_index() {
             .refused(
                 "run",
                 json!({"basis":basis,"steps":[{
-                    "command":"comment.add","params":{"anchor":{"page":"1","ids":[number]},"body":"Review this title"}
+                    "command":"comment.add","params":{"anchor":{"page":second["id"],"ids":[number]},"body":"Review this title"}
                 }]}),
             )
             .await;

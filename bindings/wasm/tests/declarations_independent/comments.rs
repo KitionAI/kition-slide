@@ -16,10 +16,9 @@ fn projections() -> (SlideDocument, Vec<Projection>) {
         if slide > 0 {
             doc.execute("slide.new", json!({"layout": "blank"})).unwrap();
         }
+        let page = doc.execute("slide.inspect", json!({"index": slide})).unwrap()["id"].clone();
         for index in 0..2 {
-            let added = doc
-                .execute("comment.add", json!({"anchor": {"page": slide.to_string()}, "body": format!("{slide}:{index}"), "name": "Reader"}))
-                .unwrap();
+            let added = doc.execute("comment.add", json!({"anchor": {"page": page}, "body": format!("{slide}:{index}"), "name": "Reader"})).unwrap();
             assert!(added["id"].as_str().is_some_and(|id| id.starts_with("thread:")), "a thread's id is thread:<id>: {added}");
             threads.push(added["id"].clone());
         }
@@ -37,10 +36,12 @@ fn projections() -> (SlideDocument, Vec<Projection>) {
     assert_eq!(derived.len(), 1);
     assert_eq!(derived[0].id, json!("slide-file"));
     assert_eq!(derived[0].values.get("commentOrder"), Some(&expected_order));
+    let head = doc.execute("comment.list", json!({})).unwrap()["threads"][1]["comments"][0]["id"].clone();
     let mut rows = Vec::new();
     for command in ["comment.reply", "comment.edit", "comment.delete", "comment.resolve", "comment.move"] {
-        // review.rs (thread_at) searches the whole deck for the thread's id.
-        rows.push(Projection { command, params: json!({"id": threads[1]}) });
+        // review.rs (find_thread, find_comment) searches the whole deck for the id.
+        let id = if command == "comment.edit" { &head } else { &threads[1] };
+        rows.push(Projection { command, params: json!({"id": id}) });
     }
     (doc, rows)
 }

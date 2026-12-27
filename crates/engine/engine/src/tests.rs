@@ -3500,12 +3500,19 @@ fn an_alt_drag_on_a_member_copies_it_into_its_group() {
 
 /// The threads `comment.list` answers.
 fn comment_threads(s: &mut Session, params: serde_json::Value) -> Vec<serde_json::Value> {
-    s.execute("comment.list", &params).unwrap().as_array().cloned().unwrap()
+    s.execute("comment.list", &params).unwrap()["threads"].as_array().cloned().unwrap()
+}
+
+/// The ids of the comments of thread `thread`, its first comment first.
+fn comment_ids(s: &mut Session, thread: &str) -> Vec<String> {
+    let listed = comment_threads(s, json!({}));
+    let found = listed.iter().find(|t| t["id"] == thread).unwrap_or_else(|| panic!("no thread {thread}: {listed:?}"));
+    found["comments"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap().to_owned()).collect()
 }
 
 // slide.platform.common/commands: the comment commands of KitCommon take the common parameters:
-// a thread is started at an anchor (`ids`, `page` from 0 as a string, `point`), listed over the
-// whole deck with its anchor, edited, moved, shown, stepped through, and filtered.
+// a thread is started at an anchor (`ids`, `page` a slide's id, `point`), listed over the whole deck
+// with its anchor, edited, moved, shown, stepped through, and filtered.
 #[test]
 fn comment_threads_follow_the_common_commands() {
     let mut s = Session::new();
@@ -3513,6 +3520,7 @@ fn comment_threads_follow_the_common_commands() {
     s.execute("slide.go", &json!({"index": 1})).unwrap();
     let shape = s.doc().unwrap().current_slide().unwrap().shapes[0].clone();
     let tool = cmd::inspect::shape_tool_id(&shape);
+    let pages: Vec<String> = s.doc().unwrap().doc.slides.iter().map(|slide| cmd::inspect::slide_tool_id(slide.id)).collect();
     let undo = s.doc().unwrap().history.undo.len();
     let added = s
         .execute(
@@ -3521,15 +3529,16 @@ fn comment_threads_follow_the_common_commands() {
         )
         .unwrap();
     let thread = added["id"].as_str().unwrap().to_owned();
-    let head = added["comment"].as_str().unwrap().to_owned();
+    assert_eq!(added, json!({"id": thread}), "it answers the thread's id");
+    let head = comment_ids(&mut s, &thread).remove(0);
     assert_eq!(s.doc().unwrap().history.undo.len(), undo + 1, "one undoable edit");
     // Without `name` the display name is the principal; without either, it is empty: no default author.
-    s.execute("comment.add", &json!({"body": "On slide 1", "anchor": {"page": "0"}, "author": "user:bob"})).unwrap();
-    s.execute("comment.add", &json!({"body": "Nobody", "anchor": {"page": "2"}})).unwrap();
+    s.execute("comment.add", &json!({"body": "On slide 1", "anchor": {"page": pages[0]}, "author": "user:bob"})).unwrap();
+    s.execute("comment.add", &json!({"body": "Nobody", "anchor": {"page": pages[2]}})).unwrap();
 
     let all = comment_threads(&mut s, json!({}));
     assert_eq!(all.len(), 3);
-    assert_eq!(all.iter().map(|t| t["anchor"]["page"].as_str().unwrap()).collect::<Vec<_>>(), ["0", "1", "2"], "deck order");
+    assert_eq!(all.iter().map(|t| t["anchor"]["page"].as_str().unwrap()).collect::<Vec<_>>(), pages[..3], "deck order");
     let on_shape = all.iter().find(|t| t["id"] == thread.as_str()).unwrap();
     assert_eq!(on_shape["anchor"]["ids"], json!([tool]));
     assert_eq!(on_shape["anchor"]["point"], json!({"x": 40.0, "y": 30.0}));
@@ -3539,20 +3548,22 @@ fn comment_threads_follow_the_common_commands() {
         on_shape["comments"][0],
         json!({"id": head, "author": "user:ann", "name": "Ann", "body": "On the shape", "created": on_shape["comments"][0]["created"]})
     );
-    let bob = all.iter().find(|t| t["anchor"]["page"] == "0").unwrap();
+    let bob = all.iter().find(|t| t["anchor"]["page"] == pages[0]).unwrap();
     assert!(bob["anchor"].get("ids").is_none(), "a thread on the slide names no shape");
     assert_eq!((bob["comments"][0]["author"].as_str(), bob["comments"][0]["name"].as_str()), (Some("user:bob"), Some("user:bob")));
-    let nobody = all.iter().find(|t| t["anchor"]["page"] == "2").unwrap();
+    let nobody = all.iter().find(|t| t["anchor"]["page"] == pages[2]).unwrap();
     assert_eq!(nobody["comments"][0]["name"], "", "the kit has no author name of its own");
 
     // Edit, reply, resolve, filter.
-    s.execute("comment.edit", &json!({"id": thread, "comment": head, "body": "Edited"})).unwrap();
+    s.execute("comment.edit", &json!({"id": head, "body": "Edited"})).unwrap();
     let reply =
-        s.execute("comment.reply", &json!({"id": thread, "body": "A reply", "author": "user:bob"})).unwrap()["comment"].as_str().unwrap().to_owned();
-    s.execute("comment.edit", &json!({"id": thread, "comment": reply, "body": "A changed reply"})).unwrap();
+        s.execute("comment.reply", &json!({"id": thread, "body": "A reply", "author": "user:bob"})).unwrap()["id"].as_str().unwrap().to_owned();
+    assert_eq!(comment_ids(&mut s, &thread), [head.clone(), reply.clone()], "a reply answers its own id");
+    s.execute("comment.edit", &json!({"id": reply, "body": "A changed reply"})).unwrap();
     let t = comment_threads(&mut s, json!({})).into_iter().find(|t| t["id"] == thread.as_str()).unwrap();
     assert_eq!((t["comments"][0]["body"].as_str(), t["comments"][1]["body"].as_str()), (Some("Edited"), Some("A changed reply")));
-    assert!(s.execute("comment.edit", &json!({"id": thread, "comment": "none", "body": "x"})).is_err());
+    assert!(s.execute("comment.edit", &json!({"id": "comment:none", "body": "x"})).is_err());
+    assert!(s.execute("comment.edit", &json!({"id": thread, "body": "x"})).is_err(), "a thread's id names no comment");
     s.execute("comment.resolve", &json!({"id": thread})).unwrap();
     assert_eq!(comment_threads(&mut s, json!({"resolved": true})).len(), 1);
     assert_eq!(comment_threads(&mut s, json!({"resolved": false})).len(), 2);
@@ -3560,23 +3571,23 @@ fn comment_threads_follow_the_common_commands() {
     assert_eq!(comment_threads(&mut s, json!({"author": "user:ann"})).len(), 1);
 
     // Move to another slide at a point, then back onto the shape.
-    s.execute("comment.move", &json!({"id": thread, "anchor": {"page": "3", "point": {"x": 5, "y": 6}}})).unwrap();
+    s.execute("comment.move", &json!({"id": thread, "anchor": {"page": pages[3], "point": {"x": 5, "y": 6}}})).unwrap();
     let t = comment_threads(&mut s, json!({})).into_iter().find(|t| t["id"] == thread.as_str()).unwrap();
-    assert_eq!((t["anchor"]["page"].as_str(), t["anchor"]["point"].clone()), (Some("3"), json!({"x": 5.0, "y": 6.0})));
+    assert_eq!((t["anchor"]["page"].as_str(), t["anchor"]["point"].clone()), (Some(pages[3].as_str()), json!({"x": 5.0, "y": 6.0})));
     assert!(t["anchor"].get("ids").is_none());
     assert_eq!(t["comments"].as_array().unwrap().len(), 2, "its comments go with it");
     s.execute("comment.move", &json!({"id": thread, "anchor": {"ids": [tool]}})).unwrap();
     let t = comment_threads(&mut s, json!({})).into_iter().find(|t| t["id"] == thread.as_str()).unwrap();
-    assert_eq!((t["anchor"]["page"].as_str(), t["anchor"]["ids"].clone()), (Some("1"), json!([tool])));
-    assert!(s.execute("comment.move", &json!({"id": thread, "anchor": {"page": "0", "ids": [tool]}})).is_err(), "a shape of another slide");
+    assert_eq!((t["anchor"]["page"].as_str(), t["anchor"]["ids"].clone()), (Some(pages[1].as_str()), json!([tool])));
+    assert!(s.execute("comment.move", &json!({"id": thread, "anchor": {"page": pages[0], "ids": [tool]}})).is_err(), "a shape of another slide");
     s.execute("edit.undo", &json!({})).unwrap();
-    assert_eq!(comment_threads(&mut s, json!({})).into_iter().find(|t| t["id"] == thread.as_str()).unwrap()["anchor"]["page"], "3");
+    assert_eq!(comment_threads(&mut s, json!({})).into_iter().find(|t| t["id"] == thread.as_str()).unwrap()["anchor"]["page"], pages[3]);
 
     // Go to, next and previous change the view only.
     let revision_doc = s.doc().unwrap().doc.clone();
     s.execute("comment.move", &json!({"id": thread, "anchor": {"ids": [tool]}})).unwrap();
     let went = s.execute("comment.goto", &json!({"id": thread})).unwrap();
-    assert_eq!(went, json!({"id": thread, "page": "1"}));
+    assert_eq!(went, json!({"id": thread, "page": pages[1]}));
     assert_eq!(s.doc().unwrap().selection.slide, 1);
     assert_eq!(s.doc().unwrap().selection.shapes, vec![shape.id], "its shape is selected");
     let order: Vec<String> = comment_threads(&mut s, json!({})).iter().map(|t| t["id"].as_str().unwrap().to_owned()).collect();
@@ -3600,14 +3611,17 @@ fn comment_threads_follow_the_common_commands() {
         ("comment.reply", json!({"thread": thread, "text": "Old"})),
         ("comment.resolve", json!({"index": 0})),
         ("comment.delete", json!({})),
+        ("comment.edit", json!({"id": thread, "comment": head, "body": "Old"})),
+        ("comment.delete", json!({"id": thread, "comment": reply})),
         ("comment.add", json!({"body": "x", "anchor": {"page": 1}})),
-        ("comment.add", json!({"body": "x", "anchor": {"page": "99"}})),
+        ("comment.add", json!({"body": "x", "anchor": {"page": "1"}})),
+        ("comment.add", json!({"body": "x", "anchor": {"page": "slide:99"}})),
     ] {
         assert!(s.execute(command, &params).is_err(), "{command} {params}");
     }
 
     // Delete one comment, a thread, then every thread in one edit.
-    s.execute("comment.delete", &json!({"id": thread, "comment": reply})).unwrap();
+    s.execute("comment.delete", &json!({"id": reply})).unwrap();
     s.execute("comment.delete", &json!({"id": thread})).unwrap();
     assert_eq!(comment_threads(&mut s, json!({})).len(), 2);
     s.execute("comment.delete", &json!({"all": true})).unwrap();
@@ -3622,10 +3636,11 @@ fn a_commenter_edits_only_their_own_comments() {
     sample::open_sample(&mut s).unwrap();
     let ann = s.execute("comment.add", &json!({"body": "Ann's", "author": "user:ann", "name": "Ann"})).unwrap();
     s.set_comment_only(Some("user:bob".into()));
-    let (thread, head) = (ann["id"].as_str().unwrap().to_owned(), ann["comment"].as_str().unwrap().to_owned());
-    assert!(s.execute("comment.edit", &json!({"id": thread, "comment": head, "body": "Bob's now"})).is_err());
-    let reply = s.execute("comment.reply", &json!({"id": thread, "body": "Bob's"})).unwrap()["comment"].as_str().unwrap().to_owned();
-    s.execute("comment.edit", &json!({"id": thread, "comment": reply, "body": "Bob's, edited"})).unwrap();
+    let thread = ann["id"].as_str().unwrap().to_owned();
+    let head = comment_ids(&mut s, &thread).remove(0);
+    assert!(s.execute("comment.edit", &json!({"id": head, "body": "Bob's now"})).is_err());
+    let reply = s.execute("comment.reply", &json!({"id": thread, "body": "Bob's"})).unwrap()["id"].as_str().unwrap().to_owned();
+    s.execute("comment.edit", &json!({"id": reply, "body": "Bob's, edited"})).unwrap();
     s.execute("comment.goto", &json!({"id": thread})).unwrap();
     s.execute("view.comments", &json!({})).unwrap();
     let t = comment_threads(&mut s, json!({})).remove(0);

@@ -69,8 +69,9 @@ try {
   await kit.locator('.kui-app').press('Escape')
 
   // A thread on the selected shape is written into the slides.
-  const added = await command('comment.add', { body: 'Look at this box' })
-  const threads = (await command('comment.list')) ?? []
+  const on = await host('comment.anchor')
+  const added = await command('comment.add', { body: 'Look at this box', anchor: { ids: on?.ids?.slice(0, 1), page: on?.page } })
+  const threads = (await command('comment.list'))?.threads ?? []
   step('the thread is in the slides', threads.length === 1 && JSON.stringify(threads).includes('Look at this box'), JSON.stringify(threads))
   const markers = kit.locator('[data-testid^="slides-comment-marker-"]:not([data-testid^="slides-comment-marker-thumb-"]):not([data-testid="slides-comment-markers"])')
   step('marks the thread on the canvas', await until(async () => (await markers.count()) === 1))
@@ -95,10 +96,10 @@ try {
   step('a .pptx carries the thread as a PowerPoint comment', /ppt\/comments\//.test(bytes), String(added?.id ?? ''))
 
   // A thread at a point on the slide is dragged to another point; one on a shape stays at its shape.
-  const loose = await command('comment.add', { body: 'Here', anchor: { page: '1', point: { x: 500, y: 300 } } })
+  const loose = await command('comment.add', { body: 'Here', anchor: { page: on?.page, point: { x: 500, y: 300 } } })
   const looseMarker = kit.getByTestId(`slides-comment-marker-${loose?.id}`)
   step('marks a thread at a point', await until(async () => (await looseMarker.count()) === 1))
-  const pointOf = async (id) => ((await command('comment.list')) ?? []).find((thread) => thread.id === id)?.anchor
+  const pointOf = async (id) => ((await command('comment.list'))?.threads ?? []).find((thread) => thread.id === id)?.anchor
   const dragBy = async (target, dx, dy) => {
     const at = await target.boundingBox()
     await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
@@ -132,7 +133,7 @@ try {
   kit = page.frameLocator('#kit')
   await kit.getByTestId('ribbon-tab-review').click()
   step('a viewer is not offered Comment', !(await kit.getByTestId('slides-new-comment').isEnabled()))
-  step('a viewer sees the thread after reopening', ((await command('comment.list')) ?? []).length === 1)
+  step('a viewer sees the thread after reopening', ((await command('comment.list'))?.threads ?? []).length === 1)
   await kit.getByTestId('slides-slide-1').click()
   step('and its marker', await until(async () => (await markers.count()) === 1))
   step('the host was never asked for a thread', (await hostState()).created.length === 0)

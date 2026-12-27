@@ -13,7 +13,7 @@ use kition_slide_model::{Comment, SlideFile};
 use serde_json::{Value, json};
 
 fn threads(s: &mut Session) -> Vec<Value> {
-    s.execute("comment.list", &json!({})).unwrap().as_array().cloned().unwrap()
+    s.execute("comment.list", &json!({})).unwrap()["threads"].as_array().cloned().unwrap()
 }
 
 /// The thread whose first comment says `body`.
@@ -114,27 +114,26 @@ fn mentions_are_taken_where_the_body_says_them_and_listed() {
 fn an_edit_replaces_its_comments_mentions() {
     let mut s = new_deck();
     let body = "Ask @Bob and @Cy";
-    let added =
-        s.execute("comment.add", &json!({"body": body, "mentions": [mention("user:bob", "Bob", 4, 4), mention("user:cy", "Cy", 13, 3)]})).unwrap();
-    let (id, head) = (added["id"].as_str().unwrap().to_owned(), added["comment"].as_str().unwrap().to_owned());
+    s.execute("comment.add", &json!({"body": body, "mentions": [mention("user:bob", "Bob", 4, 4), mention("user:cy", "Cy", 13, 3)]})).unwrap();
+    let head = threads(&mut s)[0]["comments"][0]["id"].as_str().unwrap().to_owned();
     let mentions = |s: &mut Session| threads(s)[0]["comments"][0].get("mentions").cloned().unwrap_or(json!([]));
 
     // Given again where the new text has them, they are the comment's.
     let moved = json!([mention("user:bob", "Bob", 11, 4), mention("user:cy", "Cy", 20, 3)]);
-    s.execute("comment.edit", &json!({"id": id, "comment": head, "body": "Please ask @Bob and @Cy", "mentions": moved})).unwrap();
+    s.execute("comment.edit", &json!({"id": head, "body": "Please ask @Bob and @Cy", "mentions": moved})).unwrap();
     assert_eq!(mentions(&mut s), moved);
     // Left out, the comment mentions no one, the text unchanged too.
-    s.execute("comment.edit", &json!({"id": id, "comment": head, "body": "Please ask @Bob and @Cy"})).unwrap();
+    s.execute("comment.edit", &json!({"id": head, "body": "Please ask @Bob and @Cy"})).unwrap();
     assert_eq!(mentions(&mut s), json!([]));
     // Undo brings them back.
     s.execute("edit.undo", &json!({})).unwrap();
     assert_eq!(mentions(&mut s), moved);
     // Given mentions are checked against the new text; `[]` clears them.
     let given = json!([mention("user:dee", "Dee", 0, 4)]);
-    s.execute("comment.edit", &json!({"id": id, "comment": head, "body": "@Dee instead", "mentions": given})).unwrap();
+    s.execute("comment.edit", &json!({"id": head, "body": "@Dee instead", "mentions": given})).unwrap();
     assert_eq!(mentions(&mut s), given);
-    assert!(s.execute("comment.edit", &json!({"id": id, "comment": head, "body": "No one", "mentions": given})).is_err());
-    s.execute("comment.edit", &json!({"id": id, "comment": head, "body": "No one", "mentions": []})).unwrap();
+    assert!(s.execute("comment.edit", &json!({"id": head, "body": "No one", "mentions": given})).is_err());
+    s.execute("comment.edit", &json!({"id": head, "body": "No one", "mentions": []})).unwrap();
     assert_eq!(mentions(&mut s), json!([]));
 }
 
@@ -154,10 +153,11 @@ fn a_mention_covers_the_name_whatever_its_letter_case() {
 fn a_reply_that_opens_the_thread_keeps_its_mentions() {
     let mut s = new_deck();
     let added = s.execute("comment.add", &json!({"body": "First"})).unwrap();
-    let (id, head) = (added["id"].as_str().unwrap().to_owned(), added["comment"].as_str().unwrap().to_owned());
+    let id = added["id"].as_str().unwrap().to_owned();
+    let head = threads(&mut s)[0]["comments"][0]["id"].as_str().unwrap().to_owned();
     let reply = mention("user:cy", "Cy", 6, 3);
     s.execute("comment.reply", &json!({"id": id, "body": "Done, @Cy", "mentions": [reply]})).unwrap();
-    s.execute("comment.delete", &json!({"id": id, "comment": head})).unwrap();
+    s.execute("comment.delete", &json!({"id": head})).unwrap();
     assert_eq!(said(&mut s, "Done, @Cy"), [("Done, @Cy".to_owned(), json!([reply]))]);
 }
 

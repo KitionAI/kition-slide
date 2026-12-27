@@ -825,44 +825,49 @@ pub const ROWS: &[Rest] = &[
         &[("$Rect", "-", "-"), ("$S2", "animations.0", "-")],
     ),
     rs(r#"[["animation.painter", {"id": "$Rect"}]]"#, "animation.painterApply", r##"{"ids": ["$Star"]}"##, "", &[("$Star", "-", "-")]),
-    // comment.add: slide `anchor.page` (index from 0 as a string), else the slide the shapes' tool ids name, else the current
+    // comment.add: slide `anchor.page` (by its id, never by its place), else the slide the shapes' tool ids name, else the current
     //   slide; the anchor shape `anchor.ids`, else (no anchor) the first selected shape, refused unless that slide has it;
     //   a new thread anchored on the slide (and shape).
     // review.rs (add) uses the anchor's id/existence only. The existing
     // outside test's stronger policy does not establish a handler read of its content.
     pinned(r("comment.add", r##"{"body": "Hi", "anchor": {"ids": ["$Rect"]}}"##, "", &[("$S2", "-", "-"), ("$Rect", "-", "-")])),
     pinned(r("comment.add", r##"{"body": "Hi"}"##, "part,selection", &[("$S2", "-", "-"), ("$Rect", "-", "-")])),
-    r("comment.add", r##"{"body": "Hi", "anchor": {"page": "2"}}"##, "", &[("$S3", "-", "*")]),
-    pinned(r("comment.add", r##"{"body": "Hi", "anchor": {"page": "1", "ids": ["$Rect"]}}"##, "", &[("$S2", "-", "*"), ("$Rect", "-", "-")])),
-    pinned(r("comment.add", r##"{"body": "Hi", "anchor": {"ids": [263], "page": "1"}}"##, "", &[("$S2", "-", "*"), ("$Rect", "-", "address")])),
+    r("comment.add", r##"{"body": "Hi", "anchor": {"page": "$S3"}}"##, "", &[("$S3", "-", "-")]),
+    pinned(r("comment.add", r##"{"body": "Hi", "anchor": {"page": "$S2", "ids": ["$Rect"]}}"##, "", &[("$S2", "-", "-"), ("$Rect", "-", "-")])),
+    pinned(r("comment.add", r##"{"body": "Hi", "anchor": {"ids": [263], "page": "$S2"}}"##, "", &[("$S2", "-", "-"), ("$Rect", "-", "address")])),
+    // The comment writes hold what the one shared rule says (`kition_kit::comments::premise`, KitCommon CM-C4): a thread's
+    // `resolved` and `anchor`, its delete its comments too, and a comment's `body`; never where they are.
     // comment.reply: thread `id` (`thread:<id>`) on any slide; a reply appended.
-    r("comment.reply", r##"{"id": "$Thread", "body": "Re"}"##, "", &[("$Thread", "-", "-")]),
-    // comment.edit: thread `id` as comment.reply; the comment `comment` is found in its comment list and its text replaced.
-    //   `comment` names the Comment object itself (`comment:<id>`, since the comment ids are their KDM object ids): the
-    //   handler reads that comment (its author, for who may edit it) and replaces its body, so the comment is held.
-    pinned(r("comment.edit", r##"{"id": "$Thread", "comment": "$Head", "body": "New"}"##, "", &[("$Thread", "comments", "-"), ("$Head", "*", "*")])),
-    // comment.delete: `id` (+`comment`): a reply removed, the first comment replaced by its first reply, or the whole thread;
+    r("comment.reply", r##"{"id": "$Thread", "body": "Re"}"##, "", &[("$Thread", "resolved,anchor", "-")]),
+    // comment.edit: comment `id` (`comment:<id>`), its text replaced.
+    pinned(r("comment.edit", r##"{"id": "$Head", "body": "New"}"##, "", &[("$Head", "body", "-")])),
+    // comment.delete: comment `id`, a reply removed or the first comment replaced by its first reply, or the whole thread `id`;
     //   `all`: every thread.
-    r("comment.delete", r##"{"id": "$Thread"}"##, "", &[("$Thread", "comments", "-")]),
+    r("comment.delete", r##"{"id": "$Thread"}"##, "", &[("$Thread", "resolved,anchor,comments", "-")]),
     rs(
         r#"[["comment.reply", {"id": "$Thread", "body": "Re"}]]"#,
         "comment.delete",
-        r##"{"id": "$Thread", "comment": "$Head"}"##,
+        r##"{"id": "$Head"}"##,
         "",
-        // The named comment (`comment:<id>`), read for who may delete it, and removed from its place.
-        &[("$Thread", "comments", "-"), ("$Head", "*", "*")],
+        // The named comment, read for who may delete it.
+        &[("$Head", "body", "-")],
     ),
     // normalized after review: the handler walks the deck's slide list (crates/engine/engine/src/cmd/review.rs, delete); the fields it reads of each slide are held on the slide, and `slides` would hold every slide's content: the list is `~slideOrder`
-    pinned(r("comment.delete", r##"{"all": true}"##, "", &[("root", "~commentOrder,~slideOrder", "-"), ("$Thread", "comments", "-")])),
+    pinned(r(
+        "comment.delete",
+        r##"{"all": true}"##,
+        "",
+        &[("root", "~commentOrder,~slideOrder", "-"), ("$Thread", "resolved,anchor,comments", "-")],
+    )),
     // comment.resolve: the thread as comment.reply; replaces its resolved flag.
-    r("comment.resolve", r##"{"id": "$Thread"}"##, "", &[("$Thread", "resolved", "-")]),
+    r("comment.resolve", r##"{"id": "$Thread"}"##, "", &[("$Thread", "resolved,anchor", "-")]),
     // comment.move: the thread as comment.reply, its anchor replaced; the new slide `anchor.page` (else its own) and shape.
-    pinned(r("comment.move", r##"{"id": "$Thread", "anchor": {"page": "2"}}"##, "", &[("$Thread", "anchor", "-"), ("$S3", "-", "*")])),
+    pinned(r("comment.move", r##"{"id": "$Thread", "anchor": {"page": "$S3"}}"##, "", &[("$Thread", "resolved,anchor", "-"), ("$S3", "-", "-")])),
     pinned(r(
         "comment.move",
         r##"{"id": "$Thread", "anchor": {"ids": ["$Oval"]}}"##,
         "",
-        &[("$Thread", "anchor", "-"), ("$S2", "-", "-"), ("$Oval", "-", "-")],
+        &[("$Thread", "resolved,anchor", "-"), ("$S2", "-", "-"), ("$Oval", "-", "-")],
     )),
     // review.rs:425 replaces supplied members individually; its final
     // serialization of all settings shapes the receipt only. Range remains slide numbers.

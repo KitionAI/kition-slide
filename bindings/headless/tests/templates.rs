@@ -45,9 +45,10 @@ fn deck(name: &str, comment: bool) -> Vec<u8> {
         .execute("shape.insert", json!({ "preset": "rect", "frame": { "x": 100, "y": 300, "width": 120, "height": 80 }, "text": "Logo" }))
         .unwrap();
     if comment {
+        let page = doc.execute("slide.inspect", json!({ "index": 0 })).unwrap()["id"].clone();
         doc.execute(
             "comment.add",
-            json!({ "anchor": { "page": "0", "ids": [answer["id"].clone()] }, "body": "Put the client's logo here.", "author": "Ann" }),
+            json!({ "anchor": { "page": page, "ids": [answer["id"].clone()] }, "body": "Put the client's logo here.", "author": "Ann" }),
         )
         .unwrap();
     }

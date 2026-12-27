@@ -1,7 +1,7 @@
 // The comments panel, driven as a person drives it: node tests/comment-panel.mjs [chromium|webkit].
 // On the comments test host (tests/comments/host.html), which finds people to mention
 // (`people.mention`) and records whom it is told to tell (`people.notify`):
-// - four threads by three people are in the slides; the panel's search narrows the list to the
+// - four threads by three people are in the slides (written with the engine, each by its author); the panel's search narrows the list to the
 //   threads whose text or author matches, each filter (open, resolved, all, mine: written by the
 //   person or mentioning them) lists its threads, and the sort lists them newest first or in the
 //   slides' order;
@@ -13,11 +13,14 @@
 //   name and range, with no user id; the document saved through the host and the .pptx are each
 //   opened again and `comment.list` gives the same threads and mentions (the .pptx alone by name),
 //   which the panel marks again.
+import fs from 'node:fs'
 import { inflateRawSync } from 'node:zlib'
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
+import init, { SlideDocument } from '../public/engine/kition_slide_kit.js'
 
 const which = process.argv[2] ?? 'chromium'
+await init({ module_or_path: fs.readFileSync(new URL('../public/engine/kition_slide_kit_bg.wasm', import.meta.url)) })
 const server = await createServer({ configFile: new URL('../vite.config.ts', import.meta.url).pathname, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
 await server.listen()
 const origin = `http://127.0.0.1:${server.httpServer.address().port}`
@@ -39,7 +42,7 @@ const until = async (check, tries = 80) => {
 }
 /** Runs one of the editor's own commands as the host does for the person (origin "system"). */
 const host = (name, params = {}) => page.evaluate(async ([c, p]) => (await window.commentsHost.connection.ai.run([{ command: c, params: p }], false, { origin: 'system' })).completed[0]?.result ?? null, [name, params])
-const threads = async () => (await host('comment.list')) ?? []
+const threads = async () => (await host('comment.list'))?.threads ?? []
 const notified = () => page.evaluate(() => window.commentsHost.notified)
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 /** A comment's mentions, each with its members in one order. */
@@ -68,6 +71,36 @@ function unzip(bytes) {
   return files
 }
 
+/** The sample deck with four threads by three people in it. */
+const REVIEWED = 'Reviewed.kslide'
+
+/**
+ * Makes [`REVIEWED`] with the engine alone, each comment written by its author at its time: only a
+ * person's own session names them. Answers the file (base64), the second slide's id and the threads.
+ */
+function reviewed() {
+  const doc = SlideDocument.open('Sample.kslide', fs.readFileSync(new URL('../sample/Sample.kslide', import.meta.url)))
+  const run = (command, params = {}) => JSON.parse(doc.execute(command, JSON.stringify(params)))
+  const [slide1, slide2] = run('file.inspect').slides.map((slide) => slide.id)
+  const by = (me, name, params) => {
+    doc.setIdentity(me, name)
+    return run('comment.add', params)
+  }
+  const mine = by('user:local', 'Local User', { body: 'Budget numbers need a source', anchor: { page: slide1 }, created: '2026-12-01T09:00:00Z' })
+  const colours = by('user:grace', 'Grace Hopper', { body: 'Swap the chart colours', anchor: { page: slide2 }, created: '2026-12-03T09:00:00Z' })
+  const ask = by('user:alan', 'Alan Turing', {
+    body: 'Ask @Local User about the budget',
+    mentions: [{ person: 'user:local', name: 'Local User', start: 4, length: 11 }],
+    anchor: { page: slide2 },
+    created: '2026-12-02T09:00:00Z',
+  })
+  const typo = by('user:alan', 'Alan Turing', { body: 'Typo in the title', anchor: { page: slide1 }, created: '2026-11-30T09:00:00Z' })
+  run('comment.resolve', { id: typo.id })
+  const { data } = run('file.saveBytes', { format: 'kslide' })
+  doc.free()
+  return { data, slide2, mine, colours, ask, typo }
+}
+
 async function openAs(role, path) {
   await page.evaluate(([r, p]) => window.commentsHost.reopen(r, p), [role, path])
   await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 60000 })
@@ -78,27 +111,16 @@ async function openAs(role, path) {
 try {
   await page.goto(`${origin}/tests/comments/host.html?modes=classic`)
   await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 60000 })
-  await page.waitForTimeout(1500)
-  let kit = page.frameLocator('#kit')
+  const { data, slide2, mine, colours, ask, typo } = reviewed()
+  await page.evaluate(([p, bytes]) => window.commentsHost.put(p, bytes), [REVIEWED, data])
+  let kit = await openAs(null, REVIEWED)
   const panel = kit.getByTestId('slides-comments-panel')
   const listed = () => panel.locator('[data-testid="slides-comments-panel-thread"]').evaluateAll((all) => all.map((each) => each.getAttribute('data-thread')))
   const card = (id) => panel.locator(`[data-testid="slides-comments-panel-thread"][data-thread="${id}"]`)
 
   // Four threads by three people; the person is user:local ("Local User").
-  const mine = await host('comment.add', { body: 'Budget numbers need a source', anchor: { page: '0' }, author: 'user:local', name: 'Local User', created: '2026-12-01T09:00:00Z' })
-  const colours = await host('comment.add', { body: 'Swap the chart colours', anchor: { page: '1' }, author: 'user:grace', name: 'Grace Hopper', created: '2026-12-03T09:00:00Z' })
-  const ask = await host('comment.add', {
-    body: 'Ask @Local User about the budget',
-    mentions: [{ person: 'user:local', name: 'Local User', start: 4, length: 11 }],
-    anchor: { page: '1' },
-    author: 'user:alan',
-    name: 'Alan Turing',
-    created: '2026-12-02T09:00:00Z',
-  })
-  const typo = await host('comment.add', { body: 'Typo in the title', anchor: { page: '0' }, author: 'user:alan', name: 'Alan Turing', created: '2026-11-30T09:00:00Z' })
-  await host('comment.resolve', { id: typo?.id })
   const order = (await threads()).map((t) => t.id)
-  step('adds four threads', order.length === 4 && [mine, colours, ask, typo].every((t) => order.includes(t?.id)), JSON.stringify(order))
+  step('opens four threads', order.length === 4 && [mine, colours, ask, typo].every((t) => order.includes(t?.id)), JSON.stringify(order))
 
   await kit.getByTestId('ribbon-tab-review').click()
   await kit.getByTestId('slides-show-comments').click()
@@ -163,7 +185,7 @@ try {
   await until(async () => (posted = (await threads()).find((t) => t.comments?.[0]?.body === newBody)) !== undefined)
   const ada = { person: 'user:ada', name: 'Ada Lovelace', start: 13, length: 13 }
   step('the new thread lists its mention', same(mentionsOf(posted?.comments?.[0]), [ada]), JSON.stringify(posted))
-  step('the new thread is on the current slide', posted?.anchor?.page === '1', JSON.stringify(posted?.anchor))
+  step('the new thread is on the current slide', posted?.anchor?.page === slide2, JSON.stringify(posted?.anchor))
   step('the host is told once, about Ada', await until(async () => (await notified()).length === 1), JSON.stringify(await notified()))
   const told = await notified()
   step('with her id and the comment\'s text', same(told[0]?.people, ['user:ada']) && told[0]?.message === newBody, JSON.stringify(told))
@@ -216,7 +238,7 @@ try {
   // Saved through the host and opened again: the threads and mentions are there and marked.
   const saved = await page.evaluate(() => window.commentsHost.connection.save())
   step('saves through the host', saved.saved === true, JSON.stringify(saved))
-  kit = await openAs(null)
+  kit = await openAs(null, REVIEWED)
   // A slide's threads read from a file come oldest first; the seeded ones were dated out of order,
   // so the threads are compared by their text, not their place in the list.
   const strip = (list) =>

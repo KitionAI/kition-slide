@@ -29,7 +29,7 @@ const until = async (check, tries = 60) => {
 }
 /** Runs one of the editor's own commands as the host does for the person (origin "system"). */
 const host = (name, params = {}) => page.evaluate(async ([c, p]) => (await window.commentsHost.connection.ai.run([{ command: c, params: p }], false, { origin: 'system' })).completed[0]?.result ?? null, [name, params])
-const threads = async () => (await host('comment.list')) ?? []
+const threads = async () => (await host('comment.list'))?.threads ?? []
 const thread = async (id) => (await threads()).find((t) => t.id === id)
 
 async function openAs(role) {
@@ -44,11 +44,12 @@ try {
   await kit.getByTestId('slides-slide-1').click()
 
   // Add, reply, edit, resolve.
-  const first = await host('comment.add', { body: 'First thread', anchor: { page: '1', point: { x: 100, y: 100 } } })
-  const second = await host('comment.add', { body: 'Second thread', anchor: { page: '0' } })
+  const [slide1, slide2] = (await host('file.inspect')).slides.map((slide) => slide.id)
+  const first = await host('comment.add', { body: 'First thread', anchor: { page: slide2, point: { x: 100, y: 100 } } })
+  const second = await host('comment.add', { body: 'Second thread', anchor: { page: slide1 } })
   step('adds threads', Boolean(first?.id && second?.id), JSON.stringify({ first, second }))
   await host('comment.reply', { id: first?.id, body: 'A reply' })
-  await host('comment.edit', { id: first?.id, comment: first?.comment, body: 'First thread, edited' })
+  await host('comment.edit', { id: (await thread(first?.id))?.comments?.[0]?.id, body: 'First thread, edited' })
   await host('comment.resolve', { id: first?.id })
   const one = await thread(first?.id)
   step(
@@ -59,10 +60,10 @@ try {
 
   // Go to the other thread: its slide.
   const went = await host('comment.goto', { id: second?.id })
-  step('goes to a thread\'s slide', went?.page === '0' && went?.id === second?.id, JSON.stringify(went))
+  step('goes to a thread\'s slide', went?.page === slide1 && went?.id === second?.id, JSON.stringify(went))
 
   // Add and delete.
-  const third = await host('comment.add', { body: 'Third thread', anchor: { page: '0' } })
+  const third = await host('comment.add', { body: 'Third thread', anchor: { page: slide1 } })
   await host('comment.delete', { id: third?.id })
   step('deletes a thread', (await threads()).length === 2 && !(await thread(third?.id)))
 

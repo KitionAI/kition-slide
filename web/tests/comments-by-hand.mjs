@@ -128,7 +128,7 @@ const until = async (test, tries = 50, gap = 100) => {
 const wait = (ms) => page.waitForTimeout(ms)
 /** Reads the editor's state through one of its commands, run as the host (no action of the person). */
 const read = (name, params = {}) => page.evaluate(async ([c, p]) => (await window.commentsHost.connection.ai.run([{ command: c, params: p }], false, { origin: 'system' })).completed[0]?.result ?? null, [name, params])
-const threads = async () => (await read('comment.list')) ?? []
+const threads = async () => (await read('comment.list'))?.threads ?? []
 const threadOf = async (id) => (await threads()).find((t) => t.id === id) ?? null
 /** What the selection is as a comment's place: `{ids, page, range?, quote?}`. */
 const selectionAnchor = () => read('comment.anchor')
@@ -430,8 +430,11 @@ try {
     await click(480, TITLE_LINE)
     await press('Escape', 300)
     await press('Delete', 500)
-    const onSlide = (await threadOf(first?.id))?.anchor
-    check('once its shape is deleted the thread stays on the slide, at a point', onSlide != null && onSlide.ids == null && onSlide.point != null && onSlide.page === '0', JSON.stringify(onSlide))
+    const kept = await threadOf(first?.id)
+    const onSlide = kept?.anchor
+    const [slide1] = (await read('file.inspect')).slides.map((slide) => slide.id)
+    check('once its shape is deleted the thread stays on the slide, at a point', onSlide?.point != null && onSlide.page === slide1, JSON.stringify(onSlide))
+    check('and says that its shape is gone', kept?.orphaned === true && JSON.stringify(onSlide?.ids) === JSON.stringify(onShape?.ids), JSON.stringify(kept))
     check('still marked', await until(() => marker(first?.id).isVisible()))
     await snap('on-slide')
     const undo = (await frame().evaluate(() => /Mac/.test(navigator.platform))) ? 'Meta+KeyZ' : 'Control+KeyZ'

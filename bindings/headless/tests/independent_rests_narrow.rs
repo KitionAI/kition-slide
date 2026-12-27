@@ -93,10 +93,13 @@ fn text(shape: &Shape, value: &str) -> bool {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn anchor_content_is_unrelated_but_anchor_existence_and_slide_place_are_necessary() {
+    // The slide's place in the deck is not: `page` names the slide by its id (KitCommon CM-C3), so a
+    // slide moved meanwhile still takes the comment.
     for change in ["content", "stack", "deleted", "slide moved"] {
         let f = Fixture::new();
         let id = f.id(|shape| text(shape, "A"));
         let number = f.deck().slides[0].shapes.iter().find(|shape| text(shape, "A")).unwrap().id;
+        let page = kition_slide_engine::cmd::inspect::slide_tool_id(f.deck().slides[0].id);
         let basis = f.basis().await;
         f.rewrite(|deck| match change {
             "content" => Arc::make_mut(&mut deck.slides[0]).shapes.iter_mut().find(|shape| shape.id == number).unwrap().name = "Colleague".into(),
@@ -104,11 +107,12 @@ async fn anchor_content_is_unrelated_but_anchor_existence_and_slide_place_are_ne
             "deleted" => Arc::make_mut(&mut deck.slides[0]).shapes.retain(|shape| shape.id != number),
             _ => deck.slides.swap(0, 1),
         });
-        let necessary = matches!(change, "deleted" | "slide moved");
-        f.run(&basis, json!([{"command":"comment.add","params":{"anchor":{"ids":[id],"page":"0"},"body":"Mine"}}]), necessary).await;
+        let necessary = change == "deleted";
+        f.run(&basis, json!([{"command":"comment.add","params":{"anchor":{"ids":[id],"page":page},"body":"Mine"}}]), necessary).await;
         if !necessary {
             let deck = f.deck();
-            assert!(deck.slides[0].comments.iter().any(|comment| comment.text == "Mine" && comment.shape == Some(number)));
+            let at = usize::from(change == "slide moved");
+            assert!(deck.slides[at].comments.iter().any(|comment| comment.text == "Mine" && comment.shape == Some(number)));
             if change == "content" {
                 assert_eq!(deck.slides[0].shape(number).unwrap().name, "Colleague");
             }

@@ -28,10 +28,11 @@ impl Fixture {
             if slide > 0 {
                 doc.execute("slide.new", json!({"layout": "blank"})).unwrap();
             }
+            let page = doc.execute("slide.inspect", json!({"index": slide})).unwrap()["id"].clone();
             for index in 0..3 {
                 doc.execute(
                     "comment.add",
-                    json!({"anchor": {"page": slide.to_string()}, "body": format!("Thread {slide}:{index}"), "author": "reader", "name": "Reader",
+                    json!({"anchor": {"page": page}, "body": format!("Thread {slide}:{index}"), "author": "reader", "name": "Reader",
                         "created": format!("2026-11-13T10:00:0{index}Z")}),
                 )
                 .unwrap();
@@ -89,7 +90,6 @@ async fn a_thread_named_by_its_id_is_that_thread_whatever_changed_beside_it() {
             let mut params = json!({"id": format!("thread:{target}")});
             if command == "comment.reply" {
                 params["body"] = json!("My reply");
-                params["name"] = json!("Reader");
             }
             let result =
                 f.call("run", json!({"basis": basis, "steps": [{"command": command, "params": params, "at": {"part": {"slide": 3}}}]})).await;

@@ -24,7 +24,7 @@ fn deck_with_box(text: &str) -> (Session, u64) {
 
 fn thread(s: &mut Session, id: &str) -> Value {
     let list = s.execute("comment.list", &json!({})).unwrap();
-    list.as_array().unwrap().iter().find(|t| t["id"] == id).cloned().unwrap_or(Value::Null)
+    list["threads"].as_array().unwrap().iter().find(|t| t["id"] == id).cloned().unwrap_or(Value::Null)
 }
 
 fn ev(kind: PointerKind, x: f64, y: f64) -> PointerEvent {
@@ -40,6 +40,7 @@ fn comment_add_takes_the_place_comment_anchor_gave_when_new_comment_was_pressed(
     s.execute("text.select", &json!({"anchor": [0, 9], "caret": [0, 15]})).unwrap();
     let anchor = s.execute("comment.anchor", &json!({})).unwrap();
     assert_eq!((&anchor["range"], &anchor["quote"]), (&json!({"start": 9, "end": 15}), &json!("lights")), "{anchor}");
+    let page = kition_slide_engine::cmd::inspect::slide_tool_id(s.active().unwrap().doc.slides[0].id);
     // The person goes to the comment field: the text selection is gone by the time they send.
     s.execute("text.exit", &json!({})).unwrap();
     s.execute("edit.deselectAll", &json!({})).unwrap();
@@ -47,7 +48,7 @@ fn comment_add_takes_the_place_comment_anchor_gave_when_new_comment_was_pressed(
     let t = thread(&mut s, added["id"].as_str().unwrap());
     assert_eq!(
         (&t["anchor"]["range"], &t["anchor"]["quote"], &t["anchor"]["page"]),
-        (&json!({"start": 9, "end": 15}), &json!("lights"), &json!("0")),
+        (&json!({"start": 9, "end": 15}), &json!("lights"), &json!(page)),
         "{t}"
     );
 

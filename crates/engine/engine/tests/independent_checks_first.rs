@@ -71,13 +71,15 @@ fn a_comment_anchored_on_a_shape_its_slide_lacks_is_refused() {
         .as_u64()
         .unwrap();
     let before: usize = session.active().unwrap().doc.slides.iter().map(|slide| slide.comments.len()).sum();
-    // The rectangle is on slide index 1; slide index 0 has no shape with its number.
+    let page = |index: usize| kition_slide_engine::cmd::inspect::slide_tool_id(session.active().unwrap().doc.slides[index].id);
+    let (first, second) = (page(0), page(1));
+    // The rectangle is on the second slide; the first has no shape with its number.
     assert!(
-        session.execute("comment.add", &json!({"body": "x", "anchor": {"page": "0", "ids": [rect]}})).is_err(),
+        session.execute("comment.add", &json!({"body": "x", "anchor": {"page": first, "ids": [rect]}})).is_err(),
         "the anchor was silently dropped"
     );
     let after: usize = session.active().unwrap().doc.slides.iter().map(|slide| slide.comments.len()).sum();
     assert_eq!(after, before, "a refused comment was added");
-    session.execute("comment.add", &json!({"body": "y", "anchor": {"page": "1", "ids": [rect]}})).unwrap();
+    session.execute("comment.add", &json!({"body": "y", "anchor": {"page": second, "ids": [rect]}})).unwrap();
     assert_eq!(session.active().unwrap().doc.slides[1].comments.last().unwrap().shape.map(|id| u64::from(id.0)), Some(rect));
 }

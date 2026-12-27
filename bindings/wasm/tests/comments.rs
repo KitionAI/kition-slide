@@ -51,7 +51,7 @@ fn state_hash(doc: &mut SlideDocument) -> String {
 }
 
 fn threads(doc: &mut SlideDocument) -> Vec<Value> {
-    run(doc, "comment.list", json!({})).as_array().cloned().unwrap_or_default()
+    run(doc, "comment.list", json!({}))["threads"].as_array().cloned().unwrap_or_default()
 }
 
 #[test]
@@ -137,10 +137,11 @@ fn a_commenter_changes_only_comment_objects() {
 fn ids_are_thread_and_comment_kdm_object_ids_and_only_those_forms_are_taken() {
     let (mut a, mut b) = two_kdm_states();
     let added = run(&mut a, "comment.add", json!({ "body": "Here", "author": "user:ann", "name": "Ann" }));
-    let (thread, head) = (added["id"].as_str().unwrap().to_owned(), added["comment"].as_str().unwrap().to_owned());
+    let thread = added["id"].as_str().unwrap().to_owned();
+    let head = threads(&mut a)[0]["comments"][0]["id"].as_str().unwrap().to_owned();
     let (bare, bare_head) =
-        (thread.strip_prefix("thread:").unwrap_or_else(|| panic!("{added}")), head.strip_prefix("comment:").unwrap_or_else(|| panic!("{added}")));
-    let reply = run(&mut a, "comment.reply", json!({ "id": thread, "body": "There", "author": "user:bob", "name": "Bob" }))["comment"]
+        (thread.strip_prefix("thread:").unwrap_or_else(|| panic!("{added}")), head.strip_prefix("comment:").unwrap_or_else(|| panic!("{head}")));
+    let reply = run(&mut a, "comment.reply", json!({ "id": thread, "body": "There", "author": "user:bob", "name": "Bob" }))["id"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -164,10 +165,10 @@ fn ids_are_thread_and_comment_kdm_object_ids_and_only_those_forms_are_taken() {
         assert!(a.execute("comment.resolve", json!({ "id": id })).is_err(), "{id} is no thread's id");
     }
     for comment in [json!(bare_head), json!(thread), json!(format!("{thread}:0"))] {
-        assert!(a.execute("comment.edit", json!({ "id": thread, "comment": comment, "body": "x" })).is_err(), "{comment} is no comment's id");
+        assert!(a.execute("comment.edit", json!({ "id": comment, "body": "x" })).is_err(), "{comment} is no comment's id");
     }
     // By its ids the comment is edited, and the answers name them so.
-    run(&mut a, "comment.edit", json!({ "id": thread, "comment": head, "body": "Here, edited" }));
+    run(&mut a, "comment.edit", json!({ "id": head, "body": "Here, edited" }));
     assert_eq!(threads(&mut a)[0]["comments"][0]["body"], "Here, edited");
     let went = run(&mut a, "comment.goto", json!({ "id": thread }));
     assert_eq!(went["id"], json!(thread));

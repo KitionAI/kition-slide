@@ -536,21 +536,21 @@ mod tests {
         let mention = json!([{ "person": "user:ann", "name": "Ann", "start": 4, "length": 4 }]);
         let thread = doc.execute("comment.add", json!({ "body": "Ask @Ann", "mentions": mention })).unwrap()["id"].clone();
         doc.execute("comment.reply", json!({ "id": thread, "body": "Ask @Ann again", "mentions": mention })).unwrap();
-        let threads = doc.execute("comment.list", json!({})).unwrap();
+        let threads = doc.execute("comment.list", json!({})).unwrap()["threads"].clone();
         let bytes = doc.save(Some("Slide.pptx")).unwrap();
         let part = json!({ "format": "kition-comments/1", "role": "mirror", "file": { "sha256": "0".repeat(64) }, "threads": threads });
         let part = kition_kit::kdm::comments_part::parse(part.to_string().as_bytes()).unwrap();
 
         let mut again = SlideDocument::open("Slide.pptx", &bytes).unwrap();
-        let listed = again.execute("comment.list", json!({})).unwrap();
+        let listed = again.execute("comment.list", json!({})).unwrap()["threads"].clone();
         assert_eq!(listed[0]["comments"][1]["id"], threads[0]["comments"][1]["id"], "the file keeps the comments' ids");
         // The reply's body changed since the part was taken: it keeps its mentions as they are.
         let reply = listed[0]["comments"][1]["id"].clone();
         let by_name = json!([{ "person": "Ann", "name": "Ann", "start": 4, "length": 4 }]);
-        again.execute("comment.edit", json!({ "id": listed[0]["id"], "comment": reply, "body": "Ask @Ann later", "mentions": by_name })).unwrap();
+        again.execute("comment.edit", json!({ "id": reply, "body": "Ask @Ann later", "mentions": by_name })).unwrap();
         let edited = again.save(Some("Slide.pptx")).unwrap();
         let mut again = SlideDocument::open("Slide.pptx", &edited).unwrap();
-        let comments = |doc: &mut SlideDocument| doc.execute("comment.list", json!({})).unwrap()[0]["comments"].clone();
+        let comments = |doc: &mut SlideDocument| doc.execute("comment.list", json!({})).unwrap()["threads"][0]["comments"].clone();
         let before = comments(&mut again);
         assert_eq!(before[0]["author"], "Cy", "the file names the author only");
 
