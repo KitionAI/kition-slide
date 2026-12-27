@@ -298,6 +298,9 @@ impl DocState {
             self.history.undo.insert(at.min(self.history.undo.len()), entry);
             return false;
         }
+        if !on_top {
+            self.part_steps();
+        }
         let reference = if on_top { entry.doc } else { before };
         self.still_saved(&reference);
         if on_top {
@@ -310,18 +313,6 @@ impl DocState {
         self.trim_kdm();
         self.revision += 1;
         true
-    }
-
-    /// A document saved as `reference` is saved again when it holds just that: after an undo the KDM
-    /// state's result is a new copy, with no other's edit in between.
-    fn still_saved(&mut self, reference: &Arc<SlideFile>) {
-        if Arc::ptr_eq(reference, &self.saved_doc) && !Arc::ptr_eq(&self.doc, reference) {
-            let mut doc = (*self.doc).clone();
-            doc.next_id = reference.next_id;
-            if doc == **reference {
-                self.saved_doc = self.doc.clone();
-            }
-        }
     }
 
     /// After a sync: the history holds what the KDM state can take. A KDM state made by it (not
@@ -611,6 +602,9 @@ impl DocState {
         }
         self.link.synced = self.doc.clone();
         self.repair_autofit(None);
+        if !on_top {
+            self.part_steps();
+        }
         self.still_saved(&reference);
         follow_selection(&reference, &mut self.selection, &self.doc);
         self.follow_gesture();
@@ -1050,7 +1044,7 @@ impl Session {
         let clean = !st.is_dirty();
         st.doc = Arc::new(doc);
         if clean {
-            st.saved_doc = st.doc.clone();
+            st.now_filed(st.doc.clone());
         }
         if st.link.kdm.is_some() {
             let after = st.doc.clone();
@@ -1602,7 +1596,7 @@ impl Session {
                     None
                 }
             };
-            st.saved_doc = st.doc.clone();
+            st.took_in();
             st.opened = read.opened.numbered_as(&st.doc);
             st.link = Link::new(&st.doc);
             st.link.kdm = kdm;
@@ -1626,7 +1620,7 @@ impl Session {
             st.follow_kdm();
             clamp_text_and_cells(st);
         }
-        st.saved_doc = st.doc.clone();
+        st.took_in();
         st.opened = read.opened.numbered_as(&Arc::new(fresh));
         st.trim_kdm();
         Ok(true)

@@ -105,7 +105,7 @@ pub fn open(s: &mut Session, dir: &Path) -> Result<Vec<usize>> {
         let title = meta.get("title").and_then(Value::as_str).filter(|t| !t.is_empty()).unwrap_or("Untitled slide");
         let mut st = DocState::new(d, path, format!("{title} (Recovered)"));
         // Unsaved: the copy on disk (if any) is older than what was recovered.
-        st.saved_doc = std::sync::Arc::new((*st.doc).clone());
+        st.recovered();
         st.revision += 1;
         opened.push(s.add_document(st));
         discard(dir, uid);
@@ -147,6 +147,28 @@ mod tests {
         let path = dir.join("saved.kslide");
         s.execute("file.saveAs", &json!({"path": path.to_string_lossy()})).unwrap();
         assert!(list(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Regression (issue-failed-run-undo): the file on disk, if any, is older than what was recovered.
+    #[test]
+    fn a_recovered_presentation_stays_unsaved_after_an_undo() {
+        let dir = temp("recovery-undo");
+        let mut s = Session::new();
+        s.execute("file.new", &json!({})).unwrap();
+        s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+        assert_eq!(save(&s, &dir).unwrap(), 1);
+        let mut s = Session::new();
+        assert_eq!(open(&mut s, &dir).unwrap().len(), 1);
+        let both = [crate::Origin::person("person:local"), crate::Origin::agent("agent:test")];
+        for by in &both {
+            s.execute_as("slide.new", &json!({"layout": "blank"}), by).unwrap();
+        }
+        for by in &both {
+            s.execute_as("edit.undo", &json!({}), by).unwrap();
+            assert!(s.doc().unwrap().is_dirty());
+        }
+        assert_eq!(s.doc().unwrap().doc.slides.len(), 2, "as recovered");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

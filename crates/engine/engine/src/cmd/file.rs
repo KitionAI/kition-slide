@@ -386,8 +386,8 @@ pub fn format_for_path(path: &str) -> &'static str {
 
 fn mark_saved(s: &mut Session, path: Option<String>) -> Result<()> {
     let st = s.doc_mut()?;
-    st.saved_doc = st.doc.clone();
-    st.opened.saved();
+    st.gave();
+    st.mark_saved();
     if path.is_some() {
         st.path = path;
     }

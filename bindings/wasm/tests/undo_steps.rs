@@ -66,6 +66,77 @@ fn an_undo_back_to_the_save_leaves_nothing_unsaved() {
     }
 }
 
+/// Regression (issue-failed-run-undo): the bytes a save gave are what the file holds once the host says
+/// so. Until then the file may hold them or what it held before, and after a save that failed it holds
+/// that.
+#[test]
+fn a_save_counts_once_the_host_says_it_reached_the_file() {
+    let person = Origin::person("person:local");
+    for name in ["Deck.kslide", "Deck.pptx"] {
+        let (mut doc, id) = deck(name);
+        nudge(&mut doc, &id, &person);
+        doc.save(None).unwrap();
+        assert!(doc.dirty(), "{name}: the bytes are not in the file yet");
+        doc.save_dropped();
+        assert!(doc.dirty(), "{name}");
+        doc.execute("edit.undo", json!({})).unwrap();
+        assert!(!doc.dirty(), "{name}: the file holds the ellipse where it was");
+
+        // The host answers after the undo.
+        nudge(&mut doc, &id, &person);
+        doc.save(None).unwrap();
+        doc.execute("edit.undo", json!({})).unwrap();
+        assert_eq!(left(&mut doc, &id), 100.0, "{name}");
+        assert!(doc.dirty(), "{name}: the file may hold the ellipse moved");
+        doc.mark_saved();
+        assert!(doc.dirty(), "{name}: it does");
+        doc.execute("edit.redo", json!({})).unwrap();
+        assert_eq!(left(&mut doc, &id), 110.0, "{name}");
+        assert!(!doc.dirty(), "{name}");
+
+        // It never answers for one save, and the next one fails: the file may hold the first.
+        nudge(&mut doc, &id, &person);
+        doc.save(None).unwrap();
+        nudge(&mut doc, &id, &person);
+        doc.save(None).unwrap();
+        doc.save_dropped();
+        for _ in 0..2 {
+            doc.execute("edit.undo", json!({})).unwrap();
+        }
+        assert_eq!(left(&mut doc, &id), 110.0, "{name}");
+        assert!(doc.dirty(), "{name}: the file may hold the first of the two");
+        save(&mut doc);
+    }
+}
+
+/// Regression (issue-failed-run-undo): with neither the person's step nor the agent's left, the
+/// presentation is what its file holds, whichever was made and undone first.
+#[test]
+fn undone_in_any_order_the_presentation_is_what_its_file_holds() {
+    let (person, agent) = (Origin::person("person:local"), Origin::agent("agent:test"));
+    for name in ["Deck.kslide", "Deck.pptx"] {
+        for (made, undone) in [([&person, &agent], [&person, &agent]), ([&person, &agent], [&agent, &person]), ([&agent, &person], [&agent, &person])]
+        {
+            let (mut doc, id) = deck(name);
+            for by in made {
+                if by == &person {
+                    nudge(&mut doc, &id, by);
+                } else {
+                    let frame = json!({ "x": 400, "y": 300, "width": 40, "height": 40 });
+                    doc.execute_as("shape.insert", json!({ "preset": "rect", "frame": frame }), by).unwrap();
+                }
+            }
+            let what = format!("{name}: {made:?} undone {undone:?}");
+            doc.execute_as("edit.undo", json!({}), undone[0]).unwrap();
+            assert!(doc.dirty(), "{what}: one step is left");
+            doc.execute_as("edit.undo", json!({}), undone[1]).unwrap();
+            assert!(!doc.dirty(), "{what}");
+            doc.execute_as("edit.redo", json!({}), undone[0]).unwrap();
+            assert!(doc.dirty(), "{what}: one step is made again");
+        }
+    }
+}
+
 #[test]
 fn the_last_value_of_an_edit_is_taken_back_alone() {
     for name in ["Deck.kslide", "Deck.pptx"] {

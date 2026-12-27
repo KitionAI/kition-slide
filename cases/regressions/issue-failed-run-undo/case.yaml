@@ -4,8 +4,10 @@ feature: slide.agent.recover
 intent: >-
   A step an agent makes after a save and that is taken back, as a failed call's are, leaves nothing
   unsaved: the presentation stays open and the agent's step before the save can still be undone, in
-  a .kslide and a .pptx. The last value of an edit under way is taken back alone, with nothing left
-  to redo and with what an agent and the host changed since.
+  a .kslide and a .pptx, whichever of the agent's and the person's steps is undone first. A save
+  counts once the host says that it reached the file; one that failed, or was not answered, does
+  not. A recovered presentation stays unsaved. The last value of an edit under way is taken back
+  alone, with nothing left to redo and with what an agent and the host changed since.
 layer: gate
 dimension: ai
 source:
@@ -15,6 +17,9 @@ source:
 input: []
 steps:
   - cargo-test: { package: kition-slide-kit, test: undo_steps, filter: an_undo_back_to_the_save_leaves_nothing_unsaved }
+  - cargo-test: { package: kition-slide-kit, test: undo_steps, filter: a_save_counts_once_the_host_says_it_reached_the_file }
+  - cargo-test: { package: kition-slide-kit, test: undo_steps, filter: undone_in_any_order_the_presentation_is_what_its_file_holds }
+  - cargo-test: { package: kition-slide-engine, filter: a_recovered_presentation_stays_unsaved_after_an_undo }
   - cargo-test: { package: kition-slide-kit, test: undo_steps, filter: the_last_value_of_an_edit_is_taken_back_alone }
   - cargo-test: { package: kition-slide-kit, test: undo_steps, filter: a_step_is_taken_back_under_what_others_changed_since }
 expected:

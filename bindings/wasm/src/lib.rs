@@ -2587,22 +2587,30 @@ impl KitDocument for SlideDocument {
         if self.premise_plan {
             return Err("a premise planning copy cannot be saved".into());
         }
-        self.state()?;
+        let state = self.state()?;
         // A PowerPoint package carries the document's id (S7): the KDM state's, else the one the
         // file was opened with. Kition Slide's own file is the KDM state's content (S2).
         let format = Self::format_of(name);
         if format != self.own_format {
-            return self.session.document_bytes_now(format).map_err(engine_error);
+            let copy = self.session.document_bytes_now(format).map_err(engine_error)?;
+            state.gave();
+            return Ok(copy);
         }
         let written = self.session.own_file_bytes(format).map_err(engine_error)?;
+        state.gave();
         *self.unheld.borrow_mut() = self.session.unheld_assets(format);
         Ok(written)
     }
 
     fn mark_saved(&mut self) {
         if let Ok(state) = self.session.doc_mut() {
-            state.saved_doc = state.doc.clone();
-            state.opened.saved();
+            state.mark_saved();
+        }
+    }
+
+    fn save_dropped(&mut self) {
+        if let Ok(state) = self.session.doc_mut() {
+            state.save_dropped();
         }
     }
 

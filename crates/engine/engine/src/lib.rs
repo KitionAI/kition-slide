@@ -23,6 +23,7 @@ pub mod opened;
 pub mod reach;
 pub mod recovery;
 pub mod sample;
+mod saved;
 mod stored;
 pub mod tools;
 
@@ -264,7 +265,9 @@ pub struct DocState {
     pub history: History,
     pub path: Option<String>,
     pub revision: u64,
+    /// What the presentation's file holds ([`saved`]).
     pub saved_doc: Arc<SlideFile>,
+    saves: saved::Saves,
     pub interaction: Option<Interaction>,
     pub uid: u64,
     pub title: String,
@@ -296,6 +299,7 @@ impl DocState {
         DocState {
             link: kdm_bridge::Link::new(&doc),
             saved_doc: doc.clone(),
+            saves: saved::Saves::default(),
             doc,
             selection: Selection::default(),
             history: History { limit: 500, ..Default::default() },
@@ -310,9 +314,6 @@ impl DocState {
             uid: NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             title,
         }
-    }
-    pub fn is_dirty(&self) -> bool {
-        !Arc::ptr_eq(&self.doc, &self.saved_doc)
     }
     pub fn title(&self) -> String {
         self.path.as_deref().map(cmd::file::document_stem).unwrap_or(&self.title).to_owned()
@@ -610,6 +611,7 @@ impl Session {
             path: st.path.clone(),
             revision: st.revision,
             saved_doc: st.saved_doc.clone(),
+            saves: st.saves.clone(),
             interaction: st.interaction.clone(),
             uid: st.uid,
             title: st.title.clone(),

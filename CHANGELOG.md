@@ -6,6 +6,7 @@
 - An agent writes comments as itself, changes the text of its own alone, and answers the others with `comment.reply`.
 - A comment thread stays when its shape or its slide is deleted: `comment.list` gives it with `orphaned: true` and what it was on, and it can be answered, resolved, moved to a new place or deleted.
 - While others edit too, Escape in a drag takes the drag back alone, also when the others have a part of it already: what somebody moved since stays where they put it, and so does what was typed before the drag.
+- A presentation shows as saved when it is again what its file holds, whichever of the person's and the agent's steps is undone first. A save counts once it has reached the file.
 - Text is drawn in the font the presentation embeds, before one of the same name the computer has.
 - A font of the computer is known by every name it has, the Simplified Chinese one too when the font gives the Traditional one first.
 - A `.kslide` can be exported as a PowerPoint file (`.pptx`) by an agent (`slide_export`) and in the export dialog, which is the one way to export in the editor. The answer's `note`, and a notice in the editor, say what a `.pptx` does not hold of the slides, such as the comments of a deleted slide or how hard a pen was pressed.
