@@ -79,7 +79,7 @@ const REVIEWED = 'Reviewed.kslide'
  * person's own session names them. Answers the file (base64), the second slide's id and the threads.
  */
 function reviewed() {
-  const doc = SlideDocument.open('Sample.kslide', fs.readFileSync(new URL('../sample/Sample.kslide', import.meta.url)))
+  const doc = SlideDocument.open('Sample.kslide', fs.readFileSync(new URL('../public/sample/Sample.kslide', import.meta.url)))
   const run = (command, params = {}) => JSON.parse(doc.execute(command, JSON.stringify(params)))
   const [slide1, slide2] = run('file.inspect').slides.map((slide) => slide.id)
   const by = (me, name, params) => {
