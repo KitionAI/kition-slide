@@ -503,7 +503,7 @@ fn export_refuses_what_does_not_apply() {
     for params in [
         json!({"format": "pdf", "scale": 2}),
         json!({"format": "txt", "pages": "1"}),
-        json!({"format": "pptx"}),
+        json!({"format": "pptx", "pages": "1"}),
         json!({"format": "png", "dpi": 300}),
         json!({"format": "png", "quality": 80}),
         json!({"format": "txt", "layout": "notes"}),
