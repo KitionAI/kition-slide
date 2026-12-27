@@ -696,6 +696,14 @@ pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
                 }
                 if let Some(look) = &look {
                     look.apply(&mut keep, &c.chart_area, x, o);
+                    // Numbered in the part's order, as the part is when it is read and saved again.
+                    let mut used = Vec::new();
+                    crate::read::map_rel_refs(&mut keep, &mut |id| {
+                        used.push(id.to_owned());
+                        Some(id.to_owned())
+                    });
+                    let ids = o.rels.renumber(&used);
+                    crate::read::map_rel_refs(&mut keep, &mut |id| Some(ids.get(id).cloned().unwrap_or_else(|| id.to_owned())));
                 }
                 let mut w = W::new();
                 w.raw(&keep.to_xml());

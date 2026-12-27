@@ -460,6 +460,24 @@ impl RelsOut {
             n += 1;
         }
     }
+    /// Numbers the relationships again, those of `used` first and in that order; answers the new
+    /// id of each by its old one.
+    pub fn renumber(&mut self, used: &[String]) -> HashMap<String, String> {
+        let mut rest = std::mem::take(&mut self.items);
+        let mut ordered = Vec::with_capacity(rest.len());
+        for id in used {
+            if let Some(at) = rest.iter().position(|(own, ..)| own == id) {
+                ordered.push(rest.remove(at));
+            }
+        }
+        let mut ids = HashMap::new();
+        for (old, ty, target, external) in ordered.into_iter().chain(rest) {
+            let id = self.id_for(&ty, &target, external);
+            ids.insert(old, id.clone());
+            self.items.push((id, ty, target, external));
+        }
+        ids
+    }
     /// Always add a new relationship even if an identical one exists.
     pub fn add_new(&mut self, kind: &str, target: &str, external: bool) -> String {
         let ty = if kind.starts_with("http") { kind.to_string() } else { format!("{RT_BASE}{kind}") };
