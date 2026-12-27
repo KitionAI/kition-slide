@@ -1408,6 +1408,41 @@ fn a_hosts_command_and_one_on_the_dragged_shape_in_the_middle_of_a_drag() {
     assert_histories_agree(&a, "after Escape");
 }
 
+/// Regression (issue-command-in-a-drag): a comment on the copy that an Alt-drag moves is a part of the
+/// drag, for there is no copy without it: it is on the copy when the file is opened again, and goes with
+/// it on Escape. It was written before the copy was, and so on the slide.
+#[test]
+fn a_comment_on_the_copy_that_is_dragged_stays_on_the_copy() {
+    for escape in [false, true] {
+        let mut a = new_session();
+        let (shapes, mut steps) = (shape_ids(&a), labels(&a));
+        let alt = |kind, x| PointerEvent { mods: Mods { alt: true, ..Mods::default() }, ..ev(kind, x, 110.0) };
+        a.pointer(alt(PointerKind::Down, 150.0)).unwrap();
+        a.pointer(alt(PointerKind::Drag, 170.0)).unwrap();
+        let copy = a.active().unwrap().selection.shapes[0];
+        assert!(!shapes.contains(&u64::from(copy.0)), "a new shape is dragged");
+        a.execute("comment.add", &json!({"body": "On the copy", "anchor": {"ids": [copy.0]}})).unwrap();
+        a.pointer(alt(PointerKind::Drag, 190.0)).unwrap();
+        if escape {
+            assert!(a.cancel_gesture());
+            assert_eq!((shape_ids(&a), doc(&a).slides[1].comments.len(), labels(&a)), (shapes, 0, steps));
+            assert_histories_agree(&a, "after Escape");
+            continue;
+        }
+        a.pointer(alt(PointerKind::Up, 190.0)).unwrap();
+        steps.push("Duplicate".into());
+        assert_eq!(labels(&a), steps, "one step");
+        assert_eq!(doc(&a).slides[1].comments[0].shape, Some(copy));
+        assert_holds(&a, "after the drag");
+        assert_histories_agree(&a, "after the drag");
+        let mut again = Session::new();
+        again.open_kslide("Deck.kslide", &saved(&mut a), None).unwrap();
+        let slide = &doc(&again).slides[1];
+        let on = slide.comments[0].shape.and_then(|id| slide.shape(id)).expect("the comment is on a shape");
+        assert_eq!((slide.shapes.len(), on.xfrm.unwrap().x), (3, 140.0), "the copy");
+    }
+}
+
 /// Drags "A" by 20, then 1 further after each of `commands` commands an agent runs meanwhile (a new
 /// name of the first slide). The pointer is still down after it.
 fn drag_beside_an_agent(a: &mut Session, commands: usize) {

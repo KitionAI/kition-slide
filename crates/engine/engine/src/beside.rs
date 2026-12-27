@@ -1,14 +1,15 @@
 //! An edit made while a gesture is under way, apart from the gesture: what it changed, on the
 //! presentation without the gesture ([`crate::DocState::step_under_gesture`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use kition_slide_model::{Shape, ShapeId, Slide, SlideFile};
+use kition_slide_model::{Shape, ShapeId, ShapeKind, Slide, SlideFile, walk};
 
 /// `without` (the presentation without the gesture) with what an edit changed that was made on `with`
 /// (the same with the gesture in it) and left `after`. `None` when the two changed the same thing, an
-/// object or a field of a slide: the edit is not apart from the gesture then.
+/// object or a field of a slide, or when the edit names an object the gesture made (a comment on the
+/// copy that is dragged): the edit is not apart from the gesture then.
 pub(crate) fn carried(with: &SlideFile, after: &SlideFile, without: &SlideFile) -> Option<SlideFile> {
     // A gesture changes the slides, the masters and their layouts, and gives ids; the rest is the edit's.
     // The document's id and how it is viewed are no content.
@@ -60,7 +61,31 @@ fn slide(with: &Slide, after: &Slide, without: &Slide) -> Option<Slide> {
     } else {
         return None;
     };
-    Some(Slide { shapes: shapes(&with.shapes, &after.shapes, &without.shapes)?, ..slide })
+    let slide = Slide { shapes: shapes(&with.shapes, &after.shapes, &without.shapes)?, ..slide };
+    let (held, was) = (ids(with), ids(without));
+    let of_the_gesture = |id: &ShapeId| held.contains(id) && !was.contains(id);
+    (!named(&slide).iter().any(of_the_gesture)).then_some(slide)
+}
+
+fn ids(slide: &Slide) -> HashSet<ShapeId> {
+    let mut ids = HashSet::new();
+    walk(&slide.shapes, &mut |shape, _| {
+        ids.insert(shape.id);
+    });
+    ids
+}
+
+/// The objects that `slide` names: what its comments, its animations and its connectors are on.
+fn named(slide: &Slide) -> Vec<ShapeId> {
+    let mut named: Vec<ShapeId> = slide.comments.iter().filter_map(|comment| comment.shape).collect();
+    named.extend(slide.animations.iter().flat_map(|animation| [Some(animation.shape), animation.trigger]).flatten());
+    named.extend(slide.timing.iter().flat_map(|timing| &timing.targets).map(|target| target.shape));
+    walk(&slide.shapes, &mut |shape, _| {
+        if let ShapeKind::Connector { start, end } = &shape.kind {
+            named.extend([start, end].into_iter().flatten().map(|end| end.shape));
+        }
+    });
+    named
 }
 
 /// [`carried`] for the objects of a slide, a group being one object.
@@ -132,6 +157,15 @@ mod tests {
         for after in [deck(&[(1, "a"), (2, "bold")]), deck(&[(1, "a")]), deck(&[(2, "moved"), (1, "a")])] {
             assert!(carried(&with, &after, &without).is_none(), "{:?}", names(&after));
         }
+        let mut copied = with.clone();
+        Arc::make_mut(&mut copied.slides[0]).shapes.push(Shape { id: ShapeId(9), ..Default::default() });
+        let comment_on = |id: u32| {
+            let mut after = copied.clone();
+            Arc::make_mut(&mut after.slides[0]).comments.push(Comment { shape: Some(ShapeId(id)), ..Default::default() });
+            carried(&copied, &after, &without)
+        };
+        assert!(comment_on(9).is_none(), "on an object the gesture made");
+        assert!(comment_on(1).is_some(), "on another one");
         let mut gone = with.clone();
         gone.slides.clear();
         assert!(carried(&with, &gone, &without).is_none(), "its slide");

@@ -4,7 +4,8 @@ feature: slide.collab.live
 intent: >-
   A command that runs while the person drags (a key, a panel, the host) is a step of its own beside
   the drag: Escape takes the drag alone, and Undo takes the command alone. One that changes the very
-  object that is dragged goes with the drag.
+  object that is dragged goes with the drag, and so does a comment on the copy that is dragged, which
+  stays on the copy in the saved file.
 layer: gate
 source:
   kind: issue
@@ -20,6 +21,10 @@ steps:
       package: kition-slide-engine
       test: kdm_bridge
       filter: a_hosts_command_and_one_on_the_dragged_shape_in_the_middle_of_a_drag
+  - cargo-test:
+      package: kition-slide-engine
+      test: kdm_bridge
+      filter: a_comment_on_the_copy_that_is_dragged_stays_on_the_copy
   - cargo-test:
       package: kition-slide-engine
       filter: an_edit_of_
