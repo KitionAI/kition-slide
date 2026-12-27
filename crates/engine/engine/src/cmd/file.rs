@@ -1093,7 +1093,7 @@ fn has_file(s: &Session) -> std::result::Result<(), String> {
 
 fn revert(s: &mut Session, _p: &Value) -> Result<Value> {
     let st = s.doc_mut()?;
-    st.doc = st.saved_doc.clone();
+    st.back_to_file();
     st.history = crate::History { limit: st.history.limit, pushed: st.history.pushed, ..Default::default() };
     st.revision += 1;
     ok()

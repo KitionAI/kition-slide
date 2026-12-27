@@ -1437,7 +1437,7 @@ impl Session {
         let file = kdm_model::kslide::read(bytes).map_err(kdm_error)?;
         let index = self.open_snapshot(&file.content, kdm_model::kslide::packed_media(&file.extra))?;
         let st = self.doc_mut()?;
-        st.kslide_extra = file.extra;
+        st.kslide_extra = Arc::new(file.extra);
         st.title = crate::cmd::file::document_stem(name).to_owned();
         st.path = path;
         Ok(index)
@@ -1724,8 +1724,7 @@ impl Session {
                     None
                 }
             };
-            st.took_in();
-            st.kslide_extra = read.kslide_extra.clone();
+            st.took_in(read.kslide_extra.clone());
             st.opened = read.opened.numbered_as(&st.doc);
             st.link = Link::new(&st.doc);
             st.link.kdm = kdm;
@@ -1749,8 +1748,7 @@ impl Session {
             st.follow_kdm();
             clamp_text_and_cells(st);
         }
-        st.took_in();
-        st.kslide_extra = read.kslide_extra.clone();
+        st.took_in(read.kslide_extra.clone());
         st.opened = read.opened.numbered_as(&Arc::new(fresh));
         st.trim_kdm();
         Ok(true)
@@ -1809,7 +1807,7 @@ impl Session {
                     blobs.0.entry(hash).or_insert(bytes);
                 }
                 let index = self.open_snapshot(snapshot, blobs)?;
-                self.doc_mut()?.kslide_extra = kept.extra;
+                self.doc_mut()?.kslide_extra = Arc::new(kept.extra);
                 return Ok(index);
             }
             kslide_extra = Some(kept.extra);
@@ -1835,7 +1833,7 @@ impl Session {
         let index = self.open_snapshot(snapshot, blobs)?;
         let st = self.doc_mut()?;
         // Whichever of the two the document is, a `.kslide` has its own entries, and is saved with them.
-        st.kslide_extra = kslide_extra.unwrap_or_default();
+        st.kslide_extra = Arc::new(kslide_extra.unwrap_or_default());
         if let Some(mut slide_file) = loaded {
             let kdm = st.link.kdm.as_mut().ok_or_else(|| no_kdm_state("the KDM state opened is gone"))?;
             // A file opened alone has its values as it stores them (`file.openBytes`), and so has a KDM

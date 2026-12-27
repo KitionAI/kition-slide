@@ -4,8 +4,9 @@ feature: slide.file.presentations
 intent: >-
   A save the host has not answered may have reached the file or not. It stays in question when the
   file is read again, and so does one that another save followed, until the file is known to hold it
-  or something else: the presentation shows as saved only once its file holds it. A picture still on
-  its way counts as the one its address names. A recovered presentation has no file to revert to.
+  or something else: the presentation shows as saved only once its file holds it, the pictures packed
+  with it too. A picture still on its way counts as the one its address names. A recovered
+  presentation has no file to revert to.
 layer: gate
 source:
   kind: issue
@@ -22,6 +23,9 @@ steps:
   - cargo-test:
       package: kition-slide-engine
       filter: a_save_of_what_the_file_held_stays_in_question_when_another_file_is_read
+  - cargo-test:
+      package: kition-slide-engine
+      filter: a_save_without_a_picture_the_file_has_now_stays_in_question
   - cargo-test:
       package: kition-slide-engine
       filter: a_picture_that_waits_for_other_bytes_is_another_one

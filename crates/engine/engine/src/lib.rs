@@ -320,7 +320,7 @@ pub struct DocState {
     pub(crate) preedit: Option<ime::Preedit>,
     /// The entries the `.kslide` file the slides were opened from had that this build does not
     /// know, written back with them.
-    pub kslide_extra: Vec<(String, Vec<u8>)>,
+    pub kslide_extra: saved::Entries,
     /// The PowerPoint file the slides were opened from, for a save over it ([`opened`]).
     pub opened: opened::Opened,
 }
@@ -345,7 +345,7 @@ impl DocState {
             run: None,
             carets: std::collections::HashMap::new(),
             preedit: None,
-            kslide_extra: Vec::new(),
+            kslide_extra: saved::Entries::default(),
             opened: opened::Opened::default(),
             uid: NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             title,
