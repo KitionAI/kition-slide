@@ -342,6 +342,29 @@ fn a_save_that_did_not_reach_the_file_is_no_file() {
     assert_eq!(words(&save(&doc))[2], ["Words 3"], "undone after a save");
 }
 
+/// A copy is no file of this presentation, though it is made while a save is on its way to the host:
+/// the next save is over the file that was saved, which has a slide the copy lacks.
+#[test]
+fn a_copy_made_during_a_save_is_not_the_file() {
+    for export in [false, true] {
+        let mut doc = open(&foreign());
+        write(&mut doc, 2, "Words 2", "Other words");
+        let saved = save(&doc);
+        let third = slide(&mut doc, 3);
+        run(&mut doc, "slide.delete", json!({"ids": [third]}));
+        let copy = if export {
+            let answer = run(&mut doc, "file.export", json!({"format": "pptx"}));
+            kition_slide_engine::cmd::base64_decode(answer["data"].as_str().unwrap()).unwrap()
+        } else {
+            doc.copy_as("Copy.pptx").unwrap()
+        };
+        assert_eq!(words(&copy).len(), 3);
+        doc.mark_saved();
+        run(&mut doc, "edit.undo", json!({}));
+        assert!(save(&doc) == saved, "exported: {export}");
+    }
+}
+
 #[test]
 fn a_template_of_a_presentation_has_its_slides_as_they_were() {
     let file = foreign();

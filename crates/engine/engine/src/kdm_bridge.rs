@@ -1286,6 +1286,17 @@ impl Session {
         self.own_file_bytes(format)
     }
 
+    /// The active document as a copy in `format` for a file beside its own: [`Session::document_bytes_now`],
+    /// but no save goes over it ([`crate::opened::Opened::copy`]).
+    pub fn copy_bytes(&self, format: &str) -> Result<Vec<u8>> {
+        if !matches!(format, "pptx" | "potx" | "ppsx") {
+            return self.document_bytes_now(format);
+        }
+        self.media_here(Written::File)?;
+        let st = self.doc()?;
+        st.opened.copy(&st.doc, format)
+    }
+
     /// The document's own file, in the `format` it has. Media nobody can give any more never hold
     /// it back: a `.kslide` names them as before, and a file that holds its media has a blank in
     /// their place (what it lacks: [`Session::lacking_assets`]).

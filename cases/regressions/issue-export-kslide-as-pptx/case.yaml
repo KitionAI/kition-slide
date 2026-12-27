@@ -1,0 +1,31 @@
+format: 1
+id: regressions/issue-export-kslide-as-pptx
+feature: slide.file.export
+intent: >-
+  A `.kslide` is exported as a `.pptx`, by an agent (`slide_export`) and in the export dialog, and the
+  file opens as the same slides with their notes and comments. What a `.pptx` does not hold of them (the
+  comments of a deleted slide, what a comment on a deleted object was on, the account of who wrote a
+  comment, a pen's pressure, a pen dot, a picture's saturation) is said in the answer's `note`, and what
+  a person would miss of that to the person who exports it. It is refused while a picture is not here, takes
+  no pages or scale, leaves the presentation as it is, and is not the file the next save goes over. No row
+  of the File menu writes a format in a way of its own: the dialog is the one way. Before, `file.export`
+  refused the format, so an agent that made a `.kslide` could not hand it to someone without Kition.
+layer: gate
+dimension: ai
+source:
+  kind: issue
+  from: a user's report that an agent cannot export a document of Kition's own format (2026-12-23)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-engine, test: export_pptx }
+  - cargo-test: { package: kition-slide-kit, test: unchanged_parts, filter: a_copy_made_during_a_save_is_not_the_file }
+  - cargo-test: { package: kition-slide-kit, test: export_media, filter: a_powerpoint_file_without_a_pictures_bytes_is_refused }
+  - cargo-test: { package: kition-slide, test: create_pptx, filter: an_agent_turns_a_kslide_into_a_pptx }
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/exportNote.test.mjs, src/copyRows.test.mjs]
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

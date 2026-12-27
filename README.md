@@ -76,7 +76,7 @@ Every sample is built with Slide's own commands. [See all of them](https://githu
 
 | Opens | Creates | Exports |
 | --- | --- | --- |
-| `.kslide`, `.pptx`, `.potx` (edits and saves them; a new deck from a `.potx` or `.potm` is a `.pptx`); `.potm` (to read) | `.pptx`, `.kslide` | `.mp4`, `.pdf`, `.png`, `.jpg`, `.txt` (an outline) |
+| `.kslide`, `.pptx`, `.potx` (edits and saves them; a new deck from a `.potx` or `.potm` is a `.pptx`); `.potm` (to read) | `.pptx`, `.kslide` | `.mp4`, `.pdf`, `.png`, `.jpg`, `.txt` (an outline), `.pptx` |
 
 ## Quick start
 

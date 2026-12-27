@@ -326,11 +326,14 @@ Object-click triggers require input and do not run in the movie.
 - **New slides** are a `.pptx` (`kit.json`'s first `creates` entry, owner 2026-12-04), edited,
   autosaved and saved as a `.pptx`, which carries no document id; a `.kslide` is for an explicit choice
   (its own `creates` entry, Save as Kition Presentation) and for Kition One. Opening a `.pptx` asks
-  nothing about converting it. The File menu has the other format as rows of
-  the kit's own (`web/src/copyRows.ts`): with a `.pptx` open, Save as Kition Presentation writes a
-  `.kslide` beside it and asks the host to open it in the same tab (`host/open`); with a `.kslide`
-  open, Export › PowerPoint Presentation writes a `.pptx` (media in `ppt/media/`, comments as
-  PowerPoint comments). The slides open stay as they are.
+  nothing about converting it. With a `.pptx` open, the File menu has a row of the kit's own
+  (`web/src/copyRows.ts`): Save as Kition Presentation writes a `.kslide` beside it and asks the host
+  to open it in the same tab (`host/open`). A `.pptx` of a `.kslide` is an export: `file.export`
+  writes it (media in `ppt/media/`, comments as PowerPoint comments) for `slide_export` and for the
+  export dialog, which is the editor's one way to export. The answer's `note` names what a `.pptx`
+  does not hold of the presentation (`NotInPowerPoint` in `cmd/file.rs`); the editor tells it to the
+  person in their language (`web/src/exportNote.ts`). The slides open stay as they are, and a copy is
+  never the file the next save goes over (`Opened::copy`).
 - Formats and their gaps: [file-format-parity.md](parity/file-format-parity.md).
 
 ## Never crash

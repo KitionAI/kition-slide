@@ -9,7 +9,7 @@ pub const FILES: &[FileParam] = &[
     FileParam::read("file.open", "path", &["kslide", "pptx", "potx", "ppsx"]),
     FileParam::write("file.save", "path", &["kslide", "pptx"]),
     FileParam::create("file.saveAs", "path", &["kslide", "pptx", "potx"]),
-    FileParam::create("file.export", "path", &["pdf", "png", "jpg", "txt", "mp4"]),
+    FileParam::create("file.export", "path", &["pdf", "png", "jpg", "txt", "mp4", "pptx"]),
     FileParam::create("file.saveCopy", "path", &["kslide"]),
     FileParam::read("image.insert", "path", PICTURES),
     FileParam::read("image.change", "path", PICTURES),

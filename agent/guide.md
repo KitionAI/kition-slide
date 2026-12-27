@@ -4,7 +4,7 @@ The Slide kit opens, edits and checks presentations (`.pptx` and `.kslide`, both
 add and delete slides, choose layouts and themes, write and format text, insert shapes, pictures,
 tables and charts, move and size shapes, check the slides for missing media, overflowing text and
 shapes off the slide, comment on slides and shapes, and export the presentation to MP4, PDF, PNG, JPEG
-or a text outline.
+or a text outline, or a `.kslide` to a `.pptx`.
 
 ## Tools
 
@@ -18,7 +18,7 @@ The kit's prefix is `slide`. Its tools are:
 | `slide_run` | Runs a list of command steps |
 | `slide_check` | What is wrong with the presentation, as diagnostics |
 | `slide_create` | Makes a new presentation: `.pptx` by default, `.kslide` (Kition's own format) only when asked for by name |
-| `slide_export` | Writes the presentation to a new MP4, PDF, PNG, JPEG or `.txt` (outline) file |
+| `slide_export` | Writes the presentation to a new MP4, PDF, PNG, JPEG or `.txt` (outline) file, or a `.kslide` to a `.pptx` |
 | `slide_draft_ready`, `slide_draft_reopen` | Asks the person to review your draft, or takes it back to edit |
 
 Every tool takes `path`, the presentation's path in the workspace. With `draft: true` your edits go
@@ -28,6 +28,10 @@ draft.
 ## Export and handoff
 
 For a request to convert `Review.pptx` to PDF in DeepSeek Harness, call the unified `mcp__kition__kit_export` with `{"path":"Review.pptx","to":"Review.pdf","format":"pdf"}`. After it succeeds, hand the exported file to the person with `present {"files":[{"path":"Review.pdf","description":"Review PDF"}]}`. To export a PNG, use `"format":"png"`, a `.png` destination and that destination in `present`.
+
+A `.kslide` for someone without Kition: `slide_export {"path":"Plan.kslide","to":"Plan.pptx"}`. It is the
+whole presentation, so it takes no `options`. The answer's `note` says what the `.pptx` does not hold of
+it; tell the person who asked.
 
 For an MP4 use the original presentation as the source. For example,
 `slide_export {"path":"Review.kslide","to":"Review.mp4","options":{"pages":"1-3,5","fps":24,"secondsPerSlide":5,"scale":2,"audio":true}}`.

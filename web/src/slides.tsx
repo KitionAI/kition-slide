@@ -5,7 +5,8 @@ import { useSlideView } from './useSlideView'
 import { canvasColor } from './backdrop'
 import { clipboardCommand } from './clipboard'
 import { NotKept, SlideAssets } from './assets'
-import { COPY_ROWS, copyPath } from './copyRows'
+import { SAVE_AS_KSLIDE, copyPath } from './copyRows'
+import { exportLeft } from './exportNote'
 import { hostAssetStore } from './hostAssets'
 import { NotesDrafts, type SlideNotes } from './notesDraft'
 import { useOwnFile } from './ownFile'
@@ -299,21 +300,19 @@ function useSlidesState(host: HostConnection, t: Strings) {
   const remoteSelections = useRemoteSelections(peers, locate)
 
   /**
-   * Writes the slides in `extension`'s format beside them, through the host, and says where
-   * (`./copyRows`). A `.kslide` names its pictures and media: each is in the host's store first
-   * (`SlideAssets.writeKept`). A `.pptx` holds them, and the engine refuses one while it lacks some.
+   * Writes the slides as a `.kslide` beside them, through the host, and says where (`./copyRows`).
+   * It names its pictures and media: each is in the host's store first (`SlideAssets.writeKept`).
    */
-  const writeCopy = async (extension: string): Promise<string | null> => {
+  const saveAsKslide = async (): Promise<string | null> => {
     if (!doc || !assets) return null
     try {
       const { path, name } = host.init.document
-      const write = () => doc.invoke<Uint8Array>('bytesAs', `slides.${extension}`)
-      const bytes = await (extension === 'kslide' ? assets.writeKept(write) : assets.arrive().then(write))
-      const written = await host.exportFile(copyPath(path, name, extension), bytes)
+      const bytes = await assets.writeKept(() => doc.invoke<Uint8Array>('bytesAs', 'slides.kslide'))
+      const written = await host.exportFile(copyPath(path, name, 'kslide'), bytes)
       toast('success', t('copyWritten', { name: written.slice(written.lastIndexOf('/') + 1) }))
-      // Saved as the kit's own format: the person goes on in the new file, in this tab (the host
-      // replaces the tab only for a file this frame just wrote; the .pptx stays as last saved).
-      if (extension === 'kslide') void host.peer.request('host/open', { link: { path: `/${written}` }, placement: 'tab' }).catch(() => undefined)
+      // The person goes on in the new file, in this tab (the host replaces the tab only for a file
+      // this frame just wrote; the .pptx stays as last saved).
+      void host.peer.request('host/open', { link: { path: `/${written}` }, placement: 'tab' }).catch(() => undefined)
       return JSON.stringify({ path: written })
     } catch (error) {
       const why = error instanceof NotKept ? (error.count ? t('copyMediaNotKept', { count: error.count }) : t('copyKeptChanging')) : error instanceof Error ? error.message : String(error)
@@ -322,9 +321,8 @@ function useSlidesState(host: HostConnection, t: Strings) {
     }
   }
   const run: typeof editor.run = async (id, params) => {
-    // The File menu's rows for the other format (Save as Kition Presentation, Export › PowerPoint).
-    const extension = COPY_ROWS.get(id)
-    if (extension) return writeCopy(extension)
+    // The File menu's own row (Save as Kition Presentation).
+    if (id === SAVE_AS_KSLIDE) return saveAsKslide()
     // A command the frame opens a dialog or a panel for (Export…, Print…, Properties…, New Comment,
     // Comments) opens it, never the parameter form.
     if (params === undefined && editor.opensFor(id)) return editor.run(id)
@@ -374,7 +372,11 @@ function useSlidesState(host: HostConnection, t: Strings) {
     if (id === 'drawing.chart' && params?.seriesFormat !== undefined) {
       return editor.run(id, await seriesLooksInEntries(params, () => editor.query('drawing.describe', {})))
     }
-    return editor.run(id, params)
+    const answer = await editor.run(id, params)
+    // What the file does not hold of the slides is told to the person who exports them.
+    const left = id === 'file.export' ? exportLeft(t, answer) : null
+    if (left) toast('warning', t('exportLeft'), left)
+    return answer
   }
   commands.current = run
   /** New Comment (Insert, Review, the context menu, Cmd+Alt+M): the frame's panel, a thread in the slides (S5). */
@@ -382,8 +384,8 @@ function useSlidesState(host: HostConnection, t: Strings) {
   return {
     ...editor,
     run,
-    /** The copy rows are the kit's own, not engine commands: they are there while slides are open. */
-    enabled: (id: string) => (COPY_ROWS.has(id) ? doc != null : editor.enabled(id)),
+    /** Save as Kition Presentation is the kit's own, not an engine command: it is there while slides are open. */
+    enabled: (id: string) => (id === SAVE_AS_KSLIDE ? doc != null : editor.enabled(id)),
     /** The frame's run without the editor's own routes (the clipboard's commands go through it). */
     plainRun: editor.run,
     session,

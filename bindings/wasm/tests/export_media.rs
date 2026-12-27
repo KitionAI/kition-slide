@@ -17,6 +17,7 @@ const OLIVE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mN
 const TEAL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mNgbWoCAAGZAQp56aRiAAAAAElFTkSuQmCC";
 const RUST: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM46asIAAMaATgTs5QLAAAAAElFTkSuQmCC";
 const AQUA: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPgOb4VAAJrAYlhNkUCAAAAAElFTkSuQmCC";
+const ROSE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4YVMBAANMAX2NdMgPAAAAAElFTkSuQmCC";
 
 /// A deck that names a picture, opened where the picture's bytes are not, its reference and bytes.
 fn without_its_picture(picture: &str) -> (SlideDocument, String, Vec<u8>) {
@@ -49,6 +50,18 @@ fn an_export_without_a_pictures_bytes_is_refused_and_says_how_many() {
         deck.execute("file.export", json!({ "format": format })).unwrap();
     }
     deck.execute("file.print", json!({})).unwrap();
+}
+
+/// A PowerPoint file holds its pictures: none is made while one is not here.
+#[test]
+fn a_powerpoint_file_without_a_pictures_bytes_is_refused() {
+    let (mut deck, reference, bytes) = without_its_picture(ROSE);
+    let refused = deck.execute("file.export", json!({ "format": "pptx" })).unwrap_err().to_string();
+    assert!(refused.contains("missing-media: 1 picture"), "{refused}");
+    assert!(deck.add_asset(&reference, &bytes).unwrap());
+    let answer = deck.execute("file.export", json!({ "format": "pptx" })).unwrap();
+    let file = kition_slide_engine::cmd::base64_decode(answer["data"].as_str().unwrap()).unwrap();
+    assert_eq!(SlideDocument::open("Deck.pptx", &file).unwrap().lacking_assets(), Vec::<String>::new());
 }
 
 /// A copy as a .kslide names the picture as the deck does, whether its bytes are here or not.

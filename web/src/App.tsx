@@ -272,7 +272,7 @@ function Editor({ slides }: { slides: Slides }) {
   const documentName = slides.host.init.document.name
   const currentSlide = state?.current ?? 0
   // File › Export… (CM-F8): the whole deck, the current slide, or a range of slides, for the
-  // formats that hold slides. An outline is always the whole deck.
+  // formats that hold slides. An outline and a PowerPoint file are always the whole deck.
   const exportOptions = useMemo<ExportOptions>(() => {
     const slideFormats = ['pdf', 'mp4', ...PICTURE_FORMATS]
     return {
@@ -287,7 +287,7 @@ function Editor({ slides }: { slides: Slides }) {
       ],
       // A picture of each slide: Choose… asks for a folder when All or the range holds more than one.
       multipleFiles: (value, scope) => exportsSeveralFiles(value.format, scope, value.pages, slideCount),
-      formatLabels: { mp4: 'MP4', jpg: 'JPEG', txt: t('exportOutline') },
+      formatLabels: { mp4: 'MP4', jpg: 'JPEG', txt: t('exportOutline'), pptx: t('exportPowerPoint') },
       fields: (value, _scope, made) =>
         made
           // Slides per page is a handout's.
@@ -332,7 +332,7 @@ function Editor({ slides }: { slides: Slides }) {
   )
   const tabs: FrameTab[] = [
     // File: Save a Copy…, Export…, Print…, Properties… (the host keeps Save, Open, and Close).
-    // The kit's own rows: the slides' other format (`./copyRows`).
+    // The kit's own row: the slides as a `.kslide` (`./copyRows`).
     fileTab(slides, { own: copyRows(slides.host.init.document.path, t) }),
     // Each tab's groups hold its commands; there is no catch-all group. A command no group shows is
     // in the Menus mode's menus, the context menus or a key (Edit's Duplicate, Select All).

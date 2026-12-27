@@ -113,6 +113,36 @@ async fn kit_export_writes_the_deck() {
     kits.shutdown().await;
 }
 
+/// An agent hands a `.kslide` to someone without Kition: `slide_export` writes a `.pptx` that opens as
+/// the same slides, and says what it does not hold of them.
+#[tokio::test]
+async fn an_agent_turns_a_kslide_into_a_pptx() {
+    let workspace = tempfile::tempdir().unwrap();
+    let kits = kits(workspace.path());
+    call(&kits, "slide_create", json!({ "path": "Plan.kslide" })).await;
+    let source = workspace.path().join("Plan.kslide");
+    let first = parts::slide_ids(&source)[0].clone();
+    let steps = json!([
+        { "command": "slide.new", "params": { "layout": "titleAndContent", "title": "The quay wall", "body": "Repaired by May" } },
+        { "command": "comment.add", "params": { "anchor": { "page": first }, "body": "Which one?" } },
+    ]);
+    let seen = call(&kits, "slide_inspect", json!({ "path": "Plan.kslide" })).await;
+    call(&kits, "slide_run", json!({ "path": "Plan.kslide", "basis": seen["revision"], "steps": steps })).await;
+    let before = std::fs::read(&source).unwrap();
+
+    let answer = call(&kits, "slide_export", json!({ "path": "Plan.kslide", "to": "Plan.pptx" })).await;
+    assert_eq!(answer["files"][0]["path"], "Plan.pptx", "{answer}");
+    assert_eq!(answer["note"], "The .pptx does not hold the account of who wrote 1 comment: the name is there.");
+    assert_eq!(std::fs::read(&source).unwrap(), before, "the .kslide is as it was");
+    let file = std::fs::read(workspace.path().join("Plan.pptx")).unwrap();
+    assert!(is_pptx(&file));
+    let deck = kition_slide_engine::cmd::file::open_slide_file("Plan.pptx", &file).unwrap();
+    assert_eq!(deck.slides.len(), 2);
+    assert_eq!(deck.slides[1].title(), "The quay wall");
+    assert_eq!(deck.slides[0].comments.iter().map(|thread| thread.text.as_str()).collect::<Vec<_>>(), ["Which one?"]);
+    kits.shutdown().await;
+}
+
 #[tokio::test]
 async fn kit_export_writes_one_movie_and_preserves_the_source() {
     let workspace = tempfile::tempdir().unwrap();

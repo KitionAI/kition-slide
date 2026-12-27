@@ -44,15 +44,28 @@ impl Opened {
     /// that one once the host says it was saved ([`Self::saved`]).
     pub fn write(&self, doc: &SlideFile, format: &str) -> Result<Vec<u8>> {
         let doc = crate::cmd::file::fitted(doc);
-        let (bytes, names) = {
-            let source = self.0.borrow();
-            let Some(file) = source.file() else { return crate::cmd::file::powerpoint(&doc, format) };
-            let base = crate::cmd::file::fitted(&file.known.doc);
-            kition_slide_pptx::export_over(&doc, &base, file, &file.known.names, format).map_err(|e| EngineError::Other(e.to_string()))?
-        };
+        let Some((bytes, names)) = self.over_file(&doc, format)? else { return crate::cmd::file::powerpoint(&doc, format) };
         let bytes = Arc::new(bytes);
         self.0.borrow_mut().give(format, bytes.clone(), Known { names, doc: Arc::new(doc) });
         Ok(bytes.to_vec())
+    }
+
+    /// [`Self::write`] for a copy beside the file, which the next save does not go over, also one made
+    /// between a save and the host's word that it reached the file.
+    pub fn copy(&self, doc: &SlideFile, format: &str) -> Result<Vec<u8>> {
+        let doc = crate::cmd::file::fitted(doc);
+        match self.over_file(&doc, format)? {
+            Some((bytes, _)) => Ok(bytes),
+            None => crate::cmd::file::powerpoint(&doc, format),
+        }
+    }
+
+    /// `doc`, fitted, as a file in `format` over the one there is, with what that calls its parts.
+    fn over_file(&self, doc: &SlideFile, format: &str) -> Result<Option<(Vec<u8>, Names)>> {
+        let source = self.0.borrow();
+        let Some(file) = source.file() else { return Ok(None) };
+        let base = crate::cmd::file::fitted(&file.known.doc);
+        kition_slide_pptx::export_over(doc, &base, file, &file.known.names, format).map(Some).map_err(|e| EngineError::Other(e.to_string()))
     }
 
     /// `doc`, made from the presentation of this file, as a new `.pptx`: the slides, layouts and

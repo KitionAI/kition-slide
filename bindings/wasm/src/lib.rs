@@ -624,7 +624,7 @@ impl SlideDocument {
         if self.premise_plan {
             return Err("a premise planning copy cannot be saved".into());
         }
-        self.session.document_bytes_now(Self::format_of(Some(name))).map_err(engine_error)
+        self.session.copy_bytes(Self::format_of(Some(name))).map_err(engine_error)
     }
 
     /// Which copy of the slides' content the engine holds: another number after every change of
@@ -3002,8 +3002,8 @@ pub mod web {
         }
 
         /// The slides as a file named `name`, in that name's format (`.kslide`, `.pptx`), for a
-        /// copy the editor writes beside them (File › Save as Kition Presentation, Export ›
-        /// PowerPoint Presentation). The slides stay as they are.
+        /// copy the editor writes beside them (File › Save as Kition Presentation). The slides stay
+        /// as they are.
         #[wasm_bindgen(js_name = bytesAs)]
         pub fn bytes_as(&self, name: &str) -> Result<Vec<u8>, JsError> {
             self.0.copy_as(name).map_err(error)

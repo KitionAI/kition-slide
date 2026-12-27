@@ -33,7 +33,7 @@ pub fn describe(id: &str) -> &'static str {
         }
         "file.saveBytes" => "Answers the presentation encoded as kslide or pptx (base64) without writing a file.",
         "file.export" => {
-            "Exports the slides in `format` (pdf, mp4, png, jpg, or txt: the slides' text as an outline) without changing the presentation: to `path`, or without it answers the file as base64 `data` (several pictures as outputs). `pages` (\"1-3,5\", from 1) picks slides; a picture without it is the current slide. A parameter that does not apply to the format is refused."
+            "Exports the slides in `format` (pdf, mp4, png, jpg, txt: the slides' text as an outline, or pptx: the whole presentation as a PowerPoint file, for a .kslide that has to open elsewhere, with a `note` of what that file does not hold) without changing the presentation: to `path`, or without it answers the file as base64 `data` (several pictures as outputs). `pages` (\"1-3,5\", from 1) picks slides; a picture without it is the current slide. A parameter that does not apply to the format is refused."
         }
         "file.saveCopy" => {
             "Writes a copy of the presentation in the kit's own format (.kslide) to `path`, or answers it as base64 `data`; the open presentation keeps its file and its unsaved state."
@@ -461,7 +461,7 @@ pub fn output(id: &str) -> Option<Value> {
     let schema = match id {
         "file.saveBytes" => r#"{"type":"object","additionalProperties":true,"properties":{"bytes":{"type":"integer"},"data":{"type":"string"}}}"#,
         "file.export" => {
-            r#"{"type":"object","additionalProperties":true,"properties":{"data":{"type":"string","description":"the file as base64, without path"},"extension":{"type":"string"},"bytes":{"type":"integer"},"outputs":{"type":"array","description":"several pictures without path: {id, suggestedName, mime, size}, taken with takeOutput"},"path":{"type":"string"},"files":{"type":"array","items":{"type":"string"}}}}"#
+            r#"{"type":"object","additionalProperties":true,"properties":{"data":{"type":"string","description":"the file as base64, without path"},"extension":{"type":"string"},"bytes":{"type":"integer"},"outputs":{"type":"array","description":"several pictures without path: {id, suggestedName, mime, size}, taken with takeOutput"},"path":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"note":{"type":"string","description":"pptx only: what of the presentation the file does not hold; left out when it holds everything"}}}"#
         }
         "file.saveCopy" => {
             r#"{"type":"object","additionalProperties":true,"properties":{"data":{"type":"string","description":"the copy as base64, without path"},"extension":{"type":"string"},"bytes":{"type":"integer"},"path":{"type":"string"}}}"#
@@ -1016,7 +1016,7 @@ pub fn schema(id: &str) -> Option<Value> {
             let mut properties = serde_json::Map::new();
             properties.insert(
                 "format".into(),
-                json!({ "type": "string", "required": true, "enum": kition_slide_engine::cmd::file::EXPORT_FORMATS, "description": "The file's format: pdf (the slides, notes pages or handouts), mp4 (a timed movie with sound), png or jpg (one picture per slide), or txt (the slides' text as an outline)." }),
+                json!({ "type": "string", "required": true, "enum": kition_slide_engine::cmd::file::EXPORT_FORMATS, "description": "The file's format: pdf (the slides, notes pages or handouts), mp4 (a timed movie with sound), png or jpg (one picture per slide), txt (the slides' text as an outline), or pptx (the whole presentation as a PowerPoint file)." }),
             );
             properties.insert(
                 "path".into(),

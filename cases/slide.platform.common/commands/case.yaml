@@ -3,12 +3,12 @@ id: slide.platform.common/commands
 feature: slide.platform.common
 intent: >-
   The commands KitCommon 1.0 names take its parameters and answer its results: file.export writes
-  every format the manifest exports (pdf, png, jpg, txt), answering one file as base64 data
+  the formats that draw or list the slides (pdf, png, jpg, txt), answering one file as base64 data
   and several pictures as outputs named "<title> <slide>.<ext>", and refuses a parameter that does
   not apply to the format; file.saveCopy writes the kit's own format and leaves the document where
   it is; file.print answers the pages as one PDF; file.properties reads facts and metadata and sets
   metadata only with set; the comment commands start, list, edit, move, show and step through
-  threads with one anchor structure (ids, page from 0 as a string, point), and a person who may
+  threads with one anchor structure (ids, page as the slide's id, point), and a person who may
   only comment edits only their own comments.
 layer: gate
 source:

@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Export…",
             ["File"],
             None,
-            "{format: pdf|png|jpg|txt|mp4, path?, pages?: \"1-3,5\", scale?, fps?, secondsPerSlide?, audio?, quality?, dpi?, layout?: slides|notes|handouts, perPage?: 1|2|3|4|6|9, includeHidden?, textLayer?, frame?} → {data, extension, bytes} | {outputs} | {path, bytes} | {files}",
+            "{format: pdf|png|jpg|txt|mp4|pptx, path?, pages?: \"1-3,5\", scale?, fps?, secondsPerSlide?, audio?, quality?, dpi?, layout?: slides|notes|handouts, perPage?: 1|2|3|4|6|9, includeHidden?, textLayer?, frame?} → {data, extension, bytes, note?} | {outputs} | {path, bytes, note?} | {files}",
             has_doc,
             export
         ),
@@ -234,9 +234,10 @@ pub fn pdf_bytes(doc: &SlideFile, p: &Value, slides: Option<Vec<usize>>) -> Resu
     kition_slide_pdf::export(doc, &pdf_options(p, slides)).map_err(|e| EngineError::Other(e.to_string()))
 }
 
-/// The formats `file.export` writes, as `kit.json`'s `exports` lists them. A `.pptx` (or `.kslide`)
-/// copy is not an export: the kit edits those files in place, and the host's Save As writes them.
-pub const EXPORT_FORMATS: &[&str] = &["pdf", "png", "jpg", "txt", "mp4"];
+/// The formats `file.export` writes, as `kit.json`'s `exports` lists them. A `.pptx` is a copy of the
+/// whole presentation, for a `.kslide` that has to open elsewhere; a `.kslide` copy is
+/// `file.saveCopy`'s.
+pub const EXPORT_FORMATS: &[&str] = &["pdf", "png", "jpg", "txt", "mp4", "pptx"];
 
 /// `file.export`'s parameters that apply to some formats only, with those formats (KitCommon
 /// CM-F3): given with another format, the call is refused.
@@ -753,6 +754,7 @@ fn mime_of(format: &str) -> &'static str {
         "png" => "image/png",
         "jpg" => "image/jpeg",
         "mp4" => "video/mp4",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         _ => "text/plain",
     }
 }
@@ -762,7 +764,75 @@ fn file_answer(bytes: &[u8], extension: &str) -> Value {
     json!({"data": base64_encode(bytes), "extension": extension, "bytes": bytes.len()})
 }
 
-/// `file.export`: the slides in `format` (pdf, mp4, png, jpg, or txt, the slides' text as an outline), never changing the presentation. With `path` the file is written (several pictures as
+/// What of a presentation a `.pptx` of it does not hold.
+#[derive(Default)]
+struct NotInPowerPoint {
+    /// The comment threads whose slide is deleted: a file has its threads on its slides.
+    threads: usize,
+    /// The threads whose object is deleted, which are on their slide there.
+    unplaced: usize,
+    /// The comments of people with an account, who are in the file by name alone.
+    comments: usize,
+    /// The pen strokes pressed harder in one place than in another.
+    strokes: usize,
+    /// The strokes of one point.
+    dots: usize,
+    /// The pictures of another saturation than their file's.
+    pictures: usize,
+}
+
+impl NotInPowerPoint {
+    fn of(doc: &SlideFile) -> Self {
+        let mut left = NotInPowerPoint { threads: doc.orphans.len(), ..Default::default() };
+        for thread in doc.slides.iter().flat_map(|slide| &slide.comments) {
+            left.unplaced += usize::from(thread.orphan.is_some());
+            left.comments += std::iter::once(thread).chain(&thread.replies).filter(|comment| !comment.author_id.is_empty()).count();
+        }
+        let layouts = doc.masters.iter().flat_map(|master| std::iter::once(&master.shapes).chain(master.layouts.iter().map(|layout| &layout.shapes)));
+        for shapes in doc.slides.iter().map(|slide| &slide.shapes).chain(layouts) {
+            kition_slide_model::walk(shapes, &mut |shape, _| match &shape.kind {
+                kition_slide_model::ShapeKind::Ink { strokes } => {
+                    for stroke in strokes {
+                        let mut pressures = stroke.points.iter().map(|[.., pressure]| pressure);
+                        let first = pressures.next();
+                        left.strokes += usize::from(pressures.any(|pressure| Some(pressure) != first));
+                        left.dots += usize::from(stroke.points.len() == 1);
+                    }
+                }
+                kition_slide_model::ShapeKind::Picture { fill } => {
+                    left.pictures += usize::from(fill.adjust.saturation.is_some_and(|saturation| saturation != 1.0));
+                }
+                _ => {}
+            });
+        }
+        left
+    }
+
+    /// As an agent reads it, and the editor tells the person (`web/src/exportNote.ts` has its words in
+    /// the editor's language).
+    fn note(&self) -> Option<String> {
+        let some = |n: usize, one: &str, more: &str| match n {
+            0 => None,
+            1 => Some(format!("1 {one}")),
+            n => Some(format!("{n} {more}")),
+        };
+        let left: Vec<String> = [
+            some(self.threads, "comment thread of a deleted slide", "comment threads of deleted slides"),
+            some(self.unplaced, "comment thread", "comment threads").map(|n| format!("the deleted object of {n}: the comments are on the slide")),
+            some(self.comments, "comment", "comments").map(|n| format!("the account of who wrote {n}: the name is there")),
+            some(self.strokes, "pen stroke", "pen strokes").map(|n| format!("the pressure of {n}")),
+            some(self.dots, "pen dot", "pen dots"),
+            some(self.pictures, "picture", "pictures").map(|n| format!("the saturation of {n}")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        (!left.is_empty()).then(|| format!("The .pptx does not hold {}.", left.join("; ")))
+    }
+}
+
+/// `file.export`: the slides in `format` (pdf, mp4, png, jpg, txt, the slides' text as an outline, or pptx, the
+/// whole presentation as a PowerPoint file, with a `note` of what that does not hold), never changing the presentation. With `path` the file is written (several pictures as
 /// `<stem>1.png`, `<stem>2.png`, …); without it one file is answered as base64 `data`, and several
 /// pictures as outputs the host takes (`take_output`), named `<title> <slide>.<ext>`. A parameter
 /// that does not apply to the format is refused ([`EXPORT_FORMAT_PARAMS`]).
@@ -816,6 +886,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
     match format.as_str() {
         "txt" => {}
         "mp4" => s.media_here(Written::Film(&shown, bool_or(p, "audio", true)))?,
+        "pptx" => s.media_here(Written::File)?,
         _ => s.media_here(Written::Pages(&shown))?,
     }
     // The files: (suggested name's slide number, bytes).
@@ -840,15 +911,23 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
             vec![(None, pdf_bytes(&st.doc, p, pages)?)]
         }
         "mp4" => vec![(None, movie::encode(&st.doc, p, pages)?)],
+        "pptx" => vec![(None, s.copy_bytes("pptx")?)],
         _ => vec![(None, save_bytes(&st.doc, "outline")?)],
     };
     let title = st.title();
+    let note = if format == "pptx" { NotInPowerPoint::of(&st.doc).note() } else { None };
+    let noted = |mut answer: Value| {
+        if let Some(note) = note {
+            answer["note"] = json!(note);
+        }
+        answer
+    };
     match path {
         Some(path) => {
             if files.len() == 1 {
                 let bytes = &files[0].1;
                 write_file(s, C, &path, bytes)?;
-                return Ok(json!({"path": path, "bytes": bytes.len()}));
+                return Ok(noted(json!({"path": path, "bytes": bytes.len()})));
             }
             let mut written = vec![];
             for (k, (_, bytes)) in files.iter().enumerate() {
@@ -861,7 +940,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
             }
             Ok(json!({"files": written}))
         }
-        None if files.len() == 1 => Ok(file_answer(&files[0].1, &format)),
+        None if files.len() == 1 => Ok(noted(file_answer(&files[0].1, &format))),
         None => {
             s.outputs.clear();
             let outputs: Vec<_> = files
