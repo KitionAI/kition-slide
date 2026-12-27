@@ -132,7 +132,8 @@ async fn an_agent_turns_a_kslide_into_a_pptx() {
 
     let answer = call(&kits, "slide_export", json!({ "path": "Plan.kslide", "to": "Plan.pptx" })).await;
     assert_eq!(answer["files"][0]["path"], "Plan.pptx", "{answer}");
-    assert_eq!(answer["note"], "The .pptx does not hold the account of who wrote 1 comment: the name is there.");
+    // An agent nobody named signs with its account, which the file holds whole.
+    assert_eq!(answer.get("note"), None, "nothing is left out: {answer}");
     assert_eq!(std::fs::read(&source).unwrap(), before, "the .kslide is as it was");
     let file = std::fs::read(workspace.path().join("Plan.pptx")).unwrap();
     assert!(is_pptx(&file));
@@ -140,6 +141,7 @@ async fn an_agent_turns_a_kslide_into_a_pptx() {
     assert_eq!(deck.slides.len(), 2);
     assert_eq!(deck.slides[1].title(), "The quay wall");
     assert_eq!(deck.slides[0].comments.iter().map(|thread| thread.text.as_str()).collect::<Vec<_>>(), ["Which one?"]);
+    assert!(deck.slides[0].comments[0].author.starts_with("agent"), "{}", deck.slides[0].comments[0].author);
     kits.shutdown().await;
 }
 
