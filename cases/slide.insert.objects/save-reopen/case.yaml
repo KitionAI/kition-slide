@@ -1,0 +1,26 @@
+format: 1
+id: slide.insert.objects/save-reopen
+feature: slide.insert.objects
+intent: >-
+  A text box, a table, art text, a slide number and a date field typed into text, a symbol, a link to a slide in text and a web link on a shape, a smart graphic, an action button, the slide number and date turned on for the slides, and inserted pictures survive saving as .kslide and as .pptx and opening each again.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: roundtrip
+      filter: inserted_objects_survive_save_and_reopen
+  - cargo-test:
+      package: kition-slide-kit
+      test: roundtrip
+      filter: pictures_survive_save_and_reopen
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-18"
+timeout_s: 60
