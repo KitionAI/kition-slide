@@ -486,9 +486,9 @@ impl Exp<'_> {
                 continue;
             };
             let Some(m) = self.p.media(kition_slide_model::style::rel_media(r)).filter(|m| !m.data.is_empty()) else { continue };
-            let part = self.media_name(m.id).unwrap_or_else(|| {
-                part_name(free!(self), "ppt/charts", &m.name, "xml", &mut self.n_embed, |n| format!("ppt/charts/{stem}{n}.xml"))
-            });
+            let part = self
+                .media_name(m.id)
+                .unwrap_or_else(|| part_name(free!(self), "ppt/charts", &m.name, "xml", &mut self.n_embed, |n| format!("ppt/charts/{stem}{n}.xml")));
             let ct = if m.content_type.contains('/') { m.content_type.clone() } else { crate::mime_for(&part).to_string() };
             self.pkg.xml_part(&part, &ct, m.data.clone());
             self.media_is(m.id, &part);

@@ -284,7 +284,7 @@ fn assert_read_survives(doc: &mut SlideDocument, what: &str, read: impl Fn(&mut 
 /// footer settings, the custom shows (each its name and its slides by position, from 0) and
 /// whether each slide shows its layout's and master's shapes.
 fn stored_deck(doc: &mut SlideDocument) -> Value {
-    let state = Exchange::new().replica(doc).unwrap_or_else(|error| panic!("{error}")).state_json().unwrap_or_else(|error| panic!("{error}"));
+    let state = Exchange::new().kdm_state(doc).unwrap_or_else(|error| panic!("{error}")).state_json().unwrap_or_else(|error| panic!("{error}"));
     let objects = state["objects"].as_object().cloned().unwrap_or_default();
     let root = objects.values().find(|object| object["$type"] == json!("SlideFile")).cloned().unwrap_or_default();
     let slides: Vec<Value> = root["slides"].as_array().cloned().unwrap_or_default();
