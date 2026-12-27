@@ -325,9 +325,15 @@ async fn c_a_slide_inserted_or_deleted_before_the_target_by_another_author_refus
     assert_ne!(std::fs::read(f.file()).unwrap(), moved, "the write is in the file");
     let (sixth, _) = f.inspect(6).await;
     assert_eq!(shape(&sixth, "Note 5")["id"], json!(target), "the shape written is on the slide that moved: {sixth}");
-    // By the shape's own id (it names its slide), the same write is right and applies.
-    let ran = f.ok("run", json!({ "basis": basis, "steps": [fill(&target, "#C00000")] })).await;
-    assert_eq!(ids(&ran["changes"]["changed"]), std::slice::from_ref(&target), "{ran}");
+    // By the shape's own id (it names its slide), the same write is right and applies: on a file of its
+    // own with the same insert, since the write above counts against another with that basis.
+    let alone = Fixture::new();
+    let (same, alone_basis) = alone.inspect(5).await;
+    alone.by(OTHER, "run", json!({ "target": { "slide": 1 }, "steps": [{ "command": "slide.new", "params": { "layout": "blank" } }] })).await;
+    let mine = tool_id(&same, "Note 5");
+    let by_shape = alone.ok("run", json!({ "basis": alone_basis, "steps": [fill(&mine, "#C00000")] })).await;
+    assert_eq!(ids(&by_shape["changes"]["changed"]), [mine], "{by_shape}");
+    alone.shutdown().await;
     // Another author deletes the slide: refused as deleted, by the slide and by the shape.
     let basis = revision(&ran);
     f.by(OTHER, "run", json!({ "steps": [{ "command": "slide.delete", "params": { "ids": [fifth["id"]] } }] })).await;
@@ -398,19 +404,31 @@ async fn d_another_authors_text_edit_inside_the_target_refuses_and_inside_anothe
     f.shutdown().await;
 }
 
-// ---- e. The agent's own edits never refuse it ----
+// ---- e. The agent's own edits refuse it where it wrote, and nowhere else ----
 
+/// Agents that share a connection (a main agent and its sub-agents) cannot be told apart, so a place
+/// an earlier call of the same connection changed after `basis` is refused, whoever made the call
+/// (owner, 2026-12-23). Its own edits elsewhere, its own slide insert before the target's slide
+/// included, never refuse a write that names its target by id.
 #[tokio::test(flavor = "multi_thread")]
 async fn e_the_agents_own_edits_and_its_own_slide_insert_never_refuse_it() {
     let f = Fixture::new();
     let (fifth, basis) = f.inspect(5).await;
     let target = tool_id(&fifth, "Note 5");
+    let beside = tool_id(&fifth, "Slide 5");
     f.ok("run", json!({ "steps": [fill(&target, "#0000C0")] })).await;
     f.ok("run", json!({ "target": { "slide": 1 }, "steps": [{ "command": "slide.new", "params": { "layout": "blank" } }] })).await;
-    // The old basis, its own insert before slide 5, its own edit of the target: it applies, with
-    // the slide where its own insert put it.
-    let ran = f.ok("run", json!({ "basis": basis, "steps": [{ "command": "drawing.format", "on": [target], "at": { "part": { "slide": 6 } }, "params": { "fill": { "color": {"rgb": "#C00000"} } } }] })).await;
-    assert_eq!(ids(&ran["changes"]["changed"]), [target], "{ran}");
+    let before = std::fs::read(f.file()).unwrap();
+    let red = |on: &str| json!({ "basis": basis, "steps": [{ "command": "drawing.format", "on": [on], "at": { "part": { "slide": 6 } }, "params": { "fill": { "color": {"rgb": "#C00000"} } } }] });
+    // The old basis, its own edit of the target: refused, and nobody else is named.
+    let refused = f.refused("run", red(&target)).await;
+    assert_conflict(&refused, &target, "changed");
+    assert!(refused.get("others").is_none(), "nothing by others: {refused}");
+    assert_eq!(std::fs::read(f.file()).unwrap(), before, "nothing changed in the file");
+    // The old basis, its own insert before slide 5 and a shape it did not edit: it applies, with the
+    // slide where its own insert put it.
+    let ran = f.ok("run", red(&beside)).await;
+    assert_eq!(ids(&ran["changes"]["changed"]), [beside], "{ran}");
     for list in ["created", "changed", "moved", "deleted"] {
         assert!(ids(&ran["others"][list]).is_empty(), "nothing by others: {ran}");
     }
