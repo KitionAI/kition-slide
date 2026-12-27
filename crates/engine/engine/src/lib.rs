@@ -500,6 +500,8 @@ pub struct Clipboard {
     pub parts: Vec<kition_slide_model::KeptPart>,
     /// The document they were copied in (`DocState::uid`), whose media ids they name.
     pub uid: u64,
+    /// They were cut from it: slides pasted there again take their comment threads back.
+    pub cut: bool,
     pub text: Option<kition_slide_model::TextBody>,
     pub plain: String,
     /// How many times the shapes were pasted (each paste offsets further).

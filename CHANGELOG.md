@@ -5,13 +5,13 @@
 - Comments have the one form every Kition kit has. `comment.add` answers `{id}`, the thread's, and `comment.reply` the new comment's; `comment.edit {id, body}` takes a comment's id and `comment.delete {id}` a comment's or a thread's; `comment.list` answers `{threads}`. An anchor's `page` is the slide's id (`slide:<n>`), and an agent says where a new thread goes.
 - An agent writes comments as itself, changes the text of its own alone, and answers the others with `comment.reply`.
 - A comment thread stays when its shape or its slide is deleted: `comment.list` gives it with `orphaned: true` and what it was on, and it can be answered, resolved, moved to a new place or deleted.
-- A slide that is cut and pasted brings its comment threads along, with what was said on them since the cut. The threads of a copied slide are its own.
+- A slide that is cut and pasted brings its comment threads along, with what was said on them since the cut. The threads of a copied slide, and of one from another presentation, are their own.
 - A comment on words, or a thread moved to words, is refused to an agent when the text changed since it was read. So is an edit or a deletion of a comment whose mentions changed since.
 - With a host that coordinates leases, a command on a comment holds its thread, whoever wrote it. A comment, a reply or an edit that cannot be written says why, and its words stay in the field.
 - A `.pptx` is saved with every comment of the slides. More than 10,000 comments on a slide or 1000 replies to one are refused with `too-large:` and the slide's number.
 - While others edit too, Escape in a drag takes the drag back alone, also when the others have a part of it already: what somebody moved since stays where they put it, and so does what was typed before the drag.
 - Escape takes the whole of a drag back, or leaves the drag where it is as one step for Undo when others' changes stand in its way.
-- A command that runs during a drag, from a key, a panel or the host, is a step of its own: Escape leaves it, and Undo takes it alone. One that changes the object being dragged goes with the drag.
+- A command that runs during a drag, from a key, a panel or the host, is a step of its own: Escape leaves it, and Undo takes it alone. One that changes the object being dragged, or a comment on the copy being dragged, goes with the drag.
 - An Undo or Redo that cannot be done says so and changes nothing, and can be tried again.
 - A presentation shows as saved when it is again what its file holds, whichever of the person's and the agent's steps is undone first. A save counts once it has reached the file.
 - A save the host has not answered yet stays in question when the file is read again. A recovered presentation shows as not saved until it is saved, and Revert is offered for one that a file holds.

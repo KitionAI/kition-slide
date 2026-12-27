@@ -173,6 +173,40 @@ fn a_cut_slide_pasted_brings_its_thread_back_with_what_was_said_since() {
     assert_eq!(thread(&mut s, &words), back, "and the first keeps its own");
 }
 
+// regressions/issue-cut-slide-thread-kept: only a slide cut from this very deck takes the thread back
+// that the deck keeps. One copied, or cut, in another copy of the deck brings its own, with what was
+// said there; the deck's kept thread stays as it is.
+#[test]
+fn a_slide_from_another_copy_of_the_deck_brings_its_own_thread() {
+    let (s, [_, words, _]) = deck();
+    let bytes = save_bytes(&s.doc().unwrap().doc, "kslide").unwrap();
+    for command in ["edit.copy", "edit.cut"] {
+        let mut s = Session::new();
+        s.set_identity(Some(("user:ann".into(), "Ann".into())));
+        let here = s.open_kslide("here.kslide", &bytes, None).unwrap();
+        let there = s.open_kslide("there.kslide", &bytes, None).unwrap();
+        s.execute("comment.reply", &json!({"id": words, "body": "Said in the other copy"})).unwrap();
+        s.execute("slide.go", &json!({"index": 1})).unwrap();
+        s.set_active(here);
+        s.execute("slide.delete", &json!({"ids": [page(&s, 1)]})).unwrap();
+        let kept = thread(&mut s, &words);
+        assert_eq!((&kept["orphaned"], kept["comments"].as_array().unwrap().len()), (&json!(true), 1), "{kept}");
+
+        s.set_active(there);
+        s.execute(command, &json!({"scope": "slides"})).unwrap();
+        s.set_active(here);
+        s.execute("edit.paste", &json!({"scope": "slides"})).unwrap();
+        assert_eq!(thread(&mut s, &words), kept, "{command}: the deck's own thread stays as it is");
+        let listed = threads(&mut s);
+        assert_eq!(listed.len(), 4, "{command}: {listed:?}");
+        let brought =
+            listed.iter().find(|t| t["comments"].as_array().unwrap().len() == 2).unwrap_or_else(|| panic!("{command}: no reply in {listed:?}"));
+        assert_ne!(brought["id"], words.as_str(), "{command}: a thread of its own");
+        assert_eq!((&brought["comments"][1]["body"], brought.get("orphaned")), (&json!("Said in the other copy"), None), "{command}");
+        assert_eq!((&brought["anchor"]["quote"], &brought["anchor"]["range"]), (&json!("lights"), &json!({"start": 9, "end": 15})), "{command}");
+    }
+}
+
 #[test]
 fn a_slide_pasted_before_the_one_it_was_copied_from_takes_none_of_its_threads() {
     let (mut s, [_, words, third]) = deck();

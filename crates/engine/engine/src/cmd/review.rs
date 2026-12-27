@@ -649,8 +649,9 @@ pub(crate) fn follow_edit(before: &SlideFile, after: &mut SlideFile) {
                     gone.push((ti, old.and_then(|old| marker_corner(before, old, id)), CommentOrphan { on, label: String::new(), quote }));
                 }
                 Some(sh) => {
-                    let Some(range) = c.range else { continue };
-                    let was = was.and_then(|o| o.text.as_ref());
+                    // A shape that is new here (its slide was pasted) has its text as the thread names it.
+                    let (Some(range), Some(was)) = (c.range, was) else { continue };
+                    let was = was.text.as_ref();
                     let now = sh.text.as_ref();
                     if was == now {
                         continue;

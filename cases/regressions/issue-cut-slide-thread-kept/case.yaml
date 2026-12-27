@@ -4,7 +4,8 @@ feature: slide.review.comments
 intent: >-
   A slide cut and pasted brings its comment threads back, each the same thread with what was said on
   it since the cut. Pasted beside the slide it was copied from, or before it, the copy's threads are
-  new ones, and the slide keeps its own.
+  new ones, and the slide keeps its own. A slide from another copy of the presentation brings the
+  threads it has there, beside the one the presentation keeps.
 layer: gate
 source:
   kind: issue
@@ -20,6 +21,10 @@ steps:
       package: kition-slide-engine
       test: comments_kept
       filter: a_slide_pasted_before_the_one_it_was_copied_from_takes_none_of_its_threads
+  - cargo-test:
+      package: kition-slide-engine
+      test: comments_kept
+      filter: a_slide_from_another_copy_of_the_deck_brings_its_own_thread
 expected:
   - actual: out:exit
     compare: exit

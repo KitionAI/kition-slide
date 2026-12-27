@@ -225,7 +225,7 @@ fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
         let mut new_ids = vec![];
         for (k, i) in indices.iter().enumerate() {
             let Some(src) = doc.slides.get(*i).map(|x| x.as_ref().clone()) else { continue };
-            let copy = super::edit::copy_slide(doc, &src);
+            let copy = super::edit::copy_slide(doc, &src, false);
             let section = doc.section_of(src_id(doc, *i));
             let at = (last + 1 + k).min(doc.slides.len());
             new_ids.push(copy.id);

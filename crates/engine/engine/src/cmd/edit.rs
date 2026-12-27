@@ -186,14 +186,15 @@ fn cut(s: &mut Session, p: &Value) -> Result<Value> {
     } else {
         delete(s, p)?;
     }
+    s.clipboard.cut = true;
     Ok(json!({"text": t}))
 }
 
 /// A copy of a slide as a slide of its own, not yet in the deck: fresh ids, and what names its
 /// shapes (animations and what starts them, the kept timing, comments) names the copies. Its comment
-/// threads are its own too, but for one the deck keeps of a slide that was cut
-/// ([`kition_slide_model::SlideFile::orphans`]): that is the thread itself, with what was said since.
-pub(crate) fn copy_slide(doc: &mut kition_slide_model::SlideFile, slide: &Slide) -> Slide {
+/// threads are its own too, but for one the deck keeps ([`kition_slide_model::SlideFile::orphans`]) of
+/// a slide that was `cut` from it: that is the thread itself, with what was said since.
+pub(crate) fn copy_slide(doc: &mut kition_slide_model::SlideFile, slide: &Slide, cut: bool) -> Slide {
     let mut copy = slide.clone();
     copy.id = doc.alloc_slide_id();
     copy.file_id = None;
@@ -208,7 +209,7 @@ pub(crate) fn copy_slide(doc: &mut kition_slide_model::SlideFile, slide: &Slide)
     }
     for comment in &mut copy.comments {
         comment.shape = comment.shape.map(fresh);
-        match doc.orphans.iter().position(|kept| !kept.id.is_empty() && kept.id == comment.id) {
+        match doc.orphans.iter().position(|kept| cut && !kept.id.is_empty() && kept.id == comment.id) {
             Some(at) => {
                 let kept = doc.orphans.remove(at);
                 let placed = std::mem::take(comment);
@@ -422,7 +423,7 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
             let mut pasted = vec![];
             for copied in &clip.slides {
                 let sl = brought(doc, copied, &media, &clip.parts)?;
-                let mut sl = copy_slide(doc, &sl);
+                let mut sl = copy_slide(doc, &sl, own && clip.cut);
                 if doc.layout(sl.layout).is_none() {
                     sl.layout = doc.masters.first().and_then(|m| m.layouts.first()).map(|l| l.id).unwrap_or_default();
                 }
