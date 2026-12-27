@@ -1,0 +1,22 @@
+format: 1
+id: slide.show.slideshow/save-reopen
+feature: slide.show.slideshow
+intent: >-
+  The slide show setup (how it is presented, looping, narration, animation, timings and the slides shown) and a custom show, with another one deleted, survive saving as .kslide and as .pptx and opening each again.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: roundtrip
+      filter: slide_show_settings_survive_save_and_reopen
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-18"
+timeout_s: 60
