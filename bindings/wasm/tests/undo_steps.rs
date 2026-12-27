@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use kition_kit::KitDocument;
-use kition_kit::kdm::Origin;
+use kition_kit::kdm::{Origin, OriginKind};
 use kition_slide_kit::SlideDocument;
 use serde_json::{Value, json};
 
@@ -34,7 +34,17 @@ fn left(doc: &mut SlideDocument, id: &Value) -> f64 {
 
 /// Moves the ellipse 10 pt to the right as `by`: one undo step.
 fn nudge(doc: &mut SlideDocument, id: &Value, by: &Origin) {
-    doc.execute_as("shape.move", json!({ "ids": [id], "dx": 10, "dy": 0 }), by).unwrap();
+    let (command, id) = match by.kind {
+        OriginKind::Person => ("shape.move", id.clone()),
+        _ => ("drawing.transform", shapes(doc).into_iter().find(|shape| &shape["id"] == id).unwrap()["toolId"].clone()),
+    };
+    doc.execute_as(command, json!({ "ids": [id], "dx": 10, "dy": 0 }), by).unwrap();
+}
+
+/// Inserts a square as `by`, an agent or a host: one undo step of its own, or none.
+fn square(doc: &mut SlideDocument, by: &Origin) {
+    let params = json!({ "kind": "shape", "geometry": { "preset": "rect" }, "frame": { "x": 400, "y": 300, "width": 40, "height": 40 } });
+    doc.execute_as("drawing.insert", params, by).unwrap();
 }
 
 /// Regression (issue-failed-run-undo): a step an agent makes after a save and that is taken back, as
@@ -122,8 +132,7 @@ fn undone_in_any_order_the_presentation_is_what_its_file_holds() {
                 if by == &person {
                     nudge(&mut doc, &id, by);
                 } else {
-                    let frame = json!({ "x": 400, "y": 300, "width": 40, "height": 40 });
-                    doc.execute_as("shape.insert", json!({ "preset": "rect", "frame": frame }), by).unwrap();
+                    square(&mut doc, by);
                 }
             }
             let what = format!("{name}: {made:?} undone {undone:?}");
@@ -161,8 +170,7 @@ fn a_step_is_taken_back_under_what_others_changed_since() {
     assert!(step > 0);
     let count = shapes(&mut doc).len();
     for by in [&agent, &Origin::system("host")] {
-        let frame = json!({ "x": 400, "y": 300, "width": 40, "height": 40 });
-        doc.execute_as("shape.insert", json!({ "preset": "rect", "frame": frame }), by).unwrap();
+        square(&mut doc, by);
     }
     assert_eq!(doc.undo_step(), Some(step), "neither is a step of the person's");
     assert!(doc.take_back_step(step).unwrap());

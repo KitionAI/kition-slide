@@ -21,19 +21,19 @@ pub fn specs() -> Vec<CommandSpec> {
             has_slide,
             add
         ),
-        cmd!("comment.reply", "Reply", ["Comments"], None, "{id: thread, body, name?, author?, created?, mentions?} → {id}", has_slide, reply),
+        cmd!("comment.reply", "Reply", ["Comments"], None, "{id: thread, body, name?, author?, created?, mentions?} → {id}", has_doc, reply),
         cmd!(
             "comment.edit",
             "Edit Comment",
             [],
             None,
             "{id: comment, body, author?, mentions?} (`mentions` replaces the comment's: give them again to keep them; without it the comment mentions no one)",
-            has_slide,
+            has_doc,
             edit_comment
         ),
-        cmd!("comment.delete", "Delete Comment", ["Review", "Comments"], None, "{id: comment or thread, author?} | {all: true}", has_slide, delete),
-        cmd!("comment.resolve", "Resolve Thread", ["Comments"], None, "{id: thread, resolved?: bool}", has_slide, resolve),
-        cmd!("comment.move", "Move Comment", [], None, "{id: thread, anchor: {ids?, page?, point?, range?}, author?}", has_slide, move_thread),
+        cmd!("comment.delete", "Delete Comment", ["Review", "Comments"], None, "{id: comment or thread, author?} | {all: true}", has_doc, delete),
+        cmd!("comment.resolve", "Resolve Thread", ["Comments"], None, "{id: thread, resolved?: bool}", has_doc, resolve),
+        cmd!("comment.move", "Move Comment", [], None, "{id: thread, anchor: {ids?, page?, point?, range?}, author?}", has_doc, move_thread),
         cmd!(
             query "comment.list",
             "Comments",
@@ -43,7 +43,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             list
         ),
-        cmd!(noundo "comment.goto", "Go to Comment", [], None, "{id: thread} → {id, page?: slide id}", has_slide, goto),
+        cmd!(noundo "comment.goto", "Go to Comment", [], None, "{id: thread} → {id, page?: slide id}", has_doc, goto),
         cmd!(noundo "comment.next", "Next Comment", ["Review", "Comments"], None, "{id?: thread} → {id, page} | null", has_slide, |s, p| step(s, p, true)),
         cmd!(noundo "comment.previous", "Previous Comment", ["Review", "Comments"], None, "{id?: thread} → {id, page} | null", has_slide, |s, p| step(
             s, p, false
@@ -115,8 +115,8 @@ pub(crate) fn comment_only_allows(spec: &CommandSpec, params: &Value) -> bool {
 /// agent is an author of its own, not the person it works for. A person writes as themselves
 /// (decision D5): the session's identity ([`Session::set_identity`]), and a person who may only
 /// comment as their principal, whatever `author` and `name` the call gives. In a session that was
-/// told no one, a person's call may name them; without a word of anyone the caller has no principal
-/// and no name.
+/// told no one, the call of the page's own person may name them (another person writes as their origin
+/// says); without a word of anyone the caller has no principal and no name.
 fn caller(s: &Session, p: &Value) -> Caller {
     let role = match (s.comment_view, &s.comment_only) {
         (true, _) => Role::View,
@@ -125,8 +125,14 @@ fn caller(s: &Session, p: &Value) -> Caller {
     };
     let said = |name: &str| Some(name.to_owned()).filter(|name| !name.trim().is_empty());
     let served = s.comment_name.clone().or_else(|| s.identity.as_ref().and_then(|(_, name)| said(name)));
-    if let Some(origin) = s.origin.as_ref().filter(|origin| origin.kind != OriginKind::Person) {
-        return Caller::serving(origin, role, served.as_deref());
+    if let Some(origin) = s.origin.as_ref() {
+        // The name the session knows is that of the person it serves.
+        let named = served.as_deref().filter(|_| origin.kind != OriginKind::Person);
+        let caller = Caller::serving(origin, role, named);
+        // An agent, a host's step, or a person who is not the page's own.
+        if !caller.person && (origin.kind != OriginKind::Person || (s.identity.is_none() && s.comment_only.is_none())) {
+            return caller;
+        }
     }
     let given = |key: &str| str_param(p, key).and_then(said);
     let (principal, name) = match (&s.comment_only, &s.identity) {
@@ -207,8 +213,15 @@ fn only(cmd: &str, p: &Value, takes: &[&str], caller: &Caller) -> Result<()> {
     Ok(())
 }
 
-fn created(p: &Value) -> String {
-    str_param(p, "created").filter(|c| !c.is_empty()).map(str::to_owned).unwrap_or_else(now)
+/// When a comment was written: `created` (ISO 8601 UTC, what a person's import gives), else now.
+fn created(p: &Value, cmd: &str) -> Result<String> {
+    match str_param(p, "created").filter(|created| !created.is_empty()) {
+        Some(created) if !kdm_model::kition_kit::comments::is_time(created) => {
+            Err(bad(cmd, format!("`created` is {created:?}: ISO 8601 UTC, `2026-12-10T09:30:00Z`")))
+        }
+        Some(created) => Ok(created.to_owned()),
+        None => Ok(now()),
+    }
 }
 
 /// A comment's text: not blank, at most `kition_kit::comments::MAX_BODY` characters.
@@ -522,7 +535,11 @@ const ANCHOR: &str = "`{ids?: [shape id], page?: slide id, point?: {x, y}, range
 /// The anchor a call gives; `None` without one, or with one that has no member.
 fn anchor_param(s: &Session, p: &Value, cmd: &str) -> Result<Option<AnchorPlace>> {
     let empty = |anchor: &Value| anchor.is_null() || anchor.as_object().is_some_and(|members| members.values().all(Value::is_null));
-    p.get("anchor").filter(|anchor| !empty(anchor)).map(|anchor| read_anchor(s, cmd, anchor)).transpose()
+    let place = p.get("anchor").filter(|anchor| !empty(anchor)).map(|anchor| read_anchor(s, cmd, anchor)).transpose()?;
+    if place == Some(AnchorPlace::default()) {
+        return Err(bad(cmd, format!("`anchor` names no place: {ANCHOR}")));
+    }
+    Ok(place)
 }
 
 /// Refuses an anchor whose shapes are not all on `slide`: dropping the anchor silently would put the
@@ -692,7 +709,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     let text = body(p, C)?;
     let mentions = mentions_param(p, &text, C)?.unwrap_or_default();
     let (author, author_id) = written_as(&caller);
-    let date = created(p);
+    let date = created(p, C)?;
     let point = place.as_ref().and_then(|place| place.point);
     let (thread, head) = (new_comment_id(), new_comment_id());
     let id = thread.clone();
@@ -738,7 +755,7 @@ fn reply(s: &mut Session, p: &Value) -> Result<Value> {
     let text = body(p, C)?;
     let mentions = mentions_param(p, &text, C)?.unwrap_or_default();
     let (author, author_id) = written_as(&caller);
-    let date = created(p);
+    let date = created(p, C)?;
     let id = new_comment_id();
     let answer = id.clone();
     s.edit(|doc, _| {

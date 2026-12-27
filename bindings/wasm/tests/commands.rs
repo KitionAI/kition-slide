@@ -52,10 +52,18 @@ fn read_commands_answer_what_they_declare() {
         // Commands that act on the selection find the sample's text box selected.
         doc.execute("edit.select", json!({ "ids": [260] })).unwrap();
         let mut params = sample_params(&command.id);
-        // comment.goto shows a thread: the sample gets one.
-        if command.id == "comment.goto" {
-            let added = doc.execute("comment.add", json!({ "body": "Look here" })).unwrap();
-            params = json!({ "id": added["id"] });
+        // A command of an existing thread or comment finds one in the sample.
+        if command.id == "comment.add" {
+            params = json!({ "body": "Look here" });
+        } else if command.id.starts_with("comment.") && !matches!(command.id.as_str(), "comment.list" | "comment.next" | "comment.previous") {
+            let thread = doc.execute("comment.add", json!({ "body": "Look here" })).unwrap()["id"].clone();
+            let comment = doc.execute("comment.list", json!({})).unwrap()["threads"][0]["comments"][0]["id"].clone();
+            params = match command.id.as_str() {
+                "comment.reply" => json!({ "id": thread, "body": "Seen" }),
+                "comment.edit" => json!({ "id": comment, "body": "Look there" }),
+                "comment.move" => json!({ "id": thread, "anchor": { "point": { "x": 40, "y": 40 } } }),
+                _ => json!({ "id": thread }),
+            };
         }
         let answer = doc.execute(&command.id, params).unwrap_or_else(|error| panic!("{}: {error}", command.id));
         let schema = json!({ "answer": output });

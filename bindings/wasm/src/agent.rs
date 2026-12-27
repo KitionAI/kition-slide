@@ -102,7 +102,7 @@ fn is_cell(value: &Value) -> bool {
 /// Refuses a table command an agent's call names other than the one way ([`notation`]): without
 /// the table's `id`, or with a cell in another form than `{row, column}`.
 pub(crate) fn check_table(command: &str, params: &Value) -> Result<(), String> {
-    if notation(command).is_none() {
+    if !command.starts_with("table.") || notation(command).is_none() {
         return Ok(());
     }
     if params.get("id").is_none_or(Value::is_null) {
