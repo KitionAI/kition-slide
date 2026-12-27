@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-chart-look-saved
+feature: slide.drawing.objects
+intent: >-
+  A chart's fill, line and shadow are those of its chart area: drawing.format, the shape commands and the
+  format painter write them there and drawing.describe reads them there, a .pptx holds them and gives them
+  back, a chart from a file keeps all else of its part, and one nobody changed keeps its part as it is.
+layer: gate
+source:
+  kind: synthetic
+  from: "a fill given to a chart by drawing.format, saved as .pptx and opened again"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, test: chart_area_look }
+  - cargo-test: { package: kition-slide-engine, filter: a_look_written_on_a_chart_itself_is_its_chart_areas }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-27"

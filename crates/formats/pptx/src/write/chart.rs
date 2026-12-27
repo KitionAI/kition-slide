@@ -1,11 +1,11 @@
 //! Chart parts: a `c:chartSpace` with cached categories and values (no embedded workbook).
 
-use kition_slide_model::chart::{AxisKind, AxisPos, Chart, ChartExt, ChartKept, ChartText, PlotKind, Series, SeriesExt};
+use kition_slide_model::chart::{Area, AxisKind, AxisPos, Chart, ChartExt, ChartKept, ChartText, PlotKind, Series, SeriesExt};
 use kition_slide_model::style::Fill;
 
 use super::{Exp, Out};
 use crate::opc::{NS_A, NS_C, NS_R};
-use crate::xml::{A, W};
+use crate::xml::{A, El, Node, W};
 
 #[path = "chart_labels.rs"]
 mod labels;
@@ -56,6 +56,188 @@ fn sp_pr(w: &mut W, fill: Option<&Fill>, line: Option<&kition_slide_model::Line>
         w.close("a:ln");
     }
     w.close("c:spPr");
+}
+
+/// The chart area's look (the chart space's `c:spPr`): its fill, its border and its shadow, in the
+/// forms a shape's are written in.
+fn area_pr(w: &mut W, x: &mut Exp, o: &mut Out, area: &Area) {
+    if area.fill.is_none() && area.stroke.is_empty() && area.effects.is_empty() {
+        return;
+    }
+    w.open0("c:spPr");
+    if let Some(f) = &area.fill {
+        super::dml::fill(w, x, o, f);
+    }
+    if !area.stroke.is_empty() {
+        super::dml::line(w, x, o, "a:ln", &area.stroke);
+    }
+    if !area.effects.is_empty() {
+        super::dml::effects(w, &area.effects);
+    }
+    w.close("c:spPr");
+}
+
+/// The elements that fill a shape or a line; it has one of them.
+const FILLS: [&str; 6] = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
+
+/// What of a chart area's look is not what the kept part says.
+struct AreaEdit {
+    was: Area,
+    fill: bool,
+    line: bool,
+    shadow: bool,
+}
+
+impl AreaEdit {
+    /// The changes from `was`, the look the kept part has, to `now`; `None` when there are none.
+    fn between(was: &Area, now: &Area) -> Option<AreaEdit> {
+        // A picture's kept extensions are read with the part's relationships only.
+        let plain = |fill: &Option<Fill>| match fill {
+            Some(Fill::Picture(picture)) => {
+                let mut picture = picture.clone();
+                picture.ext = None;
+                picture.ext_rels = Vec::new();
+                Some(Fill::Picture(picture))
+            }
+            other => other.clone(),
+        };
+        let edit = AreaEdit {
+            was: was.clone(),
+            fill: plain(&was.fill) != plain(&now.fill),
+            line: was.stroke != now.stroke,
+            shadow: was.effects.shadow != now.effects.shadow,
+        };
+        (edit.fill || edit.line || edit.shadow).then_some(edit)
+    }
+
+    /// Takes the fill the kept part `root` no longer has out of it, before its relationships are
+    /// carried over: a picture that is gone is not saved.
+    fn drop_fill(&self, root: &mut El) {
+        if self.fill
+            && let Some(sp) = root.elements_mut().find(|e| e.is("spPr"))
+        {
+            sp.children.retain(|node| !matches!(node, Node::El(e) if FILLS.contains(&e.local())));
+        }
+    }
+
+    /// Writes the changes into the chart space's `c:spPr` of the kept part `root`: the elements of
+    /// what changed are the new ones, all else stays as the part has it.
+    fn apply(&self, root: &mut El, now: &Area, x: &mut Exp, o: &mut Out) {
+        let mut w = W::frag();
+        let area = Area {
+            fill: now.fill.clone().filter(|_| self.fill),
+            stroke: if self.line { now.stroke.clone() } else { Default::default() },
+            effects: if self.shadow { now.effects.clone() } else { Default::default() },
+            layout: None,
+        };
+        area_pr(&mut w, x, o, &area);
+        let mut new = crate::xml::parse(w.s.as_bytes()).map(|doc| doc.root.children).unwrap_or_default();
+        for node in &mut new {
+            // The namespaces the new elements name, where the part does not declare them so.
+            if let Node::El(e) = node {
+                for (prefix, uri) in [("xmlns:a", NS_A), ("xmlns:r", NS_R)] {
+                    if root.attrs.iter().all(|(name, value)| name != prefix || value != uri) {
+                        e.set_attr(prefix, uri);
+                    }
+                }
+            }
+        }
+        let own = root.children.iter().position(|node| matches!(node, Node::El(e) if e.is("spPr")));
+        let mut sp = match own.map(|at| root.children.remove(at)) {
+            Some(Node::El(sp)) => sp,
+            _ => {
+                El { name: if root.prefix().is_empty() { "spPr".into() } else { format!("{}:spPr", root.prefix()) }, attrs: vec![], children: vec![] }
+            }
+        };
+        let was_line = sp.child("ln").cloned();
+        let was_effects = sp.child("effectLst").cloned();
+        sp.children.retain(|node| match node {
+            Node::El(e) => !(self.line && e.is("ln") || self.shadow && e.is("effectLst")),
+            Node::Text(text) => !text.trim().is_empty(),
+        });
+        for node in new {
+            let Node::El(e) = node else { continue };
+            let e = match (e.local(), &was_line, &was_effects) {
+                ("ln", Some(was), _) => self.line_over(was, &e, &now.stroke),
+                ("effectLst", _, Some(was)) => shadow_over(was, Some(&e)),
+                _ => e,
+            };
+            sp.children.push(Node::El(e));
+        }
+        // A shadow taken away leaves the other effects the part has.
+        if self.shadow
+            && now.effects.shadow.is_none()
+            && let Some(was) = &was_effects
+        {
+            let left = shadow_over(was, None);
+            if !left.children.is_empty() {
+                sp.children.push(Node::El(left));
+            }
+        }
+        sp.children.sort_by_key(|node| match node {
+            Node::El(e) => match e.local() {
+                "xfrm" => 0,
+                "custGeom" | "prstGeom" => 1,
+                fill if FILLS.contains(&fill) => 2,
+                "ln" => 3,
+                "effectLst" | "effectDag" => 4,
+                "scene3d" => 5,
+                "sp3d" => 6,
+                _ => 7,
+            },
+            Node::Text(_) => 7,
+        });
+        if own.is_none() && sp.children.is_empty() {
+            return;
+        }
+        // After the chart, before the chart space's text properties.
+        let after_chart = root.children.iter().position(|node| matches!(node, Node::El(e) if e.is("chart"))).map(|at| at + 1);
+        let at = own.or(after_chart).unwrap_or(root.children.len());
+        root.children.insert(at, Node::El(sp));
+    }
+
+    /// The kept border `was` with what `new` (border `now`, as written) changes of it.
+    fn line_over(&self, was: &El, new: &El, now: &kition_slide_model::Line) -> El {
+        let before = &self.was.stroke;
+        let mut line = El { name: was.name.clone(), attrs: was.attrs.clone(), children: Vec::new() };
+        for (name, same) in [("w", before.width == now.width), ("cap", before.cap == now.cap), ("cmpd", before.compound == now.compound)] {
+            if !same {
+                line.attrs.retain(|(k, _)| k != name);
+                line.attrs.extend(new.attrs.iter().filter(|(k, _)| k == name).cloned());
+            }
+        }
+        for (prefix, uri) in new.attrs.iter().filter(|(k, _)| k.starts_with("xmlns")) {
+            line.set_attr(prefix, uri);
+        }
+        let parts: [(&[&str], bool); 5] = [
+            (&FILLS, before.fill == now.fill),
+            (&["prstDash", "custDash"], before.dash == now.dash),
+            (&["round", "bevel", "miter"], before.join == now.join),
+            (&["headEnd"], before.head == now.head),
+            (&["tailEnd"], before.tail == now.tail),
+        ];
+        for (names, same) in parts {
+            let from = if same { was } else { new };
+            line.children.extend(from.elements().filter(|e| names.contains(&e.local())).cloned().map(Node::El));
+        }
+        line.children.extend(was.elements().filter(|e| e.is("extLst")).cloned().map(Node::El));
+        line
+    }
+}
+
+/// The kept effects `was` with the outer shadow of `new` in place of theirs.
+fn shadow_over(was: &El, new: Option<&El>) -> El {
+    let shadow = |e: &El| matches!(e.local(), "outerShdw" | "prstShdw");
+    let mut out = El { name: was.name.clone(), attrs: was.attrs.clone(), children: Vec::new() };
+    let (after, before): (Vec<&El>, Vec<&El>) = was.elements().filter(|e| !shadow(e)).partition(|e| matches!(e.local(), "reflection" | "softEdge"));
+    if let Some(new) = new {
+        for (name, value) in new.attrs.iter().filter(|(k, _)| k.starts_with("xmlns")) {
+            out.set_attr(name, value);
+        }
+    }
+    let shadows = new.into_iter().flat_map(|new| new.elements()).filter(|e| shadow(e));
+    out.children = before.into_iter().chain(shadows).chain(after).cloned().map(Node::El).collect();
+    out
 }
 
 fn rich(w: &mut W, text: &str, style: &ChartText) {
@@ -477,16 +659,21 @@ pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
         crate::read::resolve_mc(&mut root, 0);
         if let Some(mut back) = crate::read::chart_from_el(&root) {
             crate::read::kept_marker_pictures(&root, &mut back, &c.kept.rels);
+            // The chart area's look is compared, and written, apart from the rest: a change of it
+            // reaches the kept part whatever else the part holds.
+            if let Some(picture) = crate::read::kept_area_picture(&root, &c.kept.rels) {
+                back.chart_area.fill = Some(picture);
+            }
+            let look = AreaEdit::between(&back.chart_area, &c.chart_area);
+            back.chart_area = c.chart_area.clone();
             let mut me = c.clone();
             me.kept = ChartKept::default();
             // Read from the chart's theme override part, not from the chart part.
             me.color_scheme = None;
             // Picture fills are read with the part's relationships, not from its XML alone.
             let picture = |f: &Option<kition_slide_model::style::Fill>| matches!(f, Some(kition_slide_model::style::Fill::Picture(_)));
-            for f in [&mut me.chart_area.fill, &mut me.plot_area.fill] {
-                if picture(f) {
-                    *f = None;
-                }
+            if picture(&me.plot_area.fill) {
+                me.plot_area.fill = None;
             }
             for s in &mut me.series {
                 if picture(&s.fill) {
@@ -499,15 +686,23 @@ pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
                 }
                 s.points.retain(|p| *p != kition_slide_model::chart::DataPoint { index: p.index, ..Default::default() });
             }
-            if back == me {
-                let mut keep = doc.root;
+            let mut kept_part = |mut keep: El| {
                 keep.remove_all(&["userShapes"]);
+                if let Some(look) = &look {
+                    look.drop_fill(&mut keep);
+                }
                 if !super::shapes::relink(x, o, &mut keep, &c.kept.rels) {
                     keep.remove_all(&["externalData"]);
                 }
+                if let Some(look) = &look {
+                    look.apply(&mut keep, &c.chart_area, x, o);
+                }
                 let mut w = W::new();
                 w.raw(&keep.to_xml());
-                return w.finish();
+                w.finish()
+            };
+            if back == me {
+                return kept_part(doc.root);
             }
             // Edited since it was read: the kept part patched to the chart as it is now, so what
             // the model does not hold survives, when the patch reads back as the chart.
@@ -519,15 +714,9 @@ pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
                 crate::read::resolve_mc(&mut proot, 0);
                 if let Some(mut again) = crate::read::chart_from_el(&proot) {
                     crate::read::kept_marker_pictures(&proot, &mut again, &c.kept.rels);
+                    again.chart_area = c.chart_area.clone();
                     if again == me {
-                        let mut keep = pdoc.root;
-                        keep.remove_all(&["userShapes"]);
-                        if !super::shapes::relink(x, o, &mut keep, &c.kept.rels) {
-                            keep.remove_all(&["externalData"]);
-                        }
-                        let mut w = W::new();
-                        w.raw(&keep.to_xml());
-                        return w.finish();
+                        return kept_part(pdoc.root);
                     }
                 }
             }
@@ -618,9 +807,7 @@ pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
     w.val("c:plotVisOnly", 1);
     w.val("c:dispBlanksAs", "gap");
     w.close("c:chart");
-    if let Some(f) = &c.chart_area.fill {
-        sp_pr(&mut w, Some(f), None);
-    }
+    area_pr(&mut w, x, o, &c.chart_area);
     labels::text(&mut w, &c.text);
     w.close("c:chartSpace");
     w.finish()

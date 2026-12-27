@@ -81,7 +81,8 @@ SlideFile ─ masters ─ Master ─ layouts ─ Layout ─ shapes ─ Shape
 - A shape's `kind` register says what it is in `KitDrawing`'s words (`shape`, `textBox`,
   `picture`, `group`, `connector`, `table`, `chart`, `media`, `ink`, `opaque`); its other members
   are fields of the `Shape` object: `name`, `frame`, `geometry`, `fill`, `stroke`,
-  `effects`, `style`, `placeholder`… and the values its kind comes with (a picture's `picture`, a group's
+  `effects`, `style`, `placeholder`… (a chart's fill, outline and shadow are its chart area's, in
+  its `Chart` object, and nowhere else) and the values its kind comes with (a picture's `picture`, a group's
   `child`, a connector's `start` and `end` as `{shape, site}`, a clip's `clip`, an object's `xml`,
   `preview`, `label`, `rels`; an ink layer's strokes in `inkStrokes`, one entry each).
 - Bytes are never in the KDM state: a `Media` object's `blob` is an asset reference

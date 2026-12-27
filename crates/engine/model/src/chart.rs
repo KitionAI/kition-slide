@@ -840,6 +840,25 @@ pub fn blank(kind: PlotKind) -> Chart {
     c
 }
 
+/// Whether a chart's area takes `fill`: a colour, a gradient, a pattern, a picture or none. It is no
+/// part of a group's fill and does not show the slide's background.
+pub fn area_takes(fill: &Fill) -> bool {
+    !matches!(fill, Fill::Group | Fill::Background)
+}
+
+/// `line` as the border of a chart's area holds it: its colour, width, preset dash, cap and join.
+pub(crate) fn area_line(line: Line) -> Line {
+    let dash = line.dash.filter(|dash| matches!(dash, crate::style::Dash::Preset(_)));
+    let fill = line.fill.filter(|fill| area_takes(fill) && !matches!(fill, Fill::Picture(_)));
+    Line { fill, dash, pen_align: None, miter_limit: None, ..line }
+}
+
+/// `effects` as a chart's area holds them: its outer shadow.
+pub(crate) fn area_effects(effects: Effects) -> Effects {
+    let shadow = effects.shadow.filter(|s| s.sx.abs() > 1e-6 && s.sy.abs() > 1e-6);
+    Effects { shadow, ..Default::default() }
+}
+
 /// The sample data a new chart starts with (our own numbers).
 pub fn sample(kind: PlotKind) -> Chart {
     let cats = ["Q1", "Q2", "Q3", "Q4"];

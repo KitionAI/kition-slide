@@ -61,7 +61,7 @@ pub fn shape_summary(ctx: Option<&Ctx>, sh: &Shape, depth: usize) -> Value {
 fn summary_at(sh: &Shape, x: kition_slide_geom::Xfrm, depth: usize) -> Value {
     // The fill as stored, in the form `shape.fill` takes back (a theme colour stays a theme colour);
     // a shape that takes its fill from its style or its layout has none of its own.
-    let fill = sh.fill.as_ref().and_then(super::shape::fill_read);
+    let fill = sh.own_fill().and_then(super::shape::fill_read);
     let mut v = json!({
         "id": sh.id,
         // A placeholder is a shape (or text box) with a `placeholder` role, as drawing.describe reads it.

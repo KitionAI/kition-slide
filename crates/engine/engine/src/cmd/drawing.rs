@@ -1129,8 +1129,8 @@ pub fn to_drawing(st: &crate::DocState, sh: &Shape) -> DrawingObject {
         frame: slide_frame(st, sh),
         placement: dm::Placement::default(),
         geometry: dm::Geometry::from(&sh.geom),
-        fill: sh.fill.as_ref().and_then(|f| dm::Fill::try_from(f).ok()),
-        stroke: sh.line.as_ref().and_then(stroke_of),
+        fill: sh.own_fill().and_then(|f| dm::Fill::try_from(f).ok()),
+        stroke: sh.own_line().and_then(stroke_of),
         text: sh.text.as_ref().map(text_of),
         ink: None,
         members: None,
@@ -1147,7 +1147,7 @@ pub fn to_drawing(st: &crate::DocState, sh: &Shape) -> DrawingObject {
 
 /// A shape's own shadow and glow (DR24); those its style gives it are not its own.
 fn effects_of(sh: &Shape) -> Option<dm::Effects> {
-    let out = dm::Effects::try_from(sh.effects.as_ref()?).ok()?;
+    let out = dm::Effects::try_from(sh.own_effects()?).ok()?;
     (!out.is_empty()).then_some(out)
 }
 
@@ -1195,7 +1195,10 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
         let (shadow, glow) = after.effects.as_ref().map_or((None, None), |e| (e.shadow.clone(), e.glow.clone()));
         let (soft_edge, reflection) = after.effects.as_ref().map_or((None, None), |e| (e.soft_edge, e.reflection.clone()));
         // Kept even when emptied: it overrides a shadow the shape's style would give it.
-        let e = sh.effects.get_or_insert_with(Default::default);
+        let mut e = sh.own_effects().cloned().unwrap_or_default();
+        if matches!(sh.kind, ShapeKind::Chart(_)) && (soft_edge.is_some() || reflection.is_some() || glow.is_some()) {
+            return Err(DrawingError::unsupported("effects", "a chart takes an outer shadow only"));
+        }
         e.soft_edge = soft_edge;
         e.reflection = reflection;
         e.shadow = shadow
@@ -1209,6 +1212,7 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
             })
             .transpose()?;
         e.glow = glow.map(|g| kition_slide_model::style::Glow::try_from(&g).map_err(invalid)).transpose()?;
+        sh.set_effects(Some(e));
     }
     // A picture's alternative text (`drawing.format {picture: {description}}`).
     if after.picture != before.picture
@@ -1220,16 +1224,17 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
         return Err(DrawingError::unsupported("placement.kind", "objects on a slide are placed on the slide"));
     }
     if after.fill != before.fill {
-        sh.fill = match &after.fill {
+        let fill = match &after.fill {
             None => None,
             Some(dm::Fill::Other(kind)) => return Err(DrawingError::unsupported("fill", format!("a {kind} fill is set in the Format pane"))),
             Some(f) => Some(Fill::try_from(f).map_err(invalid)?),
         };
+        sh.set_fill(fill);
     }
     if after.stroke != before.stroke
         && let Some(stroke) = &after.stroke
     {
-        let line = sh.line.get_or_insert_with(Line::default);
+        let mut line = sh.own_line().cloned().unwrap_or_default();
         if stroke.none {
             line.fill = Some(Fill::None);
         } else {
@@ -1256,6 +1261,7 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
                 line.tail.clone_from(&stroke.tail);
             }
         }
+        sh.set_line(Some(line));
     }
     if after.text != before.text
         && let Some(t) = &after.text

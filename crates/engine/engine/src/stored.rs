@@ -12,6 +12,7 @@
 //! - What the file writes explicitly is explicit in the model: the anchor of a shape's own text
 //!   (written middle, read top for a text box), the id a slide is written with (its own id: a
 //!   copy does not carry its source's), and the notes master a file with notes gets.
+//! - A chart's fill, outline and effects are its chart area's, the one place a file has for them.
 //! - Whether a body's autofit result is a saved one, where a reader would infer otherwise (a result
 //!   Kition cleared), is written into the text body's extension list under Kition's own URI
 //!   (`kition_slide_pptx`'s `autofit_ext`). (A shrink result with no flag at all, which a refit
@@ -159,6 +160,7 @@ fn settle_shape(shape: &mut Shape, media: &[kition_slide_model::MediaItem]) -> b
                 }
             }
         }
+        ShapeKind::Chart(_) => changed |= chart_look(shape),
         _ => {}
     }
     match diagram_valid {
@@ -187,6 +189,23 @@ fn settle_shape(shape: &mut Shape, media: &[kition_slide_model::MediaItem]) -> b
             body.vertical_align = Some(if text_box { VerticalAlign::Top } else { VerticalAlign::Center });
             changed = true;
         }
+    }
+    changed
+}
+
+/// A chart's look is its chart area's (`Shape::own_fill` and its neighbours): a fill, an outline or
+/// effects written on the object itself go there.
+fn chart_look(shape: &mut Shape) -> bool {
+    let (fill, line, effects) = (shape.fill.take(), shape.line.take(), shape.effects.take());
+    let changed = fill.is_some() || line.is_some() || effects.is_some();
+    if fill.is_some() {
+        shape.set_fill(fill);
+    }
+    if line.as_ref().is_some_and(|line| !line.is_empty()) {
+        shape.set_line(line);
+    }
+    if effects.as_ref().is_some_and(|effects| !effects.is_empty()) {
+        shape.set_effects(effects);
     }
     changed
 }

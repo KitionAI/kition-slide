@@ -718,7 +718,10 @@ fn members(scope: &Scope<'_>, holds: &mut Holds, shape: &Shape, fields: &[&str],
         }
         return;
     }
-    holds.read(&object, fields);
+    // A quick style (the one that sets `style`) leaves a chart as it is.
+    let kept = matches!(shape.kind, ShapeKind::Chart(_)) && fields.contains(&"style");
+    let fields: Vec<&str> = if kept { Vec::new() } else { fields.iter().map(|field| super::look(shape, field)).collect() };
+    holds.read(&object, &fields);
     if shape.xfrm.is_none() {
         holds.read(&object, &["frame"]);
         scope.inherited_box(holds, shape);
@@ -731,6 +734,10 @@ fn members(scope: &Scope<'_>, holds: &mut Holds, shape: &Shape, fields: &[&str],
 /// Transparency on the fill a shape shows: its own, else its placeholders', else its style's
 /// theme fill, resolved through the theme colours and colour map.
 fn inherited_fill(scope: &Scope<'_>, holds: &mut Holds, shape: &Shape, object: &str) {
+    // A chart's fill is its area's alone.
+    if matches!(shape.kind, ShapeKind::Chart(_)) {
+        return;
+    }
     holds.read(object, &["style"]);
     if shape.fill.is_some() {
         return;

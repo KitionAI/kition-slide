@@ -3,7 +3,7 @@
 
 use kition_slide_color::{Rgba, SchemeSlot};
 use kition_slide_model::style::{GRADIENT_PATH_WORDS, Glow, Gradient, GradientPath, GradientStop, LineEnd, Reflection, Shadow};
-use kition_slide_model::{Color, Effects, Fill, Geom, Line, ShapeStyle};
+use kition_slide_model::{Color, Fill, Geom, Line, ShapeStyle};
 use serde_json::{Value, json};
 
 use super::*;
@@ -564,7 +564,8 @@ fn fill(s: &mut Session, p: &Value) -> Result<Value> {
             .map(|sh| {
                 (
                     sh.id,
-                    ctx.as_ref().and_then(|c| {
+                    // A chart's fill is its own only.
+                    ctx.as_ref().filter(|_| !matches!(sh.kind, kition_slide_model::ShapeKind::Chart(_))).and_then(|c| {
                         let (f, ph) = kition_slide_model::resolve::fill(c, sh);
                         f.map(|f| match f {
                             Fill::Solid(color) => Fill::solid(Color::from(c.color(&color, ph))),
@@ -578,21 +579,31 @@ fn fill(s: &mut Session, p: &Value) -> Result<Value> {
     edit_shapes(s, p, "shape.fill", |sh| {
         members(sh, &|sh| {
             if let Some(f) = &new_fill {
-                sh.fill.clone_from(f);
+                chart_fill(sh, f.as_ref(), "shape.fill")?;
+                sh.set_fill(f.clone());
             }
             if let Some(o) = opacity {
-                let base = sh.fill.clone().or_else(|| ctx_fill.iter().find(|(i, _)| *i == sh.id).and_then(|(_, f)| f.clone()));
+                let base = sh.own_fill().cloned().or_else(|| ctx_fill.iter().find(|(i, _)| *i == sh.id).and_then(|(_, f)| f.clone()));
                 if let Some(Fill::Solid(mut color)) = base {
                     color.alpha = None;
                     if o < 1.0 {
                         color = color.with_alpha(o.clamp(0.0, 1.0));
                     }
-                    sh.fill = Some(Fill::Solid(color));
+                    sh.set_fill(Some(Fill::Solid(color)));
                 }
             }
             Ok(())
         })
     })
+}
+
+/// Why a chart does not take `fill`; its area is filled with a colour, a gradient, a pattern or a
+/// picture of its own.
+fn chart_fill(sh: &kition_slide_model::Shape, fill: Option<&Fill>, cmd: &str) -> Result<()> {
+    if matches!(sh.kind, kition_slide_model::ShapeKind::Chart(_)) && fill.is_some_and(|fill| !kition_slide_model::chart::area_takes(fill)) {
+        return Err(bad(cmd, "a chart is filled with a color, a gradient, a pattern, a picture or none, not with a group's fill or the background"));
+    }
+    Ok(())
 }
 
 fn line_end(v: &str) -> Option<LineEnd> {
@@ -645,10 +656,10 @@ fn line(s: &mut Session, p: &Value) -> Result<Value> {
     edit_shapes(s, p, "shape.line", |sh| {
         members(sh, &|sh| {
             if reset {
-                sh.line = None;
+                sh.set_line(None);
                 return Ok(());
             }
-            let l = sh.line.get_or_insert_with(Line::default);
+            let mut l = sh.own_line().cloned().unwrap_or_default();
             if none {
                 l.fill = Some(Fill::None);
             }
@@ -676,6 +687,7 @@ fn line(s: &mut Session, p: &Value) -> Result<Value> {
             if join.is_some() {
                 l.join = join;
             }
+            sh.set_line(Some(l));
             Ok(())
         })
     })
@@ -792,10 +804,18 @@ fn effects(s: &mut Session, p: &Value) -> Result<Value> {
     edit_shapes(s, p, "shape.effects", |sh| {
         members(sh, &|sh| {
             if reset {
-                sh.effects = None;
+                sh.set_effects(None);
                 return Ok(());
             }
-            let e = sh.effects.get_or_insert_with(Effects::default);
+            if matches!(sh.kind, kition_slide_model::ShapeKind::Chart(_)) {
+                let inner = matches!(shadow, Some(Some((_, true))));
+                let others =
+                    [matches!(glow, Some(Some(_))), matches!(soft, Some(Some(_))), matches!(refl, Some(Some(_))), matches!(bevel, Some(Some(_)))];
+                if inner || others.contains(&true) {
+                    return Err(bad("shape.effects", "a chart takes an outer shadow only: give `shadow`"));
+                }
+            }
+            let mut e = sh.own_effects().cloned().unwrap_or_default();
             if let Some(sw) = &shadow {
                 match sw {
                     Some((x, true)) => {
@@ -824,6 +844,7 @@ fn effects(s: &mut Session, p: &Value) -> Result<Value> {
             if let Some(b) = &bevel {
                 e.bevel.clone_from(b);
             }
+            sh.set_effects(Some(e));
             Ok(())
         })
     })
@@ -882,8 +903,18 @@ pub fn quick_style_for(index: usize) -> (ShapeStyle, Option<Fill>, Option<Line>)
 fn quick_style(s: &mut Session, p: &Value) -> Result<Value> {
     let i = index_param(p, "index", "shape.quickStyle")?.unwrap_or(1).min(41);
     let (st, f, l) = quick_style_for(i);
+    // A quick style is a shape's; a chart among the targets keeps its look.
+    let is_chart = |sh: &kition_slide_model::Shape| matches!(sh.kind, kition_slide_model::ShapeKind::Chart(_));
+    let targets = super::targets_for(s, p, "shape.quickStyle")?;
+    let state = s.doc()?;
+    if !targets.is_empty() && targets.iter().all(|id| state.shape(*id).is_some_and(is_chart)) {
+        return Err(bad("shape.quickStyle", "a chart takes no quick style: give its `fill`, line or shadow, or its series' colors"));
+    }
     edit_shapes(s, p, "shape.quickStyle", |sh| {
         members(sh, &|sh| {
+            if is_chart(sh) {
+                return Ok(());
+            }
             sh.style = Some(st.clone());
             sh.fill.clone_from(&f);
             sh.line.clone_from(&l);
@@ -955,11 +986,11 @@ fn set_default(s: &mut Session, p: &Value) -> Result<Value> {
     // New shapes drawn in this session take this look (Set as Default Shape).
     s.default_look = Some(super::format::Painted {
         run: sh.text.as_ref().and_then(|t| t.paragraphs.first()).and_then(|p| p.runs.first()).map(|r| r.props.clone()),
-        para: None,
-        fill: sh.fill.clone().filter(|_| !sh.is_kept()),
-        line: sh.line.clone(),
-        effects: sh.effects.clone(),
+        fill: sh.own_fill().cloned().filter(|_| !sh.is_kept()),
+        line: sh.own_line().cloned(),
+        effects: sh.own_effects().cloned(),
         style: sh.style.clone(),
+        ..Default::default()
     });
     ok()
 }

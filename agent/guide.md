@@ -223,7 +223,8 @@ What writes hold depends on the call path:
 - Geometry/group/order writes hold consumed target fields, ancestor frames, affected siblings,
   rerouted connectors and their other endpoints, order neighbours, animations, counts or slide
   size as needed. Picture operations hold consumed picture fields and reused media bytes;
-  chart operations hold the affected `chart.parts` members. Clipboard paths hold the source
+  chart operations hold the affected `chart.parts` members, and a chart's fill, line and shadow
+  hold its `chart.parts.chartArea`. Clipboard paths hold the source
   facts they copy, while the session buffer itself remains a limit below.
 - Themes/design/masters hold changed properties and refit inputs. Transition propagation holds
   its source and destination slide list; animation paths hold the addressed animation or list.
@@ -292,7 +293,7 @@ back gives LF between paragraphs, including empty ones.
 | Speaker notes | [`slide.notes`](/kits/slide/commands/slide.notes/) `{id, text}`: `text` is a plain string, not a text object; a line break starts a paragraph |
 | All the words of a table | [`drawing.text`](/kits/slide/commands/drawing.text/) `{ids: [table], cells: [["…", "…"], …]}` |
 | One table cell's text | [`drawing.text`](/kits/slide/commands/drawing.text/) `{ids: [table], cell: {row, column}, text}`, each counted from 0 as `table.cells[row][column]` of `drawing.describe` |
-| Fill, outline, geometry | [`drawing.format`](/kits/slide/commands/drawing.format/) `{ids, fill, stroke, geometry, effects}` |
+| Fill, outline, geometry | [`drawing.format`](/kits/slide/commands/drawing.format/) `{ids, fill, stroke, geometry, effects}`; a chart's are those of its chart area, and its effect is a shadow |
 | Frame, move, turn | [`drawing.transform`](/kits/slide/commands/drawing.transform/) `{ids: [one id], frame}` or `{ids, dx, dy}` |
 | Chart data and options | [`drawing.chart`](/kits/slide/commands/drawing.chart/) `{ids, kind, grouping, categories, series, legend, labels, text: {fontSize, color, fontFamily, bold}, axes}`; a series' `points: [{index, fill: {color}}]` colour single bars; an axis is named by its `id` (1 the category axis, 2 the value axis, 4 the secondary value axis, there once a series is `secondary: true`, in that call too); a scatter chart's X values are its `categories`, numbers as texts |
 | Connector | [`drawing.connect`](/kits/slide/commands/drawing.connect/) `{from, to}` |

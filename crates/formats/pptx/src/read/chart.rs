@@ -613,6 +613,16 @@ pub(crate) fn kept_marker_pictures(root: &El, chart: &mut Chart, rels: &[kition_
     }
 }
 
+/// The picture the chart area of the kept part `root` is filled with, by the relationships kept with
+/// the part.
+pub(crate) fn kept_area_picture(root: &El, rels: &[kition_slide_model::KeptRel]) -> Option<Fill> {
+    let bf = root.path(&["spPr", "blipFill"])?;
+    let blip = bf.child("blip")?;
+    let id = blip.attr("r:embed").or_else(|| blip.attr("r:link"))?;
+    let media = rels.iter().find(|r| r.id == id && r.rel_type.ends_with("/image")).map(kition_slide_model::style::rel_media)?;
+    Some(Fill::Picture(Box::new(super::dml::blip_fill_with_media(bf, media))))
+}
+
 /// Resolve chart, series, point, and marker picture fills using the chart relationships.
 pub(crate) fn picture_fills(imp: &mut super::Imp, name: &str, bytes: &[u8], chart: &mut Chart) {
     let Ok(doc) = crate::xml::parse(bytes) else { return };

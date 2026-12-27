@@ -6,7 +6,7 @@ pub(crate) mod shapes;
 mod theme;
 pub(crate) mod timing;
 
-pub(crate) use chart::{chart_from as chart_from_el, kept_marker_pictures, picture_fills, read_chart_part, theme_override_scheme};
+pub(crate) use chart::{chart_from as chart_from_el, kept_area_picture, kept_marker_pictures, picture_fills, read_chart_part, theme_override_scheme};
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

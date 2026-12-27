@@ -747,6 +747,41 @@ pub struct Painted {
     pub line: Option<Line>,
     pub effects: Option<Effects>,
     pub style: Option<kition_slide_model::ShapeStyle>,
+    /// The fill, line and effects shown, for a chart: it has no style to take them from.
+    pub shown: (Option<Fill>, Option<Line>, Option<Effects>),
+}
+
+/// The look `sh` shows, whether its own, its style's or its layout's: what a chart painted with it
+/// takes. A color a style colors is the color it shows.
+fn shown_look(st: &crate::DocState, sh: &Shape) -> (Option<Fill>, Option<Line>, Option<Effects>) {
+    let own = || (sh.own_fill().cloned(), sh.own_line().cloned(), sh.own_effects().cloned());
+    if matches!(sh.kind, kition_slide_model::ShapeKind::Chart(_)) {
+        return own();
+    }
+    let Some(ctx) = super::text::ctx_for(&st.doc, &st.selection) else { return own() };
+    let color = |color: &mut kition_slide_model::Color, ph| *color = kition_slide_model::Color::from(ctx.color(color, Some(ph)));
+    let colored = |fill: Option<Fill>, ph: Option<kition_slide_model::Rgba>| {
+        let mut fill = fill;
+        let Some(ph) = ph else { return fill };
+        match &mut fill {
+            Some(Fill::Solid(solid)) => color(solid, ph),
+            Some(Fill::Gradient(gradient)) => gradient.stops.iter_mut().for_each(|stop| color(&mut stop.color, ph)),
+            Some(Fill::Pattern(pattern)) => {
+                color(&mut pattern.fg, ph);
+                color(&mut pattern.bg, ph);
+            }
+            _ => {}
+        }
+        fill
+    };
+    let (fill, ph) = resolve::fill(&ctx, sh);
+    let (mut line, line_ph) = resolve::line(&ctx, sh);
+    line.fill = colored(line.fill, line_ph);
+    let (mut effects, effects_ph) = resolve::effects(&ctx, sh);
+    if let (Some(shadow), Some(ph)) = (effects.as_mut().and_then(|e| e.shadow.as_mut()), effects_ph) {
+        color(&mut shadow.color, ph);
+    }
+    (colored(fill, ph), Some(line), effects)
 }
 
 fn painter_pick(s: &mut Session, p: &Value) -> Result<Value> {
@@ -766,9 +801,12 @@ fn painter_pick(s: &mut Session, p: &Value) -> Result<Value> {
         }
     } else if let Some(sh) = shape {
         // The fill of an object kept as its file has it is the picture it is shown as.
-        painted.fill = sh.fill.clone().filter(|_| !sh.is_kept());
-        painted.line = sh.line.clone();
-        painted.effects = sh.effects.clone();
+        painted.fill = sh.own_fill().cloned().filter(|_| !sh.is_kept());
+        painted.line = sh.own_line().cloned();
+        painted.effects = sh.own_effects().cloned();
+        if !sh.is_kept() {
+            painted.shown = shown_look(st, sh);
+        }
         painted.style = sh.style.clone();
         painted.run = sh.text.as_ref().and_then(|t| t.paragraphs.first()).and_then(|p| p.runs.first()).map(|r| r.props.clone());
     }
@@ -777,6 +815,15 @@ fn painter_pick(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 pub(crate) fn apply_painted(sh: &mut Shape, p: &Painted) {
+    if matches!(sh.kind, kition_slide_model::ShapeKind::Chart(_)) {
+        if p.shown != Default::default() {
+            let (fill, line, effects) = p.shown.clone();
+            sh.set_fill(fill);
+            sh.set_line(line);
+            sh.set_effects(effects);
+        }
+        return;
+    }
     if p.fill.is_some() || p.style.is_some() {
         sh.fill.clone_from(&p.fill);
         sh.line.clone_from(&p.line);

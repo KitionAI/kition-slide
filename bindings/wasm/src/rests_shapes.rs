@@ -18,6 +18,15 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
     legacy(doc, command, params, found)
 }
 
+/// Where `shape` keeps its `fill`, `stroke` or `effects`: a chart's are its chart area's, one entry
+/// of its chart's parts.
+pub(super) fn look<'a>(shape: &Shape, field: &'a str) -> &'a str {
+    match field {
+        "fill" | "stroke" | "effects" if matches!(shape.kind, ShapeKind::Chart(_)) => "chart.parts.chartArea",
+        field => field,
+    }
+}
+
 fn hold(found: &mut kition_kit::Under, id: impl Into<Value>, fields: impl IntoIterator<Item = impl Into<String>>) {
     let id = id.into();
     let fields: Vec<String> = fields.into_iter().map(Into::into).collect();

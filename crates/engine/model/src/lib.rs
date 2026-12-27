@@ -888,6 +888,58 @@ impl Shape {
             _ => None,
         }
     }
+    /// The fill the object has of its own. A chart's is its chart area's
+    /// ([`chart::Chart::chart_area`]), which is where a chart keeps its look and nowhere else.
+    pub fn own_fill(&self) -> Option<&Fill> {
+        match &self.kind {
+            ShapeKind::Chart(c) => c.chart_area.fill.as_ref(),
+            _ => self.fill.as_ref(),
+        }
+    }
+    /// The outline the object has of its own: a chart's is its chart area's border.
+    pub fn own_line(&self) -> Option<&Line> {
+        match &self.kind {
+            ShapeKind::Chart(c) => Some(&c.chart_area.stroke).filter(|l| !l.is_empty()),
+            _ => self.line.as_ref(),
+        }
+    }
+    /// The effects the object has of its own: a chart's are its chart area's.
+    pub fn own_effects(&self) -> Option<&Effects> {
+        match &self.kind {
+            ShapeKind::Chart(c) => Some(&c.chart_area.effects).filter(|e| **e != Effects::default()),
+            _ => self.effects.as_ref(),
+        }
+    }
+    /// Gives the object `fill` ([`Shape::own_fill`]).
+    pub fn set_fill(&mut self, fill: Option<Fill>) {
+        match &mut self.kind {
+            ShapeKind::Chart(c) => {
+                c.chart_area.fill = fill.filter(chart::area_takes);
+                self.fill = None;
+            }
+            _ => self.fill = fill,
+        }
+    }
+    /// Gives the object the outline `line` ([`Shape::own_line`]).
+    pub fn set_line(&mut self, line: Option<Line>) {
+        match &mut self.kind {
+            ShapeKind::Chart(c) => {
+                c.chart_area.stroke = line.map(chart::area_line).unwrap_or_default();
+                self.line = None;
+            }
+            _ => self.line = line,
+        }
+    }
+    /// Gives the object `effects` ([`Shape::own_effects`]).
+    pub fn set_effects(&mut self, effects: Option<Effects>) {
+        match &mut self.kind {
+            ShapeKind::Chart(c) => {
+                c.chart_area.effects = effects.map(chart::area_effects).unwrap_or_default();
+                self.effects = None;
+            }
+            _ => self.effects = effects,
+        }
+    }
     /// The picture an object kept as XML is shown as: its fill when the file crops, places or
     /// fades that picture, else the whole of it over the object's box.
     pub fn kept_picture(&self) -> Option<style::PictureFill> {

@@ -3978,3 +3978,27 @@ fn movie_export_renders_embedded_frames_and_animation_steps() {
     assert_eq!(samples.len(), 4);
     assert!(samples[0] > samples[1] && samples[2] > samples[1] && samples[3] > 180, "{samples:?}");
 }
+
+#[test]
+fn a_look_written_on_a_chart_itself_is_its_chart_areas() {
+    use kition_slide_model::{Fill, Line, Rgba, SlideFile};
+    let chart = |doc: &SlideFile| doc.slides[0].shapes.iter().find(|x| matches!(x.kind, ShapeKind::Chart(_))).cloned().unwrap();
+    let mut s = session();
+    s.execute(
+        "drawing.insert",
+        &json!({"kind": "chart", "chart": {"kind": "column", "categories": ["A"], "series": [{"name": "S", "values": [1]}]}}),
+    )
+    .unwrap();
+    let mut doc = (*s.doc().unwrap().doc).clone();
+    let shape = Arc::make_mut(&mut doc.slides[0]).shapes.iter_mut().find(|x| matches!(x.kind, ShapeKind::Chart(_))).unwrap();
+    // As a program writes the object's own members, and as nothing but the chart keeps them.
+    shape.fill = Some(Fill::solid(kition_slide_model::Color::from(Rgba::rgb(0x33, 0x66, 0xCC))));
+    shape.line = Some(Line::solid(kition_slide_model::Color::from(Rgba::rgb(0x11, 0x22, 0x33)), 2.0));
+    assert!(crate::stored::settle(&mut doc, None));
+    let settled = chart(&doc);
+    assert!(settled.fill.is_none() && settled.line.is_none(), "{settled:?}");
+    assert!(matches!(settled.own_fill(), Some(Fill::Solid(_))) && settled.own_line().and_then(|l| l.width) == Some(2.0), "{settled:?}");
+    // Settled once, there is nothing more to do, and a look the chart has already stays.
+    assert!(!crate::stored::settle(&mut doc, None));
+    assert_eq!(chart(&doc), settled);
+}

@@ -505,7 +505,7 @@ fn media_of(shape: &Shape) -> Vec<MediaId> {
         _ => {}
     }
     // A kept object's picture fill is its preview's.
-    if let Some(Fill::Picture(picture)) = &shape.fill
+    if let Some(Fill::Picture(picture)) = shape.own_fill()
         && !shape.is_kept()
     {
         ids.push(kition_slide_model::style::picture_media(picture));

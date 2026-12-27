@@ -388,7 +388,7 @@ pub(super) fn add(doc: &SlideDocument, command: &str, params: &Value, found: &mu
                 }
                 for (name, field) in [("fill", "fill"), ("stroke", "stroke"), ("effects", "effects"), ("picture", "altText")] {
                     if flag(name) {
-                        holds.fields(&id, [field]);
+                        holds.fields(&id, [super::rests_shapes::look(shape, field)]);
                     }
                 }
                 if geometry {
