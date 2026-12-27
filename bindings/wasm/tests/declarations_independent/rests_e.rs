@@ -835,12 +835,20 @@ pub const ROWS: &[Rest] = &[
     r("comment.add", r##"{"body": "Hi", "anchor": {"page": "$S3"}}"##, "", &[("$S3", "-", "-")]),
     pinned(r("comment.add", r##"{"body": "Hi", "anchor": {"page": "$S2", "ids": ["$Rect"]}}"##, "", &[("$S2", "-", "-"), ("$Rect", "-", "-")])),
     pinned(r("comment.add", r##"{"body": "Hi", "anchor": {"ids": [263], "page": "$S2"}}"##, "", &[("$S2", "-", "-"), ("$Rect", "-", "address")])),
+    //   `anchor.range` counts characters of the shape's text, so the text they are counted in is held (review.rs, range_on).
+    pinned(r(
+        "comment.add",
+        r##"{"body": "Hi", "anchor": {"ids": ["$Rect"], "range": {"start": 0, "end": 3}}}"##,
+        "",
+        &[("$S2", "-", "-"), ("$Rect", "text.paragraphs", "-")],
+    )),
     // The comment writes hold what the one shared rule says (`kition_kit::comments::premise`, KitCommon CM-C4): a thread's
-    // `resolved` and `anchor`, its delete its comments too, and a comment's `body`; never where they are.
+    // `resolved` and `anchor`, its delete its comments too, and a comment's `body`; never where they are. The people a comment
+    // mentions are rewritten and deleted with it (review.rs, edit_comment, delete), so its `mentions` are held too.
     // comment.reply: thread `id` (`thread:<id>`) on any slide; a reply appended.
     r("comment.reply", r##"{"id": "$Thread", "body": "Re"}"##, "", &[("$Thread", "resolved,anchor", "-")]),
-    // comment.edit: comment `id` (`comment:<id>`), its text replaced.
-    pinned(r("comment.edit", r##"{"id": "$Head", "body": "New"}"##, "", &[("$Head", "body", "-")])),
+    // comment.edit: comment `id` (`comment:<id>`), its text and its mentions replaced.
+    pinned(r("comment.edit", r##"{"id": "$Head", "body": "New"}"##, "", &[("$Head", "body,mentions", "-")])),
     // comment.delete: comment `id`, a reply removed or the first comment replaced by its first reply, or the whole thread `id`;
     //   `all`: every thread.
     r("comment.delete", r##"{"id": "$Thread"}"##, "", &[("$Thread", "resolved,anchor,comments", "-")]),
@@ -849,8 +857,8 @@ pub const ROWS: &[Rest] = &[
         "comment.delete",
         r##"{"id": "$Head"}"##,
         "",
-        // The named comment, read for who may delete it.
-        &[("$Head", "body", "-")],
+        // The named comment, read for who may delete it, goes with the people it mentions.
+        &[("$Head", "body,mentions", "-")],
     ),
     // normalized after review: the handler walks the deck's slide list (crates/engine/engine/src/cmd/review.rs, delete); the fields it reads of each slide are held on the slide, and `slides` would hold every slide's content: the list is `~slideOrder`
     pinned(r(
@@ -868,6 +876,12 @@ pub const ROWS: &[Rest] = &[
         r##"{"id": "$Thread", "anchor": {"ids": ["$Oval"]}}"##,
         "",
         &[("$Thread", "resolved,anchor", "-"), ("$S2", "-", "-"), ("$Oval", "-", "-")],
+    )),
+    pinned(r(
+        "comment.move",
+        r##"{"id": "$Thread", "anchor": {"ids": ["$Rect"], "range": {"start": 0, "end": 3}}}"##,
+        "",
+        &[("$Thread", "resolved,anchor", "-"), ("$S2", "-", "-"), ("$Rect", "text.paragraphs", "-")],
     )),
     // review.rs:425 replaces supplied members individually; its final
     // serialization of all settings shapes the receipt only. Range remains slide numbers.

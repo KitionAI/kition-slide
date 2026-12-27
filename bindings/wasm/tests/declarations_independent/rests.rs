@@ -189,6 +189,15 @@ fn normal(text: &str) -> String {
     if set.is_empty() { "-".to_owned() } else { set.into_iter().collect::<Vec<_>>().join(",") }
 }
 
+/// What two premises of one object hold together, spelled as the rows spell it.
+fn both(a: &str, b: &str) -> String {
+    match (a, b) {
+        ("*", _) | (_, "*") => "*".to_owned(),
+        ("-", one) | (one, "-") => one.to_owned(),
+        _ => normal(&format!("{a},{b}")),
+    }
+}
+
 /// The strings of a parameter value that may be ids, one level deep, as the guard reads them.
 fn mentioned(value: &Value, out: &mut BTreeSet<String>) {
     let mut one = |value: &Value| {
@@ -239,6 +248,10 @@ pub fn held(
     }
     let placed = command.places.iter().any(|place| params.get(*place).is_some_and(|value| !value.is_null()));
     let under = doc.under(&command.id, params).unwrap_or_else(|error| panic!("{} {params}: {error}", command.id));
+    // With the premise Kition states of a shared comment write in every kit, as every host asks it:
+    // held beside what the kit states of the same comment or thread.
+    let stated = under.as_ref().map_or(0, |under| under.premises.len());
+    let under = kition_kit::comments::with_premise(&command.id, params, under);
     if let Some(under) = &under {
         if placed {
             for object in &under.objects {
@@ -248,7 +261,7 @@ pub fn held(
             }
         }
         let mut projected = Vec::new();
-        for premise in &under.premises {
+        for (at, premise) in under.premises.iter().enumerate() {
             let id = premise.id.as_str().map(str::to_owned).unwrap_or_else(|| premise.id.to_string());
             let label = name(&id);
             if let Some(owner) = label.strip_prefix("@body(").and_then(|label| label.strip_suffix(')')) {
@@ -296,7 +309,15 @@ pub fn held(
                             field.split('.').map(|part| known.get(part).cloned().unwrap_or_else(|| part.to_owned())).collect::<Vec<_>>().join(".");
                     }
                 }
-                ids.insert(label, (spelled(plain.as_ref()), spelled(premise.positions.as_ref())));
+                let hold = (spelled(plain.as_ref()), spelled(premise.positions.as_ref()));
+                let hold = match ids
+                    .get(&label)
+                    .filter(|_| at >= stated && under.premises[..stated].iter().any(|own| name(own.id.as_str().unwrap_or_default()) == label))
+                {
+                    Some(own) => (both(&own.0, &hold.0), both(&own.1, &hold.1)),
+                    None => hold,
+                };
+                ids.insert(label, hold);
             }
         }
         for (role, field) in projected {

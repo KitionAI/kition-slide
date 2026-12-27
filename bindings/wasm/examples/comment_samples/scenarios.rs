@@ -11,8 +11,8 @@ use kition_slide_engine::Origin;
 use kition_slide_kit::SlideDocument;
 use serde_json::{Value, json};
 
-/// A saved deck, named after its scenario, with the comments it held when it was saved (as
-/// [`summary`] reads them).
+/// A saved deck, named after its scenario, with the comments the .pptx is to hold: those of the deck
+/// when it was saved ([`summary`]), as such a file has a place for them.
 pub struct Sample {
     pub name: String,
     pub bytes: Vec<u8>,
@@ -67,44 +67,65 @@ fn string(value: &Value, key: &str) -> Result<String, String> {
     value[key].as_str().map(str::to_owned).ok_or_else(|| format!("no `{key}` in {value}"))
 }
 
-/// The deck's comment threads as `comment.list` answers them, without what a save names anew
-/// (ids, dates, points): each thread's slide, whether it is resolved, its shape and text anchor,
-/// and its comments' authors and bodies.
+/// Every comment thread of the deck as `comment.list` answers it, without what a save names anew
+/// (ids, dates, points): the place of its slide in the deck, from 0 (null: its slide is gone),
+/// whether it is resolved, whether what it was on is gone, its shape and text anchor, and its
+/// comments' authors and bodies. A thread that names a slide the deck does not have, and does not
+/// say that its place is gone, is an error.
 pub fn summary(doc: &mut SlideDocument) -> Result<Value, String> {
     let slides = slide_ids(doc)?;
     let list = run(doc, "comment.list", json!({}))?;
     let threads = list["threads"].as_array().ok_or_else(|| format!("comment.list answered {list}"))?;
-    // A .pptx holds each comment on its slide: a thread whose slide was deleted is not in it, and
-    // one whose shape was deleted is on its slide.
-    let on_slides = threads.iter().filter(|thread| slides.contains(&thread["anchor"]["page"]));
-    let threads = on_slides.map(|thread| {
-        let anchor = if thread["orphaned"] == true { &Value::Null } else { &thread["anchor"] };
+    let threads = threads.iter().map(|thread| {
+        let anchor = &thread["anchor"];
+        let page = slides.iter().position(|slide| *slide == anchor["page"]);
+        let orphaned = thread["orphaned"] == true;
+        if page.is_none() && !orphaned {
+            return Err(format!("a thread is on no slide of the deck ({slides:?}): {thread}"));
+        }
         let comments: Vec<Value> = thread["comments"]
             .as_array()
             .into_iter()
             .flatten()
             .map(|c| json!([c["name"], c["body"], c.get("mentions").cloned().unwrap_or(json!([]))]))
             .collect();
-        json!({
-            "page": thread["anchor"]["label"],
+        Ok(json!({
+            "page": page,
             "resolved": thread["resolved"],
+            "orphaned": orphaned,
             "onShape": anchor.get("ids").is_some(),
             "range": anchor.get("range").cloned().unwrap_or(Value::Null),
             "quote": anchor.get("quote").cloned().unwrap_or(Value::Null),
             "comments": comments,
-        })
+        }))
     });
-    Ok(Value::Array(threads.collect()))
+    Ok(Value::Array(threads.collect::<Result<Vec<Value>, String>>()?))
+}
+
+/// `threads` (as [`summary`] reads them) as a .pptx has a place for them: each comment on its
+/// slide. A thread whose slide was deleted is not in the file, and one whose shape was deleted is on
+/// its slide, on nothing there. Said of what is saved alone: a file read again is taken as it is.
+fn in_a_pptx(threads: &Value) -> Value {
+    let on_slides = threads.as_array().into_iter().flatten().filter(|thread| !thread["page"].is_null()).cloned();
+    let held = on_slides.map(|mut thread| {
+        if thread["orphaned"] == true {
+            thread["orphaned"] = json!(false);
+            thread["onShape"] = json!(false);
+            thread["quote"] = Value::Null;
+        }
+        thread
+    });
+    Value::Array(held.collect())
 }
 
 /// `doc` saved as a .pptx named `name`.
 fn save(doc: &mut SlideDocument, name: &str) -> Result<Sample, String> {
-    let comments = summary(doc)?;
+    let comments = in_a_pptx(&summary(doc)?);
     let bytes = doc.save(Some("deck.pptx"))?;
     Ok(Sample { name: name.to_owned(), bytes, comments })
 }
 
-/// The comments of `sample` opened again, as [`summary`] reads them.
+/// The comments of `sample` opened again, every one, as [`summary`] reads them.
 pub fn reopened(sample: &Sample) -> Result<Value, String> {
     let mut doc = SlideDocument::open(&format!("{}.pptx", sample.name), &sample.bytes)?;
     summary(&mut doc)
