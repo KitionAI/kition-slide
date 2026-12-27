@@ -55,7 +55,9 @@ fn read_commands_answer_what_they_declare() {
         // A command of an existing thread or comment finds one in the sample.
         if command.id == "comment.add" {
             params = json!({ "body": "Look here" });
-        } else if command.id.starts_with("comment.") && !matches!(command.id.as_str(), "comment.list" | "comment.next" | "comment.previous" | "comment.anchor") {
+        } else if command.id.starts_with("comment.")
+            && !matches!(command.id.as_str(), "comment.list" | "comment.next" | "comment.previous" | "comment.anchor")
+        {
             let thread = doc.execute("comment.add", json!({ "body": "Look here" })).unwrap()["id"].clone();
             let comment = doc.execute("comment.list", json!({})).unwrap()["threads"][0]["comments"][0]["id"].clone();
             params = match command.id.as_str() {
