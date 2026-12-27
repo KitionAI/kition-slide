@@ -130,6 +130,9 @@ pub struct HistoryEntry {
     pub selection: Selection,
     /// Names the edit ([`next_edit`]): the KDM state steps written for it are known by it.
     pub id: u64,
+    /// The number of the step ([`DocState::undo_step`]), given when it is made: higher than those
+    /// before it, and never given again. A redo makes the step anew. 0 while it waits to be redone.
+    pub number: u64,
     /// How many of the document's KDM state undo steps are this step's ([`kdm_bridge`]): 0 while
     /// the document has no KDM state, or none that holds the step.
     pub steps: u32,
@@ -207,6 +210,7 @@ impl History {
     /// KDM state does; dropping the oldest past the limit).
     pub fn push(&mut self, mut entry: HistoryEntry) {
         entry.agent = self.agent;
+        entry.number = next_edit();
         let agent = self.agent;
         self.undo.push(entry);
         let (cleared, kept) = std::mem::take(&mut self.redo).into_iter().partition(|e| e.agent == agent);
@@ -797,7 +801,16 @@ impl Session {
         {
             push_undo(
                 st,
-                HistoryEntry { label: spec.label.to_string(), doc: old, selection: sel, id: next_edit(), steps: 0, idle: false, agent: false },
+                HistoryEntry {
+                    label: spec.label.to_string(),
+                    doc: old,
+                    selection: sel,
+                    id: next_edit(),
+                    number: 0,
+                    steps: 0,
+                    idle: false,
+                    agent: false,
+                },
             );
         }
         Ok(r)

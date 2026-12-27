@@ -75,7 +75,7 @@ fn restore(s: &mut Session, redo: bool, p: &Value) -> Result<Value> {
             "{whose} last step has later steps of the other scope on top of it, and this document has no KDM state to keep them: undo those first"
         )));
     }
-    let label = st.step_history(index, !redo, false);
+    let label = st.step_history(index, !redo);
     crate::clamp_selection(st);
     crate::kdm_bridge::clamp_text_and_cells(st);
     st.revision += 1;

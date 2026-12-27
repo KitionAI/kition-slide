@@ -89,7 +89,7 @@ features:
     priority: P0
     status: has
     requirements: [AX13]
-    cases: [slide.agent.recover/text-overflow, regressions/issue-unknown-params]
+    cases: [slide.agent.recover/text-overflow, regressions/issue-unknown-params, regressions/issue-failed-run-undo]
     since: "2026-11-17"
   - id: slide.agent.draft
     title: An agent works in a draft over a conversation

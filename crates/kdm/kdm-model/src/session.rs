@@ -162,7 +162,7 @@ impl SlideSession {
         let mut steps = 0;
         if let Some(scope) = UndoScope::of(origin.kind).filter(|_| wrote) {
             let grouping = self.kdm_state.in_undo_group();
-            let part = Part { seq: change_number(&self.kdm_state.version()), edit: self.edit };
+            let part = Part { seq: change_number(&self.kdm_state.version()), edit: self.edit, step: self.kdm_state.undo_step(scope) };
             if grouping && self.grouped == Some(scope) {
                 self.index.join_step(scope, Some(part), moved);
             } else {
@@ -211,7 +211,7 @@ impl SlideSession {
         self.local.wrote(&changed, |object| kdm_state.exists(object), self.model.ids());
         self.model.adopt(after.clone(), ids);
         let now = self.kdm_state.version();
-        let part = (now != before).then(|| Part { seq: change_number(&now), edit: self.edit });
+        let part = (now != before).then(|| Part { seq: change_number(&now), edit: self.edit, step: self.kdm_state.undo_step(scope) });
         match kept {
             Some(scope) => self.index.join_step(scope, part, moved),
             None => self.index.drop_step(scope),
@@ -319,13 +319,39 @@ impl SlideSession {
         let before = self.kdm_state.version();
         let outcome = if undo { self.kdm_state.undo_in(scope) } else { self.kdm_state.redo_in(scope) }.map_err(kit_err)?;
         let now = self.kdm_state.version();
-        let change = (now != before).then(|| change_number(&now));
+        // A redo makes a step of its own; what an undo leaves to redo is never taken back alone.
+        let step = if undo { 0 } else { self.kdm_state.undo_step(scope) };
+        let change = (now != before).then(|| (change_number(&now), step));
         let (damage, moved) = self.settle();
         // The steps the call took off the KDM state's stack leave the index's too; with one taken
         // back they become the one step on the other stack.
         self.index.stepped(scope, undo, outcome.steps(), outcome.is_done(), change, moved);
         self.drop_unneeded();
         Ok((outcome, damage?))
+    }
+
+    /// Takes back all that was written for `edit` ([`SlideSession::writes_for`]) since the last
+    /// step of another edit in `scope`, and forgets it: nothing of it is left to redo. What others
+    /// changed since stays, and so does an earlier edit the others agreed to together with a part of
+    /// this one, which made them one step (`KdmState::undo_step`, `KdmState::take_back_step`). An
+    /// edit written in several steps goes with all of them. Answers whether the KDM state held any of
+    /// it that it could take back; the view follows.
+    pub fn take_back(&mut self, scope: UndoScope, edit: u64) -> Result<bool> {
+        let mut taken = false;
+        while let Some(part) = self.index.newest(scope).filter(|part| part.edit == edit) {
+            if !self.kdm_state.take_back_step(scope, part.step).map_err(kit_err)? {
+                break;
+            }
+            self.index.taken_back(scope, part.step);
+            taken = true;
+        }
+        if taken {
+            self.end_group();
+            let (damage, _) = self.settle();
+            self.drop_unneeded();
+            damage?;
+        }
+        Ok(taken)
     }
 
     /// Whether the person has an undo step to take: one of this KDM state's, not trimmed by
@@ -570,7 +596,8 @@ impl SlideSession {
         let (damage, moved) = self.settle_with(false, &mut step);
         if let Some(scope) = step {
             let changes = change_number(&before).saturating_add(1)..=change_number(&self.kdm_state.version());
-            self.index.push_step(scope, changes.map(|seq| Part { seq, edit: self.edit }).collect(), moved);
+            let step = self.kdm_state.undo_step(scope);
+            self.index.push_step(scope, changes.map(|seq| Part { seq, edit: self.edit, step }).collect(), moved);
         }
         self.index.imported();
         self.drop_unneeded();

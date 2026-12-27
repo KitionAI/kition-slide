@@ -549,8 +549,7 @@ fn live_editing_a_drag_of_a_shape_another_deletes_leaves_the_steps_before_it() {
 }
 
 /// Regression (issue-undo-follows-the-steps): the others agree to typing and to the drag after it at
-/// once, which makes them one step. Escape leaves the typing; what they agreed to of the drag is
-/// undone with it.
+/// once, which makes them one step. Escape takes the drag back alone and leaves the typing, to undo.
 #[test]
 fn live_editing_escape_in_a_drag_agreed_to_with_the_typing_before_it_leaves_the_typing() {
     let (mut docs, [first, second, third]) = pair();
@@ -563,6 +562,8 @@ fn live_editing_escape_in_a_drag_agreed_to_with_the_typing_before_it_leaves_the_
     submit(&mut docs, 0, &mut seq);
     escape(&mut docs[0]);
     assert_eq!(text(&mut docs[0], 0, &first), "abx", "the typing stays");
+    assert_eq!(left(&mut docs[0], &third), Some(560.0), "the drag is gone, what they agreed to of it too");
+    assert!(!docs[0].can_redo(), "and is not left to redo");
     assert!(docs[0].undo().unwrap().0);
     assert_eq!((text(&mut docs[0], 0, &first), left(&mut docs[0], &third)), ("ab".into(), Some(560.0)), "one step, undone whole");
     assert!(!docs[0].can_undo());
@@ -571,6 +572,39 @@ fn live_editing_escape_in_a_drag_agreed_to_with_the_typing_before_it_leaves_the_
         assert_eq!((text(doc, 0, &first), left(doc, &third)), ("ab".into(), Some(560.0)));
         assert!(fill(doc, 0, &second).contains("0000ff"), "the other writer's fill stays");
     }
+}
+
+/// The others agree to the first part of a drag, and somebody then moves another shape: Escape takes
+/// the whole drag back and nothing else, and the other shape stays where they put it.
+#[test]
+fn live_editing_escape_in_a_drag_agreed_to_in_part_leaves_what_others_moved_since() {
+    let (mut docs, [first, second, third]) = pair();
+    let mut seq = 0;
+    type_at(&mut docs[0], &first, [0, 2], "x");
+    submit(&mut docs, 0, &mut seq);
+    let was = left(&mut docs[1], &second).unwrap();
+    drag_third(&mut docs[0], 60.0);
+    // Another's change comes in, and the drag is written so far before it.
+    run(&mut docs[1], "shape.fill", json!({ "ids": [second], "color": {"rgb": "#0000ff"} }));
+    submit(&mut docs, 1, &mut seq);
+    submit(&mut docs, 0, &mut seq);
+    assert_ne!(left(&mut docs[1], &third), Some(560.0), "the others have the first part of the drag");
+    point(&mut docs[0], PointerAction::Drag, 700.0, 52.0);
+    run(&mut docs[1], "shape.move", json!({ "ids": [second], "dx": 30, "dy": 40 }));
+    submit(&mut docs, 1, &mut seq);
+    escape(&mut docs[0]);
+    let here = (text(&mut docs[0], 0, &first), left(&mut docs[0], &second), left(&mut docs[0], &third));
+    assert_eq!(here, ("abx".into(), Some(was + 30.0), Some(560.0)), "the drag alone is taken back");
+    assert!(!docs[0].can_redo(), "and is not left to redo");
+    settle(&mut docs, &mut seq);
+    for doc in &mut docs {
+        let here = (text(doc, 0, &first), left(doc, &second), left(doc, &third));
+        assert_eq!(here, ("abx".into(), Some(was + 30.0), Some(560.0)));
+        assert!(fill(doc, 0, &second).contains("0000ff"), "the other writer's fill stays");
+    }
+    assert!(docs[0].undo().unwrap().0);
+    assert_eq!(text(&mut docs[0], 0, &first), "ab", "Undo takes the typing before the drag");
+    assert!(!docs[0].can_undo());
 }
 
 /// Regression (issue-undo-follows-the-steps): what the others agree to while a drag lasts ends a step

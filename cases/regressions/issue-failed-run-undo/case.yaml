@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-failed-run-undo
+feature: slide.agent.recover
+intent: >-
+  A step an agent makes after a save and that is taken back, as a failed call's are, leaves nothing
+  unsaved: the presentation stays open and the agent's step before the save can still be undone, in
+  a .kslide and a .pptx. The last value of an edit under way is taken back alone, with nothing left
+  to redo and with what an agent and the host changed since.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: a presentation made in the test
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, test: undo_steps, filter: an_undo_back_to_the_save_leaves_nothing_unsaved }
+  - cargo-test: { package: kition-slide-kit, test: undo_steps, filter: the_last_value_of_an_edit_is_taken_back_alone }
+  - cargo-test: { package: kition-slide-kit, test: undo_steps, filter: a_step_is_taken_back_under_what_others_changed_since }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-26"

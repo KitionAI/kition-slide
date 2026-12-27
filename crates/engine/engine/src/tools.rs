@@ -760,7 +760,10 @@ impl Session {
             && !Arc::ptr_eq(&i.doc, &st.doc)
             && !(i.followed && st.only_followed(&i))
         {
-            crate::push_undo(st, HistoryEntry { label: i.label, doc: i.doc, selection: i.selection, id: i.id, steps: 0, idle: false, agent: false });
+            crate::push_undo(
+                st,
+                HistoryEntry { label: i.label, doc: i.doc, selection: i.selection, id: i.id, number: 0, steps: 0, idle: false, agent: false },
+            );
         }
     }
 

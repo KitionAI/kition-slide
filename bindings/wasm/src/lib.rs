@@ -2058,6 +2058,15 @@ impl KitDocument for SlideDocument {
         result
     }
 
+    fn undo_step(&self) -> Option<u64> {
+        Some(self.session.undo_step())
+    }
+
+    /// The step's selection goes with it, as with an undo's.
+    fn take_back_step(&mut self, step: u64) -> Result<bool, String> {
+        self.session.take_back_step(step).map_err(engine_error)
+    }
+
     /// The font families the presentation's text is drawn with (engine contract E9b): what its
     /// host is asked to lend.
     fn font_families(&self) -> Vec<kition_kit::fonts::FontUse> {

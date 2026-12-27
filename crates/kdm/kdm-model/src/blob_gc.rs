@@ -39,12 +39,14 @@ impl Moved {
     }
 }
 
-/// One change of a step: its number among the KDM state's changes, and the edit it was written
-/// for ([`crate::SlideSession::writes_for`]).
+/// One change of a step: its number among the KDM state's changes, the edit it was written for
+/// ([`crate::SlideSession::writes_for`]), and the number of the step the KDM state made it in
+/// (`KdmState::undo_step`), which it keeps when live editing makes several steps one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Part {
     pub seq: u64,
     pub edit: u64,
+    pub step: u64,
 }
 
 /// One undo or redo step of the KDM state.
@@ -223,12 +225,27 @@ impl BlobIndex {
         self.steps_mut(scope).undo.pop();
     }
 
+    /// The newest change of the top undo step of `scope`.
+    pub fn newest(&self, scope: UndoScope) -> Option<Part> {
+        self.steps(scope).undo.last().and_then(|step| step.parts.last()).copied()
+    }
+
+    /// The step `step` of `scope` was taken back for good (`KdmState::take_back_step`): its changes
+    /// leave the undo steps, and those the others agreed to with it stay the step they are.
+    pub fn taken_back(&mut self, scope: UndoScope, step: u64) {
+        self.steps_mut(scope).undo.retain_mut(|held| {
+            let had = held.parts.len();
+            held.parts.retain(|part| part.step != step);
+            held.parts.len() == had || !held.parts.is_empty()
+        });
+    }
+
     /// An undo (`undo`) or a redo of `scope` took `taken` steps off the KDM state's stack: the steps
     /// it passed over (their objects gone since) and, when `done`, the one it took back. They leave
     /// this stack too; with one taken back, they become that scope's one next step on the other
     /// stack, keeping what any of them can bring back and what the call moved. `change`: the
-    /// change it wrote, when it wrote one.
-    pub fn stepped(&mut self, scope: UndoScope, undo: bool, taken: usize, done: bool, change: Option<u64>, moved: Moved) {
+    /// change it wrote, when it wrote one, and the number of the step it is.
+    pub fn stepped(&mut self, scope: UndoScope, undo: bool, taken: usize, done: bool, change: Option<(u64, u64)>, moved: Moved) {
         let steps = self.steps_mut(scope);
         let (from, to) = if undo { (&mut steps.undo, &mut steps.redo) } else { (&mut steps.redo, &mut steps.undo) };
         let held = from.len().min(taken);
@@ -249,7 +266,7 @@ impl BlobIndex {
             made.blobs.extend(step.blobs);
         }
         let edit = made.of.first().copied().unwrap_or_default();
-        made.parts.extend(change.map(|seq| Part { seq, edit }));
+        made.parts.extend(change.map(|(seq, step)| Part { seq, edit, step }));
         to.push(made);
     }
 

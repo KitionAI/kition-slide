@@ -5,10 +5,10 @@ intent: >-
   Undo, Redo and Escape take the very steps the edits are, whatever the presentation's shared state
   made of them. While others edit, an edit they agree to in part is two steps, several they agree
   to at once are one, and one whose shape somebody deletes is none: Escape in a drag leaves the
-  typing before it, and Undo takes the drag or the typing whole. An agent's hundred commands in the
-  middle of a drag leave it one step, Undo before the pointer is let go takes the drag alone, and an
-  edit that changes nothing, or is the host's, ends no redo. The engine told the steps apart by how
-  many there were, and took one for another.
+  typing before it and what somebody moved since, and Undo takes the drag or the typing whole. An
+  agent's hundred commands in the middle of a drag leave it one step, Undo before the pointer is let
+  go takes the drag alone, and an edit that changes nothing, or is the host's, ends no redo. The
+  engine told the steps apart by how many there were, and took one for another.
 layer: gate
 source:
   kind: issue
