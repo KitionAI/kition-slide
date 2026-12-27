@@ -784,9 +784,12 @@ struct NotInPowerPoint {
 impl NotInPowerPoint {
     fn of(doc: &SlideFile) -> Self {
         let mut left = NotInPowerPoint { threads: doc.orphans.len(), ..Default::default() };
+        let local = crate::kdm_bridge::local_person().principal;
         for thread in doc.slides.iter().flat_map(|slide| &slide.comments) {
             left.unplaced += usize::from(thread.orphan.is_some());
-            left.comments += std::iter::once(thread).chain(&thread.replies).filter(|comment| !comment.author_id.is_empty()).count();
+            // The local person nobody signed in is nobody's account.
+            let signed = |comment: &&kition_slide_model::Comment| !comment.author_id.is_empty() && comment.author_id != local;
+            left.comments += std::iter::once(thread).chain(&thread.replies).filter(signed).count();
         }
         let layouts = doc.masters.iter().flat_map(|master| std::iter::once(&master.shapes).chain(master.layouts.iter().map(|layout| &layout.shapes)));
         for shapes in doc.slides.iter().map(|slide| &slide.shapes).chain(layouts) {

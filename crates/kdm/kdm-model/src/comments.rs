@@ -516,9 +516,11 @@ fn read_comment(kdm_state: &KdmState, object: &ObjectId) -> KdmResult<Comment> {
         v => serde_json::from_value(v).unwrap_or_default(),
     };
     let point = |key: &str| kdm_state.get(object, "anchor").ok().and_then(|anchor| anchor.get("point")?.get(key)?.as_f64());
-    let author_id = match &name {
-        Some(name) if *name != author => author.clone(),
-        _ => String::new(),
+    // As `comment_fields` writes them: the name alone when it is the principal too, no name when
+    // nobody gave one.
+    let (author, author_id) = match name {
+        Some(name) if name == author => (name, String::new()),
+        name => (name.unwrap_or_default(), author),
     };
     let body = kdm_state.text(object, "body")?;
     // Mentions only where the body still says them (a concurrent edit of the body may have moved
@@ -529,7 +531,7 @@ fn read_comment(kdm_state: &KdmState, object: &ObjectId) -> KdmResult<Comment> {
     };
     let mentions = kition_slide_model::fitting_mentions(&body, &mentions);
     let comment = Comment {
-        author: name.unwrap_or(author),
+        author,
         author_id,
         initials: text("initials")?.unwrap_or_default(),
         text: body,

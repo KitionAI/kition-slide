@@ -63,6 +63,7 @@ fn read_commands_answer_what_they_declare() {
             params = match command.id.as_str() {
                 "comment.reply" => json!({ "id": thread, "body": "Seen" }),
                 "comment.edit" => json!({ "id": comment, "body": "Look there" }),
+                "comment.place" => json!({ "anchors": [{ "point": { "x": 40, "y": 40 } }] }),
                 "comment.move" => json!({ "id": thread, "anchor": { "point": { "x": 40, "y": 40 } } }),
                 _ => json!({ "id": thread }),
             };
