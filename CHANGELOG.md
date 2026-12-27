@@ -6,6 +6,7 @@
 - An agent writes comments as itself, changes the text of its own alone, and answers the others with `comment.reply`.
 - A comment thread stays when its shape or its slide is deleted: `comment.list` gives it with `orphaned: true` and what it was on, and it can be answered, resolved, moved to a new place or deleted.
 - A slide that is cut and pasted brings its comment threads along, with what was said on them since the cut. The threads of a copied slide are its own.
+- A comment on words, or a thread moved to words, is refused to an agent when the text changed since it was read. So is an edit or a deletion of a comment whose mentions changed since.
 - With a host that coordinates leases, a command on a comment holds its thread, whoever wrote it. A comment, a reply or an edit that cannot be written says why, and its words stay in the field.
 - A `.pptx` is saved with every comment of the slides. More than 10,000 comments on a slide or 1000 replies to one are refused with `too-large:` and the slide's number.
 - While others edit too, Escape in a drag takes the drag back alone, also when the others have a part of it already: what somebody moved since stays where they put it, and so does what was typed before the drag.

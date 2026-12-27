@@ -121,6 +121,38 @@ async fn anchor_content_is_unrelated_but_anchor_existence_and_slide_place_are_ne
     }
 }
 
+/// `anchor.range` counts characters of the shape's text: in a text changed since the basis they are
+/// other words, so the thread is not put on them. Another shape's text is unrelated.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_on_words_holds_the_text_they_are_counted_in() {
+    for command in ["comment.add", "comment.move"] {
+        for related in [false, true] {
+            let f = Fixture::new();
+            let a = f.id(|shape| text(shape, "A"));
+            f.rewrite(|deck| {
+                let shape = Arc::make_mut(&mut deck.slides[0]).shapes.iter_mut().find(|shape| text(shape, "A")).unwrap();
+                shape.text = Some(kition_slide_model::TextBody::plain("the cat"));
+            });
+            let page = kition_slide_engine::cmd::inspect::slide_tool_id(f.deck().slides[0].id);
+            f.run(&f.basis().await, json!([{"command":"comment.add","params":{"anchor":{"page":page},"body":"On the slide"}}]), false).await;
+            let thread = format!("thread:{}", f.deck().slides[0].comments[0].id);
+            let basis = f.basis().await;
+            f.rewrite(|deck| {
+                let shape =
+                    Arc::make_mut(&mut deck.slides[0]).shapes.iter_mut().find(|shape| text(shape, if related { "the cat" } else { "B" })).unwrap();
+                shape.text = Some(kition_slide_model::TextBody::plain("the dog"));
+            });
+            let anchor = json!({"ids":[a],"range":{"start":4,"end":7}});
+            let params = if command == "comment.add" { json!({"anchor":anchor,"body":"This one"}) } else { json!({"id":thread,"anchor":anchor}) };
+            f.run(&basis, json!([{"command":command,"params":params}]), related).await;
+            let deck = f.deck();
+            let on_words = deck.slides[0].comments.iter().filter(|comment| comment.range.is_some()).count();
+            assert_eq!(on_words, usize::from(!related), "{command}, related {related}");
+            f.kits.shutdown().await;
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn show_members_hold_only_the_settings_supplied_by_the_call() {
     for setting in ["kind", "range", "loop", "withoutNarration", "withoutAnimation", "useTimings", "all"] {

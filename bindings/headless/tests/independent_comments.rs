@@ -122,3 +122,32 @@ async fn a_thread_named_by_its_place_or_its_bare_id_is_refused() {
     }
     f.kits.shutdown().await;
 }
+
+/// The people a comment mentions are rewritten and deleted with it: when they changed since the
+/// basis, with the same words, neither is done over them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_comment_whose_mentions_changed_since_is_neither_edited_nor_deleted() {
+    for command in ["comment.edit", "comment.delete"] {
+        let f = Fixture::new();
+        f.rewrite(|deck| Arc::make_mut(&mut deck.slides[2]).comments[1].text = "Ask @Ann".into());
+        let seen = f.call("inspect", json!({"target": {"slide": 3}})).await.unwrap();
+        let basis = seen["revision"].as_str().unwrap();
+        f.rewrite(|deck| {
+            Arc::make_mut(&mut deck.slides[2]).comments[1].mentions =
+                vec![kition_slide_model::CommentMention { person: "Ann".into(), name: "Ann".into(), start: 4, length: 4 }];
+        });
+        let deck = f.deck();
+        let comment = &deck.slides[2].comments[1];
+        assert_eq!((comment.text.as_str(), comment.mentions.len()), ("Ask @Ann", 1), "only the mention is new");
+        let mut params = json!({"id": format!("comment:{}", comment.head)});
+        if command == "comment.edit" {
+            params["body"] = json!("Ask @Ann today");
+        }
+        let before = std::fs::read(f.file()).unwrap();
+        let result = f.call("run", json!({"basis": basis, "steps": [{"command": command, "params": params}]})).await;
+        let error = result.expect_err("written over another writer's mention");
+        assert_eq!(error["error"]["code"], "conflict", "{command}: {error}");
+        assert_eq!(std::fs::read(f.file()).unwrap(), before, "a refusal wrote bytes");
+        f.kits.shutdown().await;
+    }
+}

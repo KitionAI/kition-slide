@@ -1,0 +1,29 @@
+format: 1
+id: regressions/issue-stale-comment-place
+feature: slide.agent.premises
+intent: >-
+  A comment an agent puts on words of a text, or moves onto them, is refused when the text changed
+  since the agent read it: the characters it counted are other words. A comment whose mentions
+  changed since is neither edited nor deleted over them. A change of another shape's text stands in
+  the way of neither.
+layer: gate
+source:
+  kind: issue
+  from: the review before the launch (2026-12-27)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide
+      test: independent_rests_narrow
+      filter: a_thread_on_words_holds_the_text_they_are_counted_in
+  - cargo-test:
+      package: kition-slide
+      test: independent_comments
+      filter: a_comment_whose_mentions_changed_since_is_neither_edited_nor_deleted
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
+timeout_s: 420

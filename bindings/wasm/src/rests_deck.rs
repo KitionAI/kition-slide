@@ -444,6 +444,14 @@ fn acted_on(shape: &Shape, addressed: bool, holds: &mut Holds) {
     }
 }
 
+/// A thread put on words of `shape` (`anchor.range`, counted in the shape's text) is on those words
+/// only while the text is the one they were counted in.
+fn on_words(shape: &Shape, params: &Value, holds: &mut Holds) {
+    if params.get("anchor").is_some_and(|anchor| given(anchor, "range")) {
+        holds.read(&cmd::inspect::shape_tool_id(shape), &["text.paragraphs"]);
+    }
+}
+
 pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition_kit::Under) -> Result<(), String> {
     let Some(_) = doc.pres() else { return Ok(()) };
     let state = doc.state()?;
@@ -842,6 +850,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                 // position do not determine the comment; an addressed slide/shape still holds place.
                 if let Some(shape) = anchor.and_then(|id| kition_slide_model::find_shape(&slide.shapes, id)) {
                     acted_on(shape, addressed, &mut holds);
+                    on_words(shape, params, &mut holds);
                 }
             }
         }
@@ -861,6 +870,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                 holds.read(&slide_id(slide), &[]);
                 if let Some(shape) = shapes.first().filter(|_| named).and_then(|id| kition_slide_model::find_shape(&slide.shapes, *id)) {
                     acted_on(shape, false, &mut holds);
+                    on_words(shape, params, &mut holds);
                 }
             }
         }
@@ -1185,7 +1195,8 @@ fn animations(doc: &SlideDocument, state: &DocState, command: &str, params: &Val
 }
 
 /// What a comment command that names a thread or a comment read of it: the shared premise of every
-/// kit (`kition_kit::comments::premise`), a thread's delete resting on all that goes with it. The
+/// kit (`kition_kit::comments::premise`), a thread's delete resting on all that goes with it. A
+/// comment is rewritten, and deleted, with the people it mentions, so it is held with them. The
 /// editor's Delete All Comments rests on every thread.
 fn comments(state: &DocState, command: &str, params: &Value, holds: &mut Holds) {
     let deck = &state.doc;
@@ -1201,7 +1212,10 @@ fn comments(state: &DocState, command: &str, params: &Value, holds: &mut Holds) 
     // Its id is `thread:<its KDM object id>` or `comment:<its KDM object id>` (cmd/review.rs); what
     // is held is the object.
     let Some(id) = premise.id.as_str().and_then(|id| id.split_once(':')).map(|(_, id)| id) else { return };
-    let fields: Vec<&str> = premise.fields.iter().flatten().map(String::as_str).collect();
+    let mut fields: Vec<&str> = premise.fields.iter().flatten().map(String::as_str).collect();
+    if premise.id.as_str().is_some_and(|id| id.starts_with(kition_kit::comments::COMMENT)) {
+        fields.push("mentions");
+    }
     if threads().any(|thread| thread.id == id || thread.head == id || thread.replies.iter().any(|reply| reply.id == id)) {
         holds.read(id, &fields);
     }
