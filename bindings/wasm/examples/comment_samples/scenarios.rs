@@ -103,19 +103,10 @@ pub fn summary(doc: &mut SlideDocument) -> Result<Value, String> {
 }
 
 /// `threads` (as [`summary`] reads them) as a .pptx has a place for them: each comment on its
-/// slide. A thread whose slide was deleted is not in the file, and one whose shape was deleted is on
-/// its slide, on nothing there. Said of what is saved alone: a file read again is taken as it is.
+/// slide. A thread whose slide was deleted is not in the file; one whose shape was deleted is on its
+/// slide, and says what it was on. Said of what is saved alone: a file read again is taken as it is.
 fn in_a_pptx(threads: &Value) -> Value {
-    let on_slides = threads.as_array().into_iter().flatten().filter(|thread| !thread["page"].is_null()).cloned();
-    let held = on_slides.map(|mut thread| {
-        if thread["orphaned"] == true {
-            thread["orphaned"] = json!(false);
-            thread["onShape"] = json!(false);
-            thread["quote"] = Value::Null;
-        }
-        thread
-    });
-    Value::Array(held.collect())
+    Value::Array(threads.as_array().into_iter().flatten().filter(|thread| !thread["page"].is_null()).cloned().collect())
 }
 
 /// `doc` saved as a .pptx named `name`.

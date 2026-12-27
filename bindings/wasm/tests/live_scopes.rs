@@ -192,9 +192,14 @@ fn live_scopes_a_comment_command_holds_its_thread_whoever_wrote_it() {
 /// Slides that have no KDM state yet have no durable ids: an edit of them holds the whole document.
 #[test]
 fn live_scopes_slides_without_a_kdm_state_are_held_whole() {
-    let mut doc = SlideDocument::create("New.kslide", 960, 540).unwrap();
-    let shape = rect(&mut doc, 40, "one");
-    let thread = run(&mut doc, "comment.add", json!({ "anchor": { "ids": [shape] }, "body": "Here" }))["id"].clone();
+    let mut made = SlideDocument::create("New.pptx", 960, 540).unwrap();
+    let shape = rect(&mut made, 40, "one");
+    run(&mut made, "comment.add", json!({ "anchor": { "ids": [shape] }, "body": "Here" }));
+    // A PowerPoint file opened, which nobody has edited, has no KDM state.
+    let mut doc = SlideDocument::open("New.pptx", &made.save(Some("New.pptx")).unwrap()).unwrap();
+    let placed = run(&mut doc, "comment.list", json!({}))["threads"][0].clone();
+    let (thread, shape) = (placed["id"].clone(), placed["anchor"]["ids"][0].clone());
+    assert!(thread.is_string() && shape.is_string(), "{placed}");
     let scopes = |doc: &SlideDocument, request: Value| doc.collaboration_scopes(&request).unwrap();
     for request in [
         json!({ "command": "shape.fill", "params": { "ids": [shape], "color": {"rgb": "#ff0000"} } }),
