@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A picture opened from a `.pptx` has the saturation it was given. Other programs show the picture as its file has it, which the export says.
 - A sound in a `.pptx` is there to see when the file is opened again: it was drawn as nothing, without its loudspeaker. A sound and a film keep their length, and a film its picture's size.
 - Design › Colors shows each set's colours, marks the one the presentation uses, and has Customize Colors…: change any of the theme's twelve colours, name the set and save it. It is in the presentation, and stays in the menu for other ones.
 - The colour menus show Text 1, Background 1, Text 2 and Background 2 as a dark theme draws them; they showed the dark colours for text and the light ones for the background.

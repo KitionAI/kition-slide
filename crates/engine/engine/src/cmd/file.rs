@@ -777,7 +777,8 @@ struct NotInPowerPoint {
     strokes: usize,
     /// The strokes of one point.
     dots: usize,
-    /// The pictures of another saturation than their file's.
+    /// The pictures of another saturation than their file's: what other programs open shows them as
+    /// they are in it (Kition reads its own mark of the saturation there).
     pictures: usize,
 }
 

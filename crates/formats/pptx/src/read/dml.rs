@@ -145,8 +145,8 @@ pub fn blip_fill(imp: &mut Imp, part: &Part, bf: &El) -> Option<PictureFill> {
     let mut pf = blip_fill_with_media(bf, media?);
     // The blip's extensions travel as kept XML with the parts they name (an SVG original, the
     // HD Photo layers of artistic effects); left out when one of those parts has parts of its own.
-    if let Some(ext) = blip.and_then(|b| b.child("extLst"))
-        && let Some((el, rels)) = super::carry_rels(imp, part, ext)
+    if let Some(ext) = blip.and_then(|b| b.child("extLst")).and_then(crate::picture_ext::kept)
+        && let Some((el, rels)) = super::carry_rels(imp, part, &ext)
     {
         pf.ext = Some(part.keep(&el));
         pf.ext_rels = rels;
@@ -211,6 +211,7 @@ pub(crate) fn blip_adjust(blip: &El) -> kition_slide_model::style::PictureAdjust
             _ => {}
         }
     }
+    adjust.saturation = crate::picture_ext::saturation(blip);
     adjust
 }
 

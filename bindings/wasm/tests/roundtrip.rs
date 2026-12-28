@@ -815,6 +815,30 @@ fn pictures_survive_save_and_reopen() {
 }
 
 #[test]
+fn recoloured_and_changed_images_survive_save_and_reopen() {
+    let mut doc = new_deck();
+    exec(&mut doc, "slide.new", json!({ "layout": "blank" }));
+    let data = |seed: u8| kition_slide_engine::cmd::base64_encode(&png(seed));
+    let insert = |doc: &mut SlideDocument, x: f64, seed: u8| {
+        let frame = json!({"x": x, "y": 100, "width": 200, "height": 200});
+        id_of(&exec(doc, "image.insert", json!({ "name": format!("picture-{seed}.png"), "data": data(seed), "frame": frame })))
+    };
+    let picture = |doc: &mut SlideDocument, id: &Value| exec(doc, "shape.inspect", json!({ "id": id, "onSlide": 2 }))["shape"]["picture"].clone();
+    let (vivid, grey, changed) = (insert(&mut doc, 60.0, 10), insert(&mut doc, 360.0, 120), insert(&mut doc, 660.0, 230));
+    exec(&mut doc, "image.adjust", json!({ "ids": [vivid], "saturation": 1.5 }));
+    assert_eq!(picture(&mut doc, &vivid)["adjust"], json!({ "saturation": 1.5 }));
+    exec(&mut doc, "image.adjust", json!({ "ids": [grey], "saturation": 0, "brightness": 0.25, "opacity": 0.5 }));
+    assert_eq!(picture(&mut doc, &grey)["adjust"], json!({ "saturation": 0.0, "brightness": 0.25, "opacity": 0.5 }));
+    exec(&mut doc, "image.crop", json!({ "ids": [changed], "left": 0.25 }));
+    exec(&mut doc, "image.change", json!({ "ids": [changed], "name": "other.png", "data": data(66) }));
+    let given = [10, 120, 66].map(|seed| json!(format!("kition-asset:{}", kition_kit::session::sha256_hex(&png(seed)))));
+    assert_eq!(images_shown(&mut doc, 1), given);
+    assert_read_survives(&mut doc, "the image each picture shows", |doc| json!(images_shown(doc, 1)));
+    // The slides alone: a .pptx holds no image that no picture shows any more, as the changed one's first.
+    assert_read_survives(&mut doc, "each picture with the media it shows", |doc| state_with_pictures(doc)["slides"].clone());
+}
+
+#[test]
 fn draw_tab_pens_survive_save_and_reopen() {
     let mut doc = new_deck();
     exec(&mut doc, "slide.new", json!({ "layout": "blank" }));

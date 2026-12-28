@@ -24,6 +24,7 @@ mod member_ids;
 mod names;
 pub mod notes_page;
 mod opc;
+mod picture_ext;
 mod playback;
 mod png;
 pub(crate) mod read;

@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-picture-saturation-reopened
+feature: slide.pictures.edit
+intent: >-
+  A picture given another saturation has it when the .pptx is opened again, beside what another program
+  wrote with the picture: it had its first colours back. A picture changed for another one shows the
+  new one after saving and opening again.
+layer: gate
+source:
+  kind: issue
+  from: "KitionAI/kition-slide#6"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, filter: a_saturation_is_read_back_beside_what_another_program_wrote }
+  - cargo-test: { package: kition-slide-kit, test: roundtrip, filter: recoloured_and_changed_images_survive_save_and_reopen }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

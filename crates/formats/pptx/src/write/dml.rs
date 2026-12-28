@@ -147,13 +147,15 @@ pub fn fill(w: &mut W, x: &mut Exp, o: &mut Out, f: &Fill) {
 /// `a:blipFill` / `p:blipFill`.
 pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFill) {
     let rid = x.media_rel(o, kition_slide_model::style::picture_media(pf), "image").unwrap_or_else(|| x.placeholder_rel(o));
-    // Kept blip extensions, their references renumbered for this part.
-    let ext =
-        pf.ext.as_deref().and_then(|xml| crate::xml::parse(xml.as_bytes()).ok()).and_then(|mut doc| {
-            (doc.root.local() == "extLst" && super::shapes::relink(x, o, &mut doc.root, &pf.ext_rels)).then(|| doc.root.to_xml())
-        });
-    w.open(tag, A::new().a("rotWithShape", if pf.rotate_with_shape { "1" } else { "0" }));
     let adj = &pf.adjust;
+    // Kept blip extensions, their references renumbered for this part, then Kition's own.
+    let kept = pf
+        .ext
+        .as_deref()
+        .and_then(|xml| crate::xml::parse(xml.as_bytes()).ok())
+        .and_then(|mut doc| (doc.root.local() == "extLst" && super::shapes::relink(x, o, &mut doc.root, &pf.ext_rels)).then_some(doc.root));
+    let ext = crate::picture_ext::list(kept, adj.saturation).map(|list| list.to_xml());
+    w.open(tag, A::new().a("rotWithShape", if pf.rotate_with_shape { "1" } else { "0" }));
     let alpha = (adj.opacity != 1.0).then_some(adj.opacity);
     let has_kids = alpha.is_some()
         || adj.brightness != 0.0
