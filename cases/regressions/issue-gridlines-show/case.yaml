@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-gridlines-show
+feature: slide.editor.snap-and-modifiers
+intent: "View › Gridlines and Guides show on a white, a dark and a blue slide, in the dark theme and in the light one, on a slide and in Slide Master view: each gridline differs from the slide by at least 1.4 to 1 and a guide by 2.5 to 1 (they were drawn in the theme's grey, which in the dark theme is all but white, 1.2 to 1 on a white slide)."
+layer: gate
+source:
+  kind: issue
+  from: "KitionAI/kition-slide#11"
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/snap.mjs, chromium, gridlines-show]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-12-27"

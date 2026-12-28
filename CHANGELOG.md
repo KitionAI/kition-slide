@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The gridlines and the guides show on a slide of any colour, in the dark theme too and in Slide Master view. They were drawn in the theme's grey, which on a white slide could hardly be seen in the dark theme.
+
 ## 0.2.2026122801
 
 - Comments have the one form every Kition kit has. `comment.add` answers `{id}`, the thread's, and `comment.reply` the new comment's; `comment.edit {id, body}` takes a comment's id and `comment.delete {id}` a comment's or a thread's; `comment.list` answers `{threads}`. An anchor's `page` is the slide's id (`slide:<n>`), and an agent says where a new thread goes.

@@ -10,6 +10,7 @@ import { useInputMethod } from './inputMethod'
 import { useFileDrop } from './clipboard'
 import type { OpenMenu } from './ContextMenu'
 import type { ContextTarget } from './contextMenus'
+import { drawGrid } from './gridLines'
 import { gridStep } from './gridSettings'
 import { useGestureModifiers } from './gestureModifiers'
 import { MiniToolbar, useFloatingBar } from './MiniToolbar'
@@ -107,25 +108,10 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
     const { overlays: engine, area, view, inputMethod } = drawing.current
     // The engine's overlays first, as kit-editor's canvas draws them under a kit's decoration.
     engine?.(context, toScreen, raster)
+    // The gridlines at the spacing objects snap to (every few of them when they would crowd), and the guides.
     if (area) {
-      const a = toScreen(area.x0, area.y0), b = toScreen(area.x1, area.y1)
-      context.save(); context.beginPath(); context.rect(a.x, a.y, b.x - a.x, b.y - a.y); context.clip()
-      context.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--kit-text-muted')
-      context.lineWidth = 0.5
-      // The gridlines at the spacing objects snap to (every few of them when they would crowd).
-      const step = view.gridlines ? gridStep(view.grid.gridSpacing, (b.x - a.x) / Math.max(1, area.x1 - area.x0)) : 0
-      if (step > 0) {
-        context.globalAlpha = 0.3; context.beginPath()
-        for (let x = area.x0 + step; x < area.x1; x += step) { const p = toScreen(x, area.y0); context.moveTo(p.x, a.y); context.lineTo(p.x, b.y) }
-        for (let y = area.y0 + step; y < area.y1; y += step) { const p = toScreen(area.x0, y); context.moveTo(a.x, p.y); context.lineTo(b.x, p.y) }
-        context.stroke()
-      }
-      if (view.guides) {
-        context.globalAlpha = 0.65; context.setLineDash([5, 5])
-        const p = toScreen((area.x0 + area.x1) / 2, (area.y0 + area.y1) / 2)
-        context.beginPath(); context.moveTo(p.x, a.y); context.lineTo(p.x, b.y); context.moveTo(a.x, p.y); context.lineTo(b.x, p.y); context.stroke()
-      }
-      context.restore()
+      const scale = (toScreen(area.x1, area.y0).x - toScreen(area.x0, area.y0).x) / Math.max(1, area.x1 - area.x0)
+      drawGrid(context, toScreen, area, { gridlines: view.gridlines, guides: view.guides, step: gridStep(view.grid.gridSpacing, scale) })
     }
     // The shapes other people selected, outlined in their colors with their names (Kit UI protocol UI-P2).
     // The text sink follows the caret as this frame draws it (the view may have moved).

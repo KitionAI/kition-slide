@@ -74,6 +74,31 @@ async function guideAt(e, x) {
   return false
 }
 
+/** Themes as a host sends them (Kit UI protocol `ui/theme`): what the canvas shows must not take their greys. */
+const THEMES = {
+  dark: { colorScheme: 'dark', tokens: { '--kit-canvas': '#15171b', '--kit-surface': '#1b1e23', '--kit-surface-muted': '#22262c', '--kit-text': '#eceff1', '--kit-text-muted': '#a9b0ba', '--kit-border': '#33373e' } },
+  light: { colorScheme: 'light', tokens: { '--kit-canvas': '#f6f5f4', '--kit-surface': '#ffffff', '--kit-surface-muted': '#fafaf9', '--kit-text': '#1a1a1a', '--kit-text-muted': '#5d5b54', '--kit-border': '#e5e3df' } },
+}
+
+/**
+ * How far what is drawn in a box of the slide (points) stands out from its colour there: each row
+ * of pixels' largest contrast ratio to the box's middle luminance, the weakest row first.
+ */
+async function contrasts(e, x0, y0, x1, y1) {
+  const box = await e.surface()
+  const [a, b] = [await e.toScreen(x0, y0), await e.toScreen(x1, y1)]
+  return e.kit.getByTestId('kit-canvas-surface').evaluate((canvas, [x, y, width, height]) => {
+    const density = canvas.width / canvas.clientWidth
+    const [left, top, across, down] = [x, y, width, height].map((value) => Math.round(value * density))
+    const { data } = canvas.getContext('2d').getImageData(left, top, across, down)
+    const linear = (value) => (value <= 10 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4)
+    const luminance = (at) => 0.2126 * linear(data[at]) + 0.7152 * linear(data[at + 1]) + 0.0722 * linear(data[at + 2])
+    const rows = Array.from({ length: down }, (_, row) => Array.from({ length: across }, (_, column) => luminance((row * across + column) * 4)))
+    const ground = rows.flat().sort((p, q) => p - q)[(across * down) >> 1]
+    return rows.map((row) => Math.max(...row.map((value) => (Math.max(value, ground) + 0.05) / (Math.min(value, ground) + 0.05)))).sort((p, q) => p - q)
+  }, [a.x - box.x, a.y - box.y, b.x - a.x, b.y - a.y])
+}
+
 const list = [
   // Cmd on a corner handle grows the shape about its centre.
   ['cmd-corner-centre', async (e) => {
@@ -177,6 +202,48 @@ const list = [
       await e.kit.getByTestId('slides-grid-defaults').click()
       await e.kit.getByTestId('slides-grid-apply').click()
       await e.wait(400)
+    }
+  }],
+  // The gridlines and the drawing guides show on a slide of any colour, in either theme, on a slide
+  // and in Slide Master view.
+  ['gridlines-show', async (e) => {
+    await fresh(e, [])
+    const show = async (gridlines, guides) => {
+      await e.kit.getByTestId('ribbon-tab-view').click()
+      await e.kit.getByTestId('slides-view-gridlines').setChecked(gridlines)
+      await e.kit.getByTestId('slides-view-guides').setChecked(guides)
+      await e.wait(300)
+    }
+    /** Both, read where the slide holds nothing else, `where` they are. */
+    const seen = async (where) => {
+      await show(true, false)
+      const lines = await contrasts(e, 300, 150, 400, 200)
+      assert(lines[lines.length >> 1] >= 1.4, `${where}: the gridlines stand out (${lines[lines.length >> 1].toFixed(2)} to 1)`)
+      await show(false, true)
+      const guide = await contrasts(e, 470, 150, 490, 200)
+      assert(guide.at(-1) >= 2.5, `${where}: the guide down the middle stands out (${guide.at(-1).toFixed(2)} to 1)`)
+      await show(false, false)
+      const none = await contrasts(e, 300, 150, 490, 200)
+      assert(none.at(-1) < 1.01, `${where}: neither is drawn once off (${none.at(-1).toFixed(2)} to 1)`)
+    }
+    try {
+      for (const scheme of ['dark', 'light']) {
+        await e.page.evaluate((theme) => window.devHost.connection().setTheme(theme), THEMES[scheme])
+        for (const rgb of ['#FFFFFF', '#101820', '#3D7BA0']) {
+          await e.setUp([{ command: 'slide.background', params: { color: { rgb } } }])
+          await e.wait(400)
+          await seen(`${scheme} theme, a ${rgb} slide`)
+        }
+        // View > Slide Master opens the slide's own layout, a blank one, and closes it again.
+        await e.kit.getByTestId('slides-view-master').click()
+        await e.kit.getByTestId('slides-master-list').waitFor()
+        await e.wait(400)
+        await seen(`${scheme} theme, Slide Master view`)
+        await e.kit.getByTestId('slides-view-master').click()
+        await e.kit.getByTestId('slides-master-list').waitFor({ state: 'detached' })
+      }
+    } finally {
+      await show(false, false)
     }
   }],
   // Near another shape's centre line the dragged shape snaps to it and the guide is drawn.
