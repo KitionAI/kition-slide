@@ -90,18 +90,18 @@ pub(super) fn read_clip_sizes(doc: &mut kition_slide_model::SlideFile) {
     use std::collections::HashMap;
     use std::sync::Arc;
 
-    fn visit(shapes: &mut [Shape], size: &mut dyn FnMut(MediaId) -> (u32, u32, u32)) {
+    fn each_clip(shapes: &mut [Shape], clip_size: &mut dyn FnMut(MediaId) -> (u32, u32, u32)) {
         for shape in shapes {
             match &mut shape.kind {
-                ShapeKind::Media(clip) => (clip.duration_ms, clip.width, clip.height) = size(clip.media),
-                ShapeKind::Group { children, .. } => visit(children, size),
+                ShapeKind::Media(clip) => (clip.duration_ms, clip.width, clip.height) = clip_size(clip.media),
+                ShapeKind::Group { children, .. } => each_clip(children, clip_size),
                 _ => {}
             }
         }
     }
     let mut sizes = HashMap::new();
     let media: HashMap<_, _> = doc.media.iter().map(|m| (m.id, m)).collect();
-    let mut size = |id| {
+    let mut clip_size = |id| {
         *sizes.entry(id).or_insert_with(|| {
             let Some(item) = media.get(&id) else { return (0, 0, 0) };
             let Ok(info) = kition_slide_media::probe(&item.data) else { return (0, 0, 0) };
@@ -110,13 +110,13 @@ pub(super) fn read_clip_sizes(doc: &mut kition_slide_model::SlideFile) {
         })
     };
     for slide in &mut doc.slides {
-        visit(&mut Arc::make_mut(slide).shapes, &mut size);
+        each_clip(&mut Arc::make_mut(slide).shapes, &mut clip_size);
     }
     for master in doc.masters.iter_mut().chain(&mut doc.notes_master).chain(&mut doc.handout_master) {
         let master = Arc::make_mut(master);
-        visit(&mut master.shapes, &mut size);
+        each_clip(&mut master.shapes, &mut clip_size);
         for layout in &mut master.layouts {
-            visit(&mut layout.shapes, &mut size);
+            each_clip(&mut layout.shapes, &mut clip_size);
         }
     }
 }
