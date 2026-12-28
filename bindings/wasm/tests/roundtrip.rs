@@ -839,6 +839,35 @@ fn recoloured_and_changed_images_survive_save_and_reopen() {
 }
 
 #[test]
+fn media_names_survive_save_and_reopen() {
+    let mut doc = new_deck();
+    exec(&mut doc, "slide.new", json!({ "layout": "blank" }));
+    let mut names = Vec::new();
+    for (seed, name) in [(10, "picture 10.png"), (120, "picture 10.png"), (230, "Picture (3), \u{3b1}.png")] {
+        let data = kition_slide_engine::cmd::base64_encode(&png(seed));
+        let frame = json!({"x": f64::from(seed) * 3.0, "y": 100, "width": 200, "height": 200});
+        exec(&mut doc, "image.insert", json!({ "name": name, "data": data, "frame": frame }));
+        names.push(json!(name));
+    }
+    let shown = |doc: &mut SlideDocument| -> Value {
+        let slides = state_with_pictures(doc)["slides"].clone();
+        slides[1]["shapes"].as_array().into_iter().flatten().map(|shape| shape["shape"]["picture"]["media"]["name"].clone()).collect()
+    };
+    assert_eq!(shown(&mut doc), json!(names));
+    assert_read_survives(&mut doc, "what each picture's image is called", shown);
+    // The list of the media has an order of its own in a file, which nothing on a slide shows.
+    let deck = |doc: &mut SlideDocument| -> Value {
+        let mut state = state_with_pictures(doc);
+        if let Some(media) = state["deck"]["media"].as_array_mut() {
+            assert_eq!(media.len(), 3);
+            media.sort_by_key(Value::to_string);
+        }
+        state
+    };
+    assert_read_survives(&mut doc, "the deck, each picture with the media it shows", deck);
+}
+
+#[test]
 fn draw_tab_pens_survive_save_and_reopen() {
     let mut doc = new_deck();
     exec(&mut doc, "slide.new", json!({ "layout": "blank" }));

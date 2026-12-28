@@ -626,7 +626,8 @@ fn media(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, m: &kition_sli
         w.empty(tag, A::new().a("r:link", l));
     }
     super::cust_data(w, x, o, &s.tags);
-    let extended = embed.is_some() || crate::clip_ext::any(m);
+    let name = x.own_name(m.media).map(|(name, _)| name);
+    let extended = embed.is_some() || crate::clip_ext::any(m, name);
     if extended {
         w.open0("p:extLst");
     }
@@ -653,7 +654,7 @@ fn media(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, m: &kition_sli
         w.close("p:ext");
     }
     if extended {
-        crate::clip_ext::write(w, m, x.p.media(m.media).map_or(0, |item| item.data.len()));
+        crate::clip_ext::write(w, m, x.p.media(m.media).map_or(0, |item| item.data.len()), name);
         w.close("p:extLst");
     }
     w.close("p:nvPr");

@@ -141,8 +141,11 @@ pub fn gradient(f: &El) -> Gradient {
 /// `blipFill` (either `a:` or `p:`) → picture fill, registering the image as media.
 pub fn blip_fill(imp: &mut Imp, part: &Part, bf: &El) -> Option<PictureFill> {
     let blip = bf.child("blip");
-    let media = blip.and_then(|b| media_ref(imp, part, b));
-    let mut pf = blip_fill_with_media(bf, media?);
+    let media = blip.and_then(|b| media_ref(imp, part, b))?;
+    let mut pf = blip_fill_with_media(bf, media);
+    if let Some(called) = blip.and_then(crate::picture_ext::called) {
+        imp.name_media(media, called);
+    }
     // The blip's extensions travel as kept XML with the parts they name (an SVG original, the
     // HD Photo layers of artistic effects); left out when one of those parts has parts of its own.
     if let Some(ext) = blip.and_then(|b| b.child("extLst")).and_then(crate::picture_ext::kept)

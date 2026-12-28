@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-media-names-reopened
+feature: slide.pictures.edit
+intent: >-
+  Pictures, sounds, films and a film's picture are called in a .pptx opened again what they were called
+  before, with a space or letters of another script in the name, as a .jpg, and when two pictures have
+  one name. The parts of the file have names every program reads. A picture another program put in the
+  part is not called what the first one was.
+layer: gate
+source:
+  kind: issue
+  from: "KitionAI/kition-slide#6"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, test: media_names, filter: pictures_sounds_and_films_keep_their_names_in_a_pptx }
+  - cargo-test: { package: kition-slide-pptx, test: media_names, filter: a_replaced_picture_has_not_the_name_of_the_first }
+  - cargo-test: { package: kition-slide-kit, test: roundtrip, filter: media_names_survive_save_and_reopen }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

@@ -81,6 +81,14 @@ impl Imp<'_> {
         self.media_by_part.insert(key, id);
         Some(id)
     }
+    /// Calls a media item what it was called when it was given its part, whose name is another.
+    pub fn name_media(&mut self, id: MediaId, (name, bytes): crate::picture_ext::Called) {
+        if crate::picture_ext::is_name(name)
+            && let Some(item) = self.media.iter_mut().find(|item| item.id == id && item.data.len() == bytes)
+        {
+            item.name = name.to_string();
+        }
+    }
     /// Media item without bytes for an image part the file names and does not hold: what shows it
     /// stays as the file has it, with nothing to draw.
     pub fn missing_image(&mut self, part: &str) -> MediaId {

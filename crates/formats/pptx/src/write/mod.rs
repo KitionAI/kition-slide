@@ -152,13 +152,15 @@ fn ext_for(content_type: &str, name: &str, data: &[u8]) -> String {
 
 /// The part name for a media item named `name` in folder `dir`: its own name when that is a plain
 /// file name with extension `ext` that no part has yet, so the file read again names the item as
-/// it was; else `numbered(n)` for the next `n` of `counter` that no part has.
+/// it was; else `numbered(n)` for the next `n` of `counter` that no part has. `.jpg` is `.jpeg`.
 fn part_name(free: impl Fn(&str) -> bool, dir: &str, name: &str, ext: &str, counter: &mut u32, numbered: impl Fn(u32) -> String) -> String {
     let plain = !name.is_empty()
         && name.len() <= 96
         && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
         && !name.starts_with('.')
-        && name.rsplit_once('.').is_some_and(|(stem, e)| !stem.is_empty() && e.eq_ignore_ascii_case(ext));
+        && name
+            .rsplit_once('.')
+            .is_some_and(|(stem, e)| !stem.is_empty() && (e.eq_ignore_ascii_case(ext) || ext == "jpeg" && e.eq_ignore_ascii_case("jpg")));
     if plain {
         let own = format!("{dir}/{name}");
         if free(&own) {
@@ -192,7 +194,7 @@ macro_rules! free {
     };
 }
 
-impl Exp<'_> {
+impl<'a> Exp<'a> {
     /// The part `name` to write, whose relationships keep the ids the file gives them.
     fn out(&self, name: &str) -> Out {
         Out { name: name.to_string(), rels: RelsOut::of(name, self.names.rels(name)), chart: false }
@@ -230,6 +232,13 @@ impl Exp<'_> {
     fn media_is(&mut self, id: MediaId, part: &str) {
         self.media_parts.insert(id, part.to_string());
         self.written.media.insert(id, part.to_string());
+    }
+    /// What a media item is called, with the size of its bytes, where its part has another name: a
+    /// new part's name has no spaces and no letters but a to z, and no two parts have one name.
+    pub fn own_name(&self, id: MediaId) -> Option<crate::picture_ext::Called<'a>> {
+        let item = self.p.media(id)?;
+        let part = self.media_parts.get(&id)?;
+        (opc::file_of(part) != item.name && crate::picture_ext::is_name(&item.name)).then_some((item.name.as_str(), item.data.len()))
     }
     fn media_part(&mut self, id: MediaId) -> Option<String> {
         if let Some(p) = self.media_parts.get(&id) {

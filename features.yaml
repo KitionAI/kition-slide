@@ -347,7 +347,7 @@ features:
     paths: [crates/engine/engine/src/cmd/shape.rs, bindings/wasm/src/files.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for the common edits; no case shows them working in the editor.
-    cases: [slide.pictures.edit/save-reopen, regressions/issue-picture-saturation-reopened]
+    cases: [slide.pictures.edit/save-reopen, regressions/issue-picture-saturation-reopened, regressions/issue-media-names-reopened]
     since: "2026-11-17"
   - id: slide.media.playback
     title: "Audio, video and GIF playback, options and poster frames"

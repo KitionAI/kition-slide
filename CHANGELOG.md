@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Pictures, sounds and films keep their names in a `.pptx`, also with a space or letters of any script in them, and when two pictures have one name. They came back as `image1.png`.
 - A picture opened from a `.pptx` has the saturation it was given. Other programs show the picture as its file has it, which the export says.
 - A sound in a `.pptx` is there to see when the file is opened again: it was drawn as nothing, without its loudspeaker. A sound and a film keep their length, and a film its picture's size.
 - Design › Colors shows each set's colours, marks the one the presentation uses, and has Customize Colors…: change any of the theme's twelve colours, name the set and save it. It is in the presentation, and stays in the menu for other ones.

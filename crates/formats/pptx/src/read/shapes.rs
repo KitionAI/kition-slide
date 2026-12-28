@@ -373,7 +373,9 @@ fn pic(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Shape {
                 }
             }
             let bytes = imp.media.iter().find(|item| item.id == media).map_or(0, |item| item.data.len());
-            crate::clip_ext::read(extended, &mut clip, bytes);
+            if let Some(name) = crate::clip_ext::read(extended, &mut clip, bytes) {
+                imp.name_media(media, (name, bytes));
+            }
             s.click = s.click.filter(|click| *click != crate::write::shapes::plays_itself());
             s.kind = ShapeKind::Media(clip);
             return s;

@@ -1,16 +1,29 @@
 //! What Kition holds of a picture and a `.pptx` has no place for, in the extension list of the
-//! picture's blip under Kition's own URI, which other programs skip: its saturation. A file without
-//! it reads as before.
+//! picture's blip under Kition's own URI, which other programs skip: its saturation, and what its
+//! image is called where the image's part has another name. A file without it reads as before.
 
 use crate::xml::{El, Node};
 
 const URI: &str = "https://kition.ai/ns/slide/picture/1";
 
-/// The extension of a picture of this saturation; `None` when there is nothing to say.
-fn element(saturation: Option<f64>) -> Option<El> {
+/// What a media item is called, and the size of the bytes it was called so with: a part another
+/// program put other bytes in keeps the name it has.
+pub(crate) type Called<'a> = (&'a str, usize);
+
+/// Whether `name` is one a media item can have been given.
+pub(crate) fn is_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 255 && !name.chars().any(char::is_control)
+}
+
+/// The extension of a picture; `None` when there is nothing to say.
+fn element(saturation: Option<f64>, called: Option<Called>) -> Option<El> {
     let mut attrs = Vec::new();
     if let Some(saturation) = saturation.filter(|value| value.is_finite()) {
         attrs.push(("saturation".to_string(), saturation.clamp(0.0, 4.0).to_string()));
+    }
+    if let Some((name, bytes)) = called {
+        attrs.push(("name".to_string(), name.to_string()));
+        attrs.push(("bytes".to_string(), bytes.to_string()));
     }
     if attrs.is_empty() {
         return None;
@@ -22,8 +35,8 @@ fn element(saturation: Option<f64>) -> Option<El> {
 
 /// The extension list of a blip: `kept`, the one another program's file gave it, with Kition's own
 /// extension after it.
-pub(crate) fn list(kept: Option<El>, saturation: Option<f64>) -> Option<El> {
-    let Some(own) = element(saturation) else { return kept };
+pub(crate) fn list(kept: Option<El>, saturation: Option<f64>, called: Option<Called>) -> Option<El> {
+    let Some(own) = element(saturation, called) else { return kept };
     let mut list = kept.unwrap_or_else(|| El { name: "a:extLst".into(), ..Default::default() });
     list.children.push(Node::El(own));
     Some(list)
@@ -51,6 +64,12 @@ pub(crate) fn saturation(blip: &El) -> Option<f64> {
     read(blip)?.f64("saturation").filter(|value| value.is_finite()).map(|value| value.clamp(0.0, 4.0))
 }
 
+/// What a blip's own extension calls its image.
+pub(crate) fn called(blip: &El) -> Option<Called<'_>> {
+    let own = read(blip)?;
+    Some((own.attr("name")?, own.attr("bytes")?.parse().ok()?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -68,15 +87,16 @@ mod tests {
     #[test]
     fn a_saturation_is_read_back_beside_what_another_program_wrote() {
         for foreign in [None, Some(el(FOREIGN))] {
-            assert_eq!(list(foreign.clone(), None), foreign, "nothing to say, nothing written");
-            let written = list(foreign.clone(), Some(1.5));
+            assert_eq!(list(foreign.clone(), None, None), foreign, "nothing to say, nothing written");
+            let written = list(foreign.clone(), Some(1.5), None);
             assert_eq!(saturation(&blip(written.clone())), Some(1.5));
+            assert_eq!(called(&blip(written.clone())), None);
             let written = written.unwrap();
             assert_eq!(kept(&written), foreign);
             assert_eq!(el(&written.to_xml()), written);
         }
         assert_eq!(saturation(&blip(Some(el(FOREIGN)))), None);
-        assert_eq!(saturation(&blip(list(None, Some(f64::NAN)))), None);
-        assert_eq!(saturation(&blip(list(None, Some(9.0)))), Some(4.0), "as far as a picture's goes");
+        assert_eq!(saturation(&blip(list(None, Some(f64::NAN), None))), None);
+        assert_eq!(saturation(&blip(list(None, Some(9.0), None))), Some(4.0), "as far as a picture's goes");
     }
 }
