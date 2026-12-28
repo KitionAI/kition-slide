@@ -34,7 +34,7 @@ impl Class {
 /// prefix.
 pub const TABLE: &[(&str, Class)] = &[
     ("geom", Class::Layer(0)),
-    // `media` (probe, decode, playback mixer), over kition-sdk's codecs and containers
+    // `media` (probe, decode, playback mixer), over kition-base's codecs and containers
     // (`kition-media-*`, git dependencies, not workspace crates).
     ("media", Class::Layer(2)),
     ("color", Class::Layer(0)),

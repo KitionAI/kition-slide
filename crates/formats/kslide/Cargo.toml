@@ -1,6 +1,6 @@
 [package]
 name = "kition-slide-kslide"
-description = "The .kslide file of Kition Slide: its format's parameters for kition-sdk's kition-container (a ZIP holding the KDM content, as bytes; media are references to the host's assets)."
+description = "The .kslide file of Kition Slide: its format's parameters for kition-base's kition-container (a ZIP holding the KDM content, as bytes; media are references to the host's assets)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

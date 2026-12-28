@@ -31,7 +31,7 @@ kition-slide-fonts = { workspace = true, features = ["testing"] }
 # counts the ids a .kslide names (document id, actors, object ids) from KITION_REPRODUCIBLE_IDS, so
 # every run writes the same bytes (kition-kdm `reproducible-ids`, never in [dependencies]).
 kition-kit = { workspace = true, features = ["session", "reproducible-ids"] }
-# The kit suite's performance mode (`tests/perf.rs`), on the same kition-sdk revision.
+# The kit suite's performance mode (`tests/perf.rs`), on the same kition-base revision.
 kition-convergence = { workspace = true }
 # The showcase sample builder (examples/showcase.rs) saves its thumbnails.
 image = { workspace = true }

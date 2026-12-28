@@ -20,7 +20,7 @@ or MCP server of its own.
 | L1 | `model`, `fonts` | Presentation, masters, layouts, slides, shapes, text, themes, tables, charts, transitions, animations, placeholder inheritance (`resolve`); font database (the fonts the presentation embeds, then the host's, then the files the kit brings, `resources.lock.json`, and the system's) with metric-compatible substitutes for Office fonts (Carlito for Calibri, Caladea for Cambria, Arimo for Arial, Tinos for Times New Roman) |
 | L2 | `text`, `format`, `media` | Shaping (HarfRust), UAX #9 bidi, UAX #14 line breaking, autofit, caret hit testing; outline text; media probing, decoding, mixer and clock |
 | L3 | `render`, `pptx` | `vello_cpu` raster of slides, masters and layouts (fills, outlines, effects, pictures, tables, charts); PPTX import/export from ECMA-376 |
-| L4 | `pdf`, `kdm-model` | PDF export through krilla; the `kit.slide` KDM bridge (Kition's own: the slide file as a kition-sdk KDM state) |
+| L4 | `pdf`, `kdm-model` | PDF export through krilla; the `kit.slide` KDM bridge (Kition's own: the slide file as a kition-base KDM state) |
 | L5 | `engine` | Sessions, documents, selection, undo history on shared slide snapshots, the command registry (in `cmd/*`), pointer tools, keys, crash-recovery copies (`recovery.rs`, only where a host names a folder for them: the web and the headless kit name none), whether a presentation is what its file holds (`saved.rs`), the panic guard (`guard.rs`) |
 | L6 | `kition-slide-kit` (TABLE key `kit`) | Kition's in-page editor engine (Apache-2.0): the slides as a `KitDocument`, the pointer tools as `KitTools`. The kit's web editor sits above it, outside this Cargo workspace (`web/`) |
 | test tooling | `visual` | Renders slides clean and compares them with reference images (SSIM and pixel metrics); its `reference` test runs only with `KITION_SLIDE_REFERENCE_ROOT` set |
@@ -295,7 +295,7 @@ Object-click triggers require input and do not run in the movie.
   their own names with their own relationships, and a smart graphic's diagram parts likewise while
   its group is unedited. A thumbnail and digital signatures are not kept.
 - **Saved over its file**: a `.pptx` opened is kept in memory (`opened.rs`), and a save writes what
-  nobody changed as that file has it (kition-sdk `kition_office_core::original`). The kit writes the
+  nobody changed as that file has it (kition-base `kition_office_core::original`). The kit writes the
   package twice, for the presentation as the file was read and as it is, and takes every part that is
   the same in both from the file, with its relationships and what only those lead to: a slide no one
   touched is the file's very bytes, with what the reader does not know. With nothing changed the
@@ -305,7 +305,7 @@ Object-click triggers require input and do not run in the movie.
   one takes a name the file does not use. The file is the one saved last once the host says it was
   written (`mark_saved`), and the one read last when it is read again. It is no part of the document
   or its KDM state. A slide, layout, master or notes page that did change is merged from the three
-  (kition-sdk `kition_office_core::merge`, with what the elements are in `grammar.rs`): only what
+  (kition-base `kition_office_core::merge`, with what the elements are in `grammar.rs`): only what
   differs between the two writings is the kit's, and the rest of the part, with what the reader does
   not know, is the file's. Where the merged part would not read as the kit's writing does, that
   writing stands.
@@ -314,7 +314,7 @@ Object-click triggers require input and do not run in the movie.
   `crates/formats/pptx/src/doc_id.rs`) is not read and is dropped on save; `file.identity` answers
   none for it.
 - **Native** (`.kslide`, owner decision S2 of 2026-12-03): Kition's shared container
-  (`KitModel` M25 to M27, read and written by kition-sdk's `kition-container`; `crates/formats/kslide`
+  (`KitModel` M25 to M27, read and written by kition-base's `kition-container`; `crates/formats/kslide`
   holds the format's parameters): a ZIP of `mimetype` (stored,
   first), `meta.json` (`format`, `formatVersion`, `kit`, `kdm`, `schemaVersion`, `docId`) and
   `content.json`, the slides' KDM content (the KDM state's state, no history), every entry at the
@@ -359,8 +359,8 @@ before feature work.
 
 ## Shared with the other Office kits
 
-Doc, Sheet and Slide share their drawing objects (shapes and text boxes) through kition-sdk's
-`kition-office-core` crate, which each of them depends on from kition-sdk's git repository, pinned
+Doc, Sheet and Slide share their drawing objects (shapes and text boxes) through kition-base's
+`kition-office-core` crate, which each of them depends on from kition-base's git repository, pinned
 by revision in `Cargo.toml`: the preset shape outlines, the `KitDrawing 1.0` commands
 (`drawing.*`) and the gestures, with kit-editor's drawing controls in the ribbon. A kit depends on
 them and never copies them. Whatever else all three kits hold (equations, smart graphics, charts,

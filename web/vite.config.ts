@@ -7,7 +7,7 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   resolve: {
-    // One React for the page (also when KITION_LINK=1 links the kition-sdk and Tessera checkouts).
+    // One React for the page (also when KITION_LINK=1 links the kition-base and Tessera checkouts).
     dedupe: ['react', 'react-dom'],
   },
   // @kition/base stays unbundled, so the editor's engine worker is found next to it; the CommonJS
@@ -16,7 +16,7 @@ export default defineConfig({
   worker: { format: 'es' },
   server: {
     port: 5180,
-    fs: { allow: [fileURLToPath(new URL('..', import.meta.url)), fileURLToPath(new URL('../../kition-sdk', import.meta.url)), fileURLToPath(new URL('../../kition-tessera', import.meta.url))] },
+    fs: { allow: [fileURLToPath(new URL('..', import.meta.url)), fileURLToPath(new URL('../../kition-base', import.meta.url)), fileURLToPath(new URL('../../kition-tessera', import.meta.url))] },
   },
   build: {
     outDir: 'dist',
