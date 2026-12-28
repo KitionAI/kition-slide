@@ -100,25 +100,21 @@ pub(crate) fn check_output(sizes: impl Iterator<Item = usize>, most: u64) -> Res
     Ok(())
 }
 
-/// Refuses a part of the presentation too large to be read again, so that no file is written that
-/// does not open. Parts kept as they were read and never parsed (a program's own data) may be larger.
-pub(crate) fn check_xml_parts<'a>(parts: impl Iterator<Item = (&'a str, usize)>, most: usize) -> Result<(), PptxError> {
-    const READ: [&str; 8] = [
-        "ppt/presentation.xml",
-        "ppt/slides/",
-        "ppt/slidelayouts/",
-        "ppt/slidemasters/",
-        "ppt/notesslides/",
-        "ppt/notesmasters/",
-        "ppt/theme/",
-        "ppt/tablestyles.xml",
-    ];
-    for (name, size) in parts {
-        if size > most && READ.iter().any(|start| norm(name).starts_with(start)) {
-            return Err(too_large(&format!("the part {name}"), size as u64, most as u64));
-        }
+/// Whether a part of `sizes` is XML larger than the reader takes. Only the reader knows whether it
+/// reads that part: a program's own data may be of any size, and a slide may be in any folder.
+pub(crate) fn large_xml<'a>(mut parts: impl Iterator<Item = &'a [u8]>, most: usize) -> bool {
+    parts.any(|data| {
+        let start = data.iter().take(256).find(|byte| !matches!(byte, 0 | 0xEF | 0xBB | 0xBF | 0xFE | 0xFF) && !byte.is_ascii_whitespace());
+        data.len() > most && start.is_none_or(|byte| *byte == b'<')
+    })
+}
+
+/// Refuses the written `file` when the reader would refuse it for its size.
+pub(crate) fn check_opens(file: &[u8], limits: Limits) -> Result<(), PptxError> {
+    match crate::read::import_within(file, limits) {
+        Err(why @ PptxError::TooLarge(_)) => Err(why),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 impl Package {
@@ -622,10 +618,14 @@ impl PackageOut {
         out
     }
     pub fn finish(self) -> Result<Vec<u8>, PptxError> {
-        self.finish_within(MAX_TOTAL)
+        let large = large_xml(self.files.iter().map(|(_, data, _)| data.as_slice()), MAX_XML_PART);
+        let file = self.finish_within(MAX_TOTAL)?;
+        if large {
+            check_opens(&file, Limits::default())?;
+        }
+        Ok(file)
     }
     fn finish_within(self, most: u64) -> Result<Vec<u8>, PptxError> {
-        check_xml_parts(self.files.iter().map(|(name, data, _)| (name.as_str(), data.len())), MAX_XML_PART)?;
         let types = self.types();
         check_output(std::iter::once(types.len()).chain(self.files.iter().map(|(_, data, _)| data.len())), most)?;
         // The whole file at once: a buffer that grew by doubling took up to three times a large file.
@@ -674,16 +674,49 @@ mod tests {
 
     #[test]
     fn a_part_too_large_to_read_again_is_not_written() {
-        let check = |name: &str, size| check_xml_parts(std::iter::once((name, size)), 2 << 20);
-        assert!(check("ppt/slides/slide1.xml", 2 << 20).is_ok());
-        let said = check("ppt/slides/slide1.xml", (2 << 20) + 1).unwrap_err().to_string();
-        assert!(said.contains("ppt/slides/slide1.xml is 3 MB") && said.contains("at most 2 MB"), "{said}");
-        // What the reader never parses may be of any size.
-        assert!(check("customXml/item1.xml", 3 << 20).is_ok() && check("ppt/media/image1.png", 3 << 20).is_ok());
+        let limits = Limits { xml_part: 1 << 20, ..Limits::default() };
+        let written = crate::export(&kition_slide_model::SlideFile::default()).unwrap();
+        // The slide, in the folder `to`, with `padding` more bytes, beside a part `other`.
+        let file = |to: &str, padding: usize, other: (&str, Vec<u8>)| {
+            let package = Package::open(&written).unwrap();
+            let mut zip = zip::ZipWriter::new(Cursor::new(vec![]));
+            let mut put = |name: &str, data: &[u8]| {
+                zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+                zip.write_all(data).unwrap();
+            };
+            for (name, data) in package.parts() {
+                let mut data = data.to_vec();
+                if name == "ppt/slides/slide1.xml" {
+                    data.resize(data.len() + padding, b' ');
+                }
+                if name.ends_with("presentation.xml.rels") || name == "[Content_Types].xml" {
+                    data = String::from_utf8(data).unwrap().replace("slides/", &format!("{to}/")).into_bytes();
+                }
+                put(&name.replace("ppt/slides/", &format!("ppt/{to}/")), &data);
+            }
+            put(other.0, &other.1);
+            zip.finish().unwrap().into_inner()
+        };
+        let none = || ("ppt/slides/notes.txt", vec![]);
+        let refused = |file: &[u8]| {
+            let package = Package::open(file).unwrap();
+            let large = large_xml(package.parts().map(|(_, data)| data.as_slice()), limits.xml_part);
+            if large { check_opens(file, limits).err().map(|why| why.to_string()) } else { None }
+        };
+        for folder in ["slides", "pages"] {
+            assert_eq!(refused(&file(folder, 0, none())), None);
+            let said = refused(&file(folder, 1 << 20, none())).unwrap();
+            assert!(said.contains(&format!("ppt/{folder}/slide1.xml is 2 MB")) && said.contains("at most 1 MB"), "{said}");
+        }
+        // What the reader never parses may be of any size, wherever it is.
+        let xml = [b"<data>".to_vec(), vec![b' '; 2 << 20], b"</data>".to_vec()].concat();
+        for other in [("customXml/item1.xml", xml), ("ppt/slides/clip.mp4", vec![7; 2 << 20])] {
+            assert_eq!(refused(&file("slides", 0, other)), None);
+        }
         // The writer asks, with the reader's own limit.
-        let mut package = PackageOut::default();
-        package.xml_part("ppt/slides/slide1.xml", "application/xml", vec![b' '; MAX_XML_PART + 1]);
-        assert!(matches!(package.finish(), Err(PptxError::TooLarge(_))));
+        let mut p = kition_slide_model::SlideFile::default();
+        p.slides.iter_mut().for_each(|slide| std::sync::Arc::make_mut(slide).name = "x".repeat(MAX_XML_PART + 1));
+        assert!(matches!(crate::export(&p), Err(PptxError::TooLarge(_))));
     }
 
     #[test]

@@ -305,7 +305,7 @@ pub fn import(bytes: &[u8]) -> Result<SlideFile, PptxError> {
     import_within(bytes, Limits::default())
 }
 
-fn import_within(bytes: &[u8], limits: Limits) -> Result<SlideFile, PptxError> {
+pub(crate) fn import_within(bytes: &[u8], limits: Limits) -> Result<SlideFile, PptxError> {
     read_within(bytes, limits, |_, p, _| p)
 }
 
