@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 mod autofit_ext;
+mod clip_ext;
 mod comments_ext;
 mod custom_props;
 mod diagram_ids;

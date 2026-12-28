@@ -19,6 +19,8 @@ pub struct Names {
     pub(crate) layouts: HashMap<LayoutId, String>,
     pub(crate) slides: HashMap<SlideId, String>,
     pub(crate) media: HashMap<MediaId, String>,
+    /// The part of the pixel a clip without a picture is written with (`read::shapes`), no media item.
+    pub(crate) placeholder: Option<String>,
     /// A chart's part, by the normalised name of the part that shows it and the chart's object there.
     pub(crate) charts: HashMap<(String, ShapeId), String>,
     /// The parts that hold a tag list, by the normalised name of the part that has it: which of two

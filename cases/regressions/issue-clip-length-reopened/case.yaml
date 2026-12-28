@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-clip-length-reopened
+feature: slide.media.playback
+intent: >-
+  A sound or film in a .pptx opens with the length, and the film with the picture size, it had when it
+  was inserted. A sound has no picture then either: it is drawn as a loudspeaker, where it was drawn as
+  the empty pixel the file holds in a picture's place, so nothing of it was seen.
+layer: gate
+source:
+  kind: issue
+  from: "KitionAI/kition-slide#6"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, test: clip_playback, filter: a_clips_length_its_size_and_its_missing_picture_are_saved_in_a_pptx }
+  - cargo-test: { package: kition-slide-pptx, test: clip_playback, filter: the_pixel_of_a_sound_keeps_its_part_when_its_slide_is_changed }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

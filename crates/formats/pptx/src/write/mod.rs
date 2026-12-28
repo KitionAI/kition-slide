@@ -295,9 +295,12 @@ impl Exp<'_> {
         let part = match &self.placeholder {
             Some(p) => p.clone(),
             None => {
-                let name = part_name(free!(self), "ppt/media", "", "png", &mut self.n_image, |n| format!("ppt/media/image{n}.png"));
+                let kept = self.names.placeholder.clone().filter(|name| !self.pkg.has_part(name));
+                let name =
+                    kept.unwrap_or_else(|| part_name(free!(self), "ppt/media", "", "png", &mut self.n_image, |n| format!("ppt/media/image{n}.png")));
                 self.pkg.binary(&name, "image/png", crate::png::transparent_1x1());
                 self.placeholder = Some(name.clone());
+                self.written.placeholder = Some(name.clone());
                 name
             }
         };

@@ -185,3 +185,53 @@ fn a_play_effect_of_the_animation_list_stays_one() {
     assert_eq!(again.slides[0].animations.iter().map(|a| a.effect.as_str()).collect::<Vec<_>>(), ["play"]);
     assert_eq!(plays(&clip(&again, &film)), PLAIN);
 }
+
+/// The names of the package's media parts.
+fn media_parts(bytes: &[u8]) -> Vec<String> {
+    let zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip");
+    let mut names: Vec<String> = zip.file_names().filter(|name| name.starts_with("ppt/media/")).map(String::from).collect();
+    names.sort();
+    names
+}
+
+/// What a clip is inserted with is in the file: how long it is, how large its picture is, and that a
+/// sound has none, which is drawn as a loudspeaker.
+#[test]
+fn a_clips_length_its_size_and_its_missing_picture_are_saved_in_a_pptx() {
+    let (s, [film, sound, _]) = deck();
+    let held = file(&s);
+    let bytes = kition_slide_pptx::export(&held).expect("export");
+    let again = kition_slide_pptx::import(&bytes).expect("import");
+    let shown = |file: &SlideFile, id: &Value| {
+        let clip = clip(file, id);
+        (clip.duration_ms, clip.width, clip.height, clip.poster.is_some())
+    };
+    let length = shown(&held, &film).0;
+    assert!(length.abs_diff(500) <= 60, "half a second, as its longest track says: {length} ms");
+    assert_eq!((shown(&held, &film), shown(&held, &sound)), ((length, 64, 48, true), (100, 0, 0, false)));
+    for id in [&film, &sound] {
+        assert_eq!(shown(&again, id), shown(&held, id), "{id}");
+        let click = again.slides[0].shapes.iter().find(|shape| json!(shape.id.0) == *id).expect("the clip").click.clone();
+        assert_eq!(click, None, "playing on a click is what every clip does");
+    }
+    assert_eq!(again.media.len(), held.media.len(), "the pixel a sound is written with is no picture of the presentation");
+    assert_eq!(slide_xml(&kition_slide_pptx::export(&again).expect("export")), slide_xml(&bytes));
+
+    // A clip whose sound another program replaced is not said to be as long as the old one.
+    let size = format!(r#"bytes="{}""#, wav().len());
+    let replaced = kition_slide_pptx::import(&patched(&bytes, &size, r#"bytes="9""#)).expect("import");
+    assert_eq!((shown(&replaced, &sound).0, shown(&replaced, &film).0), (0, length));
+}
+
+/// Saved over its file with another slide, the pixel a sound is written with keeps its part.
+#[test]
+fn the_pixel_of_a_sound_keeps_its_part_when_its_slide_is_changed() {
+    let (s, [_, sound, _]) = deck();
+    let bytes = kition_slide_pptx::export(&file(&s)).expect("export");
+    let mut s = Session::new();
+    run(&mut s, "file.openBytes", json!({ "name": "Deck.pptx", "data": base64_encode(&bytes) }));
+    run(&mut s, "media.options", json!({ "ids": [sound], "volume": 0.5 }));
+    let saved = s.document_bytes("pptx").expect("save");
+    assert_eq!(media_parts(&saved), media_parts(&bytes));
+    assert_eq!(clip(&kition_slide_pptx::import(&saved).expect("import"), &sound).poster, None);
+}

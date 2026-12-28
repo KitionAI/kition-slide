@@ -597,6 +597,12 @@ fn table(w: &mut W, x: &mut Exp, o: &mut Out, t: &Table) {
     w.close("a:tbl");
 }
 
+/// The action every clip is written with: a click in the show plays it. A clip with this one and
+/// nothing else on a click has none in the model.
+pub(crate) fn plays_itself() -> kition_slide_model::text::Hyperlink {
+    kition_slide_model::text::Hyperlink { action: kition_slide_model::text::Action::PlayMedia, tooltip: String::new(), highlight_click: false }
+}
+
 fn media(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, m: &kition_slide_model::MediaClip) {
     let kind = if m.video { "video" } else { "audio" };
     let link = x.media_rel(o, m.media, kind);
@@ -605,11 +611,7 @@ fn media(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, m: &kition_sli
     w.open0("p:nvPicPr");
     let mut s2 = s.clone();
     if s2.click.is_none() {
-        s2.click = Some(kition_slide_model::text::Hyperlink {
-            action: kition_slide_model::text::Action::PlayMedia,
-            tooltip: String::new(),
-            highlight_click: false,
-        });
+        s2.click = Some(plays_itself());
     }
     cnvpr(w, x, o, id, &s2);
     w.open0("p:cNvPicPr");
@@ -624,8 +626,11 @@ fn media(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, m: &kition_sli
         w.empty(tag, A::new().a("r:link", l));
     }
     super::cust_data(w, x, o, &s.tags);
-    if let Some(e) = &embed {
+    let extended = embed.is_some() || crate::clip_ext::any(m);
+    if extended {
         w.open0("p:extLst");
+    }
+    if let Some(e) = &embed {
         w.open("p:ext", A::new().a("uri", "{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}"));
         w.open("p14:media", A::new().a("xmlns:p14", crate::opc::NS_P14).a("r:embed", e));
         if m.trim_start_ms > 0 || m.trim_end_ms > 0 {
@@ -646,6 +651,9 @@ fn media(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, m: &kition_sli
         }
         w.close("p14:media");
         w.close("p:ext");
+    }
+    if extended {
+        crate::clip_ext::write(w, m, x.p.media(m.media).map_or(0, |item| item.data.len()));
         w.close("p:extLst");
     }
     w.close("p:nvPr");

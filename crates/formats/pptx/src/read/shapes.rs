@@ -317,18 +317,35 @@ fn ms(v: Option<&str>) -> u32 {
     v.and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite()).map(|v| v.clamp(0.0, u32::MAX as f64) as u32).unwrap_or(0)
 }
 
+/// The part a clip's `blipFill` shows when it is the pixel the writer gives a clip without a picture
+/// (`write::Exp::placeholder_rel`): the clip has none, and is drawn with its own sign.
+fn no_poster(imp: &Imp, part: &Part, fill: &El) -> Option<String> {
+    let shown = part.rels.get(fill.child("blip")?.attr("r:embed")?).filter(|rel| !rel.external)?;
+    let pixel = imp.pkg.get(&shown.target)? == crate::png::transparent_1x1();
+    pixel.then(|| imp.pkg.original_name(&shown.target).unwrap_or(&shown.target).to_string())
+}
+
 fn pic(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Shape {
     let mut s = base(imp, part, ctx, e.child("nvPicPr"));
     if let Some(pr) = e.child("spPr") {
         sp_pr(imp, part, &mut s, pr);
     }
     s.style = e.child("style").map(style);
-    let pf = e.child("blipFill").and_then(|b| dml::blip_fill(imp, part, b));
     let nvpr = e.path(&["nvPicPr", "nvPr"]);
     let vf = nvpr.and_then(|n| n.child("videoFile"));
     let af = nvpr.and_then(|n| n.child("audioFile"));
-    let p14 = nvpr.and_then(|n| n.child("extLst")).and_then(|x| x.find("media"));
-    if vf.is_some() || af.is_some() || p14.is_some() {
+    let extended = nvpr.and_then(|n| n.child("extLst"));
+    let p14 = extended.and_then(|x| x.find("media"));
+    let is_clip = vf.is_some() || af.is_some() || p14.is_some();
+    let shown = e.child("blipFill");
+    let pf = match shown.filter(|_| is_clip).and_then(|fill| no_poster(imp, part, fill)) {
+        Some(pixel) => {
+            imp.names.placeholder = Some(pixel);
+            None
+        }
+        None => shown.and_then(|fill| dml::blip_fill(imp, part, fill)),
+    };
+    if is_clip {
         let media = p14.and_then(|m| dml::media_ref(imp, part, m)).or_else(|| vf.or(af).and_then(|f| dml::media_ref(imp, part, f)));
         if let Some(media) = media {
             let mut clip = MediaClip {
@@ -355,11 +372,15 @@ fn pic(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Shape {
                         .collect();
                 }
             }
+            let bytes = imp.media.iter().find(|item| item.id == media).map_or(0, |item| item.data.len());
+            crate::clip_ext::read(extended, &mut clip, bytes);
+            s.click = s.click.filter(|click| *click != crate::write::shapes::plays_itself());
             s.kind = ShapeKind::Media(clip);
             return s;
         }
     }
-    match pf {
+    // A clip without its sound or film is the picture it shows.
+    match pf.or_else(|| shown.and_then(|fill| dml::blip_fill(imp, part, fill))) {
         Some(fill) => s.kind = ShapeKind::Picture { fill },
         None => log::warn!("pptx: picture {} in {} has no readable image", s.name, part.name),
     }

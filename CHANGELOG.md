@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A sound in a `.pptx` is there to see when the file is opened again: it was drawn as nothing, without its loudspeaker. A sound and a film keep their length, and a film its picture's size.
 - Design › Colors shows each set's colours, marks the one the presentation uses, and has Customize Colors…: change any of the theme's twelve colours, name the set and save it. It is in the presentation, and stays in the menu for other ones.
 - The colour menus show Text 1, Background 1, Text 2 and Background 2 as a dark theme draws them; they showed the dark colours for text and the light ones for the background.
 - `theme.colors` takes a name of your own with `colors`, and answers `colorMap` when the theme is a dark one; `theme.list` lists each colour scheme with its colours.
