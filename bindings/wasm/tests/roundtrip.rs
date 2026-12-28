@@ -867,6 +867,176 @@ fn media_names_survive_save_and_reopen() {
     assert_read_survives(&mut doc, "the deck, each picture with the media it shows", deck);
 }
 
+/// What `chart.insert`, `chart.type`, `chart.data` and `chart.options` set of each chart of the
+/// second slide. A `.pptx` writes out what a chart leaves to its type (its axes and its style), so
+/// the whole of a chart is not compared: only what the commands set, with the gap and the overlap of
+/// the bars of a chart that has none of its own.
+fn charts_set(doc: &mut SlideDocument) -> Value {
+    fn picked(of: &Value, members: &[&str]) -> serde_json::Map<String, Value> {
+        members.iter().filter_map(|key| Some(((*key).to_owned(), of.get(*key)?.clone()))).collect()
+    }
+    let shapes = exec(doc, "slide.inspect", json!({ "index": 1 }))["shapes"].as_array().cloned().unwrap_or_default();
+    let mut charts = Vec::new();
+    for shape in shapes {
+        let chart = exec(doc, "shape.inspect", json!({ "id": shape["id"], "onSlide": 2 }))["shape"]["chart"].clone();
+        let mut set = picked(&chart, &["kind", "grouping", "categories", "title", "legend", "labels", "varyColors", "palette"]);
+        set.insert("gapWidth".into(), chart.get("gapWidth").cloned().unwrap_or(json!(2.19)));
+        set.insert("overlap".into(), chart.get("overlap").cloned().unwrap_or(json!(-0.27)));
+        let value_axis = chart["axes"].as_array().and_then(|axes| axes.iter().find(|axis| axis["kind"] == json!("value")));
+        set.insert("gridlines".into(), json!(value_axis.is_none_or(|axis| axis.get("majorGridlines").is_some())));
+        let members = ["name", "values", "color", "stroke", "kind", "grouping", "points", "totals"];
+        let series: Vec<Value> = chart["series"].as_array().into_iter().flatten().map(|series| Value::Object(picked(series, &members))).collect();
+        set.insert("series".into(), json!(series));
+        // As an agent reads it, in one call for the slide.
+        set.insert("inSlide".into(), shape["chart"].clone());
+        charts.push(Value::Object(set));
+    }
+    Value::Array(charts)
+}
+
+#[test]
+fn charts_survive_save_and_reopen() {
+    let mut doc = new_deck();
+    exec(&mut doc, "slide.new", json!({ "layout": "blank" }));
+    let insert = |doc: &mut SlideDocument, at: usize, mut chart: Value| {
+        let (column, row) = (at % 3, at / 3);
+        chart["frame"] = json!({ "x": 20 + column * 310, "y": 40 + row * 250, "width": 290, "height": 230 });
+        id_of(&exec(doc, "chart.insert", chart))
+    };
+    // Columns made bars, with other numbers, other names and every element changed.
+    let sales = json!([{ "name": "North", "values": [12, 15.5, null] }, { "name": "South", "values": [9, 11, 14], "color": {"rgb": "#112233"} }]);
+    let bars = insert(&mut doc, 0, json!({ "kind": "column", "categories": ["Q1", "Q2", "Q3"], "series": sales, "title": "Sales" }));
+    assert_eq!(charts_set(&mut doc)[0]["series"][1]["color"], json!({ "rgb": "#112233" }));
+    exec(&mut doc, "chart.type", json!({ "id": bars, "kind": "bar" }));
+    let orders = json!([{ "name": "East", "values": [1, 2.5, 3] }, { "name": "West", "values": [4, null, 6.25] }]);
+    exec(&mut doc, "chart.data", json!({ "id": bars, "categories": ["A", "B", "C"], "series": orders }));
+    let colors = json!([{ "rgb": "#C00000" }, { "theme": "accent3" }]);
+    exec(
+        &mut doc,
+        "chart.options",
+        json!({ "id": bars, "title": "Orders", "legend": "right", "dataLabels": true, "gridlines": false, "colors": colors, "gapWidth": 80, "overlap": 20 }),
+    );
+    let set = charts_set(&mut doc)[0].clone();
+    assert_eq!((&set["kind"], &set["categories"], &set["title"]), (&json!("bar"), &json!(["A", "B", "C"]), &json!("Orders")));
+    assert_eq!((&set["legend"], &set["labels"], &set["gridlines"]), (&json!("right"), &json!({ "value": true }), &json!(false)));
+    assert_eq!((&set["gapWidth"], &set["overlap"]), (&json!(0.8), &json!(0.2)));
+    let expected = [
+        json!({ "name": "East", "values": [1.0, 2.5, 3.0], "color": {"rgb": "#C00000"} }),
+        json!({ "name": "West", "values": [4.0, null, 6.25], "color": {"theme": "accent3"} }),
+    ];
+    assert_eq!(set["series"], json!(expected));
+    // Lines without a legend and a title, a pie coloured by point, and a chart with columns and a line.
+    let lines = insert(&mut doc, 1, json!({ "kind": "lineMarkers" }));
+    exec(&mut doc, "chart.options", json!({ "id": lines, "legend": null, "title": null, "colors": [{ "rgb": "#123456" }] }));
+    let pie = insert(&mut doc, 2, json!({ "kind": "pie", "categories": ["x", "y"], "series": [{ "name": "Share", "values": [40, 60] }] }));
+    exec(&mut doc, "chart.options", json!({ "id": pie, "colors": [{ "rgb": "#00B050" }, { "rgb": "#7030A0" }], "legend": "topRight" }));
+    let mixed = json!([{ "name": "Bars", "values": [1, 2] }, { "name": "Trend", "values": [3, 4], "kind": "line" }]);
+    insert(&mut doc, 3, json!({ "kind": "combo", "categories": ["a", "b"], "series": mixed }));
+    // A type a .pptx has no elements for, in a palette of its own.
+    let cash = json!([{ "name": "Cash", "values": [10, 5, -3, 12], "totals": [0, 3] }]);
+    let waterfall = insert(&mut doc, 4, json!({ "kind": "column", "categories": ["Start", "In", "Out", "End"], "series": cash }));
+    exec(&mut doc, "chart.type", json!({ "id": waterfall, "kind": "waterfall" }));
+    exec(&mut doc, "chart.options", json!({ "id": waterfall, "palette": "monochrome4" }));
+    let set = charts_set(&mut doc);
+    assert_eq!((set[1].get("legend"), set[1].get("title"), &set[1]["series"][0]["color"]), (None, None, &json!({ "rgb": "#123456" })));
+    assert_eq!((&set[2]["legend"], set[2]["series"][0]["points"].as_array().map(Vec::len)), (&json!("topRight"), Some(2)));
+    assert_eq!((&set[3]["inSlide"]["kind"], &set[4]["inSlide"]["kind"]), (&json!("combo"), &json!("waterfall")));
+    assert_eq!((&set[4]["palette"], &set[4]["series"][0]["totals"]), (&json!("monochrome4"), &json!([0, 3])));
+    assert_read_survives(&mut doc, "what was set of each chart", charts_set);
+}
+
+/// Half a second of silence, as a WAV file.
+fn wav() -> Vec<u8> {
+    let samples = vec![0u8; 8000];
+    let mut wav = b"RIFF".to_vec();
+    wav.extend_from_slice(&(36 + samples.len() as u32).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    // One channel of 8000 samples of 16 bits a second.
+    for value in [1u16, 1, 8000, 0, 16000, 0, 2, 16] {
+        wav.extend_from_slice(&value.to_le_bytes());
+    }
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&(samples.len() as u32).to_le_bytes());
+    wav.extend_from_slice(&samples);
+    wav
+}
+
+/// What `media.info` answers of each clip of the second slide, without its object's id and what the
+/// player is doing.
+fn clips(doc: &mut SlideDocument) -> Value {
+    let shapes = exec(doc, "slide.inspect", json!({ "index": 1 }))["shapes"].as_array().cloned().unwrap_or_default();
+    let mut clips = Vec::new();
+    for shape in shapes {
+        let mut clip = exec(doc, "media.info", json!({ "id": shape["id"] }));
+        for session in ["id", "status"] {
+            clip.as_object_mut().map(|clip| clip.remove(session));
+        }
+        clips.push(clip);
+    }
+    Value::Array(clips)
+}
+
+/// The slides of [`state`] with the media each clip plays and shows (its name, content type and size)
+/// in place of its reference, as [`state_with_pictures`] has a picture's.
+fn slides_with_clips(doc: &mut SlideDocument) -> Value {
+    let media = exec(doc, "file.inspect", json!({}))["media"].as_array().cloned().unwrap_or_default();
+    let key = |id: &Value| id.as_str().map_or_else(|| id.to_string(), str::to_owned);
+    let mut slides = state(doc)["slides"].clone();
+    for slide in slides.as_array_mut().into_iter().flatten() {
+        for shape in slide["shapes"].as_array_mut().into_iter().flatten() {
+            let Some(clip) = shape["shape"].get_mut("clip") else { continue };
+            for member in ["media", "poster"] {
+                let Some(reference) = clip.get_mut(member) else { continue };
+                let wanted = key(reference);
+                let named = media.iter().find(|item| key(&item["id"]) == wanted);
+                *reference = named.map_or_else(
+                    || json!({ "missing": wanted }),
+                    |item| json!({ "name": item["name"], "contentType": item["contentType"], "bytes": item["bytes"] }),
+                );
+            }
+        }
+    }
+    slides
+}
+
+#[test]
+fn media_clips_survive_save_and_reopen() {
+    let mut doc = new_deck();
+    exec(&mut doc, "slide.new", json!({ "layout": "blank" }));
+    let film = kition_slide_engine::cmd::base64_encode(include_bytes!("../../../crates/media/media/tests/fixtures/clip-h264.mp4"));
+    let frame = |x: u32| json!({ "x": x, "y": 100, "width": 160, "height": 120 });
+    let sound = kition_slide_engine::cmd::base64_encode(&wav());
+    let sound = id_of(&exec(&mut doc, "audio.insert", json!({ "name": "our voices.wav", "data": sound, "frame": frame(40) })));
+    let video = id_of(&exec(&mut doc, "video.insert", json!({ "name": "the opening.mp4", "data": film, "frame": frame(240) })));
+    // The same film again, which nothing is changed of.
+    exec(&mut doc, "video.insert", json!({ "name": "the opening.mp4", "data": film, "frame": frame(440) }));
+    let inserted = clips(&mut doc);
+    assert_eq!((&inserted[0]["name"], &inserted[0]["duration"]), (&json!("our voices.wav"), &json!(500)));
+    assert_eq!((&inserted[1]["pixelWidth"], &inserted[1]["pixelHeight"], &inserted[1]["poster"]), (&json!(64), &json!(48), &json!(true)));
+
+    let heard =
+        json!({ "autoplay": true, "acrossSlides": true, "hide": true, "volume": 0.25, "trimStart": 100, "trimEnd": 50, "fadeIn": 40, "fadeOut": 60 });
+    let seen = json!({ "loop": true, "rewind": true, "fullScreen": true, "volume": 0.5 });
+    for (id, options, at) in [(&sound, &heard, 0_usize), (&video, &seen, 1)] {
+        let mut params = options.clone();
+        params["ids"] = json!([id]);
+        exec(&mut doc, "media.options", params);
+        let set = clips(&mut doc)[at]["options"].clone();
+        for (option, value) in options.as_object().into_iter().flatten() {
+            assert_eq!(&set[option], value, "{option}: {set}");
+        }
+    }
+    // Another moment of the film for its picture; the second film keeps the first one.
+    let shown = |doc: &mut SlideDocument, at: usize| slides_with_clips(doc)[1]["shapes"][at]["shape"]["clip"]["poster"].clone();
+    let first = shown(&mut doc, 1);
+    exec(&mut doc, "media.posterFrame", json!({ "id": video, "time": 300 }));
+    assert_ne!(shown(&mut doc, 1), first);
+    assert_eq!(shown(&mut doc, 2), first);
+    assert_read_survives(&mut doc, "what is known of each clip", clips);
+    assert_read_survives(&mut doc, "the slides, each clip with the media it plays and shows", slides_with_clips);
+}
+
 #[test]
 fn a_pencil_survives_save_and_reopen() {
     let mut doc = new_deck();

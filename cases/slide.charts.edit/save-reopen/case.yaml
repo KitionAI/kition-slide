@@ -1,0 +1,22 @@
+format: 1
+id: slide.charts.edit/save-reopen
+feature: slide.charts.edit
+intent: >-
+  Charts whose type, data, title, legend, data labels, gridlines, colours, palette, gap and overlap were changed (bars made of columns, lines, a pie coloured by point, columns with a line, a waterfall) survive saving as .kslide and as .pptx and opening each again.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: roundtrip
+      filter: charts_survive_save_and_reopen
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
+timeout_s: 60

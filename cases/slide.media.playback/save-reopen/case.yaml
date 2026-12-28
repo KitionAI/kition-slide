@@ -1,0 +1,22 @@
+format: 1
+id: slide.media.playback/save-reopen
+feature: slide.media.playback
+intent: >-
+  A sound and two films, with their names, their length, their picture size, how each is played and the frame one of them shows, survive saving as .kslide and as .pptx and opening each again.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: roundtrip
+      filter: media_clips_survive_save_and_reopen
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
+timeout_s: 60
