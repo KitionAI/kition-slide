@@ -135,6 +135,23 @@ pub fn zoomed_slide(xml: &str) -> Option<u32> {
     crate::xml::parse(xml.as_bytes()).ok()?.root.find("sldZmObj")?.u32("sldId")
 }
 
+/// The kept `xml` of a zoom naming no slide: its number is a slide's in the presentation it was read
+/// from, and another slide may have it elsewhere. It is written as its picture.
+pub fn zoom_to_none(xml: &str) -> Option<String> {
+    let mut root = crate::xml::parse(xml.as_bytes()).ok()?.root;
+    fn clear(el: &mut crate::xml::El, depth: usize) {
+        if depth > crate::xml::MAX_DEPTH {
+            return;
+        }
+        if el.is("sldZmObj") {
+            el.set_attr("sldId", "0");
+        }
+        el.elements_mut().for_each(|child| clear(child, depth + 1));
+    }
+    clear(&mut root, 0);
+    Some(root.to_xml())
+}
+
 /// Content type for a file name's extension.
 pub(crate) fn mime_for(name: &str) -> &'static str {
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();

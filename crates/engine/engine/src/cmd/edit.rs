@@ -316,17 +316,33 @@ impl Links {
         Self { here, copies: HashMap::new(), numbers: HashMap::new(), lost: 0 }
     }
 
-    /// A zoom kept from a file without a link of its own: the number it has for its slide is another
-    /// slide's in another presentation. It gets the link it goes by, to none (`slide:0`) without its slide.
+    /// A zoom from another presentation: the number it has for its slide is another slide's here. It
+    /// goes where its link goes, and gets one when it has none; without its slide, or with a link of
+    /// another kind, it goes nowhere and is its picture.
     fn zoom(&mut self, shape: &mut Shape) {
-        if shape.click.as_ref().is_some_and(|link| action_slide(&link.action).is_some()) || !self.here.is_empty() {
+        if !self.here.is_empty() {
             return;
         }
-        let ShapeKind::Opaque { xml, .. } = &shape.kind else { return };
+        let ShapeKind::Opaque { xml, .. } = &mut shape.kind else { return };
         let Some(number) = kition_slide_pptx::zoomed_slide(xml) else { return };
-        let slide = self.numbers.get(&number).copied();
-        self.lost += usize::from(slide.is_none());
-        shape.click = Some(Hyperlink { action: slide_action(slide.unwrap_or(SlideId(0))), tooltip: String::new(), highlight_click: false });
+        let linked = shape.click.as_ref().map(|link| action_slide(&link.action));
+        let slide = match linked {
+            None => self.numbers.get(&number).copied(),
+            Some(slide) => slide.filter(|slide| self.copies.contains_key(slide)),
+        };
+        match slide {
+            Some(slide) if linked.is_none() => {
+                shape.click = Some(Hyperlink { action: slide_action(slide), tooltip: String::new(), highlight_click: false });
+            }
+            Some(_) => {}
+            None => {
+                if let Some(none) = kition_slide_pptx::zoom_to_none(xml) {
+                    *xml = none;
+                }
+                // A link to a slide is counted where it is taken out.
+                self.lost += usize::from(number != 0 && linked.flatten().is_none());
+            }
+        }
     }
 
     fn link(&mut self, link: &mut Option<Hyperlink>) {

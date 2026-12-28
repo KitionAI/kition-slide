@@ -354,6 +354,50 @@ fn a_pasted_zoom_without_a_link_goes_to_the_slide_pasted_with_it_or_nowhere() {
     }
 }
 
+/// A zoom with a link of its own kind keeps it, and one that lost its slide stays lost however often
+/// it is pasted.
+#[test]
+fn a_pasted_zoom_keeps_another_link_and_never_takes_a_slide_of_the_same_number() {
+    use kition_slide_engine::{DocState, Session};
+    use kition_slide_model::text::Action;
+    use serde_json::json;
+    let to = kition_slide_pptx::import(&deck("")).unwrap();
+    let old = to.slides[1].id.0;
+    let zoom = format!(
+        r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Zoom"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><a:graphic><a:graphicData uri="slidezoom"><pslz:sldZm><pslz:sldZmObj sldId="{old}"/></pslz:sldZm></a:graphicData></a:graphic></p:graphicFrame>"#
+    );
+    let picture = PICTURE.replace(r#"name="Funnel"/>"#, r#"name="Zoom"><a:hlinkClick r:id="rId72" action="ppaction://hlinksldjump"/></p:cNvPr>"#);
+    let linked = kition_slide_pptx::import(&deck(&alternate("pslz", &zoom, &format!("<mc:Fallback>{picture}</mc:Fallback>")))).unwrap();
+    let mut address = linked.clone();
+    let click = &mut Arc::make_mut(&mut address.slides[0]).shapes[0].click;
+    let url = Action::Url { url: "https://example.org/".into() };
+    click.as_mut().unwrap().action = url.clone();
+    for (from, kept) in [(linked, None), (address, Some(url))] {
+        let mut s = Session::new();
+        let mut last = s.add_document(DocState::new(from.clone(), None, "From".into()));
+        // Twice into a presentation with a slide of the old number, the second time beside that slide.
+        for _ in 0..2 {
+            let next = s.add_document(DocState::new(to.clone(), None, "To".into()));
+            s.set_active(last);
+            let page = s.doc().unwrap().doc.slides.iter().position(|page| !page.shapes.is_empty()).unwrap();
+            let doc = s.doc_mut().unwrap();
+            let slides: Vec<_> = doc.doc.slides.iter().map(|page| page.id).collect();
+            doc.selection.slides = if page == 0 { vec![slides[0]] } else { slides };
+            s.execute("edit.copy", &json!({"scope": "slides"})).unwrap();
+            s.set_active(next);
+            s.execute("edit.paste", &json!({})).unwrap();
+            let pasted = &s.doc().unwrap().doc;
+            let shape = pasted.slides.iter().flat_map(|page| &page.shapes).next().unwrap();
+            assert_eq!(shape.click.as_ref().map(|link| &link.action), kept.as_ref());
+            let saved = kition_slide_pptx::export(pasted).unwrap();
+            let at = pasted.slides.iter().position(|page| !page.shapes.is_empty()).unwrap();
+            let xml = text(&saved, &format!("ppt/slides/slide{}.xml", at + 1));
+            assert!(xml.contains("<p:pic>") && !xml.contains("sldZmObj"), "{xml}");
+            last = next;
+        }
+    }
+}
+
 /// Ink of a pen the reader does not draw is written back as ink.
 #[test]
 fn ink_the_reader_does_not_draw_is_kept_as_ink() {

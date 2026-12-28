@@ -4,12 +4,14 @@ feature: slide.editor.clipboard
 intent: >-
   A zoom from a .pptx whose picture has no link names its slide by a number alone. Pasted into
   another presentation it went to whatever slide had that number there. It goes to the copy of its
-  slide, or is its picture without one, and the answer says so.
+  slide, or is its picture without one, however often it is pasted, and the answer
+  says so. A link of another kind stays.
 layer: gate
 source: { kind: synthetic, from: crates/formats/pptx/tests/kept_objects.rs, license: owned }
 input: []
 steps:
   - cargo-test: { package: kition-slide-pptx, test: kept_objects, filter: a_pasted_zoom_without_a_link_goes_to_the_slide_pasted_with_it_or_nowhere }
+  - cargo-test: { package: kition-slide-pptx, test: kept_objects, filter: a_pasted_zoom_keeps_another_link_and_never_takes_a_slide_of_the_same_number }
 expected:
   - { actual: "out:exit", compare: exit, value: 0 }
 since: "2026-12-27"
