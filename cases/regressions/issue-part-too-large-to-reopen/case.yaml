@@ -8,7 +8,7 @@ layer: gate
 source: { kind: synthetic, from: crates/formats/pptx/src/opc.rs, license: owned }
 input: []
 steps:
-  - cargo-test: { package: kition-slide-pptx, filter: a_part_too_large_to_read_again_is_not_written }
+  - cargo-test: { package: kition-slide-pptx, filter: a_part_too_large_to_read_again }
 expected:
   - { actual: "out:exit", compare: exit, value: 0 }
 since: "2026-12-27"

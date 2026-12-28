@@ -308,24 +308,28 @@ struct Links {
     numbers: HashMap<u32, SlideId>,
     /// The links left out, their slide being neither here nor pasted with them.
     lost: usize,
+    /// The zooms that became their picture though their slide was pasted with them.
+    pictures: usize,
 }
 
 impl Links {
     fn new(doc: &kition_slide_model::SlideFile, own: bool) -> Self {
         let here = if own { doc.slides.iter().map(|slide| slide.id).collect() } else { HashSet::new() };
-        Self { here, copies: HashMap::new(), numbers: HashMap::new(), lost: 0 }
+        Self { here, copies: HashMap::new(), numbers: HashMap::new(), lost: 0, pictures: 0 }
     }
 
     /// A zoom from another presentation: the number it has for its slide is another slide's here. It
     /// goes where its link goes, and gets one when it has none; without its slide, or with a link of
-    /// another kind, it goes nowhere and is its picture.
+    /// another kind, it goes nowhere and is its picture. In its own presentation it does so only when
+    /// the slide it links to is gone: its number may be another slide's by then.
     fn zoom(&mut self, shape: &mut Shape) {
-        if !self.here.is_empty() {
-            return;
-        }
         let ShapeKind::Opaque { xml, .. } = &mut shape.kind else { return };
         let Some(number) = kition_slide_pptx::zoomed_slide(xml) else { return };
         let linked = shape.click.as_ref().map(|link| action_slide(&link.action));
+        let own = !self.here.is_empty();
+        if own && linked.flatten().is_none_or(|slide| self.here.contains(&slide)) {
+            return;
+        }
         let slide = match linked {
             None => self.numbers.get(&number).copied(),
             Some(slide) => slide.filter(|slide| self.copies.contains_key(slide)),
@@ -340,7 +344,10 @@ impl Links {
                     *xml = none;
                 }
                 // A link to a slide is counted where it is taken out.
-                self.lost += usize::from(number != 0 && linked.flatten().is_none());
+                if number != 0 && linked.flatten().is_none() {
+                    let there = self.numbers.contains_key(&number);
+                    *(if there { &mut self.pictures } else { &mut self.lost }) += 1;
+                }
             }
         }
     }
@@ -400,11 +407,19 @@ impl Links {
 
     /// The `answer` of a paste, saying which links were left out, to the person too.
     fn said(&self, s: &mut Session, mut answer: Value) -> Value {
-        if self.lost > 0 {
-            let warning = match self.lost {
-                1 => "A link was left out: the slide it goes to is not in this presentation".to_owned(),
-                n => format!("{n} links were left out: the slides they go to are not in this presentation"),
-            };
+        let lost = match self.lost {
+            0 => None,
+            1 => Some("A link was left out: the slide it goes to is not in this presentation".to_owned()),
+            n => Some(format!("{n} links were left out: the slides they go to are not in this presentation")),
+        };
+        let pictures = match self.pictures {
+            0 => None,
+            1 => Some("A slide zoom became a picture: it has a link of another kind, which it keeps".to_owned()),
+            n => Some(format!("{n} slide zooms became pictures: they have links of another kind, which they keep")),
+        };
+        let warnings: Vec<String> = lost.into_iter().chain(pictures).collect();
+        if !warnings.is_empty() {
+            let warning = warnings.join(". ");
             s.ui_requests.push(crate::UiRequest::Message { text: warning.clone() });
             answer["warning"] = Value::String(warning);
         }

@@ -618,12 +618,16 @@ impl PackageOut {
         out
     }
     pub fn finish(self) -> Result<Vec<u8>, PptxError> {
-        let large = large_xml(self.files.iter().map(|(_, data, _)| data.as_slice()), MAX_XML_PART);
+        let large = self.has_large_xml(MAX_XML_PART);
         let file = self.finish_within(MAX_TOTAL)?;
         if large {
             check_opens(&file, Limits::default())?;
         }
         Ok(file)
+    }
+    /// [`large_xml`] of the parts and of the table of their types.
+    fn has_large_xml(&self, most: usize) -> bool {
+        large_xml(std::iter::once(self.types().as_slice()).chain(self.files.iter().map(|(_, data, _)| data.as_slice())), most)
     }
     fn finish_within(self, most: u64) -> Result<Vec<u8>, PptxError> {
         let types = self.types();
@@ -670,6 +674,18 @@ mod tests {
         assert_eq!(owner_of("ppt/slides/_rels/slide1.xml.rels").as_deref(), Some("ppt/slides/slide1.xml"));
         assert_eq!(owner_of("_rels/.rels").as_deref(), Some(""));
         assert_eq!(owner_of("ppt/slides/slide1.xml"), None);
+    }
+
+    /// The table of the parts' types is read again too, and names every part.
+    #[test]
+    fn a_part_too_large_to_read_again_may_be_the_table_of_types() {
+        let mut out = PackageOut::default();
+        for at in 0..100 {
+            out.xml_part(&format!("{}/part{at}.xml", "folder".repeat(20)), "application/x-test+xml", b"<a/>".to_vec());
+        }
+        let most = out.types().len();
+        assert!(!out.has_large_xml(most));
+        assert!(out.has_large_xml(most - 1));
     }
 
     #[test]

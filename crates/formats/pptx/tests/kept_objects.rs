@@ -398,6 +398,57 @@ fn a_pasted_zoom_keeps_another_link_and_never_takes_a_slide_of_the_same_number()
     }
 }
 
+/// The number a zoom keeps may be another slide's once the slide it shows is gone, in the same
+/// presentation too. A zoom with a link of another kind says why it became its picture.
+#[test]
+fn a_pasted_zoom_whose_slide_was_deleted_stays_a_picture() {
+    use kition_slide_engine::{DocState, Session};
+    use kition_slide_model::text::Action;
+    use serde_json::json;
+    let to = kition_slide_pptx::import(&deck("")).unwrap();
+    let old = to.slides[1].id.0;
+    let zoom = format!(
+        r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Zoom"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><a:graphic><a:graphicData uri="slidezoom"><pslz:sldZm><pslz:sldZmObj sldId="{old}"/></pslz:sldZm></a:graphicData></a:graphic></p:graphicFrame>"#
+    );
+    let picture = PICTURE.replace(r#"name="Funnel"/>"#, r#"name="Zoom"><a:hlinkClick r:id="rId72" action="ppaction://hlinksldjump"/></p:cNvPr>"#);
+    let from = kition_slide_pptx::import(&deck(&alternate("pslz", &zoom, &format!("<mc:Fallback>{picture}</mc:Fallback>")))).unwrap();
+    let mut address = from.clone();
+    let url = Action::Url { url: "https://example.org/".into() };
+    Arc::make_mut(&mut address.slides[0]).shapes[0].click.as_mut().unwrap().action = url.clone();
+    for (from, own_link) in [(from, false), (address, true)] {
+        let mut s = Session::new();
+        let a = s.add_document(DocState::new(from.clone(), None, "From".into()));
+        let b = s.add_document(DocState::new(to.clone(), None, "To".into()));
+        s.set_active(a);
+        s.doc_mut().unwrap().selection.slides = from.slides.iter().map(|page| page.id).collect();
+        s.execute("edit.copy", &json!({"scope": "slides"})).unwrap();
+        s.set_active(b);
+        let answer = s.execute("edit.paste", &json!({})).unwrap();
+        if own_link {
+            let warning = answer["warning"].as_str().unwrap();
+            assert!(warning.contains("became a picture") && !warning.contains("not in this presentation"), "{warning}");
+            let shapes = s.doc().unwrap().doc.slides.iter().flat_map(|page| &page.shapes);
+            assert!(shapes.filter_map(|shape| shape.click.as_ref()).any(|link| link.action == url));
+            continue;
+        }
+        assert!(answer["warning"].is_null(), "{answer}");
+        // The zoom alone, copied again; then its slide goes.
+        let doc = s.doc_mut().unwrap();
+        let at = doc.doc.slides.iter().position(|page| !page.shapes.is_empty()).unwrap();
+        doc.selection.slide = at;
+        doc.selection.shapes = vec![doc.doc.slides[at].shapes[0].id];
+        let target = doc.doc.slides[at + 1].id;
+        s.execute("edit.copy", &json!({"scope": "shapes"})).unwrap();
+        s.execute("slide.delete", &json!({"ids": [format!("slide:{}", target.0)]})).unwrap();
+        let answer = s.execute("edit.paste", &json!({})).unwrap();
+        assert!(answer["warning"].is_string(), "{answer}");
+        let saved = kition_slide_pptx::export(&s.doc().unwrap().doc).unwrap();
+        for page in 1..=s.doc().unwrap().doc.slides.len() {
+            assert!(!text(&saved, &format!("ppt/slides/slide{page}.xml")).contains("sldZmObj"), "slide {page}");
+        }
+    }
+}
+
 /// Ink of a pen the reader does not draw is written back as ink.
 #[test]
 fn ink_the_reader_does_not_draw_is_kept_as_ink() {
