@@ -126,6 +126,15 @@ pub fn chart_of_another_type_there(chart: &kition_slide_model::Chart) -> bool {
     chart_ext::another_type_there(chart)
 }
 
+/// The number a zoom of kept `xml` has for the slide it shows: its presentation's own
+/// ([`kition_slide_model::Slide::file_id`]).
+pub fn zoomed_slide(xml: &str) -> Option<u32> {
+    if !xml.contains("sldZmObj") {
+        return None;
+    }
+    crate::xml::parse(xml.as_bytes()).ok()?.root.find("sldZmObj")?.u32("sldId")
+}
+
 /// Content type for a file name's extension.
 pub(crate) fn mime_for(name: &str) -> &'static str {
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();

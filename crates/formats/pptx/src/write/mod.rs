@@ -829,6 +829,7 @@ pub fn export_from<K>(p: &SlideFile, base: &SlideFile, file: &File<K>, names: &N
 }
 
 fn pack(parts: &original::Parts) -> Result<Vec<u8>, PptxError> {
+    opc::check_xml_parts(parts.names().filter_map(|name| Some((name, parts.get(name)?.len()))), opc::MAX_XML_PART)?;
     opc::check_output(parts.names().filter_map(|name| parts.get(name).map(|data| data.len())), opc::MAX_TOTAL)?;
     parts.pack().map_err(|e| PptxError::Write(e.to_string()))
 }

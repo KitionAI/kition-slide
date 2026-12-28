@@ -312,6 +312,48 @@ fn a_pasted_zoom_uses_only_the_slide_pasted_with_it() {
     }
 }
 
+/// A zoom whose picture has no link names its slide by a number of its own presentation alone.
+#[test]
+fn a_pasted_zoom_without_a_link_goes_to_the_slide_pasted_with_it_or_nowhere() {
+    use kition_slide_engine::{DocState, Session};
+    use serde_json::json;
+    let to = kition_slide_pptx::import(&deck("")).unwrap();
+    let old = to.slides[1].id.0;
+    let zoom = format!(
+        r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Zoom"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><a:graphic><a:graphicData uri="slidezoom"><pslz:sldZm><pslz:sldZmObj sldId="{old}"/></pslz:sldZm></a:graphicData></a:graphic></p:graphicFrame>"#
+    );
+    let from = kition_slide_pptx::import(&deck(&alternate("pslz", &zoom, &format!("<mc:Fallback>{PICTURE}</mc:Fallback>")))).unwrap();
+    // Where it is, it stays as it is.
+    let kept = text(&kition_slide_pptx::export(&from).unwrap(), SLIDE);
+    assert_eq!(attr_after(&kept, "<pslz:sldZmObj ", "sldId"), old.to_string());
+    for (scope, count) in [("slides", 1), ("slides", 2), ("shapes", 1)] {
+        let mut s = Session::new();
+        let a = s.add_document(DocState::new(from.clone(), None, "From".into()));
+        let b = s.add_document(DocState::new(to.clone(), None, "To".into()));
+        s.set_active(a);
+        let zoom = only(&from).id;
+        let selection = &mut s.doc_mut().unwrap().selection;
+        selection.slides = from.slides[..count].iter().map(|page| page.id).collect();
+        if scope == "shapes" {
+            selection.shapes = vec![zoom];
+        }
+        s.execute("edit.copy", &json!({"scope": scope})).unwrap();
+        s.set_active(b);
+        let answer = s.execute("edit.paste", &json!({})).unwrap();
+        assert_eq!(answer["warning"].is_string(), count == 1, "{scope} {count}: {answer}");
+        let saved = kition_slide_pptx::export(&s.doc().unwrap().doc).unwrap();
+        let page = if scope == "shapes" { SLIDE } else { "ppt/slides/slide2.xml" };
+        let xml = text(&saved, page);
+        if count == 1 {
+            assert!(xml.contains("<p:pic>") && !xml.contains("sldZmObj") && !xml.contains("hlinkClick"), "{scope}: {xml}");
+        } else {
+            let ids = text(&saved, "ppt/presentation.xml");
+            let target = ids.split("<p:sldId ").nth(3).unwrap();
+            assert_eq!(attr_after(&xml, "<pslz:sldZmObj ", "sldId"), attr_after(target, "", "id"));
+        }
+    }
+}
+
 /// Ink of a pen the reader does not draw is written back as ink.
 #[test]
 fn ink_the_reader_does_not_draw_is_kept_as_ink() {

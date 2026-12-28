@@ -729,10 +729,11 @@ fn opaque(
 fn zoom_target(x: &Exp, root: &mut El, s: &Shape, rels: &[kition_slide_model::KeptRel]) -> bool {
     use kition_slide_model::text::action_slide;
     let Some(id) = root.find("sldZmObj").and_then(|zoom| zoom.u32("sldId")) else { return true };
-    if kept_link(x, root, rels, "hlinkClick").flatten().and_then(|h| action_slide(&h.action)).is_none() {
-        return x.sld_ids.contains(&id);
-    }
-    let Some(slide) = s.click.as_ref().and_then(|h| action_slide(&h.action)) else { return false };
+    let Some(slide) = s.click.as_ref().and_then(|h| action_slide(&h.action)) else {
+        // Without a link in the file, its number alone says where it goes.
+        let linked = kept_link(x, root, rels, "hlinkClick").flatten().is_some_and(|h| action_slide(&h.action).is_some());
+        return !linked && x.sld_ids.contains(&id);
+    };
     let Some(at) = x.p.slides.iter().position(|page| page.id == slide) else { return false };
     fn update(el: &mut El, was: u32, now: u32, depth: usize) {
         if depth > crate::xml::MAX_DEPTH {

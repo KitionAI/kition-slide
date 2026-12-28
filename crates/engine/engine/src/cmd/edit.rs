@@ -304,6 +304,8 @@ struct Links {
     here: HashSet<SlideId>,
     /// The slides copied and their copies.
     copies: HashMap<SlideId, SlideId>,
+    /// The slides copied by the number their file gives them, which a zoom kept from it names.
+    numbers: HashMap<u32, SlideId>,
     /// The links left out, their slide being neither here nor pasted with them.
     lost: usize,
 }
@@ -311,7 +313,20 @@ struct Links {
 impl Links {
     fn new(doc: &kition_slide_model::SlideFile, own: bool) -> Self {
         let here = if own { doc.slides.iter().map(|slide| slide.id).collect() } else { HashSet::new() };
-        Self { here, copies: HashMap::new(), lost: 0 }
+        Self { here, copies: HashMap::new(), numbers: HashMap::new(), lost: 0 }
+    }
+
+    /// A zoom kept from a file without a link of its own: the number it has for its slide is another
+    /// slide's in another presentation. It gets the link it goes by, to none (`slide:0`) without its slide.
+    fn zoom(&mut self, shape: &mut Shape) {
+        if shape.click.as_ref().is_some_and(|link| action_slide(&link.action).is_some()) || !self.here.is_empty() {
+            return;
+        }
+        let ShapeKind::Opaque { xml, .. } = &shape.kind else { return };
+        let Some(number) = kition_slide_pptx::zoomed_slide(xml) else { return };
+        let slide = self.numbers.get(&number).copied();
+        self.lost += usize::from(slide.is_none());
+        shape.click = Some(Hyperlink { action: slide_action(slide.unwrap_or(SlideId(0))), tooltip: String::new(), highlight_click: false });
     }
 
     fn link(&mut self, link: &mut Option<Hyperlink>) {
@@ -350,6 +365,7 @@ impl Links {
             return;
         }
         for shape in shapes {
+            self.zoom(shape);
             self.link(&mut shape.click);
             self.link(&mut shape.hover);
             if let Some(text) = &mut shape.text {
@@ -428,6 +444,7 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
                     sl.layout = doc.masters.first().and_then(|m| m.layouts.first()).map(|l| l.id).unwrap_or_default();
                 }
                 links.copies.insert(copied.id, sl.id);
+                links.numbers.insert(copied.file_id.unwrap_or(copied.id.0), copied.id);
                 pasted.push(sl);
             }
             let new_ids: Vec<SlideId> = pasted.iter().map(|slide| slide.id).collect();

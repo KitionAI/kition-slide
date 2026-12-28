@@ -1,0 +1,15 @@
+format: 1
+id: regressions/issue-part-too-large-to-reopen
+feature: slide.file.large-files
+intent: >-
+  A .pptx with one slide larger than the 96 MB the reader takes was written and then did not open.
+  Saving says which part is too large.
+layer: gate
+source: { kind: synthetic, from: crates/formats/pptx/src/opc.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, filter: a_part_too_large_to_read_again_is_not_written }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-27"
+timeout_s: 180
