@@ -694,6 +694,7 @@ pub fn read_chart_part(bytes: &[u8], external: &mut dyn FnMut(&str) -> Option<St
         return None;
     }
     let mut c = chart_from(&root)?;
+    crate::chart_ext::read(&root, &mut c);
     // Kept as the export writes it back (without the parts it cannot carry), so a saved file
     // reads back with the same text.
     keep.remove_all(&["userShapes"]);

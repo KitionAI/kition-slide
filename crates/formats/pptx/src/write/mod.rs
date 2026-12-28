@@ -524,7 +524,7 @@ impl<'a> Exp<'a> {
             let Some(part) = self.chart_part(&name, r) else { continue };
             co.rels.add(&r.rel_type, &opc::relative(&name, &part), false);
         }
-        self.pkg.xml_part(&name, CT_CHART, xml);
+        self.pkg.xml_part(&name, CT_CHART, crate::chart_ext::put(xml, c));
         self.pkg.rels(&name, &co.rels);
         o.rels.add_new("chart", &opc::relative(&o.name, &name), false)
     }

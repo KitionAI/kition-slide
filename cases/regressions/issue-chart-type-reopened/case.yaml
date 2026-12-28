@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-chart-type-reopened
+feature: slide.charts.edit
+intent: >-
+  A chart of every type is of that type, and has its totals and its colour palette, when a .pptx is
+  opened again, and stays so when its numbers are edited there. A waterfall, a funnel and seven other
+  types came back as a column, bar, line, area or doughnut chart. Other programs still show those,
+  which the answer of the export and the notice in the editor say; a chart one of them gave another
+  type has that type.
+layer: gate
+source:
+  kind: synthetic
+  from: "a chart of each type chart.insert lists, saved as .pptx and opened again"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, test: chart_types }
+  - cargo-test: { package: kition-slide-engine, test: export_pptx, filter: the_answer_says_which_charts_other_programs_show_as_another }
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/exportNote.test.mjs]
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

@@ -64,6 +64,19 @@ fn a_kslide_exported_as_a_pptx_opens_as_the_same_slides() {
     assert!(after.doc == doc && (after.revision, after.is_dirty()) == (revision, dirty), "the presentation is as it was");
 }
 
+/// A chart part has no elements for a waterfall or a funnel: other programs show columns or bars.
+#[test]
+fn the_answer_says_which_charts_other_programs_show_as_another() {
+    let mut s = deck();
+    for (kind, charts, others) in [("waterfall", 2, "1 chart"), ("doughnut", 3, "1 chart"), ("funnel", 4, "2 charts")] {
+        run(&mut s, "chart.insert", json!({"kind": kind}));
+        let (answer, file) = exported(&mut s);
+        let note = format!("The .pptx does not hold the type of {others}: other programs show a column, bar, line, area or doughnut chart.");
+        assert_eq!(answer["note"], json!(note), "{kind}");
+        assert_eq!(seen(&file).concat().iter().filter(|(kind, _)| *kind == "chart").count(), charts, "{kind}");
+    }
+}
+
 #[test]
 fn the_answer_says_what_a_pptx_does_not_hold() {
     // One of each, then more than one: what the file does not hold is counted.

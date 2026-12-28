@@ -27,6 +27,14 @@ test('each thing the file does not hold is said in the person\'s language', () =
   assert.doesNotMatch(chinese, /[a-z]{2}/i, 'no English in the Chinese notice')
 })
 
+test('the charts other programs show as one of another type are said', () => {
+  const note = (charts) => answer(`The .pptx does not hold the type of ${charts}: other programs show a column, bar, line, area or doughnut chart.`)
+  assert.equal(exportLeft(said('en-US'), note('1 chart')), '1 chart is a column, bar, line, area or doughnut chart in other programs.')
+  const chinese = exportLeft(said('zh-CN'), note('2 charts'))
+  assert.match(chinese, / 2 /)
+  assert.doesNotMatch(chinese, /[a-z]{2}/i, 'no English in the Chinese notice')
+})
+
 test('nothing is said of a file that holds everything, nor of what a person does not see', () => {
   assert.equal(exportLeft(said('en-US'), answer()), null)
   assert.equal(exportLeft(said('en-US'), null), null, 'an export that failed')

@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 mod autofit_ext;
+mod chart_ext;
 mod clip_ext;
 mod comments_ext;
 mod custom_props;
@@ -117,6 +118,12 @@ pub fn default_notes_master(p: &SlideFile) -> Option<kition_slide_model::Master>
     probe.embedded_font_rels.clear();
     let back = import(&export(&probe).ok()?).ok()?;
     back.notes_master.map(|master| (*master).clone())
+}
+
+/// Whether other programs show `chart` of a saved `.pptx` as one of another type (a waterfall as
+/// columns): a chart part has no elements for its own. Opened again here it is what it was.
+pub fn chart_of_another_type_there(chart: &kition_slide_model::Chart) -> bool {
+    chart_ext::another_type_there(chart)
 }
 
 /// Content type for a file name's extension.

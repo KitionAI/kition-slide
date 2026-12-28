@@ -780,6 +780,8 @@ struct NotInPowerPoint {
     /// The pictures of another saturation than their file's: what other programs open shows them as
     /// they are in it (Kition reads its own mark of the saturation there).
     pictures: usize,
+    /// The charts other programs show as one of another type, such as a waterfall as columns.
+    charts: usize,
 }
 
 impl NotInPowerPoint {
@@ -806,6 +808,7 @@ impl NotInPowerPoint {
                 kition_slide_model::ShapeKind::Picture { fill } => {
                     left.pictures += usize::from(fill.adjust.saturation.is_some_and(|saturation| saturation != 1.0));
                 }
+                kition_slide_model::ShapeKind::Chart(chart) => left.charts += usize::from(kition_slide_pptx::chart_of_another_type_there(chart)),
                 _ => {}
             });
         }
@@ -827,6 +830,7 @@ impl NotInPowerPoint {
             some(self.strokes, "pen stroke", "pen strokes").map(|n| format!("the pressure of {n}")),
             some(self.dots, "pen dot", "pen dots"),
             some(self.pictures, "picture", "pictures").map(|n| format!("the saturation of {n}")),
+            some(self.charts, "chart", "charts").map(|n| format!("the type of {n}: other programs show a column, bar, line, area or doughnut chart")),
         ]
         .into_iter()
         .flatten()

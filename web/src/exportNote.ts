@@ -13,6 +13,7 @@ const PARTS: ReadonlyArray<[RegExp, string | null]> = [
   [/^the pressure of (\d+) pen strokes?$/, 'exportLeft.strokes'],
   [/^(\d+) pen dots?$/, 'exportLeft.dots'],
   [/^the saturation of (\d+) pictures?$/, 'exportLeft.pictures'],
+  [/^the type of (\d+) charts?: /, 'exportLeft.charts'],
 ]
 
 /** The sentences for the person of `answer`, `file.export`'s in JSON; `null` when there is nothing to say. */

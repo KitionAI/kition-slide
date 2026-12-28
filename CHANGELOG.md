@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A waterfall, funnel, histogram, Pareto, treemap, sunburst, box, stock or surface chart made here is one when its `.pptx` is opened again, with a waterfall's totals, and a chart keeps the colour palette picked for it. They came back as column, bar, line, area or doughnut charts, which other programs show and the export now says.
 - A stroke drawn with the pencil is a pencil's when a `.pptx` is opened again. It was a pen's.
 - Pictures, sounds and films keep their names in a `.pptx`, also with a space or letters of any script in them, and when two pictures have one name. They came back as `image1.png`.
 - A picture opened from a `.pptx` has the saturation it was given. Other programs show the picture as its file has it, which the export says.

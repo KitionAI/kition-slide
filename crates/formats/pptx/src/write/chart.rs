@@ -666,7 +666,8 @@ pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
             }
             let look = AreaEdit::between(&back.chart_area, &c.chart_area);
             back.chart_area = c.chart_area.clone();
-            let mut me = c.clone();
+            // What only the extension says is written there (`chart_ext::put`).
+            let mut me = crate::chart_ext::without(c.clone(), back.plot());
             me.kept = ChartKept::default();
             // Read from the chart's theme override part, not from the chart part.
             me.color_scheme = None;
