@@ -236,17 +236,20 @@ fn the_pixel_of_a_sound_keeps_its_part_when_its_slide_is_changed() {
     assert_eq!(clip(&kition_slide_pptx::import(&saved).expect("import"), &sound).poster, None);
 }
 
+/// Also from a file that names neither, as another program writes it.
 #[test]
 fn clip_length_and_size_reopen() {
     let (s, ids) = deck();
     let original = file(&s);
     let bytes = kition_slide_pptx::export(&original).unwrap();
-    let back = kition_slide_engine::cmd::file::open_slide_file("Clips.pptx", &bytes).unwrap();
-    for id in ids {
-        let before = clip(&original, &id);
-        let after = clip(&back, &id);
-        assert!(before.duration_ms > 0);
-        assert_eq!(before.video, before.width > 0 && before.height > 0);
-        assert_eq!((after.duration_ms, after.width, after.height), (before.duration_ms, before.width, before.height));
+    let unnamed = patched(&bytes, "https://kition.ai/ns/slide/clip/1", "https://example.org/clip");
+    for bytes in [bytes, unnamed] {
+        let back = kition_slide_engine::cmd::file::open_slide_file("Clips.pptx", &bytes).unwrap();
+        for id in &ids {
+            let (before, after) = (clip(&original, id), clip(&back, id));
+            assert!(before.duration_ms > 0);
+            assert_eq!(before.video, before.width > 0 && before.height > 0);
+            assert_eq!((after.duration_ms, after.width, after.height), (before.duration_ms, before.width, before.height));
+        }
     }
 }

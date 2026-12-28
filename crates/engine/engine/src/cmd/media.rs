@@ -84,7 +84,8 @@ fn seek(s: &mut Session, p: &Value) -> Result<Value> {
     request(s, p, "media.seek", "seek", Some(ms))
 }
 
-/// A presentation stores the clip itself. Read its length and picture size once per file.
+/// Reads the length and picture size of the clips whose file says none, as another program's does, from
+/// the clips themselves.
 pub(super) fn read_clip_sizes(doc: &mut kition_slide_model::SlideFile) {
     use kition_slide_model::{MediaId, Shape};
     use std::collections::HashMap;
@@ -93,7 +94,9 @@ pub(super) fn read_clip_sizes(doc: &mut kition_slide_model::SlideFile) {
     fn each_clip(shapes: &mut [Shape], clip_size: &mut dyn FnMut(MediaId) -> (u32, u32, u32)) {
         for shape in shapes {
             match &mut shape.kind {
-                ShapeKind::Media(clip) => (clip.duration_ms, clip.width, clip.height) = clip_size(clip.media),
+                ShapeKind::Media(clip) if (clip.duration_ms, clip.width, clip.height) == (0, 0, 0) => {
+                    (clip.duration_ms, clip.width, clip.height) = clip_size(clip.media)
+                }
                 ShapeKind::Group { children, .. } => each_clip(children, clip_size),
                 _ => {}
             }
