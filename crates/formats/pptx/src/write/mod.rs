@@ -2046,7 +2046,7 @@ impl AppStats {
                     let text: String = para.runs.iter().map(|r| r.text.as_str()).collect();
                     if !text.trim().is_empty() {
                         st.paragraphs += 1;
-                        st.words += text.split_whitespace().count();
+                        st.words += kition_word_count::count_words(&text);
                     }
                     for r in &para.runs {
                         if let Some(f) = r.props.font_family.as_deref() {

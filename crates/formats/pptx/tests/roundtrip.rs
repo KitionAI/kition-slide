@@ -1706,6 +1706,20 @@ fn the_extended_properties_give_the_slide_file_statistics() {
     assert!(words >= 3, "{app}");
 }
 
+#[test]
+fn the_extended_properties_count_chinese_characters_as_words() {
+    let words = |text: &str| {
+        let mut p = SlideFile::default();
+        let mut sh = shape(&mut p, "Words", 10.0, 10.0, 200.0, 50.0);
+        sh.text = Some(TextBody::plain(text));
+        Arc::make_mut(&mut p.slides[0]).shapes.push(sh);
+        let app = part_text(&kition_slide_pptx::export(&p).expect("export"), "docProps/app.xml");
+        app.split("<Words>").nth(1).and_then(|r| r.split('<').next()).and_then(|n| n.parse::<usize>().ok()).expect("words")
+    };
+    assert_eq!(words("你好，世界。") - words(""), 6);
+    assert_eq!(words("three small words") - words(""), 3);
+}
+
 /// A slide is written with its own id (`p:sldId/@id`) and read back with it; a slide that repeats
 /// an earlier slide's id gets a fresh one.
 #[test]

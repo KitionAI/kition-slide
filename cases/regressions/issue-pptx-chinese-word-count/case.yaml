@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-pptx-chinese-word-count
+feature: slide.file.presentations
+intent: >-
+  A saved .pptx says in its properties how many words it has: each Chinese character and its
+  punctuation is one, and so is each piece of other text between spaces. A Chinese sentence was one word.
+layer: gate
+dimension: function
+source: { kind: issue, from: "The words of docProps/app.xml were cut at spaces only", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, test: roundtrip, filter: the_extended_properties }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-27"
+timeout_s: 180

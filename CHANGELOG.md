@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A saved `.pptx` says how many words it has with each Chinese character and its punctuation as one; a Chinese sentence was one word.
 - A zoom of a `.pptx` pasted into another presentation goes to the slide pasted with it, or is its picture and the answer says that its slide is missing. One without a link of its own went to whatever slide had the same number there.
 - A `.pptx` with a slide too large to be opened again (more than 96 MB) is not written, and the message says which part it is.
 - A waterfall, funnel, histogram, Pareto, treemap, sunburst, box, stock or surface chart made here is one when its `.pptx` is opened again, with a waterfall's totals, and a chart keeps the colour palette picked for it. They came back as column, bar, line, area or doughnut charts, which other programs show and the export now says.
