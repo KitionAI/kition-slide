@@ -1,0 +1,25 @@
+format: 1
+id: slide.editor.new-slide-gallery/pick-layout
+feature: slide.editor.new-slide-gallery
+intent: "The arrow under New Slide, on Insert and on Home, lists every layout of the current slide's master by name, each with a picture that is the slide slide.new then adds, in the presentation's theme; a pick adds that slide after the current one in one undo step, and drawing the pictures changes nothing."
+layer: gate
+source:
+  kind: issue
+  from: "KitionAI/kition-slide#13"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-engine, filter: the_layouts_listed_are_those_of_the_current_slides_master }
+  - cargo-test: { package: kition-slide-kit, filter: a_new_slide_is_pictured_as_slide_new_adds_it }
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/insert.mjs, chromium, new-slide-layouts]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-12-27"

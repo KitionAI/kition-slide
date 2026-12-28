@@ -5,6 +5,7 @@ import { useSlides, type DocumentFacts, type FormatState } from '../slides'
 import { useTools } from '../tools'
 import { focusEditor } from '../focus'
 import { ColorGrid, ColorPicker, CommandButton, RibbonMenu } from './common'
+import { NewSlideButton } from './NewSlide'
 import { ShapesMenu } from './ShapeGallery'
 import { selectEmptyPlaceholder } from '../pictureTarget'
 import { keptForInsert } from '../hostAssets'
@@ -169,7 +170,7 @@ export function HomeTab() {
       </RibbonGroup>
 
       <RibbonGroup label={t('group.slides')} icon={SquarePlus}>
-        <CommandButton command="slide.new" icon={SquarePlus} label={t('newSlide')} size="large" params={{}} />
+        <NewSlideButton />
         <RibbonStack>
           <RibbonMenu icon={LayoutTemplate} label={t('layout')} disabled={!enabled('slide.layout')} testId="slides-layout">
             {facts.layouts.map((layout) => (

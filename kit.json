@@ -121,6 +121,13 @@
       ],
       "returns": "Uint8Array"
     },
+    "renderNewSlide": {
+      "params": [
+        "layout: string",
+        "width: u32"
+      ],
+      "returns": "Uint8Array"
+    },
     "mediaData": {
       "params": [
         "id: u32"

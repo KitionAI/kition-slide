@@ -875,6 +875,43 @@ fn a_layout_parameter_is_a_type_word_or_a_layout_identity() {
 }
 
 #[test]
+fn the_layouts_listed_are_those_of_the_current_slides_master() {
+    let mut s = session();
+    let doc = Arc::make_mut(&mut s.doc_mut().unwrap().doc);
+    let mut second = doc.masters[0].as_ref().clone();
+    second.id = kition_slide_model::MasterId(900);
+    second.shapes.clear();
+    second.layouts.truncate(3);
+    for (at, layout) in second.layouts.iter_mut().enumerate() {
+        layout.shapes.clear();
+        layout.id = kition_slide_model::LayoutId(901 + at as u32);
+        layout.identity = format!("second-{at}");
+        layout.name = format!("Second {at}");
+    }
+    // The second slide is made on the second master.
+    let mut slide = doc.slides[0].as_ref().clone();
+    slide.id = kition_slide_model::SlideId(700);
+    slide.shapes.clear();
+    slide.layout = second.layouts[0].id;
+    doc.masters.push(Arc::new(second));
+    doc.slides.push(Arc::new(slide));
+    let names = |s: &mut Session| -> Vec<String> {
+        let read = s.execute("file.inspect", &json!({})).unwrap();
+        read["layouts"].as_array().unwrap().iter().map(|layout| layout["name"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(names(&mut s)[0], "Title Slide");
+    s.doc_mut().unwrap().selection.slide = 1;
+    assert_eq!(names(&mut s), ["Second 0", "Second 1", "Second 2"]);
+    // The id a layout is listed by names it in slide.new, and in the picture of that slide.
+    let id = s.execute("file.inspect", &json!({})).unwrap()["layouts"][2]["id"].as_str().unwrap().to_owned();
+    let (drawn, at) = cmd::slide::with_new_slide(&s.doc().unwrap().doc, &id, 1).unwrap();
+    assert_eq!((drawn.slides[at].layout, at), (kition_slide_model::LayoutId(903), 2));
+    s.execute("slide.new", &json!({"layout": id})).unwrap();
+    assert_eq!(s.doc().unwrap().doc.slides[2].layout, kition_slide_model::LayoutId(903));
+    assert!(cmd::slide::with_new_slide(&s.doc().unwrap().doc, "Title Slide", 0).is_none(), "a name is not a layout");
+}
+
+#[test]
 fn master_commands_take_a_layout_as_it_is_read() {
     let mut s = session();
     let layouts = s.execute("file.inspect", &json!({})).unwrap()["layouts"].clone();

@@ -31,6 +31,8 @@ fn document(s: &mut Session, _p: &Value) -> Result<Value> {
         })
         .collect();
     let m = d.masters.first();
+    // The layouts a new slide can take: those of the current slide's master.
+    let layouts = d.masters.get(super::slide::current_master(d, st.selection.slide)).map(|m| &m.layouts);
     Ok(json!({
         "title": st.title(),
         "path": st.path,
@@ -42,7 +44,7 @@ fn document(s: &mut Session, _p: &Value) -> Result<Value> {
         "sections": d.sections.iter().map(|x| json!({"id": super::slide::section_ref(x), "name": x.name, "slides": x.slides.iter().map(|id| slide_tool_id(*id)).collect::<Vec<_>>()})).collect::<Vec<_>>(),
         "theme": m.map(|m| m.theme.name.clone()),
         "fonts": m.map(|m| json!({"major": m.theme.fonts.major.latin, "minor": m.theme.fonts.minor.latin})),
-        "layouts": m.map(|m| m.layouts.iter().map(|l| json!({"id": super::slide::layout_ref(d, l.id), "name": l.name, "kind": l.kind})).collect::<Vec<_>>()),
+        "layouts": layouts.map(|layouts| layouts.iter().map(|l| json!({"id": super::slide::layout_ref(d, l.id), "name": l.name, "kind": l.kind})).collect::<Vec<_>>()),
         "selection": serde_json::to_value(&st.selection).unwrap_or_default(),
         "media": d.media.iter().map(|x| json!({"id": x.id, "name": x.name, "contentType": x.content_type, "bytes": x.data.len()})).collect::<Vec<_>>(),
         "undo": st.history.undo.last().map(|e| e.label.clone()),

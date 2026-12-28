@@ -45,7 +45,7 @@ export function DesignIdeas() {
         label: idea.name,
         title: null,
         preview: <><Thumb image={idea.image} /><span>{idea.name}</span></>,
-        className: 'slides-design-idea',
+        className: 'slides-pictured slides-design-idea',
       }))}
       onPick={(name) => void run('theme.set', { name })}
       testId="slides-design-ideas"

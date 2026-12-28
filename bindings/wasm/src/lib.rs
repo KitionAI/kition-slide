@@ -735,6 +735,20 @@ impl SlideDocument {
         Ok(kition_slide_render::render_slide(&pres, index, &RenderOpts { scale, size: Some((width, height)), ..Default::default() }).to_straight())
     }
 
+    /// Straight RGBA8, `width` pixels wide, of the slide `slide.new {layout}` would add after the
+    /// current one, as the editor shows it: its placeholders with their prompts and outlines. Drawn
+    /// from a copy; it never edits the open slides.
+    pub fn render_new_slide(&self, layout: &str, width: u32) -> Result<Vec<u8>, String> {
+        let state = self.state()?;
+        let (pres, index) =
+            cmd::slide::with_new_slide(&state.doc, layout, state.selection.slide).ok_or_else(|| format!("there is no layout {layout}"))?;
+        let width = width.clamp(1, MAX_RENDER_SIDE);
+        let scale = f64::from(width) / pres.slide_size.width.max(1.0);
+        let height = ((pres.slide_size.height * scale).round() as u32).clamp(1, MAX_RENDER_SIDE);
+        let opts = RenderOpts { scale, edit: true, size: Some((width, height)), ..RenderOpts::default() };
+        Ok(kition_slide_render::render_slide(&pres, index, &opts).to_straight())
+    }
+
     /// Media stored in the selected shape, for the embedded editor's own player.
     pub fn media_data(&self, id: u32) -> Result<Vec<u8>, String> {
         let state = self.state()?;
@@ -2803,6 +2817,12 @@ pub mod web {
         #[wasm_bindgen(js_name = renderTheme)]
         pub fn render_theme(&self, name: &str, index: u32, width: u32) -> Result<Vec<u8>, JsError> {
             self.0.render_theme(name, index as usize, width).map_err(error)
+        }
+
+        /// The slide `slide.new` would add with `layout`: see `SlideDocument::render_new_slide`.
+        #[wasm_bindgen(js_name = renderNewSlide)]
+        pub fn render_new_slide(&self, layout: &str, width: u32) -> Result<Vec<u8>, JsError> {
+            self.0.render_new_slide(layout, width).map_err(error)
         }
 
         #[wasm_bindgen(js_name = mediaData)]

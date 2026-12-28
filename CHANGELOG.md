@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New Slide on Home and Insert has an arrow that opens the layouts of the presentation's master, each pictured as the slide it adds. The one picked is the new slide's.
 - The gridlines and the guides show on a slide of any colour, in the dark theme too and in Slide Master view. They were drawn in the theme's grey, which on a white slide could hardly be seen in the dark theme.
 
 ## 0.2.2026122801

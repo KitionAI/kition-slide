@@ -42,6 +42,38 @@ fn theme_previews_never_change_the_open_document_or_its_history() {
 }
 
 #[test]
+fn a_new_slide_is_pictured_as_slide_new_adds_it() {
+    let mut doc = SlideDocument::create("Layouts.pptx", 960, 540).unwrap();
+    doc.execute("theme.set", json!({ "name": "Nocturne" })).unwrap();
+    doc.execute("slide.headerFooter", json!({ "footer": true, "footerText": "Kition", "slideNumber": true, "all": true })).unwrap();
+    let before = doc.save(Some("Layouts.pptx")).unwrap();
+    let info = doc.inspect().unwrap();
+    let layouts = doc.execute("file.inspect", json!({})).unwrap()["layouts"].as_array().unwrap().clone();
+    assert_eq!(layouts.len(), 11);
+    let mut pictures = Vec::new();
+    for layout in &layouts {
+        let layout = layout["id"].as_str().unwrap();
+        let picture = doc.render_new_slide(layout, 160).unwrap();
+        assert_eq!(picture.len(), 160 * 90 * 4, "{layout}");
+        assert!(picture[0] < 80 && picture[1] < 80 && picture[2] < 80, "{layout}: on the theme's dark background");
+        assert!(!pictures.contains(&picture), "{layout}: a picture of its own");
+        pictures.push(picture);
+    }
+    assert_eq!(doc.save(Some("Layouts.pptx")).unwrap(), before);
+    assert_eq!(doc.inspect().unwrap(), info);
+    assert!(doc.render_new_slide("Title Slide", 160).is_err(), "a name is not a layout");
+    // Each is the slide the command then adds.
+    for (layout, picture) in layouts.iter().zip(&pictures) {
+        doc.execute("slide.new", json!({ "layout": layout["id"] })).unwrap();
+        let index = doc.current_slide();
+        let opts = RenderOpts { scale: 160.0 / 960.0, edit: true, size: Some((160, 90)), ..RenderOpts::default() };
+        let added = kition_slide_render::render_slide(doc.pres().unwrap(), index, &opts).to_straight();
+        assert_eq!(&added, picture, "{layout}");
+        doc.execute("edit.undo", json!({})).unwrap();
+    }
+}
+
+#[test]
 fn the_native_pen_variants_keep_their_color_and_tool_identity() {
     let mut doc = SlideDocument::create("Pens.pptx", 960, 540).unwrap();
     for id in ["redPen", "bluePen", "pencil"] {

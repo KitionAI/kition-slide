@@ -146,7 +146,8 @@ pub fn no_layout(_doc: &SlideFile, _master: usize, cmd: &str, key: &Value) -> cr
     )
 }
 
-fn current_master(doc: &SlideFile, slide: usize) -> usize {
+/// The master of slide `slide` (from 0): the one `slide.new` and `slide.layout` find a layout type in.
+pub(crate) fn current_master(doc: &SlideFile, slide: usize) -> usize {
     doc.slides.get(slide).and_then(|s| doc.masters.iter().position(|m| m.layout(s.layout).is_some())).unwrap_or(0)
 }
 
@@ -154,6 +155,26 @@ fn current_master(doc: &SlideFile, slide: usize) -> usize {
 /// (the current slide's for none).
 pub fn layout_master(doc: &SlideFile, targets: &[usize], current: usize) -> usize {
     current_master(doc, targets.iter().min().copied().unwrap_or(current))
+}
+
+/// A new slide shows the footer, slide number and date slide.headerFooter turned on.
+fn show_footers(doc: &mut SlideFile, at: usize) {
+    let hf = doc.header_footer.clone();
+    if hf.footer || hf.slide_number || hf.date {
+        super::design::place_footers(doc, at, &hf, super::design::FootersAsked::NEW_SLIDE);
+    }
+}
+
+/// A copy of `doc` with the slide `slide.new {layout}` adds after slide `current`, and where that
+/// slide is: what a menu of layouts draws. `None` for a layout `slide.new` refuses.
+pub fn with_new_slide(doc: &SlideFile, layout: &str, current: usize) -> Option<(SlideFile, usize)> {
+    let layout = find_layout(doc, &Value::from(layout), current_master(doc, current))?;
+    let mut doc = doc.clone();
+    let slide = defaults::new_slide(&mut doc, layout);
+    let at = (current + 1).min(doc.slides.len());
+    doc.slides.insert(at, Arc::new(slide));
+    show_footers(&mut doc, at);
+    Some((doc, at))
 }
 
 fn new(s: &mut Session, p: &Value) -> Result<Value> {
@@ -191,11 +212,7 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
         // Inherit the section of the slide before.
         let section = at.checked_sub(1).and_then(|i| doc.slides.get(i)).and_then(|prev| doc.section_of(prev.id));
         doc.slides.insert(at, Arc::new(slide));
-        // A new slide shows the footer, slide number and date slide.headerFooter turned on.
-        let hf = doc.header_footer.clone();
-        if hf.footer || hf.slide_number || hf.date {
-            super::design::place_footers(doc, at, &hf, super::design::FootersAsked::NEW_SLIDE);
-        }
+        show_footers(doc, at);
         if let Some(si) = section
             && let Some(sec) = doc.sections.get_mut(si)
         {

@@ -169,6 +169,7 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "comment.anchor"
         | "slide.move" => SELECTION_AND_PART,
         "file.export"
+        | "file.inspect"
         | "comment.next"
         | "comment.previous"
         | "slide.new"

@@ -1,8 +1,8 @@
 // Inserting by hand: every shape in the gallery is drawn by dragging it out (a click makes it 72 × 72 pt),
 // the gallery shows nine groups of icons, a shape locks for drawing one after another, the Text
 // Box tool's click makes a 320 pt box and its drag sets the width, a double-click on the empty slide
-// makes a text box, a pasted picture goes into the slide's empty content placeholder whole, and
-// Insert › Table is a grid to sweep over. A person's mouse and keys only; what changed is read back
+// makes a text box, a pasted picture goes into the slide's empty content placeholder whole,
+// Insert › Table is a grid to sweep over, and New Slide's arrow pictures the layouts. A person's mouse and keys only; what changed is read back
 // from the engine.
 // node tests/hand/insert.mjs [chromium|webkit] [segment…]
 import assert from 'node:assert/strict'
@@ -244,6 +244,42 @@ const list = [
     assert(await e.until(async () => (await added(e, before)).length === 1), 'a table from the dialog')
     table = (await added(e, before))[0]
     assert.deepEqual([table.table?.rows, table.table?.columns], [2, 6], 'two rows, six columns')
+  }],
+  // The arrow under New Slide, on Insert and on Home: every layout of the deck's master by name and
+  // as a picture in the deck's theme; the one picked is the new slide's, one step to undo.
+  ['new-slide-layouts', async (e) => {
+    await fresh(e)
+    await e.setUp([{ command: 'theme.set', params: { name: 'Nocturne' } }])
+    const { layouts } = await e.ask('file.inspect')
+    assert(layouts.length > 5, `the deck has layouts (${layouts.length})`)
+    for (const [tab, layout] of [['insert', 'twoContent'], ['home', 'sectionHeader']]) {
+      await e.kit.getByTestId(`ribbon-tab-${tab}`).click()
+      await e.wait(250)
+      const before = await e.state()
+      await e.kit.locator('[data-testid="slides-new-slide-layouts"]:visible').first().click()
+      const gallery = e.kit.getByTestId('slides-new-slide-gallery')
+      await gallery.waitFor()
+      const names = await gallery.getByRole('menuitem').evaluateAll((cells) => cells.map((cell) => cell.getAttribute('aria-label')))
+      assert.deepEqual(names, layouts.map((one) => one.name), `${tab}: the master's layouts by name`)
+      /** Each picture's colour in its corner, and a sum over its pixels. */
+      const pictures = () => gallery.locator('[data-pictured] canvas').evaluateAll((all) => all.map((canvas) => {
+        const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+        let sum = 0
+        for (let at = 0; at < data.length; at += 4) sum = (sum * 31 + data[at] + data[at + 1] + data[at + 2]) % 4294967291
+        return { corner: Math.max(data[0], data[1], data[2]), sum }
+      }))
+      assert(await e.until(async () => (await pictures()).length === layouts.length, 150), `${tab}: every layout is pictured (${(await pictures()).length} of ${layouts.length})`)
+      const drawn = await pictures()
+      assert(drawn.every((picture) => picture.corner < 80), `${tab}: on the theme's dark background (${drawn.map((picture) => picture.corner).join(', ')})`)
+      assert.equal(new Set(drawn.map((picture) => picture.sum)).size, layouts.length, `${tab}: each its own picture`)
+      await e.kit.getByTestId(`slides-new-slide-${layout}`).click()
+      assert(await e.until(async () => (await e.state()).slides === before.slides + 1), `${tab}: a slide is added`)
+      assert.equal(await gallery.count(), 0, `${tab}: the menu closes`)
+      assert.equal((await e.state()).slide, before.slide + 1, `${tab}: after the current one, and shown`)
+      assert.equal((await e.ask('slide.inspect', { index: before.slide + 1, select: false })).layout, layout, `${tab}: with the layout picked`)
+      await press(e, 'ControlOrMeta+z', 400)
+      assert(await e.until(async () => (await e.state()).slides === before.slides), `${tab}: one step to undo`)
+    }
   }],
 ]
 

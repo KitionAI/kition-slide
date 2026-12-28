@@ -60,10 +60,10 @@
 .kui-gallery { display: grid; height: auto; overflow: visible; align-items: normal; }
 .kui-gallery-item { flex-direction: row; min-width: 0; max-width: none; padding: 2px; border-color: transparent; border-radius: var(--kui-radius-sm); background: transparent; white-space: normal; text-align: center; }
 .kui-gallery-item:hover:not([data-selected]):not(:focus-visible) { border-color: transparent; }
-/* A Design Ideas cell (a Tessera Gallery's): the theme's picture over its name. */
-.slides-design-idea { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; padding: 4px; }
-.slides-design-idea .slides-thumb { box-sizing: border-box; width: 100%; }
-.slides-design-idea > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 18px; text-align: left; }
+/* A gallery cell with a slide's picture over its name: a Design Ideas theme, a New Slide layout. */
+.slides-pictured { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; padding: 4px; }
+.slides-pictured .slides-thumb { box-sizing: border-box; width: 100%; }
+.slides-pictured > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 18px; text-align: left; }
 .slides-pane-body .kui-ribbon-group { display: block; border: 0; height: auto; padding: 8px 0; }
 .slides-pane-body .kui-ribbon-group-body { height: auto; }
 .slides-show[data-reading='true'] { position: absolute; background: var(--kit-canvas); cursor: pointer; }

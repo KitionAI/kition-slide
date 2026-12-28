@@ -612,6 +612,16 @@ features:
     gap: "No Recently Used Shapes row. The Icons menu is a dozen preset shapes, not an icon library. Change Shape lists its 18 common shapes as words, without the gallery's icons. A picture dropped on the slide stays where it was dropped, even over an empty placeholder, and an agent's image.insert fills only a placeholder it selected. The picked tool's lock is the binding's (setToolLock) beside the SDK's tool choice, not a tool state of the SDK. A Text Box tool box may run past the slide's right edge, as wide as asked."
     cases: [regressions/issue-preset-drag, regressions/issue-text-box-width, regressions/issue-double-click-text-box, regressions/issue-picture-placeholder, regressions/issue-table-grid]
     since: "2026-11-27"
+  - id: slide.editor.new-slide-gallery
+    title: "New Slide on Home and Insert: the button adds a slide as Cmd+Shift+N does, and the arrow under it opens the layouts of the current slide's master, each by name and as a picture of the slide it adds in the presentation's own theme, with the prompts and the footers that slide shows; the one picked is the new slide's, after the current slide, in one undo step"
+    dimension: [function]
+    priority: P2
+    status: has
+    commands: [slide.new]
+    paths: [crates/engine/engine/src/cmd/slide.rs, crates/engine/engine/src/cmd/inspect.rs, crates/engine/engine/src/tests.rs, bindings/wasm/src/lib.rs, bindings/wasm/src/tests.rs, web/src/ribbon/NewSlide.tsx, web/src/ribbon/InsertTab.tsx, web/src/ribbon/HomeTab.tsx, web/tests/hand/insert.mjs]
+    gap: "Home › Layout, which changes a slide's layout, lists the layouts by name alone. The layouts of the presentation's other masters are not in the gallery."
+    cases: [slide.editor.new-slide-gallery/pick-layout]
+    since: "2026-12-27"
   - id: slide.editor.input-method
     title: "Chinese, Japanese and Korean input: what an input method composes shows in the text being edited at the caret, underlined and laid out with the text (an auto-sizing box grows with it), replacing selected text, without changing the document, its undo steps or its saved state; the input method's hidden field sits where the composition starts on the caret's line, so the candidate window opens under that line; Escape, Enter, the arrows, Backspace and Delete pressed while composing are the input method's and reach neither the tool nor the shortcuts; every commit is one undo step of its own; composing on a selected shape edits its text where its caret last was"
     dimension: [function]

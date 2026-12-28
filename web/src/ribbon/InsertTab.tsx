@@ -3,6 +3,7 @@ import { ChartInsertMenu, RibbonButton, RibbonGroup, RibbonStack } from '@kition
 import { useSlides } from '../slides'
 import { useTools } from '../tools'
 import { CommandButton } from './common'
+import { NewSlideButton } from './NewSlide'
 import { IconsMenu, ShapesMenu } from './ShapeGallery'
 import { TableMenu } from './TableGrid'
 import { usePictureInsert } from './HomeTab'
@@ -27,7 +28,7 @@ export function InsertTab() {
   return (
     <>
       <RibbonGroup label={t('group.slides')} icon={SquarePlus}>
-        <CommandButton command="slide.new" icon={SquarePlus} label={t('newSlide')} size="large" params={{}} />
+        <NewSlideButton />
         <RibbonStack>
           <CommandButton command="slide.duplicate" icon={CopyPlus} label={t('duplicateSlide')} params={{}} />
           <CommandButton command="slide.fromOutline" icon={FileInput} label={t('slidesFromOutline')} ask />
