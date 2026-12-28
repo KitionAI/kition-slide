@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowDownIcon as ArrowDown, ArrowUpIcon as ArrowUp, ListVideoIcon as ListVideo, PaintbrushIcon as Paintbrush, PlayIcon as Play, SparklesIcon as Sparkles, TrashIcon as Trash, ZapIcon as Zap, TimerIcon as Timer } from '@kition/tessera/icons/react'
-import { Choice, MenuItem, RibbonButton, RibbonGroup, RibbonStack } from '@kition/sdk/editor'
+import { Choice, MenuItem, RibbonButton, RibbonGroup, RibbonStack } from '@kition/base/editor'
 import { useSlides } from '../slides'
 import { CommandButton, RibbonMenu, RibbonNumber } from './common'
 import { animationIcon } from './motionIcons'

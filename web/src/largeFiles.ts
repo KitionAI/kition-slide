@@ -1,6 +1,6 @@
 /** What keeps a presentation of several hundred MB as quick to edit as a small one. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { KitEngine } from '@kition/sdk/editor'
+import type { KitEngine } from '@kition/base/editor'
 import { inBackground } from './background'
 import { saveDelay } from './saveDelay'
 

@@ -44,7 +44,7 @@ import {
   TypeOutlineIcon,
   type IconComponent,
 } from '@kition/tessera/icons/react'
-import { CommandButton, CommandItem, DrawingWarpMenu, MenuItem, MenuSeparator, RibbonButton, RibbonGroup, RibbonItem, RibbonMenu, RibbonRow, RibbonStack, useKitEditor } from '@kition/sdk/editor'
+import { CommandButton, CommandItem, DrawingWarpMenu, MenuItem, MenuSeparator, RibbonButton, RibbonGroup, RibbonItem, RibbonMenu, RibbonRow, RibbonStack, useKitEditor } from '@kition/base/editor'
 import { useEffect, useState } from 'react'
 import { useSlides } from '../slides'
 import { useTools } from '../tools'

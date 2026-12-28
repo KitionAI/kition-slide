@@ -43,7 +43,7 @@ import {
   TypeIcon,
   UngroupIcon,
 } from '@kition/tessera/icons/react'
-import type { IconComponent } from '@kition/sdk/editor'
+import type { IconComponent } from '@kition/base/editor'
 import type { PickedColor } from './ribbon/common'
 
 /** What the engine said the menu is for (`contextMenu`): `at` is a canvas point. */

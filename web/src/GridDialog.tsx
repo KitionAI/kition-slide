@@ -4,7 +4,7 @@
  * guides and the smart guides. OK keeps them on this machine (`gridSettings.ts`).
  */
 import { useState } from 'react'
-import { Button, Checkbox, Dialog, TextInput } from '@kition/sdk/editor'
+import { Button, Checkbox, Dialog, TextInput } from '@kition/base/editor'
 import { useSlides } from './slides'
 import { returnKeyboardLater } from './focus'
 import { GRID_DEFAULTS, GRID_MAX_PT, GRID_MIN_PT, PT_PER_CM } from './gridSettings'

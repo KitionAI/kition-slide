@@ -26,7 +26,7 @@ import {
   UngroupIcon,
   type IconComponent,
 } from '@kition/tessera/icons/react'
-import { CommandItem, MenuItem, MenuSeparator, RibbonButton, RibbonMenu } from '@kition/sdk/editor'
+import { CommandItem, MenuItem, MenuSeparator, RibbonButton, RibbonMenu } from '@kition/base/editor'
 import { useState } from 'react'
 import { useSlides } from '../slides'
 

@@ -28,7 +28,7 @@ import {
   UnderlineIcon,
   type IconComponent,
 } from '@kition/tessera/icons/react'
-import { Button, IconButton, type RasterView } from '@kition/sdk/editor'
+import { Button, IconButton, type RasterView } from '@kition/base/editor'
 import { useSlides } from './slides'
 import { focusEditor } from './focus'
 import { ColorPicker } from './ribbon/common'

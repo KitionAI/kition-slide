@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useReadOnly } from '@kition/sdk/editor'
+import { useReadOnly } from '@kition/base/editor'
 import { Gallery } from '@kition/tessera/ui'
 import { useSlides } from './slides'
 import { Thumb } from './thumbnails'

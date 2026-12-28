@@ -1,4 +1,4 @@
-import { CommandButton, MenuItem, NumberField, RibbonMenu } from '@kition/sdk/editor'
+import { CommandButton, MenuItem, NumberField, RibbonMenu } from '@kition/base/editor'
 import type { IconComponent } from '@kition/tessera/icons/react'
 import { ColorGrid as SwatchGrid, ColorMenu, STANDARD_COLORS, THEME_SHADES, themeSwatches, type ColorSwatch, type ThemeColorRef } from '@kition/tessera/ui'
 import { useMemo } from 'react'

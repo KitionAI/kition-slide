@@ -7,7 +7,7 @@
  * slide with the same margin.
  */
 import type { RefObject } from 'react'
-import type { KitCanvasHandle } from '@kition/sdk/editor'
+import type { KitCanvasHandle } from '@kition/base/editor'
 import type { SlideArea } from './slides'
 
 export const MIN_ZOOM = 0.1

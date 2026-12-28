@@ -10,7 +10,7 @@
  * refused), and the engine's facts are read again when the gesture ends, as the tool call does.
  * Keys and typed text stay refused.
  */
-import type { KitEngine } from '@kition/sdk/editor'
+import type { KitEngine } from '@kition/base/editor'
 
 const pointing = new WeakSet<KitEngine>()
 

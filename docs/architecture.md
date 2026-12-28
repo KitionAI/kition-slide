@@ -262,7 +262,7 @@ when the slide changes, a second after the zoom rests, when the page goes away a
 ## Rendering and the show
 
 The renderer draws a slide to an RGBA pixmap on the CPU. The web editor shows the slide being
-edited in `@kition/sdk/editor`'s document canvas (`web/src/SlideCanvas.tsx`) and runs the slide show itself
+edited in `@kition/base/editor`'s document canvas (`web/src/SlideCanvas.tsx`) and runs the slide show itself
 in `web/src/SlideShow.tsx`, drawing `kition-slide-kit`'s `renderSlide` images into canvases; the
 show plays no transitions or animations yet (`pnpm --dir web test:flow` covers starting and ending
 it). The engine holds no runtime show or transition-playback state. PDF export renders each slide at print

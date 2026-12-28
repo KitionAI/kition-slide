@@ -4,7 +4,7 @@
  * the dialog in. An address without a scheme is taken as a web address (`https://`).
  */
 import { useEffect, useState } from 'react'
-import { Button, Dialog, Select, TextInput } from '@kition/sdk/editor'
+import { Button, Dialog, Select, TextInput } from '@kition/base/editor'
 import { Radio, RadioGroup } from '@kition/tessera/ui'
 import { useSlides } from './slides'
 import { returnKeyboardLater } from './focus'

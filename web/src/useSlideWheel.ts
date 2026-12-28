@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import type { KitCanvasHandle, RasterRect, RasterView } from '@kition/sdk/editor'
+import type { KitCanvasHandle, RasterRect, RasterView } from '@kition/base/editor'
 import type { Slides } from './slides'
 import { notchZoom, pinchZoom, wheelNotches, zoomAround } from './zoom'
 

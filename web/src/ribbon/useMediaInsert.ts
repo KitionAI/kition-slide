@@ -1,4 +1,4 @@
-import { base64, toast } from '@kition/sdk/editor'
+import { base64, toast } from '@kition/base/editor'
 import { useSlides } from '../slides'
 import { keptForInsert } from '../hostAssets'
 

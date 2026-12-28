@@ -1,5 +1,5 @@
 import { AccessibilityIcon as Accessibility, ArrowLeftIcon as ArrowLeft, ArrowRightIcon as ArrowRight, MessageSquareIcon as MessageSquare, MessageSquarePlusIcon as MessageSquarePlus, SpellCheckIcon as SpellCheck, TrashIcon as Trash2 } from '@kition/tessera/icons/react'
-import { RibbonButton, RibbonGroup, RibbonStack, useFrameComments } from '@kition/sdk/editor'
+import { RibbonButton, RibbonGroup, RibbonStack, useFrameComments } from '@kition/base/editor'
 import { useSlides } from '../slides'
 import { CommandButton } from './common'
 

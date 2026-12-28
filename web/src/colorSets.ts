@@ -3,7 +3,7 @@
  * file) and the ones a person made, which the kit's store keeps on this machine for their other
  * presentations. A set is put into a presentation by `theme.colors`, which stores it there whole.
  */
-import { useKitStore } from '@kition/sdk/editor'
+import { useKitStore } from '@kition/base/editor'
 import { useEffect, useState } from 'react'
 import { useSlides } from './slides'
 

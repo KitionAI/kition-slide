@@ -10,9 +10,9 @@ export default defineConfig({
     // One React for the page (also when KITION_LINK=1 links the kition-sdk and Tessera checkouts).
     dedupe: ['react', 'react-dom'],
   },
-  // @kition/sdk stays unbundled, so the editor's engine worker is found next to it; the CommonJS
+  // @kition/base stays unbundled, so the editor's engine worker is found next to it; the CommonJS
   // module its components import is bundled for the page.
-  optimizeDeps: { exclude: ['@kition/sdk'], include: ['@kition/sdk > use-sync-external-store/shim'] },
+  optimizeDeps: { exclude: ['@kition/base'], include: ['@kition/base > use-sync-external-store/shim'] },
   worker: { format: 'es' },
   server: {
     port: 5180,

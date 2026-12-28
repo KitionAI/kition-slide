@@ -1,4 +1,4 @@
-import { getAsset, hostKeepsAssets, putAsset, toast, type HostConnection } from '@kition/sdk/editor'
+import { getAsset, hostKeepsAssets, putAsset, toast, type HostConnection } from '@kition/base/editor'
 import { MediaUnavailable, keepMedia, type AssetStore } from './assets'
 
 /** The host's asset services as assets.ts takes them. */

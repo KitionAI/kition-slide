@@ -13,7 +13,7 @@
  *   Backspace move in the composition): none reaches the tool, the editor's keys or the commands.
  */
 import { useEffect, useRef, type RefObject } from 'react'
-import type { KitCanvasHandle, KitEngine } from '@kition/sdk/editor'
+import type { KitCanvasHandle, KitEngine } from '@kition/base/editor'
 
 /** A point of the canvas (points) on the canvas surface (CSS pixels), as the frame drawn has it. */
 export type ToScreen = (x: number, y: number) => { x: number; y: number }

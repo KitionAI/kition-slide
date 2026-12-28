@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import { SlideCollaboration } from './Collaboration'
-import { KitDocumentCanvas, isMac, useKitTools, useReadOnly, type KitCanvasHandle, type KitChange, type RasterDecoration, type RasterView } from '@kition/sdk/editor'
+import { KitDocumentCanvas, isMac, useKitTools, useReadOnly, type KitCanvasHandle, type KitChange, type RasterDecoration, type RasterView } from '@kition/base/editor'
 import { useSlides } from './slides'
 import { CanvasMarkers } from './CommentMarkers'
 import { CanvasScrollbars, createViewStore } from './CanvasScrollbars'

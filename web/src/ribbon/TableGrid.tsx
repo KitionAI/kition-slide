@@ -3,7 +3,7 @@
  * size, and a click inserts a table that size. Insert Table… asks for the rows and columns.
  */
 import { TableIcon as Table } from '@kition/tessera/icons/react'
-import { Button, Dialog, MenuItem, RibbonMenu, TextInput } from '@kition/sdk/editor'
+import { Button, Dialog, MenuItem, RibbonMenu, TextInput } from '@kition/base/editor'
 import { useState } from 'react'
 import { TableSizePicker } from '@kition/tessera/ui'
 import { useSlides } from '../slides'

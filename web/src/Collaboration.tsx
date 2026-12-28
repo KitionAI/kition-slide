@@ -7,7 +7,7 @@
  * enters the slides, an export, a print or a thumbnail.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { CollaborationOverlay, useHistoryAuthors, useLeases, type CollaborationLocate, type HostConnection, type KitEngine, type KitPeerPresence, type PresenceRect, type RasterView } from '@kition/sdk/editor'
+import { CollaborationOverlay, useHistoryAuthors, useLeases, type CollaborationLocate, type HostConnection, type KitEngine, type KitPeerPresence, type PresenceRect, type RasterView } from '@kition/base/editor'
 import type { SlideArea } from './slides'
 
 type Target = Parameters<CollaborationLocate>[0]

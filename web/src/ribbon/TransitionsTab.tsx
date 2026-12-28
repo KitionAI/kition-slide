@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CopyCheckIcon as CopyCheck, SparkleIcon as Sparkle, PlayIcon as Play, ZapIcon as Zap, TimerIcon as Timer } from '@kition/tessera/icons/react'
-import { Checkbox, RibbonButton, RibbonGroup, RibbonStack, MenuItem } from '@kition/sdk/editor'
+import { Checkbox, RibbonButton, RibbonGroup, RibbonStack, MenuItem } from '@kition/base/editor'
 import { useSlides } from '../slides'
 import { CommandButton, RibbonMenu, RibbonNumber } from './common'
 import { transitionIcon } from './motionIcons'

@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef } from 'react'
-import { useReadOnly } from '@kition/sdk/editor'
+import { useReadOnly } from '@kition/base/editor'
 import { useSlides } from './slides'
 
 const SAVE_MS = 600

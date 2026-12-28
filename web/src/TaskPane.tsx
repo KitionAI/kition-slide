@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, CommandTab, IconButton, Panel, useReadOnly } from '@kition/sdk/editor'
+import { Button, CommandTab, IconButton, Panel, useReadOnly } from '@kition/base/editor'
 import { XIcon as X } from '@kition/tessera/icons/react'
 import { useSlides } from './slides'
 import { MediaPlayer } from './MediaPlayer'

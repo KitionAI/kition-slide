@@ -6,7 +6,7 @@
  * the snapping uses.
  */
 import { useEffect } from 'react'
-import type { KitEngine } from '@kition/sdk/editor'
+import type { KitEngine } from '@kition/base/editor'
 
 export type GridSettings = {
   /** Objects moved and resized land on the grid; arrow keys move one grid step. */

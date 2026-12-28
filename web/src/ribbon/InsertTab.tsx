@@ -1,5 +1,5 @@
 import { AudioLinesIcon as AudioLines, CalendarClockIcon as CalendarClock, CaseSensitiveIcon as CaseSensitive, CopyPlusIcon as CopyPlus, FileInputIcon as FileInput, HashIcon as Hash, ImageIcon as Image, LinkIcon as Link, MousePointerClickIcon as MousePointerClick, OmegaIcon as Omega, PanelTopIcon as PanelTop, SigmaIcon as Sigma, SquareFunctionIcon as SquareFunction, SquarePlusIcon as SquarePlus, TableIcon as Table, TextCursorInputIcon as TextCursorInput, VideoIcon as Video, WorkflowIcon as Workflow, ShapesIcon as Shapes } from '@kition/tessera/icons/react'
-import { ChartInsertMenu, RibbonButton, RibbonGroup, RibbonStack } from '@kition/sdk/editor'
+import { ChartInsertMenu, RibbonButton, RibbonGroup, RibbonStack } from '@kition/base/editor'
 import { useSlides } from '../slides'
 import { useTools } from '../tools'
 import { CommandButton } from './common'

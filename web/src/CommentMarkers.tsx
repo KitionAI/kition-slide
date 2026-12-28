@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
-import { CommentMarker, useFrameComments, type CommentAnchor, type CommentThreadData } from '@kition/sdk/editor'
+import { CommentMarker, useFrameComments, type CommentAnchor, type CommentThreadData } from '@kition/base/editor'
 import { useSlides } from './slides'
 
 /**

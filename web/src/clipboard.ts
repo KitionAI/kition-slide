@@ -29,7 +29,7 @@
  * nothing is read or written behind the host's back.
  */
 import { useEffect, useState, type RefObject } from 'react'
-import { base64, isMac, toast, type KitCanvasHandle, type KitEngine, type Strings } from '@kition/sdk/editor'
+import { base64, isMac, toast, type KitCanvasHandle, type KitEngine, type Strings } from '@kition/base/editor'
 import { composingKey } from './inputMethod'
 import { selectEmptyPlaceholder } from './pictureTarget'
 import { editorRoot, focusEditor, keyboardLost } from './focus'

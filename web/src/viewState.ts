@@ -5,7 +5,7 @@
  * `viewState`). A host without the capability `view-state` is not asked.
  */
 import { useCallback, useEffect, useRef } from 'react'
-import { readViewState, writeViewState, type HostConnection, type KitCanvasHandle, type KitViewState } from '@kition/sdk/editor'
+import { readViewState, writeViewState, type HostConnection, type KitCanvasHandle, type KitViewState } from '@kition/base/editor'
 import { VIEW_STATE_PAUSE_MS, keptSlide, parseViewState, type SlideViewState } from './slideView'
 
 type Options = {

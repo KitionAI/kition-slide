@@ -16,7 +16,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ContextMenu, MenuItem, MenuRow, SubMenu, useMenuClose } from '@kition/tessera/ui'
-import { MenuSeparator, isMac } from '@kition/sdk/editor'
+import { MenuSeparator, isMac } from '@kition/base/editor'
 import { useSlides } from './slides'
 import { usePicturePick } from './ribbon/HomeTab'
 import { ColorGrid } from './ribbon/common'

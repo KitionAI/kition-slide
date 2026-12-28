@@ -3,7 +3,7 @@
  * opens the layouts of the current slide's master, each pictured as the slide it adds.
  */
 import { SquarePlusIcon as SquarePlus } from '@kition/tessera/icons/react'
-import { MenuButton, useUi } from '@kition/sdk/editor'
+import { MenuButton, useUi } from '@kition/base/editor'
 import { Gallery, RibbonSplit, RibbonSplitArrow } from '@kition/tessera/ui'
 import { useEffect, useState } from 'react'
 import { inBackground } from '../background'

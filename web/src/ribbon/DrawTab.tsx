@@ -1,5 +1,5 @@
 import { PenIcon as Pen, PencilIcon as Pencil, SplineIcon as Spline } from '@kition/tessera/icons/react'
-import { InkGroup, RibbonButton, RibbonGroup } from '@kition/sdk/editor'
+import { InkGroup, RibbonButton, RibbonGroup } from '@kition/base/editor'
 import { useSlides } from '../slides'
 import { useTools } from '../tools'
 

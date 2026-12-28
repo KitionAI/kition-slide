@@ -1,4 +1,4 @@
-import { Button, Panel } from '@kition/sdk/editor'
+import { Button, Panel } from '@kition/base/editor'
 import { useSlides } from './slides'
 
 export function MasterPanel() {

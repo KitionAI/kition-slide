@@ -5,7 +5,7 @@
  * colours the presentation has; under the name of a kept set, it changes that set.
  */
 import { useEffect, useState } from 'react'
-import { Button, Dialog, TextInput, toast } from '@kition/sdk/editor'
+import { Button, Dialog, TextInput, toast } from '@kition/base/editor'
 import { ColorMenu, Field, MenuButton, SwatchButton } from '@kition/tessera/ui'
 import { SCHEME_SLOTS, schemeHex, usePresentationColors, type ColorSet, type SchemeSlot } from './colorSets'
 import { returnKeyboardLater } from './focus'

@@ -7,7 +7,7 @@
  * Escape. The Icons menu is the same gallery for a few shapes.
  */
 import { PenToolIcon as PenTool, PencilIcon as Pencil, LockIcon as Lock, ShapesIcon as Shapes, SplineIcon as Spline, FaceSlightlySmilingIcon as Smile, type IconComponent } from '@kition/tessera/icons/react'
-import { MenuItem, RibbonMenu } from '@kition/sdk/editor'
+import { MenuItem, RibbonMenu } from '@kition/base/editor'
 import { Gallery } from '@kition/tessera/ui'
 import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { useSlides } from '../slides'

@@ -8,9 +8,9 @@
  * co-editing host keeps its room, so anchors made in one session are found in the next; `reopen`
  * opens the document again, as `viewer` or `commenter` too, or another file `put` gave it.
  */
-import { mountKit, type KitConnection } from '@kition/sdk/host'
-import type { KitCommentAnchor, KitPerson, KitShownThread, StoredKdmState } from '@kition/sdk/protocol'
-import { modesInit, roleInit } from '@kition/sdk/dev-host'
+import { mountKit, type KitConnection } from '@kition/base/host'
+import type { KitCommentAnchor, KitPerson, KitShownThread, StoredKdmState } from '@kition/base/protocol'
+import { modesInit, roleInit } from '@kition/base/dev-host'
 
 type CommentsHost = {
   connection: KitConnection | null

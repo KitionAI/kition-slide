@@ -3,7 +3,7 @@
  * one the open presentation uses. A presentation with colours of no listed set (from a file, or set
  * by a command) has a row of its own; a person's own sets come before the built-in ones.
  */
-import { MenuItem, MenuSeparator } from '@kition/sdk/editor'
+import { MenuItem, MenuSeparator } from '@kition/base/editor'
 import { PaletteIcon as Palette, TrashIcon as Trash } from '@kition/tessera/icons/react'
 import { MenuGroup, MenuRow } from '@kition/tessera/ui'
 import { SCHEME_SLOTS, sameColors, schemeHex, type ColorSet } from '../colorSets'

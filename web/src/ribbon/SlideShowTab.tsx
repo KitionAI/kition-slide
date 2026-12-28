@@ -1,6 +1,6 @@
 import { EyeOffIcon as EyeOff, MonitorPlayIcon as MonitorPlay, PlayIcon as Play, PresentationIcon as Presentation, TimerIcon as Timer, ListVideoIcon, MonitorCogIcon } from '@kition/tessera/icons/react'
 import { useState } from 'react'
-import { Checkbox, MenuItem, RibbonButton, RibbonGroup, RibbonMenu, RibbonStack } from '@kition/sdk/editor'
+import { Checkbox, MenuItem, RibbonButton, RibbonGroup, RibbonMenu, RibbonStack } from '@kition/base/editor'
 import { useSlides } from '../slides'
 
 import { CommandButton } from './common'

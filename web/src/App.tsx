@@ -14,7 +14,7 @@ import {
   type HostConnection,
   type KitCanvasHandle,
   type RasterView,
-} from '@kition/sdk/editor'
+} from '@kition/base/editor'
 import { SlidesProvider, type Slides } from './slides'
 import manifest from '../../kit.json'
 import { CATALOGS, noteMissingStrings } from './strings'

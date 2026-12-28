@@ -9,7 +9,7 @@
  * larger pictures when the sidebar shrinks, so opening it again costs no redraw.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import type { KitEngine } from '@kition/sdk/editor'
+import type { KitEngine } from '@kition/base/editor'
 import { inBackground } from './background'
 import { nextThumbnail, restAfter } from './thumbnailOrder'
 

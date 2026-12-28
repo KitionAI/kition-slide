@@ -4,7 +4,7 @@
  * show none the host's store did not take.
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { toast, type HostConnection, type KitSession, type Strings } from '@kition/sdk/editor'
+import { toast, type HostConnection, type KitSession, type Strings } from '@kition/base/editor'
 import type { SlideAssets } from './assets'
 import { savedThreadNotice } from './exportNote'
 import { waitingSave } from './waitingSave'

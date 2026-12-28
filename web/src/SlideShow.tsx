@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { IconButton, type KitEngine } from '@kition/sdk/editor'
+import { IconButton, type KitEngine } from '@kition/base/editor'
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from '@kition/tessera/icons/react'
 import type { SlideShowOptions } from './useSlideView'
 import { useSlides } from './slides'

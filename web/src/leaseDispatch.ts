@@ -14,7 +14,7 @@
  *   connection was down and is held by someone else now, or a host that cannot be reached, drops
  *   the gesture as Escape does, writes nothing and tells the person (L2).
  */
-import type { HostConnection, KitEngine, KitLeases, KitSession, LeaseOptions, LeaseOutcome, Strings } from '@kition/sdk/editor'
+import type { HostConnection, KitEngine, KitLeases, KitSession, LeaseOptions, LeaseOutcome, Strings } from '@kition/base/editor'
 
 type Params = Record<string, unknown>
 type Scope = { type: 'page' | 'object'; page: string; id?: string }

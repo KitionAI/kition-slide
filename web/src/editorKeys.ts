@@ -14,7 +14,7 @@
  *   list deletes slides). Cmd+Shift+Z redoes as Cmd+Y does, Cmd+K opens the link dialog,
  *   Cmd+1 shows 100%, Shift+F10 and the menu key open the context menu.
  */
-import { isMac, type KitCanvasHandle } from '@kition/sdk/editor'
+import { isMac, type KitCanvasHandle } from '@kition/base/editor'
 import { useEffect, type RefObject } from 'react'
 import type { Slides } from './slides'
 import { editorRoot } from './focus'

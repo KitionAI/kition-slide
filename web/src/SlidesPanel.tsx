@@ -13,7 +13,7 @@
  * - Pictures are drawn again only for slides that changed (`thumbnails.tsx`).
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
-import { Panel, RenameField, isMac, useReadOnly } from '@kition/sdk/editor'
+import { Panel, RenameField, isMac, useReadOnly } from '@kition/base/editor'
 import { useSlides } from './slides'
 import { ThumbMarkers } from './CommentMarkers'
 import { CanvasMenu } from './ContextMenu'

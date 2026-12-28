@@ -1,4 +1,4 @@
-import { KIT_UI_CATALOGS, type Catalog, type Strings } from '@kition/sdk/editor'
+import { KIT_UI_CATALOGS, type Catalog, type Strings } from '@kition/base/editor'
 import { TESSERA_CATALOGS } from '@kition/tessera/ui'
 import ribbonEN from './i18n/locales/en-US/ribbon.json'
 import ribbonZH from './i18n/locales/zh-CN/ribbon.json'
@@ -463,7 +463,7 @@ const zhCN: Catalog = {
 
 export const CATALOGS = { 'en-US': { ...enUS, ...ribbonEN, ...formatEN, ...menuEN, ...shapesEN, ...motionEN }, 'zh-CN': { ...zhCN, ...ribbonZH, ...formatZH, ...menuZH, ...shapesZH, ...motionZH } }
 
-export type { Strings as T } from '@kition/sdk/editor'
+export type { Strings as T } from '@kition/base/editor'
 
 /** A locale's catalog in `catalogs`: the tag itself, else one of its language (`zh` for `zh-CN`). */
 function catalogFor(catalogs: Record<string, Catalog>, locale: string): Catalog {

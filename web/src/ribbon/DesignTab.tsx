@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ALargeSmallIcon as ALargeSmall, PaintbrushIcon as Paintbrush, PaletteIcon as Palette, RectangleHorizontalIcon as RectangleHorizontal } from '@kition/tessera/icons/react'
-import { MenuItem, MenuSeparator, RibbonGroup, RibbonButton, CommandItem } from '@kition/sdk/editor'
+import { MenuItem, MenuSeparator, RibbonGroup, RibbonButton, CommandItem } from '@kition/base/editor'
 import { listedSet, usePresentationColors, type SchemeColor } from '../colorSets'
 import { useSlides } from '../slides'
 import { ColorsMenu } from './ColorsMenu'

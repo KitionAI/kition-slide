@@ -9,7 +9,7 @@
  * [`setCaretShown`] hides it every other beat, and only the overlays are
  * drawn again, never the slide. Everything else is kit-editor's default drawing.
  */
-import type { OverlayDrawer } from '@kition/sdk/editor'
+import type { OverlayDrawer } from '@kition/base/editor'
 
 /** The ring around every handle: dark enough on white, framed by the white fill on black. */
 const RING = 'rgba(64, 64, 64, 1)'

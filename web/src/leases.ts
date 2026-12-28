@@ -8,7 +8,7 @@
  * dispatch itself is `./leaseDispatch`.
  */
 import { useEffect, useMemo, useRef } from 'react'
-import { colourOf, kitLeases, withObjectLease, type HostConnection, type KitEngine, type KitSession, type Strings } from '@kition/sdk/editor'
+import { colourOf, kitLeases, withObjectLease, type HostConnection, type KitEngine, type KitSession, type Strings } from '@kition/base/editor'
 import { agentScopeFor, gestureState, installLeases, leaseDispatch, type LeaseKit } from './leaseDispatch'
 
 const kit: LeaseKit = { kitLeases, withObjectLease, colourOf }
