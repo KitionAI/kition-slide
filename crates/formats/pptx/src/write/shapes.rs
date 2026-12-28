@@ -418,6 +418,10 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
     }
 }
 
+/// How the name of a pencil's stroke ends in a `.pptx`, which has no other word for the tool: its line
+/// is a pen's (`read::shapes::as_ink`).
+pub(crate) const PENCIL: &str = " (pencil)";
+
 fn ink_shape(st: &kition_slide_model::InkStroke, i: usize) -> Option<Shape> {
     let pts: Vec<(f64, f64)> = st.points.iter().filter(|p| p[0].is_finite() && p[1].is_finite()).map(|p| (p[0], p[1])).collect();
     let (x0, y0) = pts.iter().fold((f64::MAX, f64::MAX), |a, p| (a.0.min(p.0), a.1.min(p.1)));
@@ -437,7 +441,7 @@ fn ink_shape(st: &kition_slide_model::InkStroke, i: usize) -> Option<Shape> {
     }
     Some(Shape {
         id: ShapeId(0),
-        name: format!("Ink {}", i + 1),
+        name: format!("Ink {}{}", i + 1, if st.tool == kition_slide_model::InkTool::Pencil { PENCIL } else { "" }),
         xfrm: Some(Xfrm::new(x0, y0, w, h)),
         geom: Geom::Custom {
             paths: vec![kition_slide_model::CustomPath::with_fill_mode(w, h, &d, kition_slide_geom::preset::FillMode::None, true)],

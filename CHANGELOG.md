@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A stroke drawn with the pencil is a pencil's when a `.pptx` is opened again. It was a pen's.
 - Pictures, sounds and films keep their names in a `.pptx`, also with a space or letters of any script in them, and when two pictures have one name. They came back as `image1.png`.
 - A picture opened from a `.pptx` has the saturation it was given. Other programs show the picture as its file has it, which the export says.
 - A sound in a `.pptx` is there to see when the file is opened again: it was drawn as nothing, without its loudspeaker. A sound and a film keep their length, and a film its picture's size.

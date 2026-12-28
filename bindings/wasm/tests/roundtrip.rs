@@ -868,6 +868,24 @@ fn media_names_survive_save_and_reopen() {
 }
 
 #[test]
+fn a_pencil_survives_save_and_reopen() {
+    let mut doc = new_deck();
+    exec(&mut doc, "slide.new", json!({ "layout": "blank" }));
+    for (y, tool) in [(200, "ink.pencil"), (300, "ink.pen"), (400, "ink.pencil")] {
+        exec(&mut doc, tool, json!({ "color": {"rgb": "#5A5A5A"}, "width": 2 }));
+        exec(&mut doc, "drawing.ink", json!({ "strokes": [{ "points": [[100, y], [300, y]] }] }));
+    }
+    let tools = |doc: &mut SlideDocument| -> Value {
+        let layer = exec(doc, "slide.inspect", json!({ "index": 1 }))["shapes"][0]["id"].clone();
+        let strokes = exec(doc, "shape.inspect", json!({ "id": layer, "onSlide": 2 }))["shape"]["strokes"].clone();
+        strokes.as_array().into_iter().flatten().map(|stroke| stroke["tool"].clone()).collect()
+    };
+    assert_eq!(tools(&mut doc), json!(["pencil", "pen", "pencil"]));
+    assert_read_survives(&mut doc, "what each stroke was drawn with", tools);
+    assert_survives_save_and_reopen(&mut doc);
+}
+
+#[test]
 fn draw_tab_pens_survive_save_and_reopen() {
     let mut doc = new_deck();
     exec(&mut doc, "slide.new", json!({ "layout": "blank" }));

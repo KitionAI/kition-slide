@@ -413,7 +413,7 @@ fn grp(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> Sha
 /// children each an `Ink N` freeform of one open path, without fill, in the group's own space.
 /// Each child becomes a stroke through its path's points (in slide points; pressure 0.5, which
 /// the file does not keep), with its outline's colour and width; a half-transparent outline is a
-/// highlighter's.
+/// highlighter's, and a pencil's says so in its name.
 fn as_ink(s: Shape) -> Shape {
     let ShapeKind::Group { children, child } = &s.kind else { return s };
     let same_space = s.xfrm.is_some_and(|x| {
@@ -443,7 +443,13 @@ fn as_ink(s: Shape) -> Shape {
             ),
             _ => (kition_slide_color::Rgba::BLACK, 1.0),
         };
-        let tool = if alpha <= 0.6 { kition_slide_model::InkTool::Highlighter } else { kition_slide_model::InkTool::Pen };
+        let tool = if alpha <= 0.6 {
+            kition_slide_model::InkTool::Highlighter
+        } else if c.name.ends_with(crate::write::shapes::PENCIL) {
+            kition_slide_model::InkTool::Pencil
+        } else {
+            kition_slide_model::InkTool::Pen
+        };
         strokes.push(kition_slide_model::ink_stroke(tool, color, line.width.unwrap_or(1.0), points));
     }
     Shape { kind: ShapeKind::Ink { strokes }, ..s }

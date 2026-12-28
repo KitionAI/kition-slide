@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-pencil-stroke-reopened
+feature: slide.draw.ink-tools
+intent: >-
+  A stroke drawn with the pencil is a pencil's, and one drawn with the pen a pen's, after saving as
+  .kslide and as .pptx and opening each again. In a .pptx both were a pen's.
+layer: gate
+source:
+  kind: issue
+  from: "KitionAI/kition-slide#6"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, test: roundtrip, filter: a_pencil_survives_save_and_reopen }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
