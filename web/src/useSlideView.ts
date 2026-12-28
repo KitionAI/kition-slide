@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { useOwnColorSets } from './colorSets'
 import { loadGridSettings, saveGridSettings, type GridSettings } from './gridSettings'
 
 export type ViewMode = 'normal' | 'outline' | 'sorter' | 'notesPage'
@@ -18,6 +19,9 @@ export function useSlideView() {
     return next
   }), [])
   const [gridDialog, setGridDialog] = useState(false)
+  // Design › Colors: this person's own sets, and Customize Colors….
+  const colorSets = useOwnColorSets()
+  const [colorsDialog, setColorsDialog] = useState(false)
   // Insert › Table › Insert Table….
   const [tableDialog, setTableDialog] = useState(false)
   const { gridlines, guides } = grid
@@ -31,5 +35,5 @@ export function useSlideView() {
   const [mediaAction, setMediaAction] = useState({ kind: 'pause', revision: 0 })
   const present = useCallback((from: number, options: Partial<Omit<SlideShowOptions, 'from'>> = {}) => setShowing({ from, reading: false, presenter, rehearse: false, ...options }), [presenter])
   const endShow = useCallback(() => setShowing(null), [])
-  return { mode, setMode, notesOpen, setNotesOpen, ruler, setRuler, gridlines, setGridlines, guides, setGuides, grid, setGrid, gridDialog, setGridDialog, tableDialog, setTableDialog, grayscale, setGrayscale, dark, setDark, presenter, setPresenter, pane, setPane, showing, present, endShow, mediaAction, setMediaAction }
+  return { mode, setMode, notesOpen, setNotesOpen, ruler, setRuler, gridlines, setGridlines, guides, setGuides, grid, setGrid, gridDialog, setGridDialog, colorSets, colorsDialog, setColorsDialog, tableDialog, setTableDialog, grayscale, setGrayscale, dark, setDark, presenter, setPresenter, pane, setPane, showing, present, endShow, mediaAction, setMediaAction }
 }

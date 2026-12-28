@@ -541,6 +541,19 @@ fn themes_and_slide_design_survive_save_and_reopen() {
 }
 
 #[test]
+fn a_colour_set_of_ones_own_survives_save_and_reopen() {
+    let mut doc = new_deck();
+    let own = json!({ "dark1": {"rgb": "#10231C"}, "light2": {"rgb": "#F4EFE6"}, "accent1": {"rgb": "#0B6E4F"}, "accent2": {"rgb": "#FA9F42"} });
+    let set = exec(&mut doc, "theme.colors", json!({ "name": "House & Garden", "colors": own }));
+    assert_eq!(set["name"], json!("House & Garden"));
+    for (slot, colour) in own.as_object().unwrap() {
+        assert_eq!(&set["colors"][slot], colour, "{slot}");
+    }
+    assert_read_survives(&mut doc, "the colour set", |doc| exec(doc, "theme.colors", json!({})));
+    assert_survives_save_and_reopen(&mut doc);
+}
+
+#[test]
 fn master_layouts_and_placeholders_survive_save_and_reopen() {
     let mut doc = new_deck();
     let layouts = |doc: &mut SlideDocument| -> Vec<Value> {

@@ -45,6 +45,7 @@ import { focusEditor, returnKeyboardLater, takeKeyboardOnOpen, useKeyboardFallba
 import { slideKeys, usePopupEscape } from './editorKeys'
 import { drawSlideHandle } from './handles'
 import { LinkDialog } from './LinkDialog'
+import { ColorsDialog } from './ColorsDialog'
 import { GridDialog } from './GridDialog'
 import { TableDialog } from './ribbon/TableGrid'
 import { useEngineSnapping } from './gridSettings'
@@ -413,6 +414,7 @@ function Editor({ slides }: { slides: Slides }) {
         </div>
         {slides.linking ? <LinkDialog onClose={() => slides.setLinking(false)} /> : null}
         {view.gridDialog ? <GridDialog onClose={() => view.setGridDialog(false)} /> : null}
+        {view.colorsDialog ? <ColorsDialog onClose={() => view.setColorsDialog(false)} /> : null}
         {view.tableDialog ? <TableDialog onClose={() => view.setTableDialog(false)} /> : null}
         {menu ? <SlideContextMenu menu={menu} onClose={closeMenu} onFormat={formatObject} /> : null}
         {view.showing != null && doc ? <SlideShow doc={doc} from={view.showing.from} slides={state?.slides ?? 1} onEnd={showEnded} hint={t('endShow')} options={view.showing} /> : null}

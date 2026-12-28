@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ALargeSmallIcon as ALargeSmall, PaintbrushIcon as Paintbrush, PaletteIcon as Palette, RectangleHorizontalIcon as RectangleHorizontal } from '@kition/tessera/icons/react'
 import { MenuItem, MenuSeparator, RibbonGroup, RibbonButton, CommandItem } from '@kition/sdk/editor'
+import { listedSet, usePresentationColors, type SchemeColor } from '../colorSets'
 import { useSlides } from '../slides'
+import { ColorsMenu } from './ColorsMenu'
 import { ColorGrid, RibbonMenu } from './common'
 import { themeIcon } from './themeIcon'
 import { RibbonGallery } from './RibbonGallery'
 
-type Themes = { themes: Array<{ name: string; colors: Array<{ rgb: string }> }>; colorSchemes: string[]; fontSchemes: Array<{ name: string; major: string; minor: string }> }
+type Themes = { themes: Array<{ name: string; colors: Array<{ rgb: string }> }>; colorSchemes: Array<{ name: string; colors: SchemeColor[] }>; fontSchemes: Array<{ name: string; major: string; minor: string }> }
 
 export function DesignTab() {
   const { run, enabled, query, t, facts } = useSlides()
@@ -14,6 +16,8 @@ export function DesignTab() {
   useEffect(() => {
     void query<Themes>('theme.list').then((value) => value && setThemes(value))
   }, [query])
+  const builtIn = useMemo(() => themes.colorSchemes.map(listedSet), [themes])
+  const present = usePresentationColors()
   return (
     <>
       <RibbonGroup label={t('group.themes')} icon={Palette}>
@@ -28,9 +32,7 @@ export function DesignTab() {
       </RibbonGroup>
       <RibbonGroup label={t('group.variants')} icon={Paintbrush}>
         <RibbonMenu icon={Palette} label={t('themeColors')} size="large" disabled={!enabled('theme.colors')} testId="slides-theme-colors">
-          {themes.colorSchemes.map((name) => (
-            <MenuItem key={name} label={name} onSelect={() => void run('theme.colors', { name })} testId={`slides-colors-${name}`} />
-          ))}
+          <ColorsMenu builtIn={builtIn} present={present} />
         </RibbonMenu>
         <RibbonMenu icon={ALargeSmall} label={t('themeFonts')} size="large" disabled={!enabled('theme.fonts')}>
           {themes.fontSchemes.map((scheme) => (

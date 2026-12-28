@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Design › Colors shows each set's colours, marks the one the presentation uses, and has Customize Colors…: change any of the theme's twelve colours, name the set and save it. It is in the presentation, and stays in the menu for other ones.
+- The colour menus show Text 1, Background 1, Text 2 and Background 2 as a dark theme draws them; they showed the dark colours for text and the light ones for the background.
+- `theme.colors` takes a name of your own with `colors`, and answers `colorMap` when the theme is a dark one; `theme.list` lists each colour scheme with its colours.
 - New Slide on Home and Insert has an arrow that opens the layouts of the presentation's master, each pictured as the slide it adds. The one picked is the new slide's.
 - The gridlines and the guides show on a slide of any colour, in the dark theme too and in Slide Master view. They were drawn in the theme's grey, which on a white slide could hardly be seen in the dark theme.
 

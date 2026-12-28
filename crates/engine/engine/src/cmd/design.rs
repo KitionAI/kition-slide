@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Colors",
             ["Design", "Variants"],
             None,
-            "{name?, colors?: {accent1: colour object ({rgb: #RRGGBB}, {system, last}, {preset}, {cmyk}…, not {theme}), …} (slots dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink)} → {name, colors} (the theme's colour scheme after the change; {} only reads it)",
+            "{name?: text (a colour scheme of theme.list, or with colors a name of your own for them), colors?: {accent1: colour object ({rgb: #RRGGBB}, {system, last}, {preset}, {cmyk}…, not {theme}), …} (slots dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink)} → {name, colors, colorMap?} (the theme's colour scheme after the change; colorMap: the slots text1, background1, text2, background2 name when they are not the usual ones; {} only reads it)",
             has_doc,
             colors
         ),
@@ -126,9 +126,13 @@ fn master_index(doc: &SlideFile, sel: &crate::Selection) -> usize {
 }
 
 fn themes(_s: &mut Session, _p: &Value) -> Result<Value> {
+    // A scheme's twelve colours in the scheme's order (dark1, light1, dark2, light2, accent1…).
+    let listed = |scheme: &kition_slide_color::ColorScheme| {
+        kition_slide_color::SchemeSlot::SCHEME.iter().filter_map(|slot| serde_json::to_value(scheme.get(*slot)?).ok()).collect::<Vec<_>>()
+    };
     Ok(json!({
-        "themes": builtin_themes().iter().map(|t| json!({"name": t.name, "major": t.fonts.major.latin, "minor": t.fonts.minor.latin, "colors": kition_slide_color::SchemeSlot::SCHEME.iter().filter_map(|slot| serde_json::to_value(t.colors.get(*slot)?).ok()).collect::<Vec<_>>()})).collect::<Vec<_>>(),
-        "colorSchemes": builtin_color_schemes().iter().map(|c| c.name.clone()).collect::<Vec<_>>(),
+        "themes": builtin_themes().iter().map(|t| json!({"name": t.name, "major": t.fonts.major.latin, "minor": t.fonts.minor.latin, "colors": listed(&t.colors)})).collect::<Vec<_>>(),
+        "colorSchemes": builtin_color_schemes().iter().map(|c| json!({"name": c.name, "colors": listed(c)})).collect::<Vec<_>>(),
         "fontSchemes": builtin_font_schemes().iter().map(|f| json!({"name": f.name, "major": f.major.latin, "minor": f.minor.latin})).collect::<Vec<_>>(),
     }))
 }
@@ -142,16 +146,32 @@ fn scheme_colours(scheme: &kition_slide_color::ColorScheme) -> serde_json::Map<S
 }
 
 fn colors(s: &mut Session, p: &Value) -> Result<Value> {
-    let scheme = if let Some(name) = str_param(p, "name") {
-        Some(builtin_color_schemes().into_iter().find(|c| c.name.eq_ignore_ascii_case(name)).ok_or_else(|| {
-            let names: Vec<String> = builtin_color_schemes().into_iter().map(|c| c.name).collect();
-            bad("theme.colors", format!("no colour scheme `{name}`: give one of {} (theme.list lists them)", names.join(", ")))
-        })?)
-    } else {
-        None
+    let given = p.get("colors").filter(|v| !v.is_null());
+    // The name of a set of one's own: any name no built-in scheme has, given with its colours. (A
+    // scheme without a name reads back as `""`: with its colours, that is no name given.)
+    let mut own_name = None;
+    let scheme = match str_param(p, "name").map(str::trim).filter(|name| !name.is_empty() || given.is_none()) {
+        Some(name) => match builtin_color_schemes().into_iter().find(|c| c.name.eq_ignore_ascii_case(name)) {
+            None if given.is_some() => {
+                own_name = Some(name.to_string());
+                None
+            }
+            None => {
+                let names: Vec<String> = builtin_color_schemes().into_iter().map(|c| c.name).collect();
+                return Err(bad(
+                    "theme.colors",
+                    format!(
+                        "no colour scheme `{name}`: give one of {} (theme.list lists them), or give `colors` with a name of your own",
+                        names.join(", ")
+                    ),
+                ));
+            }
+            found => found,
+        },
+        None => None,
     };
     let mut custom = vec![];
-    if let Some(given) = p.get("colors").filter(|v| !v.is_null()) {
+    if let Some(given) = given {
         let map = given.as_object().ok_or_else(|| {
             bad("theme.colors", format!("`colors` is {given}: {{slot: colour object}}, for example {{\"accent1\": {{\"rgb\": \"#1F6F54\"}}}}"))
         })?;
@@ -177,14 +197,19 @@ fn colors(s: &mut Session, p: &Value) -> Result<Value> {
             custom.push((slot, c));
         }
     }
-    // A colour the scheme already has is no change: the scheme `theme.colors` reads goes back as it is.
-    if scheme.is_none() {
+    // A colour the scheme already has is no change: the scheme `theme.colors` reads goes back as it
+    // is, with or without its name.
+    let mut renamed = false;
+    if let Some(scheme) = &scheme {
+        custom.retain(|(slot, c)| scheme.get(*slot) != Some(c));
+    } else {
         let st = s.doc()?;
         if let Some(m) = st.doc.masters.get(master_index(&st.doc, &st.selection)) {
             custom.retain(|(slot, c)| m.theme.colors.get(*slot) != Some(c));
+            renamed = own_name.as_ref().is_some_and(|name| *name != m.theme.colors.name);
         }
     }
-    if scheme.is_some() || !custom.is_empty() {
+    if scheme.is_some() || renamed || !custom.is_empty() {
         s.edit(|doc, sel| {
             let mi = master_index(doc, sel);
             let m = Arc::make_mut(doc.masters.get_mut(mi).ok_or_else(|| bad("theme.colors", "no master"))?);
@@ -194,7 +219,9 @@ fn colors(s: &mut Session, p: &Value) -> Result<Value> {
             for (slot, c) in &custom {
                 m.theme.colors.set(*slot, c.clone());
             }
-            if !custom.is_empty() {
+            if let Some(name) = &own_name {
+                m.theme.colors.name = name.clone();
+            } else if !custom.is_empty() {
                 m.theme.colors.name = "Custom".into();
             }
             Ok(())
@@ -203,7 +230,12 @@ fn colors(s: &mut Session, p: &Value) -> Result<Value> {
     let st = s.doc()?;
     let m = st.doc.masters.get(master_index(&st.doc, &st.selection)).ok_or_else(|| bad("theme.colors", "no master"))?;
     let c = &m.theme.colors;
-    Ok(json!({"name": c.name, "colors": scheme_colours(c)}))
+    let mut answer = json!({"name": c.name, "colors": scheme_colours(c)});
+    // What `text1`, `background1`… name on this master, when it is not the usual slot (a dark theme).
+    if !m.color_map.is_default() {
+        answer["colorMap"] = json!(m.color_map);
+    }
+    Ok(answer)
 }
 
 fn fonts(s: &mut Session, p: &Value) -> Result<Value> {

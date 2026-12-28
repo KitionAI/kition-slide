@@ -464,6 +464,14 @@
 /* A short number field (TextInput) inline in a dialog's row, after its label. */
 .slides-number-field { width: 88px; }
 
+/* Design › Colors: a colour set's colours beside its name, edge to edge in one outline. */
+.slides-color-set { display: inline-flex; overflow: hidden; border: 1px solid var(--kit-border); border-radius: 3px; }
+.slides-color-set > i { width: 10px; height: 12px; }
+/* Customize Colors: each theme colour's name and its swatch, in two columns read down. */
+.slides-color-slots { display: grid; grid-auto-flow: column; grid-template-rows: repeat(6, auto); gap: 4px 24px; padding-bottom: 8px; }
+.slides-color-slot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 220px; font-size: var(--kui-font-size-sm); }
+.slides-color-slot .kui-swatch-button { min-width: 96px; justify-content: flex-start; }
+
 /* The shape gallery: nine groups of icons, a tooltip naming each. */
 .slides-shapes-gallery { position: relative; width: 300px; padding-bottom: 6px; }
 /* Each group is a Tessera Gallery (10 columns of 26 px cells). */

@@ -622,6 +622,16 @@ features:
     gap: "Home › Layout, which changes a slide's layout, lists the layouts by name alone. The layouts of the presentation's other masters are not in the gallery."
     cases: [slide.editor.new-slide-gallery/pick-layout]
     since: "2026-12-27"
+  - id: slide.editor.colour-sets
+    title: "Design › Colors: every colour set shows its colours beside its name, and the one the open presentation uses is marked (colours of no listed set have a row of their own); Customize Colors… changes any of the theme's twelve colours, names the set, puts it in the presentation in one undo step and keeps it on this machine for other presentations, where it can be picked again, changed under its name or removed; the colour menus of text, fills and lines offer the presentation's set, its text and background colours as a dark theme uses them"
+    dimension: [function]
+    priority: P2
+    status: has
+    commands: [theme.colors, theme.list]
+    paths: [crates/engine/engine/src/cmd/design.rs, crates/engine/engine/src/tests.rs, bindings/wasm/src/described.rs, bindings/wasm/tests/roundtrip.rs, web/src/colorSets.ts, web/src/ColorsDialog.tsx, web/src/ribbon/ColorsMenu.tsx, web/src/ribbon/DesignTab.tsx, web/src/ribbon/common.tsx, web/tests/hand/menus.mjs]
+    gap: "The sets a person made stay on the machine they were made on; a presentation carries its own set in the file. Slides of several masters each keep their master's colours: a set changes the current slide's master alone."
+    cases: [slide.editor.colour-sets/own-set]
+    since: "2026-12-27"
   - id: slide.editor.input-method
     title: "Chinese, Japanese and Korean input: what an input method composes shows in the text being edited at the caret, underlined and laid out with the text (an auto-sizing box grows with it), replacing selected text, without changing the document, its undo steps or its saved state; the input method's hidden field sits where the composition starts on the caret's line, so the candidate window opens under that line; Escape, Enter, the arrows, Backspace and Delete pressed while composing are the input method's and reach neither the tool nor the shortcuts; every commit is one undo step of its own; composing on a selected shape edits its text where its caret last was"
     dimension: [function]

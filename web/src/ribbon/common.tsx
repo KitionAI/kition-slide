@@ -1,41 +1,25 @@
 import { CommandButton, MenuItem, NumberField, RibbonMenu } from '@kition/sdk/editor'
 import type { IconComponent } from '@kition/tessera/icons/react'
 import { ColorGrid as SwatchGrid, ColorMenu, STANDARD_COLORS, THEME_SHADES, themeSwatches, type ColorSwatch, type ThemeColorRef } from '@kition/tessera/ui'
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
+import { schemeHex, usePresentationColors, type SchemeColor } from '../colorSets'
 import { useSlides } from '../slides'
 import { releaseField } from '../focus'
 
 /** The theme's colors, in the order color menus show them (they follow theme changes); the standard colors are Tessera's. */
 const THEME_COLORS = ['text1', 'background1', 'text2', 'background2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6']
 
-/** The theme's scheme slot each theme color name shows (`text1` is the scheme's `dark1`, and so on). */
+/** The scheme slot each theme color name usually shows (`text1` is the scheme's `dark1`, and so on); a dark theme's `colorMap` names others. */
 const SCHEME_SLOT: Record<string, string> = { text1: 'dark1', background1: 'light1', text2: 'dark2', background2: 'light2' }
 
-/** The current theme's colors by name (`text1`, `accent1`…) as `#RRGGBB`, read again after every change. */
-export function useThemeColors() {
-  const { query, session } = useSlides()
-  const [colors, setColors] = useState<Record<string, string>>({})
-  const revision = session.change.revision
-  useEffect(() => {
-    let stale = false
-    // `theme.colors` with no values only reads the scheme.
-    // Each slot is the colour object it stores; a system colour shows the value it was saved with.
-    void query<{ colors?: Record<string, { rgb?: string; last?: string }> }>('theme.colors', {}).then((answer) => {
-      if (stale || !answer?.colors) return
-      setColors(
-        Object.fromEntries(
-          THEME_COLORS.map((name) => {
-            const colour = answer.colors?.[SCHEME_SLOT[name] ?? name]
-            return [name, colour?.rgb ?? colour?.last ?? '']
-          }),
-        ),
-      )
-    })
-    return () => {
-      stale = true
-    }
-  }, [query, revision])
-  return colors
+/** The current theme's colors by name (`text1`, `accent1`…) as `#RRGGBB`, as text and shapes that name them show; read again after every change. */
+export function useThemeColors(): Record<string, string> {
+  const present = usePresentationColors()
+  return useMemo(() => {
+    if (!present) return {}
+    const colors: Record<string, SchemeColor | undefined> = present.colors
+    return Object.fromEntries(THEME_COLORS.map((name) => [name, schemeHex(colors[present.colorMap?.[name] ?? SCHEME_SLOT[name] ?? name])]))
+  }, [present])
 }
 
 /**

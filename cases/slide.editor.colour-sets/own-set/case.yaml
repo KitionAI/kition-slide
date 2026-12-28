@@ -1,0 +1,27 @@
+format: 1
+id: slide.editor.colour-sets/own-set
+feature: slide.editor.colour-sets
+intent: "Design › Colors shows every set's colours and marks the presentation's; a set made in Customize Colors has the name and the colours given, is the presentation's in the file too, stays in the menu after the editor opens again, and its colours are what the text colour menu offers, in a dark theme with the light colour as text."
+layer: gate
+source:
+  kind: issue
+  from: "KitionAI/kition-slide#12"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-engine, filter: a_colour_set_of_ones_own_keeps_its_name }
+  - cargo-test: { package: kition-slide-engine, filter: the_colour_schemes_are_listed_with_their_colours }
+  - cargo-test: { package: kition-slide-engine, filter: theme_colors_says_which_slots_text_and_background_name }
+  - cargo-test: { package: kition-slide-kit, filter: a_colour_set_of_ones_own_survives_save_and_reopen }
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/menus.mjs, chromium, colour-sets]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-12-27"

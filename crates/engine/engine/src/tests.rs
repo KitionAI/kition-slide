@@ -1670,6 +1670,65 @@ fn inspect_follows_a_resized_group_and_a_moved_child() {
     assert!(s.execute("theme.colors", &json!({"colors": {"accent9": "#123456"}})).is_err());
 }
 
+#[test]
+fn a_colour_set_of_ones_own_keeps_its_name() {
+    let mut s = session();
+    let own = json!({"accent1": {"rgb": "#0B6E4F"}, "accent2": {"rgb": "#FA9F42"}});
+    let set = s.execute("theme.colors", &json!({"name": "House colours", "colors": own})).unwrap();
+    assert_eq!(set["name"], "House colours");
+    assert_eq!((&set["colors"]["accent1"], &set["colors"]["accent2"]), (&own["accent1"], &own["accent2"]));
+    // What it reads goes back as it is, named or not, and leaves no undo step.
+    let steps = s.doc().unwrap().history.undo.len();
+    for back in [json!({"name": set["name"], "colors": set["colors"]}), json!({"colors": set["colors"]}), json!({})] {
+        assert_eq!(s.execute("theme.colors", &back).unwrap(), set, "{back}");
+    }
+    assert_eq!(s.doc().unwrap().history.undo.len(), steps);
+    // The same colours under another name are another set.
+    let renamed = s.execute("theme.colors", &json!({"name": "Spring", "colors": {}})).unwrap();
+    assert_eq!((&renamed["name"], &renamed["colors"]), (&json!("Spring"), &set["colors"]));
+    // A built-in scheme goes back under its name too, and stops being it once a colour differs.
+    let ocean = s.execute("theme.colors", &json!({"name": "Ocean"})).unwrap();
+    assert_eq!(s.execute("theme.colors", &json!({"name": ocean["name"], "colors": ocean["colors"]})).unwrap(), ocean);
+    assert_eq!(s.execute("theme.colors", &json!({"name": "Ocean", "colors": own})).unwrap()["name"], "Custom");
+    // A name alone is a built-in scheme's.
+    let error = s.execute("theme.colors", &json!({"name": "House colours"})).unwrap_err().to_string();
+    assert!(error.contains("no colour scheme `House colours`") && error.contains("Ocean"), "{error}");
+}
+
+#[test]
+fn the_colour_schemes_are_listed_with_their_colours() {
+    let mut s = session();
+    let listed = s.execute("theme.list", &json!({})).unwrap()["colorSchemes"].clone();
+    for scheme in listed.as_array().unwrap() {
+        let set = s.execute("theme.colors", &json!({"name": scheme["name"]})).unwrap();
+        assert_eq!(set["name"], scheme["name"]);
+        let slots = [
+            "dark1",
+            "light1",
+            "dark2",
+            "light2",
+            "accent1",
+            "accent2",
+            "accent3",
+            "accent4",
+            "accent5",
+            "accent6",
+            "hyperlink",
+            "followedHyperlink",
+        ];
+        assert_eq!(json!(slots.map(|slot| set["colors"][slot].clone())), scheme["colors"], "{scheme}");
+    }
+}
+
+#[test]
+fn theme_colors_says_which_slots_text_and_background_name() {
+    let mut s = session();
+    assert!(s.execute("theme.colors", &json!({})).unwrap().get("colorMap").is_none(), "the usual slots are not said");
+    s.execute("theme.set", &json!({"name": "Nocturne"})).unwrap();
+    let dark = s.execute("theme.colors", &json!({})).unwrap();
+    assert_eq!(dark["colorMap"], json!({"background1": "dark1", "text1": "light1", "background2": "dark2", "text2": "light2"}));
+}
+
 fn low_contrast(s: &mut Session) -> Vec<u64> {
     let v = s.execute("slide.inspect", &json!({})).unwrap();
     v["design"]
