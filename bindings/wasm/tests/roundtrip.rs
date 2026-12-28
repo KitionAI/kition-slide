@@ -1077,3 +1077,20 @@ fn draw_tab_pens_survive_save_and_reopen() {
     );
     assert_survives_save_and_reopen(&mut doc);
 }
+
+#[test]
+fn picture_names_and_pencils_survive_save_and_reopen() {
+    let mut doc = new_deck();
+    exec(&mut doc, "slide.new", json!({ "layout": "blank" }));
+    exec(&mut doc, "drawing.ink", json!({ "strokes": [{ "tool": "pencil", "points": [[30, 40], [90, 80]] }] }));
+    let layer = exec(&mut doc, "slide.inspect", json!({ "index": 1 }))["shapes"][0]["id"].clone();
+    let name = "Site café 1.png";
+    exec(&mut doc, "image.insert", json!({ "name": name, "data": kition_slide_engine::cmd::base64_encode(&png(30)) }));
+    let read = |doc: &mut SlideDocument| {
+        let media = exec(doc, "file.inspect", json!({}))["media"].clone();
+        let ink = exec(doc, "shape.inspect", json!({ "id": layer, "onSlide": 2 }))["shape"]["strokes"].clone();
+        json!([media[0]["name"], ink[0]["tool"]])
+    };
+    assert_eq!(read(&mut doc), json!([name, "pencil"]));
+    assert_read_survives(&mut doc, "picture name and pencil", read);
+}

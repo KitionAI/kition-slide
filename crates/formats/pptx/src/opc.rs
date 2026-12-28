@@ -85,6 +85,21 @@ fn too_large(what: &str, size: u64, most: u64) -> PptxError {
     PptxError::TooLarge(format!("{what} is {} MB; the Slide kit opens at most {} MB", size.div_ceil(1 << 20), most >> 20))
 }
 
+/// Count each entry once, even when several parts share the same bytes in memory.
+pub(crate) fn check_output(sizes: impl Iterator<Item = usize>, most: u64) -> Result<(), PptxError> {
+    let mut total = 0u64;
+    for (index, size) in sizes.enumerate() {
+        if index >= MAX_ENTRIES {
+            return Err(PptxError::TooLarge(format!("more than {MAX_ENTRIES} parts")));
+        }
+        total = total.saturating_add(size as u64);
+    }
+    if total > most {
+        return Err(too_large("the presentation, unpacked,", total, most));
+    }
+    Ok(())
+}
+
 impl Package {
     #[cfg(test)]
     pub fn open(bytes: &[u8]) -> Result<Self, PptxError> {
@@ -586,6 +601,11 @@ impl PackageOut {
         out
     }
     pub fn finish(self) -> Result<Vec<u8>, PptxError> {
+        self.finish_within(MAX_TOTAL)
+    }
+    fn finish_within(self, most: u64) -> Result<Vec<u8>, PptxError> {
+        let types = self.types();
+        check_output(std::iter::once(types.len()).chain(self.files.iter().map(|(_, data, _)| data.len())), most)?;
         // The whole file at once: a buffer that grew by doubling took up to three times a large file.
         let room = self.room();
         let mut file = Vec::new();
@@ -595,7 +615,7 @@ impl PackageOut {
         let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
         let err = |e: &dyn std::fmt::Display| PptxError::Write(e.to_string());
         zw.start_file("[Content_Types].xml", deflate).map_err(|e| err(&e))?;
-        zw.write_all(&self.types()).map_err(|e| err(&e))?;
+        zw.write_all(&types).map_err(|e| err(&e))?;
         for (name, data, compress) in &self.files {
             let large = data.len() as u64 >= u32::MAX as u64 / 2;
             let opts = if *compress { deflate } else { stored }.large_file(large);
@@ -664,6 +684,23 @@ mod tests {
 
     fn total(megabytes: u64) -> Limits {
         Limits { total: megabytes << 20, ..Limits::default() }
+    }
+
+    #[test]
+    fn save_counts_every_unpacked_part() {
+        let make = || {
+            let mut out = PackageOut::default();
+            let book = Arc::new(vec![0; 1 << 20]);
+            for n in 1..=2 {
+                out.binary(&format!("ppt/embeddings/book{n}.xlsx"), "application/octet-stream", book.clone());
+            }
+            out
+        };
+        let size = (2 << 20) + make().types().len() as u64;
+        let file = make().finish_within(size).unwrap();
+        Package::open_within(&file, Limits { total: size, ..Limits::default() }).unwrap();
+        let why = make().finish_within(size - 1).unwrap_err().to_string();
+        assert!(why.starts_with("too-large:") && why.contains("unpacked") && why.contains("at most 2 MB"), "{why}");
     }
 
     fn refusal(opened: Result<Package, PptxError>) -> String {

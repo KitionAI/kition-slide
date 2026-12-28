@@ -55,6 +55,24 @@ fn threads(doc: &mut SlideDocument) -> Vec<Value> {
 }
 
 #[test]
+fn a_save_names_the_threads_of_deleted_slides() {
+    for name in ["Slides.pptx", "Slides.kslide"] {
+        let mut doc = SlideDocument::create(name, 0, 0).unwrap();
+        run(&mut doc, "slide.new", json!({ "layout": "blank" }));
+        let page = run(&mut doc, "file.inspect", json!({}))["slides"][1]["id"].clone();
+        let thread = run(&mut doc, "comment.add", json!({ "anchor": { "page": page }, "body": "For this slide" }))["id"].clone();
+        run(&mut doc, "slide.delete", json!({ "ids": [page] }));
+        doc.save(Some(name)).unwrap();
+        doc.mark_saved();
+        run(&mut doc, "edit.undo", json!({}));
+        let expected = if name.ends_with(".pptx") { json!([thread]) } else { json!([]) };
+        assert_eq!(json!(doc.unheld_threads()), expected);
+        doc.save(Some(name)).unwrap();
+        assert!(doc.unheld_threads().is_empty());
+    }
+}
+
+#[test]
 fn comment_revision_follows_edits_and_anchors_across_kdm_states() {
     let (mut a, mut b) = two_kdm_states();
     let revision = |doc: &SlideDocument| doc.inspect().unwrap()["contentRevision"].as_u64().unwrap();

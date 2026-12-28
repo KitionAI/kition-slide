@@ -18,6 +18,18 @@ pub(crate) fn drawing_ref(name: &str) -> String {
     id
 }
 
+pub(crate) fn drawing_reference(element: &mut crate::xml::El, id: &str, depth: usize) {
+    if depth > crate::xml::MAX_DEPTH {
+        return;
+    }
+    if element.is("dataModelExt") {
+        element.set_attr("relId", id);
+    }
+    for child in element.elements_mut() {
+        drawing_reference(child, id, depth + 1);
+    }
+}
+
 /// The kept XML of an object as its file has it once `shape` is written.
 fn as_shape(xml: &str, shape: &Shape) -> Option<String> {
     let mut tree = crate::xml::parse(xml.as_bytes()).ok()?;
@@ -59,18 +71,7 @@ pub fn settle_diagrams(doc: &mut SlideFile) -> bool {
                         if let Some(item) = media.iter_mut().find(|item| item.id == kition_slide_model::style::rel_media(part))
                             && let Ok(mut xml) = crate::xml::parse(&item.data)
                         {
-                            fn reference(element: &mut crate::xml::El, id: &str, depth: usize) {
-                                if depth > crate::xml::MAX_DEPTH {
-                                    return;
-                                }
-                                if element.is("dataModelExt") {
-                                    element.set_attr("relId", id);
-                                }
-                                for child in element.elements_mut() {
-                                    reference(child, id, depth + 1);
-                                }
-                            }
-                            reference(&mut xml.root, &drawing_ref, 0);
+                            drawing_reference(&mut xml.root, &drawing_ref, 0);
                             item.data = Arc::new(xml.root.to_xml().into_bytes());
                         }
                     }

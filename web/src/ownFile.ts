@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { toast, type HostConnection, type KitSession, type Strings } from '@kition/sdk/editor'
 import type { SlideAssets } from './assets'
+import { savedThreadNotice } from './exportNote'
 import { waitingSave } from './waitingSave'
 
 /**
@@ -17,7 +18,8 @@ import { waitingSave } from './waitingSave'
 export function useOwnFile<T>(host: HostConnection, session: KitSession<T>, assets: SlideAssets | null, t: Strings): KitSession<T> {
   const writes = assets !== null && host.readOnly !== true
   const names = /\.kslide$/i.test(host.init.document.name)
-  const { save, saving, dirty, hold } = session
+  const { save, saving, dirty, hold, doc } = session
+  const toldThreads = useMemo(() => new Set<string>(), [doc])
   // The page is going away: its last save goes out at once.
   const leaving = useRef(false)
   useEffect(() => {
@@ -51,11 +53,16 @@ export function useOwnFile<T>(host: HostConnection, session: KitSession<T>, asse
 
   /** Tells the person what the file just written is without, once for each. */
   const tell = useCallback(async () => {
+    if (doc && !names) {
+      const read = async () => JSON.parse(await doc.invoke<string>('unheldThreads')) as string[]
+      const notice = await savedThreadNotice(t, host.kdmState, read, toldThreads).catch(() => null)
+      if (notice) toast('warning', notice)
+    }
     const missing = media ? await media.missing().catch(() => null) : null
     if (!media || !missing) return
     if (missing.some((ref) => !media.told.has(ref))) toast('error', t(names ? 'savedMediaNotKept' : 'savedWithoutMedia', { count: missing.length }))
     media.told = new Set(missing)
-  }, [media, names, t])
+  }, [media, names, t, doc, host.kdmState, toldThreads])
   const own = useMemo(() => {
     if (!media) return null
     const waited = waitingSave((options) => {

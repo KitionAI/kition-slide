@@ -43,6 +43,19 @@ fn replaced(parts: &mut Parts, name: &str, from: &str, to: &str) {
 }
 
 #[test]
+fn too_many_paragraphs_refuse_the_whole_file() {
+    let bytes = repack(&deck(), |parts| {
+        let paragraphs = "<a:p/>".repeat(kition_slide_pptx::MAX_PARAGRAPHS);
+        let shape = format!(
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="44" name="Text"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/>{paragraphs}<a:p><a:r><a:t>last</a:t></a:r></a:p></p:txBody></p:sp>"#
+        );
+        replaced(parts, "ppt/slides/slide1.xml", "</p:spTree>", &format!("{shape}</p:spTree>"));
+    });
+    let why = kition_slide_pptx::import(&bytes).expect_err("refused").to_string();
+    assert!(why.starts_with("too-large:") && why.contains("100000 paragraphs") && why.contains("slide1.xml"), "{why}");
+}
+
+#[test]
 fn a_listed_slide_that_names_no_part_refuses_the_file() {
     let bytes = repack(&deck(), |parts| replaced(parts, "ppt/_rels/presentation.xml.rels", "Target=\"slides/slide2.xml\"", ""));
     let refused = refusal(&bytes);

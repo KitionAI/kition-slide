@@ -5,6 +5,16 @@
  */
 type Strings = (key: string, params?: Record<string, string | number>) => string
 
+/** A host that saves the document state keeps the threads alongside the file. */
+export async function savedThreadNotice(t: Strings, keeps: boolean, read: () => Promise<string[]>, told: Set<string>): Promise<string | null> {
+  if (keeps) return null
+  const threads = await read()
+  const added = threads.some((id) => !told.has(id))
+  told.clear()
+  for (const id of threads) told.add(id)
+  return added ? t(`exportLeft.threads.${threads.length === 1 ? 'one' : 'more'}`, { count: threads.length }) : null
+}
+
 /** The note's parts and the person's sentence for each; `null`: nothing a person sees of the slides. */
 const PARTS: ReadonlyArray<[RegExp, string | null]> = [
   [/^(\d+) comment threads? of (?:a )?deleted slides?$/, 'exportLeft.threads'],

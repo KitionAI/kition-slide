@@ -2,7 +2,23 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { exportLeft } from './exportNote.ts'
+import { exportLeft, savedThreadNotice } from './exportNote.ts'
+
+test('only a save without a place for the threads warns, once per thread', async () => {
+  const ids = new Set()
+  let missing = ['a']
+  const read = async () => missing
+  const notice = (keeps) => savedThreadNotice(said('en-US'), keeps, read, ids)
+  assert.equal(await notice(true), null)
+  assert.equal(await notice(false), 'The comments of a deleted slide are left out.')
+  assert.equal(await notice(false), null)
+  missing = ['a', 'b']
+  assert.match(await notice(false), /2 threads/)
+  missing = []
+  assert.equal(await notice(false), null)
+  missing = ['a']
+  assert.match(await notice(false), /deleted slide/)
+})
 
 /** The strings of the two languages, read from the catalogs (`'key': 'words'`, English first). */
 const source = readFileSync(new URL('./strings.ts', import.meta.url), 'utf8')

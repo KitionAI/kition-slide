@@ -223,7 +223,7 @@ fn insert_shape(s: &mut Session, p: &Value) -> Result<Value> {
     if !line_like {
         shape.text = Some(TextBody { paragraphs: vec![], ..Default::default() });
         if let Some(t) = str_param(p, "text") {
-            shape.text = Some(TextBody::plain(t));
+            shape.text = Some(TextBody::plain(&super::table::lines("shape.insert", t)?));
         }
         if let Some(tb) = shape.text.as_mut() {
             for para in &mut tb.paragraphs {
@@ -287,7 +287,7 @@ pub(crate) fn new_text_box(rect: Xfrm, text: &str) -> Shape {
 fn text_box(s: &mut Session, p: &Value) -> Result<Value> {
     let text = text_param(p, "text", "textBox.insert", "a string, the box's text")?.unwrap_or("");
     let rect = frame_param(p, "textBox.insert")?.unwrap_or_else(|| default_rect(s, 216.0, 36.0));
-    let mut shape = new_text_box(rect, text);
+    let mut shape = new_text_box(rect, &super::table::lines("textBox.insert", text)?);
     // Click-to-create (no width) text boxes grow sideways without wrapping.
     if rect.width < 1.0 {
         shape.xfrm = Some(Xfrm { width: 100.0, ..rect });
@@ -737,7 +737,8 @@ fn art_text(s: &mut Session, p: &Value) -> Result<Value> {
     let text = text_param(p, "text", "artText.insert", "a string, the art text")?.unwrap_or("Your text here");
     let size = s.doc()?.doc.slide_size;
     let style = index_param(p, "style", "artText.insert")?.unwrap_or(0);
-    let mut shape = new_text_box(Xfrm::new(size.width * 0.2, size.height * 0.4, size.width * 0.6, 80.0), text);
+    let text = super::table::lines("artText.insert", text)?;
+    let mut shape = new_text_box(Xfrm::new(size.width * 0.2, size.height * 0.4, size.width * 0.6, 80.0), &text);
     if let Some(t) = shape.text.as_mut() {
         for para in &mut t.paragraphs {
             para.props.align = Some(kition_slide_model::text::Align::Center);
@@ -1045,6 +1046,7 @@ fn smart_graphic(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let items = if items.is_empty() { vec!["Text".to_string(); 3] } else { items };
     let n = items.len().clamp(1, 12);
+    let items = items.iter().take(n).map(|item| super::table::lines("smartGraphic.insert", item)).collect::<Result<Vec<_>>>()?;
     let size = s.doc()?.doc.slide_size;
     let area = frame_param(p, "smartGraphic.insert")?
         .filter(|r| r.width >= 1.0 && r.height >= 1.0)
@@ -1166,7 +1168,7 @@ fn smart_graphic(s: &mut Session, p: &Value) -> Result<Value> {
             style: Some(kition_slide_model::style::accent_style(slots.get(i % 6).copied().unwrap_or(SchemeSlot::Accent1))),
             ..Default::default()
         };
-        let mut body = TextBody::plain(items.get(i).map(String::as_str).unwrap_or(""));
+        let mut body = TextBody::plain(items.get(i).map(|text| text.as_ref()).unwrap_or(""));
         body.autofit = Some(Autofit::Shrink { font_scale: 1.0, line_spacing_reduction: 0.0 });
         for para in &mut body.paragraphs {
             para.props.align = Some(kition_slide_model::text::Align::Center);

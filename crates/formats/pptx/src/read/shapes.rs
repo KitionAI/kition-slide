@@ -476,16 +476,28 @@ fn chart_part(imp: &mut Imp, name: &str) -> Option<kition_slide_model::Chart> {
     let pkg = imp.pkg;
     let bytes = pkg.get(name)?;
     let rels = pkg.rels(name);
-    // A carried part must stand alone (no relationships of its own).
+    // Workbooks, images and styles stand alone. A drawing can have pictures of its own.
     let alone = |r: &crate::opc::Rel| !r.external && pkg.rels(&r.target).items.is_empty() && pkg.get(&r.target).is_some();
     let mut kept: Vec<kition_slide_model::KeptRel> = vec![];
-    let mut chart = super::read_chart_part(bytes, &mut |id| {
-        let r = rels.get(id).filter(|r| (r.ty.ends_with("/package") || r.ty.ends_with("/image")) && alone(r))?;
-        let media = imp.media_for(&r.target)?;
+    let mut ids = HashMap::<String, String>::new();
+    let mut carry = |id: &str| {
+        if let Some(n) = ids.get(id) {
+            return Some(n.clone());
+        }
+        let r = rels.get(id)?;
+        let (media, children) = if r.kind == "chartUserShapes" && !r.external {
+            super::kept_part(imp, &r.target)?
+        } else if matches!(r.kind.as_str(), "package" | "image") && alone(r) {
+            (imp.media_for(&r.target)?, vec![])
+        } else {
+            return None;
+        };
         let n = format!("rId{}", kept.len() + 1);
-        kept.push(kition_slide_model::KeptRel { id: n.clone(), rel_type: r.ty.clone(), media: media.key(), rels: vec![] });
+        ids.insert(id.to_owned(), n.clone());
+        kept.push(kition_slide_model::KeptRel { id: n.clone(), rel_type: r.ty.clone(), media: media.key(), rels: children });
         Some(n)
-    })?;
+    };
+    let mut chart = super::read_chart_part(bytes, &mut carry, || pkg.damaged(&format!("the drawing on chart {name} cannot be read")))?;
     for r in rels.items.iter().filter(|r| r.ty.ends_with("/chartStyle") || r.ty.ends_with("/chartColorStyle")) {
         if kept.iter().any(|k| k.rel_type == r.ty) || !alone(r) {
             continue;

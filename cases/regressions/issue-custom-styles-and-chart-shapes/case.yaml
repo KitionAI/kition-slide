@@ -1,0 +1,15 @@
+format: 1
+id: regressions/issue-custom-styles-and-chart-shapes
+feature: slide.file.presentations
+intent: >-
+  A saved presentation keeps its custom table style definitions and the drawing over a chart
+  byte for byte. New table styles can be added alongside the existing ones.
+layer: gate
+source: { kind: synthetic, from: "A custom table style and a chart with its own drawing", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, test: kept_parts, filter: custom_table_styles_survive }
+  - cargo-test: { package: kition-slide-pptx, test: chart_workbook, filter: chart_drawings_survive }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-27"

@@ -238,6 +238,8 @@ pub struct SlideDocument {
     own_format: &'static str,
     /// See [`SlideDocument::unheld_assets`].
     unheld: RefCell<Vec<(String, String)>>,
+    /// Thread ids left out of the last file, for the save notice.
+    unheld_threads: RefCell<Vec<String>>,
     /// An isolated command/model prefix may contain a creation not inserted into its owner yet.
     /// Such a copy is never saved or returned as a live document.
     premise_plan: bool,
@@ -573,6 +575,7 @@ impl SlideDocument {
             content_revision: RefCell::default(),
             own_format: "kslide",
             unheld: RefCell::default(),
+            unheld_threads: RefCell::default(),
             premise_plan: false,
             batch_media: RefCell::new(Weak::new()),
             gesture_slide: None,
@@ -625,6 +628,11 @@ impl SlideDocument {
             return Err("a premise planning copy cannot be saved".into());
         }
         self.session.copy_bytes(Self::format_of(Some(name))).map_err(engine_error)
+    }
+
+    /// Threads on deleted slides at the time the document's own file was written.
+    pub fn unheld_threads(&self) -> Vec<String> {
+        self.unheld_threads.borrow().clone()
     }
 
     /// Which copy of the slides' content the engine holds: another number after every change of
@@ -2613,6 +2621,9 @@ impl KitDocument for SlideDocument {
         let written = self.session.own_file_bytes(format).map_err(engine_error)?;
         state.gave();
         *self.unheld.borrow_mut() = self.session.unheld_assets(format);
+        if format != "kslide" {
+            *self.unheld_threads.borrow_mut() = state.doc.orphans.iter().map(cmd::review::thread_id).collect();
+        }
         Ok(written)
     }
 
@@ -3109,6 +3120,11 @@ pub mod web {
         #[wasm_bindgen(js_name = unheldAssets)]
         pub fn unheld_assets(&self) -> String {
             self.0.unheld_assets().to_string()
+        }
+
+        #[wasm_bindgen(js_name = unheldThreads)]
+        pub fn unheld_threads(&self) -> String {
+            serde_json::json!(self.0.unheld_threads()).to_string()
         }
 
         /// Gives the engine an asset's bytes read from the host's store; not an edit. Answers

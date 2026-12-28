@@ -1189,7 +1189,7 @@ fn read_notes(imp: &mut Imp, part: &Part, root: &El) -> TextBody {
             let mut t = dml::text_body(imp, part, tx);
             // Notes keep only content: drop body formatting from the notes master placeholder.
             t.list_style = Default::default();
-            if t.is_empty() {
+            if !crate::notes_page::has_notes(&t) {
                 return TextBody::default();
             }
             return t;

@@ -1,0 +1,14 @@
+format: 1
+id: regressions/issue-pptx-save-size
+feature: slide.file.presentations
+intent: >-
+  A save counts every part at its unpacked size, including each copy of a workbook.
+  A presentation over the opening limit is refused before the file is written.
+layer: gate
+source: { kind: synthetic, from: "Copies of an embedded workbook", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, filter: save_counts_every_unpacked_part }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-27"

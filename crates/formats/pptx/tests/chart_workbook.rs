@@ -119,8 +119,7 @@ const STYLE: &str = "application/vnd.ms-office.chartstyle+xml";
 const COLORS: &str = "application/vnd.ms-office.chartcolorstyle+xml";
 const BOOK: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-/// A presentation as PowerPoint leaves it: a chart with its workbook, its style and colour style
-/// parts, and a drawing over the chart, which this kit does not read.
+/// A chart with a workbook, two style parts and a drawing over the chart.
 fn file_with_a_chart() -> Vec<u8> {
     let mut pres = SlideFile::default();
     let mut chart = kition_slide_model::chart::sample(PlotKind::Column);
@@ -228,4 +227,38 @@ fn a_copy_put_before_its_chart_leaves_the_chart_as_the_file_has_it() {
         let shown: Vec<_> = shown.collect();
         assert!(shown.len() == charts && shown.iter().all(|values| *values == shown[0]), "{shown:?}");
     }
+}
+
+#[test]
+fn chart_drawings_survive_a_new_package() {
+    let drawing = "ppt/drawings/drawing1.xml";
+    let picture = common::png(36);
+    let original = common::repack(&file_with_a_chart(), |parts| {
+        let xml = r#"<cdr:userShapes xmlns:cdr="http://schemas.openxmlformats.org/drawingml/2006/chartDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <cdr:relSizeAnchor><cdr:pic><cdr:blipFill><a:blip r:embed="rId7"/></cdr:blipFill></cdr:pic></cdr:relSizeAnchor>
+</cdr:userShapes>"#;
+        parts.iter_mut().find(|(name, _)| name == drawing).unwrap().1 = xml.into();
+        let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/figure.png"/></Relationships>"#;
+        parts.push(("ppt/drawings/_rels/drawing1.xml.rels".into(), rels.into()));
+        parts.push(("ppt/media/figure.png".into(), picture.clone()));
+    });
+    let data = common::text(&original, drawing);
+    let mut doc = kition_slide_pptx::import(&original).unwrap();
+    for _ in 0..2 {
+        let bytes = kition_slide_pptx::export(&doc).unwrap();
+        let chart = common::text(&bytes, "ppt/charts/chart1.xml");
+        let id = chart.split_once("<c:userShapes r:id=\"").unwrap().1.split('"').next().unwrap();
+        let rels = common::text(&bytes, "ppt/charts/_rels/chart1.xml.rels");
+        let rel = rels.split("<Relationship ").find(|rel| rel.contains(&format!("Id=\"{id}\""))).unwrap();
+        assert!(rel.contains("/chartUserShapes\"") && rel.contains("../drawings/drawing1.xml"), "{rel}");
+        assert_eq!(common::text(&bytes, drawing), data);
+        let child = common::text(&bytes, "ppt/drawings/_rels/drawing1.xml.rels");
+        assert!(child.contains("Id=\"rId7\"") && child.contains("../media/figure.png"), "{child}");
+        assert!(common::parts(&bytes).iter().any(|(name, data)| name == "ppt/media/figure.png" && data == &picture));
+        assert_eq!(type_of(&common::parts(&bytes), drawing), "application/vnd.openxmlformats-officedocument.drawingml.chartshapes+xml");
+        doc = kition_slide_pptx::import(&bytes).unwrap();
+    }
+    let broken = common::repack(&original, |parts| parts.retain(|(name, _)| name != drawing));
+    let why = kition_slide_pptx::import(&broken).expect_err("missing drawing").to_string();
+    assert!(why.contains("drawing") && why.contains("chart1.xml"), "{why}");
 }

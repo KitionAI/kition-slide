@@ -210,3 +210,98 @@ fn a_smart_graphics_diagram_parts_are_written_back_byte_for_byte() {
     let rels = text(&out, "ppt/slides/_rels/slide1.xml.rels");
     assert!(rels.split("<Relationship ").any(|r| r.contains("Id=\"rId66\"") && r.contains("diagramDrawing")), "{rels}");
 }
+
+#[test]
+fn copied_diagrams_have_separate_parts() {
+    use std::sync::Arc;
+    let mut p = kition_slide_pptx::import(&package_with_smart_graphic()).unwrap();
+    let shapes = &mut Arc::make_mut(&mut p.slides[0]).shapes;
+    let diagram = shapes.iter().find(|s| s.diagram.is_some()).unwrap().clone();
+    for id in [91, 92] {
+        let mut copy = diagram.clone();
+        copy.id = kition_slide_model::ShapeId(id);
+        shapes.push(copy);
+    }
+    let saved = kition_slide_pptx::export(&p).unwrap();
+    let back = kition_slide_pptx::import(&saved).unwrap();
+    let diagrams: Vec<_> = back.slides[0].shapes.iter().filter_map(|s| s.diagram.as_ref()).collect();
+    assert_eq!(diagrams.len(), 3);
+    let mut used = std::collections::HashSet::new();
+    for diagram in diagrams {
+        assert_eq!(diagram.parts.len(), 4);
+        for part in diagram.parts.iter().chain([diagram.drawing.as_ref().unwrap()]) {
+            assert!(used.insert(part.media.clone()), "shared {}", part.rel_type);
+        }
+    }
+}
+
+#[test]
+fn custom_table_styles_survive_a_save_and_another_style() {
+    use kition_office_core::original::Source;
+    use kition_slide_model::{Shape, ShapeId, ShapeKind, Table};
+    use std::sync::Arc;
+    let style = "{ABCDEF00-0000-0000-0000-000000000000}";
+    let custom = format!(
+        r#"<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" def="{style}">
+  <a:tblStyle styleId="{style}" styleName="Custom">
+    <a:wholeTbl><a:tcStyle><a:fill><a:solidFill><a:srgbClr val="873456"/></a:solidFill></a:fill></a:tcStyle></a:wholeTbl>
+    <a:firstRow><a:tcStyle><a:fill><a:blipFill><a:blip r:embed="rId9"/></a:blipFill></a:fill></a:tcStyle></a:firstRow>
+  </a:tblStyle>
+</a:tblStyleLst>"#
+    );
+    let table = |id, name: &str| {
+        let mut table = Table::new(2, 2, 180.0, 24.0);
+        table.style = name.into();
+        Shape { id: ShapeId(id), kind: ShapeKind::Table(table), ..Default::default() }
+    };
+    let mut p = defaults::new_slide_file(None);
+    Arc::make_mut(&mut p.slides[0]).shapes = vec![table(90, style)];
+    let path = "ppt/tableStyles.xml";
+    let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>"#;
+    let mut picture = Cursor::new(Vec::new());
+    image::RgbImage::new(2, 2).write_to(&mut picture, image::ImageFormat::Png).unwrap();
+    let file = repack(
+        &kition_slide_pptx::export(&p).unwrap(),
+        |name, data| if name == path { custom.as_bytes().to_vec() } else { data },
+        &[("ppt/_rels/tableStyles.xml.rels", rels.as_bytes()), ("ppt/media/image1.png", picture.get_ref())],
+    );
+    let (base, names) = kition_slide_pptx::import_named(&file).unwrap();
+    let source = Source::read(names.format(), file, ());
+    let mut p = base.clone();
+    Arc::make_mut(&mut p.slides[0]).name = "Summary".into();
+    let (over, _) = kition_slide_pptx::export_over(&p, &base, source.file().unwrap(), &names, "pptx").unwrap();
+    assert_eq!(text(&over, path), custom);
+    let saved = kition_slide_pptx::export(&p).unwrap();
+    assert_eq!(text(&saved, path), custom);
+    assert_eq!(text(&saved, "ppt/_rels/tableStyles.xml.rels"), rels);
+    assert_eq!(entry(&saved, "ppt/media/image1.png").unwrap(), picture.into_inner());
+    assert!(text(&saved, "ppt/slides/slide1.xml").contains(style));
+    assert_eq!(text(&saved, "ppt/_rels/presentation.xml.rels").matches("/tableStyles\"").count(), 1);
+    Arc::make_mut(&mut p.slides[0]).shapes.push(table(91, "light2Accent3"));
+    let both = kition_slide_pptx::export(&p).unwrap();
+    let styles = text(&both, path);
+    assert!(styles.contains("873456") && styles.contains(style));
+    assert_eq!(styles.matches("styleId=").count(), 2);
+    let back = kition_slide_pptx::import(&both).unwrap();
+    assert_eq!(text(&kition_slide_pptx::export(&back).unwrap(), path), styles);
+}
+
+#[test]
+fn diagram_links_follow_edits() {
+    use kition_slide_model::text::{Action, Hyperlink};
+    use std::sync::Arc;
+    let mut deck = kition_slide_pptx::import(&package_with_smart_graphic()).unwrap();
+    let url =
+        |name: &str| Hyperlink { action: Action::Url { url: format!("https://example.org/{name}") }, tooltip: name.into(), highlight_click: false };
+    for (click, hover) in [(Some(url("first")), None), (Some(url("second")), Some(url("over"))), (None, None)] {
+        let shape = Arc::make_mut(&mut deck.slides[0]).shapes.iter_mut().find(|s| s.diagram.is_some()).unwrap();
+        shape.click = click.clone();
+        shape.hover = hover.clone();
+        let file = kition_slide_pptx::export(&deck).unwrap();
+        let rels = text(&file, "ppt/slides/_rels/slide1.xml.rels");
+        assert_eq!(rels.matches("https://example.org/").count(), usize::from(click.is_some()) + usize::from(hover.is_some()));
+        deck = kition_slide_pptx::import(&file).unwrap();
+        let shape = deck.slides[0].shapes.iter().find(|s| s.diagram.is_some()).unwrap();
+        assert_eq!((&shape.click, &shape.hover), (&click, &hover));
+    }
+}

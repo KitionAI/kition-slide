@@ -84,6 +84,43 @@ fn seek(s: &mut Session, p: &Value) -> Result<Value> {
     request(s, p, "media.seek", "seek", Some(ms))
 }
 
+/// A presentation stores the clip itself. Read its length and picture size once per file.
+pub(super) fn read_clip_sizes(doc: &mut kition_slide_model::SlideFile) {
+    use kition_slide_model::{MediaId, Shape};
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    fn visit(shapes: &mut [Shape], size: &mut dyn FnMut(MediaId) -> (u32, u32, u32)) {
+        for shape in shapes {
+            match &mut shape.kind {
+                ShapeKind::Media(clip) => (clip.duration_ms, clip.width, clip.height) = size(clip.media),
+                ShapeKind::Group { children, .. } => visit(children, size),
+                _ => {}
+            }
+        }
+    }
+    let mut sizes = HashMap::new();
+    let media: HashMap<_, _> = doc.media.iter().map(|m| (m.id, m)).collect();
+    let mut size = |id| {
+        *sizes.entry(id).or_insert_with(|| {
+            let Some(item) = media.get(&id) else { return (0, 0, 0) };
+            let Ok(info) = kition_slide_media::probe(&item.data) else { return (0, 0, 0) };
+            let (width, height) = info.video.as_ref().map(|v| (v.width, v.height)).unwrap_or_default();
+            (info.duration_ms.min(u32::MAX as u64) as u32, width, height)
+        })
+    };
+    for slide in &mut doc.slides {
+        visit(&mut Arc::make_mut(slide).shapes, &mut size);
+    }
+    for master in doc.masters.iter_mut().chain(&mut doc.notes_master).chain(&mut doc.handout_master) {
+        let master = Arc::make_mut(master);
+        visit(&mut master.shapes, &mut size);
+        for layout in &mut master.layouts {
+            visit(&mut layout.shapes, &mut size);
+        }
+    }
+}
+
 pub(crate) fn probe_json(info: &kition_slide_media::MediaInfo) -> Value {
     json!({
         "container": info.container,

@@ -278,6 +278,40 @@ fn a_zoom_follows_the_slide_it_shows() {
     assert!(!xml.contains("sldZmObj") && !xml.contains("slide:") && xml.contains("<p:pic>"), "{xml}");
 }
 
+#[test]
+fn a_pasted_zoom_uses_only_the_slide_pasted_with_it() {
+    use kition_slide_engine::{DocState, Session};
+    use serde_json::json;
+    let to = kition_slide_pptx::import(&deck("")).unwrap();
+    let old = to.slides[1].id.0;
+    let zoom = format!(
+        r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Zoom"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><a:graphic><a:graphicData uri="slidezoom"><pslz:sldZm><pslz:sldZmObj sldId="{old}"/></pslz:sldZm></a:graphicData></a:graphic></p:graphicFrame>"#
+    );
+    let picture = PICTURE.replace(r#"name="Funnel"/>"#, r#"name="Zoom"><a:hlinkClick r:id="rId72" action="ppaction://hlinksldjump"/></p:cNvPr>"#);
+    let from = kition_slide_pptx::import(&deck(&alternate("pslz", &zoom, &format!("<mc:Fallback>{picture}</mc:Fallback>")))).unwrap();
+    for count in [1, 2] {
+        let mut s = Session::new();
+        let a = s.add_document(DocState::new(from.clone(), None, "From".into()));
+        let b = s.add_document(DocState::new(to.clone(), None, "To".into()));
+        s.set_active(a);
+        s.doc_mut().unwrap().selection.slides = from.slides[..count].iter().map(|page| page.id).collect();
+        s.execute("edit.copy", &json!({"scope":"slides"})).unwrap();
+        s.set_active(b);
+        s.execute("edit.paste", &json!({})).unwrap();
+        let saved = kition_slide_pptx::export(&s.doc().unwrap().doc).unwrap();
+        let page = "ppt/slides/slide2.xml";
+        let xml = text(&saved, page);
+        if count == 1 {
+            assert!(xml.contains("<p:pic>") && !xml.contains("sldZmObj") && !xml.contains("hlinkClick"), "{xml}");
+        } else {
+            let ids = text(&saved, "ppt/presentation.xml");
+            let target = ids.split("<p:sldId ").nth(3).unwrap();
+            assert_eq!(attr_after(&xml, "<pslz:sldZmObj ", "sldId"), attr_after(target, "", "id"));
+            assert_eq!(named(&saved, page, attr_after(&xml, "<a:hlinkClick ", "r:id")).0, "ppt/slides/slide3.xml");
+        }
+    }
+}
+
 /// Ink of a pen the reader does not draw is written back as ink.
 #[test]
 fn ink_the_reader_does_not_draw_is_kept_as_ink() {
@@ -302,4 +336,41 @@ fn an_object_that_cannot_be_kept_refuses_the_file() {
     });
     let refused = kition_slide_pptx::import(&bytes).map(|_| ()).expect_err("refused").to_string();
     assert!(refused.starts_with("damaged: ") && refused.contains(SLIDE), "{refused}");
+}
+
+#[test]
+fn copied_objects_have_separate_parts() {
+    let chart = alternate("cx1", FUNNEL, &format!("<mc:Fallback>{PICTURE}</mc:Fallback>"));
+    let ole = r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="8" name="Object"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/presentationml/2006/ole"><p:oleObj r:id="rId80"><p:embed/></p:oleObj></a:graphicData></a:graphic></p:graphicFrame>"#;
+    let bytes = repack(&deck(&format!("{chart}{ole}")), |parts| {
+        let rel = relationship("rId80", &format!("{REL}/oleObject"), "../embeddings/object.bin");
+        edit(parts, RELS, |xml| xml.replace("</Relationships>", &format!("{rel}</Relationships>")));
+        parts.push(("ppt/embeddings/object.bin".into(), b"object data".to_vec()));
+    });
+    let mut p = kition_slide_pptx::import(&bytes).unwrap();
+    let shapes = &mut Arc::make_mut(&mut p.slides[0]).shapes;
+    for i in 0..2 {
+        shapes.push(Shape { id: kition_slide_model::ShapeId(90 + i as u32), ..shapes[i].clone() });
+    }
+    for _ in 0..2 {
+        let bytes = kition_slide_pptx::export(&p).unwrap();
+        let slide = text(&bytes, SLIDE);
+        let mut targets = std::collections::HashSet::new();
+        for (mark, expected) in [("<cx:chart ", CHART_PART), ("<p:oleObj ", "object data")] {
+            let forms: Vec<_> = slide.split(mark).skip(1).collect();
+            assert_eq!(forms.len(), 2);
+            for form in forms {
+                let (name, data) = named(&bytes, SLIDE, attr_after(form, "", "r:id"));
+                assert_eq!(data, expected.as_bytes());
+                if mark == "<cx:chart " {
+                    let (book, bytes) = named(&bytes, &name, "rId1");
+                    assert_eq!(bytes, b"the workbook");
+                    assert!(targets.insert(book));
+                }
+                assert!(targets.insert(name));
+            }
+        }
+        assert_eq!(parts(&bytes).iter().filter(|(_, data)| *data == png(9)).count(), 1);
+        p = kition_slide_pptx::import(&bytes).unwrap();
+    }
 }

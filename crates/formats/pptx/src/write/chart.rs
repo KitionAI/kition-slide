@@ -688,11 +688,13 @@ pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
                 s.points.retain(|p| *p != kition_slide_model::chart::DataPoint { index: p.index, ..Default::default() });
             }
             let mut kept_part = |mut keep: El| {
-                keep.remove_all(&["userShapes"]);
                 if let Some(look) = &look {
                     look.drop_fill(&mut keep);
                 }
                 if !super::shapes::relink(x, o, &mut keep, &c.kept.rels) {
+                    if keep.find("userShapes").is_some() {
+                        x.refused = Some(crate::PptxError::Write(format!("a part of the drawing in {} is missing", o.name)));
+                    }
                     keep.remove_all(&["externalData"]);
                 }
                 if let Some(look) = &look {
@@ -818,6 +820,13 @@ pub fn chart_xml(c: &Chart, x: &mut Exp, o: &mut Out) -> Vec<u8> {
     w.close("c:chart");
     area_pr(&mut w, x, o, &c.chart_area);
     labels::text(&mut w, &c.text);
+    if let Some(drawing) = c.kept.rels.iter().find(|r| r.rel_type.ends_with("/chartUserShapes")) {
+        if let Some(id) = x.kept_rel(o, drawing) {
+            w.empty("c:userShapes", A::new().a("r:id", id));
+        } else {
+            x.refused = Some(crate::PptxError::Write(format!("the drawing in {} is missing", o.name)));
+        }
+    }
     w.close("c:chartSpace");
     w.finish()
 }

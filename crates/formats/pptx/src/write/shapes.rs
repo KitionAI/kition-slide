@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use kition_slide_geom::Xfrm;
 use kition_slide_model::style::Fill;
 use kition_slide_model::table::Table;
+use kition_slide_model::text::Hyperlink;
 use kition_slide_model::{Geom, PhType, Shape, ShapeId, ShapeKind, ShapeStyle, walk};
 
 use super::dml::{self, emu, emu_pos};
@@ -687,31 +688,15 @@ fn opaque(
     // (an OLE object's embedding and picture) and its references renumbered for this part.
     if let Ok(mut doc) = crate::xml::parse(xml.as_bytes())
         && matches!(doc.root.local(), "graphicFrame" | "sp" | "grpSp" | "cxnSp" | "contentPart" | "AlternateContent")
-        && !zoom_of_none(x, &doc.root)
+        && zoom_target(x, &mut doc.root, s, rels)
     {
-        // A link of the object that is another now goes before the parts it names are carried.
-        let links = [("hlinkClick", &s.click), ("hlinkHover", &s.hover)].map(|(tag, link)| {
-            let changed = kept_link(x, &doc.root, rels, tag).is_some_and(|kept| kept.as_ref() != link.as_ref());
-            if changed {
-                own_properties(&mut doc.root, &mut |own| own.children.retain(|c| !matches!(c, Node::El(e) if e.is(tag))));
-            }
-            (tag, link.as_ref().filter(|_| changed))
-        });
+        let links = changed_links(x, &mut doc.root, s, rels);
         if relink(x, o, &mut doc.root, rels) {
             let mut root = doc.root;
             let id = cx.id_for(s);
             set_cnvpr_id(&mut root, id);
             describe(&mut root, s);
-            for (tag, link) in links {
-                let Some(link) = link else { continue };
-                let mut element = W::frag();
-                dml::hyperlink(&mut element, x, o, &format!("a:{tag}"), link);
-                let Ok(element) = crate::xml::parse(element.s.as_bytes()) else { continue };
-                own_properties(&mut root, &mut |own| {
-                    let after = own.children.iter().rposition(|c| matches!(c, Node::El(e) if e.is("hlinkClick"))).map_or(0, |at| at + 1);
-                    own.children.insert(after, Node::El(element.root.clone()));
-                });
-            }
+            write_links(x, o, &mut root, links);
             w.raw(&root.to_xml());
             return;
         }
@@ -739,9 +724,31 @@ fn opaque(
     }
 }
 
-/// Whether kept XML is a zoom into a slide the presentation no longer has.
-fn zoom_of_none(x: &Exp, root: &El) -> bool {
-    root.find("sldZmObj").and_then(|zoom| zoom.u32("sldId")).is_some_and(|id| !x.sld_ids.contains(&id))
+/// A zoom and its picture must go to the same slide after a paste. Without that slide
+/// the picture stands on its own, even if another slide has the old number.
+fn zoom_target(x: &Exp, root: &mut El, s: &Shape, rels: &[kition_slide_model::KeptRel]) -> bool {
+    use kition_slide_model::text::action_slide;
+    let Some(id) = root.find("sldZmObj").and_then(|zoom| zoom.u32("sldId")) else { return true };
+    if kept_link(x, root, rels, "hlinkClick").flatten().and_then(|h| action_slide(&h.action)).is_none() {
+        return x.sld_ids.contains(&id);
+    }
+    let Some(slide) = s.click.as_ref().and_then(|h| action_slide(&h.action)) else { return false };
+    let Some(at) = x.p.slides.iter().position(|page| page.id == slide) else { return false };
+    fn update(el: &mut El, was: u32, now: u32, depth: usize) {
+        if depth > crate::xml::MAX_DEPTH {
+            return;
+        }
+        if el.is("sldZmObj") && el.u32("sldId") == Some(was) {
+            el.set_attr("sldId", &now.to_string());
+        }
+        for child in el.elements_mut() {
+            update(child, was, now, depth + 1);
+        }
+    }
+    if x.sld_ids[at] != id {
+        update(root, id, x.sld_ids[at], 0);
+    }
+    true
 }
 
 /// Takes the links to slides the presentation no longer has out of kept XML.
@@ -854,6 +861,30 @@ fn own_properties(root: &mut El, f: &mut dyn FnMut(&mut El)) {
             f(own);
         }
     });
+}
+
+/// Remove old links before carrying their relationships. Add their replacements afterwards.
+fn changed_links<'a>(x: &Exp, root: &mut El, s: &'a Shape, rels: &[kition_slide_model::KeptRel]) -> [(&'static str, Option<&'a Hyperlink>); 2] {
+    [("hlinkClick", &s.click), ("hlinkHover", &s.hover)].map(|(tag, link)| {
+        let changed = kept_link(x, root, rels, tag).is_some_and(|kept| kept.as_ref() != link.as_ref());
+        if changed {
+            own_properties(root, &mut |own| own.children.retain(|c| !matches!(c, Node::El(e) if e.is(tag))));
+        }
+        (tag, link.as_ref().filter(|_| changed))
+    })
+}
+
+fn write_links(x: &mut Exp, o: &mut Out, root: &mut El, links: [(&str, Option<&Hyperlink>); 2]) {
+    for (tag, link) in links {
+        let Some(link) = link else { continue };
+        let mut element = W::frag();
+        dml::hyperlink(&mut element, x, o, &format!("a:{tag}"), link);
+        let Ok(element) = crate::xml::parse(element.s.as_bytes()) else { continue };
+        own_properties(root, &mut |own| {
+            let after = own.children.iter().rposition(|c| matches!(c, Node::El(e) if e.is("hlinkClick"))).map_or(0, |at| at + 1);
+            own.children.insert(after, Node::El(element.root.clone()));
+        });
+    }
 }
 
 /// What the link `tag` of kept XML does, as it was read: its first form's, else the one for other
@@ -1022,7 +1053,9 @@ pub(crate) fn place(root: &mut El, xf: &Xfrm) {
 /// this part and placed at the group's box. False when a part is missing: the group is written.
 fn diagram(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, d: &kition_slide_model::KeptDiagram) -> bool {
     let Ok(mut doc) = crate::xml::parse(d.frame.as_bytes()) else { return false };
-    let has = |x: &Exp, r: &kition_slide_model::KeptRel| x.p.media(kition_slide_model::style::rel_media(r)).is_some_and(|m| !m.data.is_empty());
+    let has = |x: &Exp, r: &kition_slide_model::KeptRel| {
+        x.p.media(kition_slide_model::style::rel_media(r)).is_some_and(|m| !m.data.is_empty() || m.link.is_some())
+    };
     if doc.root.local() != "graphicFrame" || !d.parts.iter().all(|r| has(x, r)) || !d.drawing.as_ref().is_none_or(|r| has(x, r)) {
         return false;
     }
@@ -1030,12 +1063,11 @@ fn diagram(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, d: &kit
     let drawing = match &d.drawing {
         Some(r) => match x.kept_rel(o, r) {
             Some(id) => {
-                let Some(media) = x.p.media(kition_slide_model::style::rel_media(r)) else { return false };
                 // The id the data part names it by as read, so the data part is written back byte
                 // for byte (S6); another id when this slide's relationships have that one already.
                 let read = d.drawing_ref.as_str();
                 let free = !read.is_empty() && !o.rels.items.iter().any(|(found, ..)| found == read && *found != id);
-                let stable = if free { read.to_string() } else { crate::stored::drawing_ref(&media.name) };
+                let stable = if free { read.to_string() } else { id.clone() };
                 if let Some((id, ..)) = o.rels.items.iter_mut().find(|(found, ..)| *found == id) {
                     *id = stable.clone();
                 }
@@ -1045,6 +1077,7 @@ fn diagram(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, d: &kit
         },
         None => None,
     };
+    let links = changed_links(x, &mut doc.root, s, &d.parts);
     drop_gone_links(x, &mut doc.root, 0);
     let mut done: HashMap<String, String> = HashMap::new();
     let ok = crate::read::map_rel_refs(&mut doc.root, &mut |id| {
@@ -1065,6 +1098,7 @@ fn diagram(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, d: &kit
     let mut root = doc.root;
     set_cnvpr_id(&mut root, cx.id_for(s));
     describe(&mut root, s);
+    write_links(x, o, &mut root, links);
     w.raw(&root.to_xml());
     true
 }

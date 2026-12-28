@@ -235,3 +235,18 @@ fn the_pixel_of_a_sound_keeps_its_part_when_its_slide_is_changed() {
     assert_eq!(media_parts(&saved), media_parts(&bytes));
     assert_eq!(clip(&kition_slide_pptx::import(&saved).expect("import"), &sound).poster, None);
 }
+
+#[test]
+fn clip_length_and_size_reopen() {
+    let (s, ids) = deck();
+    let original = file(&s);
+    let bytes = kition_slide_pptx::export(&original).unwrap();
+    let back = kition_slide_engine::cmd::file::open_slide_file("Clips.pptx", &bytes).unwrap();
+    for id in ids {
+        let before = clip(&original, &id);
+        let after = clip(&back, &id);
+        assert!(before.duration_ms > 0);
+        assert_eq!(before.video, before.width > 0 && before.height > 0);
+        assert_eq!((after.duration_ms, after.width, after.height), (before.duration_ms, before.width, before.height));
+    }
+}

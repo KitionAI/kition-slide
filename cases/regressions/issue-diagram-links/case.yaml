@@ -1,0 +1,15 @@
+format: 1
+id: regressions/issue-diagram-links
+feature: slide.insert.objects
+intent: >-
+  A diagram stays a diagram when its click or hover link is added, changed or removed.
+  A zoom links only to a slide pasted with it in another presentation.
+layer: gate
+source: { kind: synthetic, from: "A diagram with a click and a hover link", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, test: kept_parts, filter: diagram_links_follow_edits }
+  - cargo-test: { package: kition-slide-pptx, test: kept_objects, filter: a_pasted_zoom_uses_only_the_slide_pasted_with_it }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-27"

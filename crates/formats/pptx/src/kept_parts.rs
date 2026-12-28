@@ -18,20 +18,8 @@ use crate::read::Imp;
 /// The package relationships the writer makes itself, or leaves out on purpose.
 const PACKAGE_MADE: &[&str] = &["officeDocument", "core-properties", "extended-properties", "custom-properties", "thumbnail"];
 /// The presentation's relationships the writer makes itself.
-const PRESENTATION_MADE: &[&str] = &[
-    "slideMaster",
-    "slide",
-    "notesMaster",
-    "handoutMaster",
-    "theme",
-    "presProps",
-    "viewProps",
-    "tableStyles",
-    "commentAuthors",
-    "authors",
-    "font",
-    "tags",
-];
+const PRESENTATION_MADE: &[&str] =
+    &["slideMaster", "slide", "notesMaster", "handoutMaster", "theme", "presProps", "viewProps", "commentAuthors", "authors", "font", "tags"];
 /// At most this many parts are kept; a presentation with more is refused.
 const MAX_KEPT: usize = 4096;
 
@@ -69,6 +57,7 @@ pub(crate) fn of_notes_page(kept: &KeptPart) -> bool {
 pub(crate) fn read(pkg: &Package, pres_path: &str, imp: &mut Imp<'_>, skip: &dyn Fn(&str) -> bool) -> Vec<KeptPart> {
     let mut out: Vec<KeptPart> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
+    let mut style_images = HashSet::new();
     let mut queue: Vec<(String, String, String)> = Vec::new();
     let is_signature = |ty: &str| ty.contains("digital-signature");
     for r in &pkg.rels("").items {
@@ -78,6 +67,9 @@ pub(crate) fn read(pkg: &Package, pres_path: &str, imp: &mut Imp<'_>, skip: &dyn
     }
     for r in &pkg.rels(pres_path).items {
         if !r.external && !PRESENTATION_MADE.contains(&r.kind.as_str()) {
+            if r.kind == "tableStyles" && !crate::tables::custom(pkg, &r.target) {
+                continue;
+            }
             queue.push((r.target.clone(), "presentation".into(), r.ty.clone()));
         }
     }
@@ -89,7 +81,7 @@ pub(crate) fn read(pkg: &Package, pres_path: &str, imp: &mut Imp<'_>, skip: &dyn
             break;
         }
         let key = opc::norm(&target);
-        if made(&target) || skip(&target) || !seen.insert(key) || pkg.get(&target).is_none() {
+        if (made(&target) && !style_images.contains(&key)) || skip(&target) || !seen.insert(key) || pkg.get(&target).is_none() {
             continue;
         }
         let Some(media) = imp.media_for(&target) else { continue };
@@ -100,6 +92,9 @@ pub(crate) fn read(pkg: &Package, pres_path: &str, imp: &mut Imp<'_>, skip: &dyn
         if rels.is_some() {
             for r in &pkg.rels(&target).items {
                 if !r.external {
+                    if rel_type.ends_with("/tableStyles") && r.kind == "image" && opc::norm(&r.target).starts_with("ppt/media/") {
+                        style_images.insert(opc::norm(&r.target));
+                    }
                     queue.push((r.target.clone(), String::new(), String::new()));
                 }
             }
@@ -109,12 +104,24 @@ pub(crate) fn read(pkg: &Package, pres_path: &str, imp: &mut Imp<'_>, skip: &dyn
     out
 }
 
+pub(crate) fn table_styles(part: &KeptPart) -> bool {
+    part.from == "presentation" && part.rel_type.ends_with("/tableStyles")
+}
+
+/// An image named by a kept part's own relationships, which keep the original path.
+pub(crate) fn kept_image(part: &KeptPart) -> bool {
+    part.from.is_empty() && part.rel_type.is_empty() && opc::norm(&part.name).starts_with("ppt/media/")
+}
+
 /// Writes those of `p`'s kept parts that `from` (the part `by`) names (`presentation`, else the package's and
 /// those only another kept part names) into `pkg`, each under its own name with its own
 /// relationships part, and the relationship that names it into `rels`. A part whose name the writer
 /// used already is left out, and so are the parts of notes pages.
 pub(crate) fn write(p: &SlideFile, pkg: &mut PackageOut, from: &str, by: &str, rels: &mut RelsOut) {
     for kept in p.kept_parts.iter().filter(|kept| !of_notes_page(kept) && (kept.from == "presentation") == (from == "presentation")) {
+        if table_styles(kept) || kept_image(kept) {
+            continue;
+        }
         let name = kept.name.trim_start_matches('/');
         if name.is_empty() || made(name) || pkg.has_part(name) {
             log::warn!("pptx: kept part {name} is left out: the writer makes a part of that name");

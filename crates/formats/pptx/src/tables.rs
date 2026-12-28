@@ -199,6 +199,39 @@ fn style_def(w: &mut W, id: &str, name: &str) {
     w.close("a:tblStyle");
 }
 
+/// Keep the file's definitions unless the writer can make this exact list.
+pub(crate) fn custom(pkg: &crate::opc::Package, name: &str) -> bool {
+    let Some(doc) = pkg.xml(name) else { return false };
+    let known: std::collections::HashMap<_, _> = kition_slide_model::table::table_styles().into_iter().map(|(id, _)| (own_guid(&id), id)).collect();
+    let mut used = Vec::new();
+    for style in doc.root.children_named("tblStyle") {
+        let Some(id) = style.attr("styleId").and_then(|guid| known.get(guid)) else { return true };
+        if used.contains(id) {
+            return true;
+        }
+        used.push(id.clone());
+    }
+    pkg.get(name) != Some(table_styles_xml(&used).as_slice())
+}
+
+/// Keep every definition and the file's default. Add only styles the file does not define.
+pub(crate) fn with_custom(bytes: &[u8], used: &[String]) -> Result<Vec<u8>, crate::PptxError> {
+    let mut doc = crate::xml::parse(bytes)?;
+    let generated = crate::xml::parse(&table_styles_xml(used))?;
+    let mut added = false;
+    for style in generated.root.children_named("tblStyle") {
+        let id = style.attr("styleId").unwrap_or("");
+        if doc.root.children_named("tblStyle").any(|s| s.attr("styleId").is_some_and(|v| v.eq_ignore_ascii_case(id))) {
+            continue;
+        }
+        let mut style = style.clone();
+        style.set_attr("xmlns:a", NS_A);
+        doc.root.children.push(crate::xml::Node::El(style));
+        added = true;
+    }
+    Ok(if added { doc.root.to_xml().into_bytes() } else { bytes.to_vec() })
+}
+
 /// `ppt/tableStyles.xml` with definitions for the styles in `used`.
 pub fn table_styles_xml(used: &[String]) -> Vec<u8> {
     let mut w = W::new();

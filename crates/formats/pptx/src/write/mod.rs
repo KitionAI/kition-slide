@@ -46,6 +46,7 @@ const CT_TAGS: &str = "application/vnd.openxmlformats-officedocument.presentatio
 pub struct Exp<'a> {
     pub p: &'a SlideFile,
     pub pkg: PackageOut,
+    refused: Option<PptxError>,
     media_parts: HashMap<MediaId, String>,
     n_image: u32,
     n_media: u32,
@@ -315,9 +316,7 @@ impl<'a> Exp<'a> {
         };
         o.rels.add("image", &opc::relative(&o.name, &part), false)
     }
-    /// A relationship from `o` that kept XML names, to the part carried for it (written once per
-    /// media item: images under `ppt/media`, tag lists under `ppt/tags`, anything else under
-    /// `ppt/embeddings`), or to its external link.
+    /// A relationship from kept XML to its part or external link. Pictures can share a part.
     pub fn kept_rel(&mut self, o: &mut Out, r: &kition_slide_model::KeptRel) -> Option<String> {
         let ty = r.rel_type.as_str();
         if !ty.starts_with("http") || ty.ends_with("/slide") || ty.ends_with("/slideLayout") {
@@ -379,11 +378,13 @@ impl<'a> Exp<'a> {
     /// relationship id `old` of the slide it was read from: written naming it `new`, its id here.
     pub fn kept_diagram_data(&mut self, o: &mut Out, r: &kition_slide_model::KeptRel, old: &str, new: &str) -> Option<String> {
         let m = self.p.media(kition_slide_model::style::rel_media(r))?;
-        if let Some(name) = self.media_parts.get(&m.id) {
-            return Some(o.rels.add(&r.rel_type, &opc::relative(&o.name, name), false));
-        }
-        let text = std::str::from_utf8(&m.data).ok()?;
-        let data = text.replacen(&format!("relId=\"{old}\""), &format!("relId=\"{new}\""), 1).into_bytes();
+        let data = if old == new {
+            m.data.clone()
+        } else {
+            let mut doc = crate::xml::parse(&m.data).ok()?;
+            crate::stored::drawing_reference(&mut doc.root, new, 0);
+            Arc::new(doc.root.to_xml().into_bytes())
+        };
         let ct = if m.content_type.contains('/') {
             m.content_type.clone()
         } else {
@@ -393,11 +394,18 @@ impl<'a> Exp<'a> {
             .media_name(m.id)
             .unwrap_or_else(|| part_name(free!(self), "ppt/diagrams", &m.name, "xml", &mut self.n_diagram, |n| format!("ppt/diagrams/data{n}.xml")));
         self.pkg.binary(&name, &ct, data);
-        self.media_is(m.id, &name);
+        self.written.media.entry(m.id).or_insert_with(|| name.clone());
         self.part_rels(&name, &r.rels);
         Some(o.rels.add(&r.rel_type, &opc::relative(&o.name, &name), false))
     }
     fn embedded_part(&mut self, id: MediaId, ty: &str) -> Option<String> {
+        // Each editable object owns its parts, including a chart's workbook and styles.
+        let kind = ty.rsplit('/').next().unwrap_or("");
+        if kind.starts_with("diagram") || matches!(kind, "chartEx" | "chart" | "oleObject" | "package") || chart_style(ty).is_some() {
+            let name = self.embed(id, ty, self.media_name(id))?;
+            self.written.media.entry(id).or_insert_with(|| name.clone());
+            return Some(name);
+        }
         if let Some(p) = self.media_parts.get(&id) {
             return Some(p.clone());
         }
@@ -426,6 +434,10 @@ impl<'a> Exp<'a> {
             } else {
                 self.pkg.binary(&name, &ct, m.data.clone());
             }
+            name
+        } else if ty.ends_with("/chartUserShapes") {
+            let name = part_name(free!(self), "ppt/drawings", &m.name, "xml", &mut self.n_embed, |n| format!("ppt/drawings/drawing{n}.xml"));
+            self.pkg.xml_part(&name, &ct, m.data.clone());
             name
         } else if ty.contains("/diagram") {
             // Diagram parts (data, layout, quickStyle, colors, drawing) in their usual parts.
@@ -817,6 +829,7 @@ pub fn export_from<K>(p: &SlideFile, base: &SlideFile, file: &File<K>, names: &N
 }
 
 fn pack(parts: &original::Parts) -> Result<Vec<u8>, PptxError> {
+    opc::check_output(parts.names().filter_map(|name| parts.get(name).map(|data| data.len())), opc::MAX_TOTAL)?;
     parts.pack().map_err(|e| PptxError::Write(e.to_string()))
 }
 
@@ -828,6 +841,7 @@ fn export_package(p: &SlideFile, main: &str, names: &Names) -> Result<(PackageOu
     let mut x = Exp {
         p,
         pkg: PackageOut::default(),
+        refused: None,
         media_parts: HashMap::new(),
         n_image: 0,
         n_media: 0,
@@ -847,6 +861,14 @@ fn export_package(p: &SlideFile, main: &str, names: &Names) -> Result<(PackageOu
         faces: p.font_faces.iter().map(|f| ((f.slot.as_str(), f.typeface.as_str()), f)).collect(),
         sld_ids: slide_ids(p),
     };
+    // Reserve the names in the table styles' relationships before numbering slide pictures.
+    for part in p.kept_parts.iter().filter(|part| crate::kept_parts::kept_image(part)) {
+        let Some(media) = p.media(part.media).filter(|m| !m.data.is_empty()) else {
+            return Err(PptxError::Write(format!("the table style picture {} is missing", part.name)));
+        };
+        x.pkg.binary(&part.name, &media.content_type, media.data.clone());
+        x.media_is(media.id, &part.name);
+    }
     let mut slide_names = vec![];
     for (i, s) in p.slides.iter().enumerate() {
         let name = x.named(names.slides.get(&s.id), i + 1, |n| format!("ppt/slides/slide{n}.xml"));
@@ -905,7 +927,7 @@ fn export_package(p: &SlideFile, main: &str, names: &Names) -> Result<(PackageOu
 
     // Notes master when any slide has notes, or the file had one: its own shapes, background,
     // colour map and notes text style, else the defaults.
-    let has_notes = p.notes_master.is_some() || p.slides.iter().any(|s| !s.notes.is_empty() || s.notes_page.is_some());
+    let has_notes = p.notes_master.is_some() || p.slides.iter().any(|s| crate::notes_page::has_notes(&s.notes) || s.notes_page.is_some());
     let kept = names.only(&pres_name, |r| r.kind == "notesMaster");
     let notes_master = x.named(kept, 1, |n| format!("ppt/notesMasters/notesMaster{n}.xml"));
     let notes_master = notes_master.as_str();
@@ -987,7 +1009,10 @@ fn export_package(p: &SlideFile, main: &str, names: &Names) -> Result<(PackageOu
             so.rels.add("slideLayout", &opc::relative(sname, lp), false);
         }
         // The notes page: the file's own, with the slide's notes in it, else built for them.
-        if !s.notes.is_empty() || s.notes_page.is_some() {
+        if s.notes.paragraphs.len() > crate::MAX_PARAGRAPHS {
+            return Err(PptxError::TooLarge(format!("more than {} paragraphs in the notes of slide {}", crate::MAX_PARAGRAPHS, i + 1)));
+        }
+        if crate::notes_page::has_notes(&s.notes) || s.notes_page.is_some() {
             let kept = names.only(sname, |r| r.kind == "notesSlide");
             let nname = x.named(kept, i + 1, |n| format!("ppt/notesSlides/notesSlide{n}.xml"));
             so.rels.add("notesSlide", &opc::relative(sname, &nname), false);
@@ -1066,16 +1091,28 @@ fn export_package(p: &SlideFile, main: &str, names: &Names) -> Result<(PackageOu
     if let Some(theme) = first_theme {
         pres.rels.add("theme", &opc::relative(&pres_name, &theme), false);
     }
-    let styles = crate::tables::table_styles_xml(&x.table_styles);
-    for (kind, name, content_type, xml) in [
-        ("presProps", "ppt/presProps.xml", CT_PRES_PROPS, pres_props_xml(p)),
-        ("viewProps", "ppt/viewProps.xml", CT_VIEW_PROPS, view_props_xml(p)),
-        ("tableStyles", "ppt/tableStyles.xml", CT_TABLE_STYLES, styles),
-    ] {
+    for (kind, name, content_type, xml) in
+        [("presProps", "ppt/presProps.xml", CT_PRES_PROPS, pres_props_xml(p)), ("viewProps", "ppt/viewProps.xml", CT_VIEW_PROPS, view_props_xml(p))]
+    {
         let name = x.sole(&pres_name, kind, name);
         pres.rels.add(kind, &opc::relative(&pres_name, &name), false);
         x.pkg.xml_part(&name, content_type, xml);
     }
+    let kept = p.kept_parts.iter().find(|part| crate::kept_parts::table_styles(part));
+    let name = x.sole(&pres_name, "tableStyles", kept.map_or("ppt/tableStyles.xml", |part| &part.name));
+    let styles = if let Some(part) = kept {
+        let Some(media) = p.media(part.media).filter(|m| !m.data.is_empty()) else {
+            return Err(PptxError::Write(format!("the table styles in {name} are missing")));
+        };
+        if let Some(rels) = &part.rels {
+            x.pkg.raw(&opc::rels_path(&name), rels.as_bytes().to_vec());
+        }
+        crate::tables::with_custom(&media.data, &x.table_styles)?
+    } else {
+        crate::tables::table_styles_xml(&x.table_styles)
+    };
+    pres.rels.add("tableStyles", &opc::relative(&pres_name, &name), false);
+    x.pkg.xml_part(&name, CT_TABLE_STYLES, styles);
     let pxml = presentation_xml(&mut x, &mut pres, &master_rids, notes_master_rid.as_deref(), handout_master_rid.as_deref(), &slide_rids);
     x.pkg.xml_part(&pres_name, main, pxml);
     crate::kept_parts::write(p, &mut x.pkg, "presentation", &pres_name, &mut pres.rels);
@@ -1094,6 +1131,9 @@ fn export_package(p: &SlideFile, main: &str, names: &Names) -> Result<(PackageOu
     }
     crate::kept_parts::write(p, &mut x.pkg, "package", "", &mut root);
     x.pkg.rels("", &root);
+    if let Some(why) = x.refused {
+        return Err(why);
+    }
     let slides = std::mem::take(&mut x.slide_parts);
     Ok((x.pkg, Names { presentation: Some(pres_name), slides, ..x.written }))
 }
@@ -1925,7 +1965,7 @@ fn app_xml(p: &SlideFile) -> Vec<u8> {
     }
     w.elt("Paragraphs", &stats.paragraphs.to_string());
     w.elt("Slides", &p.slides.len().to_string());
-    w.elt("Notes", &p.slides.iter().filter(|s| !s.notes.is_empty()).count().to_string());
+    w.elt("Notes", &p.slides.iter().filter(|s| crate::notes_page::has_notes(&s.notes)).count().to_string());
     w.elt("HiddenSlides", &p.slides.iter().filter(|s| s.hidden).count().to_string());
     w.elt("MMClips", &stats.clips.to_string());
     w.elt("ScaleCrop", "false");

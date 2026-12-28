@@ -92,6 +92,7 @@ fn read_slide_file(name: &str, bytes: &[u8]) -> Result<(SlideFile, Option<kition
     if kition_slide_pptx::sniff(bytes) {
         let (mut p, names) = kition_slide_pptx::import_named(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
         kition_slide_format::repair(&mut p);
+        super::media::read_clip_sizes(&mut p);
         as_stored(&mut p);
         return Ok((p, Some(names)));
     }

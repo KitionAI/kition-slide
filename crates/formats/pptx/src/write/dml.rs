@@ -707,6 +707,11 @@ pub fn list_style(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, ls: &ListStyle
 /// Write `<tag>` text body (`p:txBody`, `a:txBody`). `math` selects the OMML form of equations;
 /// `saved`: whether its shrink result is a saved one (the shape's `autofit_saved`).
 pub fn text_body(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, tb: &TextBody, math: bool, saved: Option<bool>) {
+    if tb.paragraphs.len() > crate::MAX_PARAGRAPHS {
+        x.refused
+            .get_or_insert_with(|| crate::PptxError::TooLarge(format!("more than {} paragraphs in one text in {}", crate::MAX_PARAGRAPHS, o.name)));
+        return;
+    }
     w.open0(tag);
     body_pr(w, tb, saved);
     list_style(w, x, o, "a:lstStyle", &tb.list_style);

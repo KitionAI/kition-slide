@@ -294,7 +294,9 @@ fn body_rotation(deg: f64) -> f64 {
 /// A deck with notes is written with a notes master (the file's, else a default one): the model
 /// holds the one its file will read back with.
 fn notes_master(doc: &mut SlideFile) -> bool {
-    if doc.notes_master.is_some() || !doc.slides.iter().any(|slide| !slide.notes.is_empty() || slide.notes_page.is_some()) {
+    if doc.notes_master.is_some()
+        || !doc.slides.iter().any(|slide| kition_slide_pptx::notes_page::has_notes(&slide.notes) || slide.notes_page.is_some())
+    {
         return false;
     }
     match kition_slide_pptx::default_notes_master(doc) {

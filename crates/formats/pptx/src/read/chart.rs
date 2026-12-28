@@ -682,10 +682,9 @@ pub fn theme_override_scheme(bytes: &[u8]) -> Option<kition_slide_color::ColorSc
     any.then_some(scheme)
 }
 
-/// Parse a chart part (`None` for something that isn't a chart we can read). `external`
-/// renumbers the relationships the kept part names (its embedded workbook, `c:externalData`);
-/// when it answers `None` for one, the workbook reference is dropped.
-pub fn read_chart_part(bytes: &[u8], external: &mut dyn FnMut(&str) -> Option<String>) -> Option<Chart> {
+/// Read a chart and renumber its relationships. A missing workbook can be rebuilt from
+/// the data in the chart. A drawing needs all its parts.
+pub fn read_chart_part(bytes: &[u8], external: &mut dyn FnMut(&str) -> Option<String>, missing_drawing: impl FnOnce()) -> Option<Chart> {
     let doc = crate::xml::parse(bytes).ok()?;
     let mut keep = doc.root.clone();
     let mut root = doc.root;
@@ -697,12 +696,16 @@ pub fn read_chart_part(bytes: &[u8], external: &mut dyn FnMut(&str) -> Option<St
     crate::chart_ext::read(&root, &mut c);
     // Kept as the export writes it back (without the parts it cannot carry), so a saved file
     // reads back with the same text.
-    keep.remove_all(&["userShapes"]);
     let mut mapped = keep.clone();
     if super::map_rel_refs(&mut mapped, external) {
         keep = mapped;
     } else {
         keep.remove_all(&["externalData"]);
+        // An absent workbook must not stop us reaching the drawing that follows it.
+        if keep.find("userShapes").is_some() && !super::map_rel_refs(&mut keep, external) {
+            missing_drawing();
+            return None;
+        }
     }
     let mut w = crate::xml::W::new();
     w.raw(&keep.to_xml());
@@ -910,7 +913,7 @@ mod tests {
 
     fn read(body: &str) -> Chart {
         let xml = format!(r#"<c:chartSpace {NS}><c:chart>{body}</c:chart></c:chartSpace>"#);
-        read_chart_part(xml.as_bytes(), &mut |_| None).expect("chart")
+        read_chart_part(xml.as_bytes(), &mut |_| None, || panic!("unexpected drawing")).expect("chart")
     }
 
     #[test]

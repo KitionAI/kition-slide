@@ -455,12 +455,14 @@ fn slide_size(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
+    let date = str_param(p, "dateText").map(|v| super::table::lines("slide.headerFooter", v)).transpose()?;
+    let footer = str_param(p, "footerText").map(|v| super::table::lines("slide.headerFooter", v)).transpose()?;
     s.edit(|doc, sel| {
         let hf = &mut doc.header_footer;
         if let Some(v) = bool_param(p, "date") {
             hf.date = v;
         }
-        if let Some(v) = str_param(p, "dateText") {
+        if let Some(v) = date.as_deref() {
             hf.date_text = v.into();
         }
         if let Some(v) = bool_param(p, "slideNumber") {
@@ -469,7 +471,7 @@ fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
         if let Some(v) = bool_param(p, "footer") {
             hf.footer = v;
         }
-        if let Some(v) = str_param(p, "footerText") {
+        if let Some(v) = footer.as_deref() {
             hf.footer_text = v.into();
             hf.footer = hf.footer || !v.is_empty();
         }
@@ -477,7 +479,7 @@ fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
             hf.hide_on_title = v;
         }
         let hf = hf.clone();
-        let (date_text, footer_text) = (str_param(p, "dateText").is_some(), str_param(p, "footerText").is_some());
+        let (date_text, footer_text) = (date.is_some(), footer.is_some());
         let asked = FootersAsked {
             date: date_text || bool_param(p, "date").is_some(),
             footer: footer_text || bool_param(p, "footer").is_some(),
@@ -617,8 +619,12 @@ fn set_date(sh: &mut Shape, fixed: &str) {
         _ if !has_field && sh.text.as_ref().is_some_and(|t| t.text() == fixed) => return,
         _ => (fixed.to_string(), RunKind::Text),
     };
-    let para = kition_slide_model::Paragraph { runs: vec![Run { text, props, kind }], ..Default::default() };
-    sh.text = Some(TextBody { paragraphs: vec![para], ..sh.text.clone().unwrap_or_default() });
+    let mut paragraphs = TextBody::plain(&text).paragraphs;
+    for run in paragraphs.iter_mut().flat_map(|p| &mut p.runs) {
+        run.props = props.clone();
+        run.kind = kind.clone();
+    }
+    sh.text = Some(TextBody { paragraphs, ..sh.text.clone().unwrap_or_default() });
 }
 
 /// Today's local date as a date field without a format shows it (the short date, M/d/yyyy):

@@ -1,0 +1,15 @@
+format: 1
+id: regressions/issue-saved-slide-threads
+feature: slide.review.comments
+intent: >-
+  Saving a presentation tells the person about threads on deleted slides when the host
+  cannot keep them. A save with all threads kept gives no notice.
+layer: gate
+source: { kind: synthetic, from: "A slide deleted after a comment", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, test: comments, filter: a_save_names_the_threads_of_deleted_slides }
+  - exec: { cmd: [pnpm, --dir, web, exec, node, --test, src/exportNote.test.mjs] }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-27"

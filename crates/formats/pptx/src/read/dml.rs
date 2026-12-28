@@ -656,7 +656,11 @@ pub fn list_style(imp: &mut Imp, part: &Part, ls: &El) -> ListStyle {
 pub fn text_body(imp: &mut Imp, part: &Part, tx: &El) -> TextBody {
     let mut body = tx.child("bodyPr").map(|b| body_pr(part, b)).unwrap_or_default();
     body.list_style = tx.child("lstStyle").map(|l| list_style(imp, part, l)).unwrap_or_default();
-    body.paragraphs = tx.children_named("p").take(crate::MAX_PARAGRAPHS).map(|p| paragraph(imp, part, p)).collect();
+    if tx.children_named("p").nth(crate::MAX_PARAGRAPHS).is_some() {
+        imp.pkg.too_many(&format!("paragraphs in one text in {}", part.name), crate::MAX_PARAGRAPHS);
+        return body;
+    }
+    body.paragraphs = tx.children_named("p").map(|p| paragraph(imp, part, p)).collect();
     body
 }
 

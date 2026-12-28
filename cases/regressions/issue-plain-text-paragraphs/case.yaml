@@ -1,0 +1,15 @@
+format: 1
+id: regressions/issue-plain-text-paragraphs
+feature: slide.text.edit
+intent: >-
+  Shapes, titles, slide bodies, footers and notes keep empty lines with CRLF, CR or LF.
+  Text beyond the paragraph limit is refused in full.
+layer: gate
+source: { kind: synthetic, from: "Slide text with mixed line endings", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-engine, test: deck_authoring, filter: plain_text_paragraphs }
+  - cargo-test: { package: kition-slide-pptx, test: unreadable, filter: too_many_paragraphs }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-27"

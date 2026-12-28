@@ -8,6 +8,7 @@ mod drawing_delete_any;
 mod fit_hints;
 mod layout_names;
 mod missing_shape_place;
+mod plain_text_paragraphs;
 mod render_click;
 mod table_describe;
 mod table_insert_data;

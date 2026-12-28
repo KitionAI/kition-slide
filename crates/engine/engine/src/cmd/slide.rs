@@ -179,6 +179,8 @@ pub fn with_new_slide(doc: &SlideFile, layout: &str, current: usize) -> Option<(
 
 fn new(s: &mut Session, p: &Value) -> Result<Value> {
     let position = position_param(p, "at", "slide.new")?;
+    let title = str_param(p, "title").map(|t| super::table::lines("slide.new", t)).transpose()?;
+    let body = str_param(p, "body").map(|t| super::table::lines("slide.new", t)).transpose()?;
     s.edit(|doc, sel| {
         let master = current_master(doc, sel.slide);
         let layout = match p.get("layout") {
@@ -194,15 +196,15 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
             }
         };
         let mut slide = defaults::new_slide(doc, layout);
-        if let Some(t) = str_param(p, "title")
+        if let Some(t) = title
             && let Some(sh) = slide.shapes.iter_mut().find(|x| x.ph_type().is_some_and(|k| k.is_title()))
         {
-            sh.text = Some(TextBody::plain(t));
+            sh.text = Some(TextBody::plain(&t));
         }
-        if let Some(b) = str_param(p, "body")
+        if let Some(b) = body
             && let Some(sh) = slide.shapes.iter_mut().find(|x| x.ph_type().is_some_and(|k| !k.is_title()))
         {
-            sh.text = Some(TextBody::plain(b));
+            sh.text = Some(TextBody::plain(&b));
         }
         let at = position.unwrap_or(if doc.slides.is_empty() { 0 } else { sel.slide + 1 }).min(doc.slides.len());
         if let Some(page) = p.get("page") {
@@ -552,9 +554,10 @@ fn reset(s: &mut Session, p: &Value) -> Result<Value> {
 fn notes(s: &mut Session, p: &Value) -> Result<Value> {
     let i = slide_param(s, p, "slide.notes")?;
     let text = needed_text(p, "text", "slide.notes", "a string, the notes as plain text (\"\" clears them; a line break starts a paragraph)")?;
+    let text = super::table::lines("slide.notes", text)?;
     s.edit(|doc, _| {
         if let Some(sl) = doc.slides.get_mut(i) {
-            Arc::make_mut(sl).notes = TextBody::plain(text);
+            Arc::make_mut(sl).notes = TextBody::plain(&text);
         }
         Ok(())
     })?;

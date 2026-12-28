@@ -1,0 +1,15 @@
+format: 1
+id: regressions/issue-media-and-pencil-reopen
+feature: slide.insert.objects
+intent: >-
+  A presentation keeps spaces in picture names and the pencil used for a stroke.
+  Reopening an embedded clip reads its duration and video dimensions from its bytes.
+layer: gate
+source: { kind: synthetic, from: "Pictures, pencil strokes, audio and video", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, test: roundtrip, filter: picture_names_and_pencils_survive_save_and_reopen }
+  - cargo-test: { package: kition-slide-pptx, test: clip_playback, filter: clip_length_and_size_reopen }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-27"

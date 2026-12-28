@@ -12,6 +12,13 @@
 - `theme.colors` takes a name of your own with `colors`, and answers `colorMap` when the theme is a dark one; `theme.list` lists each colour scheme with its colours.
 - New Slide on Home and Insert has an arrow that opens the layouts of the presentation's master, each pictured as the slide it adds. The one picked is the new slide's.
 - The gridlines and the guides show on a slide of any colour, in the dark theme too and in Slide Master view. They were drawn in the theme's grey, which on a white slide could hardly be seen in the dark theme.
+- Saving a `.pptx` checks the size of all its parts before writing and says when the presentation is too large to open.
+- Shapes, new slides and notes start a paragraph at CRLF, CR or LF. Opening or saving a `.pptx` with more than 100,000 paragraphs in one text gives the reason it cannot continue.
+- Copies of diagrams, extended charts and embedded objects can be edited independently in a saved `.pptx`.
+- The length and picture size of a clip are read from it when another program made the `.pptx`.
+- Saving a `.pptx` tells you when the host cannot keep comment threads from deleted slides.
+- A saved `.pptx` keeps custom table styles and drawings on charts.
+- A diagram keeps its new click and hover links after a save. A slide zoom pasted into another presentation follows the slide pasted with it.
 
 ## 0.2.2026122801
 

@@ -22,6 +22,11 @@ fn is(node: &Node, local: &str) -> bool {
     matches!(node, Node::El(e) if e.is(local))
 }
 
+/// An empty placeholder has one paragraph. Further empty paragraphs are line breaks.
+pub fn has_notes(notes: &TextBody) -> bool {
+    notes.paragraphs.len() > 1 || !notes.is_empty()
+}
+
 /// Whether `sp` is the placeholder that holds the notes.
 pub(crate) fn is_notes(sp: &El) -> bool {
     let ph = sp.path(&["nvSpPr", "nvPr", "ph"]);
@@ -49,7 +54,7 @@ pub(crate) fn keep(imp: &mut Imp, part: &Part, file: &El, read: &El, notes: &Tex
         return None;
     }
     let mut page = file.clone();
-    if !notes.is_empty() {
+    if has_notes(notes) {
         if notes_of(&mut page).is_none() {
             page = read.clone();
         }
@@ -160,10 +165,10 @@ pub(crate) fn write(x: &mut Exp, o: &mut Out, s: &Slide) -> Option<Vec<u8>> {
     // The page of a slide that had no notes, with nothing on it but placeholders, says nothing the
     // built one does not.
     let was_empty = notes_of(&mut page).is_none_or(|sp| sp.child("txBody").is_some_and(|tx| tx.child("p").is_some()));
-    if !s.notes.is_empty() && was_empty && !holds_more(&page) {
+    if has_notes(&s.notes) && was_empty && !holds_more(&page) {
         return None;
     }
-    if !s.notes.is_empty() {
+    if has_notes(&s.notes) {
         child_mut(notes_of(&mut page)?, "txBody")?.children.retain(|c| !is(c, "p"));
     }
     let named = map_rel_refs(&mut page, &mut |named| {
