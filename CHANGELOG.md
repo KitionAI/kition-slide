@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.2026122913
+
+- Changes since 0.2.2026122801.
+
 ## 0.2.2026122821
 
 - A saved `.pptx` says how many words it has with each Chinese character and its punctuation as one; a Chinese sentence was one word.
