@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-text-before-its-fonts
+feature: slide.file.export
+intent: >-
+  A deck opened over a slow connection stayed blank until its fonts were downloaded, or for three seconds. The
+  engine now says which characters wait for which font (engine contract E9c), the page draws them with a font of
+  its system, and slides and thumbnails show them: as wide as the fonts to come have them, bold drawn bold. A
+  character that was not drawn keeps its room and is asked for. The files are wanted as before, and each takes
+  the place of what was drawn for it.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: a deck opened over a slow connection
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-fonts, test: interim }
+  - cargo-test: { package: kition-slide-kit, test: interim_fonts }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-28"

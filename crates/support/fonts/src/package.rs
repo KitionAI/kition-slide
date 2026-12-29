@@ -1,8 +1,9 @@
 //! The fonts the kit draws with, files its host brings (Kition platform E9c; `fonts/<group>/<file>` in
 //! `resources.lock.json`), the same in a page and in the headless program. The engine knows their
 //! names, their characters and their measures before it has them, picks a face as if it had them all,
-//! and asks for the file of the one a text needs ([`wanted`]). Until it came the text takes the room
-//! its characters have, or half an em for a letter, and is not drawn.
+//! and asks for the file of the one a text needs ([`wanted`]). Until it came the page draws the text's
+//! characters with a font of its system ([`interim_text`]); one it did not draw takes the room it has, or half
+//! an em for a letter.
 //!
 //! A text box that fits its text keeps its height in the deck, so a command's text is looked
 //! through before it is measured: see `command_fonts` in the kit's bindings.
@@ -10,6 +11,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use kition_fontbook::interim::InterimText;
 use kition_fontbook::kition_fonts::{
     ARIMO_ITALIC_VARIABLE, ARIMO_VARIABLE, BIZUD_MINCHO_REGULAR, BIZUDP_GOTHIC_REGULAR, BRICOLAGE_GROTESQUE_VARIABLE, CALADEA_BOLD,
     CALADEA_BOLD_ITALIC, CALADEA_ITALIC, CALADEA_REGULAR, CARLITO_BOLD, CARLITO_BOLD_ITALIC, CARLITO_ITALIC, CARLITO_REGULAR, COUSINE_BOLD,
@@ -142,6 +144,28 @@ pub(crate) fn in_use() -> bool {
 /// A text is measured or drawn with the font at `at`, whose file is still to come.
 pub(crate) fn want(at: usize) {
     files().want(at);
+}
+
+/// `text` is laid out with the font at `at` at `weight`, whose file is still to come: that is asked for, and
+/// the page draws the characters until it came ([`interim_text`]).
+pub(crate) fn want_text(at: usize, weight: f32, text: impl IntoIterator<Item = char>) {
+    files().want_text(at, weight.round() as u16, text);
+}
+
+/// The characters laid out with fonts still to come that the page did not draw yet (engine contract E9c).
+pub fn interim_text() -> Vec<InterimText> {
+    files().interim_text()
+}
+
+/// Takes characters the page drew for `file` at `weight` with a font of its system: text is laid out and drawn
+/// with them until the file came. Answers whether it took any.
+pub fn add_interim_glyphs(file: &str, weight: u16, glyphs: &[i32]) -> bool {
+    files().add_interim(file, weight, glyphs).is_some()
+}
+
+/// What the page drew for the font at `at` at `weight`, as a font file.
+pub(crate) fn interim(at: usize, weight: f32) -> Option<Arc<Vec<u8>>> {
+    files().interim(at, weight.round() as u16)
 }
 
 /// The width a character gets until its font came, in ems: none for a mark on another character
