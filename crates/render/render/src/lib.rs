@@ -1562,6 +1562,10 @@ thread_local! {
 }
 
 fn glyph(face: &kition_slide_fonts::FontFace, gid: u32) -> Arc<BezPath> {
+    if face.place_to_come().is_some() {
+        // What the page draws for it changes, and its file comes.
+        return FontDb::global().outline(face, gid);
+    }
     let key = (face.id(), gid);
     if let Some(p) = GLYPH_CACHE.with(|c| c.borrow().get(&key).cloned()) {
         return p;

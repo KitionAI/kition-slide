@@ -50,9 +50,9 @@ pub fn shape_range(face: &FontFace, para: &str, range: Range<usize>, params: &Sh
     };
     let mut out = Vec::with_capacity(text.len());
     if let Some(at) = face.place_to_come() {
-        // The font's file is still to come: ask for it, and hold a guessed room for the text.
+        // The font's file is still to come: ask for it, and hold a guessed room for what the page did not draw.
         if !text.is_empty() {
-            crate::package::want(at);
+            crate::package::want_text(at, face.weight, text.chars().map(&map));
         }
         one_glyph_each(&mut out, face, text, range.start, params, |c| {
             let c = map(c);

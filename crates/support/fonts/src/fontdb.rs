@@ -418,18 +418,33 @@ impl FontFace {
     /// Advance width of glyph `gid` in font units.
     pub fn advance(&self, gid: u32) -> f64 {
         if let Some((_, font)) = self.to_come {
-            return self.upem * char::from_u32(gid).map_or(0.5, |c| package::guessed_width(font, c));
+            let c = char::from_u32(gid);
+            return self.interim_advance(gid).unwrap_or_else(|| self.upem * c.map_or(0.5, |c| package::guessed_width(font, c)));
         }
         self.skrifa()
             .and_then(|f| f.glyph_metrics(Size::unscaled(), self.location()).advance_width(GlyphId::new(gid)))
             .map(|a| a as f64)
             .unwrap_or(self.upem * 0.5)
     }
+    /// What the page drew for this face, whose file is still to come, and the glyph there of the character `gid`.
+    fn interim_glyph(&self, gid: u32) -> Option<(Arc<Vec<u8>>, GlyphId)> {
+        let file = package::interim(self.place_to_come()?, self.weight)?;
+        let glyph = skrifa::FontRef::new(&file).ok()?.charmap().map(gid)?;
+        Some((file, glyph))
+    }
+
+    /// How wide the page's drawing of the character `gid` is: as wide as the file has it.
+    fn interim_advance(&self, gid: u32) -> Option<f64> {
+        let (file, glyph) = self.interim_glyph(gid)?;
+        let font = skrifa::FontRef::new(&file).ok()?;
+        font.glyph_metrics(Size::unscaled(), LocationRef::default()).advance_width(glyph).map(f64::from)
+    }
+
     /// Glyph id for `c` (0 = .notdef). Asked when a text is measured or drawn, so a face whose file
     /// is still to come asks for it here; its glyphs are the characters.
     pub fn glyph_for(&self, c: char) -> u32 {
         if let Some((at, font)) = self.to_come {
-            package::want(at);
+            package::want_text(at, self.weight, [c]);
             return if font.covers(c) { u32::from(c) } else { 0 };
         }
         self.skrifa().and_then(|f| f.charmap().map(c)).map(|g| g.to_u32()).unwrap_or(0)
@@ -1357,7 +1372,14 @@ impl FontDb {
     /// Glyph outline in font units, y-down (flipped), cached per (face, glyph).
     pub fn outline(&self, face: &FontFace, gid: u32) -> Arc<BezPath> {
         if face.to_come.is_some() {
-            return Arc::default();
+            // Not kept: the file takes its place soon.
+            let mut pen = FlipPen(BezPath::new());
+            if let Some((file, glyph)) = face.interim_glyph(gid)
+                && let Some(glyph) = skrifa::FontRef::new(&file).ok().and_then(|font| font.outline_glyphs().get(glyph))
+            {
+                let _ = glyph.draw(DrawSettings::unhinted(Size::unscaled(), LocationRef::default()), &mut pen);
+            }
+            return Arc::new(pen.0);
         }
         let key = (face.id, gid);
         if let Some(p) = self.outlines.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
