@@ -13,7 +13,7 @@ pub use outline::{OUTLINE_LIMIT, Outline, deck_outline, name_looks};
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(query "file.inspect", "Inspect slide", [], None, "{} → slides with ids, titles, layouts, shape counts; sections; selection; size; properties; theme", has_doc, document),
-        cmd!(query "slide.inspect", "Inspect Slide", [], None, "{index?, select?: bool (false: a person's read leaves the current slide; an agent's read always does)} → the slide's shapes with ids, kinds, boxes, text, fills, animations, transition, notes", has_doc, slide),
+        cmd!(query "slide.inspect", "Inspect Slide", [], None, "{index?, select?: bool (false: a person's read leaves the current slide; an agent's read always does)} → the slide's shapes with ids, kinds, boxes, text (`shownText`: as the slide shows it, where the value of a field in it, such as a slide number, is not the text saved for it), fills, animations, transition, notes", has_doc, slide),
         cmd!(query "shape.inspect", "Inspect Shape", [], None, "{id} → {shape}: the shape as stored, with `frame` where it is drawn (`frameInherited`: a placeholder taking it from its layout)", has_doc, shape),
         cmd!(query "command.list", "List Commands", [], None, "{filter?: substring} → [{id, label, params, enabled}]", always, commands),
     ]
@@ -123,6 +123,24 @@ fn summary_at(sh: &Shape, x: kition_slide_geom::Xfrm, depth: usize) -> Value {
     v
 }
 
+/// Adds to `v`, the summary of `shape` of slide `index`, its text as the slide shows it (`shownText`)
+/// where that is not the text the file has: a field shows its value, not what was saved for it.
+fn add_shown_text(v: &mut Value, doc: &kition_slide_model::SlideFile, index: usize, shape: &Shape, opts: &kition_slide_render::RenderOpts) {
+    let is_field = |run: &kition_slide_model::text::Run| matches!(run.kind, kition_slide_model::text::RunKind::Field { .. });
+    if let Some(text) = shape.text.as_ref().filter(|text| text.paragraphs.iter().flat_map(|paragraph| &paragraph.runs).any(is_field)) {
+        let shown = |paragraph| kition_slide_render::shown_paragraph(doc, index, shape, paragraph, opts);
+        let shown = text.paragraphs.iter().map(shown).collect::<Vec<_>>().join("\n");
+        if shown != text.text() {
+            v["shownText"] = json!(shown);
+        }
+    }
+    if let (ShapeKind::Group { children, .. }, Some(list)) = (&shape.kind, v.get_mut("children").and_then(Value::as_array_mut)) {
+        for (v, child) in list.iter_mut().zip(children) {
+            add_shown_text(v, doc, index, child, opts);
+        }
+    }
+}
+
 fn add_refs(st: &crate::DocState, v: &mut Value) {
     if let Some(id) = v.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()) {
         let r = super::drawing::object_id(st, kition_slide_model::ShapeId(id));
@@ -196,8 +214,10 @@ fn slide(s: &mut Session, p: &Value) -> Result<Value> {
     let sl = st.doc.slides.get(i).ok_or_else(|| bad("slide.inspect", format!("no slide {i}")))?;
     let ctx = Ctx::for_slide(&st.doc, sl);
     let mut shapes: Vec<Value> = sl.shapes.iter().map(|sh| shape_summary(ctx.as_ref(), sh, 0)).collect();
-    for v in &mut shapes {
+    let drawn = kition_slide_render::RenderOpts { now: Some(kition_slide_text::datetime::DateTime::now_local()), ..Default::default() };
+    for (v, shape) in shapes.iter_mut().zip(&sl.shapes) {
         add_tool_ids(v, sl);
+        add_shown_text(v, &st.doc, i, shape, &drawn);
     }
     // The object-model id of each shape (`ref`), for the query and batch tools; known for the
     // slide being edited.

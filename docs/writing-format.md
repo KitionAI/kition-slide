@@ -406,7 +406,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 - `theme.colors` (writes): Applies a color scheme by name, or sets theme colors (dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink), each a colour object ({"rgb": "#RRGGBB"}, a system, preset, CMYK, Lab or spot colour, with its alpha and mods; not a theme slot); a name of your own given with the colors names the set. It answers the theme's scheme as {name, colors, colorMap?}, each slot the colour object it stores, and colorMap the slots text1, background1, text2 and background2 name when they are not the usual ones; with no parameters it only reads it.
   - `colors` object, {accent1: colour object ({rgb: #RRGGBB}, {system, last}, {preset}, {cmyk}…, not {theme}), …} (slots dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink); {rgb: #RRGGBB}, {system, last}, {preset}, {cmyk}…, not {theme}; slots dark1, light1, dark2, light2, accent1…accent6, hyperlink, followedHyperlink
-  - `name` string
+  - `name` string, a colour scheme of theme.list, or with colors a name of your own for them
 - `theme.fonts` (writes): Applies a font scheme by name, or sets the major (heading) and minor (body) fonts; the answer says when a font is missing.
   - `major` string, the headings' font family, such as "Georgia"
   - `minor` string, the body's font family, such as "Arial"; left out: `major`

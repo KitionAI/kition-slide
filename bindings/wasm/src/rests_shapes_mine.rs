@@ -18,7 +18,7 @@ use std::collections::BTreeSet;
 use super::super::*;
 use kition_slide_engine::Selection;
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::text::Autofit;
+use kition_slide_model::text::{Autofit, TextBodyExt as _};
 use kition_slide_model::{PhType, Shape, ShapeId, ShapeKind, Slide};
 
 /// The commands this module answers for.
@@ -824,7 +824,7 @@ fn insert(scope: &Scope<'_>, holds: &mut Holds, command: &str, params: &Value) {
                 continue;
             }
             holds.read(&object, &["text"]);
-            if shape.text.as_ref().is_none_or(|body| body.is_empty()) {
+            if !shape.text.as_ref().is_some_and(|body| body.shows_text()) {
                 holds.read(&object, &["kind", "altText", "picture", "media", "frame"]);
                 if shape.xfrm.is_none() {
                     scope.inherited_box(holds, shape);

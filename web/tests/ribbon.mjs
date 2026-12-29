@@ -40,9 +40,24 @@ try {
   await visible('slides-sorter')
   await kit.getByTestId('slides-slide-1').click()
   await until(async () => (await kit.getByTestId('slides-status').textContent()) === 'Slide 2 of 2')
+  // The footers at a slide's edge are not of its outline.
+  await host('slide.headerFooter', { footer: true, footerText: 'At the edge', slideNumber: true })
+  await until(async () => (await host('slide.inspect', { index: 1 })).shapes.some((shape) => shape.text === 'At the edge'))
   await kit.getByTestId('slides-view-outline').click()
   await until(async () => (await kit.locator('.slides-outline-text').first().textContent().catch(() => null)) != null)
   assert.equal(await kit.locator('.slides-outline-text').count(), 2)
+  // The titles stand there before the texts are read: the footers are looked for once a text is there.
+  const outline = async () => (await kit.locator('.slides-outline-text').allTextContents()).join('\n')
+  await until(async () => (await outline()).includes('Magnetosphere'))
+  assert.ok(!(await outline()).includes('At the edge'))
+  await host('slide.headerFooter', { footer: false, slideNumber: false })
+  // A slide number in its text is the slide's, as the slide shows it, not what is saved for it.
+  const written = (await host('slide.inspect', { index: 1 })).shapes.find((shape) => shape.text?.includes('Magnetosphere'))
+  // In one run, which leaves nothing selected: the View tab stays.
+  // The first deselecting leaves the text, the second its shape.
+  const steps = [['text.edit', { id: written.id, end: true }], ['field.insertSlideNumber'], ['edit.deselectAll'], ['edit.deselectAll']].map(([command, params = {}]) => ({ command, params }))
+  await page.evaluate((steps) => window.devHost.connection().ai.run(steps, false, { origin: 'system' }), steps)
+  await until(async () => (await outline()).includes(`${written.text}2`))
   await kit.getByTestId('slides-view-notesPage').click()
   await visible('slides-notes-page')
   await kit.getByTestId('slides-notes-text').fill('Speaker notes from the notes page')

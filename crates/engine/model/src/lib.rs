@@ -1321,12 +1321,11 @@ impl Slide {
     }
     /// The slide's title text (first title placeholder), for thumbnails, outline and navigation.
     pub fn title(&self) -> String {
-        self.shapes
-            .iter()
-            .find(|s| s.ph_type().is_some_and(PhType::is_title))
-            .and_then(|s| s.text.as_ref())
-            .map(|t| t.text().replace('\u{b}', " "))
-            .unwrap_or_default()
+        self.title_shape().and_then(|s| s.text.as_ref()).map(|t| t.text().replace('\u{b}', " ")).unwrap_or_default()
+    }
+    /// The first title placeholder.
+    pub fn title_shape(&self) -> Option<&Shape> {
+        self.shapes.iter().find(|s| s.ph_type().is_some_and(PhType::is_title))
     }
     pub fn notes_text(&self) -> String {
         self.notes.text()

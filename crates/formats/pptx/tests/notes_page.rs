@@ -141,3 +141,13 @@ fn a_notes_page_whose_links_come_to_more_than_is_kept_refuses_the_file() {
     let refused = kition_slide_pptx::import(&long(100 << 10)).map(|_| ()).expect_err("refused").to_string();
     assert!(refused.starts_with("too-large: ") && refused.contains("notes page"), "{refused}");
 }
+
+/// Notes that are a slide number alone, with no text saved for it, were read as no notes.
+#[test]
+fn notes_that_are_only_a_field_are_notes() {
+    use kition_slide_model::text::RunKind;
+    let field = r#"</a:t></a:r><a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr/><a:t></a:t></a:fld><a:r><a:t>"#;
+    let p = kition_slide_pptx::import(&deck(field, "")).unwrap();
+    let runs: Vec<_> = p.slides[0].notes.paragraphs.iter().flat_map(|paragraph| &paragraph.runs).collect();
+    assert!(runs.iter().any(|run| matches!(&run.kind, RunKind::Field { field, .. } if field == "slideNumber")), "{runs:?}");
+}

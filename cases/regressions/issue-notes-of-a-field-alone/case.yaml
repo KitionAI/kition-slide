@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-notes-of-a-field-alone
+feature: slide.slides.manage
+intent: >-
+  Notes that hold a field alone, a slide number with no text saved for it, are notes. They were read
+  as none and left out of the file saved again. A footer in the notes is the slides' footer.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/formats/pptx/tests/notes_page.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pptx, test: notes_page, filter: notes_that_are_only_a_field_are_notes }
+  - cargo-test: { package: kition-slide-render, filter: notes_have_the_footer_of_the_slides }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

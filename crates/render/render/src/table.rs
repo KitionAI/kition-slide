@@ -4,7 +4,7 @@ use kition_slide_color::{Rgba, SchemeSlot};
 use kition_slide_model::resolve::Ctx;
 use kition_slide_model::style::{Color, Fill, Line};
 use kition_slide_model::table::{Cell, Table};
-use kition_slide_model::text::{TextBody, TextDirection, VerticalAlign};
+use kition_slide_model::text::{TextBody, TextBodyExt as _, TextDirection, VerticalAlign};
 use kition_slide_model::{Shape, SlideFile};
 use kition_slide_text::Fields;
 use kurbo::{Affine, BezPath, Rect, Shape as _};
@@ -249,7 +249,7 @@ pub fn draw(ctx: &mut RenderContext, pres: &SlideFile, rctx: &Ctx, t: &Table, m:
     // Text.
     for (r, c, rect) in &rects {
         let Some(cell) = t.cell(*r, *c) else { continue };
-        if cell.text.is_empty() {
+        if !cell.text.shows_text() {
             continue;
         }
         let body = cell_body(rctx, t, *r, *c, cell);

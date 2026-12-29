@@ -24,6 +24,9 @@ import { useSlideSidebar } from './useSlideSidebar'
 
 type Menu = { index: number; x: number; y: number }
 
+/** The placeholders at a slide's edge, which are not of its content: its outline leaves them out. */
+const FOOTER_ROW = new Set(['date', 'footer', 'slideNumber', 'header'])
+
 /** The slides from `from` to `to`, `to` last (the one that becomes current). */
 function span(from: number, to: number) {
   const step = to >= from ? 1 : -1
@@ -78,8 +81,8 @@ export function SlidesPanel({ canvasRegion }: { canvasRegion?: RefObject<HTMLDiv
   useEffect(() => {
     if (view.mode !== 'outline' || gesture) return
     let stale = false
-    void Promise.all(Array.from({ length: count }, (_, index) => query<{ shapes: Array<{ text?: string }> }>('slide.inspect', { index, select: false }))).then((all) => {
-      if (!stale) setOutline(all.map((slide) => (slide?.shapes ?? []).map((shape) => shape.text ?? '').filter(Boolean)))
+    void Promise.all(Array.from({ length: count }, (_, index) => query<{ shapes: Array<{ text?: string; shownText?: string; placeholder?: string }> }>('slide.inspect', { index, select: false }))).then((all) => {
+      if (!stale) setOutline(all.map((slide) => (slide?.shapes ?? []).filter((shape) => !FOOTER_ROW.has(shape.placeholder ?? '')).map((shape) => shape.shownText ?? shape.text ?? '').filter(Boolean)))
     })
     return () => {
       stale = true

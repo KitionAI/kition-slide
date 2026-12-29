@@ -4,7 +4,7 @@ use kition_slide_color::SchemeSlot;
 use kition_slide_geom::Xfrm;
 use kition_slide_model::chart::{ChartExt, LegendPos, NumberData, PlotKind, SeriesExt, SeriesName};
 use kition_slide_model::style::PictureFill;
-use kition_slide_model::text::{Autofit, RunKind, TextBody};
+use kition_slide_model::text::{Autofit, RunKind, TextBody, TextBodyExt as _};
 use kition_slide_model::{Chart, Color, Fill, Geom, MediaClip, Shape, ShapeId, ShapeKind, Table};
 use serde_json::{Value, json};
 
@@ -463,7 +463,7 @@ fn picture(s: &mut Session, p: &Value) -> Result<Value> {
                     && x.ph_type().is_some_and(|k| {
                         matches!(k, kition_slide_model::PhType::Picture | kition_slide_model::PhType::Obj | kition_slide_model::PhType::Body)
                     })
-                    && x.text.as_ref().is_none_or(|t| t.is_empty())
+                    && !x.text.as_ref().is_some_and(|t| t.shows_text())
             })
             .map(|x| (x.id, xfrm_of(&d.doc, &d.selection, x), x.ph_type() == Some(kition_slide_model::PhType::Picture)))
     });

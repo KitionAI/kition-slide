@@ -79,7 +79,10 @@ pub(crate) fn of_command(doc: &SlideDocument, command: &str, params: &Value) -> 
     let leaves_text = command.split_once('.').is_some_and(|(group, _)| LEAVE_TEXT.contains(&group));
     // A notes page has the notes in it, which no slide shows.
     if package::awaits() && matches!(command, "file.export" | "file.print") && params.get("layout").and_then(Value::as_str) == Some("notes") {
-        let notes = |pres: &SlideFile| (0..pres.slides.len()).for_each(|at| drop(kition_slide_render::lay_out_notes(pres, at, 468.0, 12.0)));
+        let notes = |pres: &SlideFile| {
+            (0..pres.slides.len())
+                .for_each(|at| drop(kition_slide_render::lay_out_notes(pres, at, 468.0, 12.0, &kition_slide_render::RenderOpts::default())))
+        };
         package::needed_by(|| doc.pres().map(notes)).1.into_iter().for_each(&mut add);
     }
     if package::awaits() && edits && !leaves_text {

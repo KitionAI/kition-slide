@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-outline-slides-show-footers
+feature: slide.slides.manage
+intent: >-
+  Slides made from an outline show the footer and slide number the presentation has turned on, as
+  every other new slide does, and a change of those footers meanwhile is noticed.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: crates/engine/engine/src/tests.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-engine, filter: slides_from_an_outline_show_the_footer_row }
+  - cargo-test: { package: kition-slide-kit, test: declarations_independent_other, filter: a_new_slide_holds_the_footers_the_deck_shows }
+  - cargo-test: { package: kition-slide-kit, test: declarations_independent_other, filter: a_new_title_slide_without_footers_holds_none_of_their_places }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

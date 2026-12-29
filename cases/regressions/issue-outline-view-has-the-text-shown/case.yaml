@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-outline-view-has-the-text-shown
+feature: slide.slides.manage
+intent: >-
+  A read of a slide says the text it shows beside the text the file has, where a field makes them
+  differ, and the outline view shows it. A slide number in a text was a placeholder there, or the
+  number the slide had in another place.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: crates/engine/engine/src/tests.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-engine, filter: a_slide_is_read_with_the_text_it_shows }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

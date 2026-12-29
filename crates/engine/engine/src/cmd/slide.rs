@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use kition_slide_model::text::TextBody;
-use kition_slide_model::{LayoutId, LayoutType, Section, SlideFile, SlideId, defaults};
+use kition_slide_model::text::{TextBody, TextBodyExt as _};
+use kition_slide_model::{LayoutId, LayoutType, PhType, Placeholder, Section, Shape, ShapeKind, SlideFile, SlideId, defaults};
 use serde_json::{Value, json};
 
 use super::*;
@@ -442,51 +442,99 @@ fn hide(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-/// Re-map a slide's placeholders onto a new layout (content kept, matched by type/index).
+/// Whether `layout` has the very place of placeholder `ph`: one of its index, a title's for a title.
+/// A text the layout has no place for stays on the slide with a position of its own.
+pub fn has_place(layout: &[Shape], ph: &Placeholder) -> bool {
+    let very = |own: &Placeholder| own.idx == ph.idx && own.kind.is_title() == ph.kind.is_title() && !own.kind.is_footer_kind();
+    layout.iter().any(|shape| shape.ph.as_ref().is_some_and(very))
+}
+
+/// Whether `shape`, a placeholder, has something in it: text, or what was put there. Its fill is its look,
+/// but a picture is content there too, where there is nothing else ([`apply_layout`]).
+pub fn has_content(shape: &Shape) -> bool {
+    !matches!(shape.kind, ShapeKind::Shape) || shape.text.as_ref().is_some_and(|text| text.shows_text())
+}
+
+/// Re-map a slide's placeholders onto a new layout, their content kept. Each place of the layout
+/// takes the placeholder of its type and index, but in another layout than the slide's a place for a
+/// picture is first given one; a place still without content takes the content alike (a title for a
+/// title) of its index, then any alike; and one then still free an empty placeholder alike. What the
+/// layout before had no place for, which has a position of its own since, goes only to a place of its
+/// index.
 pub fn apply_layout(doc: &mut SlideFile, index: usize, layout: LayoutId) -> Result<()> {
-    let lay_shapes: Vec<kition_slide_model::Shape> =
-        doc.layout(layout).map(|(_, l)| l.shapes.clone()).ok_or_else(|| bad("slide.layout", "no such layout"))?;
-    let mut fresh = vec![];
-    for ls in lay_shapes.iter().filter(|x| x.ph.as_ref().is_some_and(|p| !p.kind.is_footer_kind())) {
-        let id = kition_slide_model::ShapeId(doc.alloc_id());
-        fresh.push((id, ls.clone()));
+    let lay_shapes: Vec<Shape> = doc.layout(layout).map(|(_, l)| l.shapes.clone()).ok_or_else(|| bad("slide.layout", "no such layout"))?;
+    let mut places = vec![];
+    for ls in &lay_shapes {
+        let Some(ph) = ls.ph.as_ref().filter(|ph| !ph.kind.is_footer_kind()) else { continue };
+        places.push((kition_slide_model::ShapeId(doc.alloc_id()), ls.name.clone(), ph.clone()));
     }
+    let slide = doc.slides.get(index).ok_or_else(|| bad("slide.layout", "no slide"))?;
+    let before = doc.layout(slide.layout).map(|(_, l)| l.shapes.as_slice()).unwrap_or_default();
+    let content = |shape: &&Shape| shape.ph.as_ref().is_some_and(|ph| !ph.kind.is_footer_kind());
+    let apart: std::collections::HashSet<_> = slide
+        .shapes
+        .iter()
+        .filter(content)
+        .filter(|shape| shape.xfrm.is_some() && shape.ph.as_ref().is_some_and(|ph| !has_place(before, ph)))
+        .map(|shape| shape.id)
+        .collect();
+    // Where each placeholder is that takes its position from the layout the slide has now.
+    let ctx = kition_slide_model::resolve::Ctx::for_slide(doc, slide);
+    let inherits = |shape: &&Shape| shape.xfrm.is_none() && content(shape);
+    let was: std::collections::HashMap<_, _> = ctx
+        .iter()
+        .flat_map(|ctx| slide.shapes.iter().filter(inherits).map(|shape| (shape.id, kition_slide_model::resolve::xfrm(ctx, shape))))
+        .collect();
     let slide = doc.slides.get_mut(index).ok_or_else(|| bad("slide.layout", "no slide"))?;
     let slide = Arc::make_mut(slide);
-    let mut old: Vec<kition_slide_model::Shape> = std::mem::take(&mut slide.shapes);
-    let mut out = vec![];
-    for (id, ls) in fresh {
-        let Some(lph) = ls.ph.clone() else { continue };
-        // Find matching old placeholder: same idx, else same title-ness/compatible type.
-        let k = old
-            .iter()
-            .position(|o| o.ph.as_ref().is_some_and(|p| p.kind == lph.kind && (p.idx == lph.idx || lph.kind.is_title())))
-            .or_else(|| old.iter().position(|o| o.ph.as_ref().is_some_and(|p| p.kind.is_title() == lph.kind.is_title() && !p.kind.is_footer_kind())));
-        match k {
-            Some(k) => {
-                let mut o = old.remove(k);
-                if let Some(p) = o.ph.as_mut() {
-                    p.kind = lph.kind;
-                    p.idx = lph.idx;
-                }
-                o.xfrm = None;
-                out.push(o);
-            }
-            None => out.push(kition_slide_model::Shape {
-                id,
-                name: ls.name.clone(),
-                ph: Some(lph),
-                text: Some(TextBody::default()),
-                ..Default::default()
-            }),
+    let another = slide.layout != layout;
+    let mut old: Vec<Shape> = std::mem::take(&mut slide.shapes);
+    let filled = |shape: &Shape| has_content(shape) || matches!(shape.fill, Some(kition_slide_model::Fill::Picture(_)));
+    let take = |old: &mut Vec<Shape>, fits: &dyn Fn(&Shape, &Placeholder) -> bool| {
+        old.iter().position(|o| o.ph.as_ref().is_some_and(|ph| fits(o, ph))).map(|at| old.remove(at))
+    };
+    let alike = |own: &Placeholder, ph: &Placeholder| ph.kind.is_title() == own.kind.is_title() && !ph.kind.is_footer_kind();
+    let is_picture = |o: &Shape| matches!(o.kind, ShapeKind::Picture { .. }) || !has_content(o) && filled(o);
+    let very = |ph: &Placeholder, own: &Placeholder| ph.kind == own.kind && ph.idx == own.idx;
+    let mut taken: Vec<Option<Shape>> = vec![None; places.len()];
+    // A picture goes to a place for one before the places of the others' types and indexes are given.
+    for of_its_index in if another { &[true, false][..] } else { &[] } {
+        for ((.., own), taken) in places.iter().zip(&mut taken).filter(|((.., own), taken)| own.kind == PhType::Picture && taken.is_none()) {
+            let its = |o: &Shape, ph: &Placeholder| if *of_its_index { very(ph, own) } else { ph.idx == own.idx || !apart.contains(&o.id) };
+            *taken = take(&mut old, &|o, ph| is_picture(o) && alike(own, ph) && its(o, ph));
         }
     }
-    // Leftover placeholders with content stay as they were (positioned); empty ones go.
-    for o in old {
-        let empty_ph = o.ph.is_some() && o.text.as_ref().is_none_or(|t| t.is_empty()) && matches!(o.kind, kition_slide_model::ShapeKind::Shape);
-        if !empty_ph {
-            out.push(o);
+    for ((.., own), taken) in places.iter().zip(&mut taken).filter(|(_, taken)| taken.is_none()) {
+        *taken = take(&mut old, &|_, ph| very(ph, own));
+    }
+    for of_its_index in [true, false] {
+        let its = |o: &Shape, ph: &Placeholder, own: &Placeholder| if of_its_index { ph.idx == own.idx } else { !apart.contains(&o.id) };
+        for ((.., own), taken) in places.iter().zip(&mut taken).filter(|(_, taken)| !taken.as_ref().is_some_and(filled)) {
+            if let Some(content) = take(&mut old, &|o, ph| filled(o) && alike(own, ph) && its(o, ph, own)) {
+                old.extend(taken.replace(content));
+            }
         }
+    }
+    let mut out = vec![];
+    for ((id, name, own), taken) in places.into_iter().zip(taken) {
+        let shape = match taken.or_else(|| take(&mut old, &|o, ph| !filled(o) && alike(&own, ph))) {
+            Some(mut o) => {
+                if let Some(ph) = o.ph.as_mut() {
+                    ph.kind = own.kind;
+                    ph.idx = own.idx;
+                }
+                o.xfrm = None;
+                o
+            }
+            None => Shape { id, name, ph: Some(own), text: Some(TextBody::default()), ..Default::default() },
+        };
+        out.push(shape);
+    }
+    // Leftover placeholders with content stay where they were: the new layout's place for the text
+    // most like them is taken by another. Empty ones go.
+    for mut o in old.into_iter().filter(|o| o.ph.is_none() || filled(o)) {
+        o.xfrm = o.xfrm.or_else(|| was.get(&o.id).copied());
+        out.push(o);
     }
     slide.shapes = out;
     slide.layout = layout;
@@ -519,15 +567,20 @@ fn reset(s: &mut Session, p: &Value) -> Result<Value> {
     let i = slide_param(s, p, "slide.reset")?;
     s.edit(|doc, sel| {
         let layout = doc.slides.get(i).map(|x| x.layout).unwrap_or_default();
+        // Each placeholder that has a place in the layout is on it now, the others where they were.
         apply_layout(doc, i, layout)?;
         if let Some(sl) = doc.slides.get_mut(i) {
             let sl = Arc::make_mut(sl);
             sl.background = None;
             for sh in &mut sl.shapes {
                 // An object kept as its file has it has no look of the layout's.
-                if sh.ph.is_some() && !sh.is_kept() {
-                    sh.xfrm = None;
-                    sh.fill = None;
+                if let Some(ph) = sh.ph.as_ref().filter(|_| !sh.is_kept()) {
+                    if ph.kind.is_footer_kind() {
+                        sh.xfrm = None;
+                    }
+                    if has_content(sh) || !matches!(sh.fill, Some(kition_slide_model::Fill::Picture(_))) {
+                        sh.fill = None;
+                    }
                     sh.line = None;
                     sh.effects = None;
                     sh.geom = Default::default();
@@ -724,6 +777,7 @@ fn from_outline(s: &mut Session, p: &Value) -> Result<Value> {
         let new: Vec<_> = doc.slides.drain(before..).collect();
         for (k, sl) in new.into_iter().enumerate() {
             doc.slides.insert(at + k, sl);
+            show_footers(doc, at + k);
         }
         Ok(json!({"slides": n}))
     })

@@ -86,9 +86,19 @@ impl ParagraphExt for Paragraph {
 pub trait TextBodyExt {
     /// Every character, with one separator between paragraphs.
     fn char_len(&self) -> usize;
+    /// Whether it holds a field (a slide number, a date).
+    fn has_field(&self) -> bool;
+    /// Whether it shows any text. A field with no text saved in it still shows its value.
+    fn shows_text(&self) -> bool;
 }
 
 impl TextBodyExt for TextBody {
+    fn has_field(&self) -> bool {
+        self.paragraphs.iter().any(|p| p.runs.iter().any(|r| matches!(r.kind, RunKind::Field { .. })))
+    }
+    fn shows_text(&self) -> bool {
+        !self.is_empty() || self.has_field()
+    }
     fn char_len(&self) -> usize {
         let n: usize = self.paragraphs.iter().map(ParagraphExt::char_len).sum();
         n + self.paragraphs.len().saturating_sub(1)

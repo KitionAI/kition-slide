@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-layout-keeps-texts-apart
+feature: slide.slides.manage
+intent: >-
+  A text the new layout has no place for stays where it was, also when the slide is reset, and
+  goes back to its own place in a layout that has it. It took the place of another text, one over the
+  other, and one that is only a slide number was lost. An empty place gives way to a text alike, and
+  each of two titles keeps its own, as a picture does in the second of two places. A picture goes to a
+  place for one, and one that fills a place without words stays, also when the slide is reset. A move
+  of the place a text stays at meanwhile is noticed, and so is a picture put in an empty one.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: crates/engine/engine/src/tests.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-engine, filter: a_text_the_new_layout_has_no_place_for_stays_where_it_was }
+  - cargo-test: { package: kition-slide-engine, filter: a_text_goes_back_to_its_own_place }
+  - cargo-test: { package: kition-slide-engine, filter: a_text_without_a_place_takes_the_next_one_of_its_index }
+  - cargo-test: { package: kition-slide-engine, filter: each_of_two_titles_keeps_its_place }
+  - cargo-test: { package: kition-slide-engine, filter: a_picture_stays_in_its_place }
+  - cargo-test: { package: kition-slide-engine, filter: a_picture_goes_to_the_place_for_one }
+  - cargo-test: { package: kition-slide-kit, test: declarations_independent_other, filter: a_text_that_stays_holds_the_place_it_had }
+  - cargo-test: { package: kition-slide-kit, test: declarations_independent_other, filter: a_new_layout_holds_that_an_empty_place_is_empty }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

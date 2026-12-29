@@ -8,7 +8,7 @@
 //! animation's or a comment's shape) is held to exist; an object the guard would otherwise hold
 //! whole only because the call mentions it is narrowed to what is read.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
 use super::*;
 use kition_slide_model::resolve::{self, Ctx};
@@ -301,6 +301,28 @@ fn made_from(state: &DocState, master: &Master, layout: &Layout, holds: &mut Hol
     master_parents(state, master, layout, holds);
 }
 
+/// What a new slide of `layout` reads to show the footers the deck shows: which those are, and the
+/// layout's placeholders they are placed from.
+fn footers_shown(state: &DocState, layout: &Layout, holds: &mut Holds) {
+    use kition_slide_model::PhType;
+    holds.read(ROOT, &["headerFooter"]);
+    let hf = &state.doc.header_footer;
+    let object = layout_object(state, layout);
+    if let Some(object) = object.as_ref().filter(|_| hf.hide_on_title) {
+        holds.read(object.as_str(), &["props.kind"]);
+        if layout.kind == kition_slide_model::LayoutType::Title {
+            return;
+        }
+    }
+    for (kind, shown) in [(PhType::Date, hf.date), (PhType::Footer, hf.footer), (PhType::SlideNum, hf.slide_number)] {
+        if let Some(shape) = layout.shapes.iter().find(|shape| shown && shape.ph_type() == Some(kind))
+            && let Some(id) = part_shape(state, object.as_ref(), shape)
+        {
+            holds.read(&id, &["placeholder", "name"]);
+        }
+    }
+}
+
 /// What [`cmd::slide::find_layout`] reads of the master's layouts: nothing for `layout:<identity>`; for
 /// a layout type, the kinds up to the first layout of it (every kind when none is).
 fn looked_up(state: &DocState, key: &Value, master: usize, found: Option<kition_slide_model::LayoutId>, holds: &mut Holds) {
@@ -521,6 +543,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                 }
                 page_style(state, params, m, &mut holds);
                 made_from(state, m, layout, &mut holds);
+                footers_shown(state, layout, &mut holds);
             }
             // The slide before an insertion place: its section is the new slide's.
             if let Some(at) = index(params, "at").and_then(|at| at.checked_sub(1)).map(|at| at.min(deck.slides.len()))
@@ -539,6 +562,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                     holds.read(object.as_str(), &["layouts"]);
                 }
                 made_from(state, m, layout, &mut holds);
+                footers_shown(state, layout, &mut holds);
             }
         }
         "slide.duplicate" => {
@@ -650,13 +674,15 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                     &["text", "placeholder", "frame"]
                 };
                 for shape in slide.shapes.iter().filter(|shape| shape.ph.is_some()) {
-                    holds.read(&cmd::inspect::shape_tool_id(shape), paths);
+                    let shape_id = cmd::inspect::shape_tool_id(shape);
+                    holds.read(&shape_id, paths);
+                    // Whether it is an empty one, which goes, or shows a picture.
+                    if !cmd::slide::has_content(shape) {
+                        holds.read(&shape_id, &["kind", "fill"]);
+                    }
                 }
                 if let Some(layout) = layout {
-                    let gone = dropped(deck, &mut after, at, layout);
-                    for shape in slide.shapes.iter().filter(|shape| gone.contains(&shape.id)) {
-                        holds.whole(&cmd::inspect::shape_tool_id(shape));
-                    }
+                    laid_out_anew(state, slide, at, layout, &mut after, &mut holds);
                 }
                 if let Some((m, chosen)) = layout.and_then(|layout| deck.layout(layout)) {
                     if command == "slide.layout"
@@ -1042,20 +1068,56 @@ fn shape_list(slide: &Slide, holds: &mut Holds) {
     holds.order(&id, "shapes", shapes.into_iter().map(Value::String).collect());
 }
 
-/// The placeholders of slide `at` that go when it is given `layout`: empty ones the layout has no place for.
-/// `after` is the deck the layouts are tried on, one for all the slides of a command.
-fn dropped(deck: &SlideFile, after: &mut Option<SlideFile>, at: usize, layout: kition_slide_model::LayoutId) -> HashSet<ShapeId> {
-    let Some(slide) = deck.slides.get(at) else { return HashSet::new() };
-    if !slide.shapes.iter().any(|shape| shape.ph.is_some() && shape.text.as_ref().is_none_or(|text| text.is_empty())) {
-        return HashSet::new();
+/// What becomes of the placeholders of `slide`, the one `at`, that `layout` has no place for: empty ones
+/// go, and those with content stay where the layout before has them. `after` is the deck the layouts
+/// are tried on, one for all the slides of a command.
+fn laid_out_anew(state: &DocState, slide: &Slide, at: usize, layout: kition_slide_model::LayoutId, after: &mut Option<SlideFile>, holds: &mut Holds) {
+    if !slide.shapes.iter().any(|shape| shape.ph.is_some()) {
+        return;
     }
-    let after = after.get_or_insert_with(|| deck.clone());
+    let after = after.get_or_insert_with(|| SlideFile::clone(&state.doc));
     if cmd::slide::apply_layout(after, at, layout).is_err() {
-        return HashSet::new();
+        return;
     }
-    let Some(changed) = after.slides.get(at) else { return HashSet::new() };
-    let kept: HashSet<ShapeId> = changed.shapes.iter().map(|shape| shape.id).collect();
-    slide.shapes.iter().map(|shape| shape.id).filter(|id| !kept.contains(id)).collect()
+    let Some(changed) = after.slides.get(at) else { return };
+    let changed: HashMap<ShapeId, &Shape> = changed.shapes.iter().map(|shape| (shape.id, shape)).collect();
+    let Some(ctx) = Ctx::for_slide(&state.doc, slide) else { return };
+    for shape in slide.shapes.iter().filter(|shape| shape.ph.is_some()) {
+        match changed.get(&shape.id) {
+            None => holds.whole(&cmd::inspect::shape_tool_id(shape)),
+            Some(left) if shape.xfrm.is_none() && left.xfrm.is_some() => inherited_frame(state, &ctx, shape, holds),
+            Some(_) => {}
+        }
+    }
+    // Whether a text at a position of its own goes to a place alike depends on whether the layout
+    // before had one for it.
+    let places = state.doc.layout(layout).map(|(_, layout)| layout.shapes.as_slice()).unwrap_or_default();
+    let apart = |ph: &kition_slide_model::Placeholder| !ph.kind.is_footer_kind() && !cmd::slide::has_place(places, ph);
+    if slide.shapes.iter().any(|shape| shape.xfrm.is_some() && shape.ph.as_ref().is_some_and(apart))
+        && let Some(before) = ctx.layout
+    {
+        let object = layout_object(state, before);
+        for id in before.shapes.iter().filter_map(|shape| part_shape(state, object.as_ref(), shape)) {
+            holds.read(&id, &["placeholder"]);
+        }
+    }
+}
+
+/// Where a slide's `shape` without a frame of its own is: its layout's placeholder has it, or the
+/// master's.
+fn inherited_frame(state: &DocState, ctx: &Ctx, shape: &Shape, holds: &mut Holds) {
+    let (layout, master) = resolve::parents(ctx, shape);
+    let layout_id = ctx.layout.and_then(|layout| layout_object(state, layout));
+    for (parent, owner) in [(layout, layout_id), (master, master_object(state, ctx.master))] {
+        let Some(parent) = parent else { continue };
+        if let Some(id) = part_shape(state, owner.as_ref(), parent) {
+            holds.read(&id, &["placeholder", "frame"]);
+        }
+        if parent.xfrm.is_some() {
+            return;
+        }
+    }
+    holds.read(ROOT, &["props.slideSize"]);
 }
 
 fn header_footer(state: &DocState, params: &Value, holds: &mut Holds) {

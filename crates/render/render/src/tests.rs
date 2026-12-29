@@ -237,7 +237,7 @@ fn a_cells_stored_shrink_is_the_saved_result_even_when_the_text_overflows() {
         let h = t.rows.iter().map(|r| r.height).sum();
         let tbl = Shape { id: ShapeId(611), xfrm: Some(Xfrm::new(0.0, 0.0, 300.0, h)), kind: ShapeKind::Table(t), ..Default::default() };
         let p = slide_file_with(vec![tbl]);
-        place_slide(&p, 0).texts.into_iter().next().expect("the cell's text").layout
+        place_slide(&p, 0, &RenderOpts::default()).texts.into_iter().next().expect("the cell's text").layout
     };
     let roomy = placed_layout(table(1000.0));
     assert_eq!(roomy.font_scale, 0.9);
@@ -270,7 +270,7 @@ fn table_rows_of_zero_height_grow_to_fit_text() {
     tall.rows[1].height = 200.0;
     assert_eq!(crate::table::row_heights(&ctx, &tall, &kition_slide_text::NoFields)[1], 200.0);
     // The PDF text layer gets every cell's text, rows one below the other.
-    let placed = place_slide(&p, 0);
+    let placed = place_slide(&p, 0, &RenderOpts::default());
     let top = |s: &str| {
         let pt = placed.texts.iter().find(|pt| pt.body.text() == s).unwrap_or_else(|| panic!("no placed text {s:?}"));
         (pt.transform * kurbo::Point::new(0.0, pt.layout.lines[0].top)).y
@@ -664,4 +664,54 @@ fn empty_smart_graphic_paragraphs_show_their_prompts_in_their_formatting() {
     assert_eq!(texts, ["[Text]", "Kept", "[More]"]);
     assert_eq!(shown.paragraphs[0].runs[0].props.font_size, Some(20.0));
     assert!(with_prompts(&body, &[None]).is_none() && with_prompts(&body, &[]).is_none());
+}
+
+/// A title with fields reads as the slide shows it: today's date in its pattern and the slide's
+/// number, not the text saved for them. Capitals are a look, not its letters.
+#[test]
+fn a_shown_title_has_its_fields_values() {
+    use kition_slide_model::text::{Caps, Run, RunKind};
+    let mut p = SlideFile::default();
+    let field = |field: &str, format: Option<&str>, saved: &str| Run {
+        text: saved.into(),
+        kind: RunKind::Field { field: field.into(), format: format.map(Into::into) },
+        ..Default::default()
+    };
+    let now = kition_slide_text::datetime::DateTime::now_local();
+    let opts = RenderOpts { now: Some(now), ..Default::default() };
+    let slide = Arc::make_mut(&mut p.slides[0]);
+    let title = slide.shapes.iter_mut().find(|shape| shape.ph_type().is_some_and(PhType::is_title)).unwrap();
+    let mut word = Run { text: "Plan ".into(), ..Default::default() };
+    word.props.caps = Some(Caps::All);
+    title.text = Some(TextBody::plain(""));
+    title.text.as_mut().unwrap().paragraphs[0].runs =
+        vec![word, field("dateTime", None, "saved"), Run { text: " / ".into(), ..Default::default() }, field("slideNumber", None, "")];
+    let lang = resolve::Ctx::for_slide(&p, &p.slides[0]).map(|ctx| {
+        let title = p.slides[0].title_shape().unwrap();
+        let paragraph = &title.text.as_ref().unwrap().paragraphs[0];
+        resolve::run(&ctx, title, paragraph, &paragraph.runs[1].props).lang
+    });
+    let today = datetime::field_text("dateTime", None, lang.flatten().as_deref(), now).unwrap();
+    assert_eq!(shown_title(&p, 0, &opts), format!("Plan {today} / 1"));
+    let named = RenderOpts { date_text: Some("a day".into()), ..opts };
+    assert_eq!(shown_title(&p, 0, &named), "Plan a day / 1");
+}
+
+/// A footer in the notes is the one the slides show, as it is on a slide, not nothing.
+#[test]
+fn notes_have_the_footer_of_the_slides() {
+    use kition_slide_model::text::{Paragraph, Run, RunKind};
+    let mut p = SlideFile::default();
+    p.header_footer.footer_text = "Draft".into();
+    let footer = Run { text: "old".into(), kind: RunKind::Field { field: "footer".into(), format: None }, ..Default::default() };
+    let runs = vec![Run { text: "See: ".into(), ..Default::default() }, footer];
+    Arc::make_mut(&mut p.slides[0]).notes = TextBody { paragraphs: vec![Paragraph { runs, ..Default::default() }], ..Default::default() };
+    let notes = lay_out_notes(&p, 0, 400.0, 12.0, &RenderOpts::default()).unwrap();
+    assert_eq!(notes.layout.shown[0].between((0, usize::MAX)), "See: Draft");
+    // A number alone, with no text saved for it, is a note too.
+    let number = Run { kind: RunKind::Field { field: "slideNumber".into(), format: None }, ..Default::default() };
+    Arc::make_mut(&mut p.slides[0]).notes =
+        TextBody { paragraphs: vec![Paragraph { runs: vec![number], ..Default::default() }], ..Default::default() };
+    let notes = lay_out_notes(&p, 0, 400.0, 12.0, &RenderOpts::default()).unwrap();
+    assert_eq!(notes.layout.shown[0].between((0, usize::MAX)), "1");
 }

@@ -960,7 +960,7 @@ mod vertical_layout_tests {
         Arc::make_mut(&mut doc.slides[0]).shapes = vec![group];
         state.doc = Arc::new(doc);
         let edited = layout_for(state, &TextSel { shape: id, ..Default::default() }).unwrap();
-        let placed = kition_slide_render::place_slide(&state.doc, 0);
+        let placed = kition_slide_render::place_slide(&state.doc, 0, &kition_slide_render::RenderOpts::default());
         let drawn = &placed.texts[0].layout;
         assert!(edited.runs.iter().all(|r| !r.upright));
         assert!(drawn.runs.iter().all(|r| !r.upright));
@@ -998,7 +998,7 @@ mod vertical_layout_tests {
         Arc::make_mut(&mut doc.slides[0]).shapes = vec![outer];
         state.doc = Arc::new(doc);
         let edited = layout_for(state, &TextSel { shape: id, ..Default::default() }).unwrap();
-        let placed = kition_slide_render::place_slide(&state.doc, 0);
+        let placed = kition_slide_render::place_slide(&state.doc, 0, &kition_slide_render::RenderOpts::default());
         assert!(placed.texts[0].layout.runs.iter().any(|r| r.upright));
         assert!(edited.runs.iter().any(|r| r.upright), "group scale is baked into frames before deciding orientation");
     }

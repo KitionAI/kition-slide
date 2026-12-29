@@ -280,6 +280,7 @@ pub const ROWS: &[Rest] = &[
     // slide.new default: the current slide's layout (not a title layout), its placeholders copied (name, ph) and refit; after the current slide, in its section.
     // normalized after review: the handler reads the sections' member lists only (section_of, crates/engine/model/src/lib.rs:1145; crates/engine/engine/src/cmd/slide.rs:124-137), never their names
     // Defaults.rs:535-554 and slide.rs:95-110 consume membership/order, not descendant text.
+    // normalized after review: a new slide shows the footers the deck shows (show_footers, crates/engine/engine/src/cmd/slide.rs), which `headerFooter` says.
     pinned(r(
         "slide.new",
         r#"{}"#,
@@ -295,13 +296,14 @@ pub const ROWS: &[Rest] = &[
             ("$Master/Title 1", "text.props", "-"),
             ("$Master/Text Placeholder 2", "text.props", "-"),
             ("$Master", "@order(layouts),~layoutCount,listStyles,theme.fonts", "-"),
-            ("root", "defaultTextStyle", "-"),
+            ("root", "defaultTextStyle,headerFooter", "-"),
             ("$Section:Intro", "slides", "-"),
             ("$Section:Main", "slides", "-"),
         ],
     )),
     // normalized after review: the handler reads the sections' member lists only (section_of, crates/engine/model/src/lib.rs:1145; crates/engine/engine/src/cmd/slide.rs:124-137), never their names
     // Defaults.rs:535-554 and slide.rs:95-110 consume membership/order, not descendant text.
+    // normalized after review: a new slide shows the footers the deck shows (show_footers, crates/engine/engine/src/cmd/slide.rs), which `headerFooter` says.
     pinned(r(
         "slide.new",
         r#"{"at": 4}"#,
@@ -318,7 +320,7 @@ pub const ROWS: &[Rest] = &[
             ("$Master/Title 1", "text.props", "-"),
             ("$Master/Text Placeholder 2", "text.props", "-"),
             ("$Master", "@order(layouts),~layoutCount,listStyles,theme.fonts", "-"),
-            ("root", "defaultTextStyle", "-"),
+            ("root", "defaultTextStyle,headerFooter", "-"),
             ("$Section:Intro", "slides", "-"),
             ("$Section:Main", "slides", "-"),
         ],
@@ -326,6 +328,7 @@ pub const ROWS: &[Rest] = &[
     // slide.new after a title slide: the first Title and Content layout by kind.
     // normalized after review: the handler reads the sections' member lists only (section_of, crates/engine/model/src/lib.rs:1145; crates/engine/engine/src/cmd/slide.rs:124-137), never their names
     // Defaults.rs:535-554 and slide.rs:95-110 consume membership/order, not descendant text.
+    // normalized after review: a new slide shows the footers the deck shows (show_footers, crates/engine/engine/src/cmd/slide.rs), which `headerFooter` says.
     pinned(rs(
         r#"[["slide.go", {"index": 0}]]"#,
         "slide.new",
@@ -343,7 +346,7 @@ pub const ROWS: &[Rest] = &[
             ("$Master/Title 1", "text.props", "-"),
             ("$Master/Text Placeholder 2", "text.props", "-"),
             ("$Master", "@order(layouts),~layoutCount,listStyles,theme.fonts", "-"),
-            ("root", "defaultTextStyle", "-"),
+            ("root", "defaultTextStyle,headerFooter", "-"),
             ("$Section:Intro", "slides", "-"),
             ("$Section:Main", "slides", "-"),
         ],
@@ -351,6 +354,7 @@ pub const ROWS: &[Rest] = &[
     // slide.new with `layout`: a layout type, the first layout of that kind in the current slide's master; title/body set on its title and first body placeholders.
     // normalized after review: find_layout reads the kinds up to the first match and new_slide reads only the layout's shapes (crates/engine/model/src/defaults.rs:535); the handler reads the sections' member lists only (section_of, crates/engine/model/src/lib.rs:1145; crates/engine/engine/src/cmd/slide.rs:124-137), never their names
     // Defaults.rs:535-554 and slide.rs:95-110 consume membership/order, not descendant text.
+    // normalized after review: a new slide shows the footers the deck shows (show_footers, crates/engine/engine/src/cmd/slide.rs), which `headerFooter` says.
     pinned(r(
         "slide.new",
         r#"{"layout": "titleAndContent", "title": "T", "body": "B"}"#,
@@ -367,13 +371,14 @@ pub const ROWS: &[Rest] = &[
             ("$Master/Title 1", "text.props", "-"),
             ("$Master/Text Placeholder 2", "text.props", "-"),
             ("$Master", "@order(layouts),~layoutCount,listStyles,theme.fonts", "-"),
-            ("root", "defaultTextStyle", "-"),
+            ("root", "defaultTextStyle,headerFooter", "-"),
             ("$Section:Intro", "slides", "-"),
             ("$Section:Main", "slides", "-"),
         ],
     )),
     // normalized after review: the handler reads the sections' member lists only (section_of, crates/engine/model/src/lib.rs:1145; crates/engine/engine/src/cmd/slide.rs:124-137), never their names
     // Defaults.rs:535-554 and slide.rs:95-110 consume membership/order, not descendant text.
+    // normalized after review: a new slide shows the footers the deck shows (show_footers, crates/engine/engine/src/cmd/slide.rs), which `headerFooter` says.
     pinned(r(
         "slide.new",
         r#"{"layout": "blank", "at": 1}"#,
@@ -391,6 +396,7 @@ pub const ROWS: &[Rest] = &[
             ("$Layout:Blank/Footer Placeholder", "placeholder", "-"),
             ("$Layout:Blank/Slide Number Placeholder", "placeholder", "-"),
             ("$Master", "@order(layouts),~layoutCount", "-"),
+            ("root", "headerFooter", "-"),
             ("$Section:Intro", "slides", "-"),
             ("$Section:Main", "slides", "-"),
         ],
@@ -806,7 +812,8 @@ pub const ROWS: &[Rest] = &[
     // section.move: the section `id` names moves to position `to` (from 1); the slides are resorted by section order.
     r("section.move", r#"{"id": "$Section:Main", "to": 1}"#, "", &[("$Section:Main", "*", "-"), ("$Section:Intro", "slides.$S1", "*")]),
     // slide.fromOutline: a slide per top-level line on the first master's Title and Content layout (by kind), title and body placeholders filled; inserted after the current slide; they refit.
-    r(
+    // normalized after review: a new slide shows the footers the deck shows (show_footers, crates/engine/engine/src/cmd/slide.rs), which `headerFooter` says.
+    pinned(r(
         "slide.fromOutline",
         r#"{"text": "A\n\tB"}"#,
         "part",
@@ -821,7 +828,7 @@ pub const ROWS: &[Rest] = &[
             ("$Master/Title 1", "text.props", "-"),
             ("$Master/Text Placeholder 2", "text.props", "-"),
             ("$Master", "layouts,listStyles,theme.fonts", "-"),
-            ("root", "defaultTextStyle", "-"),
+            ("root", "defaultTextStyle,headerFooter", "-"),
         ],
-    ),
+    )),
 ];

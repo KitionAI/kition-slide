@@ -14,8 +14,10 @@ use std::rc::Rc;
 
 use kition_slide_fonts::FontDb;
 use kition_slide_model::SlideFile;
-use kition_slide_model::text::{Action as ClickAction, TextBody};
+use kition_slide_model::text::Action as ClickAction;
 use kition_slide_render::{PlacedText, RenderOpts};
+use kition_slide_text::datetime::DateTime;
+use kition_slide_text::{GlyphRun, ShownText, TextLayout};
 use krilla::action::{Action, LinkAction};
 use krilla::annotation::{Annotation, LinkAnnotation, Target};
 use krilla::destination::XyzDestination;
@@ -90,6 +92,11 @@ impl Default for PdfOptions {
 
 /// Export `pres` as PDF bytes.
 pub fn export(pres: &SlideFile, opts: &PdfOptions) -> Result<Vec<u8>> {
+    write(krilla::Document::new(), pres, opts)
+}
+
+/// Writes the pages of `pres` to `pdf`, a new file.
+fn write(mut pdf: krilla::Document, pres: &SlideFile, opts: &PdfOptions) -> Result<Vec<u8>> {
     let slides: Vec<usize> = match &opts.slides {
         Some(v) => v.iter().copied().filter(|i| *i < pres.slides.len()).collect(),
         None => (0..pres.slides.len()).filter(|i| opts.include_hidden || !pres.slides[*i].hidden).collect(),
@@ -97,7 +104,6 @@ pub fn export(pres: &SlideFile, opts: &PdfOptions) -> Result<Vec<u8>> {
     if slides.is_empty() {
         return Err(PdfError::NoPages);
     }
-    let mut pdf = krilla::Document::new();
     let title = opts.title.clone().unwrap_or_else(|| pres.props.title.clone());
     let mut meta = Metadata::new().creator("Kition Slide".into()).producer("Kition Slide".into());
     if !title.trim().is_empty() {
@@ -109,14 +115,16 @@ pub fn export(pres: &SlideFile, opts: &PdfOptions) -> Result<Vec<u8>> {
     pdf.set_metadata(meta);
 
     let (sw, sh) = (pres.slide_size.width.max(1.0), pres.slide_size.height.max(1.0));
-    let mut ex = Exporter { pres, opts, fonts: HashMap::new() };
-    let pages = plan(pres, opts, &slides);
+    // One time for the whole file: a clock field reads the same drawn, as text and in a bookmark.
+    let drawn = RenderOpts { threads: 4, now: Some(DateTime::now_local()), ..Default::default() };
+    let pages = plan(pres, opts, &slides, &drawn);
+    let mut ex = Exporter { pres, opts, drawn: &drawn, fonts: HashMap::new() };
     // Bookmarks and slide → page lookup for internal links.
     let page_of: HashMap<usize, usize> = pages.iter().enumerate().flat_map(|(p, page)| page.slides.iter().map(move |(i, _)| (*i, p))).collect();
     let mut outline = Outline::new();
     for (p, page) in pages.iter().enumerate() {
         for (i, _) in &page.slides {
-            let t = pres.slides[*i].title();
+            let t = kition_slide_render::shown_title(pres, *i, &drawn);
             let t = t.lines().next().unwrap_or("").trim().to_string();
             let label = if t.is_empty() { format!("Slide {}", i + 1) } else { format!("{}. {t}", i + 1) };
             outline.push_child(OutlineNode::new(label, XyzDestination::new(p, Point::from_xy(0.0, 0.0))));
@@ -177,7 +185,6 @@ struct Page {
 struct NotesPart {
     slide: usize,
     text: Rc<PlacedText>,
-    paragraphs: Rc<Vec<ParagraphText>>,
     lines: Range<usize>,
     /// The runs of the text that are on those lines.
     runs: Range<usize>,
@@ -185,30 +192,11 @@ struct NotesPart {
     area: Rect,
 }
 
-/// A paragraph's text, and where in it each of its characters begins.
-struct ParagraphText {
-    text: String,
-    starts: Vec<usize>,
-}
-
-impl ParagraphText {
-    fn all_of(body: &TextBody) -> Vec<Self> {
-        let of = |text: String| ParagraphText { starts: text.char_indices().map(|(at, _)| at).collect(), text };
-        body.paragraphs.iter().map(|p| of(p.runs.iter().map(|run| run.text.as_str()).collect())).collect()
-    }
-
-    /// Its characters from the one to the other.
-    fn between(&self, (from, to): (usize, usize)) -> &str {
-        let at = |n: usize| self.starts.get(n).copied().unwrap_or(self.text.len());
-        self.text.get(at(from)..at(to.max(from))).unwrap_or_default()
-    }
-}
-
 /// Height of the notes' text.
 const NOTES_SIZE: f64 = 12.0;
 
 /// The pages of `slides` in the layout asked for.
-fn plan(pres: &SlideFile, opts: &PdfOptions, slides: &[usize]) -> Vec<Page> {
+fn plan(pres: &SlideFile, opts: &PdfOptions, slides: &[usize], drawn: &RenderOpts) -> Vec<Page> {
     let (sw, sh) = (pres.slide_size.width.max(1.0), pres.slide_size.height.max(1.0));
     let (pw, ph) = opts.paper;
     match opts.layout {
@@ -229,12 +217,9 @@ fn plan(pres: &SlideFile, opts: &PdfOptions, slides: &[usize]) -> Vec<Page> {
             for &i in slides {
                 let first = pages.len();
                 pages.push(Page { slides: vec![(i, slide_box)], notes: None });
-                let notes = &*laid_out.entry(i).or_insert_with(|| {
-                    let text = kition_slide_render::lay_out_notes(pres, i, right - left, NOTES_SIZE)?;
-                    let paragraphs = ParagraphText::all_of(&text.body);
-                    Some((Rc::new(text), Rc::new(paragraphs)))
-                });
-                let Some((text, paragraphs)) = notes else { continue };
+                let notes =
+                    &*laid_out.entry(i).or_insert_with(|| kition_slide_render::lay_out_notes(pres, i, right - left, NOTES_SIZE, drawn).map(Rc::new));
+                let Some(text) = notes else { continue };
                 let lines = &text.layout.lines;
                 let mut area = Rect::new(left, slide_box.y1 + 36.0, right, bottom);
                 let (mut from, mut run) = (0, 0);
@@ -243,16 +228,9 @@ fn plan(pres: &SlideFile, opts: &PdfOptions, slides: &[usize]) -> Vec<Page> {
                     let fits = lines[from..].iter().take_while(|line| line.bottom - lines[from].top <= area.height()).count().max(1);
                     // The runs come in the order of their lines: those up to the first one below.
                     let end = lines[from + fits - 1].bottom;
-                    let below = |on: &kition_slide_text::GlyphRun| on.glyphs.first().is_some_and(|glyph| glyph.2 >= end);
+                    let below = |on: &GlyphRun| on.glyphs.first().is_some_and(|glyph| glyph.2 >= end);
                     let next = text.layout.runs[run..].iter().position(below).map_or(text.layout.runs.len(), |n| run + n);
-                    let part = NotesPart {
-                        slide: i,
-                        text: Rc::clone(text),
-                        paragraphs: Rc::clone(paragraphs),
-                        lines: from..from + fits,
-                        runs: run..next,
-                        area,
-                    };
+                    let part = NotesPart { slide: i, text: Rc::clone(text), lines: from..from + fits, runs: run..next, area };
                     run = next;
                     match pages.get_mut(first).filter(|_| from == 0) {
                         Some(page) => page.notes = Some(part),
@@ -300,6 +278,8 @@ pub fn handout_boxes(per_page: u8, paper: (f64, f64), aspect: f64) -> Vec<Rect> 
 struct Exporter<'a> {
     pres: &'a SlideFile,
     opts: &'a PdfOptions,
+    /// How the slides are drawn, but for the scale.
+    drawn: &'a RenderOpts<'a>,
     fonts: HashMap<u32, Option<Font>>,
 }
 
@@ -325,6 +305,21 @@ fn embeddable_face(c: char, not: u32) -> Option<std::sync::Arc<kition_slide_font
     FontDb::global().fallback_for(c, not).filter(|face| face.embeddable() && face.glyph_for(c) != 0)
 }
 
+/// Which part of `shown`, the text of its paragraph, each glyph of `run` draws. The glyphs of a
+/// cluster (a ligature, a letter with its marks) all draw the whole of it, a mark of another style
+/// too, which is a run without glyphs; right to left they are in the order they stand in, not the
+/// characters'.
+fn glyph_ranges(run: &GlyphRun, layout: &TextLayout, shown: &ShownText) -> Vec<Range<usize>> {
+    let start = |of: usize| shown.between((0, of)).len();
+    let line = layout.lines.partition_point(|line| (line.para, line.start) <= (run.para, run.chars.0)).checked_sub(1);
+    let line = line.and_then(|at| layout.lines.get(at));
+    let end = |head: usize| {
+        let after = line.and_then(|line| line.cluster_heads.get((head + 1).checked_sub(line.start)?..)).unwrap_or_default();
+        head + 1 + after.iter().take_while(|of| **of == head).count()
+    };
+    run.cells.iter().map(|(head, _)| start(*head)..start(end(*head))).collect()
+}
+
 impl Exporter<'_> {
     fn font(&mut self, face: &kition_slide_fonts::FontFace) -> Option<Font> {
         self.fonts.entry(face.id()).or_insert_with(|| Font::new(face.data().to_vec().into(), face.index())).clone()
@@ -337,7 +332,7 @@ impl Exporter<'_> {
         let k = b.width() / sw;
         // Raster at the requested dpi relative to the box size on paper.
         let scale = (b.width() / 72.0 * self.opts.dpi.clamp(36.0, 600.0)) / sw;
-        let img = kition_slide_render::render_slide(pres, i, &RenderOpts { scale, threads: 4, ..Default::default() });
+        let img = kition_slide_render::render_slide(pres, i, &RenderOpts { scale, ..self.drawn.clone() });
         if img.width > 0 && img.height > 0 {
             let mut rgba = img.pixels.clone();
             for px in rgba.as_chunks_mut::<4>().0 {
@@ -370,7 +365,7 @@ impl Exporter<'_> {
         }
         if self.opts.text_layer {
             let view = Affine::translate((b.x0, b.y0)) * Affine::scale(k);
-            for pt in kition_slide_render::place_slide(pres, i).texts {
+            for pt in kition_slide_render::place_slide(pres, i, self.drawn).texts {
                 self.text_layer(s, &pt, view);
             }
             let _ = sh;
@@ -379,24 +374,32 @@ impl Exporter<'_> {
 
     /// Invisible glyphs exactly over the rasterised text.
     fn text_layer(&mut self, s: &mut Surface, pt: &PlacedText, view: Affine) {
-        self.glyphs(s, pt, &ParagraphText::all_of(&pt.body), 0..pt.layout.runs.len(), view, &grey(0, 0.0));
+        self.glyphs(s, pt, 0..pt.layout.runs.len(), view, &grey(0, 0.0), false);
     }
 
     /// The lines of a slide's notes on this page, as text.
     fn notes(&mut self, s: &mut Surface, part: &NotesPart) {
         let Some(first) = part.text.layout.lines.get(part.lines.start) else { return };
         let view = Affine::translate((part.area.x0, part.area.y0 - first.top));
-        self.glyphs(s, &part.text, &part.paragraphs, part.runs.clone(), view, &grey(0x20, 1.0));
+        self.glyphs(s, &part.text, part.runs.clone(), view, &grey(0x20, 1.0), true);
     }
 
-    /// The glyphs of the `runs` of `pt` painted with `fill`; `paragraphs` is the text of its body.
-    fn glyphs(&mut self, s: &mut Surface, pt: &PlacedText, paragraphs: &[ParagraphText], runs: Range<usize>, view: Affine, fill: &Fill) {
+    /// The glyphs of the `runs` of `pt` painted with `fill`. Unless they are `seen`, one glyph stands
+    /// for the whole text of a cluster, or of a formula: any more would have no text of their own, for
+    /// which readers make characters up.
+    fn glyphs(&mut self, s: &mut Surface, pt: &PlacedText, runs: Range<usize>, view: Affine, fill: &Fill, seen: bool) {
+        // The formula last written: each of its parts is a run that names all of its characters.
+        let mut formula = None;
         for run in &pt.layout.runs[runs] {
             if run.glyphs.is_empty() || run.size <= 0.0 {
                 continue;
             }
-            let text = paragraphs.get(run.para).map_or("", |paragraph| paragraph.between(run.chars));
-            if text.trim().is_empty() {
+            let Some(shown) = pt.layout.shown.get(run.para) else { continue };
+            // A formula's glyphs name no characters of their own: they draw all of them together.
+            let of_formula = run.cells.is_empty();
+            let text = shown.between(if of_formula { run.chars } else { (0, usize::MAX) });
+            let ranges = if of_formula { vec![0..text.len(); run.glyphs.len()] } else { glyph_ranges(run, &pt.layout, shown) };
+            if ranges.iter().all(|range| text[range.clone()].trim().is_empty()) {
                 continue;
             }
             // A font whose licence forbids embedding is not written into the file: another face
@@ -404,28 +407,26 @@ impl Exporter<'_> {
             let stand_in = if run.face.embeddable() {
                 None
             } else {
-                let Some(face) = text.chars().find_map(|c| embeddable_face(c, run.face.id())) else { continue };
+                let mut letters = ranges.iter().flat_map(|range| text[range.clone()].chars());
+                let Some(face) = letters.find_map(|c| embeddable_face(c, run.face.id())) else { continue };
                 Some(face)
             };
             let Some(font) = self.font(stand_in.as_deref().unwrap_or(&run.face)) else { continue };
-            let n = run.glyphs.len();
-            let char_starts: Vec<usize> = text.char_indices().map(|(b, _)| b).chain(std::iter::once(text.len())).collect();
-            let one_to_one = char_starts.len() - 1 == n;
-            let glyph_id = |gi: usize, own: u32| match &stand_in {
-                Some(face) => GlyphId::new(text.chars().nth(gi).map_or(0, |c| face.glyph_for(c))),
+            if of_formula && formula.replace((run.para, run.chars)) == Some((run.para, run.chars)) && !seen {
+                continue;
+            }
+            let mut drawn: Vec<_> = run.glyphs.iter().zip(ranges).collect();
+            if !seen {
+                drawn.dedup_by(|next, before| next.1 == before.1);
+            }
+            let glyph_id = |own: u32, range: &Range<usize>| match &stand_in {
+                Some(face) => GlyphId::new(text[range.clone()].chars().next().map_or(0, |c| face.glyph_for(c))),
                 None => GlyphId::new(own),
             };
             if run.upright {
-                for (gi, g) in run.glyphs.iter().enumerate() {
-                    let range = if one_to_one {
-                        char_starts[gi]..char_starts[gi + 1]
-                    } else if gi == 0 {
-                        0..text.len()
-                    } else {
-                        text.len()..text.len()
-                    };
+                for (g, range) in drawn {
                     let advance = (run.face.advance(g.0) / run.face.upem.max(1.0)) as f32;
-                    let glyph = KrillaGlyph::new(glyph_id(gi, g.0), advance, 0.0, 0.0, 0.0, range, None);
+                    let glyph = KrillaGlyph::new(glyph_id(g.0, &range), advance, 0.0, 0.0, 0.0, range, None);
                     let origin = Affine::translate((g.1, g.2)) * Affine::rotate(-std::f64::consts::FRAC_PI_2);
                     s.push_transform(&tf(view * pt.transform * origin));
                     s.set_fill(Some(fill.clone()));
@@ -436,20 +437,20 @@ impl Exporter<'_> {
                 continue;
             }
             let (x0, y0) = (run.glyphs[0].1, run.glyphs[0].2);
-            let kg: Vec<KrillaGlyph> = run
-                .glyphs
+            let kg: Vec<KrillaGlyph> = drawn
                 .iter()
                 .enumerate()
-                .map(|(gi, g)| {
-                    let next = run.glyphs.get(gi + 1).map_or(g.1 + run.face.advance(g.0) * run.size / run.face.upem.max(1.0), |nx| nx.1);
-                    let range = if one_to_one {
-                        char_starts[gi]..char_starts[gi + 1]
-                    } else if gi == 0 {
-                        0..text.len()
-                    } else {
-                        text.len()..text.len()
-                    };
-                    KrillaGlyph::new(glyph_id(gi, g.0), ((next - g.1) / run.size) as f32, 0.0, ((g.2 - y0) / run.size) as f32, 0.0, range, None)
+                .map(|(at, (g, range))| {
+                    let next = drawn.get(at + 1).map_or(g.1 + run.face.advance(g.0) * run.size / run.face.upem.max(1.0), |(next, _)| next.1);
+                    KrillaGlyph::new(
+                        glyph_id(g.0, range),
+                        ((next - g.1) / run.size) as f32,
+                        0.0,
+                        ((g.2 - y0) / run.size) as f32,
+                        0.0,
+                        range.clone(),
+                        None,
+                    )
                 })
                 .collect();
             s.push_transform(&tf(view * pt.transform * Affine::translate((x0, y0))));
@@ -465,7 +466,7 @@ impl Exporter<'_> {
         let k = b.width() / pres.slide_size.width.max(1.0);
         let view = Affine::translate((b.x0, b.y0)) * Affine::scale(k);
         let mut out = Vec::new();
-        for l in kition_slide_render::place_slide(pres, i).links {
+        for l in kition_slide_render::place_slide(pres, i, self.drawn).links {
             let r = view.transform_rect_bbox(l.rect).intersect(b);
             let Some(rect) = krilla::geom::Rect::from_ltrb(r.x0 as f32, r.y0 as f32, r.x1 as f32, r.y1 as f32) else { continue };
             let goto = |slide: Option<usize>| {

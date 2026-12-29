@@ -37,7 +37,7 @@ use kition_slide_fonts::FontDb;
 use kition_slide_geom::preset::{self, FillMode, Geometry, SubPath};
 use kition_slide_model::resolve::{self, Ctx};
 use kition_slide_model::style::{Effects, Fill, Line};
-use kition_slide_model::text::TextBody;
+use kition_slide_model::text::{TextBody, TextBodyExt as _};
 use kition_slide_model::{Geom, PhType, Shape, ShapeId, ShapeKind, Slide, SlideFile};
 use kition_slide_text::datetime::{self, DateTime};
 use kition_slide_text::{Fields, Opts};
@@ -48,7 +48,7 @@ use vello_cpu::{RenderContext, Resources, peniko};
 pub use images::{average_color, decode as decode_image, decoded, gif_frame};
 pub use morph_path::PathMorph;
 pub use morph_text::TextMorph;
-pub use placed::{Placed, PlacedLink, PlacedText, lay_out_notes, lay_out_text, place_slide};
+pub use placed::{Placed, PlacedLink, PlacedText, lay_out_notes, lay_out_text, place_slide, shown_paragraph, shown_title};
 pub use playback::{Moment, Playback, Step};
 pub use table::{cell_body as table_cell_body, cell_rects as table_cell_rects, cell_shape as table_cell_shape, row_heights as table_row_heights};
 
@@ -489,11 +489,6 @@ fn shape_background(ctx: &mut RenderContext, f: &Frame, rctx: &Ctx, path: &BezPa
     ctx.push_clip_layer(path);
     paint::fill_path(ctx, rctx, &fill, ph, &r.to_path(0.1), r, view, FillMode::Norm, alpha, f.pres);
     ctx.pop_layer();
-}
-
-/// Does the body hold a field (slide number, date, …)?
-fn has_field(body: &TextBody) -> bool {
-    body.paragraphs.iter().any(|p| p.runs.iter().any(|r| matches!(r.kind, kition_slide_model::text::RunKind::Field { .. })))
 }
 
 fn output_size(pres: &SlideFile, opts: &RenderOpts) -> (u16, u16) {
@@ -1031,8 +1026,7 @@ impl Renderer {
             let editing = f.opts.edit && f.opts.editing == Some(s.id);
             let edited = Edited(&f.fields);
             let fields: &dyn Fields = if editing { &edited } else { &f.fields };
-            // A field without a saved value (a date with no cached text) still shows its value.
-            if !body.is_empty() || has_field(body) || editing {
+            if body.shows_text() || editing {
                 let l = kition_slide_text::layout_with_transform(
                     rctx,
                     s,

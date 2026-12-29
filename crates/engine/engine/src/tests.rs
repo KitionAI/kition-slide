@@ -651,6 +651,242 @@ fn layout_change_keeps_text() {
     assert_eq!(v["layout"], "twoContent");
 }
 
+/// A layout with one place for text left both texts of a slide with two on that place, one over
+/// the other.
+#[test]
+fn a_text_the_new_layout_has_no_place_for_stays_where_it_was() {
+    let mut s = session();
+    s.execute("slide.new", &json!({"layout": "twoContent", "title": "T"})).unwrap();
+    s.edit(|doc, sel| {
+        let texts = Arc::make_mut(&mut doc.slides[sel.slide]).shapes.iter_mut().filter(|x| x.ph_type().is_some_and(|k| !k.is_title()));
+        for (shape, text) in texts.zip(["Left", "Right"]) {
+            shape.text = Some(TextBody::plain(text));
+        }
+        Ok(())
+    })
+    .unwrap();
+    let place = |s: &Session, text: &str| {
+        let st = s.doc().unwrap();
+        let slide = &st.doc.slides[st.selection.slide];
+        let ctx = kition_slide_model::resolve::Ctx::for_slide(&st.doc, slide).unwrap();
+        let shape = slide.shapes.iter().find(|x| x.text.as_ref().is_some_and(|t| t.text() == text)).unwrap();
+        kition_slide_model::resolve::xfrm(&ctx, shape)
+    };
+    let (left, right) = (place(&s, "Left"), place(&s, "Right"));
+    assert_ne!(left, right);
+    s.execute("slide.layout", &json!({"layout": "titleAndContent"})).unwrap();
+    assert_eq!(place(&s, "Right"), right);
+    assert_ne!(place(&s, "Left"), right);
+    // Resetting the slide does not put it on the other one's place either.
+    s.execute("slide.reset", &json!({})).unwrap();
+    assert_eq!(place(&s, "Right"), right);
+    // The layout with two places takes both back.
+    s.execute("slide.layout", &json!({"layout": "twoContent"})).unwrap();
+    assert_eq!((place(&s, "Left"), place(&s, "Right")), (left, right));
+    let doc = &s.doc().unwrap().doc;
+    assert!(doc.slides.iter().flat_map(|x| &x.shapes).filter(|x| x.ph.is_some()).all(|x| x.xfrm.is_none()));
+}
+
+/// A text alone in the second of two places went to the first one after a layout without either, and
+/// one that is only a slide number, with no text saved for it, was taken for an empty place and lost.
+#[test]
+fn a_text_goes_back_to_its_own_place() {
+    use kition_slide_model::text::{Paragraph, Run, RunKind};
+    let number = Run { kind: RunKind::Field { field: "slideNumber".into(), format: None }, ..Default::default() };
+    for runs in [vec![Run { text: "Right".into(), ..Default::default() }], vec![number]] {
+        let mut s = session();
+        s.execute("slide.new", &json!({"layout": "twoContent", "title": "T"})).unwrap();
+        s.edit(|doc, sel| {
+            let slide = Arc::make_mut(&mut doc.slides[sel.slide]);
+            let second = slide.shapes.iter_mut().filter(|x| x.ph_type().is_some_and(|k| !k.is_title())).nth(1).unwrap();
+            second.text = Some(TextBody { paragraphs: vec![Paragraph { runs: runs.clone(), ..Default::default() }], ..Default::default() });
+            Ok(())
+        })
+        .unwrap();
+        let place = |s: &Session| {
+            let st = s.doc().unwrap();
+            let slide = &st.doc.slides[st.selection.slide];
+            let ctx = kition_slide_model::resolve::Ctx::for_slide(&st.doc, slide).unwrap();
+            let shape = slide.shapes.iter().find(|x| x.text.as_ref().is_some_and(|t| t.paragraphs.iter().any(|p| p.runs == runs)));
+            kition_slide_model::resolve::xfrm(&ctx, shape.expect("the text is there"))
+        };
+        let right = place(&s);
+        for layout in ["titleOnly", "titleAndContent", "twoContent"] {
+            s.execute("slide.layout", &json!({"layout": layout})).unwrap();
+            assert_eq!(place(&s), right, "{layout}: {runs:?}");
+            s.execute("slide.reset", &json!({})).unwrap();
+            assert_eq!(place(&s), right, "{layout}, reset: {runs:?}");
+        }
+        // Straight to a layout with one place, which no other text has, it takes that one.
+        s.execute("slide.layout", &json!({"layout": "titleAndContent"})).unwrap();
+        assert_ne!(place(&s), right);
+        let slide = s.doc().unwrap().current_slide().unwrap();
+        assert_eq!(slide.shapes.iter().filter(|x| x.ph_type() == Some(PhType::Obj)).count(), 1, "no empty place under it");
+    }
+}
+
+/// A text without a place in a layout takes the place of its index in the next one, whatever the
+/// place is for.
+#[test]
+fn a_text_without_a_place_takes_the_next_one_of_its_index() {
+    let mut s = session();
+    s.execute("slide.new", &json!({"layout": "titleAndContent", "title": "T", "body": "Words"})).unwrap();
+    for layout in ["blank", "sectionHeader"] {
+        s.execute("slide.layout", &json!({"layout": layout})).unwrap();
+    }
+    let slide = s.doc().unwrap().current_slide().unwrap();
+    let texts: Vec<_> = slide.shapes.iter().map(|x| (x.ph_type().unwrap(), x.xfrm, x.text.as_ref().unwrap().text())).collect();
+    assert_eq!(texts, [(PhType::Title, None, "T".to_owned()), (PhType::Body, None, "Words".to_owned())]);
+}
+
+/// A picture put in the second of two places stays in it, also beside an empty first one, and a place
+/// that shows a picture as its fill is not an empty one.
+#[test]
+fn a_picture_stays_in_its_place() {
+    let two = || {
+        let mut s = session();
+        s.execute("slide.new", &json!({"layout": "twoContent", "title": "T"})).unwrap();
+        s
+    };
+    let columns = |s: &Session| -> Vec<model::ShapeId> {
+        let slide = s.doc().unwrap().current_slide().unwrap();
+        slide.shapes.iter().filter(|x| x.ph_type() == Some(PhType::Obj)).map(|x| x.id).collect()
+    };
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNgYPgPRAAFAgH/wSuWnwAAAABJRU5ErkJggg==";
+    let mut s = two();
+    let right = columns(&s)[1];
+    let index = |s: &Session, id| s.doc().unwrap().shape(id).unwrap().ph.as_ref().unwrap().idx;
+    let place = index(&s, right);
+    s.execute("edit.select", &json!({"ids": [right.0]})).unwrap();
+    s.execute("image.insert", &json!({"name": "dot.png", "data": png})).unwrap();
+    s.execute("slide.reset", &json!({})).unwrap();
+    assert_eq!(index(&s, right), place);
+    assert_eq!(columns(&s)[1], right, "still the second one");
+
+    let mut s = two();
+    let ids = columns(&s);
+    s.edit(|doc, sel| {
+        let media = doc.add_media("dot.png", "image/png", cmd::base64_decode(png).unwrap());
+        let slide = Arc::make_mut(&mut doc.slides[sel.slide]);
+        let [left, right] = [0, 1].map(|at| slide.shapes.iter().position(|x| x.id == ids[at]).unwrap());
+        slide.shapes[left].fill = Some(model::Fill::Picture(Box::new(model::style::picture_fill(media))));
+        slide.shapes[right].text = Some(TextBody::plain("Words"));
+        Ok(())
+    })
+    .unwrap();
+    s.execute("slide.layout", &json!({"layout": "titleAndContent"})).unwrap();
+    assert!(ids.iter().all(|id| s.doc().unwrap().shape(*id).is_some()), "the picture and the words");
+    // A layout without a place for it keeps it, and resetting the slide does too: it is no look there.
+    let shown = |s: &Session| matches!(s.doc().unwrap().shape(ids[0]).unwrap().fill, Some(model::Fill::Picture(_)));
+    for command in ["slide.layout", "slide.reset"] {
+        s.execute(command, &if command == "slide.layout" { json!({"layout": "blank"}) } else { json!({}) }).unwrap();
+        assert!(shown(&s), "{command}");
+    }
+    // Behind words it is their place's look, which a reset gives back.
+    s.edit(|doc, sel| {
+        let shapes = &mut Arc::make_mut(&mut doc.slides[sel.slide]).shapes;
+        shapes.iter_mut().find(|x| x.id == ids[0]).unwrap().text = Some(TextBody::plain("Over it"));
+        Ok(())
+    })
+    .unwrap();
+    s.execute("slide.reset", &json!({})).unwrap();
+    assert!(!shown(&s));
+}
+
+/// The place for a picture takes the picture, wherever it was, and the words go to the other one: each
+/// went to the place of its index, the picture under the words' settings and the words into the picture's.
+#[test]
+fn a_picture_goes_to_the_place_for_one() {
+    let dot = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNgYPgPRAAFAgH/wSuWnwAAAABJRU5ErkJggg==";
+    // A slide of `layout`: words in its places of `named`, a picture in its last one, inserted or as its fill.
+    let made = |layout: &str, named: &[&str], as_fill: bool| {
+        let mut s = session();
+        s.execute("slide.new", &json!({"layout": layout, "title": "T"})).unwrap();
+        s.edit(|doc, sel| {
+            let media = doc.add_media("dot.png", "image/png", cmd::base64_decode(dot).unwrap());
+            let slide = Arc::make_mut(&mut doc.slides[sel.slide]);
+            let mut places: Vec<_> = slide.shapes.iter_mut().filter(|x| x.ph_type().is_some_and(|k| !k.is_title())).collect();
+            for (shape, words) in places.iter_mut().zip(named) {
+                shape.text = Some(TextBody::plain(words));
+            }
+            let fill = model::style::picture_fill(media);
+            let last = places.pop().unwrap();
+            if as_fill {
+                last.fill = Some(model::Fill::Picture(Box::new(fill)));
+            } else {
+                (last.kind, last.text) = (model::ShapeKind::Picture { fill }, None);
+            }
+            Ok(())
+        })
+        .unwrap();
+        s
+    };
+    let is_picture = |x: &model::Shape| matches!(x.kind, model::ShapeKind::Picture { .. }) || matches!(x.fill, Some(model::Fill::Picture(_)));
+    // The picture's place and the caption's words, both without a position of their own.
+    let shown = |s: &Session| {
+        let slide = s.doc().unwrap().current_slide().unwrap();
+        let of = |kind| slide.shapes.iter().filter(|x| x.ph_type() == Some(kind) && x.xfrm.is_none()).collect::<Vec<_>>();
+        let (pictures, captions) = (of(PhType::Picture), of(PhType::Body));
+        assert_eq!((pictures.len(), captions.len()), (1, 1));
+        (is_picture(pictures[0]), captions[0].text.as_ref().map(|text| text.text()).unwrap_or_default())
+    };
+    for (named, as_fill) in [(&[] as &[&str], false), (&["Words"][..], false), (&["Words"][..], true)] {
+        for by in [None, Some("contentWithCaption")] {
+            let mut s = made("twoContent", named, as_fill);
+            for layout in by.into_iter().chain(["pictureWithCaption"]) {
+                s.execute("slide.layout", &json!({"layout": layout})).unwrap();
+            }
+            let expected = (true, named.concat());
+            assert_eq!(shown(&s), expected, "{named:?}, {as_fill}, {by:?}");
+            s.execute("slide.reset", &json!({})).unwrap();
+            assert_eq!(shown(&s), expected, "{named:?}, {as_fill}, {by:?}, reset");
+        }
+    }
+    // Words without a place, whose index is the picture's now, stay where they were on a reset too.
+    let mut s = made("comparison", &["Heading", "Words", "Other"], false);
+    s.execute("slide.layout", &json!({"layout": "pictureWithCaption"})).unwrap();
+    let apart = |s: &Session| -> Vec<_> {
+        let slide = s.doc().unwrap().current_slide().unwrap();
+        slide.shapes.iter().filter(|x| x.xfrm.is_some()).map(|x| (x.text.as_ref().unwrap().text(), x.xfrm)).collect()
+    };
+    let stay = apart(&s);
+    assert_eq!((stay.len(), shown(&s).0), (2, true), "{stay:?}");
+    s.execute("slide.reset", &json!({})).unwrap();
+    assert_eq!((apart(&s), shown(&s).0), (stay, true));
+}
+
+/// Each title of a layout with two takes its own: the first one took the one that came first on the
+/// slide, the second one's too.
+#[test]
+fn each_of_two_titles_keeps_its_place() {
+    let mut s = session();
+    s.execute("slide.new", &json!({"layout": "titleOnly", "title": "First"})).unwrap();
+    s.edit(|doc, sel| {
+        let layout = doc.slides[sel.slide].layout;
+        let (master, at) = doc.masters.iter().enumerate().find_map(|(m, x)| Some((m, x.layouts.iter().position(|l| l.id == layout)?))).unwrap();
+        let layout = &mut Arc::make_mut(&mut doc.masters[master]).layouts[at];
+        let second = |shape: &model::Shape, id: u32| {
+            let mut shape = shape.clone();
+            shape.id = model::ShapeId(id);
+            shape.ph.as_mut().unwrap().idx = 20;
+            shape
+        };
+        let is_title = |x: &&model::Shape| x.ph_type().is_some_and(PhType::is_title);
+        let shape = second(layout.shapes.iter().find(is_title).unwrap(), 9001);
+        layout.shapes.push(shape);
+        let slide = Arc::make_mut(&mut doc.slides[sel.slide]);
+        let mut shape = second(slide.shapes.iter().find(is_title).unwrap(), 9002);
+        shape.text = Some(TextBody::plain("Second"));
+        slide.shapes.insert(0, shape);
+        Ok(())
+    })
+    .unwrap();
+    s.execute("slide.reset", &json!({})).unwrap();
+    let slide = s.doc().unwrap().current_slide().unwrap();
+    let texts: Vec<_> = slide.shapes.iter().map(|x| (x.ph.as_ref().unwrap().idx, x.text.as_ref().unwrap().text())).collect();
+    assert_eq!(texts, [(0, "First".to_owned()), (20, "Second".to_owned())]);
+}
+
 #[test]
 fn themes_and_slide_size() {
     let mut s = session();
@@ -711,6 +947,18 @@ fn slide_numbers_leave_each_slides_footer_and_date_as_they_are() {
     for at in 0..4 {
         assert!(footer_row(&s, at).iter().any(|(kind, text, _)| *kind == PhType::Footer && text == "Final"), "slide {at}");
     }
+}
+
+/// Slides made from an outline show the footer row the deck has turned on, as `slide.new`'s do.
+#[test]
+fn slides_from_an_outline_show_the_footer_row() {
+    let mut s = session();
+    s.execute("slide.headerFooter", &json!({"slideNumber": true, "footerText": "Draft"})).unwrap();
+    s.execute("slide.new", &json!({"layout": "titleAndContent"})).unwrap();
+    let new = footer_row(&s, 1);
+    assert_eq!(new.len(), 2);
+    s.execute("slide.fromOutline", &json!({"text": "One\n\tA point\nTwo"})).unwrap();
+    assert_eq!((footer_row(&s, 2), footer_row(&s, 3)), (new.clone(), new));
 }
 
 #[test]
@@ -3332,6 +3580,104 @@ fn a_picture_in_a_content_placeholder_fits_and_keeps_its_proportions() {
     let sh = s.doc().unwrap().shape(content).unwrap();
     assert!(matches!(&sh.kind, model::ShapeKind::Picture { fill } if fill.crop == [0.0; 4]), "whole, not cropped");
     assert!(sh.text.is_none(), "no text, so no prompt");
+}
+
+/// The outline had each slide's date, footer and slide number among its points, and the text
+/// the file keeps for a slide number where the slide shows its number.
+#[test]
+fn the_outline_leaves_out_the_footer_row_and_has_the_slides_numbers() {
+    use kition_slide_model::text::{Paragraph, Run, RunKind};
+    use kition_slide_model::{Placeholder, Shape, defaults};
+    let run = |text: &str| Run { text: text.into(), ..Default::default() };
+    let number = || Run { text: "<#>".into(), kind: RunKind::Field { field: "slideNumber".into(), format: None }, ..Default::default() };
+    let body = |runs: Vec<Run>| Some(TextBody { paragraphs: vec![Paragraph { runs, ..Default::default() }], ..Default::default() });
+    let mut p = defaults::blank_slide_file(defaults::WIDE, kition_slide_model::theme::default_theme(), false);
+    kition_slide_format::outline_to_slides(&mut p, "Intro\n\tPoint one\nSecond\n\tMore");
+    p.first_slide_number = 9;
+    let last = p.slides.len() - 1;
+    for slide in &mut p.slides {
+        let slide = Arc::make_mut(slide);
+        for (kind, runs) in [
+            (PhType::Date, vec![run("May 1")]),
+            (PhType::Footer, vec![run("Draft")]),
+            (PhType::Header, vec![run("Top")]),
+            (PhType::SlideNum, vec![number()]),
+        ] {
+            slide.shapes.push(Shape { ph: Some(Placeholder { kind, ..Default::default() }), text: body(runs), ..Default::default() });
+        }
+    }
+    let slide = Arc::make_mut(&mut p.slides[last]);
+    slide.shapes[0].text = body(vec![run("Part "), number()]);
+    slide.shapes[1].text = body(vec![run("See "), number(), run(", not <#>")]);
+    slide.shapes.push(Shape { text: body(vec![run("A box")]), ..Default::default() });
+    let shown = p.slide_number(last);
+    let outline = String::from_utf8(cmd::file::save_bytes(&p, "txt").unwrap()).unwrap();
+    assert!(outline.ends_with(&format!("Intro\n\tPoint one\nPart {shown}\n\tSee {shown}, not <#>\n\tA box\n")), "{outline}");
+    for word in ["May 1", "Draft", "Top"] {
+        assert!(!outline.contains(word), "{word}: {outline}");
+    }
+}
+
+/// The editor's outline had the text the file keeps for a slide number, another slide's after a move,
+/// or none. A read says what the slide shows beside what the file has, which an edit is told by.
+#[test]
+fn a_slide_is_read_with_the_text_it_shows() {
+    use kition_slide_model::text::{Paragraph, Run, RunKind};
+    let mut s = session();
+    s.execute("slide.new", &json!({"layout": "titleAndContent"})).unwrap();
+    s.execute("slide.new", &json!({"layout": "titleAndContent"})).unwrap();
+    let run = |text: &str| Run { text: text.into(), ..Default::default() };
+    let number = |saved: &str| Run { text: saved.into(), kind: RunKind::Field { field: "slideNumber".into(), format: None }, ..Default::default() };
+    let write = |s: &mut Session, runs: Vec<Vec<Run>>| {
+        let paragraphs = runs.into_iter().map(|runs| Paragraph { runs, ..Default::default() }).collect();
+        let text = TextBody { paragraphs, ..Default::default() };
+        s.edit(|doc, sel| {
+            let shapes = &mut Arc::make_mut(&mut doc.slides[sel.slide]).shapes;
+            shapes.iter_mut().find(|x| x.ph_type() == Some(model::PhType::Obj)).unwrap().text = Some(text.clone());
+            Ok(())
+        })
+        .unwrap();
+    };
+    let read = |s: &mut Session| {
+        let slide = s.execute("slide.inspect", &json!({})).unwrap();
+        let shape = slide["shapes"].as_array().unwrap().iter().find(|shape| shape["placeholder"] == "object").unwrap().clone();
+        (shape["text"].clone(), shape["shownText"].clone())
+    };
+    let last = s.doc().unwrap().doc.slides.len();
+    write(&mut s, vec![vec![run("Page "), number("1")], vec![run("Next")]]);
+    assert_eq!(read(&mut s), (json!("Page 1\nNext"), json!(format!("Page {last}\nNext"))));
+    // Moved to another place, with nothing saved for it, and as it is saved.
+    s.execute("slide.move", &json!({"to": 1})).unwrap();
+    write(&mut s, vec![vec![number("")]]);
+    assert_eq!(read(&mut s), (Value::Null, json!("1")));
+    write(&mut s, vec![vec![run("Page "), number("1")]]);
+    assert_eq!(read(&mut s), (json!("Page 1"), Value::Null));
+    write(&mut s, vec![vec![run("Page 7")]]);
+    assert_eq!(read(&mut s), (json!("Page 7"), Value::Null));
+}
+
+/// A placeholder that is only a slide number, with no text saved for it, is not an empty place: a
+/// picture took it, and the number was lost.
+#[test]
+fn a_picture_does_not_take_the_place_of_a_slide_number() {
+    use kition_slide_model::text::{Paragraph, Run, RunKind};
+    let mut s = session();
+    s.execute("slide.new", &json!({"layout": "titleAndContent"})).unwrap();
+    let content = s.doc().unwrap().shapes().iter().find(|sh| sh.ph_type() == Some(model::PhType::Obj)).unwrap().id;
+    let number = Run { kind: RunKind::Field { field: "slideNumber".into(), format: None }, ..Default::default() };
+    let text = TextBody { paragraphs: vec![Paragraph { runs: vec![number], ..Default::default() }], ..Default::default() };
+    s.edit(|doc, sel| {
+        let shapes = &mut Arc::make_mut(&mut doc.slides[sel.slide]).shapes;
+        shapes.iter_mut().find(|x| x.id == content).unwrap().text = Some(text.clone());
+        Ok(())
+    })
+    .unwrap();
+    s.execute("edit.select", &json!({"ids": [content.0]})).unwrap();
+    let dot = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNgYPgPRAAFAgH/wSuWnwAAAABJRU5ErkJggg==";
+    let r = s.execute("image.insert", &json!({"data": dot, "name": "dot.png"})).unwrap();
+    assert_ne!(r["id"].as_u64(), Some(u64::from(content.0)));
+    let kept = s.doc().unwrap().shape(content).unwrap();
+    assert_eq!((kept.ph_type(), kept.text.as_ref().map(|t| &t.paragraphs)), (Some(PhType::Obj), Some(&text.paragraphs)));
 }
 
 /// A shape's frame on the slide (a group member's carried out of its group).

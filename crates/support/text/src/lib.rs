@@ -130,6 +130,46 @@ pub struct LineInfo {
     pub start_offset: f64,
 }
 
+/// A paragraph's text as its lines show it: each field's value, not the text saved in it, a break
+/// as one character, and letters drawn as capitals as capitals. [`GlyphRun::chars`] and
+/// [`LineInfo`] count its characters.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ShownText {
+    text: String,
+    /// Where in `text` each of its characters begins.
+    starts: Vec<usize>,
+    /// Up to which character each of the paragraph's runs goes.
+    run_ends: Vec<usize>,
+}
+
+impl ShownText {
+    /// Adds what the paragraph's next run shows.
+    fn push(&mut self, run: &str, capitals: bool) {
+        for ch in run.chars() {
+            self.starts.push(self.text.len());
+            self.text.push(if capitals { capital(ch) } else { ch });
+        }
+        self.run_ends.push(self.starts.len());
+    }
+
+    /// Its characters from the one to the other.
+    pub fn between(&self, (from, to): (usize, usize)) -> &str {
+        let at = |n: usize| self.starts.get(n).copied().unwrap_or(self.text.len());
+        self.text.get(at(from)..at(to.max(from))).unwrap_or_default()
+    }
+
+    /// The paragraph's run that character `at` is of.
+    pub fn run_at(&self, at: usize) -> Option<usize> {
+        let run = self.run_ends.partition_point(|end| *end <= at);
+        (run < self.run_ends.len()).then_some(run)
+    }
+}
+
+/// The capital a letter is drawn as where the text is set in capitals: one letter for each.
+fn capital(ch: char) -> char {
+    ch.to_uppercase().next().unwrap_or(ch)
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct TextLayout {
     pub runs: Vec<GlyphRun>,
@@ -152,6 +192,8 @@ pub struct TextLayout {
     /// Per paragraph: whether a caret may stand at each character offset 0..=len (grapheme
     /// boundaries), for logical caret movement.
     pub boundaries: Vec<Vec<bool>>,
+    /// Per paragraph: its text as the lines show it.
+    pub shown: Vec<ShownText>,
 }
 
 /// How one line of a paragraph aligned `align` is placed: `auto` follows the paragraph's
@@ -270,6 +312,7 @@ impl Cell {
 
 struct ParaShaped {
     cells: Vec<Cell>,
+    shown: ShownText,
     math: Vec<(std::ops::Range<usize>, math::BoxLayout)>,
     math_alignment: Option<Align>,
     styles: Vec<Style>,
@@ -519,6 +562,7 @@ fn shape_para(ctx: &Ctx, shape: &Shape, body: &TextBody, pi: usize, scale: f64, 
         let face = db.face("Inter", "Regular");
         return ParaShaped {
             cells: vec![],
+            shown: ShownText::default(),
             math: vec![],
             math_alignment: None,
             styles: vec![],
@@ -555,6 +599,7 @@ fn shape_para(ctx: &Ctx, shape: &Shape, body: &TextBody, pi: usize, scale: f64, 
     // The logical paragraph: its text and each character's style.
     let mut text = String::new();
     let mut char_style: Vec<usize> = vec![];
+    let mut shown = ShownText::default();
     let mut math = vec![];
     let mut math_alignment = None;
     for (run_index, run) in para.runs.iter().enumerate() {
@@ -568,11 +613,13 @@ fn shape_para(ctx: &Ctx, shape: &Shape, body: &TextBody, pi: usize, scale: f64, 
             }
             RunKind::Math(_) => run.text.clone(),
         };
-        if !vertical
-            && !t.is_empty()
-            && let RunKind::Math(equation) = &run.kind
-            && let Some(layout) = math::layout(ctx, &equation.omml, &st)
-        {
+        let formula = match &run.kind {
+            RunKind::Math(equation) if !vertical && !t.is_empty() => math::layout(ctx, &equation.omml, &st).map(|layout| (equation, layout)),
+            _ => None,
+        };
+        // A formula keeps its letters as they are.
+        shown.push(&t, st.caps != Caps::None && formula.is_none());
+        if let Some((equation, layout)) = formula {
             if display_run == Some(run_index) {
                 math_alignment = math::paragraph_alignment(&equation.omml);
             }
@@ -640,7 +687,7 @@ fn shape_para(ctx: &Ctx, shape: &Shape, body: &TextBody, pi: usize, scale: f64, 
             _ => None,
         }
     };
-    ParaShaped { cells, math, math_alignment, styles, faces, props, lead_size, lead_face, bullet, bullet_shown, level: para.level, rtl }
+    ParaShaped { cells, shown, math, math_alignment, styles, faces, props, lead_size, lead_face, bullet, bullet_shown, level: para.level, rtl }
 }
 
 /// Shape a logical paragraph into cells: bidi levels, per-grapheme faces, items of one level,
@@ -797,7 +844,7 @@ fn shape_item(
         features.push(feature);
     }
     let params = ShapeParams { features: &features, rtl, vertical, script, language: lang };
-    let glyphs = kition_slide_fonts::shape_range(face, text, b0..b1, &params, |ch| if upper { ch.to_uppercase().next().unwrap_or(ch) } else { ch });
+    let glyphs = kition_slide_fonts::shape_range(face, text, b0..b1, &params, |ch| if upper { capital(ch) } else { ch });
     let upem = face.upem.max(1.0);
     let scale_of = |cell: &Cell| {
         let st = styles.get(cell.style);
@@ -1661,6 +1708,7 @@ fn layout_scaled(
             b
         })
         .collect();
+    out.shown = shaped_paras.into_iter().map(|p| p.shown).collect();
     out.lines = all_lines.into_iter().map(|(l, ..)| l).collect();
     // Merge adjacent decorations of the same colour on the same line.
     out.decos = merge_decos(std::mem::take(&mut out.decos));

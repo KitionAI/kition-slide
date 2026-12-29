@@ -10,7 +10,7 @@
 
 use std::sync::OnceLock;
 
-use kition_slide_model::text::TextBody;
+use kition_slide_model::text::{TextBody, TextBodyExt as _};
 use kition_slide_model::{KeptPart, KeptRel, Slide, SlideFile};
 
 use crate::opc::{self, Limits, NS_A, NS_A14, NS_MC, NS_R, Package};
@@ -24,7 +24,7 @@ fn is(node: &Node, local: &str) -> bool {
 
 /// An empty placeholder has one paragraph. Further empty paragraphs are line breaks.
 pub fn has_notes(notes: &TextBody) -> bool {
-    notes.paragraphs.len() > 1 || !notes.is_empty()
+    notes.paragraphs.len() > 1 || notes.shows_text()
 }
 
 /// Whether `sp` is the placeholder that holds the notes.

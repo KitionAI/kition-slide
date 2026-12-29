@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-pdf-text-is-what-is-drawn
+feature: slide.file.export
+intent: >-
+  The text of an exported PDF is what its slides show: each slide's own number, the letters after
+  a line break, capitals drawn as capitals, and a link where its words are. It was the text the
+  file keeps, cut by the lengths of what is drawn, so numbers and the words after them read as
+  other characters and links after a number were lost. Each glyph names the characters it draws, a
+  ligature's, a right-to-left letter's and a mark's of another style too, and a formula or a letter
+  drawn with several glyphs is there once.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: crates/formats/pdf/src/tests.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-pdf, filter: the_text_layer }
+  - cargo-test: { package: kition-slide-pdf, filter: each_glyph_has_the_characters_it_draws }
+  - cargo-test: { package: kition-slide-pdf, filter: a_formula_is_in_the_text_layer_as_it_is_drawn }
+  - cargo-test: { package: kition-slide-pdf, filter: a_mark_in_another_style_is_in_the_text_layer }
+  - cargo-test: { package: kition-slide-pdf, filter: a_letter_of_two_upright_glyphs_is_in_the_text_layer_once }
+  - cargo-test: { package: kition-slide-pdf, filter: a_link }
+  - cargo-test: { package: kition-slide-pdf, filter: a_bookmark_has_the_slide_number_its_title_shows }
+  - cargo-test: { package: kition-slide-render, filter: a_shown_title_has_its_fields_values }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

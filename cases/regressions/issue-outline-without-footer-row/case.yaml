@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-outline-without-footer-row
+feature: slide.file.export
+intent: >-
+  The outline exported as text leaves out the date, footer and slide number at each slide's edge,
+  and has a slide's number where its title or text shows it.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: crates/engine/engine/src/tests.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-engine, filter: the_outline_leaves_out_the_footer_row_and_has_the_slides_numbers }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

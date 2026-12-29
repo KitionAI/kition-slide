@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use kition_slide_model::text::{Paragraph, TextBody};
-use kition_slide_model::{LayoutType, SlideFile, defaults};
+use kition_slide_model::{LayoutType, Shape, SlideFile, defaults};
 
 /// Make a loaded slide file safe to edit: a master exists, every slide's layout exists,
 /// ids are unique, tables are rectangular.
@@ -82,25 +82,30 @@ pub fn outline_to_slides(p: &mut SlideFile, text: &str) -> usize {
     made
 }
 
-/// The slide as outline text (titles unindented, body paragraphs tab-indented by level).
-pub fn slides_to_outline(p: &SlideFile) -> String {
+/// The slides as outline text: titles unindented, body paragraphs tab-indented by level, each with the
+/// text `shown` gives for that paragraph of a shape of the slide at an index: a field's value is not in
+/// the file. The date, footer and slide number at a slide's edge are not of its content.
+pub fn slides_to_outline(p: &SlideFile, shown: impl Fn(usize, &Shape, &Paragraph) -> String) -> String {
     let mut out = String::new();
-    for s in &p.slides {
-        out.push_str(&s.title());
+    for (index, s) in p.slides.iter().enumerate() {
+        let title = s.title_shape().and_then(|shape| Some((shape, shape.text.as_ref()?)));
+        let title = title.map(|(shape, text)| text.paragraphs.iter().map(|para| shown(index, shape, para)).collect::<Vec<_>>().join("\n"));
+        out.push_str(&title.unwrap_or_default().replace('\u{b}', " "));
         out.push('\n');
         for sh in &s.shapes {
-            if sh.ph_type().is_some_and(|k| k.is_title()) {
+            if sh.ph_type().is_some_and(|k| k.is_title() || k.is_footer_kind()) {
                 continue;
             }
             if let Some(t) = &sh.text {
                 for para in &t.paragraphs {
-                    if para.is_empty() {
+                    let text = shown(index, sh, para);
+                    if text.is_empty() {
                         continue;
                     }
                     for _ in 0..=para.level {
                         out.push('\t');
                     }
-                    out.push_str(&para.text().replace('\u{b}', " "));
+                    out.push_str(&text.replace('\u{b}', " "));
                     out.push('\n');
                 }
             }
@@ -128,7 +133,7 @@ mod tests {
         let mut p = defaults::blank_slide_file(defaults::WIDE, kition_slide_model::theme::default_theme(), false);
         let n = outline_to_slides(&mut p, "Intro\n\tPoint one\n\t\tSub point\nSecond\n\tMore");
         assert_eq!(n, 2);
-        let o = slides_to_outline(&p);
+        let o = slides_to_outline(&p, |_, _, para| para.text());
         assert!(o.contains("Intro\n\tPoint one\n\t\tSub point\nSecond"), "{o}");
     }
 }

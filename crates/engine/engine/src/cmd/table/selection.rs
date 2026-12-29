@@ -321,7 +321,7 @@ mod vertical_text_tests {
             Arc::make_mut(&mut doc.slides[0]).shapes = vec![shape];
             state.doc = Arc::new(doc);
             let edited = cell_layout(state, id, (0, 0)).unwrap();
-            let placed = kition_slide_render::place_slide(&state.doc, 0);
+            let placed = kition_slide_render::place_slide(&state.doc, 0, &kition_slide_render::RenderOpts::default());
             let drawn = &placed.texts[0].layout;
             assert_eq!(edited.runs.iter().any(|r| r.upright), rotation == 0.0);
             assert_eq!(edited.runs.iter().map(|r| &r.glyphs).collect::<Vec<_>>(), drawn.runs.iter().map(|r| &r.glyphs).collect::<Vec<_>>());

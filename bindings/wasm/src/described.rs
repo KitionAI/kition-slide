@@ -434,7 +434,7 @@ pub fn describe(id: &str) -> &'static str {
             "Answers the presentation: slides with ids, titles, layouts and shape counts, sections, layouts, the current slide and selection, slide size, document properties, theme and fonts. Start here."
         }
         "slide.inspect" => {
-            "Answers one slide (`index` from 0, else the current one): its shapes with ids, kinds, boxes, text and fills (a group's children with their boxes on the slide), plus animations, transition, notes and comments. An agent's read leaves the current slide and the selection as they were: name the slide in later calls (the run's `target` or a step's `at.part`)."
+            "Answers one slide (`index` from 0, else the current one): its shapes with ids, kinds, boxes, text (`shownText` too where a field, such as a slide number, shows something else than the text saved for it) and fills (a group's children with their boxes on the slide), plus animations, transition, notes and comments. An agent's read leaves the current slide and the selection as they were: name the slide in later calls (the run's `target` or a step's `at.part`)."
         }
         "shape.inspect" => "Answers the full properties of shape `id` with its effective formatting.",
         "command.list" => "Lists the kit's commands with labels, parameters and whether they are enabled, filtered by a substring.",

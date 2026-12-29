@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use kition_kit::diagnostics::{Diagnostic, Severity, Target};
 use kition_slide_engine::cmd::inspect::slide_tool_id;
 use kition_slide_model::resolve::{self, Ctx};
+use kition_slide_model::text::TextBodyExt as _;
 use kition_slide_model::{Background, Fill, MediaId, Shape, ShapeId, ShapeKind, SlideFile};
 use serde_json::json;
 
@@ -179,7 +180,7 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
             }
             if let Some(ph) = &shape.ph
                 && !ph.kind.is_footer_kind()
-                && shape.text.as_ref().is_none_or(|body| body.text().trim().is_empty())
+                && shape.text.as_ref().is_none_or(|body| body.text().trim().is_empty() && !body.has_field())
                 && matches!(shape.kind, ShapeKind::Shape)
             {
                 found.push(
@@ -759,6 +760,23 @@ mod tests {
         assert!(codes(&found).contains(&"slide.off-slide"), "{found:?}");
         let placeholder = found.iter().find(|diagnostic| diagnostic.code == "slide.empty-placeholder").map(|diagnostic| diagnostic.fix.clone());
         assert_eq!(placeholder.flatten().map(|fix| fix.command), Some("drawing.delete".to_owned()));
+    }
+
+    /// One that is only a slide number, with no text saved for it, shows the number: it was reported
+    /// as empty, to be deleted.
+    #[test]
+    fn a_placeholder_with_a_slide_number_alone_is_not_empty() {
+        use kition_slide_model::text::{Paragraph, Run, RunKind, TextBody};
+        let number = Run { kind: RunKind::Field { field: "slideNumber".into(), format: None }, ..Run::default() };
+        let shape = Shape {
+            id: ShapeId(6),
+            xfrm: Some(Xfrm { x: 10.0, y: 10.0, width: 300.0, height: 60.0, ..Xfrm::default() }),
+            ph: Some(Placeholder { kind: PhType::Title, ..Placeholder::default() }),
+            text: Some(TextBody { paragraphs: vec![Paragraph { runs: vec![number], ..Paragraph::default() }], ..TextBody::default() }),
+            ..Shape::default()
+        };
+        let found = check_slide_file(&slide_file(vec![shape], vec![]));
+        assert!(!codes(&found).contains(&"slide.empty-placeholder"), "{found:?}");
     }
 
     #[test]

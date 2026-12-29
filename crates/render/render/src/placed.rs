@@ -2,12 +2,12 @@
 //! that put real text over a raster (PDF text layer, links) and for text extraction.
 
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::text::{Autofit, Bullet, Hyperlink, RunExt, TextBody};
+use kition_slide_model::text::{Autofit, Bullet, Hyperlink, Paragraph, RunKind, RunProps, TextBody, TextBodyExt as _};
 use kition_slide_model::{Shape, ShapeKind, SlideFile, Xfrm};
-use kition_slide_text::{Opts, TextLayout};
+use kition_slide_text::{Fields as _, Opts, TextLayout};
 use kurbo::{Affine, Rect};
 
-use crate::{SlideFields, table};
+use crate::{RenderOpts, Renderer, SlideFields, table};
 
 /// One shape's text as drawn on the slide.
 pub struct PlacedText {
@@ -33,7 +33,7 @@ pub struct Placed {
 /// Lays out all the text slide `index` shows, a chart's too, as drawing it does, and draws nothing:
 /// the fonts it is drawn with are asked for ([`kition_slide_fonts::package`]).
 pub fn lay_out_text(pres: &SlideFile, index: usize) {
-    place_slide(pres, index);
+    place_slide(pres, index, &RenderOpts::default());
     let Some(slide) = pres.slides.get(index) else { return };
     let Some(rctx) = Ctx::for_slide(pres, slide) else { return };
     let (show_layout, show_master) = resolve::show_master_shapes(slide, rctx.layout);
@@ -51,37 +51,72 @@ pub fn lay_out_text(pres: &SlideFile, index: usize) {
     }
 }
 
+/// The text of `paragraph` of `shape` as slide `index` drawn with `opts` shows it: its fields with
+/// their values, not the text saved in them (a break is `U+000B`). Capitals are how a text looks:
+/// its letters are the ones typed.
+pub fn shown_paragraph(pres: &SlideFile, index: usize, shape: &Shape, paragraph: &Paragraph, opts: &RenderOpts) -> String {
+    let ctx = pres.slides.get(index).and_then(|slide| Ctx::for_slide(pres, slide));
+    let fields = Renderer::fields(pres, index, opts);
+    let shown = |run: &kition_slide_model::text::Run| {
+        let value = match (&run.kind, &ctx) {
+            (RunKind::Field { field, format }, Some(ctx)) => {
+                fields.field_in(field, format.as_deref(), resolve::run(ctx, shape, paragraph, &run.props).lang.as_deref())
+            }
+            _ => None,
+        };
+        value.unwrap_or_else(|| run.content().to_string())
+    };
+    paragraph.runs.iter().map(shown).collect()
+}
+
+/// Slide `index`'s title ([`kition_slide_model::Slide::title`]) as [`shown_paragraph`] has its text.
+pub fn shown_title(pres: &SlideFile, index: usize, opts: &RenderOpts) -> String {
+    let title = pres.slides.get(index).and_then(|slide| slide.title_shape());
+    let paragraphs = title.and_then(|shape| Some((shape, &shape.text.as_ref()?.paragraphs)));
+    let shown = paragraphs.map(|(shape, all)| all.iter().map(|p| shown_paragraph(pres, index, shape, p, opts)).collect::<Vec<_>>().join("\n"));
+    shown.unwrap_or_default().replace('\u{b}', " ")
+}
+
 /// The notes of slide `index` as plain text `size` points high, wrapped in `width` points, from the
 /// top left corner on: what a notes page shows below the slide.
-pub fn lay_out_notes(pres: &SlideFile, index: usize, width: f64, size: f64) -> Option<PlacedText> {
+pub fn lay_out_notes(pres: &SlideFile, index: usize, width: f64, size: f64, opts: &RenderOpts) -> Option<PlacedText> {
     let slide = pres.slides.get(index)?;
     let rctx = Ctx::for_slide(pres, slide)?;
-    let mut body = TextBody::plain(&slide.notes_text());
-    if body.is_empty() {
+    if !slide.notes.shows_text() {
         return None;
     }
-    body.insets = [Some(0.0); 4];
-    body.autofit = Some(Autofit::None);
-    for paragraph in &mut body.paragraphs {
-        paragraph.props.bullet = Some(Bullet::None);
-        for run in &mut paragraph.runs {
-            run.props.font_family = Some(kition_slide_fonts::DEFAULT_FAMILY.into());
-            run.props.font_size = Some(size);
-        }
-    }
+    let mut body = TextBody { insets: [Some(0.0); 4], autofit: Some(Autofit::None), ..Default::default() };
+    body.paragraphs = slide
+        .notes
+        .paragraphs
+        .iter()
+        .map(|noted| {
+            let mut paragraph = Paragraph::default();
+            paragraph.props.bullet = Some(Bullet::None);
+            paragraph.runs = noted.runs.clone();
+            for run in &mut paragraph.runs {
+                let props = RunProps { font_family: Some(kition_slide_fonts::DEFAULT_FAMILY.into()), font_size: Some(size), ..Default::default() };
+                run.props = RunProps { lang: run.props.lang.take(), ..props };
+                if matches!(run.kind, RunKind::Math(_)) {
+                    run.kind = RunKind::Text;
+                }
+            }
+            paragraph
+        })
+        .collect();
     let shape = Shape { xfrm: Some(Xfrm::new(0.0, 0.0, width, size)), text: Some(body.clone()), ..Default::default() };
-    let fields = SlideFields::new(pres.slide_number(index), String::new(), &crate::RenderOpts::default());
+    let fields = Renderer::fields(pres, index, opts);
     let mut out = Placed::default();
     place_text(&mut out, &rctx, &fields, &shape, &body, Rect::new(0.0, 0.0, width, size), Affine::IDENTITY);
     out.texts.pop()
 }
 
-/// Text and links of slide `index` (master and layout graphics first, as rendered).
-pub fn place_slide(pres: &SlideFile, index: usize) -> Placed {
+/// Text and links of slide `index` (master and layout graphics first, as rendered with `opts`).
+pub fn place_slide(pres: &SlideFile, index: usize, opts: &RenderOpts) -> Placed {
     let mut out = Placed::default();
     let Some(slide) = pres.slides.get(index) else { return out };
     let Some(rctx) = Ctx::for_slide(pres, slide) else { return out };
-    let fields = SlideFields::new(pres.slide_number(index), pres.header_footer.footer_text.clone(), &crate::RenderOpts::default());
+    let fields = Renderer::fields(pres, index, opts);
     let (show_layout, show_master) = resolve::show_master_shapes(slide, rctx.layout);
     if show_master {
         let mctx = rctx.of_master();
@@ -122,7 +157,7 @@ fn place(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, s: &Shape, parent: 
         ShapeKind::Table(t) => {
             // Cell text, laid out exactly as the table draws it.
             for (r, c, rect) in table::cell_rects(t, &table::row_heights(rctx, t, fields)) {
-                let Some(cell) = t.cell(r, c).filter(|cell| !cell.text.is_empty()) else { continue };
+                let Some(cell) = t.cell(r, c).filter(|cell| cell.text.shows_text()) else { continue };
                 let body = table::cell_body(rctx, t, r, c, cell);
                 let tmp = table::cell_shape(&body);
                 place_text(out, rctx, fields, &tmp, &body, rect, m);
@@ -130,7 +165,7 @@ fn place(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, s: &Shape, parent: 
         }
         ShapeKind::Chart(_) | ShapeKind::Ink { .. } => {}
         _ => {
-            let Some(body) = s.text.as_ref().filter(|b| !b.is_empty()) else { return };
+            let Some(body) = s.text.as_ref().filter(|body| body.shows_text()) else { return };
             let tr = crate::geom_geometry(resolve::geom(rctx, s), x.width, x.height).text_rect;
             place_text(out, rctx, fields, s, body, tr, m);
         }
@@ -149,8 +184,9 @@ fn place_text(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, s: &Shape, bod
     let m = crate::text_transform(m, tr, layout.rotation);
     // Text hyperlinks: one box per line segment of a linked run.
     for run in layout.runs.iter().filter(|r| r.link && !r.glyphs.is_empty()) {
-        let Some(link) = run_link(body, run.para, run.chars.0) else { continue };
-        let Some(line) = layout.lines.iter().find(|l| l.para == run.para && l.start <= run.chars.0 && run.chars.0 <= l.end) else { continue };
+        let Some(link) = run_link(rctx, s, body, &layout, run.para, run.chars.0) else { continue };
+        // A line that wraps ends at the character the next one starts with.
+        let Some(line) = layout.lines.iter().find(|l| l.para == run.para && (l.start..l.end).contains(&run.chars.0)) else { continue };
         // The run's visual extent (right-to-left runs run from right to left).
         let first = run.glyphs.first().map(|g| g.1).unwrap_or(0.0);
         let (x0, x1) = line.span(run.chars.0, run.chars.1).unwrap_or((first, first));
@@ -160,16 +196,10 @@ fn place_text(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, s: &Shape, bod
     out.texts.push(PlacedText { layout, transform: m, body: body.clone() });
 }
 
-/// The hyperlink of the model run containing character `at` of paragraph `para`.
-fn run_link(body: &TextBody, para: usize, at: usize) -> Option<Hyperlink> {
-    let p = body.paragraphs.get(para)?;
-    let mut pos = 0;
-    for r in &p.runs {
-        let n = r.char_len();
-        if at < pos + n.max(1) {
-            return r.props.link.clone();
-        }
-        pos += n;
-    }
-    None
+/// The hyperlink of the run that character `at` of paragraph `para`, as laid out, is of: its own, or
+/// its list style's.
+fn run_link(rctx: &Ctx, shape: &Shape, body: &TextBody, layout: &TextLayout, para: usize, at: usize) -> Option<Hyperlink> {
+    let run = layout.shown.get(para)?.run_at(at)?;
+    let paragraph = body.paragraphs.get(para)?;
+    resolve::run(rctx, shape, paragraph, &paragraph.runs.get(run)?.props).link
 }

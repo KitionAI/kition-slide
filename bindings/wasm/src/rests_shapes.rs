@@ -1,6 +1,7 @@
 //! Shape dependencies established by the independent handler reading.
 
 use super::*;
+use kition_slide_model::text::TextBodyExt as _;
 use kition_slide_model::{Shape, ShapeId, ShapeKind, resolve};
 
 #[path = "rests_shapes_mine.rs"]
@@ -145,7 +146,7 @@ fn legacy(doc: &SlideDocument, command: &str, params: &Value, found: &mut kition
                 }
                 if shape.ph_type().is_some_and(|kind| {
                     matches!(kind, kition_slide_model::PhType::Picture | kition_slide_model::PhType::Obj | kition_slide_model::PhType::Body)
-                }) && shape.text.as_ref().is_none_or(|body| body.is_empty())
+                }) && !shape.text.as_ref().is_some_and(|body| body.shows_text())
                 {
                     targets = vec![shape.id];
                     replacing_picture = true;

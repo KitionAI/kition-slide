@@ -793,3 +793,32 @@ fn a_slide_made_ready_ahead_decodes_nothing_when_it_shows() {
         assert_eq!(draw(&doc), 0, "the slide shows what was decoded ahead at zoom {zoom}");
     }
 }
+
+/// With a placeholder selected that is only a slide number, with no text saved for it, a picture is a
+/// new shape: it rests on how many there are and on the slide's size, as any other does.
+#[test]
+fn a_picture_beside_a_slide_number_rests_on_what_a_new_shape_does() {
+    use kition_slide_model::PhType;
+    use kition_slide_model::text::{Paragraph, Run, RunKind, TextBody};
+    let mut doc = SlideDocument::create("Number.pptx", 960, 540).unwrap();
+    doc.execute("slide.new", json!({ "layout": "titleAndContent" })).unwrap();
+    let content = doc.session.doc().unwrap().shapes().iter().find(|shape| shape.ph_type() == Some(PhType::Obj)).unwrap().id;
+    let fields = |doc: &mut SlideDocument| -> Vec<String> {
+        doc.execute("edit.select", json!({ "ids": [content.0] })).unwrap();
+        let dot = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNgYPgPRAAFAgH/wSuWnwAAAABJRU5ErkJggg==";
+        let under = doc.under("image.insert", &json!({ "name": "dot.png", "data": dot })).unwrap().unwrap();
+        under.premises.into_iter().flat_map(|premise| premise.fields.into_iter().flatten()).collect()
+    };
+    let new_shape = |fields: &[String]| ["~shapeCount", "props.slideSize"].map(|field| fields.iter().any(|held| held == field));
+    assert_eq!(new_shape(&fields(&mut doc)), [false; 2], "an empty one takes the picture");
+    let number = Run { kind: RunKind::Field { field: "slideNumber".into(), format: None }, ..Run::default() };
+    let text = TextBody { paragraphs: vec![Paragraph { runs: vec![number], ..Paragraph::default() }], ..TextBody::default() };
+    doc.session
+        .edit(|file, selection| {
+            let shapes = &mut std::sync::Arc::make_mut(&mut file.slides[selection.slide]).shapes;
+            shapes.iter_mut().find(|shape| shape.id == content).unwrap().text = Some(text);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(new_shape(&fields(&mut doc)), [true; 2]);
+}

@@ -198,7 +198,12 @@ pub(crate) fn powerpoint(fitted: &SlideFile, format: &str) -> Result<Vec<u8>> {
 pub fn save_bytes(doc: &SlideFile, format: &str) -> Result<Vec<u8>> {
     match format {
         "pptx" | "potx" | "ppsx" => powerpoint(&fitted(doc), format),
-        "outline" | "txt" => Ok(kition_slide_format::slides_to_outline(doc).into_bytes()),
+        // As each slide shows them now: its own number, today's date.
+        "outline" | "txt" => {
+            let opts = kition_slide_render::RenderOpts { now: Some(kition_slide_text::datetime::DateTime::now_local()), ..Default::default() };
+            let shown = |index, shape: &_, paragraph: &_| kition_slide_render::shown_paragraph(doc, index, shape, paragraph, &opts);
+            Ok(kition_slide_format::slides_to_outline(doc, shown).into_bytes())
+        }
         "pdf" => kition_slide_pdf::export(doc, &Default::default()).map_err(|e| EngineError::Other(e.to_string())),
         // Slides with no KDM state of their own: one made for them now (`Session::document_bytes`
         // writes an open document's own KDM state).
