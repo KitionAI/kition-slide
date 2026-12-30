@@ -618,6 +618,9 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let mut o = *o;
     let frame = p.get("frame").is_some().then_some(o.frame);
+    if o.placement.kind != dm::PlacementKind::Slide {
+        return Err(fail("drawing.insert", DrawingError::unsupported("placement.kind", "objects on a slide are placed on the slide")));
+    }
     match o.kind {
         dm::ObjectKind::Table => return insert_table(s, &o, frame),
         dm::ObjectKind::Picture => return insert_picture(s, &o, frame),
@@ -643,9 +646,6 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
                 Xfrm::new((size.width - 144.0) / 2.0, (size.height - 144.0) / 2.0, 144.0, 144.0)
             }
         };
-    }
-    if o.placement.kind != dm::PlacementKind::Slide {
-        return Err(fail("drawing.insert", DrawingError::unsupported("placement.kind", "objects on a slide are placed on the slide")));
     }
     if o.kind == dm::ObjectKind::Ink {
         return Err(fail("drawing.insert", DrawingError::unsupported("kind", "ink is drawn with drawing.ink")));

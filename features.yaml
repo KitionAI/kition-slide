@@ -325,7 +325,7 @@ features:
     paths: [crates/engine/engine/src/cmd/insert.rs, crates/support/text/src/datetime.rs, web/tests/clock-engine.mjs, web/src/ribbon/InsertTab.tsx, bindings/wasm/src/files.rs, crates/engine/engine/src/sample.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for the common edits; no case shows them working in the editor.
-    cases: [regressions/issue-3, regressions/issue-second-picture, regressions/issue-date-field-without-a-date, slide.insert.objects/save-reopen, regressions/issue-copied-object-parts, regressions/issue-media-and-pencil-reopen, regressions/issue-diagram-links, regressions/issue-placeholder-of-a-slide-number]
+    cases: [regressions/issue-3, regressions/issue-second-picture, regressions/issue-date-field-without-a-date, slide.insert.objects/save-reopen, regressions/issue-copied-object-parts, regressions/issue-media-and-pencil-reopen, regressions/issue-diagram-links, regressions/issue-placeholder-of-a-slide-number, regressions/issue-insert-names-what-it-does-not-take]
     since: "2026-11-17"
   - id: slide.charts.edit
     title: "Chart type, data and elements"

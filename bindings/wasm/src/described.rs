@@ -74,7 +74,7 @@ pub fn describe(id: &str) -> &'static str {
             "Selects the shapes in `ids` for selection-based commands; `add`/`toggle` change the selection instead of replacing it. Answers the selection."
         }
         "slide.new" => {
-            "Adds a slide with a layout (its type such as title, titleAndContent, blank, or a custom layout's layout:<identity>, as slide_inspect reads a slide's `layout`) at position `at` (from 1; else after the current slide), makes it current and answers its `id`."
+            "Adds a slide with a layout (its type such as title, titleAndContent, blank, or a custom layout's layout:<identity>, as slide_inspect reads a slide's `layout`) at position `at` (from 1; else after the current slide) and answers its `id`. The later steps of the same call act on the new slide; a later call names it by that id in `target`."
         }
         "slide.duplicate" => {
             "Duplicates the slides in `ids` (else the selected slides, else the current one) after the last of them and answers the copies' `ids`."

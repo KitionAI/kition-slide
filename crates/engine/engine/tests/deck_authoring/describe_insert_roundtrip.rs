@@ -101,6 +101,36 @@ fn an_unknown_member_is_refused_with_the_members_there_are() {
     assert!(error.contains("an axis has no `step`"), "{error}");
 }
 
+/// What an object of the kind cannot hold is refused and named, and the slide stays as it was: a
+/// `chart` without `kind: "chart"` is no plain shape, and a table, a chart and a picture take no
+/// text, look or place of a shape.
+#[test]
+fn what_a_kind_does_not_take_is_refused_and_nothing_is_inserted() {
+    let mut s = Session::with_new();
+    let slide = |s: &mut Session| s.execute("drawing.describe", &json!({})).unwrap();
+    let before = slide(&mut s);
+    let chart = json!({ "kind": "pie", "title": "Share", "categories": ["A", "B"], "series": [{ "name": "S", "values": [1, 2] }] });
+    let table = json!({ "cells": [["A", "B"]] });
+    let words = json!({ "paragraphs": [{ "runs": [{ "text": "Sales" }] }] });
+    let white = json!({ "color": { "rgb": "#FFFFFF" } });
+    for (params, named) in [
+        (json!({ "chart": chart }), "`chart` is for `kind: \"chart\"`"),
+        (json!({ "kind": "shape", "chart": chart }), "`chart` is for `kind: \"chart\"`"),
+        (json!({ "kind": "chart", "chart": chart, "text": words }), "`chart.title`"),
+        (json!({ "kind": "chart", "chart": chart, "fill": white }), "a chart takes no `fill`"),
+        (json!({ "kind": "chart", "chart": chart, "geometry": { "preset": "ellipse" } }), "a chart takes no `geometry`"),
+        (json!({ "kind": "table", "table": table, "text": words }), "`table.cells`"),
+        (json!({ "kind": "table", "table": table, "fill": white }), "a table takes no `fill`"),
+        (json!({ "kind": "table", "table": table, "placement": { "kind": "inline" } }), "placed on the slide"),
+        (json!({ "kind": "picture", "picture": { "path": "a.png" }, "text": words }), "`picture.description`"),
+        (json!({ "kind": "picture", "picture": { "path": "a.png" }, "placement": { "kind": "float" } }), "placed on the slide"),
+    ] {
+        let error = s.execute("drawing.insert", &params).unwrap_err().to_string();
+        assert!(error.contains(named), "{params}: {error}");
+        assert_eq!(slide(&mut s), before, "{params}");
+    }
+}
+
 /// A table made with `drawing.insert {kind: "table"}` reads back in the members it was given, and
 /// inserting what describe read makes the same table again.
 #[test]

@@ -92,7 +92,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Home > Slides
 
-- `slide.new` (writes): Adds a slide with a layout (its type such as title, titleAndContent, blank, or a custom layout's layout:<identity>, as slide_inspect reads a slide's `layout`) at position `at` (from 1; else after the current slide), makes it current and answers its `id`.
+- `slide.new` (writes): Adds a slide with a layout (its type such as title, titleAndContent, blank, or a custom layout's layout:<identity>, as slide_inspect reads a slide's `layout`) at position `at` (from 1; else after the current slide) and answers its `id`. The later steps of the same call act on the new slide; a later call names it by that id in `target`.
   - `at` json, position (from 1; left out, after the current slide); from 1; left out, after the current slide
   - `body` string, the text of the layout's first other placeholder, the body role
   - `layout` integer or string, the layout: its name, type, identity or id
