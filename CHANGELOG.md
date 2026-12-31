@@ -10,6 +10,7 @@
 - Transitions and animations take a sound (`transition.sound`, `animation.sound`): one of 16 by name, or a file. The show and the video export play it.
 - Audio and video on a slide play in the show by themselves, by a click, or by their Play, Pause and Stop animations, with their trim, fades and loop, and in the video export at the same times.
 - `animation.options` sets how much an emphasis does (`amount`), its colour, and `after`: `dim` to `afterColor`, `hide` or `hideOnNextClick`. They are saved in a `.pptx` and read from one.
+- Paste and Paste Text Only leave selected words intact when the clipboard is empty or holds a shape without text.
 
 ## 0.2.2026123020
 

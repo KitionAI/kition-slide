@@ -193,6 +193,34 @@ fn text_and_character_formatting_survive_save_and_reopen() {
 }
 
 #[test]
+fn paste_without_words_keeps_the_text_selection() {
+    for command in ["edit.paste", "edit.pasteText"] {
+        for rectangle in [false, true] {
+            let mut doc = new_deck();
+            let id = id_of(&exec(&mut doc, "textBox.insert", json!({ "text": "Order 123 ready" })));
+            if rectangle {
+                exec(&mut doc, "shape.insert", json!({ "preset": "rect" }));
+                assert_eq!(exec(&mut doc, "edit.copy", json!({}))["text"], "");
+            }
+            exec(&mut doc, "text.edit", json!({ "id": id }));
+            exec(&mut doc, "text.select", json!({ "anchor": [0, 6], "caret": [0, 9] }));
+            let before = exec(&mut doc, "file.inspect", json!({}));
+            exec(&mut doc, command, json!({}));
+            assert_eq!(exec(&mut doc, "text.get", json!({ "id": id }))["text"], "Order 123 ready");
+            let after = exec(&mut doc, "file.inspect", json!({}));
+            assert_eq!(after["selection"], before["selection"]);
+            assert_eq!(after["undo"], before["undo"]);
+            // A space is text. It still replaces exactly the selected digits in one step.
+            exec(&mut doc, command, json!({ "text": " " }));
+            assert_eq!(exec(&mut doc, "text.get", json!({ "id": id }))["text"], "Order   ready");
+            exec(&mut doc, "edit.undo", json!({}));
+            assert_eq!(exec(&mut doc, "text.get", json!({ "id": id }))["text"], "Order 123 ready");
+            assert_survives_save_and_reopen(&mut doc);
+        }
+    }
+}
+
+#[test]
 fn paragraph_formatting_survives_save_and_reopen() {
     let mut doc = new_deck();
     let centred =

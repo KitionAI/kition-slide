@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-18
+feature: slide.edit.clipboard
+intent: >-
+  Pasting while editing text leaves the selected words and undo history intact when the clipboard
+  is empty or holds a shape with no text. A space still replaces the selection in one undo step.
+layer: gate
+dimension: data-safety
+source:
+  kind: issue
+  from: "KitionAI/kition-slide#18"
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: roundtrip
+      filter: paste_without_words_keeps_the_text_selection
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"
+timeout_s: 60

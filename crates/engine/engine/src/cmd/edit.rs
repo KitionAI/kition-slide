@@ -532,6 +532,10 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn paste_plain(s: &mut Session, text: &str) -> Result<Value> {
     if s.doc()?.selection.text.is_some() {
+        // A copied object may have no words. Inserting an empty string would delete the selection.
+        if text.is_empty() {
+            return ok();
+        }
         return super::text::insert_text(s, text, None);
     }
     // No text box being edited: a new text box with the text.
