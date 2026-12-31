@@ -7,9 +7,11 @@ use crate::style::{Fill, Line};
 use crate::text::{TextBody, VerticalAlign};
 
 mod border;
+mod custom;
 mod edit;
 
 pub use border::BorderEdges;
+pub use custom::{CustomStyle, Edge, EdgeWidth, StyledCell, custom_style};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

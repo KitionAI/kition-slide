@@ -1,7 +1,8 @@
 //! DrawingML reading: colours, fills, lines, effects, transforms and text.
 
-use kition_slide_color::{Rgb, Rgba, SchemeSlot};
+use kition_slide_color::Rgba;
 use kition_slide_geom::{Xfrm, emu_to_pt};
+use kition_slide_model::drawingml::{color_el, color_in};
 use kition_slide_model::style::{
     Color, ColorBase, Dash, DashPreset, Effects, Fill, Glow, Gradient, GradientPath, GradientStop, Line, LineCap, LineEnd, LineJoin, PatternFill,
     PictureFill, PictureMode, Reflection, Shadow,
@@ -28,58 +29,9 @@ pub fn ang(e: &El, name: &str) -> Option<f64> {
     e.f64(name).map(|v| v / 60_000.0)
 }
 
-fn lin_to_srgb(v: f64) -> f64 {
-    let v = v.clamp(0.0, 1.0);
-    if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
-}
-
-fn rgb_attr(c: &El, name: &str) -> Option<Rgb> {
-    c.attr(name).and_then(Rgba::from_hex).map(Rgba::to_rgb)
-}
-
-/// A colour element (`srgbClr`, `schemeClr`, …) with its transforms. DrawingML's values become
-/// the stored colour's units: an `a:alpha` (the last, as DrawingML applies them) is the colour's
-/// opacity, the other transforms' 1/1000 percent and 1/60,000 degree their fractions and degrees.
-pub fn color_el(c: &El) -> Option<Color> {
-    let base = match c.local() {
-        "srgbClr" => ColorBase::Rgb(rgb_attr(c, "val").unwrap_or(Rgb(0, 0, 0))),
-        "schemeClr" => ColorBase::Theme(c.attr("val").and_then(kition_office_core::drawingml::scheme_slot_from_ooxml).unwrap_or(SchemeSlot::Text1)),
-        "sysClr" => ColorBase::System {
-            name: c.attr("val").unwrap_or("windowText").to_string(),
-            last: rgb_attr(c, "lastClr").unwrap_or(if c.attr("val") == Some("window") { Rgb(255, 255, 255) } else { Rgb(0, 0, 0) }),
-        },
-        "prstClr" => ColorBase::Preset(kition_office_core::drawingml::preset_color_from_ooxml(c.attr("val").unwrap_or("black"))),
-        "scrgbClr" => {
-            let f = |n: &str| lin_to_srgb(c.f64(n).unwrap_or(0.0) / 100_000.0);
-            ColorBase::Rgb(Rgba::from_f64(f("r"), f("g"), f("b"), 1.0).to_rgb())
-        }
-        "hslClr" => {
-            let h = c.f64("hue").unwrap_or(0.0) / 60_000.0;
-            let s = c.f64("sat").unwrap_or(0.0) / 100_000.0;
-            let l = c.f64("lum").unwrap_or(0.0) / 100_000.0;
-            ColorBase::Rgb(Rgba::from_hsl(h, s, l, 255).to_rgb())
-        }
-        _ => return None,
-    };
-    let mut alpha = None;
-    let mut mods = Vec::new();
-    for m in c.elements().take(32) {
-        if m.local() == "alpha" {
-            alpha = Some((f64::from(m.i32("val").unwrap_or(100_000)) / 100_000.0).clamp(0.0, 1.0));
-        } else if let Some(t) = kition_slide_color::transform_from_units(m.local(), m.i32("val")) {
-            mods.push(t);
-        }
-    }
-    let color = Color { base, alpha: None, mods };
-    Some(match alpha {
-        Some(a) => color.with_alpha(a),
-        None => color,
-    })
-}
-
 /// The first colour child of a container (`solidFill`, `fgClr`, `lnRef`…).
 pub fn color(container: &El) -> Option<Color> {
-    container.elements().find_map(color_el)
+    color_in(container)
 }
 
 const FILL_NAMES: [&str; 6] = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
@@ -772,6 +724,7 @@ pub fn paragraph(imp: &mut Imp, part: &Part, p: &El) -> Paragraph {
 mod tests {
     use super::*;
     use crate::xml::parse;
+    use kition_slide_color::{Rgb, SchemeSlot};
     use kition_slide_model::text::ParagraphExt;
 
     #[test]

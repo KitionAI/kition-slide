@@ -249,6 +249,36 @@ fn a_cells_stored_shrink_is_the_saved_result_even_when_the_text_overflows() {
 }
 
 #[test]
+fn a_table_is_drawn_in_the_style_its_file_defines() {
+    const STYLES: &str = r#"<a:tblStyleLst xmlns:a="x"><a:tblStyle styleId="{0A1B}" styleName="Plain">
+      <a:wholeTbl><a:tcStyle><a:tcBdr><a:insideH><a:ln w="50800"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></a:insideH></a:tcBdr>
+        <a:fill><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:fill></a:tcStyle></a:wholeTbl>
+      <a:firstCol><a:tcStyle><a:tcBdr/><a:fill><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></a:fill></a:tcStyle></a:firstCol>
+    </a:tblStyle></a:tblStyleLst>"#;
+    let mut t = Table::new(2, 2, 200.0, 50.0);
+    (t.style, t.first_col) = ("{0A1B}".into(), true);
+    let table = Shape { id: ShapeId(610), xfrm: Some(Xfrm::new(100.0, 100.0, 200.0, 100.0)), kind: ShapeKind::Table(t), ..Default::default() };
+    let mut p = slide_file_with(vec![table]);
+    let accent = kition_slide_color::SchemeExt::rgba(&p.masters[0].theme.colors, kition_slide_color::SchemeSlot::Accent1);
+    let opts = RenderOpts { scale: 1.0, ..Default::default() };
+    // A style no part defines is drawn as the default one, whose header is filled.
+    assert_eq!(render_slide(&p, 0, &opts).pixel(250, 110), [accent.r, accent.g, accent.b, 255]);
+    let part = kition_slide_model::MediaId(900);
+    p.media.push(kition_slide_model::MediaItem { id: part, data: std::sync::Arc::new(STYLES.as_bytes().to_vec()), ..Default::default() });
+    p.kept_parts.push(kition_slide_model::KeptPart {
+        name: "ppt/tableStyles.xml".into(),
+        media: part,
+        from: "presentation".into(),
+        rel_type: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles".into(),
+        ..Default::default()
+    });
+    let img = render_slide(&p, 0, &opts);
+    let (first, header, between, edge) = (img.pixel(150, 110), img.pixel(250, 110), img.pixel(250, 150), img.pixel(250, 199));
+    assert_eq!((first, header, between), ([0, 255, 0, 255], [255, 255, 255, 255], [255, 0, 0, 255]));
+    assert_eq!(edge, [255, 255, 255, 255], "no line at the table's edge");
+}
+
+#[test]
 fn table_rows_of_zero_height_grow_to_fit_text() {
     // pandoc and python-pptx write `<a:tr h="0">`: the stored row height is only a minimum.
     let mut t = Table::new(3, 2, 300.0, 0.0);

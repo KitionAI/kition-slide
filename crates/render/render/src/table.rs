@@ -3,7 +3,7 @@
 use kition_slide_color::{Rgba, SchemeSlot};
 use kition_slide_model::resolve::Ctx;
 use kition_slide_model::style::{Color, Fill, Line};
-use kition_slide_model::table::{Cell, Table};
+use kition_slide_model::table::{Cell, Edge, EdgeWidth, StyledCell, Table, custom_style};
 use kition_slide_model::text::{TextBody, TextBodyExt as _, TextDirection, VerticalAlign};
 use kition_slide_model::{Shape, SlideFile};
 use kition_slide_text::Fields;
@@ -12,12 +12,35 @@ use vello_cpu::{RenderContext, peniko};
 
 use crate::color;
 
-/// Style colours for a cell: (fill, text colour, bold).
-pub struct CellLook {
-    pub fill: Option<Rgba>,
-    pub text: Option<Rgba>,
-    pub bold: bool,
-    pub border: Option<(Rgba, f64)>,
+/// How the table's style draws a cell: its fill, its text, and its left, right, top and bottom
+/// lines (colour and points).
+struct CellLook {
+    fill: Option<Rgba>,
+    text: Option<Rgba>,
+    bold: bool,
+    italic: bool,
+    borders: [Option<(Rgba, f64)>; 4],
+}
+
+/// The look of a style the file defines itself.
+fn custom_look(ctx: &Ctx, cell: StyledCell) -> CellLook {
+    let line = |edge: Edge| {
+        let width = match edge.width {
+            EdgeWidth::Points(width) => width,
+            EdgeWidth::Theme(at) => ctx.master.theme.format.lines.get(at).and_then(|line| line.width).unwrap_or(1.0),
+        };
+        (ctx.color(&edge.color, None), width)
+    };
+    CellLook {
+        fill: match &cell.fill {
+            Some(Fill::Solid(c)) => Some(ctx.color(c, None)),
+            _ => None,
+        },
+        text: cell.text.as_ref().map(|c| ctx.color(c, None)),
+        bold: cell.bold,
+        italic: cell.italic,
+        borders: cell.borders.map(|edge| edge.map(line)),
+    }
 }
 
 fn accent(ctx: &Ctx, style: &str) -> Rgba {
@@ -25,7 +48,10 @@ fn accent(ctx: &Ctx, style: &str) -> Rgba {
     ctx.color(&Color::theme(slot), None)
 }
 
-pub fn look(ctx: &Ctx, t: &Table, r: usize, c: usize) -> CellLook {
+fn look(ctx: &Ctx, t: &Table, r: usize, c: usize) -> CellLook {
+    if let Some(style) = custom_style(ctx.pres, &t.style) {
+        return custom_look(ctx, style.cell(t, r, c));
+    }
     let a = accent(ctx, &t.style);
     let kind = kition_slide_model::table::style_parts(&t.style).map_or("medium2", |(kind, _)| kind);
     let header = t.header_row && r == 0;
@@ -42,52 +68,47 @@ pub fn look(ctx: &Ctx, t: &Table, r: usize, c: usize) -> CellLook {
     let white = ctx.color(&Color::theme(SchemeSlot::Light1), None);
     let dk1 = ctx.color(&Color::theme(SchemeSlot::Dark1), None);
     let dark_text = ctx.color(&Color::theme(SchemeSlot::Text1), None);
+    let look = |fill, text, bold, border| CellLook { fill, text, bold, italic: false, borders: [border; 4] };
     match kind {
-        "none" => CellLook { fill: None, text: None, bold: false, border: None },
-        "grid" => CellLook { fill: None, text: None, bold: false, border: Some((dark_text, 0.75)) },
-        "light1" => CellLook {
-            fill: if band || band_c { Some(tint(20000)) } else { None },
-            text: None,
-            bold: header || total || first_col || last_col,
-            border: if header { Some((a, 1.0)) } else { None },
-        },
-        "light2" => CellLook {
-            fill: if header { Some(a) } else { None },
-            text: if header { Some(white) } else { None },
-            bold: header || total || first_col,
-            border: Some((a, 1.0)),
-        },
-        "dark1" => CellLook {
-            fill: Some(if header {
+        "none" => look(None, None, false, None),
+        "grid" => look(None, None, false, Some((dark_text, 0.75))),
+        "light1" => look(
+            if band || band_c { Some(tint(20000)) } else { None },
+            None,
+            header || total || first_col || last_col,
+            if header { Some((a, 1.0)) } else { None },
+        ),
+        "light2" => look(if header { Some(a) } else { None }, if header { Some(white) } else { None }, header || total || first_col, Some((a, 1.0))),
+        "dark1" => look(
+            Some(if header {
                 Rgba::BLACK
             } else if band || band_c {
                 kition_slide_color::apply(a, &[kition_slide_color::transform("shade", 0.6)])
             } else {
                 kition_slide_color::apply(a, &[kition_slide_color::transform("shade", 0.75)])
             }),
-            text: Some(white),
-            bold: header || total || first_col,
-            border: Some((white, 1.0)),
-        },
-        "medium4" => CellLook {
-            fill: Some(if header || band || band_c { tint(40000) } else { tint(20000) }),
-            text: Some(dk1),
-            bold: header || total || first_col || last_col,
-            border: Some((a, 0.75)),
-        },
-        _ => CellLook {
+            Some(white),
+            header || total || first_col,
+            Some((white, 1.0)),
+        ),
+        "medium4" => look(
+            Some(if header || band || band_c { tint(40000) } else { tint(20000) }),
+            Some(dk1),
+            header || total || first_col || last_col,
+            Some((a, 0.75)),
+        ),
+        _ => {
             // medium2: strong header, banded light tints, white grid.
-            fill: Some(if header || total || first_col || last_col {
+            let strong = header || total || first_col || last_col;
+            let fill = if strong {
                 a
             } else if band || band_c {
                 tint(40000)
             } else {
                 tint(20000)
-            }),
-            text: Some(if header || total || first_col || last_col { white } else { dk1 }),
-            bold: header || total || first_col || last_col,
-            border: Some((white, 1.0)),
-        },
+            };
+            look(Some(fill), Some(if strong { white } else { dk1 }), strong, Some((white, 1.0)))
+        }
     }
 }
 
@@ -108,7 +129,7 @@ pub fn cell_shape(body: &TextBody) -> Shape {
     Shape { text: Some(body.clone()), autofit_saved: Some(true), ..Default::default() }
 }
 
-/// A cell's text as drawn: its margins, anchor and direction, plus the table style's text colour and bold.
+/// A cell's text as drawn: its margins, anchor and direction, plus the table style's text colour, bold and italic.
 pub fn cell_body(rctx: &Ctx, t: &Table, r: usize, c: usize, cell: &Cell) -> TextBody {
     let lk = look(rctx, t, r, c);
     let mut body = cell.text.clone();
@@ -130,6 +151,9 @@ pub fn cell_body(rctx: &Ctx, t: &Table, r: usize, c: usize, cell: &Cell) -> Text
             }
             if lk.bold && run.props.bold.is_none() {
                 run.props.bold = Some(true);
+            }
+            if lk.italic && run.props.italic.is_none() {
+                run.props.italic = Some(true);
             }
         }
     }
@@ -219,7 +243,7 @@ pub fn draw(ctx: &mut RenderContext, pres: &SlideFile, rctx: &Ctx, t: &Table, m:
                     Some(Fill::None) => continue,
                     _ => continue,
                 },
-                None => match lk.border {
+                None => match lk.borders.get(i).copied().flatten() {
                     Some(b) => b,
                     None => continue,
                 },
