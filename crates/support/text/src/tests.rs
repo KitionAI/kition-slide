@@ -1006,3 +1006,31 @@ fn text_after_an_emoji_goes_on_in_its_own_face() {
     assert!(of('\u{2764}').is_emoji(), "a heart that is to be an emoji");
     assert_eq!(of('2').id(), of('L').id());
 }
+
+/// A check mark or a gear is another face's, and nothing else of its line is: the words stay in
+/// theirs, where they stand without the sign. A bullet the text's face lacks is drawn too.
+#[test]
+fn a_sign_leaves_the_words_of_its_line_as_they_are() {
+    let plain = {
+        let (p, sh) = setup("Done 2027", 600.0, 100.0);
+        lay(&p, &sh, 600.0, 100.0)
+    };
+    let (p, mut sh) = setup("\u{2714} Done 2027 \u{2699}", 600.0, 100.0);
+    let with = lay(&p, &sh, 600.0, 100.0);
+    let of = |l: &TextLayout, c: char| l.runs.iter().find(|run| run.cells.iter().any(|(_, drawn)| *drawn == c)).unwrap().face.clone();
+    if of(&with, '\u{2714}').family != "Noto Sans Symbols 2" {
+        eprintln!("skipped: no kition-resources checkout");
+        return;
+    }
+    assert!(of(&with, '\u{2699}').is_for_signs());
+    for c in ['D', '2'] {
+        assert_eq!(of(&with, c).id(), of(&plain, c).id(), "{c}");
+    }
+    let place = |l: &TextLayout| (l.lines[0].top, l.lines[0].baseline, l.lines[0].bottom);
+    assert_eq!(place(&with), place(&plain));
+
+    sh.text.as_mut().unwrap().paragraphs[0].props.bullet = Some(Bullet::Char { char: "\u{27a2}".into() });
+    let bulleted = lay(&p, &sh, 600.0, 100.0);
+    let bullet = bulleted.runs.iter().find(|run| run.cells.is_empty()).unwrap();
+    assert!(bullet.face.is_for_signs() && bullet.glyphs[0].0 != 0, "{bullet:?}");
+}

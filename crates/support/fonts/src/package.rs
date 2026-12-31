@@ -16,7 +16,8 @@ use kition_fontbook::kition_fonts::{
     ARIMO_ITALIC_VARIABLE, ARIMO_VARIABLE, BIZUD_MINCHO_REGULAR, BIZUDP_GOTHIC_REGULAR, BRICOLAGE_GROTESQUE_VARIABLE, CALADEA_BOLD,
     CALADEA_BOLD_ITALIC, CALADEA_ITALIC, CALADEA_REGULAR, CARLITO_BOLD, CARLITO_BOLD_ITALIC, CARLITO_ITALIC, CARLITO_REGULAR, COUSINE_BOLD,
     COUSINE_BOLD_ITALIC, COUSINE_ITALIC, COUSINE_REGULAR, DROID_SANS_FALLBACK_FULL, INTER_VARIABLE, JET_BRAINS_MONO_VARIABLE, LORA_VARIABLE,
-    MA_SHAN_ZHENG_REGULAR, NANUM_GOTHIC_REGULAR, NOTO_COL_RV1, NOTO_SANS_ARABIC_VARIABLE, SCREEN_SANS_SC_BOLD, SCREEN_SANS_SC_REGULAR,
+    MA_SHAN_ZHENG_REGULAR, NANUM_GOTHIC_REGULAR, NOTO_COL_RV1, NOTO_SANS_ARABIC_VARIABLE, NOTO_SANS_DEVANAGARI_VARIABLE, NOTO_SANS_MATH_REGULAR,
+    NOTO_SANS_SYMBOLS_VARIABLE, NOTO_SANS_SYMBOLS2_REGULAR, NOTO_SANS_THAI_VARIABLE, SCREEN_SANS_SC_BOLD, SCREEN_SANS_SC_REGULAR,
     SHIPPORI_MINCHO_REGULAR, SMILEY_SANS_OBLIQUE, TINOS_BOLD, TINOS_BOLD_ITALIC, TINOS_ITALIC, TINOS_REGULAR,
 };
 use kition_fontbook::{Package, PackagedFont};
@@ -79,13 +80,17 @@ const BRICOLAGE_AXES: &[Axis] = &[
     (*b"wdth", "Width", [75.0, 100.0, 100.0], Some(100.0)),
 ];
 const BRICOLAGE_X_HEIGHTS: &[f64] = &[512.0, 515.0, 517.0, 520.0, 523.0, 525.0, 528.0];
-const ARABIC_X_HEIGHTS: &[f64] = &[528.0, 530.0, 532.0, 536.0, 539.0, 542.0, 546.0, 549.0, 553.0];
-const ARABIC_AXES: &[Axis] = &[(*b"wght", "Weight", [100.0, 400.0, 900.0], None), (*b"wdth", "Width", [62.5, 100.0, 100.0], Some(100.0))];
+/// Of Noto Sans Arabic and Noto Sans Symbols.
+const NOTO_X_HEIGHTS: &[f64] = &[528.0, 530.0, 532.0, 536.0, 539.0, 542.0, 546.0, 549.0, 553.0];
+/// Of Noto Sans Arabic, Noto Sans Thai and Noto Sans Devanagari.
+const NOTO_AXES: &[Axis] = &[(*b"wght", "Weight", [100.0, 400.0, 900.0], None), (*b"wdth", "Width", [62.5, 100.0, 100.0], Some(100.0))];
 
 /// The files of the groups `kit.json` names. A character that the text's own face lacks is drawn in
 /// the first regular face that has it, Inter before the others: Chinese text is all in Droid Sans
-/// Fallback. The face with emoji has digits too, and is the last.
-pub(crate) static PACKAGE: [Shipped; 33] = [
+/// Fallback. The faces for signs come after the others, that for mathematics before the two for symbols (a
+/// formula written as text needs one file then), and the one with emoji is the last; what they
+/// draw of their characters says [`FontFace::stands_in_for`].
+pub(crate) static PACKAGE: [Shipped; 38] = [
     shipped(&DROID_SANS_FALLBACK_FULL, 256.0, [267.0, 68.0], [183.0, 137.0]),
     shipped(&INTER_VARIABLE, 2048.0, [1984.0, 494.0], [1490.0, 1118.0]).with_axes(INTER_AXES),
     shipped(&LORA_VARIABLE, 1000.0, [1006.0, 274.0], [700.0, 500.0]),
@@ -112,12 +117,17 @@ pub(crate) static PACKAGE: [Shipped; 33] = [
     shipped(&MA_SHAN_ZHENG_REGULAR, 1000.0, [880.0, 120.0], [760.0, 506.0]),
     shipped(&BIZUDP_GOTHIC_REGULAR, 2048.0, [1802.0, 246.0], [1567.0, 1108.0]),
     shipped(&BIZUD_MINCHO_REGULAR, 2048.0, [1802.0, 246.0], [1567.0, 1108.0]),
-    shipped(&NOTO_SANS_ARABIC_VARIABLE, 1000.0, [1374.0, 738.0], [714.0, 536.0]).with_axes(ARABIC_AXES).with_x_heights(ARABIC_X_HEIGHTS),
+    shipped(&NOTO_SANS_ARABIC_VARIABLE, 1000.0, [1374.0, 738.0], [714.0, 536.0]).with_axes(NOTO_AXES).with_x_heights(NOTO_X_HEIGHTS),
+    shipped(&NOTO_SANS_THAI_VARIABLE, 1000.0, [1061.0, 450.0], [714.0, 556.0]).with_axes(NOTO_AXES),
+    shipped(&NOTO_SANS_DEVANAGARI_VARIABLE, 1000.0, [896.0, 408.0], [622.0, 536.0]).with_axes(NOTO_AXES),
     shipped(&SHIPPORI_MINCHO_REGULAR, 1000.0, [1160.0, 288.0], [726.0, 480.0]),
     shipped(&NANUM_GOTHIC_REGULAR, 1000.0, [856.0, 144.0], [743.0, 542.0]),
     shipped(&SMILEY_SANS_OBLIQUE, 1000.0, [970.0, 230.0], [778.0, 580.0]),
     shipped(&SCREEN_SANS_SC_BOLD, 1000.0, [880.0, 120.0], [733.0, 550.0]),
     shipped(&SCREEN_SANS_SC_REGULAR, 1000.0, [880.0, 120.0], [733.0, 541.0]),
+    shipped(&NOTO_SANS_MATH_REGULAR, 1000.0, [1069.0, 423.0], [714.0, 536.0]),
+    shipped(&NOTO_SANS_SYMBOLS2_REGULAR, 1000.0, [1069.0, 630.0], [945.0, 536.0]),
+    shipped(&NOTO_SANS_SYMBOLS_VARIABLE, 1000.0, [1480.0, 570.0], [714.0, 536.0]).with_x_heights(NOTO_X_HEIGHTS),
     shipped(&NOTO_COL_RV1, 1024.0, [950.0, 250.0], [717.0, 512.0]),
 ];
 
@@ -238,6 +248,8 @@ pub fn fonts_from_package() {
 pub(crate) fn families_for(script: crate::ScriptTag) -> &'static [&'static str] {
     match &script {
         b"Arab" => &["Noto Sans Arabic"],
+        b"Thai" => &["Noto Sans Thai"],
+        b"Deva" => &["Noto Sans Devanagari"],
         _ => &[],
     }
 }

@@ -833,3 +833,22 @@ fn an_emoji_is_drawn_in_its_own_colours() {
     let (faded, pale) = reds(None, 0.5);
     assert!(faded < red / 10 && pale > 400, "half as strong: {faded} red, {pale} pale");
 }
+
+/// A sign that is no emoji by itself is drawn in the text's colour.
+#[test]
+fn a_check_mark_is_drawn_in_the_texts_colour() {
+    if !kition_slide_fonts::FontDb::global().has_family("Noto Sans Symbols 2") {
+        eprintln!("skipped: no kition-resources checkout");
+        return;
+    }
+    let mut shape = text_shape(2, "\u{2714}\u{2699}", 40.0, 40.0);
+    for run in shape.text.iter_mut().flat_map(|body| &mut body.paragraphs).flat_map(|para| &mut para.runs) {
+        run.props.font_size = Some(60.0);
+        run.props.fill = Some(Fill::solid(Color::from(Rgba::rgb(230, 0, 0))));
+    }
+    let image = render_slide(&slide_file_with(vec![shape]), 0, &RenderOpts { scale: 1.0, ..Default::default() });
+    let count = |is: &dyn Fn([u8; 4]) -> bool| image.pixels.as_chunks::<4>().0.iter().filter(|px| is(**px)).count();
+    let red = count(&|[r, g, b, _]| r > 200 && g < 40 && b < 40);
+    assert!(red > 400, "{red} red pixels");
+    assert_eq!(count(&|[r, ..]| r < 200), 0, "none in another colour");
+}

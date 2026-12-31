@@ -669,9 +669,8 @@ fn shape_para(ctx: &Ctx, shape: &Shape, body: &TextBody, pi: usize, scale: f64, 
                 st.baseline = 0.0;
                 // Symbol fonts (Wingdings) aren't available: map common private-use bullets.
                 let ch = map_symbol_bullet(char, props.bullet_font_family.as_deref());
-                if !st.face.covers(ch.chars().next().unwrap_or('•')) {
-                    st.face = db.face("Inter", "Regular");
-                }
+                let cluster: Vec<char> = ch.chars().collect();
+                st.face = db.cascade(&cluster, &[st.face.clone(), db.face("Inter", "Regular")], "Regular");
                 Some((ch, st))
             }
             Some(Bullet::AutoNum { scheme, start_at }) => {
@@ -1315,6 +1314,8 @@ fn layout_scaled(
             for c in p.cells.get(rl.start..rl.end.max(rl.start)).unwrap_or(&[]) {
                 if let (Some(st), Some(face)) = (p.styles.get(c.style), p.faces.get(c.face)) {
                     let sz = st.size;
+                    // A sign another face draws leaves the words of its line where they are.
+                    let face = if face.is_for_signs() { &st.face } else { face };
                     let (a, d) = line_metrics(face, sz);
                     asc = asc.max(a);
                     desc = desc.max(d);

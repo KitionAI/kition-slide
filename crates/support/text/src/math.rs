@@ -106,6 +106,13 @@ impl MathFonts for SlideFonts {
     fn fallback(&self, c: char, face: &Arc<FontFace>) -> Option<Arc<FontFace>> {
         FontDb::global().fallback_for(c, face.id())
     }
+    fn signs(&self) -> Option<Arc<FontFace>> {
+        FontDb::global().math_signs()
+    }
+    fn sign_table(&self, face: &Arc<FontFace>) -> Option<Arc<MathTable>> {
+        // The text is laid out again when the file came.
+        if face.need_file() { None } else { math_table(face) }
+    }
     fn same(&self, a: &Arc<FontFace>, b: &Arc<FontFace>) -> bool {
         a.id() == b.id()
     }
@@ -315,6 +322,31 @@ mod tests {
 
     const NS: &str =
         r#"xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main""#;
+
+    /// A sign the face of the equation lacks, or has in one size only, comes from the kit's face for
+    /// mathematics; its letters stay in their own.
+    #[test]
+    fn signs_the_face_lacks_come_from_the_face_for_mathematics() {
+        let (face, table) = SlideFonts.math_face("Cambria Math");
+        if table.is_some() || face.covers('\u{2200}') || FontDb::global().math_signs().is_none() {
+            eprintln!("skipped: a font for mathematics is installed, or no kition-resources checkout");
+            return;
+        }
+        let of_signs = |box_: &BoxLayout| {
+            let drawn: Vec<_> = box_.parts.iter().map(|part| (part.face.family == "Noto Sans Math", part.glyphs.len())).collect();
+            assert!(box_.parts.iter().all(|part| part.glyphs.iter().all(|(glyph, ..)| *glyph != 0)), "{drawn:?}");
+            drawn.iter().filter(|(signs, _)| *signs).map(|(_, count)| count).sum::<usize>()
+        };
+        let run = |text: &str| format!("<m:r><m:t>{text}</m:t></m:r>");
+        let math = |inner: &str| format!("<m:oMath {NS}>{inner}</m:oMath>");
+        let for_all = equation(&math(&run("\u{2200}x")));
+        assert!(of_signs(&for_all) == 1 && for_all.parts.len() > 1, "the letter is the equation's");
+        // Brackets as tall as the fractions in them, which the equation's own face does not have.
+        let brackets = |inner: &str| format!("<m:d><m:e>{inner}</m:e></m:d>");
+        let half = |over: &str| format!("<m:f><m:num>{over}</m:num><m:den>{}</m:den></m:f>", run("2"));
+        assert_eq!(of_signs(&equation(&math(&brackets(&run("x"))))), 0);
+        assert!(of_signs(&equation(&math(&brackets(&half(&half(&half(&run("1")))))))) >= 2);
+    }
 
     #[test]
     fn an_equation_is_one_inline_box_between_its_texts() {

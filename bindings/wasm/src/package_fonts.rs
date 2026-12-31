@@ -146,9 +146,14 @@ impl<'a> Said<'a> {
         for face in faces {
             face.glyph_for(' ');
         }
-        let characters: BTreeSet<char> = self.texts.iter().flat_map(|text| text.chars()).filter(|c| !c.is_ascii()).collect();
-        for c in characters {
-            db.cascade(&[c], &[], "Regular").glyph_for(c);
+        // The character after a sign may ask for its emoji or for its text form, which are other faces'.
+        let form = |next: &char| matches!(next, '\u{FE0E}' | '\u{FE0F}');
+        let characters = |text: &'a str| text.chars().zip(text.chars().skip(1).map(Some).chain([None])).map(move |(c, next)| (c, next.filter(form)));
+        let characters: BTreeSet<_> =
+            self.texts.iter().flat_map(|text| characters(text)).filter(|(c, form)| !c.is_ascii() || form.is_some()).collect();
+        for (c, form) in characters {
+            let cluster: Vec<char> = [Some(c), form].into_iter().flatten().collect();
+            db.cascade(&cluster, &[], "Regular").glyph_for(c);
         }
     }
 }

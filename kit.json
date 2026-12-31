@@ -23,7 +23,8 @@
     ],
     "use": [
       "fonts/biz-udmincho", "fonts/biz-udpgothic", "fonts/bricolage-grotesque", "fonts/jetbrains-mono", "fonts/lora",
-      "fonts/ma-shan-zheng", "fonts/noto-color-emoji", "fonts/noto-sans-arabic", "fonts/screen-sans-sc", "fonts/shippori-mincho", "fonts/smiley-sans"
+      "fonts/ma-shan-zheng", "fonts/noto-color-emoji", "fonts/noto-sans-arabic", "fonts/noto-sans-devanagari", "fonts/noto-sans-math",
+      "fonts/noto-sans-symbols", "fonts/noto-sans-symbols-2", "fonts/noto-sans-thai", "fonts/screen-sans-sc", "fonts/shippori-mincho", "fonts/smiley-sans"
     ]
   },
   "formats": [

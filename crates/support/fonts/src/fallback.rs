@@ -4,15 +4,19 @@
 //! 0. for a sign that is to be an emoji (U+FE0F follows it), the kit's face with emoji;
 //! 1. the faces the document asks for, in order (the run's slot typeface, then the theme's script
 //!    font, `a:font[@script="Arab"]`);
-//! 2. for scripts with a platform cascade (Arabic, Hebrew, Thai, Devanagari): the kit's face for the
-//!    script (Noto Sans Arabic for Arabic), so every machine draws the same; then
+//! 2. for a sign that is an emoji by itself (a rocket), the kit's face with emoji, or its faces for signs
+//!    when U+FE0E asks for text;
+//! 3. for scripts with a platform cascade (Arabic, Hebrew, Thai, Devanagari): the kit's face for the
+//!    script (Noto Sans Arabic for Arabic; it has none for Hebrew), so every machine draws the same; then
 //!    openly licensed or OS-native families found by name among the installed fonts (no platform
 //!    API is called); then any installed face covering the cluster;
-//! 3. any loaded face (the kit's first), then the first
+//! 4. any loaded face (the kit's first: other signs, such as a check mark, in its faces for signs, which
+//!    take the text's colour, and an emoji for one only that face has), then the first
 //!    requested face (drawn as .notdef).
 
 use std::sync::Arc;
 
+use kition_fontbook::is_emoji;
 use skrifa::raw::TableProvider;
 
 use crate::script::{ScriptTag, script_of};
@@ -22,8 +26,17 @@ use crate::{FontDb, FontFace, package};
 /// face draws.
 pub const EMOJI_FAMILY: &str = "Noto Color Emoji";
 
+/// The face with the signs of mathematics and the letters of its alphabets.
+const MATH_FAMILY: &str = "Noto Sans Math";
+
+/// The faces that draw the signs other faces lack (check marks, arrows, shapes, mathematics) in the
+/// text's colour. They have letters and digits too, which other faces draw.
+const SIGN_FAMILIES: [&str; 3] = [MATH_FAMILY, "Noto Sans Symbols 2", "Noto Sans Symbols"];
+
 /// Follows a sign that is to be shown as an emoji, not as text (Unicode Technical Standard 51).
 const EMOJI_PRESENTATION: char = '\u{FE0F}';
+/// Follows a sign that is to be shown as text, not as an emoji.
+const TEXT_PRESENTATION: char = '\u{FE0E}';
 
 /// Characters that never decide a face: they're drawn by whatever face the cluster gets.
 pub fn ignorable(c: char) -> bool {
@@ -57,17 +70,42 @@ impl FontFace {
         self.family == EMOJI_FAMILY
     }
 
+    /// Whether this is a face for signs: the one with emoji, or one of those that draw signs in the
+    /// text's colour. The text around a sign is not drawn with it, and its lines are not set by it.
+    pub fn is_for_signs(&self) -> bool {
+        self.is_emoji() || SIGN_FAMILIES.contains(&self.family.as_str())
+    }
+
+    /// May this face draw `c` in text that does not name it? The faces for signs draw no letters
+    /// and digits, those for Thai and Devanagari nothing but their script.
+    pub(crate) fn stands_in_for(&self, c: char) -> bool {
+        let code = u32::from(c);
+        match self.family.as_str() {
+            "Noto Sans Thai" => (0x0E00..=0x0E7F).contains(&code),
+            "Noto Sans Devanagari" => matches!(code, 0x0900..=0x097F | 0x1CD0..=0x1CFF | 0xA830..=0xA83F | 0xA8E0..=0xA8FF | 0x11B00..=0x11B09),
+            family if SIGN_FAMILIES.contains(&family) => (0x2000..=0x1_FFFF).contains(&code),
+            _ => true,
+        }
+    }
+
     /// May the text after this face's go on in it, though another face would be picked for `cluster`?
     pub fn goes_on(&self, cluster: &[char]) -> bool {
-        !self.is_emoji() && !cluster.contains(&EMOJI_PRESENTATION) && covers_cluster(self, cluster)
+        let emoji = cluster.iter().any(|c| *c == EMOJI_PRESENTATION || is_emoji(*c));
+        !self.is_for_signs() && !emoji && covers_cluster(self, cluster)
     }
 }
 
 impl FontDb {
+    /// The kit's face for mathematics, which lends an equation the signs that its own face lacks or has
+    /// in one size. Its file may be still to come ([`FontFace::need_file`]).
+    pub fn math_signs(&self) -> Option<Arc<FontFace>> {
+        self.stand_in(MATH_FAMILY, "Regular").filter(|f| f.family == MATH_FAMILY)
+    }
+
     /// The face for one grapheme cluster: the first of `chain` that draws all of it, else the
-    /// kit's face for its script, else an installed face for the script, else any loaded
-    /// face that draws it, else `chain[0]` (or the default face if `chain` is empty). A face the
-    /// host lent is only ever one of `chain`.
+    /// kit's face for emoji when it is one, else that for its script, else an installed face for the
+    /// script, else any loaded face that draws it, else `chain[0]` (or the default face if `chain` is
+    /// empty). A face the host lent is only ever one of `chain`.
     pub fn cascade(&self, cluster: &[char], chain: &[Arc<FontFace>], style: &str) -> Arc<FontFace> {
         if cluster.contains(&EMOJI_PRESENTATION)
             && let Some(f) = self.stand_in(EMOJI_FAMILY, "Regular").filter(|f| f.is_emoji() && covers_cluster(f, cluster))
@@ -76,6 +114,14 @@ impl FontDb {
         }
         if let Some(f) = chain.iter().find(|f| covers_cluster(f, cluster)) {
             return f.clone();
+        }
+        if cluster.iter().any(|c| is_emoji(*c)) {
+            let families: &[&str] = if cluster.contains(&TEXT_PRESENTATION) { &SIGN_FAMILIES } else { &[EMOJI_FAMILY] };
+            for fam in families {
+                if let Some(f) = self.stand_in(fam, "Regular").filter(|f| f.family == *fam && covers_cluster(f, cluster)) {
+                    return f;
+                }
+            }
         }
         let first = || chain.first().cloned().unwrap_or_else(|| self.face(crate::DEFAULT_FAMILY, style));
         let Some(key) = cluster.iter().copied().find(|c| !ignorable(*c)) else { return first() };

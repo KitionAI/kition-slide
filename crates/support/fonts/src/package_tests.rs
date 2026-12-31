@@ -124,3 +124,65 @@ fn emoji_are_drawn_in_colour_by_a_font_of_the_kit() {
     assert!(rocket != 0 && emoji.is_in_colour(rocket) && !emoji.is_in_colour(0));
     assert_eq!((emoji.file().as_ref().as_ref(), inter.is_in_colour(rocket)), (emoji.data(), false));
 }
+
+/// A sign that is no emoji by itself takes the text's colour: a face for signs draws it, which keeps
+/// to itself as the one with emoji does. Thai and Devanagari have faces of the kit too.
+#[test]
+fn signs_thai_and_devanagari_are_drawn_by_fonts_of_the_kit() {
+    let db = FontDb::with_font_dirs(Vec::new());
+    db.set_system_fallback(false);
+    db.keep_and_add(|_| false, to_come());
+    let inter = db.face("Inter", "Regular");
+    let picked = |cluster: &str| {
+        let cluster: Vec<char> = cluster.chars().collect();
+        db.cascade(&cluster, std::slice::from_ref(&inter), "Regular")
+    };
+    let (symbols, symbols2, math) = ("Noto Sans Symbols", "Noto Sans Symbols 2", "Noto Sans Math");
+    let (thai, devanagari) = ("Noto Sans Thai", "Noto Sans Devanagari");
+    let drawn = [
+        ("\u{2714}", symbols2),
+        ("\u{27a4}", symbols2),
+        ("\u{2726}", symbols2),
+        ("\u{1f5a5}", symbols2),
+        ("\u{2699}", symbols),
+        ("\u{1d465}", math),
+        ("\u{239b}", math),
+        ("\u{2713}", "Inter"),
+        ("\u{e44}", thai),
+        ("\u{e01}\u{e35}\u{e48}", thai),
+        ("\u{928}\u{93f}", devanagari),
+        ("\u{1cd0}", devanagari),
+        // An emoji by itself, or because U+FE0F says so; and text because U+FE0E does.
+        ("\u{26a1}", crate::EMOJI_FAMILY),
+        ("\u{2b50}", crate::EMOJI_FAMILY),
+        ("\u{2699}\u{fe0f}", crate::EMOJI_FAMILY),
+        ("\u{2764}\u{200d}\u{1f525}", crate::EMOJI_FAMILY),
+        ("\u{26a1}\u{fe0e}", symbols2),
+    ];
+    let all_picked = || {
+        for (cluster, family) in drawn {
+            let face = picked(cluster);
+            assert_eq!(face.family, family, "{cluster}");
+            assert_eq!(face.is_for_signs(), ![thai, devanagari, "Inter"].contains(&family), "{family}");
+            assert_eq!(face.goes_on(&[' ']), !face.is_for_signs(), "{family}");
+        }
+        assert!(!inter.goes_on(&['\u{26a1}']) && picked("2").family == "Inter");
+        assert_eq!(db.fallback_for('\u{2b50}', u32::MAX).unwrap().family, crate::EMOJI_FAMILY);
+        assert_eq!(db.fallback_for('\u{2714}', u32::MAX).unwrap().family, symbols2);
+        assert_eq!(db.math_signs().unwrap().family, math);
+    };
+    all_picked();
+    for family in [symbols, symbols2, math, thai, devanagari] {
+        let at = PACKAGE.iter().position(|shipped| shipped.font.family == family).unwrap();
+        let face = db.face(family, "Regular");
+        assert!(face.covers('A') && !face.stands_in_for('A') && !face.stands_in_for('2'), "{family} draws no other text");
+        let Some(bytes) = read(PACKAGE[at].font.file) else { return };
+        assert!(db.settle_package(at, bytes) > 0, "{family}");
+    }
+    all_picked();
+    for (cluster, family) in drawn.iter().filter(|(_, family)| *family != "Inter" && *family != crate::EMOJI_FAMILY) {
+        let face = picked(cluster);
+        let glyph = face.glyph_for(cluster.chars().next().unwrap());
+        assert!(glyph != 0 && !face.is_in_colour(glyph), "{cluster}: {family} in the text's colour");
+    }
+}

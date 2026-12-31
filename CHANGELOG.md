@@ -4,7 +4,9 @@
 
 - A PowerPoint presentation that opens only with a password opens here with it, and stays under that password over edits, saves and a file another program saved. The editor asks for the password and tells a wrong one from a damaged file.
 - Radicals of Chinese characters (such as U+2F08), which text copied out of a PDF often holds for the characters that look the same, are drawn with those characters, in PDFs too.
-- Emoji are drawn, in colour, on slides, in pictures and in PDFs, whatever fonts the computer has; they were empty boxes where it has none. So are signs such as ✉ and ⚙.
+- Emoji are drawn, in colour, on slides, in pictures and in PDFs, whatever fonts the computer has; they were empty boxes where it has none.
+- Signs such as ✔, ➤, ✉ and ⚙, bullets such as ➢, and Thai and Devanagari text are drawn on every machine too, in the text's colour. A sign leaves the line it is in as high as it was. One followed by the character that asks for an emoji (U+FE0F) is drawn in colour.
+- An equation has all its signs, letters such as 𝔸 among them, and brackets, roots, sums and integrals as tall as they should be, also where no font for mathematics is installed. Signs its font lacks were empty boxes, and brackets had one size.
 - `check` names the characters of a slide no font here has (`slide.missing-glyph`): each is drawn as an empty box.
 - Chinese text of a presentation another program made breaks between any two characters, so its lines end where that program ends them and stay in their boxes. It was broken between words and clauses, which took more lines. A presentation made in Kition Slide keeps words and clauses together, as before.
 - A table whose style is defined in its own file is drawn in that style. It had the colours and lines of the default style.

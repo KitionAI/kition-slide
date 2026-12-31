@@ -1,0 +1,29 @@
+format: 1
+id: regressions/issue-signs-and-scripts
+feature: slide.file.export
+intent: >-
+  A check mark, an arrow, a gear, a sign of mathematics and Thai and Devanagari text were empty boxes on a slide,
+  in its picture and in its PDF where the computer has no font for them, and some signs were drawn as emoji. The
+  kit has fonts for them now. A sign that is no emoji by itself, and that U+FE0F does not follow, takes the
+  text's colour; the words, numbers and spaces beside it stay in the text's font, and the line stays where it is
+  without the sign. A bullet the text's font lacks is drawn too, and an equation takes the signs its font lacks,
+  and tall brackets, from the font for mathematics. A command that sets such text names the font it needs before it
+  runs, and a deck with an equation asks for its fonts and is drawn again when they came.
+layer: unit
+dimension: fidelity
+source:
+  kind: issue
+  from: Test of the web tools with files of other programs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-fonts, filter: signs_thai_and_devanagari_are_drawn_by_fonts_of_the_kit }
+  - cargo-test: { package: kition-slide-text, filter: a_sign_leaves_the_words_of_its_line_as_they_are }
+  - cargo-test: { package: kition-slide-text, filter: signs_the_face_lacks_come_from_the_face_for_mathematics }
+  - cargo-test: { package: kition-slide-render, filter: a_check_mark_is_drawn_in_the_texts_colour }
+  - cargo-test: { package: kition-slide-kit, test: sign_fonts }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-30"

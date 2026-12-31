@@ -12,7 +12,7 @@ use skrifa::raw::{FileRef, TableProvider};
 use skrifa::string::StringId;
 use skrifa::{GlyphId, MetadataProvider};
 
-use kition_fontbook::{PackagedFont, ideograph_of_radical};
+use kition_fontbook::{PackagedFont, ideograph_of_radical, is_emoji};
 
 use crate::package::{self, Shipped};
 
@@ -330,6 +330,11 @@ impl FontFace {
     /// The place in [`package::PACKAGE`] of a face whose file is still to come.
     pub fn place_to_come(&self) -> Option<usize> {
         self.to_come.map(|(at, _)| at)
+    }
+
+    /// Whether the face's file is still to come; it is asked for then, for what only the file says.
+    pub fn need_file(&self) -> bool {
+        self.place_to_come().map(package::want).is_some()
     }
 
     /// Is this face of the family asked for as `family` (by its English or another name)?
@@ -1318,8 +1323,8 @@ impl FontDb {
     }
 
     /// First face (fallback family first, then load order) that covers `c`, never one the host
-    /// lent ([`FontDb::add_lent_fonts`]); on native, system fonts are cataloged and loaded lazily
-    /// the first time no loaded face covers a character.
+    /// lent ([`FontDb::add_lent_fonts`]); for an emoji, the face with emoji before the others. On native,
+    /// system fonts are cataloged and loaded lazily the first time no loaded face covers a character.
     pub fn fallback_for(&self, c: char, exclude: u32) -> Option<Arc<FontFace>> {
         if let Some(f) = self.loaded_fallback(c, exclude) {
             return Some(f);
@@ -1334,8 +1339,9 @@ impl FontDb {
     fn loaded_fallback(&self, c: char, exclude: u32) -> Option<Arc<FontFace>> {
         let faces = self.read_faces();
         let mut order: Vec<&Arc<FontFace>> = faces.iter().filter(|f| f.id != exclude && !f.lent).collect();
-        order.sort_by_key(|f| (!f.family.eq_ignore_ascii_case(FALLBACK_FAMILY), f.italic, (f.weight - 400.0).abs() as i32));
-        order.into_iter().find(|f| f.covers(c)).cloned()
+        let emoji = is_emoji(c);
+        order.sort_by_key(|f| (emoji && !f.is_emoji(), !f.family.eq_ignore_ascii_case(FALLBACK_FAMILY), f.italic, (f.weight - 400.0).abs() as i32));
+        order.into_iter().find(|f| f.stands_in_for(c) && f.covers(c)).cloned()
     }
 
     /// Load a system font covering `c` (preferred fallback families first, then any cataloged
@@ -1351,7 +1357,7 @@ impl FontDb {
                 return false;
             }
         }
-        let covered = |db: &FontDb| db.read_faces().iter().any(|f| !f.lent && f.covers(c));
+        let covered = |db: &FontDb| db.read_faces().iter().any(|f| !f.lent && f.stands_in_for(c) && f.covers(c));
         let cataloged: Vec<String> = self.read_catalog().iter().map(|e| e.family.clone()).collect();
         for fam in SYSTEM_FALLBACKS {
             if !self.is_loaded(fam) && cataloged.iter().any(|f| f.eq_ignore_ascii_case(fam)) {

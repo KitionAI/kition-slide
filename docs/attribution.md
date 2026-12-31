@@ -96,5 +96,7 @@ groups.
 | Carlito, Caladea, Arimo, Tinos, Cousine | OFL-1.1 | Metric-compatible stand-ins for Calibri, Cambria, Arial, Times New Roman, Courier New |
 | BIZ UDPGothic, BIZ UDMincho, Shippori Mincho | OFL-1.1 | Text set in a Japanese font |
 | Noto Sans Arabic | OFL-1.1 | Arabic |
+| Noto Sans Thai, Noto Sans Devanagari | OFL-1.1 | Thai; Hindi and other languages written in Devanagari |
+| Noto Sans Math, Noto Sans Symbols 2, Noto Sans Symbols | OFL-1.1 | Signs no other font has, in the text's colour, and an equation's |
 | Noto Color Emoji | OFL-1.1 | Emoji, in colour, and signs no other font has |
 | Lora, JetBrains Mono, Bricolage Grotesque, Ma Shan Zheng, Smiley Sans, Screen Sans SC | OFL-1.1 | Text that names them |
