@@ -410,10 +410,10 @@ features:
     priority: P0
     status: has
     commands: [format.bold, format.italic, format.underline, format.strikethrough, format.superscript, format.subscript, format.fontName, format.fontSize, format.increaseFontSize, format.decreaseFontSize, format.color, format.highlight, format.case, format.caps, format.spacing, format.clear, format.textShadow, format.textOutline, format.transform, format.painter, format.painterApply, format.state]
-    paths: [crates/engine/engine/src/cmd/format.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/sample.rs, crates/engine/engine/src/lib.rs]
+    paths: [crates/engine/engine/src/cmd/format.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/sample.rs, crates/engine/engine/src/lib.rs, bindings/wasm/tests/roundtrip.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for bold, size, italic, underline, colour and font; the feature's other commands are covered by engine tests only.
-    cases: [slide.format.character/save-reopen]
+    cases: [slide.format.character/save-reopen, regressions/issue-21]
     since: "2026-11-17"
   - id: slide.format.paragraph
     title: "Paragraph formatting: alignment, direction, bullets, numbering, list levels, line spacing, columns, autofit, wrap and margins"

@@ -26,6 +26,24 @@ fn exec(doc: &mut SlideDocument, command: &str, params: Value) -> Value {
     doc.execute(command, params).unwrap_or_else(|error| panic!("{command}: {error}"))
 }
 
+#[test]
+fn change_case_follows_the_full_selection() {
+    for (word, mode, converted) in [("Straße", "upper", "STRASSE"), ("İzmir", "lower", "i\u{307}zmir"), ("Road", "upper", "ROAD")] {
+        for backward in [false, true] {
+            let mut doc = new_deck();
+            let id = id_of(&exec(&mut doc, "textBox.insert", json!({"text": format!("A {word} B")})));
+            exec(&mut doc, "text.edit", json!({"id": id}));
+            let end = 2 + word.chars().count();
+            let (a, b) = if backward { (end, 2) } else { (2, end) };
+            exec(&mut doc, "text.select", json!({"anchor":[0,a],"caret":[0,b]}));
+            exec(&mut doc, "format.case", json!({"mode":mode}));
+            assert_eq!(exec(&mut doc, "edit.copy", json!({}))["text"], converted);
+            exec(&mut doc, "text.insert", json!({"text":"New"}));
+            assert_eq!(exec(&mut doc, "text.get", json!({"id":id}))["text"], "A New B");
+        }
+    }
+}
+
 fn new_deck() -> SlideDocument {
     SlideDocument::create("Deck.kslide", 960, 540).unwrap_or_else(|error| panic!("{error}"))
 }
