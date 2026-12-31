@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-20
+feature: slide.slides.manage
+intent: >-
+  Opening an outline keeps minus signs in titles and bullets. A separated list marker is still removed.
+layer: gate
+dimension: fidelity
+source:
+  kind: issue
+  from: https://github.com/KitionAI/kition-slide/issues/20
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-format
+      filter: outline_keeps_leading_signs
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"
