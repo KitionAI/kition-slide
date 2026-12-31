@@ -2183,14 +2183,14 @@ fn smart_graphic_placeholder_nodes_keep_their_prompts() {
 
 #[test]
 fn a_tables_effects_survive_a_save() {
-    use kition_slide_model::style::Reflection;
+    use kition_slide_model::style::{RectAlign, Reflection};
     let mut p = SlideFile::default();
     let mut slide = new_slide(&mut p, "Table");
     let mut table = shape(&mut p, "Table 1", 100.0, 120.0, 450.0, 90.0);
     table.kind = ShapeKind::Table(Table::new(2, 2, 450.0, 30.0));
     let red = Color::rgb(Rgb(200, 0, 0));
     table.effects = Some(Effects {
-        shadow: Some(Shadow { blur: 4.0, distance: 3.0, angle: 45.0, ..Shadow::new(red.clone()) }),
+        shadow: Some(Shadow { blur: 4.0, distance: 3.0, angle: 45.0, align: Some(RectAlign::TopLeft), ..Shadow::new(red.clone()) }),
         glow: Some(Glow { color: red, size: 5.0 }),
         reflection: Some(Reflection { start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.4, ..Default::default() }),
         ..Default::default()
